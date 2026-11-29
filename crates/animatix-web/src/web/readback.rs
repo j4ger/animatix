@@ -74,6 +74,8 @@ impl AmxPlayer {
     /// `on_result` receives a JSON string
     /// `{ avg: [r, g, b], distinct: N, samples: N, width, height }`.
     ///
+    /// A failed frame returns a JSON string containing `{ error }`.
+    ///
     /// WebGPU completes mapping through its browser callback queue. The
     /// WebGL2 path polls cooperatively on timers and reports a bounded failure.
     pub fn debug_readback(&mut self, time_s: f64, on_result: js_sys::Function) {
@@ -294,6 +296,7 @@ fn readback_with(
         ..
     } = player;
     // Use scene resolution so baselines stay comparable at any playback scale.
+    let mut diagnostics = Vec::new();
     let frame = render_document(
         &mut FrameCtx {
             renderer,
@@ -305,6 +308,7 @@ fn readback_with(
             compositor: player.compositor.as_ref(),
             target: target.as_ref(),
             runtime_inputs: &*runtime_inputs,
+            diagnostics: &mut diagnostics,
             time_s,
         },
         Targets {
@@ -313,6 +317,9 @@ fn readback_with(
             composite: &mut composite,
         },
     )?;
+    if let Some(diagnostic) = diagnostics.first() {
+        return Err(diagnostic.message());
+    }
 
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("animatix-web readback buffer"),

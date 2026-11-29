@@ -48,6 +48,7 @@ pub struct AmxPlayer {
     pub(super) dedup: animatix::timeline::frame_signature::FrameDedup,
     pub(super) render_generation: u64,
     pub(super) presented_scene: Option<animatix::scene::Scene>,
+    pub(super) frame_diagnostics: Vec<super::frame::FrameDiagnostic>,
     pub(super) frames_drawn: u64,
     pub(super) frames_deduped: u64,
 }

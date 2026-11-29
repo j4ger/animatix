@@ -42,6 +42,7 @@ impl AmxPlayer {
             dedup: animatix::timeline::frame_signature::FrameDedup::new(),
             render_generation: 0,
             presented_scene: None,
+            frame_diagnostics: Vec::new(),
             frames_drawn: 0,
             frames_deduped: 0,
         }

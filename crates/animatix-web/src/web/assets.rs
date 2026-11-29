@@ -235,6 +235,7 @@ impl AmxPlayer {
             self.render_generation = self.render_generation.wrapping_add(1);
             self.dedup.invalidate();
             self.presented_scene = None;
+            self.frame_diagnostics.clear();
             self.target = Some(target);
             self.videos = videos;
             self.prepared_video_time = None;

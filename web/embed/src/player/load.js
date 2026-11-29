@@ -165,6 +165,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
         this._playbtn.classList.add("show");
       }
       this._queueCueChange();
+      this._queueFrameDiagnostics();
       this.dispatchEvent(new CustomEvent("amxready", { bubbles: true }));
     } catch (err) {
       if (!this._isCurrentOperation(generation) || err?.name === "AbortError") return;
@@ -453,7 +454,8 @@ export class AmxPlayerLoad extends AmxPlayerView {
       }
       s.chipAt = now;
     }
-    const value = shown.toFixed(1);
+    // Use the actual slider position; the display rounding can exceed its maximum.
+    const value = String(shown);
     if (value !== s.value) {
       c.track.setAttribute("aria-valuenow", value);
       s.value = value;

@@ -10,8 +10,11 @@ pub(super) use animatix_render::frame_gpu::FrameGpu as FrameRenderer;
 use animatix_render::transition::{
     TransitionCompositor, collect_flip_pairs, encode_flip_overlay, plan_shared_actors,
 };
+use serde::Serialize;
 use wasm_bindgen::prelude::*;
 use wgpu::CurrentSurfaceTexture;
+
+use crate::dto::DiagnosticDto;
 
 use super::context::with_engine;
 use super::{AmxPlayer, FrameTarget, MAX_RENDER_SCALE, MIN_RENDER_SCALE, OffscreenTarget};
@@ -25,8 +28,39 @@ pub(super) fn raster_dims(dims: SceneDimensions, scale: f32) -> (u32, u32) {
     (w, h)
 }
 
+/// A render error from the evaluated frame, qualified for compositions.
+#[derive(Serialize)]
+pub(super) struct FrameDiagnostic {
+    scene: Option<String>,
+    diagnostic: DiagnosticDto,
+}
+
+impl FrameDiagnostic {
+    pub(super) fn message(&self) -> String {
+        let scene = self.scene.as_deref().map_or_else(String::new, |name| format!("{name}: "));
+        let subject = self
+            .diagnostic
+            .subject
+            .as_deref()
+            .map_or_else(String::new, |subject| format!(" [{subject}]"));
+        format!("{scene}{}{subject}", self.diagnostic.message)
+    }
+}
+
+const MAX_FRAME_DIAGNOSTICS_PER_SCENE: usize = 8;
+
 #[wasm_bindgen]
 impl AmxPlayer {
+    /// Render errors from the last presented frame, or null on a clean frame.
+    /// Skipped frames and diagnostic readbacks do not change this snapshot.
+    pub fn frame_diagnostics(&self) -> Result<JsValue, JsError> {
+        if self.frame_diagnostics.is_empty() {
+            return Ok(JsValue::NULL);
+        }
+        serde_wasm_bindgen::to_value(&self.frame_diagnostics)
+            .map_err(|error| JsError::new(&error.to_string()))
+    }
+
     /// Render the document at `time_s` into the canvas.
     ///
     /// Returns true if the frame was submitted or matches the last submitted
@@ -113,29 +147,30 @@ impl AmxPlayer {
         // Compare resolved drawing commands across advancing time. Transitions
         // and video have additional inputs outside the vector scene.
         let plain = match self.target.as_ref() {
-            Some(BuildTarget::SingleScene(tl)) => Some((tl, time_s)),
+            Some(BuildTarget::SingleScene(tl)) => Some((tl, time_s, None)),
             Some(BuildTarget::MultiScene(comp)) => {
                 let (name, local, blend) = comp.evaluate(time_s);
                 comp.scenes
                     .get(&name)
                     .filter(|_| blend.is_none())
-                    .map(|sc| (&sc.timeline, local))
+                    .map(|sc| (&sc.timeline, local, Some(name)))
             },
             None => None,
         };
-        let evaluated = if let Some((tl, t)) = plain.filter(|_| self.videos.is_empty()) {
-            Some(
-                evaluate_scene(
-                    tl,
-                    t,
-                    self.dims,
-                    self.render_scale,
-                    self.spatial_quality,
-                    &self.runtime_inputs,
-                    &[],
-                )
-                .map_err(|e| JsError::new(&e))?,
+        let mut diagnostics = Vec::new();
+        let evaluated = if let Some((tl, t, name)) = plain.filter(|_| self.videos.is_empty()) {
+            let scene = evaluate_scene(
+                tl,
+                t,
+                self.dims,
+                self.render_scale,
+                self.spatial_quality,
+                &self.runtime_inputs,
+                &[],
             )
+            .map_err(|e| JsError::new(&e))?;
+            collect_diagnostics(&mut diagnostics, tl, name.as_deref());
+            Some(scene)
         } else {
             None
         };
@@ -145,6 +180,9 @@ impl AmxPlayer {
                 .is_some_and(|scene| self.presented_scene.as_ref() == Some(scene))
         {
             self.frames_deduped += 1;
+            // Equal pixels can hide a diagnostic change (e.g. an invisible
+            // target's modifier failed). Publish the newly evaluated snapshot.
+            self.frame_diagnostics = diagnostics;
             self.dedup.record(signature);
             return Ok(true);
         }
@@ -180,6 +218,7 @@ impl AmxPlayer {
             compositor: self.compositor.as_ref(),
             target: self.target.as_ref(),
             runtime_inputs: &self.runtime_inputs,
+            diagnostics: &mut diagnostics,
             time_s,
         };
         let surface = SurfaceTarget {
@@ -213,6 +252,7 @@ impl AmxPlayer {
                 queue.present(frame);
                 self.presented_scene = evaluated;
                 self.frames_drawn += 1;
+                self.frame_diagnostics = diagnostics;
                 // Only a presented image is safe to dedup against.
                 self.dedup.record(signature);
                 Ok(true)
@@ -243,6 +283,7 @@ pub(super) struct FrameCtx<'a> {
     /// Current validated scalar overlay; multi-scene documents always carry an
     /// empty snapshot because the Web v1 API rejects their runtime input calls.
     pub(super) runtime_inputs: &'a RuntimeInputs,
+    pub(super) diagnostics: &'a mut Vec<FrameDiagnostic>,
     pub(super) time_s: f64,
 }
 
@@ -266,6 +307,7 @@ struct SurfaceTarget<'a> {
 struct ScenePass<'a> {
     target: &'a OffscreenTarget,
     timeline: &'a Timeline,
+    scene: Option<&'a str>,
     time_s: f64,
     /// Actor labels hidden during a FLIP transition (their shared element is
     /// drawn once in the floating overlay instead).
@@ -324,6 +366,7 @@ fn render_document_inner(
                     ScenePass {
                         target: &from,
                         timeline,
+                        scene: Some(&scene_name),
                         time_s: local_time_s,
                         suppressed: &[],
                     },
@@ -382,6 +425,7 @@ fn render_document_inner(
                 ScenePass {
                     target: &from,
                     timeline: from_timeline,
+                    scene: Some(&blend.from_scene),
                     time_s: blend.from_local,
                     suppressed: &shared.suppressed_from,
                 },
@@ -392,6 +436,7 @@ fn render_document_inner(
                 ScenePass {
                     target: &to,
                     timeline: to_timeline,
+                    scene: Some(&blend.to_scene),
                     time_s: to_local,
                     suppressed: &shared.suppressed_to,
                 },
@@ -427,6 +472,7 @@ fn render_document_inner(
                 ScenePass {
                     target: &from,
                     timeline,
+                    scene: None,
                     time_s: ctx.time_s,
                     suppressed: &[],
                 },
@@ -460,6 +506,7 @@ fn render_timeline(
     let ScenePass {
         target,
         timeline,
+        scene: scene_name,
         time_s,
         suppressed,
     } = pass;
@@ -472,6 +519,7 @@ fn render_timeline(
         ctx.runtime_inputs,
         suppressed,
     )?;
+    collect_diagnostics(ctx.diagnostics, timeline, scene_name);
     draw_scene(ctx, &scene, target, surface)
 }
 
@@ -510,6 +558,26 @@ fn evaluate_scene(
     };
 
     Ok(scene)
+}
+
+/// Record while this exact evaluation's diagnostics still belong to the
+/// supplied timeline, including when the encoded scene came from a cache.
+fn collect_diagnostics(
+    diagnostics: &mut Vec<FrameDiagnostic>,
+    timeline: &Timeline,
+    scene_name: Option<&str>,
+) {
+    diagnostics.extend(
+        timeline
+            .runtime_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.is_error())
+            .take(MAX_FRAME_DIAGNOSTICS_PER_SCENE)
+            .map(|diagnostic| FrameDiagnostic {
+                scene: scene_name.map(str::to_owned),
+                diagnostic: DiagnosticDto::from_diagnostic(diagnostic),
+            }),
+    );
 }
 
 fn draw_scene(

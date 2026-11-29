@@ -9,3 +9,4 @@ web-player-scene = animatix scene
 web-player-load-failed = Failed to load scene:
 web-player-recovery-failed = Graphics backend recovery failed:
 web-player-graphics-unavailable = This browser could not start WebGPU or WebGL2.
+web-player-frame-issue = Frame issue

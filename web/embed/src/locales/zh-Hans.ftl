@@ -9,3 +9,4 @@ web-player-scene = Animatix 场景
 web-player-load-failed = 无法加载场景：
 web-player-recovery-failed = 图形后端恢复失败：
 web-player-graphics-unavailable = 此浏览器无法启动 WebGPU 或 WebGL2。
+web-player-frame-issue = 当前帧有错误

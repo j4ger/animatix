@@ -375,6 +375,24 @@ async function browserTests(sources, exerciseInventory, compareFrames) {
     check(colors.size > 1, `graphics fixture rendered a uniform frame (${[...colors].join(';')})`);
     snapshot('graphics', window.__graphics);
   });
+  await test('timeline-aria-value-stays-within-fractional-duration', async () => {
+    const { player, ready } = await create({ controls: '' });
+    try {
+      await ready;
+      await player.applySource(sources.graphics.replace('duration: 2', 'duration: 1.06'));
+      const slider = player.shadowRoot.querySelector('[role="slider"]');
+      slider.focus();
+      const press = key => slider.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      press('Home');
+      check(player.time === 0 && slider.getAttribute('aria-valuenow') === '0', 'Home did not reset timeline and slider');
+      press('End');
+      check(player.time === 1.06 && slider.getAttribute('aria-valuemax') === '1.06', 'fractional endpoint was not installed');
+      check(slider.getAttribute('aria-valuenow') === '1.06', 'slider accessibility value did not match the exact endpoint');
+    } finally {
+      player.destroy();
+      player.remove();
+    }
+  });
   await test('literal-english-without-chinese-or-rich-text', async () => {
     const diagnostics = await p.applySource(sources.english);
     check(Array.isArray(diagnostics), 'applySource must resolve diagnostics');
@@ -449,6 +467,101 @@ async function browserTests(sources, exerciseInventory, compareFrames) {
     check(failure && /404|asset/.test(failure.message), 'missing asset did not reject with a resource diagnostic');
     check(p._loadedSource === installed && (await pixels(p)).hash === before.hash, 'failed resource preparation replaced the frame');
     snapshot('retained-after-errors', await pixels(p));
+  });
+  await test('late-frame-errors-are-visible-bounded-and-recover-on-seek', async () => {
+    const face = (threshold) => `#0s
+rig: Space3D, at:(32,40) {
+    stem: Cylinder, radius:8, height:14
+}
+dot: Ellipse, size:(3,3)
+always {
+    let cap = if t < ${threshold} { "top" } else { "side" }
+    dot.at = stem.face(cap).center
+}
+`;
+    const timeNotice = p.shadowRoot.querySelector('.frame-diagnostic');
+    const events = [];
+    const record = (event) => events.push(event.detail);
+    const readback = time => within(new Promise(resolve => p._player.debug_readback_rgba(time, resolve)), 'diagnostic readback did not finish');
+
+    await p.applySource(`config { canvas_size:(64,64), duration:3 }\n${face(2)}`);
+    await p.seek(1.999);
+    check(p.frameDiagnostics === null && timeNotice.hidden, 'valid pre-boundary frame reported an error');
+    p.addEventListener('amxframediagnostics', record);
+    try {
+      await p.seek(2);
+      check(p.frameDiagnostics?.time === 2 && p.frameDiagnostics.diagnostics[0]?.diagnostic.subject === 'dot.at',
+        'bad frame lacks the render timestamp and diagnostic target');
+      check(!timeNotice.hidden && /dot\.at.*unknown face/.test(timeNotice.textContent), 'the canvas fault is silent');
+      check(events.length === 1 && events[0] === p.frameDiagnostics, 'the first bad frame did not publish its snapshot');
+      for (const time of [2, 2.1, 2.2]) await p.seek(time);
+      check(events.length === 1 && p.frameDiagnostics.time === 2.2 &&
+        /t=2200ms/.test(p.frameDiagnostics.diagnostics[0].diagnostic.message), 'persistent fault flooded events or left stale time');
+      const good = await readback(1.999);
+      check(good.bytes?.length && p.frameDiagnostics?.time === 2.2, 'readback changed the visible frame snapshot');
+      const bad = await readback(2);
+      check(typeof bad === 'string' && /unknown face.*dot\.at/.test(JSON.parse(bad).error), 'invalid readback returned bad pixels');
+      await p.seek(1.999);
+      check(p.frameDiagnostics === null && timeNotice.hidden && events.length === 2 &&
+        events[1].time === 1.999 && !events[1].diagnostics.length, 'valid seeking did not clear the error once');
+
+      const composition = `config { canvas_size:(64,64) }
+# Lead
+config { duration:2 }
+${face(1.25)}
+play Body [fade, 1s]
+# Body
+config { duration:2 }
+${face(0.25)}`;
+      await p.applySource(composition);
+      await p.seek(1.375);
+      const issues = p.frameDiagnostics?.diagnostics ?? [];
+      check(issues.length === 2 && issues[0].scene === 'Lead' && issues[1].scene === 'Body',
+        'transition did not report errors from both evaluated scene passes');
+      await p.seek(1.125);
+      check(p.frameDiagnostics === null && timeNotice.hidden, 'healthy transition did not clear diagnostics');
+
+      // A successful position expression and its authored fallback can
+      // produce the same visible geometry on opposite sides of the error.
+      const identical = face(2)
+        .replace('dot: Ellipse, size:(3,3)', 'dot: Ellipse, size:(3,3), at:(12,12)')
+        .replace('dot.at = stem.face(cap).center',
+          'dot.at = (stem.face(cap).center - stem.faces.top.center) + (12,12)');
+      await p.applySource(`config { canvas_size:(64,64), duration:3 }\n${identical}`);
+      await p.seek(1.999);
+      check(p.frameDiagnostics === null, 'clean retained frame reported an error');
+      const before = p._player.debug_dedup_stats();
+      await p.seek(2);
+      const after = p._player.debug_dedup_stats();
+      check(after.deduped > before.deduped && after.drawn === before.drawn &&
+        p.frameDiagnostics?.diagnostics[0]?.diagnostic.subject === 'dot.at',
+        'retained pixels masked the new frame error');
+      await p.seek(1.999);
+      check(p.frameDiagnostics === null && timeNotice.hidden, 'retained clean pixels did not clear diagnostics');
+
+      await p.seek(2);
+      const prior = p.frameDiagnostics;
+      await p.applySource('config { definitely broken syntax !!!').catch(() => {});
+      check(p.frameDiagnostics === prior && !timeNotice.hidden,
+        'failed edit cleared the still-presented source diagnostic');
+      const engine = p._player;
+      const draw = engine.render_frame;
+      const eventCount = events.length;
+      engine.render_frame = () => false;
+      try {
+        await p.applySource(`config { canvas_size:(64,64), duration:3 }\n${face(4)}`);
+        check(p.frameDiagnostics === null && timeNotice.hidden && events.length === eventCount,
+          'new source with a skipped first draw retained or re-emitted stale diagnostics');
+      } finally {
+        engine.render_frame = draw;
+      }
+      await p.seek(2);
+      check(p.frameDiagnostics === null && events.length === eventCount + 1 &&
+        events.at(-1).time === 2 && !events.at(-1).diagnostics.length,
+        'first clean presented frame did not publish the diagnostic recovery');
+    } finally {
+      p.removeEventListener('amxframediagnostics', record);
+    }
   });
   await test('new-transitive-imports-and-transaction-install', async () => {
     await p.applySource(sources.imported);

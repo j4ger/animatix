@@ -259,6 +259,73 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     });
   }
 
+  /// Errors from the last successfully presented frame, or null if clean.
+  get frameDiagnostics() {
+    return this._state === "ready" ? this._frameDiagnosticSnapshot ?? null : null;
+  }
+
+  _acceptFrameDiagnostics(time) {
+    let errors;
+    try {
+      errors = this._player.frame_diagnostics?.();
+    } catch {
+      // Reporting metadata is not required to present pixels.
+      return;
+    }
+    if (!errors?.length && !this._frameDiagnosticSnapshot && !this._reportedFrameDiagnosticKey) return;
+    const diagnostics = (errors ?? []).map(({ scene, diagnostic }) => Object.freeze({
+      scene: scene ?? null,
+      diagnostic: Object.freeze({
+        ...diagnostic,
+        ...(diagnostic.span && { span: Object.freeze(diagnostic.span) }),
+      }),
+    }));
+    this._frameDiagnosticTime = time;
+    this._frameDiagnosticSnapshot = diagnostics.length
+      ? Object.freeze({ time, diagnostics: Object.freeze(diagnostics) }) : null;
+
+    // Engine render messages can include a changing local timestamp. It
+    // belongs in the snapshot, not in the identity of a persistent issue.
+    const stableMessage = (message) => message.replace(/ at (?:t=)?\d+ms\b/g, "");
+    const key = diagnostics.length ? JSON.stringify(diagnostics.map(({ scene, diagnostic }) =>
+      [scene, diagnostic.code, diagnostic.subject, stableMessage(diagnostic.message)])) : "";
+    const status = this._frameDiagnosticStatus;
+    if (status && (this._frameDiagnosticKey !== key || status.hidden !== !key)) {
+      status.hidden = !key;
+      const first = diagnostics[0];
+      if (!first) {
+        status.textContent = "";
+      } else {
+        const { scene, diagnostic } = first;
+        const subject = diagnostic.subject ? `${diagnostic.subject}: ` : "";
+        const scenePrefix = scene ? `${scene} / ` : "";
+        const count = diagnostics.length > 1 ? ` (+${diagnostics.length - 1})` : "";
+        status.textContent = `${playerLabels(this.lang).frameIssue}: ${scenePrefix}${subject}${stableMessage(diagnostic.message)}${count}`;
+      }
+    }
+    this._frameDiagnosticKey = key;
+    this._queueFrameDiagnostics();
+  }
+
+  _queueFrameDiagnostics() {
+    if (this._state !== "ready" || this._frameDiagnosticTime === undefined || this._frameDiagnosticsQueued ||
+        (this._frameDiagnosticKey ?? "") === (this._reportedFrameDiagnosticKey ?? "")) return;
+    // An event listener may seek again. Dispatch outside the render transaction.
+    this._frameDiagnosticsQueued = true;
+    queueMicrotask(() => {
+      this._frameDiagnosticsQueued = false;
+      if (this._state !== "ready" || this._frameDiagnosticTime === undefined ||
+          this._frameDiagnosticKey === (this._reportedFrameDiagnosticKey ?? "")) return;
+      this._reportedFrameDiagnosticKey = this._frameDiagnosticKey;
+      this.dispatchEvent(new CustomEvent("amxframediagnostics", {
+        bubbles: true,
+        detail: this._frameDiagnosticSnapshot ?? Object.freeze({
+          time: this._frameDiagnosticTime, diagnostics: Object.freeze([]),
+        }),
+      }));
+    });
+  }
+
   /// Current position within the playback cycle (may exceed `duration` during
   /// a loop's hold rest; clamp for timeline math).
   get time() {
@@ -696,6 +763,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
       this._lastRenderKey = key;
       this._lastRenderWall = nowMs;
       this._renderFailures = 0;
+      this._acceptFrameDiagnostics(time);
       this._acceptCueFrame(time);
       return true;
     } catch (err) {

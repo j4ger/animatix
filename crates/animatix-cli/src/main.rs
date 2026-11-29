@@ -333,9 +333,14 @@ enum Commands {
         #[command(flatten)]
         set: SetArgs,
 
-        /// Render one frame at time=0 to catch renderer bugs
+        /// Render sample frames (default: 0 seconds) to catch renderer bugs
         #[arg(long)]
         render_smoke: bool,
+
+        /// Smoke-test time in seconds on the document timeline (repeatable)
+        #[arg(long = "time", value_name = "SECONDS", requires = "render_smoke",
+              allow_negative_numbers = true, value_parser = commands::check::parse_sample_time)]
+        sample_times: Vec<f64>,
 
         /// Output format (text or json)
         #[arg(long, default_value = "text")]
@@ -670,10 +675,16 @@ fn dispatch(command: Commands, extensions: &CliExtensions) {
         Commands::Check {
             file,
             render_smoke,
+            sample_times,
             format,
             set,
         } => {
-            commands::check::run(&file, render_smoke, &format, &set.set, extensions);
+            let times = render_smoke.then_some(if sample_times.is_empty() {
+                &[0.0][..]
+            } else {
+                &sample_times
+            });
+            commands::check::run(&file, times, &format, &set.set, extensions);
         },
 
         Commands::Audit { args } => commands::audit::run(args, extensions),

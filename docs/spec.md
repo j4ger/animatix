@@ -3138,8 +3138,11 @@ adapts raster pixels to the displayed element and device pixel ratio.
 reported while evaluating their frames, including either side of a scene
 transition. A failed render does not replace an existing destination. Preview
 and visual audit can still inspect a frame with recoverable modifier errors.
-`check --render-smoke` renders only the initial frame; a dynamic expression
-that fails later is caught when that frame is actually exported.
+`check --render-smoke` renders the initial frame by default. To test specific
+times instead, repeat `--time SECONDS`, for example
+`animatix check scene.amx --render-smoke --time 1.999 --time 2`.
+For a composition, the times are on the global timeline. This catches errors at
+the requested samples; an export still checks every frame it renders.
 
 **Auto-duration:** If `--duration` is omitted, the CLI builds the timeline, reads `Timeline::duration_seconds()` (the latest track, background, child-order, camera, or finite local invocation endpoint), and adds a trailing hold (configurable via `--hold`, default **1.0s**). This prevents the export from cutting off bluntly at the last animation's end frame.
 

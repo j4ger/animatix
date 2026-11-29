@@ -120,6 +120,22 @@ and `setVars()` failures reject their returned promises with the same
 `kind`/`diagnostics` fields instead of emitting an event for the caller's
 operation.
 
+Runtime frame errors are separate from load and edit failures. Playback and
+scrubbing continue with a small notice on the affected frame. The read-only
+`player.frameDiagnostics` getter is `null` on a clean frame, otherwise it is a
+snapshot `{ time, diagnostics }` of the last presented frame. `time` is the
+player's global time in seconds. The snapshot reports up to eight errors per
+evaluated scene; each entry is `{ scene, diagnostic }`, where `scene` names the originating composition scene
+(or is null for a standalone scene) and `diagnostic` has the same shape as a
+build diagnostic. Engine messages may also include scene-local time.
+
+The bubbling `amxframediagnostics` event carries that same snapshot in
+`event.detail` when the set of issues changes, and an empty `diagnostics` list
+when the frame recovers. A persistent issue does not dispatch once per frame;
+read the getter to inspect its latest timestamp. Debug GPU readback reports a
+render error rather than returning fallback pixels for an invalid frame and
+does not affect the visible frame's diagnostics.
+
 The parameter-slider counterpart is `setVars(obj)`: build-time overrides —
 the CLI's `--set NAME=VALUE` — merged into the scene's `let` defaults and
 rebuilt asynchronously in place, debounced, with the playback position preserved. See

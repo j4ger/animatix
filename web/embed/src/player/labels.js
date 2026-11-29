@@ -11,6 +11,7 @@ const controlLabels = {
   speed: "web-player-speed",
   scene: "web-player-scene",
   graphicsUnavailable: "web-player-graphics-unavailable",
+  frameIssue: "web-player-frame-issue",
   loadFailed: "web-player-load-failed",
   recoveryFailed: "web-player-recovery-failed",
 };

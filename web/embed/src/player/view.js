@@ -69,6 +69,12 @@ export class AmxPlayerView extends AmxPlayerBase {
               border-radius: 8px; background: #0a0f17; }
       ${timelineStyles}
       .stage { position: relative; overflow: hidden; }
+      .frame-diagnostic {
+        position: absolute; z-index: 4; inset: 8px 8px auto;
+        padding: 5px 8px; border-radius: 6px; pointer-events: none;
+        background: #331d20; color: #ffe4e4; font: 12px/1.35 system-ui, sans-serif;
+        overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+      }
       .skeleton {
         position: absolute; inset: 0;
         display: flex; align-items: center; justify-content: center;
@@ -231,6 +237,12 @@ export class AmxPlayerView extends AmxPlayerBase {
     this._hudSkip.className = "hud-skip";
     this._stage.appendChild(this._hudSkip);
 
+    this._frameDiagnosticStatus = document.createElement("div");
+    this._frameDiagnosticStatus.className = "frame-diagnostic";
+    this._frameDiagnosticStatus.setAttribute("role", "status");
+    this._stage.appendChild(this._frameDiagnosticStatus);
+    this._resetFrameDiagnostics();
+
     this._veil = document.createElement("div");
     this._veil.className = "veil";
 
@@ -243,6 +255,17 @@ export class AmxPlayerView extends AmxPlayerBase {
     this._controls = null;
     this._marks = null;
     this._applyFit();
+  }
+
+  _resetFrameDiagnostics() {
+    this._frameDiagnosticSnapshot = null;
+    this._frameDiagnosticTime = undefined;
+    this._frameDiagnosticKey = "";
+    const status = this._frameDiagnosticStatus;
+    if (status) {
+      status.hidden = true;
+      status.textContent = "";
+    }
   }
 
   _showVeil(text, isError) {
@@ -557,6 +580,7 @@ export class AmxPlayerView extends AmxPlayerBase {
   /// Install the new extent, landmarks, and raster scale. Both rebuild paths
   /// use this; their callers decide where the playhead lands.
   _installDocument(result) {
+    this._resetFrameDiagnostics();
     this._duration = Math.max(result.duration_s, 0.05);
     if (result.width && result.height) {
       this._canvas.width = Math.round(result.width);
