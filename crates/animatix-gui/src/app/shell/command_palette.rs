@@ -1,4 +1,4 @@
-//! Command palette: Cmd+Shift+P searchable list of all commands.
+//! Searchable command palette with localized and English matches.
 
 use eparts::TextField;
 
@@ -37,7 +37,6 @@ impl GuiShell {
             };
             ui.add_space(sp.base.space_3);
 
-            // Search input
             let search_resp = TextField::new(&mut self.ui_store.command_palette_query)
                 .placeholder(&text(ui, "gui-palette-placeholder"))
                 .cleanable(true)
@@ -71,12 +70,10 @@ impl GuiShell {
             scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.label.cmp(&b.1.label)));
             let filtered: Vec<&PaletteItem> = scored.into_iter().map(|(_, item)| item).collect();
 
-            // Clamp selected index after filtering
             if self.ui_store.command_palette_selected >= filtered.len() {
                 self.ui_store.command_palette_selected = filtered.len().saturating_sub(1);
             }
 
-            // Keyboard navigation
             let mut enter_pressed = false;
             ui.input(|i| {
                 if i.key_pressed(egui::Key::ArrowDown) {
@@ -383,11 +380,8 @@ fn push_palette_selection_items(items: &mut Vec<PaletteItem>, language: Language
     });
 }
 
-/// Subsequence fuzzy match with a relevance score (higher is better).
-///
-/// Returns `None` when `query` is not a subsequence of `haystack`. Adjacent
-/// matches and matches at word boundaries score higher, so "tl" ranks
-/// "Toggle Layout" above an incidental scatter of the same letters.
+/// Score subsequences by adjacency and word boundaries; return `None` for a miss.
+/// For example, "tl" scores better against "Toggle Layout" than scattered letters.
 fn fuzzy_score(haystack: &str, query: &str) -> Option<i32> {
     let hay: Vec<char> = haystack.chars().flat_map(|c| c.to_lowercase()).collect();
     let needle: Vec<char> = query.chars().flat_map(|c| c.to_lowercase()).collect();
@@ -433,12 +427,10 @@ mod tests {
 
     #[test]
     fn fuzzy_prefers_adjacent_and_prefix_matches() {
-        // Adjacent run beats the same letters spread out.
         let adjacent = fuzzy_score("abc", "ab").expect("adjacent");
         let spread = fuzzy_score("acb", "ab").expect("spread");
         assert!(adjacent > spread, "adjacent match should outrank a scatter");
 
-        // Prefix match beats a later, non-adjacent match.
         let prefix = fuzzy_score("Export", "ex").expect("prefix");
         let later = fuzzy_score("Export", "et").expect("later");
         assert!(prefix > later, "prefix match should outrank a later match");

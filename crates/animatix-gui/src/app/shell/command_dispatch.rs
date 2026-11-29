@@ -77,8 +77,7 @@ impl GuiShell {
         {
             Ok(token) => {
                 self.pending_open = Some(token);
-                // The new document will have its own snapshot state; a
-                // rebuild response for the old document must not land.
+                // Abandon the old document's in-flight rebuild before installing the new snapshot.
                 self.preview_store.pending_rebuild_at = None;
                 self.preview_store.quiet_rebuild = None;
                 self.preview_store.in_flight_rebuild = None;
@@ -153,9 +152,7 @@ impl GuiShell {
     }
 
     fn command_rebuild(&mut self) -> Vec<Effect> {
-        // A manual rebuild supersedes any debounced rebuild and runs the
-        // same off-thread worker as ordinary source edits, so the UI
-        // thread never blocks on parse/build.
+        // Replace the debounced request; parse/build stays on the source-edit worker.
         self.preview_store.pending_rebuild_at = None;
         self.preview_store.preview.error = None;
         if let Some(token) = file::handle_rebuild_submit(

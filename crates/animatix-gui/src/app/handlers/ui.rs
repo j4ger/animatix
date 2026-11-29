@@ -50,10 +50,8 @@ pub fn handle_apply_layout(
     if !crate::app::persistence::apply_layout_preset(&mut ui_store.view.tree, preset, w, h) {
         ui_store.view.tree = crate::app::persistence::build_tree_for(preset, w, h);
     }
-    // Re-shape for compact: the preset must not un-hide the detail dock, which
-    // renders as an overlay drawer in that mode. Refresh the captured restore
-    // state first so widening later reflects *this* preset's intent, not the
-    // layout that was on screen when compact mode began.
+    // In compact mode, keep the detail dock in its drawer. Capture the new
+    // preset before reshaping so widening restores it rather than the old layout.
     if ui_store.view.compact {
         let mut restore = crate::app::persistence::capture_compact_restore(&ui_store.view.tree);
         if let Some(prior) = ui_store.view.compact_restore {
@@ -73,8 +71,7 @@ pub fn handle_reset_layout(ui_store: &mut UiStore) -> Vec<Effect> {
     ui_store.view.tree =
         crate::app::persistence::build_tree_for(crate::app::LayoutPreset::Animate, w, h);
     if ui_store.view.compact {
-        // Refresh the restore target to the fresh Animate layout (see
-        // `handle_apply_layout`).
+        // Widening must restore the default layout after a reset.
         ui_store.view.compact_restore =
             Some(crate::app::persistence::capture_compact_restore(&ui_store.view.tree));
         crate::app::persistence::apply_compact_entry(&mut ui_store.view.tree);
@@ -117,7 +114,6 @@ pub fn handle_undo(
         return vec![];
     }
     if let Some(entry) = document_store.history.undo_stack.pop_back() {
-        // Push current state onto redo stack with correctly ordered before/after.
         let ui_after = ui_store.snapshot_with_preview(preview_store);
         document_store.history.redo_stack.push_back(UndoEntry::new(
             entry.command.clone(),
@@ -128,7 +124,6 @@ pub fn handle_undo(
         ));
         // Restore source via SourceStore to update epoch and invalidate caches.
         document_store.replace_text_with_ui(entry.source_before.clone(), ui_after);
-        // Restore UI state from the recorded before-snapshot.
         ui_store.restore_snapshot(entry.ui_before.clone());
         preview_store.preview.playback.restore_snapshot_state(
             entry.ui_before.playhead_time_s,
@@ -165,7 +160,6 @@ pub fn handle_redo(
         return vec![];
     }
     if let Some(entry) = document_store.history.redo_stack.pop_back() {
-        // Push current state onto undo stack with correctly ordered before/after.
         let ui_after = ui_store.snapshot_with_preview(preview_store);
         document_store.history.undo_stack.push_back(UndoEntry::new(
             entry.command.clone(),
@@ -176,7 +170,6 @@ pub fn handle_redo(
         ));
         // Restore source via SourceStore to update epoch and invalidate caches.
         document_store.replace_text_with_ui(entry.source_after.clone(), ui_after);
-        // Restore UI state from the recorded after-snapshot.
         ui_store.restore_snapshot(entry.ui_after.clone());
         preview_store.preview.playback.restore_snapshot_state(
             entry.ui_after.playhead_time_s,

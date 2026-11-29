@@ -15,10 +15,7 @@ impl GuiShell {
             || self.ui_store.recovery_prompt.is_open
     }
 
-    /// Return a cloneable sender for commands submitted outside egui callbacks.
-    ///
-    /// Used by the demo-script driver in `runtime/run.rs`; the queue is owned
-    /// by the shell and drained every frame.
+    /// Give the demo-script driver a sender for the shell's per-frame ingress queue.
     pub(crate) fn external_command_sender(&self) -> CommandSender {
         self.external_commands.sender()
     }
@@ -30,11 +27,7 @@ impl GuiShell {
         }
     }
 
-    /// Apply a collection of side effects produced by a command handler.
-    ///
-    /// Effects are applied *after* all state mutations for the command have been
-    /// performed, ensuring that side-effect code (UI toasts, status text, editor
-    /// sync, etc.) runs in a consistent state.
+    /// Apply UI effects after the command's state changes.
     pub(crate) fn apply_effects(&mut self, effects: Vec<Effect>) {
         for effect in effects {
             match effect {
@@ -128,8 +121,7 @@ impl GuiShell {
                 self.preview_store.preview.playback.current_time_s(),
             );
             if scene != previous_scene {
-                // Keyframe selections are scene-qualified; automatic playback
-                // crossing a scene boundary must not replay old-scene entries.
+                // Playback crossing a scene boundary drops the old scene's keyframe selection.
                 self.ui_store.selection.selected_keyframes.clear();
             }
             self.document_store.source.document.active_scene = scene;

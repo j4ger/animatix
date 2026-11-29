@@ -2,12 +2,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
-/// Side effects that can be produced by handling a command.
-///
-/// These are collected by `handle_command` and applied by `GuiShell::apply_effects`
-/// after all state mutations for the command have been performed. This separates
-/// side-effect concerns (UI notifications, repaint requests, editor interaction)
-/// from the pure data mutations in the handler.
+/// UI effects the shell applies after the command updates state.
 #[derive(Debug, Clone)]
 pub enum Effect {
     /// Push a toast notification to the UI overlay.
@@ -26,24 +21,19 @@ pub enum Effect {
 
 // ── Shell commands ──────────────────────────────────────────────────────
 
-/// Commands for document lifecycle, source synchronization, and review state.
-///
-/// Scene authorship happens through the source editor. Commands here select or
-/// inspect the current document, control playback, and manage its lifecycle.
+/// Document, source editor, and playback commands.
 #[derive(Debug, Clone)]
 pub enum Command {
-    // ── Document / File ───────────────────────────────────────────────
     OpenFile(PathBuf),
     Save,
     Reload,
     ReloadPlugins,
     Rebuild,
 
-    // ── Workspace / Explorer ──────────────────────────────────────────
     ToggleExpandDir(PathBuf),
     SwitchWorkspace(PathBuf),
 
-    // ── Playback ──────────────────────────────────────────────────────
+    // Playback
     TogglePlayback,
     ScrubTo(f64),
     PrevKeyframe,
@@ -54,18 +44,16 @@ pub enum Command {
     StepPrevious,
     TogglePresentationMode,
 
-    // ── Scene ─────────────────────────────────────────────────────────
     SelectScene(String),
-    // ── Editor sync modes ─────────────────────────────────────────────
+    // Source editor
     ToggleEditorSync,
     EditorChanged,
     ApplySourcePatch(crate::editor::source_patch::SourcePatch),
 
-    // ── Undo / Redo ───────────────────────────────────────────────────
     Undo,
     Redo,
 
-    // ── Navigation ────────────────────────────────────────────────────
+    // Source navigation
     ScrollToLine(usize, usize),
     OpenParagraphTakes {
         epoch: crate::app::document::version::SourceEpoch,
@@ -84,26 +72,22 @@ pub enum Command {
         marker: String,
     },
 
-    // ── Viewport ──────────────────────────────────────────────────────
     ZoomToSelection,
     ZoomToAll,
 
-    // ── Find / Replace ────────────────────────────────────────────────
     FindReplaceAll,
 }
 
 // ── View actions ────────────────────────────────────────────────────────
 
-/// View actions that change UI visibility or panel state without affecting
-/// the document. These are not undoable.
+/// UI actions outside document history.
 #[derive(Debug, Clone)]
 pub enum ViewAction {
     ShowInspector,
     UnpinInspector,
     TogglePreviewFullscreen,
     ShowCode,
-    /// Show the bottom Curves tab (or hide the bottom region when it is
-    /// already the active tab).
+    /// Toggle the optional Curves comparison tab beside Timeline.
     ShowCurves,
     /// Show the bottom Timeline tab.
     ShowTimeline,
@@ -123,10 +107,7 @@ pub enum ViewAction {
 
 // ── Unified action wrapper ──────────────────────────────────────────────
 
-/// The unified action type consumed by the shell dispatcher each frame.
-///
-/// Commands update document synchronization or review state. View actions
-/// affect workspace visibility and layout.
+/// Work dispatched by the shell each frame.
 #[derive(Debug, Clone)]
 pub enum ShellAction {
     Command(Command),
