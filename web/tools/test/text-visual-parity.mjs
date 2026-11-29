@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Compare the same single-scene source and exact ordered font bytes through
-// native OffscreenRenderer and the final SDK's direct Wasm player API.
-// The glyph-probe CLI remains separate; this checks real raster output.
+// Compare raster output, not glyph probes or performance: render the same single
+// scene and ordered font bytes through native OffscreenRenderer and direct SDK Wasm.
 //
 // Usage (after building the current final SDK, inside nix develop, on idle NVIDIA Vulkan):
 //   DISPLAY=:0 VK_ICD_FILENAMES=/run/opengl-driver/share/vulkan/icd.d/nvidia_icd.json \
@@ -9,9 +8,8 @@
 //   TVP_SCENES=web/tools/animatix-web-build/fixtures/text-parity/counter.amx \
 //     TVP_SDK=web/runtime WPR_GPU=1 node web/tools/test/text-visual-parity.mjs
 //
-// No performance measurements are made here. The SDK must be current and
-// release-verified. Outputs are raw RGBA comparisons plus PNGs encoded from
-// those raw bytes; Canvas serialization is deliberately not used.
+// Require a current, release-verified SDK. Compare raw RGBA and encode PNGs
+// from those bytes without Canvas serialization.
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';

@@ -1,9 +1,7 @@
 #!/usr/bin/env node
-// Alternating real-WebGPU A/B benchmark for the legacy embed loader and the
-// single-SDK <amx-player>. It always runs the retained legacy Wasm package
-// from the original refactor baseline and requires a separately built final
-// SDK under web/runtime (or WPR_NEW_RUNTIME). No generated artifacts are
-// checked into source control.
+// Alternating real-WebGPU A/B for the legacy loader and single-SDK player.
+// Requires the retained baseline Wasm and a separately built release SDK
+// under web/runtime (or WPR_NEW_RUNTIME); neither artifact is committed.
 //
 // Usage (inside `nix develop`, headed against the NVIDIA Vulkan ICD):
 //   DISPLAY=:0 VK_ICD_FILENAMES=/run/opengl-driver/share/vulkan/icd.d/nvidia_icd.json \
@@ -11,10 +9,9 @@
 //
 // WPR_SCENE=web/tools/fixtures/web-runtime-perf/cjk.amx WPR_REPS=6 WPR_WARMUPS=1 \
 //   WPR_NEW_RUNTIME=web/runtime WPR_OUT=target/perf/web-runtime.json
-// The harness reports raw paired samples, 95% intervals, and provisional
-// relative-plus-absolute materiality floors for primary user-impact metrics.
-// No performance measurements are checked in by this script change. Run only
-// after the final SDK passes its current-input verification and the GPU host is idle.
+// Reports raw paired samples, 95% intervals and provisional materiality floors
+// (relative and absolute) for primary user-impact metrics. Run the
+// current-input-verified SDK on an idle GPU host.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -116,7 +113,7 @@ async function waitFor(label, ms, probe) {
   fail(`timeout waiting for ${label}${last ? `: ${last.message}` : ''}`);
 }
 
-// CDP uses bounded requests; an unresponsive browser cannot strand this task.
+// Bound CDP requests so an unresponsive browser cannot strand the run.
 class Cdp {
   constructor(url) { this.ws = new WebSocket(url); this.nextId = 0; this.pending = new Map(); }
   async open() {
@@ -164,8 +161,7 @@ function prepareSite(staging) {
   mkdirSync(join(old, 'fonts'), { recursive: true });
   for (const profile of ['pkg', 'pkg-slim', 'pkg-assets']) cpSync(join(BASELINE, profile), join(old, profile), { recursive: true });
   copyFileSync(join(BASELINE, 'manifest.json'), join(old, 'fonts/manifest.json'));
-  // The retained legacy packages used these same raw font files. Re-gzip them
-  // from the source assets so old and new see byte-identical faces.
+  // Recompress the same raw font bytes so old and new see identical faces.
   const rawFonts = join(ROOT, 'crates/animatix-text/assets/fonts');
   const legacyManifest = JSON.parse(readFileSync(join(BASELINE, 'manifest.json'), 'utf8'));
   for (const name of new Set(Object.values(legacyManifest.profiles).flat())) {
@@ -174,8 +170,7 @@ function prepareSite(staging) {
     writeFileSync(join(old, 'fonts', name), gzipSync(readFileSync(join(rawFonts, rawName)), { level: 9 }));
   }
 
-  // Rebuild only the HEAD-pinned embed JavaScript. The Wasm packages above
-  // remain byte-for-byte artifacts from the original baseline.
+  // Rebuild the embed from OLD_COMMIT; use the pinned Wasm bytes unchanged.
   const sourceRoot = join(staging, 'old-source'); mkdirSync(join(sourceRoot, 'player'), { recursive: true });
   const files = run('git', ['ls-tree', '-r', '--name-only', OLD_COMMIT, 'web/embed/src']).split('\n').filter(Boolean);
   for (const file of files) {
@@ -201,8 +196,7 @@ function sceneFile(scene) {
   return {path, url:`/repo/${relative(ROOT,path).split(sep).map(encodeURIComponent).join('/')}`};
 }
 
-// The pinned comparison runtime predates canvas_size. Feed it the same
-// scene and modules with the old config key, at a mirrored URL.
+// The pinned runtime predates canvas_size; use the old key in mirrored scenes.
 export function legacyCanvasSource(source) {
   return source.replace(/(\bconfig\s*\{[^{}]*?)\bcanvas_size(?=\s*:)/g, "$1resolution");
 }
@@ -436,9 +430,8 @@ async function measureScene(scene, stage, chrome, sitePort, staging) {
     };
     metricComparisons[metric] = summary[metric].paired;
   }
-  // These stage timings are intentionally reported without an A/B ratio: the
-  // legacy load_scene phase includes module/import/asset work, while the new
-  // SDK exposes preparation and its synchronous build call separately.
+  // No A/B ratio: legacy load_scene includes resources, while the SDK
+  // times preparation and synchronous build separately.
   summary.phase_timings = {
     legacy_load_scene_ms: summarize(measurements.map(pair => pair.old.legacy_load_scene_ms)),
     fresh_prepare_ms: summarize(measurements.map(pair => pair.fresh.prepare_ms)),

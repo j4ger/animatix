@@ -1,37 +1,21 @@
 #!/usr/bin/env node
-// Drives web/dev/adaptive-probe.html in Chromium and prints the adaptive-quality
-// summary it publishes on `window.__adaptive`. See web/dev/perf-probe.html for
-// the frame-cost harness (a different probe).
+// Read window.__adaptive from web/dev/adaptive-probe.html; frame cost belongs
+// to web/dev/perf-probe.html.
 //
 // Env:
 //   AP_BUNDLE=new|legacy  AP_N=<count>  AP_W=<cssW>  AP_H=<cssH>  AP_SCENE=<url>
-//   AP_MANUAL=1|0         manual-tick (default, 1) vs real-rAF (0). Manual mode
-//                         appends amxmanualtick=1 and drives the scheduler from a
-//                         synthetic 16 ms setInterval — a perfect cadence that
-//                         CANNOT expose GPU saturation. Set AP_MANUAL=0 to run
-//                         the real requestAnimationFrame scheduler: then we do
-//                         NOT append amxmanualtick=1, so core.js keeps its normal
-//                         visibility guard. real-rAF is the ONLY mode that can
-//                         validate GPU-pressure adaptation.
-//   AP_HEADED=1           alias for HB_HEADED=1 (both open a real window).
-//                         real-rAF (AP_MANUAL=0) REQUIRES a headed window:
-//                         headless/backgrounded tabs deliver no rAF callbacks,
-//                         so nothing runs and the measured fps is ~0.
-//   AP_INJECT=<steps>     manual mode only: have the page call
-//   AP_INJECT_GAP=<ms>    window.__amxInjectPressure(steps, gap) once, so the
-//                         controller's down-step path is exercised
-//                         deterministically in headless CI (default gap 40 ms).
-//   AP_PAGE_PIXELS=<n>    page-wide raster-pixel budget. Installed as
-//                         `window.__amxPageRasterPixels` in a
-//                         document-start script, i.e. before any player
-//                         initialises. The run asserts the measured page
-//                         raster stays within 10% of it and exits nonzero
-//                         otherwise.
-//   HB_HEADED=1           real window on a real GPU (Linux WebGPU needs
-//                         HB_UNSAFE_WEBGPU=1; run with the NVIDIA ICD env)
-//   HB_SOFTWARE=1         force SwiftShader (reproducible anywhere). Its fps is a
-//                         SOFTWARE number, NOT a real-GPU measurement — do not
-//                         read it as real-GPU fps.
+//   AP_MANUAL=1|0         Synthetic 16 ms ticks (default 1); no GPU saturation
+//                         signal. Use 0 for real rAF and GPU-pressure validation.
+//   AP_HEADED=1           Alias for HB_HEADED=1. Real rAF requires a headed
+//                         window; headless/backgrounded tabs may lack callbacks.
+//   AP_INJECT=<steps>     In manual mode, exercise down-steps deterministically
+//                         via window.__amxInjectPressure.
+//   AP_INJECT_GAP=<ms>    Gap between injected steps (default 40 ms).
+//   AP_PAGE_PIXELS=<n>    Set window.__amxPageRasterPixels before player init.
+//                         Fail if measured raster pixels exceed budget by 10%.
+//   HB_HEADED=1           Real window on a real GPU (Linux WebGPU needs
+//                         HB_UNSAFE_WEBGPU=1; run with the NVIDIA ICD env).
+//   HB_SOFTWARE=1         Force SwiftShader; its fps is not a hardware result.
 //   CHROME=/path/to/chromium
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -58,10 +42,7 @@ const injectGap = process.env.AP_INJECT_GAP || "40";
 const pagePixelsRaw = process.env.AP_PAGE_PIXELS ?? "";
 const pagePixels = Number(pagePixelsRaw);
 const pageBudget = Number.isFinite(pagePixels) && pagePixels > 0 ? pagePixels : null;
-// Only manual-tick mode installs the synthetic scheduler hook. real-rAF mode
-// must NOT carry amxmanualtick=1: that flag replaces the real scheduler AND
-// disables core.js's visibility guard, which would hide the very GPU-saturation
-// behaviour we are trying to measure.
+// amxmanualtick=1 also bypasses the visibility guard. Omit it for real rAF.
 const manualTick = manual === "1" ? "&amxmanualtick=1" : "";
 const injectQuery = manual === "1" && inject
   ? `&inject=${encodeURIComponent(inject)}&injectGap=${encodeURIComponent(injectGap)}`
@@ -152,9 +133,7 @@ async function main() {
   try {
     await waitFor("site server", 20000, async () => (await fetch(`${base}/`)).ok);
     await waitFor("CDP", 30000, async () => (await fetch(`http://127.0.0.1:${cdpPort}/json/version`)).ok);
-    // Create a blank target and navigate it ourselves: the page budget must be
-    // on `window` before the embed module runs, and `/json/new?<page>` would
-    // race the module's first `allocateBudget` call.
+    // Navigate from a blank target so the budget is set before allocateBudget.
     let resp = await fetch(`http://127.0.0.1:${cdpPort}/json/new?${encodeURIComponent("about:blank")}`, { method: "PUT" });
     if (!resp.ok) resp = await fetch(`http://127.0.0.1:${cdpPort}/json/new?${encodeURIComponent("about:blank")}`);
     const target = await resp.json();
@@ -172,11 +151,8 @@ async function main() {
       const { result } = await cdp.send("Runtime.evaluate", { expression: "!!window.__adaptive", returnByValue: true });
       return result.value === true;
     });
-    // The page publishes its own summary; page-raster accounting is added here
-    // from the live elements, because the probe page is not the only consumer
-    // of the embed and the budget belongs to the page, not to one figure.
-    // Tolerant reads: a pre-budget bundle has no `rasterPixels`/`_rasterPixels`,
-    // so fall back to the engine's own raster size rather than throwing.
+    // Count budget use across live players. Older bundles without a raster
+    // accessor fall back to engine raster dimensions.
     const summaryExpr = `(() => {
       const s = (window.__adaptive && window.__adaptive.summary) || {};
       const els = Array.from(document.querySelectorAll("amx-player"));
@@ -223,18 +199,16 @@ async function main() {
     console.log(result.value);
     let summary = {};
     try { summary = JSON.parse(result.value); } catch { /* printed raw above */ }
-    // Identify what actually ran so nobody mistakes SwiftShader fps for a
-    // real-GPU number, or a synthetic manual-tick cadence for real display rAF.
+    // Report the actual adapter and tick source so software/synthetic results
+    // cannot be mistaken for hardware/display measurements.
     const mode = manual === "0" ? "real-rAF" : "manual-tick";
     const adapter = SOFTWARE ? "SOFTWARE SwiftShader (HB_SOFTWARE=1)" : "real GPU";
     let achieved = "";
     if (typeof summary?.achievedFps === "number") achieved = ` achievedFps=${summary.achievedFps.toFixed(2)}`;
     console.error(`[adaptive-probe] mode=${mode} | adapter=${adapter}${achieved}${SOFTWARE ? " | NOTE: SwiftShader fps is NOT a real-GPU number" : ""}`);
     if (pageBudget) {
-      // The assertion is the point of AP_PAGE_PIXELS: a run that prints a
-      // number but exits 0 regardless cannot gate anything. 10% slack covers
-      // the difference between the controller's model (scene px × display
-      // scale) and the engine's rounded raster size.
+      // Allow 10% for rounding between the controller's raster model and
+      // the engine's actual dimensions.
       const actual = summary?.pageRasterPixels;
       const limit = pageBudget * 1.1;
       const scaleText = typeof summary?.avgPixelScale === "number"

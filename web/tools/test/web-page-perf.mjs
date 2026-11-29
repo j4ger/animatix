@@ -1,16 +1,8 @@
 #!/usr/bin/env node
-// web-page-perf — real-GPU page baseline: serve web/, drive Chromium through
-// CDP, wait for every <amx-player> to reach `ready`, then measure a 5 s
-// requestAnimationFrame window and snapshot each player's adaptive-quality
-// state (render scale, pressure, target cadence, raster pixels).
-//
-// Why this exists: the smoke gate answers "did the page render?", not "how did
-// the page pace?". A baseline needs the real adapter, because the numbers from
-// SwiftShader are not comparable to a host GPU and a page that drops frames at
-// 60 Hz can still pass every static gate. This script therefore defaults to a
-// headed Chromium on the host display with native Vulkan (Dawn selects the
-// NVIDIA ICD through VK_ICD_FILENAMES), and refuses to report SwiftShader
-// numbers unless they were explicitly requested.
+// Measure page cadence through Chromium CDP after all players reach ready.
+// A smoke pass does not establish pacing. Default to headed, native Vulkan
+// on the host display; Dawn uses the ICD from VK_ICD_FILENAMES. SwiftShader
+// results are incomparable with hardware and require explicit opt-in.
 //
 // Usage:
 //   nix develop -c bash -lc 'DISPLAY=:0 \
@@ -31,30 +23,20 @@
 //   WPP_EXTRA_FLAGS  extra Chromium flags, whitespace separated
 //   CHROME, PYTHON   override the binaries
 //
-// The default is a developer probe, not the retired public tour. Its results
-// must not be compared as the same workload as historical tour measurements.
-// Readiness walks each player into view and (for lazy players) call `loadNow()`
-// until `_state === "ready"` and a canvas exists in its shadow root.
+// The default developer probe is not comparable with the retired public tour.
+// Readiness centers each player and loads lazy scenes. The window stays at
+// the last player unless WPP_ALL_VISIBLE is set. Hidden players idle, so
+// interpret cadence alongside window.visible_players and adaptive state.
 //
-// The measured window sits at the last player the readiness walk centred, so
-// at least one figure is actually rendering (hidden players idle by design).
-// The JSON records `window.visible_players` so the number stays interpretable;
-// WPP_ALL_VISIBLE=1 turns the same window into an all-figures stress run.
+// rAF measures compositor cadence, capped by display refresh; hidden or
+// headless tabs may lack callbacks (docs/performance_evaluation.md §3.7).
+// For GPU frame cost use web/dev/perf-probe.html (debug_bench_frames +
+// debug_gpu_drain).
 //
-// Scope: this is a page-cadence baseline, not a GPU frame-cost measurement.
-// rAF ticks are capped by the display refresh (and a backgrounded or headless
-// tab can deliver none at all — docs/performance_evaluation.md §3.7), so `fps`
-// says whether the page keeps up with its compositor, while `pressure` and
-// `render_scale` show the player's adaptive-quality response. Per-frame GPU
-// cost is what web/dev/perf-probe.html (`debug_bench_frames` +
-// `debug_gpu_drain`) measures.
+// Stdout: one JSON object. Pretty copies: WPP_OUT and target/perf/pages/.
+// Progress and diagnostics go to stderr.
 //
-// Output: one compact JSON object on stdout, a pretty copy at WPP_OUT, and a
-// per-page snapshot under target/perf/pages/. Progress and diagnostics go to
-// stderr, so stdout stays machine-readable.
-//
-// Exit: 0 on success; 1 on load failure, no players, player error, missing
-// WebGPU, or a SwiftShader adapter when WPP_SOFTWARE is not set.
+// Exit 1 on load/player/adapter failure or unrequested SwiftShader.
 //
 // No third-party dependencies: Node 22+ has fetch and WebSocket.
 
@@ -83,8 +65,7 @@ const BUNDLE_SRC = join(ROOT, "web/embed/src/amx-player.js");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const log = (message) => process.stderr.write(`web-page-perf: ${message}\n`);
 
-// Detached children get their own process group; kill the whole group so a
-// crashed Chromium does not leave renderer/GPU processes behind.
+// Kill the whole detached process group to reap Chromium renderers and GPU processes.
 const children = [];
 function killGroup(child) {
   if (!child || child.exitCode !== null) return;
@@ -176,9 +157,8 @@ class Cdp {
   }
 }
 
-// Evaluate a self-contained page function and return its JSON value. Keeping
-// the probe source in a function (rather than a string template) means Node's
-// syntax check covers it, and `awaitPromise` covers the async ones.
+// Serialize a self-contained function for CDP; Node checks its syntax and
+// awaitPromise handles async functions.
 async function evaluate(cdp, fn, ...args) {
   const expression = `(${fn.toString()})(${args.map((arg) => JSON.stringify(arg) ?? "undefined").join(", ")})`;
   const { result, exceptionDetails } = await cdp.send("Runtime.evaluate", {
@@ -209,9 +189,8 @@ function git(args) {
   }
 }
 
-// Which file web/tools/dev/serve-web.py actually serves for /embed/amx-player.js:
-// the built bundle, or the newer src module (it prefers src when that is
-// newer, so a baseline can silently measure unbundled code).
+// Mirror web/tools/dev/serve-web.py: a newer source module shadows the built
+// bundle for /embed/amx-player.js, changing what the baseline measures.
 function servedBundle() {
   if (!existsSync(BUNDLE)) return { served: null, path: null };
   try {
@@ -250,14 +229,12 @@ function preDocumentProbe() {
   );
 }
 
-// All players on the selected developer page remain visible to the driver.
 async function preparePlayers() {
   return { count: document.querySelectorAll("amx-player").length };
 }
 
-// Bring player `index` to `ready` exactly the way web/tools/test/web-smoke.mjs does.
-// Kept per player so the driver can report progress and apply a global
-// deadline without one unbounded evaluate.
+// Use the smoke gate's readiness sequence one player at a time, so the driver
+// can report progress and enforce a global deadline.
 async function ensurePlayer(index) {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const players = [...document.querySelectorAll("amx-player")];
@@ -291,9 +268,7 @@ async function ensurePlayer(index) {
   return { src, width: canvas.width, height: canvas.height };
 }
 
-// WebGPU caps. `adapter.info` is the only place the host GPU is named, and the
-// SwiftShader check below keys off it; without it a "fast" software run could
-// masquerade as a hardware baseline.
+// Use adapter.info to distinguish the host GPU from a software adapter.
 async function probeCaps() {
   const caps = {
     webgpu: Boolean(navigator.gpu),
@@ -328,10 +303,8 @@ async function probeCaps() {
   return caps;
 }
 
-// Snapshot the adaptive-quality state. The player exposes `pressure` and
-// `targetFps` getters and keeps `_renderScale` / `_targetFps` privately; there
-// is no raster-pixel accessor today, so accept either spelling if one lands
-// and report null (not an estimate) when neither exists.
+// Read current/legacy player spellings; report absent raster pixels as null,
+// never estimate them from the canvas.
 function snapshotPlayers() {
   const finite = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
   const call = (player, name) => {
@@ -379,9 +352,8 @@ function snapshotPlayers() {
   });
 }
 
-// The measurement: collect rAF timestamps for `seconds`, then derive cadence
-// and tail latencies. Percentiles use nearest-rank (ceil), the same convention
-// as the render probes; intervals are the gaps between consecutive callbacks.
+// Use gaps between consecutive rAF callbacks and nearest-rank (ceil)
+// percentiles, as in the render probes.
 async function measureFrames(seconds) {
   const windowMs = Math.max(1, seconds) * 1000;
   const stamps = [];
@@ -422,8 +394,7 @@ async function measureFrames(seconds) {
   };
 }
 
-// Count the figures that are actually on screen during the window. Hidden
-// players pause by design, so this is what makes the fps number interpretable.
+// Snapshot on-screen players; hidden embeds pause by design.
 function visiblePlayers() {
   return [...document.querySelectorAll("amx-player")].filter((player) => player._visible === true).length;
 }
@@ -451,9 +422,7 @@ function chromeFlags({ cdpPort, profile, headed }) {
   ];
 
   if (SOFTWARE) {
-    // CI/no-GPU: the bundled SwiftShader ICD is the only WebGPU adapter. The
-    // unsafe flag is required to expose it; it also disables the GPU blocklist
-    // reasoning, which is why the hardware path below must not pass it.
+    // Expose the bundled SwiftShader ICD for CI/no-GPU runs.
     flags.unshift("--headless=new");
     flags.push(
       "--enable-unsafe-webgpu",
@@ -466,13 +435,11 @@ function chromeFlags({ cdpPort, profile, headed }) {
       "--ignore-gpu-blocklist",
     );
   } else {
-    // Native Vulkan: Dawn selects the host ICD through VK_ICD_FILENAMES.
-    // NB: do NOT pass --enable-unsafe-webgpu here — it is what selects the
-    // SwiftShader WebGPU adapter.
+    // Dawn uses VK_ICD_FILENAMES. Omit --enable-unsafe-webgpu here to avoid
+    // selecting SwiftShader for a hardware baseline.
     flags.push("--use-vulkan=native", "--enable-features=Vulkan,WebGPUService", "--ignore-gpu-blocklist");
     if (!headed) {
-      // Headless has no Vulkan surface; ANGLE still needs pointing at Vulkan
-      // for the compositor.
+      // Headless has no Vulkan surface; point the ANGLE compositor at Vulkan.
       flags.unshift("--headless=new", "--disable-vulkan-surface", "--use-gl=angle", "--use-angle=vulkan");
     }
   }
@@ -495,6 +462,7 @@ function adapterLooksSoftware(adapter) {
 // ── main ────────────────────────────────────────────────────────────────────
 
 async function run() {
+  // Legacy Wasm prerequisite, not the current SDK manifest (see docs/roadmap.md).
   if (!existsSync(join(ROOT, "web/pkg/animatix_web_bg.wasm"))) {
     throw new Error("web/pkg/animatix_web_bg.wasm is missing — run tools/ci/ci.sh gate web-build first");
   }
@@ -544,8 +512,7 @@ async function run() {
       return response.ok;
     });
 
-    // about:blank first, so the pre-document probe is installed before the
-    // target page's own scripts run.
+    // Install the document-start probe before navigating away from about:blank.
     let response = await fetch(`http://127.0.0.1:${cdpPort}/json/new?${encodeURIComponent("about:blank")}`, {
       method: "PUT",
     });
@@ -582,8 +549,7 @@ async function run() {
       return result.value === "complete";
     });
 
-    // Adapter first: a page without WebGPU will fail every player, and the
-    // caps are the useful part of that failure.
+    // Check capabilities first rather than fail every player on missing WebGPU.
     const caps = await evaluate(cdp, probeCaps);
     log(
       `mode=${SOFTWARE ? "software" : headed ? "gpu-headed" : "gpu-headless"} ` +
@@ -631,8 +597,7 @@ async function run() {
     if (pageErrors.length) throw new Error(`${PAGE}: amxerror: ${pageErrors[0]}`);
 
     if (ALL_VISIBLE) {
-      // Stress variant: one viewport tall enough to intersect every figure.
-      // Emulation keeps the headed window untouched while changing layout.
+      // Fit every figure into the emulated viewport without resizing the window.
       const height = await evaluate(cdp, () =>
         Math.ceil(Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)),
       );
@@ -661,8 +626,7 @@ async function run() {
     await sleep(SETTLE_MS);
     const frame = await evaluate(cdp, measureFrames, SECONDS);
     if (frame.count < 2) {
-      // A zero/one-frame window is not a fast page: it is a tab that was not
-      // compositing (backgrounded, occluded, or headless). Refuse to record it.
+      // Fewer than two callbacks cannot establish cadence.
       throw new Error(
         `${PAGE}: the rAF window collected ${frame.count} frame(s) — the tab was not rendering; ` +
           "rerun headed on the host display (docs/performance_evaluation.md §3.7)",
