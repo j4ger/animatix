@@ -16,28 +16,21 @@ use typst::text::Font;
 
 // Persistent font database (FontContext)
 
-/// Owns a persistent `fontdb::Database` to avoid redundant scanning (~45-60ms per
-/// call). The system database is loaded once per process and shared behind an `Arc`.
+/// Share one system `fontdb::Database` per process to avoid rescans (~45–60 ms).
 #[derive(Clone, Debug)]
 pub struct FontContext {
-    /// The underlying font database, shared process-wide (only read after load).
     pub(crate) db: std::sync::Arc<fontdb::Database>,
-    /// Faces explicitly registered through [`Self::load_fonts`]. Kept separate
-    /// from the system faces in `db` so the fast path can fall back to the
-    /// caller-provided font pack without scanning unrelated system fonts.
+    /// [`Self::load_fonts`] faces stay separate so fast fallback can use the
+    /// host font pack without scanning system faces.
     pub(crate) registered_faces: Vec<fontdb::ID>,
     pub(crate) include_bundled: bool,
-    /// Content fingerprint of the immutable base database inherited by this
-    /// context; overlays are folded into `font_set_id` separately.
+    /// Base font fingerprint; overlays feed `font_set_id` separately.
     base_font_digest: [u8; 32],
     /// Content identity for the ordered font set visible to this context.
     pub(crate) font_set_id: FontSetId,
 }
 
-/// Stable content identity for one ordered font environment.
-///
-/// This intentionally excludes fontdb's process-local face ids: isolated font
-/// overlays can assign the same id to different bytes.
+/// Ordered font content identity. Local fontdb IDs may collide across overlays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FontSetId(pub [u8; 32]);
 
@@ -50,10 +43,8 @@ pub struct FontFaceData {
     pub id: Option<fontdb::ID>,
 }
 
-/// Validate that bytes contain at least one font face supported by fontdb.
-///
-/// Parsing happens in a temporary database so validation cannot mutate a
-/// process-wide font context or affect any registered font set.
+/// Validate at least one loadable face in a temporary database, without
+/// affecting any registered font set.
 pub fn validate_supported_font_data(bytes: &[u8]) -> Result<(), &'static str> {
     let mut database = fontdb::Database::new();
     database.load_font_data(bytes.to_vec());
@@ -129,8 +120,7 @@ impl FontSetId {
                     format!("file:{}", path.display())
                 },
             };
-            // Collections expose many faces with the same source. Hash their
-            // bytes once, while still recording every face and its ordering.
+            // Hash shared collection bytes once; retain each face in order.
             let digest = source_digests.entry(key).or_insert_with(|| {
                 FontContext::face_data(db, face.id)
                     .map(|bytes| (bytes.len() as u64, <[u8; 32]>::from(Sha256::digest(bytes))))
@@ -171,9 +161,7 @@ fn bundle_font_fingerprint() -> [u8; 32] {
     })
 }
 
-/// Shared owned copies of bundled bytes for hardware layouts. Static byte
-/// arrays cannot be represented as `Arc<[u8]>` without copying on every
-/// compile, so materialize each one exactly once.
+/// Copy bundled bytes into shared Arcs once, not per hardware layout.
 pub(crate) static SHARED_BUNDLED_FONT_DATA: std::sync::LazyLock<Vec<Arc<[u8]>>> =
     std::sync::LazyLock::new(|| BUNDLED_FONTS.iter().map(|face| Arc::from(face.data)).collect());
 
@@ -245,10 +233,8 @@ impl FontContext {
         self.registered_faces.len()
     }
 
-    /// Create an isolated font context with no system or bundled faces.
-    ///
-    /// This is intended for deterministic callers that provide their complete
-    /// font set explicitly (for example, cross-target text parity probes).
+    /// Empty system/bundled context for deterministic callers that supply
+    /// every face explicitly, e.g. cross-target parity probes.
     pub fn empty() -> Self {
         let db = std::sync::Arc::new(fontdb::Database::new());
         let base_font_digest = FontSetId::database_fingerprint(&db);
@@ -297,16 +283,12 @@ impl FontContext {
     }
 
     #[cfg(feature = "rich-text")]
-    /// Load the bold/italic emphasis faces of a family into the Typst world.
-    ///
-    /// `with_fonts_and_fallback` loads only the regular face, so `*bold*`,
-    /// `_italic_`, and `font_weight`/`font_style` variants fell back to regular.
-    /// Returns regular + bold + italic + bold-italic faces, empty if none.
+    /// Load regular, bold, italic, and bold-italic faces when available.
+    /// `with_fonts_and_fallback` alone loads regular, so Typst emphasis and
+    /// authored `font_weight`/`font_style` would otherwise fall back.
     pub(crate) fn load_font_emphasis_faces(&self, family: &str) -> Vec<Font> {
-        // Explicitly registered fonts are an overlay, not another source to
-        // merge with the host database. Return every registered face in reverse
-        // registration order: Typst retains the first equally ranked face, which
-        // matches the fast path's latest-registration-wins policy for exact ties.
+        // Explicit faces replace the host family. Reverse insertion order
+        // so Typst's first exact tie matches the fast path's newest face.
         let registered: Vec<Font> = self
             .registered_faces
             .iter()
@@ -516,12 +498,8 @@ impl FontContext {
         }
     }
 
-    /// Register a batch of in-memory fonts so `font_family` can name them.
-    ///
-    /// Cloning the font database is the expensive part of registration, so a
-    /// batch pays it once and computes the font-set content identity once instead
-    /// of once per face. Empty batches are a no-op and do not invalidate the
-    /// memoized text compilation cache.
+    /// Register fonts for `font_family` with one database clone and content
+    /// hash per batch. Empty batches leave the compilation cache unchanged.
     pub fn load_fonts<I>(&mut self, fonts: I)
     where
         I: IntoIterator<Item = Vec<u8>>,
@@ -529,9 +507,7 @@ impl FontContext {
         self.load_font_data(fonts.into_iter().map(Arc::<[u8]>::from));
     }
 
-    /// Register shared font bytes without an extra copy. The database still
-    /// builds its own face records; the Arc keeps source data alive for every
-    /// service that borrows or shares the registered face.
+    /// Keep shared font bytes alive without copying; build face records normally.
     pub fn load_font_data<I>(&mut self, fonts: I)
     where
         I: IntoIterator<Item = Arc<[u8]>>,
@@ -676,11 +652,8 @@ impl FontContext {
 
 // Font bundle
 
-/// A font entry in the bundled font set.
-///
-/// `weight`/`style` are the face's own CSS values, so the fast path can choose
-/// among a family's faces the way fontdb does; without them `font_weight` and
-/// `font_style` were no-ops on bundled text.
+/// Keep each bundled face's CSS weight/style so fast layout can rank faces
+/// as fontdb does.
 pub(crate) struct BundledFont {
     pub(crate) family: &'static str,
     pub(crate) data: &'static [u8],
@@ -791,9 +764,7 @@ pub const DEFAULT_MATH_FONT_FAMILY: &str = "Fira Math";
 /// The weight a caller that never says otherwise compiles at.
 pub const DEFAULT_FONT_WEIGHT: f32 = 400.0;
 
-/// Parsed bundled faces, built once per process. Every rich-text build used to
-/// parse all bundled bytes again; the vectors are small and `typst::Font` is
-/// refcounted, so caching them removes that per-build font-loading cost.
+/// Parse bundled fonts once; each Typst world clones only their handles.
 #[cfg(feature = "rich-text")]
 pub(crate) static BUNDLED_FONT_FACES: std::sync::LazyLock<Vec<Option<Font>>> =
     std::sync::LazyLock::new(|| {

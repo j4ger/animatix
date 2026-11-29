@@ -60,9 +60,8 @@ pub struct CachedGroupedText {
     pub names: std::sync::Arc<[String]>,
 }
 
-/// Process-wide memo table for compiled text, keyed by every input. It lives
-/// outside `Timeline` because the GUI rebuilds per keystroke; a shared table makes
-/// an unchanged actor cost one hash lookup instead of a full Typst pass.
+/// Cache across `Timeline` rebuilds: unchanged GUI text costs a lookup,
+/// not another Typst compilation.
 type TextCompileCache = std::collections::HashMap<TextCacheKey, std::sync::Arc<CachedText>>;
 
 #[cfg(not(test))]
@@ -72,22 +71,15 @@ fn compile_cache() -> &'static std::sync::Mutex<TextCompileCache> {
     CACHE.get_or_init(|| std::sync::Mutex::new(TextCompileCache::new()))
 }
 
-/// Run `f` against the process-wide compile memo table, recovering the map if a
-/// panic poisoned it.
+/// Access the shared memo, recovering after lock poisoning.
 #[cfg(not(test))]
 fn with_compile_cache<R>(f: impl FnOnce(&mut TextCompileCache) -> R) -> R {
     let mut cache = compile_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     f(&mut cache)
 }
 
-// Test builds get a **thread-local** memo table.
-//
-// The unit-test binary runs many tests in parallel in one process. A shared
-// table let one test's `clear_text_compile_cache` (or the cap eviction) drop an
-// entry another test was still asserting on — `compile_cache_keys_on_wrapping_params`
-// compared `Arc` pointers and flaked three runs in eight. Per-thread storage
-// gives every test the same isolation it would get from its own process, with no
-// test-order discipline to maintain.
+// Isolate tests so another test's clear or eviction cannot invalidate Arc
+// identity checks in compile_cache_keys_on_wrapping_params.
 #[cfg(test)]
 thread_local! {
     static TEST_COMPILE_CACHE: std::cell::RefCell<TextCompileCache> =
@@ -235,8 +227,7 @@ fn store_cached_text(key: TextCacheKey, compiled: CompiledText) -> std::sync::Ar
     entry
 }
 
-/// Compile text into glyph paths plus metrics, memoized process-wide. All text
-/// kinds funnel through here; identical requests pay the Typst cost once.
+/// Memoize glyph paths and metrics for all text kinds.
 pub fn compile_text_cached(
     request: &TextCompileRequest<'_>,
     font_ctx: &FontContext,
@@ -250,9 +241,8 @@ pub fn compile_text_cached(
     Ok(store_cached_text(key, compile_uncached(request, font_ctx)?))
 }
 
-/// Compile Typst markup into metadata-marked Equation fragment groups, memoized process-wide.
-/// The Equation path recompiles per frame (~2.5ms each without this memo;
-/// `benches/equation_frame.rs`), keyed like [`compile_text_cached`].
+/// Memoize Equation fragments (~2.5 ms/frame uncached; see
+/// `benches/equation_frame.rs`) using the [`compile_text_cached`] key layout.
 #[allow(clippy::too_many_arguments)] // Mirrors the compile_typst parameter set it wraps.
 pub fn compile_typst_grouped_cached(
     typst_markup: &str,
@@ -332,16 +322,10 @@ impl TextCompiler {
         Self::default()
     }
 
-    /// Compile a request into glyph paths, using the process-wide cache. Cache
-    /// hits return an `Arc<[TextPath]>` — one refcount bump instead of cloning
-    /// paths.
-    ///
-    /// The request is the complete input. Engine callers fold this compiler's
-    /// timeline-wide policy into the request they build once: `allow_fast_path`
-    /// comes from [`TextCompiler::text_fast_path`] and `palette` from
-    /// [`TextCompiler::highlight_palette`]. Keeping those fields in the request
-    /// means the compiler and direct [`compile_text_cached`] callers share one
-    /// cache key.
+    /// Compile shared glyph paths through the cache. Include timeline policy in
+    /// the request ([`TextCompiler::text_fast_path`],
+    /// [`TextCompiler::highlight_palette`]) so callers share the
+    /// [`compile_text_cached`] key.
     pub fn compile_request(
         &self,
         request: &TextCompileRequest<'_>,

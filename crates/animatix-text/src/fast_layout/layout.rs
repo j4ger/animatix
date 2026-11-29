@@ -1,9 +1,5 @@
-//! Shared layout internals for the fast text path.
-//!
-//! Everything the single-line ([`super::compile_text_fast`]) and wrapped
-//! ([`super::compile_text_fast_wrapped`]) entry points rely on: face
-//! resolution, tokenization, glyph emission, and centering. Both paths go
-//! through these helpers so they cannot drift apart.
+//! Face resolution, tokenization, and placement shared by
+//! [`super::compile_text_fast`] and [`super::compile_text_fast_wrapped`].
 
 use animatix_core::error::RenderError;
 use kurbo::{Affine, BezPath, Shape};
@@ -181,9 +177,8 @@ pub(super) fn tokenize_words(content: &str) -> Vec<TextToken<'_>> {
             .then_some(end)
         })
         .collect();
-    // Tabs can be returned as non-breaking segment boundaries by the line-break
-    // iterator when directional controls are adjacent. Keep whitespace as an
-    // explicit gap token so it is never sent to Rustybuzz as visible text.
+    // Bidi controls can make tabs nonbreaking. Keep them as gaps rather
+    // than visible text for Rustybuzz.
     for (start, ch) in content
         .char_indices()
         .filter(|(_, ch)| ch.is_whitespace() && *ch != '\u{a0}' && *ch != '\u{202f}')
@@ -447,12 +442,9 @@ pub(super) fn space_advance(
     }
 }
 
-/// Append one shaped token's glyphs at `(x, y)`.
-///
-/// Every shaped glyph gets a hardware descriptor (even when the face has no
-/// outline for it, so Vello can draw a fallback); outline glyphs additionally
-/// become [`TextPath`]s. Shared by both layout paths and by the wrapped path's
-/// ellipsis so the scale/translate convention exists once.
+/// Place a token's glyphs at `(x, y)`, including ellipses. Give every glyph
+/// a hardware descriptor for Vello fallback, even without an outline
+/// [`TextPath`].
 #[inline]
 #[allow(clippy::too_many_arguments)] // One glyph run needs position, ids, and target lists.
 pub(super) fn emit_shaped_glyphs(
@@ -507,11 +499,8 @@ pub(super) fn emit_shaped_glyphs(
     }
 }
 
-/// Center compiled paths and package them with metrics and hardware runs.
-///
-/// `ascent`/`descent` are already scaled to points. Both layout paths finish
-/// through here so the centering convention and hardware-run grouping cannot
-/// drift between them.
+/// Center outlines and hardware runs once for both layout paths.
+/// `ascent`/`descent` are already scaled to points.
 pub(super) fn finalize_layout(
     mut glyphs: Vec<TextPath>,
     pending_hardware: Vec<HardwarePendingGlyph>,

@@ -43,10 +43,7 @@ fn typst_text_set_rules(
 ) -> String {
     let mut parts: Vec<String> = Vec::new();
 
-    // Weight: Typst accepts a CSS keyword *or* an integer. The number goes
-    // through as authored, because the keyword form is a nine-value ladder and
-    // mapping to it threw away every weight between the rungs — which is what
-    // made `font_weight` un-animatable even where a face could answer it.
+    // Keep numeric weights; CSS keywords quantize the animation to nine steps.
     if (font_weight - DEFAULT_FONT_WEIGHT).abs() > f32::EPSILON {
         parts.push(format!("weight: {}", font_weight.round() as i32));
     }
@@ -55,7 +52,6 @@ fn typst_text_set_rules(
         parts.push("style: \"italic\"".to_string());
     }
 
-    // Letter spacing (tracking)
     if letter_spacing != 0.0 {
         parts.push(format!("tracking: {}pt", letter_spacing));
     }
@@ -82,11 +78,8 @@ fn typst_par_leading_rule(line_height: f32) -> String {
 }
 
 #[cfg(feature = "rich-text")]
-/// Build a `#set page` rule sized to the content.
-///
-/// Without an explicit page rule, Typst defaults to an A4 page (~453pt usable width)
-/// and wraps lines. Sized to `max_width` when set, otherwise sized generously to
-/// keep content on one line.
+/// Avoid Typst's A4 wrapping (~453 pt usable): use authored `max_width` or
+/// a generous page wide enough for one line.
 fn typst_page_preamble(
     max_width: f32,
     content: &str,
@@ -217,8 +210,7 @@ pub fn compile_typst_with_sources(
     );
     let extra_rules = typst_text_set_rules(font_weight, font_style, letter_spacing, word_spacing);
     let leading_rule = typst_par_leading_rule(line_height);
-    // Include math font so that $...$ math expressions compile correctly.
-    // Mirror the compile_math show-rule for math.equation font.
+    // Keep the $…$ math font consistent with compile_math.
     let page_preamble = if sources.is_some() && max_width <= 0.0 {
         "#set page(width: auto, height: auto, margin: 0pt)\n".to_owned()
     } else {
@@ -279,9 +271,8 @@ pub fn compile_text(
     let fallback = collect_fallback_fonts(font_ctx, text, &font, font_weight, font_style);
     let extra_rules = typst_text_set_rules(font_weight, font_style, letter_spacing, word_spacing);
     let leading_rule = typst_par_leading_rule(line_height);
-    // Use Typst raw block (4 backticks) to avoid markup interpretation of user text.
-    // 4-backtick delimiter handles text containing up to 3 consecutive backticks.
-    // Block raw also handles newlines, which inline raw cannot.
+    // Four-backtick raw block keeps input literal, including newlines and
+    // up to three consecutive backticks.
     let escaped = text.replace('\\', "\\\\");
     let page_preamble = typst_page_preamble(max_width, text, font_size, letter_spacing);
     let base_markup = format!(
@@ -427,25 +418,14 @@ fn typst_rgb(color: [f32; 4]) -> String {
 }
 
 #[cfg(feature = "rich-text")]
-/// Build Typst markup that highlights `code` as `language`, using Typst's own
-/// `raw` syntax set (`RAW_SYNTAXES`) and theme (`RAW_THEME`) so the colours
-/// match what a `#set raw(theme: auto)` fence would produce.
+/// Use Typst's raw syntax/theme (`RAW_SYNTAXES`, `RAW_THEME`); return `None`
+/// for an unknown language so the caller emits a plain fence.
 ///
-/// Returns `None` when the language has no syntax definition (the caller then
-/// falls back to a plain fence).
-///
-/// Two deliberate departures from a raw fence, both to defeat Typst's inline
-/// line builder, which drops whitespace-only inline elements (it treats a
-/// styled-run boundary as a line-break opportunity and trims the space):
-/// - whitespace-only pieces are merged into their neighbouring token, so every space lives *inside*
-///   a non-empty `#text` element and survives;
-/// - each source line is emitted as its own run of `#text` spans joined by a forced line break
-///   (`\`), because a bare newline in markup collapses to a space.
-///
-/// Tokens whose colour equals the theme's base foreground are emitted without a
-/// `fill`, so they inherit the actor's own `color` (set by the caller's
-/// `#set text`). Only the string metacharacters `\` and `"` are escaped — the
-/// token text never reaches Typst as markup.
+/// Typst trims standalone whitespace runs, so merge them into adjacent
+/// tokens' `#text` spans. Join source lines with forced breaks (`\`) because
+/// bare markup newlines collapse. Base foreground tokens omit `fill` to
+/// inherit the actor's color. Escape only `\` and `"`: tokens stay in strings,
+/// never markup.
 fn highlighted_code_markup(
     code: &str,
     language: &str,
@@ -559,8 +539,7 @@ pub fn compile_code(
     let fallback = collect_fallback_fonts(font_ctx, code, &font, font_weight, font_style);
     let extra_rules = typst_text_set_rules(font_weight, font_style, letter_spacing, word_spacing);
     let leading_rule = typst_par_leading_rule(line_height);
-    // Typst's `raw` show rule renders at 0.8em; match that scale for the span
-    // path so toggling `language` does not resize the block.
+    // Match raw's 0.8em scale so toggling language cannot resize the block.
     let code = code_layout_source(code, usize::from(options.tab_width.max(1)));
     let highlighted_markup = if language.is_empty() {
         None

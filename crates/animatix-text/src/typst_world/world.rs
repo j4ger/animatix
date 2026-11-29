@@ -46,9 +46,7 @@ fn build_world(
         .iter()
         .any(|font| font.eq_ignore_ascii_case(DEFAULT_CODE_FONT_FAMILY));
 
-    // Load bundled fonts. The parsed faces are process-wide; only the
-    // refcounted handles are cloned into this world. An explicitly registered
-    // family replaces its bundled counterpart for this compilation.
+    // Clone shared parsed handles. Explicit families replace bundled ones.
     for (bf, cached) in BUNDLED_FONTS.iter().zip(BUNDLED_FONT_FACES.iter()).filter(|(bf, _)| {
         font_ctx.include_bundled
             && !is_overlay_family(bf.family)
@@ -61,14 +59,10 @@ fn build_world(
         fonts.push(font);
     }
 
-    // The variable pair, always. Serving only the weights the statics have faces
-    // for is tempting and wrong: measured on the compiled-ink ramp, a face swap
-    // at each canonical value makes the axis non-monotone — `font_weight: 450`
-    // drew *heavier* (516.3 px) than `500` (508.8 px), and 599 / 600 / 601 came
-    // out 533.2 / 553.8 / 533.5. Typst scores an axis-capable face at distance 0
-    // for any in-range request (`FontBook::distance`), so registering these faces
-    // makes it the one that answers, and the ramp becomes monotone; the statics
-    // stay in the book as the fallback the request would land on anyway.
+    // Always register the variable pair: `FontBook::distance` ranks in-range
+    // axis faces at zero. Static swaps made ink non-monotone (450/500:
+    // 516.3/508.8 px; 599/600/601: 533.2/553.8/533.5 px). Keep the statics
+    // for fallback.
     for font in VARIABLE_FONT_FACES
         .iter()
         .filter(|font| font_ctx.include_bundled && !is_overlay_family(&font.info().family))
@@ -77,19 +71,15 @@ fn build_world(
         fonts.push(font.clone());
     }
 
-    // Every explicitly registered face is part of this prepared font set,
-    // even when generated Typst source (for example str.from-unicode) hides
-    // its glyphs from the source-text fallback scan. Keep registration order
-    // reversed so exact metadata ties prefer the latest registered face.
+    // Include all explicit faces: str.from-unicode can hide glyphs from a
+    // source scan. Reverse registration so the latest face wins ties.
     for font in font_ctx.registered_typst_fonts() {
         book.push(font.info().clone());
         fonts.push(font);
     }
 
-    // Load requested extra fonts via persistent FontContext. Existing bundled
-    // families keep their default metrics unless the caller registered an
-    // explicit overlay. The context returns all registered overlay faces, while
-    // unregistered system families use four queried emphasis faces.
+    // Preserve bundled metrics unless an overlay replaces them. Load all
+    // overlay faces or query four system emphasis variants.
     let mut handled_families: Vec<String> = Vec::new();
     for family in extra_fonts {
         if handled_families.iter().any(|loaded| loaded.eq_ignore_ascii_case(family)) {
@@ -118,8 +108,7 @@ fn build_world(
         }
     }
 
-    // Append glyph-fallback faces covering characters the requested families
-    // cannot render (CJK, Cyrillic, ...). One representative face per family.
+    // Add one fallback face per family for uncovered glyphs (CJK, Cyrillic, …).
     for font in fallback_fonts {
         if fonts.iter().any(|f| f.info().family.eq_ignore_ascii_case(&font.info().family)) {
             continue;
