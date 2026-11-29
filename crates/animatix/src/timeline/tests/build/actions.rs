@@ -8,9 +8,7 @@ use crate::timeline::{Timeline, Value};
 
 #[test]
 fn brace_list_with_non_numeric_element_warns() {
-    // Heterogeneous lists stay rejected (no silent 0.0 coercion): a
-    // non-numeric element produces an InvalidPropertyValue diagnostic and
-    // the previous position is kept.
+    // Reject the entire list and keep the previous position; don't coerce to 0.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (480, 270) }
 
@@ -67,8 +65,7 @@ r: Rect, at: (100, 50), size: (120, 70), color: (1, 1, 1, 1), corner_radius: 30 
 "#;
     let report = build(source);
     let id = report.output.get_entity_id("r").expect("track r");
-    // corner_radius lives in the shape component store, so the world-aware
-    // accessors are the ones that can see it.
+    // Sample corner_radius through the shape component, not the track alone.
     assert_eq!(
         report
             .output
@@ -96,9 +93,8 @@ r: Rect, at: (100, 50), size: (120, 70), color: (1, 1, 1, 1), corner_radius: 30 
     );
 }
 
-// `config { duration: N }` is documented as overriding the keyframe-inferred
-// duration (docs/spec.md, "Config key scopes"), and the per-scene composition
-// path has always honoured it. These pin the single-scene equivalent.
+// Match composition: authored duration overrides keyframe inference
+// (docs/spec.md, "Config key scopes").
 
 const SCENE_WITH_DURATION: &str = r#"
 config { colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 2.0 }
@@ -281,16 +277,12 @@ box: Ellipse, size: (140, 140), color: accent.success [900ms, strategy: match]
         "shape_type at t=500ms must still be Rect"
     );
 
-    // The frame-time primitive must follow the shape_type track, not the
-    // (last-write-wins) track identity: the actor renders as the declared
-    // Rect until the morph beat and as the re-declared Ellipse after it.
+    // Sample shape_type by frame; track identity is last-write-wins.
     assert_eq!(shape.render_type_name(timeline.world.actor_type(track), 500), "Rect");
     assert_eq!(shape.render_type_name(timeline.world.actor_type(track), 1_400), "Rect");
     assert_eq!(shape.render_type_name(timeline.world.actor_type(track), 2_400), "Ellipse");
 
-    // The interpolated-path render window is the open interval of the type
-    // switch: endpoint frames draw the endpoint primitive, the interior draws
-    // the morphing silhouette.
+    // Draw interpolated paths only inside the interval, never at its endpoints.
     assert!(!shape.cross_type_morph_at(500));
     assert!(!shape.cross_type_morph_at(1_400));
     assert!(shape.cross_type_morph_at(1_900));
@@ -317,10 +309,8 @@ bounce(target: a, duration: 1s, intensity: 100)
     // Hop 2 keeps 0.6² of the height and 0.6 of the airtime.
     assert!(y(545) > -40.0 && y(545) < -30.0, "second apex should be ~36px, got {}", y(545));
     assert!(y(1000).abs() < 1.5, "the actor must finish where it started, got {}", y(1000));
-    // A rise decelerates and a fall accelerates: that pair is the parabola, so
-    // the arc must not be linear in either half. A quarter into the rise the
-    // actor is already most of the way up; a quarter into the fall it has
-    // barely left the apex.
+    // A quarter into each parabolic half: rise gains 7/16 height,
+    // fall loses only 1/16.
     assert!(y(52) < -35.0, "rising should be front-loaded, got {}", y(52));
     assert!(y(262) < -85.0, "falling should be back-loaded, got {}", y(262));
 }
@@ -397,8 +387,7 @@ fn stroke_only_shapes_inherit_an_authored_color_into_their_stroke() {
         let track = report.output.world.tracks.get_id("a").expect("track");
         let stroke = report.output.world.style(track).stroke_color.get(0, [0.0; 4]);
         let fill = report.output.world.style(track).color.get(0, [0.0; 4]);
-        // Assert the tracks exist, not just that they agree: two absent tracks
-        // both read back as the [0,0,0,0] default and would match vacuously.
+        // Two absent tracks would match at the transparent default.
         assert!(fill != [0.0, 0.0, 0.0, 0.0], "{label}: no color track was built at all");
         assert_eq!(
             stroke, fill,
@@ -452,8 +441,7 @@ fn a_redeclaration_starts_from_what_it_replaces_not_from_its_target() {
         let timeline = build(&(prelude.to_string() + tail)).output;
         let track = timeline.world.get_id("a").unwrap_or_else(|| panic!("{label}: no track 'a'"));
 
-        // The frame before the stamp is still the declared ellipse, and still
-        // carries no blue at all.
+        // The pre-stamp ellipse must not pick up the target's blue.
         assert_eq!(
             timeline
                 .world
@@ -468,7 +456,6 @@ fn a_redeclaration_starts_from_what_it_replaces_not_from_its_target() {
             "{label}: the pre-morph frame started from the target colour: {:?}",
             timeline.world.style(track).color.get(999, [0.0; 4])
         );
-        // And the morph itself still lands on the target.
         assert_eq!(
             timeline
                 .world
@@ -506,9 +493,8 @@ t.text = \"second\"
             "first",
             "the text swap leaked into the frame before its stamp at {ms}ms"
         );
-        // The renderer cross-fades whenever a segment is open *between two
-        // different strings*; a segment whose endpoints are the same string is
-        // harmless, so that is the property asserted here.
+        // An open segment is safe if both strings match; only different
+        // endpoints trigger the renderer's cross-fade.
         if let Some((_, prev, found, _, _)) =
             text.text_content.as_ref().and_then(|track| track.interpolation_segment(ms))
         {
@@ -555,9 +541,8 @@ r.opacity = 0.0
 
 #[test]
 fn gradient_paints_are_parsed_stamped_and_interpolated() {
-    // `fill_gradient:` / `stroke_gradient:` are registry-backed paints: the
-    // declaration seeds them, dated assignments interpolate, and the shared
-    // `gradient_extend:` / `gradient_space:` settings ride the stamp.
+    // Declaration seeds both paints; a dated assignment interpolates paint
+    // and carries the shared gradient_extend/gradient_space settings.
     let source = r##"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -639,8 +624,7 @@ r.fill_gradient = radial((0.5, 0.5), 0.2, {(0%, hex_color("ff0000")), (100%, hex
         stroke.shape
     );
 
-    // The brush actually materializes: positioned in the shape's bbox it keeps
-    // every stop, which is what the renderer hands to Vello.
+    // Position the brush in the shape bounds; Vello must receive every stop.
     let brush = stroke.to_peniko(kurbo::Rect::new(100.0, 297.0, 500.0, 303.0), 1.0);
     assert_eq!(brush.stops.len(), 3);
     assert!(matches!(brush.kind, peniko::GradientKind::Sweep(_)));
@@ -648,9 +632,7 @@ r.fill_gradient = radial((0.5, 0.5), 0.2, {(0%, hex_color("ff0000")), (100%, hex
 
 #[test]
 fn seamless_loop_lints_values_that_do_not_wrap() {
-    // `config { seamless_loop: true }` asks the build to check the seam: a
-    // keyframed value that differs between the first and last frame jumps on
-    // every replay. A scene whose values do wrap must stay quiet.
+    // `seamless_loop` warns on different endpoint values (a jump on replay).
     let broken = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360), seamless_loop: true }
 
@@ -661,9 +643,7 @@ box.at = (200, 180)
 #2s
 box.at = (440, 180)
     "#;
-    // The fixed version of the same scene: no entrance (an actor that fades in
-    // is transparent at frame 0 and opaque at the end, which is itself a seam)
-    // and a position that returns to where it started.
+    // Omit the entrance so visibility also matches at the seam.
     let seamless = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360), seamless_loop: true }
 
@@ -699,9 +679,8 @@ box.at = (200, 180)
     );
 }
 
-/// The camera is not a track, so the seam walk over `tracks` cannot see it. A
-/// scene that ends pushed in and restarts unzoomed jumps at every replay exactly
-/// like an un-wrapped `at`, so `Camera::seam_pairs` feeds the same check.
+/// A replay jump in camera zoom must also warn. `Camera::seam_pairs` supplies
+/// the endpoints because camera state is outside the actor tracks.
 #[test]
 fn seamless_loop_lints_camera_axes() {
     let pushed = r#"
@@ -750,9 +729,7 @@ fn report_message(source: &str) -> String {
 
 #[test]
 fn settle_in_and_pop_in_ramp_scale_onto_the_authored_scale() {
-    // The entrance presets are a fade plus a scale ramp *onto* what the actor
-    // already authored, so `scale: 2` still ends at 2 instead of being
-    // flattened to 1 by the entrance.
+    // Entrance scale is relative to the actor's authored target, not 1.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -797,8 +774,7 @@ pop_in(target: chip, duration: 500ms)
         "settle_in must be mid-fade at the halfway point, got {opacity_mid}"
     );
 
-    // pop-in: starts at 60% and overshoots past its target, which is what the
-    // `back` arrival buys.
+    // `pop-in` starts at 60%; the `back` ease overshoots the target.
     let crate::timeline::PropertyValue::F32(pop_start) = read("chip", "scale", 1000) else {
         panic!("expected a numeric scale");
     };
@@ -818,8 +794,7 @@ pop_in(target: chip, duration: 500ms)
 
 #[test]
 fn anticipate_inserts_a_counter_move_before_the_travel() {
-    // `[anticipate: 100ms]` leans the actor back by 12% of its travel before
-    // the move starts, so the translation reads as intentional.
+    // `[anticipate: 100ms]` moves back 12% of the travel before the stamp.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -865,9 +840,7 @@ move(target: dot, to: (200, 0), duration: 500ms, anticipate: 100ms)
 
 #[test]
 fn cli_defines_shadow_the_authored_let_defaults() {
-    // `--set NAME=VALUE` is the template × data seam: the file declares its
-    // defaults with a top-level `let`, and the command line replaces them
-    // before anything resolves against the build environment.
+    // `--set NAME=VALUE` replaces top-level `let` defaults before build resolution.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -896,9 +869,7 @@ fade_in(target: t, duration: 200ms)
     );
     let timeline = report.output;
 
-    // The override must reach the *resolved* properties, not just the
-    // environment — re-applying the values after the walk would leave every
-    // property that already resolved against them at its authored default.
+    // Inspect resolved properties: applying overrides after the build walk is too late.
     let sampled = |label: &str, prop: &str| property_or_default(&timeline, label, prop, 0);
     assert_eq!(
         sampled("t", "text"),
@@ -918,9 +889,7 @@ fade_in(target: t, duration: 200ms)
 
 #[test]
 fn beat_stamps_resolve_against_the_declared_tempo() {
-    // `#2b` is a musical stamp: its millisecond position comes from the scene's
-    // `config { bpm: … }`, so a retempo moves the whole arrangement without
-    // editing any stamp.
+    // Retiming `bpm` shifts `#2b` without editing the stamp.
     let source = |config: &str| {
         format!(
             r#"
@@ -1023,7 +992,6 @@ fn unknown_icon_warns() {
 
 #[test]
 fn an_authored_scale_reaches_the_transform() {
-    // `scale:` on an actor declaration must reach the initial transform keyframe.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -1049,9 +1017,7 @@ fade_in(target: box, duration: 200ms)
 
 #[test]
 fn move_along_bakes_arc_length_keyframes_onto_the_route() {
-    // `move … [along: {…}]` must land on the route at constant speed: sampling by
-    // arc length is the whole point, since the bezier parameter would crawl
-    // through the curve and sprint along the straight.
+    // Route progress uses arc length; uniform Bézier parameters vary speed.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -1067,8 +1033,7 @@ move(target: dot, along: {move_to(100, 100), line_to(500, 100)}, duration: 2s)
     let track = timeline.world.tracks.get_id("dot").unwrap();
     let at = |ms: u64| vec2_property(&timeline, "dot", "position", ms).expect("position");
 
-    // 2.5s is the far end of the 2s travel; 1.5s is the halfway mark, which on a
-    // 400-unit straight route must sit at x = 300 (arc length, not the parameter).
+    // The 2 s run starts at 0.5 s. Half the 400-unit route lands at x = 300.
     let mid = at(1500);
     assert!(
         (mid[0] - 300.0).abs() < 6.0,
@@ -1095,9 +1060,7 @@ move(target: dot, along: {move_to(100, 100), line_to(500, 100)}, duration: 2s)
 
 #[test]
 fn draw_in_by_word_steps_through_the_words() {
-    // `draw-in` on text is a typewriter by default; `by: word` brings each word
-    // in as a step, which is the difference between a caption typing out
-    // letter-by-letter and a line of kinetic typography landing in phrases.
+    // `by: word` reveals whole words by step; the default types characters.
     let build_variant = |extra: &str| {
         let source = format!(
             r#"
@@ -1125,9 +1088,8 @@ draw_in(target: line, duration: 4s{extra})
         assert_eq!(indices, expected, "{ms}ms");
     }
 
-    // The default stays a smooth typewriter, and it inherits the role default
-    // for entrances: `expo-out` puts a quarter of the *time* at ~82% of the
-    // characters, which is why the reveal reads as arriving rather than ticking.
+    // The typewriter inherits the entrance `expo-out`: 25% of the time
+    // reveals about 82% of the characters.
     let chars = build_variant("");
     let mid = progress_at(&chars, 1000);
     assert!(

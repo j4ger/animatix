@@ -38,8 +38,7 @@ fn test_for_loop_tuple_destructuring_creates_actors() {
 
 #[test]
 fn test_for_loop_tuple_with_vec2_values() {
-    // Create a for loop iterating over a variable holding Vec2 values
-    // This tests the Vec2 destructuring path in bind_loop_var
+    // Vec2 entries exercise bind_loop_var's vector destructuring.
     let ast = vec![keyframe(
         0.0,
         vec![Stmt::ForLoop {
@@ -76,15 +75,12 @@ fn test_for_loop_tuple_with_vec2_values() {
 
     let timeline = report.output;
 
-    // Two actors should have been created (one per iteration)
-    // They have the same label "point" so only the last one persists
+    // Both iterations reuse "point", so there is a single track to inspect.
     assert!(timeline.world.tracks.contains_key("point"), "Expected point track");
 
-    // The last iteration sets at to (25, 35)
     let track = timeline.world.tracks.get_id("point").unwrap();
     if let Some(pos_track) = &timeline.world.geometry(track).position {
         let pos = pos_track.evaluate(0);
-        // position may be stored as Vec2 or individually
         assert!(
             (pos[0] - 25.0).abs() < 0.01 || (pos[0] - 5.0).abs() < 0.01,
             "Expected point x ~25 or ~5 (last iteration), got {}",
@@ -100,9 +96,8 @@ fn test_for_loop_tuple_with_vec2_values() {
 
 #[test]
 fn test_for_loop_tuple_destructuring_with_let_decl() {
-    // Test that tuple destructuring in for loops works with let declarations
-    // using a list literal as the iterable (not a variable, since variables
-    // that evaluate to Value::List are wrapped as a single item)
+    // Use a literal to iterate multiple items: a bound Value::List is
+    // wrapped as one destructuring item.
     let source = r#"
         #0s
         for (a, b) in {(1, 2), (3, 4)} {
@@ -119,15 +114,12 @@ fn test_for_loop_tuple_destructuring_with_let_decl() {
         .collect();
     assert!(errors.is_empty(), "Expected no build errors, got: {:?}", errors);
 
-    // The for loop should execute without panicking
     let timeline = report.output;
-    // sum should have a variable track since it was declared in the for loop body
     assert!(
         timeline.variable_tracks.contains_key("sum"),
         "Expected variable track for 'sum'"
     );
-    // The variable track has one keyframe at t=0 (last iteration wins since
-    // both iterations run at the same time_ms)
+    // Both iterations share the stamp, so the last keyframe wins.
     let sum_track = timeline.variable_tracks.get("sum").unwrap();
     assert_eq!(sum_track.keyframes.len(), 1, "Expected 1 keyframe for sum (both at t=0)");
     let sum_value = sum_track.keyframes.get(&0);
@@ -284,7 +276,6 @@ bg: Filter {
     assert_eq!(chain.instances[0].id.as_str(), "Blur");
     assert_eq!(chain.instances[0].params.f32_at(0), 10.0);
 
-    // Effects are not actors: no track is created for the stage label.
     assert!(!timeline.world.tracks.contains_key("soft"));
 }
 
@@ -439,9 +430,8 @@ bg: Filter {
     );
 }
 
-/// A plugin effect registered in the extension registry lowers like a
-/// built-in: `effect_for_type` finds it and the scope chain carries a stage
-/// whose identity is the authored name.
+/// `effect_for_type` must lower extensions like built-ins, preserving the
+/// authored stage identity.
 #[test]
 fn plugin_effect_lowers_into_scope_chain() {
     use crate::timeline::effects::{
@@ -531,8 +521,7 @@ fn stroke_only_path_keeps_authored_fill_opacity() {
 fn typst_and_code_accept_uniform_text_content_property() {
     use crate::timeline::TrackAccessor;
 
-    // Uniform `text:` property declarations must populate the text content
-    // track for Typst and Code actors.
+    // Typst and Code share the generic text content lane.
     let source = r#"
 a: Typst, text: "hello typst"
 b: Code, text: "hello code"
@@ -547,9 +536,8 @@ b: Code, text: "hello code"
     assert_eq!(code_text, "hello code", "Code should read content from `text:`");
 }
 
-/// `Code, language: "rust"` reaches the text lane through the generic property
-/// pipeline (the `ActorField::Language` binding), so the frame-time compile
-/// can pick it up; an absent `language` stays empty (plain rendering).
+/// `ActorField::Language` feeds frame-time Code compilation; an empty lane
+/// means plain text.
 #[test]
 fn code_language_reaches_text_lane() {
     use crate::timeline::TrackAccessor;
@@ -605,9 +593,7 @@ t: Text, text: "hello", font_size: theme.text_md, color: accent.primary
 
 #[test]
 fn letchain_evaluates_with_shadowing_and_restores_env() {
-    // Build-time let-bound block closure: sequential bindings see earlier
-    // ones, shadowing wins innermost, and the caller env is restored (a later
-    // read of the shadowed name must see the original value).
+    // Sequential bindings see earlier ones; shadowing must not leak to callers.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (480, 270) }
 
@@ -653,9 +639,7 @@ label.text = format("step(2)={} base={}", step(2), base)
 
 #[test]
 fn letchain_inside_plot_closure_is_dynamic_and_finite() {
-    // A block-bodied plot closure that references `t` must classify the plot
-    // as dynamic (references_ident walks LetChain bindings + tail) and every
-    // sampled y must be finite.
+    // references_ident must see `t` inside LetChain bindings and the tail.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -693,9 +677,7 @@ fade_in(target: c, duration: 100ms)
 
 #[test]
 fn is_animating_guards_on_property_state() {
-    // The & reference + is_animating query: `at` is keyframed (flag flips
-    // with the interpolation window), `scale` has no track (always false),
-    // and the composition drives an idle/tracking style switch.
+    // `is_animating` flips for keyed `at`, always false for unkeyed `scale`.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -716,9 +698,7 @@ always {
 }
     "#;
     let timeline = build(source).output;
-    // The always block overrides the status text per frame — the override is
-    // only visible through full pipeline evaluation (execute_modifier_ir),
-    // not through the text track's keyframes.
+    // Read evaluated text: `execute_modifier_ir` overrides it outside the track.
     use crate::timeline::modifier_runtime::ir::{ModifierOverrides, execute_modifier_ir};
     let status_at = |time_ms: u64| -> String {
         let mut overrides = ModifierOverrides::default();
@@ -740,9 +720,8 @@ always {
         }
     };
 
-    // t=500ms: the declaration position seeds a t=0 keyframe, so the span
-    // up to the first assignment reads as inside a segment — true (see spec:
-    // declaration positions count as keyframes).
+    // At 500 ms the declaration's t=0 keyframe still opens a segment
+    // to the first assignment (see spec).
     assert_eq!(status_at(500), "moving");
     assert_eq!(status_at(1500), "moving");
     // t=2500ms: after the last keyframe (2s) — no next keyframe, at rest.
@@ -751,8 +730,7 @@ always {
 
 #[test]
 fn is_animating_requires_property_reference() {
-    // Passing a plain value instead of &actor.prop must be a clear type
-    // error, not a silent false.
+    // Reject values that aren't `&actor.prop`; don't silently return false.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (480, 270) }
 
@@ -761,14 +739,11 @@ label: Text, text: "t"
 #0.5s
 label.text = format("{}", is_animating(5))
     "#;
-    // The call itself builds; the frame-time evaluation must carry the type
-    // error through the text override failure path (runtime diagnostics), so
-    // rely on the unit-level check below for the message.
+    // The call builds. Check the runtime type error through env dispatch below.
     let _report = build(source);
 
     let mut env = crate::timeline::Environment::new();
     crate::timeline::load_standard_library(&mut env);
-    // Through the env dispatch (the same path `always` uses).
     let err = crate::timeline::utils::evaluate_call_value(
         "is_animating",
         vec![crate::timeline::Value::Num(5.0)],
@@ -805,9 +780,7 @@ label.text = format("add20(4) = {}", add20(4))
 
 #[test]
 fn effect_keys_on_non_action_hosts_warn() {
-    // The effect-key whitelist is Action-only: the same keys on an
-    // assignment or actor declaration are silent no-ops today, and the
-    // host-gated whitelist must surface them.
+    // Effect keys are Action-only; flag otherwise ignored assignments/declarations.
     let source = r#"
         config { colorscheme: "editorial-dark", canvas_size: (480, 270) }
 
@@ -967,9 +940,8 @@ long.text_max_width = 60
         crate::renderer::text::measure_text_paths(paths)[0]
     };
 
-    // The declaration's compiled paths must actually wrap: the bounded actor
-    // is narrower than the same text declared with no wrap width. The runtime
-    // assignment must then narrow the rendered glyphs further.
+    // Check glyph bounds, not just stored values: the declaration wraps and
+    // the runtime assignment narrows it further.
     let unwrapped = timeline
         .world
         .text_or_default(unwrapped_id)

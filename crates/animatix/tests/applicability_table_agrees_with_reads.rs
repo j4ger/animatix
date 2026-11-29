@@ -1,30 +1,17 @@
 //! The `Applicable` table must agree with what the primitives actually read.
 //!
-//! `Applicable::Actors(&[…])` rows are the inspector's property list, the plan
-//! slot filter, and — since this round — the build's `inapplicable-property`
-//! lint. Nothing checked those rows against the `match prop.name.as_str()` arms
-//! in the primitives themselves, so a row could omit a type that reads the
-//! property and only a false positive in someone's editor would notice. Two were
-//! wrong when this test was written: `text_max_width` listed only `Legend` while
-//! the text engine treats it as the canonical wrap width (94 shipped scenes),
-//! and `font_size` omitted `Legend`, which reads it for its own labels.
+//! Rows drive the inspector, plan slot filter and `inapplicable-property` lint.
+//! Omitting a reader can hide a working property (e.g. `Legend.font_size`).
 //!
-//! Scope, stated honestly:
-//! - `Actors(&[…])` and `ShapeKinds(&[…])` rows are cross-checked — 58 + 4 of the table's rows.
-//!   A `ShapeKinds` row declares a shape capability rather than a name list, so its type list is
-//!   reconstructed from the catalog (`animatix_core::builtins::caps_for_type` / `CATALOG`): every catalog
-//!   type whose `caps.shape` is one of the listed kinds. That keeps the coverage these rows had
-//!   when they were written as `Actors(&["Ellipse"])`-style name lists. The remaining
-//!   capability-shaped rows (`TextLike`, `SizedActors`, …) need an `ActorCaps` predicate
-//!   evaluation this test deliberately does not reconstruct.
-//! - A read is recognised as a `"name" =>` match arm or a `== "name"` test inside the primitive's
-//!   own file. Reads that live in shared helpers are not attributed to a type, so the test can
-//!   under-report, never invent.
+//! This check covers `Actors` and `ShapeKinds` (expanded through the built-in
+//! catalog), not general capability predicates such as `TextLike`. It scans
+//! each primitive's own source for name literals followed by `=>` or `==`;
+//! shared helpers and typed reads are not attributed to a primitive.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// `property name -> the type list its `Actors` row declares`.
+/// Explicit actor types by property.
 fn actor_rows() -> BTreeMap<String, Vec<String>> {
     let mut rows = BTreeMap::new();
     for desc in animatix_core::property::PROPERTY_DESCRIPTORS {
@@ -35,13 +22,7 @@ fn actor_rows() -> BTreeMap<String, Vec<String>> {
     rows
 }
 
-/// `property name -> the type list its `ShapeKinds` row declares`, expanded
-/// through the catalog.
-///
-/// A `ShapeKinds(&[ShapeKind::Ellipse])` row means "every actor that *is* an
-/// ellipse", not one hand-written name, so the declared list has to be rebuilt
-/// from `caps.shape`. Without this the four shape rows would fall out of the
-/// cross-check entirely when they were converted from name lists.
+/// Actor types by property, expanded from `ShapeKinds` via catalog `caps.shape`.
 fn shape_kind_rows() -> BTreeMap<String, Vec<String>> {
     let mut rows = BTreeMap::new();
     for desc in animatix_core::property::PROPERTY_DESCRIPTORS {
@@ -61,9 +42,8 @@ fn shape_kind_rows() -> BTreeMap<String, Vec<String>> {
     rows
 }
 
-/// Property names a primitive file matches on: `"name" =>` arms and
-/// `== "name"` comparisons (the latter only when the literal is on the left of
-/// the operator, which is how the `prop.name == "x"` reads are written too).
+/// Raw source scan: `"name" =>` arms and comparisons with the literal before `==`.
+/// Not a Rust lexer; a matching expression in a comment can count.
 fn read_properties(source: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     let bytes = source.as_bytes();
@@ -93,13 +73,8 @@ fn read_properties(source: &str) -> Vec<String> {
 
 #[test]
 fn bar_chart_gap_is_applicable_to_bar_chart() {
-    // The generic test above cannot see this one: `BarChart` has no primitive
-    // file reading its properties, because the chart's builder lives in the
-    // shared plot builder (`timeline/build/plot.rs`) rather than in
-    // `src/primitives/`. `gap` was listed for the layout containers alone while
-    // that builder read it as the bar spacing, so `animatix check` reported
-    // `unknown-property` for a property that works and documented, and the
-    // inspector left it off BarChart's property list.
+    // BarChart reads gap in the plot builder, outside the primitive scan.
+    // Leaving it out of the row hid its working spacing control in the inspector.
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let rows = actor_rows();
     let gap_types = rows
@@ -190,22 +165,8 @@ fn every_actor_row_covers_the_type_that_reads_it() {
     );
 }
 
-/// Properties that are genuinely consumed but not by their *name string* in the
-/// engine, with the typed field that reads them. This list is the whole point of
-/// the test below: adding an entry is an assertion that something reads the
-/// property, so a new entry needs a reason, not a shrug.
-///
-/// Reasons that appear here:
-/// - `Applicable::Never`: engine-derived values the renderer writes and reads
-///   through a typed lane (`Ascent` / `Descent`), never author-facing.
-/// - Read through a **renamed tag**: the binding's `ActorField::Tagged("…")`
-///   names a different string than the property, so the reader never mentions
-///   the property name (`bounds` → `filter_bounds`, `place` → `callout_place`).
-/// - Read through typed storage: `world.text(id).char_progress`, and the Taffy
-///   `constraints.*` the layout builder fills from `min_width` / `min_height` /
-///   `max_height`.
-/// - Deferred with a diagnostic: `perspective` has no consumer yet, so the
-///   build warns `unimplemented-property` when it is authored.
+/// Exemptions to the literal scan: typed lanes, renamed tags, or a deferred
+/// property with a diagnostic. Each exemption names its reader or warning.
 const READ_WITHOUT_A_NAME_STRING: &[(&str, &str)] = &[
     (
         "ascent",
@@ -239,24 +200,11 @@ const READ_WITHOUT_A_NAME_STRING: &[(&str, &str)] = &[
     ),
 ];
 
-/// Every bound property must have a reader.
-///
-/// `every_actor_row_covers_the_type_that_reads_it` checks one direction: a read
-/// must be declared in the table. Nothing checked the other direction — that a
-/// declared *and bound* property is read at all — which is how `max_lines` and
-/// `transition_time` sat in `BINDINGS`, showed up in the inspector, and did
-/// nothing for as long as they did.
-///
-/// A reader here means the property name appears as a string literal anywhere in
-/// the engine or text crates outside `property_registry.rs` (which is where the
-/// bindings themselves live) — `sample_*_prop("name", …)`, a `"name" =>` arm, or
-/// a `== "name"` test all count. Reads that go through a typed lane instead are
-/// listed in [`READ_WITHOUT_A_NAME_STRING`].
-///
-/// Scope, stated honestly: a property whose name is a common word (`value`,
-/// `color`, `size`) matches an unrelated literal somewhere and is treated as
-/// read. This is a floor that catches distinctly-named dead bindings, not a
-/// proof of liveness for every row.
+/// Check the inverse of actor applicability: bound names should have readers.
+/// A quoted name anywhere in the scanned engine/text sources counts; comments
+/// and unrelated strings can match. This catches distinct dead bindings such as
+/// the old `max_lines`, not all unused properties. See
+/// [`READ_WITHOUT_A_NAME_STRING`] for typed or deferred exceptions.
 #[test]
 fn every_bound_property_has_a_reader() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -317,20 +265,9 @@ fn collect_rust_sources(dir: &Path, out: &mut Vec<String>) {
     }
 }
 
-/// Where a `Applicable::Everything` property is actually applied.
-///
-/// The `Everything` rows are the ones the `inapplicable-property` lint can
-/// never flag, because they pass on every actor by construction — so the
-/// question "who applies this?" is exactly what nobody was forced to answer.
-/// The two silent drops found in the plot family (`opacity`) and `Arrow`
-/// (`color`) were both in this set.
-///
-/// The audit result is that the rows themselves are correct: these properties
-/// are applied by the frame path or the build, not by an individual primitive,
-/// which is why narrowing them to name lists would be wrong (it would drop
-/// them from extension actors and from the inspector). What was missing is a
-/// written record of *which* stage applies each one, and a gate that makes a
-/// new universal declaration justify itself.
+/// Record the consumer of every universal property: the applicability lint
+/// accepts these on every actor, including extensions, so the build or frame
+/// path must apply them without individual primitives reading each name.
 fn universal_applier(property: &str) -> Option<&'static str> {
     Some(match property {
         // Frame path: the transform/visibility pipeline samples these once per

@@ -7,19 +7,16 @@ fn make_minimal_timeline() -> Timeline {
     let mut timeline = Timeline::new();
 
     let id = spawn_seen(&mut timeline, "test_box", "Rect");
-    // Add a color so it renders something visible
     timeline.world.style_mut(id).color = Some({
         let mut t = PropertyTrack::new([1.0, 0.0, 0.0, 1.0]);
         t.add_keyframe(0, [1.0, 0.0, 0.0, 1.0], Easing::Linear);
         t
     });
-    // Give it a size so it has content
     timeline.world.geometry_mut(id).size = Some({
         let mut t = PropertyTrack::new([50.0, 50.0]);
         t.add_keyframe(0, [50.0, 50.0], Easing::Linear);
         t
     });
-    // Give it a shape type
     timeline.world.ensure_shape(id).shape_type = Some({
         let mut t = PropertyTrack::new(ShapeType::Rect);
         t.add_keyframe(0, ShapeType::Rect, Easing::Linear);
@@ -37,7 +34,6 @@ fn evaluate_with_empty_timeline_returns_scene() {
     };
 
     let scene = timeline.evaluate(0.0, dimensions);
-    // Should not panic
     let _ = scene;
 }
 
@@ -49,11 +45,9 @@ fn frame_cache_caches_identical_evaluations() {
         height: 600,
     };
 
-    // First call should compute and cache
     let scene1 = timeline.evaluate(1.0, dimensions);
     let _ = scene1;
 
-    // Verify the cache is populated
     let cache = timeline.eval_caches.frame_cache.borrow();
     assert!(cache.is_some(), "frame cache should be populated after evaluate");
 
@@ -100,11 +94,8 @@ fn program_cache_is_separate_from_scene_only_cache() {
     }
 }
 
-/// The frame cache is gated on this flag rather than on the backend's mere
-/// presence, so that a runtime which supplies a backend on every frame (the
-/// web player) can still cache. Getting the flag wrong in the permissive
-/// direction is the dangerous one: an effect scene would replay a cached
-/// frame with its composited regions silently missing.
+/// A backend alone (e.g. in the web player) must not disable frame caching.
+/// An effect scope must: cached encodings omit its composited regions.
 #[test]
 fn needs_filter_backend_tracks_what_the_scene_actually_contains() {
     let build = |src: &str| {
@@ -168,8 +159,7 @@ fn needs_filter_backend_memo_tracks_post_build_scope_changes() {
     assert_eq!(timeline.eval_caches.needs_filter_backend.get(), None);
     assert!(!timeline.needs_filter_backend());
 
-    // Capability overrides are part of the cached query too. Toggle a plain
-    // Rect to an effect scope and back through the Timeline mutation funnel.
+    // Capability overrides can change backend admission without changing type.
     let box_id = timeline.get_entity_id("box").expect("box entity");
     let plain_caps = timeline.world().caps(box_id);
     let filter_caps = animatix_core::caps::ActorCaps {
@@ -223,9 +213,7 @@ fn frame_cache_restores_runtime_diagnostics_on_hit() {
             "simulated t=1 diagnostic".to_string(),
         ));
 
-    // Scrub to the same frame again. The cache hit must restore the
-    // frame's diagnostics instead of leaving the newly evaluated frame's
-    // empty diagnostics in the timeline.
+    // A same-frame cache hit must restore the cached diagnostic to the timeline.
     let _hit = timeline.evaluate_program_with_debug(
         1.0,
         dimensions,
@@ -248,7 +236,6 @@ fn frame_cache_misses_on_different_time() {
     let _scene1 = timeline.evaluate(0.0, dimensions);
     let _scene2 = timeline.evaluate(2.0, dimensions);
 
-    // Cache should contain the latest evaluation (t=2.0)
     let cache = timeline.eval_caches.frame_cache.borrow();
     assert!(cache.is_some(), "cache should be populated");
     assert_eq!(cache.as_ref().unwrap().time_ms, 2000, "cache should contain t=2.0");
@@ -269,7 +256,6 @@ fn frame_cache_misses_on_different_dimensions() {
 
     let _scene1 = timeline.evaluate(0.0, dims_1);
 
-    // Cache should have dims_1
     {
         let cache = timeline.eval_caches.frame_cache.borrow();
         assert_eq!(cache.as_ref().unwrap().dimensions, dims_1);
@@ -277,7 +263,6 @@ fn frame_cache_misses_on_different_dimensions() {
 
     let _scene2 = timeline.evaluate(0.0, dims_2);
 
-    // Cache should now have dims_2
     {
         let cache = timeline.eval_caches.frame_cache.borrow();
         assert_eq!(cache.as_ref().unwrap().dimensions, dims_2);
@@ -292,7 +277,6 @@ fn hit_regions_are_populated_after_evaluate() {
         height: 600,
     };
 
-    // hit_regions should be empty before evaluate
     {
         let regions = timeline.eval_caches.hit_regions.borrow();
         assert!(regions.is_empty(), "hit_regions should be empty before evaluate");
@@ -309,7 +293,6 @@ fn hit_regions_are_populated_after_evaluate() {
         &mut None,
     );
 
-    // hit_regions should be populated after evaluate
     let regions = timeline.hit_regions();
     assert!(!regions.is_empty(), "hit_regions should be populated after evaluate");
     assert!(
@@ -344,7 +327,6 @@ fn hit_regions_contain_world_bounds() {
         .expect("should find test_box in hit_regions");
 
     assert_eq!(label, "test_box");
-    // The bounds should be valid rectangles (x0 < x1, y0 < y1)
     assert!(bounds.x0 < bounds.x1, "hit region x0 should be less than x1");
     assert!(bounds.y0 < bounds.y1, "hit region y0 should be less than y1");
 }
@@ -397,13 +379,11 @@ fn hit_regions_by_id_matches_label_view() {
 
 #[test]
 fn hit_regions_cover_actors_without_draw_commands() {
-    // Container shells return `Some(vec![])` and stay hit-testable at
-    // their layout box; empty-content leaf actors (empty Text) return
-    // `None` and intentionally record no hit region (see
-    // `runtime_empty_text_override_clears_stale_glyphs`).
+    // An empty container command list still yields a layout hit box; an
+    // empty Text returns no commands or region. See
+    // `runtime_empty_text_override_clears_stale_glyphs`.
     let mut timeline = Timeline::new();
 
-    // A Group container: evaluate() -> Some(vec![]) (empty command list).
     let group_id = spawn_seen(&mut timeline, "grp", "Group");
     timeline.world.geometry_mut(group_id).size = {
         let mut t = PropertyTrack::new([40.0, 30.0]);
@@ -411,7 +391,6 @@ fn hit_regions_cover_actors_without_draw_commands() {
         Some(t)
     };
 
-    // An empty Text actor: evaluate() -> Ok(None), no content glyphs.
     let empty_id = spawn_seen(&mut timeline, "empty", "Text");
     timeline.world.geometry_mut(empty_id).size = {
         let mut t = PropertyTrack::new([60.0, 20.0]);
@@ -460,10 +439,8 @@ fn evaluate_with_debug_options_skips_cache() {
         ..Default::default()
     };
 
-    // Evaluate with debug options (should not cache)
     let _scene = timeline.evaluate_with_debug(0.0, dimensions, debug_opts, &mut None);
 
-    // Cache should not be populated because debug_options != default
     let cache = timeline.eval_caches.frame_cache.borrow();
     assert!(
         cache.is_none(),
@@ -475,7 +452,6 @@ fn evaluate_with_debug_options_skips_cache() {
 fn mask_clips_children_to_own_bounds() {
     let mut timeline = Timeline::new();
 
-    // Create child actor
     let child_id = spawn_seen(&mut timeline, "child", "Rect");
     timeline.world.style_mut(child_id).color = Some({
         let mut t = PropertyTrack::new([1.0, 0.0, 0.0, 1.0]);
@@ -493,7 +469,6 @@ fn mask_clips_children_to_own_bounds() {
         t
     });
 
-    // Create Mask actor
     let mask_id = spawn_seen(&mut timeline, "mask", "Mask");
     timeline.world.geometry_mut(mask_id).size = Some({
         let mut t = PropertyTrack::new([100.0, 100.0]);
@@ -508,7 +483,6 @@ fn mask_clips_children_to_own_bounds() {
     };
     let scene = timeline.evaluate(0.0, dimensions);
 
-    // Should not panic; returns a valid scene
     let _ = scene;
 }
 
@@ -569,10 +543,8 @@ fn invalid_equation_is_reported_during_build() {
     assert!(report.diagnostics.iter().any(|d| d.message.contains("Equation 'eq'")));
 }
 
-/// A root-level filter may only take the zero-readback post-render blit
-/// when it is the LAST root node; otherwise later siblings would render
-/// underneath the blit. (Regression: the last-among-siblings check only
-/// ran for i > 0, so root filters always deferred and landed on top.)
+/// A zero-readback blit always lands on top. Check last-sibling order even at
+/// root level so a post-composited filter cannot cover a later sibling.
 #[test]
 fn root_filter_post_composite_requires_last_root_node() {
     let mut timeline = Timeline::new();
@@ -610,9 +582,7 @@ fn build_timeline(src: &str) -> Timeline {
     Timeline::build_with_diagnostics(&ast.expect("AST"), &std::collections::HashMap::new()).output
 }
 
-/// A backend supplied on every frame (as the web player does) without any
-/// GPU work. It only needs to exist so `backend_can_run` is true; the default
-/// trait methods make the filter fall back to inline children harmlessly.
+/// Admit the backend without GPU work; default methods fall back to inline children.
 struct StubBackend;
 
 impl crate::timeline::effects::FilterBackend for StubBackend {
@@ -639,10 +609,8 @@ fn assert_same_draw_kinds(a: &crate::scene::Scene, b: &crate::scene::Scene) {
     }
 }
 
-/// With a backend present, the whole-frame `backend_can_run` flag is true for
-/// a filtered scene. The old `allow_static` gate was that whole-frame flag, so
-/// it disabled the static-subtree cache for *every* root. The per-root gate
-/// must still cache a fully-static root while vetoing the effect-scope root.
+/// With a backend and an effect present, the per-root gate still caches
+/// unrelated static roots even though the whole-frame gate is closed.
 #[test]
 fn static_root_caches_when_another_root_has_an_effect_scope() {
     let timeline = build_timeline(
@@ -674,11 +642,8 @@ fn static_root_caches_when_another_root_has_an_effect_scope() {
     );
 }
 
-/// A filter whose parameter animates across frames must never have its
-/// encoding cached and replayed: with a backend active the composite is held
-/// in the pending side channel, so a cached vello Scene would drop it. The
-/// static-subtree cache must stay empty for such a root and the conservative
-/// whole-frame cache must stay off.
+/// Neither cache may replay an animated filter: when the backend is active
+/// its pending composite lives outside the Vello scene encoding.
 #[test]
 fn animated_filter_scope_is_never_cached_or_replayed() {
     let timeline = build_timeline(
@@ -717,9 +682,8 @@ fn animated_filter_scope_is_never_cached_or_replayed() {
     );
 }
 
-/// Cached subtree encodings are invalidated by `content_epoch`: every content
-/// mutation funnels through `invalidate_frame_cache`, which bumps the epoch and
-/// clears the static-subtree cache, so no stale encoding can be replayed.
+/// Content mutations call `invalidate_frame_cache`; an epoch bump must clear
+/// subtree encodings as well.
 #[test]
 fn static_subtree_encoding_is_invalidated_by_content_epoch() {
     let timeline = build_timeline(
@@ -745,8 +709,7 @@ fn static_subtree_encoding_is_invalidated_by_content_epoch() {
     );
 }
 
-/// `evaluate_for_presentation` must produce the same encoded scene as the
-/// default path at the same time, but must never populate `frame_cache`.
+/// Presentation bypasses `frame_cache` without changing draw order.
 #[test]
 fn presentation_scene_matches_debug_and_skips_frame_cache() {
     let dims = SceneDimensions {
@@ -892,8 +855,7 @@ fn deep_group_bounds_survive_observable_frame_cache_restore() {
                 );
                 assert_program_bounds_match_lookup(&timeline, &program.precise_bounds);
                 assert_deep_bounds_geometry(&timeline, depth, time);
-                // Leave the cached frame intact but remove the observable table:
-                // the next same-time request must restore it, not just retain it.
+                // Remove only the public table so a cache hit must restore it.
                 timeline.eval_caches.precise_bounds.borrow_mut().clear_frame();
                 let cached = timeline.evaluate_program_with_debug(
                     time,

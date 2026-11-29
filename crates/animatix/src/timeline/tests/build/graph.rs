@@ -6,9 +6,7 @@ use super::support::{
 use crate::ast::{BinaryOp, Expr, Stmt};
 use crate::timeline::{Environment, Timeline, Value};
 
-/// Content-lint warnings (`never-revealed`) fire on minimal fixtures whose
-/// actors have no entrance actions — they are about demo content, not the
-/// feature under test, so assertions exclude them.
+/// Ignore `never-revealed` content hints from fixtures with no entrances.
 #[test]
 fn test_reactive_binding_desugars_to_modifier() {
     let ast = vec![keyframe(
@@ -62,7 +60,6 @@ fn test_reactive_binding_desugars_to_modifier() {
     assert_clean(&report);
     let timeline = report.output;
 
-    // The reactive binding should have been desugared to a modifier
     assert!(
         !timeline.modifiers.is_empty(),
         "Expected modifiers from reactive binding desugaring"
@@ -129,7 +126,6 @@ fn test_hierarchical_assignment_target() {
         opacity_at_0
     );
 
-    // At t=1s, circ.opacity should be 0.5
     let opacity_at_1s = timeline.world.style(circ_track).opacity.as_ref().unwrap().evaluate(1000);
     assert!(
         (opacity_at_1s - 0.5).abs() < 0.01,
@@ -207,8 +203,7 @@ fn container_fadein_reveals_graph_hosted_children() {
 
 #[test]
 fn pre_keyframe_graph_container_is_hidden_until_its_entrance() {
-    // Pre-keyframe containers declared with children must receive the hidden-by-default
-    // seed so their contents and painted chrome stay hidden until their entrance.
+    // Seed both contents and painted chrome as hidden before the entrance.
     let source = r#"
         g: Graph, x_domain: (-pi, pi), y_domain: (-1.8, 1.8), size: (400, 300), at: (320, 180) {
             c: PlotCurve, kind: "cartesian", func: (x) => sin(x), color: accent.primary, stroke_width: 4
@@ -243,8 +238,7 @@ fn pre_keyframe_graph_container_is_hidden_until_its_entrance() {
 
 #[test]
 fn every_built_track_identity_is_consistent() {
-    // `actor_type` and `kind` are written together through `set_identity`; this
-    // guards against a future site writing `kind` directly and drifting.
+    // A direct `kind` write bypassing `set_identity` would desync `actor_type`.
     let source = r#"
         config { colorscheme: "editorial-dark" }
         title: Text, text: "hi"
@@ -329,11 +323,8 @@ fn plot_capture_of_always_written_var_is_dynamic() {
 
 #[test]
 fn plot_closure_calls_pure_fn_at_frame_time() {
-    // LG-1 premise check: a plot closure body may call a pure user fn. The
-    // body references `t` so the procedural plot is dynamic (per-frame
-    // resampling fires), and the frame env's frozen base must resolve
-    // `double` through the named-call dispatch. The sampled curve at t where
-    // the dynamic gate is active must equal double(x) = 2x, not NaN.
+    // `t` forces resampling: named-call dispatch must resolve pure `double`
+    // from the frame env's frozen base, yielding 2x rather than NaN.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -365,14 +356,12 @@ fade_in(target: c, duration: 100ms)
         "body references t — the plot must be dynamic"
     );
 
-    // Full pipeline evaluation: frame env + per-frame plot resampling.
     assert_finite_samples(&timeline, 1.0);
 }
 
 #[test]
 fn draw_in_trims_stroke_only_path_geometry_mid_draw() {
-    // `draw-in` must trim stroke geometry along path commands mid-draw,
-    // restoring the full path once the animation settles.
+    // Trim actual stroke geometry, then restore the full path on settle.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -411,16 +400,14 @@ draw_in(target: p, duration: 1s, ease: linear)
     assert_eq!(count_stroke_segments(0.5), 2, "mid-draw the stroke must be partial");
     // At the stamp nothing is drawn yet (progress clamps to 0, stroke hidden).
     assert_eq!(count_stroke_segments(0.0), 0);
-    // Settled: the full path is back, twice, so a memo hit after a mid-draw
-    // bypass is covered too.
+    // Sample the settled path twice to cover a memo hit after mid-draw bypass.
     assert_eq!(count_stroke_segments(1.5), 3);
     assert_eq!(count_stroke_segments(2.5), 3);
 }
 
 #[test]
 fn draw_in_cuts_a_straight_line_mid_segment() {
-    // The hero-underline case: a single-segment stroke must draw from its
-    // start point rather than pop whole segments (trim is arc-length aware).
+    // A single-segment underline must reveal by arc length, not pop in whole.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -462,9 +449,8 @@ draw_in(target: underline, duration: 1s, ease: linear)
 
 #[test]
 fn draw_in_scheduled_after_the_declaration_starts_hidden() {
-    // An authored `opacity: 1` is the settled value, not a pre-entrance
-    // state: a `draw-in` at #1s must leave the line unpainted from frame 0
-    // instead of showing the full stroke until the action begins.
+    // Authored `opacity: 1` is the settled value. Keep the stroke hidden
+    // from frame zero until the draw-in begins.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -492,9 +478,8 @@ draw_in(target: line_a, duration: 600ms, ease: linear)
 
 #[test]
 fn dash_pattern_stamps_paths_and_dash_offset_animates() {
-    // `dash_pattern`/`dash_offset` ride outside the shape-command memo, so a
-    // static pattern is stamped on every frame and an animated offset (the
-    // marching-ants idiom) is never served from a cached encoding.
+    // Dash paint is outside the shape-command memo: reuse geometry but
+    // reapply the pattern and resample the marching-ants offset each frame.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -508,8 +493,6 @@ p.dash_offset = 0
 p.dash_offset = 40
     "#;
     let report = build(source);
-    // The `never-revealed` content hint fires on a fixture with no entrance
-    // action; it is about the fixture, not the feature under test.
     assert!(
         report
             .diagnostics
@@ -552,8 +535,6 @@ glow: Ellipse, size: (200, 200), color: accent.warning, at: (380, 180),
 plain: Rect, size: (50, 50), color: text.primary, at: (600, 320)
     "#;
     let report = build(source);
-    // `never-revealed` content hints are about the entrance-less fixture, not
-    // the feature under test.
     assert!(
         report
             .diagnostics
@@ -600,10 +581,8 @@ label.text = format("facts={} arith={}", fact_sum, arith)
 
 #[test]
 fn sum_range_inside_plot_closure() {
-    // The payoff shape: a Taylor partial sum via sum_range inside a plot
-    // closure. The body references `t` (through the n expression) so the
-    // dynamic gate fires, and every sampled y must be finite — the partial
-    // sum of sin's series at small x stays bounded.
+    // `t` varies the Taylor sum's term count, forcing dynamic resampling.
+    // The sine partial sum at small x must produce finite y values.
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 
@@ -750,10 +729,8 @@ fn equation_container_builds_with_fragment_children() {
 
     let report = build(source);
 
-    // Equation container track should exist
-    // (its children are checked through the authoritative hierarchy below)
+    // Read Fragment children from the authoritative hierarchy.
 
-    // Equation should have Fragment children registered
     let eq_id = report.output.get_entity_id("eq").expect("eq track should exist");
     let eq_children: Vec<&str> = report.output.world.child_labels(eq_id).collect();
     assert!(
@@ -765,7 +742,6 @@ fn equation_container_builds_with_fragment_children() {
         "Equation track should contain child 'f2', got: {eq_children:?}"
     );
 
-    // Fragment f1 track should exist with its body stored
     let f1_track = report.output.world.tracks.get_id("f1").expect("f1 track should exist");
     let f1_content = report
         .output
@@ -777,7 +753,6 @@ fn equation_container_builds_with_fragment_children() {
         .evaluate(0);
     assert_eq!(f1_content, "x^2", "Expected f1 content 'x^2', got {:?}", f1_content);
 
-    // Fragment f2 track should exist with content stored
     let f2_track = report.output.world.tracks.get_id("f2").expect("f2 track should exist");
     let f2_content = report
         .output
@@ -815,7 +790,6 @@ fn equation_fragment_dot_path_assignment() {
 
     let timeline = report.output;
 
-    // Fragment f1 should have highlight_opacity animated
     let f1_track = timeline.world.tracks.get_id("f1").expect("f1 track should exist");
     let highlight_opacity_at_1s = timeline
         .world
@@ -843,7 +817,6 @@ fn equation_fragment_dot_path_assignment() {
         highlight_opacity_at_end
     );
 
-    // Fragment f2 should have updated content
     let f2_track = timeline.world.tracks.get_id("f2").expect("f2 track should exist");
     let f2_content_at_1s = timeline
         .world
@@ -946,12 +919,8 @@ fn graph_map_inverse_registered_as_native_fn() {
     }
 }
 
-/// Round-trip: `map_inverse(map(mx, my))` returns the original math coordinates.
-///
-/// Assert against the environment the build actually produced: `g.size` carries
-/// the half-size track while `g_size` carries the declared full size, and the
-/// pair must agree for the round-trip to mean anything. Includes non-zero Graph
-/// position `at: (400, 300)`.
+/// Round-trip against the real build env: `g.size` holds half-extents, while
+/// `g_size` holds full size. The fixture also uses `at: (400, 300)`.
 #[test]
 fn graph_map_inverse_round_trips() {
     for src in [
@@ -962,7 +931,6 @@ fn graph_map_inverse_round_trips() {
     }
 }
 
-/// Both round-trip scenes assert against the build's real environment.
 fn assert_map_round_trip(timeline: &Timeline) {
     let env = timeline.env();
     let map_fn = match env.get("g.map") {
@@ -1143,9 +1111,7 @@ g: Graph, at: (200, 100), size: (400, 200),
     }
 }
 
-/// `map_inverse` respects padding: screen center (shifted by padding) maps to math (0, 0).
-/// With padding [left=20, right=10, top=15, bottom=5], the padded plot center is at
-/// screen offset (5, 5), which corresponds to math origin (0, 0).
+/// Padding [20 left, 10 right, 15 top, 5 bottom] shifts math origin by (5, 5).
 #[test]
 fn graph_map_inverse_respects_padding() {
     let source = "g: Graph, size: (800, 600), x_domain: (-10, 10), y_domain: (-5, 5), padding: (20, 10, 15, 5)";
@@ -1161,9 +1127,6 @@ fn graph_map_inverse_respects_padding() {
     call_env.set("g_at", Value::Vec2([0.0, 0.0]));
     call_env.set("g_padding", Value::Vec4([20.0, 10.0, 15.0, 5.0]));
 
-    // shift_x = (left - right)/2 = (20 - 10)/2 = 5
-    // shift_y = (top - bottom)/2 = (15 - 5)/2 = 5
-    // => screen (5, 5) should map to math (0, 0)
     let result =
         map_inv_fn(&[Value::Num(5.0), Value::Num(5.0)], &call_env).expect("map_inverse call");
     match result {

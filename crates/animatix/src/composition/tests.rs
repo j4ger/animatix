@@ -61,8 +61,7 @@ fn assert_actor_type(scene: &CompositionScene, label: &str, ty: &str) {
     );
 }
 
-/// Staging helper for a two-file composition: `scenes.amx` is imported, and
-/// `main.amx` plays `play_line`. Returns the temp dir for cleanup.
+/// Stage `scenes.amx` and an importing `main.amx` with `play_line`.
 fn build_cross_file(
     tag: &str,
     scenes: &str,
@@ -178,8 +177,7 @@ fn test_scene_with_play() {
     assert!(comp.scene_start_times["Intro"] < comp.scene_start_times["Diagram"]);
 }
 
-/// Builds that need only "this diagnostic fired" coverage. Each case keeps its
-/// own source, so a failing input is still named in the assertion context.
+/// Diagnostic fixtures: keep each source so failures name the input.
 #[test]
 fn composition_reports_build_diagnostics() {
     let cases: &[(&str, &str, DiagnosticCode)] = &[
@@ -280,13 +278,11 @@ fn test_global_time_mapping() {
     ));
     let comp = &report.output;
 
-    // At t=0: should be in Intro at local time 0.
     let (name, local, blend) = comp.evaluate(0.0);
     assert_eq!(name, "Intro");
     assert_eq!(local, 0.0);
     assert!(blend.is_none());
 
-    // After Intro's duration: should be in Diagram.
     let intro_dur = scene(comp, "Intro").duration_s;
     assert_eq!(comp.evaluate(intro_dur + 0.1).0, "Diagram");
 }
@@ -308,7 +304,6 @@ fn test_local_time_for_scene() {
 
     assert_eq!(comp.local_time_for_scene("Intro", 0.5), Some(0.5));
 
-    // Global time beyond Intro should return None for Intro.
     let intro_dur = scene(&comp, "Intro").duration_s;
     assert_eq!(comp.local_time_for_scene("Intro", intro_dur + 0.1), None);
 }
@@ -484,7 +479,6 @@ fn test_cross_file_scene_basic() {
     assert!(report.diagnostics.is_empty(), "diagnostics: {:?}", report.diagnostics);
     let comp = &report.output;
 
-    // Both the local "Intro" and cross-file "scenes::FadeIn" must exist.
     assert!(comp.scenes.contains_key("Intro"));
     assert!(
         comp.scenes.contains_key("scenes::FadeIn"),
@@ -557,8 +551,6 @@ play scenes::Target
 
 #[test]
 fn test_cross_file_scene_not_found() {
-    // "scenes.NonExistent" names a scene that does not exist under that
-    // namespace, so it must produce PlayTargetNotFound.
     let (_dir, report) = build_cross_file(
         "notfound",
         "# ExistingScene\n#0s\nlabel: Text, text: \"Hi\"\n",
@@ -587,8 +579,7 @@ fn test_cross_file_scene_duration_preserved() {
 
 // Scene persistence carry tests
 
-/// Basic carry: `title` persisted from SceneA → SceneB, which gets it both as
-/// a track and as a root entity.
+/// Carry registers `title` as both a track and a root in SceneB.
 #[test]
 fn test_persist_basic_carry() {
     let report = build_composition(concat!(
@@ -663,7 +654,6 @@ fn test_persist_carry_then_assign() {
     ));
     assert_no_errors(&report);
     assert_track(scene(&report.output, "SceneB"), "title");
-    // Assignment on a carried actor must succeed.
     assert!(
         !has_code(&report, DiagnosticCode::UnsupportedActionTarget),
         "carry assignment must not emit UnsupportedActionTarget"
@@ -729,16 +719,13 @@ fn test_remove_breaks_chain() {
         "SceneB persistence flag for badge must be false after remove"
     );
 
-    // badge must NOT be in SceneC (chain broken by remove in B).
     assert!(
         !scene(&report.output, "SceneC").timeline.world.tracks.contains_key("badge"),
         "SceneC must NOT have badge (chain broken by remove in SceneB)"
     );
 }
 
-/// Container + subtree carry: persisting `row` carries the container and its
-/// `child`. The child stays a child of `row` (not re-rooted), and `row`'s
-/// container metadata is seeded.
+/// Carry preserves the subtree and its layout metadata without re-rooting children.
 #[test]
 fn test_persist_container_subtree() {
     let report = build_composition(concat!(
@@ -759,7 +746,6 @@ fn test_persist_container_subtree() {
     assert_track(scene_b, "row");
     assert_root(scene_b, "row");
 
-    // child is carried as a subtree member, not re-rooted.
     assert_track(scene_b, "child");
     let row_id = scene_b.timeline.get_entity_id("row").expect("row entity");
     let child_id = scene_b.timeline.get_entity_id("child").expect("child entity");
@@ -769,7 +755,6 @@ fn test_persist_container_subtree() {
         "child must stay under row (not re-rooted)"
     );
 
-    // Container layout must be carried so layout still resolves in B.
     assert!(
         scene_b.timeline.container_layout("row").is_some(),
         "SceneB: container_layout must carry `row`"
@@ -952,10 +937,8 @@ result: Rect, size: (40, 40)
 
 #[test]
 fn test_zero_duration_scene_does_not_collapse_composition() {
-    // Regression: a scene with only actor declarations (zero inferred timeline
-    // duration) used to receive duration 0. As the target of a play transition
-    // that collapsed the global duration to the play time, clamping playback
-    // and cutting off actions in the outgoing scene before they finished.
+    // A declaration-only target has no inferred duration. Assigning it zero
+    // would clamp the global clock at the play stamp and truncate outgoing actions.
     let report = build_composition(concat!(
         "# Scene1\n",
         "#0s\n",
@@ -998,8 +981,7 @@ fn test_zero_duration_scene_does_not_collapse_composition() {
     assert!(blend.is_some(), "expected transition blend at t=0.5s");
 }
 
-/// `Composition::summary()` reports scenes in playback order with their start
-/// times, durations, and the play edges between them.
+/// The summary follows playback order, including starts, durations and play edges.
 #[test]
 fn test_summary_reports_playback_order_and_edges() {
     let report = build_target(concat!(
@@ -1061,13 +1043,9 @@ subs: Captions {
     assert_eq!((&*cues[1].text, cues[1].start_s, cues[1].end_s), ("end", offset, offset + 0.5));
 }
 
-/// A scene's authored `duration` is the player's clock, so losing it is not
-/// cosmetic: `animatix-web` wraps playback time at the scene duration, and a
-/// scene whose last keyframe lands earlier than its declared length restarts
-/// early. An `import` written in front of the `config` block used to demote that
-/// block into the scene body, leaving `Scene.config` empty and the duration to
-/// be inferred from keyframe span — which is why this assertion sits in the
-/// composition layer instead of stopping at the parser.
+/// An import before config used to leave `Scene.config` empty. Verify duration
+/// at the composition boundary: web playback wraps there and would otherwise
+/// restart at the earlier, keyframe-inferred duration.
 #[test]
 fn a_scene_config_written_after_an_import_still_sets_the_scene_duration() {
     let report = build_composition(concat!(
@@ -1113,9 +1091,8 @@ fn persist_camera_carries_the_transform() {
         scene_a.timeline.persistence_flag(CAMERA_TARGET),
         "SceneA must record the camera as persistent"
     );
-    // Sample the source where it actually ends: the pan is written *at* 500ms
-    // with a 500ms tween, so 500ms is still identity and the boundary the bag
-    // snapshots is the scene's own end.
+    // 500 ms starts the 500 ms pan and still reads identity. Carry snapshots
+    // the outgoing scene's end, not the tween's start.
     let boundary_ms = (scene_a.timeline.duration_seconds() * 1000.0) as u64;
     let (pan_a, zoom_a, _) = scene_a.timeline.camera.values_at(boundary_ms);
     assert_eq!(zoom_a, 1.6, "source zoom at its boundary");
@@ -1134,8 +1111,7 @@ fn persist_camera_carries_the_transform() {
     assert_eq!(spin, 0.0, "an untouched axis stays identity");
 }
 
-/// Without `persist camera` the receiving scene starts at identity, which is
-/// what every existing composition relies on.
+/// Camera handoff is opt-in; unmarked scenes start at identity.
 #[test]
 fn a_scene_without_persist_camera_starts_at_identity() {
     let report = build_composition("# SceneA\n#0s\ncamera.zoom = 2.0\n\n# SceneB\n#0s\n");
@@ -1144,9 +1120,7 @@ fn a_scene_without_persist_camera_starts_at_identity() {
     assert_eq!(scene_b.timeline.camera.values_at(0), ([0.0, 0.0], 1.0, 0.0));
 }
 
-/// The camera carry is sticky, like every other persisted target: a scene that
-/// inherits the transform keeps handing it on, so a push-in does not snap back
-/// at the *second* boundary in a three-scene run.
+/// Camera carry is sticky: a second boundary must not snap back to identity.
 #[test]
 fn a_carried_camera_keeps_being_carried_until_it_is_removed() {
     let report = build_composition(concat!(
@@ -1168,8 +1142,7 @@ fn a_carried_camera_keeps_being_carried_until_it_is_removed() {
     assert_eq!(zoom_of("SceneC"), 1.8, "the carry must survive a scene that never mentions it");
 }
 
-/// …and `remove camera` is the way to stop it: the scene still receives the
-/// transform, but its own successor starts at identity again.
+/// `remove camera` stops the next carry without undoing the received transform.
 #[test]
 fn remove_camera_stops_the_carry_without_fading_anything() {
     let report = build_composition(concat!(
@@ -1224,12 +1197,10 @@ fn test_composition_step_pause_points() {
         panic!("expected MultiScene");
     };
 
-    // SceneA has duration 1s (1000ms) and starts at 0ms: pause points at 0 and
-    // 500. SceneB starts at 1000ms, so its pauses land at 1000 and 1500.
+    // SceneB's local pauses at 0 and 500 ms are offset by SceneA's 1 s duration.
     assert_eq!(comp.pause_points_s(), &[0.0, 0.5, 1.0, 1.5]);
     assert_eq!(report.output.pause_points_s().collect::<Vec<_>>(), &[0.0, 0.5, 1.0, 1.5]);
 
-    // Navigation checks across scene boundaries.
     assert_eq!(report.output.step_next(0.0), Some(0.5));
     assert_eq!(report.output.step_next(0.5), Some(1.0));
     assert_eq!(report.output.step_next(1.0), Some(1.5));
