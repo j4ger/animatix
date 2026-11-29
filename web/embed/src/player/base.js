@@ -43,19 +43,11 @@ export class AmxPlayerBase extends HTMLElement {
     this._renderFailures = 0; // consecutive _renderScene failures; see below
     this._debugFrame = this.hasAttribute("debug-frame") || DEBUG_BY_URL;
     this._visible = false;
-    // True while the *visibility observer* is the reason playback is
-    // stopped, so re-entering the viewport can undo exactly that pause and
-    // never a user's. See `_pauseForVisibility` in playback.js.
+    // Only the observer's pause may resume when the embed re-enters the viewport.
     this._pausedByVisibility = false;
-    // True while the page-level concurrency cap is the reason playback is
-    // stopped (`window.__amxMaxPlaying`). The scheduler owns resumption; see
-    // `arbitrateConcurrency` in core.js.
+    // Concurrency parking is scheduler-owned; see core.js's arbitrateConcurrency.
     this._parkedFromPage = false;
-    // Wall-clock of the last *explicit* play (a control press, a page's
-    // `play()`), 0 when none. The concurrency cap gives a recently explicit
-    // figure the live slot so a reader who starts one is not overruled by the
-    // scheduler a window later; `_schedulerResume` keeps scheduler/visibility
-    // resumptions out of this signal.
+    // Wall-clock pin for an explicit play; automatic resumes cannot claim it.
     this._pinPlayAt = 0;
     this._schedulerResume = false;
     this._observer = null;
@@ -126,9 +118,7 @@ export class AmxPlayerBase extends HTMLElement {
 
   connectedCallback() {
     if (this._destroyed) return;
-    // `data-fps` / `fps` caps this embed's cadence (12..60). Re-read on every
-    // attach so a DOM move cannot strand a stale value; `load.js` re-reads it
-    // once the document is built.
+    // Re-read the 12..60 fps cap on attach so reparenting cannot keep a stale cap.
     this._desiredFps = this._fpsCap();
     if (!this._initialized) {
       this._initialized = true;
@@ -137,10 +127,8 @@ export class AmxPlayerBase extends HTMLElement {
       if (this.hasAttribute("eager")) this.loadNow();
       return;
     }
-    // Re-attached after a DOM move — a live editor re-parents figures, and
-    // the detach above disconnected the visibility observer and evicted the
-    // element from the shared rAF loop. Re-arm both; an embed that was mid
-    // load resumes through the observer, a paused one keeps its frame.
+    // An editor may reparent a live player. Re-arm visibility and playback
+    // without rebuilding or losing the paused frame.
     if (this._state !== "error") {
       this._setupObserver();
       if (this._player && this._playing) {
@@ -169,11 +157,8 @@ export class AmxPlayerBase extends HTMLElement {
     clearTimeout(this._singleTapTimer);
     instances.delete(this);
     dequeueLoad(this);
-    // `_playing` is deliberately left as-is: connectedCallback re-adds a
-    // still-playing embed to the shared loop after a DOM move. Clearing it
-    // here would make that re-arm dead code and silently freeze the figure.
-    // A re-attached player re-arms the visibility observer, which re-queues the
-    // load if it had not started yet.
+    // Preserve _playing for reparenting; connectedCallback re-adds it to the
+    // loop and re-arms the observer to queue a load that had not begun.
   }
 
   loadNow() {
@@ -196,19 +181,14 @@ export class AmxPlayerBase extends HTMLElement {
           dispatchPlayerError(this, this.getAttribute("src"), error, "build");
         }
       }).finally(() => {
-        // A quality change supersedes an in-flight setVars transaction. Once
-        // the current document has been restored at the new quality, run the
-        // queued variable batch so its promises cannot remain pending.
+        // A quality change supersedes setVars. Retry the queued batch after
+        // the new-quality document is ready so no promise is left pending.
         if (this._varsWaiters.length && this._state === "ready") this._scheduleVarsRebuild();
       });
     }
     if (name === "data-vars" && this._initialized) {
-      // Build-time variable overrides. The attribute is the declarative set, so
-      // it replaces what is in effect (an earlier `setVars` merge does not
-      // survive it), and the rebuild is debounced because a page wiring a
-      // slider writes it on every input event. Vars are baked in at build time,
-      // so like `quality` this means a rebuild — but an in-place one: the loaded
-      // source, fonts, fetched imports and assets all stay registered.
+      // The declarative override set replaces prior setVars merges. Debounce
+      // the in-place rebuild so slider input does not rebuild on every event.
       this._varsFromAttribute();
       if (this._state === "loading") this._resetForReload();
       else if (this._backendSuspended) this._pendingBackendVars = true;
@@ -249,10 +229,8 @@ export class AmxPlayerBase extends HTMLElement {
     }
   }
 
-  /// Replace a canvas after its context type has been selected. WebGPU and
-  /// WebGL2 cannot take turns owning one HTMLCanvasElement; auto fallback and
-  /// device recovery therefore create a fresh canvas while keeping the same
-  /// element-level player API.
+  /// A canvas cannot switch context types. Fallback and recovery replace
+  /// the canvas while preserving the element API.
   _replaceCanvas({ preserveOld = false } = {}) {
     const old = this._canvas;
     const canvas = document.createElement("canvas");
@@ -325,9 +303,8 @@ export class AmxPlayerBase extends HTMLElement {
     this._state = "idle";
     this._player = null;
     this._time = 0;
-    // A reload builds a fresh player, so nothing has been pushed to it yet and
-    // the cached document inputs belonged to the player being dropped. `_vars`
-    // itself survives: the page's parameter set outlives one engine instance.
+    // Drop the outgoing document's inputs, but keep the page's _vars set
+    // across player instances.
     clearTimeout(this._varsTimer);
     this._varsTimer = null;
     this._loadedSource = null;
@@ -337,36 +314,26 @@ export class AmxPlayerBase extends HTMLElement {
     this._maybeStartLoading();
   }
 
-  /// `sealed` — page-driven mode (see the attribute docs above). Re-read on
-  /// change so a page can seal or unseal an embed mid-flight.
+  /// Read page-driven sealed mode live to allow toggling it during playback.
   _isSealed() {
     return this.hasAttribute("sealed");
   }
 
-  /// Show the center play affordance — the only way back for an embed with no
-  /// control bar. Suppressed where something else already resumes: the strip's
-  /// own play button (`controls`), page-driven playback (`sealed`), and
-  /// presentation mode (slides rest without an obscuring overlay).
-  ///
-  /// `autoplay` is deliberately *not* in that list. It used to be, on the
-  /// reasoning that an autoplay embed is paused by the page rather than by the
-  /// user — but that left every controls-less autoplay figure with no way back
-  /// at all once anything stopped it. A visible button is strictly better than a
-  /// frozen picture.
+  /// Hide center play when controls, sealed mode or presentation provide
+  /// another way to resume. Autoplay alone does not: a paused controls-less
+  /// autoplay embed still needs a way back.
   _showPlayAffordance() {
     if (!this._playbtn) return;
     if (this._controls || this._isSealed() || this._isPresentation()) return;
     this._playbtn.classList.add("show");
   }
 
-  /// `fit` — "contain" (default) or "cover" (see the attribute docs above).
+  /// Fit defaults to contain; see web/README.md (Page-driven playback).
   _fit() {
     return this.getAttribute("fit") === "cover" ? "cover" : "contain";
   }
 
-  /// Apply the current fit mode to the stage/canvas pair. Cover unlocks the
-  /// stage from the aspect-ratio box (the page's element box is the frame)
-  /// and lets the canvas crop; contain restores the aspect lock.
+  /// Cover uses the element's box and crops; contain restores the aspect lock.
   _applyFit() {
     if (this._fit() === "cover") {
       this._stage.style.aspectRatio = "";
@@ -393,9 +360,7 @@ export class AmxPlayerBase extends HTMLElement {
     return value;
   }
 
-  /// `data-fps` / `fps` — the per-embed cadence cap, clamped to 12..60. Absent
-  /// (or unparseable) keeps the full 60 Hz timeline cadence. The page-wide
-  /// ladder in core.js can still lower it under pressure; this only caps.
+  /// Per-embed cap, not the target: the page ladder can lower it further.
   _fpsCap() {
     const raw = this.getAttribute("data-fps") ?? this.getAttribute("fps");
     if (raw === null || raw === "") return FRAME_RATE;

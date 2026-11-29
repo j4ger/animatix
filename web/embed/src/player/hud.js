@@ -1,18 +1,6 @@
-// `?amxdebug` stats HUD — one page-level panel that says what every embed is
-// actually doing, so "the page feels choppy" can be read as numbers instead of
-// guessed at.
-//
-// Why a page-level overlay rather than a per-element badge:
-//   - the interesting questions are page-wide (achieved cadence, how many
-//     figures are drawing, how much raster the page asks for), and a badge per
-//     figure cannot answer them;
-//   - it must work on embeds without `controls`, which is most of the site;
-//   - it lives outside the shadow DOM, so the element's own layout cannot clip
-//     it and it never scrolls away from the numbers it describes.
-//
-// Why 5 Hz and one `textContent` write: an overlay that costs a frame or a
-// layout per tick changes the thing it measures. Everything here is a cached
-// string written into one `<pre>`; nothing is ever read back from the DOM.
+// ?amxdebug reports page pressure outside each embed's shadow/layout bounds,
+// even without controls. One cached textContent update at 5 Hz avoids
+// perturbing the cadence it measures.
 
 import * as core from "./core.js";
 
@@ -34,8 +22,7 @@ const STYLE = `
 }
 `;
 
-/// `drawn`/`deduped` from the engine, when the running build exposes it. Older
-/// engine packages do not, and a debug overlay must not throw because of it.
+/// Older SDKs may not expose drawn/deduped stats; the HUD must still work.
 const dedupPct = (player) => {
   try {
     const s = player?.debug_dedup_stats?.();
@@ -48,10 +35,8 @@ const dedupPct = (player) => {
   }
 };
 
-/// One line per embed. `rs` is the scale the engine actually rasters at, `disp`
-/// the display match, and `q`/`px` the two budget multipliers — so a row that
-/// lost sharpness shows which controller took it, and `▼` marks the case the
-/// raster is below the display match (an upscaled blit).
+/// Compare active raster (rs) to display match (disp); q/px identify the
+/// limiting budget and ▼ flags upscaling.
 function playerLine(inst, i) {
   const rs = inst._renderScale ?? 1;
   const disp = inst._displayScale ?? 1;
@@ -75,11 +60,8 @@ function playerLine(inst, i) {
 }
 
 function pageLines(fps, drawsPerSecond) {
-  // Read the players from the document, not from `core.instances`: a page that
-  // imports this bundle twice gets two module instances, and the HUD may be
-  // mounted from the copy whose set is empty while the other one drives the
-  // elements. Every field read below is an own property of the element, so it
-  // does not matter which module defined the class.
+  // Query the DOM: when the SDK loads under two URLs this module's instance
+  // set may not own playback, but the elements still expose their state.
   const list = [...document.querySelectorAll("amx-player")].filter((i) => i.isConnected);
   const visible = list.filter((i) => i._visible).length;
   const playing = list.filter((i) => i._playing).length;
@@ -97,8 +79,7 @@ function pageLines(fps, drawsPerSecond) {
   ];
 }
 
-/// Mount the panel. Idempotent: a second call (another module evaluation, a page
-/// that imports the bundle twice) returns the existing one.
+/// Mount once even if the page loads the bundle through multiple URLs.
 export function installDebugHud() {
   if (!DEBUG_BY_URL) return null;
   const existing = document.getElementById(PANEL_ID);

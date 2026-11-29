@@ -16,17 +16,11 @@ import {
 import { selectFontFaces } from "./font-selection.js";
 import { timelineStyles } from "./timeline.js";
 
-// ── build-time variable overrides (`data-vars` / `setVars`) ──────────
-//
-// One rebuild is a synchronous wasm build (23–54 ms measured for a tour scene),
-// and a parameter slider writes on every `input` event — so the rebuild is
-// debounced: a drag costs one build, after the last movement. 150 ms is the
-// same tradeoff `_applyRenderScale`'s resize debounce makes.
+// Debounce build-time overrides so slider drags do not repeatedly block on
+// synchronous WASM rebuilds.
 const VARS_DEBOUNCE_MS = 150;
 
-/// Parse a `data-vars` JSON object. A malformed attribute warns and yields an
-/// empty set rather than throwing: markup must not be able to break the
-/// element, and the scene then builds on its own `let` defaults.
+/// Warn on malformed data-vars and build with the scene's own defaults.
 function parseVarsAttribute(raw) {
   if (!raw) return {};
   let parsed;
@@ -43,9 +37,8 @@ function parseVarsAttribute(raw) {
   return parsed;
 }
 
-/// Keep only the scalars the engine can hold. It drops anything else too — but
-/// with a `tracing::warn!`, and a browser installs no tracing subscriber, so
-/// this console line is the one a page author actually sees.
+/// Reject unsupported scalars here so authors see a console warning instead
+/// of an engine tracing warning the browser would drop.
 function scalarVars(vars) {
   const scalars = {};
   for (const [name, value] of Object.entries(vars)) {
@@ -66,9 +59,7 @@ function scalarVars(vars) {
 
 export class AmxPlayerView extends AmxPlayerBase {
   _renderSkeleton() {
-    // Reserve the figure's box up front so lazy loading never reflows the
-    // page: the stage carries the aspect ratio until the scene reports its
-    // own, and the control bar (when present) sits below it in flow.
+    // Reserve aspect and control space before lazy loading to avoid reflow.
     this._stage = document.createElement("div");
     this._stage.className = "stage";
     const title = this.getAttribute("title") || "";
@@ -255,9 +246,7 @@ export class AmxPlayerView extends AmxPlayerBase {
   }
 
   _showVeil(text, isError) {
-    // A page may paint its own designed poster plate underneath the player.
-    // The generic veil would cover it with a text box, so `no-veil` suppresses
-    // the non-error veil; errors must stay visible either way.
+    // no-veil lets a custom poster show through without hiding error messages.
     if (!isError && this.hasAttribute("no-veil")) return;
     this._veil.className = `veil show${isError ? " error" : ""}`;
     this._veil.replaceChildren();
@@ -307,9 +296,7 @@ export class AmxPlayerView extends AmxPlayerBase {
     return this.hasAttribute("loop") || this._loop === true;
   }
 
-  /// A looping embed plays `duration` + `hold`: the finished composition rests
-  /// on screen, then dissolves out and the build-up starts again. Without the
-  /// hold the wrap is a hard cut from the full diagram to an empty stage.
+  /// A loop's hold rests on the finished frame before restarting the build-up.
   _configureCycle() {
     const attr = this.getAttribute("hold");
     const parsed = attr === null ? NaN : Number(attr);
@@ -338,19 +325,13 @@ export class AmxPlayerView extends AmxPlayerBase {
           this._visible = entry.isIntersecting;
           if (this._visible && this._state === "idle") this._maybeStartLoading();
           if (!this._visible && this._playing) this._pauseForVisibility();
-          // Undo an off-screen pause (never a user's). Runs before the sealed
-          // branch below, which is then a no-op because playback is running.
+          // Resume observer pauses first; the sealed fallback is then a no-op.
           if (this._visible) this._resumeFromVisibility();
-          // A sealed embed with autoplay has no visible control to bring it
-          // back after the offscreen pause above — resuming on re-entry is
-          // the whole contract of the attribute pair.
+          // Sealed autoplay has no visible control and must resume on re-entry.
           if (this._visible && this._isSealed() && !this._playing) this._resumeSealed();
         }
-        // The page-level concurrency cap (`window.__amxMaxPlaying`) elects the
-        // figure nearest the viewport centre. Run it now rather than waiting
-        // for the 500 ms budget window, so scrolling into the next figure
-        // hands the live slot over at the boundary instead of showing a
-        // frozen canvas for half a second. One layout read per entry batch.
+        // Elect now: a new figure entering view should not wait for the next
+        // 500 ms budget window. Read layout once per observer batch.
         if (core.maxPlaying() !== Infinity) arbitrateConcurrency();
       },
       { rootMargin: "50px" },
@@ -358,10 +339,7 @@ export class AmxPlayerView extends AmxPlayerBase {
     this._observer.observe(this);
   }
 
-  /// Re-play a sealed embed that autoplayed once and was paused (offscreen,
-  /// or an earlier seek-pause from the driving page). Guarded by the same
-  /// conditions as the first autoplay, so reduced-motion and save-data pages
-  /// keep their static poster.
+  /// Resume a sealed autoplay embed without overriding reduced-motion/save-data.
   _resumeSealed() {
     if (this._state !== "ready" || !this.hasAttribute("autoplay")) return;
     if (REDUCED_MOTION || SAVE_DATA) return;
@@ -491,11 +469,9 @@ export class AmxPlayerView extends AmxPlayerBase {
     return bundle.prepared.build(player, assetIds, assetPayloads, bundle.fontBytes, this._quality());
   }
 
-  /// Rebuild the scene from edited text — the live-editor entry point. The
-  /// player and everything it has registered (fonts, fetched imports, assets)
-  /// stays; only the document changes. Returns the build's diagnostics array
-  /// on success. Throws on a failed build (with `.diagnostics` attached) and
-  /// the previous scene keeps playing, so a typo never blanks the figure.
+  /// Replace the scene from edited text and return build diagnostics.
+  /// Reuse the player/resources; failures carry .diagnostics and leave the
+  /// previous document playing.
   async _reloadFromAttributes(reason) {
     const operation = this._beginOperation();
     const { generation, controller } = operation;
@@ -578,11 +554,8 @@ export class AmxPlayerView extends AmxPlayerBase {
     return error;
   }
 
-  /// Install a freshly built document's extent, landmarks and cycle, and put
-  /// the display-matched raster scale back. Shared by `applySource` (edited
-  /// text) and `_rebuildWithVars` (the same text with new build-time vars):
-  /// both replace the document under a live player, and neither owns the
-  /// playhead — the caller decides where the clock lands.
+  /// Install the new extent, landmarks, and raster scale. Both rebuild paths
+  /// use this; their callers decide where the playhead lands.
   _installDocument(result) {
     this._duration = Math.max(result.duration_s, 0.05);
     if (result.width && result.height) {
@@ -601,30 +574,23 @@ export class AmxPlayerView extends AmxPlayerBase {
     if (strip) strip.setAttribute("aria-valuemax", String(this._duration));
     const track = this.shadowRoot?.querySelector(".track");
     if (track) track.setAttribute("aria-valuemax", String(this._duration));
-    // The rebuild may have moved or added keyframes, so re-draw the landmark
-    // layer the strip's ticks come from; snapping already reads `_markers`,
-    // and leaving the drawn marks stale would point the playhead at nothing.
+    // Keep drawn landmark marks in sync with the new snapping targets.
     this._renderMarks();
-    // A rebuild can replace the whole document at the same playhead time; the
-    // shell's held-frame cache must not keep the previous canvas.
+    // A successful rebuild changes pixels even at the same playhead.
     this._invalidateRestFrame();
-    // A resolution change above reset the backing store to the scene's own
-    // size. The caller installs the matching resources and playhead before drawing.
+    // The caller installs the new resources and playhead before drawing.
     this._applyRenderScale(true, { redraw: false });
   }
 
   // ── build-time variables (`data-vars` / `setVars`) ────────────────
 
-  /// The vars in effect: `data-vars` declares the set, `setVars` merges into
-  /// it. `_vars === null` means "nothing merged yet", so the attribute is read
-  /// (and parsed) on demand.
+  /// Merged build-time overrides; null means read the declared attribute on demand.
   _varsObject() {
     if (this._vars) return this._vars;
     return parseVarsAttribute(this.getAttribute("data-vars"));
   }
 
-  /// `data-vars` changed. The attribute is declarative, so it replaces the set
-  /// in effect rather than merging into whatever `setVars` accumulated.
+  /// Attribute writes replace, rather than merge, accumulated setVars values.
   _varsFromAttribute() {
     this._vars = parseVarsAttribute(this.getAttribute("data-vars"));
   }
@@ -663,10 +629,7 @@ export class AmxPlayerView extends AmxPlayerBase {
       throw playerError(new TypeError("setInputs expects an object of name -> finite number"), "build");
     }
 
-    // The wasm boundary validates the whole snapshot (finite numbers, the
-    // document's input whitelist, and the single-scene v1 limit) before it
-    // changes player state. Only a committed input edit invalidates held-frame
-    // dedup or asks the shell to draw again.
+    // Wasm validates the entire input snapshot before any commit or redraw.
     this._player.set_inputs(obj);
     this._runtimeInputs = { ...obj };
     this._invalidateRestFrame();
@@ -689,8 +652,7 @@ export class AmxPlayerView extends AmxPlayerBase {
     this._renderScene();
   }
 
-  /// A copy of the vars in effect — the `data-vars` base plus every `setVars`
-  /// merge — for a page reading back what it last set.
+  /// Copy the declared overrides plus any setVars merges.
   get vars() {
     return { ...(this._state === "ready" ? this._committedVars : this._varsObject()) };
   }

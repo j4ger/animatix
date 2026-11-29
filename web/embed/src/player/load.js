@@ -68,8 +68,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
         this._stage.style.aspectRatio = `${this._canvas.width} / ${this._canvas.height}`;
       }
       this._configureCycle();
-      // If autoplaying: seed at t = 0 so playback starts cleanly without
-      // flashing the finished poster frame. Otherwise: show finished frame.
+      // Seed autoplay at t=0 to avoid flashing the finished poster frame.
       const willAutoplay = this._shouldAutoplay();
       if (willAutoplay || this._isPresentation()) {
         this._time = 0;
@@ -78,8 +77,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
         this._restTime = this._duration;
         this._time = this._duration;
       }
-      // Timeline landmarks for the scrubber (keyframes, scene starts,
-      // transition windows) — the engine knows them, so the bar can show them.
+      // Use engine landmarks so the controls follow the compiled timeline.
       this._setTimelineMarkers(result.markers);
       this._pausePoints = Array.isArray(result.pause_points)
         ? result.pause_points.slice().sort((a, b) => a - b)
@@ -89,8 +87,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
       if (firstFrame instanceof Promise) {
         const presented = await firstFrame;
         if (!this._isCurrentOperation(generation)) {
-          // The player was installed before the seek. Its new owner handles
-          // teardown if the element reloaded or was destroyed during the wait.
+          // Ownership already transferred before the seek; reload/destroy cleans up.
           player = null;
           return;
         }
@@ -99,16 +96,14 @@ export class AmxPlayerLoad extends AmxPlayerView {
         }
       }
 
-      // Swap skeleton for canvas with a smooth crossfade
+      // Crossfade the loading veil into the canvas.
       this._canvas.hidden = false;
       this._stage.appendChild(this._canvas);
       this._skeleton?.classList.add("fade-out");
       setTimeout(() => {
         if (this._skeleton?.isConnected) this._skeleton.remove();
       }, 300);
-      // A fresh document starts sharp and at its authored cadence; the budget
-      // controller steps down only if this machine cannot hold it, and never
-      // inherits a degraded raster from the previous scene.
+      // Do not carry a degraded raster or cadence into a newly loaded scene.
       this._qualityScale = 1;
       this._pixelScale = 1;
       this._displayScale = 1;
@@ -138,10 +133,8 @@ export class AmxPlayerLoad extends AmxPlayerView {
       } catch {
         this._renderScaleObserver.observe(this._stage);
       }
-      // A cold first load can still report a zero-sized box at this point, and
-      // an environment that never delivers ResizeObserver would then keep the
-      // full-resolution fallback for the life of the page. Re-apply once the
-      // task settles; the call is idempotent.
+      // A cold load can still have no layout size. Retry once after the task
+      // so missing ResizeObserver notifications cannot strand a fallback raster.
       this._renderScaleRetry = setTimeout(() => this._applyRenderScale(), 0);
       if (this.hasAttribute("controls")) {
         this._buildControls();
@@ -157,9 +150,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
       this._state = "ready";
       player = null;
       candidate = null;
-      // A `setVars`/`data-vars` change that landed while this load was in
-      // flight is not in the document that just built; apply it now rather
-      // than dropping it. A no-op when the player already has this exact set.
+      // Apply vars changed during loading; the just-built document lacks them.
       this._syncVars();
       if (this._pendingBackendLost) {
         const lost = this._pendingBackendLost;
@@ -237,10 +228,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
     const cursor = document.createElement("div");
     cursor.className = "amx-cursor";
 
-    // Landmarks at percentage positions of the pure timeline: keyframe ticks,
-    // scene-start diamonds, hatched transition spans. They live in their own
-    // layer so `applySource` can rebuild them when an edit changes the marks
-    // or the timeline they are positioned against.
+    // Keep landmark marks separate so edits can replace them without rebuilding controls.
     this._marks = document.createElement("div");
     this._marks.className = "amx-marks";
     this._renderMarks();
@@ -371,10 +359,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
     this._syncControls();
   }
 
-  /// Draw the landmark layer from the current markers and duration. Runs when
-  /// the control bar is built and again after `applySource` rebuilds the
-  /// document: an edit can change both the marks and the timeline they are
-  /// positioned against, so the bar cannot be a one-time snapshot.
+  /// Rebuild landmark marks from the current document; edits may move them.
   _renderMarks() {
     if (this._marks) renderTimelineMarks(this._marks, this._markers, this._duration);
   }
@@ -399,16 +384,12 @@ export class AmxPlayerLoad extends AmxPlayerView {
     return prev ?? Math.max(this._time - 1, 0);
   }
 
-  /// Push the current time/state into the control bar. Called from the shared
-  /// rAF (`advance`) — i.e. up to 60×/s per controls-bearing player. Only the
-  /// playhead transforms are cheap enough to write every frame; the SVG icon is
-  /// an `innerHTML` parse that rebuilt DOM nodes 60×/s on every controls page,
-  /// so all discrete values are cached and written only when they change.
+  /// Called from rAF. Write playhead transforms freely, but cache discrete
+  /// controls (especially SVG innerHTML) to avoid recreating DOM every frame.
   _syncControls() {
     const c = this._controls;
     if (!c) return;
-    // A rebuild (`applySource`, `_installDocument`, `_buildControls`) swaps the
-    // control set or the duration: force every cached value to be rewritten.
+    // Reset discrete control caches when the document or controls change.
     let s = this._syncCache;
     if (!s || s.track !== c.track || s.duration !== this._duration
         || s.debugMode !== this._debugFrame) {
@@ -417,9 +398,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
         icon: null, label: null, chip: null, chipAt: 0, value: null, dbg: null,
       };
     }
-    // The playhead can legally sit past the timeline (a loop's hold rest),
-    // but every control reads in timeline units: clamp so the chip, the fill
-    // and the slider value can never report more than `duration`.
+    // Clamp loop hold time for UI controls, which use timeline coordinates.
     const shown = Math.min(this._time, this._duration);
     const frac = this._duration > 0 ? shown / this._duration : 0;
     c.fill.style.transform = `scaleX(${frac})`;
@@ -449,16 +428,13 @@ export class AmxPlayerLoad extends AmxPlayerView {
     }
 
     const now = performance.now();
-    // Playback can refresh the chip on a later frame. A paused seek may
-    // render only once, so it must always leave the time label up to date.
+    // A paused seek may redraw once, so its label must refresh immediately.
     const chipDue = !this._playing || now - s.chipAt >= 100;
     if (chipDue) {
       let text;
       let dbg;
       if (this._debugFrame) {
-        // `rs` is the adaptive render scale the quality controller settled on.
-        // It belongs in the report because a shimmer that only appears at a
-        // reduced raster scale is a different defect from a geometry one.
+        // Report raster scale to distinguish raster shimmer from a geometry defect.
         const rs = this._renderScale ?? 1;
         text = `f${this.frame} / ${this.totalFrames}  ${shown.toFixed(3)}s  @${FRAME_RATE}fps  rs${rs.toFixed(2)}`;
         dbg = true;

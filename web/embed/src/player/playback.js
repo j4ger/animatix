@@ -18,9 +18,8 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     this._triggerSkipHud(text, true);
   }
 
-  /// Rebuild this player's GPU state after a page-shared device loss or a
-  /// canvas-local WebGL context loss. Prepared source/assets/fonts stay on the
-  /// element, so recovery does not refetch or replace the committed edit.
+  /// Recover page-wide WebGPU or per-canvas WebGL state from the committed
+  /// bundle, without refetching assets or losing the current edit.
   _handleBackendLost(detail = {}) {
     if (this._destroyed) return;
     if (this._state === "loading") {
@@ -129,8 +128,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
   pause() {
     this._backendResumeRequested = false;
     this._playing = false;
-    // An explicit pause outranks the visibility observer: re-entering the
-    // viewport must not undo what the user (or the page) just asked for.
+    // Re-entering the viewport must not undo an explicit pause.
     this._pausedByVisibility = false;
     this._parkedFromPage = false;
     this._pinPlayAt = 0;
@@ -142,11 +140,8 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     }
   }
 
-  /// Page-level concurrency parking (`window.__amxMaxPlaying`). Stops the clock
-  /// and the draw WITHOUT recording a user pause: the scheduler owns the
-  /// resumption, so no play affordance is shown and the visibility observer
-  /// must not treat this as "the page paused it on purpose". Not `pause()`,
-  /// which would do both and veto the hand-off.
+  /// Park for the page concurrency cap without recording a user pause or
+  /// showing a play affordance. Only the scheduler owns this resumption.
   _parkFromPage() {
     if (!this._playing || this._parkedFromPage) return;
     this._playing = false;
@@ -156,11 +151,8 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     if (this._state === "ready") this._syncControls();
   }
 
-  /// Undo `_parkFromPage` and resume. Only an embed that was *playing* can be
-  /// parked, so resuming is correct for a page-driven `play()` too, not just
-  /// for `autoplay`: the old autoplay guard silently dropped a page-started
-  /// figure that the scheduler had parked. A reader's pause never reaches this
-  /// method (a paused embed is in neither live set).
+  /// Resume scheduler parking even for page-started players without autoplay.
+  /// Only previously playing embeds can be parked; explicit pauses stay distinct.
   _unparkFromPage() {
     if (!this._parkedFromPage) return;
     this._parkedFromPage = false;
@@ -168,9 +160,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     this._playWithoutPin();
   }
 
-  /// Start playback without claiming the concurrency cap's pinned slot: used
-  /// by the scheduler and the visibility observer, whose resumptions are
-  /// automatic and must not beat the figure nearest the viewport.
+  /// Automatic resumes must not claim the concurrency cap's pinned slot.
   _playWithoutPin() {
     this._schedulerResume = true;
     try {
@@ -180,10 +170,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     }
   }
 
-  /// Off-screen pause, owned by the visibility observer. It is not a user
-  /// decision, so [`Self::_resumeFromVisibility`] undoes it on re-entry; keeping
-  /// it apart from `pause()` is what stops a scroll from permanently freezing an
-  /// autoplay figure.
+  /// The visibility observer owns this pause, not the reader (see _resumeFromVisibility).
   _pauseForVisibility() {
     if (!this._playing) return;
     this._playing = false;
@@ -192,11 +179,8 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     if (this._state === "ready") this._syncControls();
   }
 
-  /// Undo an off-screen pause. An `autoplay` embed was started by the page, so
-  /// leaving the viewport was never a user pause and coming back resumes it. A
-  /// page that called `play()` on an embed *without* `autoplay` keeps the old
-  /// behaviour — it stays paused — but gets the affordance instead of being
-  /// stuck with a frozen picture and no control.
+  /// On re-entry, autoplay may resume; a page-started non-autoplay embed
+  /// stays paused but regains the play affordance.
   _resumeFromVisibility() {
     if (!this._pausedByVisibility) return;
     this._pausedByVisibility = false;
@@ -235,8 +219,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
 
   _setTimelineMarkers(markers) {
     this._markers = Array.isArray(markers) ? markers : [];
-    // Keep the engine's stable order for cues at the same time. Build once
-    // per document, rather than scanning every landmark on each frame.
+    // Build the cue list once per document, retaining engine order for time ties.
     this._namedCues = this._markers
       .filter(marker => marker.kind === "cue")
       .map(({ id, t }) => Object.freeze({ id, t }));
@@ -262,8 +245,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     if (this._state !== "ready" || this._cueChangeQueued ||
         (this._activeCue?.id === this._reportedCue?.id && this._activeCue?.t === this._reportedCue?.t)) return;
     this._cueChangeQueued = true;
-    // A page listener may seek or start another rebuild. Do not run it
-    // inside the render, load or resource-transaction stack.
+    // Listeners can seek or rebuild; dispatch outside render and load transactions.
     queueMicrotask(() => {
       this._cueChangeQueued = false;
       if (this._state !== "ready") return;
@@ -341,8 +323,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
   /// Called by the shared loop each frame. Returns whether it played.
   advance(dt) {
     if (!this._playing || !this._visible || this._backendSuspended) return false;
-    // Scrubbing owns the playhead: the clock freezes and the inspected frame
-    // is what renders (the strip's seek renders directly).
+    // Scrub seeks draw directly and must not race the playback clock.
     if (this._scrubbing) return false;
     const looping = this._looping();
     const limit = looping ? this._cycle : this._duration;
@@ -376,10 +357,8 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
         return false;
       }
     }
-    // A scroll is a compositor job; a synchronous GPU frame in the middle of
-    // it is what makes a long page feel stuck. Keep the timeline moving but
-    // skip the draw until the scroll settles (the next tick renders the new
-    // position).
+    // Advance time but defer draws while scrolling so playback does not
+    // block the compositor. The next render catches up.
     if (performance.now() - core.lastScrollAt < SCROLL_SETTLE_MS) {
       this._restTime = this._time;
       this._wantRender = false; // never measure or adapt on a scroll frame
@@ -391,25 +370,10 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     return true;
   }
 
-  /// Size the canvas backing store and the engine's offscreen raster to what
-  /// the element actually shows.
-  ///
-  /// Both ends of the frame are sized here, because sizing only one is a
-  /// half-measure: the canvas backs the *scene's* resolution by default, so a
-  /// figure displayed at 990 px renders at 1280 and the compositor downsamples
-  /// it on the way to the screen, and the offscreen then rasters pixels nothing
-  /// displays. Taking the displayed pixel count (`CSS px × devicePixelRatio`)
-  /// as the target, capped at the scene's own resolution, gives one 1:1 blit
-  /// with no second resample and the fewest possible raster pixels — which is
-  /// where a browser frame's cost lives.
-  /// The `qualityStep` / page pixel-scale multiplier on top is the concession
-  /// when even that will not hold a frame or fit the page's raster budget; it
-  /// lowers the raster below the backing store, so the blit upscales.
-  ///
-  /// Resizing is debounced (100 ms) during dynamic drag to eliminate WebGPU
-  /// swapchain reconfigurations and texture reallocation churn while CSS stretches
-  /// the canvas at compositor speed; settling immediately commits the new backing
-  /// store and re-renders if paused.
+  /// Match both the canvas backing and offscreen raster to display pixels so
+  /// the normal blit is 1:1. Budget pressure can lower only the raster.
+  /// Resize debounce avoids swapchain and texture churn while CSS stretches the
+  /// canvas during a drag; settling redraws a paused embed.
   _applyRenderScale(immediate = true, { redraw = true } = {}) {
     const player = this._player;
     if (!player?.set_render_scale || !player.scene_width) return;
@@ -425,9 +389,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
       this._resizeDebounceTimer = null;
       if (!this.isConnected || !this._player) return;
       const cur = this._displayGeometry(sceneW, sceneH);
-      // Cache the display match: the shared scheduler compares rasters across
-      // embeds every window, and re-reading layout from there would be a
-      // forced-synchronous-layout per player per window.
+      // Cache the display match to avoid forced layout in budget allocation.
       this._displayScale = cur;
       const bw = Math.max(1, Math.round(sceneW * cur));
       const bh = Math.max(1, Math.round(sceneH * cur));
@@ -456,15 +418,9 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     }
   }
 
-  /// The raster scale where one scene unit maps to one device pixel, allowed to
-  /// supersample up to a pixel cap so a figure displayed larger than its
-  /// authored resolution still renders crisply. The canvas is always backed at
-  /// this size; `_qualityScale` is the separate, budget-driven multiplier.
-  /// Display-matched raster, with a hard cap on supersampling. A HiDPI pane
-  /// asks for more device pixels than a 1280×720 scene has detail to give
-  /// (docs/performance_evaluation.md §3.7), so 2× supersampling quadrupled GPU
-  /// work for no visible gain. The cap also bounds the first frames before the
-  /// embed's `_applyRenderScale` has run.
+  /// Display-matched scale for the backing store, separate from quality
+  /// multipliers. The supersampling caps also bound the first frame before
+  /// _applyRenderScale runs; see docs/performance_evaluation.md §3.7.
   _displayGeometry(sceneW, sceneH) {
     if (!(sceneW > 0 && sceneH > 0)) return 1;
     const cssW = this._canvas.clientWidth || this._stage.clientWidth || 0;
@@ -484,12 +440,8 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     return display > 0 ? display : 1;
   }
 
-  /// Display-matched raster pixels *before* the budget's quality multiplier:
-  /// what this embed would raster if one scene unit mapped to one displayed
-  /// device pixel. This is the area the page-wide budget is split across.
-  /// Zero until a scene exists: an element that never loaded has no raster, and
-  /// reporting its placeholder canvas as one would make a lazy page look over
-  /// budget.
+  /// Display-matched pixels before budget scaling. Do not count the lazy
+  /// placeholder canvas as a raster before its scene has loaded.
   _desiredRasterPixels() {
     if (!this._player) return 0;
     const sceneW = this._player.scene_width?.() || this._canvas?.width || 0;
@@ -508,9 +460,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     return sceneW * sceneH * scale * scale;
   }
 
-  /// The raster multiplier the two budget controllers agree on: `_qualityScale`
-  /// is the per-embed pressure ladder, `_pixelScale` is the page-wide area
-  /// budget. Both are upper bounds on the display match.
+  /// Both budgets cap the display match; do not compound their multipliers.
   _effectiveScale() {
     return Math.min(this._qualityScale ?? 1, this._pixelScale ?? 1);
   }
@@ -518,16 +468,12 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
   // ── per-instance cadence / phase ──────────────────────────────────
   _dueRender(now) {
     const interval = 1000 / Math.max(1, this._targetFps || FRAME_RATE);
-    // Stagger N embeds across one cadence interval instead of aligning every
-    // `_lastRenderAt` to the same instant (the old `ensureLoop` behaviour),
-    // which piled all their GPU work into a single rAF tick.
+    // Stagger phases so live embeds do not queue their work on one rAF tick.
     const phase = this._phaseOffset || 0;
     return now - this._lastRenderAt - phase >= interval - 1.5;
   }
 
-  /// Record how long this embed's own render call took. This is NOT the frame
-  /// cost — `queue.submit` returns before the GPU draws — it is a relative
-  /// weight for deciding which embeds to stagger first, and a diagnostic.
+  /// CPU render-call time orders staggering and diagnostics; GPU work is async.
   _noteRenderMs(ms, now) {
     this._lastRenderAt = now;
     if (!(ms >= 0)) return;
@@ -539,8 +485,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     this._lastRenderAt = performance.now();
   }
 
-  /// Re-arm the raster when devicePixelRatio changes (moving between monitors,
-  /// browser zoom). ResizeObserver covers element size; this covers dpr.
+  /// ResizeObserver tracks size, not DPR-only changes from zoom or monitor moves.
   _watchDpr() {
     if (this._dprQuery && this._onDprChange) {
       try {
@@ -567,18 +512,9 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     }
   }
 
-  /// Apply the page-wide cadence ladder. `pageTargetFps` comes from the
-  /// measured missed-vsync ratio in core.js; `_costMs` is deliberately NOT the
-  /// input — it cannot see GPU work (docs/performance_evaluation.md §3.7).
-  /// Only at the ladder floor with sustained pressure do we try a smaller
-  /// raster, and a trial is judged by the pressure ratio, not by CPU encode
-  /// time (which barely changes with resolution, so the old check always
-  /// declared every trial ineffective and then locked raster reduction out
-  /// for the rest of the document's life).
-  /// `pagePixelScale` is the page-wide area budget from core.js: every embed
-  /// scales by the same factor so the *sum* of their rasters fits the page's
-  /// pixel budget. It is an upper bound like `_qualityScale`, not a multiplier
-  /// on top of it — the two budgets must not compound.
+  /// Apply page cadence first, then trial smaller rasters at the floor.
+  /// Judge trials by missed-vsync pressure, not near-constant CPU encode time
+  /// (docs/performance_evaluation.md §3.7). The page area limit is a separate cap.
   _adaptBudget(pageTargetFps, perInstanceMsPerSec, index, n, pressure, pagePixelScale = 1) {
     const MAX_FPS = 60;
     const FLOOR_FPS = 20;
@@ -586,10 +522,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     this._phaseOffset = (index / Math.max(1, n)) * (1000 / Math.max(1, pageTargetFps));
     this._pressure = pressure;
 
-    // The page budget is re-split every window (~500 ms). Committing the new
-    // scale each time would reconfigure the swapchain and reallocate the
-    // offscreen texture for changes too small to see, so only apply it when
-    // the effective raster actually moved by more than 2%.
+    // Ignore <2% raster changes to avoid swapchain/texture churn each budget window.
     const scaleBefore = this._effectiveScale();
     this._pixelScale = Number.isFinite(pagePixelScale) && pagePixelScale > 0 ? pagePixelScale : 1;
     const scaleAfter = this._effectiveScale();
@@ -600,8 +533,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     if (this._scaleTrial) {
       if (pressure >= this._scaleTrial.pressureBefore * 0.9) {
         this._qualityScale = this._scaleTrial.from;
-        // Cooldown, not a permanent lock: a transiently ineffective trial must
-        // not disable raster reduction for the rest of the page's life.
+        // A failed trial must not block raster reduction permanently.
         this._scaleIneffectiveUntil = now + 30000;
         this._applyRenderScale(true);
       }
@@ -610,10 +542,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
 
     const desired = this._desiredFps || FRAME_RATE;
     const refreshCap = Math.min(MAX_FPS, Math.max(30, Math.round(1000 / core.refreshInterval)));
-    // The 20 fps floor belongs to the page-wide ladder, not to the author's
-    // explicit per-embed cap: `data-fps="12"` must actually reach 12, or the
-    // 12..60 clamp would be a lie for the bottom of its range. With the default
-    // 60 this is identical to the old `max(FLOOR, min(desired, …))`.
+    // The page-wide 20 fps floor cannot override a lower authored data-fps cap.
     const pageCap = Math.max(FLOOR_FPS, Math.min(refreshCap, pageTargetFps));
     const target = Math.min(desired, pageCap);
     const floorReached = pageTargetFps <= FLOOR_FPS;
@@ -632,11 +561,8 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     void perInstanceMsPerSec; // kept for callers that log the split budget
   }
 
-  /// Step down the raster ladder under sustained pressure. Large embeds skip
-  /// rungs: a single 0.85 step on a 2 Mpx raster still asks the GPU for
-  /// ~1.45 Mpx, so the trial would burn a whole window to prove nothing. The
-  /// stride is in rungs and the ladder's values are untouched, so `indexOf`
-  /// still identifies the current step.
+  /// Large rasters skip rungs so trials make a meaningful area cut.
+  /// Keep the shared ladder intact for indexOf-based step lookup.
   _maybeReduceScale(pressure) {
     const i = QUALITY_STEPS.indexOf(this._qualityScale);
     if (this._scaleTrial || i < 0 || i >= QUALITY_STEPS.length - 1) return;
@@ -656,10 +582,8 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     this._applyRenderScale(true);
   }
 
-  /// Forget the cached held-frame key. Every path that can change the presented
-  /// pixels without changing the playhead must call this, or the shell dedup
-  /// would keep showing a stale canvas forever (the same hazard FrameDedup
-  /// documents for a failed present).
+  /// A fixed-playhead pixel change must invalidate the held-frame key or the
+  /// shell can keep a stale canvas even after a successful edit or resize.
   _invalidateRestFrame() {
     this._renderRevision = (this._renderRevision || 0) + 1;
     this._lastRenderKey = null;
@@ -667,27 +591,20 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
 
   _renderScene() {
     if (!this._player || this._backendSuspended) return false;
-    // The loop's dissolve is a canvas opacity change, not a new frame: it must
-    // keep running even while the held frame itself is deduplicated.
+    // Canvas opacity must keep dissolving even when the held raster is reused.
     const alpha = this._loopAlpha();
     if (alpha !== this._lastAlpha) {
       this._canvas.style.opacity = String(alpha);
       this._lastAlpha = alpha;
     }
-    // A loop rests on its finished frame for the whole `hold` window. The wasm
-    // FrameDedup would skip the raster, but the shell still paid a wasm call, a
-    // pair of performance.now() reads and a controls sync 60×/s. Skip the tick
-    // here whenever nothing the frame depends on changed. `_renderRevision` is
-    // bumped by every path that can change the presented pixels without
-    // changing `t` (scale, document rebuild, reload, device, seek, play).
+    // Skip the wasm call and scheduler work on a held frame. _renderRevision
+    // covers pixel changes that leave t unchanged (see _invalidateRestFrame).
     const t = this._playing ? Math.min(this._time, this._duration) : this._restTime;
     if (this._playing) this._restTime = t;
     const key = `${t}|${this._renderScale}|${this._renderRevision}|${this._playing}`;
     const nowMs = performance.now();
-    // A short TTL bounds the damage if anything external cleared the canvas
-    // (a swapchain reconfigure, a lost device) without going through one of
-    // our invalidation hooks: the held frame is redrawn at most twice a second
-    // instead of staying blank forever.
+    // Retry a held frame periodically in case the surface cleared outside the
+    // invalidation hooks (e.g. swapchain reconfigure or device loss).
     const stale = this._lastRenderWall === undefined || nowMs - this._lastRenderWall > 500;
     if (key === this._lastRenderKey && !stale) return true;
     const videos = this._loadedBundle?.videos;
@@ -763,9 +680,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
       // Never cache a failed render: the identical tick after it must retry.
       this._lastRenderKey = null;
       this._lastRenderWall = undefined;
-      // One warning per failure run. This is the shared rAF loop: a persistent
-      // fault (a lost device, an engine that trapped mid-frame) would otherwise
-      // print at frame rate and bury everything else on the page.
+      // Throttle repeated faults so a trapped player cannot log at frame rate.
       this._renderFailures += 1;
       if (this._renderFailures === 1) console.warn("amx-player: render failed", err);
       return false;

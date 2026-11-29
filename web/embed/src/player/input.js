@@ -215,25 +215,17 @@ export class AmxPlayerInput extends AmxPlayerLoad {
     }
     if (this._state !== "ready") return;
     if (!this._player?.has_document()) return;
-    // Starting from the finished frame (the poster position, or a play that
-    // ran to the end) restarts — a loop should begin its build-up, not its
-    // hold rest.
+    // play() at the poster restarts the build-up instead of continuing the hold.
     if (this._time >= this._duration) this._time = 0;
     this._playing = true;
     this._pausedByVisibility = false;
-    // A page-level park is over the moment playback starts by any route (the
-    // reader pressing play on the parked figure, `_unparkFromPage`, a deck
-    // switching slides). Leaving the flag set would keep it out of the
-    // scheduler's live set while it is visibly running.
+    // Starting by any route leaves parking; otherwise a running embed
+    // remains outside the scheduler's live set.
     this._parkedFromPage = false;
     unparkInstance(this);
-    // Explicit play (control bar, gesture, page API) pins this figure for the
-    // concurrency cap's next election; a scheduler/visibility resume must not,
-    // or scrolling would make whichever figure resumed last outrank the one
-    // actually nearest the viewport.
+    // Only explicit play claims a pin; observer resumes must not override proximity.
     if (!this._schedulerResume) this._pinPlayAt = performance.now();
-    // A paused embed is not in `instances`, so it misses both the quality-step
-    // notifications and its own layout changes; re-align on the way in.
+    // Paused embeds miss quality and layout updates; apply the current scale now.
     this._applyRenderScale();
     this._playbtn.classList.remove("show");
     this._syncControls();

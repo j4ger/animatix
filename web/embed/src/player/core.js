@@ -1,34 +1,21 @@
 const FRAME_RATE = 60;
 
-// `?amxdebug` turns the debug readouts on for every player on the page — the
-// strip's frame readout and the stats HUD (`hud.js`) — so a deployed page can be
-// inspected without editing its markup. Deliberately namespaced: a bare `?debug`
-// belongs to whatever else the page runs, and a library that claims it can turn
-// on a stranger's overlay.
+// Namespaced flag enables the strip readout and HUD on a deployed page
+// without taking over a host site's ?debug flag.
 const DEBUG_BY_URL = /[?&]amxdebug\b/.test(location.search);
 
-// Counters the stats HUD reads (`hud.js`). `steps` is committed 60 Hz steps —
-// the page's achieved cadence; `renders` is how many embeds actually drew in
-// those steps, so a page where `steps` is healthy and `renders` stays 0 reads
-// as "everything is paused or deduped" rather than "everything is fast".
-//
-// On `globalThis`, not module-local: a page can import this bundle through two
-// different URLs (a relative `./embed/` and an absolute one), which evaluates
-// the module twice. Only the first defines the custom element, so only its
-// `instances` set and its loop are live — a HUD mounted from the second copy
-// would otherwise read zeros forever. One page, one counter object.
+// HUD counters: committed 60 Hz steps vs actual embed draws (see hud.js).
+// Share them across bundle URLs: only the first import registers the element
+// and drives playback, but a later import may mount the reading HUD.
 const stats = (globalThis.__amxStats ??= { steps: 0, renders: 0 });
 
 const REDUCED_MOTION = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 const SAVE_DATA = navigator.connection?.saveData === true;
 
-// Loop treatment. FADE_EACH is the dissolve on either side of a looping
-// restart; it never exceeds a third of the cycle so the finished frame always
-// gets real rest time.
+// The loop dissolve is capped to a third of the cycle to leave a full-opacity rest.
 const FADE_EACH = 0.28;
 
-// Control-bar glyphs (inline SVG, no deps). Shared by the bar's play/pause
-// button and the no-controls center affordance.
+// Play/pause glyphs shared by the strip and center affordance.
 const ICONS = {
   playBig:
     '<svg width="26" height="26" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M4.5 2.2v13.6L15.5 9z"/></svg>',
@@ -47,36 +34,16 @@ const ICONS = {
 // ── shared render loop ──────────────────────────────────────────────
 
 const instances = new Set();
-// Embeds the page-level concurrency cap took off the clock (see
-// `arbitrateConcurrency`). Kept apart from `instances`: that set is what the
-// shared loop advances, and a parked embed must cost neither a tick nor a draw
-// while still being remembered so the slot can be handed back on scroll.
+// Parked embeds stay eligible for the next live slot but must cost no ticks or draws.
 const parkedInstances = new Set();
 let rafRunning = false;
 let lastT = 0;
 let pendingDt = 0;
 
-// ── adaptive quality: real frame pressure, then a cadence ladder ─────
-//
-// The 2026-11-04 "per-instance budget" controller fed on the synchronous CPU
-// time of `render_frame()`. That cannot see GPU work: `queue.submit` returns
-// before the GPU draws, and docs/performance_evaluation.md §3.7 measures
-// 0.49 ms of CPU encode for a frame whose GPU work is 3.5 ms. With that signal
-// the controller computed a 60 fps target and never lowered the raster on any
-// hardware — measured on six SwiftShader embeds: target 60 fps, achieved
-// ~1 fps, zero adaptation.
-//
-// The signal here is the ACHIEVED frame cadence: a missed-vsync ratio over the
-// committed 60 Hz steps. It is measured from the rAF timestamp gaps, which do
-// include GPU backpressure, but is gated so an exogenous 300 ms main-thread
-// stall, a scroll, or a hidden tab cannot masquerade as render cost.
-// `_costMs` is demoted to a relative weight (which embeds to stagger first) and
-// a diagnostic; it is NOT the primary control input.
-//
-// Strategy: a page-wide cadence ladder lowers every playing embed's target fps
-// first (cheap: no sharpness loss), and only at the ladder floor with sustained
-// pressure does it try a smaller raster — with a trial that is judged by the
-// pressure ratio, not by CPU encode time.
+// Adaptive quality uses achieved rAF cadence, not CPU encode time:
+// queue.submit returns before GPU work (docs/performance_evaluation.md §3.7).
+// Ignore scroll, hidden tabs and isolated stalls. Missed-vsync pressure
+// lowers page cadence first, then trials smaller rasters at the floor.
 const QUALITY_STEPS = [1, 0.85, 0.7, 0.55, 0.42, 0.32, 0.25];
 // Kept for modules that still import them; the scheduler no longer uses a
 // global threshold pair.
@@ -91,25 +58,13 @@ const FLOOR_FPS = 20;
 // Headless/occluded windows deliver no rAF callbacks, so a probe may drive the
 // scheduler by hand via `?amxmanualtick`. Production never sets this.
 const MANUAL_TICK = /(?:\?|&)amxmanualtick\b/.test(location.search);
-// Total render time per second the page may spend across all playing embeds.
-// This is a *fraction of the frame*: a tick that renders N figures at 60 fps
-// has to fit in 16.7 ms, so the sustainable ceiling is near 1000 ms/s; leave a
-// margin for scroll, layout and the rest of the page. 0.9 of 900 keeps pages
-// with several figures at 60 fps instead of throttling them defensively.
+// Time budget across live embeds; reserve headroom for layout and scrolling.
 const PAGE_BUDGET_MS_PER_S = 900;
 const BUDGET_HEADROOM = 0.9;
-// Page-wide raster-pixel budget: the sum of every playing embed's
-// display-matched raster (CSS px × devicePixelRatio, before the quality ladder)
-// must fit here, or `allocateBudget` scales them all down together. The cadence
-// ladder in playback.js is a *frame-rate* concession; this is the *area* one,
-// and it applies even on a fast machine where no frame is ever missed — six
-// 1080p embeds are 12.4 Mpx of GPU raster per frame regardless of fps.
-// `window.__amxPageRasterPixels` (finite and > 0) overrides it for probes and
-// pages that know their own budget.
+// Cap total display-matched area before quality scaling, even when every
+// frame hits its deadline. Override via finite positive __amxPageRasterPixels.
 const MAX_PAGE_RASTER_PIXELS = 4_000_000;
-// Learned from the first frames so a 120/144 Hz display renders the 60 fps
-// timeline at 60, rather than twice. Only short gaps are averaged: a 23–54 ms
-// synchronous wasm build during arrival scheduling must not pollute it.
+// Estimate display refresh without including synchronous WASM build stalls.
 let refreshInterval = 1000 / 60;
 let refreshFrames = 0;
 let refreshSum = 0;
@@ -143,15 +98,10 @@ function setQualityStep(step) {
   }
 }
 
-/// One shared rAF driver. Each tick advances every playing embed's clock, but
-/// renders an embed only when its own cadence is due.
+/// Advance all playing clocks; draw only embeds whose cadence is due.
 function tick(t) {
-  // Seed the loop's own clock from the first timestamp it actually receives.
-  // In manual-tick mode the probe hands us a virtual clock, so seeding from
-  // `performance.now()` at ensureLoop() time (which is later, once the player
-  // is ready) would make the first many ticks look like negative gaps and be
-  // swallowed. Seeding lazily keeps `rawDt`, the pressure window and the
-  // committed-step interval all on the SAME clock.
+  // Seed from the first tick so a probe's virtual clock never mixes with
+  // performance.now(), including for pressure and committed-step windows.
   if (lastT === 0) {
     lastT = t;
     lastWindowAt = t;
@@ -163,9 +113,8 @@ function tick(t) {
   const rawDt = t - lastT;
   lastT = t;
 
-  // Learn the display refresh interval from the first ~40 frames. Only short
-  // gaps count: serialised synchronous wasm builds (23–54 ms each) land exactly
-  // in this window and would otherwise cap the target fps for the page's life.
+  // Ignore long intervals while learning refresh: serialized WASM builds
+  // during arrival can otherwise bias the estimate for the rest of the page.
   if (refreshFrames < 40) {
     if (rawDt > 2 && rawDt < 40) {
       refreshSum += rawDt;
@@ -181,11 +130,8 @@ function tick(t) {
     requestAnimationFrame(tick);
     return;
   }
-  // A SINGLE gap this long is exogenous: a background tab resuming, a GC, a
-  // layout storm or a blocking script. Ignore it and reset the clocks. But
-  // SUSTAINED long gaps are the shape of a GPU that cannot keep up (a software
-  // WebGPU adapter delivers one rAF per second), so from the second one on we
-  // clamp and keep measuring instead of going permanently blind.
+  // A single long gap may be a tab resume or CPU stall. Clamp and measure
+  // repeated gaps so slow GPU rendering still registers as pressure.
   if (rawDt > EXOGENOUS_GAP_MS) {
     longGapRun += 1;
     if (longGapRun < 2) {
@@ -200,8 +146,7 @@ function tick(t) {
   }
 
   pendingDt += Math.min(rawDt / 1000, 0.1);
-  // The timeline is authored at FRAME_RATE. Gate on *accumulated* time so a
-  // 120/144 Hz display steps on a 60 Hz grid instead of skipping every frame.
+  // Accumulate time to avoid skipping authored 60 Hz steps on 120/144 Hz displays.
   const frameMs = 1000 / FRAME_RATE;
   if (pendingDt * 1000 < frameMs - 1) {
     requestAnimationFrame(tick);
@@ -212,10 +157,8 @@ function tick(t) {
   const now = performance.now();
   stats.steps += 1;
 
-  // Pressure is measured on committed steps only, from the rAF timestamp gap.
-  // The manual-tick probe feeds fake monotonic timestamps with ~40 ms deltas;
-  // real `performance.now()` barely advances there, so any pressure signal
-  // derived from render cost would be unable to see the injection.
+  // Use committed rAF gaps: synthetic probe timestamps advance independently
+  // of performance.now() and render-call cost.
   const committedInterval = lastCommittedT > 0
     ? Math.min(Math.max(t - lastCommittedT, 0), EXOGENOUS_GAP_MS)
     : 0;
@@ -244,11 +187,8 @@ function tick(t) {
   }
 
   if (anyPlaying) {
-    // Window boundaries are WALL-CLOCK (on the rAF timestamp `t`, the same
-    // clock as `rawDt`), not the sum of `dt`: on a machine slow enough to be
-    // the reason this exists, one tick can be ~1 s and a clamped `dt` (≤0.1 s)
-    // would take ten ticks to fill a 0.5 s window — so pressure would never be
-    // computed exactly when it is highest.
+    // Use elapsed rAF time for the window. Clamped dt would delay decisions
+    // precisely when slow renders make pressure highest.
     if (t - lastWindowAt >= 500) {
       lastWindowAt = t;
       pagePressure = pressureSteps > 0 ? pressureMissed / pressureSteps : 0;
@@ -274,49 +214,29 @@ function tick(t) {
   }
 }
 
-/// The page's raster-pixel ceiling: the override when a page or probe sets a
-/// finite positive `window.__amxPageRasterPixels`, else the built-in budget.
-/// Read at allocation time, not module init, so a driver can install it before
-/// the first player exists.
+/// Read the raster budget at allocation time so pages and probes can override it.
 function pageRasterBudget() {
   const override = Number(window.__amxPageRasterPixels);
   return Number.isFinite(override) && override > 0 ? override : MAX_PAGE_RASTER_PIXELS;
 }
 
-// ── page-level concurrency cap ──────────────────────────────────────
-//
-// A browser frame costs a *fixed* full-target Vello pass plus that embed's
-// CPU encode, and the cost of a scene's content is a rounding error beside it
-// (docs/performance_evaluation.md §3.7: an empty 1280×720 scene costs 3.71 ms
-// where `attention.amx` costs 3.59 ms, and the raster sweep is 0.9 ms + 2.8
-// ns/px). The consequence for an article page is arithmetic: N figures playing
-// costs N fixed passes, so seven embeds cannot hold 60 fps on a browser whose
-// per-pass cost is a few ms, no matter how small each figure's raster is — the
-// adaptive ladder can only trade resolution for area, which this cost model
-// does not reward.
-//
-// `window.__amxMaxPlaying = 1` (a page that knows it carries several figures;
-// read at allocation time, like the raster budget) keeps only the embeds
-// nearest the viewport centre live. The rest are *parked*, not paused: the
-// timeline stops and nothing is drawn, but no play affordance is shown and the
-// scheduler — not the reader — owns the resumption. Scrolling hands the slot
-// to the next figure without a reload. Absent or 0, every visible embed plays,
-// which is the historical behaviour every other page relies on.
+// A fixed full-target pass per embed limits concurrency even at small rasters
+// (docs/performance_evaluation.md §3.7). __amxMaxPlaying caps live embeds
+// nearest viewport center; the scheduler parks and resumes the rest without a
+// play affordance or reload. Unset/zero preserves all visible playback.
 function maxPlaying() {
   const value = Number(window.__amxMaxPlaying);
   return Number.isFinite(value) && value >= 1 ? Math.floor(value) : Infinity;
 }
 
-/// Distance from the viewport centre in CSS px. A `display:none` slide (deck
-/// mode) has a zero rect and must never win the contest for the live slot.
+/// CSS pixel distance; exclude display:none deck slides from the live slots.
 function viewportDistance(inst) {
   const rect = inst.getBoundingClientRect?.();
   if (!rect || (rect.width === 0 && rect.height === 0)) return Infinity;
   return Math.abs((rect.top + rect.bottom) / 2 - window.innerHeight / 2);
 }
 
-/// Record/clear a parked embed. Exported for `playback.js`, which owns the
-/// playing-state side of parking.
+/// playback.js owns playing state; this set tracks eligibility for live slots.
 function parkInstance(inst) {
   parkedInstances.add(inst);
 }
@@ -325,15 +245,12 @@ function unparkInstance(inst) {
   parkedInstances.delete(inst);
 }
 
-/// Hand the live slot to the embeds nearest the viewport centre. Called from
-/// `allocateBudget` (the 500 ms window) and from the visibility observer, so a
-/// scroll into a new figure does not wait for the next budget window. Layout is
-/// read here and nowhere per frame; N is the number of embeds on the page.
+/// Read layout only in budget/visibility callbacks, not each frame. Visibility
+/// changes can then reassign the live slot before the next 500 ms budget window.
 function arbitrateConcurrency() {
   const cap = maxPlaying();
   if (!Number.isFinite(cap)) {
-    // A page that turns the cap off gets its parked embeds back rather than
-    // leaving them frozen by a policy that no longer exists.
+    // Release every parked embed when the page disables the cap.
     for (const inst of [...parkedInstances]) inst._unparkFromPage?.();
     return;
   }
@@ -345,14 +262,11 @@ function arbitrateConcurrency() {
     if (inst.isConnected && inst._state === "ready" && inst._visible) candidates.push(inst);
   }
   if (candidates.length <= cap) {
-    // Everyone fits: nothing to arbitrate, and unparking here would fight a
-    // user's explicit pause (a paused embed is not in either set).
+    // Explicitly paused embeds are in neither set.
     return;
   }
-  // A figure the reader (or the page) explicitly started recently outranks
-  // proximity: otherwise pressing play on a parked figure would put it live
-  // for one window and the next election would park it again. The pin expires
-  // so a long-running page still follows the reader's scroll.
+  // Temporarily pin explicit play ahead of proximity so the very next
+  // election cannot immediately re-park the embed the reader just started.
   const now = performance.now();
   const pinned = (inst) => (now - (inst._pinPlayAt || 0) < 15000 ? 1 : 0);
   candidates.sort((a, b) => pinned(b) - pinned(a) || viewportDistance(a) - viewportDistance(b));
@@ -362,11 +276,8 @@ function arbitrateConcurrency() {
   }
 }
 
-/// Re-split the work across the visible, playing embeds. The cadence ladder is
-/// page-wide; each embed gets a phase offset so N renders do not all land in the
-/// same rAF tick, plus a hard per-tick cap derived from the ladder. `_costMs`
-/// only decides who is staggered first (costliest first) — it no longer decides
-/// whether adaptation happens at all.
+/// Share cadence across live embeds, staggering the costliest first and
+/// limiting draws per tick. CPU cost orders draws but cannot drive adaptation.
 function allocateBudget() {
   arbitrateConcurrency();
   const active = [];
@@ -376,15 +287,9 @@ function allocateBudget() {
   const n = active.length;
   if (!n) return;
   active.sort((a, b) => (b._costMs || 0) - (a._costMs || 0));
-  // Page-wide area budget: when the display-matched rasters together exceed it
-  // (with 5% slack so a hair over budget does not downscale everything), every
-  // embed takes the same square-root factor. Uniform scaling keeps the page
-  // looking consistent; a per-embed split would make the largest figure soft
-  // while a small one stayed sharp.
-  // A page that is still fetching/building a figure must not be resized: the
-  // active set is partial, so a transient total would shrink everyone and the
-  // texture churn competes with wasm compile/upgrade on software WebGPU (it
-  // pushed `/tour/`'s full-engine `effects.amx` past the smoke timeout).
+  // Uniform square-root scaling with 5% slack preserves relative sharpness.
+  // Defer while visible figures load: partial totals cause texture churn
+  // during WASM build/upgrade (notably on software WebGPU).
   const anyLoading = [...instances].some((inst) => inst._visible && inst._state === "loading");
   const budget = pageRasterBudget();
   let totalDesired = 0;
@@ -403,8 +308,7 @@ function allocateBudget() {
 function ensureLoop() {
   if (!rafRunning) {
     rafRunning = true;
-    // Real rAF: seed from the wall clock. Manual tick: leave zeroed so `tick`
-    // lazily seeds from the probe's virtual clock on its first timestamp.
+    // Manual ticks seed lazily from the probe's virtual time.
     if (MANUAL_TICK) {
       lastT = 0;
       lastWindowAt = 0;
@@ -420,23 +324,17 @@ function ensureLoop() {
   }
 }
 
-// Test hook: drive the scheduler by hand. A headless or occluded window never
-// fires rAF, so the adaptive loop cannot be observed there otherwise.
+// Test hook for headless or occluded windows where rAF cannot drive playback.
 if (MANUAL_TICK) {
-  // Leave lastT zeroed: `tick` seeds from the first virtual timestamp it
-  // receives, so the probe's virtual clock and the loop share one time base.
+  // tick() seeds the clocks from the first virtual timestamp.
   lastT = 0;
   lastWindowAt = 0;
   window.__amxTick = (t) => tick(typeof t === "number" ? t : performance.now());
   window.__amxInstances = () => [...instances];
 }
 
-// Polling `visibilityState` inside tick() is not enough: a hidden tab leaves
-// `_playing` flags set, which keeps `allocateBudget`'s active set populated and
-// lets a page-driven play() fire into a hidden document. Pause explicitly on
-// hide and resume ONLY the embeds this listener paused, and only while they are
-// still connected, ready and visible — an embed the page paused on purpose is
-// never resurrected.
+// Hidden tabs leave _playing set without a tick. Explicitly pause on hide
+// and resume only the still-connected, ready, visible embeds paused here.
 if (!MANUAL_TICK && typeof document.addEventListener === "function") {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
@@ -458,21 +356,12 @@ if (!MANUAL_TICK && typeof document.addEventListener === "function") {
   });
 }
 
-// ── arrival scheduling ──────────────────────────────────────────────
-// A player's first frame is a burst of main-thread work: fetch, one or two
-// *synchronous* wasm builds (23–54 ms per tour scene, measured), then the first
-// render. Starting that mid-scroll puts a long task inside the frames the reader
-// is using to move, and that is the shape of "the site is choppy" — a steady
-// frame on real hardware is ~4 ms. So arrivals go through one queue: a page that
-// is still scrolling starts nothing, and only one load runs at a time.
-// `LOAD_MAX_DEFER_MS` is the safety valve: a page that never stops scrolling
-// still loads its figures rather than starving them.
+// Serialize first-frame arrivals and wait for scroll to settle: synchronous
+// WASM builds can block scrolling. The defer cap prevents starvation.
 const SCROLL_SETTLE_MS = 140;
 const LOAD_MAX_DEFER_MS = 900;
 const LOAD_RETRY_MS = 50;
-// Serialising arrivals is also a single point of failure, so one wedged load —
-// a request that neither resolves nor rejects — must not hold every later
-// figure behind it. Well past any honest arrival on a slow connection.
+// Release the serial queue even if a load never settles.
 const LOAD_STALL_MS = 8000;
 const loadQueue = [];
 let arriving = null;
@@ -482,8 +371,7 @@ let lastScrollAt = -Infinity;
 addEventListener(
   "scroll",
   () => {
-    // Capture, not bubble: an element scroller's `scroll` event does not bubble,
-    // but it still passes window on the way down.
+    // Element scroll events reach window in capture but do not bubble.
     lastScrollAt = performance.now();
   },
   { capture: true, passive: true },
@@ -495,8 +383,7 @@ function pumpLoads() {
   if (arriving || !loadQueue.length) return;
   const inst = loadQueue[0];
   if (!inst._visible) {
-    // Scrolled past before its turn came. The visibility observer queues it
-    // again if it comes back, so this is work the reader never waited for.
+    // The visibility observer requeues figures the reader scrolls back to.
     loadQueue.shift();
     pumpLoads();
     return;
