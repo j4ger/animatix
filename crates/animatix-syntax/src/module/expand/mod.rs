@@ -3,12 +3,13 @@ use super::{
     ComponentEntry, Expr, HashMap, HashSet, InlineItem, InstanceFnRegistry, MatchPattern, ParamDef,
     Property, Stmt, TargetSegment,
 };
+use animatix_core::spatial::Domain;
 use context::{ExpansionCtx, MAX_EXPANSION_DEPTH};
 use std::path::PathBuf;
-use std::sync::Arc;
 
 mod context;
 pub(super) use context::expand_function_context;
+pub(crate) use context::expand_statements_in_domain;
 
 #[cfg(test)]
 pub(super) fn expand_statements(
@@ -27,16 +28,7 @@ pub(crate) fn expand_statements_with_component_scopes(
     scopes: &HashMap<PathBuf, HashMap<String, ComponentEntry>>,
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
 ) -> crate::module::ExpandedProgram {
-    let scopes = scopes
-        .iter()
-        .map(|(path, components)| (path.clone(), Arc::new(components.clone())))
-        .collect();
-    expand_statements_in_context(
-        statements,
-        components,
-        ExpansionCtx::with_component_scopes(scopes),
-        diagnostics,
-    )
+    expand_statements_in_domain(statements, components, scopes, diagnostics, Domain::Canvas)
 }
 
 fn expand_statements_in_context(

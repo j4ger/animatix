@@ -300,11 +300,12 @@ impl<'s> Placement<'s> {
             };
             let mut expansion_errors = Vec::new();
             let scopes = Default::default();
-            let resolved = crate::module::expand::expand_statements_with_component_scopes(
+            let resolved = crate::module::expand::expand_statements_in_domain(
                 &[stmt],
                 &self.components,
                 self.imports.map_or(&scopes, |i| &i.scopes),
                 &mut expansion_errors,
+                self.domain.unwrap_or_default(),
             );
             self.expanded = true;
             let start = self.diagnostics.len();

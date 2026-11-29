@@ -1,5 +1,7 @@
 use super::stmt::{expand_embedded_plans_in_stmts, expand_expr};
+use crate::ast::Stmt;
 use crate::module::{ComponentEntry, FnTemplate, FunctionContext, Namespace};
+use animatix_core::spatial::Domain;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,6 +17,7 @@ pub(super) struct ExpansionCtx {
     anon_counter: usize,
     /// Current active component invocation depth.
     pub(super) depth: usize,
+    pub(super) domain: Domain,
     pub(super) active: Vec<(PathBuf, String, String)>,
     pub(super) diagnostics: Vec<crate::diagnostics::Diagnostic>,
     /// Per-source component maps used when expanding imported definitions.
@@ -26,6 +29,7 @@ impl ExpansionCtx {
         Self {
             anon_counter: 0,
             depth: 0,
+            domain: Domain::Canvas,
             active: Vec::new(),
             diagnostics: Vec::new(),
             component_scopes: HashMap::new(),
@@ -37,6 +41,13 @@ impl ExpansionCtx {
             component_scopes,
             ..Self::new()
         }
+    }
+
+    pub(super) fn in_domain<T>(&mut self, domain: Domain, f: impl FnOnce(&mut Self) -> T) -> T {
+        let previous = std::mem::replace(&mut self.domain, domain);
+        let result = f(self);
+        self.domain = previous;
+        result
     }
 
     pub(super) fn component_scope(
@@ -120,4 +131,20 @@ fn expand_namespace(
     for nested in namespace.namespaces.values_mut() {
         expand_namespace(nested, scopes, diagnostics);
     }
+}
+
+pub(crate) fn expand_statements_in_domain(
+    statements: &[Stmt],
+    components: &HashMap<String, ComponentEntry>,
+    scopes: &HashMap<PathBuf, HashMap<String, ComponentEntry>>,
+    diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
+    domain: Domain,
+) -> crate::module::ExpandedProgram {
+    let scopes = scopes
+        .iter()
+        .map(|(path, components)| (path.clone(), Arc::new(components.clone())))
+        .collect();
+    let mut ctx = ExpansionCtx::with_component_scopes(scopes);
+    ctx.domain = domain;
+    super::expand_statements_in_context(statements, components, ctx, diagnostics)
 }

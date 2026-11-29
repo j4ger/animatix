@@ -503,7 +503,7 @@ impl<'a> StmtExpander<'a> {
             self.output.extend(instance_stmts);
         } else {
             let (expanded_children, hoisted) =
-                expand_inline_items(children, self.components, self.registry, self.ctx);
+                expand_actor_children(ty, children, self.components, self.registry, self.ctx);
             self.output.push(Stmt::ActorDecl {
                 is_pub,
                 is_anonymous: false,

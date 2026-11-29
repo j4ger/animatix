@@ -257,6 +257,104 @@ component Badge() {
 }
 
 #[test]
+fn canvas_component_keeps_legacy_loop_placement() {
+    let BuildTarget::SingleScene(timeline) = build(
+        r#"
+component MarkedPanel {
+  panel: Rect, size:(40,20)
+  for x, i in {15,25} {
+    tick[i]: Rect, at:(x,90), size:(2,8)
+  }
+}
+#0s
+  card: MarkedPanel, at:(100,60)
+"#,
+    ) else {
+        panic!("single scene")
+    };
+    let dims = timeline.canvas_dimensions();
+    let point = |label| timeline.actor_world_affine(label, 0, dims).unwrap() * kurbo::Point::ORIGIN;
+    assert_eq!(point("card"), kurbo::Point::new(100.0, 60.0));
+    assert_eq!(point("card.tick__0"), kurbo::Point::new(15.0, 90.0));
+    assert_eq!(point("card.tick__1"), kurbo::Point::new(25.0, 90.0));
+}
+
+#[test]
+fn model_component_keeps_first_part_and_loop_geometry_in_each_instance() {
+    let BuildTarget::SingleScene(timeline) = build(
+        r#"
+config { canvas_size:(240,160) }
+component Tray {
+  base: Box3D, xyz:(0,0,-5), size:(66,42,10)
+  for x, i in {-24,24} {
+    rail[i]: Box3D, xyz:(x,0,2), size:(6,42,4)
+  }
+  pin: Sphere, xyz:(0,0,6), radius:6,
+    contact_shadow:contact(receiver:base.face("top"), footprint:(18,18), fade_height:20)
+  pub fn lift() { #{ self.pin.xyz = (0,0,16) [1s] } }
+}
+#0s
+  model: Space3D, at:(120,80), view:"front" {
+    left: Tray, xyz:(-55,0,0)
+    right: Tray, xyz:(55,0,0)
+  }
+#1s
+  right.lift()
+"#,
+    ) else {
+        panic!("single scene")
+    };
+    let entity = |label: &str| {
+        timeline
+            .get_entity_id(label)
+            .unwrap_or_else(|| panic!("{label}: {:?}", timeline.actor_labels().collect::<Vec<_>>()))
+    };
+    let point = |label: &str, time| {
+        timeline.actor_world_affine(label, time, timeline.canvas_dimensions()).unwrap()
+            * kurbo::Point::ORIGIN
+    };
+    for (instance, x) in [("left", 65.0), ("right", 175.0)] {
+        assert_eq!(timeline.world.actor_type(entity(instance)), "Group");
+        assert_eq!(timeline.world.actor_type(entity(&format!("{instance}.base"))), "Box3D");
+        let pin = entity(&format!("{instance}.pin"));
+        let receiver = entity(&format!("{instance}.base.top"));
+        assert_eq!(timeline.world.contact_casters.get(receiver).unwrap().as_slice(), [pin]);
+        for (index, dx) in [-24.0, 24.0].into_iter().enumerate() {
+            let rail = format!("{instance}.rail__{index}");
+            assert_eq!(timeline.world.hierarchy(entity(&rail)).parent, Some(entity(instance)));
+            assert_eq!(point(&rail, 0), kurbo::Point::new(x + dx, 78.0));
+        }
+    }
+    assert_eq!(point("left.pin", 0), point("left.pin", 2000));
+    assert_eq!(point("right.pin", 0).y, 74.0);
+    assert!(point("right.pin", 1500).y < 74.0 && point("right.pin", 1500).y > 64.0);
+    assert_eq!(point("right.pin", 2000).y, 64.0);
+}
+
+#[test]
+fn single_primitive_model_component_remains_addressable_as_the_instance() {
+    let BuildTarget::SingleScene(timeline) = build(
+        r#"
+component Tray {
+  base: Box3D, size:(66,42,10), xyz:(0,0,-5)
+}
+#0s
+  model: Space3D, view:"front" {
+    tray: Tray
+    pin: Sphere, xyz:(0,0,6), radius:6,
+      contact_shadow:contact(receiver:tray.face("top"), footprint:(18,18), fade_height:20)
+  }
+"#,
+    ) else {
+        panic!("single scene")
+    };
+    assert_eq!(timeline.world.actor_type(timeline.get_entity_id("tray").unwrap()), "Box3D");
+    let face = timeline.get_entity_id("tray.top").unwrap();
+    let pin = timeline.get_entity_id("pin").unwrap();
+    assert_eq!(timeline.world.contact_casters.get(face).unwrap().as_slice(), [pin]);
+}
+
+#[test]
 fn persisting_a_model_freezes_camera_pose_and_face_layout_at_the_handoff() {
     let source = r#"
 config { canvas_size:(240,160) }

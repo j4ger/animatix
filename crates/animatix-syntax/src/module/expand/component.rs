@@ -67,10 +67,22 @@ pub(super) fn expand_statements_inner(
     (expanded, registry)
 }
 
+pub(super) fn expand_actor_children(
+    ty: &str,
+    items: &[InlineItem],
+    components: &HashMap<String, ComponentEntry>,
+    registry: &mut InstanceFnRegistry,
+    ctx: &mut ExpansionCtx,
+) -> (Vec<InlineItem>, Vec<Stmt>) {
+    ctx.in_domain(ctx.domain.children(ty), |ctx| {
+        expand_inline_items(items, components, registry, ctx)
+    })
+}
+
 /// Expand inline components. Append hoisted behavior (`always`, assignments,
 /// reactive bindings) to the outer statement list: it has no inline form and
 /// already targets the instance's dotted labels.
-pub(super) fn expand_inline_items(
+fn expand_inline_items(
     items: &[InlineItem],
     components: &HashMap<String, ComponentEntry>,
     registry: &mut InstanceFnRegistry,
@@ -101,14 +113,14 @@ pub(super) fn expand_inline_items(
                     let instance_stmts = carry_instance_array_index(instance_stmts, array_index);
                     merge_registry(registry, instance_registry);
                     for stmt in instance_stmts {
-                        match stmt_to_inline_item(&stmt) {
+                        match stmt_to_inline_item(&stmt, ctx.domain) {
                             Some(inline) => result.push(inline),
                             None => hoisted.push(stmt),
                         }
                     }
                 } else {
                     let (expanded_children, nested_hoisted) =
-                        expand_inline_items(children, components, registry, ctx);
+                        expand_actor_children(ty, children, components, registry, ctx);
                     hoisted.extend(nested_hoisted);
                     result.push(InlineItem::Labeled {
                         label: label.clone(),
@@ -139,14 +151,14 @@ pub(super) fn expand_inline_items(
                     );
                     merge_registry(registry, instance_registry);
                     for stmt in instance_stmts {
-                        match stmt_to_inline_item(&stmt) {
+                        match stmt_to_inline_item(&stmt, ctx.domain) {
                             Some(inline) => result.push(inline),
                             None => hoisted.push(stmt),
                         }
                     }
                 } else {
                     let (expanded_children, nested_hoisted) =
-                        expand_inline_items(children, components, registry, ctx);
+                        expand_actor_children(ty, children, components, registry, ctx);
                     hoisted.extend(nested_hoisted);
                     result.push(InlineItem::Anonymous {
                         ty: ty.clone(),
@@ -176,8 +188,14 @@ pub(super) fn expand_inline_items(
             },
             InlineItem::SlotMarker => result.push(InlineItem::SlotMarker),
             InlineItem::SlotFill { slot, items } => {
-                let (expanded, nested_hoisted) =
-                    expand_inline_items(items, components, registry, ctx);
+                let (expanded, nested_hoisted) = ctx.in_domain(
+                    if ctx.domain == Domain::Model {
+                        Domain::Surface
+                    } else {
+                        ctx.domain
+                    },
+                    |ctx| expand_inline_items(items, components, registry, ctx),
+                );
                 hoisted.extend(nested_hoisted);
                 result.push(InlineItem::SlotFill {
                     slot: slot.clone(),
@@ -296,8 +314,24 @@ impl ComponentIndexFolder<'_> {
     }
 }
 
-/// Convert a statement back into an inline item for container children.
-pub(super) fn stmt_to_inline_item(stmt: &Stmt) -> Option<InlineItem> {
+fn is_inline_structure(stmt: &Stmt, domain: Domain) -> bool {
+    match stmt {
+        Stmt::ActorDecl { .. } => true,
+        Stmt::ForLoop {
+            body, modifiers, ..
+        } if domain == Domain::Model => {
+            modifiers.is_empty()
+                && body.iter().any(|item| !matches!(item, Stmt::Comment(..)))
+                && body.iter().all(|item| {
+                    matches!(item, Stmt::Comment(..)) || is_inline_structure(item, domain)
+                })
+        },
+        _ => false,
+    }
+}
+
+/// Preserve structural model loops in the instance's coordinate domain.
+fn stmt_to_inline_item(stmt: &Stmt, domain: Domain) -> Option<InlineItem> {
     match stmt {
         Stmt::ActorDecl {
             label,
@@ -315,7 +349,18 @@ pub(super) fn stmt_to_inline_item(stmt: &Stmt) -> Option<InlineItem> {
             modifiers: modifiers.clone(),
             children: children.clone(),
         }),
-        // Non-actor statements have no inline form.
+        Stmt::ForLoop {
+            var,
+            index_var,
+            iterable,
+            body,
+            ..
+        } if is_inline_structure(stmt, domain) => Some(InlineItem::ForLoop {
+            var: var.clone(),
+            index_var: index_var.clone(),
+            iterable: iterable.clone(),
+            body: body.iter().filter_map(|stmt| stmt_to_inline_item(stmt, domain)).collect(),
+        }),
         _ => None,
     }
 }
@@ -466,11 +511,20 @@ pub(super) fn expand_component_instance(
     // Resolve slots before rewriting their original labels.
     let resolved = resolve_slots(&component.definition.body, &slot_fills);
 
+    // In a model assembly, `self` is the wrapper but the first named part
+    // must remain addressable (e.g. a tray's face inside a contact shadow).
+    let domain = ctx.domain;
+    let named_root = domain == Domain::Model
+        && resolved.iter().filter(|stmt| is_inline_structure(stmt, domain)).take(2).count() == 2;
+    let root_alias = if named_root {
+        None
+    } else {
+        root_label.as_deref()
+    };
+
     let rewritten = resolved
         .iter()
-        .map(|stmt| {
-            rewrite_stmt(stmt, instance_label, root_label.as_deref(), &known_labels, &bindings)
-        })
+        .map(|stmt| rewrite_stmt(stmt, instance_label, root_alias, &known_labels, &bindings))
         .collect::<Vec<_>>();
     let rewritten =
         specialize_component_references(rewritten, instance_label, instance_array_index.as_ref());
@@ -546,7 +600,9 @@ pub(super) fn expand_component_instance(
     assemble_component_instance(
         expanded_stmts,
         instance_label,
-        root_label.as_deref(),
+        root_alias,
+        named_root,
+        domain,
         forwarded,
         registry,
     )
@@ -556,6 +612,8 @@ fn assemble_component_instance(
     expanded_stmts: Vec<Stmt>,
     instance_label: &str,
     root_label: Option<&str>,
+    named_root: bool,
+    domain: Domain,
     forwarded: Vec<Property>,
     registry: InstanceFnRegistry,
 ) -> (Vec<Stmt>, InstanceFnRegistry) {
@@ -563,7 +621,7 @@ fn assemble_component_instance(
     let mut actors: Vec<Stmt> = Vec::new();
     let mut hoisted: Vec<Stmt> = Vec::new();
     for stmt in expanded_stmts {
-        if stmt_to_inline_item(&stmt).is_some() {
+        if is_inline_structure(&stmt, domain) {
             actors.push(stmt);
         } else {
             hoisted.push(stmt);
@@ -574,7 +632,7 @@ fn assemble_component_instance(
     // children independent roots (hidden by default before the first keyframe),
     // and a shape root cannot group them. The wrapper shares transform/opacity
     // and needs the root's authored size so parent layout won't collapse it.
-    if actors.len() > 1 {
+    if named_root || actors.len() > 1 || matches!(actors.first(), Some(Stmt::ForLoop { .. })) {
         let mut children: Vec<InlineItem> = Vec::new();
         let mut root_size: Option<Property> = None;
         for mut stmt in actors {
@@ -591,7 +649,7 @@ fn assemble_component_instance(
                 // that cell so relative sizing is applied only once.
                 normalize_group_root_size(props);
             }
-            if let Some(inline) = stmt_to_inline_item(&stmt) {
+            if let Some(inline) = stmt_to_inline_item(&stmt, domain) {
                 children.push(inline);
             } else {
                 hoisted.push(stmt);
