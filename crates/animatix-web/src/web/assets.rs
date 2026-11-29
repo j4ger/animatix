@@ -28,38 +28,25 @@ impl AmxPlayer {
         self.load_source_with_cache(source, None)
     }
 
-    /// Set the build-time variable overrides every later `load_source`
-    /// applies: the wasm half of the CLI's repeatable `--set NAME=VALUE`, and
-    /// what the embed's `data-vars` attribute and `setVars()` method feed.
+    /// Replace the build-time overrides applied by later `load_source` calls.
+    /// This is the Web equivalent of `--set NAME=VALUE`, used by the embed's
+    /// `data-vars` and `setVars()`. Pass a plain JS object of scalars, e.g.
+    /// `{ amp: 320, label: "Q3", mirrored: true }`, or null/undefined to clear.
+    /// The caller sends the whole set (the embed merges edits).
     ///
-    /// `vars` is a plain JS object mapping a name to a number, string or
-    /// boolean — `{ amp: 320, label: "Q3", mirrored: true }` — and the call
-    /// *replaces* the whole set, so a page changing one value sends them all
-    /// (the embed merges for you). `null`/`undefined` clears it. Each entry is
-    /// rendered into Animatix expression text by [`crate::host::vars`], and the
-    /// engine's own parser decides what that text means: a name that is not an
-    /// identifier, or a value that does not parse, comes back as a build
-    /// diagnostic on the next load instead of an error here. A JSON string
-    /// becomes a string *literal*, not a number — write numbers as numbers.
-    ///
-    /// Returns how many entries were accepted. A value this boundary cannot
-    /// render (an object, an array, `null`, `NaN`, a string the literal grammar
-    /// cannot hold) is dropped with a `tracing::warn!` and left out of the
-    /// count, so a caller comparing it with `Object.keys(vars).length` sees the
-    /// drop rather than guessing. Never panics.
-    ///
-    /// Like fonts, modules and quality the set persists across loads, and
-    /// because it is baked in at build time a change means a re-load.
+    /// [`crate::host::vars`] renders the values as expressions; strings stay
+    /// string literals. Invalid identifiers or expressions are diagnosed on
+    /// the next load. Unrepresentable values (e.g. an array or NaN) are logged
+    /// and skipped; the return value counts the accepted entries.
+    /// Overrides persist across loads; reload the document to apply changes.
     pub fn set_vars(&mut self, vars: &JsValue) -> Result<u32, JsError> {
         self.vars = js_var_defines(vars)?;
         Ok(u32::try_from(self.vars.len()).unwrap_or(u32::MAX))
     }
 
-    /// Replace the full live scalar-input snapshot for the current single scene.
-    /// The engine validates every entry against `config.runtime_inputs` before
-    /// this player commits the snapshot, so a rejected call preserves the last
-    /// good values. The next render resolves the inputs through the normal
-    /// frame environment rather than editing rendered actor properties.
+    /// Replace the current single scene's live scalar inputs. All entries
+    /// must match `config.runtime_inputs`; failure keeps the previous snapshot.
+    /// The next render resolves them through the normal frame environment.
     pub fn set_inputs(&mut self, inputs: &JsValue) -> Result<(), JsError> {
         let target = self
             .target
@@ -97,11 +84,9 @@ impl AmxPlayer {
         Ok(())
     }
 
-    /// The overrides [`AmxPlayer::set_vars`] rendered, as an array of
-    /// `{ name, value }` ([`crate::dto::VarOverrideDto`]) where `value` is the
-    /// expression text the engine parses. Read-back for a page confirming what
-    /// a scalar became — the getter beside its setter, like
-    /// [`AmxPlayer::render_scale`].
+    /// Read the expression text stored by [`AmxPlayer::set_vars`] as an array
+    /// of `{ name, value }` ([`crate::dto::VarOverrideDto`]). Like
+    /// [`AmxPlayer::render_scale`], this reads player state without changing it.
     pub fn vars(&self) -> Result<JsValue, JsError> {
         let rendered: Vec<crate::dto::VarOverrideDto> = self
             .vars
@@ -115,26 +100,18 @@ impl AmxPlayer {
             .map_err(|e| JsError::new(&format!("failed to serialize var overrides: {e}")))
     }
 
-    /// Register an in-memory font (TTF/OTF) so later `load_source` calls can
-    /// name it through `font_family` — the family comes from the font's own
-    /// name table. Must run before `load_source`: scene text is compiled at
-    /// build time, so changing the font set means re-loading the scene.
-    ///
-    /// A page that cannot ship a font can skip this entirely; the bundled
-    /// Open Sans faces remain the default.
+    /// Register a TTF/OTF for later `load_source` calls. Its name table
+    /// supplies `font_family`; reload after changing fonts because scene text
+    /// is compiled at build time. Bundled Open Sans remains the default.
     pub fn add_font(&mut self, bytes: &[u8]) {
         self.fonts.push(bytes.to_vec());
         self.font_context = None;
     }
 
-    /// Register an imported `.amx` module (the file's text) so later
-    /// `load_source` calls can resolve the import. `path` is the *resolved*
-    /// import path — exactly what `missing_imports` on a failed load reports
-    /// (the import string joined onto the importing file's directory and
-    /// normalized). Re-registering a path replaces its text.
-    ///
-    /// Like fonts, modules persist across loads; a scene that imports nothing
-    /// outside the bundled library needs none.
+    /// Register module source for later `load_source` calls. Use the resolved
+    /// path reported in `missing_imports` (relative to the importing file and
+    /// normalized). Modules persist across loads; registering a path again
+    /// replaces its text.
     pub fn add_module(&mut self, path: String, source: String) {
         if let Some(existing) = self.modules.iter_mut().find(|(p, _)| *p == path) {
             existing.1 = source;
@@ -143,11 +120,9 @@ impl AmxPlayer {
         }
     }
 
-    /// Set the build quality for later `load_source` calls: "draft" (the
-    /// default; the GUI's editing preview), "preview" (scrubbing fidelity), or
-    /// "production" (what a desktop export renders). Quality is a build-time
-    /// knob — plot-family actors sample with different tolerance — so the
-    /// embed re-loads the scene after changing it.
+    /// Set build quality for later `load_source` calls: "draft" (default GUI
+    /// edit preview), "preview" (scrubbing), or "production" (desktop export).
+    /// The plot sampling tolerance changes at build time; reload to apply it.
     pub fn set_quality(&mut self, quality: &str) -> Result<(), JsError> {
         self.quality = match quality.to_ascii_lowercase().as_str() {
             "draft" => BuildQuality::Draft,
@@ -183,10 +158,8 @@ impl AmxPlayer {
         urls: Vec<JsValue>,
         payloads: Vec<JsValue>,
     ) -> Result<JsValue, JsError> {
-        // `mut` is only needed under the `svg` feature — the slim profile
-        // inserts nothing mutable — so the slim wasm build warns without this.
-        // The x86 clippy job never compiles this crate's wasm path, which is how
-        // it stayed unseen.
+        // The slim profile needs this allowance: mutation is behind the
+        // `svg` feature, and the x86 clippy job does not check this wasm path.
         #[allow(unused_mut)]
         let mut cache = AssetCache::new();
         for (url, payload) in urls.into_iter().zip(payloads) {
@@ -256,10 +229,8 @@ impl AmxPlayer {
                 height: result.height,
             };
             self.duration_s = result.duration_s;
-            // A rebuilt document is different content at the same playhead time,
-            // which the timeline epoch alone cannot see (both start at 0), so the
-            // frame the canvas is holding is no longer describable by the old
-            // signature.
+            // A rebuild can reset the timeline epoch and keep the playhead;
+            // invalidate dedup because the document content may have changed.
             self.runtime_inputs = RuntimeInputs::default();
             self.render_generation = self.render_generation.wrapping_add(1);
             self.dedup.invalidate();
@@ -287,8 +258,7 @@ pub(super) fn js_var_defines(vars: &JsValue) -> Result<Vec<(String, String)>, Js
     };
     let mut defines = Vec::new();
     for entry in js_sys::Object::entries(object).iter() {
-        // `Object.entries` yields `[key, value]` pairs; anything else here is a
-        // host exotic object, and an override we cannot name is one to skip.
+        // Skip entries that exotic JS objects do not expose as key/value pairs.
         let Some(pair) = entry.dyn_ref::<js_sys::Array>() else {
             tracing::warn!("set_vars: skipping a non-pair entry from Object.entries");
             continue;
@@ -322,13 +292,8 @@ fn js_runtime_input_values(
         .map_err(|error| JsError::new(&format!("set_inputs expects numeric values: {error}")))
 }
 
-/// One `(name, expression text)` pair, or `None` — logged — when the JS value
-/// has no faithful Animatix literal form.
-///
-/// The *name* is passed through untouched: what a variable may be called is the
-/// engine parser's rule, and duplicating it here would be a second parser that
-/// can drift. Rendering the *value* is this boundary's job, because the page
-/// sent a scalar and the engine reads source text.
+/// Convert a JS value to literal text, logging and dropping unrepresentable
+/// values. Pass the name through for the engine's parser to validate.
 fn var_define(name: &str, value: &JsValue) -> Option<(String, String)> {
     let text = if let Some(number) = value.as_f64() {
         match host::vars::number_expr(number) {
@@ -365,9 +330,7 @@ fn var_define(name: &str, value: &JsValue) -> Option<(String, String)> {
     Some((name.to_string(), text))
 }
 
-/// A readable JS type name for the dropped-value warning above. Deliberately
-/// not `JSON::stringify`: that throws on a circular value, and the warning path
-/// must be the one thing here that cannot fail.
+/// Type name for diagnostics. `JSON::stringify` can throw on cyclic values.
 fn js_kind(value: &JsValue) -> &'static str {
     if value.is_null() {
         "`null`"

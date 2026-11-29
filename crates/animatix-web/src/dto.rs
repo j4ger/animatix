@@ -70,19 +70,14 @@ pub struct LoadResultDto {
     /// Scene dimensions in pixels (the canvas aspect should follow these).
     pub width: u32,
     pub height: u32,
-    /// Optional engine features the source uses. The shell unions this with
-    /// the catalog requirements before choosing a package; this is a feature
-    /// bitmask, not a scene schema.
+    /// Engine feature bitmask, unioned with catalog requirements before
+    /// the shell chooses a package. It is not a scene schema.
     pub required_features: u32,
     pub diagnostics: Vec<DiagnosticDto>,
-    /// Resolved import paths the module graph could not find, when the load
-    /// stopped on a missing file. The shell fetches each (relative to the
-    /// scene URL), registers it via `add_module`, and calls `load_source`
-    /// again — the closure loop that lets a page play scenes importing
-    /// `.amx` files beyond the bundled library. Empty on every other outcome.
+    /// Resolved paths on missing-file failure; empty otherwise. Fetch each
+    /// relative to the scene URL, register via `add_module`, retry `load_source`.
     pub missing_imports: Vec<String>,
-    /// Timeline landmarks (keyframes, scene starts, transition windows, step marks),
-    /// sorted by time — the scrubber draws them and snaps to them.
+    /// Time-sorted landmarks for scrubber marks and snapping.
     pub markers: Vec<MarkerDto>,
     /// Interactive pause points in seconds, sorted by time.
     pub pause_points: Vec<f64>,
@@ -91,16 +86,12 @@ pub struct LoadResultDto {
     pub runtime_inputs: Vec<String>,
 }
 
-/// One build-time variable override crossing the wasm boundary — the web shape
-/// of the CLI's repeatable `--set NAME=VALUE`.
+/// Build-time override, equivalent to a repeatable CLI `--set NAME=VALUE`.
 ///
-/// `value` is Animatix **expression text**, not a JSON scalar: the engine parses
-/// it with the language's own grammar (`animatix::timeline::build::defines`), so
-/// `320`, `"Q3 Revenue"` and `(1.0, 0.2, 0.3)` all mean what they would mean in
-/// the file, and there is deliberately no second value parser. A page supplies
-/// plain JSON (`{ amp: 320, label: "Q3" }`) to `AmxPlayer::set_vars`, which
-/// renders each entry into this pair; `AmxPlayer::vars` reads the rendered set
-/// back, which is how a page learns what the engine actually received.
+/// `value` is Animatix expression text (`320`, `"Q3 Revenue"`, `(1.0, 0.2, 0.3)`),
+/// parsed by `animatix::timeline::build::defines`. `AmxPlayer::set_vars` renders
+/// JS scalars such as `{ amp: 320, label: "Q3" }`; `AmxPlayer::vars` reads back
+/// the rendered set.
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct VarOverrideDto {
     /// Build-environment name. The scene's `let NAME = …` is its default; the
@@ -110,9 +101,8 @@ pub struct VarOverrideDto {
     pub value: String,
 }
 
-/// Frame-dedup counters, for measuring the raster skip rather than assuming it:
-/// `drawn` ticks did the GPU work, `deduped` ticks found the same frame already
-/// on the canvas and returned without even acquiring a swapchain image.
+/// Counts actual GPU draws and ticks skipped before surface acquisition
+/// because the canvas already holds the same frame.
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct DedupStatsDto {
     pub drawn: u64,

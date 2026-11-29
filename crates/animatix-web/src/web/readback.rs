@@ -11,8 +11,7 @@ use super::context::with_engine;
 use super::frame::{FrameCtx, FrameRenderer, Targets, render_document};
 use super::{AmxPlayer, OffscreenTarget};
 
-/// Everything the map_async callback needs to own: the mapped buffer plus
-/// the geometry to interpret its bytes.
+/// Buffer and geometry owned by the map callback.
 struct ReadbackSetup {
     buffer: wgpu::Buffer,
     width: u32,
@@ -81,15 +80,9 @@ impl AmxPlayer {
         start_readback(self, time_s, ReadbackKind::Summary, on_result);
     }
 
-    /// Diagnostic: the same readback as [`Self::debug_readback`], handed back as
-    /// pixels rather than statistics.
-    ///
-    /// `debug_readback` can prove *that* a scene rendered; it cannot show what
-    /// it looked like — and a headless browser screenshot cannot either, because
-    /// the WebGPU canvas comes out of one blank (see `docs/roadmap.md`, "Headless
-    /// cannot see the site's primary surface"). This is the byte path that gap
-    /// needs: `on_result` receives `{ width, height, bytes }`, with `bytes` a
-    /// `Uint8Array` of tight RGBA rows ready for an `ImageData`.
+    /// Offscreen pixels from the same probe as [`Self::debug_readback`].
+    /// `on_result` receives `{ width, height, bytes }`; `bytes` is a
+    /// `Uint8Array` of tightly packed RGBA rows for `ImageData`.
     pub fn debug_readback_rgba(&mut self, time_s: f64, on_result: js_sys::Function) {
         start_readback(self, time_s, ReadbackKind::Rgba, on_result);
     }
@@ -275,9 +268,7 @@ fn call_readback_value(callback: &Arc<Mutex<Option<js_sys::Function>>>, value: R
     }
 }
 
-/// Read the current document back through an offscreen render — the diagnostic
-/// twin of [`render_document`], so a readback taken mid-transition reports the
-/// blended frame a viewer would see.
+/// Offscreen twin of [`render_document`], including the transition blend.
 fn readback_with(
     player: &mut AmxPlayer,
     device: &wgpu::Device,
@@ -289,8 +280,7 @@ fn readback_with(
 ) -> Result<ReadbackSetup, String> {
     let bytes_per_row = (dims.width * 4 + 255) & !255;
 
-    // Fresh targets: the readback must not disturb the player's own
-    // presentation slots.
+    // Keep the player's presentation slots untouched.
     let mut primary: Option<OffscreenTarget> = None;
     let mut secondary: Option<OffscreenTarget> = None;
     let mut composite: Option<OffscreenTarget> = None;
@@ -303,15 +293,9 @@ fn readback_with(
         runtime_inputs,
         ..
     } = player;
-    // The probe gets its own filter backends for the same reason it gets its own
-    // targets. `render_document` drains `take_pending_composites()` off whichever
-    // backend it is handed and blits the result into its target, so probing
-    // through the player's backend pulled the composited effect regions off a
-    // frame that was still in flight — the probe's pixels came out right and the
-    // next presented frame came out missing them.
-    // Readbacks always rasterize at the scene's own resolution: the pixel
-    // probes compare against backdrop baselines and each other, so they must
-    // not inherit whatever scale the presentation path is currently using.
+    // `render_document` drains pending composites. Separate filter backends
+    // prevent probes from stealing effect regions from in-flight frames.
+    // Use scene resolution so baselines stay comparable at any playback scale.
     let frame = render_document(
         &mut FrameCtx {
             renderer,

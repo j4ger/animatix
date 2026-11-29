@@ -12,16 +12,14 @@ use crate::dto::{DiagnosticDto, LoadResultDto};
 
 use super::{MIN_DURATION_S, markers::timeline_markers};
 
-/// A parsed-and-built document plus everything the JS shell needs to update
-/// the UI. `target` is `None` when the current source cannot be built; the
-/// caller keeps rendering the previous document (last-known-good behaviour).
+/// Built document and JS UI payload. On failure, `target` is `None` and
+/// the caller keeps rendering its last good document.
 pub struct BuiltDocument {
     pub target: Option<BuildTarget>,
     pub result: LoadResultDto,
 }
 
-/// Parse, typecheck, expand, and build `source`. Never fails hard: failures
-/// come back as diagnostics with `ok == false` and no target.
+/// Build `source`; failures return diagnostics with `ok == false` and no target.
 pub fn build_document(
     source: &str,
     font_context: Arc<FontContext>,
@@ -30,9 +28,7 @@ pub fn build_document(
     build_document_with_assets(source, font_context, quality, None)
 }
 
-/// `assets` pre-seeds the scene's asset cache (the web player fetches the
-/// bytes), so build-time asset loads resolve from memory instead of the
-/// filesystem.
+/// Build with pre-fetched `assets` so resolution uses memory, not the filesystem.
 pub fn build_document_with_assets(
     source: &str,
     font_context: Arc<FontContext>,
@@ -42,14 +38,10 @@ pub fn build_document_with_assets(
     build_document_with_modules(source, &[], font_context, quality, assets)
 }
 
-/// Parse, typecheck, expand, and build `source` with `modules` pre-registered
-/// in the source map, and no build-time variable overrides.
+/// Build with imported modules and no variable overrides.
 ///
-/// `modules` are the `.amx` files the shell fetched for this scene, keyed by the *resolved* import path (what the module
-/// system would join + normalize — the shell learns the keys from
-/// `LoadResultDto::missing_imports`). When the load stops on a file that was
-/// never supplied, the result reports that key in `missing_imports` instead of
-/// surfacing only a generic not-found error: the shell fetches it and retries.
+/// Key modules by the normalized resolved import path. When a file is
+/// missing, `LoadResultDto::missing_imports` supplies that path for a retry.
 pub fn build_document_with_modules(
     source: &str,
     modules: &[(PathBuf, String)],
@@ -60,15 +52,10 @@ pub fn build_document_with_modules(
     build_document_with_vars(source, modules, font_context, quality, assets, &[])
 }
 
-/// [`build_document_with_modules`] plus `vars`, the web shape of the CLI's
-/// repeatable `--set NAME=VALUE`: `(name, expression text)` pairs seeded into
-/// the build environment, where each shadows the scene's own `let NAME = …`
-/// default. An empty slice reproduces the no-override build exactly.
-///
-/// Rendering a page's JSON values into that expression text is
-/// [`super::vars`]'s job; parsing and evaluating it stays the engine's, so a
-/// bad name or value comes back as a build diagnostic rather than a second
-/// parser's guess.
+/// [`build_document_with_modules`] plus build-time `(name, expression text)`
+/// overrides for scene defaults, equivalent to repeatable CLI `--set`.
+/// [`super::vars`] renders JSON scalars; the engine parses and reports invalid
+/// names or expressions as build diagnostics.
 pub fn build_document_with_vars(
     source: &str,
     modules: &[(PathBuf, String)],

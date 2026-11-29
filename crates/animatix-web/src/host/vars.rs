@@ -1,19 +1,12 @@
-//! Build-time variable overrides: the web seam for the CLI's `--set NAME=VALUE`.
+//! Build-time overrides for Web, using the CLI's `--set NAME=VALUE` path.
 //!
-//! The engine owns the only parser — `animatix::timeline::build::defines` turns
-//! each `(name, expression text)` pair into a build-environment seed that
-//! shadows the file's own `let NAME = …` default. What the web boundary adds is
-//! *rendering*: a page hands the player JSON (`data-vars` / `setVars`), so a
-//! number, string or boolean has to become expression text before it can join
-//! the CLI's channel. These two helpers are that whole rule, and they are
-//! target-independent so native `cargo test` covers them without a browser.
+//! Convert JS scalars to expression text; `animatix::timeline::build::defines`
+//! parses and seeds the build environment, shadowing file defaults. The
+//! conversion is target-independent so native tests need no browser.
 
-/// Animatix expression text for a finite number, or `None` for one with no
-/// literal form (NaN / infinity).
-///
-/// Rust's `f64` `Display` is the shortest round-tripping decimal and never
-/// switches to exponent notation, so the text parses back to the same `f64`:
-/// `320.0` renders `320` (the lexer's integer form) and `0.5` renders `0.5`.
+/// Finite number as Animatix expression text; reject NaN and infinity.
+/// `f64` Display round-trips without exponent notation (`320.0` → `320`,
+/// `0.5` → `0.5`).
 pub fn number_expr(value: f64) -> Option<String> {
     if !value.is_finite() {
         return None;
@@ -21,20 +14,12 @@ pub fn number_expr(value: f64) -> Option<String> {
     Some(format!("{value}"))
 }
 
-/// Animatix string-literal text for `value`, or `None` when the literal grammar
-/// cannot hold it faithfully.
+/// String literal text, or `None` (the caller logs and skips the value).
 ///
-/// The DSL's literals are raw: the lexer skips an escape pair without
-/// interpreting it and nothing unescapes later, so an escaped quote would reach
-/// the scene as a backslash *and* a quote. Rendering therefore picks the quote
-/// character the string does not contain instead of escaping, and refuses the
-/// three shapes that cannot round-trip:
-///
-/// * a control character — a raw newline ends the literal mid-string;
-/// * a backslash — uninterpreted, and a trailing one swallows the closing quote;
-/// * both quote characters — no delimiter can close the literal.
-///
-/// A refused string is a dropped value: the caller logs it and keeps going.
+/// The lexer skips escape pairs without unescaping them, so choose a
+/// delimiter the string lacks rather than adding a literal backslash.
+/// Refuse controls (a newline terminates the literal), backslashes
+/// (a trailing one swallows the delimiter), and strings with both quotes.
 pub fn string_expr(value: &str) -> Option<String> {
     let double = value.contains('"');
     let single = value.contains('\'');

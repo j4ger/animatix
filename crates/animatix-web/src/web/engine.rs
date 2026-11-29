@@ -138,11 +138,7 @@ fn dispatch_backend_lost(generation: u64, reason: &str, message: &str) {
     }
 }
 
-/// Resolve once every command submitted so far has completed on the GPU.
-///
-/// `on_submitted_work_done` is the cheap drain — unlike [`AmxPlayer::debug_readback`]
-/// it copies no pixels, so the benchmark can separate "how long the CPU spent
-/// encoding" from "how long the GPU took to finish".
+/// Drain submitted GPU work without the readback copy.
 async fn await_gpu_drain() -> Result<(), String> {
     let promise = with_engine(|ctx| -> Result<js_sys::Promise, String> {
         let ctx = ctx?;
@@ -160,23 +156,18 @@ async fn await_gpu_drain() -> Result<(), String> {
     Ok(())
 }
 
-/// Resolve once every command submitted so far has finished on the GPU.
-///
-/// The measurement half of [`AmxPlayer::debug_bench_frames`]: `queue.submit`
-/// returns as soon as the work is *encoded*, so without this drain a frame
-/// timer sees only the CPU's ~0.5 ms and never the GPU's few milliseconds.
-/// Cheaper than [`AmxPlayer::debug_readback`] — it waits on submitted work
-/// instead of copying a frame back to the CPU.
+/// Wait for all submitted GPU work. [`AmxPlayer::debug_bench_frames`] times
+/// CPU submission; this drain includes GPU completion without the pixel
+/// copy of [`AmxPlayer::debug_readback`].
 #[wasm_bindgen]
 pub async fn debug_gpu_drain() -> Result<(), JsError> {
     await_gpu_drain().await.map_err(|e| JsError::new(&e))
 }
 
-/// Initialize the shared WebGPU context (adapter, device, vello renderer).
+/// Initialize the shared WebGPU adapter, device, and Vello renderer.
 ///
-/// Idempotent and cheap after the first call; `create_player` also runs it,
-/// so shells that skip this still work — calling it explicitly just lets a
-/// page funnel N embeds' startup through one awaited promise.
+/// Idempotent; `create_player` also initializes on demand. Pages can await
+/// this once before creating multiple embeds.
 #[wasm_bindgen]
 pub async fn init_engine() -> Result<(), JsError> {
     console_error_panic_hook::set_once();
@@ -200,10 +191,8 @@ pub async fn create_player(canvas: HtmlCanvasElement) -> Result<AmxPlayer, JsErr
             .map_err(|e| JsError::new(&format!("failed to create canvas surface: {e}")))?;
 
         let capabilities = surface.get_capabilities(&ctx._adapter);
-        // Prefer Rgba8Unorm — the format every internal target and the
-        // default blit pipeline already use — when the surface supports it;
-        // otherwise take the backend's first (and compile a matching blit
-        // variant on first present).
+        // Prefer Rgba8Unorm to share the default blit pipeline with offscreen
+        // targets. Other supported formats compile their variant on first present.
         let format = capabilities
             .formats
             .iter()

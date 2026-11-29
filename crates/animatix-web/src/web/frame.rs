@@ -52,9 +52,7 @@ impl AmxPlayer {
         })
     }
 
-    /// What the frame about to be drawn at `time_s` depends on, in one
-    /// comparable value. See `animatix::timeline::frame_signature` for why each
-    /// member belongs there.
+    /// Comparable inputs for the frame at `time_s`; see `animatix::timeline::frame_signature`.
     fn frame_signature(
         &self,
         time_s: f64,
@@ -70,12 +68,10 @@ impl AmxPlayer {
             raster_height,
             surface_width,
             surface_height,
-            // This Web revision covers both installs and input snapshots; the
-            // shared signature has one generation slot for either change.
+            // One generation tracks both document installs and live input snapshots.
             document_generation: self.render_generation,
             content_epoch: self.target.as_ref().map_or(0, BuildTarget::content_epoch),
-            // The web player has no debug overlays; a driver that can toggle
-            // them names them here instead.
+            // Unlike the GUI, Web has no debug overlays to track.
             debug_bits: 0,
         }
     }
@@ -95,9 +91,7 @@ impl AmxPlayer {
             self.surface.configure(device, &self.config);
         }
 
-        // A loop rests on its finished frame for the whole `hold` window while the
-        // embed asks for it 60 times a second. Skip the tick before acquiring
-        // anything: a skipped tick does no GPU work and the canvas keeps its image.
+        // Unchanged frames (e.g. during a loop hold) skip surface acquisition.
         let signature = self.frame_signature(time_s, width, height);
         // Video sampling can distinguish times within a millisecond.
         if self.videos.is_empty() && self.dedup.is_presented(&signature) {
@@ -105,15 +99,11 @@ impl AmxPlayer {
             return Ok(true);
         }
 
-        // Vello's final pass needs STORAGE_BINDING on its target, which a default
-        // canvas config does not expose; asking for it works in Chromium but
-        // Firefox/Safari are unverified. Render offscreen at scene resolution and
-        // blit up instead: that blit *is* the upscale, preserving `set_render_scale`
-        // and the adaptive quality controller. A transition renders both scenes
-        // into their own targets and blends them into a third.
+        // Vello needs STORAGE_BINDING, unavailable on default canvas configs
+        // (requesting it is unverified beyond Chromium). Rasterize offscreen at
+        // the current render scale; the presentation blit scales to the canvas.
         let blending = matches!(self.target.as_ref(), Some(BuildTarget::MultiScene(_)));
-        // The transition compositor compiles its WGSL pipeline on first use;
-        // the player owns it so the lazy init has a home beside its targets.
+        // Keep the lazily compiled transition pipeline with the player's targets.
         if blending && self.compositor.is_none() {
             self.compositor =
                 Some(TransitionCompositor::new(device).map_err(|e| JsError::new(&e))?);
@@ -123,10 +113,8 @@ impl AmxPlayer {
             CurrentSurfaceTexture::Success(frame) | CurrentSurfaceTexture::Suboptimal(frame) => {
                 frame
             },
-            // The surface changed under us (e.g. canvas resize raced the
-            // frame) — reconfigure and let the next rAF tick retry. A
-            // reconfigure can hand us a fresh swapchain, so forget what was on
-            // screen: the image the dedup is remembering may no longer exist.
+            // Reconfigure after a resize race, then retry next tick. The new
+            // swapchain may not contain the image dedup remembers.
             CurrentSurfaceTexture::Outdated => {
                 self.surface.configure(device, &self.config);
                 self.dedup.invalidate();
@@ -167,8 +155,7 @@ impl AmxPlayer {
                 drop(surface_view);
                 queue.present(frame);
                 self.frames_drawn += 1;
-                // Only now: this is the frame the canvas is showing, and the
-                // signature is the claim that redrawing it would change nothing.
+                // Only a presented image is safe to dedup against.
                 self.dedup.record(signature);
                 Ok(true)
             },
@@ -181,9 +168,7 @@ impl AmxPlayer {
     }
 }
 
-/// Everything a frame render needs that does not depend on the target slot: GPU
-/// handles, renderer core, scene geometry, raster scale and the playhead. Bundling
-/// lets [`render_document`]/[`render_timeline`] take a request plus a target.
+/// Target-independent inputs shared by [`render_document`] and [`render_timeline`].
 pub(super) struct FrameCtx<'a> {
     pub(super) renderer: &'a mut FrameRenderer,
     pub(super) device: &'a wgpu::Device,
@@ -201,9 +186,8 @@ pub(super) struct FrameCtx<'a> {
     pub(super) time_s: f64,
 }
 
-/// The offscreen slots a document is drawn into. Each scene target has its own
-/// filter backend: during a transition both scenes render in one frame and a
-/// shared backend would let the evaluations stomp each other's pass state.
+/// Offscreen slots. Separate filter backends keep two transitioning scenes
+/// from overwriting each other's pass state.
 pub(super) struct Targets<'a> {
     /// Outgoing/single scene.
     pub(super) primary: &'a mut Option<OffscreenTarget>,
@@ -229,11 +213,8 @@ struct ScenePass<'a> {
     suppressed: &'a [String],
 }
 
-/// Render the loaded document for `time_s`, returning the target holding the
-/// finished frame. Single-scene draws into `primary`; multi-scene draws into
-/// `primary`/`secondary` and blends into `composite` during a transition — the
-/// same sequence the GUI preview and export path run. `scale` sizes the offscreen
-/// targets; the timeline still evaluates against `dims`, so layout is scale-free.
+/// Render into `primary`, or blend `primary` and `secondary` into `composite`.
+/// Like GUI preview and export, layout uses `dims`; only rasterization scales.
 pub(super) fn render_document(
     ctx: &mut FrameCtx<'_>,
     targets: Targets<'_>,
@@ -241,9 +222,8 @@ pub(super) fn render_document(
     render_document_inner(ctx, targets, None).map(|(frame, _)| frame)
 }
 
-/// Render a document for the live surface. The plain-frame path appends its
-/// presentation blit to Vello's submission; paths with later GPU compositing
-/// keep the existing render-then-blit order.
+/// Render for the live surface. For plain frames, append the blit to Vello's
+/// submission; frames with GPU compositing still blit after rendering.
 fn render_document_for_surface(
     ctx: &mut FrameCtx<'_>,
     targets: Targets<'_>,
@@ -280,8 +260,6 @@ fn render_document_inner(
                     .get(&scene_name)
                     .map(|scene| &scene.timeline)
                     .ok_or_else(|| format!("composition has no scene named '{scene_name}'"))?;
-                // Reuse a transition backend for the active scene before
-                // dropping the now-idle incoming slot.
                 let presented = render_timeline(
                     ctx,
                     ScenePass {
@@ -295,11 +273,8 @@ fn render_document_inner(
                 return Ok((from.frame_target(), presented));
             };
 
-            // Transition: both scenes render into their own targets (each with
-            // its own filter backend so the two evaluations cannot stomp each
-            // other's pass state) and the compositor blends them. Actors that
-            // share a `shared_id` are suppressed in both scene rasters and
-            // drawn once in a floating FLIP overlay above the blend.
+            // Hide actors with a shared_id in both scenes; draw each shared
+            // element once in a floating FLIP overlay above the blend.
             let to_local = blend.to_local;
             let from_timeline = &composition
                 .scenes
@@ -383,8 +358,6 @@ fn render_document_inner(
             Ok((composite_target.frame_target(), false))
         },
         Some(BuildTarget::SingleScene(timeline)) => {
-            // Reuse a transition backend for this scene before dropping the
-            // now-idle incoming slot.
             let presented = render_timeline(
                 ctx,
                 ScenePass {

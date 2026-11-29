@@ -44,12 +44,9 @@ struct VelloStats {
 
 #[wasm_bindgen]
 impl AmxPlayer {
-    /// Diagnostic: report the loaded document's SVG state — the asset cache's
-    /// parsed path counts per url, and each track's path count both statically
-    /// and as evaluated at `time_s`, with the actor opacity at that moment.
-    /// Bisects "the SVG never parsed / seeded" vs "the geometry exists but the
-    /// frame does not contain it". Sample at or after the actor's entrance —
-    /// a pre-reveal sample reads as empty for a hidden-by-default actor.
+    /// Report cached SVG path counts by URL and each track's static and
+    /// evaluated path counts and opacity at `time_s`. Sample at or after
+    /// entrance: hidden actors can look empty before reveal.
     /// Returns `null` when no document is loaded.
     pub fn debug_svg_stats(&self, time_ms: f64) -> Result<JsValue, JsError> {
         let time_ms = time_ms as u64;
@@ -93,10 +90,8 @@ impl AmxPlayer {
             })
             .collect();
         tracks.sort_by(|a, b| a.label.cmp(&b.label));
-        // Probe stage 3: evaluate the frame like the render loop would and
-        // count what actually made it into the vello encoding. A missing draw
-        // here points at the engine; a present draw that renders nothing
-        // points at the GPU path.
+        // Missing draws here implicate evaluation; encoded draws that vanish
+        // on screen implicate the GPU path.
         let mut no_filters: Option<&mut dyn animatix::timeline::effects::FilterBackend> = None;
         let scene = timeline.evaluate_with_debug(
             time_ms as f64 / 1000.0,
@@ -165,8 +160,7 @@ impl AmxPlayer {
         }
         ctx.queue.submit(std::iter::once(encoder.finish()));
         ctx.queue.present(frame);
-        // The screen now holds a flat colour that no frame signature describes,
-        // so the next identical frame must draw rather than dedup.
+        // A flat fill no longer matches the saved signature; redraw next frame.
         self.dedup.invalidate();
         Ok(())
     }

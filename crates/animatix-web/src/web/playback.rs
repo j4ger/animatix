@@ -32,16 +32,10 @@ impl AmxPlayer {
         self.target.as_ref().and_then(|t| t.step_prev(current_time_s))
     }
 
-    /// Raster scale for the offscreen render targets, clamped to
-    /// `MIN_RENDER_SCALE..=MAX_RENDER_SCALE`; returns the value in effect.
-    ///
-    /// A frame's GPU cost tracks the *raster* pixel count, not the scene's
-    /// content — an empty 1280×720 scene and a full one measure the same — so
-    /// this is the one knob that moves browser frame time materially. Layout is
-    /// unaffected: the timeline is still evaluated against the scene's own
-    /// dimensions, and only the rasterization is scaled (the canvas blit scales
-    /// it back up). The shell's job is to pick a scale that fits the element's
-    /// displayed pixels; `debug_bench` reports what a scale costs.
+    /// Set raster scale, clamped to `MIN_RENDER_SCALE..=MAX_RENDER_SCALE`, and
+    /// return the effective value. GPU cost tracks raster pixels; layout uses
+    /// unscaled scene dimensions. The blit fits the raster to the canvas.
+    /// Use `debug_bench_frames` to measure rendering cost.
     pub fn set_render_scale(&mut self, scale: f64) -> f64 {
         let scale = if scale.is_finite() { scale as f32 } else { 1.0 };
         self.render_scale = scale.clamp(MIN_RENDER_SCALE, MAX_RENDER_SCALE);
@@ -61,16 +55,14 @@ impl AmxPlayer {
         raster_dims(self.dims, self.render_scale).1
     }
 
-    /// Drive `frames` frames of the loaded document and report what the *CPU*
-    /// side of them cost, as a JSON object:
+    /// Render `frames` times and report CPU cost as JSON:
     ///
     /// ```text
     /// { frames, scene: [w, h], raster: [w, h], scale, cpu_ms,
     ///   cpu_p50_ms, cpu_p90_ms, cpu_max_ms }
     /// ```
     ///
-    /// Pair it with [`crate::web::debug_gpu_drain`] to get the frame cost a display would
-    /// be paced at:
+    /// Pair with [`crate::web::debug_gpu_drain`] to measure elapsed time per frame:
     ///
     /// ```js
     /// const t0 = performance.now();
@@ -79,20 +71,11 @@ impl AmxPlayer {
     /// const perFrameMs = (performance.now() - t0) / cpu.frames;
     /// ```
     ///
-    /// `cpu_ms` is time spent inside `render_frame` (evaluate + vello encode +
-    /// submit + blit encode); `perFrameMs - cpu_ms` is therefore the GPU's
-    /// share, and `perFrameMs` is what has to fit in a frame budget.
+    /// `cpu_ms` times `render_frame` (evaluation, encoding and submission).
+    /// `queue.submit` does not wait for the GPU; the drain includes completion.
+    /// Drive frames directly because backgrounded or headless tabs may lack rAF.
     ///
-    /// Why a dedicated driver rather than timing `requestAnimationFrame`: a
-    /// backgrounded or headless tab delivers no rAF callbacks at all, and
-    /// `queue.submit` returns long before the GPU has drawn anything, so a
-    /// naive per-frame timer measures encoding only (it reports ~0.5 ms for a
-    /// frame whose GPU work is ~4 ms). Driving the frames explicitly against an
-    /// explicit sync point is the same shape as the native
-    /// `perf_driver` / `export_perf_driver` harnesses.
-    ///
-    /// Two warm-up frames are rendered and drained first, so pipeline
-    /// compilation and atlas growth are not billed to the mean.
+    /// Warm the pipeline with `debug_bench_warmup` and drain before timing.
     pub fn debug_bench_frames(&mut self, frames: u32, step_s: f64) -> Result<JsValue, JsError> {
         let frames = frames.clamp(1, 2000);
         let step = if step_s.is_finite() && step_s > 0.0 {
@@ -107,10 +90,7 @@ impl AmxPlayer {
         let mut cpu = Vec::with_capacity(frames as usize);
         for i in 0..frames {
             let t0 = now_ms();
-            // A benchmark that dedups measures nothing: this loop asks "what does
-            // drawing a frame cost", and two iterations at the same quantised
-            // time would otherwise answer "free". Clearing the remembered frame
-            // is a store of `None` — no GPU work — so it cannot bias the timing.
+            // Force a draw even at repeated times; dedup would measure a no-op.
             self.dedup.invalidate();
             self.render_frame(i as f64 * step)?;
             cpu.push(now_ms() - t0);
@@ -136,9 +116,8 @@ impl AmxPlayer {
         )))
     }
 
-    /// Render `frames` warm-up frames and leave them submitted. The caller
-    /// awaits [`crate::web::debug_gpu_drain`] before starting a timed run, so a benchmark
-    /// does not bill first-frame pipeline compilation to the first sample.
+    /// Submit `frames` warm-up frames. Await [`crate::web::debug_gpu_drain`]
+    /// before timing to exclude first-frame pipeline compilation.
     pub fn debug_bench_warmup(&mut self, frames: u32) -> Result<(), JsError> {
         if !self.has_document() {
             return Ok(());
@@ -149,11 +128,8 @@ impl AmxPlayer {
         Ok(())
     }
 
-    /// Frame-dedup counters: how many ticks drew and how many found the same
-    /// frame already on the canvas. Read-only, so a page can prove the skip is
-    /// happening rather than trust it (`web/demos/perf-probe.html`). Named in
-    /// snake_case like every other export here; a `js_name` rename would make
-    /// the probe's optional call read as zero forever.
+    /// Read-only counts of drawn and deduplicated frames. Keep the snake_case
+    /// export used by the optional call in `web/dev/perf-probe.html`.
     pub fn debug_dedup_stats(&self) -> Result<JsValue, JsError> {
         let stats = crate::dto::DedupStatsDto {
             drawn: self.frames_drawn,
@@ -172,11 +148,8 @@ impl AmxPlayer {
     }
 }
 
-/// Monotonic milliseconds, the only clock wasm32-unknown-unknown has.
-///
-/// `std::time::Instant` is *not* implemented for this target — calling
-/// `Instant::now()` traps with "time not implemented on this platform" — so the
-/// frame timers read `performance.now()` through `web-sys`.
+/// Monotonic milliseconds from `performance.now()`: `Instant::now()`
+/// traps on wasm32-unknown-unknown.
 fn now_ms() -> f64 {
     web_sys::window().and_then(|w| w.performance()).map(|p| p.now()).unwrap_or(0.0)
 }
