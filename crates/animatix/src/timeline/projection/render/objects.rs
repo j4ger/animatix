@@ -61,7 +61,13 @@ impl Timeline {
                     Solid {
                         id,
                         bounds: piece_bounds,
-                        paint: SolidPaint::new(color, stroke || g.flat, &geometry, items.light),
+                        paint: SolidPaint::new(
+                            color,
+                            stroke || g.flat,
+                            &geometry,
+                            items.light,
+                            cam,
+                        ),
                         geometry,
                     },
                 ));

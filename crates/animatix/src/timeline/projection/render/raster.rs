@@ -1,3 +1,4 @@
+use super::geometry::HitFace;
 use super::*;
 // Bound per-pixel work to objects that touch the same screen tile. Orthographic
 // depth can still change at every sample within a tile.
@@ -6,6 +7,12 @@ const TILE_SIZE: usize = 16;
 pub(super) struct Tile {
     pub(super) solids: Vec<usize>,
     pub(super) surfaces: Vec<usize>,
+    pub(super) interior: Option<BoxInterior>,
+}
+#[derive(Clone, Copy)]
+pub(super) struct BoxInterior {
+    pub(super) index: usize,
+    pub(super) color: [u8; 4],
 }
 pub(super) struct Tiles {
     tiles: Vec<Tile>,
@@ -48,35 +55,150 @@ impl Tiles {
         }
         Self { tiles, columns }
     }
+    pub(super) fn classify_interiors(
+        &mut self,
+        solids: &[(usize, Solid)],
+        bounds: Rect,
+        scale: f64,
+        inverse: Affine,
+    ) {
+        let step = 1. / scale;
+        for (i, tile) in self.tiles.iter_mut().enumerate() {
+            if tile.solids.is_empty() || tile.solids.len() > 8 {
+                continue;
+            }
+            let x = bounds.x0 + (i % self.columns * TILE_SIZE) as f64;
+            let y = bounds.y0 + (i / self.columns * TILE_SIZE) as f64;
+            let right = (x + TILE_SIZE as f64).min(bounds.x1);
+            let bottom = (y + TILE_SIZE as f64).min(bounds.y1);
+            let corners = [
+                Point::new(x * step, y * step),
+                Point::new(right * step, y * step),
+                Point::new(x * step, bottom * step),
+                Point::new(right * step, bottom * step),
+            ];
+            tile.interior =
+                uniform_box_color(solids, &tile.solids, corners, corners.map(|p| inverse * p));
+        }
+    }
+
     pub(super) fn get(&self, x: usize, y: usize) -> &Tile {
         &self.tiles[(y / TILE_SIZE) * self.columns + x / TILE_SIZE]
     }
 }
 
+// A box face and its projected footprint are affine and convex. If the
+// entire tile is inside one face and it is strictly ahead of every competing
+// primitive, every subsample has the same color. Touching or ambiguous tiles
+// go through the ordinary depth tests and keep the original edge coverage.
+fn uniform_box_color(
+    solids: &[(usize, Solid)],
+    indices: &[usize],
+    corners: [Point; 4],
+    local: [Point; 4],
+) -> Option<BoxInterior> {
+    let mut front: Option<(f64, BoxInterior)> = None;
+    let mut other_max = f64::NEG_INFINITY;
+    for &index in indices {
+        let solid = &solids[index].1;
+        match &solid.geometry {
+            Geometry::Box(ray) => {
+                let face = (|| {
+                    let (first_depth, face) = ray.intersect(local[0])?;
+                    let mut min = first_depth;
+                    let mut max = first_depth;
+                    for point in &local[1..] {
+                        let (depth, axis) = ray.intersect(*point)?;
+                        if axis != face {
+                            return None;
+                        }
+                        min = min.min(depth);
+                        max = max.max(depth);
+                    }
+                    corners.iter().all(|&p| solid.bounds.contains(p)).then_some((min, max, face))
+                })();
+                if let Some((min, max, face)) = face
+                    && min > other_max + 1e-7
+                {
+                    front = Some((
+                        min,
+                        BoxInterior {
+                            index,
+                            color: premultiply(solid.paint.rgba(HitFace::Box(face))),
+                        },
+                    ));
+                    other_max = max;
+                } else {
+                    let max = face.map_or(ray.max_depth, |(_, max, _)| max);
+                    if front.is_some_and(|(min, _)| min <= max + 1e-7) {
+                        front = None;
+                    }
+                    other_max = other_max.max(max);
+                }
+            },
+            Geometry::Sphere {
+                center_depth,
+                radius,
+                ..
+            } => {
+                let max = center_depth + radius;
+                if front.is_some_and(|(min, _)| min <= max + 1e-7) {
+                    front = None;
+                }
+                other_max = other_max.max(max);
+            },
+            _ => return None,
+        }
+    }
+    front.map(|(_, interior)| interior)
+}
+
+#[derive(Clone, PartialEq)]
 pub(super) struct Solid {
     pub(super) id: EntityId,
     pub(super) bounds: Rect,
     pub(super) geometry: Geometry,
     pub(super) paint: SolidPaint,
 }
+#[derive(Clone, PartialEq)]
 pub(super) enum SolidPaint {
     Constant([u8; 4]),
-    Matte([f32; 4]),
+    BoxFaces([[u8; 4]; 3]),
+    Sphere { color: [f32; 4], light: V3 },
 }
 impl SolidPaint {
-    pub(super) fn new(color: [f32; 4], flat: bool, geometry: &Geometry, light: V3) -> Self {
+    pub(super) fn new(
+        color: [f32; 4],
+        flat: bool,
+        geometry: &Geometry,
+        light: V3,
+        camera: Camera,
+    ) -> Self {
         if flat {
             Self::Constant(paint_rgba(color, 1.))
         } else if let Geometry::Triangle { normal, .. } = geometry {
             Self::Constant(paint_rgba(color, diffuse(dot(*normal, light))))
+        } else if let Geometry::Box(ray) = geometry {
+            Self::BoxFaces(ray.normals.map(|n| paint_rgba(color, diffuse(dot(n, light)))))
+        } else if let Geometry::Sphere { radius, .. } = geometry {
+            let camera_light =
+                [camera.right, camera.down, camera.eye].map(|axis| dot(axis, light) / radius);
+            Self::Sphere {
+                color,
+                light: camera_light,
+            }
         } else {
-            Self::Matte(color)
+            unreachable!("unlit solids have a constant paint")
         }
     }
-    pub(super) fn rgba(&self, normal: V3, light: V3) -> [u8; 4] {
-        match *self {
-            Self::Constant(rgba) => rgba,
-            Self::Matte(color) => paint_rgba(color, diffuse(dot(normal, light))),
+    pub(super) fn rgba(&self, face: HitFace) -> [u8; 4] {
+        match (self, face) {
+            (Self::Constant(rgba), _) => *rgba,
+            (Self::BoxFaces(faces), HitFace::Box(axis)) => faces[axis],
+            (Self::Sphere { color, light }, HitFace::Sphere(sample)) => {
+                paint_rgba(*color, diffuse(dot(sample, *light)))
+            },
+            _ => unreachable!("solid paint and geometry must agree"),
         }
     }
 }
@@ -91,9 +213,8 @@ pub(super) fn trace_solids<'a>(
     indices: &[usize],
     canvas: Point,
     pt: Point,
-    q: V3,
     authored: bool,
-) -> (f64, Option<(usize, &'a Solid, V3)>) {
+) -> (f64, Option<(usize, &'a Solid, HitFace)>) {
     let mut hit = None;
     let mut z = f64::NEG_INFINITY;
     let mut best_order = 0;
@@ -102,7 +223,7 @@ pub(super) fn trace_solids<'a>(
         if !solid.bounds.contains(canvas) || authored && *order < best_order {
             continue;
         }
-        if let Some((depth, normal)) = solid.geometry.intersect(q, pt)
+        if let Some((depth, normal)) = solid.geometry.intersect(pt)
             && (depth >= z || authored && *order > best_order)
         {
             z = depth;
@@ -115,6 +236,17 @@ pub(super) fn trace_solids<'a>(
 
 pub(super) fn diffuse(cosine: f64) -> f32 {
     (0.4 + 0.6 * cosine.max(0.)).powf(1. / 2.2) as f32
+}
+
+fn premultiply(mut rgba: [u8; 4]) -> [u8; 4] {
+    if rgba[3] == 255 {
+        return rgba;
+    }
+    let alpha = u16::from(rgba[3]);
+    for channel in &mut rgba[..3] {
+        *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+    }
+    rgba
 }
 
 pub(super) fn sample_rgba(
@@ -136,18 +268,18 @@ pub(super) fn sample_rgba(
     if sum[3] == 0 {
         return [0; 4];
     }
-    [
+    premultiply([
         (sum[0] / sum[3]) as u8,
         (sum[1] / sum[3]) as u8,
         (sum[2] / sum[3]) as u8,
         ((sum[3] + 2) / 4) as u8,
-    ]
+    ])
 }
 pub(super) fn draw_pixels(scene: &mut Scene, bounds: Rect, scale: f64, pixels: Vec<u8>) {
     let brush = peniko::ImageBrush::new(peniko::ImageData {
         data: pixels.into(),
         format: peniko::ImageFormat::Rgba8,
-        alpha_type: peniko::ImageAlphaType::Alpha,
+        alpha_type: peniko::ImageAlphaType::AlphaPremultiplied,
         width: bounds.width() as u32,
         height: bounds.height() as u32,
     });
@@ -156,10 +288,8 @@ pub(super) fn draw_pixels(scene: &mut Scene, bounds: Rect, scale: f64, pixels: V
 pub(super) fn paint_actor_solids(
     solids: &[(usize, Solid)],
     bounds: Rect,
-    cam: Camera,
     world: Affine,
     canvas: Rect,
-    light: V3,
     scale: f64,
     scene: &mut Scene,
 ) {
@@ -170,19 +300,30 @@ pub(super) fn paint_actor_solids(
     let inv = world.inverse();
     for_pixels(b, scale, |chunk| {
         let mut pixels = Vec::with_capacity(chunk.width() as usize * chunk.height() as usize * 4);
-        let tiles = (solids.len() > 1).then(|| Tiles::new(solids, &[], chunk, scale));
+        let has_boxes = matches!(solids[0].1.geometry, Geometry::Box(_));
+        let tiles = (solids.len() > 1 || has_boxes).then(|| {
+            let mut tiles = Tiles::new(solids, &[], chunk, scale);
+            if has_boxes {
+                tiles.classify_interiors(solids, chunk, scale, inv);
+            }
+            tiles
+        });
         for y in 0..chunk.height() as usize {
             for x in 0..chunk.width() as usize {
                 let sx = (chunk.x0 + x as f64) / scale;
                 let sy = (chunk.y0 + y as f64) / scale;
-                let candidates = tiles.as_ref().map_or(&[0][..], |t| &t.get(x, y).solids);
-                pixels.extend(sample_rgba(sx, sy, 1. / scale, |p| {
-                    let pt = inv * p;
-                    let q = add(mul(cam.right, pt.x), mul(cam.down, pt.y));
-                    trace_solids(solids, candidates, p, pt, q, false)
-                        .1
-                        .map(|(_, s, n)| s.paint.rgba(n, light))
-                }));
+                let tile = tiles.as_ref().map(|t| t.get(x, y));
+                let color = if let Some(interior) = tile.and_then(|tile| tile.interior) {
+                    interior.color
+                } else {
+                    let candidates = tile.map_or(&[0][..], |tile| &tile.solids);
+                    sample_rgba(sx, sy, 1. / scale, |p| {
+                        trace_solids(solids, candidates, p, inv * p, false)
+                            .1
+                            .map(|(_, s, n)| s.paint.rgba(n))
+                    })
+                };
+                pixels.extend(color);
             }
         }
         draw_pixels(scene, chunk, scale, pixels);

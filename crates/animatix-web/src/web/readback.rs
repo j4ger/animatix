@@ -301,6 +301,7 @@ fn readback_with(
             queue,
             dims,
             scale: 1.0,
+            spatial_quality: 1.0,
             compositor: player.compositor.as_ref(),
             target: target.as_ref(),
             runtime_inputs: &*runtime_inputs,

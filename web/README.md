@@ -839,6 +839,14 @@ distribution scripts and are not asserted here as acceptance evidence.
   `render_scale()` / `raster_width()` / `raster_height()` are the raster scale
   the numbers are taken at.
 
+`uses_spatial_raster()` reports whether the loaded document contains a
+`Space3D`. `set_spatial_quality(q)` controls its sampling density as a
+multiplier of the canvas raster scale, in the range 0.25–1 (default 1).
+This leaves layout, canvas size and vector text resolution at their regular
+scale. The embed adjusts the multiplier for slow spatial scenes before
+reducing the target cadence below 30 fps. Pixel readback diagnostics use full
+scene density for comparisons.
+
 > Two probe traps have burned this pipeline before (see `docs/history/2026-09.md`,
 > "The wasm-SVG item that never was"): a scene screenshot catches whatever
 > loop moment is on screen, so pin frames with `debug_readback(t)`; and

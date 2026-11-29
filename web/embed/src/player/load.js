@@ -104,6 +104,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
         if (this._skeleton?.isConnected) this._skeleton.remove();
       }, 300);
       // Do not carry a degraded raster or cadence into a newly loaded scene.
+      this._spatialQualityStep = 0;
       this._qualityScale = 1;
       this._pixelScale = 1;
       this._displayScale = 1;

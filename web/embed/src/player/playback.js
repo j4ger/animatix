@@ -401,6 +401,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
       }
       const wanted = Math.min(2.0, Math.max(0.25, cur * this._effectiveScale()));
       this._renderScale = player.set_render_scale(wanted);
+      player.set_spatial_quality?.(QUALITY_STEPS[this._spatialQualityStep]);
       this._invalidateRestFrame();
       if (redraw && !this._playing && this._state === "ready") {
         this._renderScene();
@@ -512,7 +513,25 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     }
   }
 
-  /// Apply page cadence first, then trial smaller rasters at the floor.
+  /// Spend the 30 Hz budget on canvas detail before reducing page cadence.
+  /// Local render cost identifies the slow spatial embed on a mixed page.
+  _adaptSpatialQuality(pressure, cleanWindows) {
+    if (!this._player?.set_spatial_quality || !this._player.uses_spatial_raster?.()) return false;
+    const step = this._spatialQualityStep;
+    let next = step;
+    if (pressure > 0.25 && this._costMs > 22) {
+      next = Math.min(step + 1, QUALITY_STEPS.length - 1);
+    } else if (pressure < 0.05 && cleanWindows >= 3 && this._costMs < 10) {
+      next = Math.max(step - 1, 0);
+    }
+    if (step === next) return false;
+    this._spatialQualityStep = next;
+    this._player.set_spatial_quality(QUALITY_STEPS[next]);
+    this._invalidateRestFrame();
+    return next > step;
+  }
+
+  /// Apply page cadence first, then trial smaller full-canvas rasters at the floor.
   /// Judge trials by missed-vsync pressure, not near-constant CPU encode time
   /// (docs/performance_evaluation.md §3.7). The page area limit is a separate cap.
   _adaptBudget(pageTargetFps, perInstanceMsPerSec, index, n, pressure, pagePixelScale = 1) {
@@ -553,6 +572,9 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     } else {
       if (this._qualityScale < 1 && pressure < 0.05) this._maybeRaiseScale();
       this._why = target < desired ? "budget:fps" : "ok";
+    }
+    if (this._spatialQualityStep > 0) {
+      this._why = this._why === "ok" ? "budget:depth" : `${this._why}+depth`;
     }
     if (this._pixelScale < 0.999) {
       this._why = this._why === "ok" ? "budget:pixel" : `${this._why}+pixel`;

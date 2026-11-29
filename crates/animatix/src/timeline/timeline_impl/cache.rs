@@ -438,6 +438,7 @@ impl EvalCaches {
         self.fixed_actor_points.borrow_mut().clear();
         self.static_flags.borrow_mut().clear();
         self.static_subtree_cache.borrow_mut().clear();
+        self.spatial_rasters.borrow_mut().clear();
         // Hit regions describe the last evaluated frame; an edit makes them stale.
         self.hit_regions.borrow_mut().clear();
         self.overrides_buffer.borrow_mut().clear();

@@ -132,6 +132,7 @@ impl AmxPlayer {
             queue,
             dims: self.dims,
             scale: self.render_scale,
+            spatial_quality: self.spatial_quality,
             compositor: self.compositor.as_ref(),
             target: self.target.as_ref(),
             runtime_inputs: &self.runtime_inputs,
@@ -177,6 +178,7 @@ pub(super) struct FrameCtx<'a> {
     pub(super) dims: SceneDimensions,
     /// Raster scale applied to the encoded scene, `MIN_RENDER_SCALE..=MAX_RENDER_SCALE`.
     pub(super) scale: f32,
+    pub(super) spatial_quality: f32,
     pub(super) compositor: Option<&'a TransitionCompositor>,
     /// The document being drawn, or `None` when nothing is loaded.
     pub(super) target: Option<&'a BuildTarget>,
@@ -288,6 +290,8 @@ fn render_document_inner(
             let scale = f64::from(ctx.scale);
             from_timeline.set_raster_scale(scale);
             to_timeline.set_raster_scale(scale);
+            from_timeline.set_spatial_quality(f64::from(ctx.spatial_quality));
+            to_timeline.set_spatial_quality(f64::from(ctx.spatial_quality));
             let shared = plan_shared_actors(from_timeline, blend.from_local, to_timeline, to_local);
             let flip_items = collect_flip_pairs(
                 &shared,
@@ -402,6 +406,7 @@ fn render_timeline(
         suppressed,
     } = pass;
     timeline.set_raster_scale(f64::from(ctx.scale));
+    timeline.set_spatial_quality(f64::from(ctx.spatial_quality));
     let mut recorder = animatix_render::frame_gpu::SceneRecorder;
     let mut fb: Option<&mut dyn FilterBackend> = Some(&mut recorder);
 

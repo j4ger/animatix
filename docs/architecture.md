@@ -177,8 +177,15 @@ entities sample rigid poses from their geometry tracks and compose through the
 ordinary hierarchy. A Plane projects its 2D child tree through an affine
 transform. The engine intersects camera rays with boxes and spheres, then
 combines tiled color images with depth-clipped vector artwork in `Scene`.
-Picking uses the same geometry at the requested time. Each space composites
-at its canvas layer. See the [model geometry and backend measurements](space3d-design.md).
+Box slabs and face colors are prepared per camera sample. Tiles that are
+entirely on one unoccluded face use its constant color, while boundary tiles
+keep the regular subsamples. A bounded cache reuses images and depth clips
+when the sampled geometry matches. The mounted vector artwork still updates
+at the requested time. Each space composites at its canvas layer.
+
+Web playback can reduce the local depth sampling density independently of the
+canvas raster. Diagnostics and editing hit regions use the full target density.
+See the [model geometry and backend measurements](space3d-design.md).
 
 ### PropertyTrack
 

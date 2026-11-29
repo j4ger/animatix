@@ -44,6 +44,7 @@ pub struct AmxPlayer {
     pub(super) videos: super::video::VideoFrames,
     pub(super) prepared_video_time: Option<u64>,
     pub(super) render_scale: f32,
+    pub(super) spatial_quality: f32,
     pub(super) dedup: animatix::timeline::frame_signature::FrameDedup,
     pub(super) render_generation: u64,
     pub(super) frames_drawn: u64,

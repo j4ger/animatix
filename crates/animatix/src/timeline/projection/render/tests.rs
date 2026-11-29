@@ -376,3 +376,68 @@ stage.view = ortho(azimuth_deg:175, pitch_deg:65) [1s]
         assert_ne!(hit(&tl, 43, 35).as_deref(), Some("ink"), "{t}");
     }
 }
+
+#[test]
+fn spatial_raster_reuses_depth_but_samples_mounted_art_at_each_time() {
+    for order in ["depth", "authored"] {
+        let tl = timeline(&format!(
+            r#"#0s
+stage: Space3D, at:(32,32), view:"top", order:"{order}" {{
+    block: Box3D, size:(48,48,8), color:hex_color("103050")
+    label: Plane, xyz:(0,0,7) {{
+        plate: Rect, size:(24,24), color:hex_color("334455")
+        mark: Rect, at:(-5,0), size:(5,5), color:hex_color("ff00cc")
+    }}
+}}
+#1s
+stage.label.mark.at = (7,0) [1s]
+#2s
+stage.view = "iso" [1s]
+"#
+        ));
+        let dims = SceneDimensions {
+            width: 64,
+            height: 64,
+        };
+        let raster = |scene: &Scene| {
+            scene
+                .draws()
+                .iter()
+                .find_map(|draw| match draw {
+                    Draw::Fill {
+                        brush: Brush::Image(brush),
+                        ..
+                    } => Some((brush.image.data.id(), brush.image.width)),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let mark_x = |scene: &Scene| {
+            scene
+                .draws()
+                .iter()
+                .find_map(|draw| match draw {
+                    Draw::Fill {
+                        brush: Brush::Solid(color),
+                        transform,
+                        ..
+                    } if color.components[0] == 1. && color.components[1] == 0. => {
+                        Some((*transform * Point::ORIGIN).x)
+                    },
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let start = tl.evaluate(0.5, dims);
+        let moving = tl.evaluate(1.5, dims);
+        assert_eq!(raster(&start), raster(&moving));
+        assert!(mark_x(&moving) > mark_x(&start));
+        assert_ne!(raster(&tl.evaluate(2.5, dims)).0, raster(&moving).0);
+        tl.set_spatial_quality(0.5);
+        let half_density = tl.evaluate(0.5, dims);
+        // The physical crop expands outward to whole pixels at each scale.
+        assert!((raster(&half_density).1 * 2).abs_diff(raster(&start).1) <= 2);
+        assert_eq!(mark_x(&half_density), mark_x(&start));
+        assert_eq!(raster(&sample(&tl, 0.5)).1, raster(&start).1);
+    }
+}

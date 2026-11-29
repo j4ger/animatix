@@ -38,6 +38,7 @@ impl AmxPlayer {
             videos: Default::default(),
             prepared_video_time: None,
             render_scale: 0.85,
+            spatial_quality: 1.,
             dedup: animatix::timeline::frame_signature::FrameDedup::new(),
             render_generation: 0,
             frames_drawn: 0,

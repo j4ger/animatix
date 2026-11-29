@@ -48,10 +48,6 @@ impl Pose {
             n: self.vector(b.n),
         }
     }
-    pub fn local_point(self, p: V3) -> V3 {
-        let d = sub(p, self.o);
-        [dot(d, self.u), dot(d, self.v), dot(d, self.n)]
-    }
     pub fn rigid(o: V3, angles: V3) -> Self {
         let [(sx, cx), (sy, cy), (sz, cz)] = angles.map(|d| d.to_radians().sin_cos());
         let u = [cz * cy, sz * cy, -sy];
@@ -81,7 +77,7 @@ impl Pose {
         })
     }
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) struct Camera {
     pub right: V3,
     pub down: V3,

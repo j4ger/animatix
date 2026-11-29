@@ -66,6 +66,16 @@ impl Composition {
 }
 
 impl BuildTarget {
+    /// Whether any scene in the document contains an orthographic model space.
+    pub fn uses_spatial_raster(&self) -> bool {
+        match self {
+            Self::SingleScene(timeline) => timeline.uses_spatial_raster(),
+            Self::MultiScene(composition) => {
+                composition.scenes.values().any(|scene| scene.timeline.uses_spatial_raster())
+            },
+        }
+    }
+
     /// Returns the authored document canvas size, if configured.
     pub fn configured_canvas_size(&self) -> Option<(u32, u32)> {
         match self {
