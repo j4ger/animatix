@@ -2,9 +2,7 @@
 
 use super::*;
 
-/// The historical full-surface blend layer. Kept as the fallback whenever a
-/// tight, world-space clip cannot be proven correct; a wrong clip is a visible
-/// correctness regression, while this rect is only a perf cost.
+/// Full-surface fallback when a tight clip cannot be proven correct.
 #[inline]
 fn unbounded_blend_layer_rect() -> kurbo::Rect {
     kurbo::Rect::new(-1.0e9, -1.0e9, 1.0e9, 1.0e9)
@@ -22,21 +20,16 @@ fn blend_rect_usable(r: kurbo::Rect) -> bool {
         && r.height() > 0.0
 }
 
-/// A node that renders its children through a clip, offscreen effect scope, or
-/// filter backend. `precise_bounds` from such subtrees cannot be trusted as a
-/// complete world-space ink union, so a tight blend clip is unsafe around them.
+/// Clip and effect scopes can paint outside the recorded world-space
+/// bounds; do not derive tight blend clips for them.
 fn blend_node_is_special(caps: animatix_core::caps::ActorCaps, has_effects: bool) -> bool {
     caps.is_effect_scope()
         || caps.child_processing == animatix_core::caps::ChildProcessingKind::Mask
         || has_effects
 }
 
-/// Whether an affine is the identity within a tight epsilon. `precise_bounds`
-/// are world-space (the full accumulated ancestor transform), while the layer
-/// clip shape is expressed in the caller's `parent_transform` space; those two
-/// spaces only coincide when `parent_transform` is the identity. Rather than
-/// inverting a possibly-singular affine to map the rect back, a non-identity
-/// parent transform keeps the unbounded fallback.
+/// World-space bounds match the layer clip space only for an identity
+/// parent transform. Fall back instead of inverting a possibly singular affine.
 #[inline]
 fn affine_is_identity(a: kurbo::Affine) -> bool {
     const EPS: f64 = 1.0e-9;
@@ -57,20 +50,15 @@ impl Timeline {
         let Some(label) = self.world.label(node_id) else {
             return false;
         };
-        // Find the path from root to this actor
         let Some(path) = self.find_path_to_actor(label) else {
             return false;
         };
 
-        // The actor must be in the root set (no orphan check)
         if path.is_empty() {
             return false;
         }
 
-        // Check that at every level, the actor is the last child. The root
-        // node set counts as the outermost container: a root-level filter
-        // must be the last root node, or later siblings would render *under*
-        // the post-render blit instead of after it.
+        // Count roots as siblings too: a later root would paint under the post-render blit.
         for i in 0..path.len() {
             let id = match self.world.get_id(&path[i]) {
                 Some(id) => id,
@@ -84,7 +72,6 @@ impl Timeline {
                 continue;
             }
 
-            // Check it's the last child of its parent
             let Some(parent_id) = self.world.get_id(&path[i - 1]) else {
                 return false;
             };
@@ -125,7 +112,6 @@ impl Timeline {
             return;
         }
         let Some(mix) = mix else {
-            // No blend: draw the subtree straight into the current scene.
             self.render_node_subtree(
                 node_id,
                 parent_transform,
@@ -138,16 +124,9 @@ impl Timeline {
             return;
         };
 
-        // A `blend:` actor wraps its subtree in a Vello clip layer. Historically
-        // that layer spanned the whole surface (±1e9) so nothing could be
-        // clipped by accident; every blended subtree then forces a
-        // full-canvas composite on every frame (the `StageFloor` glows are the
-        // hot case, see docs/effects.md §"layer is full-surface"). Where the
-        // subtree's world-space ink bounds are provably known and simple we
-        // clip to those bounds instead. A wrong clip is a visible correctness
-        // regression while the unbounded layer is only a perf cost, so the
-        // conservative gate keeps the historical layer whenever there is any
-        // doubt (camera, mask/clip, effect scope, non-finite affine).
+        // Clip blended subtrees to provable ink bounds to avoid a full-canvas
+        // composite per frame (e.g. StageFloor glows; see docs/effects.md §"layer is
+        // full-surface"). Fall back if the bounds might clip visible ink.
         if !self.blend_bounds_are_safe(node_id, parent_transform) {
             tracing::debug!(
                 target: "animatix::blend_bounds",
@@ -175,15 +154,8 @@ impl Timeline {
             return;
         }
 
-        // Two-pass, mirroring the Filter ROI derivation (containers/filter.rs):
-        // render the blended subtree once into a scratch scene so its per-node
-        // world-space bounds land in the `precise_bounds` slot table
-        // (`record_precise_bounds` is global, not per-scene). Ordering matters:
-        // `prepare_frame` clears the slot table at frame start, so the scratch
-        // render here REPOPULATES it before `blend_layer_clip_rect` reads it
-        // below — bounds from a previous frame are never relied upon. Rendering
-        // into a scratch scene and appending is the same pattern the
-        // static-subtree cache already relies on.
+        // Like Filter ROI, encode into a scratch scene before reading bounds:
+        // `prepare_frame` clears the global `precise_bounds` slots each frame.
         let mut scratch = crate::scene::Scene::new();
         out.with_scene(&mut scratch, |swapped| {
             self.render_node_subtree(
@@ -197,12 +169,9 @@ impl Timeline {
             );
         });
 
-        // `None` means bounds were unavailable, degenerate, non-finite, or a
-        // child extended beyond the parent's own bounds: keep the full-surface
-        // layer rather than risking a wrong clip. The gate above guarantees the
-        // parent transform is (near) identity here, so a world-space rect
-        // pushed with `Affine::IDENTITY` clips in exactly the space the draws
-        // were encoded in; the fallback keeps the original `parent_transform`.
+        // Unknown or unsafe bounds keep the full-surface layer and original
+        // parent transform. A tight world-space clip uses `Affine::IDENTITY`,
+        // since the gate already requires a near-identity parent transform.
         let clip = self.blend_layer_clip_rect(node_id);
         let (rect, transform) = match clip {
             Some(r) => (r, kurbo::Affine::IDENTITY),
@@ -236,8 +205,7 @@ impl Timeline {
         frame: &crate::primitives::RenderFrame<'_>,
         out: &mut crate::primitives::RenderOutputs<'_, '_>,
     ) {
-        // Group is a structural node. Use the normal transform path to preserve
-        // layout, modifiers, and camera, then apply the inherited alpha once.
+        // Keep normal layout/modifier/camera transforms; apply inherited alpha once.
         let (world_transform, alpha) = self.render_actor_node_by_id(
             node_id,
             parent_transform,
@@ -264,8 +232,7 @@ impl Timeline {
             kurbo::Affine::IDENTITY,
             &viewport,
         );
-        // Descendants paint at their own opacity. Keep deferred Filter
-        // composites inside the layer by forcing inline placement.
+        // Force inline filter composites so descendants stay inside this layer.
         self.render_node_children_by_id(node_id, world_transform, 1.0, false, frame, out);
         out.scene.pop_layer();
         if let Some(items) = out.program_items.as_mut() {
@@ -275,8 +242,7 @@ impl Timeline {
         }
     }
 
-    /// Draw one node and its children into `out` (no blend layer). Shared by the
-    /// no-blend and unbounded-fallback paths, and by the tightened scratch pass.
+    /// Draw a node and its children without adding a blend layer.
     fn render_node_subtree(
         &self,
         node_id: EntityId,
@@ -306,12 +272,8 @@ impl Timeline {
         );
     }
 
-    /// Whether a tight, world-space clip for this blend subtree is provably
-    /// safe. Conservative by construction: a camera transform, a non-identity
-    /// accumulated `parent_transform` (world-space `precise_bounds` and the
-    /// parent-space clip would otherwise disagree), any mask/clip or effect
-    /// scope in the ancestor chain or the subtree, or a non-finite affine keeps
-    /// the historical unbounded layer.
+    /// Tight clips require matching coordinate spaces (no camera and an identity
+    /// parent transform) and no enclosing or nested clip/effect scopes.
     fn blend_bounds_are_safe(&self, node_id: EntityId, parent_transform: kurbo::Affine) -> bool {
         if self.camera_used.get() {
             return false;
@@ -320,10 +282,8 @@ impl Timeline {
         if !coeffs.iter().all(|c| c.is_finite()) || !affine_is_identity(parent_transform) {
             return false;
         }
-        // Ancestors: a mask/clip or effect scope above the blend node wraps it
-        // in another clip / offscreen composite, which a plain world-space
-        // rect here cannot be proven to compose with. Walk the ECS `parent`
-        // back-reference; bound the walk defensively against a corrupt tree.
+        // An ancestor clip/effect invalidates the simple world-space rect.
+        // Bound the parent walk in case of a corrupt tree.
         let mut cursor = self.world.hierarchy(node_id).parent;
         let mut guard = 0usize;
         while let Some(id) = cursor {
@@ -336,7 +296,6 @@ impl Timeline {
             }
             cursor = self.world.hierarchy(id).parent;
         }
-        // Descendants: no mask/clip, no effect scope with a support radius.
         !self.blend_subtree_has_special(node_id)
     }
 
@@ -355,12 +314,8 @@ impl Timeline {
         false
     }
 
-    /// Derive the tight layer rect from the subtree's recorded world-space
-    /// bounds — a `subtree_bounds_union`-style walk over the existing
-    /// `precise_bounds` slot table (no new label-keyed map). Returns `None` so
-    /// the caller falls back to the unbounded layer whenever bounds are
-    /// unavailable, degenerate, non-finite, or a descendant's ink extends
-    /// beyond the blend node's own bounds.
+    /// Read the world-space bounds slots, not a label-keyed map. Return
+    /// `None` if bounds are invalid or descendants extend beyond the blend node.
     fn blend_layer_clip_rect(&self, node_id: EntityId) -> Option<kurbo::Rect> {
         let label = self.world.label(node_id).unwrap_or("");
         let own = self.precise_bounds_for(label)?;
@@ -373,12 +328,9 @@ impl Timeline {
             self.blend_union_bounds(child_id, own, &mut accumulated, &mut outside);
         }
         if outside {
-            // A child extends beyond its parent's own bounds: the tight rect
-            // cannot be trusted, so keep the full-surface layer.
             return None;
         }
-        // A small pad keeps antialiased edge pixels from being clipped by the
-        // rect boundary; it is negligible next to the ±1e9 fallback.
+        // Pad the clip to preserve antialiased edge pixels.
         let pad = 2.0;
         let padded = kurbo::Rect::new(
             accumulated.x0 - pad,
@@ -408,8 +360,7 @@ impl Timeline {
             && let Some(rect) = self.precise_bounds_for(label)
         {
             if !blend_rect_usable(rect) {
-                // NaN/Inf in a recorded rect: treat as unsafe so the caller
-                // keeps the unbounded layer rather than dropping the value.
+                // Non-finite bounds require the unbounded fallback.
                 *outside = true;
                 return;
             }
@@ -454,9 +405,7 @@ impl Timeline {
         if !self.blend_used.get() {
             return None;
         }
-        // `get_or_default` keeps the absent-track case allocation-free; the
-        // old `.get(time_ms, "normal".to_string())` allocated the default
-        // `String` for every node in every blend-using scene.
+        // Borrow the absent-track default instead of allocating it per node.
         let mode = self.world.style(id).blend.get_or_default(time_ms);
         match mode.as_deref().unwrap_or("normal") {
             "normal" | "" => None,
@@ -529,10 +478,8 @@ impl Timeline {
         let hit_regions = &mut *out.hit_regions;
         let program_items = &mut *out.program_items;
 
-        // Authored solo: while any actor is soloed, a subtree that contains no
-        // soloed actor is pruned whole — unlike `visible`, which hides only the
-        // node itself. Ancestors of a soloed actor stay traversable but do not
-        // draw their own commands.
+        // Solo prunes unrelated subtrees; ancestors remain traversable but do
+        // not draw themselves. Ordinary `visible` only hides the node itself.
         let draws_self = if self.eval_caches.solo_active.get() {
             let solo = self.eval_caches.solo.borrow();
             if !solo.is_reachable(node_id) {
@@ -543,11 +490,8 @@ impl Timeline {
             true
         };
 
-        // Skip actors that haven't been declared yet.
-        // They are not clickable in the preview canvas before they appear;
-        // selection is still possible via the layers / inspector tab.
+        // Future actors are not yet pickable on the canvas (only in the layers/inspector).
         if time_ms < self.world.meta(node_id).first_seen_ms {
-            // Still recurse into children so they are also hidden
             for &child_id in &self.world.hierarchy(node_id).children {
                 self.evaluate_node_by_id(
                     child_id,
@@ -562,10 +506,6 @@ impl Timeline {
             return (parent_transform, parent_opacity);
         }
 
-        // ── Evaluate transform first for visibility culling ──
-        // Extract node overrides from modifier (always block) so spatial
-        // properties (position, rotation, scale, opacity, shift, size, transform)
-        // are applied rather than being silently ignored.
         let node_overrides = overrides.get(node_label);
 
         let layout_pos = if self.dynamic_layout {
@@ -574,10 +514,7 @@ impl Timeline {
             None
         };
 
-        // Temporal coherence — cache node transforms to avoid
-        // re-sampling properties when the same (time, parent_transform) is
-        // evaluated again; keyframe-free entities reuse across times (see
-        // `cached_node_transform`).
+        // Cache repeated transforms; keyframe-free entities can also reuse across times.
         let node_transform = self.cached_node_transform(
             node_id,
             time_ms,
@@ -591,16 +528,12 @@ impl Timeline {
         let opacity = node_transform.opacity;
         let local_transform = node_transform.local_transform;
 
-        // Skip hidden actors (visibility toggle in GUI). Children are still
-        // evaluated in render_node_children with the correct parent transform.
+        // GUI visibility hides this node, not the children that inherit its transform.
         if !self.world.meta(node_id).visible {
             return (local_transform, opacity);
         }
 
-        // Viewport culling — skip rendering for off-screen actors.
-        // Compute a conservative world-space bounding box and check intersection
-        // with the viewport. Children are still evaluated since they may extend
-        // back into view even when the parent is off-screen.
+        // Cull only this node: even an off-screen parent can have on-screen children.
         let half_extent =
             (half_size[0].max(half_size[1]) as f64 * node_transform.scale.abs()) + 100.0;
         let coeffs = local_transform.as_coeffs();
@@ -612,9 +545,6 @@ impl Timeline {
             return (local_transform, opacity);
         }
 
-        // Vector-path sampling (shape tier, bar-chart transitions, procedural
-        // plots) and behavior dispatch live in their own phases; both are pure
-        // reads of this node's frame state.
         let vector_paths = self.evaluate_node_vector_paths(
             node_id,
             time_ms,
@@ -658,10 +588,8 @@ impl Timeline {
         (local_transform, opacity)
     }
 
-    /// Local-space clip geometry for a Mask's `clip_shape` child, obtained from
-    /// the child's own behavior evaluation. Placed at the child's declared position
-    /// (the default clip geometry is origin-centered) to match the previous Rect/Ellipse behavior.
-    /// `None` means the actor has no clip geometry — the caller warns and falls back to a rectangle.
+    /// Evaluate the Mask `clip_shape` child and apply its local transform to the
+    /// origin-centered geometry. If absent, the caller warns and uses a rectangle.
     pub(crate) fn clip_path_for_child(
         &self,
         child_id: EntityId,
@@ -719,9 +647,7 @@ impl Timeline {
         };
         // Consume the memo-bounds handoff so it can't leak into the next node.
         let _ = self.world.take_shape_command_bounds(child_id);
-        // Place the (origin-centered) clip geometry with the child's fully
-        // resolved local transform — anchor/offset/rotation/scale included, not
-        // just its raw position.
+        // Use the resolved transform (anchor, offset, rotation, scale), not raw position.
         let node = self.evaluate_node_transform(
             child_id,
             time_ms,
@@ -737,7 +663,6 @@ impl Timeline {
         })
     }
 
-    /// Recursively render child nodes using the primitive capability hook by EntityId.
     pub(crate) fn render_node_children_by_id(
         &self,
         node_id: EntityId,

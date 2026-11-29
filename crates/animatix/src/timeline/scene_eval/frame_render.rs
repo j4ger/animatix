@@ -1,7 +1,4 @@
-//! Frame render phase: background fill and root-subtree encoding.
-//!
-//! The evaluation entry point dispatches the frame stages; the execution order
-//! here is background → roots → caches.
+//! Frame encoding: background fill, then root subtrees.
 
 use super::frame::FrameEvaluation;
 use super::*;
@@ -38,8 +35,6 @@ impl Timeline {
         } else {
             None
         };
-        // The frame-invariant bundle and the mutable outputs are built once and
-        // threaded through the whole recursion (see `RenderFrame`).
         let frame = crate::primitives::RenderFrame {
             time_ms: state.time_ms,
             scene_dimensions: state.scene_dimensions,
@@ -48,12 +43,8 @@ impl Timeline {
             frame_env: state.frame_env.as_ref(),
             paint_omissions: state.paint_omissions,
         };
-        // `sample` covers per-frame property sampling and node evaluation; the
-        // vello encoding is currently interleaved inside it (see
-        // `stage::ENCODE_SCENE`).
+        // Sampling includes interleaved Vello encoding (see `stage::ENCODE_SCENE`).
         let _sample_stage = crate::perf::ScopedStage::new(crate::perf::stage::SAMPLE);
-        // Scoped so the output borrows end with the loop: the caller reuses
-        // `scene` / `hit_regions` / `program_items` directly.
         {
             let mut out = crate::primitives::RenderOutputs {
                 scene: &mut state.scene,
@@ -61,11 +52,8 @@ impl Timeline {
                 program_items: &mut program_items,
                 filter_backend: &mut *filter_backend,
             };
-            // The scene camera wraps every root subtree (see `timeline::camera`).
-            // It is read *after* the modifier pass above, so an
-            // `always { camera.at = … }` write is already in the override map.
-            // The background fill deliberately stays un-camerad.
-            // Roots have no layout parent: one shared empty table per frame.
+            // Modifiers have already set camera overrides. Apply them to roots,
+            // never to the background; roots have no layout parent.
             let empty_positions = crate::timeline::layout::empty_layout_positions();
             let camera_affine = if self.camera_used.get() {
                 self.camera.affine(
@@ -76,13 +64,8 @@ impl Timeline {
             } else {
                 kurbo::Affine::IDENTITY
             };
-            // The whole-frame cache stays on the conservative `backend_can_run`
-            // gate (see its doc). The *static-subtree* cache is per root, so a
-            // backend only vetoes roots whose subtree actually contains an
-            // effect scope; a fully-static root in a filtered scene still
-            // caches. `invalidate_frame_cache` clears the cache on every
-            // `content_epoch` bump, and a rebuilt web document is a fresh
-            // `Timeline`, so no stale composite is replayed.
+            // Unlike the whole-frame gate, the backend vetoes only effect roots.
+            // Content-epoch changes invalidate cached roots.
             let backend_can_run = self.backend_can_run(out.filter_backend);
             let base_allow_static = !self.camera_used.get()
                 && state.suppressed_actors.is_empty()
@@ -92,20 +75,12 @@ impl Timeline {
                 if !self.world.exists(root_id) {
                     continue;
                 }
-                // `camera_follow: false` keeps a root subtree out of the camera
-                // entirely — the HUD that must not move while the scene pushes
-                // in. Only roots are consulted: the camera is applied here, once,
-                // and a nested actor inherits its container's transform, so an
-                // opt-out deeper in the tree is reported at build time.
+                // `camera_follow: false` keeps a root subtree fixed (e.g. HUDs); nested
+                // actors inherit the root transform, and nested opt-outs are
+                // reported during build.
                 let root_affine = self.root_camera_affine(root_id, camera_affine);
-                // Static subtree cache — fully-static subtrees are evaluated once
-                // and their vello encoding reused. Dimensions and item collection
-                // are part of the key; hit regions are captured once and restored.
-                // A camera move invalidates it (the cached encoding cannot be
-                // re-transformed). When a backend can run, bypass the cache ONLY
-                // for roots whose subtree actually contains an effect scope —
-                // that encoding depends on the backend's pending side channel, so
-                // replaying it would drop the filter result.
+                // A cached encoding cannot be re-transformed. Backend effect roots also
+                // bypass it: pending filter composites live outside the cached scene.
                 let root_has_effect_scope =
                     backend_can_run && self.subtree_has_effect_scope(root_id);
                 let is_static = base_allow_static
@@ -125,10 +100,8 @@ impl Timeline {
                         &mut out,
                     );
                 } else {
-                    // A filter scope may only take the zero-readback pending path
-                    // when nothing renders after it (`can_post_composite_filter`);
-                    // otherwise its post-render blit would cover later siblings.
-                    // Mid-out.scene filters fall back to the inline readback path.
+                    // Deferred filters must be last; a late blit would otherwise cover
+                    // later siblings. Use inline readback in that case.
                     let allow_pending = self.can_post_composite_filter(root_id);
                     self.evaluate_node_by_id(
                         root_id,
@@ -145,10 +118,7 @@ impl Timeline {
         state.program_items = program_items;
     }
 
-    /// Encode one fully-static root via the static-subtree cache (append the
-    /// cached encoding on a hit, or evaluate into a scratch scene, capture its
-    /// bounds/items/hit regions, append, and store on a miss). Extracted from
-    /// the root loop to keep `render_frame_roots` within the structure gate.
+    /// Append a cached static root, or encode it once and cache its observations.
     #[allow(clippy::too_many_arguments)]
     fn render_static_root(
         &self,
@@ -190,8 +160,7 @@ impl Timeline {
             return;
         }
         let mut temp_scene = crate::scene::Scene::new();
-        // Entries appended during this subtree's evaluation are exactly its
-        // bounds (deterministic; see the old count-based skip note).
+        // Newly written bounds slots belong to this subtree.
         let subtree_written_before = self.eval_caches.precise_bounds.borrow().written.len();
         let mut subtree_items_slot = if collect_items {
             Some(Vec::new())
@@ -228,12 +197,8 @@ impl Timeline {
             .insert(cache_key, (temp_scene, new_bounds, subtree_items, new_hit_regions));
     }
 
-    /// Whether `id` or any descendant is an effect scope (`Filter`/`Glass`),
-    /// i.e. could consult the filter backend while encoding. Walks the ECS
-    /// hierarchy by `EntityId` — no label-keyed map. When a backend is active,
-    /// a cached encoding for such a subtree is never self-contained (the
-    /// composite lives in the backend's pending side channel), so the render
-    /// loop uses this to bypass the static-subtree cache on a per-root basis.
+    /// Whether the subtree can reach the backend (`Filter` / `Glass`). Such
+    /// encodings are not self-contained when effects use pending composites.
     fn subtree_has_effect_scope(&self, id: EntityId) -> bool {
         if !self.world.exists(id) {
             return false;

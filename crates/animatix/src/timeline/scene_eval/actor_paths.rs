@@ -1,16 +1,10 @@
-//! Per-node vector-path sampling: the shape tier's shared paths, `BarChart`
-//! data transitions, and dynamic procedural plots.
-//!
-//! Split out of `render_actor_node_impl`; the sampling order is unchanged.
+//! Vector-path sampling for cached shapes, animated bars, and procedural plots.
 
 use super::*;
 
 impl Timeline {
-    /// Sample the node's vector paths for `time_ms`.
-    ///
-    /// The common static-track case returns a refcount bump on the shape
-    /// tier's shared `Arc`; a `BarChart` data transition or a dynamic
-    /// procedural plot replaces it with this frame's rebuild.
+    /// Borrow static paths via `Arc`; animated bar data and procedural plots
+    /// can replace them with freshly sampled paths.
     pub(super) fn evaluate_node_vector_paths(
         &self,
         node_id: EntityId,
@@ -19,16 +13,11 @@ impl Timeline {
         overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
         frame_env: Option<&crate::timeline::env::Environment>,
     ) -> std::sync::Arc<Vec<VelloPath>> {
-        // Shared Arc — the common static-track case returns a refcount
-        // bump instead of a full path-list clone per node per frame.
         let mut vector_paths = self
             .world
             .shape_or_default(node_id)
             .evaluate_vector_paths(self.world.style(node_id), time_ms);
-        // `BarChart` data transitions: once a `data = {…}` assignment has begun,
-        // the declaration's paths are stale, so rebuild the bars from the dataset
-        // in effect. Gated on the side channel being non-empty, so a chart whose
-        // data never animates pays nothing.
+        // Rebuild bars only after a data assignment supersedes their declaration.
         if self
             .world
             .bar_data_transitions(node_id)
@@ -43,20 +32,14 @@ impl Timeline {
             );
             vector_paths = std::sync::Arc::new(layout.vector_paths(&data));
         }
-        // Re-sample procedural plots at frame time so they can reference `t`.
-        // Use the shared frame_env if available; fall back to creating one on-demand
-        // (should only happen when frame_env was created at top level).
+        // Time-dependent plots use the shared frame environment, with an on-demand fallback.
         if let Some(procedural_plot) = self.world.procedural_plot(node_id) {
-            // Guard: only resample per-frame when the plot is dynamic (references `t`
-            // or has animated params) or a func transition is currently active.
-            // Static, non-transitioning plots keep the cached build-time vector_paths.
             let transitioning = self
                 .world
                 .func_transitions(node_id)
                 .iter()
                 .any(|t| time_ms >= t.start_ms && time_ms <= t.end_ms);
-            // Also use per-frame sampling once all transitions are complete so that
-            // the final `to` function (not the original declaration) is rendered.
+            // After a function transition, keep sampling its final target.
             let has_completed_transitions =
                 self.world.func_transitions(node_id).iter().any(|t| t.is_complete_at(time_ms));
 
@@ -73,16 +56,12 @@ impl Timeline {
                     &fallback_env
                 };
 
-                // Inject plot parameter values from keyframe tracks into a
-                // scoped let-chain overlay on the frame environment, so that
-                // `sample_procedural_plot_at` sees animated values without
-                // deep-cloning the entire Environment hash map.
+                // Overlay animated parameter values without cloning the frame environment.
                 let mut param_bindings = Vec::new();
                 for name in &procedural_plot.param_names {
                     if let Some(param_track) = self.world.plot_param_track(node_id, name) {
                         let val = param_track.evaluate(time_ms);
                         let num_val = crate::timeline::Value::Num(val);
-                        // Set the dotted key (e.g. "curve.freq") for explicit references
                         let mut key = String::new();
                         crate::timeline::env_keys::property_into(
                             &procedural_plot.actor_label,
@@ -90,8 +69,7 @@ impl Timeline {
                             &mut key,
                         );
                         param_bindings.push((key, num_val.clone()));
-                        // Set the bare name (e.g. "freq") for closure captures,
-                        // but don't shadow closure sample arguments.
+                        // Expose captured names without shadowing sample arguments.
                         if !procedural_plot.func_args.contains(name) {
                             param_bindings.push((name.clone(), num_val));
                         }
@@ -114,16 +92,9 @@ impl Timeline {
                 if has_params {
                     env.pop_let_scope();
                 }
-                // Surface silent sample failures once per actor per frame: a
-                // closure whose evaluation fails renders NaN gaps with no
-                // other trace (the sampler memoizes per-sample errors, so the
-                // path itself is the only signal). PathElement scan is cheap
-                // relative to sampling; one diagnostic per frame per actor
-                // cannot spam the panel.
-                // The path assembler drops NaN points entirely (they only
-                // reset the pen), so a failed closure produces an EMPTY
-                // BezPath inside a present VelloPath — that emptiness is the
-                // observable signal. (Per-point NaN scans never see it.)
+                // Sampling errors otherwise silently leave NaN gaps, so warn once per
+                // actor/frame. Failed samples are dropped before assembly; inspect the
+                // empty Bézier path, not individual NaNs.
                 let has_nan_gap = vector_paths
                     .iter()
                     .any(|vp| vp.path.elements().is_empty() && vp.stroke.is_some());

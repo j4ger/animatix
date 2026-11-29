@@ -3,9 +3,7 @@
 use super::*;
 use crate::timeline::utils::sample_tick_millis;
 
-/// Mutable state threaded through the frame-evaluation phases
-/// (`prepare_frame` → `run_frame_modifiers` → `render_frame_roots` →
-/// `store_frame`).
+/// State shared by prepare, modifier evaluation, rendering, and storage.
 pub(super) struct FrameEvaluation<'a> {
     pub(super) time_ms: u64,
     pub(super) scene_dimensions: SceneDimensions,
@@ -106,17 +104,10 @@ impl Timeline {
 
     /// Evaluate the timeline straight into a [`crate::scene::Scene`] for presentation.
     ///
-    /// This is the web player's hot path. Unlike [`Self::evaluate_with_debug`]
-    /// it never writes `eval_caches.frame_cache` (which is keyed on `time_ms`
-    /// and so misses on every animation frame anyway) and never clones the
-    /// encoded scene: the scene is moved out to the caller. A single reusable
-    /// buffer is parked back via [`Self::recycle_presentation_scene`] after
-    /// rasterizing, reusing the existing `scene_buffer` / `overrides_buffer` /
-    /// `env_pool` recycling so steady-state frames allocate nothing.
-    ///
-    /// The clone-free behaviour is opt-in by calling this method explicitly;
-    /// GUI, export, CLI and test entry points keep their exact existing
-    /// semantics (they still publish/restore the frame cache).
+    /// The web hot path moves the encoded scene out instead of cloning it or
+    /// writing the time-keyed frame cache. Return it via
+    /// [`Self::recycle_presentation_scene`] after rasterizing to reuse its buffer;
+    /// ordinary preview/export entry points continue using the frame cache.
     pub fn evaluate_for_presentation(
         &self,
         time_s: f64,
@@ -196,32 +187,19 @@ impl Timeline {
 
     /// Park a presentation scene back for reuse on the next frame.
     ///
-    /// `reset()` keeps the encoding buffer's allocation, so
-    /// [`Self::evaluate_for_presentation`] picks it up from `scene_buffer` and
-    /// re-encodes in place instead of allocating a fresh `crate::scene::Scene`. Call
-    /// this after the scene has been rasterized; a caller that skips it (e.g.
-    /// an early error return) simply makes the next frame allocate once.
+    /// Return the scene after rasterizing so [`Self::evaluate_for_presentation`]
+    /// can reuse its allocation. Skipping this only costs a new buffer next frame.
     pub fn recycle_presentation_scene(&self, mut scene: crate::scene::Scene) {
         scene.reset();
         *self.eval_caches.scene_buffer.borrow_mut() = Some(scene);
     }
 
-    /// Whether a supplied filter backend could actually be consulted while
-    /// building a frame.
+    /// Whether effect-scope actors can reach the supplied filter backend.
     ///
-    /// The backend is only reached by effect-scope actors, so its mere presence
-    /// is not a reason to skip the frame cache — a runtime that always supplies
-    /// one (the web player passes it on every frame) would otherwise never
-    /// cache anything. Debug options are a separate matter: they change what is
-    /// drawn, so they always block.
-    ///
-    /// This stays the conservative *whole-frame* gate for `restore_frame_cache`
-    /// and `store_frame`: a cached frame is one vello Scene, and a frame that
-    /// consulted the backend carries composites in the backend's pending side
-    /// channel that such a Scene cannot reproduce. Recovering those per frame
-    /// is not feasible, so the frame cache is simply off for filtered scenes.
-    /// The static-subtree cache is a finer, per-root decision and does refine
-    /// this (see `frame_render::render_frame_roots` / `subtree_has_effect_scope`).
+    /// A backend alone (e.g. on every web frame) does not disable caching.
+    /// Frames that can use it bypass the whole-frame cache because pending
+    /// composites live outside the encoded scene. Static-root caching can
+    /// still decide per subtree (`frame_render::render_frame_roots`).
     pub(super) fn backend_can_run(
         &self,
         filter_backend: &Option<&mut dyn crate::timeline::effects::FilterBackend>,
@@ -258,12 +236,8 @@ impl Timeline {
         {
             return None;
         }
-        // Restore bounds from the frame-cache entry. Scene-only entries stash
-        // flat `(slot, rect)` pairs, so the restore is a plain `Vec` copy into
-        // the slot table — no string keys, no per-key allocation. Observable
-        // (collect_items) entries leave the pairs empty (as before, the bounds
-        // live on the cloned program); their rare hits re-derive slots from the
-        // label map through the same entity-to-slot mapping used by drawing.
+        // Scene-only cache entries restore flat slot/rect pairs without label
+        // lookups; observable entries recover slots from the program bounds map.
         {
             let mut table = self.eval_caches.precise_bounds.borrow_mut();
             table.clear_frame();
@@ -294,11 +268,7 @@ impl Timeline {
         }
         *self.eval_caches.runtime_diagnostics.borrow_mut() = cached.program.diagnostics.clone();
         self.eval_caches.hit_regions.borrow_mut().clear();
-        // On the scene-only path (no observable item collection) hand back a thin
-        // program: only the authoritative scene is deep-copied; the per-frame
-        // items/bounds/diagnostics vectors are not re-cloned on every hit. The
-        // bounds/diagnostics are still mirrored into the caches above for any
-        // tooling, and the collect_items path below keeps the full program.
+        // Scene-only hits clone the scene, not tooling data already restored to the caches.
         if collect_items {
             Some(cached.program.clone())
         } else {
@@ -471,9 +441,6 @@ impl Timeline {
         {
             return program;
         }
-        // Four phases in order:
-        // prepare (buffers, per-frame state, env) → modifiers → render →
-        // store (program + frame cache).
         let mut state = self.prepare_frame(
             time_s,
             scene_dimensions,
@@ -518,19 +485,11 @@ impl Timeline {
 
         self.eval_caches.frame_time_s.set(time_s);
 
-        // Clear stale runtime diagnostics from previous frame.
         self.clear_runtime_diagnostics();
 
-        // Reuse a previously encoded scene buffer instead of allocating.
-        // On a plain miss the replaced frame-cache entry is stale by
-        // definition (restore_frame_cache just rejected it), so its encoded
-        // scene is moved out — no clone — and becomes this frame's encode
-        // buffer. Filter/debug/suppressed frames preserve the ordinary cache
-        // entry and recycle via scene_buffer instead.
-        // `presentation` frames never consult or publish the frame cache, so
-        // they always recycle their encode target from `scene_buffer` (the
-        // buffer parked by `recycle_presentation_scene`), leaving frame_cache
-        // untouched for the GUI/export paths.
+        // On an ordinary cache miss, recycle the stale entry’s scene without cloning.
+        // Alternate draws, such as presentation, filters, or paint-only audit variants,
+        // recycle via `scene_buffer` so they do not consume another path’s cache entry.
         let bypass_frame_cache = presentation
             || self.backend_can_run(filter_backend)
             || debug_options != DebugRenderOptions::default()
@@ -550,22 +509,16 @@ impl Timeline {
                 })
         };
         scene.reset();
-        // Precise bounds are only valid for the frame that computed them.
-        // Slot-id table: sparse clear of the previous frame's slots, then
-        // stamp every track's slot for this frame (registry rebuilds lazily
-        // after invalidation).
+        // Clear only slots written last frame; rebuild the slot registry after invalidation.
         self.eval_caches.precise_bounds.borrow_mut().clear_frame();
         self.ensure_bounds_registry();
         let bg_color = self.background_color.evaluate_copy(time_ms);
-        // Share the frame's background color with the per-node primitive
-        // EvaluateCtx (legend label-contrast) without re-sampling the constant
-        // background track once per node.
+        // Share the sampled backdrop with per-node legend contrast evaluation.
         self.eval_caches.background_color.set(bg_color);
         let solo_state = self.resolve_solo_state(time_ms);
         self.eval_caches.solo_active.set(solo_state.is_active());
         self.eval_caches.solo.replace(solo_state);
 
-        // Collect actor world-space bounding boxes for click-to-select
         let mut hit_regions: Vec<(EntityId, kurbo::Rect)> = if debug_options.compute_hit_regions {
             self.eval_caches.hit_regions.take()
         } else {
@@ -590,9 +543,7 @@ impl Timeline {
             }
         }
 
-        // Skip frame environment creation when no modifiers or procedural
-        // plots exist. For static scenes, this eliminates ~95% of evaluation
-        // overhead.
+        // Static scenes avoid building an environment unless modifiers or procedural plots need it.
         let frame_env = if needs_frame_env {
             Some(self.build_frame_env_with_inputs_internal(
                 time_ms,
@@ -659,7 +610,6 @@ impl Timeline {
             }
         }
 
-        // Collect modifier evaluation errors as runtime diagnostics.
         for err in &modifier_errors {
             tracing::warn!("Modifier evaluation error at t={}ms: {err}", state.time_ms);
             self.eval_caches.runtime_diagnostics.borrow_mut().push(
@@ -679,25 +629,16 @@ impl Timeline {
         mut state: FrameEvaluation<'_>,
         filter_backend: &Option<&mut dyn crate::timeline::effects::FilterBackend>,
     ) -> crate::timeline::scene_program::SceneProgram {
-        // Only store hit regions when explicitly requested.
         if state.debug_options.compute_hit_regions {
             *self.eval_caches.hit_regions.borrow_mut() = std::mem::take(&mut state.hit_regions);
         } else {
             self.eval_caches.hit_regions.borrow_mut().clear();
         }
 
-        // The program owns the encoded scene; the frame cache keeps a clone
-        // for restore, and filter/debug frames park their copy in scene_buffer.
-        // The slot table builds `program.precise_bounds` (label-keyed, for the
-        // public `SceneProgram` surface) only on the observable path — it has
-        // no production reader outside tooling/tests, so the scene-only path
-        // skips the label materialization entirely. On the scene-only path the
-        // frame cache gets the flat `(slot, rect)` pairs; on the observable
-        // path the pairs stay empty (the cloned program carries the label map,
-        // and its rare hits re-derive slots from it).
+        // Only observable programs materialize label-keyed bounds for tooling/tests.
+        // Scene-only cache entries keep flat slot/rect pairs; observable cache hits
+        // reconstruct the slots from the cloned program’s bounds map.
         let (program_bounds, cached_bounds) = if state.collect_items {
-            // One pass over the written slots builds the label-keyed map; the
-            // pre-sized map avoids rehash growth. Registry borrowed in place.
             let table = self.eval_caches.precise_bounds.borrow();
             let registry = self.eval_caches.bounds_registry.borrow();
             let labels = registry.as_ref().map(|r| r.labels.as_slice());
@@ -742,17 +683,12 @@ impl Timeline {
                 collect_items: state.collect_items,
             });
         } else {
-            // Filter/debug frames bypass the frame cache (its entry stays
-            // valid for later default-option frames); hand the encoded scene
-            // back to the buffer so the next such frame can reuse it.
+            // Bypass draws keep the ordinary frame cache intact and recycle separately.
             *self.eval_caches.scene_buffer.borrow_mut() = Some(program.scene.clone());
         }
 
-        // Hand the finished frame environment back to the pool — its
-        // overrides map keeps the table capacity and every key `String` alive
-        // for the next frame's in-place rebuild. Only the plain evaluate path
-        // pools; callers that received a cloned env (local_env in the plot
-        // path) or built one on demand return nothing here.
+        // Return pooled environments with their override keys/capacity intact.
+        // Plot-local clones and on-demand environments do not use this pool.
         if let Some(env) = state.frame_env {
             *self.env_pool.borrow_mut() = Some(env);
         }
@@ -763,13 +699,8 @@ impl Timeline {
 
     /// Clone-free publish step for [`Self::evaluate_for_presentation`].
     ///
-    /// Recycles the pooled frame environment and overrides buffer (same as
-    /// `store_frame`), clears hit regions (presentation never requests them),
-    /// and moves the authoritative encoded scene out. It deliberately does NOT
-    /// touch `frame_cache` and does NOT clone the scene: a frame keyed on
-    /// `time_ms` (the web player's animation loop) would otherwise pay a full
-    /// `crate::scene::Scene` deep copy every frame. The caller parks the returned
-    /// scene back via `recycle_presentation_scene` for the next frame.
+    /// Recycle scratch state, but move the scene out without publishing a
+    /// frame-cache copy. The caller returns the buffer after rasterizing.
     fn store_frame_presentation(&self, mut state: FrameEvaluation<'_>) -> crate::scene::Scene {
         self.eval_caches.hit_regions.borrow_mut().clear();
         if let Some(env) = state.frame_env.take() {
