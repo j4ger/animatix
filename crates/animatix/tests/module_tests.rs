@@ -514,20 +514,24 @@ fit_duration(card1.glow(), 500ms)
     ]);
 
     let timeline = build_expanded(&program);
-    // self rewrites to the instance label; self.frame collapses to just card1
-    // because frame is the root label.
-    let root = timeline.get_entity_id("card1").expect("component root actor");
+    let instance = timeline.get_entity_id("card1").expect("component instance");
+    let part = timeline.get_entity_id("card1.frame").expect("named frame part");
+    assert_ne!(instance, part);
     assert!(
-        !timeline.tracks().contains_key("card1.frame"),
-        "root label frame should be rewritten to instance label"
+        timeline
+            .world()
+            .style(instance)
+            .color
+            .as_ref()
+            .is_none_or(|c| c.keyframes().len() < 2)
     );
     let color = timeline
         .world()
-        .style(root)
+        .style(part)
         .color
         .as_ref()
-        .expect("self.frame.color should create a root color track");
-    assert!(color.keyframes().len() >= 2, "the returned plan should animate root color");
+        .expect("self.frame.color should create a color track on the named part");
+    assert!(color.keyframes().len() >= 2, "the returned plan should animate the part");
 }
 
 #[test]
@@ -585,16 +589,26 @@ sequence {
         "Scale should be 1.375 at 250ms, got {}",
         scale.evaluate(250)
     );
-    // At 500ms, fade-in is 100ms into 300ms. An uneased entrance now defaults
-    // to `expo_out` (it decelerates into place), so a third of the way through
-    // the segment is already ~90% opaque rather than the ~33% a linear ramp
-    // would give. See `default_easing_for`.
-    let opacity = timeline.world().style(badge_id).opacity.as_ref().expect("opacity should exist");
-    assert!(
-        opacity.evaluate(500) > 0.8 && opacity.evaluate(500) < 1.0,
-        "Opacity should have most of the way in at 500ms under expo_out, got {}",
-        opacity.evaluate(500)
-    );
+    // Check the visible child, rather than whichever local track carries the fade.
+    // An expo-out ramp is exactly halfway at 10% of its duration. Sampling there
+    // distinguishes a single inherited ramp (0.5) from two multiplied ramps (0.25).
+    for (time, expected) in [(0.399, 0.0), (0.400, 0.0), (0.430, 0.5), (0.700, 1.0)] {
+        let frame = timeline.evaluate_program_with_debug(
+            time,
+            SceneDimensions {
+                width: 640,
+                height: 360,
+            },
+            DebugRenderOptions::default(),
+            &mut None,
+        );
+        let opacity = frame
+            .items
+            .iter()
+            .find(|item| item.label == "badge1.icon")
+            .map_or(0.0, |item| item.opacity);
+        assert!((opacity - expected).abs() < 0.01, "opacity at {time}s: {opacity}");
+    }
 }
 
 #[test]
@@ -1111,7 +1125,7 @@ b: Box, at: (320, 180), opacity: 0.5
     let item = frame
         .items
         .iter()
-        .find(|item| item.label == "b")
+        .find(|item| item.label == "b.box")
         .expect("the expanded root actor must render");
     assert!(
         (item.opacity - 0.25).abs() < 1e-6,
