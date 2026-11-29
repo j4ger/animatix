@@ -77,6 +77,8 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
         decl_span: Option<crate::ast::Span>,
     ) {
+        use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
+        let role = role_for_type(ty);
         let outer = self.env.spatial_domain;
         let existing = self.world.get_id(label);
         let domain = if parent_label.is_none()
@@ -90,8 +92,8 @@ impl Timeline {
         if let Some(id) = existing
             && self.world.actor_type(id) != ty
             && (self.world.geometry(id).projection.is_some()
-                || matches!(ty, "Space3D" | "Plane" | "Sphere" | "Box3D")
-                || domain == animatix_core::spatial::Domain::Model)
+                || (role.model_only() || role == SpatialRole::Space)
+                || domain == Domain::Model)
         {
             diagnostics.push(
                 Diagnostic::error(
@@ -108,7 +110,6 @@ impl Timeline {
             return;
         }
         if let (Some(id), Some(new_parent)) = (existing, parent_label) {
-            use animatix_core::spatial::Domain;
             let previous_parent = self.world.hierarchy(id).parent;
             let previous =
                 previous_parent.map_or(Domain::Canvas, |p| self.child_coordinate_domain(p));
@@ -178,17 +179,19 @@ impl Timeline {
         self.warn_duplicate_label_parent(label, parent_label, diagnostics, decl_span);
         self.add_node(label.to_string(), parent_label);
 
-        if self.try_dispatch_prior(
-            label,
-            ty,
-            props,
-            modifiers,
-            children,
-            time_ms,
-            parent_label,
-            diagnostics,
-            decl_span,
-        ) {
+        if spatial.is_none()
+            && self.try_dispatch_prior(
+                label,
+                ty,
+                props,
+                modifiers,
+                children,
+                time_ms,
+                parent_label,
+                diagnostics,
+                decl_span,
+            )
+        {
             return;
         }
 
@@ -328,12 +331,12 @@ impl Timeline {
             // Model children may read an earlier sibling's face in scene coordinates.
             // Install the complete parent pose (including its 2D placement) first.
             self.world.geometry_mut(track_id).projection = Some(Box::new(geometry));
-            if ty == "Sphere" && !children.is_empty() {
+            if animatix_core::spatial::role_for_type(ty).leaf_in_model() && !children.is_empty() {
                 diagnostics.push(
                     Diagnostic::error(
                         DiagnosticCode::InvalidPropertyValue,
                         DiagnosticPhase::Build,
-                        "Sphere cannot contain children",
+                        format!("{ty} cannot contain children in model space"),
                     )
                     .with_subject(label)
                     .with_ast_span(decl_span),

@@ -1,18 +1,26 @@
+use super::spatial::ContextualTypes;
 use super::*;
-use crate::ast::{Expr, Property, TargetSegment};
+use crate::ast::{ByteSpan, Expr, Property, TargetSegment};
 use crate::diagnostics::DiagnosticPresentation;
 
-/// Treat bare enum values (`align: end`, `easing: ease-out`) as strings
-/// when the property expects one.
 fn actual_property_type(
     expected: &typing::Type,
     value: &Expr,
     symbols: &SymbolTable,
 ) -> typing::Type {
-    if matches!(expected, typing::Type::Str) && matches!(value, Expr::Ident(_)) {
-        typing::Type::Str
-    } else {
-        symbols.infer_expr_type(value)
+    match (expected, value) {
+        // Bare enum values such as `align: end` are interpreted as strings.
+        (typing::Type::Str, Expr::Ident(_)) => typing::Type::Str,
+        (typing::Type::Function { params, .. }, Expr::Closure(inputs, _))
+            if inputs.len() == params.len() =>
+        {
+            let ret = typing::infer_callback_return(value, params, symbols.type_env());
+            typing::Type::Function {
+                params: params.clone(),
+                ret: Box::new(ret),
+            }
+        },
+        _ => symbols.infer_expr_type(value),
     }
 }
 
@@ -21,6 +29,7 @@ pub(super) fn check_stmt(
     symbols: &SymbolTable,
     tokens: &[Token],
     source: &str,
+    contextual_types: &ContextualTypes,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     match stmt {
@@ -28,16 +37,55 @@ pub(super) fn check_stmt(
             target,
             property,
             value,
+            value_span,
             span,
             ..
-        } => check_assignment(target, property, value, span, symbols, diagnostics),
+        } => check_assignment(
+            target,
+            property,
+            value,
+            *value_span,
+            span,
+            symbols,
+            contextual_types,
+            diagnostics,
+        ),
+        Stmt::ReactiveBinding {
+            target,
+            property,
+            value,
+            value_span,
+            span,
+            ..
+        } if value_span.is_some_and(|span| contextual_types.contains_key(&span.start)) => {
+            check_assignment(
+                target,
+                property,
+                value,
+                *value_span,
+                span,
+                symbols,
+                contextual_types,
+                diagnostics,
+            );
+        },
         Stmt::ActorDecl {
             label,
             ty,
             props,
             span,
             ..
-        } => check_actor_decl(label, ty, props, span, symbols, tokens, source, diagnostics),
+        } => check_actor_decl(
+            label,
+            ty,
+            props,
+            span,
+            symbols,
+            tokens,
+            source,
+            contextual_types,
+            diagnostics,
+        ),
         _ => {},
     }
 }
@@ -49,8 +97,10 @@ fn check_assignment(
     target: &[TargetSegment],
     property: &str,
     value: &Expr,
+    value_span: Option<ByteSpan>,
     span: &Option<Span>,
     symbols: &SymbolTable,
+    contextual_types: &ContextualTypes,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let (line, col, _end_line, end_col) = span_positions(span);
@@ -79,6 +129,17 @@ fn check_assignment(
                 .with_subject(label.to_string()),
             );
         }
+    }
+
+    if let Some(expected) = value_span.and_then(|span| contextual_types.get(&span.start)) {
+        let actual = actual_property_type(expected, value, symbols);
+        if !crate::typing::is_subtype(&actual, expected) {
+            let label = target.last().map(TargetSegment::label_str).unwrap_or("");
+            diagnostics.push(type_mismatch_diagnostic(
+                label, property, expected, &actual, line, col, end_col,
+            ));
+        }
+        return;
     }
 
     // Both scope.stage.param and stage.param use the declared effect's
@@ -228,6 +289,7 @@ fn check_actor_decl(
     symbols: &SymbolTable,
     tokens: &[Token],
     source: &str,
+    contextual_types: &ContextualTypes,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let (line, col, _end_line, end_col) = span_positions(span);
@@ -259,7 +321,7 @@ fn check_actor_decl(
         );
     }
 
-    check_actor_properties(ty, props, span, symbols, source, diagnostics);
+    check_actor_properties(ty, props, span, symbols, source, contextual_types, diagnostics);
 }
 
 pub(super) fn check_actor_properties(
@@ -268,6 +330,7 @@ pub(super) fn check_actor_properties(
     span: &Option<Span>,
     symbols: &SymbolTable,
     source: &str,
+    contextual_types: &ContextualTypes,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     if let Some(known_props) = symbols.properties.get(ty) {
@@ -302,7 +365,11 @@ pub(super) fn check_actor_properties(
             }
 
             let key = (ty.to_string(), prop.name.clone());
-            if let Some(expected_type) = symbols.property_types.get(&key) {
+            let expected_type = prop
+                .value_span
+                .and_then(|span| contextual_types.get(&span.start))
+                .or_else(|| symbols.property_types.get(&key));
+            if let Some(expected_type) = expected_type {
                 let actual_type = actual_property_type(expected_type, &prop.value, symbols);
                 if !crate::typing::is_subtype(&actual_type, expected_type) {
                     diagnostics.push(type_mismatch_diagnostic(

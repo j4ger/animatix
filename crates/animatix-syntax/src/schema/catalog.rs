@@ -107,7 +107,7 @@ pub fn property_specs() -> Vec<PropertySpec> {
                         .iter()
                         .filter(|(type_name, caps)| {
                             descriptor.applicable.includes(caps, type_name)
-                                && !(matches!(*type_name, "Plane" | "Box3D" | "Sphere")
+                                && !(animatix_core::spatial::role_for_type(type_name).model_only()
                                     && animatix_core::spatial::Domain::Model
                                         .property_error(descriptor.name)
                                         .is_some())

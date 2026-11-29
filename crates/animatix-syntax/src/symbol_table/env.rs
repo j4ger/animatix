@@ -13,6 +13,7 @@ impl SymbolTable {
 
     fn build_type_env(&self) -> typing::TypeEnv {
         let mut env = typing::TypeEnv::with_stdlib();
+        env.endpoint_types = self.endpoint_types.clone();
         for (name, info) in &self.labels {
             if let Some(inferred) = &info.inferred_type {
                 match inferred {

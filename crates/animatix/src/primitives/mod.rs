@@ -444,6 +444,12 @@ pub static BUILT_INS: &[BuiltIn] = &[
         builtin::container::evaluate_container,
         None,
     ),
+    BuiltIn::new(
+        &animatix_core::builtins::catalog::SURFACE_PLOT,
+        &SpatialPrimitive("SurfacePlot"),
+        builtin::container::evaluate_container,
+        None,
+    ),
 ];
 
 pub use animatix_core::builtins::PrimitiveInfo;

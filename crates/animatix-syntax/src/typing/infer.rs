@@ -107,7 +107,12 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
             .unwrap_or(Type::Any),
         Expr::Field(receiver, field) => {
             let receiver_ty = infer_expr_type(receiver, env);
-            env.lookup_property(&receiver_ty, field).unwrap_or(Type::Any)
+            (matches!(field.as_str(), "from" | "to"))
+                .then(|| callee_name(receiver))
+                .flatten()
+                .and_then(|path| env.endpoint_types.get(&path, field))
+                .or_else(|| env.lookup_property(&receiver_ty, field))
+                .unwrap_or(Type::Any)
         },
         Expr::Index(base, _) => match infer_expr_type(base, env) {
             Type::List(element) => *element,
@@ -268,7 +273,7 @@ fn infer_sequence_call(name: &str, args: &[CallArgument], env: &TypeEnv) -> Opti
     Some(Type::List(Box::new(item)))
 }
 
-fn infer_callback_return(callback: &Expr, input: &[Type], env: &TypeEnv) -> Type {
+pub(crate) fn infer_callback_return(callback: &Expr, input: &[Type], env: &TypeEnv) -> Type {
     if let Expr::Closure(params, body) = callback
         && params.len() == input.len()
     {

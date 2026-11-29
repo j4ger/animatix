@@ -71,6 +71,7 @@ pub struct SymbolTable {
     pub component_defs: HashMap<String, crate::ast::ComponentDef>,
     /// Snapshot of resolved imported component scopes, when available.
     pub spatial_imports: Option<std::sync::Arc<ImportedComponentScopes>>,
+    pub(crate) endpoint_types: typing::EndpointTypes,
     /// Memoized type environment, rebuilt lazily after the table mutates.
     ///
     /// Without the cache every `SymbolTable::infer_expr_type` call rebuilds the

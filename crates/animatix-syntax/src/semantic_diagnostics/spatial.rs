@@ -5,8 +5,9 @@ use crate::ast::{ByteSpan, Expr, InlineItem, Property, Span, Stmt, TargetSegment
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use crate::module::ComponentEntry;
 use crate::symbol_table::SymbolTable;
+use crate::typing::{self, Type};
 use crate::visit::{AstVisitor, walk_inline_item, walk_stmt};
-use animatix_core::spatial::{Domain, FACES};
+use animatix_core::spatial::{Domain, FACES, SpatialRole, role_for_type};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone)]
@@ -24,16 +25,68 @@ fn number(v: &Expr) -> Option<f64> {
     }
 }
 
-fn value_error(ty: &str, n: &str, v: &Expr, depth_order: Option<bool>) -> Option<&'static str> {
+fn property_range_error(v: &Expr) -> bool {
+    match v {
+        Expr::Tuple(values) if values.len() != 2 => true,
+        Expr::Tuple(values) => match (number(&values[0]), number(&values[1])) {
+            (Some(lo), Some(hi)) => !lo.is_finite() || !hi.is_finite() || lo >= hi,
+            (lo, hi) => lo.into_iter().chain(hi).any(|n| !n.is_finite()),
+        },
+        _ => false,
+    }
+}
+
+fn value_error(
+    ty: &str,
+    domain: Option<Domain>,
+    n: &str,
+    v: &Expr,
+    depth_order: Option<bool>,
+) -> Option<&'static str> {
     let unit = |n: f64| n > 0. && n < 1.;
+    let role = role_for_type(ty);
+    let pigment = match role {
+        SpatialRole::Box | SpatialRole::Sphere | SpatialRole::HeightField => Some("color"),
+        role if role.model_stroke() => Some("stroke"),
+        _ => None,
+    };
     if depth_order == Some(true)
-        && matches!(ty, "Group" | "Sphere" | "Box3D")
+        && domain == Some(Domain::Model)
+        && (role == SpatialRole::Group || pigment.is_some())
         && ((n == "opacity" && number(v).is_some_and(unit))
-            || (ty != "Group"
-                && n == "color"
-                && matches!(v,Expr::Color([_,_,_,a]) if *a>0 && *a<255)))
+            || (pigment == Some(n) && matches!(v,Expr::Color([_,_,_,a]) if *a>0 && *a<255)))
     {
         return Some("Use order:\"authored\" on Space3D for translucent models");
+    }
+    if domain == Some(Domain::Model) {
+        match (role, n) {
+            (SpatialRole::Curve, "kind") if matches!(v, Expr::Str(value) if value != "parametric") =>
+            {
+                return Some("A model PlotCurve uses kind:\"parametric\"");
+            },
+            (SpatialRole::Curve, "t_domain") if property_range_error(v) => {
+                return Some("t_domain must have two increasing finite values");
+            },
+            (SpatialRole::Curve, "tolerance")
+                if number(v).is_some_and(|n| !n.is_finite() || n <= 0.) =>
+            {
+                return Some("Curve tolerance must be positive and finite");
+            },
+            (SpatialRole::Curve, "max_depth")
+                if number(v).is_some_and(|n| n.fract() != 0. || !(0. ..=6.).contains(&n)) =>
+            {
+                return Some("A model PlotCurve accepts max_depth from 0 to 6");
+            },
+            (SpatialRole::HeightField, "x_domain" | "y_domain") if property_range_error(v) => {
+                return Some("SurfacePlot domains must have two increasing finite values");
+            },
+            (SpatialRole::HeightField, "resolution")
+                if number(v).is_some_and(|n| n.fract() != 0. || !(2. ..=65.).contains(&n)) =>
+            {
+                return Some("SurfacePlot resolution must be an integer between 2 and 65");
+            },
+            _ => {},
+        }
     }
     match (ty, n, v) {
         ("Group", "pitch_deg", _) => {
@@ -42,7 +95,9 @@ fn value_error(ty: &str, n: &str, v: &Expr, depth_order: Option<bool>) -> Option
         ("Group", "plane_z", _) => {
             Some("Migrate this Group to Plane with xyz:(0,0,height) inside Space3D")
         },
-        ("Plane", "mount", Expr::Str(s)) if !FACES.contains(&s.as_str()) => {
+        ("Plane", "mount", Expr::Str(s))
+            if !animatix_core::spatial::PLANE_MOUNTS.contains(&s.as_str()) =>
+        {
             Some("Unknown Plane mount")
         },
         ("Space3D", "view", Expr::Str(s)) if s != "iso" && !FACES.contains(&s.as_str()) => {
@@ -51,7 +106,9 @@ fn value_error(ty: &str, n: &str, v: &Expr, depth_order: Option<bool>) -> Option
         ("Space3D", "order", Expr::Str(s)) if !matches!(s.as_str(), "depth" | "authored") => {
             Some("Expected depth or authored")
         },
-        ("Box3D" | "Sphere", "shade", Expr::Str(s)) if !matches!(s.as_str(), "flat" | "matte") => {
+        ("Box3D" | "Sphere" | "SurfacePlot", "shade", Expr::Str(s))
+            if !matches!(s.as_str(), "flat" | "matte") =>
+        {
             Some("Expected matte or flat")
         },
         ("Sphere", "radius", v) if number(v).is_some_and(|n| !n.is_finite() || n <= 0.) => {
@@ -81,6 +138,8 @@ fn value_error(ty: &str, n: &str, v: &Expr, depth_order: Option<bool>) -> Option
     }
 }
 
+pub(super) type ContextualTypes = HashMap<usize, Type>;
+
 #[derive(Default)]
 pub(super) struct Placement<'s> {
     components: HashMap<String, ComponentEntry>,
@@ -92,23 +151,36 @@ pub(super) struct Placement<'s> {
     path: Vec<String>,
     span: Option<Span>,
     pub diagnostics: Vec<Diagnostic>,
+    pub types: ContextualTypes,
 }
 impl<'s> Placement<'s> {
     pub(super) fn check(
         stmts: &[Stmt],
         symbols: &'s SymbolTable,
         tokens: &[crate::token::Token],
-    ) -> Vec<Diagnostic> {
+    ) -> (Vec<Diagnostic>, ContextualTypes) {
         let imports = symbols.spatial_imports.as_deref();
+        static SPATIAL_TYPES: std::sync::LazyLock<HashSet<&'static str>> =
+            std::sync::LazyLock::new(|| {
+                animatix_core::builtins::CATALOG
+                    .iter()
+                    .filter_map(|info| {
+                        (info.spatial == SpatialRole::Space || info.spatial.model_only())
+                            .then(|| info.static_type_name())
+                            .flatten()
+                    })
+                    .collect()
+            });
         // Plain 2D files need no component expansion. Local component bodies are
         // in this token stream, including indirectly referenced spatial types.
         let spatial = imports.is_some_and(|i| i.has_models)
             || tokens.iter().any(|t| {
-                matches!(&t.kind,crate::token::TokenKind::Ident(n)
-            if matches!(n.as_str(),"xyz"|"rotate_deg"|"Space3D"|"Plane"|"Sphere"|"Box3D"))
+                matches!(&t.kind, crate::token::TokenKind::Ident(n)
+                    if matches!(n.as_str(), "xyz" | "rotate_deg")
+                        || SPATIAL_TYPES.contains(n.as_str()))
             });
         if !spatial && !tokens.is_empty() && !tokens.iter().any(|t|matches!(&t.kind,crate::token::TokenKind::Ident(n) if n=="pitch_deg"||n=="plane_z")) {
-            return Vec::new();
+            return (Vec::new(), ContextualTypes::new());
         }
         let mut components = HashMap::new();
         if spatial {
@@ -135,7 +207,25 @@ impl<'s> Placement<'s> {
         for stmt in stmts {
             v.visit_stmt(stmt);
         }
-        v.diagnostics
+        (v.diagnostics, v.types)
+    }
+
+    fn record_property_type(
+        &mut self,
+        domain: Option<Domain>,
+        ty: &str,
+        name: &str,
+        span: Option<ByteSpan>,
+    ) {
+        if let Some(span) = span
+            && !self.expanded
+            && let Some(expected) = match domain {
+                Some(domain) => typing::spatial_property_type(domain, ty, name),
+                None => typing::spatial_property_type(Domain::Model, ty, name).map(|_| Type::Any),
+            }
+        {
+            self.types.insert(span.start, expected);
+        }
     }
     fn report(&mut self, actor: &str, message: &str, p: Option<&Property>) {
         self.diagnostics.push(
@@ -158,16 +248,21 @@ impl<'s> Placement<'s> {
         value_span: Option<ByteSpan>,
     ) {
         let path = target.iter().map(TargetSegment::label_str).collect::<Vec<_>>().join(".");
-        let Some(info) = self.targets.get(&path) else {
+        let Some(info) = self.targets.get(&path).cloned() else {
             return;
         };
+        self.record_property_type(Some(info.domain), &info.ty, property, value_span);
         let message = info.domain.property_error(property).or_else(|| {
-            if matches!(info.ty.as_str(), "Space3D" | "Plane" | "Sphere" | "Box3D")
+            if matches!(info.ty.as_str(), "Space3D" | "Plane" | "Sphere" | "Box3D" | "SurfacePlot")
                 && matches!(property, "shade" | "mount" | "order" | "light_dir" | "double_sided")
             {
                 Some("This spatial property must be specified on the declaration")
+            } else if info.ty == "SurfacePlot"
+                && matches!(property, "x_domain" | "y_domain" | "resolution")
+            {
+                Some("SurfacePlot sampling domains and resolution are fixed at declaration")
             } else {
-                value_error(&info.ty, property, value, info.depth_order)
+                value_error(&info.ty, Some(info.domain), property, value, info.depth_order)
             }
         });
         if let Some(message) = message {
@@ -231,26 +326,28 @@ impl<'s> Placement<'s> {
         }
         let old = self.domain;
         let known = animatix_core::builtins::caps_for_type(ty).is_some();
+        let role = role_for_type(ty);
         let previous = label.and_then(|name| self.targets.get(name));
         let domain = if self.path.is_empty() {
             previous.map(|p| p.domain).or(self.domain)
         } else {
             self.domain
         };
-        let required = match ty {
-            "Box3D" => Some("size"),
-            "Sphere" => Some("radius"),
-            _ => None,
+        let required: &[&str] = match (role, domain) {
+            (SpatialRole::Box, _) => &["size"],
+            (SpatialRole::Sphere, _) => &["radius"],
+            (SpatialRole::HeightField, _) | (SpatialRole::Curve, Some(Domain::Model)) => &["func"],
+            (SpatialRole::Line | SpatialRole::Arrow, Some(Domain::Model)) => &["from", "to"],
+            _ => &[],
         };
-        if previous.is_none()
-            && let Some(n) = required
-            && !props.iter().any(|p| p.name == n)
-        {
-            self.report(
-                label.unwrap_or(ty),
-                &format!("{ty} requires {n} on first declaration"),
-                None,
-            );
+        if previous.is_none() {
+            for &name in required.iter().filter(|&&name| !props.iter().any(|p| p.name == name)) {
+                self.report(
+                    label.unwrap_or(ty),
+                    &format!("{ty} requires {name} on first declaration"),
+                    None,
+                );
+            }
         }
         if let Some(d) = domain {
             if known && let Some(m) = d.placement_error(ty) {
@@ -275,39 +372,35 @@ impl<'s> Placement<'s> {
             }
         }
         for p in props {
+            self.record_property_type(domain, ty, &p.name, p.value_span);
             let message = domain
                 .and_then(|d| known.then(|| d.property_error(&p.name)).flatten())
-                .or_else(|| value_error(ty, &p.name, &p.value, self.depth_order));
+                .or_else(|| value_error(ty, domain, &p.name, &p.value, self.depth_order));
             if let Some(m) = message {
                 self.report(label.unwrap_or(ty), m, Some(p));
             }
         }
         let old_order = self.depth_order;
-        if ty == "Space3D" {
+        if role == SpatialRole::Space {
             self.depth_order = match props.iter().find(|p| p.name == "order").map(|p| &p.value) {
                 None => Some(true),
                 Some(Expr::Str(s)) => Some(s == "depth"),
                 _ => None,
             };
-        } else if ty == "Plane" {
+        } else if role == SpatialRole::Plane {
             self.depth_order = None;
         }
         if let Some(label) = label {
             self.path.push(label.into());
         }
-        self.domain = match ty {
-            "Space3D" | "Box3D" => Some(Domain::Model),
-            "Plane" => Some(Domain::Surface),
-            _ if known => domain,
-            _ => None,
-        };
+        self.domain = role.child_domain().or_else(|| known.then_some(domain).flatten());
         let mut seen = HashSet::new();
         for child in children {
-            if ty == "Sphere" {
-                self.report(ty, "Sphere cannot contain children", None);
+            if domain == Some(Domain::Model) && role.leaf_in_model() {
+                self.report(ty, &format!("{ty} cannot contain children in model space"), None);
                 break;
             }
-            if ty == "Box3D" {
+            if role == SpatialRole::Box {
                 if let InlineItem::SlotFill { slot, items } = child
                     && FACES.contains(&slot.as_str())
                     && seen.insert(slot)

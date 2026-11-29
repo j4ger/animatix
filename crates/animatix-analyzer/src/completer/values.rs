@@ -1,3 +1,4 @@
+use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
 use animatix_syntax::ast::TypeAnnotation;
 
 use super::*;
@@ -27,6 +28,7 @@ pub(super) fn value_completions() -> Vec<CompletionItem> {
 pub(super) fn value_for_property(
     property_name: &Option<String>,
     actor_type: Option<&str>,
+    domain: Option<Domain>,
     symbols: &SymbolTable,
 ) -> Vec<CompletionItem> {
     let mut items = Vec::new();
@@ -36,12 +38,51 @@ pub(super) fn value_for_property(
             &["iso", "front", "back", "left", "right", "top", "bottom"]
         },
         (Some("Space3D"), Some("order")) => &["depth", "authored"],
-        (Some("Plane"), Some("mount")) => &animatix_core::spatial::FACES,
-        (Some("Box3D" | "Sphere"), Some("shade")) => &["matte", "flat"],
+        (Some("Plane"), Some("mount")) => &animatix_core::spatial::PLANE_MOUNTS,
+        (Some("Box3D" | "Sphere" | "SurfacePlot"), Some("shade")) => &["matte", "flat"],
+        (Some("PlotCurve"), Some("kind")) if domain == Some(Domain::Model) => &["parametric"],
         _ => &[],
     };
     if !presets.is_empty() {
         return quoted_choices(presets);
+    }
+
+    if let Some((actor_type, property)) = actor_type.zip(property_name.as_deref()) {
+        let role = role_for_type(actor_type);
+        if matches!(role, SpatialRole::Line | SpatialRole::Arrow)
+            && matches!(property, "from" | "to")
+        {
+            return match domain {
+                Some(Domain::Model) => simple_type_completions(&TypeAnnotation::Vec3),
+                Some(Domain::Canvas | Domain::Surface) => {
+                    simple_type_completions(&TypeAnnotation::Vec2)
+                },
+                None => Vec::new(),
+            };
+        }
+        if domain == Some(Domain::Model) {
+            let template = match (role, property) {
+                (SpatialRole::Curve, "func") => {
+                    Some(("(u) => (x, y, z)", "(u) => (${1:u}, ${2:0}, ${3:0})"))
+                },
+                (SpatialRole::HeightField, "func") => Some(("(x, y) => z", "(x, y) => ${1:x * y}")),
+                (SpatialRole::Curve, "t_domain")
+                | (SpatialRole::HeightField, "x_domain" | "y_domain") => {
+                    Some(("(min, max)", "(${1:0}, ${2:1})"))
+                },
+                _ => None,
+            };
+            if let Some((label, insert_text)) = template {
+                return vec![CompletionItem {
+                    label: label.to_owned(),
+                    insert_text: Some(insert_text.to_owned()),
+                    kind: CompletionKind::Snippet,
+                    detail: None,
+                    detail_message: None,
+                    documentation: None,
+                }];
+            }
+        }
     }
 
     if property_name.as_deref() == Some("role")

@@ -1,4 +1,5 @@
 use super::*;
+use animatix_core::spatial::{Domain, FACES, SpatialRole, role_for_type};
 
 struct ExprPlanCollector<'a> {
     table: &'a mut SymbolTable,
@@ -282,8 +283,18 @@ impl SymbolTable {
         if has_array_index {
             self.array_labels.insert(label.to_string());
         }
+        let domain = (component_depth == 0).then_some(Domain::Canvas);
+        let role = role_for_type(ty);
+        self.endpoint_types.register(&[], label, role, domain);
+        let mut path = vec![label.to_owned()];
         for child in children {
-            self.collect_inline_declarations(child, component_depth);
+            self.collect_inline_declarations(
+                child,
+                component_depth,
+                role.child_domain().or(domain),
+                role,
+                &mut path,
+            );
         }
     }
 
@@ -497,7 +508,14 @@ impl SymbolTable {
     ///
     /// The reference half of the same tree is walked by
     /// [`Self::collect_inline_references`] in the reference pass.
-    fn collect_inline_declarations(&mut self, item: &InlineItem, component_depth: usize) {
+    fn collect_inline_declarations(
+        &mut self,
+        item: &InlineItem,
+        component_depth: usize,
+        domain: Option<Domain>,
+        owner: SpatialRole,
+        path: &mut Vec<String>,
+    ) {
         match item {
             InlineItem::Labeled {
                 label,
@@ -517,13 +535,30 @@ impl SymbolTable {
                 if array_index.is_some() {
                     self.array_labels.insert(label.clone());
                 }
+                let role = role_for_type(ty);
+                self.endpoint_types.register(path, label, role, domain);
+                path.push(label.clone());
                 for child in children {
-                    self.collect_inline_declarations(child, component_depth);
+                    self.collect_inline_declarations(
+                        child,
+                        component_depth,
+                        role.child_domain().or(domain),
+                        role,
+                        path,
+                    );
                 }
+                path.pop();
             },
-            InlineItem::Anonymous { children, .. } => {
+            InlineItem::Anonymous { ty, children, .. } => {
+                let role = role_for_type(ty);
                 for child in children {
-                    self.collect_inline_declarations(child, component_depth);
+                    self.collect_inline_declarations(
+                        child,
+                        component_depth,
+                        role.child_domain().or(domain),
+                        role,
+                        path,
+                    );
                 }
             },
             InlineItem::ForLoop {
@@ -569,14 +604,19 @@ impl SymbolTable {
                     );
                 }
                 for item in body {
-                    self.collect_inline_declarations(item, component_depth);
+                    self.collect_inline_declarations(item, component_depth, domain, owner, path);
                 }
             },
             InlineItem::SlotMarker => {},
             InlineItem::Expr(expr, _) => self.collect_expr_plans(expr, component_depth),
-            InlineItem::SlotFill { items, .. } => {
+            InlineItem::SlotFill { slot, items, .. } => {
+                let domain = if owner == SpatialRole::Box && FACES.contains(&slot.as_str()) {
+                    Some(Domain::Surface)
+                } else {
+                    domain
+                };
                 for item in items {
-                    self.collect_inline_declarations(item, component_depth);
+                    self.collect_inline_declarations(item, component_depth, domain, owner, path);
                 }
             },
         }

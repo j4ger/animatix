@@ -228,6 +228,16 @@ pub(super) fn lower_modifiers(
     for program in &timeline.modifier_programs {
         program.collect_written_targets(&mut timeline.modifier_written_targets);
     }
+    let resolved_targets: Vec<_> = timeline
+        .modifier_written_targets
+        .iter()
+        .filter(|label| label.contains('.'))
+        .filter_map(|label| {
+            let segments: smallvec::SmallVec<[&str; 4]> = label.split('.').collect();
+            timeline.world.resolve_path(&segments)
+        })
+        .collect();
+    timeline.modifier_written_targets.extend(resolved_targets);
 
     // Validate `&label.prop` references at build time: the label must be
     // a declared track and the property must be injectable. The reference

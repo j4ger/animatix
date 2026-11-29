@@ -1,6 +1,13 @@
 use super::*;
+use crate::spatial::SpatialRole;
 
 impl PrimitiveInfo {
+    /// Set the placement and child coordinate behavior.
+    pub const fn with_spatial(mut self, role: SpatialRole) -> Self {
+        self.spatial = role;
+        self
+    }
+
     /// A built-in card in `category` with `capabilities`: `Generic` child
     /// processing, no shape/text projection, no stroke, top-level. Refine
     /// with the builders below, or use a kind constructor ([[`Self::shape`]],
@@ -21,6 +28,7 @@ impl PrimitiveInfo {
             capabilities,
             required_features: FeatureMask::NONE,
             child_processing: ChildProcessingKind::Generic,
+            spatial: SpatialRole::Planar,
             shape: None,
             text: None,
             plot: None,
@@ -51,6 +59,7 @@ impl PrimitiveInfo {
             capabilities,
             required_features: FeatureMask::NONE,
             child_processing: ChildProcessingKind::Generic,
+            spatial: SpatialRole::Planar,
             shape: Some(kind),
             text: None,
             plot: None,
@@ -77,6 +86,7 @@ impl PrimitiveInfo {
             capabilities: TEXT_CAPS,
             required_features: FeatureMask::NONE,
             child_processing: ChildProcessingKind::Generic,
+            spatial: SpatialRole::Planar,
             shape: None,
             text: Some(kind),
             plot: None,
@@ -183,11 +193,13 @@ pub static ELLIPSE: PrimitiveInfo =
 pub static LINE: PrimitiveInfo =
     PrimitiveInfo::shape("Line", "Line", icon_glyphs::MINUS, ShapeKind::Line)
         .with_doc("Line segment or arrow with optional head.")
-        .with_stub("from: (0, 0), to: (100, 0)");
+        .with_stub("from: (0, 0), to: (100, 0)")
+        .with_spatial(SpatialRole::Line);
 pub static ARROW: PrimitiveInfo =
     PrimitiveInfo::shape("Arrow", "Arrow", icon_glyphs::ARROW_RIGHT, ShapeKind::Arrow)
         .with_doc("Directional arrow with customizable head and shaft.")
-        .with_stub("from: (0, 0), to: (100, 0)");
+        .with_stub("from: (0, 0), to: (100, 0)")
+        .with_spatial(SpatialRole::Arrow);
 pub static POLYGON: PrimitiveInfo =
     PrimitiveInfo::shape("Polygon", "Polygon", icon_glyphs::POLYGON, ShapeKind::Polygon)
         .with_doc("Polygon or regular polygon shape.")
@@ -276,7 +288,8 @@ pub static PLOT_CURVE: PrimitiveInfo = PrimitiveInfo::new(
 .stroked()
 .stroke_primary()
 .with_doc("Plot curve with configurable sampling kind.")
-.with_stub("func: (x) => sin(x)");
+.with_stub("func: (x) => sin(x)")
+.with_spatial(SpatialRole::Curve);
 pub static VECTOR_FIELD: PrimitiveInfo = PrimitiveInfo::new(
     "VectorField",
     "Vector Field",
@@ -365,7 +378,8 @@ pub static STACK: PrimitiveInfo = PrimitiveInfo::new(
 .with_doc("Z-ordered overlapping layout container.");
 pub static GROUP: PrimitiveInfo =
     PrimitiveInfo::new("Group", "Group", icon_glyphs::FOLDER, ActorCategory::Container, GROUP_CAPS)
-        .with_doc("Structural grouping and transform inheritance without arranging children.");
+        .with_doc("Structural grouping and transform inheritance without arranging children.")
+        .with_spatial(SpatialRole::Group);
 pub static SPACE3D: PrimitiveInfo = PrimitiveInfo::new(
     "Space3D",
     "Space3D",
@@ -373,10 +387,12 @@ pub static SPACE3D: PrimitiveInfo = PrimitiveInfo::new(
     ActorCategory::Container,
     GROUP_CAPS,
 )
-.with_doc("An orthographic model space placed on the 2D canvas.");
+.with_doc("An orthographic model space placed on the 2D canvas.")
+.with_spatial(SpatialRole::Space);
 pub static PLANE: PrimitiveInfo =
     PrimitiveInfo::new("Plane", "Plane", icon_glyphs::FOLDER, ActorCategory::Container, GROUP_CAPS)
-        .with_doc("A flat drawing surface in model coordinates.");
+        .with_doc("A flat drawing surface in model coordinates.")
+        .with_spatial(SpatialRole::Plane);
 pub static BOX3D: PrimitiveInfo = PrimitiveInfo::new(
     "Box3D",
     "Box3D",
@@ -387,7 +403,8 @@ pub static BOX3D: PrimitiveInfo = PrimitiveInfo::new(
         ..GROUP_CAPS
     },
 )
-.with_doc("A solid box with width, depth and height and six named artwork faces.");
+.with_doc("A solid box with width, depth and height and six named artwork faces.")
+.with_spatial(SpatialRole::Box);
 pub static SPHERE: PrimitiveInfo = PrimitiveInfo::new(
     "Sphere",
     "Sphere",
@@ -398,7 +415,17 @@ pub static SPHERE: PrimitiveInfo = PrimitiveInfo::new(
         ..GROUP_CAPS
     },
 )
-.with_doc("A solid sphere centered at xyz.");
+.with_doc("A solid sphere centered at xyz.")
+.with_spatial(SpatialRole::Sphere);
+pub static SURFACE_PLOT: PrimitiveInfo = PrimitiveInfo::new(
+    "SurfacePlot",
+    "Surface Plot",
+    icon_glyphs::CHART_LINE_UP,
+    ActorCategory::Plot,
+    caps!(has_visual_content),
+)
+.with_doc("A scalar function (x, y) => z rendered as a height field in Space3D.")
+.with_spatial(SpatialRole::HeightField);
 pub static MASK: PrimitiveInfo = PrimitiveInfo::new(
     "Mask",
     "Mask",
@@ -574,4 +601,5 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &PLANE,
     &BOX3D,
     &SPHERE,
+    &SURFACE_PLOT,
 ];

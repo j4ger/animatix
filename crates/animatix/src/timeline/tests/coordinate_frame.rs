@@ -317,10 +317,7 @@ fn spatial_tracks_reads_redeclaration_and_carry_are_sampled_at_the_requested_tim
 
 #[test]
 fn spatial_reactive_pose_uses_the_same_camera_and_overrides_as_anchored_artwork() {
-    use crate::timeline::{
-        ActorPoint, Timeline, Value,
-        modifier_runtime::ir::{ModifierOverrides, execute_modifier_ir},
-    };
+    use crate::timeline::{ActorPoint, Timeline, Value, modifier_runtime::ir::ModifierOverrides};
     let tl = super::support::build_clean(
         r#"
 #0s
@@ -330,7 +327,8 @@ fn spatial_reactive_pose_uses_the_same_camera_and_overrides_as_anchored_artwork(
   indicator: Rect
   always {
     s.view = ortho(pitch_deg:0)
-    h.xyz = (10*t,0,3)
+    s.h.xyz = (10*t,0,3)
+    s.h.ball.opacity = t / 3
     indicator.opacity = if is_animating(&ball.radius) { 0.5 } else { 1 }
   }
 #1s
@@ -338,13 +336,17 @@ fn spatial_reactive_pose_uses_the_same_camera_and_overrides_as_anchored_artwork(
 "#,
     );
     let id = tl.world.get_id("ball").unwrap();
+    assert!(tl.is_targeted_by_modifier("h"));
+    assert!(tl.is_targeted_by_modifier("ball"));
     for (t, opacity) in [(2250, 1.), (1500, 0.5), (500, 0.5)] {
         let mut overrides = ModifierOverrides::new();
         let mut env = tl.build_frame_env(t, Default::default(), &Default::default());
         for ir in &tl.modifier_programs {
-            execute_modifier_ir(ir, &mut env, &mut overrides).unwrap();
+            tl.apply_modifier_program(ir, t, Default::default(), &mut env, &mut overrides)
+                .unwrap();
         }
         assert_eq!(overrides["indicator"]["opacity"], Value::Num(opacity));
+        assert_eq!(overrides["ball"]["opacity"], Value::Num(t as f64 / 1000. / 3.));
         let frame = Timeline::point_query_frame(t, Default::default(), &overrides);
         assert_eq!(
             tl.actor_point(id, ActorPoint::Origin, &frame, false),

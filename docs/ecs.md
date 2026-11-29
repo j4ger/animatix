@@ -510,9 +510,15 @@ they hold, and `mod.rs` keeps only declarations, re-exports and the entry point.
 
 ### Orthographic model evaluation
 
-The geometry component optionally owns model-space tracks. The hierarchy gives each
-model its nearest Space3D camera. A Plane or named box face projects its children
-through one affine map. Scene evaluation intersects orthographic rays with boxes and
-spheres in the output region, then clips the vector surface artwork according to
-visible depth. The resulting image and vector operations use the same Scene boundary
-as other actors. Snapshot/carry samples the pose and camera at the source time.
+Each catalog entry declares its spatial role. The syntax checker, completions and
+timeline builder use those declarations to derive the domain of each child. The
+geometry component stores the resolved model-space tracks and optional path or
+height field. Style, timing and entity hierarchy use the existing components.
+
+The surrounding Space3D supplies the camera. A Plane or box face projects its
+children through an affine map. Scene evaluation compares depths from box and sphere
+intersections, interpolated stroke segments and surface triangles. The same depth
+query clips vector artwork and determines the pick target. Model-space samples can
+be reused when only the camera moves. The resulting image and vector operations
+use the existing Scene boundary. Snapshot and carry sample the pose, plot function
+and camera at the source time.

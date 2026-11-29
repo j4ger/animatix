@@ -55,6 +55,7 @@ fn color_property_offers_hex_color_constructor() {
     let items = value_for_property(
         &Some("color".to_string()),
         Some("Rect"),
+        None,
         &SymbolTable::build_from_ast(&[]),
     );
     assert!(items.iter().any(|item| {
@@ -237,6 +238,7 @@ fn model_completion_offers_valid_children_faces_and_quoted_presets() {
     assert!(!model.iter().any(|v| v.label == "Text"));
     let face = complete_space(source, "        @");
     assert_eq!(face.len(), 6);
+    assert!(!face.iter().any(|v| v.label == "camera"));
     let surface = complete_space(source, "caption: ");
     assert!(surface.iter().any(|v| v.label == "Text"));
     assert!(!surface.iter().any(|v| v.label == "Sphere" || v.label == "Space3D"));
@@ -257,4 +259,51 @@ fn box_face_methods_and_named_camera_destinations_complete() {
         let items = complete_space(source, cursor);
         assert!(items.iter().any(|v| v.insert_text.as_deref() == Some(&format!("\"{choice}\""))));
     }
+}
+
+#[test]
+fn model_plot_completion_follows_the_declaring_or_qualified_receiving_domain() {
+    let source = r#"
+canvas: Line, from:(0,0), to:(1,1)
+stage: Space3D {
+  axis: Line, from:(0,0,0), to:(1,1,1)
+  curves: Group {
+    trajectory: PlotCurve, kind:"parametric", func:(u) => (u, u, u)
+    plot: SurfacePlot, func:(x, y) => x * y
+  }
+  tag: Plane, mount:"camera"
+}
+#1s
+  stage.axis.to = (1,1,5)
+  canvas.to = (1,5)
+  let depth = stage.axis.from.z
+  let left = canvas.from.x
+"#;
+    for (needle, want) in [
+        ("canvas: Line, from:", "(0, 0)"),
+        ("axis: Line, from:", "(0, 0, 0)"),
+        ("stage.axis.to =", "(0, 0, 0)"),
+        ("canvas.to =", "(0, 0)"),
+        ("kind:", "parametric"),
+        ("kind:\"parametric\", func:", "(u) => (x, y, z)"),
+        ("plot: SurfacePlot, func:", "(x, y) => z"),
+        ("mount:", "camera"),
+    ] {
+        let labels = complete_space(source, needle)
+            .into_iter()
+            .map(|item| item.label)
+            .collect::<Vec<_>>();
+        assert!(
+            labels.iter().any(|label| label == want),
+            "expected {want} after {needle}: {labels:?}"
+        );
+    }
+    assert!(complete_space(source, "plot: ").iter().any(|item| item.label == "SurfacePlot"));
+    assert!(
+        !complete_space(source, "canvas: ")
+            .iter()
+            .any(|item| item.label == "SurfacePlot")
+    );
+    assert!(complete_space(source, "stage.axis.from.").iter().any(|item| item.label == "z"));
+    assert!(!complete_space(source, "canvas.from.").iter().any(|item| item.label == "z"));
 }

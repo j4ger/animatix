@@ -1,0 +1,394 @@
+//! Model-space height fields sampled independently of camera and actor pose.
+
+use std::{cell::RefCell, sync::Arc};
+
+use super::sampler::{SampleCacheKey, cache_key, function_at, leaves, local_source};
+use super::{Easing, Environment, Value};
+use crate::ast::Property;
+use crate::timeline::modifier_runtime::ir::evaluate_compiled_expr;
+use crate::timeline::plot::{FuncBlendMode, FuncSource, FuncTransition, PlotFuncRef};
+
+const DEFAULT_RESOLUTION: usize = 33;
+const MAX_RESOLUTION: usize = 65;
+const DEFAULT_DOMAIN: [f64; 2] = [-1.0, 1.0];
+
+#[derive(Debug)]
+pub(super) struct SurfaceMesh {
+    pub vertices: Vec<[f64; 3]>,
+    pub triangles: Vec<[usize; 3]>,
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub(super) struct SurfacePlot {
+    initial: FuncSource,
+    transitions: Vec<FuncTransition>,
+    x_domain: [f64; 2],
+    y_domain: [f64; 2],
+    resolution: usize,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    cached_mesh: RefCell<Option<(SampleCacheKey, Arc<SurfaceMesh>)>>,
+}
+
+impl SurfacePlot {
+    pub(super) fn declare(
+        old: Option<&Self>,
+        props: &[Property],
+        env: &Environment,
+        time: u64,
+    ) -> Result<Self, String> {
+        let property = |name: &str| {
+            props
+                .iter()
+                .find(|p| p.name == name)
+                .map(|p| super::super::evaluate_expr(&p.value, env).map_err(|e| e.to_string()))
+                .transpose()
+        };
+
+        let func = property("func")?;
+        let mut plot = if let Some(plot) = old {
+            plot.clone()
+        } else {
+            Self {
+                initial: source(func.clone().ok_or("SurfacePlot requires func")?)?,
+                transitions: Vec::new(),
+                x_domain: DEFAULT_DOMAIN,
+                y_domain: DEFAULT_DOMAIN,
+                resolution: DEFAULT_RESOLUTION,
+                cached_mesh: RefCell::new(None),
+            }
+        };
+        let x_domain = domain(property("x_domain")?, plot.x_domain, "x_domain")?;
+        let y_domain = domain(property("y_domain")?, plot.y_domain, "y_domain")?;
+        let resolution = match property("resolution")? {
+            Some(Value::Num(n))
+                if n.fract() == 0.0 && (2.0..=MAX_RESOLUTION as f64).contains(&n) =>
+            {
+                n as usize
+            },
+            None => plot.resolution,
+            _ => {
+                return Err(format!(
+                    "SurfacePlot resolution must be an integer between 2 and {MAX_RESOLUTION}"
+                ));
+            },
+        };
+
+        if old.is_some_and(|old| {
+            x_domain != old.x_domain || y_domain != old.y_domain || resolution != old.resolution
+        }) {
+            return Err(
+                "SurfacePlot sampling domains and resolution are fixed at declaration".into()
+            );
+        }
+        plot.x_domain = x_domain;
+        plot.y_domain = y_domain;
+        plot.resolution = resolution;
+        if old.is_some()
+            && let Some(func) = func
+        {
+            plot.assign("func", func, time, time, Easing::Linear)?;
+        }
+        Ok(plot)
+    }
+
+    pub(super) fn assign(
+        &mut self,
+        name: &str,
+        value: Value,
+        start: u64,
+        end: u64,
+        easing: Easing,
+    ) -> Result<(), String> {
+        if name != "func" {
+            return Err(format!("SurfacePlot {name} is fixed at declaration"));
+        }
+        let to = source(value)?;
+        let from = function_at(&self.initial, &self.transitions, start).1.to_func_source();
+        self.transitions.retain(|transition| transition.start_ms < start);
+        self.transitions.push(FuncTransition::new(
+            start,
+            end,
+            easing,
+            from,
+            to,
+            FuncBlendMode::Output,
+        ));
+        self.cached_mesh.take();
+        Ok(())
+    }
+
+    pub(super) fn animated(&self) -> bool {
+        !self.transitions.is_empty() || !local_source(&self.initial, None)
+    }
+
+    pub(super) fn freeze(&mut self, t: u64) {
+        self.initial = function_at(&self.initial, &self.transitions, t).1.to_func_source();
+        self.transitions.clear();
+        self.cached_mesh.take();
+    }
+
+    pub(super) fn mesh(
+        &self,
+        t: u64,
+        env: &Environment,
+        func_override: Option<&Value>,
+    ) -> Result<Arc<SurfaceMesh>, String> {
+        let override_source = func_override.cloned().map(source).transpose()?;
+        let (key, function) = override_source.as_ref().map_or_else(
+            || function_at(&self.initial, &self.transitions, t),
+            |source| (None, PlotFuncRef::Single(source)),
+        );
+        let key = cache_key(key, &function, env);
+        if let Some(key) = &key
+            && let Some((cached_key, mesh)) = &*self.cached_mesh.borrow()
+            && key == cached_key
+        {
+            return Ok(Arc::clone(mesh));
+        }
+
+        let mut evaluators: Vec<_> = leaves(function)
+            .into_iter()
+            .map(|(weight, source)| {
+                let FuncSource::Compiled(args, body, captures) = source else {
+                    unreachable!()
+                };
+                let mut env = env.clone();
+                env.clear_bindings();
+                captures.merge_missing_into(&mut env);
+                (weight, &args[0], &args[1], body, env)
+            })
+            .collect();
+        let mut sample = |x: f64, y: f64| {
+            let mut z = 0.0;
+            for (weight, x_arg, y_arg, body, env) in &mut evaluators {
+                env.set_binding(x_arg, Value::Num(x));
+                env.set_binding(y_arg, Value::Num(y));
+                match evaluate_compiled_expr(body, env).map_err(|err| err.to_string())? {
+                    Value::Num(height) if height.is_finite() => z += height * *weight,
+                    Value::Num(_) | Value::Null => return Ok(None),
+                    _ => return Err("SurfacePlot func must return a number or null".into()),
+                }
+            }
+            Ok(z.is_finite().then_some(z))
+        };
+
+        let mesh = Arc::new(self.sample_grid(&mut sample)?);
+        if let Some(key) = key {
+            *self.cached_mesh.borrow_mut() = Some((key, Arc::clone(&mesh)));
+        }
+        Ok(mesh)
+    }
+
+    fn sample_grid(
+        &self,
+        sample: &mut impl FnMut(f64, f64) -> Result<Option<f64>, String>,
+    ) -> Result<SurfaceMesh, String> {
+        let count = self.resolution;
+        let mut vertices = Vec::with_capacity(count * count);
+        let mut index = Vec::with_capacity(count * count);
+        for row in 0..count {
+            let y = coordinate(self.y_domain, row, count);
+            for column in 0..count {
+                let x = coordinate(self.x_domain, column, count);
+                index.push(sample(x, y)?.map(|z| {
+                    let next = vertices.len();
+                    vertices.push([x, y, z]);
+                    next
+                }));
+            }
+        }
+
+        let mut triangles = Vec::with_capacity(2 * (count - 1) * (count - 1));
+        for row in index.windows(2 * count).step_by(count) {
+            let (bottom, top) = row.split_at(count);
+            for column in 0..count - 1 {
+                let (a, b, c, d) =
+                    (bottom[column], bottom[column + 1], top[column], top[column + 1]);
+                match (a, b, c, d) {
+                    (Some(a), Some(b), Some(c), Some(d)) => {
+                        triangles.extend([[a, b, d], [a, d, c]]);
+                    },
+                    (Some(a), Some(b), Some(c), None) => triangles.push([a, b, c]),
+                    (Some(a), Some(b), None, Some(d)) => triangles.push([a, b, d]),
+                    (Some(a), None, Some(c), Some(d)) => triangles.push([a, d, c]),
+                    (None, Some(b), Some(c), Some(d)) => triangles.push([b, d, c]),
+                    _ => {},
+                }
+            }
+        }
+        Ok(SurfaceMesh {
+            vertices,
+            triangles,
+        })
+    }
+}
+
+fn domain(value: Option<Value>, default: [f64; 2], name: &str) -> Result<[f64; 2], String> {
+    match value {
+        Some(Value::Vec2([lo, hi])) if lo.is_finite() && hi.is_finite() && lo < hi => Ok([lo, hi]),
+        None => Ok(default),
+        _ => Err(format!("SurfacePlot {name} must contain two increasing finite values")),
+    }
+}
+
+fn coordinate([lo, hi]: [f64; 2], index: usize, count: usize) -> f64 {
+    let u = index as f64 / (count - 1) as f64;
+    lo * (1.0 - u) + hi * u
+}
+
+fn source(value: Value) -> Result<FuncSource, String> {
+    match value {
+        Value::Closure(args, body, captures) if args.len() == 2 && args[0] != args[1] => {
+            Ok(FuncSource::Compiled(args, body, captures))
+        },
+        _ => Err("SurfacePlot expects func: (x, y) => z".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::{BinaryOp, Expr};
+    use crate::timeline::env::CapturedEnv;
+    use crate::timeline::modifier_runtime::ir::{BuiltinFn, CompiledExpr};
+
+    fn declared(body: Expr, resolution: usize) -> SurfacePlot {
+        SurfacePlot::declare(
+            None,
+            &[
+                Property::new("func", Expr::Closure(vec!["x".into(), "y".into()], Box::new(body))),
+                Property::new("resolution", Expr::Num(resolution as f64)),
+            ],
+            &Environment::new(),
+            0,
+        )
+        .unwrap()
+    }
+
+    fn constant(value: f64) -> Value {
+        Value::Closure(
+            vec!["x".into(), "y".into()],
+            Box::new(CompiledExpr::Const(Value::Num(value))),
+            CapturedEnv::default(),
+        )
+    }
+
+    fn height(plot: &SurfacePlot, t: u64, env: &Environment) -> f64 {
+        plot.mesh(t, env, None).unwrap().vertices[0][2]
+    }
+
+    #[test]
+    fn cell_with_one_missing_height_keeps_ccw_triangle() {
+        let plot = declared(
+            Expr::Conditional(
+                Box::new(Expr::Binary(
+                    Box::new(Expr::Ident("x".into())),
+                    BinaryOp::Add,
+                    Box::new(Expr::Ident("y".into())),
+                )),
+                Box::new(Expr::Num(4.0)),
+                Box::new(Expr::Null),
+            ),
+            2,
+        );
+        // A hole at the lower-left corner requires the other diagonal.
+        let mesh = plot
+            .sample_grid(&mut |x, y| Ok(((x, y) != (-1.0, -1.0)).then_some(x + y)))
+            .unwrap();
+        assert_eq!(mesh.vertices, [[1.0, -1.0, 0.0], [-1.0, 1.0, 0.0], [1.0, 1.0, 2.0]]);
+        assert_eq!(mesh.triangles, [[0, 2, 1]]);
+
+        // A closure can explicitly leave out samples.
+        let mesh = plot.mesh(0, &Environment::new(), None).unwrap();
+        assert_eq!(mesh.vertices, [[-1.0, -1.0, 4.0], [1.0, 1.0, 4.0]]);
+        assert!(mesh.triangles.is_empty());
+    }
+
+    #[test]
+    fn model_mesh_cache_reuses_time_independent_samples() {
+        let mut plot = declared(Expr::Num(0.0), 2);
+        plot.initial = FuncSource::Compiled(
+            vec!["x".into(), "y".into()],
+            Box::new(CompiledExpr::CallBuiltin(
+                BuiltinFn::Sin,
+                vec![CompiledExpr::LoadEnv("x".into())],
+            )),
+            CapturedEnv::default(),
+        );
+        let mut env = crate::timeline::builtins::standard_environment();
+        let first = plot.mesh(0, &env, None).unwrap();
+        let orbit = plot.mesh(2050, &env, None).unwrap();
+        assert!(Arc::ptr_eq(&first, &orbit));
+        assert_eq!(first.vertices[0][2], (-1.0_f64).sin());
+
+        env.set("sin", constant(4.0));
+        // A shadowed builtin must go through the ordinary evaluator.
+        assert!(plot.mesh(4050, &env, None).is_err());
+    }
+
+    #[test]
+    fn time_dependent_mesh_uses_current_frame_binding() {
+        let plot = declared(Expr::Ident("t".into()), 2);
+        let mut env = Environment::new();
+        env.set("t", Value::Num(20.0));
+        let late = plot.mesh(2000, &env, None).unwrap();
+        env.set("t", Value::Num(10.0));
+        let early = plot.mesh(1000, &env, None).unwrap();
+        assert_eq!(late.vertices[0][2], 20.0);
+        assert_eq!(early.vertices[0][2], 10.0);
+        assert!(plot.animated());
+    }
+
+    #[test]
+    fn frame_override_leaves_the_baseline_mesh_cache_intact() {
+        let plot = declared(Expr::Ident("x".into()), 2);
+        let env = Environment::new();
+        let baseline = plot.mesh(0, &env, None).unwrap();
+        let overridden = plot.mesh(400, &env, Some(&constant(5.0))).unwrap();
+        assert_eq!(overridden.vertices[0][2], 5.0);
+        assert!(Arc::ptr_eq(&baseline, &plot.mesh(800, &env, None).unwrap()));
+    }
+
+    #[test]
+    fn interrupted_height_transition_supports_backward_scrub() {
+        let mut plot = declared(Expr::Num(0.0), 2);
+        let env = Environment::new();
+        plot.assign("func", constant(8.0), 100, 500, Easing::Linear).unwrap();
+        plot.assign("func", constant(20.0), 300, 700, Easing::Linear).unwrap();
+
+        let settled = plot.mesh(700, &env, None).unwrap();
+        assert_eq!(settled.vertices[0][2], 20.0);
+        assert!(Arc::ptr_eq(&settled, &plot.mesh(800, &env, None).unwrap()));
+        assert_eq!(height(&plot, 500, &env), 12.0);
+        assert_eq!(height(&plot, 300, &env), 4.0);
+        assert_eq!(height(&plot, 200, &env), 2.0);
+        assert_eq!(height(&plot, 0, &env), 0.0);
+        plot.freeze(500);
+        assert!(!plot.animated());
+        assert_eq!(height(&plot, 0, &env), 12.0);
+        assert_eq!(height(&plot, 850, &env), 12.0);
+    }
+
+    #[test]
+    fn sampling_limit_applies_to_construction() {
+        let plot = declared(Expr::Num(0.0), MAX_RESOLUTION);
+        let maximum = plot.mesh(0, &Environment::new(), None).unwrap();
+        assert_eq!(maximum.vertices.len(), MAX_RESOLUTION.pow(2));
+        assert_eq!(maximum.triangles.len(), 2 * (MAX_RESOLUTION - 1).pow(2));
+
+        assert!(
+            SurfacePlot::declare(
+                Some(&plot),
+                &[Property::new(
+                    "resolution",
+                    Expr::Num((MAX_RESOLUTION + 1) as f64)
+                )],
+                &Environment::new(),
+                0,
+            )
+            .unwrap_err()
+            .contains("resolution")
+        );
+    }
+}

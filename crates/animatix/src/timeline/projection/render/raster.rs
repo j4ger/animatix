@@ -12,7 +12,12 @@ pub(super) struct Tiles {
     columns: usize,
 }
 impl Tiles {
-    pub(super) fn new(items: &Contents, bounds: Rect, scale: f64) -> Self {
+    pub(super) fn new(
+        solids: &[(usize, Solid)],
+        planes: &[(usize, Surface)],
+        bounds: Rect,
+        scale: f64,
+    ) -> Self {
         let columns = (bounds.width() as usize).div_ceil(TILE_SIZE);
         let rows = (bounds.height() as usize).div_ceil(TILE_SIZE);
         let mut tiles: Vec<_> = (0..rows * columns).map(|_| Tile::default()).collect();
@@ -35,10 +40,10 @@ impl Tiles {
                 }
             }
         };
-        for (i, (_, s)) in items.solids.iter().enumerate() {
+        for (i, (_, s)) in solids.iter().enumerate() {
             index(s.bounds, i, true);
         }
-        for (i, (_, s)) in items.planes.iter().enumerate() {
+        for (i, (_, s)) in planes.iter().enumerate() {
             index(s.bounds, i, false);
         }
         Self { tiles, columns }
@@ -51,80 +56,63 @@ impl Tiles {
 pub(super) struct Solid {
     pub(super) id: EntityId,
     pub(super) bounds: Rect,
-    pub(super) kind: Kind,
-    pub(super) pose: Pose,
-    pub(super) half: V3,
-    pub(super) color: [f32; 4],
-    pub(super) flat: bool,
-    pub(super) dir: V3,
-    pub(super) eye: V3,
-    pub(super) center_depth: f64,
+    pub(super) geometry: Geometry,
+    pub(super) paint: SolidPaint,
 }
-impl Solid {
-    pub(super) fn intersect(&self, q: V3) -> Option<(f64, V3)> {
-        if self.kind == Kind::Sphere {
-            let c = self.center_depth;
-            let [x, y, z] = self.pose.o;
-            // The camera-plane point and the orthogonal projection of the sphere
-            // center lie at the same depth. A sphere needs no local rotation.
-            let dx = q[0] - (x - c * self.eye[0]);
-            let dy = q[1] - (y - c * self.eye[1]);
-            let dz = q[2] - (z - c * self.eye[2]);
-            let r = self.half[0];
-            let h2 = r * r - (dx * dx + dy * dy + dz * dz);
-            if h2 < 0. {
-                return None;
-            }
-            let h = h2.sqrt();
-            return Some((
-                c + h,
-                [
-                    (dx + h * self.eye[0]) / r,
-                    (dy + h * self.eye[1]) / r,
-                    (dz + h * self.eye[2]) / r,
-                ],
-            ));
+pub(super) enum SolidPaint {
+    Constant([u8; 4]),
+    Matte([f32; 4]),
+}
+impl SolidPaint {
+    pub(super) fn new(color: [f32; 4], flat: bool, geometry: &Geometry, light: V3) -> Self {
+        if flat {
+            Self::Constant(paint_rgba(color, 1.))
+        } else if let Geometry::Triangle { normal, .. } = geometry {
+            Self::Constant(paint_rgba(color, diffuse(dot(*normal, light))))
+        } else {
+            Self::Matte(color)
         }
-        let o = self.pose.local_point(q);
-        let mut far = f64::NEG_INFINITY;
-        let mut near = f64::INFINITY;
-        let mut axis = 0;
-        let axes = 0..o.len();
-        for i in axes {
-            let d = self.dir[i];
-            let w = self.half[i];
-            if d.abs() < 1e-10 {
-                if o[i].abs() > w {
-                    return None;
-                }
-                continue;
-            }
-            let a = (-w - o[i]) / d;
-            let b = (w - o[i]) / d;
-            far = far.max(a.min(b));
-            if a.max(b) < near {
-                near = a.max(b);
-                axis = i;
-            }
-        }
-        if far > near {
-            return None;
-        }
-        let mut n = [0.; 3];
-        n[axis] = self.dir[axis].signum();
-        Some((near, self.pose.vector(n)))
     }
     pub(super) fn rgba(&self, normal: V3, light: V3) -> [u8; 4] {
-        let k = if self.flat {
-            1.
-        } else {
-            diffuse(dot(normal, light))
-        };
-        std::array::from_fn(|i| {
-            (self.color[i] * if i == 3 { 1. } else { k } * 255.).clamp(0., 255.) as u8
-        })
+        match *self {
+            Self::Constant(rgba) => rgba,
+            Self::Matte(color) => paint_rgba(color, diffuse(dot(normal, light))),
+        }
     }
 }
+fn paint_rgba(color: [f32; 4], shade: f32) -> [u8; 4] {
+    std::array::from_fn(|i| {
+        (color[i] * if i == 3 { 1. } else { shade } * 255.).clamp(0., 255.) as u8
+    })
+}
+
+pub(super) fn trace_solids<'a>(
+    solids: &'a [(usize, Solid)],
+    indices: &[usize],
+    canvas: Point,
+    pt: Point,
+    q: V3,
+    authored: bool,
+) -> (f64, Option<(usize, &'a Solid, V3)>) {
+    let mut hit = None;
+    let mut z = f64::NEG_INFINITY;
+    let mut best_order = 0;
+    for &i in indices {
+        let (order, solid) = &solids[i];
+        if !solid.bounds.contains(canvas) || authored && *order < best_order {
+            continue;
+        }
+        if let Some((depth, normal)) = solid.geometry.intersect(q, pt)
+            && (depth >= z || authored && *order > best_order)
+        {
+            z = depth;
+            best_order = *order;
+            hit = Some((*order, solid, normal));
+        }
+    }
+    (z, hit)
+}
+
 pub(super) fn diffuse(cosine: f64) -> f32 {
     (0.4 + 0.6 * cosine.max(0.)).powf(1. / 2.2) as f32
 }
@@ -165,8 +153,9 @@ pub(super) fn draw_pixels(scene: &mut Scene, bounds: Rect, scale: f64, pixels: V
     });
     scene.draw_image(&brush, Affine::scale(1. / scale) * Affine::translate((bounds.x0, bounds.y0)));
 }
-pub(super) fn paint_single_solid(
-    s: &Solid,
+pub(super) fn paint_actor_solids(
+    solids: &[(usize, Solid)],
+    bounds: Rect,
     cam: Camera,
     world: Affine,
     canvas: Rect,
@@ -174,19 +163,25 @@ pub(super) fn paint_single_solid(
     scale: f64,
     scene: &mut Scene,
 ) {
-    let b = s.bounds.expand().intersect(canvas);
+    let b = bounds.expand().intersect(canvas);
     if b.width() <= 0. || b.height() <= 0. {
         return;
     }
     let inv = world.inverse();
     for_pixels(b, scale, |chunk| {
         let mut pixels = Vec::with_capacity(chunk.width() as usize * chunk.height() as usize * 4);
-        for y in chunk.y0 as usize..chunk.y1 as usize {
-            for x in chunk.x0 as usize..chunk.x1 as usize {
-                pixels.extend(sample_rgba(x as f64 / scale, y as f64 / scale, 1. / scale, |p| {
+        let tiles = (solids.len() > 1).then(|| Tiles::new(solids, &[], chunk, scale));
+        for y in 0..chunk.height() as usize {
+            for x in 0..chunk.width() as usize {
+                let sx = (chunk.x0 + x as f64) / scale;
+                let sy = (chunk.y0 + y as f64) / scale;
+                let candidates = tiles.as_ref().map_or(&[0][..], |t| &t.get(x, y).solids);
+                pixels.extend(sample_rgba(sx, sy, 1. / scale, |p| {
                     let pt = inv * p;
                     let q = add(mul(cam.right, pt.x), mul(cam.down, pt.y));
-                    s.intersect(q).map(|(_, n)| s.rgba(n, light))
+                    trace_solids(solids, candidates, p, pt, q, false)
+                        .1
+                        .map(|(_, s, n)| s.paint.rgba(n, light))
                 }));
             }
         }

@@ -42,6 +42,8 @@ accent.size = (640, 3) [800ms, ease: ease_out]
 
 Use `Space3D` to animate an orthographic view of a model. The signal lamp example combines solid geometry with editable 2D artwork on its faces. [Watch the demo](docs/assets/space3d-orbit.mp4) · [Read the AMX source](web/content/scenes/space3d.amx)
 
+Plot a 3D curve with `PlotCurve` or use `SurfacePlot` to draw a height field. The helix and saddle examples show how plots share depth with other objects as the camera moves. [Helix video](docs/assets/spatial-plot.mp4) · [Saddle video](docs/assets/spatial-surface.mp4) · [Runnable examples](examples/README.md#3d-plotting)
+
 ## Try it locally
 
 See [GitHub Releases](https://github.com/j4ger/animatix/releases) for available builds. The nightly workflow packages a Linux x86-64 development snapshot. For runtime dependencies and portability, see [Downloaded builds](docs/contributing.md#downloaded-builds). Use the Nix shell below to build from source.

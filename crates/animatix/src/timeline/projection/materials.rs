@@ -23,19 +23,24 @@ impl Timeline {
             let Some(g) = &self.world.geometry(id).projection else {
                 continue;
             };
-            if !matches!(g.kind, Kind::Group | Kind::Box | Kind::Sphere) {
+            if matches!(g.kind, Kind::Space | Kind::Plane) {
                 continue;
             }
             let style = self.world.style(id);
             let opacity =
                 style.opacity.as_ref().is_some_and(|track| has_translucency(track, |v| *v));
+            let paint = if g.path.is_some() {
+                &style.stroke_color
+            } else {
+                &style.color
+            };
             let ink = g.kind != Kind::Group
-                && style.color.as_ref().is_some_and(|track| has_translucency(track, |v| v[3]));
+                && paint.as_ref().is_some_and(|track| has_translucency(track, |v| v[3]));
             if (opacity || ink)
                 && let Some((root, _)) = self.enclosing_model(id)
                 && self.world.geometry(root).projection.as_ref().is_some_and(|g| !g.authored)
             {
-                diagnostics.push(error(label, "Set order:\"authored\" on Space3D for translucent solids or an independently fading model Group")
+                diagnostics.push(error(label, "Set order:\"authored\" on Space3D for translucent geometry or an independently fading model Group")
                     .with_ast_span(self.world.decl_span(id).copied()));
             }
         }

@@ -16,6 +16,7 @@ impl PrimitiveInfo {
             capabilities: PrimitiveCapabilities::default(),
             required_features: FeatureMask::UNKNOWN,
             child_processing: ChildProcessingKind::Generic,
+            spatial: crate::spatial::SpatialRole::Planar,
             shape: None,
             text: None,
             plot: None,

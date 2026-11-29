@@ -170,7 +170,7 @@ fn registry_entry(
     let has_kf_now = times.contains(&time_ms);
 
     let value = convert_for_display(value, schema.name);
-    let value_type = schema.value_type_for_actor(timeline.world().actor_type(id));
+    let value_type = timeline.world().property_value_type(id, schema);
     let kind = match value_type {
         ValueType::Union(variants) => PropertyKind::Union { variants, value },
         ValueType::Sum(variants) => PropertyKind::Sum { variants, value },

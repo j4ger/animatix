@@ -70,6 +70,7 @@ enum CompletionContext {
     PropertyValue {
         property_name: Option<String>,
         actor_type: Option<String>,
+        receiver: Option<String>,
     },
     /// Face name after @ in a box.
     FaceSlot,

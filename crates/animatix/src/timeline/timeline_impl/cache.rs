@@ -139,6 +139,12 @@ impl Timeline {
                 .procedural_plot(id)
                 .is_some_and(|pp| pp.is_dynamic(&self.frame_written_vars))
                 || !self.world.func_transitions(id).is_empty()
+                || self
+                    .world
+                    .geometry(id)
+                    .projection
+                    .as_ref()
+                    .is_some_and(|g| g.has_model_sampler())
         })
     }
 

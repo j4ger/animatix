@@ -17,3 +17,10 @@ fixture ownership.
 the same component method playing on an actor and on particles of different
 ages. Open the single AMX file to edit both the leaf and the emitter.
 [Watch the four-second comparison](../docs/assets/particle-lifecycle.mp4).
+
+## 3D plotting
+
+- **A circle, rising.** A shared parameter drives a 3D helix and its top view. A solid column hides parts of the helix during the orbit, and the Z label faces the camera. [AMX source](../web/content/scenes/spatial-plot.amx) · [Video](../docs/assets/spatial-plot.mp4)
+- **A saddle surface.** Two curves cut through the center of a height field and show how it bends along each axis. [AMX source](../web/content/scenes/spatial-surface.amx) · [Video](../docs/assets/spatial-surface.mp4)
+
+Run either scene with `animatix-gui` or choose it in the Playground. [Model-space syntax](../docs/spec.md#orthographic-model-spaces)

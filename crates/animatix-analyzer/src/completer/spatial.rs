@@ -1,7 +1,7 @@
 //! Read the enclosing actor bodies from the token prefix. Completion runs while
 //! the declaration under the cursor may still be syntactically incomplete.
 use super::*;
-use animatix_core::spatial::{Domain, FACES};
+use animatix_core::spatial::{Domain, FACES, SpatialRole, role_for_type};
 
 #[derive(Clone)]
 struct Scope<'a> {
@@ -71,6 +71,7 @@ impl<'a> CursorSpace<'a> {
             label: None,
         }];
         let mut target = None;
+        let mut exact_target = None;
         let mut ambiguous = false;
         let mut scene = None;
         for (i, t) in tokens.iter().enumerate().take_while(|(_, t)| t.span.end <= byte) {
@@ -88,7 +89,10 @@ impl<'a> CursorSpace<'a> {
                     .chain(Some(label))
                     .collect::<Vec<_>>()
                     .join(".");
-                if qualified == wanted || qualified.ends_with(&format!(".{wanted}")) {
+                if qualified == wanted {
+                    exact_target = Some((ty, domain));
+                } else if qualified.strip_suffix(wanted).is_some_and(|prefix| prefix.ends_with('.'))
+                {
                     let info = (ty, domain);
                     if target.is_some_and(|existing| existing != info) {
                         ambiguous = true;
@@ -103,16 +107,20 @@ impl<'a> CursorSpace<'a> {
                         Some("fn" | "component") => None,
                         Some("scene") => {
                             target = None;
+                            exact_target = None;
                             ambiguous = false;
                             scene = Some(scopes.len());
                             Some(Domain::Canvas)
                         },
-                        Some("Space3D" | "Box3D") => Some(Domain::Model),
-                        Some("Plane") => Some(Domain::Surface),
-                        Some(face) if current.owner == Some("Box3D") && FACES.contains(&face) => {
+                        Some(face)
+                            if current.owner.map(role_for_type) == Some(SpatialRole::Box)
+                                && FACES.contains(&face) =>
+                        {
                             Some(Domain::Surface)
                         },
-                        _ => current.domain,
+                        _ => {
+                            owner.and_then(|ty| role_for_type(ty).child_domain()).or(current.domain)
+                        },
                     };
                     scopes.push(Scope {
                         domain,
@@ -125,6 +133,7 @@ impl<'a> CursorSpace<'a> {
                     if scene == Some(scopes.len()) {
                         scene = None;
                         target = None;
+                        exact_target = None;
                         ambiguous = false;
                     }
                 },
@@ -135,7 +144,7 @@ impl<'a> CursorSpace<'a> {
         Self {
             domain: current.domain,
             owner: current.owner,
-            target: target.filter(|_| !ambiguous),
+            target: exact_target.or_else(|| target.filter(|_| !ambiguous)),
         }
     }
 }

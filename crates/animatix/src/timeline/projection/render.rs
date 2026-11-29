@@ -9,12 +9,19 @@ use crate::{
 use kurbo::{Affine, BezPath, Point, Rect, Shape};
 use std::collections::{BTreeMap, HashMap};
 mod coverage;
+mod geometry;
+mod objects;
 use coverage::SurfaceHit;
+use geometry::{Geometry, Vertex};
 
 #[derive(Clone, Copy)]
 enum Paint {
     Surface(usize),
-    Solid(usize),
+    Solid {
+        start: usize,
+        end: usize,
+        bounds: Rect,
+    },
     Isolate(f32),
     EndIsolation,
 }
@@ -156,8 +163,13 @@ impl Timeline {
             for &op in &items.paint {
                 match op {
                     Paint::Surface(i) => out.scene.append(&items.planes[i].1.scene, None),
-                    Paint::Solid(i) => paint_single_solid(
-                        &items.solids[i].1,
+                    Paint::Solid {
+                        start,
+                        end,
+                        bounds: actor_bounds,
+                    } => paint_actor_solids(
+                        &items.solids[start..end],
+                        actor_bounds,
                         camera,
                         world,
                         bounds,
@@ -201,27 +213,14 @@ impl Timeline {
     ) {
         let (w, h) = (bounds.width() as usize, bounds.height() as usize);
         let inv = world.inverse();
-        let ray = |pt: Point| {
-            let local = inv * pt;
-            add(mul(camera.right, local.x), mul(camera.down, local.y))
-        };
         let trace = |pt: Point, tile: &Tile| {
-            let q = ray(pt);
-            let mut hit = None;
-            let mut z = f64::NEG_INFINITY;
-            for &i in &tile.solids {
-                let (order, s) = &items.solids[i];
-                if s.bounds.contains(pt)
-                    && let Some((d, n)) = s.intersect(q)
-                    && (items.authored || d >= z)
-                {
-                    z = d;
-                    hit = Some((*order, s, n));
-                }
-            }
-            (q, z, hit)
+            let local = inv * pt;
+            let q = add(mul(camera.right, local.x), mul(camera.down, local.y));
+            let (depth, hit) =
+                trace_solids(&items.solids, &tile.solids, pt, local, q, items.authored);
+            (q, depth, hit)
         };
-        let tiles = Tiles::new(items, bounds, scale);
+        let tiles = Tiles::new(&items.solids, &items.planes, bounds, scale);
         let paint_pixels = !items.authored && !items.solids.is_empty();
         let mut pixels = if paint_pixels {
             vec![0u8; w * h * 4]
@@ -255,7 +254,7 @@ impl Timeline {
                     picked = center.map(|(_, s, _)| s.id);
                     if paint_pixels && !tile.solids.is_empty() {
                         let color = sample_rgba(sx, sy, 1. / scale, |p| {
-                            trace(p, tile).2.map(|(_, s, n)| s.rgba(n, light))
+                            trace(p, tile).2.map(|(_, s, n)| s.paint.rgba(n, light))
                         });
                         let offset = (y * w + x) * 4;
                         pixels[offset..offset + 4].copy_from_slice(&color);
@@ -361,7 +360,16 @@ impl Timeline {
         if !items.authored
             && draws_self
             && overrides.is_some_and(|p| p.contains_key("opacity"))
-            && matches!(g.kind, Kind::Group | Kind::Box | Kind::Sphere)
+            && matches!(
+                g.kind,
+                Kind::Group
+                    | Kind::Box
+                    | Kind::Sphere
+                    | Kind::Curve
+                    | Kind::Line
+                    | Kind::Arrow
+                    | Kind::HeightField
+            )
             && local_opacity > 0.
             && local_opacity < 1.
         {
@@ -375,85 +383,37 @@ impl Timeline {
         let Some(sample) = self.model_sample(id, t, Some(frame.overrides)) else {
             return;
         };
-        let pose = parent.compose(sample.local_pose(g, owner_size));
+        let pose = sample.placed(g, parent, owner_size, cam);
         let isolate = items.authored && opacity < 1. && matches!(g.kind, Kind::Box | Kind::Group);
         if isolate {
             items.paint.push(Paint::Isolate(opacity));
         }
         let opacity = if isolate { 1. } else { opacity };
         items.serial += 1;
-        let order = items.serial;
         let omit = !frame.paint_omissions.is_empty()
             && self.world.label(id).is_some_and(|label| frame.paint_omissions.contains(&label));
         match g.kind {
-            Kind::Box | Kind::Sphere if draws_self && !omit => {
-                let half = if g.kind == Kind::Box {
-                    sample.dimensions.map(|v| v as f64 / 2.)
-                } else {
-                    [sample.radius as f64; 3]
-                };
-                let mut color = match overrides.and_then(|p| p.get("color")) {
-                    Some(crate::timeline::Value::Color(c)) => c.map(|v| v as f32),
-                    _ => self.world.style(id).color.get(t, [1.; 4]),
-                };
-                if !items.authored
-                    && overrides.is_some_and(|p| p.contains_key("color"))
-                    && color[3] > 0.
-                    && color[3] < 1.
-                {
-                    self.report_spatial_alpha(id, t);
-                    return;
-                }
-                color[3] *= opacity;
-
-                let [cx, cy] = cam.xy(pose.o);
-                let extent = |v: V3| {
-                    if g.kind == Kind::Sphere {
-                        half[0]
-                    } else {
-                        dot(v, pose.u).abs() * half[0]
-                            + dot(v, pose.v).abs() * half[1]
-                            + dot(v, pose.n).abs() * half[2]
-                    }
-                };
-                let rx = extent(cam.right);
-                let ry = extent(cam.down);
-                let bounds =
-                    world.transform_rect_bbox(Rect::new(cx - rx, cy - ry, cx + rx, cy + ry));
-                self.record_spatial_solid(
-                    id,
-                    world * Affine::translate((cx, cy)),
-                    opacity,
-                    bounds,
-                    out,
-                );
-                let solid = Solid {
-                    id,
-                    bounds,
-                    kind: g.kind,
-                    pose,
-                    half,
-                    color,
-                    flat: g.flat,
-                    eye: cam.eye,
-                    center_depth: dot(cam.eye, pose.o),
-                    dir: [
-                        dot(cam.eye, pose.u),
-                        dot(cam.eye, pose.v),
-                        dot(cam.eye, pose.n),
-                    ],
-                };
-                items.include(bounds);
-                if color[3] > 0. {
-                    items.paint.push(Paint::Solid(items.solids.len()));
-                    items.solids.push((order, solid));
-                }
+            Kind::Box
+            | Kind::Sphere
+            | Kind::Curve
+            | Kind::Line
+            | Kind::Arrow
+            | Kind::HeightField
+                if draws_self && !omit =>
+            {
+                self.collect_solid(id, g, sample, world, cam, pose, opacity, frame, out, items);
             },
             Kind::Plane => {
                 self.collect_plane(id, world, cam, pose, owner_size, opacity, frame, out, items);
                 return;
             },
-            Kind::Group | Kind::Box | Kind::Sphere => {},
+            Kind::Group
+            | Kind::Box
+            | Kind::Sphere
+            | Kind::Curve
+            | Kind::Line
+            | Kind::Arrow
+            | Kind::HeightField => {},
             Kind::Space => return,
         }
         for &child in &self.world.hierarchy(id).children {

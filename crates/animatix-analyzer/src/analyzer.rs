@@ -177,6 +177,7 @@ impl Analyzer {
             let components = Self::build_component_registry(&table);
             let module_fns = animatix_syntax::module::ModuleGraph::collect_module_fns(stmts);
             let mut env = animatix_syntax::typecheck::TypeEnv::new(&components, &module_fns);
+            env.register_actor_placement(&table);
             if let Some(namespaces) = &self.import_namespaces {
                 env.register_module_aliases(namespaces);
             }
@@ -288,7 +289,10 @@ impl Analyzer {
 fn has_spatial_actor(stmts: &[Stmt]) -> bool {
     let mut found = false;
     let spatial = |ty: &str, props: &[animatix_syntax::ast::Property]| {
-        matches!(ty, "Space3D" | "Box3D" | "Plane" | "Sphere")
+        use animatix_core::spatial::{SpatialRole, role_for_type};
+        let role = role_for_type(ty);
+        role == SpatialRole::Space
+            || role.model_only()
             || props.iter().any(|p| matches!(p.name.as_str(), "xyz" | "rotate_deg"))
     };
     animatix_syntax::walk::walk_stmts(stmts, &mut |stmt| {

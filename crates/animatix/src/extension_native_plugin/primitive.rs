@@ -87,6 +87,7 @@ impl NativePrimitiveAdapter {
             capabilities,
             required_features: animatix_core::features::FeatureMask::UNKNOWN,
             child_processing,
+            spatial: Default::default(),
             shape: None,
             text: None,
             stroke_path: false,

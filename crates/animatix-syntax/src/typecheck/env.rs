@@ -90,6 +90,11 @@ impl<'a> TypeEnv<'a> {
         self
     }
 
+    /// Use the authored actor placement collected by the declaration pass.
+    pub fn register_actor_placement(&mut self, symbols: &crate::symbol_table::SymbolTable) {
+        self.typed.endpoint_types = symbols.endpoint_types.clone();
+    }
+
     /// Register type aliases exported by aliased module imports.
     pub fn register_module_aliases(
         &mut self,

@@ -4,11 +4,15 @@ use super::{
     Interpolate, PropertyTrack, Timeline, Value,
 };
 use crate::ast::{Expr, InlineItem, Property};
+use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
 use std::{borrow::Cow, sync::Arc};
 mod contact;
 mod materials;
 mod math;
+mod plot;
 mod render;
+mod sampler;
+mod surface;
 use super::modifier_runtime::ir::ModifierOverrides;
 use kurbo::Affine;
 use math::{Camera, Pose, V3, add, sub};
@@ -21,6 +25,10 @@ enum Kind {
     Box,
     Sphere,
     Plane,
+    Line,
+    Arrow,
+    Curve,
+    HeightField,
 }
 
 #[derive(Clone, Debug)]
@@ -37,6 +45,10 @@ pub(crate) struct ProjectedGeometry {
     flat: bool,
     authored: bool,
     light: [f64; 3],
+    #[cfg_attr(feature = "serde", serde(default))]
+    path: Option<plot::ModelPath>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    surface: Option<Box<surface::SurfacePlot>>,
 }
 
 impl Interpolate for [f32; 3] {
@@ -152,9 +164,19 @@ pub(super) fn ordinary_props<'a>(
     spatial: bool,
 ) -> Cow<'a, [Property]> {
     if spatial {
+        let plot = role_for_type(ty);
         Cow::Owned(
             p.iter()
-                .filter(|p| !spatial_key(&p.name) && !(ty == "Box3D" && p.name == "size"))
+                .filter(|p| {
+                    !(spatial_key(&p.name)
+                        || plot == SpatialRole::Box && p.name == "size"
+                        || plot::model_path_property(plot, &p.name)
+                        || plot == SpatialRole::HeightField
+                            && matches!(
+                                p.name.as_str(),
+                                "func" | "x_domain" | "y_domain" | "resolution"
+                            ))
+                })
                 .cloned()
                 .collect(),
         )
@@ -177,7 +199,7 @@ pub(super) fn face_slots<'a>(
     dimensions: Option<[f64; 3]>,
     diag: &mut Vec<Diagnostic>,
 ) -> Cow<'a, [InlineItem]> {
-    if ty != "Box3D" {
+    if role_for_type(ty) != SpatialRole::Box {
         return Cow::Borrowed(items);
     }
     let mut artwork = std::collections::HashMap::new();
@@ -222,12 +244,27 @@ struct ModelSample {
 impl ModelSample {
     fn local_pose(&self, g: &ProjectedGeometry, owner: Option<[f32; 3]>) -> Pose {
         let mut pose = Pose::rigid(self.xyz, self.angles);
-        if g.kind == Kind::Plane {
+        if g.kind == Kind::Plane && g.mount != "camera" {
             let face = Pose::face(&g.mount).expect("validated plane mount");
             if let Some(dim) = owner {
                 pose.o = add(pose.o, std::array::from_fn(|i| face.n[i] * dim[i] as f64 * 0.5));
             }
             pose = pose.compose(face);
+        }
+        pose
+    }
+    fn placed(
+        &self,
+        g: &ProjectedGeometry,
+        parent: Pose,
+        owner: Option<[f32; 3]>,
+        camera: Camera,
+    ) -> Pose {
+        let mut pose = parent.compose(self.local_pose(g, owner));
+        if g.kind == Kind::Plane && g.mount == "camera" {
+            pose.u = camera.right;
+            pose.v = camera.down;
+            pose.n = camera.eye;
         }
         pose
     }
@@ -312,7 +349,40 @@ impl ModelTrack<'_> {
     }
 }
 impl ProjectedGeometry {
+    pub(super) fn is_space(&self) -> bool {
+        self.kind == Kind::Space
+    }
+
+    pub(super) fn model_endpoint(&self, name: &str) -> bool {
+        self.path.as_ref().is_some_and(|path| path.endpoint(name).is_some())
+    }
+
+    pub(super) fn frame_override_support(&self, name: &str) -> Option<bool> {
+        match self.kind {
+            Kind::Curve => match name {
+                "func" => Some(true),
+                "kind" | "t_domain" | "tolerance" | "max_depth" => Some(false),
+                _ => None,
+            },
+            Kind::HeightField => match name {
+                "func" => Some(true),
+                "x_domain" | "y_domain" | "resolution" => Some(false),
+                _ => None,
+            },
+            Kind::Line | Kind::Arrow if matches!(name, "from" | "to") => Some(true),
+            _ => None,
+        }
+    }
+
+    pub(super) fn has_model_sampler(&self) -> bool {
+        matches!(self.kind, Kind::Curve | Kind::HeightField)
+    }
     pub(super) fn animated(&self) -> bool {
+        if self.path.as_ref().is_some_and(|path| path.animated())
+            || self.surface.as_ref().is_some_and(|surface| surface.animated())
+        {
+            return true;
+        }
         self.xyz.keyframes.len() > 1
             || self.angles.keyframes.len() > 1
             || self.dimensions.keyframes.len() > 1
@@ -320,6 +390,12 @@ impl ProjectedGeometry {
             || self.view.keyframes.len() > 1
     }
     pub(super) fn freeze(&mut self, t: u64) {
+        if let Some(path) = &mut self.path {
+            path.freeze(t);
+        }
+        if let Some(surface) = &mut self.surface {
+            surface.freeze(t);
+        }
         self.xyz = track(self.xyz.evaluate(t));
         self.angles = track(self.angles.evaluate(t));
         self.dimensions = track(self.dimensions.evaluate(t));
@@ -333,6 +409,7 @@ impl ProjectedGeometry {
             "size" if self.kind == Kind::Box => Some(ModelTrack::Vec3(&self.dimensions)),
             "view" if self.kind == Kind::Space => Some(ModelTrack::Vec2(&self.view)),
             "radius" if self.kind == Kind::Sphere => Some(ModelTrack::Scalar(&self.radius)),
+            "from" | "to" => self.path.as_ref()?.endpoint(n).map(ModelTrack::Vec3),
             _ => None,
         }
     }
@@ -345,7 +422,7 @@ impl ProjectedGeometry {
                 Value::Str((if self.authored { "authored" } else { "depth" }).into())
             },
             ("light_dir", Kind::Space) => Value::Vec3(self.light),
-            ("shade", Kind::Box | Kind::Sphere) => {
+            ("shade", Kind::Box | Kind::Sphere | Kind::HeightField) => {
                 Value::Str((if self.flat { "flat" } else { "matte" }).into())
             },
             ("double_sided", Kind::Plane) => Value::Bool(self.double_sided),
@@ -377,6 +454,8 @@ impl ProjectedGeometry {
     fn new(kind: Kind) -> Self {
         Self {
             kind,
+            path: None,
+            surface: None,
             xyz: track([0.; 3]),
             angles: track([0.; 3]),
             dimensions: track([1.; 3]),
@@ -427,7 +506,9 @@ impl ProjectedGeometry {
                 };
                 write(&mut self.view, view, start, end, e);
             },
-            ("mount", Value::Str(s)) if self.kind == Kind::Plane && Pose::face(&s).is_some() => {
+            ("mount", Value::Str(s))
+                if self.kind == Kind::Plane && (s == "camera" || Pose::face(&s).is_some()) =>
+            {
                 self.mount = s.to_string()
             },
             ("double_sided", Value::Bool(b)) if self.kind == Kind::Plane => self.double_sided = b,
@@ -437,7 +518,7 @@ impl ProjectedGeometry {
                 self.authored = s == "authored"
             },
             ("shade", Value::Str(s))
-                if matches!(self.kind, Kind::Sphere | Kind::Box)
+                if matches!(self.kind, Kind::Sphere | Kind::Box | Kind::HeightField)
                     && matches!(s.as_str(), "flat" | "matte") =>
             {
                 self.flat = s == "flat"
@@ -459,12 +540,9 @@ impl Timeline {
         &self,
         mut parent: EntityId,
     ) -> animatix_core::spatial::Domain {
-        use animatix_core::spatial::Domain;
         loop {
-            match self.world.actor_type(parent) {
-                "Space3D" | "Box3D" => return Domain::Model,
-                "Plane" => return Domain::Surface,
-                _ => {},
+            if let Some(domain) = role_for_type(self.world.actor_type(parent)).child_domain() {
+                return domain;
             }
             let Some(next) = self.world.hierarchy(parent).parent else {
                 return Domain::Canvas;
@@ -503,25 +581,17 @@ impl Timeline {
             diag.push(error(label, message));
             return None;
         }
-        let model = domain == animatix_core::spatial::Domain::Model;
-        let kind = match (ty, model) {
-            ("Space3D", false) => Kind::Space,
-            ("Group", true) => Kind::Group,
-            ("Plane", true) => Kind::Plane,
-            ("Sphere", true) => Kind::Sphere,
-            ("Box3D", true) => Kind::Box,
-            (_, true) => {
-                diag.push(error(
-                    label,
-                    format!("{ty} requires a 2D drawing surface; use Plane or a box face"),
-                ));
-                return None;
-            },
-
-            ("Sphere" | "Box3D" | "Plane", false) => {
-                diag.push(error(label, format!("{ty} requires a Space3D parent")));
-                return None;
-            },
+        let role = role_for_type(ty);
+        let kind = match (domain, role) {
+            (_, SpatialRole::Space) => Kind::Space,
+            (Domain::Model, SpatialRole::Group) => Kind::Group,
+            (Domain::Model, SpatialRole::Plane) => Kind::Plane,
+            (Domain::Model, SpatialRole::Sphere) => Kind::Sphere,
+            (Domain::Model, SpatialRole::Box) => Kind::Box,
+            (Domain::Model, SpatialRole::Line) => Kind::Line,
+            (Domain::Model, SpatialRole::Arrow) => Kind::Arrow,
+            (Domain::Model, SpatialRole::Curve) => Kind::Curve,
+            (Domain::Model, SpatialRole::HeightField) => Kind::HeightField,
             _ => {
                 for p in props.iter().filter(|p| spatial_key(&p.name) && p.name != "radius") {
                     diag.push(error(label, format!("{} requires a model-space actor", p.name)));
@@ -564,6 +634,18 @@ impl Timeline {
                 }
             }
         }
+        if role.model_stroke() {
+            match plot::ModelPath::declare(g.path.as_ref(), role, props, &env, t as u64) {
+                Ok(path) => g.path = Some(path),
+                Err(message) => diag.push(error(label, message)),
+            }
+        }
+        if kind == Kind::HeightField {
+            match surface::SurfacePlot::declare(g.surface.as_deref(), props, &env, t as u64) {
+                Ok(surface) => g.surface = Some(Box::new(surface)),
+                Err(message) => diag.push(error(label, message)),
+            }
+        }
         let required = match kind {
             Kind::Sphere => Some("radius"),
             Kind::Box => Some("size"),
@@ -586,6 +668,7 @@ impl Timeline {
         start: u64,
         end: u64,
         e: Easing,
+        blend: super::plot::FuncBlendMode,
         diag: &mut Vec<Diagnostic>,
     ) -> bool {
         let label = self.world.label(id).unwrap_or("").to_owned();
@@ -596,6 +679,35 @@ impl Timeline {
             }
             return false;
         };
+        if n == "func"
+            && (g.path.is_some() || g.surface.is_some())
+            && matches!(blend, super::plot::FuncBlendMode::Opacity)
+        {
+            diag.push(error(&label, "Model functions support blend: output"));
+            return true;
+        }
+        if let Some(path) = &mut g.path
+            && path.owns(n)
+        {
+            let result = super::evaluate_expr(expr, env)
+                .map_err(|e| e.to_string())
+                .and_then(|v| path.assign(n, v, start, end, e));
+            if let Err(message) = result {
+                diag.push(error(&label, message));
+            }
+            return true;
+        }
+        if let Some(surface) = &mut g.surface
+            && matches!(n, "func" | "x_domain" | "y_domain" | "resolution")
+        {
+            let result = super::evaluate_expr(expr, env)
+                .map_err(|e| e.to_string())
+                .and_then(|value| surface.assign(n, value, start, end, e));
+            if let Err(message) = result {
+                diag.push(error(&label, message));
+            }
+            return true;
+        }
         if !spatial_key(n) && !(g.kind == Kind::Box && n == "size") {
             if g.kind != Kind::Space
                 && let Some(message) = animatix_core::spatial::Domain::Model.property_error(n)
@@ -675,8 +787,7 @@ impl Timeline {
             .filter(|g| g.kind == Kind::Box)
             .and_then(|_| self.model_sample(parent, t, overrides))
             .map(|s| s.dimensions);
-        let loc = s.local_pose(g, owner);
-        Some((cam, par.compose(loc), par))
+        Some((cam, s.placed(g, par, owner, cam), par))
     }
     pub(super) fn inject_face_queries(
         &self,

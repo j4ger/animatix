@@ -9,6 +9,7 @@ use crate::visit::{AstVisitor, walk_inline_item, walk_stmt};
 
 use super::checks::{check_actor_properties, check_stmt};
 use super::spans::span_diagnostic;
+use super::spatial::ContextualTypes;
 
 /// Collect declared plot properties named in `func`. The symbol table and
 /// analyzer use the same set for assignments and bare references.
@@ -46,7 +47,8 @@ pub fn collect_semantic_diagnostics(
     source: &str,
 ) -> Vec<Diagnostic> {
     let structural_containers = collect_structural_container_labels(stmts);
-    let mut diagnostics = super::spatial::Placement::check(stmts, symbols, tokens);
+    let (mut diagnostics, contextual_types) =
+        super::spatial::Placement::check(stmts, symbols, tokens);
 
     for (name, info) in &symbols.labels {
         if !symbols.referenced_labels.contains(name) {
@@ -101,6 +103,7 @@ pub fn collect_semantic_diagnostics(
         symbols,
         tokens,
         source,
+        contextual_types: &contextual_types,
         diagnostics: &mut diagnostics,
     };
     for stmt in stmts {
@@ -114,12 +117,20 @@ struct DiagnosticVisitor<'a> {
     symbols: &'a SymbolTable,
     tokens: &'a [Token],
     source: &'a str,
+    contextual_types: &'a ContextualTypes,
     diagnostics: &'a mut Vec<Diagnostic>,
 }
 
 impl<'ast> AstVisitor<'ast> for DiagnosticVisitor<'_> {
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
-        check_stmt(stmt, self.symbols, self.tokens, self.source, self.diagnostics);
+        check_stmt(
+            stmt,
+            self.symbols,
+            self.tokens,
+            self.source,
+            self.contextual_types,
+            self.diagnostics,
+        );
         walk_stmt(self, stmt);
     }
 
@@ -127,7 +138,15 @@ impl<'ast> AstVisitor<'ast> for DiagnosticVisitor<'_> {
         if let InlineItem::Labeled { ty, props, .. } | InlineItem::Anonymous { ty, props, .. } =
             item
         {
-            check_actor_properties(ty, props, &None, self.symbols, self.source, self.diagnostics);
+            check_actor_properties(
+                ty,
+                props,
+                &None,
+                self.symbols,
+                self.source,
+                self.contextual_types,
+                self.diagnostics,
+            );
         }
         walk_inline_item(self, item);
     }

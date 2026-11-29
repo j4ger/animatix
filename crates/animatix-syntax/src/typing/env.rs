@@ -228,6 +228,12 @@ impl TypeEnv {
         if parts.len() == 1 {
             return Some(base);
         }
+        if let Some((property, receiver)) = parts.split_last()
+            && matches!(property.as_str(), "from" | "to")
+            && let Some(ty) = self.endpoint_types.get(&receiver.join("."), property)
+        {
+            return Some(ty);
+        }
         self.lookup_type_path(base, first, &parts[1..])
     }
 
@@ -256,9 +262,7 @@ impl TypeEnv {
                 self.lookup_type_path(ty, first, &parts[1..])
             },
             Type::List(_) | Type::Str if first == "length" && parts.len() == 1 => Some(Type::Num),
-            Type::Vec2 if matches!(first.as_str(), "x" | "y") && parts.len() == 1 => {
-                Some(Type::Num)
-            },
+            Type::Vec2 | Type::Vec3 if parts.len() == 1 => self.lookup_property(&receiver, first),
             _ => None,
         }
     }
@@ -274,6 +278,8 @@ impl TypeEnv {
                 sig.params.get(name).cloned().or_else(|| actor_point_member(name))
             },
             Type::List(_) | Type::Str if name == "length" => Some(Type::Num),
+            Type::Vec2 | Type::Vec3 if matches!(name, "x" | "y") => Some(Type::Num),
+            Type::Vec3 if name == "z" => Some(Type::Num),
             _ => None,
         }
     }

@@ -273,3 +273,106 @@ fn picking_a_glyph_counter_reaches_the_face_behind_it() {
     });
     assert!(counter, "O should expose its underlying box through the central opening");
 }
+
+#[test]
+fn plot_and_line_share_interpolated_depth_and_picking_with_solids() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top" {
+    base: Box3D, size:(36,24,6), color:hex_color("ed1605"), shade:"flat"
+    diagonal: Line, from:(-25,0,-14), to:(25,0,14), color:hex_color("204aff"), stroke_width:3
+    curve: PlotCurve, kind:"parametric", t_domain:(0,1), func:(u) => (40*u-20, -8, 22*u-11),
+        color:hex_color("13f24a"), stroke_width:3
+}
+#1s
+stage.view = "bottom" [1s]
+"#,
+    );
+    let front = sample(&tl, 0.);
+    assert_eq!(hit(&tl, 21, 32).as_deref(), Some("base"));
+    assert_eq!(hit(&tl, 44, 32).as_deref(), Some("diagonal"));
+    assert!(color(&front, 44, 32)[2] > 200);
+    assert_eq!(hit(&tl, 22, 24).as_deref(), Some("base"));
+    assert_eq!(hit(&tl, 47, 24).as_deref(), Some("curve"));
+    assert!(color(&front, 47, 24)[1] > 200);
+    sample(&tl, 2.);
+    assert_eq!(hit(&tl, 21, 32).as_deref(), Some("diagonal"));
+    assert_eq!(hit(&tl, 44, 32).as_deref(), Some("base"));
+    assert_eq!(hit(&tl, 22, 40).as_deref(), Some("curve"));
+    assert_eq!(hit(&tl, 47, 40).as_deref(), Some("base"));
+}
+
+#[test]
+fn model_curve_reveal_measures_model_length_and_composites_one_actor() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top", order:"authored" {
+    curve: PlotCurve, kind:"parametric", t_domain:(0,1), func:(u) => (40*u-20, 0, 100*u*u),
+        color:hex_color("13f24a"), stroke_width:4, stroke_progress:0.5, opacity:0.5
+}
+"#,
+    );
+    let frame = sample(&tl, 0.);
+    assert_eq!(hit(&tl, 37, 32).as_deref(), Some("curve"));
+    assert_ne!(hit(&tl, 49, 32).as_deref(), Some("curve"));
+    assert_eq!(color(&frame, 30, 32)[3], 127);
+    assert_eq!(
+        frame
+            .draws()
+            .iter()
+            .filter(|draw| matches!(
+                draw,
+                Draw::Fill {
+                    brush: Brush::Image(_),
+                    ..
+                }
+            ))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn surface_and_arrow_heads_participate_in_depth_and_pick() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top" {
+    base: Box3D, size:(34,24,6), color:hex_color("ed1605"), shade:"flat"
+    terrain: SurfacePlot, func:(x,y) => x, x_domain:(-17,17), y_domain:(-12,12),
+        resolution:8, color:hex_color("13f24a"), shade:"flat"
+    pointer: Arrow, from:(-14,0,22), to:(14,0,22), color:hex_color("204aff"),
+        stroke_width:2, head_size:10
+}
+"#,
+    );
+    let frame = sample(&tl, 0.);
+    assert_eq!(hit(&tl, 22, 23).as_deref(), Some("base"));
+    assert_eq!(hit(&tl, 43, 23).as_deref(), Some("terrain"));
+    assert!(color(&frame, 43, 23)[1] > 200);
+    assert_eq!(hit(&tl, 37, 34).as_deref(), Some("pointer"));
+    assert!(color(&frame, 37, 34)[2] > 200);
+    assert_eq!(hit(&tl, 44, 34).as_deref(), Some("terrain"));
+}
+
+#[test]
+fn camera_plane_stays_face_on_through_a_model_rotation_and_camera_orbit() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"front" {
+    assembly: Group, rotate_deg:(30,15,60) {
+        badge: Plane, mount:"camera", double_sided:false {
+            ink: Rect, size:(18,10), color:hex_color("13f24a")
+        }
+    }
+}
+#1s
+stage.view = ortho(azimuth_deg:175, pitch_deg:65) [1s]
+"#,
+    );
+    for t in [2., 0., 1.4, 0.] {
+        sample(&tl, t);
+        assert_eq!(hit(&tl, 39, 35).as_deref(), Some("ink"), "{t}");
+        assert_ne!(hit(&tl, 39, 38).as_deref(), Some("ink"), "{t}");
+        assert_ne!(hit(&tl, 43, 35).as_deref(), Some("ink"), "{t}");
+    }
+}

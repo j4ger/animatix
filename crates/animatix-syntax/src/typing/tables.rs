@@ -1,4 +1,26 @@
 use super::*;
+use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
+
+/// A contextual override for properties whose model-space contract differs
+/// from the same actor's planar contract.
+pub fn spatial_property_type(domain: Domain, actor: &str, property: &str) -> Option<Type> {
+    if domain != Domain::Model {
+        return None;
+    }
+    match (role_for_type(actor), property) {
+        (SpatialRole::Line | SpatialRole::Arrow, "from" | "to") => Some(Type::Vec3),
+        (SpatialRole::Curve, "func") => Some(function_type(1, Type::Vec3)),
+        (SpatialRole::HeightField, "func") => Some(function_type(2, Type::Num)),
+        _ => None,
+    }
+}
+
+fn function_type(arity: usize, result: Type) -> Type {
+    Type::Function {
+        params: vec![Type::Num; arity],
+        ret: Box::new(result),
+    }
+}
 
 /// Resolve a property type for a primitive actor type.
 ///

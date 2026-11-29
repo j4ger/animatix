@@ -719,7 +719,7 @@ impl Timeline {
         frame: &crate::primitives::RenderFrame<'_>,
         out: &mut crate::primitives::RenderOutputs<'_, '_>,
     ) {
-        if self.world.actor_type(node_id) == "Space3D" {
+        if self.world.geometry(node_id).projection.as_ref().is_some_and(|g| g.is_space()) {
             self.render_space(node_id, global_transform, global_opacity, frame, out);
             return;
         }

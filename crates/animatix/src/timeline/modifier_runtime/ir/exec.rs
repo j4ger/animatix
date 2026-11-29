@@ -47,6 +47,41 @@ pub(crate) struct ModifierGeometry<'a> {
     pub dimensions: crate::timeline::SceneDimensions,
 }
 
+pub(super) fn write_static_override(
+    env: &mut Environment,
+    overrides: &mut ModifierOverrides,
+    target_key: &str,
+    property: &str,
+    value: Value,
+    geometry: Option<ModifierGeometry<'_>>,
+) {
+    // Object fields take precedence over actor properties. Actor lookup then
+    // resolves authored child paths to the ECS label used by frame rendering.
+    let label = if let Some((root, rest)) = target_key.split_once('.') {
+        let path: Vec<_> = rest.split('.').map(str::to_string).collect();
+        if env.set_object_path(&path, root, property, value.clone()) {
+            return;
+        }
+        geometry.and_then(|geometry| {
+            let world = &geometry.timeline.world;
+            if world.get_id(target_key).is_some() {
+                return None;
+            }
+            let segments: smallvec::SmallVec<[&str; 4]> =
+                std::iter::once(root).chain(path.iter().map(String::as_str)).collect();
+            world.resolve_path(&segments)
+        })
+    } else {
+        if env.set_object_field(target_key, property, value.clone()) {
+            return;
+        }
+        None
+    };
+    let target = label.as_deref().unwrap_or(target_key);
+    record_override(overrides, target, property, &value);
+    apply_override_incremental(env, target, property, value);
+}
+
 pub(super) fn evaluate(
     expr: &CompiledExpr,
     env: &Environment,
@@ -106,21 +141,7 @@ pub(crate) fn execute_stmt(
             ..
         } => {
             let value = evaluate(value, frame_env, geometry, overrides)?;
-            // Frame-local object field writes take priority over actor/property
-            // overrides. `set_object_path`/`set_object_field` return false when
-            // the target is not an object, in which case we fall through to the
-            // actor override path.
-            if let Some((root, rest)) = target_key.split_once('.') {
-                let path: Vec<String> =
-                    rest.split('.').map(|segment| segment.to_string()).collect();
-                if frame_env.set_object_path(&path, root, property, value.clone()) {
-                    return Ok(());
-                }
-            } else if frame_env.set_object_field(target_key, property, value.clone()) {
-                return Ok(());
-            }
-            record_override(overrides, target_key, property, &value);
-            apply_override_incremental(frame_env, target_key, property, value);
+            write_static_override(frame_env, overrides, target_key, property, value, geometry);
         },
         ModifierIrStmt::AssignIndexed {
             base,

@@ -1,5 +1,6 @@
 use super::callables::method_completions;
 use super::*;
+use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
 
 /// Get completions at a cursor position.
 pub fn completions_at(
@@ -22,6 +23,7 @@ pub fn completions_at(
 
     let receiver = match &context {
         Some(CompletionContext::MethodPosition { receiver }) => Some(receiver.as_str()),
+        Some(CompletionContext::PropertyValue { receiver, .. }) => receiver.as_deref(),
         _ => None,
     };
     let space = spatial::CursorSpace::at(tokens, byte, symbols, receiver);
@@ -80,6 +82,13 @@ pub fn completions_at(
                         && symbols.properties.get(ty).is_some_and(|p| p.contains(&member.label))
                     {
                         member.insert_text = Some(member.label.clone());
+                        if let Some(ty) = animatix_syntax::typing::spatial_property_type(
+                            domain,
+                            ty,
+                            &member.label,
+                        ) {
+                            member.detail = Some(ty.to_string());
+                        }
                         items.push(member);
                     }
                 }
@@ -112,8 +121,14 @@ pub fn completions_at(
         Some(CompletionContext::PropertyValue {
             property_name,
             actor_type,
+            receiver,
         }) => {
-            items.extend(value_for_property(&property_name, actor_type.as_deref(), symbols));
+            let (actor_type, domain) = if receiver.is_some() {
+                space.target.map_or((None, None), |(ty, domain)| (Some(ty), Some(domain)))
+            } else {
+                (actor_type.as_deref(), space.domain)
+            };
+            items.extend(value_for_property(&property_name, actor_type, domain, symbols));
             items.extend(callable_completions(symbols, manifest));
         },
         Some(CompletionContext::Unknown) => {
@@ -125,10 +140,11 @@ pub fn completions_at(
     }
 
     if let Some(domain) = space.domain {
+        let owner = space.owner.map(role_for_type);
         items.retain(|item| {
             item.kind != CompletionKind::Type
-                || (space.owner != Some("Box3D")
-                    && space.owner != Some("Sphere")
+                || (owner != Some(SpatialRole::Box)
+                    && !(domain == Domain::Model && owner.is_some_and(SpatialRole::leaf_in_model))
                     && (animatix_core::builtins::caps_for_type(&item.label).is_none()
                         || domain.placement_error(&item.label).is_none()))
         });
@@ -140,6 +156,24 @@ fn member_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionIt
     use animatix_core::builtins::members::{ACTOR_GEOMETRY_MEMBERS, BOX_POINT_MEMBERS};
     use animatix_syntax::{ast::Expr, typing::Type};
     let ty = symbols.infer_expr_type(&Expr::Path(receiver.split('.').map(str::to_owned).collect()));
+    if matches!(ty, Type::Vec2 | Type::Vec3) {
+        let names = if ty == Type::Vec3 {
+            &["x", "y", "z"][..]
+        } else {
+            &["x", "y"][..]
+        };
+        return names
+            .iter()
+            .map(|name| CompletionItem {
+                label: (*name).into(),
+                kind: CompletionKind::Property,
+                detail: Some("Num".into()),
+                detail_message: None,
+                documentation: None,
+                insert_text: Some((*name).into()),
+            })
+            .collect();
+    }
     let (names, additional, detail, detail_message) = match ty {
         Type::Actor(_) | Type::Component(_) => (
             BOX_POINT_MEMBERS,

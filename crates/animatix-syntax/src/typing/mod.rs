@@ -86,6 +86,7 @@ pub struct ComponentSignature {
 pub struct TypeEnv {
     scopes: Vec<HashMap<String, Type>>,
     actors: HashMap<String, Type>,
+    pub(crate) endpoint_types: EndpointTypes,
     components: HashMap<String, ComponentSignature>,
     instances: HashMap<String, String>,
     arrays: HashMap<String, Type>,
@@ -148,7 +149,9 @@ static STDLIB_FUNCTIONS: LazyLock<HashMap<&'static str, Type>> = LazyLock::new(|
 mod env;
 mod infer;
 mod namespace_type;
+mod spatial;
 mod tables;
+pub(crate) use spatial::EndpointTypes;
 #[cfg(test)]
 mod tests;
 mod type_impl;

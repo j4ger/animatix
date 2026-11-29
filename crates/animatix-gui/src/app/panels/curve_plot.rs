@@ -51,7 +51,7 @@ pub(crate) fn collect_curves(
         let value_type = if actor_type == "Space3D" && schema.name == "view" {
             ValueType::Vec2
         } else {
-            schema.value_type_for_actor(actor_type)
+            timeline.world().property_value_type(id, schema)
         };
         let mut push = |label: String, color: Color32, _channel: usize, points: Vec<(f64, f32)>| {
             if points.len() < 2 {

@@ -3,10 +3,9 @@
 //! Replaces boxed `Value` tree traversal with unboxed `FastScalarExpr` evaluation
 //! for numeric and Vec2 property assignments in `always` and `drive` blocks.
 
-use super::exec::{execute_stmt, record_override};
+use super::exec::{execute_stmt, write_static_override};
 use super::fast_scalar::{FastScalarExpr, compile_fast_scalar, compile_fast_vec2};
 use super::types::{CompiledExpr, ModifierIrStmt, ModifierOverrides};
-use crate::timeline::frame_env::apply_override_incremental;
 use crate::timeline::{Environment, EvalError, Value};
 
 /// A compiled fast expression evaluating to either a scalar or a Vec2.
@@ -269,23 +268,14 @@ pub(super) fn execute_fast_statements(
                     },
                 };
 
-                // Frame-local object field writes take priority over actor/property overrides.
-                if let Some((root, rest)) = assign.target_key.split_once('.') {
-                    let path: Vec<String> =
-                        rest.split('.').map(|segment| segment.to_string()).collect();
-                    if frame_env.set_object_path(&path, root, &assign.property, value.clone()) {
-                        continue;
-                    }
-                } else if frame_env.set_object_field(
+                write_static_override(
+                    frame_env,
+                    overrides,
                     &assign.target_key,
                     &assign.property,
-                    value.clone(),
-                ) {
-                    continue;
-                }
-
-                record_override(overrides, &assign.target_key, &assign.property, &value);
-                apply_override_incremental(frame_env, &assign.target_key, &assign.property, value);
+                    value,
+                    geometry,
+                );
             },
             FastStmt::Generic(generic_stmt) => {
                 execute_stmt(generic_stmt, frame_env, overrides, geometry)?;

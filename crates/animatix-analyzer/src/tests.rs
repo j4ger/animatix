@@ -1180,3 +1180,78 @@ fn qualified_spatial_assignment_uses_the_child_property_type() {
         "{mismatch:?}"
     );
 }
+
+#[test]
+fn plot_contracts_depend_on_coordinate_space() {
+    let source = r#"
+stage: Space3D {
+  axis: Arrow, from:(0,0,0), to:(1,1,1)
+  path: PlotCurve, func:(u) => (u, u, u)
+  mesh: SurfacePlot, func:(x, y) => x + y, x_domain:(-2, 2), y_domain:(-2, 2), resolution:65, shade:"flat"
+  tag: Plane, mount:"camera" { flat: Line, from:(0,0), to:(1,1) }
+}
+canvas: Line, from:(0,0), to:(1,1)
+let tip = stage.axis.from
+let edge = canvas.from
+#1s
+  stage.axis.to = (2,3,4)
+  canvas.to = (2,3)
+  stage.axis.from = tip
+  canvas.from = edge
+  stage.path.func = (u) => (u, u, 2 * u)
+  stage.mesh.func = (x, y) => null
+"#;
+    let analyzer = Analyzer::new(source);
+    for (name, ty) in [
+        ("tip", animatix_syntax::typing::Type::Vec3),
+        ("edge", animatix_syntax::typing::Type::Vec2),
+    ] {
+        assert_eq!(analyzer.symbols().labels[name].inferred_type, Some(ty));
+    }
+    for code in [
+        "type-mismatch",
+        "invalid-property-value",
+        "unknown-property",
+        "unknown-type",
+    ] {
+        let messages = messages_for_code(&analyzer, code);
+        assert!(messages.is_empty(), "unexpected {code}: {messages:?}");
+    }
+    let invalid_types = source
+        .replace("axis: Arrow, from:(0,0,0)", "axis: Arrow, from:(0,0)")
+        .replace("stage.axis.to = (2,3,4)", "stage.axis.to = (2,3)")
+        .replace("canvas.to = (2,3)", "canvas.to = (2,3,4)")
+        .replace("path: PlotCurve, func:(u) => (u, u, u)", "path: PlotCurve, func:(u) => (u, u)")
+        .replace("mesh: SurfacePlot, func:(x, y) => x + y", "mesh: SurfacePlot, func:(x) => x");
+    let types = messages_for_code(&Analyzer::new(&invalid_types), "type-mismatch");
+    assert_eq!(types.len(), 5, "{types:?}");
+    let invalid_values = source
+        .replace("axis: Arrow, from:(0,0,0), to:(1,1,1)", "axis: Arrow")
+        .replace(
+            "path: PlotCurve, func:(u) => (u, u, u)",
+            "path: PlotCurve, kind:\"explicit\", t_domain:(3,2), tolerance:0, max_depth:7",
+        )
+        .replace("x_domain:(-2, 2)", "x_domain:(2,-2)")
+        .replace("resolution:65", "resolution:66")
+        .replace("mount:\"camera\"", "mount:\"orbit\"")
+        .replace("flat: Line, from:(0,0), to:(1,1)", "flat: SurfacePlot, func:(u,v) => u + v");
+    let values = messages_for_code(&Analyzer::new(&invalid_values), "invalid-property-value");
+    for word in [
+        "parametric",
+        "t_domain",
+        "tolerance",
+        "max_depth",
+        "domains",
+        "resolution",
+        "requires from",
+        "requires to",
+        "requires func",
+        "Unknown Plane mount",
+        "requires a Space3D",
+    ] {
+        assert!(
+            values.iter().any(|message| message.contains(word)),
+            "missing {word}: {values:?}"
+        );
+    }
+}

@@ -16,6 +16,8 @@ export function playgroundScenes(language: Language) {
     ...works.map(x => ({id: x.id, title: title(x.title, workCopy[x.id].title)})),
     ...techniques.map(x => ({id: x.file, title: title(x.title, techniqueCopy[x.id].title)})),
     {id: 'space3d', title: title('Orbiting a signal lamp', '环视信号灯')},
+    {id: 'spatial-plot', title: title('A circle, rising', '盘旋上升')},
+    {id: 'spatial-surface', title: title('A saddle surface', '鞍面')},
     {id: 'particle-lifecycle', title: title('One leaf, two clocks', '一片叶子的四秒')},
     {id: 'first-beat', title: title('First beat · wave only', '第一拍 · 波纹')},
     {id: 'give-it-a-beat', title: title('Give it a beat.', '给画面一点节奏')},

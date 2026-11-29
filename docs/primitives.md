@@ -767,7 +767,15 @@ A centered solid with a positive `radius`. Use `xyz` to position the center. Sph
 
 ## Plane
 
-A 2D drawing surface mounted in model space. `mount` selects top, bottom, front, back, left, or right. Declarations inside the surface use their usual 2D coordinates. To check orientation, look at a readable label from the named view and then rotate the camera edge-on. [Coordinates and face directions](spec.md#orthographic-model-spaces) · [Playable instrument demo](assets/space3d-orbit.mp4)
+A 2D drawing surface mounted in model space. `mount` selects top, bottom, front, back, left, right, or camera. Declarations inside the surface use their usual 2D coordinates. Use `mount:"camera"` for a readable label that follows a model-space anchor and participates in depth testing. Its orientation comes from the camera. [Coordinates and face directions](spec.md#orthographic-model-spaces) · [Playable instrument demo](assets/space3d-orbit.mp4)
+
+## Model-space strokes
+
+Inside Space3D or a model-space Group, Line and Arrow use Vec3 `from` and `to` coordinates. PlotCurve samples a Vec3-valued parametric closure. Use `stroke_progress` to reveal any of them by model length, including when the view is moving. [Syntax and sampling properties](spec.md#orthographic-model-spaces)
+
+## SurfacePlot
+
+Draw a height field in model space with a numeric `func:(x,y)=>z`. Use `x_domain` and `y_domain` to bound the grid and `resolution` to choose the number of samples per axis. Set `color` and `shade` as for Box3D and Sphere. Return `null` where samples should be omitted. [Syntax and limits](spec.md#orthographic-model-spaces)
 
 ## Grid
 

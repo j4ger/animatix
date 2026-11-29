@@ -27,12 +27,30 @@ impl World {
 
     /// Check whether a placement property belongs to this entity's coordinate domain.
     pub fn coordinate_property_error(&self, id: EntityId, property: &str) -> Option<&'static str> {
-        let domain = if self.actor_type(id) != "Space3D" && self.geometry(id).projection.is_some() {
+        let domain = if self.geometry(id).projection.as_ref().is_some_and(|g| !g.is_space()) {
             animatix_core::spatial::Domain::Model
         } else {
             animatix_core::spatial::Domain::Canvas
         };
         domain.property_error(property)
+    }
+
+    /// Inspect the value type after a property is bound to an entity.
+    pub fn property_value_type(
+        &self,
+        id: EntityId,
+        schema: &crate::timeline::PropertySchema,
+    ) -> crate::timeline::ValueType {
+        if self
+            .geometry(id)
+            .projection
+            .as_ref()
+            .is_some_and(|g| g.model_endpoint(schema.name))
+        {
+            crate::timeline::ValueType::Vec3
+        } else {
+            schema.value_type_for_actor(self.actor_type(id))
+        }
     }
     /// Read a property value, falling back to the schema default if the
     /// entity has no value for this property.

@@ -57,6 +57,7 @@ impl Timeline {
             plan.t_start_ms,
             plan.t_end_ms,
             plan.easing,
+            plan.func_blend_mode,
             diagnostics,
         ) {
             return;

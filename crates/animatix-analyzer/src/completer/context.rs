@@ -37,28 +37,9 @@ impl CompletionContext {
             TokenKind::Comma => CompletionContext::PropertyBlock {
                 actor_type: find_inline_actor_type(tokens, previous, symbols),
             },
-            TokenKind::Dot => {
-                let mut i = previous;
-                let mut parts = vec![];
-                while i > 0 {
-                    let TokenKind::Ident(name) = &tokens[i - 1].kind else {
-                        break;
-                    };
-                    parts.push(name.as_str());
-                    if i < 2 || tokens[i - 2].kind != TokenKind::Dot {
-                        break;
-                    }
-                    i -= 2;
-                }
-                parts.reverse();
-                if parts.is_empty() {
-                    CompletionContext::Unknown
-                } else {
-                    CompletionContext::MethodPosition {
-                        receiver: parts.join("."),
-                    }
-                }
-            },
+            TokenKind::Dot => receiver_before_dot(tokens, previous)
+                .map(|receiver| CompletionContext::MethodPosition { receiver })
+                .unwrap_or(CompletionContext::Unknown),
             TokenKind::Colon => {
                 let parent = enclosing_actor_type(tokens, previous, symbols);
                 let before_colon = tokens[..previous]
@@ -80,7 +61,7 @@ impl CompletionContext {
                         _ => None,
                     });
                     let actor_type = find_inline_actor_type(tokens, previous, symbols);
-                    CompletionContext::PropertyValue { property_name, actor_type }
+                    CompletionContext::PropertyValue { property_name, actor_type, receiver: None }
                 }
             },
             TokenKind::Assign | TokenKind::ReactiveAssign => {
@@ -89,19 +70,12 @@ impl CompletionContext {
                         TokenKind::Ident(n) => Some(n.clone()),
                         _ => None,
                     });
-                let actor_type = if previous >= 3
-                    && tokens[previous - 2].kind == TokenKind::Dot
-                    && let TokenKind::Ident(receiver) = &tokens[previous - 3].kind
-                {
-                    super::spatial::CursorSpace::at(tokens, byte, symbols, Some(receiver))
-                        .target
-                        .map(|(t, _)| t.to_owned())
-                } else {
-                    None
-                };
+                let receiver =
+                    previous.checked_sub(2).and_then(|dot| receiver_before_dot(tokens, dot));
                 CompletionContext::PropertyValue {
                     property_name,
-                    actor_type,
+                    actor_type: None,
+                    receiver,
                 }
             },
             TokenKind::LBracket => CompletionContext::ModifierList,
@@ -114,6 +88,22 @@ impl CompletionContext {
             _ => CompletionContext::Unknown,
         }
     }
+}
+
+fn receiver_before_dot(tokens: &[Token], mut dot: usize) -> Option<String> {
+    let mut parts = Vec::new();
+    while dot > 0 && tokens[dot].kind == TokenKind::Dot {
+        let TokenKind::Ident(name) = &tokens[dot - 1].kind else {
+            break;
+        };
+        parts.push(name.as_str());
+        let Some(previous) = dot.checked_sub(2) else {
+            break;
+        };
+        dot = previous;
+    }
+    parts.reverse();
+    (!parts.is_empty()).then(|| parts.join("."))
 }
 
 fn enclosing_actor_type(tokens: &[Token], cursor: usize, symbols: &SymbolTable) -> Option<String> {

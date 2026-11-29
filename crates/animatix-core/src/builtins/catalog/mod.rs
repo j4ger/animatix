@@ -44,6 +44,8 @@ pub struct PrimitiveInfo {
     pub required_features: FeatureMask,
     /// Child-processing strategy.
     pub child_processing: ChildProcessingKind,
+    /// Coordinate-domain behavior for the actor and its children.
+    pub spatial: crate::spatial::SpatialRole,
     /// The concrete shape geometry, for shape primitives.
     pub shape: Option<ShapeKind>,
     /// The text engine backing this actor, for text-like primitives.

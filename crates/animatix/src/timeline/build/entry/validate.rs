@@ -677,11 +677,17 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
             let id = if is_indexed {
                 None
             } else {
-                timeline.world.get_id(&actor_key)
+                let segments: Vec<_> =
+                    target.iter().filter_map(|part| part.as_static_str()).collect();
+                timeline
+                    .world
+                    .resolve_path(&segments)
+                    .and_then(|label| timeline.world.get_id(&label))
             };
             if property == "size"
                 && let Some(id) = id
-                && timeline.world.actor_type(id) == "Box3D"
+                && animatix_core::spatial::role_for_type(timeline.world.actor_type(id))
+                    == animatix_core::spatial::SpatialRole::Box
                 && timeline.world.hierarchy(id).children.iter().any(|face| {
                     timeline.world.hierarchy(*face).children.iter().any(|child| {
                         timeline
@@ -703,7 +709,14 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
                     if timeline.world.coordinate_property_error(id, property).is_some() {
                         return Some(actor_type);
                     }
-                    return (!schema.supports_frame_override(actor_type)).then_some(actor_type);
+                    let support = timeline
+                        .world
+                        .geometry(id)
+                        .projection
+                        .as_ref()
+                        .and_then(|g| g.frame_override_support(property))
+                        .unwrap_or_else(|| schema.supports_frame_override(actor_type));
+                    return (!support).then_some(actor_type);
                 }
                 if is_indexed && !schema.supports_frame_override("") {
                     return indexed_write_actor_type(&timeline.world, target);
