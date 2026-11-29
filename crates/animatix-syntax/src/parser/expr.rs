@@ -1,9 +1,4 @@
-//!
-//! Expression parser for the Animatix DSL.
-//!
-//! Provides the full expression parser including atom parsers (numbers, percents,
-//! strings, booleans, null) and the recursive expression parser with operator
-//! precedence, tuple/array literals, calls, constructors, closures, and conditionals.
+//! Recursive expression grammar for the Animatix DSL.
 
 use super::error::rule_error;
 use chumsky::input::MapExtra;
@@ -23,18 +18,15 @@ enum PlanItem {
     Statement(Stmt),
 }
 
-/// Build the expression parser.
-///
-/// Returns a boxed parser that parses any expression in the `.amx` DSL.
+/// Build the boxed expression parser.
 pub(crate) fn parser<'src>(
     warnings: Rc<RefCell<Vec<Diagnostic>>>,
     source: common::SourceIndex<'src>,
 ) -> ExprParser<'src> {
     recursive(|expr| {
         let expr: ExprParser<'src> = expr.boxed();
-        // Timeline-valued expressions contain the same statement grammar as
-        // scenes. Build this nested statement parser from the recursive expr
-        // handle so timeline plans can contain nested plans and normal calls.
+        // Reuse the recursive expression handle for statements inside plans,
+        // which can contain nested plans and calls.
         let property = common::property(expr.clone());
         let modifier = common::modifier(expr.clone(), common::time(), false);
         let modifiers = common::modifiers(modifier);
@@ -145,9 +137,7 @@ fn atom_parsers<'src>(
         .as_context()
         .boxed();
 
-    // Property reference: `&actor.prop` — strictly a two-segment
-    // `label.property` path. Components have no independent animation
-    // state, so `&a.b.c` is a parse error rather than a silent misread.
+    // Accept only &actor.prop: component paths have no independent state.
     let prop_ref = amp()
         .ignore_then(common::ident())
         .then(dot().ignore_then(common::ident()))
@@ -405,10 +395,8 @@ fn access_parser<'src>(expr: ExprParser<'src>, base_atom: ExprParser<'src>) -> E
                 PostfixStep::Call(args, extra.span())
             }),
         lbracket()
-            // Duration brackets following an assignment/property value are
-            // animation modifiers (`opacity = 0.5 [250ms]`), not indexing.
-            // A duration is never a valid collection index, so leave this
-            // bracket for the enclosing statement's modifier parser.
+            // Leave duration brackets (opacity = 0.5 [250ms]) for the
+            // statement modifier parser: durations cannot be indices.
             .ignore_then(expr.clone().filter(|index| !matches!(index, Expr::Duration(_))))
             .then_ignore(rbracket())
             .map(PostfixStep::Index),
@@ -614,8 +602,7 @@ fn closure_parser<'src>(expr: &ExprParser<'src>) -> ExprParser<'src> {
         params
     })
     .then(
-        // Block body: `{ let a = …; let b = …; tail }`. Only `{ let` opens
-        // a block — `{1, 2}` remains a list literal (zero compat break).
+        // Only { let opens a closure block; {1, 2} stays a list.
         closure_let_chain(expr.clone())
             .or(expr.clone())
             .then(empty::<StrInput<'src>, ParserExtra<'src>>().map_with(
@@ -694,12 +681,8 @@ fn match_parser<'src>(expr: &ExprParser<'src>) -> ExprParser<'src> {
         .boxed()
 }
 
-/// Parse a closure block body: `{ let a = …; let b = …; tail }`.
-///
-/// One or more `let` bindings followed by the tail expression whose value is
-/// the block's value. Statements are newline-separated (the `let` keyword
-/// terminates the previous expression, mirroring pure-fn bodies). Statements
-/// other than `let` are not supported here — pure `fn` bodies cover those.
+/// Parse newline-separated `let` bindings and a tail expression; each `let`
+/// ends the prior expression. Use a pure `fn` for other statement kinds.
 fn closure_let_chain<'src, P>(
     expr: P,
 ) -> impl Parser<'src, StrInput<'src>, Expr, ParserExtra<'src>> + Clone

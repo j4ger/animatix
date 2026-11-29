@@ -1,24 +1,14 @@
-//! Source index for mapping actor+property names to byte spans in source text.
-//!
-//! Primarily for diagnostics, editor navigation, and go-to-definition. It is
-//! not a write-back path: the GUI inspector applies AST edits and re-serializes.
+//! Maps actor properties to source byte spans for diagnostics and navigation.
 
 use std::collections::HashMap;
 
 use crate::ast::{ByteSpan, InlineItem, Stmt, TargetSegment};
 
-/// Index mapping actor labels + property names to their source byte spans.
-///
-/// Built by walking the AST once; used by the GUI inspector for go-to-definition
-/// and by diagnostics to report precise source locations.
+/// Read-only source spans collected in one AST walk.
 #[derive(Debug, Default, Clone)]
 pub struct SourceIndex {
-    /// Maps (actor_label, property_name) → ByteSpan for declaration properties.
-    /// e.g., ("btn", "size") → ByteSpan { start: 50, end: 62 }
     decl_props: HashMap<(String, String), ByteSpan>,
 
-    /// Maps (actor_label, property_name) → ByteSpan for assignment statements.
-    /// e.g., ("btn", "color") → ByteSpan { start: 120, end: 130 }
     assignments: HashMap<(String, String), ByteSpan>,
 }
 
@@ -30,23 +20,15 @@ impl SourceIndex {
         index
     }
 
-    /// Find the byte span for an actor's property.
-    ///
-    /// Handles the "at" ↔ "position" name aliasing internally.
-    ///
-    /// When the same property appears in both a declaration and an assignment
-    /// (e.g. `btn: Rect, size: (100, 100)` followed by `btn.size = (200, 200)`),
-    /// the **assignment** span is returned because assignments override
-    /// declarations at runtime.
+    /// Find the property span, falling back between `at` and `position`.
+    /// For each spelling, assignments take precedence over declarations.
     pub fn find(&self, actor: &str, property: &str) -> Option<ByteSpan> {
         let key = (actor.to_string(), property.to_string());
 
-        // Assignments take precedence over declarations (they override at runtime).
         if let Some(span) = self.assignments.get(&key).or_else(|| self.decl_props.get(&key)) {
             return Some(*span);
         }
 
-        // Try aliased name: "position" ↔ "at"
         let aliased = match property {
             "position" => "at",
             "at" => "position",
@@ -68,13 +50,12 @@ impl SourceIndex {
                     children,
                     ..
                 } => {
-                    // Index properties on the actor declaration itself
                     for prop in props {
                         if let Some(span) = prop.value_span {
                             self.decl_props.insert((label.clone(), prop.name.clone()), span);
                         }
                     }
-                    // Inline children are not part of the statement walk, walk them separately
+                    // The statement walker omits inline children.
                     self.walk_inline_items(children);
                 },
                 Stmt::Assignment {
@@ -83,8 +64,7 @@ impl SourceIndex {
                     value_span: Some(span),
                     ..
                 } => {
-                    // target is a path like ["container", "child"]
-                    // The actor label is the last segment (always Static)
+                    // Index the final static actor label, not its path.
                     if let Some(TargetSegment::Static(actor)) = target.last() {
                         self.assignments.insert((actor.clone(), property.clone()), *span);
                     }
@@ -95,7 +75,6 @@ impl SourceIndex {
                     value_span: Some(span),
                     ..
                 } => {
-                    // Reactive bindings are indexed like assignments
                     if let Some(TargetSegment::Static(actor)) = target.last() {
                         self.assignments.insert((actor.clone(), property.clone()), *span);
                     }

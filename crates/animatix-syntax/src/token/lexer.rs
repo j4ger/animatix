@@ -74,8 +74,7 @@ impl<'a> Lexer<'a> {
         self.consume_ident();
         let text = &self.src[start..self.pos];
         let lower = text.to_ascii_lowercase();
-        // Keywords are all-lowercase words; `Fn` stays an identifier so the
-        // uppercase type keyword does not collide with the `fn` declaration.
+        // Keep the type name Fn distinct from the lowercase fn keyword.
         if text == lower
             && (crate::builtins::KEYWORDS.contains(&lower.as_str())
                 || crate::builtins::RESERVED_KEYWORDS.contains(&lower.as_str()))
@@ -133,8 +132,7 @@ impl<'a> Lexer<'a> {
             self.pos += 1;
             return TokenKind::Time { value, ms: false };
         }
-        // Beat literal: number immediately followed by `b`. Checked after `s`
-        // and `ms` so no time unit is stolen from another suffix.
+        // Try beat suffix b after s and ms.
         if self.peek() == b'b' {
             self.pos += 1;
             return TokenKind::BeatTime { value };
@@ -179,9 +177,7 @@ impl<'a> Lexer<'a> {
                     self.pos += 1;
                 }
             } else if self.peek() == b'\n' {
-                // A newline before the closing quote means the literal was
-                // never terminated; stop here so the error stays on one line
-                // instead of swallowing the rest of the file.
+                // Recover an unterminated literal at newline, not EOF.
                 break;
             } else {
                 self.pos += 1;
@@ -326,11 +322,8 @@ impl<'a> Lexer<'a> {
         kind
     }
 
-    /// Lex a `$$ ... $$` Typst shorthand body as a single token.
-    ///
-    /// The returned token carries the trimmed content without the delimiters.
-    /// An unterminated `$$` consumes to end of input, matching the parser's
-    /// previous raw-text recovery.
+    /// Lex a trimmed `$$ ... $$` Typst body without delimiters. Recover at
+    /// EOF if the closing delimiter is absent.
     fn lex_typst(&mut self) -> TokenKind {
         self.pos += 2; // opening `$$`
         let content_start = self.pos;
@@ -373,12 +366,8 @@ impl<'a> Lexer<'a> {
     }
 }
 
-/// Tokenize `source` into a lossless token stream.
-///
-/// Whitespace is skipped. Tokens are emitted in source order; the slice's end
-/// serves as end-of-input, so no explicit EOF token is produced. Malformed
-/// input is recovered by emitting [`TokenKind::Ident`] for unrecognized runs
-/// instead of failing.
+/// Tokenize in source order without whitespace or an explicit EOF token.
+/// Recover unrecognized runs as [`TokenKind::Ident`].
 pub fn tokenize(source: &str) -> Vec<Token> {
     Lexer::new(source).run().0
 }

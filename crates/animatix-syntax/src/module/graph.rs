@@ -59,24 +59,16 @@ impl ModuleGraph {
         self
     }
 
-    /// Register an in-memory source for a path.
-    ///
-    /// Paths must be absolute. Imports resolve against the same source map, so
-    /// multi-file programs can be loaded entirely without touching the disk.
-    ///
-    /// Updating a source invalidates all parsed modules. Parent modules can
-    /// cache a `FileId` for a now-replaced import, so conservatively clearing
-    /// the cache avoids silently loading stale imports.
+    /// Register an absolute in-memory path. Imports can resolve from the same
+    /// map without disk access. Invalidate parsed modules so cached parents
+    /// cannot retain a replaced import's `FileId`.
     pub fn add_source(&mut self, path: PathBuf, source: impl Into<String>) {
         self.sources.add_source(path, source.into());
         self.files.clear();
         self.paths.clear();
     }
 
-    /// Remove a previously registered in-memory source, if any.
-    ///
-    /// Like [`Self::add_source`], this clears parsed modules so cached parents
-    /// cannot keep pointing at the removed import.
+    /// Remove a source and clear parsed modules as in [`Self::add_source`].
     pub fn remove_source(&mut self, path: &Path) {
         self.sources.remove_source(path);
         self.files.clear();
@@ -178,15 +170,9 @@ impl ModuleGraph {
         merged
     }
 
-    /// Insert or replace a source without clearing unrelated parsed modules.
-    ///
-    /// Only the replaced path is invalidated. This is the right granularity for
-    /// temporary source overrides, where other imported files remain unchanged.
-    /// Load and cache a single file without resolving its imports.
-    ///
-    /// Analyzer workspaces use this to keep local symbols available when an
-    /// import is missing or intentionally absent. A later `load_program` call
-    /// resolves imports normally, reusing this cached module.
+    /// Cache local symbols without resolving imports, so analyzers can handle
+    /// missing imports. `load_program` later resolves imports normally and
+    /// reuses the cached module.
     pub fn load_file_standalone(&mut self, path: &Path) -> Result<(), ModuleError> {
         let key = self.path_key(path)?;
         if self.paths.contains_key(&key) {
@@ -391,10 +377,8 @@ impl ModuleGraph {
         Ok(result)
     }
 
-    /// Run a loading operation with a temporary in-memory source override.
-    ///
-    /// The previous source for `path` is restored afterwards, and a source that
-    /// did not exist before is removed, on both success and error paths.
+    /// Run with a temporary source override; restore the prior source (or its
+    /// absence) on both success and error.
     pub fn with_source<T>(
         &mut self,
         path: &Path,
@@ -808,7 +792,6 @@ impl ModuleGraph {
             None => return HashMap::new(),
         };
 
-        // Flatten this module's statements (including non-aliased imports)
         let mut sourced = Vec::new();
         let mut visited = Vec::new();
         self.flatten_module_stmts_with_origin(file_id, &mut sourced, &mut visited);
@@ -835,7 +818,6 @@ impl ModuleGraph {
                 if let Some(sub_id) = self.file_id_for_path(&import_path) {
                     let sub_scenes = self.collect_resolved_scenes(sub_id);
                     for (name, data) in sub_scenes {
-                        // Prefix with alias to make it accessible as "alias.SceneName"
                         scenes.insert(format!("{}.{}", alias, name), data);
                     }
                 }
@@ -875,10 +857,8 @@ impl ModuleGraph {
         visited.pop();
     }
 
-    /// Flatten a module's statements into `result`, following non-aliased imports.
-    ///
-    /// `visited` guards against import cycles. Aliased imports are not inlined;
-    /// they stay available through the module namespace instead.
+    /// Inline direct imports with a cycle guard. Aliased imports stay in
+    /// their own namespaces.
     fn flatten_module_stmts(
         &self,
         file_id: FileId,

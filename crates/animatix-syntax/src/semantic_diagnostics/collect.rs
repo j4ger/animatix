@@ -10,11 +10,8 @@ use crate::visit::{AstVisitor, walk_inline_item, walk_stmt};
 use super::checks::{check_actor_properties, check_stmt};
 use super::spans::span_diagnostic;
 
-/// Collect the runtime-parameter names a plot-family actor's declaration
-/// implies: every name that appears as a closure parameter or free identifier
-/// inside its `func` property. Also consumed by `SymbolTable` (and the
-/// analyzer's unresolved-variable check) so assignment targets and bare
-/// references resolve against the same set.
+/// Collect declared plot properties named in `func`. The symbol table and
+/// analyzer use the same set for assignments and bare references.
 pub fn plot_runtime_params(ty: &str, props: &[crate::ast::Property]) -> Vec<String> {
     let is_plot_host = animatix_core::builtins::caps_for_type(ty)
         .is_some_and(|caps| caps.plot_geometry || caps.plot_host);
@@ -24,9 +21,7 @@ pub fn plot_runtime_params(ty: &str, props: &[crate::ast::Property]) -> Vec<Stri
     let Some(func_prop) = props.iter().find(|p| p.name == "func") else {
         return Vec::new();
     };
-    // A declared property counts as a runtime parameter when the func closure
-    // body references it by name (`freq: 2` on `func: (x) => sin(freq * x)`).
-    // references_ident recurses through calls, so `sin(freq * x)` finds `freq`.
+    // Match named properties used inside calls too, e.g. freq in sin(freq * x).
     props
         .iter()
         .filter(|p| p.name != "func")
@@ -41,13 +36,9 @@ fn is_structural_container_type(ty: &str) -> bool {
         .is_some_and(|caps| caps.is_container || caps.is_effect_scope())
 }
 
-/// Collect semantic diagnostics for a parsed program.
-///
-/// This is the single emitter for analyzer-style lint checks. Build/typecheck
-/// diagnostics remain produced by the typechecker and timeline build.
-/// Duplicate labels are detected in the analyzer layer (`duplicates.rs`),
-/// which knows the keyframe/morph scoping rules; a plain `HashMap` iteration
-/// can never observe a duplicate.
+/// Emit analyzer lint diagnostics only. The type checker and build own their
+/// diagnostics; the analyzer's `duplicates.rs` has keyframe/morph scope
+/// information that the deduplicated symbol map loses.
 pub fn collect_semantic_diagnostics(
     stmts: &[Stmt],
     symbols: &SymbolTable,
@@ -69,17 +60,9 @@ pub fn collect_semantic_diagnostics(
             {
                 continue;
             }
-            // An unreferenced *actor* is not a defect: every declared actor
-            // paints, so `caption: Text, text: "…"` that nothing animates is
-            // ordinary source, not dead code. Reporting it as a warning fires
-            // on nearly every example in this repo, and only ever on an actor,
-            // which trains authors to skim the whole diagnostic list. It stays
-            // available as a hint, because the case it genuinely catches ("this
-            // was meant to be wired to something") is invisible to any other
-            // check: `never-revealed` covers actors that never show up, and
-            // nothing covers `clip_shape` declared as a mask source and never
-            // used.
-            // A `let` nobody reads has no such defence — it is simply dead.
+            // Unreferenced actors can still paint; keep a hint for unintended
+            // omissions such as an unused clip_shape. Unread lets are dead
+            // bindings, and never-revealed covers hidden actors separately.
             let severity = if info.kind == LabelKind::Actor {
                 DiagnosticSeverity::Hint
             } else {

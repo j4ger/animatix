@@ -2,9 +2,8 @@ use super::*;
 use crate::ast::{Expr, Property, TargetSegment};
 use crate::diagnostics::DiagnosticPresentation;
 
-/// Bare identifiers are the DSL spelling for string-valued enums
-/// (`align: end`, `easing: ease-out`).  When the property expects a
-/// string, resolve one as `Str` instead of a label/component reference.
+/// Treat bare enum values (`align: end`, `easing: ease-out`) as strings
+/// when the property expects one.
 fn actual_property_type(
     expected: &typing::Type,
     value: &Expr,
@@ -58,10 +57,8 @@ fn check_assignment(
 
     if let Some(seg) = target.first() {
         let label = seg.label_str();
-        // `camera` is the reserved scene-camera target, never a declared
-        // actor; the engine routes its assignments without a track.
-        // `scene.background_color` is a seeded runtime target and intentionally
-        // has no actor declaration. Keep other scene assignments diagnosable.
+        // Camera and scene.background_color are seeded targets, not actor
+        // declarations. Other scene assignments must still be diagnosed.
         let is_scene_background = label == "scene" && property == "background_color";
         let is_defined = is_scene_background
             || label == animatix_core::property::CAMERA_TARGET
@@ -84,12 +81,8 @@ fn check_assignment(
         }
     }
 
-    // `scope.stage.param = value` addresses an effect stage parameter,
-    // which is not on the scope's property table. Validate it against
-    // the stage's declared effect — built-in or manifest-declared —
-    // resolved through the stage label's collected type. A bare
-    // `stage.param = value` resolves the same way when the stage is
-    // the direct target.
+    // Both scope.stage.param and stage.param use the declared effect's
+    // parameters (built-in or manifest), not the host's property table.
     let stage_label = target.last().map(|seg| seg.label_str());
     let effect_ty = stage_label
         .and_then(|label| symbols.inline_child_type(label))
@@ -165,14 +158,9 @@ fn check_assignment(
             }
         }
     } else if let Some(stage_label) = stage_param_segment(target, symbols, property) {
-        // A `scope.stage.param` target whose stage type is not a known
-        // effect (typically a plugin effect whose library is not
-        // loaded) is still *stage-parameter* position, not a host
-        // property assignment. Checking it against the host actor's
-        // property table produced false `type-mismatch` warnings — e.g.
-        // `panel.pix.size = 6` compared against `Filter.size` (Vec2)
-        // because `Pixelate` was unknown. Stay silent instead: the
-        // unknown effect type is already reported elsewhere.
+        // Unknown effects are reported separately. Don't validate their
+        // parameters as host properties (e.g. a missing Pixelate's scalar
+        // size against Filter.size's Vec2).
         let _ = stage_label;
     } else {
         let resolved = target.first().and_then(|seg| symbols.labels.get(seg.label_str()));
@@ -236,25 +224,17 @@ fn check_actor_decl(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let (line, col, _end_line, end_col) = span_positions(span);
-    // Actor declaration spans are not populated by the parser, so a
-    // diagnostic anchored on the declaration would fall back to the
-    // file start. Locate this declaration's own `label: Type` token
-    // pair instead, so each of several same-typed declarations points
-    // at its own line rather than the first one in the file.
+    // Without an actor declaration span, match its own label: Type token
+    // pair so same-type declarations don't share a diagnostic position.
     let type_range = find_decl_type_range(tokens, source, label, ty);
 
-    // Component instances are valid actor types too: accept local and
-    // imported (`pub component`) components as well as namespaced ones
-    // (`import as` + `alias.Component`), not just builtin/primitive types.
+    // Accept local and imported components, including alias.Component.
     let ty_known = symbols.types.contains(ty)
         || symbols.components.contains_key(ty)
         || symbols.resolve_namespaced_component(ty).is_some();
     if !ty_known {
-        // A genuinely unknown type cannot render, and the build layer
-        // rejects it as an error (`unknown-actor-type`). Report the
-        // same severity here so the editor and the CLI agree; only a
-        // registered primitive whose extension plugin is missing stays
-        // a warning, and that case is not visible at this layer.
+        // Match the build's unknown-actor-type error. Missing plugins for
+        // known types are warnings handled outside this check.
         let (ty_line, ty_col, ty_end_col) = match type_range {
             Some((start, end)) => (start.0 + 1, start.1 + 1, end.1 + 1),
             None => (line, col, end_col),
@@ -287,9 +267,6 @@ pub(super) fn check_actor_properties(
         let (line, col, _, end_col) = span_positions(span);
         let plot_params = plot_runtime_params(ty, props);
         for prop in props {
-            // Point at the property's own value span so the squiggle
-            // lands on the offending property rather than the actor
-            // declaration's first character.
             let (prop_line, prop_col, prop_end_line, prop_end_col) =
                 property_positions(prop, source, line, col, end_col);
             if !known_props.contains(&prop.name) && !plot_params.contains(&prop.name) {

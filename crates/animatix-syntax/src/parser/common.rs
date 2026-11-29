@@ -1,8 +1,5 @@
-//! Shared parser types and factory functions (token-level).
-//!
-//! The parser consumes the lossless token stream produced by [`crate::token`],
-//! so all leaf combinators here match [`TokenKind`]s rather than characters.
-//! Whitespace and comments are already handled by the tokenizer.
+//! Parser helpers over [`crate::token`]'s lossless stream. Leaf combinators
+//! match [`TokenKind`]s; the tokenizer handles whitespace and comments.
 
 use chumsky::input::MapExtra;
 use chumsky::prelude::*;
@@ -40,9 +37,7 @@ pub(crate) fn source_span(index: &SourceIndex<'_>, bytes: ByteSpan) -> Option<Sp
 
 // Identifier parser
 
-/// Parse an identifier. Reserved keywords are already classified as
-/// [`crate::token::TokenKind::Keyword`] by the tokenizer, so matching an
-/// `Ident` token is sufficient.
+/// Parse an identifier; the lexer already distinguishes [`crate::token::TokenKind::Keyword`].
 pub(crate) fn ident<'src>() -> IdentParser<'src> {
     token_parser::ident().boxed()
 }
@@ -79,11 +74,8 @@ fn ident_occ_with<'src>(
         .boxed()
 }
 
-/// Run `parser` inside a new lexical scope.
-///
-/// The scope is entered before the first token of `parser` and left after it
-/// succeeds. Callers only use this after a construct has committed to its
-/// syntax, so failed alternatives do not corrupt valid parses.
+/// Run in a fresh lexical scope, leaving it on success. Call only after
+/// committing to the syntax: failed alternatives must not leak scopes.
 pub(crate) fn scoped<'src, T: 'src>(
     parser: impl Parser<'src, StrInput<'src>, T, ParserExtra<'src>> + Clone + 'src,
 ) -> Boxed<'src, 'src, StrInput<'src>, T, ParserExtra<'src>> {
@@ -328,16 +320,9 @@ pub(crate) fn modifiers<'src>(
 
 // Easing extraction
 
-/// Scan modifiers for `ease: ...` and extract the easing value.
-///
-/// Both the bare-name form (`ease: expo-out`) and the parameterized form
-/// (`ease: cubic-bezier(0.16, 1, 0.3, 1)`) are consumed here; the arity rules
-/// live in [`parse_easing_call`] so no second copy can drift.
-///
-/// Only a *resolvable* easing is consumed (and its modifier removed). Unknown
-/// names stay in the list so the build layer's `parse_timing_modifiers` can
-/// report them — the parse layer has no diagnostics, so dropping them here
-/// would silence the typo forever.
+/// Consume a valid `ease:` modifier, bare (`expo-out`) or parameterized
+/// (`cubic-bezier(0.16, 1, 0.3, 1)`). [`parse_easing_call`] owns arity.
+/// Keep unknown values for build's `parse_timing_modifiers` diagnostics.
 pub(crate) fn extract_easing(modifiers: &mut Vec<Modifier>) -> Option<crate::easing::Easing> {
     let mut easing = None;
     modifiers.retain(|m| {
@@ -346,7 +331,6 @@ pub(crate) fn extract_easing(modifiers: &mut Vec<Modifier>) -> Option<crate::eas
                 easing = Some(parsed);
                 return false;
             }
-            // Unresolvable ease value: keep for the build-layer warning.
             return true;
         }
         true

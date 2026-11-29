@@ -67,13 +67,9 @@ pub(super) fn expand_statements_inner(
     (expanded, registry)
 }
 
-/// Recursively expand component instances inside inline items (container children).
-///
-/// Returns the expanded inline items plus any statements hoisted out of the
-/// container: component bodies may contain non-declaration statements
-/// (`always`, assignments, reactive bindings, ...) which have no inline form.
-/// They are rewritten to the instance's dotted labels and must be appended to
-/// the enclosing statement list by the caller instead of being dropped.
+/// Expand inline components. Append hoisted behavior (`always`, assignments,
+/// reactive bindings) to the outer statement list: it has no inline form and
+/// already targets the instance's dotted labels.
 pub(super) fn expand_inline_items(
     items: &[InlineItem],
     components: &HashMap<String, ComponentEntry>,
@@ -107,8 +103,6 @@ pub(super) fn expand_inline_items(
                     for stmt in instance_stmts {
                         match stmt_to_inline_item(&stmt) {
                             Some(inline) => result.push(inline),
-                            // Component-internal statements (always,
-                            // assignments, ...) survive via hoisting.
                             None => hoisted.push(stmt),
                         }
                     }
@@ -170,9 +164,8 @@ pub(super) fn expand_inline_items(
             } => {
                 let (expanded_body, nested_hoisted) =
                     expand_inline_items(body, components, registry, ctx);
-                // Statements hoisted from inside a for-loop body escape to the
-                // enclosing statement list (a for-loop inline item cannot hold
-                // statements); they run once at build time.
+                // Inline loops cannot contain these statements. Hoist them
+                // to the enclosing list, where they run once at build time.
                 hoisted.extend(nested_hoisted);
                 result.push(InlineItem::ForLoop {
                     var: var.clone(),
@@ -199,9 +192,7 @@ pub(super) fn expand_inline_items(
     (result, hoisted)
 }
 
-/// Keep an indexed component declaration's identity on the expanded root.
-/// The build loop resolves this expression after binding the loop variables,
-/// just as it does for an indexed primitive declaration.
+/// Keep the index expression on the expanded root until build binds loop variables.
 pub(super) fn carry_instance_array_index(
     mut statements: Vec<Stmt>,
     array_index: &Option<Expr>,
@@ -217,10 +208,8 @@ pub(super) fn carry_instance_array_index(
     statements
 }
 
-/// Attach an indexed component's root index to its internal actor targets.
-/// Declarations keep their source labels for hierarchy construction; indexed
-/// assignments and actions carry the root index so build/runtime resolution
-/// can address the concrete instance.
+/// Attach the root index to assignments and actions so they address the
+/// concrete instance. Keep declaration labels for hierarchy construction.
 fn specialize_component_references(
     statements: Vec<Stmt>,
     instance_label: &str,
@@ -326,28 +315,18 @@ pub(super) fn stmt_to_inline_item(stmt: &Stmt) -> Option<InlineItem> {
             modifiers: modifiers.clone(),
             children: children.clone(),
         }),
-        // Intentional: only actor declarations have an inline form. Callers
-        // filter_map over this, so non-actor statements (actions, lets,
-        // keyframes, ...) simply do not participate in inline-item contexts.
+        // Non-actor statements have no inline form.
         _ => None,
     }
 }
 
-/// Universal actor properties that may be written directly on a component
-/// instance. They are forwarded onto the expanded root actor (which carries
-/// the instance label) so instance-level placement and visibility work
-/// without wrapping the instance in a `Group`. Props sharing a name with a
-/// component parameter remain template bindings, not forwards.
+/// Instance props forwarded to the expanded root, except names that bind
+/// component parameters.
 pub(crate) const INSTANCE_FORWARDED_PROPS: &[&str] = &["opacity", "at", "anchor", "offset"];
 
-/// Apply an instance-level `opacity` to a single-root component's root actor
-/// as a multiplicative group opacity.
-///
-/// Forwarding the value as a plain property would make it replace the root
-/// actor's own authored opacity (`0.5` on both would stay `0.5` instead of
-/// `0.25`) — a component instance must behave like a group, not like a style
-/// override. Compose the root's existing expression with the instance one; a
-/// root without an authored opacity gets the instance value unchanged.
+/// Apply group opacity without a wrapper: multiply the root's opacity by
+/// the instance's opacity (`0.5 × 0.5 = 0.25`), or use the instance value
+/// alone if the root has no authored opacity.
 fn multiply_instance_opacity(props: &mut Vec<Property>, instance_opacity: &Property) {
     let existing = props.iter().rposition(|p| p.name == "opacity").map(|index| props.remove(index));
     let value = match existing {
@@ -456,9 +435,8 @@ pub(super) fn expand_component_instance(
         instance_label.to_string(),
     ));
 
-    // Resolve nested component types in the module that defined this
-    // component. Merge the caller scope as well so slot-fill items keep their
-    // lexical component names; defining-module names take precedence.
+    // Slot fills keep caller names; the component's defining module wins
+    // when both scopes define a name.
     let scoped_components = ctx.component_scope(&component.source_path).map(|scope| {
         let mut merged = components.clone();
         merged.extend(scope.iter().map(|(name, entry)| (name.clone(), entry.clone())));
@@ -473,7 +451,7 @@ pub(super) fn expand_component_instance(
 
     let slot_fills = collect_instance_slots(instance_children, component, instance_label, ctx);
 
-    // Resolve slots on original component body BEFORE rewriting labels
+    // Resolve slots before rewriting their original labels.
     let resolved = resolve_slots(&component.definition.body, &slot_fills);
 
     let rewritten = resolved
@@ -485,13 +463,8 @@ pub(super) fn expand_component_instance(
     let rewritten =
         specialize_component_references(rewritten, instance_label, instance_array_index.as_ref());
 
-    // Universal actor properties (opacity/at/anchor/offset) written on the
-    // instance. These are forwarded onto the expanded root actor (single-root
-    // body) or the wrapper Group (multi-root body) so instance-level
-    // placement/visibility works without an extra hand-written wrapper. The
-    // Group/root carries the instance label, and later duplicate props win
-    // during the build, so appended forwards override the component's
-    // internal defaults.
+    // Forward instance placement to the root or wrapper Group. Appended
+    // properties win over authored defaults in the build.
     let forwarded: Vec<Property> = instance_props
         .iter()
         .filter(|p| {
@@ -501,7 +474,6 @@ pub(super) fn expand_component_instance(
         .cloned()
         .collect();
 
-    // Collect methods from rewritten statements.
     let mut instance_methods: HashMap<String, crate::module::FnTemplate> = HashMap::new();
     let filtered: Vec<Stmt> = rewritten
         .into_iter()
@@ -575,9 +547,7 @@ fn assemble_component_instance(
     forwarded: Vec<Property>,
     registry: InstanceFnRegistry,
 ) -> (Vec<Stmt>, InstanceFnRegistry) {
-    // Split the expanded body into actor declarations (which can become
-    // container children) and behavior statements (`always`, assignments, ...)
-    // that must stay at the enclosing statement list.
+    // Actors can become inline children; hoist behavior to the enclosing list.
     let mut actors: Vec<Stmt> = Vec::new();
     let mut hoisted: Vec<Stmt> = Vec::new();
     for stmt in expanded_stmts {
@@ -588,19 +558,10 @@ fn assemble_component_instance(
         }
     }
 
-    // Multi-statement component bodies must not expand into sibling top-level
-    // statements: doing so orphans the instance wrapper, because the build
-    // creates the instance track (e.g. `card`) as a root node with an empty
-    // children list while the remaining `card.*` statements become independent
-    // roots (each seeded with the hidden-by-default pre-keyframe opacity). Wrap
-    // the top-level actors in a Group labeled with the instance label so the
-    // build links them under one parent — a single root, with opacity and
-    // transform context shared across the whole subtree. The Group (not merely
-    // nesting under the first actor) is required because a shape root (e.g. a
-    // `Rect` frame) does not render children as a group; a generic Group
-    // container does. It also receives the instance root's authored `size` so a
-    // parent layout container sizes the instance cell correctly instead of
-    // collapsing a zero-sized wrapper.
+    // A multi-root instance needs a Group: sibling expansion makes dotted
+    // children independent roots (hidden by default before the first keyframe),
+    // and a shape root cannot group them. The wrapper shares transform/opacity
+    // and needs the root's authored size so parent layout won't collapse it.
     if actors.len() > 1 {
         let mut children: Vec<InlineItem> = Vec::new();
         let mut root_size: Option<Property> = None;
@@ -608,22 +569,14 @@ fn assemble_component_instance(
             if let Stmt::ActorDecl { label, props, .. } = &mut stmt
                 && label == instance_label
             {
-                // The component's first (root) statement carries the bare
-                // instance label after rewriting. Move that label onto a
-                // dotted child name so the wrapper Group can own the
-                // instance label without a duplicate-track collision.
-                // References to the instance root now resolve to the Group
-                // (the whole component), which is the correct target after
-                // the wrap.
+                // Reserve the instance label for the whole Group; move the
+                // previous root to a dotted child to avoid duplicate tracks.
                 if let Some(root) = &root_label {
                     *label = format!("{}.{}", instance_label, root);
                 }
-                // Snapshot the instance root's authored size so the wrapper
-                // Group carries the component's bounds for layout parents.
                 root_size = props.iter().find(|p| p.name == "size").cloned();
-                // The wrapper receives the authored relative size. Its root
-                // child then fills that allocated cell instead of applying
-                // the same percentage a second time.
+                // Size the wrapper from the authored value; the child fills
+                // that cell so relative sizing is applied only once.
                 normalize_group_root_size(props);
             }
             if let Some(inline) = stmt_to_inline_item(&stmt) {
@@ -652,10 +605,7 @@ fn assemble_component_instance(
         return (out, registry);
     }
 
-    // Single-root (or no-actor) body: the instance label lives on the root
-    // actor. Forward placement props onto it so instance-level placement works
-    // without wrapping; `opacity` is composed multiplicatively with the root's
-    // own authored value so the instance acts as a group opacity.
+    // Without a wrapper, forward placement and multiply the root's opacity.
     let instance_opacity = forwarded.iter().find(|p| p.name == "opacity").cloned();
     let forwarded: Vec<Property> = forwarded.into_iter().filter(|p| p.name != "opacity").collect();
     if !forwarded.is_empty() || instance_opacity.is_some() {
@@ -708,11 +658,8 @@ fn is_percent_literal(value: &str) -> bool {
     value.strip_suffix('%').is_some_and(|number| number.parse::<f64>().is_ok())
 }
 
-/// Carry an indexed parent component's identity into methods on nested
-/// component instances. Their labels include the parent path (for example
-/// `cards.badge`), while the array index belongs to the parent's first path
-/// segment. A nested component with its own index keeps its more specific
-/// binding.
+/// Inherit the index in the first path segment of nested method targets
+/// (e.g. `cards.badge`) unless the nested instance has its own index.
 fn specialize_nested_instance_methods(
     registry: &mut InstanceFnRegistry,
     instance_label: &str,

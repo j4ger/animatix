@@ -1,8 +1,4 @@
-//!
-//! Top-level parsers for the Animatix DSL.
-//!
-//! These parsers handle constructs that appear at the top level of a `.amx` file:
-//! scene declarations, keyframes, config blocks, and `play` transitions.
+//! Top-level scenes, keyframes, configuration and transitions.
 
 use chumsky::input::MapExtra;
 use chumsky::prelude::*;
@@ -135,11 +131,8 @@ pub(crate) fn parser<'src>(
             span,
         });
 
-    // Recovery synchronization point: a token that can begin a fresh top-level
-    // statement. When a statement fails to parse, the recovery strategy skips
-    // forward to the next such token instead of abandoning the whole file, so
-    // one malformed statement does not blind the analyzer to everything after
-    // it.
+    // Resume at a top-level statement start so one error doesn't hide the
+    // rest of the file from the analyzer.
     let statement_start = select! {
         TokenKind::Hash | TokenKind::Comment(_) => (),
         TokenKind::Keyword(k) if k == "config" || k == "play" => (),
@@ -167,9 +160,7 @@ pub(crate) fn parser<'src>(
             other => other,
         }),
     ))
-    // Skip the offending run of tokens and resume at the next statement start.
-    // `any()` consumes at least one token, so the repeat always advances and
-    // can never spin on the same position.
+    // any() consumes at least one token so repeated recovery always advances.
     .recover_with(skip_then_retry_until(any().ignored(), statement_start))
     .repeated()
     .collect::<Vec<_>>()
@@ -278,12 +269,8 @@ pub fn group_scenes(flat: Vec<Stmt>) -> Vec<Stmt> {
                 });
             },
             Stmt::Config { .. } => {
-                // A `config` block anywhere inside a scene is that scene's
-                // configuration, whatever precedes it. Requiring the scene to
-                // still be empty lets one leading statement — an `import`,
-                // which belongs to no keyframe — demote the block into the
-                // scene body, leaving `Scene.config` empty for the composition
-                // to fall back on keyframe-span duration.
+                // Scene config applies even after a leading import. Leaving
+                // it in the body would make duration fall back to keyframes.
                 if let Some(Stmt::Scene { ref mut config, .. }) = current_scene
                     && let Stmt::Config { settings, .. } = stmt
                 {
@@ -316,12 +303,8 @@ pub(crate) fn parse_transition_from_modifiers(
     let mut transition_id: Option<String> = None;
     let mut duration_ms: u64 = 0;
 
-    // `ease:` is a named modifier, so the ident loop below would skip it and
-    // every transition would run Linear no matter what the author wrote —
-    // while the compositor downstream does apply the easing. Lift it first
-    // through the shared extractor, which also handles the parameterized
-    // `ease: cubic-bezier(…)` form and leaves unresolvable values in place for
-    // the build layer to report.
+    // Extract named ease (including cubic-bezier) before the identifier-only
+    // loop. Keep invalid values for build diagnostics.
     let easing = common::extract_easing(modifiers).unwrap_or(crate::easing::Easing::Linear);
 
     for m in modifiers.iter() {
