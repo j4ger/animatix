@@ -63,18 +63,14 @@ impl SourceIndex {
                     property,
                     value_span: Some(span),
                     ..
-                } => {
-                    // Index the final static actor label, not its path.
-                    if let Some(TargetSegment::Static(actor)) = target.last() {
-                        self.assignments.insert((actor.clone(), property.clone()), *span);
-                    }
-                },
-                Stmt::ReactiveBinding {
+                }
+                | Stmt::ReactiveBinding {
                     target,
                     property,
                     value_span: Some(span),
                     ..
                 } => {
+                    // Index the final static actor label, not its path.
                     if let Some(TargetSegment::Static(actor)) = target.last() {
                         self.assignments.insert((actor.clone(), property.clone()), *span);
                     }
