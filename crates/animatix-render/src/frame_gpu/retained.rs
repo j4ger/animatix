@@ -67,7 +67,18 @@ impl FrameGpu {
         let direct = eligible
             && self.retained.previous.len() + 1 == draws.len()
             && matches!(draws.last(), Some(Draw::Spatial { .. }));
-        let count = if direct && common == 0 {
+        // A still-valid background stays cached when the foreground stops
+        // moving. Growing the prefix would repaint the whole background for
+        // the sake of a few additional draws.
+        let reuse = self.retained.cached.as_ref().filter(|(count, transform, clear, view)| {
+            *count <= common
+                && *transform == raster
+                && *clear == color
+                && dimensions(view) == (w, h)
+        });
+        let count = if let Some((count, ..)) = reuse {
+            *count
+        } else if direct && common == 0 {
             draws.len() - 1
         } else {
             common
@@ -79,20 +90,17 @@ impl FrameGpu {
                 .encode_draws(draws, destination, raster, None, clear, encoder)
                 .map_err(|e| e.to_string());
         }
-        let cached = &mut self.retained.cached;
-        if count > common
-            || !cached.as_ref().is_some_and(|(n, r, c, v)| {
-                *n == count && *r == raster && *c == color && dimensions(v) == (w, h)
-            })
-        {
-            *cached = None;
+        let base = if let Some((_, _, _, view)) = reuse {
+            view.clone()
+        } else {
+            self.retained.cached = None;
             let view = target(&self.device, w, h);
             self.raster
                 .render_draws(&draws[..count], &view, raster, None, clear)
                 .map_err(|e| e.to_string())?;
-            *cached = Some((count, raster, color, view));
-        }
-        let base = cached.as_ref().unwrap().3.clone();
+            self.retained.cached = Some((count, raster, color, view.clone()));
+            view
+        };
         let suffix = &draws[count..];
         if direct && let Some((Draw::Spatial { layer, transform }, changing)) = suffix.split_last()
         {
@@ -114,6 +122,13 @@ impl FrameGpu {
                     view
                 };
                 let rect = placement.transform_rect_bbox(layer.bounds);
+                let [width, height] = layer.size.map(|n| n * 2);
+                let settings = if dimensions(&foreground) == (width, height) {
+                    [3., 1., 0., 0.]
+                } else {
+                    // A packed spatial pass samples only the rendered viewport.
+                    [4., 1., width as f32, height as f32]
+                };
                 self.compositor.encode(
                     &self.device,
                     encoder,
@@ -134,7 +149,7 @@ impl FrameGpu {
                             rect.width() as f32,
                             rect.height() as f32,
                         ],
-                        settings: [3., 1., 0., 0.],
+                        settings,
                     },
                 );
                 return Ok(());

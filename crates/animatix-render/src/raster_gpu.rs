@@ -14,8 +14,8 @@ use glifo::Glyph as GpuGlyph;
 use kurbo::Affine;
 use peniko::{Brush, Compose, ImageAlphaType, ImageFormat};
 use vello_gpu::{
-    ClearSettings, Image, ImageSource, RenderOptions, RenderTarget, RenderTargetConfig, Resources,
-    Scene as GpuScene, TargetInit, TextureBindings, TextureId, TextureRegion,
+    ClearSettings, Image, ImageSource, RectU16, RenderOptions, RenderTarget, RenderTargetConfig,
+    Resources, Scene as GpuScene, TargetInit, TextureBindings, TextureId, TextureRegion,
 };
 use wgpu::{CommandEncoder, Device, Queue, TextureFormat, TextureView};
 
@@ -164,6 +164,7 @@ impl RasterGpu {
 
         let mut resolved = Vec::new();
         let mut spatial_textures;
+        let mut spatial_regions = Vec::new();
         let (draws, external) = if draws.iter().any(|d| matches!(d, Draw::Spatial { .. })) {
             spatial_textures = external.cloned().unwrap_or_default();
             let mut id = (1u64 << 63) - 1;
@@ -178,6 +179,12 @@ impl RasterGpu {
                         id -= 1;
                     }
                     let view = self.spatial_view(layer, encoder, slot)?;
+                    let [width, height] = layer.size.map(|n| (n * 2) as u16);
+                    if u32::from(width) != view.texture().width()
+                        || u32::from(height) != view.texture().height()
+                    {
+                        spatial_regions.push((id, RectU16::new(0, 0, width, height)));
+                    }
                     spatial_textures.insert(id, view);
                     resolved.push(Draw::Texture {
                         id,
@@ -233,6 +240,7 @@ impl RasterGpu {
             draws,
             raster,
             external,
+            &spatial_regions,
             &mut bindings,
             &mut self.image_views,
         )?;
@@ -359,6 +367,7 @@ fn encode_draws_to_scene(
     draws: &[Draw],
     raster: Affine,
     external: Option<&ExternalTextures>,
+    spatial_regions: &[(u64, RectU16)],
     bindings: &mut TextureBindings,
     image_views: &mut ImageViewCache,
 ) -> Result<(), RenderError> {
@@ -470,8 +479,15 @@ fn encode_draws_to_scene(
                         "missing external texture binding for scene texture {id}"
                     ))
                 })?;
-                let width = f64::from(view.texture().width());
-                let height = f64::from(view.texture().height());
+                let region = spatial_regions
+                    .iter()
+                    .find(|(texture, _)| texture == id)
+                    .map(|(_, rect)| *rect);
+                let (width, height) = region.map_or_else(
+                    || (view.texture().width(), view.texture().height()),
+                    |rect| (u32::from(rect.width()), u32::from(rect.height())),
+                );
+                let (width, height) = (f64::from(width), f64::from(height));
                 if width <= 0.0 || height <= 0.0 {
                     return Err(RenderError::FrameRender(format!(
                         "external texture {id} has an empty extent"
@@ -484,7 +500,11 @@ fn encode_draws_to_scene(
                         * Affine::scale_non_uniform(rect.width() / width, rect.height() / height),
                 );
                 scene.set_paint(Image {
-                    image: ImageSource::external_texture(TextureId(*id), TextureRegion::Full, true),
+                    image: ImageSource::external_texture(
+                        TextureId(*id),
+                        region.map_or(TextureRegion::Full, TextureRegion::Rect),
+                        true,
+                    ),
                     sampler: peniko::ImageSampler::new().with_alpha(*opacity),
                 });
                 scene.fill_rect(rect);

@@ -41,12 +41,20 @@ fn fs(vertex: Vertex) -> @location(0) vec4f {
     if any(point < params.clip.xy) || any(point >= params.clip.zw) {
         return base;
     }
+    let uv = (point - params.source.xy) / params.source.zw;
+    // A spatial pass may occupy a viewport within a larger attachment.
+    if mode == 4u {
+        let extent = params.settings.zw;
+        let texel = clamp(uv * extent, vec2f(0.5), extent - 0.5);
+        let foreground = textureSampleLevel(source_texture, linear_sampler,
+            texel / vec2f(textureDimensions(source_texture)), 0.0);
+        return foreground + base * (1.0 - foreground.a);
+    }
     let half_size = (params.clip.zw - params.clip.xy) * 0.5;
     let corner = min(params.settings.z, min(half_size.x, half_size.y));
     let q = abs(point - (params.clip.xy + half_size)) - half_size + corner;
     let distance = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - corner;
     let coverage = 1.0 - smoothstep(0.0, 1.0, distance);
-    let uv = (point - params.source.xy) / params.source.zw;
     let foreground = textureSampleLevel(source_texture, linear_sampler, uv, 0.0);
     let alpha = coverage * params.settings.y;
     let overlay = foreground * alpha;

@@ -209,7 +209,13 @@ layer following that run can composite its cropped GPU texture directly.
 When a moving 2D mark sits between the stable paints and a final spatial
 layer, the renderer copies the stable background into a reusable target,
 adds the changed vector suffix there, then composites the spatial layer.
-This preserves their original paint order.
+This preserves their original paint order. If more paints become stable, an
+existing prefix remains valid and can still supply the background.
+
+Transient spatial color and depth attachments round their capacity to a
+64-texel grid. The pass draws into the requested viewport, and compositors
+sample that exact region. Small changes in the projected extent can share
+attachments within the same capacity bucket.
 
 Web playback can reduce the local depth sampling density independently of the
 canvas raster. Diagnostics and editing hit regions use the full target density.

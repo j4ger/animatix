@@ -562,3 +562,66 @@ fn merged_present_matches_separate_full_image_for_rgba_bgra_and_resized_targets(
         );
     }
 }
+
+#[test]
+fn padded_spatial_layers_keep_their_active_bounds_with_and_without_foreground() {
+    use animatix::scene::Draw;
+    use animatix::timeline::{SceneDimensions, Timeline};
+    use animatix_render::frame_gpu::FrameGpu;
+
+    let Some((device, queue, _)) = headless_device() else {
+        return skip_if_no_gpu();
+    };
+    let source = r#"
+#0s
+bg: Rect, at:(64,48), size:(128,96), color:hex_color("203040")
+space: Space3D, at:(90,48), view:"top" {
+    block: Box3D, size:(25,14,8), shade:"flat", color:hex_color("ff0000")
+}
+#1s
+block.size = (34,20,8) [1s]
+"#;
+    let mut renderer = FrameGpu::new(&device, &queue);
+    let output = render_target(&device, [128, 96], "spatial output");
+    let dimensions = SceneDimensions {
+        width: 128,
+        height: 96,
+    };
+    for foreground in [
+        "",
+        "mark: Rect, at:(90,48), size:(6,6), color:hex_color(\"00ff00\")\n",
+    ] {
+        let source = source.replace("#1s", &format!("{foreground}#1s"));
+        let (ast, errors) = animatix_syntax::parser::parse_source(&source);
+        assert!(errors.is_empty(), "{errors:?}");
+        let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
+        assert!(!report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
+        let timeline = report.output;
+        timeline.set_gpu_spatial(true);
+        for time in [0.0, 2.0, 0.0] {
+            let scene = timeline.evaluate(time, dimensions);
+            assert!(scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })));
+            renderer.render_frame_into(&scene, &output.view, Affine::IDENTITY).unwrap();
+            let bytes = readback(&device, &queue, &output);
+            let pixel = |x: usize, y: usize| &bytes[(y * 128 + x) * 4..(y * 128 + x + 1) * 4];
+            assert_eq!(
+                pixel(90, 48),
+                if foreground.is_empty() {
+                    &[255, 0, 0, 255]
+                } else {
+                    &[0, 255, 0, 255]
+                }
+            );
+            assert_eq!(pixel(100, 48), &[255, 0, 0, 255]);
+            assert_eq!(
+                pixel(103, 48),
+                if time == 0. {
+                    &[32, 48, 64, 255]
+                } else {
+                    &[255, 0, 0, 255]
+                }
+            );
+            assert_eq!(pixel(111, 48), &[32, 48, 64, 255]);
+        }
+    }
+}

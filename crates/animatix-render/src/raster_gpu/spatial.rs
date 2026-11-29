@@ -91,7 +91,8 @@ impl SpatialGpu {
         faces: &[Option<TextureView>],
         slot: usize,
     ) -> TextureView {
-        let (color, depth) = self.attachments(device, layer.size, slot);
+        let [width, height] = layer.size.map(|n| n * 2);
+        let (color, depth) = self.attachments(device, [width, height], slot);
         let (buffer, batches) = self.batches(device, layer, faces);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Animatix spatial depth"),
@@ -114,6 +115,8 @@ impl SpatialGpu {
             }),
             ..Default::default()
         });
+        pass.set_viewport(0., 0., width as f32, height as f32, 0., 1.);
+        pass.set_scissor_rect(0, 0, width, height);
         for batch in &batches {
             match batch {
                 Batch::Quads {
@@ -147,7 +150,14 @@ impl SpatialGpu {
         size: [u32; 2],
         slot: usize,
     ) -> (TextureView, TextureView) {
-        let [w, h] = size.map(|v| v * 2);
+        // Bucket transient attachment capacity while retaining the exact
+        // viewport and sampling region. Cached finished layers use exact size.
+        let [w, h] = if slot < self.slots.len() {
+            let limit = device.limits().max_texture_dimension_2d;
+            size.map(|n| (n.div_ceil(64) * 64).min(limit))
+        } else {
+            size
+        };
         let alloc = || (attachment(device, w, h, false), attachment(device, w, h, true));
         // Keep at most 32 MiB of reusable color/depth attachments. Evicting
         // a slot leaves any already encoded use alive through its own handles.
