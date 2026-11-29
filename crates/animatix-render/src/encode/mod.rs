@@ -1,16 +1,5 @@
-//! Shared export types and audio muxing.
-//!
-//! This module defines:
-//! - [`ExportError`] — unified error type for all export paths
-//! - [`ExportOptions`], [`ExportSettings`], [`MaxRenderThreads`], [`VideoCodec`],
-//!   [`H264Preset`] — configuration, progress and cancellation
-//!
-//! Sub-modules contain the actual encoding implementations for each format.
-//! Each format exposes one `*_with_options` entry point per target shape plus a
-//! convenience wrapper that defaults the debug options and [`ExportOptions`].
-//!
-//! The error type's trait implementations live in `export_error`, the config
-//! types' implementations in `impls`. Video export and audio mixing use libav in process.
+//! Shared export settings, progress, errors, and format entry points.
+//! Video encoding and audio mixing use libav in process.
 
 #[cfg(feature = "video")]
 pub mod gif;
@@ -73,17 +62,14 @@ use std::sync::atomic::{AtomicBool, AtomicU32};
 pub struct ExportSettings {
     /// Render thread limit. `Auto` picks based on format, resolution, and duration.
     pub max_render_threads: MaxRenderThreads,
-    /// Video encoder selection. `Auto` probes hardware first.
+    /// Video encoder selection. `Auto` uses libx264 for H.264 or libvpx-vp9 for WebM.
     pub video_codec: VideoCodec,
     /// libx264 quality-speed preset. Ignored for hardware encoders.
     pub h264_preset: H264Preset,
 }
 
-/// Everything an export needs besides the source, geometry and output path.
-///
-/// `progress` and `cancel` are borrowed from the caller's worker state: the GUI
-/// shares them with the UI thread, the CLI passes `None`. `None` means the
-/// export does not observe that channel, not that a default one is created.
+/// Per-export settings and optional caller-owned progress and cancellation.
+/// The GUI shares those values with its UI thread; `None` disables a channel.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ExportOptions<'a> {
     /// Encoder and thread configuration.
@@ -129,10 +115,8 @@ pub enum MaxRenderThreads {
 /// Video encoder selection for MP4/WebM exports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VideoCodec {
-    /// Software H.264 (`libx264`) — the portable default. `find_encoder` only
-    /// proves a hardware encoder *exists* in the FFmpeg build, not that it can
-    /// initialize (h264_nvenc registers fine and then fails on machines without
-    /// CUDA), so "auto" means the encoder that always works.
+    /// Portable software default: libx264 for H.264, libvpx-vp9 for WebM.
+    /// FFmpeg may list hardware encoders even when they cannot initialize.
     Auto,
     /// Software H.264 encoder (libx264).
     Libx264,

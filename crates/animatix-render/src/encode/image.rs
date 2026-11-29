@@ -1,7 +1,4 @@
-//! Image (PNG) single-frame export.
-//!
-//! Single-timeline and multi-scene composition image rendering to PNG files
-//! using the `image` crate.
+//! Single-frame export of timelines or compositions via the `image` crate.
 
 use animatix::composition::Composition;
 use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
@@ -67,8 +64,7 @@ pub fn render_image_timeline_with_options_and_grayscale(
     options: ExportOptions<'_>,
     grayscale: bool,
 ) -> Result<(), ExportError> {
-    // A single frame has no thread configuration to apply and no frames to
-    // count; cancellation is still honoured before the GPU work starts.
+    // Check cancellation before any GPU work, even for a single frame.
     let ExportOptions { cancel, .. } = options;
     if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
         return Err(ExportError::Cancelled);
@@ -81,9 +77,7 @@ pub fn render_image_timeline_with_options_and_grayscale(
             message: e,
         })?;
     save_rendered_image(frame.width, frame.height, &frame.rgba, output_file, grayscale)?;
-    // Headless workflows (CI, scripts) have no GUI diagnostics panel — drain
-    // the frame's runtime diagnostics so frame-time failures (plot closure
-    // errors, filter fallbacks) are visible on stderr too.
+    // Headless clients need frame diagnostics on stderr (e.g. plot errors or filter fallbacks).
     for diagnostic in timeline.runtime_diagnostics() {
         let location = diagnostic
             .location
@@ -98,8 +92,7 @@ pub fn render_image_timeline_with_options_and_grayscale(
 
 /// Render a multi-scene composition to a PNG image at the given time.
 ///
-/// A composition frame is a single raster with no frames to count, so there is
-/// no progress/cancel variant of this entry point.
+/// This single-frame entry point does not take progress or cancellation callbacks.
 pub fn render_image_composition(
     composition: &Composition,
     width: u32,

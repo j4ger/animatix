@@ -1,9 +1,4 @@
-//! Storyboard contact sheet rendering and composition.
-//!
-//! Renders keyframe beats and resting composition frames into a single
-//! multi-panel contact sheet (grid) image. This allows human authors and AI
-//! agents to review spatial layout, cue timing, transitions, and resting
-//! plate completeness in a single inspection pass.
+//! Contact sheets for comparing cue timing, transitions, and resting frames.
 
 use animatix::composition::{BuildTarget, Composition};
 use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
@@ -12,9 +7,7 @@ use tracing::info;
 use super::ExportError;
 use crate::offscreen::OffscreenRenderer;
 
-/// Embedded 5x7 ASCII bitmap font (ASCII 32 ' ' to 126 '~').
-///
-/// 5 bytes per glyph, 1 column per byte, LSB at top (bit 0 = row 0, bit 6 = row 6).
+/// 5x7 ASCII bitmap font (32–126), one column per byte with the low bit at the top.
 #[rustfmt::skip]
 const FONT_5X7: [[u8; 5]; 95] = [
     [0x00, 0x00, 0x00, 0x00, 0x00], // 32 ' '
@@ -220,12 +213,8 @@ fn normalize_frame_to_tile(
     })
 }
 
-/// Validate grid geometry before any GPU initialization.
-///
-/// `cols = Some(0)` would panic in `count.div_ceil(cols)` and zero tile
-/// dimensions cannot form a canvas, so both are returned as `ExportError`
-/// instead. The public renderers call this first; `assemble_and_save_grid`
-/// re-checks so its layout arithmetic cannot panic either.
+/// Reject zero columns or tile dimensions as [`ExportError`] before GPU
+/// initialization and before grid arithmetic uses them.
 fn validate_storyboard_settings(settings: &StoryboardSettings) -> Result<(), ExportError> {
     if settings.cols == Some(0) {
         return Err(ExportError::Internal("storyboard `cols` must be greater than zero".into()));
@@ -500,8 +489,7 @@ fn assemble_and_save_grid(
     frames: &[crate::offscreen::RenderedFrame],
     output_file: &std::path::Path,
 ) -> Result<(), ExportError> {
-    // Called by both public paths after the same check, but keep this
-    // defensive: the grid arithmetic below divides by `cols`.
+    // Keep this guard here too: the arithmetic divides by `cols`.
     validate_storyboard_settings(settings)?;
     let count = panels.len();
     let cols = settings.cols.unwrap_or(match count {
@@ -524,7 +512,6 @@ fn assemble_and_save_grid(
     let total_height =
         2 * margin + (rows as u32) * (tile_h + hdr_h) + ((rows as u32).saturating_sub(1)) * gutter;
 
-    // Dark sleek background: #18181b [24, 24, 27, 255]
     let mut canvas =
         image::RgbaImage::from_pixel(total_width, total_height, image::Rgba([24, 24, 27, 255]));
 
@@ -534,18 +521,16 @@ fn assemble_and_save_grid(
         let x0 = margin + col * (tile_w + gutter);
         let y0 = margin + row * (tile_h + hdr_h + gutter);
 
-        // Header bar background: #27272a [39, 39, 42, 255]
         for hx in 0..tile_w {
             for hy in 0..hdr_h {
                 canvas.put_pixel(x0 + hx, y0 + hy, image::Rgba([39, 39, 42, 255]));
             }
         }
 
-        // Draw header text in soft white #f4f4f5 (scale 2 gives 10x14 px, vertically centered in 24px bar)
+        // Scale 2 makes 10x14 px glyphs, centered in the 24px header.
         let text_y = y0 + (hdr_h.saturating_sub(14)) / 2;
         draw_text_5x7(&mut canvas, &panel.label, x0 + 8, text_y, 2, [244, 244, 245, 255]);
 
-        // Place rendered frame pixels at (x0, y0 + hdr_h)
         let tile_y = y0 + hdr_h;
         for ty in 0..tile_h {
             for tx in 0..tile_w {
@@ -560,7 +545,7 @@ fn assemble_and_save_grid(
             }
         }
 
-        // 1px border around tile (header + frame): #3f3f46 [63, 63, 70, 255]
+        // Border both the header and image.
         let box_h = hdr_h + tile_h;
         for bx in 0..tile_w {
             canvas.put_pixel(x0 + bx, y0, image::Rgba([63, 63, 70, 255]));

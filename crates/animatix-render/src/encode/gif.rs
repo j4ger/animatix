@@ -1,7 +1,4 @@
-//! GIF encoding export.
-//!
-//! Single-timeline and multi-scene composition GIF encoding using the `image`
-//! crate's GIF encoder with parallel frame rendering.
+//! GIF export with parallel frame rendering and the `image` encoder.
 
 use animatix::composition::Composition;
 use animatix::timeline::{DebugRenderOptions, Timeline};
@@ -101,10 +98,7 @@ pub fn render_gif_composition_with_options(
     )
 }
 
-/// Where a GIF's frames come from.
-///
-/// The two entry points differ only in the renderer they stream from; the
-/// encoder prologue, thread budget, and epilogue live in [`encode_gif`].
+/// Render source for the shared [`encode_gif`] path.
 enum GifSource<'a> {
     Timeline(&'a Timeline),
     Composition(&'a Composition),

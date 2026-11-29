@@ -1,9 +1,4 @@
-//! Streaming parallel frame rendering helpers.
-//!
-//! Provides the shared machinery used by all export encoders:
-//! - [`fill_rgba_frame`] — borrow an RGBA buffer into an `AVFrame`
-//! - [`render_frames_streaming`] — parallel timeline render with sequential output
-//! - [`render_frames_streaming_composition`] — composition-aware variant
+//! Bounded parallel rendering with ordered output for export encoders.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -33,10 +28,8 @@ pub fn fill_rgba_frame(
     unsafe { frame.fill_arrays(data_ptr, rsmpeg::ffi::AV_PIX_FMT_RGBA, width, height) }
 }
 
-/// Renders frames in parallel using up to `num_threads` workers, but feeds them
-/// to `process_frame` in strict sequential order.  A small bounded channel per
-/// chunk limits in-flight frames so memory stays O(num_threads × frame_size)
-/// rather than O(total_frames × frame_size).
+/// Render on up to `num_threads` workers and feed `process_frame` in order.
+/// Bounded channels keep frame memory at O(num_threads × frame_size).
 pub fn render_frames_streaming<F>(
     timeline: &Timeline,
     width: u32,
@@ -69,7 +62,6 @@ where
         .map(|_| OffscreenRenderer::new().map_err(ExportError::RendererCreation))
         .collect::<Result<Vec<_>, _>>()?;
 
-    // Bounded channels limit memory to a few frames per chunk.
     const CHANNEL_CAPACITY: usize = 2;
     let mut senders = Vec::with_capacity(num_chunks);
     let mut receivers = Vec::with_capacity(num_chunks);
@@ -88,10 +80,7 @@ where
         handles.push(std::thread::spawn(move || -> Result<(), ExportError> {
             let mut renderer = renderer;
             let dims = SceneDimensions { width, height };
-            // pipelined readback: queue frame N+1's GPU work BEFORE
-            // waiting on frame N's pixels, so the GPU renders while the CPU
-            // copies/sends/encodes. One frame of latency, wall time drops
-            // from CPU+GPU to ~max(CPU, GPU).
+            // Queue N+1 before reading N so GPU rendering overlaps CPU work.
             let times: Vec<f64> = (start..end)
                 .map(|frame| animatix::time::frame_seconds(frame as u32, f64::from(fps)))
                 .collect();
@@ -147,8 +136,7 @@ where
         }
     }
 
-    // Threads should have finished because we drained every receiver, but join
-    // to be safe and to propagate any panics.
+    // Joining drained workers propagates rendering errors and panics.
     for handle in handles {
         handle.join().map_err(|_| ExportError::ThreadPanicked)??;
     }
@@ -156,13 +144,8 @@ where
     Ok(())
 }
 
-/// Like `render_frames_streaming` but evaluates a `Composition` instead of a
-/// single `Timeline`. At each global time step, resolves the active scene and
-/// its local time, then renders that scene's timeline.
-///
-/// While a transition is active the frame is a composite of the outgoing and
-/// incoming scenes (`begin_transition`), the same blend the interactive
-/// preview shows.
+/// Stream a composition on its global clock, resolving local scene times
+/// and compositing transitions as in the interactive preview.
 pub fn render_frames_streaming_composition<F>(
     composition: &Composition,
     width: u32,
@@ -259,8 +242,7 @@ where
             let global_times: Vec<f64> = (first_frame + start..first_frame + end)
                 .map(|frame| animatix::time::frame_seconds(frame as u32, f64::from(fps)))
                 .collect();
-            // pipelined readback: queue frame N+1's GPU work BEFORE
-            // waiting on frame N's pixels (see the single-scene loop).
+            // Queue N+1 before reading N, as for a single timeline.
             let queue_frame = |renderer: &mut OffscreenRenderer,
                                frame: usize,
                                global_time: f64|

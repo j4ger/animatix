@@ -245,8 +245,7 @@ fn configure_mix_graph(
     range: Range<f64>,
     frame_size: i32,
 ) -> Result<(), ExportError> {
-    // The video renderer has its own parallel workers. One filter thread keeps
-    // parallel exports from creating a full audio filter pool per job.
+    // One audio filter thread per export avoids competing with video workers.
     set_graph_threads(graph)?;
     let args = format!("inputs={}:duration=longest:normalize=0", inputs.len());
     let mut mix = filter(graph, c"amix", c"mix", &args)?;
@@ -269,8 +268,7 @@ fn configure_mix_graph(
         graph,
         c"atrim",
         c"output_trim",
-        // Crop the mixed samples on the composition clock. The encoder assigns
-        // timestamps from sample zero after trimming.
+        // Trim on the composition clock; the encoder restarts timestamps at sample zero.
         &format!(
             "start_sample={}:end_sample={}",
             format.samples(range.start),

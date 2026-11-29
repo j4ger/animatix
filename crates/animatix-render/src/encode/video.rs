@@ -1,9 +1,4 @@
-//! Video encoding (MP4/H.264, WebM/VP9) export.
-//!
-//! Provides:
-//! - Encoder auto-detection (HW/SW)
-//! - Adaptive thread count computation
-//! - Single-timeline and multi-scene composition video encoding
+//! MP4/H.264 and WebM/VP9 export with workload-based render thread limits.
 
 use super::ExportWarning;
 use std::ffi::CString;
@@ -330,8 +325,7 @@ fn warn_caption_cutoff(
     }
 }
 
-/// Result of video encoder initialization.
-/// Caller owns these fields for the frame encoding loop.
+/// Encoder, muxer and converter state for the frame loop.
 struct VideoEncoder {
     format_context: AVFormatContextOutput,
     audio: Option<AudioEncoder>,
@@ -530,7 +524,7 @@ impl VideoEncoder {
     }
 }
 
-/// Compute an appropriate render thread count based on workload characteristics.
+/// Cap render workers by codec, resolution and frame count.
 pub(crate) fn adaptive_thread_count(
     width: u32,
     height: u32,
@@ -545,8 +539,7 @@ pub(crate) fn adaptive_thread_count(
         MaxRenderThreads::Auto => {
             let num_cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
 
-            // Format-specific base caps.
-            // Encoding is the bottleneck for software; hardware encoding is fast.
+            // Software encoding needs fewer render workers to feed it.
             let format_cap = if is_gif {
                 2
             } else if is_hw_encoder {
@@ -555,7 +548,7 @@ pub(crate) fn adaptive_thread_count(
                 4
             };
 
-            // Resolution scaling: larger frames = more GPU memory per thread.
+            // Large frames require more GPU memory per worker.
             let pixels = (width as u64) * (height as u64);
             let resolution_cap = if pixels > 3840 * 2160 {
                 if is_hw_encoder { 2 } else { 1 }
@@ -600,10 +593,8 @@ pub(crate) fn select_video_encoder(
             Ok((codec, true))
         },
         VideoCodec::Auto => {
-            // Deliberately software-first: hardware encoders may be *registered*
-            // by the FFmpeg build yet fail to initialize at open time (nvenc
-            // without a CUDA driver), and find_encoder cannot detect that. An
-            // explicit `--codec h264_nvenc`/`h264_vaapi` opts into hardware.
+            // Discovery cannot detect missing hardware drivers. Require explicit
+            // `--codec h264_nvenc` or `h264_vaapi` to use hardware.
             let codec = AVCodec::find_encoder_by_name(&CString::new("libx264")?)
                 .ok_or_else(|| ExportError::VideoEncode("Failed to find libx264 encoder".into()))?;
             info!("Auto-selected software encoder: libx264");
