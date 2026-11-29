@@ -89,7 +89,8 @@ impl Solid {
         let mut far = f64::NEG_INFINITY;
         let mut near = f64::INFINITY;
         let mut axis = 0;
-        for i in 0..3 {
+        let axes = 0..o.len();
+        for i in axes {
             let d = self.dir[i];
             let w = self.half[i];
             if d.abs() < 1e-10 {

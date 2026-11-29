@@ -48,13 +48,15 @@ const DOC_ALIASES: &[&str] = &[
     "sepia",
 ];
 
-/// One documented property name and the line it came from.
-struct DocName<'a> {
+struct DocRow<'a> {
     name: &'a str,
+    authored_type: &'a str,
+    runtime_kind: &'a str,
+    actors: &'a str,
     line: usize,
 }
 
-fn parse_doc(contents: &str) -> Result<Vec<DocName<'_>>, String> {
+fn parse_doc(contents: &str) -> Result<Vec<DocRow<'_>>, String> {
     let mut names = Vec::new();
     let mut in_property_table = false;
 
@@ -109,8 +111,11 @@ fn parse_doc(contents: &str) -> Result<Vec<DocName<'_>>, String> {
                 "docs/properties.md:{line_no}: property table row has an empty name"
             ));
         }
-        names.push(DocName {
+        names.push(DocRow {
             name,
+            authored_type: cells.get(1).copied().unwrap_or_default(),
+            runtime_kind: cells.get(2).copied().unwrap_or_default(),
+            actors: cells.last().copied().unwrap_or_default(),
             line: line_no,
         });
     }
@@ -128,8 +133,31 @@ fn property_reference_matches_descriptors() {
     assert!(aliases.len() == DOC_ALIASES.len(), "DOC_ALIASES contains a duplicate entry");
 
     let mut documented = BTreeSet::new();
-    for DocName { name, line } in &names {
-        if !documented.insert(*name) {
+    let mut box_size = None;
+    for DocRow {
+        name,
+        authored_type,
+        runtime_kind,
+        actors,
+        line,
+    } in names
+    {
+        if name == "size" {
+            if actors == "`Box3D`" {
+                assert_eq!((authored_type, runtime_kind), ("`Vec3`", "`Vec3`"));
+                assert!(
+                    box_size.replace(line).is_none(),
+                    "duplicate Box3D size row at line {line}"
+                );
+                continue;
+            }
+            assert_eq!((authored_type, runtime_kind), ("`Vec2`", "`Vec2`"));
+            assert!(
+                !actors.split(',').any(|actor| actor.trim() == "`Box3D`"),
+                "canvas size row at line {line} also lists Box3D"
+            );
+        }
+        if !documented.insert(name) {
             panic!("docs/properties.md:{line}: `{name}` is documented more than once");
         }
         assert!(
@@ -139,6 +167,7 @@ fn property_reference_matches_descriptors() {
         );
     }
 
+    assert!(box_size.is_some(), "docs/properties.md is missing the Box3D size row");
     let missing: Vec<&str> = descriptors.difference(&documented).copied().collect();
     assert!(
         missing.is_empty(),
