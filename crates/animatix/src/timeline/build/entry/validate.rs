@@ -439,7 +439,7 @@ fn scan_runtime_input_stmts(
                 scan_runtime_input_props(config, "scene config", configured, invalid);
                 scan_runtime_input_stmts(body, configured, invalid);
             },
-            // These bodies run at frame time and may read inputs.
+            // Declaring these bodies does not evaluate their expressions.
             Stmt::Always { .. } | Stmt::ReactiveBinding { .. } | Stmt::FnDecl { .. } => {},
             Stmt::Expr(value, _) => scan_runtime_input_expr(
                 value,

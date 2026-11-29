@@ -293,8 +293,6 @@ fn readback_with(
         runtime_inputs,
         ..
     } = player;
-    // `render_document` drains pending composites. Separate filter backends
-    // prevent probes from stealing effect regions from in-flight frames.
     // Use scene resolution so baselines stay comparable at any playback scale.
     let frame = render_document(
         &mut FrameCtx {

@@ -186,8 +186,7 @@ pub(super) struct FrameCtx<'a> {
     pub(super) time_s: f64,
 }
 
-/// Offscreen slots. Separate filter backends keep two transitioning scenes
-/// from overwriting each other's pass state.
+/// Offscreen texture slots for the scene and its transition.
 pub(super) struct Targets<'a> {
     /// Outgoing/single scene.
     pub(super) primary: &'a mut Option<OffscreenTarget>,
