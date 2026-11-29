@@ -1,8 +1,4 @@
-//! Change summary between two timeline builds.
-//!
-//! The GUI rebuilds the whole document on edits but should preserve the user's
-//! view when the new build is structurally compatible; this reports what changed
-//! so handlers can keep time, scene and selection that still exist.
+//! Diff compiled builds so compatible edits preserve the playhead, scene and selection.
 
 use super::DocumentSession;
 use animatix::timeline::ActorField;
@@ -17,11 +13,8 @@ pub struct KeyframeId {
     pub property: String,
     pub time_ms: u64,
 }
-/// Collect per-property keyframe times for the canonical property set used by
-/// timeline selection — the single source shared by the timeline panel and
-/// rebuild diff. Enumerates typed track fields rather than `PROPERTY_REGISTRY`,
-/// whose aliases (`background_color -> ActorField::Color`) would otherwise
-/// create duplicate phantom identities for the same keyframes.
+/// Keyframe times shared by selection and rebuild diff. Enumerate typed
+/// storage fields so registry aliases (e.g. `background_color`) cannot duplicate IDs.
 pub(crate) fn collect_per_property_keyframes(
     geometry: &animatix::timeline::animation_track::GeometryTracks,
     style: &animatix::timeline::animation_track::StyleTracks,
@@ -93,10 +86,8 @@ pub(crate) fn collect_per_property_keyframes(
     }
     result
 }
-/// Canonical lane name and storage field for every keyframe-addressable
-/// property, in the order expanded property lanes render. Names match
-/// [`collect_per_property_keyframes`]; each `ActorField` appears once, so
-/// registry aliases collapse onto the storage field instead of duplicating lanes.
+/// Property lanes in display order, one per storage field, named as in
+/// [`collect_per_property_keyframes`].
 const PROPERTY_LANES: &[(&str, ActorField)] = &[
     ("position", ActorField::Position),
     ("motion_offset", ActorField::MotionOffset),
@@ -124,10 +115,8 @@ const PROPERTY_LANES: &[(&str, ActorField)] = &[
     ("font_family", ActorField::FontFamily),
     ("font_size", ActorField::FontSize),
 ];
-/// Keyframe times for one lane's storage field.
-///
-/// Geometry, style, shape and text tiers live in `World` component stores and
-/// are read from the passed tiers; everything else uses the entity field view.
+/// Read keyframe times from the supplied World tiers, or the entity field view
+/// for other fields.
 fn lane_keyframe_times(
     world: &animatix::timeline::World,
     id: animatix::timeline::EntityId,
@@ -175,18 +164,14 @@ fn lane_keyframe_times(
         ActorField::Points => times(&shape.points),
         ActorField::Commands => times(&shape.commands),
         ActorField::VectorPaths => times(&shape.vector_paths),
-        // Text fields live in their own component store; read that tier directly.
         ActorField::TextContent => times(&text.text_content),
         ActorField::FontFamily => times(&text.font_family),
         ActorField::FontSize => times(&text.font_size),
         _ => world.property_keyframe_times(id, field),
     }
 }
-/// Collect every animatable property lane for an actor kind, including lanes
-/// whose property has never been keyframed (empty time list). A lane is
-/// included when the registry marks its storage field applicable to the actor
-/// kind, or when the property already carries keyframes. Names match
-/// [`collect_per_property_keyframes`], the authority for actual keyframe times.
+/// Include applicable or already keyed lanes. Unkeyed lanes are empty; lane
+/// names match [`collect_per_property_keyframes`].
 pub(crate) fn collect_property_lanes(
     world: &animatix::timeline::World,
     id: animatix::timeline::EntityId,
@@ -246,10 +231,7 @@ pub(crate) fn collect_property_lanes(
     lanes
 }
 
-/// Stable view of the compiled target used as a diff baseline.
-///
-/// Captured before a rebuild because applying a rebuild replaces the previous
-/// `DocumentSession` data in place.
+/// Compiled-target baseline captured before rebuild replaces the session data.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TimelineFingerprint {
     actors: BTreeSet<String>,
@@ -384,11 +366,8 @@ impl TimelineDiff {
     }
 }
 
-/// Pick the time to keep after a rebuild.
-///
-/// Keep the old playhead when the new duration covers it; otherwise jump to the
-/// nearest surviving keyframe, or the end of the new duration if none remain.
-/// Composition keyframes are compared in global time.
+/// Keep valid playhead times. Otherwise pick the nearest surviving keyframe
+/// (in composition time) or the new duration if none remain.
 pub fn preserved_time_s(previous_time_s: f64, document: &DocumentSession) -> f64 {
     let duration_s = document.duration_s.max(0.1);
     if previous_time_s <= duration_s {

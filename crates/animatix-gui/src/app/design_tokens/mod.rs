@@ -1,17 +1,5 @@
-//! Layered design token system for the Animatix GUI.
-//!
-//! ## Module layout
-//!
-//! ```text
-//! design_tokens/
-//!   ├── mod.rs       ← this file: eparts token re-exports + public submodules
-//!   ├── semantic.rs  ← public color role tokens (generic re-exports + app-specific)
-//!   └── spatial.rs   ← spacing, row heights, radii, domain dimensions (generic + app-specific)
-//! ```
-//!
-//! `primitive`, `typography`, `motion`, and `util` have no local source file:
-//! they are re-exported from `eparts::tokens` below, so their historical
-//! `crate::app::design_tokens::…` paths keep resolving.
+//! Studio-specific semantic/spatial roles plus eparts tokens at their
+//! existing `crate::app::design_tokens::…` paths.
 //!
 //! ## Import convention
 //!
@@ -23,9 +11,7 @@
 //! use crate::app::design_tokens::typography::TextRole;
 //! ```
 
-// ── Re-export shims: generic tokens now live in eparts ──────────────────────
-// The `pub use` makes them reachable under their original `crate::app::design_tokens::…`
-// paths, so zero call-site changes are needed.
+// Shared eparts tokens
 
 /// Raw palette — re-exported from `eparts::tokens::primitive`.
 /// Also provides the `p::*` alias used by semantic.rs app-specific submodules.

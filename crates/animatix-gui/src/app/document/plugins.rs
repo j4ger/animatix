@@ -1,8 +1,5 @@
-//! Per-document plugin lifecycle manager for the GUI.
-//!
-//! The manager owns discovery, native library loading, installation, disposal,
-//! and automatic change polling. Rebuilds share the same `ExtensionContext`
-//! Arc instead of re-loading libraries on every background rebuild.
+//! Own plugin lifecycle per document. Background rebuilds share the
+//! `ExtensionContext` rather than reopening native libraries.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -184,9 +181,7 @@ impl DocumentPluginManager {
 
         let (loader, plugin_names) = self.build_loader(&sources, &mut issues);
 
-        // A missing/invalid native library is fatal for this candidate set.
-        // Keep the previous context so a bad plugin can never disable working
-        // plugins that were already installed.
+        // An invalid library rejects the reload; keep the installed context.
         if issues.iter().any(|issue| issue.path.is_some()) {
             let mut state = self.state.lock().expect("plugin state lock");
             state.issues = issues;

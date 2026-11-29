@@ -1,16 +1,7 @@
-//! Spatial tokens — spacing, row heights, stroke widths, radii, and layout
-//! dimensions.
-//!
-//! Generic `SPACE_*`/`ROW_*`/`RADIUS_*`/`STROKE_*`/`component` tokens are
-//! re-exported individually from `eparts::tokens::spatial`; app-specific
-//! submodules are inline at the same depth, so paths like
-//! `design_tokens::spatial::SPACE_4` and `spatial::preview::HANDLE_SIZE` resolve.
-//!
-//! The GUI [`Spatial`] resolver layers app chrome on the eparts `Spatial`;
-//! resolve it with [`spatial`] or [`spatial_from_ctx`].
+//! [`Spatial`] adds density-scaled Studio chrome to eparts tokens. Use
+//! [`spatial`] or [`spatial_from_ctx`] to resolve the active density.
 
-// ── Generic tokens — individually re-exported from eparts ─────────────────────
-// Individual re-exports let submodules like `dialog` resolve `super::SPACE_4`.
+// Shared eparts tokens
 
 pub use eparts::tokens::spatial::{
     Density, RADIUS_L, RADIUS_M, RADIUS_S, RADIUS_XL, ROW_L, ROW_M, ROW_S, ROW_XS, SPACE_0,
@@ -18,9 +9,7 @@ pub use eparts::tokens::spatial::{
     STROKE_WIDTH_THICK, STROKE_WIDTH_THIN, component, density, density_from_ctx, set_density,
 };
 
-// ── GUI Spatial resolver ─────────────────────────────────────────────────────
-// Composes the eparts `Spatial` with app-specific scaling submodules; read once
-// per widget via `spatial(ui)`.
+// Resolve once per widget via `spatial(ui)`.
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spatial {
@@ -62,7 +51,7 @@ pub fn spatial_from_ctx(ctx: &egui::Context) -> Spatial {
 /// Toolbar chrome dimensions.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ToolbarSpatial {
-    /// Total height of the toolbar strip (52 px base).
+    /// Toolbar strip height.
     pub height: f32,
 }
 
@@ -78,15 +67,15 @@ impl ToolbarSpatial {
 /// keyframe-diamond marker size, not chrome height/spacing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TimelineSpatial {
-    /// Height of a single track row (24 px base).
+    /// Track row height.
     pub track_row_height: f32,
-    /// Height of the time ruler at the top of the timeline (22 px base).
+    /// Time ruler height.
     pub ruler_height: f32,
-    /// Height of the loop-range overlay strip (20 px base).
+    /// Loop-range strip height.
     pub range_height: f32,
-    /// Height of the playback-position strip (52 px base).
+    /// Playback-position strip height.
     pub playback_strip_height: f32,
-    /// Width of the track-name label column (120 px base).
+    /// Track-name column width.
     pub label_col_width: f32,
 }
 
@@ -106,9 +95,9 @@ impl TimelineSpatial {
 /// keyframe button widths are content widths, not spacing/row chrome.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InspectorSpatial {
-    /// Height of each inspector property row (24 px base, equals ROW_M).
+    /// Inspector property row height.
     pub row_height: f32,
-    /// Gap between columns in multi-column inspector layouts (8 px base).
+    /// Inspector column gap.
     pub col_gap: f32,
 }
 
@@ -125,7 +114,7 @@ impl InspectorSpatial {
 /// not a pixel dimension.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WelcomeSpatial {
-    /// Height of the primary action buttons (36 px base).
+    /// Primary action button height.
     pub btn_height: f32,
 }
 
@@ -142,11 +131,11 @@ impl WelcomeSpatial {
 /// layout fractions, not density chrome.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DialogSpatial {
-    /// Inner margin around dialog content (12 px base).
+    /// Dialog content margin.
     pub inner_margin: f32,
-    /// Minimum gap between dialog edge and screen edge (24 px base).
+    /// Minimum clearance to the screen edge.
     pub screen_margin: f32,
-    /// Gap between columns in multi-column dialog layouts (8 px base).
+    /// Dialog column gap.
     pub col_gap: f32,
 }
 
@@ -186,7 +175,7 @@ pub mod toolbar {
 pub mod timeline {
     /// Width of the track-name label column (scaling chrome).
     pub const LABEL_COL_WIDTH: f32 = 120.0;
-    /// Height of a single track row (scaling chrome, 28px ROW_L).
+    /// Height of one track row (scaling chrome).
     pub const TRACK_ROW_HEIGHT: f32 = 28.0;
     /// Height of the time ruler (scaling chrome).
     pub const RULER_HEIGHT: f32 = 22.0;
@@ -212,7 +201,7 @@ pub mod dialog {
         INNER_MARGIN, MAX_VIEWPORT_FRAC, SCREEN_MARGIN, SLIDE_PX,
     };
 
-    /// Gap between columns in multi-column layouts (scaling spacing, 8px).
+    /// Gap between columns (scaling spacing).
     pub const COL_GAP: f32 = SPACE_4;
     /// Fraction of column width reserved for the key label in shortcut rows — NOT scaling.
     pub const KEY_COL_FRAC: f32 = 0.42;
@@ -223,7 +212,6 @@ pub mod dialog {
 }
 
 pub mod inspector {
-    // Import from eparts directly: use-super does not follow re-export chains.
     use eparts::tokens::spatial::ROW_M;
 
     /// Width of the keyframe column in the inspector — NOT scaling (content width).
@@ -252,7 +240,6 @@ pub mod inspector {
     pub const LABEL_WIDTH_FRAC: f32 = 0.32;
 }
 
-// ── Unit tests — density resolution ─────────────────────────────────────────
 // Density::Default must reproduce every base const.
 
 #[cfg(test)]

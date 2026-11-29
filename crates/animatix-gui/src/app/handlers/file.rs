@@ -36,8 +36,7 @@ pub(crate) fn sync_preview_from_document(
     let canvas_changed = preview_store.preview.dimensions.width != dimensions.width
         || preview_store.preview.dimensions.height != dimensions.height;
     preview_store.preview.dimensions = dimensions;
-    // Preserve the user's view on ordinary edits, but do not keep a viewport
-    // centered on an old/failed canvas size after a successful rebuild.
+    // Keep the view on ordinary edits; refit when the canvas dimensions change.
     if canvas_changed {
         preview_store.preview.viewport.preview_pan =
             egui::Vec2::new(dimensions.width as f32 / 2.0, dimensions.height as f32 / 2.0);
@@ -66,11 +65,8 @@ pub(crate) fn sync_preview_from_document(
     preview_store.preview_dirty = true;
 }
 
-/// Submit a file open to the background load worker.
-///
-/// The plugin manager is retargeted on the UI thread (it owns non-`Send`
-/// plugin state), while reading, parsing, import expansion, and the initial
-/// rebuild run on the worker thread.
+/// Retarget non-`Send` plugins on the UI thread, then queue reading, parsing,
+/// import expansion and the first build on the load worker.
 pub fn submit_open_file(
     worker: &mut LoadWorker,
     plugin_manager: &mut DocumentPluginManager,
@@ -96,8 +92,7 @@ pub fn handle_open_file_response(
     plugin_manager: &mut DocumentPluginManager,
     response: LoadResponse,
 ) -> Vec<Effect> {
-    // A load started on a clean document must not overwrite edits made while
-    // the worker was running.
+    // An async load must not overwrite edits made after submission.
     if document_store.source.is_dirty() {
         preview_store.preview.set_status_error(StatusText::message(
             "gui-file-open-canceled",
@@ -131,7 +126,6 @@ pub fn handle_open_file(
     plugin_manager: &mut DocumentPluginManager,
     path: PathBuf,
 ) -> Vec<Effect> {
-    // Refuse to open if there are unsaved changes.
     if document_store.source.is_dirty() {
         preview_store.preview.status =
             crate::app::i18n::StatusText::message("gui-status-save-before-opening", []);
@@ -206,7 +200,6 @@ fn apply_loaded_document(
     document_store.history.undo_stack.clear();
     document_store.history.redo_stack.clear();
     workspace_store.watch_document(&path);
-    // Publish initial snapshot (load already ran rebuild)
     document_store.clear_snapshots();
     document_store
         .publish_rebuild_result(document_store.source.document.last_rebuild_error.is_none());
@@ -278,11 +271,8 @@ pub fn handle_toggle_expand_dir(
     vec![]
 }
 
-/// Persist the current source to disk atomically and mark the document saved.
-///
-/// A successful save makes the crash-recovery sidecar redundant, so it is
-/// removed here. Doing it in this single low-level helper covers every save
-/// path (`handle_save`, `handle_save_as`, and the unsaved-changes dialog).
+/// Save atomically and clear the recovery sidecar only on success. Shared by
+/// Save, Save As and the unsaved-changes dialog.
 pub(crate) fn save_document(document_store: &mut DocumentStore) -> Result<(), String> {
     document_store.source.document.save_to_disk().map_err(|err| err.to_string())?;
     document_store.source.mark_saved();
@@ -316,11 +306,8 @@ pub fn handle_save(
     }
 }
 
-/// Save to a new path and rebind the document (and editor analyzer) to it.
-///
-/// The document path is switched before writing so `save_to_disk` targets the
-/// new file, but every in-memory binding is rolled back if the write fails.
-/// Only a successful write may leave the document pointing at `path`.
+/// Rebind the document and editor analyzer for Save As. If `save_to_disk`
+/// fails, restore every in-memory binding to its original path.
 pub fn handle_save_as(
     document_store: &mut DocumentStore,
     workspace_store: &mut WorkspaceStore,
@@ -345,9 +332,7 @@ pub fn handle_save_as(
         Ok(()) => {
             narration.commit();
             document_store.source.editor.set_document(&path, text);
-            // The rebind means the edits now live in `path`; a sidecar left over
-            // from the old document no longer belongs to the current source and
-            // would otherwise be offered as recovery for a stale file.
+            // The new file owns these edits; the old path's sidecar is now stale.
             if previous_path != path {
                 crate::app::document::clear_recovery(&previous_path);
             }
@@ -369,8 +354,7 @@ pub fn handle_save_as(
             ]
         },
         Err(err) => {
-            // The target was never written. Keep the document and editor bound
-            // to the previous path; only the failure toast should escape.
+            // Failed Save As must leave the document and editor on the old path.
             document_store.source.document.file_path = previous_path;
             tracing::warn!("Save As failed: {}", err);
             vec![Effect::Notice(
@@ -509,12 +493,9 @@ fn capture_rebuild_view_state(
     )
 }
 
-/// Reapply a captured view state against the rebuilt document.
-///
-/// Playback time is kept when it still fits; otherwise it moves to the nearest
-/// surviving keyframe. The active scene and selections are kept only when their
-/// actors/scenes still exist. Returns the removed selected actor labels and the
-/// previously active scene if it was removed.
+/// Restore surviving scene/selection and playhead state after rebuild. An
+/// out-of-range playhead moves to a surviving keyframe. Return the removed
+/// selected actors and active scene, if any.
 fn preserve_rebuild_view_state(
     document_store: &mut DocumentStore,
     preview_store: &mut PreviewStore,
@@ -673,8 +654,7 @@ pub fn handle_rebuild_response(
 
     preview_store.rebuild_in_progress = false;
 
-    // Defend the acceptance boundary too: a partial output carrying errors
-    // must never replace a renderable last-good document.
+    // A partial output with errors cannot replace the last-good document.
     let result = match response.result {
         Ok(output) => {
             if let Some(error) = output.diagnostics.iter().find(|diagnostic| {

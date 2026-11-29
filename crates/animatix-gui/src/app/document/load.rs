@@ -162,9 +162,8 @@ impl DocumentSession {
             .iter()
             .any(|(path, previous)| fs::read_to_string(path).as_ref().ok() != Some(previous))
         {
-            // A cached graph intentionally owns its parsed imports. Reopen it
-            // when disk content changes so new function definitions reach both
-            // the expansion hash and the compiled lexical function context.
+            // Reopen the cached graph when imports change so both the expansion
+            // hash and compiled lexical function context see the new definitions.
             graph = animatix_syntax::module::ModuleGraph::new();
         }
         let mut program =
@@ -172,9 +171,7 @@ impl DocumentSession {
         let type_diagnostics =
             program.typecheck_with_callables(self.extension_context.callable_descriptors());
 
-        // Expansion caches complete function scopes, including plan-valued
-        // module lets. Hash every source AST so an imported helper edit cannot
-        // leave an older compiled function context attached to the statements.
+        // Hash every AST: expansion caches lexical scopes, including plan-valued lets.
         let expansion_hash = {
             let mut hasher = DefaultHasher::new();
             format!("{:?}", program.statements).hash(&mut hasher);
@@ -236,10 +233,8 @@ impl DocumentSession {
     }
 }
 
-/// Convert a `ModuleError` into a vector of `Diagnostic`s.
-/// Parse errors are preserved as individual diagnostics with location info
-/// via `ParseError::to_diagnostic()`.
-/// Other module errors become a single `SourceLoadFailure` diagnostic.
+/// Preserve individual parse locations; report other module errors as one
+/// `SourceLoadFailure`.
 pub(super) fn diagnostics_from_module_error(
     err: &ModuleError,
     file_path: &Path,
