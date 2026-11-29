@@ -30,12 +30,6 @@ pub(crate) struct AuditReport {
 }
 
 impl AuditReport {
-    /// Count issues by severity.
-    #[allow(dead_code)]
-    pub(crate) fn summary_counts(&self) -> (usize, usize, usize) {
-        (self.summary.errors, self.summary.warnings, self.summary.infos)
-    }
-
     pub(crate) fn exit_code(&self, fail_on: FailOn) -> i32 {
         if self.budget.as_ref().is_some_and(|budget| !budget.exceeded.is_empty()) {
             return 1;
