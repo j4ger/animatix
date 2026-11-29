@@ -282,6 +282,7 @@ impl OffscreenRenderer {
             mapping.transform,
             suppressed_actors,
             omit,
+            self.strict_frame_errors,
         )
     }
 }

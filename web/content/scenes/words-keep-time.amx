@@ -45,11 +45,11 @@ component NoticeField(label: Str, detail: Str) {
   original.offset = (0 - column_offset, 0) [650ms, ease: ease_in_out]
 
 #4.4s
-  notice.backdrop_color = notice_face [500ms]
-  fade_in(target: notice.field[0], duration: 500ms)
+  notice.content.backdrop_color = notice_face [500ms]
+  fade_in(target: notice.content.field[0], duration: 500ms)
 
 #8s
-  fade_in(target: notice.field[1], duration: 500ms)
+  fade_in(target: notice.content.field[1], duration: 500ms)
 
 #12s
-  fade_in(target: notice.field[2], duration: 500ms)
+  fade_in(target: notice.content.field[2], duration: 500ms)

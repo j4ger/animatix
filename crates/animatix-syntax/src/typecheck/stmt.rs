@@ -45,7 +45,9 @@ impl<'a> TypeEnv<'a> {
                     diagnostics,
                 );
             },
-            Stmt::LetDecl { name, value, .. } => {
+            Stmt::LetDecl {
+                name, value, span, ..
+            } => {
                 let ty = typing::infer_expr_type(value, &self.typed);
                 self.typed.bind(name, ty);
                 if let Some(source_name) = value.callable_name()
@@ -68,7 +70,7 @@ impl<'a> TypeEnv<'a> {
                     self.callables.remove(name);
                     self.function_aliases.remove(name);
                 }
-                self.check_expr_calls(value, diagnostics);
+                self.check_spanned_expr(value, *span, None, diagnostics);
             },
             Stmt::Keyframe { body, .. }
             | Stmt::RelativeKeyframe { body, .. }
@@ -129,6 +131,7 @@ impl<'a> TypeEnv<'a> {
                 property,
                 value,
                 value_span,
+                span,
                 ..
             }
             | Stmt::ReactiveBinding {
@@ -136,9 +139,10 @@ impl<'a> TypeEnv<'a> {
                 property,
                 value,
                 value_span,
+                span,
                 ..
             } => {
-                self.check_expr_calls(value, diagnostics);
+                self.check_spanned_expr(value, *span, *value_span, diagnostics);
                 self.check_color_assignment(target, property, value, *value_span, diagnostics);
             },
             Stmt::ComponentDef(def, _span) => {
@@ -184,7 +188,7 @@ impl<'a> TypeEnv<'a> {
         // Track label → type for actor method lookup.
         self.labels.insert(label.to_string(), ty.to_string());
         for prop in props {
-            self.check_expr_calls(&prop.value, diagnostics);
+            self.check_spanned_expr(&prop.value, None, prop.value_span, diagnostics);
         }
         if has_array_index {
             self.typed.declare_array(label, TypedType::Actor(ty.to_string()));
@@ -277,6 +281,7 @@ impl<'a> TypeEnv<'a> {
             }
         }
         self.typed.push_scope();
+        self.typed.bind("self", TypedType::Component(def.name.clone()));
         let previous_aliases = self.function_aliases.clone();
         let previous_callables = self.callables.clone();
         for param in &def.params {
@@ -393,7 +398,12 @@ impl<'a> TypeEnv<'a> {
         );
     }
 
-    fn check_call(&self, callee: &Expr, args: &[CallArgument], diagnostics: &mut Vec<Diagnostic>) {
+    pub(super) fn check_call(
+        &self,
+        callee: &Expr,
+        args: &[CallArgument],
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
         let name = callee.callable_name();
         let display_name = name.as_deref();
         let function_name = name
@@ -418,6 +428,17 @@ impl<'a> TypeEnv<'a> {
                 return;
             }
             if let Some(signature) = super::standard_callable_signature(name) {
+                if matches!(name, "face" | "std::face") {
+                    let get = |key: &str, index: usize| {
+                        args.iter()
+                            .find(|arg| arg.name.as_deref() == Some(key))
+                            .or_else(|| args.get(index).filter(|arg| arg.name.is_none()))
+                            .map(|arg| &arg.value)
+                    };
+                    if let (Some(receiver), Some(face)) = (get("box", 0), get("name", 1)) {
+                        self.check_face_literal(receiver, face, diagnostics);
+                    }
+                }
                 self.check_call_arguments_with_binding(
                     display_name.unwrap_or(name),
                     &signature.params,
@@ -522,10 +543,31 @@ impl<'a> TypeEnv<'a> {
         }
 
         if let Expr::Field(receiver, member) = callee {
-            let receiver = typing::infer_expr_type(receiver, &self.typed);
+            let receiver_type = typing::infer_expr_type(receiver, &self.typed);
+            if member == "face"
+                && let TypedType::Actor(actor_type) = &receiver_type
+                && !animatix_core::spatial::role_for_type(actor_type).face_slots().is_empty()
+                && let Some(signature) = super::standard_callable_signature("face")
+            {
+                self.check_call_arguments_with_binding(
+                    "face",
+                    &signature.params[1..],
+                    &signature.binding_params[1..],
+                    args,
+                    diagnostics,
+                );
+                if let Some(arg) = args
+                    .iter()
+                    .find(|arg| arg.name.as_deref() == Some("name"))
+                    .or_else(|| args.first().filter(|arg| arg.name.is_none()))
+                {
+                    self.check_face_literal(receiver, &arg.value, diagnostics);
+                }
+                return;
+            }
             if self
                 .typed
-                .lookup_property(&receiver, member)
+                .lookup_property(&receiver_type, member)
                 .is_some_and(|ty| !matches!(ty, TypedType::Any | TypedType::Function { .. }))
             {
                 diagnostics.push(
@@ -538,40 +580,6 @@ impl<'a> TypeEnv<'a> {
                 );
             }
         }
-    }
-
-    fn check_expr_calls(&self, expr: &Expr, diagnostics: &mut Vec<Diagnostic>) {
-        let mut call_head = None;
-        crate::walk::walk_expr(expr, &mut |node| {
-            // The traversal visits the call and then its callee. Only fields
-            // used as values (rather than as the callee) need this check.
-            let is_call_head = call_head.take().is_some_and(|callee| std::ptr::eq(callee, node));
-            if let Expr::Call(callee, args) = node {
-                self.check_call(callee, args, diagnostics);
-                call_head = Some(callee.as_ref() as *const Expr);
-            } else if !is_call_head {
-                let (receiver, name) = match node {
-                    Expr::Field(receiver, name) => {
-                        (typing::infer_expr_type(receiver, &self.typed), name)
-                    },
-                    Expr::Path(parts) if parts.len() > 1 => {
-                        let (name, parts) = parts.split_last().unwrap();
-                        (self.typed.lookup_path(parts).unwrap_or(TypedType::Any), name)
-                    },
-                    _ => return,
-                };
-                if receiver.operation_members().contains(&name.as_str()) {
-                    diagnostics.push(
-                        Diagnostic::error(
-                            DiagnosticCode::TypeMismatch,
-                            DiagnosticPhase::Build,
-                            format!("'{name}' is a method; call it with parentheses"),
-                        )
-                        .with_subject(name.clone()),
-                    );
-                }
-            }
-        });
     }
 
     fn check_call_arguments(

@@ -1185,7 +1185,7 @@ fn test_let_decl_types() {
                 is_pub: false,
                 name: name.to_string(),
                 value,
-                span: None
+                span: Some(crate::ast::Span::new(1, 1, 1, source.len() + 1))
             },
             "let declaration for {source:?}"
         );
@@ -1200,7 +1200,7 @@ fn test_pub_let_declaration() {
             is_pub: true,
             name: "rate".to_string(),
             value: Expr::Num(3.25),
-            span: None,
+            span: Some(crate::ast::Span::new(1, 1, 1, 20)),
         }
     );
 }
@@ -1213,7 +1213,7 @@ fn test_on_is_not_reserved_identifier() {
             is_pub: false,
             name: "on".to_string(),
             value: Expr::Num(1.0),
-            span: None,
+            span: Some(crate::ast::Span::new(1, 1, 1, 11)),
         }
     );
 }
@@ -1243,7 +1243,7 @@ fn test_collections() {
                 is_pub: false,
                 name: name.to_string(),
                 value,
-                span: None
+                span: Some(crate::ast::Span::new(1, 1, 1, source.len() + 1))
             },
             "collection literal for {source:?}"
         );
@@ -1323,7 +1323,7 @@ fn test_assignments_and_paths() {
                     .fold(Expr::Ident(segments[0].to_string()), |receiver, field| {
                         Expr::Field(Box::new(receiver), (*field).to_string())
                     }),
-                span: None,
+                span: Some(crate::ast::Span::new(1, 1, 1, source.len() + 1)),
             },
             "path expression for {source:?}"
         );

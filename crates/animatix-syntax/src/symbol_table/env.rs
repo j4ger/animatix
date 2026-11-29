@@ -14,6 +14,7 @@ impl SymbolTable {
     fn build_type_env(&self) -> typing::TypeEnv {
         let mut env = typing::TypeEnv::with_stdlib();
         env.endpoint_types = self.endpoint_types.clone();
+        env.declared_actor_paths = self.declared_actor_paths.clone();
         for (name, info) in &self.labels {
             if let Some(inferred) = &info.inferred_type {
                 match inferred {
@@ -36,12 +37,16 @@ impl SymbolTable {
             }
         }
         for (name, info) in &self.components {
-            let signature = component_signature(
+            let mut signature = component_signature(
                 info.params
                     .iter()
                     .map(|param| (param.name.as_str(), param.param_type.as_ref(), None)),
                 &mut |_default| None,
             );
+            if let Some(def) = self.component_defs.get(name) {
+                signature.members =
+                    declared_actor_members(&def.body, &|ty| self.components.contains_key(ty));
+            }
             env.register_component(name, signature);
         }
         for (alias, namespace) in &self.namespaces {

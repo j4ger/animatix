@@ -359,3 +359,30 @@ fn string_methods_complete_with_parenthesis_and_length_does_not() {
         }));
     }
 }
+
+#[test]
+fn nested_face_completion_uses_component_path_not_leaf_label() {
+    let source = r#"
+component Shaft {
+  stem: Cylinder, height:40, radius:10
+}
+component Press {
+  piston: Shaft
+}
+#0s
+  rig: Space3D {
+    press: Press
+    stem: Box3D, size:(2,2,2)
+  }
+  let cap = press.piston.stem.faces.top.center
+  let selected = press.piston.stem.face("top")
+"#;
+    let props = complete_space(source, "press.piston.stem.faces.");
+    assert_eq!(
+        props.iter().map(|item| item.label.as_str()).collect::<Vec<_>>(),
+        ["top", "bottom"]
+    );
+    let choices = complete_space(source, "press.piston.stem.face(");
+    assert!(choices.iter().any(|item| item.insert_text.as_deref() == Some("\"top\"")));
+    assert!(!choices.iter().any(|item| item.insert_text.as_deref() == Some("\"front\"")));
+}

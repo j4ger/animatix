@@ -158,7 +158,7 @@ fn face_members(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
     let Some(ty) = super::callables::receiver_type(symbols, solid) else {
         return Vec::new();
     };
-    let faces = role_for_type(ty).face_slots();
+    let faces = role_for_type(&ty).face_slots();
     let names: &[&str] = if inside {
         faces
     } else if !faces.is_empty() {
@@ -187,7 +187,7 @@ fn member_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionIt
     if ty == Type::Any
         && let Some((solid, face)) = receiver.rsplit_once(".faces.")
         && super::callables::receiver_type(symbols, solid)
-            .is_some_and(|ty| role_for_type(ty).face_slots().contains(&face))
+            .is_some_and(|ty| role_for_type(&ty).face_slots().contains(&face))
     {
         ty = Type::Actor("Plane".into());
     }

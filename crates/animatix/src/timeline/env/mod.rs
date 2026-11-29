@@ -42,6 +42,13 @@ pub enum EvalError {
     InvalidActorIndex(f64),
     /// Language construct is not supported at runtime.
     UnsupportedConstruct(String),
+    /// A frame expression failed while writing a particular assignment.
+    ModifierAssignment {
+        /// Authored actor/property path, or the local binding name.
+        subject: String,
+        /// Underlying expression evaluation error.
+        cause: Box<EvalError>,
+    },
 }
 
 /// Captured variable environment snapshot taken at closure creation time.

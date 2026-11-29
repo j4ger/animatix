@@ -31,6 +31,7 @@ pub struct RenderedFrame {
 /// GPU-backed offscreen renderer that evaluates a [`Timeline`] and produces
 /// [`RenderedFrame`] buffers or intermediate GPU textures.
 pub struct OffscreenRenderer {
+    strict_frame_errors: bool,
     pub(super) device: wgpu::Device,
     pub(super) queue: wgpu::Queue,
     pub(super) core: RendererCore,

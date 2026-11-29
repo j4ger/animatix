@@ -75,7 +75,21 @@ impl super::World {
                 let mut current = segments[0].to_string();
                 for segment in &segments[1..] {
                     let current_id = self.get_id(&current)?;
-                    let next = self.child_labels(current_id).find(|child| *child == *segment)?;
+                    let mut children = self.child_labels(current_id);
+                    let exact = children.find(|label| *label == *segment);
+                    let next = if let Some(exact) = exact {
+                        exact
+                    } else {
+                        // Expanded parts retain their scope-qualified track names.
+                        let mut matching = self.child_labels(current_id).filter(|label| {
+                            label.rsplit_once('.').is_some_and(|(_, name)| name == *segment)
+                        });
+                        let child = matching.next()?;
+                        if matching.next().is_some() {
+                            return None;
+                        }
+                        child
+                    };
                     current = next.to_string();
                 }
                 Some(current)

@@ -29,15 +29,22 @@ fn linux_offscreen_prefers_gpus_regardless_of_discovery_order() {
 impl OffscreenRenderer {
     /// Create a new offscreen renderer with an automatically-selected GPU adapter.
     pub fn new() -> Result<Self, String> {
-        pollster::block_on(Self::new_async())
+        pollster::block_on(Self::new_async(false))
     }
 
-    async fn new_async() -> Result<Self, String> {
+    /// Create an offscreen renderer for final output or render-smoke checks.
+    /// Error diagnostics abort the frame before its pixels can be published.
+    pub fn new_strict() -> Result<Self, String> {
+        pollster::block_on(Self::new_async(true))
+    }
+
+    async fn new_async(strict_frame_errors: bool) -> Result<Self, String> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
 
         let (device, queue, core) = Self::initialize_renderer(&instance).await?;
 
         Ok(Self {
+            strict_frame_errors,
             device,
             queue,
             core,
@@ -304,7 +311,7 @@ impl OffscreenRenderer {
             &[],
             omit,
         );
-        super::timeline_render::check_video_diagnostics(&program)?;
+        super::timeline_render::check_frame_diagnostics(&program, self.strict_frame_errors)?;
         let probe_eval_ms = crate::probe::probe_ms(t_eval);
 
         let output_view = self.canvas_views(mapping)?.output.clone();

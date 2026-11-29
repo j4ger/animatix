@@ -40,17 +40,17 @@ let pressure = (-1.2, 1.2)
   }
 
 #4s
-  caption.text = "The speaker pushes when the rumble pulls."
-  fade_in(targets: {signals.outside.opposing, signals.legend.headphones}, duration: 500ms)
+  caption.caption.text = "The speaker pushes when the rumble pulls."
+  fade_in(targets: {signals.outside.graph.opposing, signals.legend.headphones}, duration: 500ms)
 
 #8s
 #cue:speaker
 
 #10s
-  caption.text = "The two pressures add at your ear."
+  caption.caption.text = "The two pressures add at your ear."
 
 #12s
-  caption.text = if speaker_level == 1 { "Equal and opposite, this tone cancels." } else { "A mismatch leaves some rumble." }
+  caption.caption.text = if speaker_level == 1 { "Equal and opposite, this tone cancels." } else { "A mismatch leaves some rumble." }
 
 #16s
 #cue:ear

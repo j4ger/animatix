@@ -66,7 +66,7 @@ impl<'src> StmtCtx<'src> {
         let for_loop_body =
             stmt.clone().repeated().collect::<Vec<_>>().delimited_by(lbrace(), rbrace());
         let scoped_for_loop_body = common::scoped(for_loop_body);
-        let let_decl = let_decl_parser(expr.clone());
+        let let_decl = let_decl_parser(expr.clone(), source.clone());
         let return_stmt = return_stmt_parser(expr.clone());
         let conditional =
             super::control::conditional_stmt(expr.clone(), scoped_always_body.clone()).boxed();
@@ -231,7 +231,10 @@ fn param_def_parser<'src>(
         .boxed()
 }
 
-fn let_decl_parser<'src>(expr: ExprParser<'src>) -> StmtParser<'src> {
+fn let_decl_parser<'src>(
+    expr: ExprParser<'src>,
+    source: common::SourceIndex<'src>,
+) -> StmtParser<'src> {
     keyword("pub")
         .or_not()
         .then(
@@ -240,11 +243,11 @@ fn let_decl_parser<'src>(expr: ExprParser<'src>) -> StmtParser<'src> {
                 .then_ignore(assign())
                 .then(expr),
         )
-        .map(|(pub_kw, (name, value))| Stmt::LetDecl {
+        .map_with(move |(pub_kw, (name, value)), extra| Stmt::LetDecl {
             is_pub: pub_kw.is_some(),
             name,
             value,
-            span: None,
+            span: common::source_span(&source, extra.span()),
         })
         .labelled("let declaration")
         .as_context()

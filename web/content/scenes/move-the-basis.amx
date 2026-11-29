@@ -44,7 +44,7 @@ let ambient_strength = 0.08
   always {
     let tip = e2.to
     let k = tip[0] / basis_unit
-    ambient_light.at = (scene_width * (0.35 + 0.03 * clamp(k, -1, 1)), scene_height * 0.48)
+    ambient_light.light.at = (scene_width * (0.35 + 0.03 * clamp(k, -1, 1)), scene_height * 0.48)
     lattice.transform = (1, 0, -k, 1, 0, 0)
     let corner = project(1, 1, k)
     point.at = corner
@@ -55,22 +55,22 @@ let ambient_strength = 0.08
   }
 
 #3s
-  caption.text = "Slide the second basis vector sideways."
+  caption.caption.text = "Slide the second basis vector sideways."
   plane.e2.to = project(0, 1, 1) [4s, ease: ease_in_out]
 
 #8s
-  caption.text = "Apply the same rule to the grid."
+  caption.caption.text = "Apply the same rule to the grid."
   fade_in(targets: {plane.lattice, plane.point}, duration: 0.6s)
 
 #10s
   plane.e2.to = project(0, 1, -0.6) [4s, ease: ease_in_out]
 
 #14s
-  caption.text = "The unit square becomes a parallelogram."
-  fade_in(targets: {plane.top_edge, plane.right_edge, readout.area}, duration: 0.6s)
+  caption.caption.text = "The unit square becomes a parallelogram."
+  fade_in(targets: {plane.top_edge, plane.right_edge, readout.content.area}, duration: 0.6s)
 
 #17s
   plane.e2.to = project(0, 1, 1) [4s, ease: ease_in_out]
 
 #19s
-  caption.text = "Area stays fixed. Lengths and angles change."
+  caption.caption.text = "Area stays fixed. Lengths and angles change."

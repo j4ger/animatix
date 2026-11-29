@@ -117,7 +117,7 @@ card: Card, width: 42
         .expect("scene source module scope should be available");
     assert!(expanded.statements.iter().any(|stmt| matches!(
         stmt,
-        Stmt::ActorDecl { label, ty, .. } if label == "card" && ty == "Rect"
+        Stmt::ActorDecl { label, ty, .. } if label == "card" && ty == "Group"
     )));
     assert!(expanded.instance_methods["card"].contains_key("pulse"));
     assert!(expanded.expanded_function_context.is_some());
@@ -217,7 +217,7 @@ fn card(width: Num) {
 
     assert!(plan.statements.iter().any(|stmt| matches!(
         stmt,
-        Stmt::ActorDecl { label, ty, .. } if label == "local" && ty == "Rect"
+        Stmt::ActorDecl { label, ty, .. } if label == "local" && ty == "Group"
     )));
     assert!(plan.instance_methods["local"].contains_key("resize"));
     let resize = &plan.instance_methods["local"]["resize"];
@@ -324,15 +324,36 @@ fn acyclic_component_chain_at_depth_limit_keeps_its_leaf() {
     graph.upsert_source(PathBuf::from("/virtual/depth.amx"), source);
     let program = graph.load_program(Path::new("/virtual/depth.amx")).unwrap();
     let expanded = program.expand_components().expect("component expansion");
-    let mut leaf_count = 0;
-    crate::walk::walk_stmts(&expanded.statements, &mut |stmt| {
-        if matches!(stmt, Stmt::ActorDecl { ty, .. } if ty == "Ellipse") {
-            leaf_count += 1;
-        }
-    });
-    assert_eq!(
-        leaf_count, 1,
-        "complete acyclic expansion must retain exactly one terminal primitive: {expanded:?}"
+    let [
+        Stmt::ActorDecl {
+            label, children, ..
+        },
+    ] = expanded.statements.as_slice()
+    else {
+        panic!("one component instance")
+    };
+    assert_eq!(label, "instance");
+    let mut parts = children.as_slice();
+    let mut path = String::from("instance");
+    for _ in 1..64 {
+        path.push_str(".root");
+        let [
+            crate::ast::InlineItem::Labeled {
+                label,
+                ty,
+                children,
+                ..
+            },
+        ] = parts
+        else {
+            panic!("one named nested instance at {path}")
+        };
+        assert_eq!((label.as_str(), ty.as_str()), (path.as_str(), "Group"));
+        parts = children;
+    }
+    path.push_str(".leaf");
+    assert!(
+        matches!(parts, [crate::ast::InlineItem::Labeled { label, ty, .. }] if label == &path && ty == "Ellipse")
     );
 }
 

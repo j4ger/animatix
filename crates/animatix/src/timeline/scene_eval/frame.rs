@@ -612,13 +612,15 @@ impl Timeline {
 
         for err in &modifier_errors {
             tracing::warn!("Modifier evaluation error at t={}ms: {err}", state.time_ms);
-            self.eval_caches.runtime_diagnostics.borrow_mut().push(
-                crate::diagnostics::Diagnostic::error(
-                    crate::diagnostics::DiagnosticCode::ModifierRuntimeError,
-                    crate::diagnostics::DiagnosticPhase::Render,
-                    format!("Modifier evaluation error at t={}ms: {err}", state.time_ms),
-                ),
+            let mut diagnostic = crate::diagnostics::Diagnostic::error(
+                crate::diagnostics::DiagnosticCode::ModifierRuntimeError,
+                crate::diagnostics::DiagnosticPhase::Render,
+                format!("Modifier evaluation error at t={}ms: {err}", state.time_ms),
             );
+            if let EvalError::ModifierAssignment { subject, .. } = err {
+                diagnostic = diagnostic.with_subject(subject.clone());
+            }
+            self.eval_caches.runtime_diagnostics.borrow_mut().push(diagnostic);
         }
     }
 

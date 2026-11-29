@@ -31,6 +31,7 @@ impl fmt::Display for EvalError {
             EvalError::InvalidActorIndex(value) => {
                 write!(f, "actor array index must be a non-negative integer, got {value}")
             },
+            EvalError::ModifierAssignment { cause, .. } => cause.fmt(f),
             EvalError::UnsupportedConstruct(name) => {
                 write!(f, "Unsupported runtime construct expression: {}", name)
             },
@@ -38,7 +39,23 @@ impl fmt::Display for EvalError {
     }
 }
 
-impl std::error::Error for EvalError {}
+impl std::error::Error for EvalError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::ModifierAssignment { cause, .. } => Some(cause.as_ref()),
+            _ => None,
+        }
+    }
+}
+
+impl EvalError {
+    pub(crate) fn at_modifier_assignment(self, label: &str, property: &str) -> Self {
+        Self::ModifierAssignment {
+            subject: format!("{label}.{property}"),
+            cause: Box::new(self),
+        }
+    }
+}
 
 impl From<crate::timeline::modifier_runtime::ir::IrLowerError> for EvalError {
     fn from(err: crate::timeline::modifier_runtime::ir::IrLowerError) -> Self {

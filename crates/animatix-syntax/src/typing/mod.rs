@@ -73,11 +73,13 @@ pub enum Type {
     },
 }
 
-/// Component parameter signature.
+/// Component parameter and statically declared actor-member signature.
 #[derive(Clone, Debug, Default)]
 pub struct ComponentSignature {
     /// Parameter name -> inferred parameter type.
     pub params: HashMap<String, Type>,
+    /// Stable authored member path -> actor, component, or actor-array type.
+    pub members: HashMap<String, Type>,
 }
 
 /// A symbol-aware type environment.
@@ -89,6 +91,7 @@ pub struct TypeEnv {
     scopes: Vec<HashMap<String, Type>>,
     actors: HashMap<String, Type>,
     pub(crate) endpoint_types: EndpointTypes,
+    pub(crate) declared_actor_paths: HashMap<String, Type>,
     components: HashMap<String, ComponentSignature>,
     instances: HashMap<String, String>,
     arrays: HashMap<String, Type>,

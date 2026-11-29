@@ -234,6 +234,11 @@ impl TypeEnv {
         {
             return Some(ty);
         }
+        if matches!(base, Type::Actor(_) | Type::Component(_))
+            && let Some((ty, count)) = longest_actor_path(&self.declared_actor_paths, parts, 2)
+        {
+            return self.lookup_type_path(ty.clone(), &parts[count - 1], &parts[count..]);
+        }
         self.lookup_type_path(base, first, &parts[1..])
     }
 
@@ -253,6 +258,9 @@ impl TypeEnv {
             },
             Type::Component(component) => {
                 let sig = self.components.get(&component)?;
+                if let Some((ty, count)) = longest_actor_path(&sig.members, parts, 1) {
+                    return self.lookup_type_path(ty.clone(), &parts[count - 1], &parts[count..]);
+                }
                 let ty = sig
                     .params
                     .get(first)
@@ -279,7 +287,11 @@ impl TypeEnv {
             },
             Type::Component(component) => {
                 let sig = self.components.get(component)?;
-                sig.params.get(name).cloned().or_else(|| actor_point_member(name))
+                sig.members
+                    .get(name)
+                    .or_else(|| sig.params.get(name))
+                    .cloned()
+                    .or_else(|| actor_point_member(name))
             },
             Type::FaceSet(role) if role.face_slots().contains(&name) => {
                 Some(Type::Actor("Plane".into()))
@@ -321,6 +333,25 @@ impl TypeEnv {
         }
         STDLIB_CONSTRUCTS.get(name).cloned()
     }
+}
+
+fn longest_actor_path<'a>(
+    members: &'a HashMap<String, Type>,
+    parts: &[String],
+    min_parts: usize,
+) -> Option<(&'a Type, usize)> {
+    let mut path = parts.first()?.clone();
+    let mut member = (min_parts == 1).then(|| members.get(&path)).flatten().map(|ty| (ty, 1));
+    for (idx, part) in parts.iter().enumerate().skip(1) {
+        path.push('.');
+        path.push_str(part);
+        if idx + 1 >= min_parts
+            && let Some(ty) = members.get(&path)
+        {
+            member = Some((ty, idx + 1));
+        }
+    }
+    member
 }
 
 /// Accepted source forms for `transform`: 2/4/6-element tuples.

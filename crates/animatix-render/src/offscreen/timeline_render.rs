@@ -1,5 +1,7 @@
 //! Evaluating one timeline frame and drawing it into a target view.
 
+use std::fmt::Write as _;
+
 use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
 
 /// Evaluate and draw one timeline using Vello GPU.
@@ -16,6 +18,7 @@ pub(crate) fn render_timeline_into_frame_gpu(
     raster: kurbo::Affine,
     suppressed_actors: &[String],
     omit: &[&str],
+    strict_frame_errors: bool,
 ) -> Result<(), String> {
     let mut recorder = crate::frame_gpu::SceneRecorder;
     let mut backend: Option<&mut dyn animatix::timeline::effects::FilterBackend> =
@@ -28,18 +31,34 @@ pub(crate) fn render_timeline_into_frame_gpu(
         suppressed_actors,
         omit,
     );
-    check_video_diagnostics(&program)?;
+    check_frame_diagnostics(&program, strict_frame_errors)?;
     frame_gpu.render_frame_into(&program.scene, view, raster)
 }
 
-pub(super) fn check_video_diagnostics(
+pub(super) fn check_frame_diagnostics(
     program: &animatix::timeline::scene_program::SceneProgram,
+    strict_frame_errors: bool,
 ) -> Result<(), String> {
     if let Some(diagnostic) = program.diagnostics.iter().find(|item| {
         item.is_error()
-            && item.code == animatix_syntax::diagnostics::DiagnosticCode::VideoClipFailure
+            && (strict_frame_errors
+                || item.code == animatix_syntax::diagnostics::DiagnosticCode::VideoClipFailure)
     }) {
-        return Err(diagnostic.message.clone());
+        let mut message = diagnostic.message.clone();
+        if let Some(path) = &diagnostic.location.path {
+            let _ = write!(message, " ({})", path.display());
+        }
+        if let Some(line) = diagnostic.location.line {
+            let _ = write!(
+                message,
+                " at line {line}, column {}",
+                diagnostic.location.column.unwrap_or(1)
+            );
+        }
+        if let Some(subject) = &diagnostic.location.subject {
+            let _ = write!(message, " [{subject}]");
+        }
+        return Err(message);
     }
     Ok(())
 }

@@ -49,11 +49,21 @@ pub(super) fn callable_completions(
     items
 }
 
-pub(super) fn receiver_type<'s>(symbols: &'s SymbolTable, receiver: &str) -> Option<&'s str> {
+pub(super) fn receiver_type<'s>(
+    symbols: &'s SymbolTable,
+    receiver: &str,
+) -> Option<std::borrow::Cow<'s, str>> {
+    use animatix_syntax::typing::Type;
+    if let Type::Actor(ty) | Type::Component(ty) =
+        symbols.infer_expr_type(&StmtExpr::Path(receiver.split('.').map(str::to_owned).collect()))
+    {
+        return Some(std::borrow::Cow::Owned(ty));
+    }
     let leaf = receiver.rsplit('.').next().unwrap_or(receiver);
     symbols
         .inline_child_type(leaf)
         .or_else(|| symbols.labels.get(leaf).and_then(|l| l.ty.as_deref()))
+        .map(std::borrow::Cow::Borrowed)
 }
 
 pub(super) fn method_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
@@ -76,7 +86,7 @@ pub(super) fn method_completions(symbols: &SymbolTable, receiver: &str) -> Vec<C
     let Some(actor_type) = receiver_type(symbols, receiver) else {
         return Vec::new();
     };
-    if !role_for_type(actor_type).face_slots().is_empty() {
+    if !role_for_type(&actor_type).face_slots().is_empty() {
         return ["face"]
             .into_iter()
             .filter_map(|name| {
@@ -92,7 +102,7 @@ pub(super) fn method_completions(symbols: &SymbolTable, receiver: &str) -> Vec<C
             })
             .collect();
     }
-    let Some(component) = symbols.component_defs.get(actor_type) else {
+    let Some(component) = symbols.component_defs.get(actor_type.as_ref()) else {
         return Vec::new();
     };
     component
@@ -174,7 +184,7 @@ pub(super) fn argument_completions(
         let faces = callee
             .rsplit_once('.')
             .and_then(|(receiver, _)| receiver_type(symbols, receiver))
-            .map(|ty| role_for_type(ty).face_slots())
+            .map(|ty| role_for_type(&ty).face_slots())
             .unwrap_or(&FACES);
         items.extend(quoted_choices(faces));
     }
@@ -225,7 +235,7 @@ pub(crate) fn callable_for(
 ) -> Option<CallableDescriptor> {
     if let Some((receiver, name)) = callee.rsplit_once('.')
         && receiver_type(symbols, receiver)
-            .is_some_and(|ty| !role_for_type(ty).face_slots().is_empty())
+            .is_some_and(|ty| !role_for_type(&ty).face_slots().is_empty())
         && let Some(method) = face_method(name)
     {
         return Some(method);

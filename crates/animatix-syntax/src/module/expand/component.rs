@@ -113,7 +113,7 @@ fn expand_inline_items(
                     let instance_stmts = carry_instance_array_index(instance_stmts, array_index);
                     merge_registry(registry, instance_registry);
                     for stmt in instance_stmts {
-                        match stmt_to_inline_item(&stmt, ctx.domain) {
+                        match stmt_to_inline_item(&stmt) {
                             Some(inline) => result.push(inline),
                             None => hoisted.push(stmt),
                         }
@@ -151,7 +151,7 @@ fn expand_inline_items(
                     );
                     merge_registry(registry, instance_registry);
                     for stmt in instance_stmts {
-                        match stmt_to_inline_item(&stmt, ctx.domain) {
+                        match stmt_to_inline_item(&stmt) {
                             Some(inline) => result.push(inline),
                             None => hoisted.push(stmt),
                         }
@@ -314,24 +314,24 @@ impl ComponentIndexFolder<'_> {
     }
 }
 
-fn is_inline_structure(stmt: &Stmt, domain: Domain) -> bool {
+fn is_inline_structure(stmt: &Stmt) -> bool {
     match stmt {
         Stmt::ActorDecl { .. } => true,
         Stmt::ForLoop {
             body, modifiers, ..
-        } if domain == Domain::Model => {
+        } => {
             modifiers.is_empty()
                 && body.iter().any(|item| !matches!(item, Stmt::Comment(..)))
-                && body.iter().all(|item| {
-                    matches!(item, Stmt::Comment(..)) || is_inline_structure(item, domain)
-                })
+                && body
+                    .iter()
+                    .all(|item| matches!(item, Stmt::Comment(..)) || is_inline_structure(item))
         },
         _ => false,
     }
 }
 
-/// Preserve structural model loops in the instance's coordinate domain.
-fn stmt_to_inline_item(stmt: &Stmt, domain: Domain) -> Option<InlineItem> {
+/// Preserve structural loops in the instance's coordinate domain.
+fn stmt_to_inline_item(stmt: &Stmt) -> Option<InlineItem> {
     match stmt {
         Stmt::ActorDecl {
             label,
@@ -355,21 +355,19 @@ fn stmt_to_inline_item(stmt: &Stmt, domain: Domain) -> Option<InlineItem> {
             iterable,
             body,
             ..
-        } if is_inline_structure(stmt, domain) => Some(InlineItem::ForLoop {
+        } if is_inline_structure(stmt) => Some(InlineItem::ForLoop {
             var: var.clone(),
             index_var: index_var.clone(),
             iterable: iterable.clone(),
-            body: body.iter().filter_map(|stmt| stmt_to_inline_item(stmt, domain)).collect(),
+            body: body.iter().filter_map(stmt_to_inline_item).collect(),
         }),
         _ => None,
     }
 }
 
 /// Universal actor properties that may be written directly on a component
-/// instance. They are forwarded onto the expanded root actor (which carries
-/// the instance label) so instance-level placement and visibility work
-/// without wrapping the instance in a `Group`. Props sharing a name with a
-/// component parameter remain template bindings, not forwards.
+/// instance. They apply to its Group, independently of the named parts.
+/// Props sharing a name with a component parameter remain template bindings.
 pub(crate) const INSTANCE_FORWARDED_PROPS: &[&str] = &[
     "opacity",
     "at",
@@ -380,27 +378,6 @@ pub(crate) const INSTANCE_FORWARDED_PROPS: &[&str] = &[
     "xyz",
     "rotate_deg",
 ];
-
-/// Apply group opacity without a wrapper: multiply the root's opacity by
-/// the instance's opacity (`0.5 × 0.5 = 0.25`), or use the instance value
-/// alone if the root has no authored opacity.
-fn multiply_instance_opacity(props: &mut Vec<Property>, instance_opacity: &Property) {
-    let existing = props.iter().rposition(|p| p.name == "opacity").map(|index| props.remove(index));
-    let value = match existing {
-        Some(root_opacity) => Expr::Binary(
-            Box::new(root_opacity.value),
-            crate::ast::BinaryOp::Mul,
-            Box::new(instance_opacity.value.clone()),
-        ),
-        None => instance_opacity.value.clone(),
-    };
-    props.push(Property {
-        name: "opacity".to_string(),
-        value,
-        value_span: instance_opacity.value_span,
-        trailing_comment: None,
-    });
-}
 
 fn collect_instance_slots(
     children: &[InlineItem],
@@ -503,7 +480,6 @@ pub(super) fn expand_component_instance(
 
     let bindings = component_bindings(&component.definition.params, instance_props);
     let component_captures = component_capture_names(&component.definition.params, instance_props);
-    let root_label = first_labeled_stmt(&component.definition.body);
     let known_labels = collect_labels(&component.definition.body);
 
     let slot_fills = collect_instance_slots(instance_children, component, instance_label, ctx);
@@ -511,20 +487,12 @@ pub(super) fn expand_component_instance(
     // Resolve slots before rewriting their original labels.
     let resolved = resolve_slots(&component.definition.body, &slot_fills);
 
-    // In a model assembly, `self` is the wrapper but the first named part
-    // must remain addressable (e.g. a tray's face inside a contact shadow).
     let domain = ctx.domain;
-    let named_root = domain == Domain::Model
-        && resolved.iter().filter(|stmt| is_inline_structure(stmt, domain)).take(2).count() == 2;
-    let root_alias = if named_root {
-        None
-    } else {
-        root_label.as_deref()
-    };
+    let root_label = first_labeled_stmt(&resolved);
 
     let rewritten = resolved
         .iter()
-        .map(|stmt| rewrite_stmt(stmt, instance_label, root_alias, &known_labels, &bindings))
+        .map(|stmt| rewrite_stmt(stmt, instance_label, None, &known_labels, &bindings))
         .collect::<Vec<_>>();
     let rewritten =
         specialize_component_references(rewritten, instance_label, instance_array_index.as_ref());
@@ -600,8 +568,7 @@ pub(super) fn expand_component_instance(
     assemble_component_instance(
         expanded_stmts,
         instance_label,
-        root_alias,
-        named_root,
+        root_label.as_deref(),
         domain,
         forwarded,
         registry,
@@ -612,92 +579,50 @@ fn assemble_component_instance(
     expanded_stmts: Vec<Stmt>,
     instance_label: &str,
     root_label: Option<&str>,
-    named_root: bool,
     domain: Domain,
     forwarded: Vec<Property>,
     registry: InstanceFnRegistry,
 ) -> (Vec<Stmt>, InstanceFnRegistry) {
-    // Actors can become inline children; hoist behavior to the enclosing list.
-    let mut actors: Vec<Stmt> = Vec::new();
-    let mut hoisted: Vec<Stmt> = Vec::new();
-    for stmt in expanded_stmts {
-        if is_inline_structure(&stmt, domain) {
-            actors.push(stmt);
+    let mut children = Vec::new();
+    let mut hoisted = Vec::new();
+    let mut group_props = forwarded;
+    let first_part = root_label.map(|name| format!("{instance_label}.{name}"));
+    for mut stmt in expanded_stmts {
+        if !is_inline_structure(&stmt) {
+            hoisted.push(stmt);
+            continue;
+        }
+        if domain != Domain::Model
+            && let Stmt::ActorDecl { label, props, .. } = &mut stmt
+            && first_part.as_ref() == Some(label)
+            && let Some(size) = props.iter().find(|p| p.name == "size").cloned()
+        {
+            group_props.push(size);
+            normalize_group_root_size(props);
+        }
+        if let Some(inline) = stmt_to_inline_item(&stmt) {
+            children.push(inline);
         } else {
             hoisted.push(stmt);
         }
     }
-
-    // A multi-root instance needs a Group: sibling expansion makes dotted
-    // children independent roots (hidden by default before the first keyframe),
-    // and a shape root cannot group them. The wrapper shares transform/opacity
-    // and needs the root's authored size so parent layout won't collapse it.
-    if named_root || actors.len() > 1 || matches!(actors.first(), Some(Stmt::ForLoop { .. })) {
-        let mut children: Vec<InlineItem> = Vec::new();
-        let mut root_size: Option<Property> = None;
-        for mut stmt in actors {
-            if let Stmt::ActorDecl { label, props, .. } = &mut stmt
-                && label == instance_label
-            {
-                // Reserve the instance label for the whole Group; move the
-                // previous root to a dotted child to avoid duplicate tracks.
-                if let Some(root) = &root_label {
-                    *label = format!("{}.{}", instance_label, root);
-                }
-                root_size = props.iter().find(|p| p.name == "size").cloned();
-                // Size the wrapper from the authored value; the child fills
-                // that cell so relative sizing is applied only once.
-                normalize_group_root_size(props);
-            }
-            if let Some(inline) = stmt_to_inline_item(&stmt, domain) {
-                children.push(inline);
-            } else {
-                hoisted.push(stmt);
-            }
-        }
-        let mut group_props = forwarded;
-        if let Some(size) = root_size {
-            group_props.push(size);
-        }
-        let group = Stmt::ActorDecl {
-            is_pub: false,
-            is_anonymous: false,
-            label: instance_label.to_string(),
-            array_index: None,
-            ty: "Group".to_string(),
-            props: group_props,
-            modifiers: vec![],
-            children,
-            span: None,
-        };
-        let mut out = vec![group];
-        out.extend(hoisted);
-        return (out, registry);
-    }
-
-    // Without a wrapper, forward placement and multiply the root's opacity.
-    let instance_opacity = forwarded.iter().find(|p| p.name == "opacity").cloned();
-    let forwarded: Vec<Property> = forwarded.into_iter().filter(|p| p.name != "opacity").collect();
-    if !forwarded.is_empty() || instance_opacity.is_some() {
-        for stmt in actors.iter_mut().chain(hoisted.iter_mut()) {
-            if let Stmt::ActorDecl { label, props, .. } = stmt
-                && label == instance_label
-            {
-                props.extend(forwarded.iter().cloned());
-                if let Some(opacity) = &instance_opacity {
-                    multiply_instance_opacity(props, opacity);
-                }
-                break;
-            }
-        }
-    }
-
-    let mut out = actors;
+    let group = Stmt::ActorDecl {
+        is_pub: false,
+        is_anonymous: false,
+        label: instance_label.to_string(),
+        array_index: None,
+        ty: "Group".to_string(),
+        props: group_props,
+        modifiers: vec![],
+        children,
+        span: None,
+    };
+    let mut out = vec![group];
     out.extend(hoisted);
     (out, registry)
 }
 
-/// Convert relative dimensions on a multi-actor component's inner root to
+/// Convert relative dimensions on a component's inner root to
 /// `fill`; the wrapper Group owns the original authored dimensions.
 fn normalize_group_root_size(props: &mut [Property]) {
     let Some(size) = props.iter_mut().find(|property| property.name == "size") else {

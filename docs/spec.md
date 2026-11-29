@@ -2115,10 +2115,10 @@ btn: Button, text: "Submit"
 **Shipped behavior:**
 - `pub` required for cross-file visibility
 - Instance props bind to component params by name
-- Universal `at`/`anchor`/`offset` props apply to the expanded instance root
+- Every instance has its own placement and transform (`at`/`anchor`/`offset` in 2D; `xyz`/`rotate_deg` in model space). These compose with each part’s local transform.
 - Instance `opacity` is a group opacity: it multiplies into the component subtree, including the root's own authored opacity (`0.5` on both renders at `0.25`)
 - A component-body `let` can derive geometry from its instance parameters. Later actor declarations can use the value, including when the instance is a container child. A caller can use the same variable name independently.
-- Nested labels are instance-prefixed (isolated per instance)
+- Named parts keep their names in the instance scope, even when the component has only one part. For example, `press.xyz` places the assembly, while `press.piston.stem.xyz` moves its rod locally. `self` names the instance; `self.stem` names the part. Adding another part does not change these paths.
 - External dotted assignment: `left.badge.color = red`
 - RHS dotted lookup: `echo.at = right.badge.at`
 
@@ -3133,6 +3133,13 @@ take precedence over the preset's dimensions. A different output aspect ratio
 fits the logical canvas inside the frame with centered black padding. GUI export
 defaults to the canvas and lets you unlock the output aspect ratio. Web playback
 adapts raster pixels to the displayed element and device pixel ratio.
+
+**Runtime validation:** Final image, video, and GIF exports reject any error
+reported while evaluating their frames, including either side of a scene
+transition. A failed render does not replace an existing destination. Preview
+and visual audit can still inspect a frame with recoverable modifier errors.
+`check --render-smoke` renders only the initial frame; a dynamic expression
+that fails later is caught when that frame is actually exported.
 
 **Auto-duration:** If `--duration` is omitted, the CLI builds the timeline, reads `Timeline::duration_seconds()` (the latest track, background, child-order, camera, or finite local invocation endpoint), and adds a trailing hold (configurable via `--hold`, default **1.0s**). This prevents the export from cutting off bluntly at the last animation's end frame.
 

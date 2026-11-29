@@ -59,7 +59,7 @@ where
     );
 
     let renderer_units: Vec<OffscreenRenderer> = (0..num_chunks)
-        .map(|_| OffscreenRenderer::new().map_err(ExportError::RendererCreation))
+        .map(|_| OffscreenRenderer::new_strict().map_err(ExportError::RendererCreation))
         .collect::<Result<Vec<_>, _>>()?;
 
     const CHANNEL_CAPACITY: usize = 2;
@@ -77,7 +77,7 @@ where
         let end = ((chunk_idx + 1) * chunk_size).min(total_frames as usize);
         let timeline = timeline.clone();
 
-        handles.push(std::thread::spawn(move || -> Result<(), ExportError> {
+        let worker = std::thread::spawn(move || -> Result<(), ExportError> {
             let mut renderer = renderer;
             let dims = SceneDimensions { width, height };
             // Queue N+1 before reading N so GPU rendering overlaps CPU work.
@@ -117,7 +117,8 @@ where
                 })?;
             sender.send(rendered).map_err(|_| ExportError::ThreadPanicked)?;
             Ok(())
-        }));
+        });
+        handles.push(Some(worker));
     }
 
     // Consume chunks in strict order so the encoder receives frames sequentially.
@@ -128,7 +129,9 @@ where
             if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
                 return Err(ExportError::Cancelled);
             }
-            let rendered = receiver.recv().map_err(|_| ExportError::ThreadPanicked)?;
+            let rendered = receiver
+                .recv()
+                .map_err(|_| disconnected_worker_error(handles[chunk_idx].take()))?;
             process_frame(frame, rendered)?;
             if let Some(p) = progress {
                 p.fetch_add(1, Ordering::Relaxed);
@@ -137,11 +140,22 @@ where
     }
 
     // Joining drained workers propagates rendering errors and panics.
-    for handle in handles {
+    for handle in handles.into_iter().flatten() {
         handle.join().map_err(|_| ExportError::ThreadPanicked)??;
     }
 
     Ok(())
+}
+
+/// The worker has dropped its sender, so joining it cannot block on this
+/// channel. Prefer its specific frame error over a generic disconnect.
+fn disconnected_worker_error(
+    worker: Option<std::thread::JoinHandle<Result<(), ExportError>>>,
+) -> ExportError {
+    match worker.map(std::thread::JoinHandle::join) {
+        Some(Ok(Err(error))) => error,
+        _ => ExportError::ThreadPanicked,
+    }
 }
 
 /// Stream a composition on its global clock, resolving local scene times
@@ -218,7 +232,7 @@ where
 
     // Create one renderer per chunk on the main thread.
     let renderers: Vec<OffscreenRenderer> = (0..num_chunks)
-        .map(|_| OffscreenRenderer::new().map_err(ExportError::RendererCreation))
+        .map(|_| OffscreenRenderer::new_strict().map_err(ExportError::RendererCreation))
         .collect::<Result<Vec<_>, _>>()?;
 
     const CHANNEL_CAPACITY: usize = 2;
@@ -236,7 +250,7 @@ where
         let end = ((chunk_idx + 1) * chunk_size).min(total_frames as usize);
         let composition = composition.clone();
 
-        handles.push(std::thread::spawn(move || -> Result<(), ExportError> {
+        let worker = std::thread::spawn(move || -> Result<(), ExportError> {
             let dims = SceneDimensions { width, height };
             let first_frame = first_frame as usize;
             let global_times: Vec<f64> = (first_frame + start..first_frame + end)
@@ -319,7 +333,8 @@ where
                 })?;
             sender.send(rendered).map_err(|_| ExportError::ThreadPanicked)?;
             Ok(())
-        }));
+        });
+        handles.push(Some(worker));
     }
 
     // Consume chunks in strict sequential order.
@@ -330,7 +345,9 @@ where
             if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
                 return Err(ExportError::Cancelled);
             }
-            let rendered = receiver.recv().map_err(|_| ExportError::ThreadPanicked)?;
+            let rendered = receiver
+                .recv()
+                .map_err(|_| disconnected_worker_error(handles[chunk_idx].take()))?;
             process_frame(frame, rendered)?;
             if let Some(p) = progress {
                 p.fetch_add(1, Ordering::Relaxed);
@@ -338,7 +355,7 @@ where
         }
     }
 
-    for handle in handles {
+    for handle in handles.into_iter().flatten() {
         handle.join().map_err(|_| ExportError::ThreadPanicked)??;
     }
 

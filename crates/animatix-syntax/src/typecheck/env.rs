@@ -63,12 +63,16 @@ impl<'a> TypeEnv<'a> {
     ) -> Self {
         let mut typed = TypedEnv::with_stdlib();
         for (name, entry) in components {
-            let signature = crate::symbol_table::component_signature(
+            let mut signature = crate::symbol_table::component_signature(
                 entry.definition.params.iter().map(|param| {
                     (param.name.as_str(), param.param_type.as_ref(), param.default.as_ref())
                 }),
                 &mut |default| Some(typing::infer_expr_type(default, &typed)),
             );
+            signature.members =
+                crate::symbol_table::declared_actor_members(&entry.definition.body, &|ty| {
+                    components.contains_key(ty)
+                });
             typed.register_component(name, signature);
         }
         Self {
@@ -247,6 +251,10 @@ impl<'a> TypeEnv<'a> {
     /// collected separately and emitted first, preserving the diagnostic order
     /// the previous three-loop implementation produced.
     pub fn check_statements(&mut self, stmts: &[Stmt]) -> Vec<Diagnostic> {
+        self.typed.declared_actor_paths =
+            crate::symbol_table::declared_actor_members(stmts, &|ty| {
+                self.components.contains_key(ty)
+            });
         let mut function_diagnostics = Vec::new();
         self.register_function_signatures(stmts, &mut function_diagnostics);
         for stmt in stmts {

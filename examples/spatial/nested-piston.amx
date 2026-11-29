@@ -1,0 +1,32 @@
+// Two single-part component layers retain their own local coordinates.
+config { canvas_size:(480,320), duration:4 }
+component Piston {
+  stem: Cylinder, xyz:(0,0,30), radius:18, height:60, color:hex_color("41677c") {
+    @top { tip: Ellipse, at:(0,0), size:(2,2), opacity:0 }
+    @bottom { heel: Ellipse, at:(0,0), size:(2,2), opacity:0 }
+  }
+}
+component Press {
+  piston: Piston, xyz:(20,0,5)
+}
+#0s
+  bg: Rect, at:(240,160), size:(480,320), color:hex_color("131e28")
+  rig: Space3D, at:(240,225), view:ortho(azimuth_deg:0,pitch_deg:28) {
+    left: Press, xyz:(-108,0,0)
+    right: Press, xyz:(68,0,0)
+  }
+  left_dot: Ellipse, size:(9,9), color:hex_color("f4adff")
+  right_dot: Ellipse, size:(9,9), color:hex_color("ffd25a")
+  selected: Ellipse, size:(15,15), fill_opacity:0, stroke_width:2, stroke:hex_color("50f9e0")
+  always {
+    left_dot.at = left.piston.tip.center
+    right_dot.at = right.piston.stem.faces.top.center
+    let side = if t < 2 { "top" } else { "bottom" }
+    selected.at = right.piston.stem.face(side).center
+  }
+#1s
+  right.piston.stem.height = 104 [1s]
+  right.piston.stem.xyz = (0,0,52) [1s]
+#2s
+  rig.view = ortho(azimuth_deg:50,pitch_deg:-34) [1s]
+#4s

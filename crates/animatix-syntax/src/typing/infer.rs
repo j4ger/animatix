@@ -107,11 +107,18 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
             .unwrap_or(Type::Any),
         Expr::Field(receiver, field) => {
             let receiver_ty = infer_expr_type(receiver, env);
-            (matches!(field.as_str(), "from" | "to"))
+            let authored_child = matches!(receiver_ty, Type::Actor(_) | Type::Component(_))
                 .then(|| callee_name(receiver))
                 .flatten()
-                .and_then(|path| env.endpoint_types.get(&path, field))
-                .or_else(|| env.lookup_property(&receiver_ty, field))
+                .and_then(|path| env.declared_actor_paths.get(&format!("{path}.{field}")).cloned());
+            authored_child
+                .or_else(|| {
+                    (matches!(field.as_str(), "from" | "to"))
+                        .then(|| callee_name(receiver))
+                        .flatten()
+                        .and_then(|path| env.endpoint_types.get(&path, field))
+                        .or_else(|| env.lookup_property(&receiver_ty, field))
+                })
                 .unwrap_or(Type::Any)
         },
         Expr::Index(base, _) => match infer_expr_type(base, env) {
@@ -201,6 +208,11 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
                     ("get", Type::List(element)) => *element,
                     ("split", Type::Str) => Type::List(Box::new(Type::Str)),
                     ("trim", Type::Str) => Type::Str,
+                    ("face", Type::Actor(ty))
+                        if !animatix_core::spatial::role_for_type(&ty).face_slots().is_empty() =>
+                    {
+                        Type::Actor("Plane".into())
+                    },
                     ("contains", Type::Str | Type::List(_))
                     | ("starts_with" | "ends_with", Type::Str)
                     | ("abs" | "floor" | "ceil" | "round", Type::Num) => Type::Num,

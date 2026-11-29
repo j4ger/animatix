@@ -36,3 +36,87 @@ pub(crate) fn component_signature<'a>(
     }
     signature
 }
+
+/// Index named declarations using their authored paths, independent of runtime
+/// expansion and instance names. Dynamic slot fills are resolved at runtime.
+pub(crate) fn declared_actor_members(
+    body: &[Stmt],
+    is_component: &impl Fn(&str) -> bool,
+) -> HashMap<String, typing::Type> {
+    struct Index<'a, F> {
+        members: HashMap<String, typing::Type>,
+        path: Vec<&'a str>,
+        is_component: &'a F,
+    }
+    impl<'a, F: Fn(&str) -> bool> Index<'a, F> {
+        fn actor(&mut self, label: &'a str, ty: &str, indexed: bool, children: &'a [InlineItem]) {
+            self.path.push(label);
+            let ty = if (self.is_component)(ty) {
+                typing::Type::Component(ty.into())
+            } else {
+                typing::Type::Actor(ty.into())
+            };
+            let ty = if indexed {
+                typing::Type::List(Box::new(ty))
+            } else {
+                ty
+            };
+            self.members
+                .entry(self.path.join("."))
+                .and_modify(|existing| {
+                    if *existing != ty {
+                        *existing = typing::Type::Any;
+                    }
+                })
+                .or_insert(ty);
+            self.inline(children);
+            self.path.pop();
+        }
+
+        fn inline(&mut self, children: &'a [InlineItem]) {
+            for item in children {
+                match item {
+                    InlineItem::Labeled {
+                        label,
+                        ty,
+                        array_index,
+                        children,
+                        ..
+                    } => {
+                        self.actor(label, ty, array_index.is_some(), children);
+                    },
+                    InlineItem::ForLoop { body, .. } => self.inline(body),
+                    _ => {},
+                }
+            }
+        }
+
+        fn statements(&mut self, body: &'a [Stmt]) {
+            for stmt in body {
+                match stmt {
+                    Stmt::ActorDecl {
+                        label,
+                        ty,
+                        array_index,
+                        children,
+                        ..
+                    } => {
+                        self.actor(label, ty, array_index.is_some(), children);
+                    },
+                    Stmt::Keyframe { body, .. }
+                    | Stmt::RelativeKeyframe { body, .. }
+                    | Stmt::Scene { body, .. }
+                    | Stmt::ForLoop { body, .. } => self.statements(body),
+                    _ => {},
+                }
+            }
+        }
+    }
+    let mut index = Index {
+        members: HashMap::new(),
+        path: Vec::new(),
+        is_component,
+    };
+    index.statements(body);
+    index.members
+}

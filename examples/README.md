@@ -31,6 +31,7 @@ Run either scene with `animatix-gui` or choose it in the Playground. [Model-spac
 - [Rotary dial](spatial/cylinder-dial.amx): the cap mark turns past a fixed pointer while a model-space curve passes around the housing.
 - [Service hatch](spatial/cylinder-hatch.amx): two instances use the same assembly. Its cylinder shaft, loop-generated rails, and tray shadow stay local to each one.
 - [Shaft tip](spatial/cylinder-tip.amx): canvas markers follow each component’s named tip during extension and a camera move.
+- [Nested piston](spatial/nested-piston.amx): a single-part piston inside a single-part press, with independent placement and live cap selection.
 
 Open the scenes with the native CLI or workbench. Each uses `Cylinder` inside a `Space3D`.
 

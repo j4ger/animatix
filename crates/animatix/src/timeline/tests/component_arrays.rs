@@ -223,7 +223,10 @@ for title, i in {"same", "same"} {
                 );
             }
             assert_eq!(
-                timeline.world.child_labels(timeline.get_entity_id(&root).unwrap()).count(),
+                timeline
+                    .world
+                    .child_labels(timeline.get_entity_id(&format!("{root}.tile")).unwrap())
+                    .count(),
                 5,
                 "each component root owns title, frame, two loop markers, and nested badge"
             );

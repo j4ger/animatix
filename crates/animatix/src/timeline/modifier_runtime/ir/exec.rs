@@ -140,7 +140,8 @@ pub(crate) fn execute_stmt(
             value,
             ..
         } => {
-            let value = evaluate(value, frame_env, geometry, overrides)?;
+            let value = evaluate(value, frame_env, geometry, overrides)
+                .map_err(|e| e.at_modifier_assignment(target_key, property))?;
             write_static_override(frame_env, overrides, target_key, property, value, geometry);
         },
         ModifierIrStmt::AssignIndexed {
@@ -150,8 +151,10 @@ pub(crate) fn execute_stmt(
             property,
             value,
         } => {
-            let value = evaluate(value, frame_env, geometry, overrides)?;
-            let index_value = evaluate(index, frame_env, geometry, overrides)?;
+            let with_target = |e: EvalError| e.at_modifier_assignment(base, property);
+            let value = evaluate(value, frame_env, geometry, overrides).map_err(with_target)?;
+            let index_value =
+                evaluate(index, frame_env, geometry, overrides).map_err(with_target)?;
             if let Some(index) = modifier_index(base, index_value) {
                 write_indexed_override(
                     frame_env,

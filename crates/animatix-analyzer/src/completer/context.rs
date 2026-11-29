@@ -202,27 +202,20 @@ fn call_context(
     };
     let mut callee_start = name_index;
     while callee_start >= 2
-        && matches!(&tokens[callee_start - 1].kind, TokenKind::ColonColon)
+        && matches!(&tokens[callee_start - 1].kind, TokenKind::ColonColon | TokenKind::Dot)
         && matches!(&tokens[callee_start - 2].kind, TokenKind::Ident(_))
     {
         callee_start -= 2;
     }
-    let qualified = tokens[callee_start..=name_index]
+    let callee = tokens[callee_start..=name_index]
         .iter()
         .map(|token| match &token.kind {
             TokenKind::Ident(name) => name.as_str(),
             TokenKind::ColonColon => "::",
+            TokenKind::Dot => ".",
             _ => "",
         })
         .collect::<String>();
-    let callee = if callee_start >= 2
-        && matches!(&tokens[callee_start - 1].kind, TokenKind::Dot)
-        && let TokenKind::Ident(receiver) = &tokens[callee_start - 2].kind
-    {
-        Some(format!("{receiver}.{qualified}"))
-    } else {
-        Some(qualified)
-    };
 
     let args_start = tokens[open].span.end;
     let text = source.get(args_start..byte).unwrap_or_default();
@@ -236,7 +229,7 @@ fn call_context(
         .filter_map(|segment| top_level_named_argument(segment).map(str::to_owned))
         .collect();
     Some(CompletionContext::CallArgument {
-        callee,
+        callee: Some(callee),
         argument_index,
         current_name,
         supplied_names,

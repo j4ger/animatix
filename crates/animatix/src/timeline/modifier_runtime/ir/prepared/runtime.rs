@@ -85,16 +85,18 @@ fn execute(
                 value,
                 index,
             } => {
-                let value = evaluate(value, env, Some(geometry), overrides)?;
+                let with_target = |e: EvalError| e.at_modifier_assignment(&base.base, property);
+                let value = evaluate(value, env, Some(geometry), overrides).map_err(with_target)?;
                 let index = match index {
                     Index::Bound(target) => {
                         target.write(env, overrides, geometry, property, value);
                         continue;
                     },
                     Index::Fixed(index) => Some(*index),
-                    Index::Dynamic(expr) => {
-                        modifier_index(&base.base, evaluate(expr, env, Some(geometry), overrides)?)
-                    },
+                    Index::Dynamic(expr) => modifier_index(
+                        &base.base,
+                        evaluate(expr, env, Some(geometry), overrides).map_err(with_target)?,
+                    ),
                 };
                 if let Some(index) = index {
                     base.write(env, overrides, geometry, index, property, value);

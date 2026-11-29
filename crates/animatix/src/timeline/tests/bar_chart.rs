@@ -587,7 +587,7 @@ p.pulse_twice()
         unknown.is_empty(),
         "cross-file component fn must not report unknown-action, got: {unknown:?}"
     );
-    let id = report.output.get_entity_id("p").expect("component actor");
+    let id = report.output.get_entity_id("p.box").expect("named component actor");
     let scale = report.output.world.geometry(id).scale.as_ref().expect("pulse scale track");
     assert!(
         scale.evaluate(650) > 1.0,

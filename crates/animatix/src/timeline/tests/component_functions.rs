@@ -257,7 +257,7 @@ component Badge() {
 }
 
 #[test]
-fn canvas_component_keeps_legacy_loop_placement() {
+fn canvas_component_declared_loop_parts_stay_in_instance_coordinates() {
     let BuildTarget::SingleScene(timeline) = build(
         r#"
 component MarkedPanel {
@@ -275,8 +275,8 @@ component MarkedPanel {
     let dims = timeline.canvas_dimensions();
     let point = |label| timeline.actor_world_affine(label, 0, dims).unwrap() * kurbo::Point::ORIGIN;
     assert_eq!(point("card"), kurbo::Point::new(100.0, 60.0));
-    assert_eq!(point("card.tick__0"), kurbo::Point::new(15.0, 90.0));
-    assert_eq!(point("card.tick__1"), kurbo::Point::new(25.0, 90.0));
+    assert_eq!(point("card.tick__0"), kurbo::Point::new(115.0, 150.0));
+    assert_eq!(point("card.tick__1"), kurbo::Point::new(125.0, 150.0));
 }
 
 #[test]
@@ -332,7 +332,7 @@ component Tray {
 }
 
 #[test]
-fn single_primitive_model_component_remains_addressable_as_the_instance() {
+fn single_primitive_model_component_preserves_its_named_part() {
     let BuildTarget::SingleScene(timeline) = build(
         r#"
 component Tray {
@@ -342,14 +342,14 @@ component Tray {
   model: Space3D, view:"front" {
     tray: Tray
     pin: Sphere, xyz:(0,0,6), radius:6,
-      contact_shadow:contact(receiver:tray.face("top"), footprint:(18,18), fade_height:20)
+      contact_shadow:contact(receiver:tray.base.face("top"), footprint:(18,18), fade_height:20)
   }
 "#,
     ) else {
         panic!("single scene")
     };
-    assert_eq!(timeline.world.actor_type(timeline.get_entity_id("tray").unwrap()), "Box3D");
-    let face = timeline.get_entity_id("tray.faces.top").unwrap();
+    assert_eq!(timeline.world.actor_type(timeline.get_entity_id("tray").unwrap()), "Group");
+    let face = timeline.get_entity_id("tray.base.faces.top").unwrap();
     let pin = timeline.get_entity_id("pin").unwrap();
     assert_eq!(timeline.world.contact_casters.get(face).unwrap().as_slice(), [pin]);
 }
@@ -453,5 +453,73 @@ component Gauge {
                 .distance(kurbo::Point::new(200., 180. - 40. * 30f64.to_radians().cos()))
                 < 1e-4
         );
+    }
+}
+
+#[test]
+fn nested_single_part_components_keep_independent_canvas_coordinates() {
+    for extra in ["", "decoration: Ellipse, size:(4,4)"] {
+        let source = format!(
+            r#"
+config {{ canvas_size:(400,300) }}
+component Tile {{
+  ink: Rect, at:(20,30), size:(24,18)
+  {extra}
+}}
+component Card {{
+  tile: Tile, at:(40,50)
+}}
+#0s
+  card: Card, at:(180,110)
+#1s
+  card.tile.ink.at = (30,30) [1s]
+#2s
+"#,
+        );
+        let BuildTarget::SingleScene(timeline) = build(&source) else {
+            panic!("single scene")
+        };
+        let dims = timeline.canvas_dimensions();
+        let point =
+            |label, t| timeline.actor_world_affine(label, t, dims).unwrap() * kurbo::Point::ORIGIN;
+        for t in [0, 1500, 2000, 0] {
+            assert_eq!(point("card", t), kurbo::Point::new(180., 110.));
+            assert_eq!(point("card.tile", t), kurbo::Point::new(220., 160.));
+            let x = 240. + ((t as f64 - 1000.) / 1000.).clamp(0., 1.) * 10.;
+            assert_eq!(point("card.tile.ink", t), kurbo::Point::new(x, 190.));
+        }
+    }
+}
+
+#[test]
+fn nested_single_part_components_keep_independent_model_coordinates() {
+    let BuildTarget::SingleScene(timeline) = build(
+        r#"
+config { canvas_size:(400,300) }
+component Piston {
+  stem: Cylinder, xyz:(0,0,20), radius:10, height:40
+}
+component Press {
+  piston: Piston, xyz:(20,0,5)
+}
+#0s
+  view: Space3D, at:(200,150), view:"front" {
+    press: Press, xyz:(60,0,0)
+  }
+#1s
+  press.piston.stem.xyz = (10,0,30) [1s]
+#2s
+"#,
+    ) else {
+        panic!("single scene")
+    };
+    let dims = timeline.canvas_dimensions();
+    for t in [0, 1500, 2000, 0] {
+        let point =
+            |label| timeline.actor_world_affine(label, t, dims).unwrap() * kurbo::Point::ORIGIN;
+        assert_eq!(point("press"), kurbo::Point::new(260., 150.));
+        assert_eq!(point("press.piston"), kurbo::Point::new(280., 145.));
+        let dx = ((t as f64 - 1000.) / 1000.).clamp(0., 1.) * 10.;
+        assert_eq!(point("press.piston.stem.faces.top"), kurbo::Point::new(280. + dx, 105. - dx));
     }
 }

@@ -122,8 +122,7 @@ grp: Group {
         always_count, 1,
         "component-internal always must survive container instantiation"
     );
-    // The hoisted statement must reference the rewritten target: `box`
-    // is the component root, so it renames to the instance label `p`.
+    // The hoisted statement must still target the named part.
     let always = expanded.iter().find(|s| matches!(s, Stmt::Always { .. })).unwrap();
     let Stmt::Always { body, .. } = always else {
         panic!("expected Always");
@@ -136,8 +135,14 @@ grp: Group {
     });
     assert_eq!(
         rewritten_target,
-        Some((vec![crate::ast::TargetSegment::Static("p".to_string())], "rotation".to_string())),
-        "hoisted assignment must target the renamed instance root"
+        Some((
+            vec![
+                crate::ast::TargetSegment::Static("p".into()),
+                crate::ast::TargetSegment::Static("box".into())
+            ],
+            "rotation".into()
+        )),
+        "hoisted assignment must target the named part"
     );
 }
 
@@ -211,15 +216,23 @@ t: Tint, opacity: 0.5
         }
     }
     let expanded = expand_statements(&stmts, &components).statements;
-    let root = expanded
+    let (group, body) = expanded
         .iter()
         .find_map(|s| match s {
-            Stmt::ActorDecl { label, props, .. } if label == "t" => Some(props),
+            Stmt::ActorDecl {
+                label,
+                props,
+                children,
+                ..
+            } if label == "t" => Some((props, children)),
             _ => None,
         })
-        .expect("expanded root actor 't'");
-    let opacity_count = root.iter().filter(|p| p.name == "opacity").count();
-    assert_eq!(opacity_count, 1, "param-bound opacity must not be forwarded a second time");
+        .unwrap();
+    assert!(group.iter().all(|p| p.name != "opacity"));
+    let [InlineItem::Labeled { props, .. }] = body.as_slice() else {
+        panic!("named part")
+    };
+    assert!(props.iter().any(|p| p.name == "opacity" && p.value == Expr::Num(0.5)));
 }
 
 #[test]
@@ -250,22 +263,23 @@ b: Box, opacity: 0.5
         }
     }
     let expanded = expand_statements(&stmts, &components).statements;
-    let root = expanded
+    let (group, body) = expanded
         .iter()
         .find_map(|s| match s {
-            Stmt::ActorDecl { label, props, .. } if label == "b" => Some(props),
+            Stmt::ActorDecl {
+                label,
+                props,
+                children,
+                ..
+            } if label == "b" => Some((props, children)),
             _ => None,
         })
-        .expect("expanded root actor 'b'");
-    let opacities: Vec<&Expr> =
-        root.iter().filter(|p| p.name == "opacity").map(|p| &p.value).collect();
-    assert_eq!(opacities.len(), 1, "the root must carry exactly one composed opacity");
-    match opacities[0] {
-        Expr::Binary(left, crate::ast::BinaryOp::Mul, right) => {
-            assert!(matches!(left.as_ref(), Expr::Num(n) if (*n - 0.5).abs() < 1e-9));
-            assert!(matches!(right.as_ref(), Expr::Num(n) if (*n - 0.5).abs() < 1e-9));
-        },
-        other => panic!("expected `root_opacity * instance_opacity`, got {other:?}"),
+        .unwrap();
+    let [InlineItem::Labeled { props, .. }] = body.as_slice() else {
+        panic!("named part")
+    };
+    for actor in [group, props] {
+        assert!(actor.iter().any(|p| p.name == "opacity" && p.value == Expr::Num(0.5)));
     }
 }
 
@@ -317,7 +331,7 @@ b: Box, size: 40
             }
         })
         .expect("component instance should expand inside scene body");
-    assert_eq!(box_actor, "Rect");
+    assert_eq!(box_actor, "Group");
 }
 
 #[test]
@@ -672,6 +686,7 @@ b: Deck
         .map(|instance| {
             vec![
                 TargetSegment::Static(instance.to_string()),
+                TargetSegment::Static("root".into()),
                 TargetSegment::Indexed {
                     base: "cells".to_string(),
                     index: Box::new(Expr::Ident("i".to_string())),

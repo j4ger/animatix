@@ -69,7 +69,7 @@ pub fn render_image_timeline_with_options_and_grayscale(
     if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
         return Err(ExportError::Cancelled);
     }
-    let mut renderer = OffscreenRenderer::new().map_err(ExportError::RendererCreation)?;
+    let mut renderer = OffscreenRenderer::new_strict().map_err(ExportError::RendererCreation)?;
     let frame = renderer
         .render_canvas(&timeline, time, SceneDimensions { width, height }, debug_options)
         .map_err(|e| ExportError::FrameRender {
@@ -124,7 +124,7 @@ pub fn render_image_composition_with_grayscale(
         });
     }
 
-    let mut renderer = OffscreenRenderer::new().map_err(ExportError::RendererCreation)?;
+    let mut renderer = OffscreenRenderer::new_strict().map_err(ExportError::RendererCreation)?;
     let (scene_name, local_time_s, transition_blend) = composition.evaluate(time);
 
     let dims = SceneDimensions { width, height };

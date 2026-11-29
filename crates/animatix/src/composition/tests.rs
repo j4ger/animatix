@@ -921,9 +921,9 @@ result: Rect, size: (40, 40)
     );
     let comp = report.output;
     let steps = &comp.scenes["Steps"].timeline;
-    let track = &steps.child_order("bars").expect("bars child orders").track;
+    let track = &steps.child_order("bars.row").expect("bars child orders").track;
     let last = *track.keyframes.keys().max().expect("last keyframe");
-    let final_order = steps.get_child_order("bars", last);
+    let final_order = steps.get_child_order("bars.row", last);
     // bar3 has value 2 and bar2 has value 3, so this order is [1,2,3,4].
     assert_eq!(
         final_order,

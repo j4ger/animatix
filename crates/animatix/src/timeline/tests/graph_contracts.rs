@@ -51,12 +51,12 @@ disabled: AxisGraph, draw: false
     );
     let timeline = report.output;
 
-    for label in ["from_variable", "from_component"] {
+    for label in ["from_variable", "from_component.graph"] {
         let widths = path_stroke_widths(&timeline, label);
         assert!(has_width(&widths, 1.0), "{label} should render grid paths: {widths:?}");
         assert!(has_width(&widths, 1.5), "{label} should render tick paths: {widths:?}");
     }
-    let disabled_widths = path_stroke_widths(&timeline, "disabled");
+    let disabled_widths = path_stroke_widths(&timeline, "disabled.graph");
     assert!(
         !has_width(&disabled_widths, 1.0),
         "false must suppress grid paths: {disabled_widths:?}"
@@ -161,7 +161,7 @@ fn nested_component_graph_entrance_preserves_authored_hidden_child_across_seek_a
             &mut filter_backend,
         );
         assert!(program.diagnostics.iter().all(|d| !d.is_error()), "{:?}", program.diagnostics);
-        for label in ["live.card", "live.card.curve", "live.card.hidden"] {
+        for label in ["live.card.graph", "live.card.curve", "live.card.hidden"] {
             let start = if label.ends_with(".hidden") { 3.0 } else { 1.0 };
             let items: Vec<_> = program.items.iter().filter(|item| item.label == label).collect();
             if time <= start {
@@ -187,7 +187,7 @@ fn nested_component_graph_entrance_preserves_authored_hidden_child_across_seek_a
                 );
             }
         }
-        for label in ["idle.card", "idle.card.curve", "idle.card.hidden"] {
+        for label in ["idle.card.graph", "idle.card.curve", "idle.card.hidden"] {
             assert!(
                 program
                     .items

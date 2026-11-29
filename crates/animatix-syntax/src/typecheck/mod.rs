@@ -12,6 +12,7 @@
 
 mod env;
 mod expr;
+mod members;
 mod property;
 mod standard_callables;
 mod stmt;

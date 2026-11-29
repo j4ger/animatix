@@ -65,6 +65,7 @@ pub struct SymbolTable {
     /// container body). Container children are collected before the full
     /// `LabelInfo.ty` pipeline, so their declared type lives here.
     pub inline_child_types: HashMap<String, String>,
+    pub(crate) declared_actor_paths: HashMap<String, typing::Type>,
     /// Component definitions collected in the same declaration pass as
     /// [`Self::components`]. Consumers that need the body (the analyzer's
     /// type-check registry) read it here instead of walking the AST again.
@@ -201,4 +202,4 @@ mod table;
 mod tests;
 mod types;
 
-pub(crate) use types::{component_signature, effect_param_type};
+pub(crate) use types::{component_signature, declared_actor_members, effect_param_type};

@@ -65,6 +65,8 @@ impl SymbolTable {
             table.collect_stmt(stmt, 0);
         }
 
+        table.declared_actor_paths =
+            declared_actor_members(stmts, &|ty| table.components.contains_key(ty));
         table
     }
 

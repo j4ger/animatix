@@ -135,7 +135,7 @@ pub fn run_render_smoke(target: &BuildTarget) -> Result<(), String> {
     use animatix::timeline::{DebugRenderOptions, SceneDimensions};
     use animatix_render::offscreen::OffscreenRenderer;
 
-    let mut renderer = OffscreenRenderer::new().map_err(|e| e.to_string())?;
+    let mut renderer = OffscreenRenderer::new_strict().map_err(|e| e.to_string())?;
     let dims = SceneDimensions {
         width: 320,
         height: 180,

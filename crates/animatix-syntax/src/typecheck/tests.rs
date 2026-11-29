@@ -721,3 +721,59 @@ fn unresolved_top_level_type_alias_is_reported() {
     assert_eq!(diagnostics[0].code, DiagnosticCode::UnknownTypeAlias);
     assert!(diagnostics[0].message.contains("Missing"));
 }
+
+#[test]
+fn static_face_member_checks_follow_nested_components() {
+    let source = r#"
+component Shaft {
+  stem: Cylinder, height:40, radius:10
+}
+component Press {
+  piston: Shaft
+}
+#0s
+  rig: Space3D { press: Press }
+  marker: Ellipse, size:(8,8)
+  always {
+    marker.at = FORM
+  }
+#4s
+"#;
+    for (form, expected) in [
+        ("press.piston.stem.faces.top.center()", Some("property")),
+        (r#"press.piston.stem.face("top").center()"#, Some("property")),
+        ("rig.press.piston.stem.faces.top.center()", Some("property")),
+        ("press.piston.stem.face", Some("method")),
+        ("press.piston.stem.faces.side.center", Some("Unknown face")),
+        (r#"press.piston.stem.face("side").center"#, Some("Unknown face")),
+        (r#"face(press.piston.stem,"side").center"#, Some("Unknown face")),
+        (r#"face(name:"side",box:press.piston.stem).center"#, Some("Unknown face")),
+        (r#"press.piston.stem.face(if t < 2 { "top" } else { "side" }).center"#, None),
+        (
+            r#"press.piston.stem.face(if t < 2s { "top" } else { "bottom" }).center"#,
+            Some("Cannot compare"),
+        ),
+        ("press.piston.stem.faces.bottom.center", None),
+    ] {
+        let diagnostics = typecheck_source(&source.replace("FORM", form));
+        let errors = diagnostics.iter().filter(|d| d.is_error()).collect::<Vec<_>>();
+        if let Some(expected) = expected {
+            assert_eq!(errors.len(), 1, "{form}: {errors:?}");
+            assert!(errors[0].message.contains(expected), "{form}: {errors:?}");
+            assert_eq!(errors[0].location.line, Some(12), "{form}: {errors:?}");
+        } else {
+            assert!(errors.is_empty(), "{form}: {errors:?}");
+        }
+    }
+}
+
+#[test]
+fn modifier_let_type_error_has_a_source_line() {
+    let source = "#0s\n  always {\n    let invalid = t < 2s\n  }\n";
+    let diagnostics = typecheck_source(source);
+    let comparison = diagnostics
+        .iter()
+        .find(|d| d.is_error() && d.message.contains("Cannot compare"))
+        .expect("incomparable units must be diagnosed");
+    assert_eq!(comparison.location.line, Some(3));
+}

@@ -25,7 +25,7 @@ let pulse_at = (time, center) => exp(0 - ((time - center) / 0.65) ^ 2)
         color: lerp_color_oklab(accent.primary, accent.info, mix)
     }
   }
-  caption: SceneCaption, at: (scene_width / 2, scene_height - theme.margin), text: format("One tile becomes {}.", count)
+  caption: SceneCaption, placement: (scene_width / 2, scene_height - theme.margin), text: format("One tile becomes {}.", count)
 
   for i in tile_indices {
     always {
@@ -49,7 +49,7 @@ let pulse_at = (time, center) => exp(0 - ((time - center) / 0.65) ^ 2)
   fade_out(target: seed, duration: 0.4s)
 
 #4.5s
-  caption.text = if starts_with_cascade { cascade_caption } else { ripple_caption }
+  caption.caption.text = if starts_with_cascade { cascade_caption } else { ripple_caption }
 
 #10s
-  caption.text = if starts_with_cascade { ripple_caption } else { cascade_caption }
+  caption.caption.text = if starts_with_cascade { ripple_caption } else { cascade_caption }
