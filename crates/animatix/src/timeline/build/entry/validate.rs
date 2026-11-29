@@ -31,7 +31,7 @@ pub(super) fn validate_runtime_input_uses(
     timeline.runtime_input_names.retain(|name| !invalid.contains_key(name));
 }
 
-/// Reject names shadowed by non-numeric values or actor labels declared after `config`.
+/// After lowering, reject input names that resolve to actor labels or non-numeric values.
 pub(super) fn validate_runtime_input_values(
     timeline: &mut Timeline,
     diagnostics: &mut Vec<Diagnostic>,

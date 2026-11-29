@@ -150,7 +150,8 @@ impl Timeline {
                 },
             }
         }
-        // Skip actor-property sampling without modifiers or procedural plots.
+        // Skip built-in property sampling without modifiers or procedural plots;
+        // extension properties still enter the environment.
         // Memoizing `needs_frame_env` keeps the plot scan off the per-frame path.
         if !has_runtime_injection {
             // Share key scratch to avoid allocating once per track.

@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use animatix_syntax::narration::{NarrationParagraph, paragraphs};
 
-/// Projected egui character offset (Unicode scalar, not a source UTF-8 byte).
+/// Convert an egui Unicode-scalar cursor to a UTF-8 byte offset in projected text.
 pub(super) fn cursor_to_byte(text: &str, cursor: usize) -> usize {
     text.char_indices().nth(cursor).map_or(text.len(), |(offset, _)| offset)
 }
