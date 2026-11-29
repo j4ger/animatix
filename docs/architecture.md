@@ -292,6 +292,11 @@ Shipped morph modifiers: `strategy: auto|match|fade`, `path_arc`, `stretch`. Tex
 Evaluation produces a renderer-neutral `Scene` for Web, CLI and GUI.
 `FrameGpu` rasterizes the scene as sparse strips with Vello GPU, runs built-in
 effects through fragment pipelines, and composites the result on the GPU.
+Web, Studio and export use the same frame encoder. Each submission can carry
+one Vello raster and one effect chain alongside copies and compositing. The
+encoder submits before reusing Vello staging or overwriting an effect chain's
+uniforms. For single-scene frames, Web appends the surface blit to the final
+submission.
 Web playback presents through WebGPU or WebGL2. Native preview and exports
 use the available wgpu adapter.
 

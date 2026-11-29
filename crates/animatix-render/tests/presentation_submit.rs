@@ -4,8 +4,14 @@
 //! the page's shared renderer and compare the merged path against the existing
 //! render-then-present path over every pixel.
 
-use animatix::scene::Scene;
+use animatix::scene::{CompositePlacement, Scene};
+use animatix::timeline::SceneDimensions;
+use animatix::timeline::effects::{
+    EffectChain, EffectId, EffectInstance, EffectParamValue, EffectParams, EffectRegion,
+    PendingBackdrop,
+};
 use animatix_render::core::RendererCore;
+use animatix_render::frame_gpu::FrameGpu;
 use animatix_render::testing::skip_if_no_gpu;
 use kurbo::{Affine, Rect};
 use peniko::{Color, ImageAlphaType, ImageData as PenikoImageData, ImageFormat, ImageQuality};
@@ -505,7 +511,7 @@ fn merged_present_matches_separate_full_image_for_rgba_bgra_and_resized_targets(
     device.on_uncaptured_error(Arc::new(|error| {
         panic!("uncaptured wgpu error during separate/merged parity: {error}");
     }));
-    let mut core = RendererCore::new(&device, &queue).expect("renderer core");
+    let mut frame = FrameGpu::new(&device, &queue);
     let image = test_image();
 
     for (index, raster_size, surface_size, format) in [
@@ -523,36 +529,20 @@ fn merged_present_matches_separate_full_image_for_rgba_bgra_and_resized_targets(
         clear_surface(&device, &queue, &separate_surface, background);
         clear_surface(&device, &queue, &merged_surface, background);
 
-        core.render_scene(
-            &device,
-            &queue,
-            &separate_source.view,
-            raster_size[0],
-            raster_size[1],
-            &scene,
-        )
-        .expect("separate Vello render");
-        core.blit_texture_to_format(
-            &device,
-            &queue,
-            &separate_source.view,
-            &separate_surface.view,
-            surface_size[0],
-            surface_size[1],
-            1.0,
-            format,
-        );
-        core.render_scene_and_present(
-            &device,
-            &queue,
-            &merged_source.view,
-            raster_size,
-            &scene,
-            &merged_surface.view,
-            surface_size,
-            format,
-        )
-        .expect("merged Vello render and present");
+        frame
+            .render_frame_into(&scene, &separate_source.view, Affine::IDENTITY)
+            .expect("separate Vello render");
+        // Keep the shader and sampling identical so this checks submission order.
+        frame.blit(&separate_source.view, &separate_surface.view, format, false);
+        frame
+            .render_and_present(
+                &scene,
+                &merged_source.view,
+                &merged_surface.view,
+                Affine::IDENTITY,
+                format,
+            )
+            .expect("merged Vello render and present");
 
         let separate_pixels = readback(&device, &queue, &separate_surface);
         let merged_pixels = readback(&device, &queue, &merged_surface);
@@ -560,5 +550,95 @@ fn merged_present_matches_separate_full_image_for_rgba_bgra_and_resized_targets(
             merged_pixels, separate_pixels,
             "full readback changed between separate and merged path for case {index}, format {format:?}, raster {raster_size:?}, surface {surface_size:?}"
         );
+    }
+}
+
+fn brightness_chain(brightness: f32) -> EffectChain {
+    EffectChain {
+        instances: vec![EffectInstance {
+            id: EffectId::new("ColorGrade"),
+            enabled: true,
+            params: EffectParams {
+                values: [brightness, 1.0, 1.0, 0.0, 0.0]
+                    .into_iter()
+                    .map(EffectParamValue::F32)
+                    .collect(),
+            },
+        }],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn nested_effects_keep_uniforms_and_backdrop_order_through_presentation() {
+    let Some((device, queue, _)) = headless_device() else {
+        skip_if_no_gpu();
+        return;
+    };
+    let mut frame = FrameGpu::new(&device, &queue);
+    let size = [64, 48];
+    let raster = render_target(&device, size, "effect raster");
+    let surface = surface_target(&device, size, TextureFormat::Rgba8Unorm, "effect presentation");
+    let mut scene = solid_scene(size, [80, 60, 40, 255]);
+
+    let filter_region = EffectRegion {
+        origin: [16.0, 16.0],
+        size: SceneDimensions {
+            width: 24,
+            height: 16,
+        },
+    };
+    let mut child = Scene::new();
+    child.append(&solid_scene([24, 16], [96, 80, 64, 255]), Some(Affine::translate((16.0, 16.0))));
+    let mut nested = Scene::new();
+    nested.push_filter(
+        child,
+        Some(filter_region),
+        brightness_chain(0.5),
+        1.0,
+        CompositePlacement::AfterScene,
+    );
+    scene.push_filter(
+        nested,
+        Some(filter_region),
+        brightness_chain(1.5),
+        1.0,
+        CompositePlacement::Inline,
+    );
+
+    let glass_region = EffectRegion {
+        origin: [24.0, 20.0],
+        size: SceneDimensions {
+            width: 29,
+            height: 19,
+        },
+    };
+    scene.push_glass(
+        PendingBackdrop {
+            region: glass_region,
+            clip: glass_region,
+            chain: brightness_chain(0.5),
+            corner_radius: 0.0,
+            alpha: 1.0,
+        },
+        Scene::new(),
+    );
+
+    frame
+        .render_frame_into(&scene, &raster.view, Affine::IDENTITY)
+        .expect("render effects");
+    let offscreen = readback(&device, &queue, &raster);
+    frame
+        .render_and_present(&scene, &raster.view, &surface.view, Affine::IDENTITY, surface.format)
+        .expect("present effects");
+    let presented = readback(&device, &queue, &surface);
+    assert_eq!(presented, offscreen);
+    for (x, y, expected, label) in [
+        (4, 4, [80, 60, 40, 255], "base"),
+        (20, 24, [72, 60, 48, 255], "two nested filter uniforms"),
+        (32, 24, [36, 30, 24, 255], "glass sees the inline filter"),
+        (49, 24, [40, 30, 20, 255], "glass sees the base"),
+    ] {
+        assert_color(rgba_pixel(&presented, &surface, x, y), expected, label);
     }
 }

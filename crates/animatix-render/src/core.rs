@@ -220,7 +220,7 @@ impl RendererCore {
             .map_err(RenderError::FrameRender)
     }
 
-    /// Render and present using one submission when the frame has no effects.
+    /// Render and encode presentation with the last submission of the frame.
     #[allow(clippy::too_many_arguments)]
     pub fn render_scene_and_present(
         &mut self,

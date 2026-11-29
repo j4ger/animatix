@@ -99,9 +99,8 @@ impl AmxPlayer {
             return Ok(true);
         }
 
-        // Vello needs STORAGE_BINDING, unavailable on default canvas configs
-        // (requesting it is unverified beyond Chromium). Rasterize offscreen at
-        // the current render scale; the presentation blit scales to the canvas.
+        // Rasterize to RGBA8 at the current render scale. The presentation blit
+        // accommodates the surface format and scales to the canvas.
         let blending = matches!(self.target.as_ref(), Some(BuildTarget::MultiScene(_)));
         // Keep the lazily compiled transition pipeline with the player's targets.
         if blending && self.compositor.is_none() {
