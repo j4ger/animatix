@@ -22,12 +22,8 @@ fn main(@builtin(vertex_index) vertex_index: u32) -> VertexOutput {
 }
 "#;
 
-/// Fragment params, 48 bytes, packed by [`FullscreenBlitPipeline::params`].
-///
-/// A plain composite only uses `alpha`; a backdrop composite also samples a
-/// sub-rectangle of its texture and clips the result to a rounded rect. Both
-/// live in one uniform so the plain path costs nothing extra (its `radius` and
-/// `use_src_rect` stay zero, and the shader then behaves exactly as before).
+/// 48-byte params packed by [`FullscreenBlitPipeline::params`].
+/// Zero `radius` and `use_src_rect` keep plain blits on the alpha-only path.
 const FULLSCREEN_BLIT_PARAMS_WGSL: &str = r#"
 struct BlitParams {
     alpha: f32,
@@ -84,11 +80,8 @@ pub struct BatchedBlitItem<'a> {
     pub src_rect: Option<[f32; 4]>,
 }
 
-/// How a composite is clipped and which part of its texture it samples.
-///
-/// Both halves exist for the backdrop pass: the blurred texture covers a region
-/// *larger* than the panel (the blur needs pixels from outside the edge), while
-/// only the panel rect is painted, in the panel's own rounded shape.
+/// Sample the padded blur texture's panel region, then clip it to the
+/// rounded panel. Padding lets blur include pixels beyond the edge.
 pub struct BlitMask {
     /// Sub-rectangle of the source texture to sample, in texture pixels
     /// `[x0, y0, x1, y1]`.
@@ -107,20 +100,14 @@ pub struct FullscreenBlitPipeline {
     pub sampler: wgpu::Sampler,
     /// Mutable uniform for general blits whose parameters can change per draw.
     alpha_buffer: wgpu::Buffer,
-    /// Cached bind groups keyed by source view.
-    /// A single bound keeps old/new source views from growing without limit.
+    /// Bounded cache keyed by source view, including old views after resize.
     bind_group_cache: RefCell<HashMap<wgpu::TextureView, wgpu::BindGroup>>,
 }
 
 impl FullscreenBlitPipeline {
-    /// Create the blit pipeline on the given device, targeting `target_format`.
-    ///
-    /// WebGPU requires a render pipeline's color-target format to match the
-    /// render pass attachment exactly. Internal targets are ours (always
-    /// `Rgba8Unorm`), but a browser canvas surface reports whichever format
-    /// its backend prefers — Firefox's wgpu orders `Bgra8Unorm` first — so
-    /// callers presenting to a surface must compile for that format (see
-    /// [`RendererCore`](super::core::RendererCore)'s per-format variants).
+    /// Build a pipeline for `target_format`, which must match the attachment exactly.
+    /// Internal targets use `Rgba8Unorm`; browser surfaces may need another
+    /// [`RendererCore`](super::core::RendererCore) variant.
     pub fn new(device: &wgpu::Device, target_format: wgpu::TextureFormat) -> Self {
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Animatix Fullscreen Blit Sampler"),
@@ -228,10 +215,8 @@ impl FullscreenBlitPipeline {
         }
     }
 
-    /// Blit `src_view` into `dst_view` with the given alpha using an external encoder.
-    /// Callers can batch multiple blits into a single command buffer.
-    /// Parameters are uploaded in command order through a temporary staging buffer;
-    /// prefer [`Self::blit_batch`] for layers sharing one destination.
+    /// Encode an alpha blit with an in-order staging upload. Prefer
+    /// [`Self::blit_batch`] for layers sharing the same destination.
     pub fn blit_with_encoder(
         &self,
         device: &wgpu::Device,
@@ -255,11 +240,7 @@ impl FullscreenBlitPipeline {
         );
     }
 
-    /// Pack the 48-byte fragment params.
-    ///
-    /// Layout is `alpha, radius, dst_size, src_rect, use_src_rect` — a
-    /// `[f32; 12]` written verbatim, so the WGSL struct and this array must stay
-    /// in the same order.
+    /// Pack 48 bytes in WGSL field order; the array is uploaded verbatim.
     fn params(alpha: f32, mask: Option<&BlitMask>, dst_size: Option<[u32; 2]>) -> [f32; 12] {
         let mut p = [0f32; 12];
         p[0] = alpha;
@@ -278,10 +259,8 @@ impl FullscreenBlitPipeline {
         p
     }
 
-    // Queue writes happen before the submitted command buffers, so they cannot
-    // snapshot parameters for successive draws within an external encoder.
-    // Record the upload at the draw's position instead. Immediate-submit APIs
-    // retain their queue-write fast path and do not allocate this staging buffer.
+    // Queue writes precede the whole submission. Record a copy at each draw
+    // for distinct params; immediate-submit blits can still use queue writes.
     fn upload_params_with_encoder(
         &self,
         device: &wgpu::Device,
@@ -296,10 +275,8 @@ impl FullscreenBlitPipeline {
         encoder.copy_buffer_to_buffer(&staging, 0, &self.alpha_buffer, 0, bytes.len() as u64);
     }
 
-    /// Blit `src_view` into `dst_view` at `dst_origin`, covering `dst_size`
-    /// pixels (defaults to the full target when `None`). The quad is clipped
-    /// and mapped through a render-pass viewport, so no shader change is
-    /// needed for region-scoped compositing.
+    /// Blit to a viewport at `dst_origin`, sized by `dst_size` (full target if
+    /// `None`). Viewport mapping clips the draw without a different shader.
     pub fn blit_rect_with_encoder(
         &self,
         device: &wgpu::Device,
@@ -358,11 +335,8 @@ impl FullscreenBlitPipeline {
         }
     }
 
-    /// Like [`Self::blit_rect_with_encoder`], with an optional rounded-rect
-    /// clip and a sub-rectangle of the source texture to sample. A `Glass`
-    /// backdrop uses both: its texture covers a padded region while only the
-    /// panel's own rect is painted, and the panel's `corner_radius` shapes the
-    /// result.
+    /// Like [`Self::blit_rect_with_encoder`], with an optional [`BlitMask`]
+    /// for padded backdrop sampling and a rounded destination clip.
     pub fn blit_rect_masked_with_encoder(
         &self,
         device: &wgpu::Device,
@@ -552,11 +526,9 @@ impl FullscreenBlitPipeline {
         queue.submit(std::iter::once(encoder.finish()));
     }
 
-    /// Blit `src_view` into `dst_view` with the given alpha. Both formats must
-    /// match what this pipeline was compiled for (the source is sampled as a
-    /// texture — any float-sampleable format works; the *target* format is the
-    /// strict one). Creates its own encoder and submits immediately; for
-    /// batching use [`Self::blit_with_encoder`].
+    /// Submit an alpha blit immediately. The target must match the pipeline
+    /// format; the source only needs to be float-sampleable. For batching use
+    /// [`Self::blit_with_encoder`].
     pub fn blit(
         &self,
         device: &wgpu::Device,

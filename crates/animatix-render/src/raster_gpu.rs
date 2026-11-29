@@ -1,8 +1,7 @@
 //! Shared Vello GPU rasterizer for engine-owned scenes.
 //!
-//! The renderer and its `Resources` are a persistent pair. Every encoded render
-//! must be submitted before the pair is reused, because Vello GPU recycles
-//! buffers and intermediate resources between calls.
+//! Submit each render before reusing the renderer and its `Resources`:
+//! Vello GPU recycles buffers and intermediates across calls.
 
 use std::collections::HashMap;
 
@@ -17,10 +16,8 @@ use vello_gpu::{
 };
 use wgpu::{CommandEncoder, Device, Queue, TextureFormat, TextureView};
 
-/// RGBA8 2D texture views keyed by the symbolic `Draw::Texture` ID.
-///
-/// Vello GPU samples these as filterable non-array 2D textures; the underlying
-/// textures must have `TEXTURE_BINDING` usage.
+/// `Draw::Texture` IDs map to filterable RGBA8 non-array 2D views with
+/// `TEXTURE_BINDING` usage.
 pub type ExternalTextures = HashMap<u64, TextureView>;
 
 const MAX_CACHED_IMAGE_BYTES: usize = 128 * 1024 * 1024;
@@ -36,12 +33,8 @@ pub struct RasterGpu {
 }
 
 impl RasterGpu {
-    /// Create a renderer for `Rgba8Unorm` render targets.
-    ///
-    /// The initial allocation is one pixel; Vello GPU grows its working
-    /// textures to match the first real target. Target formats are fixed for a
-    /// renderer instance, so callers should raster into an internal RGBA8
-    /// texture and present through a format-specific compositor.
+    /// Start with a one-pixel `Rgba8Unorm` target and grow on demand.
+    /// The format is fixed; use a compositor for other surface formats.
     pub fn new(device: &Device, queue: &Queue) -> Self {
         let (renderer, resources) = vello_gpu::Renderer::new(
             device,
@@ -78,10 +71,7 @@ impl RasterGpu {
         )
     }
 
-    /// Encode all draws from `scene` into a caller-owned encoder.
-    ///
-    /// This leaves submission to the caller, allowing a composition pass to
-    /// follow the raster pass in the same command buffer.
+    /// Encode without submitting, so composition can share the command buffer.
     pub fn encode_scene(
         &mut self,
         scene: &Scene,
@@ -108,8 +98,7 @@ impl RasterGpu {
             label: Some("Animatix Vello GPU raster encoder"),
         });
         let result = self.encode_draws(draws, dst, raster, external, target_init, &mut encoder);
-        // Vello GPU reuses resources across calls and requires every render's
-        // encoder to be submitted, including a render that reports an error.
+        // Vello GPU requires a submission even on error before scratch can be reused.
         self.queue.submit([encoder.finish()]);
         result
     }

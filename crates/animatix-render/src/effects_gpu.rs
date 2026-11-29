@@ -1,15 +1,8 @@
-//! Portable full-screen effect execution for render-only GPU backends.
+//! Built-ins use fragment passes so the same chains run on WebGL2.
+//! Compute-only plugins retain their ABI on native targets; wasm rejects them.
 //!
-//! This executor uses each built-in effect's fragment shader, so WebGL2 can
-//! run the same effect chain through render attachments. On native targets,
-//! compute-only plugin effects use their original compute passes and ABI.
-//! WebAssembly rejects those plugins explicitly because WebGL2 cannot run
-//! compute shaders.
-//!
-//! Inputs and outputs use premultiplied RGBA8, as produced by Vello GPU. The
-//! effect ABI remains straight-alpha, so the executor unpremultiplies once at
-//! chain entry and premultiplies once at exit. Each pass observes the existing
-//! straight-alpha effect ABI.
+//! Vello exchanges premultiplied RGBA8. Convert to straight alpha once at
+//! chain entry for the effect ABI, then premultiply again at exit.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -34,10 +27,8 @@ const AUTHOR_STRIDE_MIN: u64 = 16;
 const FULLSCREEN_VERTEX: &str = "fullscreen_vs";
 const FRAGMENT_ENTRY: &str = "fragment_main";
 
-/// Raster dimensions and top-left origin of the already-cropped effect input.
-/// Effect shaders currently operate in the crop's local pixel coordinates;
-/// origin is retained so callers can keep compositing and diagnostics tied to
-/// their scene-space ROI.
+/// Crop dimensions and scene-space origin. Shaders use crop-local pixels;
+/// callers retain the origin for placement and diagnostics.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EffectsExtent {
     pub width: u32,
@@ -45,9 +36,7 @@ pub struct EffectsExtent {
     pub origin: [f32; 2],
 }
 
-/// The filtered premultiplied result. Its texture is owned and reused by this
-/// executor; copy or consume it before the next `apply` call if it must remain
-/// available across calls.
+/// Filtered result borrowed from the executor's reusable scratch textures.
 pub struct EffectsGpuOutput {
     /// Premultiplied RGBA8 view, with `COPY_SRC` usage, valid until its scratch
     /// size is reused by a later call to [`EffectsGpu::apply`].
@@ -214,16 +203,10 @@ impl EffectsGpu {
         }
     }
 
-    /// Applies `chain` to a premultiplied RGBA8 input and returns a
-    /// premultiplied RGBA8 output. `raster_scale` scales the seven scene-pixel
-    /// effect parameters exactly as the compute executor does; `chain.time_ms`
-    /// and ordered pass indices populate the shared host context.
-    ///
-    /// The input must be a sampleable RGBA8 view on this executor's device. The
-    /// caller supplies an already-cropped ROI, so `extent.width` and
-    /// `extent.height` must match its texture dimensions. The `origin` is
-    /// retained for region ownership and does not alter today's local-space
-    /// effect equations.
+    /// Apply a chain to an already-cropped, sampleable premultiplied RGBA8
+    /// texture on this device. The extent must match the input dimensions.
+    /// The result is premultiplied RGBA8. `raster_scale` scales scene-pixel
+    /// parameters; chain time and pass index populate the host context.
     pub fn apply(
         &mut self,
         input: &wgpu::TextureView,
