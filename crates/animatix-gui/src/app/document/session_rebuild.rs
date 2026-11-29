@@ -58,9 +58,7 @@ impl DocumentSession {
         modifier_ir_caches: &[ModifierIrCache],
         draft_cues: &[animatix::narration::DraftCueTime],
     ) -> Result<(), GuiError> {
-        // Skip rebuild if source text hasn't changed since last successful build.
-        // A failure marker forces a retry even when the timeline survived, so
-        // last-known-good state never suppresses the next rebuild.
+        // A failed build must retry even when the last-good timeline is retained.
         let mut hasher = DefaultHasher::new();
         self.source_text.hash(&mut hasher);
         let source_hash = hasher.finish();
@@ -82,8 +80,7 @@ impl DocumentSession {
                 self.expanded_statements = None;
                 self.source_index = None;
                 self.namespaces = HashMap::new();
-                // Preserve last-known-good component registry so the GUI
-                // stays usable while the user is editing.
+                // Retain component metadata from the last-good build.
                 self.timeline = None;
                 self.composition = None;
                 self.active_scene = None;
@@ -156,9 +153,7 @@ impl DocumentSession {
         self.components = result.components;
         self.module_fns = result.module_fns;
         self.diagnostics = all_diagnostics;
-        // Carry the plot path cache across rebuilds. It is keyed by parameter
-        // hash, so entries for unchanged plots survive and only edited
-        // parameters are re-evaluated.
+        // Plot paths are keyed by parameter hash; unchanged plots reuse their paths.
         let old_plot_cache = self
             .timeline
             .as_ref()
@@ -198,7 +193,6 @@ impl DocumentSession {
         // Relative asset URLs need the document/workspace base directories.
         self.apply_asset_base_dirs();
 
-        // Update source hash after successful rebuild
         self.last_source_hash = source_hash;
 
         Ok(())
@@ -212,9 +206,7 @@ impl DocumentSession {
         output: crate::app::document::rebuild_output::RebuildOutput,
         source_hash: u64,
     ) {
-        // Carry the plot path cache across rebuilds. It is keyed by parameter
-        // hash, so entries for unchanged plots survive and only edited
-        // parameters are re-evaluated.
+        // Reuse parameter-hashed plot paths, as in the foreground build.
         let old_plot_cache = self
             .timeline
             .as_ref()
@@ -239,7 +231,6 @@ impl DocumentSession {
         self.scene_dimensions = output.scene_dimensions;
         self.last_source_hash = source_hash;
 
-        // Apply caches and active_scene depending on single- vs multi-scene.
         if let Some(mut timeline) = output.timeline {
             timeline.plot_path_cache = old_plot_cache;
             self.timeline = Some(timeline);
@@ -266,11 +257,8 @@ impl DocumentSession {
         self.apply_asset_base_dirs();
     }
 
-    /// Apply a failed background rebuild output to this session.
-    ///
-    /// Keeps the last-known-good AST, timeline, and source index so inspector
-    /// edits remain available while the source is temporarily invalid. Only the
-    /// failure/error state and diagnostics are replaced.
+    /// Record a failed background build without replacing the last-good AST,
+    /// timeline or source index.
     pub fn apply_rebuild_failure(
         &mut self,
         failure: &crate::app::document::rebuild_output::RebuildFailure,

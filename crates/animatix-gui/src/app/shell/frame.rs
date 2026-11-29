@@ -16,11 +16,8 @@ impl GuiShell {
 
         self.workspace_store.poll_file_tree();
 
-        // Check for hot reload
         self.check_hot_reload(now);
 
-        // Crash-recovery autosave: write the live editor text to the sidecar
-        // when the document is dirty and the interval has elapsed.
         self.autosave_tick(now);
 
         // Poll plugin manifests/libraries for changes and reload atomically.
@@ -28,7 +25,6 @@ impl GuiShell {
             self.apply_plugin_reload();
         }
 
-        // Poll background export status
         self.export_store.poll_export_status();
 
         if self.preview_store.preview.playback.is_playing {
@@ -64,9 +60,7 @@ impl GuiShell {
             }
         }
 
-        // Poll for completed rebuild responses. Accept only the exact token we
-        // submitted: a response left over from a previous document must not be
-        // applied after an open resets the in-flight state.
+        // Match the exact token so a previous document's rebuild cannot land after Open.
         for response in self.rebuild_worker.poll() {
             if self.preview_store.in_flight_rebuild == Some(response.token) {
                 let elapsed_ms = response.elapsed_ms as f64;
@@ -82,7 +76,6 @@ impl GuiShell {
             }
         }
 
-        // Poll for completed background loads.
         for response in self.load_worker.poll() {
             if self.pending_open != Some(response.token) {
                 continue;
@@ -97,14 +90,12 @@ impl GuiShell {
                 response,
             );
             self.apply_effects(effects);
-            // The newly opened file may have a newer crash-recovery sidecar;
-            // surface it before autosave can overwrite it.
+            // Offer recovery before autosave can overwrite the sidecar.
             self.detect_recovery_prompt();
         }
     }
 
-    /// Log raw IME/text input events with the current editor focus state so
-    /// native input-method failures can be diagnosed without deep egui logs.
+    /// Pair raw IME/text events with editor focus when diagnosing native input.
     pub(crate) fn log_input_debug(&self, ctx: &egui::Context) {
         if !tracing::enabled!(tracing::Level::DEBUG) {
             return;
@@ -149,11 +140,8 @@ impl GuiShell {
             return;
         }
 
-        // Global keyboard shortcuts are now handled via ShortcutRegistry
-        // in runtime.rs::handle_keyboard_shortcuts. Only shell-local
-        // modal Escapes remain inline below.
+        // Global shortcuts live in `runtime.rs`; handle only local dismissal here.
 
-        // The document and workspace controls belong to the open workbench.
         if !self.ui_store.view.welcome_open && !self.ui_store.view.preview_fullscreen {
             egui::Panel::top("toolbar")
                 .frame(egui::Frame::NONE)
@@ -163,7 +151,6 @@ impl GuiShell {
 
         let diagnostics = self.document_store.combined_diagnostics();
 
-        // Diagnostics panel (collapsible)
         if self.ui_store.view.diagnostics_panel_visible && !self.ui_store.view.preview_fullscreen {
             self.diagnostics_panel_ui(ui, &diagnostics);
         }
@@ -178,8 +165,7 @@ impl GuiShell {
         if self.ui_store.view.diagnostics_peek_open {
             match diagnostics_chip_rect {
                 Some(chip_rect) => self.diagnostics_peek_ui(ui, chip_rect, &diagnostics),
-                // The chip is not drawn while the welcome screen owns the
-                // workspace; a stranded overlay would outlive its anchor.
+                // The welcome screen has no chip to anchor the overlay.
                 None => self.ui_store.view.diagnostics_peek_open = false,
             }
         }
@@ -216,10 +202,7 @@ impl GuiShell {
 
         self.handle_actions(commands);
 
-        // Compact-mode overlay drawers (icon-rail sidebar and detail region).
-        // Rendered below the modals and skipped while one is open, so a modal
-        // always owns the screen (and the Escape key). Anchored to the central
-        // workspace rect so they do not cover the toolbar or status bar.
+        // Compact drawers stay inside the workspace. Modals own Escape and hide them.
         if !self.ui_store.view.welcome_open
             && !self.modal_open()
             && !self.ui_store.view.preview_fullscreen
@@ -232,45 +215,36 @@ impl GuiShell {
 
         self.narration_takes_ui(ui.ctx());
 
-        // Workspace switcher dialog overlay
         if self.ui_store.view.workspace_switcher_open {
             self.workspace_switcher_ui(ui);
         }
 
-        // Export dialog overlay
         self.export_dialog_ui(ui);
 
-        // Shortcut cheat sheet overlay
         if self.ui_store.view.shortcuts_open {
             self.shortcut_cheat_sheet_ui(ui);
         }
 
-        // Plugin status overlay
         if self.ui_store.view.plugin_status_open {
             self.plugin_status_ui(ui);
         }
 
-        // Command palette overlay
         if self.ui_store.view.command_palette_open {
             self.command_palette_ui(ui);
         }
 
-        // Find / Replace overlay
         if self.ui_store.view.find_replace_open {
             self.find_replace_ui(ui);
         }
 
-        // Unsaved changes dialog
         if self.ui_store.unsaved_changes.is_open {
             self.unsaved_changes_dialog_ui(ui);
         }
 
-        // Crash-recovery prompt (startup, when a newer sidecar exists)
         if self.ui_store.recovery_prompt.is_open {
             self.recovery_prompt_ui(ui);
         }
 
-        // Toast notifications
         let now = Instant::now();
         self.ui_store.toasts.show(ui, now);
     }
@@ -446,11 +420,8 @@ impl GuiShell {
         preview_texture_id: Option<egui::TextureId>,
         commands: &mut ActionQueue,
     ) {
-        // ── Compact (narrow-window) downgrade ──
-        // Compute the decision from the live width and reconcile the dock only
-        // when it flips. On entry the detail column is hidden (it renders as an
-        // overlay drawer); on exit the pane visibility captured on entry is
-        // restored so explicit user choices are not overridden.
+        // Reconcile the dock only at the breakpoint. Compact uses a detail drawer;
+        // leaving compact restores the previous pane visibility.
         let avail = ui.available_size();
         let fullscreen = self.ui_store.view.preview_fullscreen;
         let compact = crate::app::persistence::compact_for_width(avail.x);
@@ -483,8 +454,7 @@ impl GuiShell {
 
         let preset = self.ui_store.view.layout_preset;
         if !fullscreen && compact {
-            // The sidebar is a fixed-width icon rail; ignore the preset's
-            // sidebar pixel floor and give the rest to the preview.
+            // The fixed icon rail ignores the ordinary sidebar floor.
             crate::app::persistence::enforce_compact_layout(
                 &mut self.ui_store.view.tree,
                 preset,
@@ -492,9 +462,7 @@ impl GuiShell {
                 avail.y,
             );
         } else if !fullscreen {
-            // Keep region sizes inside the preset's pixel bounds before layout,
-            // so a window smaller than the build-time reference does not scale
-            // panels below their floors.
+            // Enforce pixel floors before layout, even below the preset's reference size.
             crate::app::persistence::enforce_layout_bounds(
                 &mut self.ui_store.view.tree,
                 preset,
@@ -503,10 +471,7 @@ impl GuiShell {
             );
         }
 
-        // Refresh find-match decorations once per frame from the shared find
-        // state, before the Code pane renders. The renderer overlays them on
-        // the cached highlight jobs, so query/option changes take effect
-        // without invalidating the highlight cache.
+        // Overlay find matches on cached syntax highlights without invalidating them.
         self.document_store.source.editor.set_find_state(
             &self.ui_store.find_query,
             self.ui_store.find_case_sensitive,

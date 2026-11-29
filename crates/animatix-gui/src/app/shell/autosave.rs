@@ -1,10 +1,6 @@
-//! Crash-recovery autosave: periodic sidecar writes, startup detection, and
-//! the restore prompt.
-//!
-//! The recovery file is a sibling of the source (`<path>.autosave`) written
-//! atomically through [`crate::app::document::write_recovery`]. It is only ever
-//! written while the document is dirty, so it always holds edits that are not
-//! on disk, and it is removed on a successful real save or on a clean exit.
+//! Crash recovery writes unsaved edits atomically to a sibling `<path>.autosave`
+//! via [`crate::app::document::write_recovery`]. A successful save or clean
+//! exit removes it.
 
 use std::time::{Duration, Instant};
 
@@ -22,12 +18,8 @@ impl GuiShell {
         crate::app::persistence::save_autosave_prefs(self.ui_store.view.autosave.prefs());
     }
 
-    /// True while an undecided recovery prompt holds the only copy of a
-    /// previous session's edits.
-    ///
-    /// Global save commands are refused in this window: a reflexive `Ctrl+S`
-    /// (which succeeds even on a clean document) would otherwise delete the
-    /// sidecar before the user has chosen Recover or Discard.
+    /// Block saves until recovery is decided: even `Ctrl+S` on a clean
+    /// document could delete the only copy of the previous session's edits.
     pub(crate) fn recovery_prompt_pending(&self) -> bool {
         self.ui_store.recovery_prompt.is_open
     }
@@ -50,17 +42,12 @@ impl GuiShell {
         .then(|| self.ui_store.view.autosave.remaining(now))
     }
 
-    /// Drive the autosave timer. Writes the live editor text to the recovery
-    /// sidecar when due; a failed write is logged and retried next interval
-    /// rather than every frame.
+    /// Write live editor text when due. Failed writes wait until the next interval.
     pub(crate) fn autosave_tick(&mut self, now: Instant) {
         if self.ui_store.view.welcome_open {
             return;
         }
-        // While the recovery prompt is open the sidecar is still the only copy
-        // of the previous session's edits; writing over it would discard them.
-        // The timer restarts (and the first write becomes due) once the user
-        // chooses Recover or Discard.
+        // Protect the undecided sidecar; the first write is due after the decision.
         if self.ui_store.recovery_prompt.is_open {
             return;
         }
@@ -71,8 +58,7 @@ impl GuiShell {
             return;
         }
         if !self.document_store.source.is_dirty() {
-            // A clean document has nothing worth recovering; clear the clock so
-            // the next edit is snapshotted immediately.
+            // Reset so the next edit is snapshotted immediately.
             self.ui_store.view.autosave.last_write = None;
             return;
         }
@@ -93,16 +79,12 @@ impl GuiShell {
                 tracing::warn!("Autosave failed for {}: {}", source_path.display(), err);
             },
         }
-        // Record the attempt either way so a persistent failure does not retry
-        // (and log) on every frame.
+        // Record failures too, to avoid retrying every frame.
         self.ui_store.view.autosave.note_write(now);
     }
 
-    /// Remove the recovery sidecar for the open document, if any.
-    ///
-    /// Called after a successful real save and on clean exit. Skipped on the
-    /// welcome screen, where `file_path` is a placeholder, and while an
-    /// undecided recovery prompt is open, where the sidecar is the only copy.
+    /// Remove the sidecar after save or clean exit, except for the welcome
+    /// placeholder path or an undecided recovery prompt.
     pub(crate) fn clear_recovery_for_current_document(&self) {
         if self.ui_store.view.welcome_open || self.ui_store.recovery_prompt.is_open {
             return;
@@ -110,12 +92,8 @@ impl GuiShell {
         clear_recovery(self.document_store.source.file_path());
     }
 
-    /// Offer recovery when a sidecar exists and is strictly newer than the
-    /// source file.
-    ///
-    /// Called after startup load and after opening a document mid-session, so an
-    /// opened file's pending sidecar is surfaced before autosave can overwrite
-    /// it. Does not modify the document; the user chooses in the prompt.
+    /// After opening a file, offer recovery for a strictly newer sidecar
+    /// before autosave can overwrite it. Leave the document untouched.
     pub(crate) fn detect_recovery_prompt(&mut self) {
         if self.ui_store.view.welcome_open || self.ui_store.recovery_prompt.is_open {
             return;
@@ -141,14 +119,10 @@ impl GuiShell {
         let spec =
             dialog::DialogSpec::new("crash_recovery", [460.0, 220.0]).with_min_size([400.0, 200.0]);
 
-        // Escape and backdrop clicks are not decisions: `modal` returns false
-        // for them, but this prompt stays open until Recover/Discard calls
-        // `close()` (which flips `is_open`). The return value is therefore not
-        // used to close the prompt.
+        // Ignore modal dismissal (Escape or backdrop); only Recover or Discard
+        // calls `close()`.
         let _still_open = dialog::modal(ui, &spec, |ui, _dc| -> bool {
-            // The X button is deliberately ignored: neither outcome (Recover,
-            // Discard) is safe to trigger implicitly, so a dismissal must not
-            // count as a decision.
+            // Closing from the title bar is not a recovery decision either.
             let _title_close = dialog::title_row(
                 ui,
                 &format!(
@@ -186,8 +160,6 @@ impl GuiShell {
 
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // Recover: replace the editor text with the sidecar contents
-                    // and mark the document dirty so it is not silently saved.
                     let recover = ui.add_sized(
                         [110.0, ROW_L],
                         Button::primary(crate::app::i18n::text(ui, "gui-recovery-recover"))
@@ -205,12 +177,10 @@ impl GuiShell {
                                     "gui-recovery-failed",
                                     &[("detail", err)],
                                 )));
-                                // Keep the prompt open so the file is not lost.
                             },
                         }
                     }
 
-                    // Discard: the user does not want the sidecar; delete it.
                     let discard = ui.add_sized(
                         [110.0, ROW_L],
                         Button::danger(crate::app::i18n::text(ui, "gui-action-discard"))
@@ -247,8 +217,7 @@ impl GuiShell {
             self.ui_store.view.language,
             "gui-recovery-review-save",
         )));
-        // The sidecar stays on disk until a real save or explicit discard, so a
-        // crash during review still leaves the edits recoverable.
+        // Keep the sidecar: a second crash before Save must still be recoverable.
         self.ui_store.recovery_prompt.close();
         tracing::info!("Recovered unsaved changes from {}", sidecar.display());
         Ok(())

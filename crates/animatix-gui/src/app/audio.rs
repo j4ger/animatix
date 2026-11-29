@@ -1,7 +1,4 @@
-//! Audio playback engine for GUI preview.
-//!
-//! Uses `rodio` for audio output. Decodes audio segments into PCM buffers
-//! and plays them synchronized with the timeline playback controller.
+//! GUI preview audio: decode PCM and synchronize rodio sinks with playback.
 
 mod decode;
 mod ffmpeg;
@@ -52,11 +49,7 @@ struct DecodedAudio {
     duration_s: f64,
 }
 
-/// Audio playback engine for GUI preview.
-///
-/// Manages decoding of audio files and synchronized playback with the timeline.
-/// On seek, stops all active sinks and restarts from the new position.
-/// During smooth playback, starts new segments as they become active.
+/// Starts segments as they become active; seeks restart sinks at the new position.
 pub struct AudioEngine {
     document_media: Option<u64>,
     _stream: OutputStream,
@@ -183,12 +176,8 @@ impl AudioEngine {
         }
     }
 
-    /// Sync audio state with the current playback position.
-    ///
-    /// Call this each frame during playback. It handles:
-    /// - Starting new segments when they become active
-    /// - Re-syncing after a seek (time jump > 150ms or play state change)
-    /// - Stopping all audio when paused
+    /// Sync each frame. Restart on play, backward motion or jumps over 150 ms;
+    /// stop all audio on pause.
     pub fn sync(
         &mut self,
         segments: &[AudioSegment],
@@ -217,14 +206,12 @@ impl AudioEngine {
         self.last_playing = true;
         self.last_sync_time_s = time_s;
 
-        // Restart on play start, backward motion (scrub or ping-pong reversal),
-        // or any seek larger than 150ms.
+        // Ping-pong reversal also counts as backward motion.
         if !was_playing || moved_backward || time_diff > 0.15 {
             self.restart_at(segments, time_s);
             return;
         }
 
-        // Keep already-playing segments in sync with playback speed and volume automation changes.
         let speed = playback_speed.max(0.01);
         for active in &self.active {
             active.sink.set_speed(speed);
@@ -234,14 +221,12 @@ impl AudioEngine {
             }
         }
 
-        // During smooth playback, start any new segments that should be active
         for (i, seg) in segments.iter().enumerate() {
             if seg.start_time_s <= time_s && !self.is_active(i) {
                 self.start_segment(seg, i, time_s);
             }
         }
 
-        // Clean up finished segments
         self.active.retain(|a| !a.sink.empty());
     }
 
@@ -257,7 +242,6 @@ impl AudioEngine {
         self.stop_all();
         self.poll_loaded();
 
-        // Queue any uncached audio files
         for seg in segments {
             self.ensure_loaded(&seg.source);
         }
@@ -342,8 +326,7 @@ impl AudioEngine {
         }
     }
 
-    /// Try to start a segment at the given timeline time.
-    /// Returns Ok if the segment started, Err if it couldn't.
+    /// Start a segment at the sampled time, or return why it could not start.
     fn try_start_segment(
         &mut self,
         seg: &AudioSegment,
@@ -354,14 +337,12 @@ impl AudioEngine {
             return Ok(()); // Still decoding on a background thread.
         };
 
-        // Compute the segment's end time
         let seg_end = if let Some(dur) = seg.duration_s {
             seg.start_time_s + dur
         } else {
             seg.start_time_s + (audio.duration_s - seg.source_offset_s).max(0.0)
         };
 
-        // Check if this segment is audible at time_s
         if time_s < seg.start_time_s || time_s >= seg_end {
             return Ok(()); // Not yet or already finished
         }

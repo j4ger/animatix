@@ -17,18 +17,11 @@ struct PendingSnapshot {
     ui_before: UiSnapshot,
 }
 
-/// Facade that combines `SourceStore` (document + editor + caches) and
-/// `HistoryStore` (undo/redo + render diagnostics).
-///
-/// All source fields (document, editor, caches) are accessed via `document_store.source.*`.
-/// History fields are accessed via `document_store.history.*`.
-///
-/// Snapshots are immutable derived state produced by rebuilds.
+/// Owns source, history and the immutable snapshots published by rebuilds.
 pub struct DocumentStore {
     pub source: SourceStore,
     pub history: HistoryStore,
 
-    // ── Immutable snapshot management ──
     /// Current generation counter, incremented on each accepted rebuild.
     pub(crate) generation: DocumentGeneration,
     /// The latest completed snapshot (may be failed/stale).
@@ -40,8 +33,7 @@ pub struct DocumentStore {
     pending_snapshot: Option<PendingSnapshot>,
 }
 
-// Snapshot types contain Rc-based interior mutability and are not Send+Sync;
-// Arc is used here intentionally for cheap cloning within the single-threaded GUI.
+// Rc-backed snapshots are not Send + Sync; Arc only shares them within the UI thread.
 #[allow(clippy::arc_with_non_send_sync)]
 impl DocumentStore {
     pub fn new(document: DocumentSession, editor: EditorBuffer) -> Self {
@@ -63,8 +55,7 @@ impl DocumentStore {
         diagnostics
     }
 
-    /// Begin an undo snapshot — captures source text before mutation.
-    /// The snapshot is finalized when source text changes or syncs from the editor.
+    /// Capture pre-mutation text; a source change or editor sync finalizes it.
     pub fn snapshot(&mut self, command: Command, ui_before: UiSnapshot) {
         self.pending_snapshot = Some(PendingSnapshot {
             command,
@@ -87,7 +78,7 @@ impl DocumentStore {
         }
     }
 
-    // ── Snapshot API ──
+    // Published snapshots
 
     /// The latest snapshot with a renderable target (for preview fallback).
     pub fn last_good_snapshot(&self) -> Option<Arc<DocumentSnapshot>> {
@@ -113,8 +104,7 @@ impl DocumentStore {
         }
     }
 
-    /// Publish a snapshot from the current session state without re-running rebuild.
-    /// `success` indicates whether the most recent rebuild completed successfully.
+    /// Publish the latest build result from session state without rebuilding.
     pub fn publish_rebuild_result(&mut self, success: bool) {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();

@@ -1,7 +1,4 @@
-//! Background rebuild worker that runs parse/typecheck/build off the UI thread.
-//!
-//! The worker receives source text snapshots, runs `DocumentSession::rebuild()`
-//! on a background thread, and sends the result back for acceptance on the UI thread.
+//! Rebuilds source snapshots off-thread; the UI decides whether to accept each result.
 
 use std::path::PathBuf;
 use std::thread;
@@ -93,11 +90,8 @@ impl RebuildWorker {
         }
     }
 
-    /// Restart the worker thread after a panic, failed initial spawn, or lost
-    /// request channel.
-    ///
-    /// Returns true when a request channel is available. Callers should retry
-    /// the submit when this returns false; the previous worker may have died.
+    /// Restart the worker after a panic, spawn failure, or channel loss.
+    /// Returns whether a request channel is available; retry submission if not.
     fn ensure_worker(&mut self) -> bool {
         let request_channel_lost = self.request_tx.is_none();
         let thread_finished = self.handle.as_ref().is_some_and(|handle| handle.is_finished());
@@ -105,9 +99,7 @@ impl RebuildWorker {
             return true;
         }
 
-        // Detach the old handle without joining. A worker that lost its request
-        // channel may still be draining in flight work; joining here could block
-        // the UI thread while the worker exits.
+        // Do not join: the old worker may still be draining and would block the UI.
         self.handle.take();
 
         let (req_tx, req_rx) = crossbeam_channel::unbounded::<RebuildRequest>();
@@ -191,13 +183,11 @@ impl RebuildWorker {
         while let Ok(request) = req_rx.recv() {
             let start = Instant::now();
 
-            // Check cancellation before starting work
             if request.cancellation.is_cancelled() {
                 let _ = res_tx.send(cancelled_response(request, start));
                 continue;
             }
 
-            // Build a temporary DocumentSession and run rebuild
             let mut session = match DocumentSession::from_source_with_extension(
                 request.file_path.clone(),
                 request.source_text.clone(),
@@ -223,7 +213,6 @@ impl RebuildWorker {
                 },
             };
 
-            // Check cancellation again before running rebuild
             if request.cancellation.is_cancelled() {
                 let _ = res_tx.send(cancelled_response(request, start));
                 continue;
@@ -236,7 +225,6 @@ impl RebuildWorker {
                 &request.draft_cues,
             );
 
-            // Check cancellation after rebuild (don't send stale data)
             if request.cancellation.is_cancelled() {
                 let _ = res_tx.send(cancelled_response(request, start));
                 continue;
@@ -246,7 +234,6 @@ impl RebuildWorker {
 
             let result = match rebuild_result {
                 Ok(()) => {
-                    // Get timeline duration
                     let duration_s = session.duration_s;
                     let scene_dimensions = session.scene_dimensions;
 
@@ -301,9 +288,7 @@ fn cancelled_response(request: RebuildRequest, start: Instant) -> RebuildRespons
 
 impl Drop for RebuildWorker {
     fn drop(&mut self) {
-        // Cancel any in-flight rebuild and close the request channel.
-        // The worker thread is deliberately detached: joining here could block
-        // app shutdown while a long rebuild is not cancellation-aware.
+        // Cancel without joining; a long non-cancellable rebuild must not block shutdown.
         self.cancel_source.cancel(self.next_token + 1);
         self.request_tx.take();
         self.handle.take();

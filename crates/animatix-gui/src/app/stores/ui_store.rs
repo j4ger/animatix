@@ -38,15 +38,13 @@ pub const DEFAULT_AUTOSAVE_INTERVAL_S: f64 = 20.0;
 pub const MIN_AUTOSAVE_INTERVAL_S: f64 = 1.0;
 pub const MAX_AUTOSAVE_INTERVAL_S: f64 = 3600.0;
 
-/// Crash-recovery autosave preference plus timer bookkeeping. The write is
-/// driven from `GuiShell::prepare_frame`; defaults match `AppState`'s serde
-/// defaults so a fresh profile autosaves.
+/// Autosave preferences and timer. Defaults match `AppState`'s serde defaults
+/// so fresh profiles autosave.
 #[derive(Debug, Clone)]
 pub struct AutosaveState {
     pub enabled: bool,
     pub interval: Duration,
-    /// Source path of the most recent recovery write; a change restarts the timer
-    /// so a stale sidecar is never attributed to the new source.
+    /// Source path the timer tracks; a path change restarts it.
     pub last_source_path: Option<PathBuf>,
     pub last_write: Option<Instant>,
 }
@@ -67,8 +65,7 @@ impl AutosaveState {
         }
     }
 
-    /// Build from persisted preferences, clamping the interval. Non-finite input
-    /// (corrupt RON, NaN) falls back to the default instead of panicking.
+    /// Clamp the persisted interval; non-finite input uses the default.
     pub fn from_prefs(enabled: bool, interval_s: f64) -> Self {
         let interval_s = if interval_s.is_finite() {
             interval_s.clamp(MIN_AUTOSAVE_INTERVAL_S, MAX_AUTOSAVE_INTERVAL_S)
@@ -119,10 +116,8 @@ impl AutosaveState {
     }
 }
 
-/// Startup prompt offering to restore a newer crash-recovery sidecar. There is
-/// deliberately no default-close path: the sidecar is the only copy of the
-/// previous session's edits until the user picks Recover or Discard, so
-/// autosave and save are held off (`GuiShell::recovery_prompt_pending`).
+/// Require Recover or Discard before saving can remove the only copy of the
+/// previous session's edits (`GuiShell::recovery_prompt_pending`).
 #[derive(Debug, Clone, Default)]
 pub struct RecoveryPrompt {
     pub is_open: bool,
@@ -185,8 +180,7 @@ pub struct ViewStore {
     pub layout_size: (f32, f32),
     pub preview_fullscreen: bool,
     pub layout_preset: crate::app::LayoutPreset,
-    /// True when the window is narrow enough for the compact layout (icon rail +
-    /// overlay detail drawer); recomputed from `layout_size`.
+    /// Compact icon rail and overlay drawer, derived from `layout_size`.
     pub compact: bool,
     /// Docked pane visibility captured on entering compact, restored on exit.
     pub compact_restore: Option<crate::app::persistence::CompactRestore>,
@@ -302,9 +296,8 @@ impl UiStore {
         }
     }
 
-    /// Record a compact-layout breakpoint change and drop any open overlay drawer
-    /// (stale from the previous mode). The flag comes from the call site; the dock
-    /// tree is reconciled separately (`persistence::reconcile_compact`).
+    /// Close stale drawers at the breakpoint. `persistence::reconcile_compact`
+    /// updates the dock separately.
     pub fn set_compact(&mut self, compact: bool) {
         self.view.compact = compact;
         if self.view.compact_drawer == Some(crate::app::panels::CompactDrawer::Sidebar) {
