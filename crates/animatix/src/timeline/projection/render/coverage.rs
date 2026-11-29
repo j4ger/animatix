@@ -246,11 +246,8 @@ pub(super) fn known_ink_bounds(scene: &Scene) -> Option<Rect> {
                 glyphs,
                 ..
             } if coords.is_empty() => {
-                let Some([x0, y0, x1, y1]) =
-                    animatix_text::font_ink_extent(font.data.data(), font.index)
-                else {
-                    return None;
-                };
+                let [x0, y0, x1, y1] =
+                    animatix_text::font_ink_extent(font.data.data(), font.index)?;
                 let glyph = glyph_transform.unwrap_or(Affine::IDENTITY).transform_rect_bbox(
                     Affine::scale(f64::from(*size)).transform_rect_bbox(Rect::new(x0, y0, x1, y1)),
                 );
