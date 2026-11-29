@@ -483,47 +483,17 @@ impl OffscreenRenderer {
         self.dimensions = dimensions;
         self.bytes_per_row = (dimensions.width * 4 + 255) & !255;
 
-        let output_texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            size: wgpu::Extent3d {
-                width: dimensions.width,
-                height: dimensions.height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::COPY_DST
-                | wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::TEXTURE_BINDING,
-            label: Some("Animatix Offscreen Output Texture"),
-            view_formats: &[],
-        });
-        let output_view = output_texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let (output_texture, output_view) =
+            create_rgba_target(&self.device, dimensions, "Animatix Offscreen Output Texture");
         self.output_texture = Some(output_texture);
         self.output_view = Some(output_view);
 
         {
-            let readback_texture = self.device.create_texture(&wgpu::TextureDescriptor {
-                size: wgpu::Extent3d {
-                    width: dimensions.width,
-                    height: dimensions.height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::COPY_SRC
-                    | wgpu::TextureUsages::COPY_DST
-                    | wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
-                label: Some("Animatix Straight Alpha Readback Texture"),
-                view_formats: &[],
-            });
-            let readback_view_gpu =
-                readback_texture.create_view(&wgpu::TextureViewDescriptor::default());
+            let (readback_texture, readback_view_gpu) = create_rgba_target(
+                &self.device,
+                dimensions,
+                "Animatix Straight Alpha Readback Texture",
+            );
             self.readback_texture_gpu = Some(readback_texture);
             self.readback_view_gpu = Some(readback_view_gpu);
         }
@@ -538,46 +508,40 @@ impl OffscreenRenderer {
             }));
         }
 
-        let texture_a = self.device.create_texture(&wgpu::TextureDescriptor {
-            size: wgpu::Extent3d {
-                width: dimensions.width,
-                height: dimensions.height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::COPY_DST
-                | wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::TEXTURE_BINDING,
-            label: Some("Animatix Offscreen Texture A"),
-            view_formats: &[],
-        });
-        let view_a = texture_a.create_view(&wgpu::TextureViewDescriptor::default());
+        let (texture_a, view_a) =
+            create_rgba_target(&self.device, dimensions, "Animatix Offscreen Texture A");
         self.texture_a = Some(texture_a);
         self.view_a = Some(view_a);
 
-        let texture_b = self.device.create_texture(&wgpu::TextureDescriptor {
-            size: wgpu::Extent3d {
-                width: dimensions.width,
-                height: dimensions.height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::COPY_DST
-                | wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::TEXTURE_BINDING,
-            label: Some("Animatix Offscreen Texture B"),
-            view_formats: &[],
-        });
-        let view_b = texture_b.create_view(&wgpu::TextureViewDescriptor::default());
+        let (texture_b, view_b) =
+            create_rgba_target(&self.device, dimensions, "Animatix Offscreen Texture B");
         self.texture_b = Some(texture_b);
         self.view_b = Some(view_b);
     }
+}
+
+fn create_rgba_target(
+    device: &wgpu::Device,
+    dimensions: SceneDimensions,
+    label: &str,
+) -> (wgpu::Texture, wgpu::TextureView) {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        size: wgpu::Extent3d {
+            width: dimensions.width,
+            height: dimensions.height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::COPY_SRC
+            | wgpu::TextureUsages::COPY_DST
+            | wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING,
+        label: Some(label),
+        view_formats: &[],
+    });
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    (texture, view)
 }
