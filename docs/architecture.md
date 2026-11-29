@@ -183,19 +183,33 @@ keep the regular subsamples. A bounded cache reuses images and depth clips
 when the sampled geometry matches. The mounted vector artwork still updates
 at the requested time. Each space composites at its canvas layer.
 
-The Web player can request a renderer-owned `Draw::Spatial` for opaque boxes,
-spheres and flush, painted box faces. Timeline evaluation projects the visible
-quads. The GPU rasterizes them with a shared depth attachment. A sphere uses
-an analytic fragment depth and normal, so its intersection with a box remains
-curved. Face textures are keyed by evaluated local artwork and density.
-Picking, authored blending, independent planes, strokes, meshes and oversized
-layers use the reference projection path above. The DSL is shared by both.
+The Web player can request a renderer-owned `Draw::Spatial` for opaque
+solids, round-ended strokes, arrows, sampled curves and meshes. Adjacent
+untextured quads share a draw. Sphere fragments solve their surface depth and
+normal. A bounded device buffer cache keeps model-space mesh positions and
+face normals across camera changes. Flush face art and independent planes
+share textures keyed by local artwork and density. Independent planes blend
+in depth order over the opaque pass with depth writes disabled. Intersecting
+translucent planes, ambiguous depth ties, picking, authored blending and
+oversized layers use the reference projection path.
+
+Web playback retains the last successfully presented draw list. Advancing
+time or seeking to a visibly identical frame can skip surface acquisition,
+rasterization and submission. Evaluation still samples ordinary timeline
+inputs on every new time. Surface size, render quality and document/input
+generations invalidate reuse. Video sampling and active transitions retain
+their own rendering paths. Effect commands carrying a new shader time also
+trigger a draw. Glyph runs reuse a weakly cached font handle while the same
+font allocation is live, so unchanged labels compare equal.
 
 The frame renderer retains a leading run of evaluated 2D paints when it
 covers a substantial area and draws match across frames. The key includes
 the raster transform, target size and clear color. An axis-aligned spatial
 layer following that run can composite its cropped GPU texture directly.
-Other foreground draws preserve their order through the vector renderer.
+When a moving 2D mark sits between the stable paints and a final spatial
+layer, the renderer copies the stable background into a reusable target,
+adds the changed vector suffix there, then composites the spatial layer.
+This preserves their original paint order.
 
 Web playback can reduce the local depth sampling density independently of the
 canvas raster. Diagnostics and editing hit regions use the full target density.

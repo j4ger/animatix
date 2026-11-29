@@ -67,7 +67,11 @@ impl FrameGpu {
         let direct = eligible
             && self.retained.previous.len() + 1 == draws.len()
             && matches!(draws.last(), Some(Draw::Spatial { .. }));
-        let count = if direct { draws.len() - 1 } else { common };
+        let count = if direct && common == 0 {
+            draws.len() - 1
+        } else {
+            common
+        };
         if count == 0 {
             self.retained.cached = None;
             return self
@@ -88,19 +92,32 @@ impl FrameGpu {
                 .map_err(|e| e.to_string())?;
             *cached = Some((count, raster, color, view));
         }
-        let base = &cached.as_ref().unwrap().3;
+        let base = cached.as_ref().unwrap().3.clone();
         let suffix = &draws[count..];
-        if let [Draw::Spatial { layer, transform }] = suffix {
+        if direct && let Some((Draw::Spatial { layer, transform }, changing)) = suffix.split_last()
+        {
             let placement = raster * *transform;
             let [a, b, c, d, _, _] = placement.as_coeffs();
             if a > 0. && d > 0. && b == 0. && c == 0. {
                 let foreground =
                     self.raster.spatial_view(layer, encoder, 0).map_err(|e| e.to_string())?;
+                // A changing vector foreground may follow the reusable backdrop.
+                // Preserve painter order without rebuilding the static prefix.
+                let base = if changing.is_empty() {
+                    base
+                } else {
+                    let view = self.scratch(w, h);
+                    encode_copy(encoder, &base, PixelRect::full(&base), &view);
+                    self.raster
+                        .encode_draws(changing, &view, raster, None, TargetInit::SrcOver, encoder)
+                        .map_err(|e| e.to_string())?;
+                    view
+                };
                 let rect = placement.transform_rect_bbox(layer.bounds);
                 self.compositor.encode(
                     &self.device,
                     encoder,
-                    base,
+                    &base,
                     &foreground,
                     destination,
                     FORMAT,
@@ -123,7 +140,7 @@ impl FrameGpu {
                 return Ok(());
             }
         }
-        encode_copy(encoder, base, PixelRect::full(base), destination);
+        encode_copy(encoder, &base, PixelRect::full(&base), destination);
         if !suffix.is_empty() {
             self.raster
                 .encode_draws(suffix, destination, raster, None, TargetInit::SrcOver, encoder)

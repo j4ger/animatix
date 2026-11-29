@@ -10,6 +10,7 @@ use kurbo::{Affine, BezPath, Point, Rect, Shape};
 use std::collections::{BTreeMap, HashMap};
 mod cache;
 mod patches;
+mod plane_order;
 pub(in crate::timeline) use cache::SpatialRasterCache;
 mod coverage;
 mod geometry;
@@ -73,6 +74,7 @@ impl Surface {
 }
 struct Contents {
     patches: Option<Vec<patches::Patch>>,
+    deferred_meshes: Vec<objects::DeferredMesh>,
     solids: Vec<(usize, Solid)>,
     planes: Vec<(usize, Surface)>,
     bounds: Option<Rect>,
@@ -111,6 +113,7 @@ impl Timeline {
                 && !settings.authored
                 && !frame.debug_options.compute_hit_regions)
                 .then(Vec::new),
+            deferred_meshes: vec![],
             solids: vec![],
             planes: vec![],
             bounds: None,
@@ -144,7 +147,7 @@ impl Timeline {
         }
         self.paint_model(
             root,
-            &items,
+            &mut items,
             camera,
             world,
             bounds,
@@ -158,14 +161,19 @@ impl Timeline {
     fn paint_model(
         &self,
         root: EntityId,
-        items: &Contents,
+        items: &mut Contents,
         camera: Camera,
         world: Affine,
         bounds: Rect,
         pick: bool,
         out: &mut RenderOutputs,
     ) {
-        if items.solids.is_empty() && items.planes.len() == 1 && !pick && !items.authored {
+        if items.deferred_meshes.is_empty()
+            && items.solids.is_empty()
+            && items.planes.len() == 1
+            && !pick
+            && !items.authored
+        {
             out.scene.append(&items.planes[0].1.scene, None);
             return;
         }
@@ -178,6 +186,7 @@ impl Timeline {
             out.scene.spatial_layer(layer);
             return;
         }
+        objects::materialize_meshes(items, camera, world);
         let space = cache::RasterSpace {
             world,
             camera,
@@ -568,6 +577,9 @@ impl Timeline {
                 clip,
                 &scene,
                 self.spatial_raster_scale() * patches::magnification(world),
+                pose,
+                cam,
+                id,
             )
         {
             items.patches = None;

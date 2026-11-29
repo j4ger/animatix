@@ -93,6 +93,15 @@ impl FrameDedup {
         self.presented.borrow().as_ref() == Some(signature)
     }
 
+    /// A different time may reuse equal evaluated draws only on the same valid surface.
+    pub fn same_presentation_context(&self, signature: &FrameSignature) -> bool {
+        self.presented.borrow().as_ref().is_some_and(|prior| {
+            let mut candidate = signature.clone();
+            candidate.time_bits = prior.time_bits;
+            prior == &candidate
+        })
+    }
+
     /// Record that a frame reached the screen. Call this only after a
     /// successful present: a frame that failed and was left unpresented keeps
     /// the *previous* image on screen, so recording it would claim pixels that
@@ -203,6 +212,11 @@ mod tests {
         let mut later = signature();
         later.time_bits = 1.516_f64.to_bits();
         assert!(!dedup.is_presented(&later));
+        assert!(dedup.same_presentation_context(&later));
+        later.document_generation += 1;
+        assert!(!dedup.same_presentation_context(&later));
+        dedup.invalidate();
+        assert!(!dedup.same_presentation_context(&first));
     }
 
     #[test]

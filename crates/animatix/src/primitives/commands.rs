@@ -422,6 +422,32 @@ pub(super) fn path_stroke(path: &VelloPath, width: f32) -> kurbo::Stroke {
     }
 }
 
+// Glyph caches and scene equality use the Blob ID. Preserve it while a
+// renderer or scene still holds this allocation. A successful upgrade owns
+// the source Arc, so a recycled allocation address cannot produce a hit.
+fn font_blob(bytes: &std::sync::Arc<[u8]>) -> peniko::Blob<u8> {
+    use std::{cell::RefCell, collections::VecDeque, sync::Arc};
+    thread_local! {
+        static FONTS: RefCell<VecDeque<(*const u8,peniko::WeakBlob<u8>)>> = const { RefCell::new(VecDeque::new()) };
+    }
+    FONTS.with_borrow_mut(|fonts| {
+        let address = bytes.as_ptr();
+        if let Some(blob) = fonts
+            .iter()
+            .rev()
+            .find_map(|(ptr, weak)| (*ptr == address).then(|| weak.upgrade()).flatten())
+        {
+            return blob;
+        }
+        let blob = peniko::Blob::new(Arc::new(bytes.clone()));
+        if fonts.len() >= 64 {
+            fonts.pop_front();
+        }
+        fonts.push_back((address, blob.downgrade()));
+        blob
+    })
+}
+
 /// Execute one `RenderCommand::Text` arm: the hardware-glyph fast path, then the
 /// per-glyph fill (gradient or tinted color), under an optional clip layer.
 fn execute_text(
@@ -453,7 +479,7 @@ fn execute_text(
 
         for run in &hw.runs {
             let font_data = peniko::FontData {
-                data: peniko::Blob::new(std::sync::Arc::new(std::sync::Arc::clone(&run.font_data))),
+                data: font_blob(&run.font_data),
                 index: run.font_index,
             };
             let glyphs_iter = run.glyphs.iter().map(|g| Glyph {

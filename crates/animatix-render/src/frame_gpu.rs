@@ -127,6 +127,7 @@ impl FrameGpu {
             return Ok(());
         }
         self.validate_target(intermediate)?;
+        self.used = 0;
         let mut encoder = self.encoder();
         self.encode_plain(scene.draws(), intermediate, raster, peniko::Color::BLACK, &mut encoder)?;
         self.compositor.encode(

@@ -234,6 +234,7 @@ impl AmxPlayer {
             self.runtime_inputs = RuntimeInputs::default();
             self.render_generation = self.render_generation.wrapping_add(1);
             self.dedup.invalidate();
+            self.presented_scene = None;
             self.target = Some(target);
             self.videos = videos;
             self.prepared_video_time = None;

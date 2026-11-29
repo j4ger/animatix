@@ -1,0 +1,47 @@
+//! Retain immutable model geometry across camera and lighting animation.
+use animatix::scene::SpatialMesh;
+use std::{collections::VecDeque, sync::Arc};
+use wgpu::{Device, util::DeviceExt};
+#[derive(Default)]
+pub(super) struct MeshCache(VecDeque<(Arc<SpatialMesh>, wgpu::Buffer)>);
+impl MeshCache {
+    pub fn buffer(&mut self, device: &Device, mesh: &Arc<SpatialMesh>) -> wgpu::Buffer {
+        if let Some(i) = self.0.iter().position(|(m, _)| Arc::ptr_eq(m, mesh)) {
+            let entry = self.0.remove(i).unwrap();
+            let buffer = entry.1.clone();
+            self.0.push_back(entry);
+            return buffer;
+        }
+        let mut vertices = Vec::with_capacity(mesh.triangles.len() * 18);
+        for &[a, b, c] in &mesh.triangles {
+            let [a, b, c] = [a, b, c].map(|i| mesh.vertices[i]);
+            let ab = std::array::from_fn::<_, 3, _>(|i| b[i] - a[i]);
+            let ac = std::array::from_fn::<_, 3, _>(|i| c[i] - a[i]);
+            let n = [
+                ab[1] * ac[2] - ab[2] * ac[1],
+                ab[2] * ac[0] - ab[0] * ac[2],
+                ab[0] * ac[1] - ab[1] * ac[0],
+            ];
+            let norm = n[0].hypot(n[1]).hypot(n[2]).max(1e-30);
+            for p in [a, b, c] {
+                vertices.extend([0, 1, 2].map(|i| (p[i] - mesh.bounds[0][i]) as f32));
+                vertices.extend(n.map(|v| (v / norm) as f32));
+            }
+        }
+        let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Spatial model mesh"),
+            contents: bytemuck::cast_slice(&vertices),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        while self.0.len() >= 8
+            || (!self.0.is_empty()
+                && self.0.iter().map(|(_, b)| b.size()).sum::<u64>() + buffer.size() > 16 << 20)
+        {
+            self.0.pop_front();
+        }
+        if buffer.size() <= 16 << 20 {
+            self.0.push_back((mesh.clone(), buffer.clone()));
+        }
+        buffer
+    }
+}

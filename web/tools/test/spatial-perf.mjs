@@ -18,6 +18,10 @@ const builds = await Promise.all(dirs.map(async dir => {
     sha256: createHash('sha256').update(wasm).digest('hex') };
 }));
 const lamp = await readFile(new URL('../../content/scenes/space3d.amx', import.meta.url), 'utf8');
+const helix = await readFile(new URL('../../content/scenes/spatial-plot.amx', import.meta.url), 'utf8');
+const saddle = await readFile(new URL('../../content/scenes/spatial-surface.amx', import.meta.url), 'utf8');
+const mixed = lamp.replace('      lens: Sphere', '      internal: Line, from:(0,0,0), to:(1,0,0), stroke_width:1\n      lens: Sphere');
+assert.notEqual(mixed, lamp);
 const font = await readFile(new URL('../../../crates/animatix-text/assets/fonts/OpenSans-Regular.ttf', import.meta.url));
 const control = `config { canvas_size:(640,360), duration:6 }
 #0s
@@ -31,6 +35,10 @@ const cases = [
   ['lamp/hold', lamp, orbit.map((_, i) => .01 + i/32)],
   ['lamp/orbit', lamp, orbit],
   ['lamp/scrub', lamp, orbit.filter((_, i) => i%2).reverse().concat(orbit.filter((_, i) => i%2 === 0))],
+  ['lamp/line', mixed, orbit],
+  ['helix/orbit', helix, orbit],
+  ['saddle/orbit', saddle, orbit],
+  ['2d/hold', control, orbit.map((_,i) => 5.2+i/32)],
   ['2d/moving', control, orbit],
 ];
 
@@ -44,15 +52,17 @@ async function sample(source, times, stationary) {
   } finally { doc.free(); }
   player.set_render_scale(1);
   player.set_spatial_quality(1);
-  if (player.raster_width() !== 640 || player.raster_height() !== 360) throw Error('unexpected raster dimensions');
+  const width = player.raster_width(), height = player.raster_height();
+  canvas.width = width; canvas.height = height;
   const gl = canvas.getContext('webgl2');
   const bytes = new Uint8Array(4);
   const next = () => new Promise(requestAnimationFrame);
   const draw = i => {
-    if (!player.render_frame(times[i % times.length])) throw Error('deduplicated benchmark frame');
+    if (!player.render_frame(times[i % times.length])) throw Error('surface unavailable');
   };
   const submit = [], intervals = [], complete = [];
   for (let i = 0; i < 6; i++) { await next(); draw(i); }
+  const before = player.debug_dedup_stats();
   let previous;
   for (let i = 0; i < 36; i++) {
     const now = await next();
@@ -62,14 +72,17 @@ async function sample(source, times, stationary) {
     draw(i);
     submit.push(performance.now() - start);
   }
+  const after = player.debug_dedup_stats();
   for (let i = 0; i < 36; i++) {
     await next();
+    const prior = player.debug_dedup_stats().drawn;
     const start = performance.now();
     draw(i);
-    gl.readPixels(320,180,1,1,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+    if (player.debug_dedup_stats().drawn === prior) continue;
+    gl.readPixels(width >> 1,height >> 1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
     complete.push(performance.now() - start);
   }
-  if (gl.getError() !== gl.NO_ERROR || bytes[3] !== 255) throw Error('invalid pixel readback');
+  if (gl.getError() !== gl.NO_ERROR || (complete.length && bytes[3] !== 255)) throw Error('invalid pixel readback');
   const stats = xs => {
     const ordered = xs.slice().sort((a,b) => a-b);
     return {p50: ordered[Math.ceil(xs.length*.5)-1], p95: ordered[Math.ceil(xs.length*.95)-1], samples: xs};
@@ -77,9 +90,9 @@ async function sample(source, times, stationary) {
   // Validate random access independently of the measured presentation loop.
   const witness = async t => {
     const image = await new Promise(resolve => player.debug_readback_rgba(t, resolve));
-    if (typeof image === 'string' || image.width !== 640 || image.height !== 360) throw Error('invalid witness');
+    if (typeof image === 'string' || image.width !== width || image.height !== height) throw Error('invalid witness');
     const bytes = new Uint8Array(image.bytes);
-    const center = 4*(180*640+320);
+    const center = 4*((height >> 1)*width+(width >> 1));
     if (bytes.slice(0,3).every((c,i) => c === bytes[center+i])) throw Error('empty witness');
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     return Array.from(digest, byte => byte.toString(16).padStart(2,'0')).join('');
@@ -88,9 +101,10 @@ async function sample(source, times, stationary) {
   const different = await witness(times[Math.floor(times.length/2)]);
   if ((different === start) !== stationary) throw Error('unexpected witness motion');
   if (await witness(times[0]) !== start) throw Error('reverse seek changed frame');
-  return {witness_hashes:[start,different],submit_ms: stats(submit), raf_interval_ms: stats(intervals),
+  return {raster:[width,height], drawn:Number(after.drawn-before.drawn), reused:Number(after.deduped-before.deduped),
+    witness_hashes:[start,different],submit_ms: stats(submit), raf_interval_ms: stats(intervals),
     raf_over_30fps_budget_fraction: intervals.filter(ms => ms > 1000/30).length / intervals.length,
-    completion_with_readback_ms: stats(complete)};
+    completion_with_readback_ms: complete.length ? stats(complete) : null};
 }
 
 const profile = await mkdtemp(join(tmpdir(), 'animatix-spatial-perf-'));
@@ -141,14 +155,14 @@ try {
       assert.equal(metadata.backend,'webgl2');
       const rows={};
       for (const [name,src,times] of cases) {
-        rows[name]=await c.evaluate('('+sample+')('+JSON.stringify(src)+','+JSON.stringify(times)+','+(name==='lamp/hold')+')',120000);
+        rows[name]=await c.evaluate('('+sample+')('+JSON.stringify(src)+','+JSON.stringify(times)+','+name.endsWith('/hold')+')',120000);
       }
       results.push({build:i,...metadata,rows});
     } finally {
       c.socket.close(); await fetch(endpoint+'/json/close/'+target.id);
     }
   }
-  console.log(JSON.stringify({schema:1,width:640,height:360,quality:1,
+  console.log(JSON.stringify({schema:2,quality:1,
     builds:builds.map(({dir,sha256})=>({dir,sha256})),results},null,2));
 } finally {
   if (chrome.exitCode === null && chrome.pid) {

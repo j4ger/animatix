@@ -12,11 +12,7 @@ const DEFAULT_RESOLUTION: usize = 33;
 const MAX_RESOLUTION: usize = 65;
 const DEFAULT_DOMAIN: [f64; 2] = [-1.0, 1.0];
 
-#[derive(Debug)]
-pub(super) struct SurfaceMesh {
-    pub vertices: Vec<[f64; 3]>,
-    pub triangles: Vec<[usize; 3]>,
-}
+use crate::scene::SpatialMesh as SurfaceMesh;
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -217,7 +213,15 @@ impl SurfacePlot {
                 }
             }
         }
+        let mut bounds = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+        for vertex in &vertices {
+            for (i, &v) in vertex.iter().enumerate() {
+                bounds[0][i] = bounds[0][i].min(v);
+                bounds[1][i] = bounds[1][i].max(v);
+            }
+        }
         Ok(SurfaceMesh {
+            bounds,
             vertices,
             triangles,
         })

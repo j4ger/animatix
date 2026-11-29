@@ -2,7 +2,51 @@
 use super::{Draw, Scene};
 use kurbo::{Affine, Rect};
 
-/// One camera-facing box face or analytic sphere impostor. Corners are in
+/// Immutable sampled surface. Vertices remain in model coordinates across camera changes.
+#[derive(Debug, PartialEq)]
+pub struct SpatialMesh {
+    /// Positions in model space.
+    pub vertices: Vec<[f64; 3]>,
+    /// Signed winding defines the illuminated side.
+    pub triangles: Vec<[usize; 3]>,
+    /// Model-space bounds of the sampled vertices.
+    pub bounds: [[f64; 3]; 2],
+}
+
+/// Shape-specific inputs for a spatial draw.
+#[derive(Clone, PartialEq)]
+pub enum SpatialShape {
+    /// Planar, opaque face or arrow head.
+    Face,
+    /// Analytic sphere with optional camera-space lighting.
+    Sphere {
+        /// Radius in camera-space units.
+        radius: f32,
+        /// Unit lighting direction in the shape’s coordinate system.
+        light: Option<[f32; 3]>,
+    },
+    /// Round-ended line. The span is measured in stroke radii.
+    Stroke {
+        /// Projected length divided by the stroke radius.
+        span: f32,
+    },
+    /// Independent premultiplied artwork, tested against opaque geometry.
+    Plane {
+        /// Paint over opaque samples at equal depth when declared later.
+        include_equal: bool,
+    },
+    /// Model-space geometry, affine rows mapping to canvas X, Y and camera depth.
+    Mesh {
+        /// Shared immutable samples.
+        data: std::sync::Arc<SpatialMesh>,
+        /// Affine transform into canvas coordinates and camera depth.
+        rows: [[f64; 4]; 3],
+        /// Unit lighting direction in the shape’s coordinate system.
+        light: Option<[f32; 3]>,
+    },
+}
+
+/// One draw of a depth-tested model. Its bounds are in
 /// canvas coordinates with increasing Z towards the viewer, in TL, TR, BL, BR order.
 #[derive(Clone, PartialEq)]
 pub struct SpatialPatch {
@@ -10,10 +54,8 @@ pub struct SpatialPatch {
     pub corners: [[f64; 3]; 4],
     /// Opaque surface paint, already shaded for flat faces.
     pub color: [f32; 4],
-    /// Positive for a sphere. UV spans its projected diameter in camera space.
-    pub radius: f32,
-    /// Camera-space direction of illumination. None requests flat shading.
-    pub light: Option<[f32; 3]>,
+    /// Geometry and shading used by this draw.
+    pub shape: SpatialShape,
     /// Mounted paint composited over the face color.
     pub artwork: Option<FaceArtwork>,
 }

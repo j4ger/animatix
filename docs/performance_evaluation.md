@@ -700,11 +700,11 @@ node web/tools/test/spatial-perf.mjs "$BASE_PACKAGE" "$CANDIDATE_PACKAGE" > spat
 ```
 
 The runner starts a loopback server and a fresh browser profile, loads the
-bundled Open Sans face and fixes the canvas at 640×360 with both render scales
-at one. A pair runs in baseline, candidate, candidate, baseline order.
-The four workloads exercise a stationary signal lamp with advancing time,
-camera motion, reverse seeks and a moving 2D foreground over a static
-background. Each phase measures 36 actual draws after a six-frame warm-up.
+bundled Open Sans face and uses each scene’s native canvas size at full quality. A pair runs in baseline, candidate, candidate, baseline order.
+The workloads cover advancing holds in 2D and 3D, a lamp orbit and reverse seeks,
+a lamp with an internal line, a rising helix, a saddle mesh and a moving 2D
+foreground. Each phase measures 36 playback ticks after a six-frame warm-up.
+The report counts submitted and reused frames separately.
 The report keeps the Wasm SHA-256, browser, backend, adapter, raw samples,
 P50/P95, the fraction of callback intervals above 1000/30 ms, and image hashes
 for forward and reverse evaluation. Browser timestamp rounding affects intervals
@@ -712,7 +712,8 @@ close to that cutoff.
 
 Submission measures the synchronous player call. Callback intervals include
 browser scheduling. The separate completion phase reads one canvas pixel
-after each call and includes synchronization and readback latency. Compare
+after each new submission and includes synchronization and readback latency.
+A fully reused hold has no GPU completion samples. Compare
 like metrics on the same adapter. SwiftShader is the default for automated
 reproduction. `SPATIAL_HARDWARE=1` uses Chromium's default adapter selection;
 check the reported renderer when collecting hardware results. This manual

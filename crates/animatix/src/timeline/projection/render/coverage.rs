@@ -215,6 +215,10 @@ impl Timeline {
 // Bounds are used only for culling. Unknown extents keep the surface at
 // canvas size, so a filter or a custom font cannot have its output cropped.
 pub(super) fn ink_bounds(scene: &Scene, canvas: Rect) -> Rect {
+    known_ink_bounds(scene).map_or(canvas, |extent| extent.intersect(canvas))
+}
+
+pub(super) fn known_ink_bounds(scene: &Scene) -> Option<Rect> {
     let mut bounds: Option<Rect> = None;
     for draw in scene.draws() {
         let extent = match draw {
@@ -233,13 +237,39 @@ pub(super) fn ink_bounds(scene: &Scene, canvas: Rect) -> Rect {
             Draw::BlurredRect {
                 clip, transform, ..
             } => transform.transform_rect_bbox(clip.bounding_box()),
+            Draw::Glyphs {
+                font,
+                size,
+                transform,
+                glyph_transform,
+                coords,
+                glyphs,
+                ..
+            } if coords.is_empty() => {
+                let Some([x0, y0, x1, y1]) =
+                    animatix_text::font_ink_extent(font.data.data(), font.index)
+                else {
+                    return None;
+                };
+                let glyph = glyph_transform.unwrap_or(Affine::IDENTITY).transform_rect_bbox(
+                    Affine::scale(f64::from(*size)).transform_rect_bbox(Rect::new(x0, y0, x1, y1)),
+                );
+                let Some(run) = glyphs
+                    .iter()
+                    .map(|g| glyph + kurbo::Vec2::new(f64::from(g.x), f64::from(g.y)))
+                    .reduce(|a, b| a.union(b))
+                else {
+                    continue;
+                };
+                transform.transform_rect_bbox(run)
+            },
             Draw::Texture {
                 rect, transform, ..
             } => transform.transform_rect_bbox(*rect),
             Draw::Push { .. } | Draw::Pop => continue,
-            _ => return canvas,
+            _ => return None,
         };
         bounds = Some(bounds.map_or(extent, |b| b.union(extent)));
     }
-    bounds.unwrap_or(Rect::ZERO).inflate(1., 1.).intersect(canvas)
+    Some(bounds.unwrap_or(Rect::ZERO).inflate(1., 1.))
 }

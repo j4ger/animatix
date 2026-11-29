@@ -477,3 +477,93 @@ ink.at = (8,0) [1s]
     tl.set_gpu_spatial(false);
     assert!(layer(tl.evaluate(0.5, dims)).is_none());
 }
+
+#[test]
+fn mixed_gpu_layers_reuse_model_samples_during_camera_scrub() {
+    use crate::scene::SpatialShape;
+    use std::sync::Arc;
+    let tl = timeline(
+        r#"#0s
+s: Space3D, at:(32,32), view:"iso" {
+  grid: Plane, mount:"top", xyz:(0,0,-12) { tile:Rect, size:(45,45) }
+  hill: SurfacePlot, func:(x,y)=>0.02*x*y, x_domain:(-12,12), y_domain:(-12,12), resolution:9
+  axis: Arrow, from:(-12,0,5), to:(12,0,5), stroke_width:2
+}
+#1s
+s.view = ortho(azimuth_deg:80,pitch_deg:30) [1s]"#,
+    );
+    tl.set_gpu_spatial(true);
+    let mesh_at = |t| {
+        let scene = tl.evaluate(
+            t,
+            SceneDimensions {
+                width: 64,
+                height: 64,
+            },
+        );
+        let layer = scene
+            .draws()
+            .iter()
+            .find_map(|d| match d {
+                Draw::Spatial { layer, .. } => Some(layer),
+                _ => None,
+            })
+            .unwrap();
+        assert!(layer.patches.iter().any(|p| matches!(p.shape, SpatialShape::Stroke { .. })));
+        assert!(matches!(layer.patches.last().unwrap().shape, SpatialShape::Plane { .. }));
+        layer
+            .patches
+            .iter()
+            .find_map(|p| match &p.shape {
+                SpatialShape::Mesh { data, rows, .. } => Some((data.clone(), *rows)),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let (first, rows) = mesh_at(0.);
+    let (orbit, turned) = mesh_at(1.6);
+    assert!(Arc::ptr_eq(&first, &orbit));
+    assert_ne!(rows, turned);
+    assert_eq!(mesh_at(0.).1, rows);
+}
+
+#[test]
+fn intersecting_translucent_planes_keep_reference_depth_order() {
+    let tl = timeline(
+        r#"#0s
+s: Space3D, at:(32,32), view:"top" {
+  a: Plane, mount:"top" { paint_a:Rect, size:(40,40), opacity:0.5 }
+  b: Plane, mount:"top", rotate_deg:(45,0,0) { paint_b:Rect, size:(40,40), opacity:0.5 }
+  mesh: SurfacePlot, func:(x,y)=>0, x_domain:(-12,12), y_domain:(-12,12), resolution:4
+}"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let reference = tl.evaluate(0., dims);
+    tl.set_gpu_spatial(true);
+    let fallback = tl.evaluate(0., dims);
+    assert!(!fallback.draws().iter().any(|p| matches!(p, Draw::Spatial { .. })));
+    // The deferred mesh still paints when the plane ordering rejects the layer.
+    assert!(color(&reference, 32, 32)[3] > 0);
+    assert_eq!(color(&reference, 32, 32), color(&fallback, 32, 32));
+}
+
+#[test]
+fn advancing_lamp_hold_keeps_identical_draws() {
+    let tl = timeline(include_str!("../../../../../../web/content/scenes/space3d.amx"));
+    tl.set_gpu_spatial(true);
+    let dims = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+    let eval = |t| {
+        tl.evaluate_for_presentation_with_inputs(t, dims, &mut None, &Default::default())
+            .unwrap()
+    };
+    let early = eval(0.01);
+    let later = eval(0.042);
+    assert!(early == later);
+    assert!(later != eval(1.));
+}
