@@ -1,6 +1,7 @@
 //! Shared Vello GPU rendering of evaluated engine scenes.
 
 mod composite;
+mod retained;
 
 use animatix::scene::{CompositePlacement, Draw, Scene};
 use animatix::timeline::SceneDimensions;
@@ -46,6 +47,7 @@ pub struct FrameGpu {
     raster: RasterGpu,
     effects: EffectsGpu,
     compositor: Compositor,
+    retained: retained::RetainedPrefix,
     output: Option<wgpu::TextureView>,
     scratch: Vec<wgpu::TextureView>,
     used: usize,
@@ -60,6 +62,7 @@ impl FrameGpu {
             raster: RasterGpu::new(device, queue),
             effects: EffectsGpu::new(device.clone(), queue.clone()),
             compositor: Compositor::new(device),
+            retained: Default::default(),
             output: None,
             scratch: Vec::new(),
             used: 0,
@@ -125,12 +128,7 @@ impl FrameGpu {
         }
         self.validate_target(intermediate)?;
         let mut encoder = self.encoder();
-        let clear = TargetInit::Clear(ClearSettings::Viewport {
-            color: peniko::Color::BLACK,
-        });
-        self.raster
-            .encode_scene(scene, intermediate, raster, None, clear, &mut encoder)
-            .map_err(|error| error.to_string())?;
+        self.encode_plain(scene.draws(), intermediate, raster, peniko::Color::BLACK, &mut encoder)?;
         self.compositor.encode(
             &self.device,
             &mut encoder,
@@ -217,10 +215,10 @@ impl FrameGpu {
         let draws = scene.draws();
         let clear = TargetInit::Clear(ClearSettings::Viewport { color });
         if !contains_effects(draws) {
-            return self
-                .raster
-                .render_draws(draws, destination, raster, None, clear)
-                .map_err(|error| error.to_string());
+            let mut encoder = self.encoder();
+            let result = self.encode_plain(draws, destination, raster, color, &mut encoder);
+            self.queue.submit([encoder.finish()]);
+            return result;
         }
 
         let mut base = Vec::with_capacity(draws.len());
@@ -588,7 +586,7 @@ fn scaled_extent(extent: u32, scale: f32) -> u32 {
     ((extent as f32 * scale).round() as u32).max(1)
 }
 
-fn target(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {
+pub(crate) fn target(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {
     device
         .create_texture(&wgpu::TextureDescriptor {
             label: Some("Animatix Vello GPU frame target"),
@@ -638,6 +636,7 @@ fn transform_draw(mut draw: Draw, raster: Affine) -> Draw {
         | Draw::Push { transform, .. }
         | Draw::BlurredRect { transform, .. }
         | Draw::Glyphs { transform, .. }
+        | Draw::Spatial { transform, .. }
         | Draw::Texture { transform, .. } => *transform = raster * *transform,
         Draw::Filter { .. } | Draw::Glass { .. } | Draw::Pop => {},
     }

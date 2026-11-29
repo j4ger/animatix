@@ -441,3 +441,39 @@ stage.view = "iso" [1s]
         assert_eq!(raster(&sample(&tl, 0.5)).1, raster(&start).1);
     }
 }
+
+#[test]
+fn gpu_presentation_samples_face_content_and_preserves_picking_on_seek() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top" {
+  body: Box3D, size:(48,48,12) {
+    @top {
+      ink: Rect, at:(-8,0), size:(8,8), color:hex_color("aa3344")
+    }
+  }
+}
+#1s
+ink.at = (8,0) [1s]
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let layer = |scene: Scene| {
+        scene.into_draws().into_iter().find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+    };
+    tl.set_gpu_spatial(true);
+    let first = layer(tl.evaluate(0.5, dims)).expect("mounted face lowered");
+    assert!(first.patches.iter().any(|p| p.artwork.is_some()));
+    assert!(layer(tl.evaluate(2., dims)).unwrap() != first);
+    assert!(layer(tl.evaluate(0.5, dims)).unwrap() == first);
+    assert!(layer(sample(&tl, 0.5)).is_none());
+    assert_eq!(hit(&tl, 24, 32).as_deref(), Some("ink"));
+    tl.set_gpu_spatial(false);
+    assert!(layer(tl.evaluate(0.5, dims)).is_none());
+}

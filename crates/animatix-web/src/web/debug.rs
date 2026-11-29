@@ -175,7 +175,7 @@ fn scene_path_count(scene: &Scene) -> u32 {
             | Draw::BlurredRect { .. } => 1,
             Draw::Filter { scene, .. } => scene_path_count(scene),
             Draw::Glass { children, .. } => scene_path_count(children),
-            Draw::Pop | Draw::Glyphs { .. } | Draw::Texture { .. } => 0,
+            Draw::Pop | Draw::Glyphs { .. } | Draw::Texture { .. } | Draw::Spatial { .. } => 0,
         })
     })
 }

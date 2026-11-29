@@ -9,6 +9,7 @@ use crate::{
 use kurbo::{Affine, BezPath, Point, Rect, Shape};
 use std::collections::{BTreeMap, HashMap};
 mod cache;
+mod patches;
 pub(in crate::timeline) use cache::SpatialRasterCache;
 mod coverage;
 mod geometry;
@@ -71,6 +72,7 @@ impl Surface {
     }
 }
 struct Contents {
+    patches: Option<Vec<patches::Patch>>,
     solids: Vec<(usize, Solid)>,
     planes: Vec<(usize, Surface)>,
     bounds: Option<Rect>,
@@ -105,6 +107,10 @@ impl Timeline {
         };
         let camera = Camera::new(root_sample.view);
         let mut items = Contents {
+            patches: (self.eval_caches.gpu_spatial.get()
+                && !settings.authored
+                && !frame.debug_options.compute_hit_regions)
+                .then(Vec::new),
             solids: vec![],
             planes: vec![],
             bounds: None,
@@ -168,6 +174,10 @@ impl Timeline {
         } else {
             self.spatial_raster_scale()
         };
+        if let Some(layer) = patches::layer(items, bounds, scale) {
+            out.scene.spatial_layer(layer);
+            return;
+        }
         let space = cache::RasterSpace {
             world,
             camera,
@@ -548,6 +558,19 @@ impl Timeline {
         });
         if owner.is_some_and(|g| !g.flat) {
             scene.shade_paints(diffuse(dot(pose.n, items.light)));
+        }
+        if let Some(patches) = &mut items.patches
+            && !patches::mount(
+                patches,
+                parent_id,
+                &g.mount,
+                transform,
+                clip,
+                &scene,
+                self.spatial_raster_scale() * patches::magnification(world),
+            )
+        {
+            items.patches = None;
         }
         items.include(bounds);
         items.paint.push(Paint::Surface(items.planes.len()));

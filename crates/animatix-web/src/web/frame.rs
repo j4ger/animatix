@@ -405,6 +405,7 @@ fn render_timeline(
         time_s,
         suppressed,
     } = pass;
+    timeline.set_gpu_spatial(true);
     timeline.set_raster_scale(f64::from(ctx.scale));
     timeline.set_spatial_quality(f64::from(ctx.spatial_quality));
     let mut recorder = animatix_render::frame_gpu::SceneRecorder;

@@ -22,6 +22,14 @@ impl Timeline {
         }
     }
 
+    /// Select renderer-owned depth layers for capable presentation backends.
+    pub fn set_gpu_spatial(&self, enabled: bool) {
+        if self.eval_caches.gpu_spatial.replace(enabled) != enabled {
+            self.eval_caches.frame_cache.borrow_mut().take();
+            self.eval_caches.static_subtree_cache.borrow_mut().clear();
+        }
+    }
+
     /// Set the sampling multiplier for Space3D during presentation.
     /// Vector layout and the rest of the canvas retain the target density.
     pub fn set_spatial_quality(&self, quality: f64) {

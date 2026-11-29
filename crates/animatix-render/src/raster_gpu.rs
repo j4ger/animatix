@@ -3,9 +3,12 @@
 //! Submit each render before reusing the renderer and its `Resources`:
 //! Vello GPU recycles buffers and intermediates across calls.
 
-use std::collections::HashMap;
+mod spatial;
+use spatial::SpatialGpu;
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
-use animatix::scene::{Draw, Scene};
+use animatix::scene::{Draw, FaceArtwork, Scene, SpatialLayer};
 use animatix_core::error::RenderError;
 use glifo::Glyph as GpuGlyph;
 use kurbo::Affine;
@@ -30,6 +33,10 @@ pub struct RasterGpu {
     renderer: vello_gpu::Renderer,
     resources: Resources,
     image_views: ImageViewCache,
+    spatial: Option<SpatialGpu>,
+    previous_layer: Option<Arc<SpatialLayer>>,
+    still_layer: Option<(Arc<SpatialLayer>, TextureView)>,
+    faces: VecDeque<(FaceArtwork, TextureView)>,
 }
 
 impl RasterGpu {
@@ -51,6 +58,10 @@ impl RasterGpu {
             renderer,
             resources,
             image_views: ImageViewCache::default(),
+            spatial: None,
+            previous_layer: None,
+            still_layer: None,
+            faces: VecDeque::new(),
         }
     }
 
@@ -151,6 +162,39 @@ impl RasterGpu {
             ));
         }
 
+        let mut resolved = Vec::new();
+        let mut spatial_textures;
+        let (draws, external) = if draws.iter().any(|d| matches!(d, Draw::Spatial { .. })) {
+            spatial_textures = external.cloned().unwrap_or_default();
+            let mut id = (1u64 << 63) - 1;
+            let mut slot = 0;
+            for draw in draws {
+                if let Draw::Spatial { layer, transform } = draw {
+                    while spatial_textures.contains_key(&id)
+                        || draws
+                            .iter()
+                            .any(|op| matches!(op, Draw::Texture{id:used,..} if used==&id))
+                    {
+                        id -= 1;
+                    }
+                    let view = self.spatial_view(layer, encoder, slot)?;
+                    spatial_textures.insert(id, view);
+                    resolved.push(Draw::Texture {
+                        id,
+                        rect: layer.bounds,
+                        opacity: 1.,
+                        transform: *transform,
+                    });
+                    slot += 1;
+                    id -= 1;
+                } else {
+                    resolved.push(draw.clone());
+                }
+            }
+            (resolved.as_slice(), Some(&spatial_textures))
+        } else {
+            (draws, external)
+        };
         let mut scene = GpuScene::new(width, height);
         let mut bindings = TextureBindings::new();
         if let Some(external) = external {
@@ -210,16 +254,93 @@ impl RasterGpu {
             .map_err(|error| RenderError::FrameRender(format!("{error:?}")))
     }
 
+    pub(crate) fn spatial_view(
+        &mut self,
+        layer: &Arc<SpatialLayer>,
+        encoder: &mut CommandEncoder,
+        slot: usize,
+    ) -> Result<TextureView, RenderError> {
+        let max = self.device.limits().max_texture_dimension_2d.min(2048);
+        if layer.patches.is_empty()
+            || layer.size.iter().any(|&n| n == 0 || n > max / 2)
+            || layer.bounds.is_zero_area()
+        {
+            return Err(RenderError::FrameRender("invalid spatial layer extent".into()));
+        }
+        if let Some((prior, view)) = &self.still_layer
+            && prior == layer
+        {
+            return Ok(view.clone());
+        }
+        let repeated = self.previous_layer.as_ref() == Some(layer);
+        self.previous_layer = Some(layer.clone());
+        let mut views = Vec::with_capacity(layer.patches.len());
+        for patch in &layer.patches {
+            let view = if let Some(art) = &patch.artwork {
+                if let Some((_, view)) = self.faces.iter().find(|(key, _)| key == art) {
+                    Some(view.clone())
+                } else {
+                    let [w, h] = art.size;
+                    if w == 0 || h == 0 || w > 1024 || h > 1024 || art.bounds.is_zero_area() {
+                        return Err(RenderError::FrameRender("invalid spatial face extent".into()));
+                    }
+                    let view = super::frame_gpu::target(&self.device, w, h);
+                    let raster = Affine::scale_non_uniform(
+                        f64::from(w) / art.bounds.width(),
+                        f64::from(h) / art.bounds.height(),
+                    ) * Affine::translate((-art.bounds.x0, -art.bounds.y0));
+                    self.render_scene(&art.scene, &view, raster, None)?;
+                    let texels = |view: &TextureView| {
+                        u64::from(view.texture().width()) * u64::from(view.texture().height())
+                    };
+                    let mut total =
+                        texels(&view) + self.faces.iter().map(|(_, v)| texels(v)).sum::<u64>();
+                    while self.faces.len() >= 16 || total > 4 * 1024 * 1024 {
+                        if let Some((_, old)) = self.faces.pop_front() {
+                            total -= texels(&old);
+                        } else {
+                            break;
+                        }
+                    }
+                    self.faces.push_back((art.clone(), view.clone()));
+                    Some(view)
+                }
+            } else {
+                None
+            };
+            views.push(view);
+        }
+        let spatial = self.spatial.get_or_insert_with(|| SpatialGpu::new(&self.device));
+        if repeated {
+            // Store an independently submitted texture. Dropping a caller's
+            // unsubmitted encoder cannot invalidate a later cache hit.
+            let mut ready = self.device.create_command_encoder(&Default::default());
+            let view = spatial.encode(&self.device, &mut ready, layer, &views, usize::MAX);
+            self.queue.submit([ready.finish()]);
+            self.still_layer = Some((layer.clone(), view.clone()));
+            Ok(view)
+        } else {
+            Ok(spatial.encode(&self.device, encoder, layer, &views, slot))
+        }
+    }
+
     /// Clear cached decoded-image textures while retaining glyph and pipeline
     /// state.
     pub fn clear_images(&mut self) {
         self.image_views.clear();
+        self.faces.clear();
+        self.still_layer = None;
+        self.previous_layer = None;
     }
 
     /// Release Vello GPU allocations and all uploaded images.
     pub fn reset_and_shrink(&mut self) {
         self.renderer.reset_and_shrink(&mut self.resources);
         self.image_views.clear();
+        self.faces.clear();
+        self.spatial = None;
+        self.still_layer = None;
+        self.previous_layer = None;
     }
 }
 
@@ -368,7 +489,7 @@ fn encode_draws_to_scene(
                 });
                 scene.fill_rect(rect);
             },
-            Draw::Filter { .. } | Draw::Glass { .. } => {
+            Draw::Spatial { .. } | Draw::Filter { .. } | Draw::Glass { .. } => {
                 return Err(RenderError::FrameRender(
                     "scene effects must be lowered by the frame compositor".into(),
                 ));

@@ -48,6 +48,18 @@ impl Timeline {
             return;
         }
         color[3] *= opacity;
+        if color[3] > 0.
+            && let Some(patches) = &mut items.patches
+        {
+            if color[3] != 1. || !matches!(g.kind, Kind::Box | Kind::Sphere) {
+                items.patches = None;
+            } else {
+                patches::collect(patches, id, sample, g, pose, cam, world, items.light, color);
+                if patches.len() > patches::MAX_PATCHES {
+                    items.patches = None;
+                }
+            }
+        }
         let start = items.solids.len();
         let mut bounds: Option<Rect> = None;
         let mut add_geometry = |(geometry, piece_bounds): (Geometry, Rect)| {

@@ -136,7 +136,7 @@ impl EffectParamSpec {
 }
 
 /// Resolved parameters for one effect instance in a frame.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct EffectParams {
     /// Values index-aligned with [`Effect::params`].
     pub values: Vec<EffectParamValue>,

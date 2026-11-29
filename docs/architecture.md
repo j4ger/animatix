@@ -183,6 +183,20 @@ keep the regular subsamples. A bounded cache reuses images and depth clips
 when the sampled geometry matches. The mounted vector artwork still updates
 at the requested time. Each space composites at its canvas layer.
 
+The Web player can request a renderer-owned `Draw::Spatial` for opaque boxes,
+spheres and flush, painted box faces. Timeline evaluation projects the visible
+quads. The GPU rasterizes them with a shared depth attachment. A sphere uses
+an analytic fragment depth and normal, so its intersection with a box remains
+curved. Face textures are keyed by evaluated local artwork and density.
+Picking, authored blending, independent planes, strokes, meshes and oversized
+layers use the reference projection path above. The DSL is shared by both.
+
+The frame renderer retains a leading run of evaluated 2D paints when it
+covers a substantial area and draws match across frames. The key includes
+the raster transform, target size and clear color. An axis-aligned spatial
+layer following that run can composite its cropped GPU texture directly.
+Other foreground draws preserve their order through the vector renderer.
+
 Web playback can reduce the local depth sampling density independently of the
 canvas raster. Diagnostics and editing hit regions use the full target density.
 See the [model geometry and backend measurements](space3d-design.md).

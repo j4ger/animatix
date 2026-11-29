@@ -418,6 +418,7 @@ pub(crate) type FastPlotCache = std::cell::RefCell<
 pub(crate) struct EvalCaches {
     /// Physical pixels per logical canvas unit for local raster content.
     raster_scale: std::cell::Cell<Option<f64>>,
+    gpu_spatial: std::cell::Cell<bool>,
     spatial_quality: std::cell::Cell<Option<f64>>,
     spatial_rasters: std::cell::RefCell<projection::SpatialRasterCache>,
     pub(crate) frame_time_s: std::cell::Cell<f64>,
