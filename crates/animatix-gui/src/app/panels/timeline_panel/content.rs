@@ -1,9 +1,4 @@
-//! Timeline content rendering: coordinate mapping, section layout, wheel
-//! navigation, and the per-actor/per-property track rows.
-//!
-//! This is the implementation half of the panel; `mod.rs` keeps only the
-//! module declarations and re-exports. Drawing order, hit regions, scroll and
-//! zoom inputs are unchanged from the monolithic version.
+//! Timeline content layout, wheel navigation, and actor/property track painting.
 
 use std::collections::HashSet;
 
@@ -225,10 +220,7 @@ fn pre_speech_height(sp: &Spatial, has_composition: bool, has_audio: bool) -> f3
         + if has_audio { AUDIO_ROW_HEIGHT } else { 0.0 }
 }
 
-/// Per-frame state shared by every actor row and property lane.
-///
-/// Grouping it once keeps the row helpers from taking a dozen independent
-/// arguments while still borrowing each field separately.
+/// Per-frame state shared by actor rows and property lanes.
 struct TimelineRowCtx<'a> {
     timeline: Option<&'a Timeline>,
     coords: &'a TimelineCoords,
@@ -581,8 +573,7 @@ fn render_timeline_lanes(
     let has_audio = !ctx.audio_segments.is_empty();
     let controls_top =
         viewport.scroll_rect.top() + pre_speech_height(&sp, composition.is_some(), has_audio);
-    // Lay out the paragraph controls beside their tracks. A child UI lets
-    // the controls wrap without moving the parent cursor before allocation.
+    // Wrap paragraph controls in a child UI; don't move the parent cursor yet.
     let mut speech_ui = ui.new_child(
         egui::UiBuilder::new()
             .id_salt("paragraph_controls")
@@ -752,8 +743,7 @@ fn render_timeline_overlays(
         theme,
     );
 
-    // Keep the marker glyph legible at coincident times. Its short hit target
-    // takes priority over the ruler's general scrub target in the lower band.
+    // At coincident times, the lower-band marker hit target takes priority over scrubbing.
     markers::render_ruler_markers(
         ui,
         ruler_bar(viewport, sections),

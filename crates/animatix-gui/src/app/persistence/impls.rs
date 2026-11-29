@@ -23,13 +23,8 @@ pub(in crate::app) fn capture_compact_restore(tree: &Tree<WorkspaceTab>) -> Comp
     }
 }
 
-/// Reconcile the dock tree with the desired compact flag.
-///
-/// On entry the detail dock is hidden (the overlay drawer replaces it; the
-/// sidebar tile stays visible and renders its icon rail). On exit the captured
-/// visibility is restored, keeping Inspector pinned only when it was pinned
-/// before the transition. The caller stores
-/// `restore` across frames (`ViewStore::compact_restore`).
+/// Enter compact with an icon rail and detail drawer. Leaving restores the prior
+/// pane visibility (including Inspector) from `ViewStore::compact_restore`.
 pub(in crate::app) fn reconcile_compact(
     tree: &mut Tree<WorkspaceTab>,
     was_compact: bool,
@@ -53,11 +48,8 @@ pub(in crate::app) fn reconcile_compact(
     }
 }
 
-/// Force the dock into its compact shape: sidebar visible (as the icon rail)
-/// and the detail group hidden (it renders as an overlay drawer).
-///
-/// Idempotent, so a tree rebuilt while compact (preset apply, reset, migration)
-/// can be re-shaped without waiting for a transition.
+/// Show the sidebar rail and hide the detail dock. Idempotent after presets,
+/// resets or migrations; no breakpoint transition required.
 pub(in crate::app) fn apply_compact_entry(tree: &mut Tree<WorkspaceTab>) {
     // The rail is the only way to reach the sidebar views in compact mode, so
     // it stays visible in the compact layout.
@@ -71,11 +63,8 @@ pub(in crate::app) fn restore_compact_tree(tree: &mut Tree<WorkspaceTab>, state:
     set_detail_visible(tree, state.detail_visible);
 }
 
-/// Width of the compact sidebar rail as an actual allocation.
-///
-/// Kept below the sidebar's pixel floor on purpose: shares drive layout, and
-/// `Behavior::min_size` only constrains interactive resizing, so the rail can be
-/// narrower than `LEFT_MIN`.
+/// Compact rail allocation may be below `LEFT_MIN`: shares drive layout;
+/// `Behavior::min_size` only constrains interactive resizing.
 pub(in crate::app) fn enforce_compact_rail(tree: &mut Tree<WorkspaceTab>, width: f32) {
     enforce_horizontal_bounds(tree, LayoutPreset::Animate, width, true);
 }

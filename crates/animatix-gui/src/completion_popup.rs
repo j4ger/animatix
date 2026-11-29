@@ -57,10 +57,7 @@ impl CompletionPopup {
         self.trigger_text = trigger_text;
     }
 
-    /// Refresh items and trigger text while the popup is already open.
-    ///
-    /// Keeps the current selection when the filter text is unchanged so the
-    /// highlighted entry survives continued typing.
+    /// Refresh an open popup; keep its selection if the filter is unchanged.
     pub fn refine(&mut self, items: Vec<CompletionItem>, trigger_text: String) {
         let filter_changed = self.trigger_text != trigger_text;
         self.items = items;
@@ -169,8 +166,7 @@ impl CompletionPopup {
             .or_else(|| item.detail.as_deref().map(std::borrow::Cow::Borrowed))
     }
 
-    /// Render the popup below the given rectangle (e.g., cursor position).
-    /// Returns the selected item if confirmed (Tab/Enter).
+    /// Render below the anchor and return a confirmed item (Tab/Enter).
     pub fn ui(&mut self, ui: &mut egui::Ui, below_rect: Rect) -> Option<String> {
         if !self.visible || self.items.is_empty() {
             return None;
@@ -178,7 +174,6 @@ impl CompletionPopup {
 
         let mut result = None;
 
-        // Filter items based on trigger text
         let filtered = self.filtered_indices();
 
         if filtered.is_empty() {
@@ -186,19 +181,16 @@ impl CompletionPopup {
             return None;
         }
 
-        // Clamp selected to filtered range
         if self.selected >= filtered.len() {
             self.selected = filtered.len() - 1;
         }
 
-        // Popup dimensions
         let item_height = ROW_M;
         let language = crate::app::i18n::current_language(ui.ctx());
         let popup_width = ui.clip_rect().width().clamp(1.0, 360.0);
         let visible_count = filtered.len().min(self.max_visible);
         let popup_height = visible_count as f32 * item_height;
 
-        // Position below the cursor
         let popup_pos = Pos2::new(
             below_rect
                 .left()
@@ -207,7 +199,6 @@ impl CompletionPopup {
             below_rect.bottom() + 2.0,
         );
 
-        // Draw popup background
         let popup_rect = Rect::from_min_size(popup_pos, Vec2::new(popup_width, popup_height));
         let t = eparts::theme(ui);
         let bg_color = t.palette.surface.surface;
@@ -223,7 +214,6 @@ impl CompletionPopup {
             egui::StrokeKind::Outside,
         );
 
-        // Render items
         let mut item_rect = Rect::from_min_size(
             popup_pos + Vec2::new(4.0, 2.0),
             Vec2::new(popup_width - 8.0, item_height),
@@ -236,7 +226,6 @@ impl CompletionPopup {
                 let item = &self.items[*item_idx];
                 let is_selected = visible_idx == self.selected;
 
-                // Highlight selected item
                 if is_selected {
                     let highlight_color = t.palette.surface.hover;
                     ui.painter().rect_filled(
@@ -246,7 +235,6 @@ impl CompletionPopup {
                     );
                 }
 
-                // Draw icon based on kind
                 let icon = match item.kind {
                     CompletionKind::Keyword => egui_phosphor::regular::HASH,
                     CompletionKind::Type => egui_phosphor::regular::CUBE,
@@ -323,7 +311,6 @@ impl CompletionPopup {
             item_rect = item_rect.translate(Vec2::new(0.0, item_height));
         }
 
-        // Handle click outside to dismiss
         ui.input(|i| {
             if i.pointer.any_pressed()
                 && let Some(click_pos) = i.pointer.interact_pos()
@@ -402,7 +389,6 @@ mod tests {
 
         assert_eq!(popup.selected, 0);
 
-        // Simulate arrow down (would need ctx in real usage)
         popup.selected = 1;
         assert_eq!(popup.selected, 1);
     }

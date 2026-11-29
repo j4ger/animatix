@@ -17,9 +17,7 @@ use super::DEFAULT_PREVIEW_SIZE;
 
 // ─── Preview Transform ──────────────────────────────────────────────────────
 
-/// Coordinate-space conversion state for the preview canvas, built once and
-/// passed by reference instead of threading `zoom`/`pan`/`preview_rect` through
-/// every helper.
+/// Shared transform between preview and scene coordinates.
 #[derive(Clone, Copy, Debug)]
 pub struct PreviewTransform {
     pub scene_dimensions: SceneDimensions,

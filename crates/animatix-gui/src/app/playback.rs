@@ -142,7 +142,6 @@ impl PlaybackController {
 
         self.current_time_s = next_time;
 
-        // Loop region: if A and B are set, handle boundaries.
         if let (Some(start), Some(end)) = (self.loop_start_s, self.loop_end_s)
             && end > start
         {
@@ -164,7 +163,6 @@ impl PlaybackController {
             }
         }
 
-        // Natural boundaries (0 and duration_s)
         if self.current_time_s >= self.duration_s {
             if self.ping_pong {
                 self.ping_pong_direction = -1;

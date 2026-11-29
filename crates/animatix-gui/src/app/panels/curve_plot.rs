@@ -29,9 +29,8 @@ pub(crate) struct CurveChannel {
     pub segment_easing: Vec<Easing>,
 }
 
-/// Sample every animated channel of a track. Properties with fewer than two
-/// keyframes are skipped (no curve to draw); reads go through the World field
-/// bundle, so shape-tier properties graph like every other tier.
+/// Sample channels with at least two keyframes through the World field bundle,
+/// including shape-tier properties.
 pub(crate) fn collect_curves(
     timeline: &Timeline,
     actor: &str,
@@ -143,10 +142,8 @@ pub(crate) fn collect_curves(
     curves
 }
 
-/// Collect one actor's channels for a multi-actor overlay. `qualify` prefixes
-/// labels with the actor name, required once two actors are graphed because
-/// legend keys, widget ids and tooltips are keyed by label. `shade` scales the
-/// canonical colours so the same property stays distinguishable.
+/// Collect one actor's channels. Qualify labels in multi-actor plots because
+/// legends, widget IDs and tooltips use them as keys. Shade shared colors to distinguish actors.
 pub(crate) fn collect_curves_for_actor(
     timeline: &Timeline,
     actor: &str,
@@ -176,8 +173,7 @@ pub(crate) fn collect_curves_for_actor(
 /// Lightness factors per additional actor; the first (sorted) keeps canonical.
 pub(crate) const ACTOR_SHADES: [f32; 3] = [0.78, 0.60, 0.88];
 
-/// Deterministic per-actor lightness factor, hashed from the name (not selection
-/// index) so it does not depend on which other actors are selected.
+/// Hash lightness from the actor name so selection order cannot change it.
 pub(crate) fn actor_shade_factor(actor: &str) -> f32 {
     let hash = actor
         .bytes()

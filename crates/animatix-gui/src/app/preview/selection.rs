@@ -1,7 +1,4 @@
-//! Selection system for the preview canvas.
-//!
-//! Handles hover preview, click cycling through overlapping actors,
-//! and right-click context menu for explicit selection.
+//! Preview selection via hover, click cycling and the context menu.
 
 use std::collections::HashSet;
 
@@ -144,10 +141,8 @@ pub(crate) fn handle_click(
         .is_some_and(|last| is_same_position(scene_point, last, 5.0));
 
     if is_repeat && selection.click_candidates == candidates {
-        // Cycle to next candidate
         selection.cycle_index = (selection.cycle_index + 1) % candidates.len();
     } else {
-        // New click position, reset cycle
         selection.click_candidates = candidates;
         selection.cycle_index = 0;
     }
@@ -169,9 +164,7 @@ pub(crate) fn handle_click(
 
 // ─── Context Menu Drawing ───────────────────────────────────────────────────
 
-/// Draw the right-click context menu for actor selection.
-/// Returns the selected actor (if any), whether to close the menu,
-/// and the screen-space rect of the menu for outside-click detection.
+/// Return the selection, dismissal flag and screen rect for outside-click handling.
 pub(crate) fn draw_context_menu(
     ui: &mut egui::Ui,
     selection: &SelectionState,
@@ -221,7 +214,6 @@ mod tests {
     #[test]
     fn test_is_same_position_identical() {
         let a = kurbo::Point::new(10.0, 20.0);
-        // Strict < tolerance: 0.0 < 0.001 is true
         assert!(is_same_position(a, a, 0.001));
     }
 
@@ -236,7 +228,7 @@ mod tests {
     fn test_is_same_position_at_tolerance_boundary() {
         let a = kurbo::Point::new(10.0, 20.0);
         let b = kurbo::Point::new(10.5, 20.5);
-        // Strict < tolerance: dx=0.5, dy=0.5, tolerance=0.5 → 0.5 < 0.5 is false
+        // A point exactly on the tolerance boundary is outside.
         assert!(!is_same_position(a, b, 0.5));
     }
 
@@ -251,7 +243,6 @@ mod tests {
     fn test_is_same_position_dx_within_dy_beyond() {
         let a = kurbo::Point::new(10.0, 20.0);
         let b = kurbo::Point::new(10.1, 25.0);
-        // dx=0.1 < 5.0, dy=5.0 < 5.0 is false (equal, not less)
         assert!(!is_same_position(a, b, 5.0));
     }
 
@@ -259,9 +250,8 @@ mod tests {
     fn test_is_same_position_zero_tolerance() {
         let a = kurbo::Point::new(10.0, 20.0);
         let b = kurbo::Point::new(10.0, 20.0);
-        // Strict < tolerance: 0.0 < 0.0 is false
+        // A zero tolerance excludes even identical points.
         assert!(!is_same_position(a, b, 0.0));
-        // But with epsilon > 0, identical points should pass
         assert!(is_same_position(a, b, 1e-12));
         let c = kurbo::Point::new(10.0, 20.001);
         assert!(!is_same_position(a, c, 0.0));

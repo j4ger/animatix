@@ -34,8 +34,7 @@ static NEXT_EDITOR_INSTANCE: AtomicU64 = AtomicU64::new(1);
 pub struct EditorBuffer {
     text: String,
     document_path: PathBuf,
-    // Queries explicitly requiring the current document can complete the deferred
-    // analysis. Retain its import and extension state across draft revisions.
+    // Current-source queries can finish deferred analysis without losing imports or extensions.
     analyzer: OnceLock<Analyzer>,
     previous_analyzer: Mutex<Option<Analyzer>>,
     analysis_due: Option<Instant>,
@@ -95,8 +94,7 @@ impl EditorBuffer {
         }
     }
 
-    /// Replace the active document and isolate its caret/undo state from the
-    /// previously open file.
+    /// Open another document with independent caret and undo state.
     pub fn set_document(&mut self, path: &Path, text: String) {
         self.retire_widget_state();
         self.source_revision = self.source_revision.wrapping_add(1);
@@ -110,9 +108,8 @@ impl EditorBuffer {
         self.advance_widget_generation();
     }
 
-    /// Replace source from an external operation such as undo, reload or
-    /// Find/Replace All. Normal keystrokes never call this and retain egui's
-    /// native undo and IME composition state.
+    /// Replace source after external edits only. Keystrokes bypass this to
+    /// preserve egui's native undo and IME composition.
     pub fn replace_text(&mut self, text: String) {
         self.retire_widget_state();
         self.source_revision = self.source_revision.wrapping_add(1);

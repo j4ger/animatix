@@ -20,8 +20,7 @@ pub(super) fn gutter_width(lines: usize, compact: bool) -> f32 {
 
 pub(super) fn galley(ui: &egui::Ui, layout: &SourceLayout, height: f32, width: f32) -> Arc<Galley> {
     let mut job = layout.job.clone();
-    // Give every token on a header the same height so the hash and its label
-    // share a baseline. Layout sections are source-ordered token runs.
+    // The header's hash and label need equal token heights to share a baseline.
     let mut headers = layout
         .cells
         .iter()
@@ -53,8 +52,8 @@ pub(super) fn galley(ui: &egui::Ui, layout: &SourceLayout, height: f32, width: f
     ui.fonts_mut(|f| f.layout_job(job))
 }
 
-/// The TextEdit's galley owns the layout, including soft wraps, pointer hit testing,
-/// selection, and IME. Paint cards behind its text, using its final row coordinates.
+/// Paint cards behind TextEdit's final rows. Its galley still owns wrapping,
+/// hit testing, selection and IME.
 pub(super) fn paint(
     ui: &egui::Ui,
     output: &TextEditOutput,

@@ -4,8 +4,7 @@ use animatix_analyzer::CompletionItem;
 
 use crate::editor::EditorBuffer;
 
-/// Where a completion session applies, using Unicode-scalar offsets into the
-/// complete source buffer.
+/// Completion range as Unicode-scalar offsets in the full source buffer.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CompletionAnchor {
     pub caret: usize,
@@ -43,8 +42,7 @@ impl EditorBuffer {
         self.completion_auto_armed = Some(new_caret);
     }
 
-    /// Keep the popup query aligned with the current caret and auto-open after
-    /// member access. A dismissed popup stays closed until the caret moves.
+    /// Refresh at the caret; auto-open after member access unless dismissed here.
     pub(super) fn sync_completion_session(&mut self) {
         let Some((caret, word_start)) = self.caret_context() else {
             return;

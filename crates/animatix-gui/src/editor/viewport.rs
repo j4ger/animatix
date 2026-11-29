@@ -10,8 +10,7 @@ pub(super) struct Anchor {
 
 impl Anchor {
     pub(super) fn capture(galley: &Galley, top: f32) -> Self {
-        // Sample the first column of the first visible visual row. An offscreen
-        // caret or a horizontally scrolled long line must not pull the view away.
+        // Anchor the first visible row at column zero, independent of caret and x-scroll.
         let cursor = galley.cursor_from_pos(vec2(0.0, top + 0.01));
         let offset_in_row = top - galley.pos_from_cursor(cursor).top();
         Self {
@@ -83,9 +82,8 @@ impl Reflow {
             let delta = target - (self.visible_top - output.galley_pos.y);
             if delta.abs() >= 0.75 {
                 ui.scroll_with_delta(vec2(0.0, -delta));
-                // ScrollArea installs this offset after painting. Run one more
-                // layout pass so a splitter drag never presents a frame at
-                // the old pixel offset in the newly wrapped buffer.
+                // ScrollArea applies the offset after painting; relayout before
+                // presenting the new wrap at the old offset.
                 ui.ctx().request_discard("Restore source viewport after wrapping");
             }
             self.restored = Some((previous.anchor, drawn_scroll_y + delta));
@@ -103,8 +101,7 @@ impl Reflow {
         let anchor = self
             .restored
             .or_else(|| {
-                // Keep the same source character over successive resize frames,
-                // even when multiple characters land on the same widened row.
+                // Keep the source character even when widening coalesces rows.
                 self.previous
                     .filter(|_| !self.resizing && !navigating)
                     .map(|previous| (previous.anchor, previous.scroll_y))

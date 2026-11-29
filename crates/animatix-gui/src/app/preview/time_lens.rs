@@ -1,8 +1,4 @@
-//! Time Lens — T-Drag HUD
-//!
-//! Hold `T` → circular time lens appears at cursor.
-//! Ring shows keyframe dots. Drag horizontally to scrub time.
-//! Scroll wheel zooms time range. Release `T` → lens vanishes.
+//! Hold `T` for the time lens. Drag horizontally to scrub; scroll to zoom the ring.
 
 use egui::{Pos2, Stroke};
 
@@ -50,14 +46,12 @@ impl TimeLens {
         let t_held = !wants_keyboard
             && ui.input(|i| i.key_pressed(egui::Key::T) || i.key_down(egui::Key::T));
 
-        // Activate on T press
         if t_held && !self.active {
             self.active = true;
             self.origin = ui.ctx().input(|i| i.pointer.latest_pos()).unwrap_or(Pos2::ZERO);
             self.drag_offset_s = 0.0;
         }
 
-        // Deactivate on T release
         if !t_held && self.active {
             self.active = false;
             return None;
@@ -67,12 +61,10 @@ impl TimeLens {
             return None;
         }
 
-        // Update origin to follow cursor
         if let Some(cursor) = ui.ctx().input(|i| i.pointer.latest_pos()) {
             self.origin = cursor;
         }
 
-        // Scroll to zoom visible range
         let scroll = ui.input(|i| i.smooth_scroll_delta);
         if scroll.y != 0.0 {
             let factor = 1.0 + scroll.y * 0.001;
@@ -80,7 +72,6 @@ impl TimeLens {
                 (self.visible_range_s * factor as f64).clamp(0.5, duration_s.max(1.0));
         }
 
-        // Drag to scrub
         let pointer_down = ui.input(|i| i.pointer.any_down());
         if pointer_down {
             let delta = ui.input(|i| i.pointer.delta());
@@ -94,7 +85,6 @@ impl TimeLens {
 
         self.render(ui, center_time, duration_s, keyframe_times);
 
-        // Return new time if user is dragging
         if pointer_down && self.drag_offset_s.abs() > 0.001 {
             Some(center_time)
         } else {
@@ -124,7 +114,6 @@ impl TimeLens {
         let range_start = (center_time - self.visible_range_s / 2.0).max(0.0);
         let range_end = (center_time + self.visible_range_s / 2.0).min(duration_s.max(0.1));
 
-        // Draw tick marks on ring
         let tick_step = if self.visible_range_s > 20.0 {
             5.0
         } else {
@@ -147,7 +136,6 @@ impl TimeLens {
             tick_time += tick_step;
         }
 
-        // Draw keyframe dots on ring
         for &kf in keyframe_times {
             if kf < range_start || kf > range_end {
                 continue;

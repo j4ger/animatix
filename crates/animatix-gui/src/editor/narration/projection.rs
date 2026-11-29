@@ -2,8 +2,7 @@ use std::ops::Range;
 
 use animatix_syntax::narration::{NarrationParagraph, paragraphs};
 
-/// Offset of a character boundary in a projected widget. Egui counts Unicode
-/// scalars, while the source and narration index both use UTF-8 byte ranges.
+/// Projected egui character offset (Unicode scalar, not a source UTF-8 byte).
 pub(super) fn cursor_to_byte(text: &str, cursor: usize) -> usize {
     text.char_indices().nth(cursor).map_or(text.len(), |(offset, _)| offset)
 }
@@ -158,8 +157,7 @@ fn editable_paragraph_span(
     paragraph: &Range<usize>,
     previous_end: Option<usize>,
 ) -> Range<usize> {
-    // Keep newly typed blank script lines visible so the user can type into
-    // them. Consecutive empty delimiters following a paragraph belong to it.
+    // Keep trailing blank script lines editable in the paragraph they follow.
     let mut start = paragraph.start;
     while start > 0 && Some(start) != previous_end {
         let before_line = source[..start - 1].rfind('\n').map_or(0, |offset| offset + 1);
@@ -253,8 +251,7 @@ impl CodeProjection {
         let range = start + changed.start - visible.start..start + changed.end - visible.start;
         let mut candidate = source.to_owned();
         candidate.replace_range(range.clone(), replacement);
-        // A change next to a paragraph can turn its first line into an inline
-        // comment. Validate that all hidden text still participates in Script.
+        // Reject edits that turn hidden script into an inline comment.
         let same_paragraphs = paragraphs(&candidate)
             .iter()
             .map(|p| &candidate[p.span.clone()])

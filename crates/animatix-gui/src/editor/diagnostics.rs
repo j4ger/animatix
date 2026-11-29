@@ -4,8 +4,7 @@ use crate::editor::EditorBuffer;
 use crate::highlighting::{HighlightDiagnostic, HighlightSeverity};
 
 impl EditorBuffer {
-    /// Keep parser/build diagnostics and analyzer diagnostics on the same
-    /// document coordinate system so one TextEdit can decorate every line.
+    /// Map build and analyzer diagnostics to the full TextEdit's byte ranges.
     pub fn set_diagnostics(&mut self, diagnostics: &[animatix_syntax::diagnostics::Diagnostic]) {
         if self.analysis_due.is_some_and(|due| due <= std::time::Instant::now()) {
             self.finish_analysis();

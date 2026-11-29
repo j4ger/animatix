@@ -12,11 +12,8 @@ impl ShortcutRegistry {
         reg
     }
 
-    /// Build a registry with persisted overrides applied on top of the defaults.
-    ///
-    /// Overrides are keyed by the stable binding name (`Shortcut.name`). An
-    /// override replaces every default entry with that name, then validates that
-    /// no two distinct bindings share the same shortcut.
+    /// Replace defaults by stable `Shortcut.name`, then reject collisions
+    /// between distinct bindings.
     pub fn with_overrides(
         overrides: &BTreeMap<String, SavedShortcut>,
     ) -> Result<Self, KeyBindingError> {
@@ -354,18 +351,14 @@ impl ShortcutRegistry {
         );
     }
 
-    /// Check if a shortcut was pressed and return its action, respecting the focus context.
-    ///
-    /// The shortcut is only consumed when its scope allows it. This matters for
-    /// keys such as `Backspace`, which TextEdit needs even while a canvas scope
-    /// binding for the same key is registered.
+    /// Consume only keys allowed by the focus scope, so canvas bindings cannot
+    /// take keys such as `Backspace` from TextEdit.
     pub fn check(&self, ctx: &Context, focus: &FocusContext) -> Option<&KeyboardAction> {
         for (shortcut, info) in &self.shortcuts {
             if !focus.can_handle(info.scope) {
                 continue;
             }
-            // TextEdit owns its text undo history. The shell runs before the
-            // editor, so consuming these here would swallow source undo/redo.
+            // The shell runs first, but undo/redo must reach TextEdit's history.
             if focus.text_edit_focused
                 && matches!(info.action, KeyboardAction::Undo | KeyboardAction::Redo)
             {
@@ -387,14 +380,8 @@ impl ShortcutRegistry {
             .collect()
     }
 
-    /// Look up the first registered [`KeyboardShortcut`] for the given [`KeyboardAction`].
-    ///
-    /// Matching is performed by *discriminant* (variant-level equality) using
-    /// [`std::mem::discriminant`]. This avoids requiring `KeyboardAction` to implement
-    /// `Eq`/`Hash`, which it cannot because of payload variants such as
-    /// `SelectScene(u8)`.
-    ///
-    /// Returns [`None`] when no binding exists for the given action variant.
+    /// Return the first [`KeyboardShortcut`] for this [`KeyboardAction`] variant.
+    /// [`std::mem::discriminant`] ignores payloads such as `SelectScene(u8)`.
     pub fn shortcut_for(&self, action: &KeyboardAction) -> Option<&KeyboardShortcut> {
         self.shortcuts
             .iter()

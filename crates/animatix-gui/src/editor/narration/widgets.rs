@@ -74,12 +74,11 @@ impl EditorBuffer {
                         replacement,
                         "Edit narration paragraphs",
                     ) {
-                        // A split, merge or removal changes the paragraph IDs
-                        // used by projected widgets, including their native
-                        // undo state. Record these edits in document history.
+                        // Paragraph IDs key native undo; store splits/merges/removals
+                        // in document history instead.
                         commands.push_back(Command::ApplySourcePatch(patch).into());
                     }
-                    // Ranges for later paragraphs derive from the pre-edit source.
+                    // Later ranges still refer to the pre-edit source.
                     return;
                 }
                 if draft.response.has_focus() {

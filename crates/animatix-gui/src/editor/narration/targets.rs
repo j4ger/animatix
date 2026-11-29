@@ -152,9 +152,7 @@ fn collect_scope(
             }
             continue;
         }
-        // Splitting the final direct action leaves the original group intact.
-        // A relative successor would inherit the new marker instead, so the
-        // individual action is unavailable in that case.
+        // Split the final action only if no relative successor would inherit its marker.
         if next_is_absolute
             && actions.len() > 1
             && direct_body
