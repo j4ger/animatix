@@ -10,11 +10,8 @@ use animatix::timeline::scene_program::SceneItem;
 use animatix::timeline::utils::sample_tick_millis;
 use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
 
-/// GPU-based compositor for scene transition effects.
-///
-/// Renders a fullscreen quad with a WGSL shader that blends two input textures
-/// based on transition progress and type. Supports cut, fade, directional
-/// wipe/push, iris, clock-wipe and zoom-through transitions.
+/// WGSL compositor for cuts, fades, directional wipes/pushes, iris, clock wipes,
+/// and zoom-through transitions.
 pub struct TransitionCompositor {
     pipeline: wgpu::RenderPipeline,
     bind_group_layout: wgpu::BindGroupLayout,
@@ -319,10 +316,7 @@ impl TransitionCompositor {
         })
     }
 
-    /// Release cached input views when their render targets are replaced.
-    ///
-    /// The pipeline remains reusable; clearing this binding prevents a resized
-    /// preview from retaining the previous pair of full-frame textures.
+    /// Drop old full-frame input views after a resize without rebuilding the pipeline.
     pub fn clear_cached_textures(&self) {
         *self.bind_group_cache.borrow_mut() = None;
     }
@@ -343,14 +337,11 @@ impl TransitionCompositor {
         easing: animatix::easing::Easing,
     ) -> Result<(), String> {
         let eased_progress = animatix::easing::apply_easing(progress, easing);
-        // Update uniform buffer. `height.max(1)` keeps the aspect finite even
-        // for a degenerate surface; the offscreen path rejects zero sizes
-        // before this point.
+        // Keep aspect finite for degenerate surfaces; offscreen already rejects zero sizes.
         let aspect = width as f32 / height.max(1) as f32;
         let uniforms = TransitionUniforms::new(eased_progress, transition_id, aspect);
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
 
-        // Reuse or create bind group for this frame
         let bind_group = {
             let mut cache = self.bind_group_cache.borrow_mut();
             match cache.as_ref() {
@@ -432,8 +423,7 @@ pub struct SharedActorPlan {
 }
 
 impl SharedActorPlan {
-    /// Whether any shared actor matched (and therefore any suppression or
-    /// overlay work is needed).
+    /// No actors matched, so neither suppression nor an overlay is needed.
     pub fn is_empty(&self) -> bool {
         self.pairs.is_empty()
     }
@@ -453,12 +443,8 @@ impl FlipItem {
     }
 }
 
-/// Match actors carrying the same non-empty `shared_id` at the two local
-/// transition times.
-///
-/// The returned suppression lists drive
-/// [`Timeline::evaluate_program_with_suppressed`]; the label pairs are resolved
-/// into [`FlipItem`]s by [`collect_flip_pairs`]. The overlay resolves their paint order from the outgoing scene.
+/// Match non-empty `shared_id`s at the two local scene times. The plan hides
+/// original draws so [`collect_flip_pairs`] can emit one overlay in outgoing paint order.
 pub fn plan_shared_actors(
     from_timeline: &Timeline,
     from_time_s: f64,
@@ -484,11 +470,8 @@ pub fn plan_shared_actors(
     plan
 }
 
-/// Evaluate both scenes without suppression and resolve each planned label
-/// pair to the concrete [`SceneItem`]s the FLIP overlay interpolates.
-///
-/// Returns an empty vector when `plan` has no matches, so callers avoid the
-/// extra pair of evaluations for ordinary transitions.
+/// Resolve FLIP pairs to unsuppressed [`SceneItem`]s. Skip evaluation when
+/// the plan contains no matches.
 pub fn collect_flip_pairs(
     plan: &SharedActorPlan,
     from_timeline: &Timeline,
@@ -562,9 +545,7 @@ pub fn encode_flip_overlay(
         let alpha_from = (1.0 - p_eased) * from_item.opacity;
         let alpha_to = p_eased * to_item.opacity;
         if has_text(from_item) && has_text(to_item) {
-            // Compositing the same glyph twice at partial opacity dims it.
-            // For different glyphs, a single handoff keeps the title legible
-            // while the shared transform continues to move.
+            // Paint glyphs once: two translucent draws dim identical text and blur a handoff.
             let incoming = progress >= 0.5;
             let item = if incoming { to_item } else { from_item };
             let transform = text_geometry.map_or(transform, |(scale, offset)| {

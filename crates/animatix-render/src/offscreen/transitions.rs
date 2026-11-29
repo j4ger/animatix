@@ -164,9 +164,7 @@ impl OffscreenRenderer {
         self.readback_output(output)
     }
 
-    /// Shared tail of `render_transition` / `begin_transition`: render both
-    /// scenes to the intermediate textures, composite onto the output texture.
-    /// Leaves the GPU work queued (no readback).
+    /// Composite both scene textures into the output without reading it back.
     #[allow(clippy::too_many_arguments)]
     fn render_transition_to_output(
         &mut self,
@@ -183,14 +181,11 @@ impl OffscreenRenderer {
     ) -> Result<(), String> {
         self.prepare_canvas(mapping, true)?;
 
-        // Lazy-init compositor
         if self.compositor.is_none() {
             self.compositor =
                 Some(TransitionCompositor::new(&self.device).map_err(|e| e.to_string())?);
         }
-        // Wave 4.4: match `shared_id` across the two local transition times.
-        // Shared actors are suppressed during each scene render and re-drawn
-        // once in the floating FLIP overlay below.
+        // Match `shared_id` at each side's local time. Shared actors paint in the overlay instead.
         let shared = plan_shared_actors(from_timeline, from_time, to_timeline, to_time);
         let mut flip_items = collect_flip_pairs(
             &shared,
@@ -206,8 +201,7 @@ impl OffscreenRenderer {
             flip_items.retain(|pair| !pair.is_omitted(omit.0, omit.1));
         }
 
-        // Render each side independently so its scene is dropped before the
-        // next evaluation.
+        // Drop each evaluated scene before evaluating the other side.
         self.render_transition_scene(
             TransitionSceneSide::Outgoing,
             from_timeline,
@@ -227,7 +221,6 @@ impl OffscreenRenderer {
             omit.1,
         )?;
 
-        // Composite to output_texture
         let views = self.canvas_views(mapping)?;
         let [view_a, view_b] =
             views.sides.ok_or("Missing offscreen transition inputs")?.map(Clone::clone);
@@ -249,7 +242,7 @@ impl OffscreenRenderer {
             )
             .map_err(|e| e.to_string())?;
 
-        // Render floating FLIP overlays above the blended transition.
+        // The FLIP overlay paints above the scene blend.
         if !flip_items.is_empty() {
             let overlay = encode_flip_overlay(&flip_items, progress, easing);
             self.core.frame.render_into(&overlay, &view_a, mapping.transform)?;

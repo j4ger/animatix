@@ -314,8 +314,7 @@ impl FrameGpu {
         if area.intersect(PixelRect::full(destination).rect()).is_zero_area() {
             return Ok(None);
         }
-        // Keep the sub-pixel origin for both the seed and its placement. Snapping
-        // each edge independently can also push the dispatch into a different bucket.
+        // Keep both sub-pixel origins; snapping edges could change the dispatch bucket.
         let result = self.scratch(width, height);
         let checkpoint = self.used;
         let shifted = Affine::translate((-area.x0, -area.y0)) * raster;
@@ -332,8 +331,7 @@ impl FrameGpu {
         );
         self.paint(scene, &seed, shifted, canvas, peniko::Color::TRANSPARENT)?;
         let filtered = self.run_effects(&seed, [area.x0 as f32, area.y0 as f32], chain, raster)?;
-        // A later inline Filter can reuse the effect executor's scratch while
-        // this result is still referenced by the main raster pass.
+        // A later Filter may reuse scratch before the main raster pass consumes this result.
         self.copy(&filtered, PixelRect::full(&result), &result);
         self.used = checkpoint;
         Ok(Some((result, area)))
@@ -351,8 +349,7 @@ impl FrameGpu {
         let Some(clip) = PixelRect::rasterized(backdrop.clip, raster, destination) else {
             return Ok(());
         };
-        // The backdrop starts from an already rasterized frame, so its buckets
-        // are in target pixels. Clear the padding before copying into a reused seed.
+        // The rasterized backdrop uses target-pixel buckets. Clear reused seed padding.
         let full = PixelRect::full(destination);
         let (width, height) = quantize_region_size(region.size(), full.size());
         let dispatch = PixelRect {

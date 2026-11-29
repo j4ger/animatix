@@ -67,9 +67,7 @@ impl OffscreenRenderer {
     ) -> Result<(wgpu::Device, wgpu::Queue, RendererCore), String> {
         #[cfg(target_os = "linux")]
         {
-            // Driver discovery order is not a hardware/CPU preference. Try
-            // each usable GPU before software, including when the first GPU
-            // cannot open its device inside a container.
+            // Try every GPU before software; a discovered device can fail to open in a container.
             let mut adapters = instance.enumerate_adapters(wgpu::Backends::all()).await;
             adapters.sort_by_key(|adapter| linux_adapter_order(adapter.get_info().device_type));
             if !adapters.is_empty() {
@@ -84,8 +82,7 @@ impl OffscreenRenderer {
             }
         }
 
-        // Preserve wgpu's detailed no-adapter report on Linux, and the
-        // existing adapter-selection policy on other platforms.
+        // Keep wgpu's no-adapter diagnostics on Linux and its selection policy elsewhere.
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::default(),
@@ -152,7 +149,7 @@ impl OffscreenRenderer {
         dimensions: SceneDimensions,
         debug_options: DebugRenderOptions,
     ) -> Result<RenderedFrame, String> {
-        // TEMPORARY perf probe (env-gated): evaluate vs render vs readback.
+        // Env-gated timing separates evaluation, render, and readback.
         let t0 = crate::probe::timing_probe();
         self.render_to_output_texture(timeline, time_s, dimensions, debug_options)?;
         let t_eval_render_ms = crate::probe::probe_ms(t0);
@@ -195,10 +192,8 @@ impl OffscreenRenderer {
         self.begin_readback_with_alpha(output, ReadbackAlpha::Opaque)
     }
 
-    /// pipelined variant of [`Self::render_timeline_with_debug`]:
-    /// evaluate, render, and queue the readback copy WITHOUT blocking. Pair
-    /// with [`Self::wait_frame`], submitting the NEXT frame before waiting on
-    /// this one, so the GPU renders while the CPU copies/encodes:
+    /// Queue a render and readback without blocking. Submit the next frame before
+    /// calling [`Self::wait_frame`] to overlap GPU rendering with CPU encoding:
     ///
     /// ```text
     /// let mut pending = renderer.begin_frame_with_debug(&t, 0.0, dims, opts)?;
@@ -221,8 +216,7 @@ impl OffscreenRenderer {
         self.begin_readback_with_alpha(dimensions, ReadbackAlpha::Opaque)
     }
 
-    /// Shared tail of `render_timeline_with_debug` / `begin_frame_with_debug`:
-    /// evaluate and render the scene to the output texture without reading it back.
+    /// Render to the output texture without reading it back.
     fn render_to_output_texture(
         &mut self,
         timeline: &Timeline,
@@ -235,16 +229,8 @@ impl OffscreenRenderer {
             .map(|_| ())
     }
 
-    /// Render a frame and return both its pixels and the observable
-    /// `animatix::timeline::SceneProgram` (per-actor `precise_bounds`, items,
-    /// diagnostics) from
-    /// the *same* evaluation.
-    ///
-    /// This is the content-level verification entry point used by
-    /// `animatix audit`: the pixels answer "did it actually draw?", the
-    /// bounds answer "where should it have drawn?". Calling the scene-only
-    /// path plus a separate `evaluate_program_*` call would evaluate twice and
-    /// could disagree; this keeps them consistent.
+    /// Return rendered pixels and the program's bounds, items, and diagnostics
+    /// from the same evaluation, so `animatix audit` compares consistent data.
     pub fn render_timeline_observable(
         &mut self,
         timeline: &Timeline,
@@ -294,9 +280,7 @@ impl OffscreenRenderer {
         self.readback_output_with_alpha(output, ReadbackAlpha::Opaque)
     }
 
-    /// Shared tail of [`Self::render_to_output_texture`] and
-    /// [`Self::render_timeline_observable`]. Render the scene from the same
-    /// evaluation that produced the observable program.
+    /// Render and return the same evaluated program.
     fn render_to_output_texture_inner(
         &mut self,
         timeline: &Timeline,
@@ -339,10 +323,8 @@ impl OffscreenRenderer {
         Ok(program)
     }
 
-    /// Copy the output texture into the rotating readback buffer, submit, and
-    /// return the in-flight frame handle. Does NOT block — pair with
-    /// [`Self::wait_frame`] (or call [`Self::readback_output`] for the
-    /// blocking one-shot).
+    /// Queue a copy into the rotating readback buffer. Use [`Self::wait_frame`]
+    /// for the result, or [`Self::readback_output`] for a blocking one-shot.
     pub fn begin_readback(&mut self, dimensions: SceneDimensions) -> Result<PendingFrame, String> {
         self.begin_readback_with_alpha(dimensions, ReadbackAlpha::MayBePremultiplied)
     }
@@ -417,9 +399,8 @@ impl OffscreenRenderer {
         })
     }
 
-    /// Block until `pending`'s readback copy completed and copy the pixels
-    /// into CPU memory. Waits only for THIS frame's submission — work queued
-    /// after it (e.g. the next `begin_frame`) keeps running on the GPU.
+    /// Copy pixels to CPU memory after this frame's submission completes.
+    /// Later submissions keep running on the GPU.
     pub fn wait_frame(&mut self, pending: PendingFrame) -> Result<RenderedFrame, String> {
         let dimensions = pending.dims;
         let buffer_slice = pending.buffer.slice(..);
@@ -440,9 +421,7 @@ impl OffscreenRenderer {
         let data = buffer_slice
             .get_mapped_range()
             .map_err(|err| format!("Failed to map preview frame: {err}"))?;
-        // Reuse the previous frame's readback buffer when the
-        // encoder has already consumed it (strong count back to our handle);
-        // `Arc::make_mut` clones only when someone still holds a reference.
+        // Reuse the readback allocation unless the previous frame is still held.
         let mut rgba = match self.readback_buffer.take() {
             Some(prev) if std::sync::Arc::strong_count(&prev) == 1 => {
                 let mut prev = std::sync::Arc::try_unwrap(prev).expect("count checked above");
@@ -465,10 +444,7 @@ impl OffscreenRenderer {
         drop(data);
         pending.buffer.unmap();
 
-        // Park the buffer for the next frame's readback. The parked copy and
-        // the returned frame share one allocation: if the consumer still
-        // holds it next frame, `make_mut`/the count check above falls back to
-        // a fresh allocation — correctness never depends on the reuse.
+        // Share the allocation with the returned frame until the next readback.
         self.readback_buffer = Some(std::sync::Arc::clone(&rgba));
 
         Ok(RenderedFrame {
@@ -507,7 +483,6 @@ impl OffscreenRenderer {
         self.dimensions = dimensions;
         self.bytes_per_row = (dimensions.width * 4 + 255) & !255;
 
-        // Output texture (for single-scene render or compositor output)
         let output_texture = self.device.create_texture(&wgpu::TextureDescriptor {
             size: wgpu::Extent3d {
                 width: dimensions.width,
@@ -553,8 +528,7 @@ impl OffscreenRenderer {
             self.readback_view_gpu = Some(readback_view_gpu);
         }
 
-        // Two rotating MAP_READ buffers — frame N's pixels are read
-        // (mapped) from slot A while frame N+1's copy lands in slot B.
+        // Alternate slots so one readback can be mapped while the next copy runs.
         for (i, slot) in self.readback_buffers.iter_mut().enumerate() {
             *slot = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
                 size: (self.bytes_per_row * dimensions.height) as wgpu::BufferAddress,
@@ -564,7 +538,6 @@ impl OffscreenRenderer {
             }));
         }
 
-        // Texture A (primary intermediate target)
         let texture_a = self.device.create_texture(&wgpu::TextureDescriptor {
             size: wgpu::Extent3d {
                 width: dimensions.width,
@@ -586,7 +559,6 @@ impl OffscreenRenderer {
         self.texture_a = Some(texture_a);
         self.view_a = Some(view_a);
 
-        // Texture B (secondary intermediate target)
         let texture_b = self.device.create_texture(&wgpu::TextureDescriptor {
             size: wgpu::Extent3d {
                 width: dimensions.width,
