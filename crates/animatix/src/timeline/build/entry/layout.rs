@@ -18,13 +18,11 @@ impl Timeline {
             .get_id(label)
             .map(|id| self.world.child_labels(id).map(str::to_string).collect())
             .unwrap_or_default();
-        // The container component stores entity ids; build-time layout
-        // admission (diagnostics, extents) stays label-keyed.
+        // Store entity IDs; build-time validation and extents still use labels.
         let child_order: Vec<EntityId> = child_labels
             .iter()
             .filter_map(|child_label| self.world.get_id(child_label))
             .collect();
-        // layout_children is computed on demand via Timeline::layout_children_for
         let _layout_children =
             self.build_layout_children(label, container_ty, &child_labels, diagnostics);
 
@@ -40,20 +38,15 @@ impl Timeline {
 
         self.set_container_layout(label, metadata.clone());
 
-        // ─── Two-pass width propagation ───
-        // Pass 1: Apply layout to get container size from Taffy.
-        // This gives us the container's total width/height determined by children.
+        // Measure once to get the container width for text wrapping.
         self.apply_container_layout(label, time_ms as f64, diagnostics);
 
-        // Compute container size for width propagation.
-        // The container_size comes from the Taffy layout we just computed.
         let child_extents: Vec<ChildExtent> = metadata
             .child_order
             .iter()
             .filter_map(|child_id| {
                 let geometry = self.world.geometry(*child_id);
-                // Use layout_size_last() to get the most recently keyframed value,
-                // consistent with apply_container_layout().
+                // Use the latest size key, as in `apply_container_layout`.
                 let half_size = geometry.layout_size_last()?;
                 Some(ChildExtent {
                     half_size,
@@ -92,24 +85,17 @@ impl Timeline {
             child_extents.len()
         );
 
-        // A container without an explicit fixed `size` publishes the extent its
-        // content actually covers (Stack: the union of its layers; Row/Col/
-        // Grid: the flow size) so a nested container participates in its
-        // parent's layout by the real box instead of the default 100×100.
+        // Publish intrinsic extent (Stack: child union; flow layouts: measured size)
+        // so the parent does not size this container as the fallback 100×100.
         self.publish_measured_container_extent(label, container_size, time_ms);
 
-        // A nested container under Col/Grid does not know its final cell width
-        // yet: its parent is still being built. Leave default text widths
-        // untouched so they cannot be mistaken for authored `text_max_width`
-        // values during the later top-down reflow.
+        // Nested Col/Grid widths arrive during top-down reflow. Leave text widths
+        // unset to preserve the distinction from an authored `text_max_width`.
         let defer_width_propagation =
             self.world.get_id(label).is_some_and(|id| self.defer_nested_text_width(id));
         if !defer_width_propagation {
-            // Text wrapping must use a declared fixed/relative box when one
-            // exists. The intrinsic size above is child-derived and can be
-            // much wider than a fixed Col (for example one glyph in a 1px
-            // column). Dynamic layouts use their resolved slot instead of
-            // the initial literal.
+            // Wrap to the declared box, not child-derived intrinsic width. Dynamic
+            // layouts use the resolved slot rather than the declaration’s initial size.
             let mut text_container_size = container_size;
             if let Some(container_id) = self.world.get_id(label) {
                 let geometry = self.world.geometry(container_id);
@@ -143,14 +129,10 @@ impl Timeline {
             self.propagate_text_child_widths(label, text_container_size, time_ms, diagnostics);
         }
 
-        // Pass 2: Re-apply layout with updated (wrapped) child sizes
-        // This ensures positions account for the new wrapped text dimensions.
+        // Place children using their new wrapped heights.
         self.apply_container_layout(label, time_ms as f64, diagnostics);
 
-        // Nested containers were initially measured before their parent had
-        // resolved a Grid cell/Col width. Re-measure their text from the
-        // resolved top-down constraints, then let wrapped heights flow back
-        // up through the container tree.
+        // Propagate resolved Col/Grid widths down and wrapped heights back up.
         let has_nested_layout = self.world.get_id(label).is_some_and(|id| {
             self.world.hierarchy(id).children.iter().any(|child_id| {
                 self.world

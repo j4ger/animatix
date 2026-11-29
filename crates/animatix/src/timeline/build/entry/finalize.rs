@@ -1,26 +1,16 @@
-//! Finalize derived state.
-//!
-//! Everything here runs after validation because it either consumes the whole
-//! world (legend entries, idle tracks, pause points) or freezes state the frame
-//! path reads (the base environment, hierarchy links, audio envelopes).
+//! Freeze and derive scene-wide state after validation.
 
 use super::*;
 
-/// Freeze the build environment and populate the derived, post-build state.
-///
-/// Order matters: the environment is frozen before the read-only post-build
-/// audits so nothing below can reintroduce env entries, legend entries are
-/// collected before idle tracks could add generated actors, and hierarchy links
-/// are resolved last so carry-injected tracks join the tree.
+/// Freeze the environment before read-only audits; collect legend entries
+/// before idle-generated actors and link carry-injected hierarchy last.
 pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut Vec<Diagnostic>) {
     super::bar_captions::prepare(timeline, diagnostics);
     timeline
         .env
         .bind_world_actor_refs(&timeline.world, !timeline.modifier_programs.is_empty());
     actor_captures::rebind_plot_actor_captures(timeline);
-    // Freeze the base environment into an Arc for cheap sharing: after build
-    // the env is stable, so build_frame_env references this Arc instead of
-    // copying all entries.
+    // Share the frozen base with frame environments rather than copying entries.
     let mut frozen_base = timeline.env.base.as_deref().cloned().unwrap_or_default();
     frozen_base.extend(std::mem::take(&mut timeline.env.overrides));
     if !timeline.modifier_programs.is_empty() {
@@ -32,11 +22,9 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
             );
     }
     timeline.env_base = std::sync::Arc::new(frozen_base);
-    // Restore env with the frozen base layer
     timeline.env.base = Some(std::sync::Arc::clone(&timeline.env_base));
 
-    // Validate Callout `target` references after all actors are built.
-    // This is a post-build pass so forward declarations are visible.
+    // Resolve Callout targets after forward declarations are available.
     for (label, id) in timeline.world.tracks.iter() {
         if timeline.world.caps(id).callout {
             use crate::timeline::TrackAccessor;
@@ -57,11 +45,8 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
         }
     }
 
-    // `camera_follow` is applied where the camera is applied — once, to each
-    // root subtree (see the camera block in `evaluate_scene`). On a nested
-    // actor it would read as a HUD that keeps moving, so say now that the
-    // declaration has no effect instead of leaving it to be discovered in a
-    // render.
+    // The camera applies once per root. Diagnose ineffective `camera_follow`
+    // on nested actors instead of letting their intended HUDs move.
     for (label, id) in timeline.world.tracks.iter() {
         let meta = timeline.world.meta.get(id);
         let camera_follow = meta.is_none_or(|m| m.camera_follow);
@@ -96,10 +81,8 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
         }
     }
 
-    // Populate Legend entries after every actor is built so generated,
-    // forward-declared and carry-injected actors participate in the same
-    // scan. Entries are derived data: they live on the entity's legend
-    // component and are never carried across scenes.
+    // Scan after forward declarations, generated actors, and carry injection.
+    // Legend entries are derived per scene and never carried.
     let legend_ids = timeline
         .world
         .tracks
@@ -114,26 +97,21 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
         }
     }
 
-    // Drop cached payloads that are no longer referenced by this build.
     let referenced: std::collections::HashSet<String> =
         timeline.asset_cache.asset_usage().map(|(path, _)| path.clone()).collect();
     std::sync::Arc::make_mut(&mut timeline.asset_cache).prune_unreferenced(&referenced);
 
-    // Declarative idle micro-motions (Wave 3.3): synthesize seamless sinusoidal
-    // tracks at build time for actors declaring `idle: "float"` or
-    // `idle: "breath"`.
+    // Bake seamless tracks for the `float` and `breath` idle presets.
     synthesize_idle_tracks(timeline);
 
     timeline.pause_points.sort_unstable();
     timeline.pause_points.dedup();
 
-    // Prime the capability scan so the first presented frame does not have to
-    // walk every entity. The memo is invalidated by later writes.
+    // Prime the first-frame capability scan; later writes invalidate the memo.
     timeline.needs_filter_backend();
     timeline.refresh_blend_used();
     timeline.refresh_camera_used();
-    // Resolve any hierarchy link whose child track was created by a path
-    // that bypassed `World::spawn` (carry injection, direct inserts).
+    // Resolve children inserted outside `World::spawn`, including carried actors.
     timeline.world.finish_hierarchy();
     super::super::actor::bind_mask_clips(timeline, diagnostics);
     super::validate::validate_opacity_isolation(timeline, diagnostics);

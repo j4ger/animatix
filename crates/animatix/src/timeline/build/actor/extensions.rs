@@ -15,7 +15,6 @@ impl Timeline {
         time_ms: f64,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        // Position / anchor / offset resolution.
         let eval_env = self.build_eval_env(time_ms as u64);
         let mut at_expr: Option<crate::ast::Expr> = None;
         let mut anchor_expr: Option<crate::ast::Expr> = None;
@@ -51,7 +50,6 @@ impl Timeline {
             mark_track_manual_position(geometry, t_start_ms);
         }
 
-        // Declared opacity/size write through the property plan slots.
         let _ = (ty, modifiers);
         for prop in props {
             match prop.name.as_str() {
@@ -176,15 +174,9 @@ impl Timeline {
         }
     }
 
-    /// Seed the decoration properties the plot pipeline does not carry: the dash
-    /// pair and the four gradient properties.
-    ///
-    /// `process_plot_actor` reports back only the style values it understands, and
-    /// the plot keyframe insertion writes exactly those, so a plot actor's
-    /// declaration could never land these on its track — even though both groups
-    /// are declared `Applicable::AllStrokePaths`, which includes `PlotCurve`.
-    /// Frame time samples them off the track (`stamp_stroke_decoration`), so the
-    /// declaration has to be routed through the generic engine here.
+    /// Route dash and gradient properties through the generic engine: plot
+    /// keyframes do not carry them, but `Applicable::AllStrokePaths` includes
+    /// `PlotCurve` and `stamp_stroke_decoration` reads the track at frame time.
     pub(super) fn insert_plot_decoration_keyframes(
         style: &mut crate::timeline::StyleTracks,
         props: &[Property],
@@ -312,8 +304,6 @@ impl Timeline {
         }
     }
 
-    // === Plot Dispatch Methods ===
-
     /// Dispatch method for plot actor kinds (called from Primitive::build impl)
     pub fn process_plot_actor_dispatch(
         &mut self,
@@ -338,11 +328,8 @@ impl Timeline {
             return;
         }
 
-        // The plot host's track must exist before `process_plot_actor` runs: it
-        // processes children, and `add_node` requires the parent track to exist
-        // rather than defaulting one in. The shared prologue also captures
-        // first-declaration status and seeds the hidden-by-default opacity
-        // before any start snapshot is taken.
+        // `add_node` requires an existing plot parent. Seed hidden-by-default opacity
+        // before capturing any start state.
         let frame = self.begin_actor_decl(label, ty, props, None);
         let existing_track_id = frame.track_id;
 
@@ -401,7 +388,6 @@ impl Timeline {
             bar_data,
         } = processed;
 
-        // Use returned values for keyframe insertion
         let mut position = self.world.geometry(existing_track_id).position.last([0.0, 0.0]);
         let eval_env = self.build_eval_env(time_ms as u64);
         for prop in props {
@@ -412,20 +398,11 @@ impl Timeline {
             }
         }
 
-        // Resolve `anchor`/`offset` (and scene-relative `at`) exactly like
-        // the generic actor path below. The plot builder only consumed
-        // absolute `at`/`position`, which silently dropped scene anchoring
-        // on plot actors even though the registry marks anchor/offset
-        // applicable to them.
+        // Use the common binding path so plots honor scene anchors and offsets.
         let position_binding = plot_dispatch_position_binding(props, &eval_env, diagnostics, label);
         let size = initial_size;
-        // Unified declaration rule (shared with the generic actor path):
-        // an explicit `opacity` wins; otherwise a first declaration starts
-        // at `default_opacity` and a re-declaration keeps its last authored
-        // value. Falling back to 1.0 on re-declaration would silently reset
-        // an authored `opacity: 0.05` on the next beat — the render layer
-        // already multiplies fill/stroke alpha by node opacity, so the
-        // retained value is what should apply.
+        // Explicit opacity wins. Otherwise default only on first declaration;
+        // re-declarations keep prior opacity, including values such as 0.05.
         let existing_opacity = self.world.style(frame.track_id).opacity.last(1.0);
         let mut opacity = self.declaration_opacity(
             frame.is_first_decl,
@@ -454,28 +431,18 @@ impl Timeline {
         let t_start_ms = (time_ms + delay_ms) as u64;
         let t_end_ms = (time_ms + delay_ms + duration_ms) as u64;
 
-        // The prologue above already spawned the track and rebuilt its
-        // plan; keep the same entity so a re-declaration writes onto it.
+        // Re-declare onto the entity already prepared by the prologue.
         let track_id = existing_track_id;
-        // Plot-family build path only (this dispatch serves Graph,
-        // PlotCurve, VectorField, Heatmap, ContourSet, NumberPlane and
-        // BarChart), so it owns the plot payload outright: assigning all
-        // three fields mirrors the old flat-field overwrite, including the
-        // clear on a re-declaration that resolves no plot.
+        // Plot-family declarations own the payload, including clearing it on re-declaration.
         let payload = self.world.ensure_plot_payload(track_id);
         payload.procedural_plot = procedural_plot;
         payload.bar_layout = bar_layout;
         payload.bar_data = bar_data;
 
-        // Seed plot_param_tracks with initial declaration values. Only create
-        // tracks that don't already exist so re-declarations preserve existing
-        // keyframes.
+        // Seed only missing parameter tracks so re-declarations preserve keyframes.
         self.seed_plot_param_tracks(track_id);
 
-        // Shared tail: first-seen metadata, position binding, start/end
-        // keyframes and shape bounds. Plot hosts are never layout
-        // containers, so the container-default binding does not apply, and
-        // they are never `Rect`, so corner/dash carry the track values.
+        // Plot hosts are neither layout containers nor Rects; retain their corner/dash tracks.
         let corner_radius = self.world.shape_or_default(track_id).corner_radius.last(0.0);
         let dash_pattern = self.world.style(track_id).dash_pattern.last(Vec::new());
         let dash_offset = self.world.style(track_id).dash_offset.last(0.0);
@@ -519,10 +486,7 @@ impl Timeline {
             diagnostics,
         );
 
-        // === Tick Labels ===
-        // Axis x, axis y and bar labels differ only in suffix, position and
-        // text; build the three families once and lower them through one
-        // property construction.
+        // Axis and bar labels share a builder and differ only in suffix, position, and text.
         if let Some(ref tick_data) = tick_label_data {
             self.spawn_plot_tick_labels(label, tick_data, time_ms, diagnostics);
         }

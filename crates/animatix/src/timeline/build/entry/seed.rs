@@ -1,10 +1,4 @@
-//! Seed the build environment.
-//!
-//! Fills the timeline with everything the statement walk expects to find:
-//! build quality and extension wiring, the standard library and pure `fn`s,
-//! the colorscheme, namespace exports, `config` settings, the carry bag and
-//! `--set` overrides. Also runs the speech pre-pass so the returned AST already
-//! has speech-anchored keyframes lowered to times.
+//! Seed build inputs and lower speech-anchored keys before the statement walk.
 
 use super::*;
 
@@ -22,9 +16,7 @@ pub(super) fn seed_environment(
     options: &BuildOptions<'_>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> SeededBuild {
-    // Pre-scan the program for actor labels referenced by expressions so
-    // build_eval_env injects only those actors' properties (see
-    // build::referenced_roots for the safety argument).
+    // Inject only actors referenced by expressions; see `build::referenced_roots` for safety.
     let scan = super::referenced_roots::scan_references(ast);
     timeline.referenced_roots = Some(scan.roots);
     timeline.stats_used = scan.stats_used;
@@ -36,10 +28,7 @@ pub(super) fn seed_environment(
     if let Some(registry) = options.selected_primitive_registry() {
         timeline.primitive_registry = registry;
     }
-    // Behavior dispatch and the primitive registry are two views of the same
-    // extension set: the render walk asks for a BehaviorDef, while declaration
-    // building and property dispatch ask the PrimitiveRegistry. Keep the
-    // behavior table in sync whenever a build installs a registry.
+    // Keep the build-time primitive registry and render behavior table in sync.
     timeline.sync_extension_behaviors();
     if let Some(cache) = options.asset_cache.clone() {
         timeline.asset_cache = cache;
@@ -55,8 +44,7 @@ pub(super) fn seed_environment(
     if let Some(ctx) = timeline.extensions.as_ref() {
         ctx.install_functions(&mut timeline.env);
     }
-    // Seed ordinary user functions so expression calls resolve against the
-    // build environment regardless of their return type annotation.
+    // Seed functions independently of their return annotation.
     let local_functions = super::fn_eval::collect_user_fns(ast);
     let needs_fallback_context = !local_functions.is_empty()
         || options.instance_methods.is_some_and(|methods| !methods.is_empty())
@@ -142,8 +130,7 @@ pub(super) fn seed_environment(
     }
     seed_host_actor_references(&mut timeline.env, ast);
     timeline.apply_colorscheme(BuiltInColorscheme::DefaultDark.resolved());
-    // Seed build-time environment with scene dimensions so `let` declarations
-    // can reference `scene_width` / `scene_height`.
+    // Expose `scene_width` and `scene_height` to build-time expressions.
     timeline.canvas_size = animatix_syntax::config_keys::configured_canvas_size(ast, diagnostics);
     let canvas = timeline.canvas_dimensions();
     seed_canvas_globals(&mut timeline.env, canvas.width, canvas.height);
@@ -152,7 +139,6 @@ pub(super) fn seed_environment(
 
     timeline.seed_role_values();
 
-    // Seed environment with namespace exports, recursing into nested aliases.
     for (alias, namespace) in namespaces {
         seed_namespace_exports(timeline, diagnostics, alias, namespace);
     }
@@ -166,8 +152,7 @@ pub(super) fn seed_environment(
 
     timeline.seed_style_values();
 
-    // Inject carry bag (if any) BEFORE statement processing so that
-    // carried actors are visible to re-declarations and assignments.
+    // Inject carry before the walk so declarations and writes can see it.
     if let Some(carry) = options.carry {
         timeline.inject_carry_bag(
             carry.bag,
@@ -180,9 +165,8 @@ pub(super) fn seed_environment(
 
     seed_cli_defines(timeline, options, diagnostics);
 
-    // Pre-pass only when a transcript declaration exists; it is needed to
-    // lower speech-anchored keyframe times. Actual transcript components are
-    // attached later by the actor declaration path using its resolved label.
+    // Pre-scan transcripts for speech keys. Actor declarations later attach the
+    // components using their resolved labels.
     let mut transcripts = std::collections::HashMap::new();
     if super::speech::needs_speech_transcript_prepass(ast) {
         let mut transcript_env = timeline.env.clone();
@@ -198,7 +182,6 @@ pub(super) fn seed_environment(
         );
     }
 
-    // Pre-pass: lower any speech-anchored keyframe times in the AST
     let ast = super::speech::lower_speech_keyframes(
         ast,
         &transcripts,
@@ -226,11 +209,8 @@ fn seed_cli_defines(
     options: &BuildOptions<'_>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    // `--set NAME=VALUE` overrides. Seeded here — after the colorscheme,
-    // namespace exports and carry bag, so an override can reference them —
-    // and shadow every authored `let` of the same name (see `process_body`),
-    // so a template's own declaration reads as its default rather than
-    // blocking the override.
+    // Overrides may read the colorscheme, exports, and carried values. Same-name
+    // authored `let` declarations are defaults (see `process_body`).
     let cli_defines = super::defines::parse_defines(options.defines, diagnostics);
     for define in &cli_defines {
         timeline.cli_defines.insert(define.name.clone());

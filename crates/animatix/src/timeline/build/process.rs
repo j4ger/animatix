@@ -1,5 +1,4 @@
-//! Main AST statement processor: dispatches to actor declaration, assignment,
-//! sequence, stagger, always, for-loop, and let-decl handlers.
+//! Lower AST statements into the timeline.
 
 use std::borrow::Cow;
 
@@ -61,8 +60,6 @@ pub(crate) fn bind_loop_var(
 }
 
 impl Timeline {
-    // === Main AST Statement Processor ===
-
     #[instrument(skip(self, body, diagnostics, parent_label), fields(time_ms, statements = body.len()))]
     pub(crate) fn process_body(
         &mut self,
@@ -242,8 +239,7 @@ impl Timeline {
         }
     }
 
-    /// Lower one actor declaration: validate the label, resolve an array
-    /// index, and dispatch to the actor-declaration pipeline.
+    /// Resolve a declaration’s label and dispatch to the actor pipeline.
     #[allow(clippy::too_many_arguments)] // one argument per authored decl field
     fn process_actor_decl_stmt(
         &mut self,
@@ -259,10 +255,7 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
         span: Option<Span>,
     ) {
-        // Validate that user labels don't use the reserved `__` prefix.
-        // Anonymous actors carry engine-generated `__anon_*` labels —
-        // the generator's own output must not trip this check (it used
-        // to make unlabeled Graph children unbuildable).
+        // Reserve `__` for engine labels; anonymous `__anon_*` actors must pass.
         if label.starts_with("__") && !is_anonymous {
             diagnostics.push(Diagnostic::error(
                 DiagnosticCode::ReservedLabelPrefix,
@@ -274,10 +267,7 @@ impl Timeline {
                 ),
             ));
         }
-        // `camera` is the reserved target for the scene camera
-        // (`timeline::camera`), so an actor with that label could be
-        // drawn but never addressed: every `camera.<prop> = …` write
-        // goes to the camera.
+        // `camera.<prop>` always addresses the scene camera, so reserve its label.
         if label == crate::timeline::camera::CAMERA_TARGET {
             diagnostics.push(Diagnostic::warning(
                 DiagnosticCode::ReservedLabelPrefix,
@@ -325,10 +315,8 @@ impl Timeline {
             diagnostics,
             span,
         );
-        // Every actor family passes through here with its props still
-        // in hand, including the ones whose `process_*_decl` returns
-        // before the generic property walk. See
-        // `Timeline::apply_camera_follow_decl`.
+        // Apply camera settings before returning, including families that bypass
+        // the generic property walk (`Timeline::apply_camera_follow_decl`).
         self.apply_camera_follow_decl(&resolved_label, qualified_props.as_ref(), diagnostics);
     }
 
@@ -341,17 +329,12 @@ impl Timeline {
         time_ms: f64,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        // A `--set NAME=…` override wins over the file's own
-        // `let NAME = …`: the authored value is the template's
-        // default, and the pre-walk injection already seeded the
-        // override. Skipping the assignment is what makes the
-        // override reach properties resolved during this walk.
+        // A pre-seeded `--set` wins over the file’s matching template default.
         if self.cli_defines.contains(name) {
             tracing::debug!("`let {name}` is overridden by --set; the authored default is ignored");
             return;
         }
-        // Anchor-point refs (`n0.right`) are frame-time-resolved and cannot be
-        // used in build-time `let` constants (transforms/bounds not resolved at build).
+        // Actor anchors need frame-time transforms/bounds, unavailable to build-time `let`.
         let eval_env = self.build_eval_env(time_ms as u64);
         if let Some((actor, anchor)) =
             crate::timeline::lookup::actor_point_reference(value, &eval_env)
@@ -367,15 +350,12 @@ impl Timeline {
                 DiagnosticPhase::Build,
                 msg,
             ));
-            // Fall through to evaluate (will likely fail or produce (0,0)),
-            // which gives the user a second diagnostic for the eval failure.
+            // Still evaluate so an evaluation failure gets its own diagnostic.
         }
         match evaluate_expr(value, &eval_env) {
             Ok(val) => {
                 if let Some(locals) = self.block_scope.last_mut() {
-                    // Function-local binding: visible within the
-                    // block, restored on exit, and never written to
-                    // the scene's variable tracks.
+                    // Block-local bindings restore on exit and never become scene tracks.
                     locals
                         .entry(name.to_string())
                         .or_insert_with(|| self.env.overrides.get(name).cloned());
@@ -390,8 +370,7 @@ impl Timeline {
                         .or_default()
                         .keyframes
                         .insert(time_ms as u64, val.clone());
-                    // Make the shadowed value visible to subsequent statements
-                    // in the same build pass (algorithm precomputation).
+                    // Expose the shadowed binding to subsequent build statements.
                     if name == "t" {
                         self.env.set_authored_t(val);
                     } else {
@@ -422,7 +401,6 @@ impl Timeline {
         parent_label: Option<&str>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        // Evaluate the scrutinee at build time
         let eval_env = self.build_eval_env(time_ms as u64);
         let value = match evaluate_expr(scrutinee, &eval_env) {
             Ok(v) => v,
@@ -435,7 +413,6 @@ impl Timeline {
                 return;
             },
         };
-        // Find the first matching arm and process its body
         let mut matched = false;
         for (pat, body) in arms {
             if pattern_matches(pat, &value) {
@@ -445,7 +422,6 @@ impl Timeline {
             }
         }
         if !matched {
-            // Check if there's a wildcard arm (should be, but emit diagnostic if not)
             let has_wildcard = arms.iter().any(|(pat, _)| matches!(pat, MatchPattern::Wildcard));
             if !has_wildcard {
                 diagnostics.push(
@@ -459,15 +435,11 @@ impl Timeline {
                     )
                 );
             }
-            // If wildcard exists and no arm matched, the wildcard would have caught it
-            // already. If no wildcard, we already warned; fall
-            // through silently.
+            // Any missing wildcard was already diagnosed; do not warn twice.
         }
     }
 
-    /// Process a build-time `if` statement. The condition is evaluated once
-    /// against the build environment; only the selected branch's statements
-    /// are lowered at this time.
+    /// Evaluate a build-time `if` once and lower only the chosen branch.
     fn process_conditional(
         &mut self,
         time_ms: f64,
@@ -497,16 +469,8 @@ impl Timeline {
         }
     }
 
-    // For-loop lowering helpers
-
-    /// Lower a for-loop by iterating values, binding the loop variable (and optional index),
-    /// and calling the body processor for each iteration.
-    /// After the loop, loop variables are cleaned up from the environment
-    /// to prevent leaks (closures already captured them at creation time).
-    ///
-    /// A `[step: 250ms]` modifier advances the build-time clock by 250ms per
-    /// iteration, so events emitted by the body land on distinct times
-    /// (algorithm visualizations precompute a sequenced event list this way).
+    /// Lower the body per value. Clean up loop bindings after closures capture them.
+    /// A `[step: 250ms]` modifier advances the clock between emitted events.
     pub(super) fn process_for_loop_stmts(
         &mut self,
         var: &LoopPattern,
@@ -563,12 +527,8 @@ impl Timeline {
     }
 }
 
-/// Resolve the `step` modifier from a for-loop header; defaults to 0ms.
-///
-/// `for i in {0, 1, 2} [step: 250ms] { ... }` advances the build-time clock by
-/// 250ms per iteration. A bound Duration expression is also evaluated once at
-/// loop entry. Invalid or negative values emit a diagnostic and fall back to
-/// 0ms (no time advancement).
+/// Resolve a loop’s `step` once at entry (e.g. `for i in {0, 1, 2} [step: 250ms]`).
+/// Missing steps default to 0ms; invalid or negative values warn and use 0ms.
 pub(crate) fn parse_for_loop_step(
     modifiers: &[Modifier],
     env: &Environment,
@@ -616,13 +576,8 @@ pub(crate) fn parse_for_loop_step(
     0.0
 }
 
-/// Resolve an array-indexed actor label to a concrete timeline label.
-///
-/// For a normal actor (`array_index: None`), returns the label as-is.
-/// For an array actor (`array_index: Some(expr)`), evaluates the index
-/// expression and produces `{array_name}__{index}`.
-///
-/// Example: `bars` with `array_index: Some(Num(0))` → `"bars__0"`
+/// Resolve an optional actor-array index; plain labels pass through.
+/// Example: `bars` with `array_index: Some(Num(0))` → `"bars__0"`.
 pub(crate) fn resolve_array_index(
     label: &str,
     array_index: &Option<Expr>,
@@ -662,8 +617,7 @@ pub(crate) fn resolve_array_index(
     }
 }
 
-/// Build an evaluation environment from an existing env + time,
-/// for use in resolving array indices outside a full Timeline context.
+/// Add time to an environment for array indexing outside a Timeline.
 fn build_eval_env_static(env: &Environment, time_ms: u64) -> Environment {
     let mut eval_env = env.clone();
     eval_env.set("t", Value::Num(time_ms as f64 / 1000.0));
@@ -685,7 +639,6 @@ pub(crate) fn pattern_matches(pat: &MatchPattern, value: &Value) -> bool {
             matches!(value, Value::Bool(v) if v == b)
         },
         MatchPattern::Range(lo, hi) => {
-            // Both endpoints must be numeric
             let lo_val = match lo.as_ref() {
                 MatchPattern::Num(n) => *n,
                 _ => return false,

@@ -1,18 +1,9 @@
-//! Post-walk validation passes.
-//!
-//! Each pass only reads the lowered timeline (except the scene-statistics bake)
-//! and emits warnings/errors for states that would otherwise fail silently at
-//! playback: actors nothing ever reveals, a declared duration shorter than the
-//! content, a loop seam that jumps, unregistered primitives, and `always`
-//! writes that cannot land where the author expects.
+//! Post-walk validation. Passes read the lowered timeline except for the statistics bake.
 
 use super::*;
 use crate::diagnostics::DiagnosticPresentation;
 
-/// Reject configured runtime inputs used in expressions that are consumed
-/// while lowering scene structure. Hot inputs can change frame-time values,
-/// but they cannot add/remove actors, choose a build-time branch, or resize the
-/// authored canvas after compilation.
+/// Reject frame-time inputs in build-time structure, branches, or canvas size.
 pub(super) fn validate_runtime_input_uses(
     ast: &[Stmt],
     timeline: &mut Timeline,
@@ -40,9 +31,7 @@ pub(super) fn validate_runtime_input_uses(
     timeline.runtime_input_names.retain(|name| !invalid.contains_key(name));
 }
 
-/// Reject names that resolve to a non-numeric build value or actor label.
-/// Standard-library functions are already present during config lowering;
-/// this post-walk check catches values and labels declared later in the file.
+/// Reject names shadowed by non-numeric values or actor labels declared after `config`.
 pub(super) fn validate_runtime_input_values(
     timeline: &mut Timeline,
     diagnostics: &mut Vec<Diagnostic>,
@@ -148,15 +137,13 @@ fn scan_runtime_input_expr(
                 scan_runtime_input_stmts(&plan.statements, &active, &mut invalid);
                 out.extend(invalid.into_keys());
             },
-            // Closures are stored now and their bodies run only when invoked.
-            // That is the intended dynamic use of a runtime input.
+            // Closure bodies are evaluated on invocation, not at declaration.
             Expr::Closure(_, _) => {},
             Expr::LetChain(bindings, tail) => {
                 let mut local_names = shadowed.clone();
                 for (name, value) in bindings {
                     visit(value, configured, &local_names, out);
-                    // The declaration shadows the same name only in following
-                    // bindings and the tail of this lexical chain.
+                    // Each binding shadows only later bindings and the tail.
                     local_names.insert(name.clone());
                 }
                 visit(tail, configured, &local_names, out);
@@ -452,8 +439,7 @@ fn scan_runtime_input_stmts(
                 scan_runtime_input_props(config, "scene config", configured, invalid);
                 scan_runtime_input_stmts(body, configured, invalid);
             },
-            // These bodies are lowered to frame-time programs or invoked when
-            // a runtime expression calls them; they may safely read inputs.
+            // These bodies run at frame time and may read inputs.
             Stmt::Always { .. } | Stmt::ReactiveBinding { .. } | Stmt::FnDecl { .. } => {},
             Stmt::Expr(value, _) => scan_runtime_input_expr(
                 value,
@@ -472,23 +458,12 @@ fn scan_runtime_input_stmts(
     }
 }
 
-/// Warn about actors that were seeded hidden and never revealed.
-///
-/// Tracks still flagged `hidden_by_default` at the end of the build were seeded
-/// hidden and no entrance action (fade-in, wipe-in, ...) ever lifted them —
-/// they will never be visible. The flag is maintained by
-/// `lift_hidden_by_default`, which every entrance action routes through.
+/// Warn about actors still marked `hidden_by_default` after build.
+/// Entrance actions clear the flag via `lift_hidden_by_default`.
 pub(super) fn validate_reveals(timeline: &Timeline, diagnostics: &mut Vec<Diagnostic>) {
-    // Generated sub-actors (graph ticks, bar labels) render through
-    // their parent primitive, so an ancestor's reveal counts as their
-    // own. `parent_of` is derived from the children lists rather than
-    // trusting the stored `parent` back-reference.
-    // An ancestor counts as revealing only when its opacity genuinely
-    // ramps 0 → positive (an entrance window). A declaration-time
-    // constant keyframe — visible-by-default containers carry one — is
-    // not a reveal: counting it suppressed warnings for hidden Graph
-    // children, whose own seeded 0 multiplies the ancestor's opacity to
-    // zero regardless (probe 010).
+    // Resolve parents from child lists, not stored back-references.
+    // An ancestor reveals descendants only when opacity rises from zero.
+    // A constant visible container must not mask warnings for hidden Graph children.
     let parent_of = timeline.parent_of();
     let opacity_reveals = |pt: &crate::timeline::PropertyTrack<f32>| -> bool {
         let mut saw_zero_at: Option<u64> = None;
@@ -516,9 +491,7 @@ pub(super) fn validate_reveals(timeline: &Timeline, diagnostics: &mut Vec<Diagno
         }
         false
     };
-    // Generated sub-actors (graph tick labels, bar labels) render through
-    // their parent primitive and are not individually targetable, so they
-    // follow the parent's entrance by construction and never warn.
+    // Generated ticks/labels inherit the parent’s entrance and cannot be targeted directly.
     let is_generated_sub = |label: &str| -> bool {
         label.contains("_tick_x_") || label.contains("_tick_y_") || label.contains("_bar_label_")
     };
@@ -551,13 +524,9 @@ pub(super) fn validate_reveals(timeline: &Timeline, diagnostics: &mut Vec<Diagno
     }
 }
 
-/// Bake scene statistics, then check the declared duration and the loop seam.
-///
-/// A declared duration overrides the keyframe-inferred length, so anything
-/// authored past it is never played. That truncation is the documented
-/// contract (`docs/spec.md`, "overrides keyframe-inferred duration") and the
-/// composition path has always done it per scene, but doing it silently would
-/// strand authored animation with no feedback — say so instead.
+/// Bake statistics, then check duration and loop continuity.
+/// Warn when authored beats are cut by an explicit duration (docs/spec.md,
+/// "overrides keyframe-inferred duration").
 pub(super) fn validate_duration_and_seam(
     timeline: &mut Timeline,
     diagnostics: &mut Vec<Diagnostic>,
@@ -581,22 +550,13 @@ pub(super) fn validate_duration_and_seam(
         }
     }
 
-    // Bake scene statistics before the loop seam check and before env_base is
-    // frozen.
+    // Bake statistics before checking the seam and freezing `env_base`.
     if timeline.stats_used {
         crate::timeline::scene_stats::bake_scene_stats(timeline);
     }
 
-    // Loop seam check. A scene that declares `config { seamless_loop: true }`
-    // is replayed end-to-start, so any keyframed value that differs between
-    // the first and last frame shows up as a jump every cycle — the single
-    // most common way a "looping" scene fails to loop.
-    //
-    // v1 scope, deliberately: only *keyframed* values are sampled. What an
-    // `always` block computes, and a plot `func` transition, are frame-time
-    // functions rather than tracks, so the build cannot see them and does
-    // not lint them (a sine of the frame time wraps by construction when the
-    // period divides the scene; only the author can know that).
+    // With `seamless_loop`, check keyframed values for an end-to-start jump.
+    // Frame-time `always` and plot function transitions are outside this lint.
     if !timeline.seamless_loop {
         return;
     }
@@ -620,8 +580,7 @@ pub(super) fn validate_duration_and_seam(
             let last = timeline.world.read_property_value(id, field, end_ms);
             let wraps = match (&first, &last) {
                 (Some(a), Some(b)) => crate::timeline::values_wrap(a, b),
-                // One side never sampled: the property is constant
-                // across the scene, which wraps trivially.
+                // Unsampled properties are constant across this scene.
                 _ => true,
             };
             if !wraps {
@@ -629,9 +588,7 @@ pub(super) fn validate_duration_and_seam(
             }
         }
     }
-    // The camera is not a track, so the actor walk above cannot see
-    // it — and a scene that ends pushed in and restarts unzoomed
-    // jumps at the seam exactly like any other un-wrapped value.
+    // Camera values live outside actor tracks and also need a seam check.
     if timeline.camera.is_authored() {
         for (axis, first, last) in timeline.camera.seam_pairs(0, end_ms) {
             if !crate::timeline::values_wrap(&first, &last) {
@@ -639,7 +596,6 @@ pub(super) fn validate_duration_and_seam(
             }
         }
     }
-    // Baked scene statistics are data, so check that they wrap cleanly.
     if timeline.stats_used {
         for key in [
             "scene.stats.motion",
@@ -690,16 +646,8 @@ pub(super) fn validate_duration_and_seam(
     );
 }
 
-/// Check primitive registration and `always` writes that cannot take effect.
-///
-/// Every track's primitive identity must resolve: identity is required when the
-/// entity is spawned, so a miss means the declared primitive is not registered
-/// (typically an extension whose plugin is not loaded). Warn once here rather
-/// than silently rendering nothing every frame.
-///
-/// The `always` half warns for a per-frame write that the modifier runtime has
-/// nowhere to put (`solo` is assignable but deliberately not animatable) and
-/// for a write over a property that also has keyframes.
+/// Warn about unavailable primitives (often unloaded plugins), unsupported
+/// frame-time writes such as `solo`, and `always` writes over animated tracks.
 pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Diagnostic>) {
     for (label, id) in timeline.world.tracks.iter() {
         let actor_type = timeline.world.actor_type(id);
@@ -721,7 +669,6 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
         }
     }
 
-    // Include writes in conditional and loop bodies as well as direct statements.
     animatix_syntax::walk::walk_stmts(&timeline.modifiers, &mut |stmt| {
         if let crate::ast::Stmt::Assignment {
             target,
@@ -771,10 +718,7 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
             } else if let Some(id) = id
                 && timeline.world.is_property_animated(id, property)
             {
-                // Only a property that actually *moves* is worth warning
-                // about: the build seeds a constant keyframe for most
-                // declared properties, and a frame-time write over a
-                // value that never changes silently overrides nothing.
+                // Ignore constant seed keys: an `always` write does not hide animation there.
                 diagnostics.push(
                         Diagnostic::warning(
                             DiagnosticCode::AlwaysOverridesKeyframes,

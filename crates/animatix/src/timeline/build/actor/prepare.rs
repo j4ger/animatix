@@ -45,10 +45,8 @@ pub(super) fn resolve_root_size(
 
 /// Apply the prepared `size` declaration to a track's layout geometry.
 ///
-/// The `ChildSizeSpec` and the authored expression were parsed once in the
-/// prepare pass (`extract_actor_properties`); this step only stores the spec and
-/// emits the keyword diagnostics. Re-reading `props` here would be a second
-/// parse and a second place for percent/keyword semantics to drift.
+/// Reuse the spec parsed by `extract_actor_properties`; parsing twice risks
+/// inconsistent percent/keyword semantics.
 pub(super) fn apply_size_spec(
     geometry: &mut GeometryTracks,
     primitive: &PrimitiveFamilyDescriptor,
@@ -70,7 +68,6 @@ pub(super) fn apply_size_spec(
         return;
     };
 
-    // Warn on auto/fit for non-container primitives.
     if !is_container && matches!(keyword, "auto" | "fit") {
         diagnostics.push(
             Diagnostic::warning(
@@ -130,8 +127,7 @@ impl Timeline {
             return true;
         }
 
-        // Extension primitives are dispatched through the active runtime
-        // registry. Built-ins remain on the static actor-kind path below.
+        // Use the runtime registry for extensions and static dispatch for built-ins.
         let registry = self.primitive_registry.clone();
         if let Some(primitive) = registry.find(ty)
             && !registry.is_builtin(ty)
@@ -155,9 +151,7 @@ impl Timeline {
             );
         }
 
-        // A behavior can be registered directly on the behavior table without
-        // a PrimitiveRegistry entry (the public `BehaviorRegistry` API). Keep
-        // that path usable with the same build prologue.
+        // Public `BehaviorRegistry` entries can exist without a primitive registration.
         if let Some(def) = self.behavior_registry.find(ty).cloned()
             && let crate::timeline::behavior::BehaviorSource::Extension(primitive) = &def.source
         {
@@ -178,9 +172,7 @@ impl Timeline {
         false
     }
 
-    /// Build one runtime extension actor through the shared extension
-    /// prologue (`build`, identity, caps, first-seen, common properties and
-    /// extension-property slots), then assign its resolved behavior id.
+    /// Build an extension via the common prologue, then set its resolved behavior ID.
     #[allow(clippy::too_many_arguments)]
     fn build_extension_actor(
         &mut self,
@@ -229,24 +221,18 @@ impl Timeline {
                     entity.clear_method_table_id();
                 }
             }
-            // Identity lives in `World`; set it from the registration type so
-            // caps and plan lookups resolve the extension primitive (and a
-            // re-declaration cannot keep a stale type).
+            // Set World identity from registration so re-declaration cannot keep stale caps or plans.
             self.world.set_identity(id, ty);
             self.world.set_caps(id, caps);
             if let Some(def) = self.behavior_registry.find(ty) {
                 let behavior_id = def.id;
                 self.world.set_behavior(id, behavior_id);
             }
-            // Extension builds create the track; mirror the built-in path so
-            // the actor is visible from its declaration time instead of being
-            // skipped forever (first_seen_ms = MAX).
+            // Set first-seen time: the extension build only creates the track, seeded at MAX.
             self.world.meta.record_first_seen(id, time_ms as u64);
         }
         self.process_inline_items(time_ms, children, label, diagnostics);
-        // Extension builds only create the track; apply the common actor
-        // properties (at/anchor/offset, opacity, size) so extension actors
-        // behave like built-ins.
+        // Apply common position, opacity, and size so extensions match built-in actors.
         self.apply_extension_common_properties(label, ty, props, modifiers, time_ms, diagnostics);
         self.write_extension_properties_for_decl(label, ty, props, modifiers, time_ms, diagnostics);
         self.warn_unknown_declaration_properties(label, ty, props, diagnostics);
@@ -300,9 +286,7 @@ impl Timeline {
             .info_of(ty)
             .map(PrimitiveFamilyDescriptor::from_info)
             .unwrap_or_default();
-        // Math coordinate auto-mapping: if the parent carries a coordinate
-        // frame component, map child positions from math coordinates to screen
-        // pixels.
+        // Map to screen pixels when the parent carries a coordinate frame.
         let mapped_props = if let Some(p_label) = parent_label {
             if self.coordinate_frame_for(p_label).is_some() {
                 self.map_props_to_graph_parent(p_label, props, time_ms, diagnostics)
@@ -343,10 +327,8 @@ impl Timeline {
             );
         }
 
-        // Set the parent's identity before processing children so the
-        // layout-managed-child check can inspect the parent's kind. Only create
-        // the track entry if the actor has children (otherwise skip to avoid
-        // breaking is_first_decl).
+        // Set parent identity before checking layout children. Do not create a
+        // childless actor early; that would hide its first-declaration status.
         if !children.is_empty() {
             let track_id = self.world.spawn(label, ty);
             self.world.set_identity(track_id, ty);
