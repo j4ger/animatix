@@ -28,11 +28,8 @@ pub struct Diagnostic {
     pub message: String,
     /// An optional error code for categorisation.
     pub code: Option<std::sync::Arc<str>>,
-    /// The identifier the diagnostic is about, when the producer recorded
-    /// one (`undefined-label` → the missing label, `unknown-callable` → the
-    /// function, `unused-label` → the declaration's name).
-    ///
-    /// Consumers must read this instead of re-parsing the English message.
+    /// Subject identifier (e.g. missing label, unknown callable, unused
+    /// declaration). Consumers must not parse the display message.
     pub subject: Option<std::sync::Arc<str>>,
 }
 
@@ -84,12 +81,7 @@ pub struct LintConfig {
 }
 
 impl LintConfig {
-    /// A stable fingerprint of the configuration's effect on output.
-    ///
-    /// `HashSet` iteration order is unspecified, so the disabled codes are
-    /// sorted before hashing; two configs with the same codes and the same
-    /// `disable_all_warnings` always produce the same value, which is what a
-    /// diagnostics cache keys on.
+    /// Stable cache key. Sort disabled codes so HashSet order cannot change it.
     pub fn fingerprint(&self) -> u64 {
         use std::hash::{Hash, Hasher};
 
@@ -196,7 +188,6 @@ pub fn collect_diagnostics_with_config(
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
 
-    // 1. Chumsky parse errors (structured with positions)
     for error in parse_errors {
         let end_span = Span::from_range(source, error.span.clone());
         diagnostics.push(Diagnostic {
@@ -213,7 +204,6 @@ pub fn collect_diagnostics_with_config(
         });
     }
 
-    // 2. Semantic checks (if AST is available)
     if let Some(stmts) = ast {
         let mut syntax_diagnostics =
             animatix_syntax::semantic_diagnostics::collect_semantic_diagnostics(
@@ -243,15 +233,8 @@ pub fn collect_diagnostics_with_config(
         ));
     }
 
-    // 2b. Suppress semantic warnings that share a line with a parse error.
-    //
-    // Error recovery (chumsky `skip_then_retry_until`) resumes at the next
-    // statement start, so the tokens it skipped can still be re-read as a
-    // malformed statement — e.g. a garbage line `@@@ nope @@@` parses as an
-    // call `nope`, yielding a phantom "unknown callable". That warning is an
-    // artefact of the recovery, not a real problem with the source, so drop
-    // warnings on any line that already carries a parse error. Errors are
-    // never suppressed.
+    // Recovery can re-read skipped tokens as statements (e.g. @@@ nope @@@
+    // as a call to nope). Drop warnings on parse-error lines, never errors.
     let parse_error_lines: HashSet<usize> =
         diagnostics.iter().filter(|d| d.is_error()).map(|d| d.line).collect();
     if !parse_error_lines.is_empty() {
@@ -262,17 +245,13 @@ pub fn collect_diagnostics_with_config(
         });
     }
 
-    // 3. Filter based on lint config
     diagnostics.retain(|d| {
-        // Never suppress errors
         if d.severity == DiagnosticSeverity::Error {
             return true;
         }
-        // Check if all warnings are disabled
         if config.disable_all_warnings && d.severity == DiagnosticSeverity::Warning {
             return false;
         }
-        // Check if specific code is disabled
         if let Some(code) = &d.code
             && config.is_disabled(code)
         {
@@ -499,14 +478,9 @@ fn actor_roots<'a>(expr: &'a Expr, roots: &mut Vec<&'a str>) {
     }
 }
 
-/// Convert a syntax-level diagnostic into the analyzer DTO.
-///
-/// This is the **only** syntax→analyzer boundary: syntax locations are 1-based
-/// and may carry either a byte span or line/column, while the analyzer DTO is
-/// 0-based. Byte spans win when the producer recorded one, because producers
-/// such as the type checker hold only a property's `value_span` and no text;
-/// resolving that span against `source` is what lands the diagnostic on the
-/// offending property instead of the file start.
+/// The sole syntax-to-analyzer boundary (1-based to 0-based). Prefer
+/// resolving byte spans against `source`, since type diagnostics may have
+/// only a `value_span` and no line information.
 pub(crate) fn convert_syntax_diagnostic(
     source: &str,
     d: animatix_syntax::diagnostics::Diagnostic,

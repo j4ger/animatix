@@ -57,11 +57,7 @@ impl Analyzer {
         self
     }
 
-    /// Replace extension metadata without re-parsing source.
-    ///
-    /// Applying an identical manifest is a no-op: callers such as the LSP
-    /// keystroke path may hold a freshly merged (but equal) manifest and must
-    /// not pay for a second rebuild.
+    /// Update metadata without reparsing. An equal manifest skips the rebuild.
     pub fn set_extension_manifest(&mut self, manifest: ExtensionManifest) {
         if self.extension_manifest == manifest {
             return;
@@ -70,13 +66,8 @@ impl Analyzer {
         self.rebuild_symbols();
     }
 
-    /// Replace the source text and extension metadata together, rebuilding at
-    /// most once.
-    ///
-    /// This is the per-keystroke entry point: when both the text and the
-    /// merged manifest changed, parsing happens once and the symbol table is
-    /// built once against the new manifest. When neither changed, it is a
-    /// no-op.
+    /// Keystroke path: parse only changed text and rebuild once against the
+    /// new manifest. Unchanged inputs are a no-op.
     pub fn update_with_manifest(&mut self, source: &str, manifest: ExtensionManifest) {
         let source_changed = self.source != source;
         let manifest_changed = self.extension_manifest != manifest;
@@ -91,17 +82,11 @@ impl Analyzer {
         self.rebuild_symbols();
     }
 
-    /// Merge symbols resolved from this file's imports into the symbol table.
-    ///
-    /// The per-file table only knows the file's own definitions, so semantic
-    /// diagnostics (e.g. `unknown-type`) would flag instances of imported
-    /// `pub component` types. This loads the module graph for the analyzer's
-    /// file path, caches the resolved table, and merges it (local definitions
-    /// win). Later [`Analyzer::update`] / `set_extension_manifest` rebuilds
-    /// reuse the cache, so editors can call this once per opened file without
-    /// per-keystroke disk reads. Best effort: silently does nothing without a
-    /// path or when imports fail to resolve. Call
-    /// [`Analyzer::clear_import_symbols`] when known imports change on disk.
+    /// Resolve and cache imports so diagnostics know imported `pub component`
+    /// types. Local symbols win. [`Analyzer::update`] and manifest changes
+    /// reuse this cache to avoid keystroke-time disk reads. No path or failed
+    /// resolution is a no-op; call [`Analyzer::clear_import_symbols`] when
+    /// known imports change on disk.
     pub fn merge_import_symbols(&mut self) {
         let Some(path) = self.path.clone() else {
             return;
@@ -129,11 +114,8 @@ impl Analyzer {
         self.update_with_manifest(source, manifest);
     }
 
-    /// Parse source once and keep the token stream it produced.
-    ///
-    /// Tokenizing again in `rebuild_symbols` would lex the same source a
-    /// second time (the lexer is ~4% of a keystroke rebuild, and the tokens
-    /// are needed for hover/completion/highlighting queries anyway).
+    /// Reuse the parse token stream for symbol rebuilds and editor queries;
+    /// lexing is ~4% of a keystroke rebuild.
     fn parse_source(&mut self, source: &str) {
         let parsed = animatix_syntax::parser::parse_source_complete(source);
         self.ast = parsed.ast;
@@ -145,29 +127,16 @@ impl Analyzer {
         self.token_issues = parsed.token_issues;
     }
 
-    /// Rebuild the symbol table from the current source and occurrence stream.
-    ///
-    /// **Traversal budget: three AST walks per edit.** This is the per-keystroke
-    /// hot path, so keep it that way:
-    ///
-    /// 1. `SymbolTable::build` declaration pass (labels, components, scenes).
-    /// 2. `SymbolTable::build` reference pass (`referenced_labels`).
-    /// 3. `TypeEnv::check_statements` (type diagnostics; its alias registration
-    ///    is top-level only).
-    ///
-    /// The component registry is read from the definitions collected in pass 1
-    /// instead of re-walking the AST, and `enrich_positions` reads occurrences
-    /// and tokens only. Adding another walk here needs a measurement.
+    /// **Three AST walks per keystroke:** declarations, references, and type
+    /// checking (alias registration is top-level only). Reuse collected
+    /// component definitions; enrich positions from occurrences/tokens alone.
+    /// Measure before adding another traversal.
     fn rebuild_symbols(&mut self) {
         let source = &self.source;
         let occurrences = &self.occurrences;
-        // One line index serves every position conversion in this rebuild:
-        // declaration enrichment, syntax diagnostics, and later queries that
-        // receive the resulting spans. Building it per declaration made the
-        // per-keystroke path O(n²) on declaration-heavy files.
+        // Reuse one line index for all positions; indexing per declaration is O(n²).
         let line_index = animatix_syntax::token::LineIndex::new(source);
 
-        // Build the symbol table: one declaration pass, one reference pass.
         let mut table = if let Some(ref stmts) = self.ast {
             let mut table = SymbolTable::build(stmts);
             Self::enrich_positions(occurrences, &self.tokens, &line_index, &mut table);
@@ -179,10 +148,8 @@ impl Analyzer {
             table.merge(resolved);
         }
 
-        // Cache lint config from source comments
         self.lint_config = diagnostics::LintConfig::from_source(source);
 
-        // Run type checker
         self.type_diagnostics = if let Some(ref stmts) = self.ast {
             let components = Self::build_component_registry(&table);
             let module_fns = animatix_syntax::module::ModuleGraph::collect_module_fns(stmts);
@@ -222,12 +189,8 @@ impl Analyzer {
 
         self.symbols = table;
 
-        // Every caller of this function changes something the diagnostics
-        // depend on (source, manifest, or imported symbols), so invalidating
-        // here covers the whole state-change surface: `update`,
-        // `update_with_manifest`, `merge_import_symbols`,
-        // `clear_import_symbols`, and `set_extension_manifest` all route
-        // through it.
+        // Source, manifest, and import changes all rebuild here; invalidate
+        // their cached diagnostics together.
         *self.diagnostics_cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.rebuild_count += 1;
     }
@@ -241,12 +204,7 @@ impl Analyzer {
         self.rebuild_count
     }
 
-    /// Build the type checker's component registry from the declarations the
-    /// symbol-table pass already collected.
-    ///
-    /// Reading [`SymbolTable::component_defs`] instead of walking the AST keeps
-    /// the component registry free: the definitions were cloned once during
-    /// declaration collection.
+    /// Reuse [`SymbolTable::component_defs`] instead of walking the AST again.
     fn build_component_registry(
         table: &SymbolTable,
     ) -> std::collections::HashMap<String, animatix_syntax::module::ComponentEntry> {

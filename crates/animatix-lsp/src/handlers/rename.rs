@@ -22,9 +22,7 @@ pub(crate) async fn prepare_rename(
         };
         match analyzer.rename_at(position.line as usize, position.character as usize) {
             Ok(target) => target.range,
-            // Refusing here is what makes the editor show "cannot rename"
-            // instead of letting the user type a name that would be
-            // rejected at apply time.
+            // Refuse before the editor offers a name that apply would reject.
             Err(_) => return Ok(None),
         }
     };
@@ -44,8 +42,7 @@ pub(crate) async fn rename(
     let new_name = params.new_name;
 
     if let Err(reason) = animatix_analyzer::validate_new_name(&new_name) {
-        // Rejecting without an edit surfaces the reason through the client
-        // rather than writing a name the analyzer would then flag.
+        // Surface the reason without writing a name the analyzer would reject.
         backend
             .client
             .show_message(MessageType::ERROR, format!("Rename failed: {reason}"))
@@ -74,12 +71,8 @@ pub(crate) async fn rename(
 
     let mut changes: HashMap<Url, Vec<TextEdit>> = HashMap::new();
 
-    // The originating file uses cursor-based scope resolution. Other files
-    // fall back to name lookup, with one safety guard: a file that
-    // *declares its own* binding of the same name keeps it — those
-    // occurrences are its own symbol, not the renamed one, and rewriting
-    // them would be a silent wrong edit. Files that merely reference an
-    // imported name (no declaration of their own) are renamed.
+    // Other files lack cursor scope: only rename imported references,
+    // preserving any file-local declaration of the same name.
     let workspace = backend.cached_workspace.lock().await;
     let target_path = uri_to_path(&uri);
     for (file_uri, file_analyzer) in analyzers.iter() {
@@ -87,17 +80,13 @@ pub(crate) async fn rename(
             target.references.clone()
         } else {
             let file_path = uri_to_path(file_uri);
-            // Only rewrite another file's occurrences when that file
-            // reaches the renamed module through its imports (directly or
-            // via a re-exporting intermediate): a same-named identifier
-            // elsewhere is a different symbol, and rewriting it on name
-            // coincidence is a silent wrong edit.
+            // Require direct or re-exported import reachability. A same
+            // name in an unrelated file is not the same symbol.
             let imports_target = match (workspace.as_deref(), &target_path, &file_path) {
                 (Some(workspace), Some(target_path), Some(file_path)) => {
                     workspace.imports_transitively(file_path, target_path)
                 },
-                // Without a workspace (single-file session) there is no
-                // cross-file set to be wrong about.
+                // There are no cross-file edits without a workspace.
                 _ => false,
             };
             if !imports_target

@@ -28,15 +28,12 @@ pub(crate) async fn code_action(
     };
     let index = LineIndex::new(analyzer.source());
 
-    // Diagnostics are computed once per request and reused by every
-    // action family below: each pass is a full re-check (~0.4ms on a
-    // large file), and the cleanup actions need the same set.
+    // Share one full diagnostic re-check with the cleanup actions (~0.4ms
+    // on a large file).
     let diagnostics = analyzer.diagnostics();
 
     for diagnostic in diagnostics.iter() {
-        // Only act on diagnostics the client actually asked about: the
-        // request carries the visible range, and offering a fix for an
-        // off-screen problem would apply an edit the user never saw.
+        // Do not offer edits for diagnostics outside the requested range.
         if !range_contains(requested, diagnostic, &index) {
             continue;
         }
@@ -49,8 +46,7 @@ pub(crate) async fn code_action(
                 if let Some(misspelled) = diagnostic.subject.clone().filter(|s| !s.is_empty()) {
                     let candidates =
                         animatix_analyzer::suggest_label_names(analyzer.symbols(), &misspelled, 3);
-                    // A single unambiguous correction is the preferred fix;
-                    // several candidates leave the choice to the author.
+                    // Prefer only an unambiguous correction.
                     let unambiguous = candidates.len() == 1;
                     for candidate in candidates {
                         actions.push(CodeActionOrCommand::CodeAction(CodeAction {
@@ -115,14 +111,11 @@ pub(crate) async fn code_action(
         }
     }
 
-    // A file-wide cleanup is offered when the document has several unused
-    // top-level declarations: deleting them one at a time is tedious on
-    // content like a dashboard with dozens of retired actors.
+    // Offer a bulk cleanup once several unused top-level declarations remain.
     if let Some(action) = remove_all_unused_action(analyzer, &diagnostics, &url) {
         actions.push(CodeActionOrCommand::CodeAction(action));
     }
-    // A cleanup spanning several open documents gets its own action, so
-    // the user does not have to run the per-file one in each tab.
+    // Offer a separate cleanup across open documents.
     if let Some(action) = remove_all_unused_workspace_action(&analyzers, &diagnostics) {
         actions.push(CodeActionOrCommand::CodeAction(action));
     }
@@ -134,10 +127,7 @@ pub(crate) async fn code_action(
     }
 }
 
-/// True when `diagnostic`'s range falls inside `range`.
-///
-/// A client asks for actions over the range the user is looking at; offering
-/// an edit outside it would apply a change the user never saw.
+/// Limit edits to diagnostics in the client's requested range.
 fn range_contains(
     range: Range,
     diagnostic: &animatix_analyzer::Diagnostic,
@@ -201,10 +191,7 @@ fn replace_range_edit(
 // the analyzer fills from the emitting check; the English message text is
 // display-only and is never parsed.
 
-/// Build the "declare the missing actor" quick fix.
-///
-/// Inserts the declaration before the first keyframe (or `always` block, or
-/// end of file) so it precedes every use the author is reaching for.
+/// Insert a missing actor before the first keyframe or `always`, or at EOF.
 fn declare_actor_action(source: &str, url: &Url, name: &str) -> Option<CodeAction> {
     let line = animatix_analyzer::declaration_insertion_line(source);
     let edit = TextEdit {
@@ -229,11 +216,8 @@ fn declare_actor_action(source: &str, url: &Url, name: &str) -> Option<CodeActio
     })
 }
 
-/// Build the "remove the unused declaration" quick fix.
-///
-/// The removal range covers the whole statement (brace-matched), and is only
-/// offered for actors and `let` bindings — unused components and other kinds
-/// may be intentional scaffolding a quick fix should not delete.
+/// Remove the whole brace-matched actor or `let` statement. Keep unused
+/// components and other declarations that may be intentional scaffolding.
 fn remove_declaration_action(
     analyzer: &animatix_analyzer::Analyzer,
     url: &Url,

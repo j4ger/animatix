@@ -1,7 +1,4 @@
-//! The backend and its server lifecycle.
-//!
-//! `LanguageServer` is implemented exactly once here: lifecycle events stay in
-//! this module and each request method delegates to its handler family.
+//! LSP lifecycle and request dispatch. This is the sole `LanguageServer` impl.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -47,25 +44,20 @@ pub(crate) const SEMANTIC_TOKEN_TYPES: &[&str] = &[
 /// The LSP server backend.
 pub(crate) struct Backend {
     pub(crate) client: Client,
-    /// Analyzer instances per document URI.
-    /// `Analyzer` is not `Clone` — we hold it behind a mutex and call query
-    /// methods while the lock is held (queries are fast).
+    /// Query per-document analyzers under the lock; they are not `Clone`.
     pub(crate) analyzers: Mutex<HashMap<String, Analyzer>>,
     /// Cached workspace for cross-file analysis.
     /// Rebuilt when files are opened, changed, or closed.
     pub(crate) cached_workspace: Mutex<Option<Arc<Workspace>>>,
     /// Analyzer-only extension manifests loaded from the document workspace.
     manifests: Mutex<Vec<ExtensionManifest>>,
-    /// Per-directory manifest cache, so keystroke-level updates do not rescan
-    /// the directory and re-parse every `*.amx-plugin.toml` on disk.
+    /// Directory cache: keystrokes never rescan plugin manifests.
     manifest_cache: Mutex<HashMap<PathBuf, ManifestCacheEntry>>,
 }
 
 /// Cached manifest discovery for one directory, keyed by content fingerprint.
 struct ManifestCacheEntry {
-    /// Combined fingerprint of the manifests found in the directory.
     fingerprint: u64,
-    /// The merged manifests that fingerprint represents.
     manifests: Vec<ExtensionManifest>,
 }
 
@@ -80,14 +72,8 @@ impl Backend {
         }
     }
 
-    /// Reload `*.amx-plugin.toml` manifests for a document's directory.
-    ///
-    /// Discovery is fingerprint-cached: a redisplay of the same directory with
-    /// unchanged manifest content reuses the parsed manifests. The fingerprint
-    /// still requires reading the manifest files (their content is part of it),
-    /// so this is called only when manifests could actually have changed —
-    /// document open, save, or a watched-file notification — never on an
-    /// ordinary keystroke.
+    /// Fingerprint `*.amx-plugin.toml` contents to reuse parsed manifests.
+    /// The fingerprint still reads disk: call on open/save/watch, not edits.
     async fn refresh_manifests(&self, path: Option<&Path>) {
         let Some(dir) = path.and_then(Path::parent) else {
             *self.manifests.lock().await = Vec::new();
@@ -118,11 +104,8 @@ impl Backend {
         *self.manifests.lock().await = manifests;
     }
 
-    /// Update the analyzer for a document. Rebuilds workspace if needed.
-    ///
-    /// Manifest refresh is *not* part of this path: it reads the filesystem,
-    /// and this runs on every keystroke. Call [`Backend::reload_manifests`]
-    /// first from the events where manifests could have changed.
+    /// Update an analyzer and its workspace without refreshing manifests.
+    /// Use [`Backend::reload_manifests`] on events where disk content may change.
     async fn update_analyzer(&self, uri: String, text: String) {
         let path = uri_to_path(&uri);
         let manifest = ExtensionManifest::merge(&self.manifests.lock().await);
@@ -131,19 +114,12 @@ impl Backend {
             let mut analyzers = self.analyzers.lock().await;
             is_new = !analyzers.contains_key(&uri);
             if let Some(analyzer) = analyzers.get_mut(&uri) {
-                // Both inputs may have changed this keystroke. Applying them
-                // together parses once and rebuilds the symbol table once;
-                // an equal manifest is a no-op.
+                // Apply both changes in one symbol-table rebuild.
                 analyzer.update_with_manifest(&text, manifest);
             } else {
-                // Construction installs the manifest before the first
-                // rebuild, so a new document does not rebuild once for the
-                // constructor and again for the manifest.
                 let mut analyzer =
                     Analyzer::new_with_path_and_manifest(&text, path.clone(), manifest);
-                // Populate the import-symbol cache once per opened document
-                // so diagnostics see imported `pub component` types. Later
-                // edits reuse the cache (see Analyzer::merge_import_symbols).
+                // Seed imported symbols for diagnostics; edits reuse the cache.
                 analyzer.merge_import_symbols();
                 analyzers.insert(uri.clone(), analyzer);
             }
@@ -156,10 +132,7 @@ impl Backend {
         }
     }
 
-    /// Refresh manifests from disk, then apply them to every open document.
-    ///
-    /// Call this from the events where a manifest can plausibly have changed —
-    /// document open, save, or an external file change — not per keystroke.
+    /// Refresh disk manifests for all documents on open/save/watch, not edits.
     async fn reload_manifests(&self, path: Option<&Path>) {
         let before = self.manifests.lock().await.clone();
         self.refresh_manifests(path).await;
@@ -183,8 +156,7 @@ impl Backend {
         self.rebuild_workspace().await;
     }
 
-    /// Build a workspace from all open documents.
-    /// Full rebuild — use when files are opened or closed.
+    /// Rebuild the workspace when a document opens or closes.
     async fn rebuild_workspace(&self) {
         let workspace = {
             let analyzers = self.analyzers.lock().await;
@@ -204,8 +176,7 @@ impl Backend {
         *cached = workspace;
     }
 
-    /// Incrementally update a single file in the cached workspace.
-    /// Much faster than full rebuild for keystroke-level changes.
+    /// Update one cached workspace file on the keystroke path.
     async fn update_workspace_file(&self, uri: &str, source: &str) {
         let cached = self.cached_workspace.lock().await;
         if let Some(workspace) = cached.as_ref() {
@@ -220,9 +191,7 @@ impl Backend {
         }
     }
 
-    /// Republish diagnostics for every open document: after a save or an
-    /// external change to an imported file, both the changed file and the
-    /// files importing it may have different diagnostics.
+    /// Republish after save/watch because importers may gain new diagnostics.
     async fn republish_all_diagnostics(&self) {
         let uris: Vec<String> = self.analyzers.lock().await.keys().cloned().collect();
         for open_uri in uris {
@@ -289,9 +258,7 @@ impl LanguageServer for Backend {
                     TextDocumentSyncOptions {
                         open_close: Some(true),
                         change: Some(TextDocumentSyncKind::FULL),
-                        // Receive did_save: the natural point to re-resolve
-                        // imports from disk (imported files may have changed
-                        // since this document was opened).
+                        // Save can discover imports changed since open.
                         save: Some(TextDocumentSyncSaveOptions::SaveOptions(SaveOptions {
                             include_text: Some(true),
                         })),
@@ -314,8 +281,7 @@ impl LanguageServer for Backend {
                 references_provider: Some(OneOf::Left(true)),
                 code_action_provider: Some(CodeActionProviderCapability::Options(
                     CodeActionOptions {
-                        // Only spelling fixes for now; the kind hint lets
-                        // clients group them under "Quick Fix".
+                        // Advertise the kinds so clients can group actions.
                         code_action_kinds: Some(vec![
                             CodeActionKind::QUICKFIX,
                             CodeActionKind::SOURCE,
@@ -328,9 +294,8 @@ impl LanguageServer for Backend {
                     prepare_provider: Some(true),
                     work_done_progress_options: Default::default(),
                 })),
-                // Watch `.amx` sources and plugin manifests so a change to an
-                // imported module or an extension manifest on disk (not open
-                // in the editor) refreshes the affected documents.
+                // Refresh dependents even when the changed import/manifest
+                // is not open in the editor.
                 workspace: Some(WorkspaceServerCapabilities {
                     workspace_folders: None,
                     file_operations: None,
@@ -369,7 +334,6 @@ impl LanguageServer for Backend {
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
         let uri = params.text_document.uri.to_string();
         let text = params.text_document.text;
-        // Opening a document is a natural point to pick up manifests on disk.
         self.reload_manifests(uri_to_path(&uri).as_deref()).await;
         self.update_analyzer(uri.clone(), text).await;
         self.publish_diagnostics(&uri).await;
@@ -378,7 +342,7 @@ impl LanguageServer for Backend {
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
         let uri = params.text_document.uri.to_string();
         if let Some(change) = params.content_changes.into_iter().next() {
-            // Keystroke path: no filesystem work beyond re-parsing the buffer.
+            // Parse the editor buffer without reading disk.
             self.update_analyzer(uri.clone(), change.text).await;
             self.publish_diagnostics(&uri).await;
         }
@@ -386,11 +350,7 @@ impl LanguageServer for Backend {
 
     async fn did_save(&self, params: DidSaveTextDocumentParams) {
         let saved_uri = params.text_document.uri;
-        // A save is the natural point to re-resolve imports from disk:
-        // imported files may have changed since each document was opened.
-        // merge_import_symbols refreshes the cached import table and rebuilds.
-        // Manifests are refreshed too — a save often follows adding or editing
-        // a plugin manifest in the same directory.
+        // Save refreshes both manifests and cached imported symbols from disk.
         self.reload_manifests(uri_to_path(saved_uri.as_ref()).as_deref()).await;
         {
             let mut analyzers = self.analyzers.lock().await;
@@ -402,9 +362,7 @@ impl LanguageServer for Backend {
     }
 
     async fn did_change_watched_files(&self, params: DidChangeWatchedFilesParams) {
-        // An imported file changed outside the editor: re-resolve every open
-        // document's import symbols from disk, then republish, so the
-        // diagnostics of the importing documents track the new content.
+        // An external import change can affect multiple open documents.
         let changed: Vec<PathBuf> = params
             .changes
             .iter()
@@ -424,9 +382,8 @@ impl LanguageServer for Backend {
                 self.reload_manifests(Some(path.as_path())).await;
             }
         }
-        // Import resolution must be re-run whenever a source file changed; it
-        // is a no-op for a manifest-only change, but the diagnostics still
-        // need republishing because the extension symbols just changed.
+        // A manifest-only change republishes extension diagnostics without
+        // re-resolving imports.
         if changed.iter().any(|path| has_amx_extension(path)) {
             let mut analyzers = self.analyzers.lock().await;
             for analyzer in analyzers.values_mut() {
