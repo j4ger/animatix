@@ -1,8 +1,5 @@
-//! Shared frame-source helpers for `verify` and `review`.
-//!
-//! Evaluates rendered RGBA pixels and actor bounds into visibility facts shared
-//! between `verify` and `review`. The reference color is the frame's own modal
-//! color to avoid sRGB/linear mismatches with the declared scene background.
+//! Frame sampling shared by audit, baseline, and storyboard. Ink uses each
+//! frame's modal color to avoid sRGB/linear mismatches with the declared background.
 
 use std::collections::HashMap;
 
@@ -10,18 +7,13 @@ use animatix::composition::{BuildTarget, CompositionScene, TransitionBlend};
 use animatix::timeline::scene_program::SceneProgram;
 use animatix::timeline::{DebugRenderOptions, SceneDimensions};
 
-/// Per-channel difference above which a pixel counts as "ink" (fraction of the
-/// 0..255 range). 0.02 ≈ 5/255 — above dithering/rounding noise, below any
-/// deliberate color choice.
+/// Ink tolerance: 0.02 ≈ 5/255 per channel, above dithering/rounding noise.
 pub(crate) const DEFAULT_TOLERANCE: f64 = 0.02;
 
-/// Minimum number of ink pixels inside an actor's bounds before it is called
-/// visible. Three keeps a stray antialiasing pixel from passing a check.
+/// Require three ink pixels so stray antialiasing doesn't count as visibility.
 pub(crate) const DEFAULT_MIN_INK_PIXELS: u32 = 3;
 
-/// Pixels added around an actor's bounds before sampling. A horizontal `Line`
-/// or `Arrow` has a zero-height bounding box; without padding its own stroke
-/// would fall outside the sampled region and read as invisible.
+/// Include strokes of zero-area bounds (e.g. a horizontal `Line` or `Arrow`).
 pub(crate) const BOUNDS_PAD: f64 = 2.0;
 
 /// A borrowed RGBA8 frame in row-major order (4 bytes per pixel).
@@ -43,12 +35,10 @@ impl<'a> FrameView<'a> {
         })
     }
 
-    /// Frame width in pixels.
     pub(crate) fn width(&self) -> u32 {
         self.width
     }
 
-    /// Frame height in pixels.
     pub(crate) fn height(&self) -> u32 {
         self.height
     }
@@ -69,10 +59,8 @@ impl<'a> FrameView<'a> {
 
     /// The frame's dominant color, quantized to 5 bits per channel.
     ///
-    /// In normal content this is the scene background; a scene where a single
-    /// actor covers most of the canvas would instead report that actor, so
-    /// [`actor_visibility`] on such an actor may under-report. Fine for a
-    /// verification tool whose scenes are background-dominated.
+    /// If an actor covers most of the canvas, its color can dominate and cause
+    /// [`actor_visibility`] to undercount its ink.
     pub(crate) fn modal_color(&self) -> [u8; 4] {
         let mut counts: HashMap<[u8; 4], u32> = HashMap::new();
         for y in 0..self.height {
@@ -100,13 +88,9 @@ impl<'a> FrameView<'a> {
 /// An axis-aligned box in scene/world coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Box2 {
-    /// Left edge.
     pub(crate) x0: f64,
-    /// Top edge.
     pub(crate) y0: f64,
-    /// Right edge.
     pub(crate) x1: f64,
-    /// Bottom edge.
     pub(crate) y1: f64,
 }
 
@@ -132,13 +116,8 @@ impl Box2 {
     }
 }
 
-/// Per-actor world-space bounds recorded during a frame, keyed by
-/// `(scene, label)`.
-///
-/// Reads [`SceneProgram::precise_bounds`], which is only populated on the
-/// observable evaluation path — use
-/// `animatix_render::offscreen::OffscreenRenderer::render_canvas_observable`
-/// so the bounds and the pixels come from the same evaluation.
+/// World-space bounds keyed by `(scene, label)`, from [`SceneProgram::precise_bounds`].
+/// Use `render_canvas_observable` to get bounds and pixels from one evaluation.
 pub(crate) fn bounds_map(program: &SceneProgram, scene: &str) -> HashMap<(String, String), Box2> {
     program
         .precise_bounds
@@ -152,11 +131,7 @@ pub(crate) fn bounds_map(program: &SceneProgram, scene: &str) -> HashMap<(String
         .collect()
 }
 
-/// A resolved scene (or transition blend) at one global time.
-///
-/// Both `verify` and `review` resolve multi-scene time through this single
-/// function, so a transition can never be interpreted differently by the two
-/// commands.
+/// Active scene or transition at a global sample time.
 pub(crate) enum FrameTarget<'a> {
     /// A single-scene file.
     Single {
@@ -180,17 +155,14 @@ pub(crate) enum FrameTarget<'a> {
 /// Stable report description of an active transition.
 #[derive(Clone, Debug)]
 pub(crate) struct TransitionFact {
-    /// Outgoing scene name.
     pub(crate) from_scene: String,
-    /// Incoming scene name.
     pub(crate) to_scene: String,
     /// Raw (linear) progress in `0..=1`.
     pub(crate) progress: f64,
     pub(crate) id: String,
 }
 
-/// Resolve the active scene/transition at `time_s`, or explain why it cannot be
-/// resolved. The error strings match the ones `verify` has always surfaced.
+/// Resolve the scene or transition for `time_s` using the composition clock.
 pub(crate) fn resolve_frame_target<'a>(
     target: &'a BuildTarget,
     time_s: f64,
@@ -290,9 +262,8 @@ pub(crate) fn render_frame_observable(
                 dimensions,
                 DebugRenderOptions::default(),
             )?;
-            // The compositor does not hand back bounds, so a `visible`
-            // check during a blend consults both scenes and accepts a hit
-            // in either (the actor may be in either side of the crossfade).
+            // The compositor returns pixels only; keep scene-local bounds for
+            // both blend endpoints, keyed by scene as well as actor.
             let mut fb = None;
             let from_program = from.timeline.evaluate_program_with_debug(
                 blend.from_local,
@@ -501,21 +472,13 @@ pub(crate) fn actor_visibility(
     }
 }
 
-/// Fraction of pixels that differ between two same-sized frames. Returns `1.0`
-/// for mismatched dimensions (treat as "changed" rather than hiding the
-/// problem).
+/// Fraction of changed pixels, or `1.0` if the frame sizes differ.
 pub(crate) fn differing_fraction(a: &FrameView, b: &FrameView, tolerance: f64) -> f32 {
     region_differing_fraction(a, b, Box2::new(0.0, 0.0, a.width as f64, a.height as f64), tolerance)
 }
 
-/// Fraction of pixels that differ between two same-sized frames *inside
-/// `region`* (clamped to the overlap). Returns `1.0` for mismatched
-/// dimensions. `0.0` when the region has no area.
-///
-/// This is the robust "did the actor actually appear?" measure: a Graph paints
-/// generated axes inside its child curve's bounds, so raw ink cannot tell a
-/// revealed curve from a missing one, but the *change* inside the region
-/// between a hidden time and a shown time can.
+/// Changed-pixel fraction within the clamped region: `1.0` for mismatched
+/// dimensions, `0.0` for an empty region.
 pub(crate) fn region_differing_fraction(
     a: &FrameView,
     b: &FrameView,

@@ -60,15 +60,10 @@ pub fn run(
             (expanded, program.namespaces, program.function_context, diagnostics, disposers)
         },
         Err(e) => {
-            // Report the parse failure through the normal diagnostic
-            // channel (stdout, honouring --format) instead of exiting
-            // on a tracing line. The branch only fires when the module
-            // graph could not parse, so the whole report is the parse
-            // failure — running the analyzer too would duplicate every
-            // error, since it re-parses the same source.
+            // Honor --format on stdout. Skip the analyzer: it would reparse
+            // the same source and duplicate the errors.
             let parse_diagnostics = module_error_diagnostics(&e, &source);
             emit_check_report(&file_label, &source, parse_diagnostics, Vec::new(), format);
-            // Every parse failure is an error, so this always exits 1.
             std::process::exit(1);
         },
     };
@@ -107,7 +102,6 @@ pub fn run(
         ));
     }
 
-    // Run semantic analysis (mirrors lint command behavior)
     let mut analyzer = animatix_analyzer::Analyzer::new_with_path(
         &source,
         if file_label == "-" {
@@ -130,10 +124,7 @@ pub fn run(
         })
         .collect();
 
-    // Build-layer diagnostics that name an actor but carry no position
-    // (they are produced from the runtime track table, which has no
-    // source spans) are anchored at that actor's declaration, so the
-    // report points somewhere useful instead of at 1:1.
+    // Runtime track diagnostics lack spans; anchor them at actor declarations.
     resolve_build_diagnostic_positions(&mut diagnostics, &analyzer);
 
     emit_check_report(&file_label, &source, diagnostics, semantic, format);

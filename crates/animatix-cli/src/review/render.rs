@@ -1,8 +1,5 @@
-//! Optional render tier for `animatix audit`.
-//!
-//! Rendering is CPU-reviewed first and GPU-checked second: structural facts are
-//! always available, while this tier adds whole-frame ink, per-actor ink, and
-//! beat-change measurements when an `OffscreenRenderer` adapter can be created.
+//! Optional GPU review: ink, frame changes, and paint attribution supplement
+//! the structural facts when an adapter is available.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -112,7 +109,6 @@ pub(crate) fn run_render_tier(
         let rendered = match render_frame_observable(&mut renderer, target, dimensions, time_s) {
             Ok(rendered) => rendered,
             Err(error) => {
-                // ... (rest of the error handling)
                 let site_rest = site_times
                     .as_ref()
                     .and_then(|(held, times)| site_rest_from_samples(&samples, *held, times));
@@ -233,9 +229,8 @@ fn site_rest_from_samples(
     })
 }
 
-/// Probe times used by the site resting-composition policy. Mirrors
-/// `web/tools/site/site-rest-check.py`: single scenes sample the whole arc; a
-/// multi-scene plate samples only its last scene, after the transition into it.
+/// Match `web/tools/site/site-rest-check.py`: probe the whole single scene or
+/// the final composite scene after its incoming transition.
 pub(crate) fn site_rest_probe_times(target: &BuildTarget) -> Option<(f64, Vec<f64>)> {
     let duration_s = super::samples::target_duration_s(target);
     if duration_s <= 0.001 {

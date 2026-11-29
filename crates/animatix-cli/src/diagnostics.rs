@@ -12,13 +12,8 @@ pub enum OutputFormat {
     Json,
 }
 
-/// Turn a module-load failure into structured diagnostics so `check`/`lint`
-/// report parse errors through the same stdout channel as semantic
-/// diagnostics. Previously these printed only via `tracing` (stderr), which
-/// meant `--format json` emitted nothing at all for an unparseable file.
-///
-/// `source` is the entry file's text, used to resolve each parse error's byte
-/// span into an end position so JSON consumers get a full range.
+/// Report module-load failures through the same stdout schema as semantic
+/// diagnostics. Entry source text turns parse spans into full ranges.
 pub fn module_error_diagnostics(
     err: &animatix_syntax::module::ModuleError,
     source: &str,
@@ -30,8 +25,7 @@ pub fn module_error_diagnostics(
             .iter()
             .map(|error| {
                 let diagnostic = error.to_diagnostic();
-                // The error carries a byte span; the end line/column is only
-                // knowable with the source in hand.
+                // A complete range requires the source alongside the byte span.
                 let span = error.span.clone();
                 let end = animatix_syntax::ast::Span::from_range(source, span);
                 diagnostic.with_end_location(end.end_line, end.end_col)
@@ -45,12 +39,8 @@ pub fn module_error_diagnostics(
     }
 }
 
-/// Print a `check` report for one file and exit 1 when any error is present.
-///
-/// Both diagnostic families share this path: `build` diagnostics (from
-/// `ModuleGraph`/build, pretty-printed against the source) and analyzer
-/// `semantic` diagnostics. JSON output puts them in one `errors` array so a
-/// CI consumer sees a complete report on stdout.
+/// Report one file and exit with status 1 on errors. JSON combines build and
+/// semantic diagnostics in one stdout report.
 pub fn emit_check_report(
     file_label: &str,
     source: &str,
@@ -66,9 +56,7 @@ pub fn emit_check_report(
             if diagnostics.is_empty() && semantic.is_empty() {
                 println!(r#"{{"passed":true}}"#);
             } else {
-                // `passed` mirrors the exit code: warnings are reported but do
-                // not fail the run, so CI consumers never see passed:false
-                // alongside exit 0.
+                // Keep JSON passed and the exit status in sync: warnings pass.
                 let errors: Vec<serde_json::Value> = diagnostics
                     .iter()
                     .map(diagnostic_to_json)
@@ -104,15 +92,8 @@ pub fn emit_check_report(
     }
 }
 
-/// Split semantic diagnostics into the ones a text report should print, and how
-/// many hints it folded away.
-///
-/// A hint is an observation about source that is usually deliberate — an
-/// unreferenced actor still renders every frame — and this repo's own corpus
-/// carries 347 of them, which was enough to make the warning column unreadable
-/// (see `docs/roadmap.md`, "Easing pass"). They are folded from the text
-/// report rather than deleted: the count is stated, and `--format json` keeps
-/// every one.
+/// Fold low-priority hints (e.g. an unreferenced actor still renders) from
+/// text reports. Keep their count and leave JSON complete.
 pub fn fold_hints(
     diagnostics: &[animatix_analyzer::Diagnostic],
 ) -> (Vec<&animatix_analyzer::Diagnostic>, usize) {
@@ -123,12 +104,8 @@ pub fn fold_hints(
     (shown.clone(), diagnostics.len() - shown.len())
 }
 
-/// Anchor build diagnostics that name an actor but carry no position.
-///
-/// `never-revealed` and friends are produced while walking the runtime track
-/// table, which keeps no source spans, so they reach the CLI with no location.
-/// When the analyzer can resolve the actor label to a declaration, the
-/// diagnostic is pointed there.
+/// Resolve actor declarations for spanless track-table diagnostics, such as
+/// `never-revealed`.
 pub fn resolve_build_diagnostic_positions(
     diagnostics: &mut [Diagnostic],
     analyzer: &animatix_analyzer::Analyzer,
@@ -170,11 +147,7 @@ pub fn backticked_label(message: &str) -> Option<String> {
     (!label.is_empty() && !label.contains(' ')).then(|| label.to_string())
 }
 
-/// Serializes a single build diagnostic as a JSON value.
-///
-/// Both diagnostic families go through this shape so a consumer parses one
-/// schema: the same keys are present whether the diagnostic came from the
-/// build or from the analyzer, with `phase` naming which.
+/// Shared diagnostic JSON schema; `phase` distinguishes build and analyzer.
 pub fn diagnostic_to_json(d: &Diagnostic) -> serde_json::Value {
     serde_json::json!({
         "line": d.location.line,
@@ -188,10 +161,7 @@ pub fn diagnostic_to_json(d: &Diagnostic) -> serde_json::Value {
     })
 }
 
-/// Serializes a single analyzer (semantic) diagnostic as a JSON value.
-///
-/// Uses the same keys as [`diagnostic_to_json`]; the analyzer's checks run
-/// alongside the build, which is what `phase` reports.
+/// Semantic diagnostics use the same keys as [`diagnostic_to_json`].
 pub fn semantic_diagnostic_to_json(d: &animatix_analyzer::Diagnostic) -> serde_json::Value {
     serde_json::json!({
         "line": d.line,

@@ -1,9 +1,5 @@
-//! Structural fact collection for `animatix audit`.
-//!
-//! The structural tier evaluates `SceneProgram`s on the CPU with no filter
-//! backend. Facts separate what the engine measured (bounds, inherited
-//! opacity, text metrics, action events, keyframes) from what rules judge, so
-//! every finding can quote the measurements it came from.
+//! Collects CPU-only `SceneProgram` facts so rules can cite measurements
+//! independently of GPU rendering.
 
 use std::collections::BTreeMap;
 
@@ -24,21 +20,15 @@ use super::types::{RenderFacts, Severity, SiteRestFacts, TargetKind};
 pub(crate) struct ActorFact {
     /// Scene owning the actor (`main` for single-scene files).
     pub scene: String,
-    /// Actor label.
     pub label: String,
     /// 1-based declaration line, when available.
     pub source_line: Option<usize>,
-    /// Immediate parent label.
     pub parent: Option<String>,
     /// Labels of every ancestor, nearest first.
     pub ancestors: Vec<String>,
-    /// Labels of every group-like ancestor.
     pub group_ancestors: Vec<String>,
-    /// Labels of every `Stack` ancestor.
     pub stack_ancestors: Vec<String>,
-    /// Labels of every effect-scope ancestor.
     pub effect_scope_ancestors: Vec<String>,
-    /// Whether the immediate parent is a `Stack`.
     pub parent_is_stack: bool,
     /// Maximum effective opacity over every keyframe time in the scene.
     pub max_effective_opacity: f32,
@@ -46,32 +36,24 @@ pub(crate) struct ActorFact {
     pub visual: bool,
     /// Container that lays out or groups children rather than drawing itself.
     pub is_group_like: bool,
-    /// Primitive category (shape, text, media, plot, container, annotation).
     pub category: ActorCategory,
-    /// Text-engine actor.
     pub is_text: bool,
-    /// Plot/chart actor.
     pub is_plot: bool,
     /// Filter/glass effect scope.
     pub is_effect_scope: bool,
-    /// Callout annotation.
     pub is_callout: bool,
-    /// Legend host.
     pub is_legend: bool,
     /// Actor is non-content or hidden.
     pub is_non_content: bool,
     /// Actor is a full-viewport background.
     pub is_background: bool,
-    /// Actor is part of a Stack.
     pub in_stack: bool,
 }
 
 /// Per-actor measurements at one sample.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ActorFrameFact {
-    /// Scene owning the actor.
     pub scene: String,
-    /// Actor label.
     pub label: String,
     /// Effective inherited opacity, when evaluated.
     pub opacity: Option<f32>,
@@ -79,9 +61,7 @@ pub(crate) struct ActorFrameFact {
     pub bounds: Option<Box2>,
     /// Fraction of the actor's bounds that lies inside the canvas.
     pub on_frame_fraction: f64,
-    /// Fraction of the padded bounds that lies inside the canvas. Zero-area
-    /// primitives such as `Line` and `Arrow` need padding before this measure
-    /// is meaningful.
+    /// On-canvas fraction after padding zero-area stroke bounds.
     pub padded_on_frame_fraction: f64,
     /// Number of `SceneItem`s this actor emitted at this sample, when known.
     pub draw_items: Option<u32>,
@@ -91,11 +71,8 @@ pub(crate) struct ActorFrameFact {
     pub path_segments: Option<usize>,
     /// Evaluated `text_max_width` (0 = no wrap).
     pub text_max_width: Option<f32>,
-    /// Evaluated `overflow` mode.
     pub text_overflow: Option<String>,
-    /// Measured world-space text width, from bounds.
     pub measured_text_width: Option<f32>,
-    /// Projected text bounds height and the display width it was measured at.
     pub text_at_display: Option<DisplayTextFact>,
 }
 
@@ -121,37 +98,29 @@ pub(crate) struct FrameFact {
     pub ink_fraction: Option<f32>,
     /// Structural state digest used by `beat.static` without a renderer.
     pub state_digest: Option<u64>,
-    /// Per-actor measurements.
     pub actors: Vec<ActorFrameFact>,
-    /// (scene, label) 按 SceneProgram.items 的绘制顺序，去重。
+    /// Deduplicated `(scene, label)` pairs in `SceneProgram.items` order.
     pub draw_order: Vec<(String, String)>,
 }
 
 /// One build/action event retained for the entrance rule.
 #[derive(Clone, Debug)]
 pub(crate) struct ActionFact {
-    /// Scene owning the event.
     pub scene: String,
     /// Action verb (`fade-in`, `wipe-in`, ...).
     pub verb: String,
-    /// Target actor labels.
     pub targets: Vec<String>,
     /// Start time in seconds (global for multi-scene files).
     pub start_s: f64,
-    /// Duration in seconds.
     pub duration_s: f64,
-    /// Engine action category.
     pub category: ActionCategory,
 }
 
 /// One build diagnostic retained for `build.never-revealed`.
 #[derive(Clone, Debug)]
 pub(crate) struct BuildDiagnosticFact {
-    /// Stable diagnostic code.
     pub code: String,
-    /// Mapped severity.
     pub severity: Severity,
-    /// Full diagnostic message.
     pub message: String,
     /// Actor label quoted by the diagnostic, when present.
     pub actor: Option<String>,
@@ -162,48 +131,34 @@ pub(crate) struct BuildDiagnosticFact {
 /// A consecutive keyframe pair whose sampled value never changes.
 #[derive(Clone, Debug)]
 pub(crate) struct RedundantKeyframeFact {
-    /// Scene owning the actor.
     pub scene: String,
-    /// Actor label.
     pub label: String,
-    /// Property name.
     pub property: String,
-    /// Time of the earlier keyframe.
     pub previous_time_s: f64,
-    /// Time of the redundant keyframe.
     pub time_s: f64,
 }
 
 /// Target-level identity.
 #[derive(Clone, Debug)]
 pub(crate) struct TargetFacts {
-    /// Single vs multi scene.
     pub kind: TargetKind,
-    /// Playback duration.
     pub duration_s: f64,
-    /// Canvas width.
     pub width: u32,
-    /// Canvas height.
     pub height: u32,
 }
 
 /// Complete structural fact set handed to the rule engine.
 #[derive(Clone, Debug)]
 pub(crate) struct ReviewFacts {
-    /// Target identity.
     pub target: TargetFacts,
     pub display_width: Option<u32>,
     /// Structural samples (reported in `frames`).
     pub frames: Vec<FrameFact>,
     /// Extra rule probes (e.g. entrance end times) that are not report frames.
     pub probe_frames: Vec<FrameFact>,
-    /// Static actor inventory.
     pub actors: Vec<ActorFact>,
-    /// Entrance/action metadata.
     pub actions: Vec<ActionFact>,
-    /// Build diagnostics.
     pub build_diagnostics: Vec<BuildDiagnosticFact>,
-    /// Candidate redundant keyframes.
     pub redundant_keyframes: Vec<RedundantKeyframeFact>,
     /// Whether any timeline carries `always` modifier programs.
     pub has_modifier_programs: bool,
@@ -214,7 +169,6 @@ pub(crate) struct ReviewFacts {
 }
 
 impl ReviewFacts {
-    /// Look up an actor by scene and label.
     pub(crate) fn actor(&self, scene: &str, label: &str) -> Option<&ActorFact> {
         self.actors.iter().find(|actor| actor.scene == scene && actor.label == label)
     }
@@ -224,7 +178,6 @@ impl ReviewFacts {
         self.frames.iter().chain(self.probe_frames.iter())
     }
 
-    /// Look up an actor's frame measurements.
     pub(crate) fn actor_frame<'a>(
         &self,
         frame: &'a FrameFact,
@@ -234,7 +187,6 @@ impl ReviewFacts {
         frame.actors.iter().find(|actor| actor.scene == scene && actor.label == label)
     }
 
-    /// Look up a frame at a specific time.
     pub(crate) fn frame_at(&self, time_s: f64) -> Option<&FrameFact> {
         self.all_frames().find(|frame| frame.time_s == time_s)
     }

@@ -78,9 +78,7 @@ pub fn run(
     }
 }
 
-/// Render a storyboard without printing or exiting, so `review --storyboard`
-/// can compose it into its own report flow. Output bytes and semantics are
-/// exactly those of [`run`].
+/// Same output as [`run`], without printing or exiting, for `audit --storyboard`.
 #[allow(clippy::too_many_arguments)] // mirrors the CLI surface above
 pub(crate) fn render_storyboard(
     input: &Path,
@@ -111,9 +109,8 @@ pub(crate) fn render_storyboard(
     let render_width = Some(canvas.width);
     let render_height = Some(canvas.height);
 
-    // Cap the contact sheet to a vision-model-friendly long edge. `cols` is
-    // auto-detected by the exporter (up to 4), so assume the maximum when it
-    // was not given explicitly.
+    // Bound the contact sheet width using the exporter's maximum of four
+    // columns when the count is unspecified.
     let effective_cols = cols.unwrap_or(4).max(1) as u32;
     let margin = 12_u32;
     let gutter = 8_u32;
@@ -262,11 +259,9 @@ pub(crate) fn compute_auto_storyboard_times(target: &BuildTarget, max_frames: us
 
 /// Select storyboard times from keyframe intervals.
 ///
-/// Keyframe boundaries are usually empty frames (an actor has just entered or
-/// is about to leave), so candidates come from inside each interval. In `fast`
-/// mode the midpoint is used directly; otherwise each candidate is rendered and
-/// the frame with the most ink wins (Manim MCP's "richest frame"), and intervals
-/// below `min_ink` are dropped. The result is capped at `max_frames`.
+/// Avoid often-empty keyframe boundaries. Fast mode uses interval midpoints;
+/// otherwise select the richest rendered interior above `min_ink`, up to
+/// `max_frames`.
 pub(crate) fn select_storyboard_times(
     target: &BuildTarget,
     max_frames: usize,

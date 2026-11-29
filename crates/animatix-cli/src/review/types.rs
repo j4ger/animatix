@@ -76,7 +76,7 @@ pub(crate) enum FailOn {
     Never,
 }
 
-/// Issue severity.
+/// Whether a finding is transient or persists across samples.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum Persistence {
     #[default]
@@ -91,8 +91,7 @@ pub(crate) struct FixHint {
     pub source_line: Option<usize>,
     pub snippet: Option<String>,
     pub marker: Option<String>,
-    /// How safe it is for a tool to apply this fix without a human/vision
-    /// check: `machine` (deterministic edit), `maybe` (needs review), or None.
+    /// `machine`: deterministic edit; `maybe`: needs review; `None`: unspecified.
     pub applicability: Option<&'static str>,
 }
 
@@ -167,21 +166,16 @@ pub(crate) struct RuleIssue {
     /// Severity used by `--fail-on`.
     pub severity: Severity,
     pub persistence: Persistence,
-    /// Scene owning the finding, when known.
     pub scene: Option<String>,
-    /// Sample time the finding refers to, if any.
     pub time_s: Option<f64>,
-    /// Actor label the finding refers to, if any.
     pub actor: Option<String>,
     /// 1-based declaration line when known.
     pub source_line: Option<usize>,
-    /// Human-readable description.
     pub message: String,
     /// Structured measurements backing the finding.
     pub evidence: serde_json::Value,
     pub fix_hint: Option<FixHint>,
     pub waived_by: Option<String>,
-    /// Suggested edit direction.
     pub suggestion: String,
     pub baseline_state: Option<String>,
 }
@@ -195,8 +189,7 @@ pub(crate) struct RenderSampleFacts {
     pub ink_fraction: f32,
     /// Fraction of pixels changed from the previous rendered sample.
     pub changed_from_prev: Option<f32>,
-    /// Per-actor ink fraction inside the actor's bounds, keyed by
-    /// `(scene, label)` so multi-scene compositions cannot collide.
+    /// Ink within actor bounds, keyed by `(scene, label)` to distinguish scenes.
     pub actor_ink: std::collections::BTreeMap<(String, String), f32>,
     /// Active transition, when this sample landed inside a blend.
     pub transition: Option<crate::frame_source::TransitionFact>,
@@ -204,47 +197,36 @@ pub(crate) struct RenderSampleFacts {
     pub missed_reveals: Vec<crate::review::probe::RevealCandidate>,
 }
 
-/// Site-policy resting-frame measurement, mirroring
-/// `web/tools/site/site-rest-check.py`.
+/// Resting-frame measurements matching `web/tools/site/site-rest-check.py`.
 #[derive(Clone, Debug)]
 pub(crate) struct SiteRestFacts {
-    /// Time of the held/rest frame.
     pub held_time_s: f64,
-    /// Ink fraction of the held frame.
     pub held_ink_fraction: f32,
     /// Peak ink fraction over the measured plateau.
     pub peak_ink_fraction: f32,
-    /// Time of the peak.
     pub peak_time_s: f64,
 }
 
 /// Aggregate render-tier result.
 #[derive(Clone, Debug)]
 pub(crate) struct RenderFacts {
-    /// Status reported in JSON.
     pub status: RenderStatus,
     /// Why rendering was skipped/failed, or a short success note.
     pub reason: String,
     /// Per-sample measurements, ordered by time.
     pub samples: Vec<RenderSampleFacts>,
-    /// Site-policy resting-frame facts, when measured.
     pub site_rest: Option<SiteRestFacts>,
 }
 
 /// Everything the command layer needs to know about a review run.
 #[derive(Clone, Debug)]
 pub(crate) struct ReviewOptions {
-    /// Rule policy.
     pub policy: Policy,
-    /// Sample selection mode.
     pub samples: SampleSpec,
     /// Upper bound on the automatic/regular sample grid.
     pub max_frames: usize,
-    /// Render tier selection.
     pub render: RenderMode,
-    /// Report verbosity.
     pub detail: Detail,
-    /// Exit policy.
     pub fail_on: FailOn,
     /// Optional directory for rendered PNG samples.
     pub frames_dir: Option<PathBuf>,

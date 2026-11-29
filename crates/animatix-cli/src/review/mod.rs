@@ -1,10 +1,5 @@
-//! `animatix audit`: CPU-first deterministic animation review.
-//!
-//! The structural tier builds the target, evaluates `SceneProgram`s at sample
-//! times with no filter backend, and derives facts that rules judge. The
-//! optional render tier adds pixel measurements (whole-frame ink, per-actor
-//! ink, beat changes) through the shared `frame_source` helpers, so `audit`
-//! and `measure` cannot drift apart.
+//! `audit` and `measure` share structural and pixel facts. Only `audit` runs
+//! rules and requests extra paint probes.
 
 pub(crate) mod budget;
 pub(crate) mod delta;

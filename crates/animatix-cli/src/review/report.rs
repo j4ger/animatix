@@ -15,23 +15,15 @@ use super::types::{Detail, FailOn, RenderFacts, RenderStatus, ReviewOptions, Rul
 pub(crate) struct AuditReport {
     /// Input path as given on the command line.
     pub input: String,
-    /// Audit kind.
     pub kind: &'static str,
-    /// Target identity.
     pub target: TargetFacts,
-    /// Render-tier result.
     pub render: RenderFacts,
-    /// All measured sample times.
     pub sample_times_s: Vec<f64>,
-    /// Structural frame facts.
     pub frames: Vec<FrameFact>,
-    /// Rule findings.
     pub findings: Vec<RuleIssue>,
-    /// Aggregate audit summary.
     pub summary: Summary,
     /// Rule checks skipped because a tier was unavailable.
     pub skipped: usize,
-    /// Coverage metrics.
     pub coverage: Coverage,
     pub delta: Option<crate::review::delta::DeltaReport>,
     pub budget: Option<crate::review::budget::BudgetReport>,
@@ -48,8 +40,7 @@ impl AuditReport {
         if self.budget.as_ref().is_some_and(|budget| !budget.exceeded.is_empty()) {
             return 1;
         }
-        // With `--delta`, only findings introduced since the baseline can fail
-        // the run; existing debt is the budget/ratchet's concern.
+        // Delta fails on new findings; budget still tracks existing debt.
         let (errors, warnings) = match &self.delta {
             Some(delta) => (delta.new_errors, delta.new_warnings),
             None => (self.summary.errors, self.summary.warnings),
@@ -290,7 +281,6 @@ impl AuditReport {
         }
         if detail == Detail::Full {
             for frame in &self.frames {
-                // Simplified display for brevity
                 println!("  frame {:.3}s [{}] cast={}", frame.time_s, frame.scene, frame.cast);
             }
         }
@@ -359,18 +349,15 @@ fn write_evidence(
     }
     let mut display_paths = std::collections::HashMap::new();
     for (finding_index, finding) in findings.iter_mut().enumerate() {
-        // Info findings are already-explained observations; cropping them
-        // would bury the actionable candidates in noise, unless --candidates
-        // is specified.
+        // Include Info crops only when --candidates is requested.
         if finding.severity < Severity::Warning && !include_candidates {
             continue;
         }
         let Some(time_s) = finding.time_s else {
             continue;
         };
-        // The structural tier may sample at times the render tier never
-        // rendered. Crop the nearest rendered frame and record which one,
-        // so the evidence stays honest about the frame it shows.
+        // Structural probes may lack a rendered frame. Attribute crops to the
+        // nearest rendered time, not the finding time.
         let nearest = render.samples.iter().enumerate().min_by(|(_, a), (_, b)| {
             (a.time_s - time_s).abs().total_cmp(&(b.time_s - time_s).abs())
         });
@@ -403,12 +390,10 @@ fn write_evidence(
         let bounds = crop_bounds(&finding.evidence);
 
         if let Some([x0, y0, x1, y1]) = bounds {
-            // Annotated overlay
             let red = image::Rgba([255, 59, 48, 255]);
             let w = img.width() as i32;
             let h = img.height() as i32;
 
-            // Draw 2px border
             for thickness in 0..2 {
                 for x in x0.saturating_sub(thickness).max(0)..x1.saturating_add(thickness).min(w) {
                     for y in [
@@ -442,7 +427,7 @@ fn write_evidence(
                 map.insert("annotated_path".to_string(), serde_json::json!(annotated_path));
             }
 
-            // Reset image for crop
+            // Evidence crops should not include the annotation border.
             let img = image::open(&frame_path).unwrap().to_rgba8();
 
             let cx0 = x0.saturating_sub(16).max(0) as u32;
@@ -626,7 +611,6 @@ pub(crate) fn run_review(
         checks_skipped: skipped,
     };
 
-    // Calculate summary
     let mut summary = Summary {
         errors: 0,
         warnings: 0,
@@ -666,9 +650,7 @@ pub(crate) fn run_review(
     })
 }
 
-/// Fill missing declaration lines from the analyzer's label index. Expanded
-/// component actors may not carry a declaration span on the built entity; the
-/// analyzer can still point at the source declaration the label came from.
+/// The analyzer can locate expanded actors whose built entity lost its source span.
 pub(crate) fn resolve_actor_source_lines(input: &Path, facts: &mut ReviewFacts) {
     let Ok(source) = std::fs::read_to_string(input) else {
         return;
@@ -718,11 +700,8 @@ pub(crate) struct Coverage {
     pub checks_skipped: usize,
 }
 
-/// Union of a finding's evidence bounds, in frame pixels.
-///
-/// Single-actor rules emit `bounds`; overlap rules emit `bounds_a` / `bounds_b`.
-/// JSON serializes these as floating-point numbers, so parse through `as_f64` —
-/// `as_i64` returns `None` for `230.0` and would silently drop every crop.
+/// Union `bounds` or `bounds_a`/`bounds_b` in frame pixels. Read as `f64` so
+/// JSON floats such as `230.0` still produce crops.
 fn crop_bounds(evidence: &serde_json::Value) -> Option<[i32; 4]> {
     fn rect(value: &serde_json::Value) -> Option<[i32; 4]> {
         let arr = value.as_array()?;

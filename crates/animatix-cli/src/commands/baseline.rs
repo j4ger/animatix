@@ -56,8 +56,7 @@ pub(crate) struct BaselineArgs {
     pub(crate) set: Vec<(String, String)>,
 }
 
-/// Pure-Rust SHA-256 computation returning a lowercase 64-character hex digest.
-/// Avoids external process dependencies while remaining deterministic across platforms.
+/// Lowercase SHA-256 without platform-dependent subprocesses.
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     let mut h: [u32; 8] = [
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
@@ -559,9 +558,8 @@ fn execute_baseline(
     let mut renderer = animatix_render::offscreen::OffscreenRenderer::new()
         .map_err(|e| format!("no rendering adapter available: {e}"))?;
 
-    // Key on the input path (relative to cwd, extension removed), not just the
-    // file stem: unrelated projects can share an `entry.amx` and would
-    // otherwise overwrite one shared snapshot directory.
+    // Use the relative input path without its extension so unrelated scenes
+    // named entry.amx cannot overwrite each other's snapshots.
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let input_rel = input.strip_prefix(&cwd).unwrap_or(&input);
     let mut key_path = input_rel.to_path_buf();
