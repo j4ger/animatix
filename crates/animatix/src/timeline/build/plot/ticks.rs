@@ -1,7 +1,4 @@
 //! Axis ticks, tick-label formatting and graph tick-label placement.
-//!
-//! Split out of the former `build/plot.rs`; shared by the graph path builder
-//! and the plot-actor entry point.
 
 use super::super::utils::ScaleType;
 use super::*;
@@ -20,9 +17,7 @@ pub(crate) struct TickLabelData {
     pub font_size: Option<f64>,
 }
 
-/// Parse the `tick_labels` string property into a flags-like value indicating
-/// which axes should have labels.
-/// Accepts: "auto", "true", "false", "x", "y", "both"
+/// Axes to label: "auto", "true", "false", "x", "y", or "both".
 pub(super) fn tick_labels_has_axis(value: &str, axis: char) -> bool {
     match value {
         "auto" | "true" | "both" => true,
@@ -136,7 +131,6 @@ pub(crate) fn format_axis_tick_label(n: f64) -> String {
     if rounded == rounded.floor() {
         format!("{}", rounded as i64)
     } else {
-        // Strip trailing zeros after decimal point
         let s = format!("{:.4}", rounded);
         let trimmed = s.trim_end_matches('0').trim_end_matches('.');
         trimmed.to_string()
@@ -263,10 +257,7 @@ fn label_width(value: f64, font_size: f64) -> f64 {
     format_axis_tick_label(value).chars().count() as f64 * font_size * 0.65
 }
 
-/// Compute tick-label positions for a graph host.
-///
-/// Uses the same padded coordinate mapping as `build_graph_axis_paths` so the
-/// labels align with the padded axes.
+/// Position labels with the same padded mapping as `build_graph_axis_paths`.
 pub(super) fn compute_graph_tick_labels(
     size: [f32; 2],
     frame: &CoordinateFrameComponent,
@@ -284,8 +275,6 @@ pub(super) fn compute_graph_tick_labels(
     };
     let (x_ticks, y_ticks) = graph_ticks(size, frame);
 
-    // Compute tick label positions (same logic as build_graph_axis_paths ticks section).
-    // Uses padded coordinate mapping so labels align with padded axes.
     let tick_label_offset = label_size.map_or(14.0, |size| size * 0.8 + 3.0);
     let hw = size[0] as f64;
     let hh = size[1] as f64;

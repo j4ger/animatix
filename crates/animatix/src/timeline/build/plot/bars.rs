@@ -75,25 +75,11 @@ pub(crate) fn parse_bar_chart_data_expr(
     Some(data)
 }
 
-/// Build VelloPaths for a BarChart.
+/// Build-resolved layout for a `BarChart`. Frame-time callers can rebuild the
+/// geometry for new data without evaluating declaration properties again.
 ///
-/// Produces one filled-rectangle path per bar (in declaration order),
-/// optionally preceded by an axis line path.
-///
-/// # Standalone mode
-/// Bars are positioned within the chart's `size` bounds, centered on the actor.
-/// Gap between bars is auto-calculated from `(plot_width - bar_count * bar_width) / (bar_count +
-/// 1)`.
-///
-/// # Graph child mode
-/// Bars use math-coordinate mapping via `p_x_domain`, `p_y_domain`, `p_size`.
-/// Labels are in math-space but rendered as child Text tracks (handled by the caller).
-/// The layout parameters a `BarChart` needs to turn a dataset into paths.
-///
-/// Every field is resolved once at build from the declaration's properties (see
-/// `resolve_bar_chart_layout`); `paths_for` is the pure geometry half, so a
-/// frame-time caller can rebuild the bars for a different dataset without
-/// re-parsing properties or re-evaluating expressions.
+/// A standalone chart uses its own pixel bounds; a hosted one uses the
+/// `Graph`'s math domain. The caller turns caption anchors into Text tracks.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(Clone, Debug)]
 pub(crate) struct BarChartLayout {
@@ -104,8 +90,7 @@ pub(crate) struct BarChartLayout {
     stroke_width: f32,
     x_domain: [f64; 2],
     y_domain: [f64; 2],
-    /// `Some` when the chart is a `Graph` child, which maps math coordinates
-    /// rather than pixels.
+    /// Full size of the parent `Graph`, if hosted.
     parent_size: Option<[f64; 2]>,
     bar_width_auto: bool,
     bar_width_val: f32,
@@ -119,8 +104,7 @@ pub(crate) struct BarChartLayout {
     max_value_val: f32,
 }
 
-/// The pixel frame and math domain resolved for one [`BarChartLayout::paths_for`]
-/// call: math coordinates when hosted by a `Graph`, pixel bounds otherwise.
+/// Pixel frame and x domain resolved for one [`BarChartLayout::paths_for`] call.
 struct BarPlotGeometry {
     use_math_coords: bool,
     plot_w: f64,
@@ -164,10 +148,8 @@ impl BarChartLayout {
         (0..count).map(move |i| geometry.caption_anchor(i, width, gap))
     }
 
-    /// The bars, the axis line and the label anchors for `data`.
-    ///
-    /// Returns empty for an empty dataset: the width/gap arithmetic divides by
-    /// the bar count.
+    /// Optional axis followed by bars in dataset order, plus caption anchors.
+    /// Skip empty datasets before computing per-bar spacing.
     pub(crate) fn paths_for(
         &self,
         data: &[(String, f32)],
@@ -205,12 +187,10 @@ impl BarChartLayout {
 
         let mut paths: Vec<VelloPath> = Vec::with_capacity(data.len() + 1);
 
-        // Optional axis line
         if self.show_axis {
             paths.push(self.axis_path(&geom));
         }
 
-        // Per-bar paths
         for (i, (_, value)) in data.iter().enumerate() {
             let height = if span > 0.0 {
                 (f64::from(*value) - origin) / span * geom.plot_h
@@ -227,7 +207,6 @@ impl BarChartLayout {
     /// otherwise pixel bounds inside `size`.
     fn plot_geometry(&self, full_w: f64, full_h: f64) -> BarPlotGeometry {
         if let Some(p_size) = self.parent_size {
-            // Inside a Graph — map math coordinates to pixels relative to actor center
             let pw = p_size[0];
             let ph = p_size[1];
             let [y_min, y_max] = self.y_domain;
@@ -238,8 +217,7 @@ impl BarChartLayout {
             } else {
                 (y_min, 0.0)
             };
-            // In local coordinates centered at (0, 0), Y points down,
-            // so normalized y=0 is at +ph/2 (bottom) and y=1 is at -ph/2 (top).
+            // Local Y points down: normalized 0 is +ph/2, and 1 is -ph/2.
             let baseline = (0.5 - baseline_norm) * ph;
             BarPlotGeometry {
                 use_math_coords: true,
@@ -251,7 +229,6 @@ impl BarChartLayout {
                 baseline_y: baseline,
             }
         } else {
-            // Standalone — pixel coordinates within self.size bounds
             let plot_left = -(full_w / 2.0) + 40.0; // margin for labels
             let plot_right = full_w / 2.0 - 20.0;
             let plot_top = -(full_h / 2.0) + 20.0;
@@ -275,7 +252,6 @@ impl BarChartLayout {
             let total_gap = self.gap_auto as usize as f64 * n_f64 * 4.0;
             ((geom.plot_w - total_gap) / n_f64).max(4.0)
         } else if geom.use_math_coords {
-            // In graph mode, bar_width is in math x-units; convert to pixels
             let x_range_pixels = geom.plot_w;
             let x_range_math = geom.math_x1 - geom.math_x0;
             if x_range_math > 0.0 {
@@ -288,7 +264,8 @@ impl BarChartLayout {
         }
     }
 
-    /// Gap between bars in pixels, never below 1.0.
+    /// Gap in pixels, at least 1. Auto spacing shares leftover width among
+    /// the gaps plus the two outer margins.
     fn bar_gap(&self, n_f64: f64, bw: f64, geom: &BarPlotGeometry) -> f64 {
         let gap = if self.gap_auto {
             if n_f64 <= 1.0 {
@@ -341,7 +318,6 @@ impl BarChartLayout {
         }
     }
 
-    /// One bar rectangle path.
     fn bar_path(
         &self,
         i: usize,
@@ -355,7 +331,6 @@ impl BarChartLayout {
 
         let bar_end_y = geom.baseline_y - height;
 
-        // Build rectangle path
         let mut bp = kurbo::BezPath::new();
         bp.move_to(kurbo::Point::new(bar_x_start, geom.baseline_y));
         bp.line_to(kurbo::Point::new(bar_x_end, geom.baseline_y));
@@ -363,9 +338,7 @@ impl BarChartLayout {
         bp.line_to(kurbo::Point::new(bar_x_start, bar_end_y));
         bp.close_path();
 
-        // Per-bar self.color: a single `self.bar_colors` value is uniform across all
-        // bars (documented at the parse site); a list assigns per bar, with
-        // bars past the end of the list falling back to the actor self.color.
+        // One color applies to every bar; missing entries fall back to actor color.
         let bar_c = if !self.bar_colors_auto && self.bar_colors.len() == 1 {
             self.bar_colors[0]
         } else if !self.bar_colors_auto && i < self.bar_colors.len() {
@@ -439,7 +412,6 @@ pub(crate) fn resolve_bar_chart_layout(
         .and_then(|prop| parse_bar_chart_data_expr(&prop.value, env, diagnostics, label))
         .unwrap_or_default();
 
-    // Parse properties
     let mut bar_width_auto = true;
     let mut bar_width_val = 20.0f32;
     let mut gap_auto = true;
@@ -564,7 +536,6 @@ fn resolve_bar_number(
     let (auto, val) = current;
     let is_auto = matches!(&prop.value, Expr::Ident(s) | Expr::Str(s) if s == "auto");
     if is_auto {
-        // keep the current auto distribution
         return (auto, val);
     }
     match evaluate_expr_with_lookup_diagnostic(&prop.value, env, diagnostics, subject) {
@@ -600,7 +571,6 @@ fn resolve_bar_max_value(
     let (auto, val) = current;
     let is_auto = matches!(&prop.value, Expr::Ident(s) | Expr::Str(s) if s == "auto");
     if is_auto {
-        // keep default auto scale
         return (auto, val);
     }
     match evaluate_expr_with_lookup_diagnostic(&prop.value, env, diagnostics, subject) {
@@ -647,8 +617,7 @@ fn resolve_bar_bool(
             "true" | "1" => true,
             "false" | "0" => false,
             other => {
-                // The type row admits any string, so without this
-                // `show_axis: "yes"` silently reads false.
+                // The type row allows strings; reject values such as "yes" here.
                 diagnostics.push(
                     Diagnostic::warning(
                         DiagnosticCode::InvalidPropertyValue,
@@ -692,7 +661,6 @@ fn resolve_bar_colors(
         _ => false,
     };
     if is_auto {
-        // keep the current auto colors
         return (auto, colors);
     }
     if let Expr::List(list) = &prop.value {
@@ -714,7 +682,6 @@ fn resolve_bar_colors(
         }
         return (auto, colors);
     }
-    // Single color (no list) → uniform color
     match resolve_color_in_env(&prop.value, env) {
         Ok(Some(col)) => (false, vec![col]),
         Err(error @ (EvalError::StringInColor | EvalError::ColorChannelOutOfRange { .. })) => {
@@ -729,7 +696,6 @@ fn resolve_bar_colors(
             (auto, colors)
         },
         Ok(None) => {
-            // expression didn't resolve to a color — fall back to auto
             diagnostics.push(
                 Diagnostic::warning(
                     DiagnosticCode::InvalidPropertyValue,
@@ -758,11 +724,10 @@ fn resolve_bar_colors(
                     ),
                 ).with_subject(subject),
             );
-            // fall back to auto (auto and colors stay as they were)
             (auto, colors)
         },
         Err(_) => {
-            // other eval error — fall back to auto
+            // Keep the previous palette on other evaluation failures.
             (auto, colors)
         },
     }
@@ -782,7 +747,6 @@ impl Timeline {
         eval_env: &Environment,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> (BarChartLayout, Vec<(String, f32)>, Vec<VelloPath>, Vec<(f64, f64, String)>) {
-        // Determine parent graph context (if any)
         let p_label = parent_label.unwrap_or("").to_string();
         let size_key = crate::timeline::env_keys::side_channel(&p_label, "size");
         let parent_size = if let Some(Value::Vec2(sz)) = self.env.get(size_key.as_str()) {

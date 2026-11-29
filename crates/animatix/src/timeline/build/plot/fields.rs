@@ -208,10 +208,8 @@ impl FastVectorField {
     }
 }
 
-/// Shift a scalar field source by `-level` so an implicit zero-contour solver
-/// traces the requested level set. Nested blends are shifted recursively so
-/// output blending stays equivalent to evaluating the blended field minus the
-/// level.
+/// Shift each leaf by `-level` so the zero-contour solver traces the blended
+/// field's requested level set.
 fn shift_contour_source(source: &FuncSource, level: f64) -> FuncSource {
     match source {
         FuncSource::Compiled(args, body, captures) => FuncSource::Compiled(
@@ -237,11 +235,8 @@ fn shift_contour_source(source: &FuncSource, level: f64) -> FuncSource {
     }
 }
 
-/// Build VelloPaths for a VectorField.
-///
-/// Samples `source` on a `density × density` grid within x_domain/y_domain,
-/// evaluates each sample to get (dx, dy), and draws arrows with a scale
-/// that prevents overlap.
+/// Sample a vector on each point of the `density × density` domain grid,
+/// then scale arrows to fit their cells.
 pub(crate) fn build_vector_field_paths(
     env: &mut Environment,
     source: &FuncSource,
@@ -277,7 +272,6 @@ pub(crate) fn build_vector_field_paths(
 
             let mag = (dx * dx + dy * dy).sqrt();
 
-            // Scale so the vector fits within a cell
             let denom = dx.abs().max(dy.abs()).max(1.0);
             let scale = base_scale / denom;
 
@@ -286,13 +280,11 @@ pub(crate) fn build_vector_field_paths(
             let vy = -dy * scale;
             let len = (vx * vx + vy * vy).sqrt();
 
-            // Shaft
             let end_x = sx + vx;
             let end_y = sy + vy;
             path.move_to((sx, sy));
             path.line_to((end_x, end_y));
 
-            // Arrowhead tips (drawn when vector has noticeable magnitude)
             if len > 2.0 && mag > 1e-4 {
                 let arrow_len = (len * 0.35).min(base_scale * 0.35).max(2.5);
                 let u_x = vx / len;
@@ -338,12 +330,9 @@ pub(crate) fn build_vector_field_paths(
     }]
 }
 
-/// Build VelloPaths for a Heatmap.
-///
-/// Samples `source` on a `resolution × resolution` grid, normalizes each
-/// sample to [0,1] across the min/max range, and draws filled rectangles
-/// at varying alpha using the actor's `color`. A constant finite field uses
-/// the scale midpoint; non-finite samples are transparent.
+/// Scale the actor color's alpha over the finite range of a
+/// `resolution × resolution` grid. A constant field uses midpoint alpha;
+/// non-finite cells are transparent.
 pub(crate) fn build_heatmap_paths(
     env: &mut Environment,
     source: &FuncSource,
@@ -357,8 +346,7 @@ pub(crate) fn build_heatmap_paths(
     let x_step = (x_domain[1] - x_domain[0]) / res as f64;
     let y_step = (y_domain[1] - y_domain[0]) / res as f64;
 
-    // Sample the function on a flat grid; the fast path keeps slot storage
-    // reused instead of cloning the environment per sample point.
+    // Reuse slots on the fast path to avoid cloning the env per sample.
     let mut values = vec![0.0f64; res * res];
     let mut min_val = f64::MAX;
     let mut max_val = f64::MIN;
@@ -396,7 +384,6 @@ pub(crate) fn build_heatmap_paths(
             let normalized = heatmap_intensity(val, min_val, max_val);
             let alpha = (normalized * f64::from(color[3].clamp(0.0, 1.0)) * 255.0) as u8;
 
-            // Compute cell screen coordinates
             let sx0 = -(full_size[0] / 2.0) + full_size[0] * xi as f64 / res as f64;
             let sx1 = -(full_size[0] / 2.0) + full_size[0] * (xi as f64 + 1.0) / res as f64;
             let sy0 = (full_size[1] / 2.0) - full_size[1] * (yi as f64 + 1.0) / res as f64;
@@ -444,10 +431,7 @@ fn heatmap_intensity(value: f64, min: f64, max: f64) -> f64 {
     }
 }
 
-/// Build VelloPaths for a ContourSet.
-///
-/// For each level value, shifts `source` so `func(x,y) - level` is traced by
-/// the implicit solver. Each level produces one stroked path.
+/// Trace one stroked contour per level by solving `func(x, y) - level = 0`.
 pub(crate) fn build_contour_set_paths(
     env: &mut Environment,
     source: &FuncSource,

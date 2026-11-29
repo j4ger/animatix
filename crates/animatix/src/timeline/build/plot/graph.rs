@@ -10,8 +10,8 @@ pub(super) fn format_float(n: f64) -> String {
     format_axis_tick_label(n)
 }
 
-/// Build graph axis VelloPaths (X and Y axes, optional grid and ticks).
-/// Omits an axis entirely when zero is not in its domain.
+/// Build graph axes and optional grid and ticks. Axes cross at zero on
+/// linear scales when visible; otherwise they sit on the bottom and left edges.
 pub(crate) fn build_graph_axis_paths(
     size: [f32; 2],
     axis_color: [f32; 4],
@@ -28,12 +28,10 @@ pub(crate) fn build_graph_axis_paths(
     let mut paths = Vec::new();
     let mut axis_path = kurbo::BezPath::new();
 
-    // Padding components and derived plot-area extents.
     let (pad_left, pad_right, pad_top, pad_bottom) =
         (padding[0], padding[1], padding[2], padding[3]);
     let hw = size[0] as f64; // graph half-width
     let hh = size[1] as f64; // graph half-height
-    // Full-width/height of the padded plot area.
     let plot_fw = 2.0 * hw - pad_left - pad_right;
     let plot_fh = 2.0 * hh - pad_top - pad_bottom;
     // Screen-space shift of the padded plot center from the graph center.
@@ -45,7 +43,6 @@ pub(crate) fn build_graph_axis_paths(
     let top_edge = -hh + pad_top;
     let bot_edge = hh - pad_bottom;
 
-    // Helper: map a normalised coordinate to a padded screen position.
     let norm_to_screen_x = |norm: f64| shift_x + (norm - 0.5) * plot_fw;
     let norm_to_screen_y = |norm: f64| shift_y + (0.5 - norm) * plot_fh;
     let math_x_to_screen =
@@ -53,19 +50,16 @@ pub(crate) fn build_graph_axis_paths(
     let math_y_to_screen =
         |my: f64| norm_to_screen_y(normalize_axis(my, y_domain[0], y_domain[1], y_scale));
 
-    // X-axis: drawn at y=0 when inside y_domain (linear scale), or clamped to bottom/top
     let x_axis_y = if !y_scale.is_log() && y_domain[0] <= 0.0 && y_domain[1] >= 0.0 {
         let y = math_y_to_screen(0.0);
         axis_path.move_to((left_edge, y));
         axis_path.line_to((right_edge, y));
-        // X-axis arrow at positive end (right_edge)
         let arrow_sz = 6.0;
         axis_path.move_to((right_edge - arrow_sz, y - arrow_sz * 0.6));
         axis_path.line_to((right_edge, y));
         axis_path.line_to((right_edge - arrow_sz, y + arrow_sz * 0.6));
         Some(y)
     } else {
-        // Fallback to bottom edge (min y in standard plot coords)
         let y = bot_edge;
         axis_path.move_to((left_edge, y));
         axis_path.line_to((right_edge, y));
@@ -76,19 +70,16 @@ pub(crate) fn build_graph_axis_paths(
         Some(y)
     };
 
-    // Y-axis: drawn at x=0 when inside x_domain (linear scale), or clamped to left edge
     let y_axis_x = if !x_scale.is_log() && x_domain[0] <= 0.0 && x_domain[1] >= 0.0 {
         let x = math_x_to_screen(0.0);
         axis_path.move_to((x, bot_edge));
         axis_path.line_to((x, top_edge));
-        // Y-axis arrow at positive end (top_edge in screen coords, which is math top)
         let arrow_sz = 6.0;
         axis_path.move_to((x - arrow_sz * 0.6, top_edge + arrow_sz));
         axis_path.line_to((x, top_edge));
         axis_path.line_to((x + arrow_sz * 0.6, top_edge + arrow_sz));
         Some(x)
     } else {
-        // Fallback to left edge (min x in standard plot coords)
         let x = left_edge;
         axis_path.move_to((x, bot_edge));
         axis_path.line_to((x, top_edge));
@@ -105,14 +96,12 @@ pub(crate) fn build_graph_axis_paths(
     if frame.grid {
         let mut grid_path = kurbo::BezPath::new();
 
-        // Vertical grid lines (constant x)
         for x in &x_ticks {
             let screen_x = math_x_to_screen(*x);
             grid_path.move_to((screen_x, top_edge));
             grid_path.line_to((screen_x, bot_edge));
         }
 
-        // Horizontal grid lines (constant y)
         for y in &y_ticks {
             let screen_y = math_y_to_screen(*y);
             grid_path.move_to((left_edge, screen_y));
@@ -178,10 +167,9 @@ fn graph_stroke_path(
     }
 }
 
-/// Build NumberPlane VelloPaths: axes, grid lines, tick marks.
-///
-/// Uses `x_range` and `y_range` (min, max, step) for grid/ticks placement,
-/// mapped to screen coordinates via `x_domain`/`y_domain` and `size`.
+/// Build NumberPlane axes, grid and ticks. Ranges (min, max, step) place the
+/// grid and ticks; domains and size map them to screen coordinates. Unlike a
+/// `Graph`, an axis is omitted if zero is outside its domain.
 pub(crate) fn build_number_plane_paths(
     size: [f32; 2],
     x_domain: [f64; 2],
@@ -194,7 +182,6 @@ pub(crate) fn build_number_plane_paths(
     let full_w = size[0] as f64 * 2.0;
     let full_h = size[1] as f64 * 2.0;
 
-    // Helper: math coords → screen coords (local to plot center)
     let math_to_screen = |mx: f64, my: f64| -> (f64, f64) {
         let sx = -(full_w / 2.0) + full_w * ((mx - x_domain[0]) / (x_domain[1] - x_domain[0]));
         let sy = (full_h / 2.0) - full_h * ((my - y_domain[0]) / (y_domain[1] - y_domain[0]));
@@ -206,10 +193,8 @@ pub(crate) fn build_number_plane_paths(
     let step_x = x_step.max(0.001);
     let step_y = y_step.max(0.001);
 
-    // ── Grid lines ──
     let mut grid_path = kurbo::BezPath::new();
 
-    // Vertical grid lines at each x step
     let mut x = (x_min / step_x).ceil() * step_x;
     while x <= x_max {
         let (sx, _) = math_to_screen(x, 0.0);
@@ -218,7 +203,6 @@ pub(crate) fn build_number_plane_paths(
         x += step_x;
     }
 
-    // Horizontal grid lines at each y step
     let mut y = (y_min / step_y).ceil() * step_y;
     while y <= y_max {
         let (_, sy) = math_to_screen(0.0, y);
@@ -231,11 +215,9 @@ pub(crate) fn build_number_plane_paths(
         paths.push(graph_stroke_path(grid_path, axis_color, 1.0, 4));
     }
 
-    // ── Axes (X-axis at y=0, Y-axis at x=0) ──
     let mut axis_path = kurbo::BezPath::new();
     let mut has_axis = false;
 
-    // X-axis: y=0 in math coords
     if y_domain[0] <= 0.0 && y_domain[1] >= 0.0 {
         let (sx0, sy) = math_to_screen(x_domain[0], 0.0);
         let (sx1, _) = math_to_screen(x_domain[1], 0.0);
@@ -244,7 +226,6 @@ pub(crate) fn build_number_plane_paths(
         has_axis = true;
     }
 
-    // Y-axis: x=0 in math coords
     if x_domain[0] <= 0.0 && x_domain[1] >= 0.0 {
         let (sx, sy0) = math_to_screen(0.0, y_domain[0]);
         let (_, sy1) = math_to_screen(0.0, y_domain[1]);
@@ -257,11 +238,9 @@ pub(crate) fn build_number_plane_paths(
         paths.push(graph_stroke_path(axis_path, axis_color, 2.0, 1));
     }
 
-    // ── Tick marks (4px perpendicular lines at each step on axes) ──
     let mut tick_path = kurbo::BezPath::new();
     let tick_len = 4.0;
 
-    // Ticks on X-axis (at each x step, if axis is visible)
     if y_domain[0] <= 0.0 && y_domain[1] >= 0.0 {
         let (_, axis_y) = math_to_screen(0.0, 0.0);
         let mut tx = (x_min / step_x).ceil() * step_x;
@@ -275,7 +254,6 @@ pub(crate) fn build_number_plane_paths(
         }
     }
 
-    // Ticks on Y-axis (at each y step, if axis is visible)
     if x_domain[0] <= 0.0 && x_domain[1] >= 0.0 {
         let (axis_x, _) = math_to_screen(0.0, 0.0);
         let mut ty = (y_min / step_y).ceil() * step_y;
@@ -296,11 +274,8 @@ pub(crate) fn build_number_plane_paths(
     paths
 }
 
-/// Create a `Value::NativeFn` for `{label}.map_inverse(screen_x, screen_y)` → math coords.
-///
-/// Captures the host's domain, padding and scales from the coordinate frame
-/// component (static), and reads `size` and `at` from the runtime environment
-/// to support animation of graph size/position.
+/// `{label}.map_inverse(screen_x, screen_y)`: invert the graph projection using
+/// fixed domains, padding and scales plus the animated size and position.
 fn make_graph_map_inverse_fn(
     label: String,
     x_domain: [f64; 2],
@@ -336,8 +311,7 @@ fn make_graph_map_inverse_fn(
                 },
             };
 
-            // Read size and at from the runtime environment for animation
-            // support; padding is fixed at declaration time and captured above.
+            // The underscore key carries full size; the dotted track has half-extents.
             let size = env
                 .get(crate::timeline::env_keys::side_channel(&label, "size").as_str())
                 .and_then(|v| match v {
@@ -362,10 +336,8 @@ fn make_graph_map_inverse_fn(
     ))
 }
 
-/// Create a `Value::NativeFn` for `{label}.map(math_x, math_y)` → screen coords.
-///
-/// Captures `x_domain`/`y_domain`/`padding`/`x_scale`/`y_scale` (static), reads `size` and
-/// `at` from the runtime environment to support animation of graph size/position.
+/// `{label}.map(math_x, math_y)`: project through the current graph size and
+/// position using the declared domains, padding and scales.
 fn make_graph_map_fn(
     label: String,
     x_domain: [f64; 2],
@@ -400,13 +372,8 @@ fn make_graph_map_fn(
                 },
             };
 
-            // Read size and at from runtime env for animation support.
-            // `size` must come from the side channel, exactly as `map_inverse`
-            // reads it: the dotted `{label}.size` key carries the HALF-size
-            // track (`initial_size` is assigned `w/2` upstream and only the
-            // side channel multiplies it back), so `map()` returned screen
-            // coords at half the px/unit the plotted curve actually uses and
-            // an actor tracking `map(f(t))` rode beside its own trail.
+            // Like `map_inverse`, use full size from `{label}_size`. The dotted
+            // track stores half-extents and would put markers off their curves.
             let size = env
                 .get(crate::timeline::env_keys::side_channel(&label, "size").as_str())
                 .and_then(|v| match v {
@@ -500,23 +467,17 @@ impl Timeline {
     /// Register a graph host's coordinate frame and the `{label}_*` env entries
     /// authored expressions read, plus the `map`/`map_inverse` native functions.
     pub(super) fn register_graph_host_env(&mut self, label: &str, parsed: &PlotActorProps) {
-        // ECS registration: the frame component is the only source for the
-        // hosted children's coordinate resolution below.
+        // Hosted children use the coordinate-frame component, not env aliases.
         let frame = parsed.coordinate_frame();
         if let Some(host_id) = self.world.tracks.get_id(label) {
             self.set_coordinate_frame(host_id, frame.clone());
         }
 
-        // The `{label}_*` env entries are authored expression variables
-        // (e.g. `g_x_domain` in an `at:` expression). They are derived from
-        // the registered frame, never a second source of truth.
+        // Derive authored expression aliases (e.g. `g_x_domain`) from the frame.
         self.env.set(&format!("{}_x_domain", label), Value::Vec2(frame.x_domain));
         self.env.set(&format!("{}_y_domain", label), Value::Vec2(frame.y_domain));
-        // Store the DECLARED (full-pixel) size. Every consumer of this env
-        // key (math_to_screen_padded, hosted BarChart math mode,
-        // .map()/.map_inverse via GraphGeometry) treats it as full size;
-        // seeding the half-size here made hosted plots occupy only the
-        // central half of the axis box.
+        // Projection consumers expect full pixels here; half-extents would
+        // shrink hosted plots to the middle half of the axis box.
         self.env.set(
             &crate::timeline::env_keys::side_channel(label, "size"),
             Value::Vec2([
@@ -524,7 +485,6 @@ impl Timeline {
                 (parsed.initial_size[1] * 2.0) as f64,
             ]),
         );
-        // Store graph axis settings for authored expressions.
         self.env.set(&format!("{}_grid", label), Value::Bool(frame.grid));
         self.env.set(&format!("{}_ticks", label), Value::Bool(frame.ticks));
         self.env
@@ -543,9 +503,6 @@ impl Timeline {
         self.env.set(&format!("{}_x_scale", label), Value::Str(x_scale_str.to_string()));
         self.env.set(&format!("{}_y_scale", label), Value::Str(y_scale_str.to_string()));
 
-        // Inject {label}.map as a NativeFn that converts math coords to screen coords.
-        // Captures x_domain/y_domain/graph_padding/scales (static), reads size/at from runtime
-        // env.
         let map_label = label.to_string();
         let nf = make_graph_map_fn(
             map_label.clone(),
@@ -557,7 +514,6 @@ impl Timeline {
         );
         self.env.set(&crate::timeline::env_keys::native_fn(label, "map"), nf);
 
-        // Inject {label}.map_inverse as a NativeFn that converts screen coords to math coords.
         let nf_inv = make_graph_map_inverse_fn(
             map_label,
             parsed.x_domain,

@@ -27,14 +27,10 @@ fn apply_plot_props(
         let prop_subject = format!("{}.{}", label, prop.name);
         match prop.name.as_str() {
             "color" => {
-                // resolve_color_in_env handles colorscheme tokens (Vec4),
-                // named colors, and tuples — the old `if let Value::Color`
-                // match silently rejected every token reference.
+                // Resolve colorscheme tokens and tuples as well as named colors.
                 if let Ok(Some(c)) = resolve_color_in_env(&prop.value, initial_eval_env) {
                     result.color = c;
-                    // Plot curves draw with their stroke: an authored
-                    // `color:` drives the stroke too (mirrors the generic
-                    // actor pipeline's plot-curve linkage).
+                    // Match the generic actor pipeline: `color:` paints the curve's stroke.
                     if primitive.is_plot_curve() {
                         result.stroke_color = c;
                     }
@@ -179,8 +175,7 @@ impl Timeline {
         let kind = kind.unwrap_or(PlotCurveKind::Cartesian);
 
         let previous_frame = self.world.coordinate_frame(existing_track_id);
-        // Graph plot-area padding [left, right, top, bottom] in pixels.
-        // Pre-scan props for padding so it's available before the main match loop.
+        // Resolve graph padding before parsing the remaining plot properties.
         let graph_padding: [f64; 4] = if primitive.is_graph_host() {
             props
                 .iter()
@@ -215,7 +210,6 @@ impl Timeline {
             [0.0; 4]
         };
 
-        // Start with track defaults, override from props.
         let caps = self.world.caps(existing_track_id);
         let style = self.world.style(existing_track_id);
         let color = style.color.last(DEFAULT_WHITE);
@@ -301,13 +295,10 @@ impl Timeline {
         time_ms: f64,
         has_func: bool,
     ) -> Vec<(String, f64)> {
-        // Collect custom numeric params from declaration props. Done for every
-        // func-backed plot so keyframeable params get a procedural_plot even
-        // when the body does not reference `t`.
+        // Keyframeable params need a procedural plot even if `func` never reads `t`.
         let mut plot_params: Vec<(String, f64)> = Vec::new();
         if has_func {
             for prop in props {
-                // Skip known plot properties
                 match prop.name.as_str() {
                     "kind" | "func" | "x_domain" | "y_domain" | "t_domain" | "tolerance"
                     | "max_depth" | "resolution" | "density" | "levels" | "grid" | "ticks"
@@ -321,7 +312,6 @@ impl Timeline {
                     | "bar_width" | "bar_colors" | "direction" | "max_value" | "show_axis"
                     | "show_labels" => {},
                     _ => {
-                        // Treat unknown numeric props as plot parameters
                         let eval_env = self.build_eval_env(time_ms as u64);
                         if let Ok(Value::Num(n)) = evaluate_expr(&prop.value, &eval_env) {
                             plot_params.push((prop.name.clone(), n));
@@ -385,11 +375,8 @@ impl Timeline {
 
         let default_size = DEFAULT_LAYOUT_HALF_SIZE;
         let default_arc = [0.0, std::f32::consts::PI];
-        // Prefer the size parsed from this declaration. On first declaration
-        // the pre-declaration track snapshot below still holds the [50, 50]
-        // default, which made standalone plot builders (BarChart, VectorField,
-        // Heatmap, ContourSet, NumberPlane) lay out in a ~40x40 box regardless
-        // of `size:`. Re-declarations keep inheriting the stored track size.
+        // A first declaration's track still has the default half-size. Use the
+        // parsed size then; otherwise reuse the established track size.
         let existing_size = self.world.geometry(existing_track_id).size.last(default_size);
         let size = if existing_size != default_size {
             existing_size

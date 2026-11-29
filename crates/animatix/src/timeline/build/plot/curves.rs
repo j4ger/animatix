@@ -15,14 +15,11 @@ pub(crate) struct PlotCurveParams<'a> {
     pub(crate) kind: PlotCurveKind,
     /// Actor label, used in evaluation-failure diagnostics.
     pub(crate) label: &'a str,
-    /// Declared plot parameter names (`freq: 2`). These are injected at frame
-    /// time from `plot_param_tracks`, so their absence from the build-time
-    /// probe environment is the designed handoff to per-frame resampling, not
-    /// an evaluation error.
+    /// Declared parameters (e.g. `freq: 2`) arrive from `plot_param_tracks`
+    /// at frame time; the build probe may not see them.
     pub(crate) param_names: &'a [String],
-    /// Configured numeric inputs may be absent from the build probe and arrive
-    /// only at frame time, so an initial sample should create gaps without
-    /// producing a misleading build error.
+    /// Runtime inputs may be absent in the build probe; leave sampling gaps
+    /// without reporting them as errors.
     pub(crate) runtime_input_names: &'a [String],
     pub(crate) func: &'a Option<(
         Vec<String>,
@@ -44,16 +41,13 @@ pub(crate) struct PlotCurveParams<'a> {
     pub(crate) build_quality: crate::timeline::BuildQuality,
 }
 
-/// Build plot curve VelloPaths from the given parameters.
-/// This is the shared implementation used by both `process_plot_actor` and the
-/// `process_body` ActorDecl fallback path.
+/// Build curve paths for `process_plot_actor` and the `process_body` fallback.
 pub(crate) fn build_plot_curve_paths(
     params: &PlotCurveParams<'_>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Vec<VelloPath> {
     let mut vello_paths = vec![];
 
-    // Apply build-quality scaling to plot sampling parameters.
     let mut tolerance = params.tolerance;
     let mut max_depth = params.max_depth as usize;
     let mut resolution = params.resolution as usize;
@@ -108,8 +102,7 @@ pub(crate) fn build_plot_curve_paths(
             let p1 = kurbo::Point::new(end_screen_x, end_screen_y);
 
             let mut pts = vec![p0];
-            // Wrap the declaration body in a PlotFuncRef::Single for the
-            // refactored sampling functions. Build time always uses Single.
+            // Build-time sampling uses one function; blends apply at frame time.
             let func_source = FuncSource::Compiled(
                 args.clone(),
                 Box::new((**body).clone()),
@@ -197,9 +190,7 @@ fn build_implicit_curve_path(
     }
 }
 
-/// Evaluate the func body at `t`. `t`, the plot argument and declared plot
-/// params are frame-time names; their absence at build time is the designed
-/// handoff to per-frame resampling, not an error.
+/// Probe one curve argument. Missing frame-time names leave a gap until resampling.
 fn eval_curve_arg(
     body: &CompiledExpr,
     arg_name: &str,
@@ -400,7 +391,6 @@ pub(super) fn validate_plot_func(
                 .with_subject(label),
             );
         }
-        // Type-check by evaluating with a test input.
         let mut test_env = initial_eval_env.clone();
         for arg in args.iter() {
             test_env.set(arg, Value::Num(0.0));
@@ -450,7 +440,6 @@ pub(super) fn validate_plot_func(
             }
         }
     } // end func validation guard (BarChart only)
-    // end func validation guard
 }
 
 impl Timeline {
@@ -470,7 +459,6 @@ impl Timeline {
         let mut p_size = [500.0, 500.0];
         let mut p_padding = [0.0; 4];
 
-        // Resolve coordinate context from the parent host's frame component.
         if let Some(frame) = self.coordinate_frame_for(&p_label) {
             p_x_domain = frame.x_domain;
             p_y_domain = frame.y_domain;
@@ -484,7 +472,6 @@ impl Timeline {
 
         let eval_env = self.build_eval_env(time_ms as u64);
 
-        // Check the static-path cache before rebuilding.
         let is_static = parsed.func.as_ref().is_none_or(|(_, body, _)| !body.references_ident("t"));
         let cache_key = if is_static {
             use std::collections::hash_map::DefaultHasher;
@@ -559,11 +546,8 @@ impl Timeline {
             vello_paths = build_plot_curve_paths(&curve_params, diagnostics);
         }
 
-        // Always create a procedural_plot for PlotCurve actors so that
-        // func transitions can be added later via assignment. Static plots
-        // (no `t`, no params, no transitions) are still guarded at frame
-        // time by `is_dynamic()` in scene_eval.rs, so they keep using the
-        // cached build-time paths with zero per-frame overhead.
+        // Keep a procedural plot so later assignments can animate `func`.
+        // `is_dynamic()` lets static plots reuse their build-time paths.
         let mut procedural_plot = None;
         if let Some((args, body, captures)) = parsed.func.as_ref() {
             procedural_plot = Some(ProceduralPlot {
