@@ -3,18 +3,15 @@
 use super::*;
 
 impl Timeline {
-    /// Reflow nested containers after their parent has resolved final child
-    /// widths. Build order is bottom-up, but wrapped text needs constraints
-    /// from the final parent cell; this walk applies those widths top-down and
-    /// publishes the resulting intrinsic heights bottom-up.
+    /// Resolve final parent widths top-down after the initial bottom-up build,
+    /// then publish the resulting wrapped heights bottom-up.
     pub(crate) fn reflow_nested_layouts(
         &mut self,
         container_label: &str,
         time_ms: u64,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        // One mutation transaction covers the recursive geometry/text writes,
-        // including callers that reflow an already-evaluated timeline.
+        // Batch recursive geometry/text mutations, including reflow of evaluated scenes.
         self.invalidate_frame_cache();
         let Some(container_id) = self.world.get_id(container_label) else {
             return;
@@ -84,9 +81,7 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
         depth: usize,
     ) {
-        // The scene hierarchy is acyclic. This hard bound protects builds from
-        // pathological nesting and makes the sizing policy finite: each node
-        // gets one final-width text measure and one bottom-up size publication.
+        // Bound pathological nesting; each node measures text once at its final width.
         if depth >= MAX_NESTED_LAYOUT_DEPTH {
             let label = self.world.label(parent_id).unwrap_or("<unknown>");
             tracing::warn!(
@@ -126,9 +121,7 @@ impl Timeline {
                 continue;
             }
 
-            // Parent layout has already written the child's resolved slot size
-            // when its size spec is auto/fill/percent. Fixed dimensions remain
-            // authored and are retained by the same geometry track.
+            // Auto/fill/percent use the parent’s resolved slot; fixed axes remain authored.
             let child_size = {
                 let geometry = self.world.geometry(child_id);
                 geometry
@@ -142,9 +135,7 @@ impl Timeline {
             self.apply_container_layout(&child_label, time_ms as f64, diagnostics);
             self.reflow_nested_children(child_id, time_ms, diagnostics, depth + 1);
 
-            // Descendants may have acquired wrapped heights. Recompute this
-            // container from those final child extents before returning to its
-            // parent, then place its children once against the final sizes.
+            // Recompute after descendants wrap, then place them using final extents.
             self.remeasure_container_extent(child_id, time_ms);
             self.apply_container_layout(&child_label, time_ms as f64, diagnostics);
         }
@@ -187,18 +178,9 @@ impl Timeline {
         );
     }
 
-    /// Publish a container's measured extent into its `layout_size` track.
-    ///
-    /// Nested layout containers must report the extent their content actually
-    /// covers, not the default 100×100 box: when an unsized `Col` sits inside a
-    /// `Stack`, or a `Row` inside a `Col`, the parent has to reserve the real
-    /// content box or the child's rows spill into its neighbours. The same
-    /// write implements the documented `size: auto` / `size: fit` shrink-wrap
-    /// for Row/Col/Grid, and a Stack's union extent (it overlaps its layers, so
-    /// its box is the largest layer per axis) is just the special case where
-    /// `compute_container_size` returns a union instead of a flow size.
-    ///
-    /// An explicit fixed `size` stays authoritative: the author declared a box.
+    /// Publish measured extents for unsized and shrink-wrapped containers, not
+    /// the fallback 100×100 box. Stack uses the largest layer per axis; flow
+    /// layouts use measured flow size. Explicit fixed axes remain authoritative.
     pub(crate) fn publish_measured_container_extent(
         &mut self,
         container_label: &str,
@@ -234,14 +216,9 @@ impl Timeline {
             .add_keyframe(time_ms, half, Easing::Linear);
     }
 
-    /// Publish the union of a `Group`'s children as the group's own extent.
-    ///
-    /// `Group` is a structural wrapper: it lays nothing out and paints nothing,
-    /// so auto axes use the placed extent of its children. Definite authored
-    /// or parent-assigned axes retain their resolved box. A
-    /// group nested in a Row/Col otherwise publishes the default 100×100 box,
-    /// which inflates the main axis and reports a cross-extent unrelated to the
-    /// content it wraps (`*_wrap: Group` around a single text line).
+    /// Group does not place or paint children. Auto axes report the union of
+    /// placed children instead of the fallback 100×100; definite axes keep
+    /// their authored or parent-assigned size.
     pub(crate) fn publish_group_measured_extent(&mut self, label: &str, time_ms: u64) {
         let Some(group_id) = self.world.get_id(label) else {
             return;
@@ -314,9 +291,7 @@ impl Timeline {
             let placement_mode =
                 self.world.geometry(child_id).placement_mode.last(PlacementMode::LayoutManaged);
 
-            // Only children with seeded layout_size are admitted into the layout set.
-            // Manual children may still exist in the scene graph via the hierarchy,
-            // but they are excluded from layout spacing/placement when unmeasured.
+            // Unmeasured manual children stay in the hierarchy but outside layout.
             let is_admitted = if !self.world.geometry(child_id).has_layout_size() {
                 if placement_mode == PlacementMode::LayoutManaged {
                     Self::push_layout_size_exclusion_diagnostic(
@@ -352,11 +327,8 @@ impl Timeline {
         let mut size_specs: Vec<Option<ChildSizeSpec>> = Vec::with_capacity(children.len());
         let mut constraints: Vec<SizeConstraints> = Vec::with_capacity(children.len());
 
-        // The parent content box drives `Percent`/`Fill` child sizing. During
-        // nested reflow, the parent may have just assigned a narrower Grid
-        // cell than the container's earlier build-time `size` track. The
-        // resolved layout size is the final slot in that case; use authored
-        // size only when no resolved extent exists yet.
+        // Percent/fill use the latest resolved parent content box (e.g. a narrower
+        // Grid cell), falling back to authored size only before resolution.
         let parent_content_size =
             super::sampled_container_size(self.world.geometry(container_id), time_ms);
 
@@ -406,12 +378,9 @@ impl Timeline {
 
         let children = self.layout_children_for(container_id);
 
-        // A `Percent`/`Fill` child needs a parent content box. Without an
-        // authored `size` the box would otherwise be derived from the very
-        // children being sized, so `size: (25%)` resolved against a container
-        // that shrink-wrapped to that same child. The `size` *track* cannot
-        // tell us this: the layout pass writes it too, so an authored fixed
-        // size and a derived one look identical — check the authored spec.
+        // Warn when relative children lack an authored parent box; resolving them
+        // against the same shrink-wrapped children would be circular. Inspect the
+        // authored spec, since layout also writes the size track.
         let declared_size = self.world.geometry(container_id).size_spec;
         if declared_size.is_none()
             && children.iter().any(|cl| {
@@ -426,17 +395,9 @@ impl Timeline {
             );
         }
 
-        // Layout containers consume child-local half-extents from the dedicated
-        // layout-size track. Authored shapes seed this track from declared geometry;
-        // text, math, code, image, and SVG paths seed it from measured or
-        // intrinsic bounds. Placement is declaration-time and does not promise
-        // sampled per-frame relayout when those tracks animate later.
-        //
-        // A child whose size is `Percent`/`Fill` has no `layout_size` yet (the
-        // layout pass below is what resolves it), so it enters at zero extent
-        // rather than being dropped: dropping it left the container shrinking
-        // to the fixed siblings, which is what made percentages resolve
-        // against a near-zero parent box.
+        // Measure child-local layout half-extents, not paint bounds. Keep unresolved
+        // Percent/Fill children at zero extent until layout measures them; dropping
+        // them would let the parent collapse to its fixed siblings.
         let child_extents: Vec<ChildExtent> = children
             .iter()
             .map(|cl| ChildExtent {
@@ -456,7 +417,6 @@ impl Timeline {
             Vec::new()
         };
 
-        // Collect size specs and constraints for the layout pass.
         let (size_specs, constraints, parent_content_size) =
             self.collect_child_layout_specs(container_id, &children, t_ms);
 
@@ -475,7 +435,6 @@ impl Timeline {
             cross_size,
         );
 
-        // Write positions and resolved sizes to tracks, only for LayoutManaged children
         for (i, child) in children.iter().enumerate() {
             if child.placement_mode == PlacementMode::LayoutManaged {
                 let geometry = self.world.geometry.get_mut(child.id);

@@ -2,20 +2,10 @@
 
 use super::*;
 
-// inject_carry_bag
-
-/// Inject a single `CarryEntry` into a target timeline.
-///
-/// `is_root` — when `true` the entry is a top-level carry-bag entry and its
-/// entity is re-rooted.  When `false` the entry is a child of a carried
-/// container; it is inserted and linked under its parent by the recursive
-/// caller.  The hierarchy is rebuilt through [`crate::timeline::World`] after
-/// the snapshot track is inserted — a `CarryEntry` stores only the track, the
-/// links are re-established from `entry.children`.
-///
-/// Re-rooting: if a root entry has a layout-managed or container-relative
-/// position binding, resolve its world-space position from the source timeline
-/// and rewrite the binding to `Absolute`.
+/// Insert a carry snapshot and rebuild its hierarchy through
+/// [`crate::timeline::World`]; the saved track has no links.
+/// For root entries, convert layout-managed/container-relative position
+/// to the source world position. Child entries are linked by their caller.
 fn inject_entry(
     dest: &mut Timeline,
     label: &str,
@@ -28,14 +18,11 @@ fn inject_entry(
 ) {
     let mut geometry = entry.geometry.clone();
 
-    // ── Re-root layout-managed entries to absolute world position ──
     if is_root {
         reroot_carried_geometry(&mut geometry, label, source_timeline, source_duration_ms, dims);
     }
 
-    // ── Recursively inject children first, then insert this entity and link
-    //    the children through `World` (the hierarchy is not stored on the
-    //    snapshot track). ──
+    // Insert children first; links live in World, not the snapshot.
     for (child_label, child_entry) in &entry.children {
         inject_entry(
             dest,
@@ -110,7 +97,6 @@ fn reroot_carried_geometry(
             let t = world_affine.translation();
             let world_pos = [t.x as f32, t.y as f32];
 
-            // Rewrite snapshot position to the resolved world coordinate.
             let pos_track = geometry.position.ensure([0.0, 0.0]);
             pos_track.keyframes.clear();
             pos_track.add_keyframe(0, world_pos, Easing::Linear);
@@ -136,15 +122,11 @@ fn restore_carried_entity(
     is_root: bool,
     source_timeline: &Timeline,
 ) {
-    // (Re-)create the entity from the snapshot's per-tier data. `spawn_replacing`
-    // keeps the label's entity id and resets its components, matching the old
-    // insert-replacement semantics. Every component write goes through one
-    // `world_mut()` borrow so the invalidation funnel holds on the injection
-    // path too (`docs/ecs.md` §2.1).
+    // `spawn_replacing` retains the ID and resets components. Use one
+    // `world_mut()` borrow to preserve the invalidation funnel (docs/ecs.md §2.1).
     let world = dest.world_mut();
     let id = world.spawn_replacing(label, &entry.actor_type);
-    // Identity lives in `World` and `spawn_replacing` reset it; restore the
-    // carried primitive type so caps and plan lookups resolve again.
+    // Restore primitive identity after the spawn resets it, so caps/plans resolve.
     world.set_identity(id, &entry.actor_type);
     world.meta_mut(id).first_seen_ms = 0;
     world.set_payload(id, entry.payload.clone());
@@ -182,9 +164,7 @@ fn restore_carried_entity(
         world.set_local_bounds(id, bounds);
     }
 
-    // Re-root top-level entries only. `adopt` already placed the entity in the
-    // root set; the call makes the intent explicit and keeps the ordering rule
-    // (append on declaration) in one place.
+    // `adopt` already re-rooted it; use the same declaration-order helper.
     if is_root {
         world.set_parent_label(label, None);
     }
@@ -195,21 +175,15 @@ fn restore_carried_entity(
         }
     }
 
-    // Legend data is a component, so it is not inside the carried track
-    // snapshot and `spawn_replacing` cleared it. Restore the source actor's
-    // participation data (color and presentation settings) from the source
-    // timeline: without it, a carried colored actor would silently drop out of
-    // the destination scene's legend scan. Entries are derived data — the
-    // post-build scan overwrites them for legend hosts in the destination.
+    // Restore legend participation after spawn clears the component. Otherwise
+    // carried actors vanish from the destination legend; its entries are rebuilt.
     if let Some(source_id) = source_timeline.world.get_id(label)
         && let Some(legend) = source_timeline.world.legend(source_id)
     {
         world.ensure_legend(id).clone_from(legend);
     }
 
-    // Caps override and declaration-authored meta flags ride the bag:
-    // `set_identity` above re-derives caps from the type (clearing any
-    // override) and `spawn_replacing` reset `EntityMeta`.
+    // Restore caps/meta flags after `set_identity` and spawn reset them.
     if let Some(caps) = entry.caps {
         world.set_caps(id, caps);
     }
@@ -221,10 +195,8 @@ fn restore_carried_entity(
         entity_meta.hidden_by_default = meta.hidden_by_default;
     }
 
-    // The animated child-order track holds a completed reorder's end state;
-    // its keyframes store scene-local ids, so remap the carried labels back
-    // through this scene's entities (a label that was not carried drops out,
-    // matching the layout admission's missing-child behaviour).
+    // Completed reorder contains source-local IDs; remap through carried labels
+    // and drop absent children, as layout admission does.
     if let Some(carried) = &entry.child_order {
         remap_carried_child_order(world, id, carried);
     }
@@ -253,41 +225,29 @@ fn carry_auxiliary_state(
     entry: &CarryEntry,
     source_timeline: &Timeline,
 ) {
-    // Seed the persistence flag so chain-persistence works automatically.
+    // Keep chain persistence active without a new declaration.
     dest.set_persistence_flag(label, entry.persistent);
 
-    // Carry auto-color slot so `color: auto` stays consistent.
     if let Some(slot) = entry.auto_color_slot {
         dest.set_auto_color_slot(label, slot);
-        // Ensure next_auto_color_index is large enough to not collide.
+        // Advance the destination allocator past the carried slot.
         if slot >= dest.next_auto_color_index {
             dest.next_auto_color_index = slot + 1;
         }
     }
 
-    // Carry the speech transcript so a carried Audio/Captions actor keeps its
-    // word timings in the destination scene.
+    // Keep carried Audio/Captions word timings.
     if let Some(transcript) = &entry.transcript {
         dest.set_transcript(label, transcript.clone());
     }
 
-    // Carry the coordinate frame so a persistent `Graph` keeps its domain and
-    // hosted children resolve against it in the destination scene. The domain
-    // values are scene-relative, so there is no id remap to do.
+    // Keep the Graph domain for hosted children; domain values need no ID remap.
     if let Some(frame) = &entry.coordinate_frame {
         dest.set_coordinate_frame(label, frame.clone());
     }
 
-    // Carry the container layout so a re-parented container still lays out in
-    // the destination scene. `spawn_replacing` cleared the optional component
-    // above, so this restores it from the bag rather than re-reading the
-    // source timeline.
-    //
-    // `CarryEntry::container_layout` stores *source-scene* entity ids in
-    // `child_order`, so remap each id through its source label to the
-    // destination entity of the same label. A child that was not carried (or
-    // whose id is stale) has no destination entity and is dropped, matching
-    // the layout admission's missing-child behaviour.
+    // Restore container layout cleared by spawn. Its child order stores source
+    // IDs: remap through labels, dropping stale or uncarried children.
     if let Some(metadata) = &entry.container_layout {
         let mut metadata = metadata.clone();
         metadata.child_order = metadata
@@ -301,21 +261,11 @@ fn carry_auxiliary_state(
 }
 
 impl Timeline {
-    /// Inject a `CarryBag` into this timeline **before** statement processing.
+    /// Inject carry before the build walk (see [`Timeline::build_with_options`])
+    /// so statements can address carried actors.
     ///
-    /// Called by [`Timeline::build_with_options`] (via the carry input)
-    /// immediately after construction and configuration loading, so that
-    /// carried actors are visible to subsequent statements (assignments,
-    /// action verbs, re-declarations).
-    ///
-    /// `source_timeline` — the predecessor scene's timeline, used for
-    /// world-position resolution of layout-managed roots.
-    ///
-    /// `source_duration_ms` — the predecessor scene's duration, sampled as the
-    /// carry snapshot time.
-    ///
-    /// `dims` — scene pixel dimensions `[width, height]` used for percentage
-    /// and anchor position resolution.
+    /// Sample `source_timeline` at `source_duration_ms` to resolve formerly managed
+    /// roots. `dims` supplies pixel width/height for percentages and anchors.
     pub fn inject_carry_bag(
         &mut self,
         carry: &CarryBag,
@@ -336,15 +286,11 @@ impl Timeline {
                 diagnostics,
             );
         }
-        // The camera starts where the previous scene left it. Seeded at t=0, so
-        // this scene's own `camera.*` writes still take over from their stamps;
-        // identity axes are skipped, which keeps a scene that inherited nothing
-        // meaningful out of the per-frame camera path entirely.
+        // Seed the camera at zero so later authored writes take over. Skip identity
+        // axes to keep empty carry off the per-frame camera path.
         if let Some(camera) = carry.camera {
             self.camera.seed_from(camera.pan, camera.zoom, camera.spin, 0);
-            // Sticky, like every other carried target: the flag propagates so a
-            // pushed-in camera stays pushed through a chain of scenes until an
-            // explicit `remove camera`.
+            // Keep the camera sticky across scenes until `remove camera`.
             self.set_persistence_flag(crate::timeline::camera::CAMERA_TARGET, true);
         }
     }

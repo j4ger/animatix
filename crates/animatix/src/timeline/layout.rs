@@ -1,29 +1,9 @@
+//! Container measurement and placement. Managed children supply local
+//! half-extents from declared or intrinsic geometry. Placement normally
+//! uses build-time sizes; `dynamic_layout: true` resamples sizes, not membership.
 //!
-//! # Layout Design Contract
-//!
-//! Layout is a **declaration-time measure/place contract**, not a per-frame reflow.
-//! It is evaluated once when a layout container (Row, Col, Grid, Stack) is applied,
-//! and does not re-sample when animated tracks change later.
-//!
-//! 1. **Declaration-time measure**: Layout-managed children publish their local half-extents into a
-//!    dedicated layout-size track. Authored shapes seed this from declared geometry; text, math,
-//!    code, image, and SVG seed it from measured or intrinsic bounds.
-//!
-//! 2. **Container placement**: Containers (Row, Col, Grid, Stack) consume child half-extents and
-//!    place children deterministically based on declared order, gap, padding, and alignment.
-//!    Placement is frozen at declaration time.
-//!
-//! 3. **Authored `at` opts out**: A child with an authored `at` value is skipped by container
-//!    placement; the author takes full responsibility for its position.
-//!
-//! 4. **Root default**: Root layout containers that are layout-managed with no `at` default to
-//!    scene center (0, 0).
-//!
-//! 5. **Visual transforms independent**: Visual transforms (scale, rotation) do not affect layout
-//!    size under the current contract; they are purely presentational.
-//!
-//! 6. **No sampled relayout**: When layout-size or `position` tracks animate later, layout does not
-//!    re-evaluate. This is a deliberate trade-off for predictability.
+//! Visual transforms do not resize slots. Authored `at` on a managed child
+//! warns and applies a local offset without removing its slot.
 
 use tracing::warn;
 
@@ -118,16 +98,8 @@ pub(crate) fn compute_stack_layout_results(
     container_size: [f32; 2],
     padding: [f32; 4],
 ) -> Vec<super::taffy_layout::TaffyLayoutResult> {
-    // Stack is an overlap container — every child is aligned against the same
-    // box instead of flowing along a main axis. `align` therefore applies to
-    // both axes: `"start"` puts the child's top-left corner on the box's
-    // top-left corner, `"end"` its bottom-right on the box's bottom-right, and
-    // `"center"` (the default) keeps the child centred on the origin.
-    //
-    // The box is the union of the declared container extent and the children's
-    // measured extent. The union matters because an unsized Stack still carries
-    // the default 100×100 `size` track; aligning a larger child inside that
-    // phantom box would push its centre off the origin.
+    // Stack aligns both axes against one shared box. Include measured child extents
+    // so the fallback 100×100 track cannot displace oversized children.
     let inner = [
         (container_size[0] - padding[0] - padding[2]).max(0.0),
         (container_size[1] - padding[1] - padding[3]).max(0.0),
@@ -157,10 +129,7 @@ pub(crate) fn compute_stack_layout_results(
         .collect()
 }
 
-/// Union extent (full width/height) of a Stack's children.
-///
-/// Stack children overlap at the origin, so the union is the largest child
-/// extent per axis — the box the Stack must cover to contain every layer.
+/// Stack’s union is the largest child extent on each axis.
 pub(crate) fn stack_union_extent(children: &[ChildExtent]) -> [f32; 2] {
     children.iter().fold([0.0, 0.0], |acc, child| {
         [
@@ -240,9 +209,7 @@ pub(crate) fn compute_container_size_with_specs(
         };
         output.container_size
     } else if metadata.layout_type == super::LayoutType::Stack {
-        // A Stack overlap container sizes to the union of its layers: the
-        // largest child extent per axis (padding included), so a Stack nested
-        // in another container publishes a real extent instead of zero.
+        // Publish the largest layer per axis plus padding, including for nested Stacks.
         let union = stack_union_extent(children);
         if union[0] <= 0.0 && union[1] <= 0.0 {
             [0.0, 0.0]
@@ -253,7 +220,6 @@ pub(crate) fn compute_container_size_with_specs(
             ]
         }
     } else {
-        // Unknown container type: no meaningful container size
         [0.0, 0.0]
     }
 }
@@ -307,7 +273,6 @@ impl Timeline {
 
         let child_id = self.world.get_id(child_label)?;
 
-        // Check if this is a text-type actor (Text, Typst, Code)
         use crate::timeline::TextKind as CapsText;
         let text_kind = match self.world.caps(child_id).text {
             Some(CapsText::Text | CapsText::Counter) => TextKind::Text,
@@ -350,8 +315,7 @@ impl Timeline {
         })
     }
 
-    /// Re-compile a text child with the given max_width and update its paths/size/layout_size.
-    /// Takes ownership of `props` to avoid borrow conflicts.
+    /// Recompile with the resolved wrap width and update paths, metrics, and extents.
     fn recompile_text_with_width(
         &mut self,
         child_label: &str,
@@ -362,8 +326,7 @@ impl Timeline {
     ) {
         use crate::timeline::TrackAccessor;
 
-        // An explicitly set max_width is authoritative and never overridden by
-        // container width, or looser values (e.g. CJK text) would wrap prematurely.
+        // Explicit wrapping widths win; a narrower container can prematurely wrap CJK.
         if props.existing_max_width > 0.0 {
             tracing::debug!(
                 "Width propagation: child '{}' has explicit max_width={}, not overriding with available_width={}",
@@ -374,7 +337,6 @@ impl Timeline {
             return;
         }
 
-        // No explicit value: propagate the container's available width.
         let effective_max_width = available_width;
 
         tracing::debug!(
@@ -390,10 +352,8 @@ impl Timeline {
             return;
         }
 
-        // Re-compile through the process-wide memoized path. Width propagation
-        // re-runs on every rebuild with the same container geometry, so
-        // unchanged text children are served from the cache. The fast path
-        // stays disabled to match the previous engine routing exactly.
+        // Rebuilds with unchanged wrap widths reuse the text cache. Keep the fast
+        // route disabled here to match the existing compilation behavior.
         let recompiled = {
             let text_compiler = self.text_compiler.borrow();
             let request = TextCompileRequest {
@@ -402,8 +362,7 @@ impl Timeline {
                 kind: props.text_kind,
                 content: &props.content,
                 language: &props.language,
-                // Match the render path's palette so width-recompiles share its
-                // cache entry (and highlight identically).
+                // Match the render palette so highlighting and cache keys stay identical.
                 palette: text_compiler.highlight_palette.as_ref(),
                 style: TextStyle {
                     font_family: &props.font_family,
@@ -462,14 +421,10 @@ impl Timeline {
         self.world.ensure_text(child_id);
         let text = self.world.text.get_mut(child_id).expect("text component");
 
-        // The declaration-time static/hardware caches still describe the
-        // unwrapped glyph set. Layout-width recompilation must make frame
-        // evaluation read the updated path track instead of replaying those
-        // stale caches.
+        // Clear static/hardware caches or playback will replay unwrapped glyphs.
         text.static_paths = None;
         text.hardware_layout = None;
 
-        // Update max_width track
         text.text_max_width
             .ensure(0.0)
             .add_keyframe(time_ms, effective_max_width, Easing::Linear);
@@ -487,7 +442,6 @@ impl Timeline {
             }
         }
 
-        // Update text_paths, size, layout_size, and metrics tracks
         text.text_paths
             .ensure(Vec::new())
             .add_keyframe(time_ms, paths_vec, Easing::Linear);
@@ -501,9 +455,7 @@ impl Timeline {
             .ensure_layout_size(crate::timeline::DEFAULT_LAYOUT_HALF_SIZE)
             .add_keyframe(time_ms, new_half_size, Easing::Linear);
         text.set_metrics(time_ms, compiled.ascent, compiled.descent, compiled.baseline_offset);
-        // Bounds cached from the declaration still describe its old glyphs.
-        // Let frame evaluation derive local bounds from the newly sampled text
-        // paths so precise bounds and picking follow the wrapped layout.
+        // Invalidate declaration bounds so picking follows the wrapped glyphs.
         self.world.local_bounds.reset_at(child_id);
     }
 
@@ -518,30 +470,27 @@ impl Timeline {
 
         match metadata.layout_type {
             super::LayoutType::Row => {
-                // Row: unbounded width per child (unless child has explicit max_width)
+                // Rows do not impose a per-child wrap width.
                 f32::MAX
             },
             super::LayoutType::Col => {
-                // Col: container width minus horizontal padding
                 let avail = container_size[0] - padding_h;
                 avail.max(1.0) // ensure at least 1px to avoid degenerate layout
             },
             super::LayoutType::Grid => {
-                // Grid: per-cell width = (container_width - padding - gaps) / cols
                 let cols = metadata.cols.unwrap_or(DEFAULT_GRID_COLS).max(1);
                 let total_gaps = metadata.gap[0] * (cols - 1) as f32;
                 let avail = (container_size[0] - padding_h - total_gaps) / cols as f32;
                 avail.max(1.0)
             },
             super::LayoutType::Stack => {
-                // Stack: no meaningful width constraint
+                // Overlapping layers do not constrain one another’s wrap width.
                 f32::MAX
             },
         }
     }
 
-    /// Collect text child properties (immutable read phase) and return a list of
-    /// recompile jobs. Each job can be processed later with a mutable borrow.
+    /// Collect wrapping jobs before taking the mutable borrow needed to apply them.
     fn collect_text_child_recompile_jobs(
         &self,
         container_label: &str,
@@ -556,11 +505,8 @@ impl Timeline {
             return Vec::new();
         };
 
-        // Intrinsic columns consume text measurements; they do not impose
-        // those ink bounds back on the text as a line-breaking constraint.
-        // Glyph bounds can be narrower than Typst's typographic advance, so
-        // recompiling at that same measured width can unexpectedly add lines.
-        // Only authored/resolved widths or an explicit maximum constrain it.
+        // Only definite widths constrain text. Typst ink can be narrower than its
+        // typographic advance, so wrapping to intrinsic ink can add spurious lines.
         let geometry = self.world.geometry(container_id);
         if metadata.layout_type == super::LayoutType::Col
             && geometry.size_spec.is_none_or(|spec| {
@@ -588,7 +534,6 @@ impl Timeline {
                 self.compute_available_width(container_size, &metadata, child_index);
 
             if available_width >= f32::MAX - 1.0 {
-                // Row or Stack: unbounded, no wrapping needed
                 tracing::debug!(
                     "Width propagation: child '{}' in {} '{}' has unbounded width, skipping",
                     child_label,
@@ -608,12 +553,7 @@ impl Timeline {
         jobs
     }
 
-    /// Propagate container width to text children so they wrap automatically.
-    /// Called after container layout is computed but before final position application.
-    ///
-    /// Uses a two-phase approach:
-    /// 1. Immutable read phase: collect text child properties
-    /// 2. Mutable write phase: recompile text and update tracks
+    /// Wrap text between measuring the container and applying final positions.
     pub(crate) fn propagate_text_child_widths(
         &mut self,
         container_label: &str,
@@ -621,7 +561,6 @@ impl Timeline {
         time_ms: u64,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        // Collect first (immutable borrow), then execute (mutable borrow).
         let jobs = self.collect_text_child_recompile_jobs(container_label, container_size, time_ms);
 
         for job in jobs {
@@ -636,9 +575,7 @@ impl Timeline {
     }
 }
 
-/// Collected text child info for width propagation.
-/// Holds all data needed to recompile a text child, gathered during the
-/// immutable-read phase to avoid borrow conflicts.
+/// Text wrapping job captured before mutation.
 pub(crate) struct TextChildRecompile {
     pub label: String,
     pub props: TextChildProps,

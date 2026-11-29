@@ -1,14 +1,10 @@
-//! Built-in property descriptors: the single declaration of the property list.
-//!
-//! The syntax crate derives authoring types from these rows, while the engine
-//! joins them with runtime bindings. `AuthoredTypeHint` records the few source
-//! types that cannot be inferred from the coarser `PropertyValueKind`.
+//! Canonical built-in descriptors shared by syntax and engine bindings.
+//! `AuthoredTypeHint` supplies source types not implied by the stored kind.
 
 use crate::caps::{Applicable, ShapeKind};
 
-/// Reserved assignment target addressing the scene camera. `camera.at`/`.zoom`/
-/// `.rotation` write a scene-wide transform; shared by the parser and engine,
-/// which both sit above `animatix-core`.
+/// Scene-wide transform target shared by parser and engine: `camera.at`,
+/// `camera.zoom`, and `camera.rotation`.
 pub const CAMERA_TARGET: &str = "camera";
 
 /// Stable property identifier used by runtime plans and schema consumers.
@@ -16,10 +12,8 @@ pub const CAMERA_TARGET: &str = "camera";
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PropertyId(pub u32);
 
-/// Finite value kind understood by extension property tracks.
-///
-/// Deliberately coarser than the engine's `ValueType` and the parser's `Type`,
-/// which both map onto it; both mappings are pinned as total functions by tests.
+/// Coarser extension-track kind. Tests require total mappings from engine
+/// `ValueType` and parser `Type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum PropertyValueKind {
@@ -40,11 +34,8 @@ pub enum PropertyValueKind {
     Generic,
 }
 
-/// Authoring-time expression type for a built-in property.
-///
-/// `PropertyValueKind` describes the coarser value stored by dynamic property
-/// tracks. This hint describes the type accepted by the syntax type checker;
-/// it intentionally does not narrow `Any` to an engine storage type.
+/// Type accepted by the syntax checker, independent of track storage.
+/// `Any` is intentionally not a storage type hint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AuthoredTypeHint {
     /// Derive the authoring type from [`PropertyValueKind`].
@@ -75,12 +66,8 @@ pub enum AuthoredTypeHint {
     Any,
 }
 
-/// One built-in property: canonical name, applicability, stored value kind, and
-/// syntax authoring-type hint.
-///
-/// Adding `authored_type` means downstream struct literals must provide a hint;
-/// prefer `PropertyDescriptor::new` to inherit the default, then call
-/// `with_authored_type` for a source-language exception.
+/// One built-in property contract. Use `PropertyDescriptor::new` for the
+/// default source type and `with_authored_type` for exceptions.
 pub struct PropertyDescriptor {
     /// Canonical source-text name.
     pub name: &'static str,
@@ -153,8 +140,7 @@ declare_property_descriptors! {
     "bounds" => (Applicable::Actors(&["Filter"]), Vec4, Vec4),
     "char_progress" => (Applicable::TextLike, F32),
     "code" => (Applicable::Actors(&["Code"]), String),
-    // Not `Everything`: `Glass`, `Filter` and `Mask` draw no surface of their own,
-    // so a scope-level `color:` would be silently dropped.
+    // Exclude surface-less Glass, Filter, and Mask: a scope color would be ignored.
     "color" => (Applicable::AllDrawables, Vec4, Color),
     "cols" => (Applicable::Actors(&["Grid"]), U32),
     "commands" => (Applicable::ShapeKinds(&[ShapeKind::Path]), Generic),
@@ -192,7 +178,7 @@ declare_property_descriptors! {
     "label_at" => (Applicable::Callout, Vec2),
     "label_color" => (Applicable::LegendHost, Vec4, Color),
     "legend" => (Applicable::Everything, Generic, BoolOrStr),
-    // Text-engine only; the layout containers do not read it.
+    // Layout containers do not consume this text property.
     "letter_spacing" => (Applicable::Actors(&[
             "Captions", "Code", "Math", "Text", "Typst",
         ]), F32),
@@ -203,7 +189,7 @@ declare_property_descriptors! {
     "max_depth" => (Applicable::Actors(&["ContourSet", "PlotCurve"]), F32),
     "max_height" => (Applicable::SizedActors, F32),
     "max_value" => (Applicable::Actors(&["BarChart"]), F32, NumOrStr),
-    // Text-engine only, like `letter_spacing`: no container primitive reads it.
+    // Like letter spacing, this applies to text rather than layout.
     "max_width" => (Applicable::Actors(&[
             "Code", "Math", "Text", "Typst",
         ]), F32),
@@ -225,8 +211,7 @@ declare_property_descriptors! {
     "show_axis" => (Applicable::Actors(&["BarChart"]), Generic, BoolOrStr),
     "show_labels" => (Applicable::Actors(&["BarChart"]), Generic, BoolOrStr),
     "size" => (Applicable::ExceptTextLike, Vec2),
-    // Authored solo flag: while any actor declares `solo: true`, every
-    // non-solo subtree is hidden (recursively) in preview and export alike.
+    // Solo hides unrelated subtrees in preview and export.
     "solo" => (Applicable::Everything, Bool),
     "source" => (Applicable::Actors(&["Audio", "Captions", "Video"]), String),
     "standoff" => (Applicable::Callout, F32),
@@ -239,8 +224,7 @@ declare_property_descriptors! {
     // Uniform body property for every text-like actor; `code` is the `Code` spelling.
     "text" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Fragment", "Cue"])]), String),
     "text_align" => (Applicable::TextLike, String),
-    // Canonical text wrap width (`max_width` is a legacy alias); every host that
-    // can set one must be listed.
+    // Canonical wrap width; `max_width` remains its legacy alias.
     "text_max_width" => (
         Applicable::Any(&[
             Applicable::LegendHost,
@@ -265,8 +249,7 @@ declare_property_descriptors! {
     "y_domain" => (Applicable::PlotGeometry, Vec2),
     "y_range" => (Applicable::Actors(&["Graph", "NumberPlane", "PlotCurve"]), Vec2, Any),
     "y_scale" => (Applicable::PlotHost, String),
-    // Appended last on purpose: `PropertyId` is the row index. `Glass` has no
-    // surface, but its radius is the rounded clip the backdrop is blitted through.
+    // Glass has no surface, but its backdrop blit uses this rounded clip.
     "corner_radius" => (Applicable::Actors(&["Rect", "Glass", "Connector"]), F32),
     "language" => (Applicable::Actors(&["Code"]), String),
     "dash_offset" => (Applicable::AllStrokePaths, F32),
@@ -276,11 +259,9 @@ declare_property_descriptors! {
     "stroke_gradient" => (Applicable::AllStrokePaths, Generic),
     "gradient_extend" => (Applicable::Any(&[Applicable::AllShapes, Applicable::AllStrokePaths]), String),
     "gradient_space" => (Applicable::Any(&[Applicable::AllShapes, Applicable::AllStrokePaths]), String),
-    // Bundled stroke-icon name, expanded to `Path` geometry at build time; declared
-    // `Generic` to match its `BuildTimeOnly` binding (like `data`/`bar_width`).
+    // Expand named stroke icons at build time; `Generic` matches `BuildTimeOnly`.
     "icon" => (Applicable::Actors(&["Path"]), Generic, Str),
-    // Per-actor camera opt-out: any root actor may need to sit outside the camera,
-    // so `Everything`. `Generic` matches its `BuildTimeOnly` binding, like `icon`.
+    // Any root can opt out; `Generic` matches the build-time-only binding.
     "camera_follow" => (Applicable::Everything, Generic),
     // Parallax multiplier for camera movement on root actors (1.0 normal, 0.0 static).
     "parallax" => (Applicable::Everything, F32),
@@ -303,7 +284,6 @@ declare_property_descriptors! {
     "idle" => (Applicable::Everything, String),
     // Instanced Gaussian shadow [offset_x, offset_y, blur, spread].
     "shadow" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::LayoutContainers]), Vec4, Vec4),
-    // Shadow color in RGBA.
     "shadow_color" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::LayoutContainers]), Vec4, Color),
     // 2.5D X-axis rotation angle in radians.
     "rotate_x" => (Applicable::Everything, F32),
@@ -311,13 +291,10 @@ declare_property_descriptors! {
     "rotate_y" => (Applicable::Everything, F32),
     // 2.5D perspective projection camera distance in points.
     "perspective" => (Applicable::Everything, F32),
-    // Cross-scene shared element transition identifier.
     "shared_id" => (Applicable::Everything, String),
     // Display mode for captions ("block", "karaoke", "pop", "roll").
     "caption_mode" => (Applicable::Actors(&["Captions"]), String),
-    // Highlight color for current active word in captions.
     "active_color" => (Applicable::Actors(&["Captions", "Cue"]), Vec4, Color),
-    // Color for inactive or dimmed words in captions.
     "inactive_color" => (Applicable::Actors(&["Captions"]), Vec4, Color),
     "backdrop" => (BACKDROP_ACTORS, Bool),
     "backdrop_color" => (BACKDROP_ACTORS, Vec4, Color),
