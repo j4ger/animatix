@@ -209,7 +209,7 @@ pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
     // 2. Full-viewport backgrounds (e.g. background plates)
     // 3. Actors explicitly marked legend: false / hidden
     // 4. Actors whose spatial geometry/presence is driven dynamically or that consume scene.stats
-    let eligible_tracks: Vec<crate::timeline::EntityId> = timeline
+    let eligible_tracks: Vec<_> = timeline
         .world
         .tracks
         .iter()
@@ -233,7 +233,20 @@ pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
             }
             true
         })
-        .map(|(_, id)| id)
+        .filter_map(|(_, id)| {
+            let mut cursor = Some(id);
+            let mut in_space = false;
+            let mut excluded = false;
+            while let Some(actor) = cursor {
+                in_space |= timeline.world.actor_type(actor) == "Space3D";
+                excluded |= timeline
+                    .world
+                    .label(actor)
+                    .is_some_and(|label| modifier_excluded_targets.contains(label));
+                cursor = timeline.world.hierarchy(actor).parent;
+            }
+            (!in_space || !excluded).then_some((id, in_space))
+        })
         .collect();
 
     let mut raw_motion = Vec::with_capacity(p_count);
@@ -244,6 +257,12 @@ pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
     let mut raw_spread_y = Vec::with_capacity(p_count);
     let mut raw_cast = Vec::with_capacity(p_count);
 
+    let dimensions = timeline.canvas_dimensions();
+    let overrides = Default::default();
+    let projected = |id, t| {
+        let frame = Timeline::point_query_frame(t, dimensions, &overrides);
+        timeline.actor_point_geometry(id, &frame, false).map(|(bounds, _)| bounds)
+    };
     for k in 0..p_count {
         let t_s = k as f64 * duration_s / (p_count - 1) as f64;
         let time_ms = (t_s * 1000.0).round() as u64;
@@ -261,23 +280,41 @@ pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
         }
         let mut actor_samples = Vec::with_capacity(eligible_tracks.len());
 
-        for id in &eligible_tracks {
+        for (id, in_space) in &eligible_tracks {
             let geometry = timeline.world.geometry(*id);
             let opacity = sample_opacity(
                 timeline.world.style(*id),
                 timeline.world.meta.get(*id).is_some_and(|m| m.hidden_by_default),
                 time_ms,
             );
+            let (size, pos, speed) = if *in_space {
+                let Some(bounds) = projected(*id, time_ms) else {
+                    continue;
+                };
+                let center = bounds.center();
+                let before = time_ms.saturating_sub(1);
+                let after = (time_ms + 1).min(duration_ms);
+                let speed = if before < after
+                    && let (Some(a), Some(b)) = (projected(*id, before), projected(*id, after))
+                {
+                    a.center().distance(b.center()) * 1000. / ((after - before) as f64)
+                } else {
+                    0.
+                };
+                // The existing structural ink metric uses layout half-extents.
+                ([bounds.width() / 2., bounds.height() / 2.], [center.x, center.y], speed)
+            } else {
+                (
+                    sample_size(geometry, time_ms),
+                    sample_position(geometry, time_ms),
+                    sample_speed(geometry, time_ms, duration_ms),
+                )
+            };
             if opacity > 0.0 {
                 visible_cast += 1.0;
             }
-            let size = sample_size(geometry, time_ms);
             let area = size[0] * size[1];
             let weight = area * opacity;
-
-            let pos = sample_position(geometry, time_ms);
-
-            let speed = sample_speed(geometry, time_ms, duration_ms);
             sum_motion += speed * area * opacity;
             sum_ink += area * opacity;
 

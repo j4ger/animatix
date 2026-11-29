@@ -46,7 +46,7 @@ pub fn collect_semantic_diagnostics(
     source: &str,
 ) -> Vec<Diagnostic> {
     let structural_containers = collect_structural_container_labels(stmts);
-    let mut diagnostics = Vec::new();
+    let mut diagnostics = super::spatial::Placement::check(stmts, symbols, tokens);
 
     for (name, info) in &symbols.labels {
         if !symbols.referenced_labels.contains(name) {

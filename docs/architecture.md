@@ -170,6 +170,16 @@ Actor evaluation and build-time customization are decoupled from monolithic trai
 - **Extension Adapter**: Plugins implement `Primitive` and are adapted as `BehaviorSource::Extension(Arc<dyn Primitive>)`, keeping extension build and evaluation calls behind the host-owned behavior descriptor.
 - **Tree Recursion**: Frame evaluation retains hierarchical tree traversal (`render_actor_node_by_id`) to support static subtree caching, hierarchical coordinate/camera accumulation, and offscreen compositing order for GPU effects (`Filter`, `Mask`, `Glass`).
 
+### Orthographic model spaces
+
+`Space3D` places a local orthographic camera on the 2D canvas. Model-space
+entities sample rigid poses from their geometry tracks and compose through the
+ordinary hierarchy. A Plane projects its 2D child tree through an affine
+transform. The engine intersects camera rays with boxes and spheres, then
+combines tiled color images with depth-clipped vector artwork in `Scene`.
+Picking uses the same geometry at the requested time. Each space composites
+at its canvas layer. See the [model geometry and backend measurements](space3d-design.md).
+
 ### PropertyTrack
 
 ```rust

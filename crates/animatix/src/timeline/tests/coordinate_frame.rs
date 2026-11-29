@@ -233,3 +233,122 @@ box: Rect, size: (100, 100), at: (200, 200), rotate_x: 0.1, rotate_y: 0.2
     assert!((coeffs[2] - 0.0).abs() < 1e-4);
     assert!((coeffs[3] - rx.cos()).abs() < 1e-4);
 }
+
+#[test]
+fn spatial_pose_and_plane_contents_agree_at_arbitrary_scrub_times() {
+    let tl = super::support::build_clean(
+        r#"
+#0s
+  bench: Space3D, view:"front" {
+    hinge: Group {
+      plate: Plane, mount:"front", xyz:(4,0,12) {
+        mark: Rect, at:(3,5), size:(2,2)
+      }
+    }
+  }
+#1s
+  hinge.xyz = (10,0,20) [1s]
+"#,
+    );
+    for (t, x, y) in [
+        (2000, 17., -27.),
+        (0, 7., -7.),
+        (1500, 12., -17.),
+        (2000, 17., -27.),
+    ] {
+        let at =
+            tl.actor_world_affine("mark", t, Default::default()).unwrap() * kurbo::Point::ORIGIN;
+        assert!(at.distance((x, y).into()) < 1e-5, "{at:?}");
+    }
+}
+
+#[test]
+fn space_rejects_ambiguous_placement() {
+    for snippet in [
+        "a: Sphere, radius:1",
+        "s: Space3D { g: Group, at:(2,3) }",
+        "s: Space3D { a: Rect }",
+        "s: Space3D { p: Plane { inner: Space3D } }",
+        "s: Space3D { b: Box3D, size:(2,3) }",
+    ] {
+        assert!(
+            super::support::build(snippet).diagnostics.iter().any(|d| d.is_error()),
+            "{snippet}"
+        );
+    }
+}
+
+#[test]
+fn spatial_tracks_reads_redeclaration_and_carry_are_sampled_at_the_requested_time() {
+    use crate::timeline::{PropertyValue, Value, property_registry::lookup_property};
+    let tl = super::support::build_clean(
+        r#"
+#0s
+  s: Space3D, view:"front" {
+    h: Group, xyz:(4,0,0) {
+      b: Box3D, size:(2,4,6)
+    }
+  }
+#1s
+  h.xyz = (8,0,0)
+#2s
+  h: Group, xyz:(9,0,0) {
+    ball: Sphere, radius:2
+  }
+  b.size = (12,14,16) [1s]
+"#,
+    );
+    let world = tl.world();
+    let id = world.get_id("h").unwrap();
+    let b = world.get_id("b").unwrap();
+    for (t, x) in [(2000, 9.), (500, 4.), (1100, 8.), (1999, 8.)] {
+        assert_eq!(
+            world.read_property_value_or_default(id, lookup_property("xyz").unwrap(), t),
+            PropertyValue::Vec3([x, 0., 0.])
+        );
+    }
+    let sample = crate::timeline::persistence::snapshot_geometry_at(world.geometry(b), 2500);
+    assert_eq!(
+        sample.projection.as_ref().unwrap().read("size", 0),
+        Some(Value::Vec3([7., 9., 11.]))
+    );
+    assert_eq!(world.max_keyframe_time(b), Some(3000));
+}
+
+#[test]
+fn spatial_reactive_pose_uses_the_same_camera_and_overrides_as_anchored_artwork() {
+    use crate::timeline::{
+        ActorPoint, Timeline, Value,
+        modifier_runtime::ir::{ModifierOverrides, execute_modifier_ir},
+    };
+    let tl = super::support::build_clean(
+        r#"
+#0s
+  s: Space3D, view:"iso" {
+    h: Group, xyz:(4,0,0) { ball: Sphere, radius:2 }
+  }
+  indicator: Rect
+  always {
+    s.view = ortho(pitch_deg:0)
+    h.xyz = (10*t,0,3)
+    indicator.opacity = if is_animating(&ball.radius) { 0.5 } else { 1 }
+  }
+#1s
+  ball.radius = 4 [1s]
+"#,
+    );
+    let id = tl.world.get_id("ball").unwrap();
+    for (t, opacity) in [(2250, 1.), (1500, 0.5), (500, 0.5)] {
+        let mut overrides = ModifierOverrides::new();
+        let mut env = tl.build_frame_env(t, Default::default(), &Default::default());
+        for ir in &tl.modifier_programs {
+            execute_modifier_ir(ir, &mut env, &mut overrides).unwrap();
+        }
+        assert_eq!(overrides["indicator"]["opacity"], Value::Num(opacity));
+        let frame = Timeline::point_query_frame(t, Default::default(), &overrides);
+        assert_eq!(
+            tl.actor_point(id, ActorPoint::Origin, &frame, false),
+            Some(kurbo::Point::new(t as f64 / 100., -3.))
+        );
+    }
+}

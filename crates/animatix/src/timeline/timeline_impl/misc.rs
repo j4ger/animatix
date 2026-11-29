@@ -1,6 +1,27 @@
 use crate::timeline::*;
 
 impl Timeline {
+    /// Physical pixels per canvas unit used when baking local raster content.
+    /// Direct evaluation and native-size outputs start at one.
+    pub fn raster_scale(&self) -> f64 {
+        self.eval_caches.raster_scale.get().unwrap_or(1.0)
+    }
+
+    /// Set the target sampling density before evaluating an output. Layout,
+    /// anchors and vector paths are always expressed in logical canvas units.
+    pub fn set_raster_scale(&self, scale: f64) {
+        let scale = if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        };
+        if self.raster_scale() != scale {
+            self.eval_caches.raster_scale.set(Some(scale));
+            self.eval_caches.frame_cache.borrow_mut().take();
+            self.eval_caches.static_subtree_cache.borrow_mut().clear();
+        }
+    }
+
     /// Invalidate the cached frame, forcing the next evaluation to rebuild it.
     pub fn invalidate_frame_cache(&self) {
         // Every in-place mutation of this document funnels through here, which
@@ -148,8 +169,12 @@ impl Timeline {
             parent_transform = parent_transform
                 * kurbo::Affine::translate((
                     position[0] as f64 + motion_offset[0] as f64,
-                    position[1] as f64 + motion_offset[1] as f64,
+                    position[1] as f64 + motion_offset[1] as f64
+                        - self.elevation(node_id, time_ms, None),
                 ))
+                * self
+                    .spatial_local_affine(node_id, time_ms, None)
+                    .unwrap_or(kurbo::Affine::IDENTITY)
                 * kurbo::Affine::rotate(rotation)
                 * kurbo::Affine::scale(scale);
 

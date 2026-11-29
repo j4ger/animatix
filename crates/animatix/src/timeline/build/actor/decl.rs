@@ -77,23 +77,81 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
         decl_span: Option<crate::ast::Span>,
     ) {
+        let outer = self.env.spatial_domain;
+        let existing = self.world.get_id(label);
+        let domain = if parent_label.is_none()
+            && let Some(id) = existing
+            && let Some(parent) = self.world.hierarchy(id).parent
+        {
+            self.child_coordinate_domain(parent)
+        } else {
+            outer
+        };
+        if let Some(id) = existing
+            && self.world.actor_type(id) != ty
+            && (self.world.geometry(id).projection.is_some()
+                || matches!(ty, "Space3D" | "Plane" | "Sphere" | "Box3D")
+                || domain == animatix_core::spatial::Domain::Model)
+        {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Cannot change the spatial type of '{label}' from {} to {ty}",
+                        self.world.actor_type(id)
+                    ),
+                )
+                .with_subject(label)
+                .with_ast_span(decl_span),
+            );
+            return;
+        }
+        if let (Some(id), Some(new_parent)) = (existing, parent_label) {
+            use animatix_core::spatial::Domain;
+            let previous_parent = self.world.hierarchy(id).parent;
+            let previous =
+                previous_parent.map_or(Domain::Canvas, |p| self.child_coordinate_domain(p));
+            if (previous == Domain::Model) != (domain == Domain::Model) {
+                let old_parent =
+                    previous_parent.and_then(|p| self.world.label(p)).unwrap_or("canvas");
+                diagnostics.push(Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!("Cannot move '{label}' from '{old_parent}' to '{new_parent}' across model and drawing coordinates"),
+                ).with_subject(label).with_ast_span(decl_span));
+                return;
+            }
+        }
+        self.env.spatial_domain = domain;
         let styled = self.style_declaration_props(label, ty, props, time_ms, diagnostics);
         let (sized, authored_root_size) = if parent_label.is_none() {
             super::prepare::resolve_root_size(styled.as_ref(), self.canvas_dimensions())
         } else {
             (std::borrow::Cow::Borrowed(styled.as_ref()), None)
         };
+        let spatial = self.spatial_declaration(label, ty, &sized, time_ms, diagnostics);
+        self.env.spatial_domain = domain.children(ty);
+        let props = crate::timeline::projection::ordinary_props(ty, &sized, spatial.is_some());
+        let dimensions = spatial.as_ref().and_then(|g| match g.read("size", time_ms as u64) {
+            Some(Value::Vec3(size)) => Some(size),
+            _ => None,
+        });
+        let slots =
+            crate::timeline::projection::face_slots(ty, label, children, dimensions, diagnostics);
         self.process_sized_actor_decl(
             label,
             ty,
-            sized.as_ref(),
+            &props,
             modifiers,
-            children,
+            &slots,
+            spatial,
             time_ms,
             parent_label,
             diagnostics,
             decl_span,
         );
+        self.env.spatial_domain = outer;
         // Scene statistics and legends recognize explicitly full-canvas shapes.
         if let Some(spec) = authored_root_size
             && let Some(id) = self.world.get_id(label)
@@ -111,6 +169,7 @@ impl Timeline {
         props: &[Property],
         modifiers: &[Modifier],
         children: &[InlineItem],
+        spatial: Option<crate::timeline::projection::ProjectedGeometry>,
         time_ms: f64,
         parent_label: Option<&str>,
         diagnostics: &mut Vec<Diagnostic>,
@@ -133,6 +192,7 @@ impl Timeline {
             return;
         }
 
+        let model_children = spatial.is_some();
         let ActorPrep {
             caps,
             primitive,
@@ -141,7 +201,7 @@ impl Timeline {
             label,
             ty,
             props,
-            children,
+            if model_children { &[] } else { children },
             time_ms,
             parent_label,
             diagnostics,
@@ -161,23 +221,8 @@ impl Timeline {
             has_explicit_stroke,
         } = self.seed_declaration_property_state(label, ty, props, time_ms, &caps, diagnostics);
 
-        let ParsedTimingModifiers {
-            duration_ms,
-            delay_ms,
-            easing,
-            morph_options,
-            ..
-        } = parse_timing_modifiers(
-            modifiers,
-            ModifierHost::ActorDeclaration,
-            Some(label),
-            diagnostics,
-        );
-        let t_start_ms = (time_ms + delay_ms) as u64;
-        let t_end_ms = (time_ms + delay_ms + duration_ms) as u64;
-        let supports_morph_options =
-            self.validate_decl_morph_options(label, duration_ms, morph_options, diagnostics);
-
+        let timing = self.declaration_timing(label, modifiers, time_ms, diagnostics);
+        let (t_start_ms, t_end_ms, easing) = (timing.t_start_ms, timing.t_end_ms, timing.easing);
         self.apply_scheme_default_colors(
             ty,
             &caps,
@@ -269,15 +314,6 @@ impl Timeline {
             &mut state,
         );
 
-        let timing = ActorKeyframeTiming {
-            t_start_ms,
-            t_end_ms,
-            easing,
-            duration_ms,
-            delay_ms,
-            supports_morph_options,
-            morph_options,
-        };
         let values = state.into_keyframe_values(position, shape_type, vello_paths);
         self.finish_actor_decl(
             &frame,
@@ -288,6 +324,24 @@ impl Timeline {
             values,
         );
 
+        if let Some(geometry) = spatial {
+            // Model children may read an earlier sibling's face in scene coordinates.
+            // Install the complete parent pose (including its 2D placement) first.
+            self.world.geometry_mut(track_id).projection = Some(Box::new(geometry));
+            if ty == "Sphere" && !children.is_empty() {
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::InvalidPropertyValue,
+                        DiagnosticPhase::Build,
+                        "Sphere cannot contain children",
+                    )
+                    .with_subject(label)
+                    .with_ast_span(decl_span),
+                );
+            } else {
+                self.process_inline_items(time_ms, children, label, diagnostics);
+            }
+        }
         if caps.transcript {
             super::super::speech::attach_transcript_from_props(
                 self,
@@ -300,6 +354,41 @@ impl Timeline {
 
         self.write_extension_properties_for_decl(label, ty, props, modifiers, time_ms, diagnostics);
         self.finalize_actor_container(label, ty, props, time_ms, parent_label, diagnostics);
+    }
+
+    fn declaration_timing(
+        &self,
+        label: &str,
+        modifiers: &[Modifier],
+        time_ms: f64,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> ActorKeyframeTiming {
+        let ParsedTimingModifiers {
+            duration_ms,
+            delay_ms,
+            easing,
+            morph_options,
+            ..
+        } = parse_timing_modifiers(
+            modifiers,
+            ModifierHost::ActorDeclaration,
+            Some(label),
+            diagnostics,
+        );
+        let t_start_ms = (time_ms + delay_ms) as u64;
+        let t_end_ms = (time_ms + delay_ms + duration_ms) as u64;
+        let supports_morph_options =
+            self.validate_decl_morph_options(label, duration_ms, morph_options, diagnostics);
+
+        ActorKeyframeTiming {
+            t_start_ms,
+            t_end_ms,
+            easing,
+            duration_ms,
+            delay_ms,
+            supports_morph_options,
+            morph_options,
+        }
     }
 
     fn validate_decl_morph_options(

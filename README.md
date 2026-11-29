@@ -38,7 +38,9 @@ accent.size = (640, 3) [800ms, ease: ease_out]
 
 ## Examples
 
-[Open the online examples](https://amx.j4ger.dev/#examples) or [browse the same AMX files](web/content/scenes/).
+[Open the online examples](https://amx.j4ger.dev/#examples) or [browse the AMX files](web/content/scenes/).
+
+Use `Space3D` to animate an orthographic view of a model. The signal lamp example combines solid geometry with editable 2D artwork on its faces. [Watch the demo](docs/assets/space3d-orbit.mp4) · [Read the AMX source](web/content/scenes/space3d.amx)
 
 ## Try it locally
 

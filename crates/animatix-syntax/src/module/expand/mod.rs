@@ -21,7 +21,7 @@ pub(super) fn expand_statements(
     finish_expansion(output, diagnostics).expect("fixture component expansion")
 }
 
-pub(super) fn expand_statements_with_component_scopes(
+pub(crate) fn expand_statements_with_component_scopes(
     statements: &[Stmt],
     components: &HashMap<String, ComponentEntry>,
     scopes: &HashMap<PathBuf, HashMap<String, ComponentEntry>>,

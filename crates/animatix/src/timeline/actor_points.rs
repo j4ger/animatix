@@ -212,7 +212,7 @@ impl Timeline {
             },
             ActorPoint::Bounds(_) => {},
         }
-        let bounds = self.actor_point_bounds(id, frame.time_ms, &transform, half_size);
+        let bounds = self.actor_point_bounds(id, frame, &transform, half_size);
         point.in_box(bounds, origin)
     }
 
@@ -226,17 +226,21 @@ impl Timeline {
             return None;
         }
         let (transform, half_size) = self.actor_point_transform(id, frame, projected);
-        let bounds = self.actor_point_bounds(id, frame.time_ms, &transform, half_size);
+        let bounds = self.actor_point_bounds(id, frame, &transform, half_size);
         Some((bounds, transform * Point::ORIGIN))
     }
 
     fn actor_point_bounds(
         &self,
         id: EntityId,
-        time_ms: u64,
+        frame: &RenderFrame,
         transform: &Affine,
         half_size: [f32; 2],
     ) -> Rect {
+        let time_ms = frame.time_ms;
+        if let Some(b) = self.spatial_bounds(id, time_ms, *transform, Some(frame.overrides)) {
+            return b;
+        }
         let [w, h] = half_size.map(f64::from);
         let layout_box = Rect::new(-w, -h, w, h);
         let local = self.point_local_bounds(id, time_ms).unwrap_or_else(|| {
@@ -296,39 +300,44 @@ impl Timeline {
         frame: &RenderFrame<'_>,
         projected: bool,
     ) -> (Affine, [f32; 2]) {
+        let (pose, _) = self.actor_point_pose(id, frame, projected);
+        (pose.local_transform, pose.half_size)
+    }
+
+    pub(crate) fn actor_point_pose(
+        &self,
+        id: EntityId,
+        frame: &RenderFrame<'_>,
+        projected: bool,
+    ) -> (super::scene_eval::NodeTransform, Affine) {
         let parent = self.world.hierarchy(id).parent;
-        let (parent_transform, position) = if let Some(parent) = parent {
-            let (transform, _) = self.actor_point_transform(parent, frame, projected);
+        let (parent_transform, parent_opacity, position) = if let Some(parent) = parent {
+            let (pose, _) = self.actor_point_pose(parent, frame, projected);
             let position = self
                 .dynamic_layout
                 .then(|| self.compute_animated_layout(parent, frame.time_ms))
                 .and_then(|positions| positions.get_by_id(id).copied());
-            (transform, position)
+            (pose.local_transform, pose.opacity, position)
         } else if projected && self.camera_used.get() {
             let camera = self.camera.affine(
                 frame.time_ms,
                 frame.scene_dimensions,
                 frame.overrides.get(super::camera::CAMERA_TARGET),
             );
-            (self.root_camera_affine(id, camera), None)
+            (self.root_camera_affine(id, camera), 1.0, None)
         } else {
-            (Affine::IDENTITY, None)
-        };
-        let overrides = if frame.overrides.is_empty() {
-            None
-        } else {
-            self.world.label(id).and_then(|label| frame.overrides.get(label))
+            (Affine::IDENTITY, 1.0, None)
         };
         let transform = self.evaluate_node_transform(
             id,
             frame.time_ms,
-            1.0,
+            parent_opacity,
             parent_transform,
             frame.scene_dimensions,
             position,
-            overrides,
+            Some(frame.overrides),
         );
-        (transform.local_transform, transform.half_size)
+        (transform, parent_transform)
     }
 
     pub(crate) fn root_camera_affine(&self, id: EntityId, camera: Affine) -> Affine {

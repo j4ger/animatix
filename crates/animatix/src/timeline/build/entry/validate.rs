@@ -571,18 +571,12 @@ pub(super) fn validate_duration_and_seam(
             timeline.world.actor_type(id),
         ) {
             let schema = &crate::timeline::property_registry::PROPERTY_REGISTRY[idx];
-            let field =
-                schema.field_for_actor(&timeline.world.caps(id), timeline.world.actor_type(id));
-            if !timeline.world.property_has_keyframes(id, field) {
+            if !timeline.world.has_keyframes_for(id, schema.name) {
                 continue;
             }
-            let first = timeline.world.read_property_value(id, field, 0);
-            let last = timeline.world.read_property_value(id, field, end_ms);
-            let wraps = match (&first, &last) {
-                (Some(a), Some(b)) => crate::timeline::values_wrap(a, b),
-                // Unsampled properties are constant across this scene.
-                _ => true,
-            };
+            let a = timeline.world.read_property_value_or_default(id, schema, 0);
+            let b = timeline.world.read_property_value_or_default(id, schema, end_ms);
+            let wraps = crate::timeline::values_wrap(&a, &b);
             if !wraps {
                 broken.push(format!("`{label}.{}`", schema.name));
             }
@@ -685,10 +679,30 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
             } else {
                 timeline.world.get_id(&actor_key)
             };
+            if property == "size"
+                && let Some(id) = id
+                && timeline.world.actor_type(id) == "Box3D"
+                && timeline.world.hierarchy(id).children.iter().any(|face| {
+                    timeline.world.hierarchy(*face).children.iter().any(|child| {
+                        timeline
+                            .world
+                            .geometry(*child)
+                            .size_spec
+                            .is_some_and(|s| s.needs_parent_box())
+                    })
+                })
+            {
+                diagnostics.push(Diagnostic::warning(DiagnosticCode::LayoutSizeFallback,DiagnosticPhase::Build,
+                    "An always size override moves and clips the box faces. Use a timed Box3D.size assignment to resize their percentage or fill artwork."
+                ).with_subject(format!("{actor_key}.size")).with_ast_span(*span).with_byte_span(*value_span));
+            }
             let schema = crate::timeline::property_registry::lookup_property(property);
             let unsupported = schema.and_then(|schema| {
                 if let Some(id) = id {
                     let actor_type = timeline.world.actor_type(id);
+                    if timeline.world.coordinate_property_error(id, property).is_some() {
+                        return Some(actor_type);
+                    }
                     return (!schema.supports_frame_override(actor_type)).then_some(actor_type);
                 }
                 if is_indexed && !schema.supports_frame_override("") {

@@ -26,6 +26,7 @@ mod component_functions;
 mod components;
 #[cfg(test)]
 mod connector;
+mod contact_shadow;
 #[cfg(test)]
 mod container_helpers;
 #[cfg(test)]

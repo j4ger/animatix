@@ -25,7 +25,9 @@ pub fn known_property_types() -> &'static HashMap<(String, String), Type> {
         let mut map = HashMap::new();
         for spec in property_specs() {
             for actor_type in spec.actor_types {
-                let ty = if spec.name == "role" {
+                let ty = if actor_type == "Box3D" && spec.name == "size" {
+                    Type::Vec3
+                } else if spec.name == "role" {
                     Type::Enum(
                         animatix_core::roles::ROLES
                             .iter()

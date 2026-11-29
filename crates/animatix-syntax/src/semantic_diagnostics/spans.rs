@@ -128,7 +128,7 @@ pub(crate) fn stage_param_segment(
     let stage_ty = symbols.inline_child_type(label)?;
     // A recognized effect is validated by the effect branch above; an
     // unrecognized stage type is left to the unknown-type diagnostic.
-    if symbols.is_effect_type(stage_ty) {
+    if symbols.is_effect_type(stage_ty) || symbols.caps_of(stage_ty).is_some() {
         return None;
     }
     Some(label.to_string())

@@ -18,6 +18,7 @@
 | [Language](spec.md) | Syntax, timing, expressions, imports, and composition |
 | [Primitives](primitives.md) | Shapes, text, plots, audio, and containers |
 | [Properties](properties.md) | Types, applicability, and animation support |
+| [Orthographic model spaces](spec.md#orthographic-model-spaces) | 3D placement, camera moves, face slots, and migration from the fixed-pitch prototype |
 | [Effects](effects.md) | Effect chains, parameters, and support regions |
 | [Visual review](audit.md) | Storyboards, audit evidence, and regression checks |
 | [Figure content](figure-content-spec.md) | Figure-kit templates and text budgets |
@@ -39,4 +40,5 @@ Start with the [contribution guide](../CONTRIBUTING.md). For implementation deta
 - [AI-assisted animation review](ai_agent_animation_quality.md)
 - [Multi-part series](series_construction.md)
 - [Scene statistics](scene_stats.md)
+- [Orthographic model design and measurements](space3d-design.md)
 - [Silent-drop verification handoff](handoff_silent_drops.md)

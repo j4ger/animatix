@@ -106,6 +106,7 @@ pub(crate) type ResolvedPropertyRead =
 /// `resolve_property` exactly.
 pub(crate) struct TransformPropertyReads {
     pub rotation: ResolvedPropertyRead,
+    pub elevation: ResolvedPropertyRead,
     pub scale: ResolvedPropertyRead,
     pub opacity: ResolvedPropertyRead,
     pub size: ResolvedPropertyRead,
@@ -155,6 +156,7 @@ fn resolved() -> &'static Resolved {
         };
         let transform = TransformPropertyReads {
             rotation: resolve("rotation"),
+            elevation: resolve("elevation"),
             scale: resolve("scale"),
             opacity: resolve("opacity"),
             size: resolve("size"),
@@ -430,6 +432,7 @@ mod tests {
             match value_type {
                 ValueType::F32 => Kind::F32,
                 ValueType::U32 => Kind::U32,
+                ValueType::Vec3 => Kind::Generic,
                 ValueType::Vec2 => Kind::Vec2,
                 ValueType::Vec4 | ValueType::Color => Kind::Vec4,
                 ValueType::String => Kind::String,

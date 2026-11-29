@@ -275,6 +275,7 @@ fn universal_applier(property: &str) -> Option<&'static str> {
         "opacity" => "frame path: `evaluate_node_transform` / `RenderOutputs` global opacity",
         "position" => "frame path: `evaluate_node_transform` position resolution",
         "rotation" => "frame path: `evaluate_node_transform` rotation",
+        "elevation" => "frame path: `evaluate_node_transform` 2D elevation",
         "scale" => "frame path: `evaluate_node_transform` scale",
         "shift" => "frame path: `evaluate_node_transform` motion offset",
         "transform" => "frame path: `evaluate_node_transform` matrix",
@@ -288,6 +289,9 @@ fn universal_applier(property: &str) -> Option<&'static str> {
 
         // Build path: consumed while the declaration is processed.
         "anchor" => "build: `build/actor/extensions.rs` anchor resolution",
+        "contact_shadow" => {
+            "build: `set_contact_shadow` links a caster and receiver for the frame path"
+        },
         "offset" => "build: `build/actor/extensions.rs` offset application",
         "camera_follow" => "build: `build/entry/impl_mod.rs` camera participant set",
         "parallax" => "build: `build/actor/helpers.rs` camera parallax factor",

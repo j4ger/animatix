@@ -125,7 +125,12 @@ fn check_assignment(
                 }
             }
         }
-    } else if let Some(param) = if target.len() >= 2 {
+    } else if let Some(param) = if target.len() >= 2
+        && stage_label.is_none_or(|label| {
+            symbols.inline_child_type(label).is_none_or(|ty| {
+                symbols.caps_of(ty).is_none() && !symbols.components.contains_key(ty)
+            })
+        }) {
         crate::schema::effect_specs()
             .iter()
             .find_map(|spec| spec.params.iter().find(|param| param.name.as_ref() == property))
@@ -163,14 +168,16 @@ fn check_assignment(
         // size against Filter.size's Vec2).
         let _ = stage_label;
     } else {
-        let resolved = target.first().and_then(|seg| symbols.labels.get(seg.label_str()));
-        let label = target.first().map(|seg| seg.label_str()).unwrap_or("");
-        if let Some(info) = resolved
-            && let Some(ty) = &info.ty
+        let label = target.last().map(|seg| seg.label_str()).unwrap_or("");
+        let resolved = symbols.labels.get(label);
+        let ty = resolved
+            .and_then(|info| info.ty.as_ref())
+            .or_else(|| symbols.inline_child_types.get(label));
+        if let Some(ty) = ty
             && let Some(known_props) = symbols.properties.get(ty)
         {
             if !known_props.iter().any(|p| p == property)
-                && !info.plot_params.iter().any(|p| p == property)
+                && !resolved.is_some_and(|info| info.plot_params.iter().any(|p| p == property))
             {
                 diagnostics.push(
                     span_diagnostic(

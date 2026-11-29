@@ -16,6 +16,7 @@ use crate::ast::InlineItem;
 mod checks;
 mod collect;
 mod spans;
+mod spatial;
 #[cfg(test)]
 mod tests;
 

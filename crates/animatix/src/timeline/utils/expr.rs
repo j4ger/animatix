@@ -475,6 +475,11 @@ pub(crate) fn evaluate_call_arguments(
             )));
         }
 
+        if unqualified == "face_center"
+            && let Some(geometry) = points
+        {
+            return geometry.face_center(&args);
+        }
         match (unqualified, args.as_slice()) {
             ("stretch", [Value::TimelinePlan(plan), Value::Num(factor)]) => {
                 return plan
@@ -630,6 +635,11 @@ pub(crate) fn call_with_points(
                 &descriptor.params,
                 arguments,
             )?;
+            if descriptor.name == "face_center"
+                && let Some(geometry) = points
+            {
+                return geometry.face_center(&values);
+            }
             let value = native(&values, env)?;
             crate::timeline::callable::validate_return_value(&descriptor, &value)?;
             Ok(value)

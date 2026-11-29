@@ -36,6 +36,7 @@ fn render_scene_into_target(
     debug_options: DebugRenderOptions,
     target: &wgpu::TextureView,
 ) -> Result<Vec<(String, Rect)>, String> {
+    timeline.set_raster_scale(1.0);
     let mut recorder = SceneRecorder;
     let mut backend: Option<&mut dyn FilterBackend> = Some(&mut recorder);
     let scene = timeline.evaluate_with_debug(time_s, dimensions, debug_options, &mut backend);

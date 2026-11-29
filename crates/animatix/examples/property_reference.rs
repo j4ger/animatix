@@ -3,7 +3,7 @@
 //! Run with `cargo run -p animatix --example property_reference -- --write`
 //! after changing a property contract, or `--check` in the docs gate.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::error::Error;
 use std::fs;
 use std::io;
@@ -213,23 +213,33 @@ fn render_group_table(
         let schema = runtime
             .get(name.as_str())
             .ok_or_else(|| invalid(format!("missing runtime schema `{name}`")))?;
-        let authored_type = markdown_code(&spec.ty.to_string());
-        let runtime_kind = markdown_code(&format_runtime_kind(schema.value_type));
         let animated = flag_cell(schema.flags.contains(PropertyFlags::ANIMATED));
         let assignable = flag_cell(schema.flags.contains(PropertyFlags::ASSIGNABLE));
-        let applies_to = if spec.actor_types.is_empty() {
-            "—".to_owned()
-        } else {
-            spec.actor_types
-                .iter()
-                .map(|actor| markdown_code(actor))
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
-        rows.push(format!(
-            "| `{}` | {authored_type} | {runtime_kind} | {animated} | {assignable} | {applies_to} |",
-            escape_cell(name)
-        ));
+        let default_kinds = (spec.ty.to_string(), format_runtime_kind(schema.value_type));
+        let mut actors_by_kind = BTreeMap::new();
+        for &actor in spec.actor_types.iter() {
+            let runtime_kind = schema.value_type_for_actor(actor);
+            let kinds = if runtime_kind == schema.value_type {
+                default_kinds.clone()
+            } else {
+                let source_type = animatix_syntax::typing::property_type(actor, name)
+                    .ok_or_else(|| invalid(format!("missing property type for {actor}.{name}")))?;
+                (source_type.to_string(), format_runtime_kind(runtime_kind))
+            };
+            actors_by_kind.entry(kinds).or_insert_with(Vec::new).push(markdown_code(actor));
+        }
+        if actors_by_kind.is_empty() {
+            actors_by_kind.insert(default_kinds, vec!["—".to_owned()]);
+        }
+        for ((authored_type, runtime_kind), actors) in actors_by_kind {
+            rows.push(format!(
+                "| {} | {} | {} | {animated} | {assignable} | {} |",
+                markdown_code(name),
+                markdown_code(&authored_type),
+                markdown_code(&runtime_kind),
+                actors.join(", ")
+            ));
+        }
     }
     Ok(rows.join("\n"))
 }
@@ -255,6 +265,7 @@ fn format_runtime_kind(value_type: ValueType) -> String {
         ValueType::F32 => "F32".to_owned(),
         ValueType::U32 => "U32".to_owned(),
         ValueType::Vec2 => "Vec2".to_owned(),
+        ValueType::Vec3 => "Vec3".to_owned(),
         ValueType::Vec4 => "Vec4".to_owned(),
         ValueType::Color => "Color".to_owned(),
         ValueType::String => "String".to_owned(),
@@ -310,6 +321,23 @@ mod tests {
 
     fn message(result: Result<(), Box<dyn Error>>) -> String {
         result.expect_err("expected validation error").to_string()
+    }
+
+    #[test]
+    fn separates_box_dimensions_from_canvas_size() {
+        let (spec_rows, runtime) = inputs();
+        let specs = index_specs(&spec_rows).unwrap();
+        let group = Group {
+            id: "geometry".into(),
+            properties: vec!["size".into()],
+        };
+        let table = render_group_table(&group, &specs, &runtime).unwrap();
+        let mut rows = table.lines().filter(|line| line.starts_with("| `size`"));
+        let canvas = rows.next().unwrap();
+        assert!(canvas.contains("`Vec2` | `Vec2`") && canvas.contains("`Rect`"));
+        assert!(!canvas.contains("`Box3D`"));
+        assert_eq!(rows.next(), Some("| `size` | `Vec3` | `Vec3` | ✓ | ✓ | `Box3D` |"));
+        assert!(rows.next().is_none());
     }
 
     #[test]

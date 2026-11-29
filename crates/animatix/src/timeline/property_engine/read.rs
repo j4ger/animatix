@@ -51,6 +51,36 @@ pub(crate) fn inject_property_into_env(
             continue;
         }
 
+        if let Some(v) = world
+            .geometry(id)
+            .projection
+            .as_ref()
+            .and_then(|g| g.read(schema.name, time_ms))
+        {
+            key.truncate(prefix_len);
+            key.push_str(schema.name);
+            env.set(key, v.clone());
+            if let Value::Vec3(values) = v {
+                let end = key.len();
+                for (field, value) in [".x", ".y", ".z"].into_iter().zip(values) {
+                    key.truncate(end);
+                    key.push_str(field);
+                    env.set(key, Value::Num(value));
+                }
+            }
+            if inject_animating_flags {
+                let animating = world
+                    .geometry(id)
+                    .projection
+                    .as_ref()
+                    .is_some_and(|g| g.is_animating(schema.name, time_ms));
+                env.set(
+                    &crate::timeline::env_keys::animating_flag(label, schema.name),
+                    Value::Bool(animating),
+                );
+            }
+            continue;
+        }
         // Read via the actor-resolved read_source (handles Field, Alias,
         // Component, and `text_max_width`'s per-family storage).
         let read_source = schema.read_source_for_actor(&actor_caps, actor_type);

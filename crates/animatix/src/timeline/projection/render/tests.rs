@@ -1,0 +1,275 @@
+use crate::scene::{Brush, Draw, Scene};
+use crate::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
+use kurbo::Point;
+
+fn timeline(body: &str) -> Timeline {
+    let (ast, errors) = animatix_syntax::parser::parse_source(body);
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
+    assert!(!report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
+    report.output
+}
+
+const RED: &str = r#"block: Box3D, size:(40,40,20), color:hex_color("ef1100"), shade:"flat""#;
+const BLUE: &str =
+    r#"ball: Sphere, radius:12, xyz:(0,0,2), color:hex_color("1122ff"), shade:"flat""#;
+
+fn fixture(first: &str, second: &str, order: &str) -> String {
+    format!(
+        r#"#0s
+        space: Space3D, at:(32,32), view:"top", order:"{order}" {{
+            a: Group {{ {first} }}
+            b: Group {{ {second} }}
+        }}
+        #1s
+        space.view = "bottom" [1s]"#
+    )
+}
+
+fn sample(tl: &Timeline, t: f64) -> Scene {
+    tl.evaluate_with_debug(
+        t,
+        SceneDimensions {
+            width: 64,
+            height: 64,
+        },
+        DebugRenderOptions {
+            compute_hit_regions: true,
+            ..Default::default()
+        },
+        &mut None,
+    )
+}
+
+// All colors in these fixtures are fully opaque, so the last covering solid
+// sample also identifies the authored-mode result.
+fn color(scene: &Scene, x: u32, y: u32) -> [u8; 4] {
+    let mut result = [0; 4];
+    for draw in scene.draws() {
+        if let Draw::Fill {
+            brush: Brush::Image(brush),
+            transform,
+            ..
+        } = draw
+        {
+            let p = transform.inverse() * Point::new(x as f64 + 0.5, y as f64 + 0.5);
+            let image = &brush.image;
+            if p.x >= 0. && p.y >= 0. && p.x < (image.width as f64) && p.y < (image.height as f64) {
+                let idx = ((p.y as usize) * image.width as usize + p.x as usize) * 4;
+                let pixel = &image.data.data()[idx..idx + 4];
+                if pixel[3] > 0 {
+                    result.copy_from_slice(pixel);
+                }
+            }
+        }
+    }
+    result
+}
+fn hit(tl: &Timeline, x: u32, y: u32) -> Option<String> {
+    let sample = Point::new(x as f64 + 0.5, y as f64 + 0.5);
+    tl.hit_regions()
+        .into_iter()
+        .rev()
+        .find(|(_, rect)| rect.contains(sample))
+        .map(|(id, _)| id)
+}
+
+#[test]
+fn sphere_surface_crosses_box_face_in_both_declaration_orders() {
+    for (a, b) in [(RED, BLUE), (BLUE, RED)] {
+        let tl = timeline(&fixture(a, b, "depth"));
+        for (t, center) in [(2.0, "block"), (0.0, "ball"), (1.5, "block"), (0.0, "ball")] {
+            let scene = sample(&tl, t);
+            assert_eq!(hit(&tl, 32, 32).as_deref(), Some(center), "{t}");
+            let c = color(&scene, 32, 32);
+            assert_eq!(c[2] > c[0], center == "ball", "{t}, {c:?}");
+            if t == 0.0 {
+                let rim = color(&scene, 43, 32);
+                assert!(rim[0] > rim[2], "{rim:?}");
+                assert_eq!(hit(&tl, 43, 32).as_deref(), Some("block"));
+            }
+        }
+    }
+}
+
+#[test]
+fn audit_paint_omission_reveals_the_surface_behind_a_spatial_solid() {
+    let tl = timeline(&fixture(RED, BLUE, "depth"));
+    assert!(color(&sample(&tl, 0.0), 32, 32)[2] > 200);
+    let program = tl.evaluate_program_with_paint_omissions(
+        0.0,
+        SceneDimensions {
+            width: 64,
+            height: 64,
+        },
+        DebugRenderOptions::default(),
+        &mut None,
+        &[],
+        &["ball"],
+    );
+    assert!(color(&program.scene, 32, 32)[0] > 200);
+    assert!(color(&sample(&tl, 0.0), 32, 32)[2] > 200);
+}
+
+#[test]
+fn authored_picking_tracks_declaration_order_and_opaque_silhouette() {
+    for (a, b, last) in [(RED, BLUE, "ball"), (BLUE, RED, "block")] {
+        let tl = timeline(&fixture(a, b, "authored"));
+        let scene = sample(&tl, 0.0);
+        assert_eq!(hit(&tl, 32, 32).as_deref(), Some(last));
+        // In the sphere's bounding box, outside the projected circle.
+        assert_eq!(hit(&tl, 42, 42).as_deref(), Some("block"));
+        assert_eq!(color(&scene, 32, 32)[2] > 200, last == "ball");
+    }
+}
+
+#[test]
+#[ignore = "local rendering benchmark"]
+fn benchmark_hundred_solids_scrub() {
+    let mut source = String::from("#0s\ns: Space3D, at:(160,90),view:\"top\" {\n");
+    for i in 0..100 {
+        let x = (i % 20) * 15 - 145;
+        let y = (i / 20) * 28 - 56;
+        source.push_str(&format!("b_{i}: Sphere,xyz:({x},{y},0),radius:6\n"));
+    }
+    source.push_str("}\n#0.1s\ns.view = ortho(azimuth_deg:145,pitch_deg:50) [4s]");
+    let tl = timeline(&source);
+    let dims = SceneDimensions {
+        width: 320,
+        height: 180,
+    };
+    let mut timings = Vec::new();
+    for t in [0.1, 1.8, 3.2, 0.7, 2.5, 4.0, 2.2, 3.45, 2.7, 1.0, 3.7, 1.6] {
+        let start = std::time::Instant::now();
+        std::hint::black_box(tl.evaluate(t, dims));
+        timings.push(start.elapsed().as_micros());
+    }
+    timings.sort_unstable();
+    eprintln!(
+        "100 spheres, 320x180, CPU frame, random seeks P50 {} us, P95 {} us",
+        timings[5], timings[11]
+    );
+}
+
+#[test]
+fn plane_artwork_picking_respects_fill_shape_and_nested_mask() {
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:"top" {
+        base: Box3D, size:(48,48,5)
+        sheet: Plane, xyz:(0,0,4) {
+            window: Mask, size:(24,24) {
+                clip_shape: Ellipse, size:(20,20)
+                label: Rect, size:(30,30), color:hex_color("bc22ff")
+            }
+        }
+    }
+"#,
+    );
+    sample(&tl, 0.);
+    assert_eq!(hit(&tl, 32, 32).as_deref(), Some("label"));
+    // Inside the rectangular actor and its clip bounds but outside the circular mask.
+    assert_eq!(hit(&tl, 40, 40).as_deref(), Some("base"));
+}
+
+#[test]
+fn offscreen_raster_density_changes_sample_dimensions_and_preserves_logical_hits() {
+    let tl = timeline(&fixture(RED, BLUE, "depth"));
+    let extent = |scene: &Scene| {
+        scene
+            .draws()
+            .iter()
+            .find_map(|op| match op {
+                Draw::Fill {
+                    brush: Brush::Image(i),
+                    ..
+                } => Some((i.image.width, i.image.height)),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let reference = sample(&tl, 0.);
+    let (w, h) = extent(&reference);
+    tl.set_raster_scale(2.);
+    let doubled = sample(&tl, 0.);
+    assert_eq!(extent(&doubled), (w * 2, h * 2));
+    assert_eq!(color(&reference, 32, 32), color(&doubled, 32, 32));
+    assert_eq!(hit(&tl, 32, 32).as_deref(), Some("ball"));
+    assert_eq!(hit(&tl, 43, 32).as_deref(), Some("block"));
+}
+
+#[test]
+fn cold_warm_and_reverse_seeks_agree_on_every_intersection_sample() {
+    let source = fixture(RED, BLUE, "depth");
+    let tl = timeline(&source);
+    let bytes = |scene: Scene| {
+        scene
+            .draws()
+            .iter()
+            .find_map(|d| match d {
+                Draw::Fill {
+                    brush: Brush::Image(b),
+                    ..
+                } => Some(b.image.data.data().to_vec()),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let reference = bytes(sample(&timeline(&source), 1.375));
+    for t in [1.8, 0.0, 2.0, 1.02] {
+        sample(&tl, t);
+        assert_eq!(bytes(sample(&tl, 1.375)), reference);
+    }
+}
+
+#[test]
+fn partial_opacity_isolates_overlapping_members_in_authored_order() {
+    let tl = timeline(
+        r#"#0s
+        space: Space3D, at:(32,32), view:"top", order:"authored" {
+            assembly: Group, opacity:0.5 {
+                a: Sphere, radius:12, shade:"flat"
+                b: Sphere, radius:8, shade:"flat"
+            }
+        }"#,
+    );
+    let scene = sample(&tl, 0.);
+    let layers = scene
+        .draws()
+        .iter()
+        .filter(|op| matches!(op,Draw::Push{alpha,..} if (*alpha-0.5).abs()<1e-5))
+        .count();
+    assert_eq!(layers, 1);
+    assert_eq!(color(&scene, 32, 32)[3], 255, "the group layer owns the fade");
+    assert_eq!(hit(&tl, 32, 32).as_deref(), Some("b"));
+}
+
+#[test]
+fn picking_a_glyph_counter_reaches_the_face_behind_it() {
+    let tl = timeline(
+        r#"#0s
+        space: Space3D, at:(32,32), view:"front" {
+            body: Box3D, size:(56,8,56) {
+                @front { letter: Text, text:"O", font_size:32 }
+            }
+        }"#,
+    );
+    sample(&tl, 0.);
+    let regions = tl.hit_regions();
+    let owner = |x, y| {
+        regions
+            .iter()
+            .rev()
+            .find(|(_, r)| r.contains(Point::new(x as f64 + 0.5, y as f64 + 0.5)))
+            .map(|(n, _)| n.as_str())
+    };
+    let counter = (10..54).any(|y| {
+        let ink = (5..59).filter(|&x| owner(x, y) == Some("letter")).collect::<Vec<_>>();
+        if let (Some(&a), Some(&b)) = (ink.first(), ink.last()) {
+            return (a + 1..b).any(|x| owner(x, y) == Some("body"));
+        }
+        false
+    });
+    assert!(counter, "O should expose its underlying box through the central opening");
+}

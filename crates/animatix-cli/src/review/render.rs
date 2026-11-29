@@ -102,7 +102,7 @@ pub(crate) fn run_render_tier(
                     bounds,
                     opacity: frame_actor.opacity.unwrap_or(0.0),
                     is_text: actor.is_text,
-                    can_omit: !actor.is_group_like && !actor.is_effect_scope,
+                    can_omit: (actor.visual || !actor.is_group_like) && !actor.is_effect_scope,
                 })
             })
             .collect();

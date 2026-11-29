@@ -291,6 +291,14 @@ static BINDINGS: &[PropertyBinding] = &[
         Commands,
         val!(commands)
     ),
+    b!(
+        "contact_shadow",
+        V::BuildTimeOnly,
+        F::empty(),
+        NoStorage,
+        val!(str ""),
+        ReadSource::None_
+    ),
     b!("corner_radius", V::F32, F::PATH_AI, CornerRadius, val!(f32 0.0)),
     b!(
         "crop",
@@ -315,6 +323,15 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("diff_file", V::String, F::empty(), Tagged, val!(str "")),
     b!("diff_from", V::String, F::empty(), Tagged, val!(str "")),
     b!("direction", V::String, F::empty(), NoStorage, val!(str "vertical")),
+    b!(
+        "double_sided",
+        V::Bool,
+        F::INJECTABLE,
+        NoStorage,
+        val!(bool true),
+        ReadSource::None_
+    ),
+    b!("elevation", V::F32, F::ASSIGNABLE_AI.union(F::SPATIAL), Tagged, val!(f32 0.0)),
     b!("end", V::F32, F::ASSIGNABLE_AI, Tagged, val!(f32 0.0)),
     b!(
         "end_behavior",
@@ -471,6 +488,14 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("letter_spacing", V::F32, F::ASSIGNABLE_A, LetterSpacing, val!(f32 0.0)),
     b!("levels", V::Vec2, F::empty(), PlotDomainGroup, val!(vec2 0.0, 1.0)),
     b!("lifetime", V::F32, F::empty(), NoStorage, val!(f32 2.0), ReadSource::None_),
+    b!(
+        "light_dir",
+        V::Vec3,
+        F::INJECTABLE,
+        NoStorage,
+        |_| PropertyValue::Vec3([0.; 3]),
+        ReadSource::None_
+    ),
     b!("line_cap", V::U32, F::ASSIGNABLE_AI, LineCap, val!(u32 0)),
     b!("line_height", V::F32, F::ASSIGNABLE_A, LineHeight, val!(f32 1.2)),
     b!("line_join", V::U32, F::ASSIGNABLE_AI, LineJoin, val!(u32 0)),
@@ -515,6 +540,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(str "linear"),
         ReadSource::None_
     ),
+    b!("mount", V::String, F::INJECTABLE, NoStorage, val!(str ""), ReadSource::None_),
     b!(
         "offset",
         V::Vec2,
@@ -524,6 +550,7 @@ static BINDINGS: &[PropertyBinding] = &[
         ReadSource::None_
     ),
     b!("opacity", V::F32, F::PRESENCE_AI, Opacity, val!(f32 1.0)),
+    b!("order", V::String, F::INJECTABLE, NoStorage, val!(str ""), ReadSource::None_),
     b!(
         "origin",
         V::BuildTimeOnly,
@@ -620,6 +647,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("pop_scale", V::F32, F::ASSIGNABLE_AI, Tagged, val!(f32 1.15)),
     b!("position", V::Vec2, F::SPATIAL_AI, Position, val!(vec2 0.0, 0.0)),
     b!("prefix", V::String, F::ASSIGNABLE_AI, Tagged, val!(str "")),
+    b!("radius", V::F32, F::SPATIAL_AI, NoStorage, val!(f32 1.), ReadSource::None_),
     b!(
         "radius_x",
         V::F32,
@@ -660,6 +688,14 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(f32 DEFAULT_PLOT_RESOLUTION as f32)
     ),
     b!("role", V::String, F::empty(), Tagged, val!(str "")),
+    b!(
+        "rotate_deg",
+        V::Vec3,
+        F::SPATIAL_AI,
+        NoStorage,
+        |_| PropertyValue::Vec3([0.; 3]),
+        ReadSource::None_
+    ),
     b!("rotate_x", V::F32, F::ASSIGNABLE_AI.union(F::SPATIAL), Tagged, val!(f32 0.0)),
     b!("rotate_y", V::F32, F::ASSIGNABLE_AI.union(F::SPATIAL), Tagged, val!(f32 0.0)),
     b!("rotation", V::F32, F::SPATIAL_AI, Rotation, val!(f32 0.0)),
@@ -667,6 +703,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("scale", V::F32, F::SPATIAL_AI, Scale, val!(f32 1.0)),
     b!("seed", V::F32, F::empty(), NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("selected_span", V::String, F::ASSIGNABLE_AI, Tagged, val!(str "")),
+    b!("shade", V::String, F::INJECTABLE, NoStorage, val!(str ""), ReadSource::None_),
     b!("shadow", V::Vec4, F::ASSIGNABLE_AI, Tagged, val!(vec4 0.0, 4.0, 12.0, 0.0)),
     b!(
         "shadow_color",
@@ -783,6 +820,14 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("value", V::F32, F::ASSIGNABLE_AI, Tagged, val!(f32 0.0)),
     b!("vertical_align", V::String, F::empty(), NoStorage, val!(str "center")),
     b!(
+        "view",
+        V::Union(&[V::String, V::Vec2]),
+        F::SPATIAL_AI,
+        NoStorage,
+        val!(str ""),
+        ReadSource::None_
+    ),
+    b!(
         "volume",
         V::F32,
         F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
@@ -815,6 +860,14 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("x_range", V::Vec2, F::empty(), PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
     b!("x_scale", V::String, F::empty(), NoStorage, val!(str "linear")),
     b!("x_ticks", V::BuildTimeOnly, F::empty(), NoStorage, val!(str "")),
+    b!(
+        "xyz",
+        V::Vec3,
+        F::SPATIAL_AI,
+        NoStorage,
+        |_| PropertyValue::Vec3([0.; 3]),
+        ReadSource::None_
+    ),
     b!("y_domain", V::Vec2, F::empty(), PlotDomainGroup, |_| PropertyValue::Vec2(
         DEFAULT_AXIS_DOMAIN.map(|value| value as f32)
     )),

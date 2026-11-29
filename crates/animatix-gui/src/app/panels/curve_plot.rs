@@ -43,15 +43,16 @@ pub(crate) fn collect_curves(
     let actor_type = timeline.world().actor_type(id);
     for &idx in &allowed_property_indices(&caps, actor_type) {
         let schema = &PROPERTY_REGISTRY[idx];
-        if !timeline.world().property_has_keyframes(id, schema.field) {
-            continue;
-        }
-        let kf_times = timeline.world().property_keyframe_times(id, schema.field);
+        let kf_times = timeline.world().list_keyframes(id, schema.name);
         if kf_times.len() < 2 {
             continue;
         }
 
-        let value_type = schema.value_type;
+        let value_type = if actor_type == "Space3D" && schema.name == "view" {
+            ValueType::Vec2
+        } else {
+            schema.value_type_for_actor(actor_type)
+        };
         let mut push = |label: String, color: Color32, _channel: usize, points: Vec<(f64, f32)>| {
             if points.len() < 2 {
                 return;
@@ -61,7 +62,7 @@ pub(crate) fn collect_curves(
                 .map(|time_ms| {
                     timeline
                         .world()
-                        .property_keyframe_easing(id, schema.field, *time_ms)
+                        .keyframe_easing_for(id, schema.name, *time_ms)
                         .unwrap_or(Easing::Linear)
                 })
                 .collect();
@@ -75,24 +76,44 @@ pub(crate) fn collect_curves(
             });
         };
 
-        match schema.value_type {
+        match value_type {
             ValueType::F32 => {
                 let mut points = Vec::new();
                 for time_ms in &kf_times {
-                    if let Some(animatix::timeline::PropertyValue::F32(v)) =
-                        timeline.world().read_property_value(id, schema.field, *time_ms)
+                    if let animatix::timeline::PropertyValue::F32(v) =
+                        timeline.world().read_property_value_or_default(id, schema, *time_ms)
                     {
                         points.push((*time_ms as f64 / 1000.0, v));
                     }
                 }
                 push(schema.name.to_string(), channel_color(theme, value_type, 0), 0, points);
             },
+            ValueType::Vec3 => {
+                let mut channels = [Vec::new(), Vec::new(), Vec::new()];
+                for t in &kf_times {
+                    if let animatix::timeline::PropertyValue::Vec3(v) =
+                        timeline.world().read_property_value_or_default(id, schema, *t)
+                    {
+                        for (c, value) in channels.iter_mut().zip(v) {
+                            c.push((*t as f64 / 1000., value));
+                        }
+                    }
+                }
+                for (i, (name, channel)) in ["X", "Y", "Z"].into_iter().zip(channels).enumerate() {
+                    push(
+                        format!("{}.{}", schema.name, name),
+                        channel_color(theme, value_type, i),
+                        i,
+                        channel,
+                    );
+                }
+            },
             ValueType::Vec2 => {
                 let mut x_points = Vec::new();
                 let mut y_points = Vec::new();
                 for time_ms in &kf_times {
-                    if let Some(animatix::timeline::PropertyValue::Vec2(v)) =
-                        timeline.world().read_property_value(id, schema.field, *time_ms)
+                    if let animatix::timeline::PropertyValue::Vec2(v) =
+                        timeline.world().read_property_value_or_default(id, schema, *time_ms)
                     {
                         x_points.push((*time_ms as f64 / 1000.0, v[0]));
                         y_points.push((*time_ms as f64 / 1000.0, v[1]));
@@ -115,9 +136,10 @@ pub(crate) fn collect_curves(
                 let mut ch: [Vec<(f64, f32)>; 4] = Default::default();
                 for time_ms in &kf_times {
                     let value =
-                        match timeline.world().read_property_value(id, schema.field, *time_ms) {
-                            Some(animatix::timeline::PropertyValue::Vec4(v)) => Some(v),
-                            Some(animatix::timeline::PropertyValue::Color(v)) => Some(v),
+                        match timeline.world().read_property_value_or_default(id, schema, *time_ms)
+                        {
+                            animatix::timeline::PropertyValue::Vec4(v) => Some(v),
+                            animatix::timeline::PropertyValue::Color(v) => Some(v),
                             _ => None,
                         };
                     if let Some(v) = value {
@@ -544,6 +566,18 @@ mod tests {
         assert_eq!(first, actor_shade_factor("card_reel"), "shade must be deterministic");
         assert!(ACTOR_SHADES.contains(&first));
         assert!(first < 1.0, "additional actors must differ from the canonical colour");
+    }
+
+    #[test]
+    fn model_curves_include_the_third_axis_and_sample_full_box_dimensions() {
+        let source = "s: Space3D { b: Box3D, size:(10,20,30) }\n#1s\n b.size = (15,25,35) [1s]";
+        let (ast, errors) = animatix_syntax::parser::parse_source(source);
+        assert!(errors.is_empty(), "{errors:?}");
+        let tl = Timeline::build(&ast.unwrap());
+        let id = tl.get_entity_id("b").unwrap();
+        let curves = collect_curves(&tl, "b", id, eparts::Theme::default());
+        let z = curves.iter().find(|c| c.base_label == "size.Z").expect("spatial Z channel");
+        assert_eq!(z.points.last(), Some(&(2., 35.)));
     }
 
     /// Shape-tier properties graph like any other: `to` lives on the World shape

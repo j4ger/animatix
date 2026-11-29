@@ -306,3 +306,23 @@ always {
         "focus_y must center on hero (600), not containers or audio: got {fy_val}"
     );
 }
+
+#[test]
+fn scene_stats_follow_the_projected_model_center() {
+    let tl = build_clean(
+        r#"
+config {duration:2,canvas_size:(400,240)}
+#0s
+  view: Space3D, at:(180,120), view:"front" {
+    mover: Group { lens:Sphere, radius:12 }
+  }
+  mover.xyz=(40,0,0) [2s]
+  always { let focus=scene.stats.focus_x }
+"#,
+    );
+    let curve = tl.env_base.get("scene.stats.focus_x").unwrap();
+    for (t, expected) in [(0., 180.), (1., 200.), (2., 220.)] {
+        let x = eval_builtin_fn("curve_at", &[curve.clone(), Value::Num(t)]).unwrap().as_num();
+        assert!((x - expected).abs() < 1., "{x} at {t}");
+    }
+}

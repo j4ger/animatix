@@ -366,6 +366,39 @@ pub static STACK: PrimitiveInfo = PrimitiveInfo::new(
 pub static GROUP: PrimitiveInfo =
     PrimitiveInfo::new("Group", "Group", icon_glyphs::FOLDER, ActorCategory::Container, GROUP_CAPS)
         .with_doc("Structural grouping and transform inheritance without arranging children.");
+pub static SPACE3D: PrimitiveInfo = PrimitiveInfo::new(
+    "Space3D",
+    "Space3D",
+    icon_glyphs::FOLDER,
+    ActorCategory::Container,
+    GROUP_CAPS,
+)
+.with_doc("An orthographic model space placed on the 2D canvas.");
+pub static PLANE: PrimitiveInfo =
+    PrimitiveInfo::new("Plane", "Plane", icon_glyphs::FOLDER, ActorCategory::Container, GROUP_CAPS)
+        .with_doc("A flat drawing surface in model coordinates.");
+pub static BOX3D: PrimitiveInfo = PrimitiveInfo::new(
+    "Box3D",
+    "Box3D",
+    icon_glyphs::FOLDER,
+    ActorCategory::Container,
+    crate::caps::PrimitiveCapabilities {
+        has_visual_content: true,
+        ..GROUP_CAPS
+    },
+)
+.with_doc("A solid box with width, depth and height and six named artwork faces.");
+pub static SPHERE: PrimitiveInfo = PrimitiveInfo::new(
+    "Sphere",
+    "Sphere",
+    icon_glyphs::FOLDER,
+    ActorCategory::Container,
+    crate::caps::PrimitiveCapabilities {
+        has_visual_content: true,
+        ..GROUP_CAPS
+    },
+)
+.with_doc("A solid sphere centered at xyz.");
 pub static MASK: PrimitiveInfo = PrimitiveInfo::new(
     "Mask",
     "Mask",
@@ -537,4 +570,8 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &CONNECTOR,
     &VIDEO,
     &EMITTER,
+    &SPACE3D,
+    &PLANE,
+    &BOX3D,
+    &SPHERE,
 ];

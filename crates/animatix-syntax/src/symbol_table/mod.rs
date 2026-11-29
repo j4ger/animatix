@@ -6,6 +6,19 @@ use crate::ast::*;
 use crate::to_source::ToSource;
 use crate::typing;
 
+/// Imported component bodies and their private lexical dependencies. The editor
+/// snapshots these alongside import symbols, so checking a placement uses the
+/// same expander as the runtime and never reads a file on a keystroke.
+#[derive(Debug, Default)]
+pub struct ImportedComponentScopes {
+    /// True when a visible or private template contains an explicit spatial actor.
+    pub has_models: bool,
+    /// Components visible to the entry file.
+    pub visible: HashMap<String, crate::module::ComponentEntry>,
+    /// Per-definition scopes for private helpers and aliases.
+    pub scopes: HashMap<std::path::PathBuf, HashMap<String, crate::module::ComponentEntry>>,
+}
+
 /// Extracted symbols from a source file.
 #[derive(Debug, Default, Clone)]
 pub struct SymbolTable {
@@ -56,6 +69,8 @@ pub struct SymbolTable {
     /// [`Self::components`]. Consumers that need the body (the analyzer's
     /// type-check registry) read it here instead of walking the AST again.
     pub component_defs: HashMap<String, crate::ast::ComponentDef>,
+    /// Snapshot of resolved imported component scopes, when available.
+    pub spatial_imports: Option<std::sync::Arc<ImportedComponentScopes>>,
     /// Memoized type environment, rebuilt lazily after the table mutates.
     ///
     /// Without the cache every `SymbolTable::infer_expr_type` call rebuilds the

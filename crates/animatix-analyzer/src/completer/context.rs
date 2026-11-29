@@ -28,14 +28,37 @@ impl CompletionContext {
             TokenKind::ColonColon => namespace_prefix(tokens, previous)
                 .map(|prefix| CompletionContext::NamespacePosition { prefix })
                 .unwrap_or(CompletionContext::Unknown),
-            TokenKind::Dot => tokens
-                .get(previous.wrapping_sub(1))
-                .and_then(|token| match &token.kind {
-                    TokenKind::Ident(receiver) => Some(receiver.clone()),
-                    _ => None,
-                })
-                .map(|receiver| CompletionContext::MethodPosition { receiver })
-                .unwrap_or(CompletionContext::Unknown),
+            TokenKind::At
+                if super::spatial::CursorSpace::at(tokens, byte, symbols, None).owner
+                    == Some("Box3D") =>
+            {
+                CompletionContext::FaceSlot
+            },
+            TokenKind::Comma => CompletionContext::PropertyBlock {
+                actor_type: find_inline_actor_type(tokens, previous, symbols),
+            },
+            TokenKind::Dot => {
+                let mut i = previous;
+                let mut parts = vec![];
+                while i > 0 {
+                    let TokenKind::Ident(name) = &tokens[i - 1].kind else {
+                        break;
+                    };
+                    parts.push(name.as_str());
+                    if i < 2 || tokens[i - 2].kind != TokenKind::Dot {
+                        break;
+                    }
+                    i -= 2;
+                }
+                parts.reverse();
+                if parts.is_empty() {
+                    CompletionContext::Unknown
+                } else {
+                    CompletionContext::MethodPosition {
+                        receiver: parts.join("."),
+                    }
+                }
+            },
             TokenKind::Colon => {
                 let parent = enclosing_actor_type(tokens, previous, symbols);
                 let before_colon = tokens[..previous]
@@ -44,7 +67,7 @@ impl CompletionContext {
                     .find(|token| !matches!(token.kind, TokenKind::Comment(_)));
                 if before_colon.is_some_and(|token| {
                     matches!(&token.kind, TokenKind::Ident(name) if symbols.labels.contains_key(name))
-                }) || (matches!(parent.as_deref(), Some("Captions" | "Equation"))
+                }) || ((matches!(parent.as_deref(), Some("Captions" | "Equation" | "Space3D" | "Group" | "Plane")) || super::spatial::CursorSpace::at(tokens,byte,symbols,None).domain==Some(animatix_core::spatial::Domain::Model))
                     && !before_colon.is_some_and(|token| {
                         matches!(&token.kind, TokenKind::Ident(name)
                             if animatix_core::property::descriptor(name).is_some())
@@ -60,9 +83,26 @@ impl CompletionContext {
                     CompletionContext::PropertyValue { property_name, actor_type }
                 }
             },
-            TokenKind::Assign | TokenKind::ReactiveAssign => CompletionContext::PropertyValue {
-                property_name: None,
-                actor_type: None,
+            TokenKind::Assign | TokenKind::ReactiveAssign => {
+                let property_name =
+                    tokens.get(previous.wrapping_sub(1)).and_then(|token| match &token.kind {
+                        TokenKind::Ident(n) => Some(n.clone()),
+                        _ => None,
+                    });
+                let actor_type = if previous >= 3
+                    && tokens[previous - 2].kind == TokenKind::Dot
+                    && let TokenKind::Ident(receiver) = &tokens[previous - 3].kind
+                {
+                    super::spatial::CursorSpace::at(tokens, byte, symbols, Some(receiver))
+                        .target
+                        .map(|(t, _)| t.to_owned())
+                } else {
+                    None
+                };
+                CompletionContext::PropertyValue {
+                    property_name,
+                    actor_type,
+                }
             },
             TokenKind::LBracket => CompletionContext::ModifierList,
             TokenKind::Ident(_) if in_verb_position(tokens, prev, source) => {

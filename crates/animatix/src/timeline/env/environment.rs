@@ -42,6 +42,7 @@ pub struct Environment {
     /// Build-time values may create plans and mutate the host Timeline;
     /// frame-time expressions may call only pure, frame-safe functions.
     pub(crate) evaluation_phase: EvaluationPhase,
+    pub(crate) spatial_domain: animatix_core::spatial::Domain,
     /// The immutable frame clock used by internal interval guards. It stays
     /// separate from the authored `t` binding so a local variable may shadow it.
     pub(crate) frame_time_seconds: Option<f64>,
@@ -93,6 +94,7 @@ impl Clone for Environment {
             actor_ref_base: self.actor_ref_base.clone(),
             callable_descriptors: Arc::clone(&self.callable_descriptors),
             evaluation_phase: self.evaluation_phase,
+            spatial_domain: self.spatial_domain,
             frame_time_seconds: self.frame_time_seconds,
             authored_t_binding: self.authored_t_binding,
             source_path: self.source_path.clone(),
@@ -132,6 +134,7 @@ impl Environment {
             actor_ref_base: None,
             callable_descriptors: Arc::new(std::collections::HashMap::new()),
             evaluation_phase: EvaluationPhase::Build,
+            spatial_domain: Default::default(),
             frame_time_seconds: None,
             authored_t_binding: false,
             source_path: None,
@@ -161,6 +164,7 @@ impl Environment {
             actor_ref_base: None,
             callable_descriptors: Arc::new(std::collections::HashMap::new()),
             evaluation_phase: EvaluationPhase::Build,
+            spatial_domain: Default::default(),
             frame_time_seconds: None,
             authored_t_binding: false,
             source_path: None,
@@ -190,6 +194,7 @@ impl Environment {
             actor_ref_base: None,
             callable_descriptors: Arc::new(std::collections::HashMap::new()),
             evaluation_phase: EvaluationPhase::Build,
+            spatial_domain: Default::default(),
             frame_time_seconds: None,
             authored_t_binding: false,
             source_path: None,
@@ -504,6 +509,7 @@ impl Environment {
         self.actor_ref_base = source.actor_ref_base.clone().or_else(|| source.base.clone());
         self.function_context = source.function_context.clone();
         self.evaluation_phase = source.evaluation_phase;
+        self.spatial_domain = source.spatial_domain;
         let globals = self
             .host_globals
             .iter()
@@ -569,6 +575,7 @@ impl Environment {
         }
         self.callable_descriptors = Arc::clone(&source.callable_descriptors);
         self.evaluation_phase = source.evaluation_phase;
+        self.spatial_domain = source.spatial_domain;
         self.component_method_tables = Arc::clone(&source.component_method_tables);
         self.actor_ref_base = source.actor_ref_base.clone().or_else(|| source.base.clone());
         self.active_component_scope = source.active_component_scope.clone();
@@ -591,6 +598,7 @@ impl Environment {
     pub(crate) fn inherit_native_callables_from(&mut self, source: &Environment) {
         self.callable_descriptors = Arc::clone(&source.callable_descriptors);
         self.evaluation_phase = source.evaluation_phase;
+        self.spatial_domain = source.spatial_domain;
         let callables = source
             .callable_descriptors
             .iter()

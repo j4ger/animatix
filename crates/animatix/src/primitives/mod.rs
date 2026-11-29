@@ -174,6 +174,8 @@ pub struct BuiltIn {
     pub family: FamilyBehavior,
 }
 
+use group::SpatialPrimitive;
+
 /// Bootstrap list of all built-in primitives.
 ///
 /// `PrimitiveRegistry::new()` registers these through the same `register`
@@ -417,6 +419,30 @@ pub static BUILT_INS: &[BuiltIn] = &[
         &emitter::EMITTER,
         crate::timeline::particles::evaluate,
         Some(crate::timeline::particles::build),
+    ),
+    BuiltIn::new(
+        &animatix_core::builtins::catalog::SPACE3D,
+        &SpatialPrimitive("Space3D"),
+        builtin::container::evaluate_container,
+        None,
+    ),
+    BuiltIn::new(
+        &animatix_core::builtins::catalog::PLANE,
+        &SpatialPrimitive("Plane"),
+        builtin::container::evaluate_container,
+        None,
+    ),
+    BuiltIn::new(
+        &animatix_core::builtins::catalog::BOX3D,
+        &SpatialPrimitive("Box3D"),
+        builtin::container::evaluate_container,
+        None,
+    ),
+    BuiltIn::new(
+        &animatix_core::builtins::catalog::SPHERE,
+        &SpatialPrimitive("Sphere"),
+        builtin::container::evaluate_container,
+        None,
     ),
 ];
 

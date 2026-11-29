@@ -87,6 +87,48 @@ edge: Rect, at: (360, 260), size: (36, 28), color: red
     assert_eq!(frame.rgba, transition.rgba);
 }
 
+#[test]
+fn fitted_export_resamples_cached_model_geometry_at_the_output_density() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = build_checked(
+        r#"
+config { canvas_size: (100, 80) }
+#0s
+view: Space3D, at:(50,40), view:"front", light_dir:(0,1,1) {
+  body: Box3D, size:(30,12,22), color:red {
+    @front { mark: Rect, at:(8, 0), size:(3,3), color:white }
+  }
+}
+"#,
+    );
+    let sample = |renderer: &mut OffscreenRenderer, width, height| {
+        let output = SceneDimensions { width, height };
+        let (frame, program) = renderer
+            .render_canvas_observable(&timeline, 0., output, DebugRenderOptions::default())
+            .unwrap();
+        assert!(is_red(&frame, width as usize / 2, height as usize / 2));
+        program
+            .scene
+            .draws()
+            .iter()
+            .map(|draw| match draw {
+                animatix::scene::Draw::Fill {
+                    brush: peniko::Brush::Image(image),
+                    ..
+                } => image.image.width as usize * image.image.height as usize,
+                _ => 0,
+            })
+            .sum::<usize>()
+    };
+    let original = sample(&mut renderer, 100, 80);
+    // The wider target still fits the 100x80 canvas at exactly 2x.
+    let large = sample(&mut renderer, 240, 160);
+    assert!(original > 0 && large >= original * 3, "{original} -> {large}");
+    assert_eq!(sample(&mut renderer, 100, 80), original);
+}
+
 fn clip_geometry_warnings(source: &str) -> Vec<String> {
     let timeline = build(source);
     let _ = timeline.evaluate(0.5, FRAME);

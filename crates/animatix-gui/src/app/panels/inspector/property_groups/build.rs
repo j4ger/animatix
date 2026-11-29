@@ -136,7 +136,9 @@ fn collect_registry_entries(
     for &idx in indices {
         let schema = &PROPERTY_REGISTRY[idx];
         // Skip group-resolution fields and build-time-only properties
-        if is_inspector_skipped(schema) {
+        if is_inspector_skipped(schema)
+            || timeline.world().coordinate_property_error(id, schema.name).is_some()
+        {
             continue;
         }
         let entry = registry_entry(timeline, id, time_ms, schema);
@@ -162,12 +164,14 @@ fn registry_entry(
     // One store: the World field bundle is the shape-aware view — it joins
     // the property plan for tagged fields with the tier tracks (including
     // the shape component), so shape-tier keyframes are not invisible here.
-    let has_kf = timeline.world().property_has_keyframes(id, schema.field);
-    let has_kf_now = timeline.world().property_has_keyframe_at(id, schema.field, time_ms);
-    let kf_count = timeline.world().property_keyframe_count(id, schema.field);
+    let times = timeline.world().list_keyframes(id, schema.name);
+    let kf_count = times.len();
+    let has_kf = kf_count != 0;
+    let has_kf_now = times.contains(&time_ms);
 
     let value = convert_for_display(value, schema.name);
-    let kind = match schema.value_type {
+    let value_type = schema.value_type_for_actor(timeline.world().actor_type(id));
+    let kind = match value_type {
         ValueType::Union(variants) => PropertyKind::Union { variants, value },
         ValueType::Sum(variants) => PropertyKind::Sum { variants, value },
         ValueType::Enum(variants) => PropertyKind::Enum {
@@ -177,7 +181,7 @@ fn registry_entry(
                 other => format!("{other:?}"),
             },
         },
-        _ => value_to_kind(value, schema.value_type, schema.name),
+        _ => value_to_kind(value, value_type, schema.name),
     };
     PropertyEntry {
         name: schema.name.to_string(),
@@ -196,6 +200,17 @@ fn route_entry(
     actor_type: &str,
 ) {
     match field {
+        ActorField::NoStorage
+            if matches!(
+                entry.name.as_str(),
+                "xyz" | "rotate_deg" | "view" | "radius" | "mount" | "double_sided" | "order"
+            ) =>
+        {
+            buckets.geometry.push(entry)
+        },
+        ActorField::NoStorage if matches!(entry.name.as_str(), "shade" | "light_dir") => {
+            buckets.style.push(entry)
+        },
         // Geometry tier
         ActorField::Position
         | ActorField::MotionOffset

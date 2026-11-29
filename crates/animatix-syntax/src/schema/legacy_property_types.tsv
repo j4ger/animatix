@@ -201,3 +201,14 @@
 198	particle_spin	Vec2
 199	particle_animation	Any
 200	particle_exit	Str
+201	elevation	Num
+202	contact_shadow	Any
+203	xyz	Vec3
+204	rotate_deg	Vec3
+205	view	Any
+206	mount	Str
+207	radius	Num
+208	shade	Str
+209	order	Str
+210	light_dir	Vec3
+211	double_sided	Bool

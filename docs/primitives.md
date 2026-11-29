@@ -753,6 +753,22 @@ before applying the Group's opacity. Nested isolated Groups each apply their
 opacity once. Glass scopes require the viewport backdrop and cannot be placed
 inside an isolated Group.
 
+## Space3D
+
+An orthographic model space placed inside the 2D scene. Place and scale it like a Group. Set `view:"iso"`, a named face, or `ortho(azimuth_deg:…, pitch_deg:…)` to choose its camera. Inside it, a Group moves its children with `xyz` and `rotate_deg`.
+
+## Box3D
+
+A centered solid with `size:(width, depth, height)`. The six named face slots accept ordinary 2D artwork. Use `@front { … }` to mount a label. A slot's origin follows the face center when the box moves, turns, or changes size.
+
+## Sphere
+
+A centered solid with a positive `radius`. Use `xyz` to position the center. Sphere and Box3D support `color` and the `matte` and `flat` shading modes.
+
+## Plane
+
+A 2D drawing surface mounted in model space. `mount` selects top, bottom, front, back, left, or right. Declarations inside the surface use their usual 2D coordinates. To check orientation, look at a readable label from the named view and then rotate the camera edge-on. [Coordinates and face directions](spec.md#orthographic-model-spaces) · [Playable instrument demo](assets/space3d-orbit.mp4)
+
 ## Grid
 
 Structured two-dimensional layout with `cols` and `gap` for deterministic declaration-order placement.

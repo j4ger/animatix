@@ -71,6 +71,8 @@ enum CompletionContext {
         property_name: Option<String>,
         actor_type: Option<String>,
     },
+    /// Face name after @ in a box.
+    FaceSlot,
     /// Unknown context
     Unknown,
 }
@@ -88,6 +90,7 @@ mod detail;
 pub use detail::CompletionDetail;
 mod properties;
 mod snippets;
+pub(crate) mod spatial;
 #[cfg(test)]
 mod tests;
 mod values;

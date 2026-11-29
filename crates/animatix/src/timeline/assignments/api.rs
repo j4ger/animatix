@@ -49,6 +49,18 @@ impl Timeline {
             return;
         };
 
+        if self.write_spatial_assignment(
+            plan.track_id,
+            property,
+            value,
+            &plan.eval_env,
+            plan.t_start_ms,
+            plan.t_end_ms,
+            plan.easing,
+            diagnostics,
+        ) {
+            return;
+        }
         if plan.actor_type == "Emitter"
             && crate::timeline::particles::set_rate(
                 self,

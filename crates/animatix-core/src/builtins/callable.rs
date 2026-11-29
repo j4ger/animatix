@@ -757,6 +757,24 @@ fn sequence_catalog() -> Vec<CallableDescriptor> {
 
 fn construction_catalog() -> Vec<CallableDescriptor> {
     let mut out = Vec::new();
+    for (name, result) in [("face", T::Actor), ("face_center", T::Vec2)] {
+        out.push(descriptor(name, vec![param("box", T::Actor), param("name", T::Str)], result));
+    }
+    out.push(descriptor(
+        "ortho",
+        vec![opt("azimuth_deg", T::Num), opt("pitch_deg", T::Num)],
+        T::Vec2,
+    ));
+    out.push(descriptor(
+        "contact",
+        vec![
+            param("receiver", T::Actor),
+            param("footprint", T::Vec2),
+            opt("point", T::Union(vec![T::Vec2, T::Vec3])),
+            opt("fade_height", T::Num),
+        ],
+        T::Any,
+    ));
     out.push(descriptor(
         "lerp_vec2",
         vec![

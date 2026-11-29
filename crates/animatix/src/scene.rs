@@ -226,6 +226,48 @@ pub struct Glyph {
 }
 
 impl Scene {
+    /// Modulate the paint on an installed model face while retaining coverage,
+    /// including antialiased glyphs, transparent image pixels and gradient stops.
+    pub(crate) fn shade_paints(&mut self, factor: f32) {
+        fn shade(color: &mut Color, factor: f32) {
+            for channel in &mut color.components[..3] {
+                *channel *= factor;
+            }
+        }
+        if factor >= 1. {
+            return;
+        }
+        for draw in &mut self.draws {
+            match draw {
+                Draw::Fill { brush, .. } | Draw::Stroke { brush, .. } => match brush {
+                    Brush::Solid(color) => shade(color, factor),
+                    Brush::Gradient(g) => {
+                        for stop in g.stops.iter_mut() {
+                            let mut color: Color = stop.color.to_alpha_color();
+                            shade(&mut color, factor);
+                            stop.color = peniko::color::DynamicColor::from_alpha_color(color);
+                        }
+                    },
+                    Brush::Image(b) => {
+                        let mut pixels = b.image.data.data().to_vec();
+                        for rgba in pixels.as_chunks_mut::<4>().0 {
+                            for c in &mut rgba[..3] {
+                                *c = (*c as f32 * factor).round() as u8;
+                            }
+                        }
+                        b.image.data = pixels.into();
+                    },
+                },
+                Draw::Glyphs { color, .. } | Draw::BlurredRect { color, .. } => {
+                    shade(color, factor)
+                },
+                Draw::Glass { children, .. } => children.shade_paints(factor),
+                Draw::Filter { scene, .. } => scene.shade_paints(factor),
+                Draw::Push { .. } | Draw::Pop | Draw::Texture { .. } => {},
+            }
+        }
+    }
+
     /// Create an empty scene.
     pub fn new() -> Self {
         Self::default()

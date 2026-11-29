@@ -307,6 +307,14 @@ fn write_tagged_plan_slot(
             .get(id)
             .map(|slot| slot.kind)
             .unwrap_or(crate::timeline::PropertyKind::Generic);
+        // A first lift interpolates from the receiving plane even when its
+        // declaration omitted elevation. Allocate this seed only on first use.
+        if name == "elevation" && t_end_ms > 0 {
+            let slot = plan.ensure_slot(id, kind);
+            if slot.track.sample(0).is_none() {
+                slot.track.add_keyframe(0, PropertyValue::F32(0.));
+            }
+        }
         if write_property_plan_slot_on(plan, id, kind, value.clone(), t_start_ms, t_end_ms, easing)
         {
             return true;

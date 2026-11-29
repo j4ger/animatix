@@ -212,3 +212,84 @@ b.arm.to = (20, 50) [1s]
     }
     assert_eq!(endpoint(b, 4000), [20.0, 50.0]);
 }
+
+#[test]
+fn group_component_uses_instance_domain_and_box_slots_receive_2d_components() {
+    let source = r#"
+config {canvas_size:(240,160)}
+component Carrier() {
+  parts: Group { @slot }
+}
+component Badge() {
+  ink: Rect, size:(10,6)
+}
+#0s
+  screen: Carrier, at:(20,30) {
+    @parts { mark: Badge }
+  }
+  view: Space3D, at:(100,80), view:"front" {
+    model: Carrier, xyz:(20,0,5) {
+      @parts {
+        shell: Box3D, size:(60,40,20) {
+          @front { serial: Badge, at:(5,3) }
+        }
+      }
+    }
+    empty_model: Carrier
+  }
+  empty_screen: Carrier
+#1s
+  empty_screen.at = (11,12)
+  empty_model.xyz = (9,8,7)
+"#;
+    let BuildTarget::SingleScene(tl) = build(source) else {
+        panic!("single scene")
+    };
+    let point = |label, t| {
+        tl.actor_world_affine(label, t, Default::default()).unwrap_or_else(|| {
+            panic!("{label}, labels: {:?}", tl.actor_labels().collect::<Vec<_>>())
+        }) * kurbo::Point::ORIGIN
+    };
+    assert_eq!(point("empty_screen", 1000), kurbo::Point::new(11., 12.));
+    assert_eq!(point("empty_model", 1000), kurbo::Point::new(109., 73.));
+    assert_eq!(point("mark", 0), kurbo::Point::new(20., 30.));
+    assert_eq!(point("serial", 0), kurbo::Point::new(125., 78.));
+}
+
+#[test]
+fn persisting_a_model_freezes_camera_pose_and_face_layout_at_the_handoff() {
+    let source = r#"
+config { canvas_size:(240,160) }
+# Before
+#0s
+  bench: Space3D, at:(120,80), view:"front" {
+    body: Box3D, size:(50,30,20) {
+      @front { badge: Rect, size:(50%,50%) }
+    }
+  }
+  body.size=(80,40,40) [1s]
+  body.xyz=(12,0,4) [1s]
+  bench.view=ortho(azimuth_deg:30,pitch_deg:20) [1s]
+#1s
+  persist(target:bench)
+# After
+#0s
+"#;
+    let BuildTarget::MultiScene(composition) = build(source) else {
+        panic!("multiple scenes")
+    };
+    let before = &composition.scenes["Before"].timeline;
+    let after = &composition.scenes["After"].timeline;
+    let dims = before.canvas_dimensions();
+    for label in ["bench", "body", "body.front", "badge"] {
+        let at_end = before.actor_world_affine(label, 1000, dims).unwrap();
+        assert_eq!(after.actor_world_affine(label, 0, dims).unwrap(), at_end, "{label} at handoff");
+        assert_eq!(
+            after.actor_world_affine(label, 1000, dims).unwrap(),
+            at_end,
+            "{label} after handoff"
+        );
+    }
+    let geom = after.world.geometry(after.get_entity_id("badge").unwrap());
+    assert_eq!(geom.layout_size_get(0), Some([20., 10.]));
+}

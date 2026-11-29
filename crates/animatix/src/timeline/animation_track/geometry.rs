@@ -294,6 +294,12 @@ impl Interpolate for Option<Vec<crate::renderer::types::VelloPath>> {
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct GeometryTracks {
+    /// Local pose, camera or primitive geometry for an entity in an orthographic space.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub(crate) projection: Option<Box<crate::timeline::projection::ProjectedGeometry>>,
     /// Position track (x, y).
     pub position: Option<PropertyTrack<[f32; 2]>>,
     /// Motion offset applied after layout.
@@ -444,6 +450,14 @@ impl Interpolate for ConnectorRouting {
 }
 
 impl GeometryTracks {
+    /// Model and camera property lanes exposed by this entity, including empty tracks.
+    pub fn model_keyframes(&self) -> impl Iterator<Item = (&'static str, Vec<u64>)> + '_ {
+        self.projection.iter().flat_map(|g| {
+            ["xyz", "rotate_deg", "size", "radius", "view"]
+                .into_iter()
+                .filter_map(|n| g.times(n).map(|v| (n, v)))
+        })
+    }
     /// Latest keyframe across the geometry property tracks.
     pub fn max_keyframe_time(&self) -> Option<u64> {
         macro_rules! latest {
@@ -478,10 +492,14 @@ impl GeometryTracks {
             connector_arrow,
             volume,
         )
+        .max(self.projection.as_ref().and_then(|g| g.latest()))
     }
 
     /// Whether any geometry property track has animated keyframes.
     pub fn has_any_keyframes(&self) -> bool {
+        if self.projection.as_ref().is_some_and(|g| g.animated()) {
+            return true;
+        }
         macro_rules! any_animated {
             ($($field:ident),* $(,)?) => {
                 false $(|| self.$field.as_ref().is_some_and(|t| !t.is_effectively_static()))*

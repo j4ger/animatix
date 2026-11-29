@@ -1065,3 +1065,118 @@ fn lint_config_fingerprint_is_order_independent() {
     assert_ne!(a.fingerprint(), c.fingerprint(), "different codes differ");
     assert_ne!(crate::LintConfig::default().fingerprint(), c.fingerprint(),);
 }
+
+#[test]
+fn spatial_diagnostics_use_instantiated_component_and_slot_domains() {
+    let defs = r#"
+component Badge() { badge: Group { ink: Text, text:"07" } }
+component Assembly() { root: Group { deck: Plane { @slot } } }
+component Unit() { root: Group { shell: Box3D, size:(8,8,8) { @front { body: Group { @slot } } } } }
+"#;
+    let ok = format!(
+        "{defs}\n stage: Space3D {{ a: Assembly {{ @deck {{ good: Badge }} }} u: Unit {{ @body {{ good2: Badge }} }} }}"
+    );
+    assert!(messages_for_code(&Analyzer::new(&ok), "invalid-property-value").is_empty());
+    let bad = format!("{defs}\n stage: Space3D {{ model: Badge }}");
+    let errors = messages_for_code(&Analyzer::new(&bad), "invalid-property-value");
+    assert!(
+        errors.iter().any(|s| s.contains("model") && s.contains("2D artwork")),
+        "{errors:?}"
+    );
+    let bad =
+        format!("{defs}\n stage: Space3D {{ u: Unit {{ @body {{ x: Sphere, radius:3 }} }} }}");
+    assert!(
+        messages_for_code(&Analyzer::new(&bad), "invalid-property-value")
+            .iter()
+            .any(|s| s.contains("requires a Space3D"))
+    );
+}
+
+#[test]
+fn invalid_camera_dimensions_and_translucent_depth_are_diagnosed() {
+    let source = r#"
+#0s
+  stage: Space3D, view:ortho(pitch_deg:92) {
+    group: Group {
+      box: Box3D, size:(10,0,4), color:hex_color("fefefe40")
+      ball: Sphere, radius:2
+    }
+  }
+#1s
+  ball.radius = -2
+  group.at = (1,2)
+"#;
+    let errors = messages_for_code(&Analyzer::new(source), "invalid-property-value");
+    for m in [
+        "pitch",
+        "positive model dimensions",
+        "authored",
+        "finite and positive",
+        "Use xyz",
+    ] {
+        assert!(errors.iter().any(|msg| msg.contains(m)), "expected {m} in {errors:?}");
+    }
+    let authored = source.replace("view:ortho(pitch_deg:92)", "order:\"authored\"");
+    assert!(
+        !messages_for_code(&Analyzer::new(&authored), "invalid-property-value")
+            .iter()
+            .any(|s| s.contains("translucent"))
+    );
+}
+
+#[test]
+fn retired_projection_keys_offer_migrations_only_on_builtin_group() {
+    let a = Analyzer::new(
+        r#"component Dial(pitch_deg:Num) { root: Group }
+#0s
+  viewer: Dial, pitch_deg:10
+  old: Group, pitch_deg:30
+  old_plane: Group, plane_z:45"#,
+    );
+    let issues = messages_for_code(&a, "invalid-property-value");
+    assert_eq!(
+        issues.iter().filter(|d| d.contains("Migrate this Group")).count(),
+        2,
+        "{issues:?}"
+    );
+}
+
+#[test]
+fn spatial_checks_keep_imported_component_private_dependencies() {
+    let dir = std::env::temp_dir().join(format!("animatix-spatial-import-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("kit.amx"),
+        r#"component Inner() { part: Sphere, radius:4 }
+pub component Remote() { root: Group { pin: Inner } }"#,
+    )
+    .unwrap();
+    let path = dir.join("main.amx");
+    let source =
+        "import \"kit.amx\"\n#0s\n  good: Space3D { example: Remote }\n  invalid: Remote\n";
+    std::fs::write(&path, source).unwrap();
+    let mut analyzer = Analyzer::new_with_path(source, Some(path));
+    analyzer.merge_import_symbols();
+    let issues = messages_for_code(&analyzer, "invalid-property-value");
+    assert_eq!(
+        issues.iter().filter(|m| m.contains("requires a Space3D")).count(),
+        1,
+        "{issues:?}"
+    );
+    assert!(issues.iter().any(|m| m.contains("invalid (Remote)")));
+    analyzer.update(&source.replace("  invalid: Remote", "  c: Space3D { valid: Remote }"));
+    assert!(messages_for_code(&analyzer, "invalid-property-value").is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn qualified_spatial_assignment_uses_the_child_property_type() {
+    let a = Analyzer::new(
+        "let extent = (4,4)\ns: Space3D { g: Group { b: Box3D, size:(2,2,2) } }\n#1s\n  s.g.b.size = extent\n",
+    );
+    let mismatch = messages_for_code(&a, "type-mismatch");
+    assert!(
+        mismatch.iter().any(|m| m.contains("Vec3") && m.contains("Vec2")),
+        "{mismatch:?}"
+    );
+}

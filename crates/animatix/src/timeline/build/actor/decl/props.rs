@@ -656,6 +656,7 @@ impl Timeline {
                             | crate::timeline::ActorField::GradientExtend
                             | crate::timeline::ActorField::GradientSpace
                             | crate::timeline::ActorField::Scale
+                            | crate::timeline::ActorField::Transform
                             | crate::timeline::ActorField::MinWidth
                             | crate::timeline::ActorField::MinHeight
                             | crate::timeline::ActorField::MaxHeight
@@ -793,6 +794,9 @@ impl Timeline {
         // Legend participation is a component, not a track field. Only actors
         // with an explicit color/stroke become automatic legend candidates, so
         // actors with nothing to contribute carry no component at all.
+        if let Some(prop) = props.iter().rev().find(|p| p.name == "contact_shadow") {
+            self.set_contact_shadow(track_id, prop, eval_env, diagnostics);
+        }
         if let Some(color) = legend_color {
             self.world.ensure_legend(track_id).color = Some(color);
         }

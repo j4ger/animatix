@@ -310,7 +310,9 @@ impl Timeline {
         if let Some(cached) = self.eval_caches.transform_static(id) {
             return cached;
         }
-        let is_static = self.world.exists(id) && !self.world.has_any_keyframes(id);
+        let is_static = self.world.exists(id)
+            && self.world.geometry(id).projection.is_none()
+            && !self.world.has_any_keyframes(id);
         self.eval_caches.set_transform_static(id, is_static);
         is_static
     }
@@ -344,6 +346,7 @@ impl Timeline {
             return false;
         }
         if self.world.caps(id).time_dependent
+            || self.world.contact_casters.contains(id)
             || self.world.transcript.contains(id)
             || self.world.effects(id).is_some_and(|chain| chain.has_any_keyframes())
             || self.world.has_any_keyframes(id)

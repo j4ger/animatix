@@ -3,6 +3,31 @@
 use super::*;
 
 impl Timeline {
+    /// Solids share a composited image. Expose each contributing actor's
+    /// projected bounds and pose to the scene program and measurement tools.
+    pub(in crate::timeline) fn record_spatial_solid(
+        &self,
+        id: EntityId,
+        transform: kurbo::Affine,
+        opacity: f32,
+        bounds: kurbo::Rect,
+        out: &mut crate::primitives::RenderOutputs,
+    ) {
+        let Some(label) = self.world.label(id) else {
+            return;
+        };
+        self.record_precise_bounds(self.world.bounds_slot(id), label, bounds);
+        if let Some(items) = out.program_items.as_mut() {
+            items.push(crate::timeline::scene_program::SceneItem {
+                label: label.to_owned(),
+                transform,
+                opacity,
+                commands: Vec::new(),
+                composited: true,
+            });
+        }
+    }
+
     /// Draw the evaluated commands and record bounds. Container shells without
     /// commands use their layout box for picking.
     #[allow(clippy::too_many_arguments)] // one call site; the bundle is the phase input
@@ -33,6 +58,7 @@ impl Timeline {
                 transform: local_transform,
                 opacity,
                 commands: commands.clone(),
+                composited: false,
             });
         }
         // Shape memo hits reuse command-derived bounds, avoiding per-node Bézier unions.

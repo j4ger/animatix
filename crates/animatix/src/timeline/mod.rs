@@ -23,7 +23,9 @@ pub mod callout_geometry;
 pub(crate) mod camera;
 pub mod colorscheme;
 pub mod components;
+mod contact_shadow;
 mod plan_lowerer;
+mod projection;
 pub use components::{
     AutoColorComponent, ChildOrderComponent, CoordinateContext, CoordinateFrameComponent,
     CoordinateFrameTarget, GraphAxisOptions, LocalBoundsComponent, PersistenceComponent,
@@ -414,6 +416,8 @@ pub(crate) type FastPlotCache = std::cell::RefCell<
 /// contents.
 #[derive(Default)]
 pub(crate) struct EvalCaches {
+    /// Physical pixels per logical canvas unit for local raster content.
+    raster_scale: std::cell::Cell<Option<f64>>,
     pub(crate) frame_time_s: std::cell::Cell<f64>,
     frame_cache: std::cell::RefCell<Option<FrameCacheEntry>>,
     /// Bumped by `invalidate_frame_cache`; exported as `Timeline::content_epoch` for frame signatures.

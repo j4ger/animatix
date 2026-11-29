@@ -35,6 +35,12 @@ pub(crate) fn collect_per_property_keyframes(
             result.push((name.to_string(), pt.keyframes().keys().copied().collect()));
         }
     }
+    result.extend(
+        geometry
+            .model_keyframes()
+            .filter(|(_, v)| !v.is_empty())
+            .map(|(n, v)| (n.to_string(), v)),
+    );
     push(&mut result, &geometry.position, "position");
     push(&mut result, &geometry.motion_offset, "motion_offset");
     push(&mut result, &geometry.rotation, "rotation");
@@ -200,7 +206,8 @@ pub(crate) fn collect_property_lanes(
     let mut lanes: Vec<(String, Vec<u64>)> = PROPERTY_LANES
         .iter()
         .filter(|(property, field)| {
-            allowed_fields.contains(field) || keyframed.iter().any(|name| name == property)
+            world.coordinate_property_error(id, property).is_none()
+                && (allowed_fields.contains(field) || keyframed.iter().any(|name| name == property))
         })
         .map(|&(property, field)| {
             (
@@ -210,6 +217,10 @@ pub(crate) fn collect_property_lanes(
         })
         .collect();
 
+    for (name, times) in geometry.model_keyframes() {
+        lanes.retain(|(existing, _)| existing != name);
+        lanes.push((name.into(), times));
+    }
     // Effect stage lanes exist whenever the scope declares the stage.
     if let Some(effects) = effects {
         for stage in &effects.stages {

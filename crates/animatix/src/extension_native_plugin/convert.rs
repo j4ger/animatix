@@ -368,6 +368,11 @@ pub(crate) fn property_value_to_native(
             vec: [value[0] as f64, value[1] as f64, 0.0, 0.0],
             ..NativeValue::default()
         },
+        PropertyValue::Vec3([x, y, z]) => NativeValue {
+            tag: NATIVE_VALUE_VEC3,
+            vec: [f64::from(*x), f64::from(*y), f64::from(*z), 0.],
+            ..NativeValue::default()
+        },
         PropertyValue::Vec4(value) => NativeValue {
             tag: NATIVE_VALUE_VEC4,
             vec: [

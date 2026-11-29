@@ -176,6 +176,9 @@ pub(super) fn value_to_kind(value: PropertyValue, ty: ValueType, name: &str) -> 
         };
     }
     match (value, ty) {
+        (PropertyValue::Vec3([x, y, z]), _) => {
+            PropertyKind::Text(format!("({x:.2}, {y:.2}, {z:.2})"))
+        },
         (PropertyValue::Vec2(v), _) => PropertyKind::Vec2 { x: v[0], y: v[1] },
         (PropertyValue::F32(v), _) => {
             if name == "rotation" {

@@ -166,3 +166,95 @@ fn role_completion_follows_the_actor_family() {
         .collect::<Vec<_>>();
     assert_eq!(choices, ["reference", "focus"]);
 }
+
+fn complete_space(source: &str, needle: &str) -> Vec<CompletionItem> {
+    let tokens = animatix_syntax::token::tokenize(source);
+    let (stmts, _) = animatix_syntax::parser::parse_source(source);
+    let symbols = SymbolTable::build_from_ast(stmts.as_deref().unwrap_or_default());
+    let byte = source.find(needle).unwrap() + needle.len();
+    let prefix = &source[..byte];
+    completions_at(
+        &symbols,
+        &tokens,
+        source,
+        prefix.matches('\n').count(),
+        prefix.rsplit('\n').next().unwrap().encode_utf16().count(),
+        &ExtensionManifest::default(),
+    )
+}
+
+#[test]
+fn group_placement_completion_follows_the_target_and_surface() {
+    let source = r#"
+#0s
+  canvas_group: Group, at:(0,0)
+  stage: Space3D {
+    model_group: Group, xyz:(1,2,3) {
+      shell: Box3D, size:(4,4,4) {
+        @front {
+          surface_group: Group, at:(2,3)
+        }
+      }
+    }
+  }
+#1s
+  model_group.xyz = (4,5,6)
+  surface_group.at = (0,0)
+"#;
+    for (needle, want, excluded) in [
+        ("canvas_group: Group,", "at", "xyz"),
+        ("model_group: Group,", "xyz", "at"),
+        ("surface_group: Group,", "at", "xyz"),
+        ("model_group.", "xyz", "at"),
+        ("surface_group.", "at", "xyz"),
+    ] {
+        let items = complete_space(source, needle);
+        assert!(items.iter().any(|item| item.label == want), "missing {want} at {needle}");
+        assert!(
+            !items.iter().any(|item| item.label == excluded),
+            "unexpected {excluded} at {needle}"
+        );
+        if needle.ends_with('.') {
+            assert_eq!(
+                items.iter().find(|i| i.label == want).unwrap().insert_text.as_deref(),
+                Some(want)
+            );
+        }
+    }
+}
+
+#[test]
+fn model_completion_offers_valid_children_faces_and_quoted_presets() {
+    let source = r#"stage: Space3D, view:"iso" {
+    assembly: Group {
+      part: Box3D, size:(1,2,3) {
+        @front { caption: Text, text:"Hi" }
+      }
+    }
+  }"#;
+    let model = complete_space(source, "      part: ");
+    assert!(model.iter().any(|v| v.label == "Box3D"));
+    assert!(!model.iter().any(|v| v.label == "Text"));
+    let face = complete_space(source, "        @");
+    assert_eq!(face.len(), 6);
+    let surface = complete_space(source, "caption: ");
+    assert!(surface.iter().any(|v| v.label == "Text"));
+    assert!(!surface.iter().any(|v| v.label == "Sphere" || v.label == "Space3D"));
+    let view = complete_space(source, "view:");
+    assert!(view.iter().any(|v| v.insert_text.as_deref() == Some("\"top\"")));
+}
+
+#[test]
+fn box_face_methods_and_named_camera_destinations_complete() {
+    let source = "s: Space3D { box: Box3D, size:(2,2,2) }\n#1s\n let p = box.face_center(\"front\")\n s.view = \"top\"";
+    let members = complete_space(source, "box.");
+    assert!(
+        members
+            .iter()
+            .any(|v| v.label == "face_center" && v.kind == CompletionKind::Callable)
+    );
+    for (cursor, choice) in [("box.face_center(", "front"), ("s.view =", "top")] {
+        let items = complete_space(source, cursor);
+        assert!(items.iter().any(|v| v.insert_text.as_deref() == Some(&format!("\"{choice}\""))));
+    }
+}

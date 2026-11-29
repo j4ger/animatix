@@ -193,6 +193,32 @@ pub(super) fn resolve_slots_in_items(
                     }]
                 }
             },
+            InlineItem::SlotFill { slot, items } => vec![InlineItem::SlotFill {
+                slot: slot.clone(),
+                items: resolve_slots_in_items(items, slot_fills),
+            }],
+            InlineItem::Anonymous {
+                ty,
+                props,
+                modifiers,
+                children,
+            } => vec![InlineItem::Anonymous {
+                ty: ty.clone(),
+                props: props.clone(),
+                modifiers: modifiers.clone(),
+                children: resolve_slots_in_items(children, slot_fills),
+            }],
+            InlineItem::ForLoop {
+                var,
+                index_var,
+                iterable,
+                body,
+            } => vec![InlineItem::ForLoop {
+                var: var.clone(),
+                index_var: index_var.clone(),
+                iterable: iterable.clone(),
+                body: resolve_slots_in_items(body, slot_fills),
+            }],
             other => vec![other.clone()],
         })
         .collect()

@@ -20,10 +20,15 @@ impl Timeline {
         parent_transform: kurbo::Affine,
         scene_dimensions: SceneDimensions,
         layout_pos: Option<[f32; 2]>,
-        node_overrides: Option<&std::collections::HashMap<String, Value>>,
+        overrides: Option<&crate::timeline::modifier_runtime::ir::ModifierOverrides>,
     ) -> NodeTransform {
+        let changed = overrides.is_some_and(|m| {
+            !m.is_empty()
+                && (self.world.geometry(id).projection.is_some()
+                    || self.world.label(id).is_some_and(|l| m.contains_key(l)))
+        });
         let parent_coeffs = parent_transform.as_coeffs();
-        let hit = if node_overrides.is_some() {
+        let hit = if changed {
             None
         } else {
             let idx = id.index();
@@ -54,9 +59,9 @@ impl Timeline {
             parent_transform,
             scene_dimensions,
             layout_pos,
-            node_overrides,
+            overrides,
         );
-        if node_overrides.is_none() {
+        if !changed {
             let entry = if self.is_transform_static(id) {
                 TransformCacheEntry::Static(parent_coeffs, parent_opacity, layout_pos, t)
             } else {
@@ -86,12 +91,15 @@ impl Timeline {
         parent_transform: kurbo::Affine,
         scene_dimensions: SceneDimensions,
         layout_position: Option<[f32; 2]>,
-        node_overrides: Option<&std::collections::HashMap<String, Value>>,
+        overrides: Option<&crate::timeline::modifier_runtime::ir::ModifierOverrides>,
     ) -> NodeTransform {
         use crate::timeline::property_engine::{
             effective_f32_resolved, effective_half_size_resolved, effective_transform,
         };
 
+        let node_overrides = overrides
+            .filter(|m| !m.is_empty())
+            .and_then(|m| self.world.label(id).and_then(|l| m.get(l)));
         // ── Position: special handling for anchor/binding ──
         let override_position: Option<[f32; 2]> = node_overrides
             .and_then(|ov| ov.get("at").or_else(|| ov.get("position")))
@@ -196,6 +204,10 @@ impl Timeline {
             transform[5] as f64,
         ]);
 
+        let transform_affine = self
+            .spatial_local_affine(id, time_ms, overrides)
+            .unwrap_or(kurbo::Affine::IDENTITY)
+            * transform_affine;
         let rotate_x = match self.world.read_property_value(
             id,
             crate::timeline::ActorField::Tagged("rotate_x"),
@@ -228,7 +240,8 @@ impl Timeline {
         let local_transform = parent_transform
             * kurbo::Affine::translate((
                 position[0] as f64 + motion_offset[0] as f64,
-                position[1] as f64 + motion_offset[1] as f64,
+                position[1] as f64 + motion_offset[1] as f64
+                    - self.elevation(id, time_ms, node_overrides),
             ))
             * transform_affine
             * tilt_affine

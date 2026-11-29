@@ -299,6 +299,8 @@ fn populate_standard_library(env: &mut Environment) {
     register_vector_constructors(env);
     register_hsl_constructors(env);
     super::path_commands::register(env);
+    super::contact_shadow::register(env);
+    super::projection::register(env);
     register_standard_callable_contracts(env);
 }
 

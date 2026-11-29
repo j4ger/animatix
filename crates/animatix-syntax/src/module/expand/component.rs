@@ -320,9 +320,21 @@ pub(super) fn stmt_to_inline_item(stmt: &Stmt) -> Option<InlineItem> {
     }
 }
 
-/// Instance props forwarded to the expanded root, except names that bind
-/// component parameters.
-pub(crate) const INSTANCE_FORWARDED_PROPS: &[&str] = &["opacity", "at", "anchor", "offset"];
+/// Universal actor properties that may be written directly on a component
+/// instance. They are forwarded onto the expanded root actor (which carries
+/// the instance label) so instance-level placement and visibility work
+/// without wrapping the instance in a `Group`. Props sharing a name with a
+/// component parameter remain template bindings, not forwards.
+pub(crate) const INSTANCE_FORWARDED_PROPS: &[&str] = &[
+    "opacity",
+    "at",
+    "anchor",
+    "offset",
+    "elevation",
+    "contact_shadow",
+    "xyz",
+    "rotate_deg",
+];
 
 /// Apply group opacity without a wrapper: multiply the root's opacity by
 /// the instance's opacity (`0.5 × 0.5 = 0.25`), or use the instance value

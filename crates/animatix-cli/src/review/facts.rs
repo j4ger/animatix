@@ -418,7 +418,7 @@ pub(super) fn evaluate_frame(
         for item in &part.program.items {
             let entry = draw_counts.entry(item.label.as_str()).or_default();
             entry.0 += 1;
-            entry.1 += item.commands.len() as u32;
+            entry.1 += item.draw_count() as u32;
             for command in &item.commands {
                 if let Some(count) = command.path_segment_count() {
                     *entry.2.get_or_insert(0) += count;

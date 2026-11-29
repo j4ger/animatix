@@ -262,6 +262,18 @@ impl Timeline {
             frame,
             out,
         );
+        if global_opacity > 0.0
+            && let Some(casters) = self.world.contact_casters.get(node_id)
+        {
+            self.paint_contacts(
+                node_id,
+                casters,
+                global_transform,
+                global_opacity,
+                frame,
+                out.scene,
+            );
+        }
         self.render_node_children_by_id(
             node_id,
             global_transform,
@@ -522,7 +534,7 @@ impl Timeline {
             parent_transform,
             scene_dimensions,
             layout_pos,
-            node_overrides,
+            Some(overrides),
         );
         let half_size = node_transform.half_size;
         let opacity = node_transform.opacity;
@@ -597,6 +609,32 @@ impl Timeline {
         scene_dimensions: SceneDimensions,
         overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
     ) -> Option<kurbo::BezPath> {
+        let path = self.local_clip_path(child_id, time_ms, scene_dimensions, overrides);
+        // Place the (origin-centered) clip geometry with the child's fully
+        // resolved local transform — anchor/offset/rotation/scale included, not
+        // just its raw position.
+        let node = self.evaluate_node_transform(
+            child_id,
+            time_ms,
+            1.0,
+            kurbo::Affine::IDENTITY,
+            scene_dimensions,
+            None,
+            Some(overrides),
+        );
+        path.map(|mut path| {
+            path.apply_affine(node.local_transform);
+            path
+        })
+    }
+
+    pub(crate) fn local_clip_path(
+        &self,
+        child_id: EntityId,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+        overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
+    ) -> Option<kurbo::BezPath> {
         let def = self.behavior_for_node(child_id, time_ms)?;
         if !def.caps.is_shape {
             return None;
@@ -647,20 +685,7 @@ impl Timeline {
         };
         // Consume the memo-bounds handoff so it can't leak into the next node.
         let _ = self.world.take_shape_command_bounds(child_id);
-        // Use the resolved transform (anchor, offset, rotation, scale), not raw position.
-        let node = self.evaluate_node_transform(
-            child_id,
-            time_ms,
-            1.0,
-            kurbo::Affine::IDENTITY,
-            scene_dimensions,
-            None,
-            overrides.get(self.world.label(child_id).unwrap_or("")),
-        );
-        path.map(|mut path| {
-            path.apply_affine(node.local_transform);
-            path
-        })
+        path
     }
 
     pub(crate) fn render_node_children_by_id(
@@ -694,6 +719,10 @@ impl Timeline {
         frame: &crate::primitives::RenderFrame<'_>,
         out: &mut crate::primitives::RenderOutputs<'_, '_>,
     ) {
+        if self.world.actor_type(node_id) == "Space3D" {
+            self.render_space(node_id, global_transform, global_opacity, frame, out);
+            return;
+        }
         let node_label = self.world.label(node_id).unwrap_or("");
         let time_ms = frame.time_ms;
         let scene_dimensions = frame.scene_dimensions;

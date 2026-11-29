@@ -1,0 +1,401 @@
+//! Placement checks use the receiving container's coordinate domain. Component
+//! definitions can be instantiated in either domain; their resolved bodies are
+//! checked again by the builder after expansion.
+use crate::ast::{ByteSpan, Expr, InlineItem, Property, Span, Stmt, TargetSegment, UnaryOp};
+use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+use crate::module::ComponentEntry;
+use crate::symbol_table::SymbolTable;
+use crate::visit::{AstVisitor, walk_inline_item, walk_stmt};
+use animatix_core::spatial::{Domain, FACES};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Clone)]
+struct Target {
+    domain: Domain,
+    ty: String,
+    depth_order: Option<bool>,
+}
+
+fn number(v: &Expr) -> Option<f64> {
+    match v {
+        Expr::Num(n) => Some(*n),
+        Expr::Unary(UnaryOp::Neg, v) => number(v).map(|n| -n),
+        _ => None,
+    }
+}
+
+fn value_error(ty: &str, n: &str, v: &Expr, depth_order: Option<bool>) -> Option<&'static str> {
+    let unit = |n: f64| n > 0. && n < 1.;
+    if depth_order == Some(true)
+        && matches!(ty, "Group" | "Sphere" | "Box3D")
+        && ((n == "opacity" && number(v).is_some_and(unit))
+            || (ty != "Group"
+                && n == "color"
+                && matches!(v,Expr::Color([_,_,_,a]) if *a>0 && *a<255)))
+    {
+        return Some("Use order:\"authored\" on Space3D for translucent models");
+    }
+    match (ty, n, v) {
+        ("Group", "pitch_deg", _) => {
+            Some("Migrate this Group to Space3D with view:ortho(pitch_deg:…)")
+        },
+        ("Group", "plane_z", _) => {
+            Some("Migrate this Group to Plane with xyz:(0,0,height) inside Space3D")
+        },
+        ("Plane", "mount", Expr::Str(s)) if !FACES.contains(&s.as_str()) => {
+            Some("Unknown Plane mount")
+        },
+        ("Space3D", "view", Expr::Str(s)) if s != "iso" && !FACES.contains(&s.as_str()) => {
+            Some("Unknown orthographic view preset")
+        },
+        ("Space3D", "order", Expr::Str(s)) if !matches!(s.as_str(), "depth" | "authored") => {
+            Some("Expected depth or authored")
+        },
+        ("Box3D" | "Sphere", "shade", Expr::Str(s)) if !matches!(s.as_str(), "flat" | "matte") => {
+            Some("Expected matte or flat")
+        },
+        ("Sphere", "radius", v) if number(v).is_some_and(|n| !n.is_finite() || n <= 0.) => {
+            Some("Sphere radius must be finite and positive")
+        },
+        ("Box3D", "size", Expr::Tuple(values))
+            if values.len() != 3
+                || values.iter().filter_map(number).any(|n| !n.is_finite() || n <= 0.) =>
+        {
+            Some("Box3D size requires three positive model dimensions")
+        },
+        ("Space3D", "light_dir", Expr::Tuple(values))
+            if values.len() != 3 || values.iter().all(|v| number(v) == Some(0.)) =>
+        {
+            Some("light_dir requires a nonzero three-dimensional vector")
+        },
+        ("Space3D", "view", Expr::Call(f, args))
+            if matches!(f.as_ref(),Expr::Ident(n) if n=="ortho")
+                && args.iter().enumerate().any(|(i, arg)| {
+                    (arg.name.as_deref() == Some("pitch_deg") || (i == 1 && arg.name.is_none()))
+                        && number(&arg.value).is_some_and(|n| n.abs() > 90.)
+                }) =>
+        {
+            Some("Orthographic pitch must be within -90..90 degrees")
+        },
+        _ => None,
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Placement<'s> {
+    components: HashMap<String, ComponentEntry>,
+    imports: Option<&'s crate::symbol_table::ImportedComponentScopes>,
+    expanded: bool,
+    domain: Option<Domain>,
+    targets: HashMap<String, Target>,
+    depth_order: Option<bool>,
+    path: Vec<String>,
+    span: Option<Span>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+impl<'s> Placement<'s> {
+    pub(super) fn check(
+        stmts: &[Stmt],
+        symbols: &'s SymbolTable,
+        tokens: &[crate::token::Token],
+    ) -> Vec<Diagnostic> {
+        let imports = symbols.spatial_imports.as_deref();
+        // Plain 2D files need no component expansion. Local component bodies are
+        // in this token stream, including indirectly referenced spatial types.
+        let spatial = imports.is_some_and(|i| i.has_models)
+            || tokens.iter().any(|t| {
+                matches!(&t.kind,crate::token::TokenKind::Ident(n)
+            if matches!(n.as_str(),"xyz"|"rotate_deg"|"Space3D"|"Plane"|"Sphere"|"Box3D"))
+            });
+        if !spatial && !tokens.is_empty() && !tokens.iter().any(|t|matches!(&t.kind,crate::token::TokenKind::Ident(n) if n=="pitch_deg"||n=="plane_z")) {
+            return Vec::new();
+        }
+        let mut components = HashMap::new();
+        if spatial {
+            if let Some(imports) = imports {
+                components.clone_from(&imports.visible);
+            }
+            components.extend(symbols.component_defs.iter().map(|(n, def)| {
+                (
+                    n.clone(),
+                    ComponentEntry {
+                        definition: def.clone(),
+                        source_path: Default::default(),
+                        methods: Default::default(),
+                    },
+                )
+            }));
+        }
+        let mut v = Self {
+            imports,
+            components,
+            domain: Some(Domain::Canvas),
+            ..Self::default()
+        };
+        for stmt in stmts {
+            v.visit_stmt(stmt);
+        }
+        v.diagnostics
+    }
+    fn report(&mut self, actor: &str, message: &str, p: Option<&Property>) {
+        self.diagnostics.push(
+            Diagnostic::error(
+                DiagnosticCode::InvalidPropertyValue,
+                DiagnosticPhase::Build,
+                message,
+            )
+            .with_subject(actor)
+            .with_ast_span(self.span)
+            .with_byte_span(p.and_then(|p| p.value_span)),
+        );
+    }
+    fn assignment(
+        &mut self,
+        target: &[TargetSegment],
+        property: &str,
+        value: &Expr,
+        span: Option<Span>,
+        value_span: Option<ByteSpan>,
+    ) {
+        let path = target.iter().map(TargetSegment::label_str).collect::<Vec<_>>().join(".");
+        let Some(info) = self.targets.get(&path) else {
+            return;
+        };
+        let message = info.domain.property_error(property).or_else(|| {
+            if matches!(info.ty.as_str(), "Space3D" | "Plane" | "Sphere" | "Box3D")
+                && matches!(property, "shade" | "mount" | "order" | "light_dir" | "double_sided")
+            {
+                Some("This spatial property must be specified on the declaration")
+            } else {
+                value_error(&info.ty, property, value, info.depth_order)
+            }
+        });
+        if let Some(message) = message {
+            self.diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    message,
+                )
+                .with_subject(format!("{path}.{property}"))
+                .with_ast_span(span)
+                .with_byte_span(value_span),
+            );
+        }
+    }
+    fn declaration(
+        &mut self,
+        label: Option<&str>,
+        ty: &str,
+        props: &[Property],
+        children: &[InlineItem],
+    ) {
+        if !self.expanded && self.domain.is_some() && self.components.contains_key(ty) {
+            let instance = label.unwrap_or("__anonymous_component");
+            let stmt = Stmt::ActorDecl {
+                label: instance.into(),
+                ty: ty.into(),
+                props: props.to_vec(),
+                children: children.to_vec(),
+                is_pub: false,
+                is_anonymous: label.is_none(),
+                array_index: None,
+                modifiers: Vec::new(),
+                span: self.span,
+            };
+            let mut expansion_errors = Vec::new();
+            let scopes = Default::default();
+            let resolved = crate::module::expand::expand_statements_with_component_scopes(
+                &[stmt],
+                &self.components,
+                self.imports.map_or(&scopes, |i| &i.scopes),
+                &mut expansion_errors,
+            );
+            self.expanded = true;
+            let start = self.diagnostics.len();
+            self.diagnostics.extend(expansion_errors);
+            for root in &resolved.statements {
+                self.visit_stmt(root);
+            }
+            for error in &mut self.diagnostics[start..] {
+                // Expanded bodies can originate in another file. The editor's
+                // span belongs to the calling document, so highlight the instance.
+                error.message = format!("{instance} ({ty}): {}", error.message);
+                error.location = Diagnostic::error(error.code, error.phase, "")
+                    .with_subject(instance)
+                    .with_ast_span(self.span)
+                    .location;
+            }
+            self.expanded = false;
+            return;
+        }
+        let old = self.domain;
+        let known = animatix_core::builtins::caps_for_type(ty).is_some();
+        let previous = label.and_then(|name| self.targets.get(name));
+        let domain = if self.path.is_empty() {
+            previous.map(|p| p.domain).or(self.domain)
+        } else {
+            self.domain
+        };
+        let required = match ty {
+            "Box3D" => Some("size"),
+            "Sphere" => Some("radius"),
+            _ => None,
+        };
+        if previous.is_none()
+            && let Some(n) = required
+            && !props.iter().any(|p| p.name == n)
+        {
+            self.report(
+                label.unwrap_or(ty),
+                &format!("{ty} requires {n} on first declaration"),
+                None,
+            );
+        }
+        if let Some(d) = domain {
+            if known && let Some(m) = d.placement_error(ty) {
+                self.report(label.unwrap_or(ty), m, props.first());
+            }
+            if let Some(label) = label {
+                let info = Target {
+                    domain: d,
+                    ty: ty.to_owned(),
+                    depth_order: self.depth_order,
+                };
+                // Full and suffix paths use the same resolution rule as World.
+                for start in 0..=self.path.len() {
+                    let path = self.path[start..]
+                        .iter()
+                        .map(String::as_str)
+                        .chain(Some(label))
+                        .collect::<Vec<_>>()
+                        .join(".");
+                    self.targets.insert(path, info.clone());
+                }
+            }
+        }
+        for p in props {
+            let message = domain
+                .and_then(|d| known.then(|| d.property_error(&p.name)).flatten())
+                .or_else(|| value_error(ty, &p.name, &p.value, self.depth_order));
+            if let Some(m) = message {
+                self.report(label.unwrap_or(ty), m, Some(p));
+            }
+        }
+        let old_order = self.depth_order;
+        if ty == "Space3D" {
+            self.depth_order = match props.iter().find(|p| p.name == "order").map(|p| &p.value) {
+                None => Some(true),
+                Some(Expr::Str(s)) => Some(s == "depth"),
+                _ => None,
+            };
+        } else if ty == "Plane" {
+            self.depth_order = None;
+        }
+        if let Some(label) = label {
+            self.path.push(label.into());
+        }
+        self.domain = match ty {
+            "Space3D" | "Box3D" => Some(Domain::Model),
+            "Plane" => Some(Domain::Surface),
+            _ if known => domain,
+            _ => None,
+        };
+        let mut seen = HashSet::new();
+        for child in children {
+            if ty == "Sphere" {
+                self.report(ty, "Sphere cannot contain children", None);
+                break;
+            }
+            if ty == "Box3D" {
+                if let InlineItem::SlotFill { slot, items } = child
+                    && FACES.contains(&slot.as_str())
+                    && seen.insert(slot)
+                {
+                    self.domain = Some(Domain::Surface);
+                    self.depth_order = None;
+                    for item in items {
+                        self.visit_inline_item(item);
+                    }
+                } else {
+                    self.report(ty, "Box3D expects each named face slot at most once", None);
+                }
+            } else {
+                self.visit_inline_item(child);
+            }
+        }
+        if label.is_some() {
+            self.path.pop();
+        }
+        self.depth_order = old_order;
+        self.domain = old;
+    }
+}
+impl<'a> AstVisitor<'a> for Placement<'_> {
+    fn visit_stmt(&mut self, stmt: &'a Stmt) {
+        match stmt {
+            Stmt::ActorDecl {
+                label,
+                ty,
+                props,
+                children,
+                span,
+                ..
+            } => {
+                let old = self.span;
+                self.span = *span;
+                self.declaration(Some(label), ty, props, children);
+                self.span = old;
+            },
+            Stmt::Assignment {
+                target,
+                property,
+                value,
+                span,
+                value_span,
+                ..
+            }
+            | Stmt::ReactiveBinding {
+                target,
+                property,
+                value,
+                span,
+                value_span,
+                ..
+            } => {
+                self.assignment(target, property, value, *span, *value_span);
+            },
+            Stmt::ComponentDef(..) | Stmt::FnDecl { .. } | Stmt::Scene { .. } => {
+                let previous = std::mem::take(&mut self.targets);
+                let domain = self.domain;
+                self.domain = if matches!(stmt, Stmt::Scene { .. }) {
+                    Some(Domain::Canvas)
+                } else {
+                    None
+                };
+                walk_stmt(self, stmt);
+                self.targets = previous;
+                self.domain = domain;
+            },
+            _ => walk_stmt(self, stmt),
+        }
+    }
+    fn visit_inline_item(&mut self, item: &'a InlineItem) {
+        match item {
+            InlineItem::Anonymous {
+                ty,
+                props,
+                children,
+                ..
+            } => self.declaration(None, ty, props, children),
+            InlineItem::Labeled {
+                label,
+                ty,
+                props,
+                children,
+                ..
+            } => self.declaration(Some(label), ty, props, children),
+            _ => walk_inline_item(self, item),
+        }
+    }
+}

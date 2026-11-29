@@ -52,6 +52,14 @@ pub(crate) fn parse_value(
         ValueType::Union(variants) => parse_union_value(variants, expr, env, diagnostics, subject),
         ValueType::F32 => parse_f32_value(expr, env, diagnostics, subject),
         ValueType::U32 => parse_u32_value(expr, env, diagnostics, subject),
+        ValueType::Vec3 => {
+            match evaluate_expr_with_lookup_diagnostic(expr, env, diagnostics, subject)? {
+                Value::Vec3(v) if v.iter().all(|n| (*n as f32).is_finite()) => {
+                    Some(PropertyValue::Vec3(v.map(|n| n as f32)))
+                },
+                _ => None,
+            }
+        },
         ValueType::Vec2 => parse_vec2_value(expr, env, diagnostics, subject),
         ValueType::Vec4 => parse_vec4_value(expr, env, diagnostics, subject),
         ValueType::Color => parse_color_value(expr, env, diagnostics, subject),
@@ -488,7 +496,7 @@ fn parse_transform_value(
     let v = evaluate_expr_with_lookup_diagnostic(expr, env, diagnostics, subject)?;
     match v {
         Value::Vec2([a, b]) => {
-            Some(PropertyValue::Transform([a as f32, b as f32, 0.0, 1.0, 0.0, 0.0]))
+            Some(PropertyValue::Transform([a as f32, 0.0, 0.0, b as f32, 0.0, 0.0]))
         },
         Value::Vec4([a, b, c, d]) => {
             Some(PropertyValue::Transform([a as f32, b as f32, c as f32, d as f32, 0.0, 0.0]))
@@ -783,6 +791,7 @@ fn value_type_name(value_type: ValueType) -> &'static str {
         ValueType::F32 => "Num",
         ValueType::U32 => "Int",
         ValueType::Bool => "Bool",
+        ValueType::Vec3 => "Vec3",
         ValueType::Vec2 => "Vec2",
         ValueType::Vec4 => "Vec4",
         ValueType::Color => "Color",

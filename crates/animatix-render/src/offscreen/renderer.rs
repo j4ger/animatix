@@ -290,6 +290,7 @@ impl OffscreenRenderer {
         omit: &[&str],
     ) -> Result<animatix::timeline::scene_program::SceneProgram, String> {
         self.prepare_canvas(mapping, false)?;
+        timeline.set_raster_scale(mapping.transform.as_coeffs()[0]);
 
         let t_eval = crate::probe::timing_probe();
         let mut recorder = crate::frame_gpu::SceneRecorder;

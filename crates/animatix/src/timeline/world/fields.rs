@@ -704,6 +704,14 @@ impl World {
             return false;
         };
         let field = schema.field_for_actor(&self.caps(id), self.actor_type(id));
+        if let Some(g) = &self.geometry(id).projection
+            && let Some(times) = g.times(property)
+        {
+            return times.split_first().is_some_and(|(t, rest)| {
+                let first = g.read(property, *t);
+                rest.iter().any(|t| g.read(property, *t) != first)
+            });
+        }
         let times = self.property_keyframe_times(id, field);
         if times.len() < 2 {
             return false;

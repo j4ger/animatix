@@ -81,7 +81,11 @@ pub(super) fn property_completions(
                     .unwrap_or_else(|| {
                         (
                             format!("Property of {}", ty),
-                            property_documentation(prop).map(str::to_string),
+                            if ty == "Box3D" && prop == "size" {
+                                Some("Full dimensions (width, depth, height) in model units".into())
+                            } else {
+                                property_documentation(prop).map(str::to_string)
+                            },
                             CompletionDetail::Property(ty.to_owned()),
                         )
                     });
@@ -120,6 +124,14 @@ pub(super) fn property_completions(
 /// Documentation for common properties.
 pub fn property_documentation(name: &str) -> Option<&str> {
     match name {
+        "xyz" => Some("Local (x, y, z) model position; positive z points up"),
+        "rotate_deg" => Some("Local X, Y and Z rotations in degrees"),
+        "view" => Some("Orthographic preset or ortho(azimuth_deg:…, pitch_deg:…)"),
+        "mount" => Some("Face orientation of the Plane"),
+        "double_sided" => Some("Draw the Plane when seen from behind"),
+        "shade" => Some("Matte lighting or flat actor color"),
+        "order" => Some("Depth-tested or authored drawing order in this Space3D"),
+        "light_dir" => Some("Vector pointing from the surface to the light in model coordinates"),
         "position" | "at" => Some("Position as (x, y) coordinates"),
         "anchor" => Some("Anchor point for positioning"),
         "offset" => Some("Offset from position"),

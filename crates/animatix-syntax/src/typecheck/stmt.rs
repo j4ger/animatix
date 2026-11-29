@@ -269,6 +269,13 @@ impl<'a> TypeEnv<'a> {
             self.check_param_annotations(&def.name, "component", &def.params, diagnostics);
         }
         self.check_param_type_aliases(&def.name, "component", &def.params, diagnostics);
+        for param in &def.params {
+            if matches!(param.name.as_str(), "xyz" | "rotate_deg") {
+                diagnostics.push(Diagnostic::error(DiagnosticCode::InvalidPropertyValue,DiagnosticPhase::Build,
+                    format!("Component parameter '{}' shadows its forwarded model placement property; choose a distinct parameter name",param.name))
+                    .with_subject(format!("{}.{}",def.name,param.name)));
+            }
+        }
         self.typed.push_scope();
         let previous_aliases = self.function_aliases.clone();
         let previous_callables = self.callables.clone();

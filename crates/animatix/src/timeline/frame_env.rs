@@ -23,6 +23,7 @@ pub(crate) fn apply_override_incremental(
         env.set(key, value.clone());
 
         match &value {
+            Value::Vec3(v) => inject_vec3_channels(env, key, *v),
             Value::Vec2([x, y]) => {
                 let base_len = key.len();
                 key.push_str(".x");
@@ -56,6 +57,16 @@ pub(crate) fn apply_override_incremental(
             env.set(key, Value::Num(h / 2.0));
         }
     });
+}
+
+fn inject_vec3_channels(env: &mut Environment, key: &mut String, values: [f64; 3]) {
+    let base = key.len();
+    for (field, value) in [".x", ".y", ".z"].into_iter().zip(values) {
+        key.truncate(base);
+        key.push_str(field);
+        env.set(key, Value::Num(value));
+    }
+    key.truncate(base);
 }
 
 impl Timeline {
@@ -245,6 +256,10 @@ impl Timeline {
         }
 
         for (label, id) in self.world.tracks.iter() {
+            if self.world.geometry(id).projection.is_some() && self.world.actor_type(id) == "Box3D"
+            {
+                self.inject_face_queries(id, label, time_ms, scene_dimensions, overrides, env);
+            }
             // Index the build-fixed injection plan rather than format and hash keys per actor.
             // Filtering only skips unused work; over-injection is safe.
             let decision = plan
@@ -260,6 +275,7 @@ impl Timeline {
                             crate::timeline::env_keys::property_into(label, okey, &mut key);
                             env.set(&key, val.clone());
                             match val {
+                                Value::Vec3(v) => inject_vec3_channels(env, &mut key, *v),
                                 Value::Vec2([x, y]) => {
                                     let base_len = key.len();
                                     key.push_str(".x");
@@ -323,6 +339,7 @@ impl Timeline {
                     crate::timeline::env_keys::property_into(label, okey, &mut key);
                     env.set(&key, val.clone());
                     match val {
+                        Value::Vec3(v) => inject_vec3_channels(env, &mut key, *v),
                         Value::Vec2([x, y]) => {
                             let base_len = key.len();
                             key.push_str(".x");

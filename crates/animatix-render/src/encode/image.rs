@@ -184,8 +184,15 @@ fn save_rendered_image(
     output_file: &std::path::Path,
     grayscale: bool,
 ) -> Result<(), ExportError> {
+    let format = image::ImageFormat::from_path(output_file).map_err(|_| {
+        ExportError::ImageEncode(format!(
+            "Choose a raster filename such as frame.png or frame.webp for '{}'.",
+            output_file.display()
+        ))
+    })?;
     let img = image_for_output(width, height, rgba, grayscale)?;
-    img.save(output_file).map_err(|e| ExportError::ImageEncode(format!("{e:?}")))?;
+    img.save_with_format(output_file, format)
+        .map_err(|e| ExportError::ImageEncode(e.to_string()))?;
     info!("Image saved to {}", output_file.display());
     Ok(())
 }
@@ -251,6 +258,15 @@ mod tests {
         let image = image_for_output(2, 1, &source, false).unwrap();
 
         assert_eq!(image.as_raw(), &source);
+    }
+
+    #[test]
+    fn vector_output_names_report_the_available_raster_formats() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("frame.svg");
+        let err = save_rendered_image(1, 1, &[255; 4], &path, false).unwrap_err();
+        assert!(err.to_string().contains("frame.png or frame.webp"));
+        assert!(!path.exists());
     }
 
     #[test]

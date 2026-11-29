@@ -12,15 +12,21 @@ pub fn completions_at(
 ) -> Vec<CompletionItem> {
     let mut items = Vec::new();
 
+    let byte = line_col_to_byte_utf16(source, line, col);
     let context = if tokens.is_empty() {
         None
     } else {
         // LSP positions count UTF-16 code units, not Unicode scalar values.
-        let byte = line_col_to_byte_utf16(source, line, col);
         Some(CompletionContext::from_tokens(tokens, byte, symbols, source))
     };
 
+    let receiver = match &context {
+        Some(CompletionContext::MethodPosition { receiver }) => Some(receiver.as_str()),
+        _ => None,
+    };
+    let space = spatial::CursorSpace::at(tokens, byte, symbols, receiver);
     match context {
+        Some(CompletionContext::FaceSlot) => items.extend(spatial::face_slots()),
         None => {
             items.extend(snippet_completions());
             items.extend(keyword_completions(symbols));
@@ -39,7 +45,13 @@ pub fn completions_at(
             items.extend(type_completions(symbols, manifest, parent.as_deref()));
         },
         Some(CompletionContext::PropertyBlock { actor_type }) => {
-            items.extend(property_completions(symbols, actor_type.as_deref(), manifest));
+            items.extend(
+                property_completions(symbols, actor_type.as_deref(), manifest)
+                    .into_iter()
+                    .filter(|item| {
+                        space.domain.is_none_or(|d| d.property_error(&item.label).is_none())
+                    }),
+            );
             items.extend(value_completions());
         },
         Some(CompletionContext::CallablePosition) => {
@@ -62,7 +74,21 @@ pub fn completions_at(
             );
         },
         Some(CompletionContext::MethodPosition { receiver }) => {
-            items.extend(member_completions(symbols, &receiver));
+            if let Some((ty, domain)) = space.target {
+                for mut member in property_completions(symbols, Some(ty), manifest) {
+                    if domain.property_error(&member.label).is_none()
+                        && symbols.properties.get(ty).is_some_and(|p| p.contains(&member.label))
+                    {
+                        member.insert_text = Some(member.label.clone());
+                        items.push(member);
+                    }
+                }
+            }
+            for member in member_completions(symbols, &receiver) {
+                if !items.iter().any(|item| item.label == member.label) {
+                    items.push(member);
+                }
+            }
             items.extend(method_completions(symbols, &receiver));
         },
         Some(CompletionContext::CallArgument {
@@ -98,6 +124,15 @@ pub fn completions_at(
         },
     }
 
+    if let Some(domain) = space.domain {
+        items.retain(|item| {
+            item.kind != CompletionKind::Type
+                || (space.owner != Some("Box3D")
+                    && space.owner != Some("Sphere")
+                    && (animatix_core::builtins::caps_for_type(&item.label).is_none()
+                        || domain.placement_error(&item.label).is_none()))
+        });
+    }
     items
 }
 

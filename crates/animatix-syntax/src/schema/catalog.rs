@@ -105,7 +105,13 @@ pub fn property_specs() -> Vec<PropertySpec> {
                     );
                     let types: Vec<&'static str> = catalog
                         .iter()
-                        .filter(|(type_name, caps)| descriptor.applicable.includes(caps, type_name))
+                        .filter(|(type_name, caps)| {
+                            descriptor.applicable.includes(caps, type_name)
+                                && !(matches!(*type_name, "Plane" | "Box3D" | "Sphere")
+                                    && animatix_core::spatial::Domain::Model
+                                        .property_error(descriptor.name)
+                                        .is_some())
+                        })
                         .map(|(type_name, _)| *type_name)
                         .collect();
                     PropertySpec {
@@ -129,6 +135,8 @@ pub fn common_property_names() -> &'static [&'static str] {
         "at",
         "blend",
         "camera_follow",
+        "contact_shadow",
+        "elevation",
         "color",
         "height",
         "idle",

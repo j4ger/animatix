@@ -10,8 +10,8 @@ Use these rules when generating `.amx` files:
 
 - Start with `config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }` unless the user asks otherwise.
 - Declare actors as `label: Type, prop: value`; animate later with keyframes (`#1s`) and assignments (`label.prop = value [800ms, ease: ease_out]`).
-- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Typst`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Emitter`, `Equation`, `Fragment`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Glass`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
-- Avoid common hallucinations: `Circle` (use `Ellipse`), `Triangle` (use `Polygon`), `Chart`/`Diagram` (use `Graph`/`PlotCurve`), and any 3D primitives.
+- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Typst`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Emitter`, `Equation`, `Fragment`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Filter`, `Glass`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
+- Avoid common hallucinations: `Circle` (use `Ellipse`), `Triangle` (use `Polygon`), `Chart`/`Diagram` (use `Graph`/`PlotCurve`), and `Group3D` (use `Group` in a `Space3D`).
 - For a fixed custom color use `hex_color("ff2d55")`, or `hex_color("ff2d5580")` with alpha. Use `rgb(...)` or `rgba(...)` to compute a color from expressions. Prefer scheme tokens such as `accent.primary` when following a palette.
 - Timeline operations are ordinary function calls with parentheses: `fade_in(target: title, duration: 1s, ease: ease_out)`. Positional arguments come before named arguments; animation targets are explicit `target:` or `targets:` parameters. `duration`, `delay`, and `ease` are ordinary parameters. Do not add a call-site `[ ... ]` suffix.
 - Use `sequence { ... }` to order plan statements and `stagger [150ms] { ... }` to offset them. A `#{ ... }` expression builds a local plan; actor declarations inside it belong to each plan mount.
@@ -41,7 +41,7 @@ Use these rules when generating `.amx` files:
 | Expressions | `Expr::Index` | Yes | Runtime-real | Yes | Yes | Array/vector/string index: `items[0]`, `pos[1]`, `text[0]` |
 | Expressions | `Expr::Construct` | Yes | Runtime-real | Yes | Yes | Object construction: `Point { x: 10, y: 20 }` |
 | Primitives | All shapes (`Text`, `Typst`, `Svg`, `Image`, `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Mask`, etc.) | Yes | Runtime-real | Yes | Yes | See the [primitive reference](primitives.md) |
-| 3D | `Graph3D`, `Line3D`, `Polyhedron` | — | **Not supported** | — | Yes | Explicitly not planned; all rendering is 2D |
+| Orthographic 3D | `Space3D`, `Box3D`, `Sphere`, `Plane` and model-space `Group` | Yes | Runtime-real | Yes | Yes | [Local model spaces](#orthographic-model-spaces) with animated views and 2D artwork on surfaces |
 | Primitives | `Code` | Yes | Runtime-real | Yes | Yes | `language` selects Typst syntax highlighting; token colours follow the colorscheme (empty/unknown renders plain). See [31_code.amx](https://github.com/j4ger/animatix/blob/fb1aee420f42e86e08f95f3e8e223394d9955056/examples/basics/31_code.amx) |
 | Plotting | `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane` | Yes | Runtime-real | Yes | Yes | `PlotCurve` with `kind: cartesian|polar|parametric|implicit`. |
 | Post-processing | `Filter` scope + ordered effect chain (14 built-ins) | Yes | Runtime-real | Yes | Yes | Effects are labelled child declarations of a `Filter` scope (`soft: Blur, radius: 10`); animate with `scope.stage.param = value`. GPU-only; no backend means skip + diagnostic. See the [effects reference](effects.md) |
@@ -1096,9 +1096,110 @@ compose at each authored Group boundary. For a component with a generated
 Group wrapper, the root's relative size is applied at the wrapper once; its
 inner root fills that resolved axis.
 
+### Elevation and contact shadows
+
+`elevation` lifts an actor and its descendants from the authored placement along
+the parent’s negative Y axis. It defaults to zero and supports timed assignments.
+A positive elevation moves the body even when the scene omits its shadow.
+Negative values are sampled at ground level.
+
+```amx
+#0s
+  desk: Rect, at:(320,235), size:(400,65), corner_radius:8
+  puck: Rect, at:(320,220), size:(50,22),
+    contact_shadow: contact(receiver:desk, footprint:(65,16), point:(0,11))
+#1s
+  puck.elevation = 36 [650ms]
+#2.5s
+  puck.elevation = 0 [650ms]
+```
+
+Declare one receiving flat shape earlier in paint order. Rectangles (including
+rounded corners), ellipses and filled polygon or path outlines supply the clip.
+The caster owns the relation. Its local contact point defaults to its origin;
+a center-origin puck uses its bottom edge. Give the footprint its resting
+width and depth in local units. A model can export a function such as
+`bolt_contact(receiver)` that returns `contact(...)` with its own measurements.
+
+The receiver draws a soft elliptical mark immediately above its surface. It
+uses the caster’s current ground position and the receiver’s current outline,
+so sliding the surface out from under a fixed object progressively clips the
+mark. Its opacity falls quadratically to zero at `fade_height`, a positive
+distance in the same units as `elevation`. The default is one footprint
+depth. Each relation is sampled at the requested time. The decorative
+`shadow` property continues to describe the actor’s own offset drop shadow.
+
+### Orthographic model spaces
+
+Place a `Space3D` on the canvas with `at`. Its origin is the center of the model view.
+Positive X points right in front view, positive Y faces the observer, and positive Z points up.
+A model-space `Group` inherits its parent's axes. Translate it with `xyz` and rotate
+it with `rotate_deg:(x,y,z)` in degrees about local X, then Y, then Z.
+A `Plane` supplies an ordinary 2D drawing surface. Children of a box face use
+the same 2D coordinates with the origin at the face center.
+
+```amx
+#0s
+  bench: Space3D, at:(320,200), view:"iso" {
+    assembly: Group, xyz:(0,0,15) {
+      block: Box3D, size:(130,80,45) {
+        @front { serial: Text, text:"A-07", font_size:16 }
+      }
+      cap: Sphere, radius:24, xyz:(0,0,25)
+    }
+  }
+#1s
+  bench.view = ortho(azimuth_deg:75, pitch_deg:20) [1s]
+  assembly.rotate_deg = (0,0,30) [1s]
+```
+
+| Actor | Geometry and rendering |
+|---|---|
+| Space3D | `view` accepts `"iso"`, the six face names, or `ortho(azimuth_deg:…, pitch_deg:…)`. Pitch ranges from −90° to 90°. Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
+| Group | Uses `at` on a 2D canvas or surface and `xyz` inside a model. Descendants inherit the group's pose. |
+| Plane | `mount` selects top (default), bottom, front, back, left or right. Local artwork uses the existing 2D actors. Set `double_sided:false` to hide the back. Edge-on surfaces disappear. |
+| Box3D | `size:(width,depth,height)` gives the full positive edge lengths. Optional `@front`, `@back`, `@left`, `@right`, `@top` and `@bottom` slots clip artwork to the face. |
+| Sphere | `radius` is positive. `xyz` places the center. The curved surface participates in depth tests against other geometry. |
+
+Box face artwork uses the face's width and height for percentage sizing and text
+wrapping. Animate `Box3D.size` with keyframes when that artwork must reflow.
+A frame-time `always` update changes the geometric dimensions, attachment and
+clip; layout uses the dimensions from the authored size keyframes.
+
+Box and sphere support `color` and `shade:"matte"` (default) or `"flat"`.
+`light_dir` on the space is a nonzero model-space vector pointing toward the light.
+Set `order:"authored"` on the space for declaration-order compositing. The default
+`"depth"` uses actual surface intersections. For translucent solids or overlapping model groups with fractional opacity, choose authored order.
+Animate opacity on the outer Space3D to fade the whole model after composition.
+Put screen-space captions outside the space and use named points on mounted artwork
+to attach 2D annotations. A box's `face_center("front")` returns the projected face
+center as a scene-space Vec2; `face("top")` returns the face actor. An upward-facing
+horizontal box face or shape on a horizontal Plane in the same space can receive
+a contact shadow. Measure the footprint in model XY and the falloff in world Z.
+The default contact point on a sphere is its lowest point. A model Group can supply
+`point:(x,y,z)` relative to its origin.
+
+```amx
+#0s
+  bench: Space3D, at:(180,150), view:"iso" {
+    plinth: Box3D, xyz:(0,0,-5), size:(130,85,10)
+    ball: Sphere, xyz:(0,0,21), radius:21,
+      contact_shadow:contact(receiver:plinth.face("top"), footprint:(37,37), fade_height:30)
+  }
+  pin: Ellipse, size:(5,5)
+  always { pin.at = plinth.face_center("front") }
+#1s
+  ball.xyz = (0,0,51) [600ms]
+```
+
+To migrate the experimental fixed-pitch Group, use `Space3D, view:ortho(pitch_deg:…)`.
+Replace each `plane_z:h` drawing group with `Plane, xyz:(0,0,h)`. Put individual marks
+inside a Plane or follow the projected origin of a model Group. A separate Space3D
+provides a second camera. [Demo source](../web/content/scenes/space3d.amx) · [Watch the camera orbit](assets/space3d-orbit.mp4) · [Coordinate and depth reference](space3d-design.md).
+
 ### Transform Property
 
-All actors support a `transform` property: a 6-element tuple `(a, b, c, d, tx, ty)` representing a full 2D affine matrix. This coexists with `rotation` and `scale` as independent transform layers.
+Canvas and surface actors support a `transform` property: a 6-element tuple `(a, b, c, d, tx, ty)` representing a full 2D affine matrix. This coexists with `rotation` and `scale` as independent transform layers.
 
 ```animatix
 sheared: Rect, size: (100, 100), transform: (1, 0.5, 0, 1, 0, 0)
@@ -1415,6 +1516,8 @@ During video export, all `Audio` actors from the current scene or scheduled comp
 
 **Containers:** `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Glass`, `Mask`, `Equation`
 
+**Model spaces:** `Space3D`, `Box3D`, `Sphere`, `Plane`
+
 **Annotations:** `Callout`, `Legend`, `Connector`, `Captions`
 
 **Children:** `Fragment` (inside `Equation`), `Cue` (inside `Captions`)
@@ -1422,7 +1525,7 @@ During video export, all `Audio` actors from the current scene or scheduled comp
 > **Not supported (common LLM hallucinations):**
 > - `Circle` — use `Ellipse` with equal `size`
 > - `Triangle` — use `Polygon` with 3 points
-> - `Graph3D`, `Line3D`, `Polyhedron` — 3D is not supported; all rendering is 2D
+> - `Graph3D`, `Line3D`, `Polyhedron` — see the supported [orthographic model primitives](#orthographic-model-spaces)
 > - `Chart`, `Diagram` — use `Graph`, `PlotCurve`, or `BarChart`
 
 ---
@@ -1975,6 +2078,7 @@ btn: Button, text: "Submit"
 - Instance props bind to component params by name
 - Universal `at`/`anchor`/`offset` props apply to the expanded instance root
 - Instance `opacity` is a group opacity: it multiplies into the component subtree, including the root's own authored opacity (`0.5` on both renders at `0.25`)
+- A component-body `let` can derive geometry from its instance parameters. Later actor declarations can use the value, including when the instance is a container child. A caller can use the same variable name independently.
 - Nested labels are instance-prefixed (isolated per instance)
 - External dotted assignment: `left.badge.color = red`
 - RHS dotted lookup: `echo.at = right.badge.at`

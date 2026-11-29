@@ -95,7 +95,30 @@ impl Analyzer {
         let Ok(program) = graph.load_program(&path) else {
             return;
         };
-        self.import_symbols = Some(graph.resolve_symbols(&path));
+        let mut imported = graph.resolve_symbols(&path);
+        let entry = path.canonicalize().unwrap_or(path);
+        let visible = program
+            .components
+            .into_iter()
+            .filter(|(_, v)| v.source_path != entry)
+            .collect::<std::collections::HashMap<_, _>>();
+        if !visible.is_empty() {
+            imported.spatial_imports =
+                Some(std::sync::Arc::new(animatix_syntax::symbol_table::ImportedComponentScopes {
+                    has_models: program.function_context.modules.values().any(|m| {
+                        m.components.values().any(|entry| has_spatial_actor(&entry.definition.body))
+                    }),
+                    visible,
+                    scopes: program
+                        .function_context
+                        .modules
+                        .iter()
+                        .filter(|(path, _)| **path != entry)
+                        .map(|(path, m)| (path.clone(), m.components.clone()))
+                        .collect(),
+                }));
+        }
+        self.import_symbols = Some(imported);
         self.import_namespaces = Some(program.namespaces);
         self.rebuild_symbols();
     }
@@ -259,4 +282,33 @@ impl Analyzer {
     pub fn parse_errors(&self) -> &[ParseError] {
         &self.parse_errors
     }
+}
+
+// Per-import metadata, evaluated once when refreshing the module graph.
+fn has_spatial_actor(stmts: &[Stmt]) -> bool {
+    let mut found = false;
+    let spatial = |ty: &str, props: &[animatix_syntax::ast::Property]| {
+        matches!(ty, "Space3D" | "Box3D" | "Plane" | "Sphere")
+            || props.iter().any(|p| matches!(p.name.as_str(), "xyz" | "rotate_deg"))
+    };
+    animatix_syntax::walk::walk_stmts(stmts, &mut |stmt| {
+        if let Stmt::ActorDecl {
+            ty,
+            children,
+            props,
+            ..
+        } = stmt
+        {
+            found |= spatial(ty, props);
+            animatix_syntax::walk::walk_inline_items(children, &mut |item| {
+                use animatix_syntax::ast::InlineItem;
+                if let InlineItem::Anonymous { ty, props, .. }
+                | InlineItem::Labeled { ty, props, .. } = item
+                {
+                    found |= spatial(ty, props);
+                }
+            });
+        }
+    });
+    found
 }

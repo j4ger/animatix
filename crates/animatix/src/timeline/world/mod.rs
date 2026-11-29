@@ -41,6 +41,8 @@ use crate::primitives::{ImagePayload, PlotPayload, SvgPayload};
 #[derive(Clone, Debug, Default)]
 pub struct World {
     pub(crate) tracks: EntityStore,
+    pub(crate) contact_shadows: ComponentStore<super::contact_shadow::ContactShadow>,
+    pub(crate) contact_casters: ComponentStore<Vec<EntityId>>,
     pub(crate) hierarchy: RequiredStore<SceneHierarchyComponent>,
     pub(crate) highlight: ComponentStore<crate::timeline::animation_track::HighlightTracks>,
     pub(crate) tagged_tracks: RequiredStore<TaggedTracksComponent>,
@@ -111,7 +113,7 @@ macro_rules! for_each_store {
         property_plan, plan_ownership, method_table_id, meta, caps_overrides, container_layout,
         child_order, coordinate_frame,
         persistence, auto_color, transcript, local_bounds, legend, effects, plot_payload,
-        svg_payload, image_payload, emitters, video_clips, decl_span, }
+        svg_payload, image_payload, emitters, video_clips, contact_shadows, contact_casters, decl_span, }
     };
 }
 

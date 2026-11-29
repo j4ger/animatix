@@ -180,6 +180,9 @@ impl OffscreenRenderer {
         omit: (&[&str], &[&str]),
     ) -> Result<(), String> {
         self.prepare_canvas(mapping, true)?;
+        let scale = mapping.transform.as_coeffs()[0];
+        from_timeline.set_raster_scale(scale);
+        to_timeline.set_raster_scale(scale);
 
         if self.compositor.is_none() {
             self.compositor =

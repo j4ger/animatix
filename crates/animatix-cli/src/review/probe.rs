@@ -198,6 +198,24 @@ impl ProbeFrame<'_> {
         ))
     }
 
+    fn model_space(&self, (scene, label): (&str, &str)) -> Option<animatix::timeline::EntityId> {
+        let timeline = match &self.target {
+            FrameTarget::Single { timeline } => *timeline,
+            FrameTarget::Scene { scene, .. } => &scene.timeline,
+            FrameTarget::Transition { from, .. } if from.name == scene => &from.timeline,
+            FrameTarget::Transition { to, .. } if to.name == scene => &to.timeline,
+            FrameTarget::Transition { .. } => return None,
+        };
+        let world = timeline.world();
+        let mut id = world.get_id(label)?;
+        loop {
+            if world.actor_type(id) == "Space3D" {
+                return Some(id);
+            }
+            id = world.hierarchy(id).parent?;
+        }
+    }
+
     fn region(&self, bounds: Box2) -> Box2 {
         if matches!(&self.target, FrameTarget::Transition { .. }) {
             // The compositor may translate/wipe the layers or interpolate an
@@ -294,15 +312,22 @@ fn inspect_occlusions(
                 }
             })
         });
-        let mut blockers: Vec<_> = order[index + 1..]
+        let text_space = context.model_space(text.key());
+        let mut blockers: Vec<_> = order
             .iter()
-            .filter(|candidate| {
-                candidate.can_omit
+            .enumerate()
+            .filter(|(i, candidate)| {
+                *i != index
+                    && candidate.can_omit
                     && candidate.opacity > 0.5
                     && Some(candidate.key()) != alias
                     && intersects(text.bounds, candidate.bounds)
+                    && (*i > index
+                        || (candidate.scene == text.scene
+                            && text_space.is_some()
+                            && text_space == context.model_space(candidate.key())))
             })
-            .map(ProbeActor::key)
+            .map(|(_, candidate)| candidate.key())
             .collect();
         if blockers.is_empty() || !budget.reserve(3) {
             continue;

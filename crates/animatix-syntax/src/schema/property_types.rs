@@ -26,6 +26,7 @@ fn property_type_for_descriptor(desc: &animatix_core::property::PropertyDescript
             animatix_core::roles::ROLES.iter().map(|&(_, name)| name.to_owned()).collect(),
         ),
         AuthoredTypeHint::Transform => transform_type(),
+        AuthoredTypeHint::Vec3 => Type::Vec3,
         AuthoredTypeHint::Vec4 => Type::Vec4,
         AuthoredTypeHint::Actor => Type::Actor("Actor".to_string()),
         AuthoredTypeHint::Duration => Type::Duration,

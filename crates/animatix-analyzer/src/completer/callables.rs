@@ -49,10 +49,29 @@ pub(super) fn callable_completions(
 }
 
 pub(super) fn method_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
-    let Some(actor_type) = symbols.labels.get(receiver).and_then(|label| label.ty.as_deref())
+    let leaf = receiver.rsplit('.').next().unwrap_or(receiver);
+    let Some(actor_type) = symbols
+        .inline_child_type(leaf)
+        .or_else(|| symbols.labels.get(leaf).and_then(|l| l.ty.as_deref()))
     else {
         return Vec::new();
     };
+    if actor_type == "Box3D" {
+        return ["face", "face_center"]
+            .into_iter()
+            .filter_map(|name| {
+                let descriptor = box_method(name)?;
+                Some(CompletionItem {
+                    label: name.into(),
+                    kind: CompletionKind::Callable,
+                    detail: Some(signature(&descriptor)),
+                    detail_message: None,
+                    documentation: Some(descriptor.help),
+                    insert_text: Some(format!("{name}(")),
+                })
+            })
+            .collect();
+    }
     let Some(component) = symbols.component_defs.get(actor_type) else {
         return Vec::new();
     };
@@ -128,6 +147,12 @@ pub(super) fn argument_completions(
             insert_text: Some(format!("{}: ${{1}}", param.name)),
         });
     }
+    if matches!(callable.name.as_str(), "face" | "face_center")
+        && callable.namespace == "std"
+        && parameter.is_some_and(|p| p.name == "name")
+    {
+        items.extend(quoted_choices(&animatix_core::spatial::FACES));
+    }
     if parameter.is_some_and(|param| accepts_actor(&param.ty)) {
         items.extend(actor_completions(symbols));
     } else if matches!(parameter.map(|param| &param.ty), Some(CallableType::Bool)) {
@@ -155,11 +180,35 @@ pub(super) fn modifier_completions() -> Vec<CompletionItem> {
     .collect()
 }
 
+// In member-call form the receiver already supplies the first Actor parameter.
+fn box_method(name: &str) -> Option<CallableDescriptor> {
+    if !matches!(name, "face" | "face_center") {
+        return None;
+    }
+    let mut descriptor = animatix_core::builtins::callable::callables()
+        .iter()
+        .find(|d| d.namespace == "std" && d.name == name)?
+        .clone();
+    descriptor.params.remove(0);
+    Some(descriptor)
+}
+
 pub(crate) fn callable_for(
     callee: &str,
     symbols: &SymbolTable,
     manifest: &ExtensionManifest,
 ) -> Option<CallableDescriptor> {
+    if let Some((receiver, name)) = callee.rsplit_once('.') {
+        let leaf = receiver.rsplit('.').next().unwrap_or(receiver);
+        if symbols
+            .inline_child_type(leaf)
+            .or_else(|| symbols.labels.get(leaf).and_then(|l| l.ty.as_deref()))
+            == Some("Box3D")
+            && let Some(method) = box_method(name)
+        {
+            return Some(method);
+        }
+    }
     let callee = callee.replace('.', "::");
     if let Some(callable) = animatix_core::builtins::callable::callables().iter().find(|callable| {
         callable.qualified_name() == callee

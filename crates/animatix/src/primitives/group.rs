@@ -44,3 +44,22 @@ impl Primitive for GroupPrimitive {
         vec![]
     }
 }
+
+/// Container behavior for primitives drawn by the model-space renderer.
+pub(super) struct SpatialPrimitive(pub(super) &'static str);
+impl Primitive for SpatialPrimitive {
+    fn type_name(&self) -> &str {
+        self.0
+    }
+    fn finalize_container_build(
+        &self,
+        ctx: &mut BuildCtx,
+        label: &str,
+        _props: &[crate::ast::Property],
+    ) -> Result<(), Vec<crate::diagnostics::Diagnostic>> {
+        if self.0 == "Plane" {
+            ctx.timeline.finalize_surface_layout(label, ctx.time_ms as u64, ctx.diagnostics);
+        }
+        Ok(())
+    }
+}

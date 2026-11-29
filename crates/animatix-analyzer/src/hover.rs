@@ -55,8 +55,24 @@ pub fn hover_at(
             LabelKind::Component => "Component",
         };
         let ty = info.ty.as_deref().unwrap_or("unknown");
+        let placement = if ty == "Group" || symbols.inline_child_type(text) == Some("Group") {
+            let cursor = crate::completer::spatial::CursorSpace::at(
+                tokens,
+                token.span.end,
+                symbols,
+                Some(text),
+            );
+            match cursor.target.map(|(_, d)| d) {
+                Some(animatix_core::spatial::Domain::Canvas) => " · canvas coordinates (at)",
+                Some(animatix_core::spatial::Domain::Model) => " · model coordinates (xyz)",
+                Some(animatix_core::spatial::Domain::Surface) => " · surface coordinates (at)",
+                None => "",
+            }
+        } else {
+            ""
+        };
         return Some(HoverInfo {
-            contents: format!("**{}** `{}`\n\nType: {}", kind, text, ty),
+            contents: format!("**{}** `{}`\n\nType: {}{}", kind, text, ty, placement),
             range,
         });
     }

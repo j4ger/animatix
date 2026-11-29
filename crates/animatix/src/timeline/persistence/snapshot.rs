@@ -207,6 +207,9 @@ pub fn snapshot_geometry_at(
 ) -> crate::timeline::animation_track::GeometryTracks {
     let mut snapshot = geometry.clone();
     collapse_geometry_tracks(&mut snapshot, time_ms);
+    if let Some(g) = &mut snapshot.projection {
+        g.freeze(time_ms);
+    }
     snapshot
 }
 

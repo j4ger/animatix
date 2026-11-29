@@ -681,3 +681,38 @@ box: Rect, corner_radius: unavailable_corner.radius, opacity: 1
     assert_eq!(shape.corner_radius.get(0, 0.0), 17.0);
     assert_eq!(shape.corner_radius.get(1000, 0.0), 0.0);
 }
+
+#[test]
+fn box_faces_supply_their_dimensions_to_mounted_layout() {
+    let report = build(
+        r#"
+config {canvas_size:(320,180)}
+#0s
+  stage: Space3D, at:(160,90), view:"front" {
+    shell: Box3D, size:(100,80,40) {
+      @front { band: Group, size:(50%,100%) { decal: Rect, size:(100%,100%) } }
+      @right { stripe: Rect, size:(50%,50%) }
+      @top { print: Rect, size:(50%,50%) }
+    }
+  }
+#1s
+  shell.size = (200,120,60) [1s]
+"#,
+    );
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    let tl = report.output;
+    for (label, begin, end) in [
+        ("shell.front", [100., 40.], [200., 60.]),
+        ("band", [50., 40.], [100., 60.]),
+        ("decal", [50., 40.], [100., 60.]),
+        ("stripe", [40., 20.], [60., 30.]),
+        ("print", [50., 40.], [100., 60.]),
+    ] {
+        let geometry = tl.world.geometry(tl.get_entity_id(label).unwrap());
+        for (time, ratio) in [(2000, 1.), (0, 0.), (1500, 0.5), (1000, 0.)] {
+            let actual = geometry.layout_size_get(time).unwrap().map(|v| v * 2.);
+            let expected = std::array::from_fn(|i| begin[i] + (end[i] - begin[i]) * ratio);
+            assert_eq!(actual, expected, "{label} at {time}ms");
+        }
+    }
+}

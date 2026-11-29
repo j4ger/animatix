@@ -307,8 +307,9 @@ impl Value {
         match (self, name) {
             (Self::List(items), "length") => Some(Self::Num(items.len() as f64)),
             (Self::Str(text), "length") => Some(Self::Num(text.len() as f64)),
-            (Self::Vec2([x, _]), "x") => Some(Self::Num(*x)),
-            (Self::Vec2([_, y]), "y") => Some(Self::Num(*y)),
+            (Self::Vec3([x, ..]), "x") | (Self::Vec2([x, _]), "x") => Some(Self::Num(*x)),
+            (Self::Vec3([_, y, _]), "y") | (Self::Vec2([_, y]), "y") => Some(Self::Num(*y)),
+            (Self::Vec3([_, _, z]), "z") => Some(Self::Num(*z)),
             _ => self.get_field(name).cloned(),
         }
     }

@@ -8,6 +8,8 @@ pub enum ValueType {
     U32,
     /// 2D vector value.
     Vec2,
+    /// 3D model coordinates.
+    Vec3,
     /// 4D vector value.
     Vec4,
     /// Color value (RGBA).
@@ -499,6 +501,14 @@ pub struct PropertySchema {
 }
 
 impl PropertySchema {
+    /// Value type in the receiving actor's own coordinate domain.
+    pub fn value_type_for_actor(&self, actor_type: &str) -> ValueType {
+        if self.name == "size" && actor_type == "Box3D" {
+            ValueType::Vec3
+        } else {
+            self.value_type
+        }
+    }
     /// Whether the actor samples an override from `always` for this property.
     pub(crate) fn supports_frame_override(&self, actor_type: &str) -> bool {
         self.flags.contains(PropertyFlags::ANIMATED)

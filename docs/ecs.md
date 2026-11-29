@@ -65,6 +65,8 @@ EntityId(u32) ── entities: EntityStore { label ↔ id maps }
                        ├── image_payload:   ComponentStore<ImagePayload>
                        ├── container_layout:ComponentStore<ContainerMetadata>
                        ├── child_order:     ComponentStore<ChildOrderComponent>
+                       ├── contact_shadows: ComponentStore<ContactShadow> (caster → receiver)
+                       ├── contact_casters: ComponentStore<Vec<EntityId>> (receiver paint index)
                        ├── coordinate:      ComponentStore<CoordinateFrameComponent>
                        ├── persistence:     ComponentStore<PersistenceComponent>
                        ├── plan_ownership:  ComponentStore<PlanOwnership>
@@ -165,7 +167,7 @@ Rules:
 | `BehaviorId` | Enabled `BUILT_INS` row indices; extensions are assigned after the built-in rows | every entity (`RequiredStore<BehaviorId>`) |
 | `SceneHierarchyComponent` | `parent: Option<EntityId>`, `children: Vec<EntityId>` | every entity (`RequiredStore<SceneHierarchyComponent>`) |
 | `RootSet` | `Vec<EntityId>` (insertion order) | resource |
-| `GeometryTracks` | position/size/layout_size/rotation/scale/transform/placement/callout/connector/volume | every entity (`RequiredStore<GeometryTracks>`) |
+| `GeometryTracks` | position/size/layout_size/rotation/scale/transform/optional orthographic model tracks/placement/callout/connector/volume | every entity (`RequiredStore<GeometryTracks>`) |
 | `StyleTracks` | color/opacity/stroke/fill/gradient/blend/morph_options | every entity (`RequiredStore<StyleTracks>`) |
 | `ShapeTracks` | shape type, from/to and named endpoint tracks, arc, points, commands, vector paths | optional (`ComponentStore<ShapeTracks>`; falls back to `default_shape`) |
 | `TextTracks` | text content, typography, paths, metrics, split reveal | optional (`ComponentStore<TextTracks>`; falls back to `default_text`) |
@@ -504,3 +506,13 @@ file-size ratchet: instead of splitting files mechanically to satisfy an
 Splitting rules: pure moves plus `pub use` re-exports, no behaviour change in
 the same commit; `foo.rs` becomes `foo/mod.rs` + modules named after the domain
 they hold, and `mod.rs` keeps only declarations, re-exports and the entry point.
+
+
+### Orthographic model evaluation
+
+The geometry component optionally owns model-space tracks. The hierarchy gives each
+model its nearest Space3D camera. A Plane or named box face projects its children
+through one affine map. Scene evaluation intersects orthographic rays with boxes and
+spheres in the output region, then clips the vector surface artwork according to
+visible depth. The resulting image and vector operations use the same Scene boundary
+as other actors. Snapshot/carry samples the pose and camera at the source time.

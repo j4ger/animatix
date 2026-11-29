@@ -1,0 +1,54 @@
+// An orbiting inspection of a signal lamp. The amber lens sits inside its housing.
+config { canvas_size: (640, 360), duration: 6 }
+
+let metal = hex_color("92b6b1")
+let enamel = hex_color("1c4147")
+let ink = hex_color("13353a")
+let pale = hex_color("d6e3d5")
+let amber = hex_color("ffb24e")
+
+#0s
+  backdrop: Rect, at:(320,180), size:(640,360),
+    fill_gradient:linear(120,{hex_color("152733"),hex_color("2c4552")})
+  instrument: Space3D, at:(320,175), scale:1.17, view:ortho(azimuth_deg:28,pitch_deg:23) {
+    assembly: Group {
+      base: Box3D, xyz:(0,0,-30), size:(232,146,13), color:enamel {
+        @bottom {
+          cover: Rect, size:(115,66), corner_radius:5, color:ink, stroke:metal, stroke_width:1
+          power: Text, text:"12 V  DC", font_size:12, color:metal
+          for xy, i in {(-96,-55),(96,-55),(-96,55),(96,55)} {
+            foot[i]: Ellipse, at:xy, size:(18,18), color:ink, stroke:metal, stroke_width:1.5
+          }
+        }
+      }
+      shell: Box3D, size:(224,138,56), color:metal {
+        @front {
+          badge: Rect, at:(-24,0), size:(140,28), corner_radius:3, color:ink
+          serial: Text, at:(-24,0), text:"ORBIT   /   07", font_size:17, color:pale
+          pilot: Ellipse, at:(78,0), size:(9,9), color:amber
+        }
+        @top {
+          bezel: Ellipse, at:(32,0), size:(105,105), color:enamel
+          rim: Ellipse, at:(32,0), size:(99,99), color:pale
+          for x, i in {-77,-68,-59,-50} {
+            slot[i]: Rect, at:(x,0), size:(3,64), corner_radius:1.5, color:ink
+          }
+        }
+        @right {
+          for x, i in {-36,-24,-12,0,12,24,36} {
+            vent[i]: Rect, at:(x,0), size:(5,23), corner_radius:2, color:ink
+          }
+        }
+      }
+      // The equator is 4 units below the lid. Depth clips the lower half.
+      lens: Sphere, xyz:(32,0,24), radius:47, color:amber
+    }
+  }
+
+#0.6s
+  instrument.view = ortho(azimuth_deg:16,pitch_deg:74) [1.4s, ease:ease_in_out]
+#2.15s
+  instrument.view = ortho(azimuth_deg:72,pitch_deg:-73) [1.8s, ease:ease_in_out]
+#4.05s
+  instrument.view = ortho(azimuth_deg:38,pitch_deg:23) [1.45s, ease:ease_in_out]
+  assembly.rotate_deg = (0,0,10) [1.45s, ease:ease_in_out]

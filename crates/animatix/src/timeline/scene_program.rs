@@ -43,8 +43,17 @@ pub struct SceneItem {
     pub transform: kurbo::Affine,
     /// Inherited opacity multiplier.
     pub opacity: f32,
+    /// The actor contributes geometry to a shared spatial composite.
+    pub composited: bool,
     /// Draw commands emitted by the primitive.
     pub commands: Vec<RenderCommand>,
+}
+
+impl SceneItem {
+    /// Primitive draws in the frame, including a contribution to a shared composite.
+    pub fn draw_count(&self) -> usize {
+        self.commands.len() + usize::from(self.composited)
+    }
 }
 
 #[cfg(test)]
@@ -65,6 +74,7 @@ mod tests {
                 label: "test".to_string(),
                 transform: kurbo::Affine::IDENTITY,
                 opacity: 1.0,
+                composited: false,
                 commands: vec![RenderCommand::Paths {
                     paths: vec![VelloPath::default()],
                 }],

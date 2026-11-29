@@ -57,6 +57,84 @@ impl Timeline {
                 && self.world.geometry(id).size_spec.is_some_and(|s| s.needs_parent_box()))
     }
 
+    /// A drawing surface starts a new 2D layout tree. Its ancestors in
+    /// model space supply the projected pose, not the available layout box.
+    pub(crate) fn finalize_surface_layout(
+        &mut self,
+        label: &str,
+        t: u64,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let Some(id) = self.world.get_id(label) else {
+            return;
+        };
+        self.reflow_group_children(id, t, diagnostics, 0, [false; 2]);
+    }
+
+    /// Carry a box dimension keyframe through its six drawing surfaces and
+    /// the ordinary layout tracks of relative artwork on each face.
+    pub(crate) fn resize_box_faces(
+        &mut self,
+        id: EntityId,
+        start: u64,
+        end: u64,
+        easing: Easing,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        use crate::timeline::taffy_layout::ChildSizeSpec;
+        let children = self.world.hierarchy(id).children.clone();
+        let seed = if start == end {
+            start.saturating_sub(1)
+        } else {
+            start
+        };
+        for &surface in &children {
+            let mut pending = vec![surface];
+            while let Some(node) = pending.pop() {
+                pending.extend(&self.world.hierarchy(node).children);
+                let geo = self.world.geometry_mut(node);
+                if node == surface || geo.size_spec.is_some_and(|s| s.needs_parent_box()) {
+                    for track in [&mut geo.layout_size, &mut geo.size].into_iter().flatten() {
+                        track.split_off_after(seed);
+                    }
+                }
+            }
+        }
+        for t in [Some(seed), (end != seed).then_some(end)].into_iter().flatten() {
+            let Some(crate::timeline::Value::Vec3(dimensions)) =
+                self.world.geometry(id).projection.as_ref().and_then(|g| g.read("size", t))
+            else {
+                return;
+            };
+            for &surface in &children {
+                let Some((_, face)) =
+                    self.world.label(surface).and_then(|label| label.rsplit_once('.'))
+                else {
+                    continue;
+                };
+                let size = crate::timeline::projection::face_size(face, dimensions);
+                let half = size.map(|x| x as f32 / 2.);
+                let geo = self.world.geometry_mut(surface);
+                geo.size_spec = Some(ChildSizeSpec::fixed(half));
+                geo.size.ensure(half).add_keyframe(t, half, Easing::Linear);
+                self.reflow_group_children(surface, t, diagnostics, 0, [false; 2]);
+                if t == end && t != start && easing != Easing::Linear {
+                    let mut pending = vec![surface];
+                    while let Some(node) = pending.pop() {
+                        pending.extend(&self.world.hierarchy(node).children);
+                        let geo = self.world.geometry_mut(node);
+                        for track in [&mut geo.layout_size, &mut geo.size].into_iter().flatten() {
+                            if let Some((_, curve)) = track.keyframes_mut().get_mut(&end) {
+                                *curve = easing;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.invalidate_frame_cache();
+    }
+
     /// Complete a Group after its children build, or defer to its parent layout.
     pub(crate) fn finalize_group_layout(
         &mut self,
@@ -102,6 +180,9 @@ impl Timeline {
         depth: usize,
         assigned_by_parent: [bool; 2],
     ) {
+        if self.world.actor_type(id) == "Space3D" {
+            return;
+        }
         if depth >= MAX_NESTED_LAYOUT_DEPTH {
             diagnostics.push(Diagnostic::warning(
                 DiagnosticCode::LayoutSizeFallback,

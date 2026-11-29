@@ -22,6 +22,8 @@ pub enum PropertyValue {
     U32(u32),
     /// 2-component vector.
     Vec2([f32; 2]),
+    /// Three model coordinates.
+    Vec3([f32; 3]),
     /// 4-component vector.
     Vec4([f32; 4]),
     /// List of 2D points.
@@ -67,6 +69,7 @@ pub(crate) fn values_wrap(a: &PropertyValue, b: &PropertyValue) -> bool {
         (PropertyValue::U32(x), PropertyValue::U32(y)) => x == y,
         (PropertyValue::Bool(x), PropertyValue::Bool(y)) => x == y,
         (PropertyValue::Vec2(x), PropertyValue::Vec2(y)) => close(x[0], y[0]) && close(x[1], y[1]),
+        (PropertyValue::Vec3(x), PropertyValue::Vec3(y)) => close_list(x, y),
         (PropertyValue::Vec4(x), PropertyValue::Vec4(y))
         | (PropertyValue::Color(x), PropertyValue::Color(y)) => {
             x.iter().zip(y).all(|(l, r)| close(*l, *r))
@@ -169,6 +172,9 @@ impl Interpolate for PropertyValue {
             },
             (PropertyValue::Vec2(a), PropertyValue::Vec2(b)) => {
                 PropertyValue::Vec2(a.interpolate(b, t))
+            },
+            (PropertyValue::Vec3(a), PropertyValue::Vec3(b)) => {
+                PropertyValue::Vec3(a.interpolate(b, t))
             },
             (PropertyValue::Vec4(a), PropertyValue::Vec4(b)) => {
                 PropertyValue::Vec4(a.interpolate(b, t))

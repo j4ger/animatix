@@ -285,6 +285,9 @@ fn render_document_inner(
                 .get(&blend.to_scene)
                 .ok_or_else(|| format!("composition has no scene named '{}'", blend.to_scene))?
                 .timeline;
+            let scale = f64::from(ctx.scale);
+            from_timeline.set_raster_scale(scale);
+            to_timeline.set_raster_scale(scale);
             let shared = plan_shared_actors(from_timeline, blend.from_local, to_timeline, to_local);
             let flip_items = collect_flip_pairs(
                 &shared,
@@ -398,6 +401,7 @@ fn render_timeline(
         time_s,
         suppressed,
     } = pass;
+    timeline.set_raster_scale(f64::from(ctx.scale));
     let mut recorder = animatix_render::frame_gpu::SceneRecorder;
     let mut fb: Option<&mut dyn FilterBackend> = Some(&mut recorder);
 

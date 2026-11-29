@@ -31,6 +31,19 @@ pub(super) fn value_for_property(
 ) -> Vec<CompletionItem> {
     let mut items = Vec::new();
 
+    let presets: &[&str] = match (actor_type, property_name.as_deref()) {
+        (Some("Space3D"), Some("view")) => {
+            &["iso", "front", "back", "left", "right", "top", "bottom"]
+        },
+        (Some("Space3D"), Some("order")) => &["depth", "authored"],
+        (Some("Plane"), Some("mount")) => &animatix_core::spatial::FACES,
+        (Some("Box3D" | "Sphere"), Some("shade")) => &["matte", "flat"],
+        _ => &[],
+    };
+    if !presets.is_empty() {
+        return quoted_choices(presets);
+    }
+
     if property_name.as_deref() == Some("role")
         && let Some(actor_type) = actor_type
         && let Some(animatix_syntax::typing::Type::Enum(roles)) =
@@ -285,6 +298,20 @@ fn completions_for_property_name(name: &str) -> Vec<CompletionItem> {
         _ => {},
     }
     items
+}
+
+pub(super) fn quoted_choices(names: &[&str]) -> Vec<CompletionItem> {
+    names
+        .iter()
+        .map(|name| CompletionItem {
+            label: (*name).into(),
+            kind: CompletionKind::Value,
+            insert_text: Some(format!("\"{name}\"")),
+            documentation: None,
+            detail: Some("Preset".into()),
+            detail_message: Some(CompletionDetail::EnumChoice),
+        })
+        .collect()
 }
 
 pub(super) fn enum_completions(values: &[String]) -> Vec<CompletionItem> {

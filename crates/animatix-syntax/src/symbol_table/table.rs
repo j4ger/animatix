@@ -3,6 +3,9 @@ use super::*;
 impl SymbolTable {
     /// Merge symbols from another table into this one.
     pub fn merge(&mut self, other: &SymbolTable) {
+        if let Some(scope) = &other.spatial_imports {
+            self.spatial_imports = Some(scope.clone());
+        }
         for (name, info) in &other.labels {
             if !self.labels.contains_key(name) {
                 self.labels.insert(name.clone(), info.clone());

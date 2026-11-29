@@ -56,6 +56,8 @@ pub enum AuthoredTypeHint {
     Role,
     /// 2D affine transform input forms.
     Transform,
+    /// Three-number tuple.
+    Vec3,
     /// Four-number tuple.
     Vec4,
     /// A reference to an actor.
@@ -377,6 +379,17 @@ declare_property_descriptors! {
     "particle_spin" => (Applicable::Actors(&["Emitter"]), Vec2),
     "particle_animation" => (Applicable::Actors(&["Emitter"]), Generic),
     "particle_exit" => (Applicable::Actors(&["Emitter"]), String),
+    "elevation" => (Applicable::Everything, F32),
+    "contact_shadow" => (Applicable::Everything, Generic),
+    "xyz" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere"]), Generic, Vec3),
+    "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere"]), Generic, Vec3),
+    "view" => (Applicable::Actors(&["Space3D"]), Generic),
+    "mount" => (Applicable::Actors(&["Plane"]), String),
+    "radius" => (Applicable::Actors(&["Sphere", "Ellipse"]), F32),
+    "shade" => (Applicable::Actors(&["Box3D", "Sphere"]), String),
+    "order" => (Applicable::Actors(&["Space3D"]), String),
+    "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3),
+    "double_sided" => (Applicable::Actors(&["Plane"]), Bool),
 }
 
 /// The descriptor for `name`, when it is a built-in property.
