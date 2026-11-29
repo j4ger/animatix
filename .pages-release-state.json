@@ -1,1 +1,1 @@
-{"deployment_id": "0914f005-e5b9-49cd-a5b0-383024062998", "phase": "complete", "previous_sha": "63a6b392038dcf1a43eb95ad008a018f8c5f5a28", "requested_at": 1795960431, "schema": 1, "sha": "2cb62245d1f3b84eb503b7990ea20a8401011f8c"}
+{"phase": "preparing", "previous_sha": "2cb62245d1f3b84eb503b7990ea20a8401011f8c", "schema": 1, "sha": "f4c3d2029c4c2722617692670c7c43bd324cc23c"}
