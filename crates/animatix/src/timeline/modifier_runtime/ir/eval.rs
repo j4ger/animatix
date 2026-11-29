@@ -669,7 +669,7 @@ fn eval_call_builtin(
     crate::timeline::eval_shared::eval_builtin_fn(name, &args)
 }
 
-pub(super) fn builtin_name(builtin: &BuiltinFn) -> &'static str {
+pub(crate) fn builtin_name(builtin: &BuiltinFn) -> &'static str {
     match builtin {
         BuiltinFn::Sin => "sin",
         BuiltinFn::Cos => "cos",

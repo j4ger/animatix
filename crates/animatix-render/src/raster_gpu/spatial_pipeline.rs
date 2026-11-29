@@ -1,11 +1,10 @@
 //! Spatial pipelines share the depth attachment and clip-space convention.
-use wgpu::{CompareFunction, Device, RenderPipeline, VertexAttribute};
+use wgpu::{CompareFunction, Device, RenderPipeline, VertexBufferLayout};
 
 pub(super) fn pipeline(
     device: &Device,
     source: &str,
-    attributes: &[VertexAttribute],
-    stride: u64,
+    vertices: VertexBufferLayout<'_>,
     plane: Option<bool>,
 ) -> RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -19,11 +18,7 @@ pub(super) fn pipeline(
             module: &shader,
             entry_point: Some("vs"),
             compilation_options: Default::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: stride,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes,
-            })],
+            buffers: &[Some(vertices)],
         },
         fragment: Some(wgpu::FragmentState {
             module: &shader,

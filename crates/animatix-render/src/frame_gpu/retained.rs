@@ -40,7 +40,8 @@ impl FrameGpu {
         raster: Affine,
         color: peniko::Color,
         encoder: &mut wgpu::CommandEncoder,
-    ) -> Result<(), String> {
+        surface: Option<(&wgpu::TextureView, wgpu::TextureFormat)>,
+    ) -> Result<bool, String> {
         let clear = TargetInit::Clear(ClearSettings::Viewport { color });
         let (w, h) = dimensions(destination);
         // Small vector foregrounds alone seldom justify a full-size texture.
@@ -88,6 +89,7 @@ impl FrameGpu {
             return self
                 .raster
                 .encode_draws(draws, destination, raster, None, clear, encoder)
+                .map(|_| false)
                 .map_err(|e| e.to_string());
         }
         let base = if let Some((_, _, _, view)) = reuse {
@@ -129,13 +131,14 @@ impl FrameGpu {
                     // A packed spatial pass samples only the rendered viewport.
                     [4., 1., width as f32, height as f32]
                 };
+                let (target, format) = surface.unwrap_or((destination, FORMAT));
                 self.compositor.encode(
                     &self.device,
                     encoder,
                     &base,
                     &foreground,
-                    destination,
-                    FORMAT,
+                    target,
+                    format,
                     Parameters {
                         clip: [
                             rect.x0 as f32,
@@ -152,7 +155,7 @@ impl FrameGpu {
                         settings,
                     },
                 );
-                return Ok(());
+                return Ok(surface.is_some());
             }
         }
         encode_copy(encoder, &base, PixelRect::full(&base), destination);
@@ -161,6 +164,6 @@ impl FrameGpu {
                 .encode_draws(suffix, destination, raster, None, TargetInit::SrcOver, encoder)
                 .map_err(|e| e.to_string())?;
         }
-        Ok(())
+        Ok(false)
     }
 }

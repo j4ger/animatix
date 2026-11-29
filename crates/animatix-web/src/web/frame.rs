@@ -522,7 +522,7 @@ fn draw_scene(
     {
         let transform = kurbo::Affine::scale(f64::from(scale));
         if let Some(surface) = surface {
-            ctx.renderer.render_and_present(
+            ctx.renderer.present_frame(
                 scene,
                 &target.view,
                 surface.view,

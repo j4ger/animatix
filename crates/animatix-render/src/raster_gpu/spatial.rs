@@ -8,6 +8,9 @@ use animatix::scene::{SpatialLayer, SpatialShape};
 use std::ops::Range;
 use wgpu::{Device, TextureView, util::DeviceExt};
 
+const QUAD_WORDS: usize = 24;
+const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
+
 enum Batch {
     Quads {
         range: Range<u32>,
@@ -61,12 +64,31 @@ fn attachment(device: &Device, width: u32, height: u32, depth: bool) -> TextureV
 
 impl SpatialGpu {
     pub(super) fn new(device: &Device) -> Self {
-        const QUAD: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x2,2=>Float32x4,3=>Float32x4,4=>Float32x4];
+        const QUAD: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x3,3=>Float32x3,4=>Float32x4,5=>Float32x4,6=>Float32x4];
         const MESH: [wgpu::VertexAttribute; 2] =
             wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3];
-        let quads = [None, Some(false), Some(true)]
-            .map(|mode| setup::pipeline(device, include_str!("spatial.wgsl"), &QUAD, 68, mode));
-        let mesh = setup::pipeline(device, include_str!("spatial_mesh.wgsl"), &MESH, 24, None);
+        let quads = [None, Some(false), Some(true)].map(|mode| {
+            setup::pipeline(
+                device,
+                include_str!("spatial.wgsl"),
+                wgpu::VertexBufferLayout {
+                    array_stride: QUAD_BYTES,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &QUAD,
+                },
+                mode,
+            )
+        });
+        let mesh = setup::pipeline(
+            device,
+            include_str!("spatial_mesh.wgsl"),
+            wgpu::VertexBufferLayout {
+                array_stride: 24,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &MESH,
+            },
+            None,
+        );
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             min_filter: wgpu::FilterMode::Linear,
             mag_filter: wgpu::FilterMode::Linear,
@@ -125,9 +147,10 @@ impl SpatialGpu {
                     material,
                 } => {
                     pass.set_pipeline(&self.quads[*kind]);
-                    pass.set_vertex_buffer(0, buffer.as_ref().unwrap().slice(..));
+                    let offset = u64::from(range.start) * QUAD_BYTES;
+                    pass.set_vertex_buffer(0, buffer.as_ref().unwrap().slice(offset..));
                     pass.set_bind_group(0, material.as_ref().unwrap_or(&self.blank), &[]);
-                    pass.draw(range.clone(), 0..1);
+                    pass.draw(0..6, 0..range.end - range.start);
                 },
                 Batch::Mesh {
                     buffer,
@@ -270,16 +293,14 @@ impl SpatialGpu {
                 },
                 SpatialShape::Face => {},
             }
-            let start = (vertices.len() / 17) as u32;
-            for i in [0, 1, 2, 2, 1, 3] {
-                let p = patch.corners[i];
-                vertices.extend([0, 1, 2].map(|j| clip(j, p[j]) as f32));
-                vertices.extend([(i % 2) as f32, (i / 2) as f32]);
-                vertices.extend(patch.color);
-                vertices.extend(light.unwrap_or_default());
-                vertices.push(f32::from(light.is_some()));
-                vertices.extend(params);
+            let start = (vertices.len() / QUAD_WORDS) as u32;
+            for point in patch.corners {
+                vertices.extend([0, 1, 2].map(|axis| clip(axis, point[axis]) as f32));
             }
+            vertices.extend(patch.color);
+            vertices.extend(light.unwrap_or_default());
+            vertices.push(f32::from(light.is_some()));
+            vertices.extend(params);
             if view.is_none()
                 && kind == 0
                 && let Some(Batch::Quads {
@@ -288,12 +309,12 @@ impl SpatialGpu {
                     material: None,
                 }) = batches.last_mut()
             {
-                range.end += 6;
+                range.end += 1;
             } else {
                 let material =
                     view.as_ref().map(|v| material(device, &self.quads[kind], &self.sampler, v));
                 batches.push(Batch::Quads {
-                    range: start..start + 6,
+                    range: start..start + 1,
                     kind,
                     material,
                 });

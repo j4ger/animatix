@@ -185,7 +185,8 @@ at the requested time. Each space composites at its canvas layer.
 
 The Web player can request a renderer-owned `Draw::Spatial` for opaque
 solids, round-ended strokes, arrows, sampled curves and meshes. Adjacent
-untextured quads share a draw. Sphere fragments solve their surface depth and
+untextured quads share an instanced draw. The instance holds four corners and
+one copy of the paint and depth parameters. Sphere fragments solve their surface depth and
 normal. A bounded device buffer cache keeps model-space mesh positions and
 face normals across camera changes. Flush face art and independent planes
 share textures keyed by local artwork and density. Independent planes blend
@@ -210,7 +211,9 @@ When a moving 2D mark sits between the stable paints and a final spatial
 layer, the renderer copies the stable background into a reusable target,
 adds the changed vector suffix there, then composites the spatial layer.
 This preserves their original paint order. If more paints become stable, an
-existing prefix remains valid and can still supply the background.
+existing prefix remains valid and can still supply the background. In live
+presentation, the final spatial composite can target a 1:1 RGBA8/BGRA8
+surface directly.
 
 Transient spatial color and depth attachments round their capacity to a
 64-texel grid. The pass draws into the requested viewport, and compositors

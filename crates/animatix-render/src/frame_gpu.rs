@@ -121,6 +121,31 @@ impl FrameGpu {
         raster: Affine,
         format: wgpu::TextureFormat,
     ) -> Result<(), String> {
+        self.render_for_surface(scene, intermediate, surface, raster, format, false)
+    }
+
+    /// Present a scene whose intermediate pixels may be discarded. This
+    /// allows an eligible final composite to write directly into the surface.
+    pub fn present_frame(
+        &mut self,
+        scene: &Scene,
+        intermediate: &wgpu::TextureView,
+        surface: &wgpu::TextureView,
+        raster: Affine,
+        format: wgpu::TextureFormat,
+    ) -> Result<(), String> {
+        self.render_for_surface(scene, intermediate, surface, raster, format, true)
+    }
+
+    fn render_for_surface(
+        &mut self,
+        scene: &Scene,
+        intermediate: &wgpu::TextureView,
+        surface: &wgpu::TextureView,
+        raster: Affine,
+        format: wgpu::TextureFormat,
+        discard_intermediate: bool,
+    ) -> Result<(), String> {
         if contains_effects(scene.draws()) {
             self.render_frame_into(scene, intermediate, raster)?;
             self.blit(intermediate, surface, format, false);
@@ -129,16 +154,31 @@ impl FrameGpu {
         self.validate_target(intermediate)?;
         self.used = 0;
         let mut encoder = self.encoder();
-        self.encode_plain(scene.draws(), intermediate, raster, peniko::Color::BLACK, &mut encoder)?;
-        self.compositor.encode(
-            &self.device,
+        // Bilinear scaling after composition differs from scaling each input
+        // before blending. Only fuse the 1:1 draw into an equivalent format.
+        let direct = (discard_intermediate
+            && dimensions(surface) == dimensions(intermediate)
+            && matches!(format, wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm))
+        .then_some((surface, format));
+        let presented = self.encode_plain(
+            scene.draws(),
+            intermediate,
+            raster,
+            peniko::Color::BLACK,
             &mut encoder,
-            intermediate,
-            intermediate,
-            surface,
-            format,
-            Parameters::default(),
-        );
+            direct,
+        )?;
+        if !presented {
+            self.compositor.encode(
+                &self.device,
+                &mut encoder,
+                intermediate,
+                intermediate,
+                surface,
+                format,
+                Parameters::default(),
+            );
+        }
         self.queue.submit([encoder.finish()]);
         Ok(())
     }
@@ -217,9 +257,9 @@ impl FrameGpu {
         let clear = TargetInit::Clear(ClearSettings::Viewport { color });
         if !contains_effects(draws) {
             let mut encoder = self.encoder();
-            let result = self.encode_plain(draws, destination, raster, color, &mut encoder);
+            let result = self.encode_plain(draws, destination, raster, color, &mut encoder, None);
             self.queue.submit([encoder.finish()]);
-            return result;
+            return result.map(|_| ());
         }
 
         let mut base = Vec::with_capacity(draws.len());

@@ -7,8 +7,14 @@ struct Vertex {
 }
 @group(0) @binding(0) var face: texture_2d<f32>;
 @group(0) @binding(1) var face_sampler: sampler;
-@vertex fn vs(@location(0) position: vec3f, @location(1) uv: vec2f, @location(2) color: vec4f,
-              @location(3) light: vec4f, @location(4) params: vec4f) -> Vertex {
+@vertex fn vs(@builtin(vertex_index) vertex: u32,
+              @location(0) tl: vec3f, @location(1) tr: vec3f,
+              @location(2) bl: vec3f, @location(3) br: vec3f,
+              @location(4) color: vec4f, @location(5) light: vec4f,
+              @location(6) params: vec4f) -> Vertex {
+    let corner = array<u32, 6>(0u, 1u, 2u, 2u, 1u, 3u)[vertex];
+    let position = array<vec3f, 4>(tl, tr, bl, br)[corner];
+    let uv = vec2f(f32(corner % 2u), f32(corner / 2u));
     return Vertex(vec4f(position, 1.), uv, color, light, params);
 }
 struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }

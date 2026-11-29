@@ -332,6 +332,46 @@ mod tests {
     }
 
     #[test]
+    fn model_mesh_reuses_helper_samples_and_tracks_callable_rebinding() {
+        let mut plot = declared(Expr::Num(0.0), 2);
+        plot.initial = FuncSource::Compiled(
+            vec!["x".into(), "y".into()],
+            Box::new(CompiledExpr::CallNamed(
+                "height".into(),
+                vec![(None, CompiledExpr::LoadEnv("x".into()))],
+            )),
+            CapturedEnv::default(),
+        );
+        let helper = |scale: f64| {
+            Value::Closure(
+                vec!["x".into()],
+                Box::new(CompiledExpr::Binary(
+                    Box::new(CompiledExpr::LoadEnv("x".into())),
+                    BinaryOp::Mul,
+                    Box::new(CompiledExpr::LoadEnv("scale".into())),
+                )),
+                CapturedEnv([("scale".into(), Value::Num(scale))].into()),
+            )
+        };
+        let mut env = Environment::new();
+        env.set("height", helper(2.));
+        let first = plot.mesh(0, &env, None).unwrap();
+        assert_eq!(first.vertices[0][2], -2.);
+        // The helper's lexical capture wins within the invocation.
+        env.set("scale", Value::Num(100.));
+        assert!(Arc::ptr_eq(&first, &plot.mesh(2050, &env, None).unwrap()));
+
+        env.set("height", helper(3.));
+        let changed = plot.mesh(2050, &env, None).unwrap();
+        assert_eq!(changed.vertices[0][2], -3.);
+        assert!(!Arc::ptr_eq(&first, &changed));
+        env.set("height", Value::Num(0.));
+        assert!(plot.mesh(2050, &env, None).is_err());
+        env.set("height", helper(2.));
+        assert_eq!(plot.mesh(0, &env, None).unwrap().vertices, first.vertices);
+    }
+
+    #[test]
     fn time_dependent_mesh_uses_current_frame_binding() {
         let plot = declared(Expr::Ident("t".into()), 2);
         let mut env = Environment::new();

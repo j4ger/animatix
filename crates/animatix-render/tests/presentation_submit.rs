@@ -582,7 +582,9 @@ space: Space3D, at:(90,48), view:"top" {
 block.size = (34,20,8) [1s]
 "#;
     let mut renderer = FrameGpu::new(&device, &queue);
+    let mut presenter = FrameGpu::new(&device, &queue);
     let output = render_target(&device, [128, 96], "spatial output");
+    let surface = surface_target(&device, [128, 96], TextureFormat::Rgba8Unorm, "surface");
     let dimensions = SceneDimensions {
         width: 128,
         height: 96,
@@ -603,6 +605,19 @@ block.size = (34,20,8) [1s]
             assert!(scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })));
             renderer.render_frame_into(&scene, &output.view, Affine::IDENTITY).unwrap();
             let bytes = readback(&device, &queue, &output);
+            presenter
+                .present_frame(
+                    &scene,
+                    &output.view,
+                    &surface.view,
+                    Affine::IDENTITY,
+                    surface.format,
+                )
+                .unwrap();
+            let presented = readback(&device, &queue, &surface);
+            let max_delta =
+                presented.iter().zip(&bytes).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+            assert_eq!(max_delta, 0, "presentation changes channel values at {time}s");
             let pixel = |x: usize, y: usize| &bytes[(y * 128 + x) * 4..(y * 128 + x + 1) * 4];
             assert_eq!(
                 pixel(90, 48),

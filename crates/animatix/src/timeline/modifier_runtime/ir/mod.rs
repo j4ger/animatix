@@ -1,6 +1,7 @@
 mod cache;
 mod display;
 mod eval;
+pub(crate) use eval::builtin_name;
 mod exec;
 pub mod fast_program;
 mod fast_scalar;
