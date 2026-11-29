@@ -32,10 +32,8 @@ fn test_row_layout_basic() {
     // Total width = 100 + 10 + 100 = 210
     // a at -55, b at 55
     assert_eq!(results.len(), 2);
-    // Check that positions are roughly centered
     let total_span = results[1].position[0] - results[0].position[0];
     assert!((total_span - 110.0).abs() < 0.1);
-    // Container size should be computed
     assert!(output.container_size[0] > 0.0);
     assert!(output.container_size[1] > 0.0);
 }
@@ -62,7 +60,6 @@ fn test_col_layout_basic() {
     assert_eq!(results.len(), 2);
     let total_span = results[1].position[1] - results[0].position[1];
     assert!((total_span - 110.0).abs() < 0.1);
-    // Container size should be computed
     assert!(output.container_size[0] > 0.0);
     assert!(output.container_size[1] > 0.0);
 }
@@ -85,14 +82,10 @@ fn test_manual_child_excluded_from_positions() {
     let results = &output.positions;
 
     assert_eq!(results.len(), 3);
-    // b (Manual) should still receive a computed slot in declaration order,
-    // even though callers later exclude it from authored layout assignment.
-    // In this symmetric 3-child layout: a=-110, b=0, c=110 (center child at origin is correct)
-    // Verify a and c are at symmetric non-zero positions
+    // A manual child still occupies its declaration-order slot.
     assert_eq!(results[0].position[0], -results[2].position[0]); // symmetric
     assert!(results[0].position[0] < 0.0); // a is left of center
     assert!(results[2].position[0] > 0.0); // c is right of center
-    // b (center) happens to be at [0, 0] due to symmetric layout
     assert_eq!(results[1].position, [0.0, 0.0]);
 }
 

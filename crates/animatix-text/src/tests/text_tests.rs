@@ -643,7 +643,6 @@ fn fast_path_produces_glyphs() {
     let font_ctx = test_font_ctx();
     let family = "Open Sans";
 
-    // Verify the bundled font is available
     assert!(
         font_ctx.load_face(family, 400.0, "normal").is_some(),
         "Open Sans font should be loadable"
@@ -662,10 +661,8 @@ fn fast_path_produces_glyphs() {
     )
     .expect("fast path should succeed");
 
-    // Should produce at least one glyph path per character
     assert!(!compiled.glyphs.is_empty(), "Should produce glyph paths");
 
-    // Metrics should be populated
     assert!(compiled.ascent > 0.0);
     assert!(compiled.descent < 0.0);
 }
@@ -675,7 +672,6 @@ fn fast_path_with_bold_weight() {
     let font_ctx = test_font_ctx();
     let family = "Open Sans";
 
-    // Bold weight should also resolve
     assert!(
         font_ctx.load_face(family, 700.0, "normal").is_some(),
         "Open Sans bold should be loadable"

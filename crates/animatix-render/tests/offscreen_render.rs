@@ -1036,8 +1036,7 @@ fn blits_into_bgra8_targets() {
         "bgra-blit dst",
     );
 
-    // Source: opaque red in the top half, transparent below — the blit must
-    // land both, alpha-blended over the cleared destination.
+    // Put opaque red in the top half; leave the rest transparent.
     let mut pixels = vec![0u8; (SIZE * SIZE * 4) as usize];
     for px in pixels.as_chunks_mut::<4>().0.iter_mut().take((SIZE * SIZE / 2) as usize) {
         px.copy_from_slice(&[220, 40, 40, 255]);
@@ -1074,9 +1073,6 @@ fn blits_into_bgra8_targets() {
     );
 
     let data = readback_texture(&device, &queue, &dst, SIZE, "bgra-blit readback");
-    // Top half: red, swizzled to BGra byte order. Bottom half: the clear
-    // color (black, opaque — an alpha-blended blit over LoadOp::Clear? the
-    // pass uses Load, and the texture starts zeroed, so transparent black).
     let top = pixel(&data, SIZE, 0, SIZE / 2 - 1);
     assert_eq!(top, [40, 40, 220, 255], "bgra target must hold the swizzled red pixel");
 }
@@ -1167,15 +1163,12 @@ fn instanced_gpu_lines_render_smooth_polyline() {
         color,
     );
 
-    // Read back and verify line center vs edge vs exterior
     let data = readback_texture(device, queue, &target, SIZE, "line readback");
 
-    // Center of the line: (32, 32) must be fully opaque red
     let center = pixel(&data, SIZE, 32, 32);
     assert!(center[0] > 240, "line center must be red: {center:?}");
     assert_eq!(center[3], 255, "line center must be fully opaque: {center:?}");
 
-    // Exterior of the line: (32, 5) must be empty/transparent
     let exterior = pixel(&data, SIZE, 32, 5);
     assert_eq!(exterior, [0, 0, 0, 0], "exterior must be empty: {exterior:?}");
 
@@ -1227,10 +1220,8 @@ fn batched_blit_pipeline_multiple_layers() {
         },
     ];
 
-    // Blit both layers in one batch!
     core.blit_texture_rect_masked_batch(device, queue, &dst_view, &batch);
 
-    // Read back and verify both layers rendered in their respective quadrants
     let data = readback_texture(device, queue, &dst, SIZE, "batch readback");
 
     // (16, 16) is in the top-left quadrant (src1, green)

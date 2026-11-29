@@ -397,11 +397,9 @@ title: Text {
 
     let analyzer = Analyzer::new_with_path(main_source, Some(PathBuf::from("/project/main.amx")));
 
-    // Verify local symbols are available
     let symbols = analyzer.symbols();
     assert!(symbols.labels.contains_key("title"), "main should have title from local source");
 
-    // Verify workspace resolves cross-file symbols
     let resolved = workspace.resolve_symbols(Path::new("/project/main.amx"));
     assert!(
         resolved.labels.contains_key("shared_color"),

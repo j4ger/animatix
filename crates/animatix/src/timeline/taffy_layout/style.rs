@@ -27,7 +27,6 @@ pub(super) fn build_child_style(
 ) -> Style {
     let spec = spec.unwrap_or_else(|| ChildSizeSpec::fixed(half_size));
 
-    // Resolve width: if parent_content_size is available, pre-resolve Percent/Fill to absolute
     let width_is_fill = matches!(spec.width, SizeSpec::Fill);
     let width_dim = if width_is_fill {
         // Fill: use auto with flex_grow to take remaining space
@@ -52,7 +51,6 @@ pub(super) fn build_child_style(
         spec.width.resolve(parent_content_size[0])
     };
 
-    // Resolve height similarly
     let height_is_fill = matches!(spec.height, SizeSpec::Fill);
     let height_dim = if height_is_fill {
         Dimension::auto()

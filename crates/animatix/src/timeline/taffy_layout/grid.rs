@@ -88,8 +88,7 @@ fn compute_taffy_grid_layout_internal(
 
     let mut taffy: TaffyTree<()> = TaffyTree::new();
 
-    // Create Taffy nodes for all children so declaration order and spacing semantics
-    // remain identical even when some children are manually positioned.
+    // Manual children still reserve grid cells in declaration order.
     let mut child_nodes: Vec<NodeId> = Vec::with_capacity(children.len());
     for (i, child) in children.iter().enumerate() {
         let row = i / cols;
@@ -103,7 +102,6 @@ fn compute_taffy_grid_layout_internal(
         child_nodes.push(node);
     }
 
-    // Compute column widths and row heights (including manual children for sizing)
     let (mut col_widths, row_heights) = compute_grid_tracks(children, cols, rows);
     if let Some(budget) = track_budget_width.filter(|width| width.is_finite() && *width > 0.0) {
         // Relative-width Grid children need final cell widths before nested
@@ -126,7 +124,6 @@ fn compute_taffy_grid_layout_internal(
     let row_template: Vec<GridTemplateComponent<String>> =
         row_heights.iter().copied().map(map_track).collect();
 
-    // Create container style with grid
     // Don't set explicit size - let Taffy compute it from the grid template
     let container_style = Style {
         display: Display::Grid,
@@ -157,12 +154,10 @@ fn compute_taffy_grid_layout_internal(
             .expect("taffy add_child should succeed for valid parent and child nodes");
     }
 
-    // Compute layout
     taffy
         .compute_layout(container_node, Size::MAX_CONTENT)
         .expect("taffy compute_layout should succeed for grid");
 
-    // Extract positions
     let container_layout = taffy
         .layout(container_node)
         .expect("taffy layout should exist for computed grid container");

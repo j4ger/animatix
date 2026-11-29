@@ -350,7 +350,6 @@ fn compile_cache_survives_new_compiler_instances() {
 
 #[test]
 fn fast_path_letter_spacing() {
-    // Verify that letter_spacing affects the total width.
     let font_ctx = test_font_ctx();
 
     let compiled_no_spacing =
@@ -375,7 +374,6 @@ fn fast_path_letter_spacing() {
     let bbox_no = measure_text_paths(&paths_no_spacing);
     let bbox_with = measure_text_paths(&paths_with_spacing);
 
-    // Width should be larger with letter spacing
     assert!(
         bbox_with[0] > bbox_no[0],
         "Letter spacing should increase width: no_spacing={:.3}, with_spacing={:.3}",
@@ -410,7 +408,6 @@ fn compile_text_fast_empty_string() {
 
 #[test]
 fn wrapped_fast_path_produces_multiple_lines() {
-    // A long string wrapped at narrow width should produce multiple lines
     let font_ctx = test_font_ctx();
     let text = "Hello world this is a long string that should wrap";
     let compiled_single =
@@ -418,7 +415,6 @@ fn wrapped_fast_path_produces_multiple_lines() {
             .unwrap();
     let paths_single = compiled_single.glyphs;
 
-    // With a narrow max_width, wrapping should produce more glyphs due to vertical layout
     let compiled_wrapped = compile_text_fast_wrapped(
         text,
         "Open Sans",
@@ -438,14 +434,11 @@ fn wrapped_fast_path_produces_multiple_lines() {
     .unwrap();
     let paths_wrapped = compiled_wrapped.glyphs;
 
-    // Wrapped text should produce glyphs
     assert!(!paths_wrapped.is_empty(), "Wrapped text should produce glyphs");
 
-    // The bounding box height should be taller (multiple lines) vs single line width
     let single_bbox = measure_text_paths(&paths_single);
     let wrapped_bbox = measure_text_paths(&paths_wrapped);
 
-    // Wrapped text should have a taller bounding box (multiple lines)
     assert!(
         wrapped_bbox[1] > single_bbox[1],
         "Wrapped text should be taller (multi-line): single_h={:.3}, wrapped_h={:.3}",

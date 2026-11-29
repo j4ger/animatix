@@ -3,13 +3,7 @@
 use super::style::*;
 use super::*;
 
-/// Compute layout using Taffy for Row/Col containers.
-/// Returns positions for all children.
-///
-/// IMPORTANT: Manual children participate in container sizing (spacing) but are excluded
-/// from authored position assignment by the caller. This preserves the original behavior
-/// where manual children affect the overall layout extent but don't receive assigned positions.
-/// Result of a Taffy layout computation, including container size and child positions.
+/// Layout results for a Row or Col, relative to the container center.
 #[derive(Clone, Debug)]
 pub struct TaffyLayoutOutput {
     /// Child positions relative to container center.
@@ -25,7 +19,6 @@ pub fn compute_taffy_linear_layout(
     padding: [f32; 4],
     align: &str,
 ) -> TaffyLayoutOutput {
-    // Use default vertical_align (center) for baseline-non-aware callers
     compute_taffy_linear_layout_with_baselines(
         children,
         layout_type,
