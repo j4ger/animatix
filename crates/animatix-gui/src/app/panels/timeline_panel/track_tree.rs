@@ -10,7 +10,7 @@ use crate::app::design_tokens::spatial::Spatial;
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::utils::text::elide_to_width;
 
-/// Build a flat list of (actor_label, depth) in tree order (depth-first).
+/// Flatten visible actors depth-first, skipping descendants of collapsed rows.
 pub(crate) fn build_actor_tree(
     timeline: &Timeline,
     collapsed: &HashSet<String>,
@@ -40,7 +40,6 @@ fn add_actor_and_children(
     }
 }
 
-/// Layout and tree state parameters for an actor row header.
 pub(crate) struct ActorRowHeaderLayout<'a> {
     pub actor_label: &'a str,
     pub depth: usize,
@@ -73,7 +72,6 @@ impl ActorRowHeaderLayout<'_> {
     }
 }
 
-/// Alternating row fill, selection highlight, and label column background.
 fn paint_actor_row_background(
     painter: &egui::Painter,
     layout: &ActorRowHeaderLayout<'_>,
@@ -91,7 +89,6 @@ fn paint_actor_row_background(
     painter.rect_filled(layout.label_rect(), 0.0, theme.palette.surface.base);
 }
 
-/// Collapse/expand chevron for an actor that has children.
 fn render_actor_chevron(
     ui: &egui::Ui,
     layout: &ActorRowHeaderLayout<'_>,
@@ -136,7 +133,6 @@ fn render_actor_chevron(
     }
 }
 
-/// Property-lane expand toggle (LIST icon) next to the chevron slot.
 fn render_property_expand_toggle(
     ui: &egui::Ui,
     layout: &ActorRowHeaderLayout<'_>,
@@ -184,7 +180,6 @@ fn render_property_expand_toggle(
     }
 }
 
-/// Elided actor label plus click/shift-click selection.
 fn render_actor_label(
     ui: &egui::Ui,
     layout: &ActorRowHeaderLayout<'_>,
@@ -216,8 +211,7 @@ fn render_actor_label(
         },
     );
 
-    // The left controls have their own hit targets. Covering the whole gutter
-    // with the later label interaction prevents either control receiving clicks.
+    // The later label hit target must not cover the chevron or property toggle.
     let mut label_hit = layout.label_rect();
     label_hit.min.x = label_x.clamp(label_hit.left(), label_hit.right());
     if label_hit.width() <= 0.0 {
@@ -250,7 +244,7 @@ fn render_actor_label(
     }
 }
 
-/// Render the left header column of an actor track row and its selection affordance.
+/// Render an actor's selection and expansion controls in the gutter.
 pub(crate) fn render_actor_row_header(
     ui: &mut egui::Ui,
     layout: &ActorRowHeaderLayout<'_>,
@@ -276,7 +270,7 @@ pub(crate) fn render_actor_row_header(
     render_actor_label(ui, layout, label_x, selected_actors, theme, sp);
 }
 
-/// Render the left header column of an expanded property lane row (colored dot, indented property name).
+/// Render an indented property label and optional curve toggle; return whether it was clicked.
 pub(crate) fn render_property_row_header(
     ui: &mut egui::Ui,
     prop_name: &str,
@@ -297,12 +291,11 @@ pub(crate) fn render_property_row_header(
         Pos2::new(scroll_rect.right(), prop_bot),
     );
 
-    // Alternating row (offset from main track)
+    // Invert the parent actor's stripe.
     if track_idx % 2 == 1 {
         painter.rect_filled(prop_rect, 0.0, theme.components.list.odd.bg);
     }
 
-    // Label column background
     painter.rect_filled(
         Rect::from_min_max(
             Pos2::new(scroll_rect.left(), prop_top),

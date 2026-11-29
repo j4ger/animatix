@@ -1,24 +1,6 @@
-//! Global Timeline Panel
-//!
-//! A vertical-scrolling timeline with a scene track (for compositions),
-//! per-actor tracks, a ruler, draggable playhead, loop-region overlay,
-//! and a work/export range slider.
-//!
-//! Design:
-//! ┌────────────────────────────────────────────────────┐
-//! │  Ruler: 0s  1s  2s  3s  4s  5s                    │
-//! ├────────┬──────────────────────────────────────────-┤
-//! │ Scenes │ [──Intro───][─Diagram──][───Outro──]      │
-//! ├────────┼──────────────────────────────────────────-┤
-//! │ rect1  │ ◆         ◆        ◆                      │
-//! │ rect2  │    ◆           ◆                          │
-//! │ circle │ ◆  ◆     ◆                                │
-//! ├────────┼──────────────────────────────────────────-┤
-//! │ Region │ [◀────────────▶]                          │
-//! └────────┴──────────────────────────────────────────-┘
-//!
-//! The implementation lives in [`content`]; `track_lanes`, `track_tree`,
-//! `keyframes`, and `ruler` are the per-section drawing modules.
+//! Read-only timeline review. [`content`] lays out the ruler, authored markers,
+//! scene and audio lanes, and optional actor/property rows on one time scale.
+//! Scrubbing, selection, and loop ranges change review state only.
 
 mod audio;
 mod content;

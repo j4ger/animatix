@@ -9,8 +9,8 @@ use crate::app::components::button::Button;
 use crate::app::design_tokens::spatial::{RADIUS_S, STROKE_WIDTH, Spatial};
 use crate::app::design_tokens::typography::TextRole;
 
-/// Shift-scrub within six screen points of an authored keyframe. The sorted
-/// times are collected once per gesture, including composition scene offsets.
+/// Shift-scrub snaps within six screen points of a compiled keyframe.
+/// Cache sorted, composition-wide times for the gesture.
 pub(super) fn scrub_ruler(
     ui: &egui::Ui,
     bar: Rect,
@@ -111,8 +111,7 @@ pub(super) fn render_timeline_zoom_bar(
     zoom_step(ui, preview, last, size);
 }
 
-/// Reserve all three controls before laying out the toolbar to avoid wrapping
-/// a second, almost-empty row when the paragraph control consumes spare room.
+/// Reserve all three zoom controls so the paragraph selector cannot wrap them.
 pub(super) fn zoom_controls_width(ui: &egui::Ui, size: eparts::Size) -> f32 {
     let density = eparts::density(ui);
     let reset_label = ui.painter().layout_no_wrap(
@@ -152,7 +151,6 @@ pub(super) fn marker_band(ruler_bar: Rect) -> Rect {
     )
 }
 
-/// Render the time scale ruler ticks and time labels.
 pub(crate) fn render_ruler(
     painter: &egui::Painter,
     scroll_rect: Rect,
@@ -243,7 +241,7 @@ pub(crate) fn render_ruler(
     }
 }
 
-/// Render the range slider for the work/export region.
+/// Draw and edit the playback loop range.
 pub(crate) fn render_range_slider(
     ui: &mut egui::Ui,
     rs_top: f32,
@@ -282,7 +280,6 @@ pub(crate) fn render_range_slider(
     painter.rect_filled(range_bar, RADIUS_S, theme.palette.surface.widget);
 
     if loop_active {
-        // Loop is active — show draggable range handles
         let ws = preview.playback.loop_start_s.unwrap_or(0.0);
         let we = preview.playback.loop_end_s.unwrap_or(duration_s);
         let wx = coords.time_to_x(ws);
@@ -320,7 +317,7 @@ pub(crate) fn render_range_slider(
         }
         painter.rect_filled(eh, RADIUS_S, theme.palette.accent.primary);
 
-        // Reciprocal enforcement: ensure end > start + 0.05
+        // Target a 50 ms gap, clamped to document bounds.
         if let (Some(ls), Some(le)) = (preview.playback.loop_start_s, preview.playback.loop_end_s)
             && le <= ls + 0.05
         {
@@ -329,7 +326,6 @@ pub(crate) fn render_range_slider(
             preview.playback.loop_end_s = Some((mid + 0.025).min(duration_s));
         }
     } else {
-        // Loop is off — show full-duration static indicator
         painter.rect_filled(
             range_bar.shrink2(Vec2::new(0.0, 2.0)),
             RADIUS_S,
@@ -369,7 +365,6 @@ pub(crate) fn render_playhead(
             }
         }
     } else if playhead_x < coords.bar_origin_x {
-        // Off-screen to the left: draw left-pointing arrow at visible edge
         let tip_x = coords.bar_origin_x + 6.0;
         let tip_y = ruler_top + 8.0;
         painter.add(egui::Shape::convex_polygon(
@@ -382,7 +377,6 @@ pub(crate) fn render_playhead(
             Stroke::NONE,
         ));
     } else if playhead_x > coords.bar_origin_x + coords.bar_width {
-        // Off-screen to the right: draw right-pointing arrow at visible edge
         let tip_x = coords.bar_origin_x + coords.bar_width - 6.0;
         let tip_y = ruler_top + 8.0;
         painter.add(egui::Shape::convex_polygon(

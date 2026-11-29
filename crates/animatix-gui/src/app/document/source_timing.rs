@@ -185,8 +185,7 @@ fn append_cue_markers(
                 if timeline.named_cue_span(name) != Some(*span) {
                     continue;
                 }
-                // The span covers the header group and its body. Locate the
-                // actual #cue line in the current source, not in an import.
+                // A group span covers the body too; find the cue header in this file.
                 let Some(header) =
                     source_lines.get(span.start_line.saturating_sub(1)..span.end_line)
                 else {
@@ -271,8 +270,7 @@ fn collect_scope(
                     named_cue: false,
                 });
             },
-            // These structural forms can change the engine's current build time.
-            // Do not invent the anchor of a subsequent relative marker.
+            // Control flow can advance build time; the next relative anchor is unknown.
             Stmt::Conditional { .. } | Stmt::Match { .. } | Stmt::ForLoop { .. } => previous = None,
             _ => {}, // Generated component/loop timing is not uniquely source-addressable.
         }
@@ -283,20 +281,16 @@ fn resolve_time(time: &Time) -> Option<f64> {
     let value = match time {
         Time::Seconds(s) => *s,
         Time::Milliseconds(ms) => *ms as f64 / 1000.0,
-        // Tempo may be expression-driven. Do not silently assume the default BPM.
+        // The compiler owns tempo, lexical scope, clip offsets, and speech alignment.
+        // Without a compiled span these headers offer navigation only.
         Time::Beats(_) | Time::Expression(_) => return None,
-        // Expressions execute in their lexical build environment. Re-evaluating
-        // them against the final environment could place a marker incorrectly.
-        // The compiler owns clip offsets, lexical scope and paragraph alignment.
-        // With no compiled span we can still offer source navigation.
         Time::SpeechMarker { .. } | Time::SpeechWord { .. } => return None,
     };
     value.is_finite().then_some(value)
 }
 
-/// Validate the entire direct-header sequence against the current source.
-/// Parsed spans can belong to a last-good AST, and implicit #0 keyframes or
-/// other mismatches must never steal a later authored header's location.
+/// Match the entire direct-header sequence against current source. Stale
+/// spans and implicit #0 headers must not steal a later authored location.
 pub(crate) fn locate(source: &str, markers: &mut [TimingMarker]) {
     use animatix_syntax::ast::Span;
     use animatix_syntax::token::{TokenKind, tokenize};

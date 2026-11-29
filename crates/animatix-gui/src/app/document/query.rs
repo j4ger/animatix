@@ -5,8 +5,8 @@ use animatix::timeline::Timeline;
 use super::DocumentSession;
 
 impl DocumentSession {
-    /// Find the 0-indexed source line of the keyframe whose absolute time
-    /// is closest to and ≤ `time_s`. Returns `None` if no keyframe exists.
+    /// Zero-based source line of the reviewed scene's latest keyframe at or
+    /// before the document-wide time in seconds.
     pub fn find_keyframe_line_at(&self, time_s: f64) -> Option<usize> {
         let scene = self.composition.as_ref().and_then(|c| super::review_scene_at_time(c, time_s));
         self.source_timing.playing_line(time_s, scene.as_deref())
@@ -31,10 +31,8 @@ impl DocumentSession {
         self.active_timeline_ref().map(|r| r.timeline)
     }
 
-    /// Returns an `ActiveTimelineRef` with full scene context.
-    /// For single-scene documents, returns a reference directly.
-    /// For compositions, resolves the active scene (or falls back to
-    /// declaration order / entry scene).
+    /// Resolve the single timeline or the active composition scene. Fall back
+    /// to the first declared scene, then the first available scene.
     pub fn active_timeline_ref(
         &self,
     ) -> Option<crate::app::document::active_timeline::ActiveTimelineRef<'_>> {

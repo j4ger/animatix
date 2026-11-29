@@ -1,7 +1,4 @@
-//! Active timeline resolution for single-scene and multi-scene documents.
-//!
-//! These types replace ad hoc `document.timeline.as_ref()` + fallback-to-composition
-//! patterns scattered across panels and handlers.
+//! Shared timeline selection for preview, inspection, and export.
 
 use animatix::composition::Composition;
 use animatix::timeline::{SceneDimensions, Timeline};
@@ -24,13 +21,9 @@ impl std::fmt::Display for ActiveSceneId {
     }
 }
 
-/// Immutable reference to the active timeline, with scene context.
-///
-/// This is the single source of truth for "which timeline should I read from?"
-/// Used by preview overlays, the Inspector, timeline review, and export.
+/// The active timeline and its scene context.
 #[derive(Clone)]
-// `id`, `composition` and `scene_name` are the scene-resolution context this
-// type exists to carry; the call sites today read `timeline` and `duration_s`.
+// Keep scene identity available even to callers that only read the timeline.
 #[allow(dead_code)]
 pub struct ActiveTimelineRef<'a> {
     pub id: ActiveSceneId,
