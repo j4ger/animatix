@@ -2,7 +2,7 @@
 name: animatix-scene
 description: Write, revise, or verify Animatix AMX scenes from a settled brief or approved storyboard. Use for scene composition, cue timing, component integration and visual QA of a scene.
 metadata:
-  version: "0.9.0-draft.49"
+  version: "0.9.0-draft.50"
 ---
 
 # Animatix scene
@@ -32,11 +32,9 @@ Resume scene production with the returned import, controls and state references.
 
 For a stream or burst of repeated marks, place one emitter and choose its origin, birth timing and flight. Use `particle_shape` for shared vector art. Add `particle_animation` when each mark changes appearance as it ages. Preview the busiest moment at delivery size. [Particle emitter reference](../../../docs/spec.md#particle-emitters)
 
-For a beat where the viewer must see around an object, put its model in a `Space3D` and move the camera with `view`. Use a model `Group` for shared motion and a `Plane` or box face for 2D artwork. Check the named face head-on, the silhouette at a grazing angle, and what the far side hides. [Orbiting lamp example](../../../web/content/scenes/space3d.amx) · [Coordinate reference](../../../docs/spec.md#orthographic-model-spaces)
-
-When depth explains the idea, put a Vec3 `PlotCurve` or a height-field `SurfacePlot` in the model. Use `Plane, mount:"camera"` for labels that need to follow a model point and stay readable during the orbit. Scrub to a frame where a foreground object covers part of the plot, and check that the label still reads clearly. [Helix example](../../../web/content/scenes/spatial-plot.amx) · [Saddle example](../../../web/content/scenes/spatial-surface.amx)
-
 ## Stage the beat
+
+Choose the view from the question the viewer should be able to answer. A fixed 2D view gives lengths a common baseline and keeps steps in a sequence easy to follow. Even for a solid object, a side profile can show how its width changes with height. Use [a spatial view](references/geometry-and-clearance.md#when-depth-carries-the-beat) when the viewer needs to see what wraps around, passes behind, or comes into view.
 
 Show one viewing task at a time. For a causal beat, show the cause before its result. Keep live labels near their subjects and allow time to read. When one element belongs to another, name the relationship first (beside a label, touching an edge, or following a port). Use a shared layout or bind their attachment points in the same coordinate space. Use the component’s geometry for alignment, the target layout for spacing and the delivery cue for timing. In reusable examples, explain the values a caller would need to choose again. Tie parts of the same event to the same state. When connecting two views, run `animatix storyboard FILE --transition-from OUTGOING_SCENE`. For a timed overlap, read the middle tile at delivery size. If two captions compete there, end the old one before revealing its replacement. For changing text in a shared title, the incoming actor can use `shared_text_transition: "fade_through"`. If a mark passes a scale value, or a part appears to release or engage, check whether the story supports that reading. A cut can preserve two distinct observations.
 
