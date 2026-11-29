@@ -48,7 +48,6 @@ pub fn section_header(ui: &mut egui::Ui, icon: &str, title: &str, count: Option<
         ui.painter().rect_filled(bg_rect, RADIUS_M, t.palette.surface.surface);
     }
 
-    // Subtle bottom divider line
     ui.painter().line_segment(
         [
             egui::pos2(paint_x, paint_y + header_height),
@@ -211,7 +210,7 @@ pub fn pill_tab_bar<T: Copy + PartialEq>(
     response.clicked().then(|| tabs[selected].0)
 }
 
-// Separator  (F1)
+// Separators
 
 /// Horizontal rule drawn with `border::DEFAULT` and standard stroke width.
 pub fn separator(ui: &mut egui::Ui) {
@@ -279,12 +278,9 @@ pub fn separator_labeled(ui: &mut egui::Ui, label: impl Into<egui::WidgetText>) 
     });
 }
 
-// GroupBox  (F2)
+// Group box
 
-/// A titled, bordered container for grouping related inspector sections.
-///
-/// Paints a `border::DEFAULT` stroke around the whole container and places
-/// the `title` in `text::SECONDARY` at the top-left, inside the border.
+/// Bordered inspector group with a top-left title inside the border.
 pub fn group_box(
     ui: &mut egui::Ui,
     title: impl Into<WidgetText>,
@@ -319,7 +315,7 @@ pub fn group_box(
     });
 }
 
-// StatusBar  (F5)
+// Status bar
 
 /// A bottom status bar: themed `surface::PANEL` background with a top
 /// `border::DEFAULT` stroke.  Content is split into a left-aligned and a
@@ -391,7 +387,6 @@ impl StatusBar {
             for item in &self.left_items {
                 ui.label(item.as_str());
             }
-            // Right items pushed to far right.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 for item in self.right_items.iter().rev() {
                     ui.label(item.as_str());

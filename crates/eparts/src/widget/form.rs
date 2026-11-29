@@ -1,11 +1,4 @@
-//! C1 — `Form` + `Field` layout widgets.
-//!
-//! `Form` is a theme-aware layout container that renders labeled input rows in a
-//! vertical stack. Each row consists of a fixed-width label column (right-aligned)
-//! and a flexible input column.
-//!
-//! No state is retained between frames; `Form` holds only layout configuration
-//! and renders immediately via the `Field` builder yielded by `show`.
+//! Stateless form layout: a fixed right-aligned label and flexible input per row.
 
 use egui::{Align, Layout, Vec2};
 
@@ -134,7 +127,6 @@ impl<'a> Field<'a> {
         let t = theme(self.ui);
         let s = crate::spatial(self.ui);
         self.ui.horizontal(|ui| {
-            // Fixed-width label column, right-aligned, using theme secondary text
             ui.allocate_ui_with_layout(
                 Vec2::new(self.label_width, 0.0),
                 Layout::right_to_left(Align::Center),

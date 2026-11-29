@@ -1,8 +1,5 @@
-//! Reusable modal dialog widget — centered `egui::Window` with backdrop and
-//! consistent Pattern B styling, plus a standard title-row helper.
-//!
-//! Only one dialog with a given `id` may be open at a time (egui uses the id
-//! string as the window identifier).
+//! Centered modal with backdrop and title-row helper. Each open dialog needs
+//! a unique egui window ID.
 
 use egui::{Align2, Margin, Stroke, Ui};
 
@@ -78,11 +75,8 @@ impl<'a> DialogSpec<'a> {
     }
 }
 
-/// Draw the modal backdrop (full-viewport dim), intercept Escape + backdrop
-/// click to request close, then show a centered `egui::Window` with the
-/// Pattern B frame. `body` returns `true` to request close.
-///
-/// Returns `true` while the dialog is open, `false` when it should close.
+/// Show the modal and return whether it should remain open. Only the topmost overlay
+/// handles Escape and backdrop clicks; `body` can request dismissal with `true`.
 pub fn modal(
     ui: &mut Ui,
     spec: &DialogSpec,
@@ -99,15 +93,12 @@ pub fn modal(
 
     let is_closing = ctx.data(|d| d.get_temp::<bool>(closing_id).unwrap_or(false));
 
-    // Register while open (and animating closed) so dismissal is consumed by
-    // exactly one overlay. `Dialog` is lowest priority, so a Tooltip/Popover on
-    // top keeps Escape; the dialog reacts only while topmost.
+    // Stay registered through exit animation; higher overlays get Escape first.
     if !is_closing {
         push_overlay(ctx, dialog_id, OverlayLayer::Dialog);
     }
 
-    // Seed animation at 0.0 on the first frame; egui otherwise snaps a
-    // brand-new id straight to the target.
+    // Seed new animation IDs at zero; egui would otherwise snap to the target.
     let first_frame = !ctx.data(|d| d.get_temp::<bool>(opened_id).unwrap_or(false));
     if first_frame && !is_closing {
         anim::animate_toward_eased(
@@ -124,8 +115,7 @@ pub fn modal(
 
     let prev_focus_id = egui::Id::unique(spec.id).with("prev_focus");
 
-    // Opening steals focus; capture the previous widget so it can be restored
-    // once the exit animation is done.
+    // Save focus on open and restore it after exit animation.
     if first_frame && !is_closing {
         // Read focus before writing data: both live in Memory's same RwLock.
         let focused = ctx.memory(|m| m.focused());
@@ -214,8 +204,6 @@ pub fn modal(
     // Inner is None if the window was not shown (e.g., collapsed by area system)
     let body_close = resp.map(|r| r.inner.unwrap_or(true)).unwrap_or(true);
 
-    // Escape only fires for the topmost overlay, so a dialog and popover open
-    // together don't both dismiss on one press.
     let escape_dismissed = escape_pressed(ctx, dialog_id);
     let close_requested = escape_dismissed || backdrop_clicked || body_close;
 
@@ -228,8 +216,7 @@ pub fn modal(
         // Deregister once fully hidden (mirrors Popover::finish_close).
         remove_overlay(ctx, dialog_id);
 
-        // Read and clear the saved focus before requesting it, for the same
-        // Memory-lock reason as above.
+        // Release the Memory lock before requesting focus.
         let saved = ctx.data_mut(|d| {
             let saved = d.get_temp::<Option<egui::Id>>(prev_focus_id).and_then(|o| o);
             d.remove::<Option<egui::Id>>(prev_focus_id);
@@ -237,7 +224,6 @@ pub fn modal(
             d.remove::<bool>(opened_id);
             saved
         });
-        // Restore focus to the widget active before the dialog opened (if any).
         if let Some(saved) = saved {
             ctx.memory_mut(|m| m.request_focus(saved));
         }
@@ -310,8 +296,7 @@ mod tests {
         open
     }
 
-    /// Regression: the dialog once skipped overlay registration, so its Escape
-    /// handling fired even while a higher-priority Popover was open.
+    /// A higher-priority popover must receive Escape before the dialog.
     #[test]
     fn modal_registers_with_overlay_when_open() {
         use crate::widget::overlay::{OverlayLayer, is_topmost, push_overlay};

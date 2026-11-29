@@ -1,6 +1,4 @@
-//! Unified context menu component for the Animatix GUI.
-//!
-//! Provides consistent theming and behavior for all right-click / floating menus.
+//! Themed context menus, embedded in egui menus or shown as floating panels.
 //!
 //! # Usage
 //!
@@ -115,10 +113,8 @@ impl MenuLayout {
     }
 }
 
-/// Render a context menu inside an existing UI container (e.g. within
-/// `response.context_menu(|ui| { ... })`).
-///
-/// Returns the index of the clicked item, or `None` if nothing was clicked.
+/// Render inside a UI (e.g. `response.context_menu(|ui| { ... })`) and return
+/// the clicked item's index, if any.
 pub fn render_menu(ui: &mut Ui, entries: &[MenuEntry]) -> Option<usize> {
     let t = theme::theme(ui);
     let s = crate::spatial(ui);
@@ -136,7 +132,6 @@ pub fn render_menu(ui: &mut Ui, entries: &[MenuEntry]) -> Option<usize> {
         } = entry
         {
             let mut needed = layout.text_left;
-            // Label
             let label_galley = ui.painter().layout(
                 label.to_string(),
                 TextRole::Body.font_id(),
@@ -144,7 +139,6 @@ pub fn render_menu(ui: &mut Ui, entries: &[MenuEntry]) -> Option<usize> {
                 f32::INFINITY,
             );
             needed += label_galley.size().x;
-            // Shortcut
             if let Some(sc) = shortcut {
                 let sc_galley = ui.painter().layout(
                     sc.to_string(),
@@ -214,10 +208,8 @@ pub fn render_floating_menu(
     (inner.inner, inner.response.rect)
 }
 
-/// Resolve the color slot for a menu item.
-///
-/// Reads `theme.components.menu_item.*` for the normal / hover / disabled states and
-/// keeps the accent fill for a checked item (accent emphasis, `on_accent` text).
+/// Resolve a themed menu item slot; checked items keep accent fill and
+/// `on_accent` text.
 fn menu_item_slot(t: &theme::Theme, enabled: bool, checked: bool, hovered: bool) -> theme::Slot {
     if !enabled {
         t.components.menu_item.disabled
@@ -264,7 +256,6 @@ fn render_menu_item(
         },
     );
 
-    // ── Background / foreground from `theme.components.menu_item.*` slots ──
     let slot = menu_item_slot(t, enabled, checked, response.hovered());
     let bg = slot.bg;
     if bg != Color32::TRANSPARENT {
@@ -408,8 +399,7 @@ mod tests {
         }
     }
 
-    /// Menu item colors must come from the `theme.components.menu_item.*` slots (both
-    /// themes seed them; before this they were unread and roles were hand-picked).
+    /// Both themes use the configured menu item slots.
     #[test]
     fn menu_item_slot_reads_theme_slots() {
         let dark = theme::Theme::dark();

@@ -1,7 +1,4 @@
-//! Keyboard shortcut badge widget.
-//!
-//! Renders a small, theme-styled rounded badge containing a keyboard shortcut
-//! label (e.g. `"Ctrl+S"`, `"Cmd Shift+P"`).
+//! Theme-styled keyboard shortcut badge (e.g. `"Ctrl+S"`).
 //!
 //! ## Usage
 //! ```text
@@ -50,44 +47,28 @@ impl Widget for Kbd {
 
         let pad = s.space_1;
         let size = galley.size() + egui::vec2(pad * 2.0, pad * 2.0);
-        // Allocate from the layout cursor (`allocate_exact_size`) rather than
-        // anchoring at `ui.min_rect().min`, which is the top-left of everything
-        // already allocated in the Ui and would make the badge overlap prior
-        // content in a vertical layout. The returned `Response` keeps hover sense.
+        // Allocate at the layout cursor: `ui.min_rect().min` would overlap
+        // widgets already laid out above the badge.
         let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
         let painter = ui.painter_at(rect);
 
         let corner = CornerRadius::same(RADIUS_S as u8);
         painter.rect_filled(rect, corner, t.components.kbd.bg);
-        // egui 0.34 `rect_stroke` takes a 4th `StrokeKind` argument.
         painter.rect_stroke(
             rect,
             corner,
             Stroke::new(1.0, t.components.kbd.border),
             egui::StrokeKind::Outside,
         );
-        // egui 0.34 `galley` requires a fallback colour for glyphs missing from the font.
         painter.galley(rect.min + egui::vec2(pad, pad), galley, t.components.kbd.fg);
 
         response
     }
 }
 
-/// Format a [`egui::KeyboardShortcut`] for display using the egui 0.34 API.
-///
-/// Delegates to [`egui::Context::format_shortcut`], which selects between
-/// [`egui::ModifierNames::NAMES`] (e.g. `"Ctrl+Shift+S"`) and
-/// [`egui::ModifierNames::SYMBOLS`] (e.g. `"⌃⇧F"`) depending on platform
-/// and user preference.
-///
-/// ### egui 0.34 signatures used
-/// ```ignore
-/// // on egui::Context:
-/// pub fn format_shortcut(&self, shortcut: &KeyboardShortcut) -> String
-///
-/// // on egui::KeyboardShortcut (called internally by Context::format_shortcut):
-/// pub fn format(&self, names: &ModifierNames<'_>, is_mac: bool) -> String
-/// ```
+/// Format a [`egui::KeyboardShortcut`] via [`egui::Context::format_shortcut`].
+/// The context chooses [`egui::ModifierNames::NAMES`] (e.g. `"Ctrl+Shift+S"`)
+/// or [`egui::ModifierNames::SYMBOLS`] (e.g. `"⌃⇧F"`) for the platform and preference.
 pub fn format_shortcut(shortcut: &egui::KeyboardShortcut, ctx: &Context) -> String {
     ctx.format_shortcut(shortcut)
 }
@@ -99,16 +80,11 @@ mod tests {
     #[test]
     fn kbd_new_sets_text() {
         let badge = Kbd::new("Ctrl+S");
-        // The text field is stored; we verify the struct carries it.
-        // (Kbd has no public accessor by design — the text is consumed by `ui`.)
-        // We verify by checking it does not panic and produces the expected string.
         let text = "Ctrl+S";
         assert_eq!(badge.text, text);
     }
 
-    /// Regression: the badge used to be painted at `ui.min_rect().min`, which is
-    /// the top-left of *all* previously allocated content. In a vertical layout
-    /// that made it overlap the widget above it.
+    /// Regression: painting at `ui.min_rect().min` overlapped prior content.
     #[test]
     fn kbd_allocates_below_prior_content() {
         let ctx = egui::Context::default();
@@ -144,7 +120,6 @@ mod tests {
         let shortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::S);
         let ctx = egui::Context::default();
         let formatted = format_shortcut(&shortcut, &ctx);
-        // egui 0.34 Context::format_shortcut uses NAMES on non-macOS by default.
         assert!(formatted.contains("Ctrl"));
         assert!(formatted.contains("S"));
     }

@@ -1,11 +1,6 @@
-//! Anchored Popover: a floating panel anchored to a trigger element.
-//!
-//! Open state lives in `egui::Memory` keyed by the popover `Id`. The popover
-//! registers with the [`crate::widget::overlay`] coordination layer at
-//! [`OverlayLayer::Popover`] priority, so Escape and click-outside are consumed
-//! by exactly one overlay (the topmost), and it restores focus to the
-//! previously-focused widget when it closes — the [`crate::widget::dialog`]
-//! focus-restore pattern.
+//! Anchored panel with open state in `egui::Memory`, keyed by `Id`.
+//! [`crate::widget::overlay`] routes dismissal at [`OverlayLayer::Popover`]
+//! priority. Closing restores focus as in [`crate::widget::dialog`].
 //!
 //! ```ignore
 //! Popover::new("my_popover").below().show(ui, trigger_response, |ui| {
@@ -154,10 +149,8 @@ impl Popover {
         });
     }
 
-    /// Render the popover, toggling on `trigger_response.clicked()` unless the
-    /// state is externally controlled. `content` receives the themed inner `Ui`.
-    ///
-    /// Returns [`PopoverResponse`].
+    /// Render themed content and return [`PopoverResponse`]. The trigger click
+    /// toggles only when the caller doesn't own the state.
     pub fn show(
         &self,
         ui: &mut Ui,
@@ -174,8 +167,7 @@ impl Popover {
         let mut is_open: bool = ctx.data(|d| d.get_temp::<bool>(is_open_key).unwrap_or(false));
         let mut is_closing: bool = ctx.data(|d| d.get_temp::<bool>(closing_key).unwrap_or(false));
 
-        // Only `.open()` marks the caller as owner; auto-toggle must not set this,
-        // or the trigger could never reopen the popover after the first open.
+        // Only `.open()` claims ownership; auto-toggle must remain reusable.
         let externally_controlled: bool =
             ctx.data(|d| d.get_temp::<bool>(external_key(self.id)).unwrap_or(false));
 
@@ -266,8 +258,7 @@ impl Popover {
 
 /// Save the currently focused widget Id to Memory.
 fn save_focus(ctx: &Context, key: Id) {
-    // Read focus before writing data: both live in Memory's same RwLock, so
-    // nesting `ctx.memory` inside `ctx.data_mut` would deadlock.
+    // Read focus before writing data: nesting their shared Memory lock deadlocks.
     let focused = ctx.memory(|m| m.focused());
     ctx.data_mut(|d| {
         d.insert_temp(key, focused);
@@ -284,8 +275,7 @@ fn finish_close(
 ) {
     remove_overlay(ctx, popover_id);
 
-    // Read and clear the saved focus before requesting it, for the same
-    // Memory-lock reason as `save_focus`.
+    // Release the Memory lock before requesting restored focus.
     let saved = ctx.data_mut(|d| {
         let saved = d.get_temp::<Option<Id>>(prev_focus_key).as_ref().and_then(|o| *o);
         d.remove::<bool>(opened_key);
@@ -293,7 +283,6 @@ fn finish_close(
         d.remove::<Option<Id>>(prev_focus_key);
         saved
     });
-    // Nothing had focus: `saved` is None and this is a no-op.
     if let Some(saved) = saved {
         ctx.memory_mut(|m| m.request_focus(saved));
     }

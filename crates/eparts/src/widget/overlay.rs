@@ -1,12 +1,6 @@
-//! Overlay coordination: priority ordering and uniform dismissal helpers for
-//! floating UI (dialogs, popovers, tooltips). egui's [`Area`]/[`Order`] does the
-//! compositing; this layer answers which overlay is topmost (so Escape and
-//! click-outside are consumed by exactly one) and whether a dismissal event
-//! fired this frame.
-//!
-//! Priority (low → high): `Dialog` < `Popover` < `Tooltip`. `Dialog` and
-//! `Popover` share `Order::Foreground`; `Tooltip` uses `Order::Tooltip`. The
-//! registry lives in [`egui::Memory`] (`ctx.data`) as `Vec<(Id, OverlayLayer)>`.
+//! Give Escape and outside clicks to one overlay. egui's [`Area`]/[`Order`]
+//! do the painting; this [`egui::Memory`] registry owns dismissal priority:
+//! foreground `Dialog` < foreground `Popover` < `Tooltip`.
 //!
 //! ```ignore
 //! overlay::push_overlay(ctx, id, OverlayLayer::Dialog);
@@ -19,9 +13,7 @@
 
 use egui::{Context, Id, Order, Rect, Response, Ui};
 
-/// An overlay type with an implicit priority ordering: `Dialog` < `Popover`
-/// < `Tooltip`. It decides which open overlay is "topmost", and therefore
-/// which one receives Escape / click-outside dismissal.
+/// Dismissal priority: `Dialog` < `Popover` < `Tooltip`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OverlayLayer {
     /// Full-viewport modal dialogs (lowest priority — never steal from popovers/tooltips).
@@ -33,9 +25,8 @@ pub enum OverlayLayer {
 }
 
 impl OverlayLayer {
-    /// Map to an [`egui::Order`]. `Dialog` and `Popover` share
-    /// `Order::Foreground` (separate them with a relative z offset); `Tooltip`
-    /// uses `Order::Tooltip`, which egui paints above `Foreground`.
+    /// Map to an [`egui::Order`]. Dialogs and popovers share the foreground
+    /// plane and need a relative z offset; tooltips paint above it.
     pub fn to_order(self) -> Order {
         match self {
             Self::Dialog | Self::Popover => Order::Foreground,
@@ -121,7 +112,6 @@ pub fn escape_pressed(ctx: &Context, id: Id) -> bool {
 /// `content_rect`. `response` is accepted for API symmetry only; it does not
 /// gate the check.
 pub fn clicked_outside(_ui: &Ui, content_rect: Rect, _response: &Response) -> bool {
-    // Cloning pointer state — PointerState is not Copy.
     let Some(pointer) = _ui.ctx().input(|i| Some(i.pointer.clone())) else {
         return false;
     };
@@ -255,7 +245,6 @@ mod tests {
         let id = Id::unique("top");
         push_overlay(&ctx, id, OverlayLayer::Dialog);
 
-        // Simulate an Escape key press (egui 0.34 Event::Key requires `repeat`).
         ctx.input_mut(|i| {
             i.events.push(egui::Event::Key {
                 key: egui::Key::Escape,
