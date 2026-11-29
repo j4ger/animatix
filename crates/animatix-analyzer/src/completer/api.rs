@@ -94,6 +94,7 @@ pub fn completions_at(
                     }
                 }
             }
+            items.extend(face_members(symbols, &receiver));
             for member in member_completions(symbols, &receiver) {
                 if !items.iter().any(|item| item.label == member.label) {
                     items.push(member);
@@ -152,10 +153,44 @@ pub fn completions_at(
     items
 }
 
+fn face_members(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
+    let (solid, inside) = receiver.strip_suffix(".faces").map_or((receiver, false), |s| (s, true));
+    let Some(ty) = super::callables::receiver_type(symbols, solid) else {
+        return Vec::new();
+    };
+    let faces = role_for_type(ty).face_slots();
+    let names: &[&str] = if inside {
+        faces
+    } else if !faces.is_empty() {
+        &["faces"]
+    } else {
+        &[]
+    };
+    names
+        .iter()
+        .map(|name| CompletionItem {
+            label: (*name).into(),
+            kind: CompletionKind::Property,
+            detail: Some(if inside { "Plane" } else { "Faces" }.into()),
+            detail_message: None,
+            documentation: None,
+            insert_text: Some((*name).into()),
+        })
+        .collect()
+}
+
 fn member_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
     use animatix_core::builtins::members::{ACTOR_GEOMETRY_MEMBERS, BOX_POINT_MEMBERS};
     use animatix_syntax::{ast::Expr, typing::Type};
-    let ty = symbols.infer_expr_type(&Expr::Path(receiver.split('.').map(str::to_owned).collect()));
+    let mut ty =
+        symbols.infer_expr_type(&Expr::Path(receiver.split('.').map(str::to_owned).collect()));
+    if ty == Type::Any
+        && let Some((solid, face)) = receiver.rsplit_once(".faces.")
+        && super::callables::receiver_type(symbols, solid)
+            .is_some_and(|ty| role_for_type(ty).face_slots().contains(&face))
+    {
+        ty = Type::Actor("Plane".into());
+    }
     if matches!(ty, Type::Vec2 | Type::Vec3) {
         let names = if ty == Type::Vec3 {
             &["x", "y", "z"][..]

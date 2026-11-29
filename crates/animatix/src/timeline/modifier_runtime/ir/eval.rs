@@ -13,21 +13,6 @@ pub(crate) struct FrameGeometry<'a> {
 }
 
 impl FrameGeometry<'_> {
-    pub(in crate::timeline) fn face_center(&self, args: &[Value]) -> Result<Value, EvalError> {
-        if let [Value::ActorRef(actor), Value::Str(name)] = args
-            && let Some(id) = actor.entity_id()
-            && animatix_core::spatial::role_for_type(self.timeline.world.actor_type(id))
-                .face_slots()
-                .contains(&name.as_str())
-            && let Some(face) = actor.child_resolved(name)
-            && let Some(p) = self.actor_point(&face, ActorPoint::Origin)
-        {
-            return Ok(Value::Vec2([p.x, p.y]));
-        }
-        Err(EvalError::TypeMismatch(
-            "expected a Box3D or Cylinder and a supported face name".into(),
-        ))
-    }
     fn actor_point(
         &self,
         actor: &crate::timeline::plan_value::ActorRef,
@@ -397,6 +382,30 @@ fn evaluate_member_call(
             values.insert(0, (None, Value::ActorRef(actor.clone())));
             return crate::timeline::utils::evaluate_call_arguments(name, values, env, geometry);
         }
+    }
+
+    if let Value::Object(_, fields) = &receiver
+        && let Some(callable) = fields.get(name)
+    {
+        if !matches!(
+            callable,
+            Value::NativeFn(_)
+                | Value::RegisteredFn { .. }
+                | Value::UserFn { .. }
+                | Value::Closure(..)
+        ) {
+            return Err(EvalError::TypeMismatch(format!(
+                "'{name}' is a property; read it without parentheses"
+            )));
+        }
+        let values = evaluate_value_call_arguments(callable, arguments, env, geometry)?;
+        return crate::timeline::utils::call_with_points(
+            callable.clone(),
+            values,
+            name,
+            env,
+            geometry,
+        );
     }
 
     let values = evaluate_named_call_arguments("<method>", arguments, env, geometry)?;

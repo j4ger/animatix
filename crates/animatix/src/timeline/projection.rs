@@ -110,8 +110,16 @@ pub(super) fn register(env: &mut Environment) {
                     "face expects a Box3D or Cylinder and face name".into(),
                 ));
             };
+            if env.is_frame_phase() {
+                return actor
+                    .child_resolved("faces")
+                    .filter(|namespace| namespace.entity_id().is_none())
+                    .and_then(|faces| faces.child_resolved(name))
+                    .map(Value::ActorRef)
+                    .ok_or_else(|| EvalError::TypeMismatch("unknown face for this solid".into()));
+            }
             if !animatix_core::spatial::FACES.contains(&name.as_str()) {
-                return Err(EvalError::TypeMismatch("unknown box face".into()));
+                return Err(EvalError::TypeMismatch("unknown face".into()));
             }
             if env.get_ref(&format!("{}.$box", actor.label())).is_none() {
                 if env.get_ref(&format!("{}.$cylinder", actor.label())).is_none() {
@@ -125,23 +133,7 @@ pub(super) fn register(env: &mut Environment) {
                     ));
                 }
             }
-            Ok(Value::ActorRef(actor.child(name)))
-        })),
-    );
-    env.set(
-        "face_center",
-        Value::NativeFn(Arc::new(|args, env| {
-            let [Value::ActorRef(actor), Value::Str(name)] = args else {
-                return Err(EvalError::TypeMismatch(
-                    "face_center expects a Box3D or Cylinder and face name".into(),
-                ));
-            };
-            let child = actor.child(name);
-            env.get_ref(&format!("{}.$face_center", child.label())).cloned().ok_or_else(|| {
-                EvalError::TypeMismatch(
-                    "face_center requires a named face on a sampled Box3D or Cylinder".into(),
-                )
-            })
+            Ok(Value::ActorRef(actor.child("faces").child(name)))
         })),
     );
     env.set(
@@ -240,7 +232,7 @@ pub(super) fn face_slots<'a>(
         .map(|&slot| {
             let [width, height] = face_size(slot, dimensions.unwrap_or([1.; 3]));
             InlineItem::Labeled {
-                label: format!("{label}.{slot}"),
+                label: format!("{label}.faces.{slot}"),
                 array_index: None,
                 ty: "Plane".into(),
                 props: vec![
@@ -874,13 +866,11 @@ impl Timeline {
             .and_then(|g| self.model_sample(parent, t, overrides)?.face_owner(g.kind));
         Some((cam, s.placed(g, par, owner, cam), par))
     }
-    pub(super) fn inject_face_queries(
+    pub(super) fn inject_build_face_members(
         &self,
         id: EntityId,
         label: &str,
         t: u64,
-        dimensions: Option<super::SceneDimensions>,
-        overrides: Option<&ModifierOverrides>,
         env: &mut Environment,
     ) {
         let role = role_for_type(self.world.actor_type(id));
@@ -891,35 +881,14 @@ impl Timeline {
         };
         env.set(&format!("{label}.{marker}"), Value::Bool(true));
         let empty = Default::default();
-        let frame = Self::point_query_frame(
-            t,
-            dimensions.unwrap_or_else(|| self.canvas_dimensions()),
-            overrides.unwrap_or(&empty),
-        );
-        let Some(g) = self.model_sample(id, frame.time_ms, Some(frame.overrides)) else {
-            return;
-        };
-        let Some((camera, pose, _)) = self.model_pose_at(id, frame.time_ms, Some(frame.overrides))
-        else {
-            return;
-        };
-        let Some((space, _)) = self.enclosing_model(id) else {
-            return;
-        };
-        let transform = self.actor_point_transform(space, &frame, false).0;
-        let Some(owner) = self.world.geometry(id).projection.as_ref() else {
-            return;
-        };
-        let Some(sizes) = g.face_owner(owner.kind) else {
-            return;
-        };
-        let half = sizes.map(|v| f64::from(v) * 0.5);
-        for &name in role.face_slots() {
-            let face = Pose::face(name).expect("catalogued face");
-            let p = add(pose.o, pose.vector(std::array::from_fn(|i| half[i] * face.n[i])));
-            let [x, y] = camera.xy(p);
-            let screen = transform * kurbo::Point::new(x, y);
-            env.set(&format!("{label}.{name}.$face_center"), Value::Vec2([screen.x, screen.y]));
+        let frame = Self::point_query_frame(t, self.canvas_dimensions(), &empty);
+        for name in role.face_slots() {
+            let face = format!("{label}.faces.{name}");
+            if let Some(id) = self.world.get_id(&face) {
+                env.set(&face, Value::ActorRef(super::plan_value::ActorRef::caller(face.as_str())));
+                let p = self.actor_point_transform(id, &frame, false).0 * kurbo::Point::ORIGIN;
+                env.set(&format!("{face}.center"), Value::Vec2([p.x, p.y]));
+            }
         }
     }
     fn enclosing_model(&self, mut id: EntityId) -> Option<(EntityId, EntityId)> {

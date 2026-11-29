@@ -756,44 +756,32 @@ fn sequence_catalog() -> Vec<CallableDescriptor> {
 }
 
 fn construction_catalog() -> Vec<CallableDescriptor> {
-    let mut out = Vec::new();
-    for (name, result, help) in [
-        ("face", T::Actor, "Get a named Box3D face or Cylinder cap."),
-        (
-            "face_center",
-            T::Vec2,
-            "Get the scene-space center of a Box3D face or Cylinder cap.",
+    let mut out = vec![
+        CallableDescriptor {
+            help: "Select a Box3D face or Cylinder cap by name.".into(),
+            ..descriptor("face", vec![param("box", T::Actor), param("name", T::Str)], T::Actor)
+        },
+        descriptor("ortho", vec![opt("azimuth_deg", T::Num), opt("pitch_deg", T::Num)], T::Vec2),
+        descriptor(
+            "contact",
+            vec![
+                param("receiver", T::Actor),
+                param("footprint", T::Vec2),
+                opt("point", T::Union(vec![T::Vec2, T::Vec3])),
+                opt("fade_height", T::Num),
+            ],
+            T::Any,
         ),
-    ] {
-        out.push(CallableDescriptor {
-            help: help.into(),
-            ..descriptor(name, vec![param("box", T::Actor), param("name", T::Str)], result)
-        });
-    }
-    out.push(descriptor(
-        "ortho",
-        vec![opt("azimuth_deg", T::Num), opt("pitch_deg", T::Num)],
-        T::Vec2,
-    ));
-    out.push(descriptor(
-        "contact",
-        vec![
-            param("receiver", T::Actor),
-            param("footprint", T::Vec2),
-            opt("point", T::Union(vec![T::Vec2, T::Vec3])),
-            opt("fade_height", T::Num),
-        ],
-        T::Any,
-    ));
-    out.push(descriptor(
-        "lerp_vec2",
-        vec![
-            param("from", T::Vec2),
-            param("to", T::Vec2),
-            param("t", T::Num),
-        ],
-        T::Vec2,
-    ));
+        descriptor(
+            "lerp_vec2",
+            vec![
+                param("from", T::Vec2),
+                param("to", T::Vec2),
+                param("t", T::Num),
+            ],
+            T::Vec2,
+        ),
+    ];
     for name in ["lerp_color", "lerp_color_oklab"] {
         out.push(descriptor(
             name,

@@ -33,7 +33,7 @@
 | Space3D 或其下的 Group | `xyz:(x,y,z)`、`rotate_deg:(x,y,z)` | Group、Plane、Box3D、Sphere、Line、Arrow、PlotCurve、SurfacePlot |
 | Plane 或盒面插槽 | 普通二维坐标 | 路径、文字、二维布局或组件；原点在安装面中心 |
 
-`Group` 继承放置位置的维度，空组也一样。外层 Group 可负责画面排版，内层 Group 可作为整套模型的枢轴。旋转铰链时，把枢轴放在转轴上，让子部件相对转轴偏移，再动画化组的 `rotate_deg`。从画布根节点引用面内文字的 `.center` 可以放置保持直立的标注。源码中的二维铭牌仍可以直接在画布中复用。
+`Group` 继承放置位置的维度，空组也一样。外层 Group 可负责画面排版，内层 Group 可作为整套模型的枢轴。旋转铰链时，把枢轴放在转轴上，让子部件相对转轴偏移，再动画化组的 `rotate_deg`。从画布根节点引用面内文字的 `.center` 可以放置保持直立的标注。源码中的二维铭牌仍可以直接在画布中复用。 组件也可以在端面内放一个不绘制的语义挂点，例如在圆柱的 `@top` 原点声明 `tip`。调用方通过 `gauge.tip.center` 得到画布坐标，挂点随轴和相机移动，与端面是否可见无关。[伸缩轴示例](../examples/spatial/cylinder-tip.amx)
 
 用 `Plane, mount:"camera"` 安装需要一直朝向观众的标注。它的位置随模型移动，文字按自身所在平面的深度参与遮挡。画布上的文字可以用来放需要始终可见的字幕。
 
@@ -76,7 +76,9 @@
 
 盒与球默认采用 `shade:"matte"`。空间根的 `light_dir` 指向模型空间中的光源。设为 `shade:"flat"` 时，实体表面使用原色。盒面插槽中的油墨随所属盒面一起受光。独立 Plane 保留二维美术的原色。
 
-`always { pin.at = block.face_center("front") }` 用投影后的 Vec2 定位画布上的标记。盒体的 `face("top")` 表示随盒移动的面；指定一个已声明的水平盒面或水平 Plane 内的接收形状，可用 `contact(receiver:…, footprint:(宽,深), fade_height:高度)` 建立接触阴影。引擎按世界 Z 计算间隙，把脚印放到接收面内并参与遮挡。球默认用最低点作为接触点，组合体可通过三元 `point` 指定局部联系点。空间外的二维 caster 仍使用二维 `elevation` 和局部二维 `point`。
+`always { pin.at = block.faces.front.center }` 用投影后的 Vec2 定位画布上的标记。
+`block.faces.top` 指向随盒移动的顶面；名称由表达式决定时用 `block.face(name)`。
+水平朝上的盒面、圆柱端盖或水平 Plane 内的形状都可接收阴影；指定接收面，可用 `contact(receiver:…, footprint:(宽,深), fade_height:高度)` 建立接触阴影。引擎按世界 Z 计算间隙，把脚印放到接收面内并参与遮挡。球默认用最低点作为接触点，组合体可通过三元 `point` 指定局部联系点。空间外的二维 caster 仍使用二维 `elevation` 和局部二维 `point`。
 
 ## 帧求值和渲染边界
 

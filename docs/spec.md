@@ -1200,12 +1200,21 @@ Box, sphere, cylinder and height field support `color` and `shade:"matte"` (defa
 Set `order:"authored"` on the space for declaration-order compositing. The default
 `"depth"` uses surface intersections. For translucent geometry or overlapping model groups with fractional opacity, choose authored order.
 Animate opacity on the outer Space3D to fade the whole model after composition.
-Put screen-space captions outside the space and use named points on mounted artwork
-to attach 2D annotations. A box's `face_center("front")` returns the projected face
-center as a scene-space Vec2; `face("top")` returns the face actor. A Cylinder supports
-both queries for `"top"` and `"bottom"`. An upward-facing
-horizontal box face or shape on a horizontal Plane in the same space can receive
-a contact shadow. Measure the footprint in model XY and the falloff in world Z.
+A fixed face is an actor: `box.faces.front` selects the front of a box and
+`stem.faces.top` selects a cylinder cap. Its `.center` is the geometric center
+projected into scene space (Vec2). It follows the model and camera even when
+the face is occluded or edge-on. Box3D has six faces; Cylinder has `top` and
+`bottom`. Use `solid.face(name)` when the name is computed.
+
+For a reusable component, put a named
+actor at the mounting point (for example, an opacity-zero `tip` at the origin of
+`@top`) and let the caller read `gauge.tip.center`. This is a scene-space position
+that follows the part and camera, regardless of whether the face is visible.
+The caller does not need the name of the solid or its face.
+[Working shaft-tip example](../examples/spatial/cylinder-tip.amx).
+
+An upward-facing horizontal box face, cylinder cap, or shape on a horizontal
+Plane in the same space can receive a contact shadow. Measure the footprint in model XY and the falloff in world Z.
 The default contact point on a sphere is its lowest point. A model Group can supply
 `point:(x,y,z)` relative to its origin.
 
@@ -1214,10 +1223,10 @@ The default contact point on a sphere is its lowest point. A model Group can sup
   bench: Space3D, at:(180,150), view:"iso" {
     plinth: Box3D, xyz:(0,0,-5), size:(130,85,10)
     ball: Sphere, xyz:(0,0,21), radius:21,
-      contact_shadow:contact(receiver:plinth.face("top"), footprint:(37,37), fade_height:30)
+      contact_shadow:contact(receiver:plinth.faces.top, footprint:(37,37), fade_height:30)
   }
   pin: Ellipse, size:(5,5)
-  always { pin.at = plinth.face_center("front") }
+  always { pin.at = plinth.faces.front.center }
 #1s
   ball.xyz = (0,0,51) [600ms]
 ```
@@ -3047,14 +3056,17 @@ match floor(t) % 3 {
 }
 ```
 
-### Method Calls
+### Properties and method calls
 
-Methods dispatch on the receiver's type:
+Read a field, count, or geometry point without parentheses. Use parentheses for
+an operation or a selection that takes an input. This includes transformations
+such as `trim()` that happen to take no arguments.
 
 ```animatix
 let text = "hello,world"
 let parts = text.split(",")     // List["hello", "world"]
 let n = text.length             // 11 UTF-8 bytes
+let clean = "  hello  ".trim()  // "hello"
 
 let items = {1, 2, 3}
 let len = items.length          // 3
@@ -3066,7 +3078,9 @@ let y = abs(x)                  // 42.5
 
 Use `length` for a string's UTF-8 byte count or a list's element count. Use the
 standard functions `abs(x)`, `floor(x)`, `ceil(x)` and `round(x)` for arithmetic.
-Existing calls to `length()` and the numeric methods remain valid.
+Numeric receiver methods such as `x.abs()` are also operations. A field holding
+a function can be called; a plain field such as `point.x` cannot.
+[Runnable property and method example](../examples/expressions/read-and-call.amx).
 
 **String methods:** `split(delim)`, `contains(substr)`, `trim()`, `starts_with(prefix)`, `ends_with(suffix)`
 **List methods:** `get(index)`, `contains(item)`

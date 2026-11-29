@@ -174,7 +174,7 @@ impl TypeEnv {
     }
 
     /// Look up a namespaced path such as `deck.bar` or `accent.primary`.
-    pub(super) fn lookup_path(&self, parts: &[String]) -> Option<Type> {
+    pub(crate) fn lookup_path(&self, parts: &[String]) -> Option<Type> {
         if let [namespace, name] = parts
             && namespace == "theme"
             && animatix_core::roles::STYLE_TOKENS.contains(&name.as_str())
@@ -247,8 +247,8 @@ impl TypeEnv {
             return Some(receiver);
         };
         match receiver {
-            Type::Actor(actor_ty) => {
-                let ty = self.lookup_property(&Type::Actor(actor_ty), first)?;
+            Type::Actor(_) | Type::FaceSet(_) => {
+                let ty = self.lookup_property(&receiver, first)?;
                 self.lookup_type_path(ty, first, &parts[1..])
             },
             Type::Component(component) => {
@@ -271,11 +271,18 @@ impl TypeEnv {
     pub(crate) fn lookup_property(&self, receiver: &Type, name: &str) -> Option<Type> {
         match receiver {
             Type::Actor(actor_ty) => {
+                let role = animatix_core::spatial::role_for_type(actor_ty);
+                if name == "faces" && !role.face_slots().is_empty() {
+                    return Some(Type::FaceSet(role));
+                }
                 property_type(actor_ty, name).or_else(|| actor_point_member(name))
             },
             Type::Component(component) => {
                 let sig = self.components.get(component)?;
                 sig.params.get(name).cloned().or_else(|| actor_point_member(name))
+            },
+            Type::FaceSet(role) if role.face_slots().contains(&name) => {
+                Some(Type::Actor("Plane".into()))
             },
             Type::List(_) | Type::Str if name == "length" => Some(Type::Num),
             Type::Vec2 | Type::Vec3 if matches!(name, "x" | "y") => Some(Type::Num),

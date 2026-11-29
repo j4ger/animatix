@@ -759,7 +759,7 @@ An orthographic model space placed inside the 2D scene. Place and scale it like 
 
 ## Box3D
 
-A centered solid with `size:(width, depth, height)`. The six named face slots accept ordinary 2D artwork. Use `@front { … }` to mount a label. A slot's origin follows the face center when the box moves, turns, or changes size.
+A centered solid with `size:(width, depth, height)`. The six named face slots accept ordinary 2D artwork. Use `@front { … }` to mount a label. A slot's origin follows the face center when the box moves, turns, or changes size. Use `box.faces.front.center` for the projected center.
 
 ## Sphere
 
@@ -770,6 +770,7 @@ A centered solid with a positive `radius`. Use `xyz` to position the center. Sph
 A solid of positive `radius` and full axial `height`, centered on its local Z axis.
 Use `xyz` and `rotate_deg` for placement. Artwork in `@top` and `@bottom` moves with
 the cap and clips to a circle. Cylinder sides and caps share depth with other solids.
+Use `stem.faces.top.center` for the projected center of a cap.
 [Model-space syntax](spec.md#orthographic-model-spaces)
 
 ## Plane

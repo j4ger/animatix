@@ -120,7 +120,7 @@ fn edge(target: Actor) -> Vec2 { return target.right }
 }
 
 #[test]
-fn length_member_matches_the_legacy_callable() {
+fn length_path_only_accepts_property_syntax() {
     use crate::timeline::{Environment, Value, evaluate_expr};
     let mut env = Environment::new();
     env.set("items", Value::List(vec![Value::Num(4.0), Value::Num(5.0)].into()));
@@ -135,6 +135,11 @@ fn length_member_matches_the_legacy_callable() {
             vec![],
         );
         assert_eq!(evaluate_expr(&field, &env).unwrap(), Value::Num(2.0));
-        assert_eq!(evaluate_expr(&field, &env).unwrap(), evaluate_expr(&method, &env).unwrap());
+        assert!(
+            evaluate_expr(&method, &env)
+                .unwrap_err()
+                .to_string()
+                .contains("without parentheses")
+        );
     }
 }

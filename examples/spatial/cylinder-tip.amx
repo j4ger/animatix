@@ -1,0 +1,40 @@
+// Each instance exposes its shaft tip as a named attachment point.
+config { canvas_size:(560,320), duration:4 }
+let shaft_ink = hex_color("518aa6")
+
+component Gauge {
+  base: Cylinder, xyz:(0,0,-7), radius:30, height:14, color:shaft_ink
+  stem: Cylinder, xyz:(0,0,28), radius:16, height:56, color:shaft_ink {
+    @top {
+      // Cap-local origin. The actor supplies a position without drawing.
+      tip: Ellipse, at:(0,0), size:(2,2), opacity:0
+    }
+  }
+  pub fn extend() {
+    return #{
+      self.stem.height = 100 [1s, ease:ease_in_out]
+      self.stem.xyz = (0,0,50) [1s, ease:ease_in_out]
+    }
+  }
+}
+
+#0s
+  background: Rect, at:(280,160), size:(560,320), color:hex_color("172331")
+  rig: Space3D, at:(280,211), view:ortho(azimuth_deg:0,pitch_deg:25) {
+    reference: Gauge, xyz:(-86,0,0)
+    gauge: Gauge, xyz:(86,0,0)
+  }
+  reference_dot: Ellipse, size:(9,9), color:hex_color("e99cff")
+  tip_dot: Ellipse, size:(9,9), color:hex_color("ffcc6a")
+  // The diamond shows the fixed geometric reference; normal callers use tip.
+  datum: Rect, size:(6,6), rotation:45, color:white
+  always {
+    datum.at = gauge.base.faces.bottom.center
+    reference_dot.at = reference.tip.center
+    tip_dot.at = gauge.tip.center
+  }
+#0.5s
+  gauge.extend()
+#1.8s
+  rig.view = ortho(azimuth_deg:45,pitch_deg:60) [1.2s, ease:ease_in_out]
+#4s

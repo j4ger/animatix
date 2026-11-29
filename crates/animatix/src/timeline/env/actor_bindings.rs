@@ -34,7 +34,10 @@ fn collect_actor_symbols(world: &crate::timeline::world::World) -> ActorSymbols 
         );
         if let Some(parent) = world.hierarchy(entity_id).parent.and_then(|id| world.label(id)) {
             let member = label.rsplit('.').next().unwrap_or(label);
-            if parse_array_member(member).is_none() {
+            let generated_face = label
+                .strip_prefix(parent)
+                .is_some_and(|suffix| suffix.strip_prefix(".faces.") == Some(member));
+            if !generated_face && parse_array_member(member).is_none() {
                 children
                     .entry(parent.to_owned())
                     .or_default()
@@ -98,6 +101,21 @@ fn resolve_actor_symbol(
         let resolved = reference.with_children(members);
         memo.insert(label.to_string(), resolved.clone());
         return Some(resolved);
+    }
+    if let Some(owner) = label.strip_suffix(".faces")
+        && symbols.identities.contains_key(owner)
+        && let Some(faces) = symbols.children.get(label)
+    {
+        let children = faces
+            .iter()
+            .filter_map(|(name, target)| {
+                resolve_actor_symbol(target, symbols, memo).map(|actor| (name.clone(), actor))
+            })
+            .collect();
+        let namespace =
+            crate::timeline::plan_value::ActorRef::caller(label).with_children(children);
+        memo.insert(label.to_owned(), namespace.clone());
+        return Some(namespace);
     }
     let members = symbols.arrays.get(label)?;
     let mut candidates = Vec::with_capacity(members.len());

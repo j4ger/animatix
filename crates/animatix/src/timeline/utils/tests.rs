@@ -79,16 +79,20 @@ fn test_evaluate_closure() {
 }
 
 #[test]
-fn test_evaluate_method_string_length() {
+fn string_length_is_a_property() {
     let mut env = Environment::new();
-    env.set("text", Value::Str("hello".to_string()));
-    let expr = Expr::Call(
-        Box::new(Expr::Field(Box::new(Expr::Ident("text".to_string())), "length".to_string())),
-        vec![],
-    );
+    env.set("text", Value::Str("字!".to_string()));
+    let expr = Expr::Field(Box::new(Expr::Ident("text".into())), "length".into());
 
     let result = evaluate_expr(&expr, &env).unwrap();
-    assert_eq!(result.as_num(), 5.0);
+    let call = Expr::Call(Box::new(expr), vec![]);
+    assert!(
+        evaluate_expr(&call, &env)
+            .unwrap_err()
+            .to_string()
+            .contains("without parentheses")
+    );
+    assert_eq!(result.as_num(), 4.0);
 }
 
 #[test]
@@ -109,15 +113,19 @@ fn test_evaluate_method_string_split() {
 }
 
 #[test]
-fn test_evaluate_method_list_length() {
+fn list_length_is_a_property() {
     let mut env = Environment::new();
     env.set("items", Value::List(vec![Value::Num(1.0), Value::Num(2.0)].into()));
-    let expr = Expr::Call(
-        Box::new(Expr::Field(Box::new(Expr::Ident("items".to_string())), "length".to_string())),
-        vec![],
-    );
+    let expr = Expr::Field(Box::new(Expr::Ident("items".into())), "length".into());
 
     let result = evaluate_expr(&expr, &env).unwrap();
+    let call = Expr::Call(Box::new(expr), vec![]);
+    assert!(
+        evaluate_expr(&call, &env)
+            .unwrap_err()
+            .to_string()
+            .contains("without parentheses")
+    );
     assert_eq!(result.as_num(), 2.0);
 }
 
@@ -149,6 +157,32 @@ fn test_evaluate_object_field_access() {
 
     let result = evaluate_expr(&expr, &env).unwrap();
     assert_eq!(result.as_num(), 10.0);
+}
+
+#[test]
+fn object_fields_only_accept_parentheses_when_callable() {
+    let mut env = Environment::with_base(std::sync::Arc::new(Default::default()));
+    let mut fields = HashMap::new();
+    fields.insert("x".into(), Value::Num(10.0));
+    fields.insert(
+        "compute".into(),
+        Value::Closure(vec![], compiled_body(Expr::Num(20.)), CapturedEnv::default()),
+    );
+    env.set("point", Value::Object("Point".into(), fields));
+
+    let call = |name: &str| {
+        Expr::Call(
+            Box::new(Expr::Field(Box::new(Expr::Ident("point".into())), name.into())),
+            vec![],
+        )
+    };
+    assert!(
+        evaluate_expr(&call("x"), &env)
+            .unwrap_err()
+            .to_string()
+            .contains("without parentheses")
+    );
+    assert_eq!(evaluate_expr(&call("compute"), &env).unwrap().as_num(), 20.);
 }
 
 #[test]

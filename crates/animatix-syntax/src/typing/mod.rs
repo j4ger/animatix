@@ -50,6 +50,8 @@ pub enum Type {
     Easing,
     /// Actor label.
     Actor(String),
+    /// Named faces of a built-in solid.
+    FaceSet(animatix_core::spatial::SpatialRole),
     /// Component instance.
     Component(String),
     /// Scene reference.

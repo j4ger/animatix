@@ -143,6 +143,7 @@ fn declared_types_agree_with_descriptor_kinds() {
             | Type::Tuple(_)
             | Type::Union(_)
             | Type::Enum(_)
+            | Type::FaceSet(_)
             | Type::Function { .. } => return None,
         })
     }

@@ -16,6 +16,7 @@ impl std::fmt::Display for Type {
             Type::Color => write!(f, "Color"),
             Type::Easing => write!(f, "Easing"),
             Type::Actor(name) => write!(f, "Actor({name})"),
+            Type::FaceSet(_) => write!(f, "Faces"),
             Type::Component(name) => write!(f, "Component({name})"),
             Type::Scene => write!(f, "Scene"),
             Type::List(inner) => write!(f, "List<{inner}>"),
@@ -37,10 +38,20 @@ impl std::fmt::Display for Type {
 }
 
 impl Type {
+    /// Methods on standard values. They perform operations rather than reading a property.
+    pub fn operation_members(&self) -> &'static [&'static str] {
+        match self {
+            Self::Str => &["split", "contains", "trim", "starts_with", "ends_with"],
+            Self::List(_) => &["get", "contains"],
+            Self::Num => &["abs", "floor", "ceil", "round"],
+            _ => &[],
+        }
+    }
+
     /// Convert an internal type back to the user-facing annotation shape.
     pub fn to_annotation(&self) -> TypeAnnotation {
         match self {
-            Type::Any => TypeAnnotation::Any,
+            Type::Any | Type::FaceSet(_) => TypeAnnotation::Any,
             Type::Num => TypeAnnotation::Num,
             Type::Duration => TypeAnnotation::Duration,
             Type::Timeline => TypeAnnotation::Timeline,
@@ -152,7 +163,7 @@ impl Type {
     pub fn to_callable_type(&self) -> animatix_core::callable::CallableType {
         use animatix_core::callable::CallableType as C;
         match self {
-            Type::Any => C::Any,
+            Type::Any | Type::FaceSet(_) => C::Any,
             Type::Num => C::Num,
             Type::Bool => C::Bool,
             Type::Str => C::Str,

@@ -290,7 +290,7 @@ component Tray {
     rail[i]: Box3D, xyz:(x,0,2), size:(6,42,4)
   }
   pin: Sphere, xyz:(0,0,6), radius:6,
-    contact_shadow:contact(receiver:base.face("top"), footprint:(18,18), fade_height:20)
+    contact_shadow:contact(receiver:base.faces.top, footprint:(18,18), fade_height:20)
   pub fn lift() { #{ self.pin.xyz = (0,0,16) [1s] } }
 }
 #0s
@@ -317,7 +317,7 @@ component Tray {
         assert_eq!(timeline.world.actor_type(entity(instance)), "Group");
         assert_eq!(timeline.world.actor_type(entity(&format!("{instance}.base"))), "Box3D");
         let pin = entity(&format!("{instance}.pin"));
-        let receiver = entity(&format!("{instance}.base.top"));
+        let receiver = entity(&format!("{instance}.base.faces.top"));
         assert_eq!(timeline.world.contact_casters.get(receiver).unwrap().as_slice(), [pin]);
         for (index, dx) in [-24.0, 24.0].into_iter().enumerate() {
             let rail = format!("{instance}.rail__{index}");
@@ -349,7 +349,7 @@ component Tray {
         panic!("single scene")
     };
     assert_eq!(timeline.world.actor_type(timeline.get_entity_id("tray").unwrap()), "Box3D");
-    let face = timeline.get_entity_id("tray.top").unwrap();
+    let face = timeline.get_entity_id("tray.faces.top").unwrap();
     let pin = timeline.get_entity_id("pin").unwrap();
     assert_eq!(timeline.world.contact_casters.get(face).unwrap().as_slice(), [pin]);
 }
@@ -379,7 +379,7 @@ config { canvas_size:(240,160) }
     let before = &composition.scenes["Before"].timeline;
     let after = &composition.scenes["After"].timeline;
     let dims = before.canvas_dimensions();
-    for label in ["bench", "body", "body.front", "badge"] {
+    for label in ["bench", "body", "body.faces.front", "badge"] {
         let at_end = before.actor_world_affine(label, 1000, dims).unwrap();
         assert_eq!(after.actor_world_affine(label, 0, dims).unwrap(), at_end, "{label} at handoff");
         assert_eq!(
@@ -390,4 +390,68 @@ config { canvas_size:(240,160) }
     }
     let geom = after.world.geometry(after.get_entity_id("badge").unwrap());
     assert_eq!(geom.layout_size_get(0), Some([20., 10.]));
+}
+
+#[test]
+fn named_solid_faces_share_projected_centers_with_dynamic_selection() {
+    let BuildTarget::SingleScene(timeline) = build(
+        r#"
+config { canvas_size:(320,240) }
+component Gauge {
+  stem: Cylinder, radius:15, height:40, xyz:(0,0,20) {
+    @top { stamp: Rect, at:(5,4), size:(3,4) }
+  }
+  base: Box3D, xyz:(0,0,-4), size:(28,28,8)
+}
+#0s
+  model: Space3D, at:(160,180), view:ortho(pitch_deg:30) {
+    still: Gauge, xyz:(-40,0,0)
+    gauge: Gauge, xyz:(40,0,0)
+  }
+  let sampled = gauge.stem.faces.top.center
+  fixed: Rect, at:sampled, size:(2,2)
+  marker: Rect, size:(2,2)
+  reference: Rect, size:(2,2)
+  dynamic: Rect, size:(2,2)
+  also: Rect, size:(2,2)
+  always {
+    marker.at = (gauge.stem.faces.top.center.x, gauge.stem.faces.top.center.y)
+    reference.at = still.stem.faces.top.center
+    let side = "top"
+    dynamic.at = face(gauge.stem, side).center
+    also.at = gauge.stem.face(side).center
+  }
+#1s
+  gauge.stem.height = 80 [1s]
+#2s
+  model.view = ortho(azimuth_deg:0,pitch_deg:-30) [1s]
+#3s
+"#,
+    ) else {
+        panic!("single scene")
+    };
+    let dims = timeline.canvas_dimensions();
+    for (t, z) in [(3., 60.), (0., 40.), (1.5, 50.), (2.5, 60.), (0., 40.)] {
+        let program = timeline.evaluate_program_with_debug(t, dims, Default::default(), &mut None);
+        assert!(program.diagnostics.is_empty(), "{:?}", program.diagnostics);
+        let position = |label| {
+            let actor = program.items.iter().find(|item| item.label == label).unwrap();
+            actor.transform * kurbo::Point::ORIGIN
+        };
+        let cos = if t == 2.5 {
+            1.
+        } else {
+            30f64.to_radians().cos()
+        };
+        let expected = kurbo::Point::new(200., 180. - z * cos);
+        assert!(position("marker").distance(expected) < 1e-4, "{t}: {:?}", position("marker"));
+        assert!(position("dynamic").distance(expected) < 1e-4);
+        assert!(position("also").distance(expected) < 1e-4);
+        assert!(position("reference").distance(kurbo::Point::new(120., 180. - 40. * cos)) < 1e-4);
+        assert!(
+            position("fixed")
+                .distance(kurbo::Point::new(200., 180. - 40. * 30f64.to_radians().cos()))
+                < 1e-4
+        );
+    }
 }

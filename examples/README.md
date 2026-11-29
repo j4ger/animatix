@@ -30,5 +30,10 @@ Run either scene with `animatix-gui` or choose it in the Playground. [Model-spac
 - [Cable reel](spatial/cylinder-reel.amx): the camera passes the curved winding and both printed end caps; the axle occludes each cap.
 - [Rotary dial](spatial/cylinder-dial.amx): the cap mark turns past a fixed pointer while a model-space curve passes around the housing.
 - [Service hatch](spatial/cylinder-hatch.amx): two instances use the same assembly. Its cylinder shaft, loop-generated rails, and tray shadow stay local to each one.
+- [Shaft tip](spatial/cylinder-tip.amx): canvas markers follow each component’s named tip during extension and a camera move.
 
 Open the scenes with the native CLI or workbench. Each uses `Cylinder` inside a `Space3D`.
+
+## Expressions
+
+- [Read a property, call a method](expressions/read-and-call.amx): trim and split a label, read the resulting list’s count, and use it to draw a row of dots.

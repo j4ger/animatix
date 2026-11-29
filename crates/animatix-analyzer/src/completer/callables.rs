@@ -1,6 +1,6 @@
 use animatix_core::callable::{CallableDescriptor, CallableParam, CallablePhase, CallableType};
 use animatix_core::spatial::{FACES, role_for_type};
-use animatix_syntax::ast::{Stmt, TypeAnnotation};
+use animatix_syntax::ast::{Expr as StmtExpr, Stmt, TypeAnnotation};
 
 use super::*;
 
@@ -49,7 +49,7 @@ pub(super) fn callable_completions(
     items
 }
 
-fn receiver_type<'s>(symbols: &'s SymbolTable, receiver: &str) -> Option<&'s str> {
+pub(super) fn receiver_type<'s>(symbols: &'s SymbolTable, receiver: &str) -> Option<&'s str> {
     let leaf = receiver.rsplit('.').next().unwrap_or(receiver);
     symbols
         .inline_child_type(leaf)
@@ -57,11 +57,27 @@ fn receiver_type<'s>(symbols: &'s SymbolTable, receiver: &str) -> Option<&'s str
 }
 
 pub(super) fn method_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
+    let path = StmtExpr::Path(receiver.split('.').map(str::to_owned).collect());
+    let ty = symbols.infer_expr_type(&path);
+    if !ty.operation_members().is_empty() {
+        return ty
+            .operation_members()
+            .iter()
+            .map(|name| CompletionItem {
+                label: (*name).into(),
+                kind: CompletionKind::Callable,
+                detail: Some(format!("{ty} method")),
+                detail_message: None,
+                documentation: None,
+                insert_text: Some(format!("{name}(")),
+            })
+            .collect();
+    }
     let Some(actor_type) = receiver_type(symbols, receiver) else {
         return Vec::new();
     };
     if !role_for_type(actor_type).face_slots().is_empty() {
-        return ["face", "face_center"]
+        return ["face"]
             .into_iter()
             .filter_map(|name| {
                 let descriptor = face_method(name)?;
@@ -151,7 +167,7 @@ pub(super) fn argument_completions(
             insert_text: Some(format!("{}: ${{1}}", param.name)),
         });
     }
-    if matches!(callable.name.as_str(), "face" | "face_center")
+    if callable.name == "face"
         && callable.namespace == "std"
         && parameter.is_some_and(|p| p.name == "name")
     {
@@ -191,7 +207,7 @@ pub(super) fn modifier_completions() -> Vec<CompletionItem> {
 
 // In member-call form the receiver already supplies the first Actor parameter.
 fn face_method(name: &str) -> Option<CallableDescriptor> {
-    if !matches!(name, "face" | "face_center") {
+    if name != "face" {
         return None;
     }
     let mut descriptor = animatix_core::builtins::callable::callables()
@@ -207,13 +223,12 @@ pub(crate) fn callable_for(
     symbols: &SymbolTable,
     manifest: &ExtensionManifest,
 ) -> Option<CallableDescriptor> {
-    if let Some((receiver, name)) = callee.rsplit_once('.') {
-        if receiver_type(symbols, receiver)
+    if let Some((receiver, name)) = callee.rsplit_once('.')
+        && receiver_type(symbols, receiver)
             .is_some_and(|ty| !role_for_type(ty).face_slots().is_empty())
-            && let Some(method) = face_method(name)
-        {
-            return Some(method);
-        }
+        && let Some(method) = face_method(name)
+    {
+        return Some(method);
     }
     let callee = callee.replace('.', "::");
     if let Some(callable) = animatix_core::builtins::callable::callables().iter().find(|callable| {

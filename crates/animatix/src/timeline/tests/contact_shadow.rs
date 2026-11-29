@@ -139,7 +139,7 @@ config { canvas_size:(320,200) }
     }
   }
   marker: Rect, size:(2,2)
-  marker.at = desk.face_center("front")
+  marker.at = desk.faces.front.center
 #1s
   bench.xyz = (0,0,22) [1s]
 #2s
@@ -150,7 +150,7 @@ config { canvas_size:(320,200) }
 fn model_contact_uses_support_height_for_each_random_seek() {
     let timeline = super::support::build_clean(SPATIAL_TABLE);
     let caster = timeline.world.get_id("lens").unwrap();
-    let receiver = timeline.world.get_id("desk.top").unwrap();
+    let receiver = timeline.world.get_id("desk.faces.top").unwrap();
     let overrides = Default::default();
     for (t, gap) in [(3000, 16.), (0, 0.), (2500, 8.), (2000, 0.), (1500, 0.)] {
         let frame = crate::timeline::Timeline::point_query_frame(

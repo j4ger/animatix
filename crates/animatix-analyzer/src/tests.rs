@@ -1267,7 +1267,7 @@ fn cylinder_dimensions_and_caps_use_the_model_and_surface_contracts() {
     }
   }
   let cap = roller.face("top")
-  let loc = roller.face_center("bottom")
+  let loc = roller.faces.bottom.center
 #1s
   stage.roller.height = 38 [1s]
   stage.roller.radius = 12 [1s]
@@ -1305,4 +1305,27 @@ fn cylinder_dimensions_and_caps_use_the_model_and_surface_contracts() {
             .iter()
             .any(|m| m.contains("requires a Space3D parent"))
     );
+}
+
+#[test]
+fn value_properties_and_operations_cannot_be_spelled_as_each_other() {
+    let source = r#"
+let phrase = " hi "
+let words = {"one", "two"}
+let clean = phrase.trim()
+let string_bytes = clean.length
+let list_size = words.length
+let numbers = {-2, 1}
+let magnitude = numbers.get(0).abs()
+"#;
+    let issues = |source: &str| messages_for_code(&Analyzer::new(source), "type-mismatch");
+    assert!(issues(source).is_empty());
+    for (before, after, expected) in [
+        ("phrase.trim()", "phrase.trim", "method; call it with parentheses"),
+        ("clean.length", "clean.length()", "property; read it without parentheses"),
+        ("words.length", "words.length()", "property; read it without parentheses"),
+    ] {
+        let issues = issues(&source.replace(before, after));
+        assert!(issues.iter().any(|issue| issue.contains(expected)), "{issues:?}");
+    }
 }

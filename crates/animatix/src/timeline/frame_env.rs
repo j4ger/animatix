@@ -256,8 +256,10 @@ impl Timeline {
         }
 
         for (label, id) in self.world.tracks.iter() {
-            if self.world.geometry(id).projection.as_ref().is_some_and(|g| g.has_faces()) {
-                self.inject_face_queries(id, label, time_ms, scene_dimensions, overrides, env);
+            if !env.is_frame_phase()
+                && self.world.geometry(id).projection.as_ref().is_some_and(|g| g.has_faces())
+            {
+                self.inject_build_face_members(id, label, time_ms, env);
             }
             // Index the build-fixed injection plan rather than format and hash keys per actor.
             // Filtering only skips unused work; over-injection is safe.

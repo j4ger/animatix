@@ -475,11 +475,6 @@ pub(crate) fn evaluate_call_arguments(
             )));
         }
 
-        if unqualified == "face_center"
-            && let Some(geometry) = points
-        {
-            return geometry.face_center(&args);
-        }
         match (unqualified, args.as_slice()) {
             ("stretch", [Value::TimelinePlan(plan), Value::Num(factor)]) => {
                 return plan
@@ -635,11 +630,6 @@ pub(crate) fn call_with_points(
                 &descriptor.params,
                 arguments,
             )?;
-            if descriptor.name == "face_center"
-                && let Some(geometry) = points
-            {
-                return geometry.face_center(&values);
-            }
             let value = native(&values, env)?;
             crate::timeline::callable::validate_return_value(&descriptor, &value)?;
             Ok(value)
@@ -798,23 +788,7 @@ pub(crate) fn eval_method_dispatch(
         return f(args, _env);
     }
 
-    // Object field access support: obj.field() or obj.field
-    if let Value::Object(_type_name, fields) = &receiver
-        && args.is_empty()
-        && let Some(field_value) = fields.get(name)
-    {
-        return Ok(field_value.clone());
-    }
-
     match (receiver, name) {
-        (Value::Str(s), "length") => {
-            if !args.is_empty() {
-                return Err(EvalError::TypeMismatch(
-                    "String.length() takes no arguments".to_string(),
-                ));
-            }
-            Ok(Value::Num(s.len() as f64))
-        },
         (Value::Str(s), "split") => {
             if args.len() != 1 {
                 return Err(EvalError::TypeMismatch(
@@ -860,14 +834,6 @@ pub(crate) fn eval_method_dispatch(
             }
             let suffix = args[0].as_str();
             Ok(Value::Num(if s.ends_with(&suffix) { 1.0 } else { 0.0 }))
-        },
-        (Value::List(items), "length") => {
-            if !args.is_empty() {
-                return Err(EvalError::TypeMismatch(
-                    "List.length() takes no arguments".to_string(),
-                ));
-            }
-            Ok(Value::Num(items.len() as f64))
         },
         (Value::List(items), "get") => {
             if args.len() != 1 {
@@ -917,6 +883,9 @@ pub(crate) fn eval_method_dispatch(
             }
             Ok(Value::Num(n.round()))
         },
+        (receiver, name) if receiver.read_field(name).is_some() => Err(EvalError::TypeMismatch(
+            format!("'{name}' is a property; read it without parentheses"),
+        )),
         (receiver, name) => {
             Err(EvalError::UnsupportedMethod(format!("{}.{}()", format_value(&receiver), name)))
         },

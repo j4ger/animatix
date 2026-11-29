@@ -518,13 +518,58 @@ impl<'a> TypeEnv<'a> {
                 })
                 .collect::<Vec<_>>();
             self.check_call_arguments(method, &params, args, diagnostics);
+            return;
+        }
+
+        if let Expr::Field(receiver, member) = callee {
+            let receiver = typing::infer_expr_type(receiver, &self.typed);
+            if self
+                .typed
+                .lookup_property(&receiver, member)
+                .is_some_and(|ty| !matches!(ty, TypedType::Any | TypedType::Function { .. }))
+            {
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::TypeMismatch,
+                        DiagnosticPhase::Build,
+                        format!("'{member}' is a property; read it without parentheses"),
+                    )
+                    .with_subject(member.clone()),
+                );
+            }
         }
     }
 
     fn check_expr_calls(&self, expr: &Expr, diagnostics: &mut Vec<Diagnostic>) {
+        let mut call_head = None;
         crate::walk::walk_expr(expr, &mut |node| {
+            // The traversal visits the call and then its callee. Only fields
+            // used as values (rather than as the callee) need this check.
+            let is_call_head = call_head.take().is_some_and(|callee| std::ptr::eq(callee, node));
             if let Expr::Call(callee, args) = node {
                 self.check_call(callee, args, diagnostics);
+                call_head = Some(callee.as_ref() as *const Expr);
+            } else if !is_call_head {
+                let (receiver, name) = match node {
+                    Expr::Field(receiver, name) => {
+                        (typing::infer_expr_type(receiver, &self.typed), name)
+                    },
+                    Expr::Path(parts) if parts.len() > 1 => {
+                        let (name, parts) = parts.split_last().unwrap();
+                        (self.typed.lookup_path(parts).unwrap_or(TypedType::Any), name)
+                    },
+                    _ => return,
+                };
+                if receiver.operation_members().contains(&name.as_str()) {
+                    diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::TypeMismatch,
+                            DiagnosticPhase::Build,
+                            format!("'{name}' is a method; call it with parentheses"),
+                        )
+                        .with_subject(name.clone()),
+                    );
+                }
             }
         });
     }

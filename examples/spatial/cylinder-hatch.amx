@@ -33,7 +33,7 @@ component InspectionCase {
   }
   shaft: Cylinder, xyz:(0,-38,17), rotate_deg:(0,90,0), radius:4.8, height:126, color:mint_ink
   pin: Sphere, xyz:(0,8,6), radius:6, color:copper_ink,
-    contact_shadow:contact(receiver:tray.face("top"), footprint:(28,25), fade_height:30)
+    contact_shadow:contact(receiver:tray.faces.top, footprint:(28,25), fade_height:30)
 }
 
 #0s

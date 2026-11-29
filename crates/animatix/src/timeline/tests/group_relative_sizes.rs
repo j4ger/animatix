@@ -702,7 +702,7 @@ config {canvas_size:(320,180)}
     assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
     let tl = report.output;
     for (label, begin, end) in [
-        ("shell.front", [100., 40.], [200., 60.]),
+        ("shell.faces.front", [100., 40.], [200., 60.]),
         ("band", [50., 40.], [100., 60.]),
         ("decal", [50., 40.], [100., 60.]),
         ("stripe", [40., 20.], [60., 30.]),

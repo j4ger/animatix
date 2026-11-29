@@ -248,14 +248,10 @@ fn model_completion_offers_valid_children_faces_and_quoted_presets() {
 
 #[test]
 fn box_face_methods_and_named_camera_destinations_complete() {
-    let source = "s: Space3D { box: Box3D, size:(2,2,2) }\n#1s\n let p = box.face_center(\"front\")\n s.view = \"top\"";
+    let source = "s: Space3D { box: Box3D, size:(2,2,2) }\n#1s\n let p = box.faces.front.center\n let dynamic = box.face(\"front\")\n s.view = \"top\"";
     let members = complete_space(source, "box.");
-    assert!(
-        members
-            .iter()
-            .any(|v| v.label == "face_center" && v.kind == CompletionKind::Callable)
-    );
-    for (cursor, choice) in [("box.face_center(", "front"), ("s.view =", "top")] {
+    assert!(members.iter().any(|v| v.label == "faces" && v.kind == CompletionKind::Property));
+    for (cursor, choice) in [("box.face(", "front"), ("s.view =", "top")] {
         let items = complete_space(source, cursor);
         assert!(items.iter().any(|v| v.insert_text.as_deref() == Some(&format!("\"{choice}\""))));
     }
@@ -318,7 +314,8 @@ stage: Space3D {
 }
 #1s
   stage.drum.radius = 12
-  let p = drum.face_center("top")
+  let p = drum.faces.top.center
+  let side = drum.face("top")
 "#;
     let model = complete_space(source, "  drum: ");
     assert!(model.iter().any(|item| item.label == "Cylinder"));
@@ -334,8 +331,31 @@ stage: Space3D {
     for property in ["height", "radius"] {
         assert!(model_properties.iter().any(|item| item.label == property));
     }
-    let choices = complete_space(source, "drum.face_center(");
+    let props = complete_space(source, "drum.faces.");
+    assert_eq!(
+        props.iter().map(|item| item.label.as_str()).collect::<Vec<_>>(),
+        ["top", "bottom"]
+    );
+    let point = complete_space(source, "drum.faces.top.");
+    assert!(point.iter().any(|item| item.label == "center"));
+    let choices = complete_space(source, "drum.face(");
     assert!(choices.iter().any(|item| item.insert_text.as_deref() == Some("\"top\"")));
     assert!(choices.iter().any(|item| item.insert_text.as_deref() == Some("\"bottom\"")));
     assert!(!choices.iter().any(|item| item.insert_text.as_deref() == Some("\"front\"")));
+}
+
+#[test]
+fn string_methods_complete_with_parenthesis_and_length_does_not() {
+    let source = "let raw = \" hi \"\nlet clean = raw.trim()\n";
+    let choices = complete_space(source, "raw.");
+    for (label, insert_text, kind) in [
+        ("length", "length", CompletionKind::Property),
+        ("trim", "trim(", CompletionKind::Callable),
+    ] {
+        assert!(choices.iter().any(|item| {
+            item.label == label
+                && item.insert_text.as_deref() == Some(insert_text)
+                && item.kind == kind
+        }));
+    }
 }

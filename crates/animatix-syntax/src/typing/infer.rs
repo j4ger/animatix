@@ -195,21 +195,20 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
             {
                 return *ret;
             }
-            if let Some(name) = callee_name(callee) {
-                return env.function_return_type(&name).unwrap_or(Type::Any);
-            }
             if let Expr::Field(receiver, name) = callee.as_ref() {
-                let receiver_ty = infer_expr_type(receiver, env);
-                if args.is_empty()
-                    && let Some(ty) = env.lookup_property(&receiver_ty, name)
-                {
-                    return ty;
-                }
-                return match (name.as_str(), receiver_ty) {
+                let ty = infer_expr_type(receiver, env);
+                return match (name.as_str(), ty) {
                     ("get", Type::List(element)) => *element,
-                    ("get", Type::Str) => Type::Str,
+                    ("split", Type::Str) => Type::List(Box::new(Type::Str)),
+                    ("trim", Type::Str) => Type::Str,
+                    ("contains", Type::Str | Type::List(_))
+                    | ("starts_with" | "ends_with", Type::Str)
+                    | ("abs" | "floor" | "ceil" | "round", Type::Num) => Type::Num,
                     _ => Type::Any,
                 };
+            }
+            if let Some(name) = callee_name(callee) {
+                return env.function_return_type(&name).unwrap_or(Type::Any);
             }
             Type::Any
         },

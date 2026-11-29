@@ -447,7 +447,7 @@ drum.height = 28 [1s]
 #2s"#,
     );
     let drum = tl.get_entity_id("drum").unwrap();
-    let cap = tl.get_entity_id("drum.top").unwrap();
+    let cap = tl.get_entity_id("drum.faces.top").unwrap();
     let mark = tl.get_entity_id("mark").unwrap();
     let g = tl.world.geometry(drum).projection.as_ref().unwrap();
     let dims = SceneDimensions {
@@ -457,7 +457,7 @@ drum.height = 28 [1s]
     for (t, r, h) in [(1000, 8., 12.), (1500, 12., 20.), (2000, 16., 28.)] {
         assert_eq!(g.face_dimensions(t), Some([2. * r, 2. * r, h]));
         assert_eq!(tl.world.geometry(mark).layout_size_get(t), Some([r as f32 / 2.; 2]));
-        let p = tl.actor_world_affine("drum.top", t, dims).unwrap() * Point::ORIGIN;
+        let p = tl.actor_world_affine("drum.faces.top", t, dims).unwrap() * Point::ORIGIN;
         assert_eq!(p, Point::new(32., 32. - h / 2.));
         assert_eq!(tl.world.hierarchy(cap).parent, Some(drum));
     }
