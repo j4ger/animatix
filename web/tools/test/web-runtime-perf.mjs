@@ -258,6 +258,7 @@ export function page(kind) {
       const sampleTime=(index,count)=>duration*((index+0.5)/count);
       const frameTimes=Array.from({length:frames},(_,index)=>sampleTime(index,frames));
       const drawStats=()=>player.debug_dedup_stats();
+      const draw=(player.debug_render_frame_uncached || player.render_frame).bind(player);
       const fixedRaster=phase=>{
         const actualScale=player.render_scale(), raster=[player.raster_width(),player.raster_height()];
         if(Math.abs(actualScale-scale)>0.001)throw Error(phase+' changed fixed render scale: requested '+scale+', actual '+actualScale);
@@ -277,7 +278,7 @@ export function page(kind) {
       const cpuBefore=drawStats();
       for(let rep=0;rep<3;rep++) {
         const cpu=[];
-        for(let i=0;i<frames;i++){const t=performance.now();player.render_frame(frameTimes[i]);cpu.push(performance.now()-t)}
+        for(let i=0;i<frames;i++){const t=performance.now();draw(frameTimes[i]);cpu.push(performance.now()-t)}
         rows.push({cpu_ms_per_frame:cpu,cpu_p50_ms:quantile(cpu,.5),cpu_p95_ms:quantile(cpu,.95),time_window_s:[frameTimes[0],frameTimes.at(-1)]});
       }
       const cpuDraws=assertDraws(cpuBefore,drawStats(),3*frames,'CPU frame samples');
@@ -286,7 +287,7 @@ export function page(kind) {
       const batchBefore=drawStats();
       rasterPhases.before_drained_batch=fixedRaster('before drained batch');
       const gpuStart=performance.now();
-      for(const time of frameTimes)player.render_frame(time);
+      for(const time of frameTimes)draw(time);
       await window.__engine.debug_gpu_drain();
       const wallMs=(performance.now()-gpuStart);
       const batchDraws=assertDraws(batchBefore,drawStats(),frames,'drained batch');
@@ -295,7 +296,7 @@ export function page(kind) {
       const queueTimes=Array.from({length:drainFrames},(_,index)=>sampleTime(index,drainFrames));
       const queueBefore=drawStats();
       rasterPhases.before_queue_depth_one=fixedRaster('before queue-depth-one samples');
-      for(const time of queueTimes){const t=performance.now();player.render_frame(time);await window.__engine.debug_gpu_drain();drainedFrames.push(performance.now()-t)}
+      for(const time of queueTimes){const t=performance.now();draw(time);await window.__engine.debug_gpu_drain();drainedFrames.push(performance.now()-t)}
       const queueDraws=assertDraws(queueBefore,drawStats(),drainFrames,'queue-depth-one samples');
       rasterPhases.after_queue_depth_one=fixedRaster('after queue-depth-one samples');
       const pixels=await readPixels();

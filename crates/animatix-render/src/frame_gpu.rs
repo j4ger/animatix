@@ -1,6 +1,7 @@
 //! Shared Vello GPU rendering of evaluated engine scenes.
 
 mod composite;
+mod retained;
 
 use animatix::scene::{CompositePlacement, Draw, Scene};
 use animatix::timeline::SceneDimensions;
@@ -46,6 +47,7 @@ pub struct FrameGpu {
     raster: RasterGpu,
     effects: EffectsGpu,
     compositor: Compositor,
+    retained: retained::RetainedPrefix,
     output: Option<wgpu::TextureView>,
     scratch: Vec<wgpu::TextureView>,
     used: usize,
@@ -60,6 +62,7 @@ impl FrameGpu {
             raster: RasterGpu::new(device, queue),
             effects: EffectsGpu::new(device.clone(), queue.clone()),
             compositor: Compositor::new(device),
+            retained: Default::default(),
             output: None,
             scratch: Vec::new(),
             used: 0,
@@ -118,28 +121,64 @@ impl FrameGpu {
         raster: Affine,
         format: wgpu::TextureFormat,
     ) -> Result<(), String> {
+        self.render_for_surface(scene, intermediate, surface, raster, format, false)
+    }
+
+    /// Present a scene whose intermediate pixels may be discarded. This
+    /// allows an eligible final composite to write directly into the surface.
+    pub fn present_frame(
+        &mut self,
+        scene: &Scene,
+        intermediate: &wgpu::TextureView,
+        surface: &wgpu::TextureView,
+        raster: Affine,
+        format: wgpu::TextureFormat,
+    ) -> Result<(), String> {
+        self.render_for_surface(scene, intermediate, surface, raster, format, true)
+    }
+
+    fn render_for_surface(
+        &mut self,
+        scene: &Scene,
+        intermediate: &wgpu::TextureView,
+        surface: &wgpu::TextureView,
+        raster: Affine,
+        format: wgpu::TextureFormat,
+        discard_intermediate: bool,
+    ) -> Result<(), String> {
         if contains_effects(scene.draws()) {
             self.render_frame_into(scene, intermediate, raster)?;
             self.blit(intermediate, surface, format, false);
             return Ok(());
         }
         self.validate_target(intermediate)?;
+        self.used = 0;
         let mut encoder = self.encoder();
-        let clear = TargetInit::Clear(ClearSettings::Viewport {
-            color: peniko::Color::BLACK,
-        });
-        self.raster
-            .encode_scene(scene, intermediate, raster, None, clear, &mut encoder)
-            .map_err(|error| error.to_string())?;
-        self.compositor.encode(
-            &self.device,
+        // Bilinear scaling after composition differs from scaling each input
+        // before blending. Only fuse the 1:1 draw into an equivalent format.
+        let direct = (discard_intermediate
+            && dimensions(surface) == dimensions(intermediate)
+            && matches!(format, wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm))
+        .then_some((surface, format));
+        let presented = self.encode_plain(
+            scene.draws(),
+            intermediate,
+            raster,
+            peniko::Color::BLACK,
             &mut encoder,
-            intermediate,
-            intermediate,
-            surface,
-            format,
-            Parameters::default(),
-        );
+            direct,
+        )?;
+        if !presented {
+            self.compositor.encode(
+                &self.device,
+                &mut encoder,
+                intermediate,
+                intermediate,
+                surface,
+                format,
+                Parameters::default(),
+            );
+        }
         self.queue.submit([encoder.finish()]);
         Ok(())
     }
@@ -217,10 +256,10 @@ impl FrameGpu {
         let draws = scene.draws();
         let clear = TargetInit::Clear(ClearSettings::Viewport { color });
         if !contains_effects(draws) {
-            return self
-                .raster
-                .render_draws(draws, destination, raster, None, clear)
-                .map_err(|error| error.to_string());
+            let mut encoder = self.encoder();
+            let result = self.encode_plain(draws, destination, raster, color, &mut encoder, None);
+            self.queue.submit([encoder.finish()]);
+            return result.map(|_| ());
         }
 
         let mut base = Vec::with_capacity(draws.len());
@@ -588,7 +627,7 @@ fn scaled_extent(extent: u32, scale: f32) -> u32 {
     ((extent as f32 * scale).round() as u32).max(1)
 }
 
-fn target(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {
+pub(crate) fn target(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {
     device
         .create_texture(&wgpu::TextureDescriptor {
             label: Some("Animatix Vello GPU frame target"),
@@ -638,6 +677,7 @@ fn transform_draw(mut draw: Draw, raster: Affine) -> Draw {
         | Draw::Push { transform, .. }
         | Draw::BlurredRect { transform, .. }
         | Draw::Glyphs { transform, .. }
+        | Draw::Spatial { transform, .. }
         | Draw::Texture { transform, .. } => *transform = raster * *transform,
         Draw::Filter { .. } | Draw::Glass { .. } | Draw::Pop => {},
     }

@@ -12,11 +12,7 @@ const DEFAULT_RESOLUTION: usize = 33;
 const MAX_RESOLUTION: usize = 65;
 const DEFAULT_DOMAIN: [f64; 2] = [-1.0, 1.0];
 
-#[derive(Debug)]
-pub(super) struct SurfaceMesh {
-    pub vertices: Vec<[f64; 3]>,
-    pub triangles: Vec<[usize; 3]>,
-}
+use crate::scene::SpatialMesh as SurfaceMesh;
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -217,7 +213,15 @@ impl SurfacePlot {
                 }
             }
         }
+        let mut bounds = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+        for vertex in &vertices {
+            for (i, &v) in vertex.iter().enumerate() {
+                bounds[0][i] = bounds[0][i].min(v);
+                bounds[1][i] = bounds[1][i].max(v);
+            }
+        }
         Ok(SurfaceMesh {
+            bounds,
             vertices,
             triangles,
         })
@@ -325,6 +329,46 @@ mod tests {
         env.set("sin", constant(4.0));
         // A shadowed builtin must go through the ordinary evaluator.
         assert!(plot.mesh(4050, &env, None).is_err());
+    }
+
+    #[test]
+    fn model_mesh_reuses_helper_samples_and_tracks_callable_rebinding() {
+        let mut plot = declared(Expr::Num(0.0), 2);
+        plot.initial = FuncSource::Compiled(
+            vec!["x".into(), "y".into()],
+            Box::new(CompiledExpr::CallNamed(
+                "height".into(),
+                vec![(None, CompiledExpr::LoadEnv("x".into()))],
+            )),
+            CapturedEnv::default(),
+        );
+        let helper = |scale: f64| {
+            Value::Closure(
+                vec!["x".into()],
+                Box::new(CompiledExpr::Binary(
+                    Box::new(CompiledExpr::LoadEnv("x".into())),
+                    BinaryOp::Mul,
+                    Box::new(CompiledExpr::LoadEnv("scale".into())),
+                )),
+                CapturedEnv([("scale".into(), Value::Num(scale))].into()),
+            )
+        };
+        let mut env = Environment::new();
+        env.set("height", helper(2.));
+        let first = plot.mesh(0, &env, None).unwrap();
+        assert_eq!(first.vertices[0][2], -2.);
+        // The helper's lexical capture wins within the invocation.
+        env.set("scale", Value::Num(100.));
+        assert!(Arc::ptr_eq(&first, &plot.mesh(2050, &env, None).unwrap()));
+
+        env.set("height", helper(3.));
+        let changed = plot.mesh(2050, &env, None).unwrap();
+        assert_eq!(changed.vertices[0][2], -3.);
+        assert!(!Arc::ptr_eq(&first, &changed));
+        env.set("height", Value::Num(0.));
+        assert!(plot.mesh(2050, &env, None).is_err());
+        env.set("height", helper(2.));
+        assert_eq!(plot.mesh(0, &env, None).unwrap().vertices, first.vertices);
     }
 
     #[test]

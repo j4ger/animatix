@@ -455,6 +455,19 @@ async function browserTests(sources, exerciseInventory, compareFrames) {
     check(p._loadedBundle.modules.size === 2, 'new transitive imports did not close');
     check(p._loadedSource === sources.imported && p.time === p.duration, 'paused source install position is incorrect');
   });
+  await test('advancing-hold-resumes-on-motion-and-backward-seek', async () => {
+    await p.applySource('config {canvas_size:(320,180), duration:3}\n#0s\nmark:Rect, at:(50,60),size:(40,40)\n#1s\nmark.at=(220,60) [1s]');
+    const player = p._player;
+    const count = () => Number(player.debug_dedup_stats().drawn);
+    player.render_frame(0.2);
+    const held = count();
+    player.render_frame(0.8);
+    check(count() === held, 'advancing through a hold submitted an extra frame');
+    player.render_frame(1.5);
+    check(count() === held + 1, 'first motion sample did not draw');
+    player.render_frame(0.2);
+    check(count() === held + 2, 'backward seek retained a moving frame');
+  });
   await test('runtime-inputs-redraw-atomically-and-clear-to-the-timeline-driver', async () => {
     await p.applySource(sources.sharedProgress);
     p.seek(3);

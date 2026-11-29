@@ -4,16 +4,18 @@
 //! images, and effect-scope inputs without owning a GPU device or a renderer
 //! scene. Backends translate Draw values into their own encoding.
 
+mod spatial;
 pub use kurbo::Stroke;
 use kurbo::{Affine, BezPath, Rect, RoundedRect, Shape};
 pub use peniko::{BlendMode, Brush, Color, Fill, FontData, ImageBrush};
+pub use spatial::{FaceArtwork, SpatialLayer, SpatialMesh, SpatialPatch, SpatialShape};
 
 use crate::timeline::effects::{EffectChain, EffectRegion, PendingBackdrop};
 
 const SHAPE_PATH_TOLERANCE: f64 = 0.1;
 
 /// A sequence of owned drawing operations.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Scene {
     draws: Vec<Draw>,
 }
@@ -98,7 +100,7 @@ pub enum CompositePlacement {
 }
 
 /// A renderer-independent draw or compositing operation.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub enum Draw {
     /// Fill a path with a solid, gradient, or image brush.
     Fill {
@@ -174,6 +176,13 @@ pub enum Draw {
         hint: bool,
         /// Foreground paint.
         color: Color,
+    },
+    /// Depth-tested primitives and mounted vector artwork.
+    Spatial {
+        /// Opaque geometry and installed face paints.
+        layer: std::sync::Arc<SpatialLayer>,
+        /// Additional placement applied when the containing scene is appended.
+        transform: Affine,
     },
     /// Draw an externally owned texture by symbolic id.
     ///
@@ -263,6 +272,16 @@ impl Scene {
                 },
                 Draw::Glass { children, .. } => children.shade_paints(factor),
                 Draw::Filter { scene, .. } => scene.shade_paints(factor),
+                Draw::Spatial { layer, .. } => {
+                    for patch in &mut std::sync::Arc::make_mut(layer).patches {
+                        for c in &mut patch.color[..3] {
+                            *c *= factor;
+                        }
+                        if let Some(art) = &mut patch.artwork {
+                            art.scene.shade_paints(factor);
+                        }
+                    }
+                },
                 Draw::Push { .. } | Draw::Pop | Draw::Texture { .. } => {},
             }
         }
@@ -276,6 +295,13 @@ impl Scene {
     /// Read the operations in painter order.
     pub fn draws(&self) -> &[Draw] {
         &self.draws
+    }
+
+    pub(crate) fn spatial_layer(&mut self, layer: SpatialLayer) {
+        self.draws.push(Draw::Spatial {
+            layer: layer.into(),
+            transform: Affine::IDENTITY,
+        });
     }
 
     /// Consume the scene and return its owned operations.
@@ -585,6 +611,7 @@ impl Draw {
             | Self::Push { transform, .. }
             | Self::BlurredRect { transform, .. }
             | Self::Glyphs { transform, .. }
+            | Self::Spatial { transform, .. }
             | Self::Texture { transform, .. } => *transform = outer * *transform,
             Self::Filter { scene, chain, .. } => {
                 chain.transform_points(outer);

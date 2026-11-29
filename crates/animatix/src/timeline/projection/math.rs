@@ -23,7 +23,7 @@ pub(super) fn mul(a: V3, s: f64) -> V3 {
 pub(super) fn unit(a: V3) -> V3 {
     mul(a, 1. / dot(a, a).sqrt())
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Pose {
     pub o: V3,
     pub u: V3,
@@ -81,7 +81,7 @@ impl Pose {
         })
     }
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) struct Camera {
     pub right: V3,
     pub down: V3,

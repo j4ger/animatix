@@ -43,7 +43,8 @@ let pendingDt = 0;
 // Adaptive quality uses achieved rAF cadence, not CPU encode time:
 // queue.submit returns before GPU work (docs/performance_evaluation.md §3.7).
 // Ignore scroll, hidden tabs and isolated stalls. Missed-vsync pressure
-// lowers page cadence first, then trials smaller rasters at the floor.
+// lowers page cadence and trials smaller full-canvas rasters at the floor.
+// A slow Space3D embed can reduce its local depth sampling before dropping below 30 Hz.
 const QUALITY_STEPS = [1, 0.85, 0.7, 0.55, 0.42, 0.32, 0.25];
 // Kept for modules that still import them; the scheduler no longer uses a
 // global threshold pair.
@@ -194,8 +195,18 @@ function tick(t) {
       pagePressure = pressureSteps > 0 ? pressureMissed / pressureSteps : 0;
       pressureSteps = 0;
       pressureMissed = 0;
+      let reducedSpatial = false;
+      for (const inst of instances) {
+        if (inst._visible && inst._playing && inst._state === "ready") {
+          reducedSpatial = inst._adaptSpatialQuality?.(
+            pagePressure, cleanWindows + 1
+          ) || reducedSpatial;
+        }
+      }
       if (pagePressure > 0.25) {
-        cadenceStep = Math.min(CADENCE_STEPS.length - 1, cadenceStep + 1);
+        if (!reducedSpatial || CADENCE_STEPS[cadenceStep] > 30) {
+          cadenceStep = Math.min(CADENCE_STEPS.length - 1, cadenceStep + 1);
+        }
         cleanWindows = 0;
       } else if (pagePressure < 0.05) {
         cleanWindows += 1;

@@ -8,13 +8,17 @@ use crate::{
 };
 use kurbo::{Affine, BezPath, Circle, Point, Rect, Shape};
 use std::collections::{BTreeMap, HashMap};
+mod cache;
+mod patches;
+mod plane_order;
+pub(in crate::timeline) use cache::SpatialRasterCache;
 mod coverage;
 mod geometry;
 mod objects;
 use coverage::SurfaceHit;
 use geometry::{Geometry, Vertex};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Paint {
     Surface(usize),
     Solid {
@@ -69,6 +73,8 @@ impl Surface {
     }
 }
 struct Contents {
+    patches: Option<Vec<patches::Patch>>,
+    deferred_meshes: Vec<objects::DeferredMesh>,
     solids: Vec<(usize, Solid)>,
     planes: Vec<(usize, Surface)>,
     bounds: Option<Rect>,
@@ -103,6 +109,11 @@ impl Timeline {
         };
         let camera = Camera::new(root_sample.view);
         let mut items = Contents {
+            patches: (self.eval_caches.gpu_spatial.get()
+                && !settings.authored
+                && !frame.debug_options.compute_hit_regions)
+                .then(Vec::new),
+            deferred_meshes: vec![],
             solids: vec![],
             planes: vec![],
             bounds: None,
@@ -135,11 +146,11 @@ impl Timeline {
             );
         }
         self.paint_model(
-            &items,
+            root,
+            &mut items,
             camera,
             world,
             bounds,
-            settings,
             frame.debug_options.compute_hit_regions,
             out,
         );
@@ -149,57 +160,80 @@ impl Timeline {
     }
     fn paint_model(
         &self,
-        items: &Contents,
+        root: EntityId,
+        items: &mut Contents,
         camera: Camera,
         world: Affine,
         bounds: Rect,
-        settings: &super::ProjectedGeometry,
         pick: bool,
         out: &mut RenderOutputs,
     ) {
-        let scale = self.raster_scale();
-        // With explicit painter order each object is an isolated, composited layer.
-        if settings.authored {
-            for &op in &items.paint {
-                match op {
-                    Paint::Surface(i) => out.scene.append(&items.planes[i].1.scene, None),
-                    Paint::Solid {
-                        start,
-                        end,
-                        bounds: actor_bounds,
-                    } => paint_actor_solids(
-                        &items.solids[start..end],
-                        actor_bounds,
-                        camera,
-                        world,
-                        bounds,
-                        settings.light,
-                        scale,
-                        out.scene,
-                    ),
-                    Paint::Isolate(alpha) => out.scene.push_layer(
-                        peniko::Fill::NonZero,
-                        peniko::BlendMode::default(),
-                        alpha,
-                        Affine::IDENTITY,
-                        &bounds,
-                    ),
-                    Paint::EndIsolation => out.scene.pop_layer(),
-                }
-            }
-            if !pick {
-                return;
-            }
-        }
-        if items.solids.is_empty() && items.planes.len() == 1 && !pick {
+        if items.deferred_meshes.is_empty()
+            && items.solids.is_empty()
+            && items.planes.len() == 1
+            && !pick
+            && !items.authored
+        {
             out.scene.append(&items.planes[0].1.scene, None);
             return;
         }
-        // Bound each transient RGBA allocation and GPU image dimension. The
-        // vector draw list stays in logical canvas coordinates at every scale.
-        for_pixels(bounds, scale, |chunk| {
-            Self::raster_chunk(items, camera, world, chunk, scale, pick, settings.light, out)
-        });
+        let scale = if pick {
+            self.raster_scale()
+        } else {
+            self.spatial_raster_scale()
+        };
+        if let Some(layer) = patches::layer(items, bounds, scale) {
+            out.scene.spatial_layer(layer);
+            return;
+        }
+        objects::materialize_meshes(items, camera, world);
+        let space = cache::RasterSpace {
+            world,
+            camera,
+            bounds,
+            scale,
+        };
+        let cacheable = !pick && cache::cacheable(items, bounds, scale);
+        if cacheable
+            && self.eval_caches.spatial_rasters.borrow().paint(root, space, items, out.scene)
+        {
+            return;
+        }
+
+        let mut raster = cache::ModelRaster::default();
+        if items.authored {
+            for &op in &items.paint {
+                if let Paint::Solid {
+                    start,
+                    end,
+                    bounds: actor_bounds,
+                } = op
+                {
+                    let mut image = Scene::new();
+                    paint_actor_solids(
+                        &items.solids[start..end],
+                        actor_bounds,
+                        world,
+                        bounds,
+                        scale,
+                        &mut image,
+                    );
+                    raster.authored.push(image);
+                }
+            }
+        }
+        if !items.authored || pick {
+            // Bound each transient RGBA allocation and GPU image dimension.
+            for_pixels(bounds, scale, |chunk| {
+                raster
+                    .chunks
+                    .push(Self::raster_chunk(items, camera, world, chunk, scale, pick, out));
+            });
+        }
+        raster.paint(items, bounds, out.scene);
+        if cacheable {
+            self.eval_caches.spatial_rasters.borrow_mut().insert(root, space, items, raster);
+        }
     }
     fn raster_chunk(
         items: &Contents,
@@ -208,25 +242,23 @@ impl Timeline {
         bounds: Rect,
         scale: f64,
         pick: bool,
-        light: V3,
         out: &mut RenderOutputs,
-    ) {
+    ) -> cache::RasterChunk {
         let (w, h) = (bounds.width() as usize, bounds.height() as usize);
         let inv = world.inverse();
-        let trace = |pt: Point, tile: &Tile| {
-            let local = inv * pt;
-            let q = add(mul(camera.right, local.x), mul(camera.down, local.y));
-            let (depth, hit) =
-                trace_solids(&items.solids, &tile.solids, pt, local, q, items.authored);
-            (q, depth, hit)
+        let trace = |pt: Point, indices: &[usize]| {
+            trace_solids(&items.solids, indices, pt, inv * pt, items.authored)
         };
-        let tiles = Tiles::new(&items.solids, &items.planes, bounds, scale);
+        let mut tiles = Tiles::new(&items.solids, &items.planes, bounds, scale);
         let paint_pixels = !items.authored && !items.solids.is_empty();
         let mut pixels = if paint_pixels {
             vec![0u8; w * h * 4]
         } else {
             Vec::new()
         };
+        if paint_pixels {
+            tiles.classify_interiors(&items.solids, bounds, scale, inv);
+        }
         let mut clips: BTreeMap<(usize, usize), Runs> = BTreeMap::new();
         let mut hits: BTreeMap<EntityId, Runs> = BTreeMap::new();
 
@@ -245,20 +277,35 @@ impl Timeline {
                     let sx = (x as f64 + bounds.x0) / scale;
                     let pt = Point::new(sx + 0.5 / scale, sy + 0.5 / scale);
                     let tile = tiles.get(x, y);
-                    let (q, best, center) = if pick || !tile.surfaces.is_empty() {
-                        trace(pt, tile)
+                    let (best, center) = if pick || !tile.surfaces.is_empty() {
+                        let candidates = if let Some(ref interior) = tile.interior {
+                            std::slice::from_ref(&interior.index)
+                        } else {
+                            &tile.solids
+                        };
+                        trace(pt, candidates)
                     } else {
-                        ([0.; 3], f64::NEG_INFINITY, None)
+                        (f64::NEG_INFINITY, None)
                     };
                     let solid_order = center.map(|(order, _, _)| order);
                     picked = center.map(|(_, s, _)| s.id);
                     if paint_pixels && !tile.solids.is_empty() {
-                        let color = sample_rgba(sx, sy, 1. / scale, |p| {
-                            trace(p, tile).2.map(|(_, s, n)| s.paint.rgba(n, light))
-                        });
+                        let color = if let Some(interior) = tile.interior {
+                            interior.color
+                        } else {
+                            sample_rgba(sx, sy, 1. / scale, |p| {
+                                trace(p, &tile.solids).1.map(|(_, s, n)| s.paint.rgba(n))
+                            })
+                        };
                         let offset = (y * w + x) * 4;
                         pixels[offset..offset + 4].copy_from_slice(&color);
                     }
+                    let q = if tile.surfaces.is_empty() {
+                        [0.; 3]
+                    } else {
+                        let local = inv * pt;
+                        add(mul(camera.right, local.x), mul(camera.down, local.y))
+                    };
                     for &i in &tile.surfaces {
                         let (order, surface) = &items.planes[i];
                         if !surface.bounds.contains(pt) {
@@ -307,22 +354,24 @@ impl Timeline {
                 }
             }
         }
+        let mut image = Scene::new();
         if paint_pixels {
-            draw_pixels(out.scene, bounds, scale, pixels);
+            draw_pixels(&mut image, bounds, scale, pixels);
         }
         for (id, regions) in hits {
             out.hit_regions.extend(regions.rects.into_iter().map(|r| (id, r)));
         }
-        for ((_, id), spans) in clips {
-            let mut path = BezPath::new();
-            for r in spans.rects {
-                path.extend(r.path_elements(0.1));
-            }
-
-            out.scene.push_clip(peniko::Fill::NonZero, Affine::IDENTITY, &path);
-            out.scene.append(&items.planes[id].1.scene, None);
-            out.scene.pop_layer();
-        }
+        let clips = clips
+            .into_iter()
+            .map(|((_, id), spans)| {
+                let mut path = BezPath::new();
+                for rect in spans.rects {
+                    path.extend(rect.path_elements(0.1));
+                }
+                (id, path)
+            })
+            .collect();
+        cache::RasterChunk { image, clips }
     }
     fn collect_space(
         &self,
@@ -529,6 +578,22 @@ impl Timeline {
         });
         if owner.is_some_and(|g| !g.flat) {
             scene.shade_paints(diffuse(dot(pose.n, items.light)));
+        }
+        if let Some(patches) = &mut items.patches
+            && !patches::mount(
+                patches,
+                parent_id,
+                &g.mount,
+                transform,
+                clip,
+                &scene,
+                self.spatial_raster_scale() * patches::magnification(world),
+                pose,
+                cam,
+                id,
+            )
+        {
+            items.patches = None;
         }
         items.include(bounds);
         items.paint.push(Paint::Surface(items.planes.len()));

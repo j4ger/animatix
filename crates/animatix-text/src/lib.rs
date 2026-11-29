@@ -208,3 +208,19 @@ mod tests;
 #[path = "tests/external_fonts.rs"]
 #[cfg(all(test, not(feature = "bundled-fonts")))]
 mod external_font_tests;
+
+/// Conservative bounds for glyph ink in a non-variable run, in y-down em units.
+pub fn font_ink_extent(data: &[u8], index: u32) -> Option<[f64; 4]> {
+    let face = ttf_parser::Face::parse(data, index).ok()?;
+    let b = face.global_bounding_box();
+    let units = f64::from(face.units_per_em());
+    Some(
+        [
+            f64::from(b.x_min),
+            -f64::from(b.y_max),
+            f64::from(b.x_max),
+            -f64::from(b.y_min),
+        ]
+        .map(|v| v / units),
+    )
+}

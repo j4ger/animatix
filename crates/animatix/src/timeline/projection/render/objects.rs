@@ -48,20 +48,49 @@ impl Timeline {
             return;
         }
         color[3] *= opacity;
+        if color[3] > 0.
+            && let Some(patches) = &mut items.patches
+        {
+            // Use the common reference raster when a cylinder needs to share depth.
+            if color[3] != 1. || g.kind == Kind::Cylinder {
+                items.patches = None;
+            } else if matches!(g.kind, Kind::Box | Kind::Sphere) {
+                patches::collect(patches, id, sample, g, pose, cam, world, items.light, color);
+                if patches.len() > patches::MAX_PATCHES {
+                    items.patches = None;
+                }
+            }
+        }
         let start = items.solids.len();
         let mut bounds: Option<Rect> = None;
+        let gpu_mesh = items.patches.is_some() && color[3] > 0.;
         let mut add_geometry = |(geometry, piece_bounds): (Geometry, Rect)| {
             if !piece_bounds.is_finite() || piece_bounds.is_zero_area() {
                 return;
             }
             bounds = Some(bounds.map_or(piece_bounds, |b| b.union(piece_bounds)));
             if color[3] > 0. {
+                if stroke
+                    && let Some(patches) = &mut items.patches
+                    && let Some(piece) = patches::line_piece(id, &geometry, world, color)
+                {
+                    patches.push(piece);
+                    if patches.len() > patches::MAX_PATCHES {
+                        items.patches = None;
+                    }
+                }
                 items.solids.push((
                     items.serial,
                     Solid {
                         id,
                         bounds: piece_bounds,
-                        paint: SolidPaint::new(color, stroke || g.flat, &geometry, items.light),
+                        paint: SolidPaint::new(
+                            color,
+                            stroke || g.flat,
+                            &geometry,
+                            items.light,
+                            cam,
+                        ),
                         geometry,
                     },
                 ));
@@ -100,6 +129,28 @@ impl Timeline {
             }
         } else if let Some(surface) = &g.surface {
             match surface.mesh(t, env, overrides.and_then(|p| p.get("func"))) {
+                Ok(mesh) if mesh.triangles.is_empty() => {},
+                Ok(mesh) if gpu_mesh => {
+                    let (patch, area) = patches::mesh(
+                        id,
+                        mesh.clone(),
+                        pose,
+                        cam,
+                        world,
+                        color,
+                        (!g.flat).then_some(items.light),
+                    );
+                    items.patches.as_mut().unwrap().push(patch);
+                    bounds = Some(area);
+                    items.deferred_meshes.push(DeferredMesh {
+                        mesh,
+                        pose,
+                        color,
+                        flat: g.flat,
+                        order: items.serial,
+                        id,
+                    });
+                },
                 Ok(mesh) => collect_mesh(
                     &mesh.vertices,
                     &mesh.triangles,
@@ -259,4 +310,38 @@ fn collect_mesh(
             add_geometry(piece);
         }
     }
+}
+
+pub(super) struct DeferredMesh {
+    mesh: std::sync::Arc<crate::scene::SpatialMesh>,
+    pose: Pose,
+    color: [f32; 4],
+    flat: bool,
+    order: usize,
+    id: EntityId,
+}
+
+// A later actor or the layer size limit may require the reference raster.
+pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affine) {
+    if items.deferred_meshes.is_empty() {
+        return;
+    }
+    for m in items.deferred_meshes.drain(..) {
+        collect_mesh(&m.mesh.vertices, &m.mesh.triangles, cam, m.pose, world, &mut |(
+            geometry,
+            bounds,
+        )| {
+            let paint = SolidPaint::new(m.color, m.flat, &geometry, items.light, cam);
+            items.solids.push((
+                m.order,
+                Solid {
+                    id: m.id,
+                    bounds,
+                    paint,
+                    geometry,
+                },
+            ));
+        });
+    }
+    items.solids.sort_by_key(|s| s.0);
 }

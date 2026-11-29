@@ -38,8 +38,33 @@ impl AmxPlayer {
     /// Use `debug_bench_frames` to measure rendering cost.
     pub fn set_render_scale(&mut self, scale: f64) -> f64 {
         let scale = if scale.is_finite() { scale as f32 } else { 1.0 };
-        self.render_scale = scale.clamp(MIN_RENDER_SCALE, MAX_RENDER_SCALE);
+        let scale = scale.clamp(MIN_RENDER_SCALE, MAX_RENDER_SCALE);
+        if self.render_scale != scale {
+            self.dedup.invalidate();
+            self.render_scale = scale;
+        }
         self.render_scale as f64
+    }
+
+    /// Whether this document can use the independent Space3D sampling budget.
+    pub fn uses_spatial_raster(&self) -> bool {
+        self.target
+            .as_ref()
+            .is_some_and(animatix::composition::BuildTarget::uses_spatial_raster)
+    }
+
+    /// Multiply the Space3D sampling density without changing the canvas size.
+    pub fn set_spatial_quality(&mut self, quality: f64) -> f64 {
+        let quality = if quality.is_finite() {
+            quality.clamp(0.25, 1.) as f32
+        } else {
+            1.
+        };
+        if self.spatial_quality != quality {
+            self.spatial_quality = quality;
+            self.dedup.invalidate();
+        }
+        f64::from(quality)
     }
 
     pub fn render_scale(&self) -> f64 {
@@ -53,6 +78,13 @@ impl AmxPlayer {
 
     pub fn raster_height(&self) -> u32 {
         raster_dims(self.dims, self.render_scale).1
+    }
+
+    /// Render a specific time with presentation dedup disabled for this call.
+    /// Use for GPU workload benchmarks that require one submission per sample.
+    pub fn debug_render_frame_uncached(&mut self, time_s: f64) -> Result<bool, JsError> {
+        self.dedup.invalidate();
+        self.render_frame(time_s)
     }
 
     /// Render `frames` times and report CPU cost as JSON:
@@ -91,8 +123,7 @@ impl AmxPlayer {
         for i in 0..frames {
             let t0 = now_ms();
             // Force a draw even at repeated times; dedup would measure a no-op.
-            self.dedup.invalidate();
-            self.render_frame(i as f64 * step)?;
+            self.debug_render_frame_uncached(i as f64 * step)?;
             cpu.push(now_ms() - t0);
         }
         let cpu_ms = cpu.iter().sum::<f64>() / frames as f64;

@@ -177,8 +177,52 @@ entities sample rigid poses from their geometry tracks and compose through the
 ordinary hierarchy. A Plane projects its 2D child tree through an affine
 transform. The engine intersects camera rays with boxes and spheres, then
 combines tiled color images with depth-clipped vector artwork in `Scene`.
-Picking uses the same geometry at the requested time. Each space composites
-at its canvas layer. See the [model geometry and backend measurements](space3d-design.md).
+Box slabs and face colors are prepared per camera sample. Tiles that are
+entirely on one unoccluded face use its constant color, while boundary tiles
+keep the regular subsamples. A bounded cache reuses images and depth clips
+when the sampled geometry matches. The mounted vector artwork still updates
+at the requested time. Each space composites at its canvas layer.
+
+The Web player can request a renderer-owned `Draw::Spatial` for opaque
+solids, round-ended strokes, arrows, sampled curves and meshes. Adjacent
+untextured quads share an instanced draw. The instance holds four corners and
+one copy of the paint and depth parameters. Sphere fragments solve their surface depth and
+normal. A bounded device buffer cache keeps model-space mesh positions and
+face normals across camera changes. Flush face art and independent planes
+share textures keyed by local artwork and density. Independent planes blend
+in depth order over the opaque pass with depth writes disabled. Intersecting
+translucent planes, ambiguous depth ties, picking, authored blending and
+oversized layers use the reference projection path.
+
+Web playback retains the last successfully presented draw list. Advancing
+time or seeking to a visibly identical frame can skip surface acquisition,
+rasterization and submission. Evaluation still samples ordinary timeline
+inputs on every new time. Surface size, render quality and document/input
+generations invalidate reuse. Video sampling and active transitions retain
+their own rendering paths. Effect commands carrying a new shader time also
+trigger a draw. Glyph runs reuse a weakly cached font handle while the same
+font allocation is live, so unchanged labels compare equal.
+
+The frame renderer retains a leading run of evaluated 2D paints when it
+covers a substantial area and draws match across frames. The key includes
+the raster transform, target size and clear color. An axis-aligned spatial
+layer following that run can composite its cropped GPU texture directly.
+When a moving 2D mark sits between the stable paints and a final spatial
+layer, the renderer copies the stable background into a reusable target,
+adds the changed vector suffix there, then composites the spatial layer.
+This preserves their original paint order. If more paints become stable, an
+existing prefix remains valid and can still supply the background. In live
+presentation, the final spatial composite can target a 1:1 RGBA8/BGRA8
+surface directly.
+
+Transient spatial color and depth attachments round their capacity to a
+64-texel grid. The pass draws into the requested viewport, and compositors
+sample that exact region. Small changes in the projected extent can share
+attachments within the same capacity bucket.
+
+Web playback can reduce the local depth sampling density independently of the
+canvas raster. Diagnostics and editing hit regions use the full target density.
+See the [model geometry and backend measurements](space3d-design.md).
 
 ### PropertyTrack
 

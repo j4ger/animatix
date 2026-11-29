@@ -3,7 +3,7 @@
 use super::*;
 use kurbo::Vec2;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) struct Vertex {
     pub(super) point: Point,
     pub(super) depth: f64,
@@ -18,23 +18,20 @@ impl Vertex {
     }
 }
 
+#[derive(Clone, PartialEq)]
 pub(super) enum Geometry {
-    Box {
-        pose: Pose,
-        half: V3,
-        dir: V3,
-    },
+    Box(BoxRay),
     Sphere {
-        projected_center: V3,
+        center: Point,
         radius: f64,
         center_depth: f64,
-        eye: V3,
     },
     Cylinder {
         pose: Pose,
         radius: f64,
         half_height: f64,
         dir: V3,
+        camera: Camera,
     },
     Stroke {
         from: Vertex,
@@ -73,25 +70,16 @@ impl Geometry {
             let center_depth = dot(camera.eye, pose.o);
             (
                 Self::Sphere {
-                    projected_center: sub(pose.o, mul(camera.eye, center_depth)),
+                    center: Point::new(cx, cy),
                     radius,
                     center_depth,
-                    eye: camera.eye,
                 },
                 radius,
                 radius,
             )
         } else {
             (
-                Self::Box {
-                    pose,
-                    half,
-                    dir: [
-                        dot(camera.eye, pose.u),
-                        dot(camera.eye, pose.v),
-                        dot(camera.eye, pose.n),
-                    ],
-                },
+                Self::Box(BoxRay::new(pose, half, camera)),
                 extent(camera.right),
                 extent(camera.down),
             )
@@ -120,6 +108,7 @@ impl Geometry {
                     dot(camera.eye, pose.v),
                     dot(camera.eye, pose.n),
                 ],
+                camera,
             },
             world.transform_rect_bbox(Rect::new(cx - rx, cy - ry, cx + rx, cy + ry)),
         )
@@ -176,30 +165,35 @@ impl Geometry {
         ))
     }
 
-    pub(super) fn intersect(&self, q: V3, pt: Point) -> Option<(f64, V3)> {
+    pub(super) fn intersect(&self, pt: Point) -> Option<(f64, HitFace)> {
         match *self {
-            Self::Box { pose, half, dir } => intersect_box(pose, half, dir, q),
+            Self::Box(ref ray) => {
+                ray.intersect(pt).map(|(depth, face)| (depth, HitFace::Box(face)))
+            },
             Self::Sphere {
-                projected_center,
+                center,
                 radius,
                 center_depth,
-                eye,
             } => {
-                // The ray origin and projected center lie in the camera plane.
-                let d = sub(q, projected_center);
-                let h2 = radius * radius - dot(d, d);
+                let delta = pt - center;
+                let h2 = radius * radius - delta.hypot2();
                 if h2 < 0. {
                     return None;
                 }
                 let h = h2.sqrt();
-                Some((center_depth + h, mul(add(d, mul(eye, h)), 1. / radius)))
+                Some((center_depth + h, HitFace::Normal([delta.x, delta.y, h])))
             },
             Self::Cylinder {
                 pose,
                 radius,
                 half_height,
                 dir,
-            } => intersect_cylinder(pose, radius, half_height, dir, q),
+                camera,
+            } => {
+                let origin = add(mul(camera.right, pt.x), mul(camera.down, pt.y));
+                intersect_cylinder(pose, radius, half_height, dir, origin)
+                    .map(|(depth, normal)| (depth, HitFace::Normal(normal)))
+            },
             Self::Stroke {
                 from,
                 to,
@@ -214,7 +208,7 @@ impl Geometry {
                     (d.dot(delta) * inv_len_sq).clamp(0., 1.)
                 };
                 ((d - p * delta).hypot2() <= radius_sq)
-                    .then_some((from.depth + p * (to.depth - from.depth), [0.; 3]))
+                    .then_some((from.depth + p * (to.depth - from.depth), HitFace::Unlit))
             },
             Self::Triangle {
                 origin,
@@ -223,47 +217,92 @@ impl Geometry {
                 inv_area,
                 du,
                 dv,
-                normal,
+                ..
             } => {
                 let d = pt - origin.point;
                 let a = d.cross(v) * inv_area;
                 let b = u.cross(d) * inv_area;
                 // A small tolerance lets adjacent triangles meet without cracks.
                 (a >= -1e-9 && b >= -1e-9 && a + b <= 1. + 1e-9)
-                    .then_some((origin.depth + a * du + b * dv, normal))
+                    .then_some((origin.depth + a * du + b * dv, HitFace::Unlit))
             },
         }
     }
 }
 
-fn intersect_box(pose: Pose, half: V3, dir: V3, q: V3) -> Option<(f64, V3)> {
-    let o = pose.local_point(q);
-    let mut far = f64::NEG_INFINITY;
-    let mut near = f64::INFINITY;
-    let mut axis = 0;
-    for (i, origin) in o.into_iter().enumerate() {
-        let d = dir[i];
-        let w = half[i];
-        if d.abs() < 1e-10 {
-            if origin.abs() > w {
-                return None;
+#[derive(Clone, Copy)]
+pub(super) enum HitFace {
+    Box(usize),
+    Normal(V3),
+    Unlit,
+}
+
+#[derive(Clone, PartialEq)]
+struct Slab {
+    right: f64,
+    down: f64,
+    offset: f64,
+    near: f64,
+    far: f64,
+    half: f64,
+    inverse: Option<f64>,
+}
+
+#[derive(Clone, PartialEq)]
+pub(super) struct BoxRay {
+    slabs: [Slab; 3],
+    pub(super) normals: [V3; 3],
+    pub(super) max_depth: f64,
+}
+
+impl BoxRay {
+    fn new(pose: Pose, half: V3, camera: Camera) -> Self {
+        let axes = [pose.u, pose.v, pose.n];
+        let dirs = axes.map(|axis| dot(camera.eye, axis));
+        let slabs = std::array::from_fn(|i| {
+            let dir = dirs[i];
+            let inverse = (dir.abs() >= 1e-10).then(|| 1. / dir);
+            let near = half[i].copysign(dir) * inverse.unwrap_or_default();
+            Slab {
+                right: dot(camera.right, axes[i]),
+                down: dot(camera.down, axes[i]),
+                offset: -dot(pose.o, axes[i]),
+                near,
+                far: -near,
+                half: half[i],
+                inverse,
             }
-            continue;
-        }
-        let a = (-w - origin) / d;
-        let b = (w - origin) / d;
-        far = far.max(a.min(b));
-        if a.max(b) < near {
-            near = a.max(b);
-            axis = i;
+        });
+        Self {
+            slabs,
+            normals: std::array::from_fn(|i| mul(axes[i], dirs[i].signum())),
+            max_depth: dot(camera.eye, pose.o)
+                + (0..3).map(|i| dirs[i].abs() * half[i]).sum::<f64>(),
         }
     }
-    if far > near {
-        return None;
+
+    pub(super) fn intersect(&self, pt: Point) -> Option<(f64, usize)> {
+        let mut far = f64::NEG_INFINITY;
+        let mut near = f64::INFINITY;
+        let mut face = 0;
+        for (i, slab) in self.slabs.iter().enumerate() {
+            let origin = slab.right * pt.x + slab.down * pt.y + slab.offset;
+            let Some(inverse) = slab.inverse else {
+                if origin.abs() > slab.half {
+                    return None;
+                }
+                continue;
+            };
+            let delta = origin * inverse;
+            far = far.max(slab.far - delta);
+            let near_face = slab.near - delta;
+            if near_face < near {
+                near = near_face;
+                face = i;
+            }
+        }
+        (far <= near).then_some((near, face))
     }
-    let mut n = [0.; 3];
-    n[axis] = dir[axis].signum();
-    Some((near, pose.vector(n)))
 }
 
 // Intersect the radial cylinder and the axial slab. A ray is parametrized

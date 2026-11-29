@@ -2,7 +2,7 @@
 
 use super::{Environment, Value};
 use crate::timeline::env::{CapturedEnv, FRAME_TIME_IDENT};
-use crate::timeline::modifier_runtime::ir::{CompiledExpr, fast_scalar_intrinsics_are_standard};
+use crate::timeline::modifier_runtime::ir::{CompiledExpr, builtin_name};
 use crate::timeline::plot::{FuncSource, FuncTransition, PlotFuncRef, flatten_blend};
 
 pub(super) fn function_at<'a>(
@@ -51,7 +51,13 @@ pub(super) fn local_source(source: &FuncSource, env: Option<&Environment>) -> bo
     input_key(source, env).is_some()
 }
 
-pub(super) type SampleCacheKey = (usize, Vec<u64>);
+pub(super) type SampleCacheKey = (usize, Dependencies);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Dependencies {
+    numbers: Vec<u64>,
+    helpers: Vec<(Vec<String>, CompiledExpr)>,
+}
 
 pub(super) fn cache_key(
     index: Option<usize>,
@@ -64,56 +70,132 @@ pub(super) fn cache_key(
     Some((index?, input_key(source, Some(env))?))
 }
 
-/// Track numeric values read outside the parameter list. A camera-only change
-/// can reuse model samples, while an animated capture invalidates them.
-fn input_key(source: &FuncSource, env: Option<&Environment>) -> Option<Vec<u64>> {
-    fn gather(
-        expr: &CompiledExpr,
-        args: &[String],
-        capture: &CapturedEnv,
-        env: Option<&Environment>,
-        key: &mut Vec<u64>,
-    ) -> bool {
+/// Numeric plot inputs follow the sampler's live-over-captured precedence.
+struct SampleScope<'a> {
+    env: Option<&'a Environment>,
+    capture: Option<&'a CapturedEnv>,
+    params: &'a [String],
+    plot_bindings: &'a [&'a str],
+}
+
+impl SampleScope<'_> {
+    fn local(&self, name: &str) -> bool {
+        self.params.iter().any(|param| param == name) || self.plot_bindings.contains(&name)
+    }
+
+    fn binding(&self, name: &str) -> Option<&Value> {
+        self.env
+            .and_then(|env| env.get_ref(name))
+            .or_else(|| self.capture.and_then(|capture| capture.0.get(name)))
+    }
+
+    fn gather(&self, expr: &CompiledExpr, key: &mut Dependencies) -> bool {
         match expr {
-            CompiledExpr::Const(_) => true,
-            CompiledExpr::LoadEnv(name) => {
-                if name != FRAME_TIME_IDENT && args.contains(name) {
-                    return true;
-                }
-                let Some(env) = env else { return false };
-                let value = if name == FRAME_TIME_IDENT {
-                    env.frame_time_seconds.map(Value::Num)
-                } else if !name.contains('.') {
-                    env.get(name).or_else(|| capture.0.get(name).cloned())
-                } else {
-                    None
-                };
-                let Some(Value::Num(value)) = value else {
-                    return false;
-                };
-                key.push(value.to_bits());
+            CompiledExpr::Const(Value::Num(value)) => {
+                key.numbers.push(value.to_bits());
                 true
             },
-            CompiledExpr::CallBuiltin(_, items) | CompiledExpr::MakeVec(items) => {
-                items.iter().all(|expr| gather(expr, args, capture, env, key))
+            CompiledExpr::Const(Value::Bool(_) | Value::Null) => true,
+            CompiledExpr::LoadEnv(name) if name == FRAME_TIME_IDENT => {
+                let Some(time) = self.env.and_then(|env| env.frame_time_seconds) else {
+                    return false;
+                };
+                key.numbers.push(time.to_bits());
+                true
             },
-            CompiledExpr::Unary(_, expr) => gather(expr, args, capture, env, key),
+            CompiledExpr::LoadEnv(name) if self.local(name) => true,
+            CompiledExpr::LoadEnv(name) if self.env.is_some() && !name.contains('.') => {
+                let Some(Value::Num(value)) = self.binding(name) else {
+                    return false;
+                };
+                key.numbers.push(value.to_bits());
+                true
+            },
+            CompiledExpr::CallBuiltin(builtin, items) => {
+                let name = builtin_name(builtin);
+                !self.local(name)
+                    && ((self.env.is_none() && self.binding(name).is_none())
+                        || crate::timeline::builtins::is_standard_binding(name, self.binding(name)))
+                    && items.iter().all(|item| self.gather(item, key))
+            },
+            CompiledExpr::CallNamed(name, arguments) => self.gather_helper(name, arguments, key),
+            CompiledExpr::MakeVec(items) => items.iter().all(|item| self.gather(item, key)),
+            CompiledExpr::Unary(_, inner) => self.gather(inner, key),
             CompiledExpr::Binary(left, _, right) => {
-                gather(left, args, capture, env, key) && gather(right, args, capture, env, key)
+                self.gather(left, key) && self.gather(right, key)
             },
             CompiledExpr::Select(condition, yes, no) => {
-                gather(condition, args, capture, env, key)
-                    && gather(yes, args, capture, env, key)
-                    && gather(no, args, capture, env, key)
+                self.gather(condition, key) && self.gather(yes, key) && self.gather(no, key)
             },
             _ => false,
         }
     }
-    fn source_key(source: &FuncSource, env: Option<&Environment>, key: &mut Vec<u64>) -> bool {
+
+    fn gather_helper(
+        &self,
+        name: &str,
+        arguments: &[(Option<String>, CompiledExpr)],
+        key: &mut Dependencies,
+    ) -> bool {
+        let Some(env) = self.env else { return false };
+        // The cap also bounds recursion through cyclic late-bound functions.
+        if key.helpers.len() >= 32
+            || self.local(name)
+            || env.callable_descriptor(name).is_some()
+            || name
+                .strip_prefix("std::")
+                .is_some_and(|name| env.callable_descriptor(name).is_some())
+            || arguments.iter().any(|(name, _)| name.is_some())
+        {
+            return false;
+        }
+        let Some(Value::Closure(params, body, capture)) = self.binding(name) else {
+            return false;
+        };
+        if params.len() != arguments.len() {
+            return false;
+        }
+        key.helpers.push((params.clone(), (**body).clone()));
+        if !arguments.iter().all(|(_, argument)| self.gather(argument, key)) {
+            return false;
+        }
+
+        let child = if let Some(plot_capture) = self.capture {
+            let mut caller = env.clone();
+            plot_capture.merge_missing_into(&mut caller);
+            crate::timeline::utils::closure_environment(&caller, capture)
+        } else {
+            crate::timeline::utils::closure_environment(env, capture)
+        };
+        let plot_bindings = self
+            .plot_bindings
+            .iter()
+            .copied()
+            .filter(|name| !params.iter().any(|param| param == name))
+            .collect::<smallvec::SmallVec<[&str; 2]>>();
+        SampleScope {
+            env: Some(&child),
+            capture: None,
+            params,
+            plot_bindings: &plot_bindings,
+        }
+        .gather(body, key)
+    }
+}
+
+fn input_key(source: &FuncSource, env: Option<&Environment>) -> Option<Dependencies> {
+    fn source_key(source: &FuncSource, env: Option<&Environment>, key: &mut Dependencies) -> bool {
         match source {
             FuncSource::Compiled(args, body, capture) => {
-                gather(body, args, capture, env, key)
-                    && env.is_none_or(|env| fast_scalar_intrinsics_are_standard(body, env))
+                let plot_bindings =
+                    args.iter().map(String::as_str).collect::<smallvec::SmallVec<[&str; 2]>>();
+                SampleScope {
+                    env,
+                    capture: Some(capture),
+                    params: &[],
+                    plot_bindings: &plot_bindings,
+                }
+                .gather(body, key)
             },
             FuncSource::Blend {
                 from,
@@ -125,6 +207,11 @@ fn input_key(source: &FuncSource, env: Option<&Environment>) -> Option<Vec<u64>>
             },
         }
     }
-    let mut key = Vec::new();
+    if env.is_some_and(|env| {
+        !env.let_scopes.borrow().is_empty() || env.bindings.iter().any(Option::is_some)
+    }) {
+        return None;
+    }
+    let mut key = Dependencies::default();
     source_key(source, env, &mut key).then_some(key)
 }

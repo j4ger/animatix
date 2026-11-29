@@ -166,7 +166,7 @@ pub(crate) fn sample_point(
 
 /// Weighted contributions in texture UV and projected scene coordinates.
 /// The renderer adds the projected part after allocating the actual crop.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PointSample {
     pub(crate) uv: [f64; 2],
     position: [f64; 2],

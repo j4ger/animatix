@@ -380,22 +380,29 @@ stage.view = ortho(azimuth_deg:175, pitch_deg:65) [1s]
 
 #[test]
 fn cylinder_side_and_capped_ray_depth_are_exact() {
+    use super::geometry::HitFace;
     let pose = Pose::rigid([0., 0., 0.], [0., 0., 0.]);
     let (top, _) = Geometry::cylinder(pose, 10., 4., Camera::new([0., 90.]), Affine::IDENTITY);
-    let (depth, normal) = top.intersect([6., 0., 0.], Point::ORIGIN).unwrap();
+    let normal_at = |geometry: &Geometry, x, y| {
+        let Some((depth, HitFace::Normal(normal))) = geometry.intersect(Point::new(x, y)) else {
+            panic!("expected a cylinder hit with a normal");
+        };
+        (depth, normal)
+    };
+    let (depth, normal) = normal_at(&top, 6., 0.);
     assert_eq!((depth, normal), (4., [0., 0., 1.]));
-    assert!(top.intersect([8., 8., 0.], Point::ORIGIN).is_none());
+    assert!(top.intersect(Point::new(8., 8.)).is_none());
 
     let (side, bounds) = Geometry::cylinder(pose, 10., 4., Camera::new([0., 0.]), Affine::IDENTITY);
     assert_eq!(bounds, kurbo::Rect::new(-10., -4., 10., 4.));
-    let (depth, normal) = side.intersect([6., 0., 3.], Point::ORIGIN).unwrap();
+    let (depth, normal) = normal_at(&side, 6., -3.);
     assert_eq!((depth, normal), (8., [0.6, 0.8, 0.]));
-    assert!(side.intersect([6., 0., 5.], Point::ORIGIN).is_none());
+    assert!(side.intersect(Point::new(6., -5.)).is_none());
 
     let rotated = Pose::rigid([0., 0., 0.], [90., 0., 0.]);
     let (rotated_bottom, _) =
         Geometry::cylinder(rotated, 10., 4., Camera::new([0., 0.]), Affine::IDENTITY);
-    let (depth, normal) = rotated_bottom.intersect([0.; 3], Point::ORIGIN).unwrap();
+    let (depth, normal) = normal_at(&rotated_bottom, 0., 0.);
     assert!((depth - 4.).abs() < 1e-10 && normal[1] > 0.999_999);
 }
 
@@ -461,4 +468,216 @@ drum.height = 28 [1s]
         assert_eq!(p, Point::new(32., 32. - h / 2.));
         assert_eq!(tl.world.hierarchy(cap).parent, Some(drum));
     }
+}
+
+#[test]
+fn spatial_raster_reuses_depth_but_samples_mounted_art_at_each_time() {
+    for order in ["depth", "authored"] {
+        let tl = timeline(&format!(
+            r#"#0s
+stage: Space3D, at:(32,32), view:"top", order:"{order}" {{
+    block: Box3D, size:(48,48,8), color:hex_color("103050")
+    label: Plane, xyz:(0,0,7) {{
+        plate: Rect, size:(24,24), color:hex_color("334455")
+        mark: Rect, at:(-5,0), size:(5,5), color:hex_color("ff00cc")
+    }}
+}}
+#1s
+stage.label.mark.at = (7,0) [1s]
+#2s
+stage.view = "iso" [1s]
+"#
+        ));
+        let dims = SceneDimensions {
+            width: 64,
+            height: 64,
+        };
+        let raster = |scene: &Scene| {
+            scene
+                .draws()
+                .iter()
+                .find_map(|draw| match draw {
+                    Draw::Fill {
+                        brush: Brush::Image(brush),
+                        ..
+                    } => Some((brush.image.data.id(), brush.image.width)),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let mark_x = |scene: &Scene| {
+            scene
+                .draws()
+                .iter()
+                .find_map(|draw| match draw {
+                    Draw::Fill {
+                        brush: Brush::Solid(color),
+                        transform,
+                        ..
+                    } if color.components[0] == 1. && color.components[1] == 0. => {
+                        Some((*transform * Point::ORIGIN).x)
+                    },
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let start = tl.evaluate(0.5, dims);
+        let moving = tl.evaluate(1.5, dims);
+        assert_eq!(raster(&start), raster(&moving));
+        assert!(mark_x(&moving) > mark_x(&start));
+        assert_ne!(raster(&tl.evaluate(2.5, dims)).0, raster(&moving).0);
+        tl.set_spatial_quality(0.5);
+        let half_density = tl.evaluate(0.5, dims);
+        // The physical crop expands outward to whole pixels at each scale.
+        assert!((raster(&half_density).1 * 2).abs_diff(raster(&start).1) <= 2);
+        assert_eq!(mark_x(&half_density), mark_x(&start));
+        assert_eq!(raster(&sample(&tl, 0.5)).1, raster(&start).1);
+    }
+}
+
+#[test]
+fn gpu_presentation_samples_face_content_and_preserves_picking_on_seek() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top" {
+  body: Box3D, size:(48,48,12) {
+    @top {
+      ink: Rect, at:(-8,0), size:(8,8), color:hex_color("aa3344")
+    }
+  }
+}
+#1s
+ink.at = (8,0) [1s]
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let layer = |scene: Scene| {
+        scene.into_draws().into_iter().find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+    };
+    tl.set_gpu_spatial(true);
+    let first = layer(tl.evaluate(0.5, dims)).expect("mounted face lowered");
+    assert!(first.patches.iter().any(|p| p.artwork.is_some()));
+    assert!(layer(tl.evaluate(2., dims)).unwrap() != first);
+    assert!(layer(tl.evaluate(0.5, dims)).unwrap() == first);
+    assert!(layer(sample(&tl, 0.5)).is_none());
+    assert_eq!(hit(&tl, 24, 32).as_deref(), Some("ink"));
+    tl.set_gpu_spatial(false);
+    assert!(layer(tl.evaluate(0.5, dims)).is_none());
+}
+
+#[test]
+fn mixed_gpu_layers_reuse_model_samples_during_camera_scrub() {
+    use crate::scene::SpatialShape;
+    use std::sync::Arc;
+    let tl = timeline(
+        r#"#0s
+s: Space3D, at:(32,32), view:"iso" {
+  grid: Plane, mount:"top", xyz:(0,0,-12) { tile:Rect, size:(45,45) }
+  hill: SurfacePlot, func:(x,y)=>0.02*x*y, x_domain:(-12,12), y_domain:(-12,12), resolution:9
+  axis: Arrow, from:(-12,0,5), to:(12,0,5), stroke_width:2
+}
+#1s
+s.view = ortho(azimuth_deg:80,pitch_deg:30) [1s]"#,
+    );
+    tl.set_gpu_spatial(true);
+    let mesh_at = |t| {
+        let scene = tl.evaluate(
+            t,
+            SceneDimensions {
+                width: 64,
+                height: 64,
+            },
+        );
+        let layer = scene
+            .draws()
+            .iter()
+            .find_map(|d| match d {
+                Draw::Spatial { layer, .. } => Some(layer),
+                _ => None,
+            })
+            .unwrap();
+        assert!(layer.patches.iter().any(|p| matches!(p.shape, SpatialShape::Stroke { .. })));
+        assert!(matches!(layer.patches.last().unwrap().shape, SpatialShape::Plane { .. }));
+        layer
+            .patches
+            .iter()
+            .find_map(|p| match &p.shape {
+                SpatialShape::Mesh { data, rows, .. } => Some((data.clone(), *rows)),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let (first, rows) = mesh_at(0.);
+    let (orbit, turned) = mesh_at(1.6);
+    assert!(Arc::ptr_eq(&first, &orbit));
+    assert_ne!(rows, turned);
+    assert_eq!(mesh_at(0.).1, rows);
+}
+
+#[test]
+fn intersecting_translucent_planes_keep_reference_depth_order() {
+    let tl = timeline(
+        r#"#0s
+s: Space3D, at:(32,32), view:"top" {
+  a: Plane, mount:"top" { paint_a:Rect, size:(40,40), opacity:0.5 }
+  b: Plane, mount:"top", rotate_deg:(45,0,0) { paint_b:Rect, size:(40,40), opacity:0.5 }
+  mesh: SurfacePlot, func:(x,y)=>0, x_domain:(-12,12), y_domain:(-12,12), resolution:4
+}"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let reference = tl.evaluate(0., dims);
+    tl.set_gpu_spatial(true);
+    let fallback = tl.evaluate(0., dims);
+    assert!(!fallback.draws().iter().any(|p| matches!(p, Draw::Spatial { .. })));
+    // The deferred mesh still paints when the plane ordering rejects the layer.
+    assert!(color(&reference, 32, 32)[3] > 0);
+    assert_eq!(color(&reference, 32, 32), color(&fallback, 32, 32));
+}
+
+#[test]
+fn advancing_lamp_hold_keeps_identical_draws() {
+    let tl = timeline(include_str!("../../../../../../web/content/scenes/space3d.amx"));
+    tl.set_gpu_spatial(true);
+    let dims = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+    let eval = |t| {
+        tl.evaluate_for_presentation_with_inputs(t, dims, &mut None, &Default::default())
+            .unwrap()
+    };
+    let early = eval(0.01);
+    let later = eval(0.042);
+    assert!(early == later);
+    assert!(later != eval(1.));
+}
+
+#[test]
+fn cylinder_preserves_shared_depth_when_gpu_spatial_is_enabled() {
+    let tl = timeline(
+        r#"#0s
+space: Space3D, at:(32,32), view:"top" {
+  saddle: SurfacePlot, func:(x,y)=>0, x_domain:(-22,22), y_domain:(-22,22),
+    resolution:4, color:hex_color("ff0000"), shade:"flat"
+  drum: Cylinder, radius:12, height:12, color:hex_color("0000ff")
+}"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    tl.set_gpu_spatial(true);
+    let scene = tl.evaluate(0., dims);
+    assert!(!scene.draws().iter().any(|d| matches!(d, Draw::Spatial { .. })));
+    assert!(color(&scene, 32, 32)[2] > 200);
+    assert_eq!(color(&scene, 48, 32), [255, 0, 0, 255]);
 }

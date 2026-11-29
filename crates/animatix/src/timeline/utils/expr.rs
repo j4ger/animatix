@@ -734,25 +734,7 @@ pub(crate) fn invoke_closure_value(
         )));
     }
 
-    // NativeFn reachability inside the closure body depends on WHEN the
-    // closure is invoked:
-    // - Frame time: the caller env carries the frozen stdlib base, propagated into the child env
-    //   below.
-    // - Build time (pre-freeze): base is None, but the stdlib lives in the caller's overrides and
-    //   is therefore part of the lexical captures.
-    // Both cases resolve; the fallback `Environment::new()` covers the build
-    // case, where lookup falls back to the merged captures.
-
-    // Propagate the caller's stdlib base so NativeFn values
-    // (e.g. colorscheme samplers) remain reachable inside the
-    // closure body.  Captured overrides are merged on top.
-    let mut child_env = if let Some(base) = env.base.as_ref() {
-        Environment::with_base(std::sync::Arc::clone(base))
-    } else {
-        Environment::new()
-    };
-    child_env.inherit_callables_from(env);
-    captures.merge_into(&mut child_env);
+    let mut child_env = closure_environment(env, captures);
     // Propagate the caller's plot-sampling bindings (e.g. the bound plot
     // argument `x`): they live in binding slots, never in `CapturedEnv`, so
     // a nested closure referencing the outer argument would otherwise
@@ -771,6 +753,17 @@ pub(crate) fn invoke_closure_value(
     }
 
     crate::timeline::modifier_runtime::ir::evaluate_with_geometry(body, &child_env, points)
+}
+
+/// Create the lexical environment shared by invocation and dependency analysis.
+pub(crate) fn closure_environment(env: &Environment, captures: &CapturedEnv) -> Environment {
+    let mut child = env
+        .base
+        .as_ref()
+        .map_or_else(Environment::new, |base| Environment::with_base(std::sync::Arc::clone(base)));
+    child.inherit_callables_from(env);
+    captures.merge_into(&mut child);
+    child
 }
 
 /// Evaluate a method call on a receiver value.

@@ -86,6 +86,7 @@ impl AmxPlayer {
         let width = self.canvas.width().max(1);
         let height = self.canvas.height().max(1);
         if self.config.width != width || self.config.height != height {
+            self.dedup.invalidate();
             self.config.width = width;
             self.config.height = height;
             self.surface.configure(device, &self.config);
@@ -109,6 +110,45 @@ impl AmxPlayer {
                 Some(TransitionCompositor::new(device).map_err(|e| JsError::new(&e))?);
         }
 
+        // Compare resolved drawing commands across advancing time. Transitions
+        // and video have additional inputs outside the vector scene.
+        let plain = match self.target.as_ref() {
+            Some(BuildTarget::SingleScene(tl)) => Some((tl, time_s)),
+            Some(BuildTarget::MultiScene(comp)) => {
+                let (name, local, blend) = comp.evaluate(time_s);
+                comp.scenes
+                    .get(&name)
+                    .filter(|_| blend.is_none())
+                    .map(|sc| (&sc.timeline, local))
+            },
+            None => None,
+        };
+        let evaluated = if let Some((tl, t)) = plain.filter(|_| self.videos.is_empty()) {
+            Some(
+                evaluate_scene(
+                    tl,
+                    t,
+                    self.dims,
+                    self.render_scale,
+                    self.spatial_quality,
+                    &self.runtime_inputs,
+                    &[],
+                )
+                .map_err(|e| JsError::new(&e))?,
+            )
+        } else {
+            None
+        };
+        if self.dedup.same_presentation_context(&signature)
+            && evaluated
+                .as_ref()
+                .is_some_and(|scene| self.presented_scene.as_ref() == Some(scene))
+        {
+            self.frames_deduped += 1;
+            self.dedup.record(signature);
+            return Ok(true);
+        }
+
         let frame = match self.surface.get_current_texture() {
             CurrentSurfaceTexture::Success(frame) | CurrentSurfaceTexture::Suboptimal(frame) => {
                 frame
@@ -120,7 +160,11 @@ impl AmxPlayer {
                 self.dedup.invalidate();
                 return Ok(false);
             },
-            // Timeout/Occluded/Lost/Validation: skip this frame; the shell's
+            CurrentSurfaceTexture::Lost => {
+                self.dedup.invalidate();
+                return Ok(false);
+            },
+            // Timeout/Occluded/Validation: skip this frame; the shell's
             // render loop simply tries again next tick.
             _ => return Ok(false),
         };
@@ -132,34 +176,49 @@ impl AmxPlayer {
             queue,
             dims: self.dims,
             scale: self.render_scale,
+            spatial_quality: self.spatial_quality,
             compositor: self.compositor.as_ref(),
             target: self.target.as_ref(),
             runtime_inputs: &self.runtime_inputs,
             time_s,
         };
-        let frame_result = render_document_for_surface(
-            &mut frame_ctx,
-            Targets {
-                primary: &mut self.offscreen,
-                secondary: &mut self.offscreen_to,
-                composite: &mut self.composite,
-            },
-            SurfaceTarget {
-                view: &surface_view,
-                format: self.config.format,
-            },
-        );
+        let surface = SurfaceTarget {
+            view: &surface_view,
+            format: self.config.format,
+        };
+        let frame_result = if let Some(scene) = &evaluated {
+            let primary = ensure_offscreen(
+                &mut self.offscreen,
+                device,
+                "animatix-web offscreen target",
+                raster_dims(self.dims, self.render_scale),
+                wgpu::TextureUsages::COPY_DST,
+            );
+            draw_scene(&mut frame_ctx, scene, &primary, Some(surface)).map(|_| ())
+        } else {
+            render_document_for_surface(
+                &mut frame_ctx,
+                Targets {
+                    primary: &mut self.offscreen,
+                    secondary: &mut self.offscreen_to,
+                    composite: &mut self.composite,
+                },
+                surface,
+            )
+        };
 
         match frame_result {
             Ok(()) => {
                 drop(surface_view);
                 queue.present(frame);
+                self.presented_scene = evaluated;
                 self.frames_drawn += 1;
                 // Only a presented image is safe to dedup against.
                 self.dedup.record(signature);
                 Ok(true)
             },
             Err(error) => {
+                self.dedup.invalidate();
                 // Never present an acquired image that was not rendered.
                 drop(surface_view);
                 Err(JsError::new(&format!("render failed: {error}")))
@@ -177,6 +236,7 @@ pub(super) struct FrameCtx<'a> {
     pub(super) dims: SceneDimensions,
     /// Raster scale applied to the encoded scene, `MIN_RENDER_SCALE..=MAX_RENDER_SCALE`.
     pub(super) scale: f32,
+    pub(super) spatial_quality: f32,
     pub(super) compositor: Option<&'a TransitionCompositor>,
     /// The document being drawn, or `None` when nothing is loaded.
     pub(super) target: Option<&'a BuildTarget>,
@@ -288,6 +348,8 @@ fn render_document_inner(
             let scale = f64::from(ctx.scale);
             from_timeline.set_raster_scale(scale);
             to_timeline.set_raster_scale(scale);
+            from_timeline.set_spatial_quality(f64::from(ctx.spatial_quality));
+            to_timeline.set_spatial_quality(f64::from(ctx.spatial_quality));
             let shared = plan_shared_actors(from_timeline, blend.from_local, to_timeline, to_local);
             let flip_items = collect_flip_pairs(
                 &shared,
@@ -401,7 +463,30 @@ fn render_timeline(
         time_s,
         suppressed,
     } = pass;
-    timeline.set_raster_scale(f64::from(ctx.scale));
+    let scene = evaluate_scene(
+        timeline,
+        time_s,
+        ctx.dims,
+        ctx.scale,
+        ctx.spatial_quality,
+        ctx.runtime_inputs,
+        suppressed,
+    )?;
+    draw_scene(ctx, &scene, target, surface)
+}
+
+fn evaluate_scene(
+    timeline: &Timeline,
+    time_s: f64,
+    dims: SceneDimensions,
+    scale: f32,
+    quality: f32,
+    inputs: &RuntimeInputs,
+    suppressed: &[String],
+) -> Result<Scene, String> {
+    timeline.set_gpu_spatial(true);
+    timeline.set_raster_scale(f64::from(scale));
+    timeline.set_spatial_quality(f64::from(quality));
     let mut recorder = animatix_render::frame_gpu::SceneRecorder;
     let mut fb: Option<&mut dyn FilterBackend> = Some(&mut recorder);
 
@@ -410,13 +495,13 @@ fn render_timeline(
     let presentation = suppressed.is_empty();
     let scene = if presentation {
         timeline
-            .evaluate_for_presentation_with_inputs(time_s, ctx.dims, &mut fb, ctx.runtime_inputs)
+            .evaluate_for_presentation_with_inputs(time_s, dims, &mut fb, inputs)
             .map_err(|error| error.to_string())?
     } else {
         timeline
             .evaluate_program_with_suppressed(
                 time_s,
-                ctx.dims,
+                dims,
                 DebugRenderOptions::default(),
                 &mut fb,
                 suppressed,
@@ -424,12 +509,21 @@ fn render_timeline(
             .scene
     };
 
+    Ok(scene)
+}
+
+fn draw_scene(
+    ctx: &mut FrameCtx<'_>,
+    scene: &Scene,
+    target: &OffscreenTarget,
+    surface: Option<SurfaceTarget<'_>>,
+) -> Result<bool, String> {
     let scale = ctx.scale.clamp(MIN_RENDER_SCALE, MAX_RENDER_SCALE);
     {
         let transform = kurbo::Affine::scale(f64::from(scale));
         if let Some(surface) = surface {
-            ctx.renderer.render_and_present(
-                &scene,
+            ctx.renderer.present_frame(
+                scene,
                 &target.view,
                 surface.view,
                 transform,
@@ -437,7 +531,7 @@ fn render_timeline(
             )?;
             Ok(true)
         } else {
-            ctx.renderer.render_frame_into(&scene, &target.view, transform)?;
+            ctx.renderer.render_frame_into(scene, &target.view, transform)?;
             Ok(false)
         }
     }

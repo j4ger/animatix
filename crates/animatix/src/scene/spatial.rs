@@ -1,0 +1,105 @@
+//! Device-independent projected geometry for the opaque depth pass.
+use super::{Draw, Scene};
+use kurbo::{Affine, Rect};
+
+/// Immutable sampled surface. Vertices remain in model coordinates across camera changes.
+#[derive(Debug, PartialEq)]
+pub struct SpatialMesh {
+    /// Positions in model space.
+    pub vertices: Vec<[f64; 3]>,
+    /// Signed winding defines the illuminated side.
+    pub triangles: Vec<[usize; 3]>,
+    /// Model-space bounds of the sampled vertices.
+    pub bounds: [[f64; 3]; 2],
+}
+
+/// Shape-specific inputs for a spatial draw.
+#[derive(Clone, PartialEq)]
+pub enum SpatialShape {
+    /// Planar, opaque face or arrow head.
+    Face,
+    /// Analytic sphere with optional camera-space lighting.
+    Sphere {
+        /// Radius in camera-space units.
+        radius: f32,
+        /// Unit lighting direction in the shape’s coordinate system.
+        light: Option<[f32; 3]>,
+    },
+    /// Round-ended line. The span is measured in stroke radii.
+    Stroke {
+        /// Projected length divided by the stroke radius.
+        span: f32,
+    },
+    /// Independent premultiplied artwork, tested against opaque geometry.
+    Plane {
+        /// Paint over opaque samples at equal depth when declared later.
+        include_equal: bool,
+    },
+    /// Model-space geometry, affine rows mapping to canvas X, Y and camera depth.
+    Mesh {
+        /// Shared immutable samples.
+        data: std::sync::Arc<SpatialMesh>,
+        /// Affine transform into canvas coordinates and camera depth.
+        rows: [[f64; 4]; 3],
+        /// Unit lighting direction in the shape’s coordinate system.
+        light: Option<[f32; 3]>,
+    },
+}
+
+/// One draw of a depth-tested model. Its bounds are in
+/// canvas coordinates with increasing Z towards the viewer, in TL, TR, BL, BR order.
+#[derive(Clone, PartialEq)]
+pub struct SpatialPatch {
+    /// Projected vertices in triangle strip order.
+    pub corners: [[f64; 3]; 4],
+    /// Opaque surface paint, already shaded for flat faces.
+    pub color: [f32; 4],
+    /// Geometry and shading used by this draw.
+    pub shape: SpatialShape,
+    /// Mounted paint composited over the face color.
+    pub artwork: Option<FaceArtwork>,
+}
+
+/// Face-local artwork in its own pixel grid. Camera motion reuses the texture.
+#[derive(Clone, PartialEq)]
+pub struct FaceArtwork {
+    /// Vector paints expressed in face-local coordinates.
+    pub scene: Scene,
+    /// Logical rectangle covered by the texture.
+    pub bounds: Rect,
+    /// Requested pixel dimensions before geometry supersampling.
+    pub size: [u32; 2],
+}
+
+/// Cropped, depth-tested space at the requested sampling density.
+#[derive(Clone, PartialEq)]
+pub struct SpatialLayer {
+    /// Logical rectangle covered by the texture.
+    pub bounds: Rect,
+    /// Requested pixel dimensions before geometry supersampling.
+    pub size: [u32; 2],
+    /// Primitives in author order for equal depth.
+    pub patches: Vec<SpatialPatch>,
+}
+
+impl Scene {
+    pub(crate) fn face_local_ink(&self, inverse: Affine) -> Option<Self> {
+        let mut scene = Scene::new();
+        scene.append(self, Some(inverse));
+        // Strip round-off in inverse(camera) * camera. Keep changes many
+        // orders of magnitude smaller than one texel outside the cache key.
+        for draw in &mut scene.draws {
+            let transform = match draw {
+                Draw::Fill { transform, .. }
+                | Draw::Stroke { transform, .. }
+                | Draw::Push { transform, .. }
+                | Draw::Glyphs { transform, .. }
+                | Draw::BlurredRect { transform, .. } => transform,
+                Draw::Pop => continue,
+                _ => return None,
+            };
+            *transform = Affine::new(transform.as_coeffs().map(|v| (v * 1e9).round() / 1e9));
+        }
+        Some(scene)
+    }
+}

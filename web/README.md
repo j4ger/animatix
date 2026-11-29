@@ -837,7 +837,18 @@ distribution scripts and are not asserted here as acceptance evidence.
   `Queue::on_submitted_work_done`, so it waits for submitted work without
   copying pixels the way `debug_readback` does. `set_render_scale(s)` /
   `render_scale()` / `raster_width()` / `raster_height()` are the raster scale
-  the numbers are taken at.
+  the numbers are taken at. Use `debug_render_frame_uncached(t)` to force a
+  single presentation at a chosen timestamp for GPU measurements. Normal
+  `render_frame(t)` can reuse a visible frame across different timestamps.
+  `debug_dedup_stats()` counts submissions and successful reuse separately.
+
+`uses_spatial_raster()` reports whether the loaded document contains a
+`Space3D`. `set_spatial_quality(q)` controls its sampling density as a
+multiplier of the canvas raster scale, in the range 0.25–1 (default 1).
+This leaves layout, canvas size and vector text resolution at their regular
+scale. The embed adjusts the multiplier for slow spatial scenes before
+reducing the target cadence below 30 fps. Pixel readback diagnostics use full
+scene density for comparisons.
 
 > Two probe traps have burned this pipeline before (see `docs/history/2026-09.md`,
 > "The wasm-SVG item that never was"): a scene screenshot catches whatever

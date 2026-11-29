@@ -19,6 +19,14 @@ Keep identifying paint outside the swept footprint, including stroke, caps, join
 
 For straight monotonic travel, project the mark onto the centerline, clamp to the segment and invert the easing to estimate the closest time. Check a nearby boundary if riskier. For curves, transforms or uncertain bounds, use provisional samples/diagnostics to find risk, not as proof. Check a native crop at the actual risky pass against a clear reference crop. No structural warning is not clearance, and permission to overlap one mark doesn't extend to others.
 
+## When depth carries the beat
+
+Place the model in a `Space3D`. A model `Group` moves its parts together. A `Plane` or box face carries flat artwork. For a path through space use a Vec3 `PlotCurve`; for a surface with one height per location use `SurfacePlot`. [Coordinate reference](../../../../docs/spec.md#orthographic-model-spaces) · [Orbiting lamp](../../../../web/content/scenes/space3d.amx) · [Helix](../../../../web/content/scenes/spatial-plot.amx) · [Saddle](../../../../web/content/scenes/spatial-surface.amx)
+
+Give a camera move a visible purpose. To show a shape changing, hold the view while it changes. If another angle reveals where an edge goes, hold the shape there and move the camera. When a second view or readout represents the same quantity, drive both from that quantity. Scrub partway through its change to check agreement, then through the turn to check what becomes visible.
+
+A label on a `Plane, mount:"camera"` faces the camera at its model point and can pass behind foreground geometry. Inspect that pass when the label belongs on the object. Put a caption or scale on the 2D canvas when the viewer needs to read it throughout the move.
+
 ## Connectors to nested ports
 
 Use named points for a fixed attachment, e.g. `from: source.right, to: moving.port.left`. A bare actor endpoint lets the engine choose the facing side. Set `stroke` explicitly. Declare a rear connector before the opaque movers and a foreground mark after them. At an interior pose, check the connector bounds track the actual nested port and verify exposed wire paint; a successful build can still render none.

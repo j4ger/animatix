@@ -1,0 +1,188 @@
+//! Reuse the CPU depth result independently of scene time or mounted art.
+use super::*;
+
+const MAX_SPACES: usize = 4;
+// Bound persistent CPU images and scan-converted masks. Authored order can
+// produce one image per primitive, so account for each isolated layer.
+const MAX_LAYER_PIXELS: f64 = 512. * 1024.;
+const MAX_SOLIDS: usize = 32768;
+const MAX_CLIP_ELEMENTS: usize = 32768;
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct RasterSpace {
+    pub(super) camera: Camera,
+    pub(super) world: Affine,
+    pub(super) bounds: Rect,
+    pub(super) scale: f64,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct PlaneDepth {
+    order: usize,
+    normal: V3,
+    constant: f64,
+    front: f64,
+    bounds: Rect,
+}
+
+fn plane_depth(&(order, ref plane): &(usize, Surface)) -> PlaneDepth {
+    PlaneDepth {
+        order,
+        normal: plane.normal,
+        constant: plane.constant,
+        front: plane.front,
+        bounds: plane.bounds,
+    }
+}
+
+pub(super) fn cacheable(items: &Contents, bounds: Rect, scale: f64) -> bool {
+    if items.solids.len() > MAX_SOLIDS {
+        return false;
+    }
+    let pixels = |rect: Rect| Affine::scale(scale).transform_rect_bbox(rect).expand().area();
+    if items.authored {
+        items
+            .paint
+            .iter()
+            .map(|op| match op {
+                Paint::Solid { bounds: area, .. } => pixels(area.expand().intersect(bounds)),
+                _ => 0.,
+            })
+            .sum::<f64>()
+            <= MAX_LAYER_PIXELS
+    } else {
+        pixels(bounds) * items.planes.len().max(1) as f64 <= MAX_LAYER_PIXELS
+    }
+}
+
+pub(super) struct RasterChunk {
+    pub(super) image: Scene,
+    pub(super) clips: Vec<(usize, BezPath)>,
+}
+
+#[derive(Default)]
+pub(super) struct ModelRaster {
+    pub(super) chunks: Vec<RasterChunk>,
+    pub(super) authored: Vec<Scene>,
+}
+
+impl ModelRaster {
+    pub(super) fn paint(&self, items: &Contents, bounds: Rect, scene: &mut Scene) {
+        if items.authored {
+            let mut layers = self.authored.iter();
+            for &op in &items.paint {
+                match op {
+                    Paint::Surface(i) => scene.append(&items.planes[i].1.scene, None),
+                    Paint::Solid { .. } => {
+                        scene.append(layers.next().expect("isolated solid layer"), None)
+                    },
+                    Paint::Isolate(alpha) => scene.push_layer(
+                        peniko::Fill::NonZero,
+                        peniko::BlendMode::default(),
+                        alpha,
+                        Affine::IDENTITY,
+                        &bounds,
+                    ),
+                    Paint::EndIsolation => scene.pop_layer(),
+                }
+            }
+            return;
+        }
+        for chunk in &self.chunks {
+            scene.append(&chunk.image, None);
+            for (i, path) in &chunk.clips {
+                scene.push_clip(peniko::Fill::NonZero, Affine::IDENTITY, path);
+                scene.append(&items.planes[*i].1.scene, None);
+                scene.pop_layer();
+            }
+        }
+    }
+}
+
+struct Entry {
+    root: EntityId,
+    space: RasterSpace,
+    light: V3,
+    authored: bool,
+    solids: Vec<(usize, Solid)>,
+    planes: Vec<PlaneDepth>,
+    paint: Vec<Paint>,
+    raster: ModelRaster,
+}
+
+#[derive(Default)]
+pub(in crate::timeline) struct SpatialRasterCache {
+    entries: Vec<Entry>,
+}
+
+impl SpatialRasterCache {
+    pub(in crate::timeline) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub(super) fn paint(
+        &self,
+        root: EntityId,
+        space: RasterSpace,
+        items: &Contents,
+        scene: &mut Scene,
+    ) -> bool {
+        let Some(entry) = self.entries.iter().find(|entry| entry.root == root) else {
+            return false;
+        };
+        if entry.space != space
+            || entry.light != items.light
+            || entry.authored != items.authored
+            || entry.solids != items.solids
+            || (items.authored && entry.paint != items.paint)
+            || (!items.authored
+                && !entry.planes.iter().copied().eq(items.planes.iter().map(plane_depth)))
+        {
+            return false;
+        }
+        entry.raster.paint(items, space.bounds, scene);
+        true
+    }
+
+    pub(super) fn insert(
+        &mut self,
+        root: EntityId,
+        space: RasterSpace,
+        items: &Contents,
+        raster: ModelRaster,
+    ) {
+        if raster
+            .chunks
+            .iter()
+            .flat_map(|chunk| &chunk.clips)
+            .map(|(_, path)| path.elements().len())
+            .sum::<usize>()
+            > MAX_CLIP_ELEMENTS
+        {
+            return;
+        }
+        if let Some(index) = self.entries.iter().position(|entry| entry.root == root) {
+            self.entries.remove(index);
+        } else if self.entries.len() == MAX_SPACES {
+            self.entries.remove(0);
+        }
+        self.entries.push(Entry {
+            root,
+            space,
+            light: items.light,
+            authored: items.authored,
+            solids: items.solids.clone(),
+            planes: if items.authored {
+                Vec::new()
+            } else {
+                items.planes.iter().map(plane_depth).collect()
+            },
+            paint: if items.authored {
+                items.paint.clone()
+            } else {
+                Vec::new()
+            },
+            raster,
+        });
+    }
+}

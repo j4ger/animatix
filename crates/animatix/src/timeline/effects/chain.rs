@@ -5,7 +5,7 @@ use crate::timeline::SceneDimensions;
 use crate::timeline::image::SceneImage;
 
 /// A deferred backdrop-blur pass.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct PendingBackdrop {
     /// The area to read from and blur, in render-target pixels. Padded by the
     /// chain's support so the blur samples real pixels at the panel's edge.
@@ -22,7 +22,7 @@ pub struct PendingBackdrop {
 }
 
 /// One resolved effect in a chain.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct EffectInstance {
     /// Which effect to run.
     pub id: EffectId,
@@ -33,7 +33,7 @@ pub struct EffectInstance {
 }
 
 /// An ordered list of effects to apply to a compositing scope.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct EffectChain {
     /// Active instances, in application order.
     pub instances: Vec<EffectInstance>,

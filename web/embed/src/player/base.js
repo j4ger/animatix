@@ -94,6 +94,7 @@ export class AmxPlayerBase extends HTMLElement {
     this._resumeOnScrubEnd = false;
     this._lastSnappedMarker = null;
     // Per-instance adaptive quality (see core.js tick / playback controller).
+    this._spatialQualityStep = 0;
     this._qualityScale = 1; // budget-driven raster multiplier (1 = display match)
     this._displayScale = 1; // display-matched scale cached by _applyRenderScale
     this._pixelScale = 1; // page-wide raster-budget multiplier (1 = within budget)

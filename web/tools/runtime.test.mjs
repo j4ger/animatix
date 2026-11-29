@@ -64,6 +64,34 @@ async function loadPlaybackClass() {
   }
 }
 
+test("spatial quality spends missed-frame budget without resizing the canvas", async () => {
+  const Playback = await loadPlaybackClass();
+  const player = Object.create(Playback.prototype);
+  const quality = [];
+  let hasSpace = false;
+  Object.assign(player, {
+    _player: {
+      uses_spatial_raster: () => hasSpace,
+      set_spatial_quality: (value) => quality.push(value),
+      set_render_scale: () => assert.fail("changed the full canvas raster"),
+    },
+    _spatialQualityStep: 0,
+    _costMs: 40,
+    _lastRenderKey: "held",
+  });
+  assert.equal(player._adaptSpatialQuality(0.5, 0), false);
+  assert.deepEqual(quality, []);
+  hasSpace = true;
+  assert.equal(player._adaptSpatialQuality(0.5, 0), true);
+  assert.equal(player._lastRenderKey, null);
+  assert.deepEqual(quality, [0.85]);
+  player._costMs = 7;
+  player._adaptSpatialQuality(0, 2);
+  assert.deepEqual(quality, [0.85]);
+  player._adaptSpatialQuality(0, 3);
+  assert.deepEqual(quality, [0.85, 1]);
+});
+
 function runtimeInputPlayer(Playback, { playing = false } = {}) {
   const inputs = {};
   const calls = [];

@@ -22,6 +22,45 @@ impl Timeline {
         }
     }
 
+    /// Select renderer-owned depth layers for capable presentation backends.
+    pub fn set_gpu_spatial(&self, enabled: bool) {
+        if self.eval_caches.gpu_spatial.replace(enabled) != enabled {
+            self.eval_caches.frame_cache.borrow_mut().take();
+            self.eval_caches.static_subtree_cache.borrow_mut().clear();
+        }
+    }
+
+    /// Set the sampling multiplier for Space3D during presentation.
+    /// Vector layout and the rest of the canvas retain the target density.
+    pub fn set_spatial_quality(&self, quality: f64) {
+        let quality = if quality.is_finite() {
+            quality.clamp(0.25, 1.)
+        } else {
+            1.
+        };
+        if self.eval_caches.spatial_quality.get().unwrap_or(1.) != quality {
+            self.eval_caches.spatial_quality.set(Some(quality));
+            self.eval_caches.frame_cache.borrow_mut().take();
+            self.eval_caches.static_subtree_cache.borrow_mut().clear();
+            self.eval_caches.spatial_rasters.borrow_mut().clear();
+        }
+    }
+
+    pub(in crate::timeline) fn spatial_raster_scale(&self) -> f64 {
+        self.raster_scale() * self.eval_caches.spatial_quality.get().unwrap_or(1.)
+    }
+
+    /// Whether the timeline contains any orthographic model spaces.
+    pub fn uses_spatial_raster(&self) -> bool {
+        self.world.tracks.iter().any(|(_, id)| {
+            self.world
+                .geometry(id)
+                .projection
+                .as_ref()
+                .is_some_and(|model| model.is_space())
+        })
+    }
+
     /// Invalidate the cached frame, forcing the next evaluation to rebuild it.
     pub fn invalidate_frame_cache(&self) {
         // Every in-place mutation of this document funnels through here, which

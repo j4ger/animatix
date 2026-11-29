@@ -688,6 +688,38 @@ export        showcase_1080p_fps            412 fps     (gpu, latest only)
 
 ## 3.7 Layer W — Web playback (the browser)
 
+### WebGL2 spatial playback baseline
+
+Run the following from the repository root with Node 22+ and Chromium.
+Each package directory contains a wasm-bindgen web build named `amx.js` and
+`amx_bg.wasm`. Build both revisions with the same profile and feature flags.
+Supply one directory to record a baseline or two for a paired comparison.
+
+```sh
+node web/tools/test/spatial-perf.mjs "$BASE_PACKAGE" "$CANDIDATE_PACKAGE" > spatial-perf.json
+```
+
+The runner starts a loopback server and a fresh browser profile, loads the
+bundled Open Sans face and uses each scene’s native canvas size at full quality. A pair runs in baseline, candidate, candidate, baseline order.
+The workloads cover advancing holds in 2D and 3D, a lamp orbit and reverse seeks,
+a lamp with an internal line, a rising helix, a saddle mesh and a moving 2D
+foreground. Each phase measures 36 playback ticks after a six-frame warm-up.
+The report counts submitted and reused frames separately.
+The report keeps the Wasm SHA-256, browser, backend, adapter, raw samples,
+P50/P95, the fraction of callback intervals above 1000/30 ms, and image hashes
+for forward and reverse evaluation. Browser timestamp rounding affects intervals
+close to that cutoff.
+
+Submission measures the synchronous player call. Callback intervals include
+browser scheduling. The separate completion phase reads one canvas pixel
+after each new submission and includes synchronization and readback latency.
+A fully reused hold has no GPU completion samples. Compare
+like metrics on the same adapter. SwiftShader is the default for automated
+reproduction. `SPATIAL_HARDWARE=1` uses Chromium's default adapter selection;
+check the reported renderer when collecting hardware results. This manual
+benchmark has no machine-independent timing threshold.
+
+
 *(added 2026-09-30)*
 
 **Historical snapshot (2026-11-15, `ed3764e4`):** see

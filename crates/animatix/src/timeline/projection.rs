@@ -11,6 +11,7 @@ mod materials;
 mod math;
 mod plot;
 mod render;
+pub(super) use render::SpatialRasterCache;
 mod sampler;
 mod surface;
 use super::modifier_runtime::ir::ModifierOverrides;
