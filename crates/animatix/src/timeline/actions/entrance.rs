@@ -51,9 +51,7 @@ impl BuiltinAction for WipeIn {
                 super::ensure_guard_keyframe(&mut style.fill_opacity, guard_time, 1.0);
             }
 
-            // Reveal pre-keyframe ("hidden by default") targets: wipe_in only
-            // animates stroke_progress/fill_opacity, so lift the seeded
-            // opacity 0 alongside the wipe.
+            // Lift seeded opacity: the vector wipe animates progress and fill, not node opacity.
             let meta = timeline
                 .world
                 .meta
@@ -70,9 +68,7 @@ impl BuiltinAction for WipeIn {
             };
             super::lift_hidden_by_default(style, meta, t_start_ms, opacity_end, easing);
             if !was_hidden {
-                // An explicitly authored `opacity: 0` needs the same lift: the
-                // wipe itself never writes opacity, so the target would stay
-                // invisible for the whole timeline.
+                // Explicit zero is also a reveal seed, even without hidden-by-default.
                 super::reveal_authored_zero_opacity(style, t_start_ms, opacity_end, easing);
             }
 
@@ -83,9 +79,7 @@ impl BuiltinAction for WipeIn {
                 continue;
             }
 
-            // Reveal the fill to its authored value, not blindly to 1.0: a
-            // stroke-only Path (fill_opacity seeded 0) must stay unfilled
-            // after the wipe.
+            // Keep the authored fill endpoint; a stroke-only Path must stay unfilled.
             let authored_fill = style.fill_opacity.get(t_start_ms, 1.0);
 
             style.stroke_progress.ensure(1.0).add_keyframe(t_start_ms, 0.0, Easing::Linear);
@@ -97,7 +91,7 @@ impl BuiltinAction for WipeIn {
     }
 }
 
-/// Fades in the target by animating its overall opacity from 0 to 1.
+/// Fade from zero to the authored opacity (or full opacity for a zero seed).
 pub struct FadeIn;
 
 impl BuiltinAction for FadeIn {
@@ -132,12 +126,8 @@ impl BuiltinAction for FadeIn {
                 }
             }
 
-            // Reveal hidden-by-default targets through the lift: it adds the
-            // same (start, 0) → (end, 1) pair AND clears the
-            // `hidden_by_default` flag, keeping the flag trustworthy for
-            // later entrance actions and diagnostics. The lift cascades into
-            // hidden children so a container fade_in reveals its subtree
-            // (probe 010: Graph-hosted PlotCurves stay seeded at opacity 0).
+            // Use the lift to clear hidden-by-default for later actions/diagnostics,
+            // including hidden descendants such as Graph-hosted PlotCurves (probe 010).
             let was_hidden = timeline
                 .world
                 .meta
@@ -149,9 +139,7 @@ impl BuiltinAction for FadeIn {
                     continue;
                 };
                 let style = timeline.world.style_mut(id);
-                // Settle on the authored opacity. Only an authored 0 is a seed
-                // the entrance has to lift past; a hardcoded 1.0 here would
-                // discard an authored `opacity: 0.25` without a diagnostic.
+                // Only explicit zero is a reveal seed; otherwise settle on authored opacity.
                 let end_opacity = super::entrance_opacity_target(style, t_start_ms);
                 style.opacity.ensure(1.0).add_keyframe(t_start_ms, 0.0, Easing::Linear);
 
@@ -300,9 +288,7 @@ mod tests {
         assert!(report.diagnostics.is_empty());
     }
 
-    /// A rect carrying an explicit opacity, declared *inside* a keyframe so it
-    /// is not hidden-by-default: the authored value is the one the entrance
-    /// action must respect.
+    /// A rect declared inside a keyframe, so its opacity is not hidden-by-default.
     fn rect_decl_with_opacity(label: &str, opacity: f64) -> Stmt {
         let mut decl = rect_decl(label);
         if let Stmt::ActorDecl { props, .. } = &mut decl {
@@ -316,12 +302,8 @@ mod tests {
         decl
     }
 
-    // The four entrance actions must agree on what an authored `opacity` means:
-    // a resting value the action settles on, except for an explicit 0, which is
-    // a "start hidden" seed the action has to reveal. Before this, `fade_in`
-    // forced every target to 1.0 (discarding an authored 0.25 with no
-    // diagnostic) while the reveal actions left an authored 0 in place, keeping
-    // the target invisible for the whole timeline.
+    // Pin the shared entrance contract: preserve authored resting opacity,
+    // but reveal a target seeded at zero.
 
     #[test]
     fn fade_in_settles_on_the_authored_opacity() {
@@ -375,8 +357,7 @@ mod tests {
 
     #[test]
     fn reveal_actions_leave_a_partial_authored_opacity_alone() {
-        // Only 0 is a seed: a wipe must not fade a target that was authored at
-        // 0.25, it should wipe it in at 0.25.
+        // A nonzero authored alpha stays constant throughout the wipe.
         let ast = vec![Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
@@ -420,9 +401,7 @@ mod tests {
 
     #[test]
     fn wipe_in_lifts_hidden_by_default_opacity() {
-        // Regression: a pre-keyframe declaration is seeded `opacity = 0`;
-        // wipe_in animates only stroke_progress/fill_opacity, which used to
-        // leave the target fully transparent forever.
+        // Regression: a fill/progress-only wipe used to leave pre-keyframe targets at zero alpha.
         let ast = vec![
             rect_decl("panel"),
             Stmt::Keyframe {
@@ -450,8 +429,6 @@ mod tests {
 
     #[test]
     fn wipe_in_does_not_stomp_explicit_opacity() {
-        // An explicit `opacity` on the declaration means the actor is not
-        // hidden-by-default; the entrance must preserve the authored value.
         let mut declared = rect_decl("panel");
         if let Stmt::ActorDecl { props, .. } = &mut declared {
             props.push(Property {

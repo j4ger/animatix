@@ -1,10 +1,4 @@
-//! Timing: duration floors, walk order, carry, global map.
-//!
-//! Turns the collected scene graph into playback timing. Two things here are
-//! load-bearing beyond arithmetic: the duration floor (a zero-duration scene
-//! would collapse the global timeline before its incoming transition finishes)
-//! and the carry rebuild (a scene whose predecessor persists actors is built a
-//! second time with the predecessor's bag injected).
+//! Resolve walk order, transition duration floors, timing maps, and carry rebuilds.
 
 use std::collections::BTreeMap;
 
@@ -12,20 +6,15 @@ use super::builder::SceneCollection;
 use super::edges::compute_walk_order;
 use super::*;
 
-/// Floor durations, order the walk, inject carried state.
-///
-/// Mutates `state.scenes` in place: durations are floored so every transition
-/// fits, and a scene with carried state is rebuilt (its first-pass diagnostics
-/// are dropped in favour of the rebuild's authoritative ones).
+/// Fit transitions, then rebuild scenes receiving carry. Rebuild diagnostics
+/// replace those from the first pass.
 pub(super) fn resolve_timing(
     namespaces: &std::collections::HashMap<String, Namespace>,
     options: &BuildOptions<'_>,
     state: &mut SceneCollection,
 ) {
-    // Floor inferred scene durations so a scene with no keyframes still
-    // lasts long enough for its incoming transition to complete. Without
-    // this, a zero-duration target scene collapses the composition's global
-    // timeline and clamps playback before outgoing actions can finish.
+    // Even a scene without keyframes must last through its incoming transition;
+    // otherwise its zero duration clamps playback before outgoing actions finish.
     let mut reverse_edges: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (from, edge) in &state.edges {
         reverse_edges.entry(edge.to_scene.clone()).or_default().push(from.clone());
@@ -47,7 +36,6 @@ pub(super) fn resolve_timing(
         }
     }
 
-    // Compute walk order (following edges, with cycle detection)
     let walk_order = compute_walk_order(
         &state.declaration_order,
         &state.edges,
@@ -58,18 +46,15 @@ pub(super) fn resolve_timing(
 
     inject_carried_state(namespaces, options, &walk_order, &reverse_edges, state);
 
-    // Warn when the last scene in the walk order itself has persistent actors
-    // (persistence flags set but no successor to carry them into).
+    // Warn when persistent targets have no successor.
     if let Some(last_scene_name) = walk_order.last()
         && let Some(last_scene) = state.scenes.get(last_scene_name)
     {
         for (label, flag) in last_scene.timeline.persistence_flags_iter() {
             if flag {
-                // Only warn if this scene really has no outgoing edge.
                 let has_outgoing = state.edges.contains_key(last_scene_name);
                 if !has_outgoing {
-                    // The camera is not an actor, so the warning must not
-                    // call it one — `persist camera` is a reserved target.
+                    // `persist camera` targets the scene transform, not an actor.
                     let subject = if label == animatix_core::property::CAMERA_TARGET {
                         "The scene camera".to_string()
                     } else {
@@ -93,12 +78,8 @@ pub(super) fn resolve_timing(
     }
 }
 
-/// Walk-order carry injection.
-///
-/// For each scene (starting from the second) in walk order, compute the
-/// predecessor's carry bag and rebuild the scene timeline with carry injection.
-/// Scenes without any persistent predecessor actors are not rebuilt: the carry
-/// bag is empty, so the first-pass timeline already is the answer.
+/// Rebuild a scene with its walk predecessor’s carry bag. If nothing persists,
+/// the first-pass timeline is already authoritative.
 fn inject_carried_state(
     namespaces: &std::collections::HashMap<String, Namespace>,
     options: &BuildOptions<'_>,
@@ -106,7 +87,6 @@ fn inject_carried_state(
     reverse_edges: &BTreeMap<String, Vec<String>>,
     state: &mut SceneCollection,
 ) {
-    // Default scene dimensions used for layout re-rooting.
     let default_dims = [
         crate::timeline::SceneDimensions::default().width as f64,
         crate::timeline::SceneDimensions::default().height as f64,
@@ -116,10 +96,8 @@ fn inject_carried_state(
         let scene_name = walk_order[i].clone();
         let pred_name = walk_order[i - 1].clone();
 
-        // Determine if this scene has a successor in walk order.
         let has_successor = i + 1 < walk_order.len();
 
-        // Warn when a scene has more than one predecessor (diamond topology).
         if let Some(preds) = reverse_edges.get(&scene_name)
             && preds.len() > 1
         {
@@ -139,7 +117,6 @@ fn inject_carried_state(
             );
         }
 
-        // Emit PersistTargetNotCarried for the predecessor if it's the last scene.
         if !has_successor && let Some(pred) = state.scenes.get(&pred_name) {
             for (label, flag) in pred.timeline.persistence_flags_iter() {
                 if flag {
@@ -159,7 +136,6 @@ fn inject_carried_state(
             }
         }
 
-        // Compute carry bag from predecessor timeline.
         let (carry_bag, pred_duration_ms, pred_timeline_clone) = {
             let pred = match state.scenes.get(&pred_name) {
                 Some(s) => s,
@@ -167,30 +143,24 @@ fn inject_carried_state(
             };
             let ms = crate::time::sample_tick_millis(pred.duration_s);
             let bag = pred.timeline.compute_carry_bag(ms, has_successor);
-            // Clone only when there is something to carry. The camera is
-            // not an entry, so `persist camera` alone has to count here
-            // too — otherwise a scene that carries only the transform
-            // keeps the timeline built without it.
+            // Camera-only carry also requires rebuilding, despite an empty actor bag.
             if bag.entries.is_empty() && bag.camera.is_none() {
                 continue; // nothing to carry — keep existing timeline
             }
             (bag, ms, pred.timeline.clone())
         };
 
-        // Retrieve the merged AST body for this scene.
         let merged_body = match state.merged_bodies.get(&scene_name) {
             Some(body) => body.clone(),
             None => continue,
         };
 
-        // Discard first-pass diagnostics for this scene; the carry-aware
-        // rebuild will produce the authoritative diagnostics.
+        // Use only the carry-aware diagnostics for the rebuilt scene.
         let scene_subject = format!("scene '{}'", scene_name);
         state
             .diagnostics
             .retain(|d| d.location.subject.as_deref() != Some(scene_subject.as_str()));
 
-        // Rebuild with carry injection.
         let source = state.scene_sources.get(&scene_name).cloned();
         let mut scoped_options = super::builder::source_options(options, source.as_deref());
         scoped_options.instance_methods = state.scene_instance_methods.get(&scene_name);
@@ -242,7 +212,6 @@ pub(super) fn finalize_global_timeline(
             scene_start_times.insert(name.clone(), current_time);
             current_time = crate::time::add_seconds(current_time, scene.duration_s);
 
-            // Apply transition overlap
             if let Some(edge) = edges.get(name)
                 && edge.transition.duration_ms > 0
             {

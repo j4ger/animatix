@@ -15,9 +15,7 @@ pub(crate) fn recompile_text_at_assignment(
     font_ctx: &crate::renderer::text::FontContext,
     text_compiler: &mut crate::renderer::text::TextCompiler,
 ) -> Result<(), RenderError> {
-    // A `.text` (or anchor) write invalidates the declaration-time static glyph
-    // caches: `evaluate_text_paths` would otherwise take its static branch and
-    // replay the old string before the new text-path keyframes are consulted.
+    // Invalidate declaration glyphs so rendering reads the new text-path track.
     text.static_paths = None;
     text.hardware_layout = None;
 
@@ -27,23 +25,16 @@ pub(crate) fn recompile_text_at_assignment(
             .ensure(String::new())
             .add_keyframe(t_start_ms, start_val, Easing::Linear);
     } else {
-        // A step has to be fenced too. With no keyframe just before the stamp,
-        // the previously declared string interpolates all the way into the new
-        // one, and the cross-fade branch in `primitives` then compiles and draws
-        // *both* strings for the whole preceding gap — the roadmap's "static
-        // keyframe `.text =` assignments overprint". The helper fences both
-        // delayed and undated instant assignments one millisecond before the step.
+        // Fence instant changes one millisecond before the step (including delayed
+        // writes); otherwise the prior gap cross-fades and overprints both strings.
         preserve_instant_delayed_value(&mut text.text_content, t_start_ms);
     }
     text.text_content
         .ensure(String::new())
         .add_keyframe(t_end_ms, target_text.clone(), easing);
 
-    // This helper receives a bare track plus the text and geometry tiers (the primitive
-    // assignment path owns no `World`), so derive the projection from the
-    // actor type, which is the same derivation the built-in catalog uses.
-    // Extension overrides live in `World` and are applied by callers that
-    // have one.
+    // Derive caps from actor type because the bare-track path has no World.
+    // World-aware callers apply extension overrides themselves.
     let text_kind = match caps.text {
         Some(crate::timeline::TextKind::Text) | Some(crate::timeline::TextKind::Counter) => {
             crate::renderer::text::TextKind::Text
@@ -132,8 +123,7 @@ pub(crate) fn recompile_text_at_assignment(
         preserve_instant_delayed_value(&mut geometry.layout_size, t_start_ms);
     }
 
-    // Content swaps cross-fade the source and target glyph sets instead of
-    // morphing arbitrary strings through a midpoint string snapshot.
+    // Cross-fade source and target glyphs rather than interpolate strings.
     if duration_ms > 0.0 {
         style
             .morph_options
@@ -148,14 +138,11 @@ pub(crate) fn recompile_text_at_assignment(
             );
     }
 
-    // Compute font metrics for baseline alignment. The inputs are identical to
-    // the `text_compiler.compile_request` call above, so this is a process-wide
-    // cache hit rather than a second Typst compilation.
+    // Reuse identical compile inputs so baseline metrics hit the text cache.
     let (ascent, descent, baseline_offset) =
         match crate::renderer::text::compile_text_cached(&request, font_ctx) {
             Ok(cached) => (cached.ascent, cached.descent, cached.baseline_offset),
-            // The same inputs already compiled successfully above; keep the
-            // previous behavior of defaulting metrics when that ever fails.
+            // Keep default metrics if the otherwise identical compile fails.
             Err(_) => (0.0, 0.0, 0.0),
         };
 

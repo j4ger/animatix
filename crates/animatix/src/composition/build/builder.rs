@@ -1,9 +1,5 @@
-//! Composition assembly: scene collection and the build entry point.
-//!
-//! The build is split into named phases over one [`SceneCollection`]:
-//! [`collect_scenes`] and [`collect_cross_file_scenes`] gather the scene ASTs
-//! and their first-pass timelines, [`super::edges`] resolves `play` edges, and
-//! [`super::timing`] turns the graph into start times and pause points.
+//! Collect first-pass scenes, resolve `play` edges, then build playback timing.
+//! See [`collect_scenes`], [`collect_cross_file_scenes`], [`super::edges`], and [`super::timing`].
 
 use super::edges::resolve_namespace;
 use super::*;
@@ -48,12 +44,8 @@ impl SceneCollection {
 }
 
 impl Composition {
-    /// Build a `Composition` from parsed AST statements with explicit options.
-    ///
-    /// Every scene shares one font context (materialized here if the caller did
-    /// not supply one). `--set` overrides are dropped for scenes: a multi-scene
-    /// program reports that they do not reach it rather than applying them to
-    /// some scenes only — [`BuildTarget::build_with_options`] emits the warning.
+    /// Build scenes with one shared font context. Composition ignores `--set`
+    /// rather than applying it selectively; [`BuildTarget::build_with_options`] warns.
     pub(crate) fn build_with_options(
         statements: &[Stmt],
         namespaces: &std::collections::HashMap<String, Namespace>,
@@ -77,9 +69,7 @@ impl Composition {
         edges::resolve_edges(namespaces, &mut state);
         timing::resolve_timing(namespaces, &scene_options, &mut state);
 
-        // Per-scene Timelines are implementation details of the composition
-        // clock; the single-scene runtime-input API must not escape through
-        // `Composition::scenes`, including after carry-aware rebuilds.
+        // Keep the single-scene hot-input API out of composition timelines, even after carry.
         for scene in state.scenes.values_mut() {
             scene.timeline.runtime_input_names.clear();
         }
@@ -118,12 +108,9 @@ impl Composition {
         diagnostics: &mut Vec<Diagnostic>,
     ) -> Option<(String, Option<Transition>, Option<f64>)> {
         let mut result: Option<(String, Option<Transition>, Option<f64>)> = None;
-        // The play's time comes from the keyframe marker that precedes it
-        // (`#4s` + `play Next`). The parser emits the empty keyframe and the
-        // play as sibling statements, so track the running keyframe time.
+        // Track the preceding keyframe: `#4s` and `play Next` parse as siblings.
         let mut current_time: f64 = 0.0;
-        // Plays nested inside keyframe bodies never reach the composition's
-        // scene graph — warn so authors move them to the scene top level.
+        // Only top-level `play` creates an edge; diagnose nested calls.
         for stmt in body {
             if let Stmt::Keyframe { body: kf_body, .. }
             | Stmt::RelativeKeyframe { body: kf_body, .. } = stmt
@@ -220,8 +207,7 @@ impl Composition {
         result
     }
 
-    /// Extract explicit duration from scene config properties.
-    /// Looks for a `duration` property with a numeric value (in seconds).
+    /// Read explicit scene duration in seconds.
     fn extract_duration_from_config(config: &[Property]) -> Option<f64> {
         for prop in config {
             if prop.name == "duration"
@@ -233,18 +219,12 @@ impl Composition {
         None
     }
 
-    /// Warn on scene-level config keys that are composition-scoped or
-    /// program-scoped and cannot meaningfully be overridden per-scene.
-    ///
-    /// Scene-scoped keys: `colorscheme`, `dynamic_layout`, `duration`.
-    /// Everything else is either composition-scoped (inherited from the
-    /// shared prelude) or unknown.
+    /// Only `colorscheme`, `dynamic_layout`, and `duration` override the prelude per scene.
     fn validate_scene_config(
         config: &[Property],
         scene_name: &str,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        // Keys that are valid at scene level.
         let scene_scoped_keys = animatix_syntax::config_keys::scene_scoped_config_key_names();
 
         for prop in config {
@@ -284,13 +264,9 @@ impl Composition {
     }
 }
 
-/// Separate the shared prelude from the entry file's scene blocks and build
-/// each scene's first-pass timeline.
-///
-/// The first pass is not throwaway: it produces the diagnostics the user sees
-/// and the duration/carry source for scenes that never get rebuilt. A scene
-/// that carries state is rebuilt in [`super::timing::resolve_timing`], which
-/// discards this pass's diagnostics for that scene and replaces them.
+/// Build entry-file scenes with the shared prelude. The first pass provides
+/// durations, carry sources, and diagnostics for scenes not rebuilt by
+/// [`super::timing::resolve_timing`].
 fn collect_scenes(
     statements: &[Stmt],
     namespaces: &std::collections::HashMap<String, Namespace>,
@@ -319,13 +295,9 @@ fn collect_scenes(
                     continue;
                 }
 
-                // Warn on scene-level config keys that are composition-scoped
-                // and cannot meaningfully override the prelude.
                 Composition::validate_scene_config(config, name, &mut state.diagnostics);
 
-                // Build the per-scene timeline: merge prelude + scene body
                 let mut merged_body = state.shared_prelude.clone();
-                // Insert scene config as a Stmt::Config before the scene body
                 merged_body.push(Stmt::Config {
                     settings: config
                         .iter()
@@ -365,18 +337,14 @@ fn collect_scenes(
                 let mut timeline = build_report.output;
                 let play_target =
                     Composition::extract_play_stmt(body, name, &timeline, &mut state.diagnostics);
-                // Runtime input overlays are scoped to a complete single-scene
-                // Timeline. Composition scenes are evaluated through the
-                // composition clock, so do not expose per-scene hot inputs.
+                // Hot inputs belong to single scenes, not the composition clock.
                 timeline.runtime_input_names.clear();
                 let inferred_duration = timeline.duration_seconds();
 
-                // Check for explicit duration in scene config
                 let explicit_duration_s = Composition::extract_duration_from_config(config);
                 let play_time_s = play_target.as_ref().and_then(|(_, _, t)| *t);
                 let duration_s = explicit_duration_s.unwrap_or_else(|| {
-                    // The scene must run long enough for its `play` to
-                    // fire; keyframe-only inference cuts it short.
+                    // Inferred duration must include the scene’s `play` cue.
                     play_time_s.map(|t| inferred_duration.max(t)).unwrap_or(inferred_duration)
                 });
                 if let Some(target) = play_target {
@@ -401,7 +369,6 @@ fn collect_scenes(
             },
             other => {
                 if !in_scene {
-                    // Top-level statements before the first scene are the shared prelude.
                     match other {
                         Stmt::Import { .. }
                         | Stmt::TypeAlias { .. }
@@ -426,24 +393,17 @@ fn collect_scenes(
                             state.shared_prelude.push(other.clone());
                         },
                         _ => {
-                            // Other top-level statements before any scene are unusual.
-                            // We keep them in the prelude but warn.
+                            // Preserve unusual prelude statements but warn.
                         },
                     }
                 }
-                // Statements already inside scene bodies are handled by
-                // the per-scene timeline build.
             },
         }
     }
 }
 
-/// Collect scenes from imported namespaces, transitively.
-///
-/// When a play target references an imported scene (e.g. `play alias::SceneName`),
-/// build a timeline from the imported scene's data and register it — then
-/// process the newly registered scene's own play target so multi-hop chains
-/// (`Hub -> logo::Logo -> slogan::Slogan -> ...`) resolve fully.
+/// Follow imported play targets transitively, e.g.
+/// `Hub -> logo::Logo -> slogan::Slogan -> ...`.
 fn collect_cross_file_scenes(
     namespaces: &std::collections::HashMap<String, Namespace>,
     options: &BuildOptions<'_>,
@@ -496,10 +456,7 @@ fn collect_cross_file_scenes(
             continue;
         };
         {
-            // Build timeline from the cross-file scene's prelude + body.
-            // The entry's shared prelude is prepended too so imported
-            // theme modules (colorscheme declarations) register for
-            // cross-file scenes, matching entry-declared scenes.
+            // Prepend the entry prelude to imported scenes too, so shared theme definitions register.
             let expanded = match expand_imported_scene(scene_data, ns, options.function_context) {
                 Ok(expanded) => expanded,
                 Err(error) => {
@@ -545,8 +502,7 @@ fn collect_cross_file_scenes(
                     .map(|d| d.with_subject(format!("scene '{}'", target))),
             );
             let timeline = build_report.output;
-            // Scene files declare their config at file level (it lands in
-            // the prelude), so also look there for an explicit duration.
+            // Imported file-level duration lives in that file’s prelude.
             let explicit_duration_s = Composition::extract_duration_from_config(&scene_data.config)
                 .or_else(|| {
                     scene_data.file_prelude.iter().find_map(|s| match s {
@@ -577,7 +533,6 @@ fn collect_cross_file_scenes(
             );
             state.declaration_order.push(target.clone());
 
-            // Chain: queue the newly registered scene's own play target.
             if let Some((next_target, next_transition, next_play_time)) = next_play {
                 state
                     .play_targets

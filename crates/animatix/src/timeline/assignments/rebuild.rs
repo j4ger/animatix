@@ -2,7 +2,7 @@ use super::*;
 use crate::ast::Expr;
 use crate::timeline::animation_track::{GeometryTracks, ShapeTracks, StyleTracks};
 
-// Helper: size-like assignments (also write to layout_size)
+// Write size assignments to render geometry and layout extent.
 
 pub(super) fn handle_size_assignment(
     actor_type: &str,
@@ -25,8 +25,7 @@ pub(super) fn handle_size_assignment(
 
     let target_size = match property {
         "size" => {
-            // Accept a Vec2 or an all-numeric 2-element brace list
-            // (`size = {40, 80}`); anything else keeps the previous size.
+            // Accept Vec2 or a numeric brace pair (`size = {40, 80}`); otherwise keep the prior size.
             let val = evaluate_expr_with_lookup_diagnostic(value, env, diagnostics, subject);
             match val.as_ref().and_then(crate::timeline::lookup::list_as_vec2) {
                 Some([w, h]) => [w / 2.0, h / 2.0],
@@ -74,7 +73,6 @@ pub(super) fn handle_size_assignment(
         .ensure_layout_size(default_size)
         .add_keyframe(t_end_ms, target_size, easing);
 
-    // Rebuild vector paths after size change
     rebuild_vector_paths(
         actor_type,
         style,
@@ -107,11 +105,9 @@ pub(super) fn rebuild_vector_paths(
     let size = geometry.size.last(default_size);
     let shape_type = shape.shape_type.last(ShapeType::Rect);
 
-    // ── Special case: Graph actors rebuild axis/grid/tick paths ──
     if shape_type == ShapeType::Graph {
-        // The host's coordinate frame component is the only source for the
-        // rebuilt axes. An absent frame degrades to the component defaults
-        // (linear scales, [-10, 10] domains), never to an env fallback.
+        // Axes use the Graph’s coordinate frame or its defaults (linear, −10 to 10),
+        // never environment fallbacks.
         let frame = coordinate_frame.cloned().unwrap_or_default();
         let stroke_color = style.stroke_color.last(DEFAULT_WHITE);
         let new_paths = build_graph_axis_paths(size, stroke_color, &frame);
@@ -134,19 +130,16 @@ pub(super) fn rebuild_vector_paths(
     let line_to = shape.line_to.last([50.0, 0.0]);
     let arc_angles = shape.arc_angles.last(default_arc);
     let color = style.color.last(DEFAULT_WHITE);
-    // Bare-track helper: derive the projection from the actor type (the same
-    // derivation the catalog performs). `World`-aware callers apply overrides.
+    // Derive caps from the bare track’s type; World-aware callers apply overrides.
     let caps = animatix_core::builtins::caps_for_type(actor_type).unwrap_or_default();
     let stroke_width = style.stroke_width.last(caps.default_stroke_width());
     let stroke_color = style.stroke_color.last(DEFAULT_WHITE);
     let fill_opacity = style.fill_opacity.last(1.0);
 
-    // Build vector shape state and compute paths
     let mut vector_shape_state = VectorShapeState::new(shape_type, size);
     if let VectorShapeState::Rect(rect) = &mut vector_shape_state {
         rect.corner_radius = shape.corner_radius.last(0.0);
     }
-    // Restore shape-specific fields from track data
     match &mut vector_shape_state {
         VectorShapeState::Line(line) => {
             line.line_from = shape.line_from.last([-50.0, 0.0]);
@@ -163,7 +156,6 @@ pub(super) fn rebuild_vector_paths(
             callout.head_size = shape.head_size.last(10.0);
         },
         VectorShapeState::Polygon(poly) => {
-            // Restore points for Polygon actors
             poly.points = shape.points.last(Vec::new());
             if !poly.points.is_empty() {
                 use crate::timeline::KurboShape;
@@ -176,7 +168,6 @@ pub(super) fn rebuild_vector_paths(
             }
         },
         VectorShapeState::Path(path_state) => {
-            // Restore commands for Path actors
             let commands_svg = shape.commands.last(String::new());
             if !commands_svg.is_empty()
                 && let Ok(path) = kurbo::BezPath::from_svg(&commands_svg)
@@ -227,8 +218,6 @@ pub(super) fn rebuild_vector_paths(
         .add_keyframe(t_end_ms, vec![target_vello_path], easing);
 }
 
-// Helper: scale PlotCurve paths when parent Graph resizes
-
 pub(super) fn scale_plot_curve_paths(
     style: &StyleTracks,
     shape: &mut ShapeTracks,
@@ -238,7 +227,6 @@ pub(super) fn scale_plot_curve_paths(
     t_end_ms: u64,
     easing: Easing,
 ) {
-    // Skip if scale is identity
     if (scale_x - 1.0).abs() < f32::EPSILON && (scale_y - 1.0).abs() < f32::EPSILON {
         return;
     }
@@ -253,8 +241,7 @@ pub(super) fn scale_plot_curve_paths(
     let scaled_paths: Vec<VelloPath> = current_paths
         .into_iter()
         .map(|mut vp| {
-            // Owned geometry (unique Arc here): apply the scale in place
-            // instead of building a second BezPath per path per edit.
+            // Reuse uniquely owned geometry instead of allocating paths on resize.
             std::sync::Arc::make_mut(&mut vp.path).apply_affine(scale_transform);
             vp
         })
@@ -274,8 +261,6 @@ pub(super) fn scale_plot_curve_paths(
         .ensure(Vec::new())
         .add_keyframe(t_end_ms, scaled_paths, easing);
 }
-
-// Helper: does this property affect shape geometry?
 
 pub(super) fn affects_shape_geometry(property: &str) -> bool {
     lookup_property(property).is_some_and(|schema| schema.affects_vector_paths())

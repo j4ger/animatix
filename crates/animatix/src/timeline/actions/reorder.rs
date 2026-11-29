@@ -21,7 +21,6 @@ impl BuiltinAction for Swap {
         timeline: &mut Timeline,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        // Need exactly 2 targets
         if action.targets.len() != 2 {
             diagnostics.push(
                 Diagnostic::warning(
@@ -41,9 +40,7 @@ impl BuiltinAction for Swap {
             return;
         }
 
-        // Resolve dotted paths (e.g. `row.b0`, `bars.bar__0`) to concrete
-        // track keys; container actions skip group expansion, so the handler
-        // walks the scene hierarchy itself.
+        // Resolve paths such as `row.b0` and `bars.bar__0`; container actions skip group expansion.
         let resolved: Vec<String> = action
             .targets
             .iter()
@@ -54,7 +51,6 @@ impl BuiltinAction for Swap {
         let child_a = &resolved[0];
         let child_b = &resolved[1];
 
-        // Verify both targets exist
         for target in &resolved {
             if !timeline.world.tracks.contains_key(target) {
                 diagnostics.push(
@@ -69,7 +65,6 @@ impl BuiltinAction for Swap {
             }
         }
 
-        // Find common parent
         let parent = match timeline.find_common_parent(child_a, child_b) {
             Some(p) => p,
             None => {
@@ -88,17 +83,14 @@ impl BuiltinAction for Swap {
             },
         };
 
-        // Parse timing modifiers
         let timing = super::ActionTiming::parse(action, time_ms, diagnostics);
         let easing = timing.easing;
 
         let t_start_ms = timing.t_start_ms;
         let t_end_ms = timing.t_end_ms;
 
-        // Check for overlapping swap on same container. A keyframe strictly
-        // after `t_start_ms` means a previous swap is still in flight; a
-        // keyframe exactly at `t_start_ms` is that swap's end boundary, so
-        // back-to-back swaps (`step`-sequenced loops) are allowed.
+        // A later existing key means a swap is still in flight. Its exact end
+        // is safe, allowing back-to-back swaps in `step` loops.
         if let Some(component) = timeline.child_order(&parent)
             && let Some((&pending_time, _)) =
                 component.track.keyframes.next_keyframe(t_start_ms + 1)
@@ -117,14 +109,11 @@ impl BuiltinAction for Swap {
             return;
         }
 
-        // Get current order. The animated order stores entity ids; the action's
-        // label targets resolve to the same ids so reorder/swap never keys on a
-        // label in the component.
+        // Store entity IDs even though the authored targets are labels.
         let current_order = timeline.get_child_order_ids(&parent, t_start_ms);
         let child_a_id = timeline.get_entity_id(child_a).expect("verified above");
         let child_b_id = timeline.get_entity_id(child_b).expect("verified above");
 
-        // Verify both children are in order
         let idx_a = match current_order.iter().position(|id| *id == child_a_id) {
             Some(i) => i,
             None => {
@@ -161,11 +150,10 @@ impl BuiltinAction for Swap {
             },
         };
 
-        // Create new order
         let mut new_order = current_order.clone();
         new_order.swap(idx_a, idx_b);
 
-        // Set keyframes: hold current order at start time, then transition to new order
+        // Hold the prior order until the swap starts.
         let mut track = timeline
             .child_order(&parent)
             .map(|component| component.track.clone())
@@ -173,7 +161,6 @@ impl BuiltinAction for Swap {
         track.add_keyframe(t_start_ms, current_order, Easing::Linear);
         track.add_keyframe(t_end_ms, new_order, easing);
 
-        // Invalidate frame cache so next evaluation picks up the new order
         timeline.set_child_order_track(&parent, track);
     }
 }
@@ -190,7 +177,6 @@ impl BuiltinAction for Reorder {
         timeline: &mut Timeline,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        // Need exactly 1 target (the container)
         if action.targets.len() != 1 {
             diagnostics.push(
                 Diagnostic::warning(
@@ -212,7 +198,6 @@ impl BuiltinAction for Reorder {
 
         let container = &action.targets[0];
 
-        // Verify container exists
         if !timeline.world.tracks.contains_key(container) {
             diagnostics.push(
                 Diagnostic::warning(
@@ -225,7 +210,6 @@ impl BuiltinAction for Reorder {
             return;
         }
 
-        // Parse the order modifier
         let mut order_expr: Option<&Expr> = None;
         for modifier in &action.modifiers {
             if modifier.name.as_deref() == Some("order") {
@@ -270,12 +254,10 @@ impl BuiltinAction for Reorder {
             },
         };
 
-        // Get current order to validate against. The label view keeps the
-        // diagnostic contract; the id view is what the component stores.
+        // Validate labels for diagnostics; store the resulting IDs.
         let current_order = timeline.get_child_order(container, time_ms as u64);
         let current_order_ids = timeline.get_child_order_ids(container, time_ms as u64);
 
-        // Validate: the new order must contain exactly the same children
         let current_set: std::collections::HashSet<_> = current_order.iter().collect();
         let new_set: std::collections::HashSet<_> = new_order.iter().collect();
 
@@ -294,19 +276,17 @@ impl BuiltinAction for Reorder {
             return;
         }
 
-        // The set check guarantees every label resolves: `current_order` was
-        // derived from live entity ids, so its labels all map back to an id.
+        // The validated labels came from live IDs, so all resolve back.
         let new_order_ids: Vec<crate::timeline::EntityId> =
             new_order.iter().filter_map(|label| timeline.get_entity_id(label)).collect();
 
-        // Parse timing modifiers (excluding 'order')
         let timing = super::ActionTiming::parse_excluding(action, &["order"], time_ms, diagnostics);
         let easing = timing.easing;
 
         let t_start_ms = timing.t_start_ms;
         let t_end_ms = timing.t_end_ms;
 
-        // Check for overlapping reorder on same container
+        // Use the same exact-end boundary as swap.
         if let Some(component) = timeline.child_order(container)
             && let Some((&pending_time, _)) = component.track.keyframes.next_keyframe(t_start_ms)
         {
@@ -324,7 +304,7 @@ impl BuiltinAction for Reorder {
             return;
         }
 
-        // Set keyframes: hold current order at start time, then transition to new order
+        // Hold the prior order until the reorder starts.
         let mut track = timeline
             .child_order(container)
             .map(|component| component.track.clone())
@@ -332,7 +312,6 @@ impl BuiltinAction for Reorder {
         track.add_keyframe(t_start_ms, current_order_ids, Easing::Linear);
         track.add_keyframe(t_end_ms, new_order_ids, easing);
 
-        // Invalidate frame cache so next evaluation picks up the new order
         timeline.set_child_order_track(container, track);
     }
 }
