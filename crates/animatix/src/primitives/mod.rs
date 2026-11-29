@@ -450,6 +450,12 @@ pub static BUILT_INS: &[BuiltIn] = &[
         builtin::container::evaluate_container,
         None,
     ),
+    BuiltIn::new(
+        &animatix_core::builtins::catalog::CYLINDER,
+        &SpatialPrimitive("Cylinder"),
+        builtin::container::evaluate_container,
+        None,
+    ),
 ];
 
 pub use animatix_core::builtins::PrimitiveInfo;

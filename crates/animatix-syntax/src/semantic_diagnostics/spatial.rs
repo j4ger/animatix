@@ -46,7 +46,10 @@ fn value_error(
     let unit = |n: f64| n > 0. && n < 1.;
     let role = role_for_type(ty);
     let pigment = match role {
-        SpatialRole::Box | SpatialRole::Sphere | SpatialRole::HeightField => Some("color"),
+        SpatialRole::Box
+        | SpatialRole::Sphere
+        | SpatialRole::HeightField
+        | SpatialRole::Cylinder => Some("color"),
         role if role.model_stroke() => Some("stroke"),
         _ => None,
     };
@@ -106,13 +109,23 @@ fn value_error(
         ("Space3D", "order", Expr::Str(s)) if !matches!(s.as_str(), "depth" | "authored") => {
             Some("Expected depth or authored")
         },
-        ("Box3D" | "Sphere" | "SurfacePlot", "shade", Expr::Str(s))
+        ("Box3D" | "Sphere" | "SurfacePlot" | "Cylinder", "shade", Expr::Str(s))
             if !matches!(s.as_str(), "flat" | "matte") =>
         {
             Some("Expected matte or flat")
         },
         ("Sphere", "radius", v) if number(v).is_some_and(|n| !n.is_finite() || n <= 0.) => {
             Some("Sphere radius must be finite and positive")
+        },
+        ("Cylinder", "radius", v)
+            if number(v).is_some_and(|n| !((2. * n) as f32).is_finite() || n as f32 <= 0.) =>
+        {
+            Some("Cylinder radius must be finite and positive")
+        },
+        ("Cylinder", "height", v)
+            if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
+        {
+            Some("Cylinder height must be finite and positive")
         },
         ("Box3D", "size", Expr::Tuple(values))
             if values.len() != 3
@@ -253,8 +266,10 @@ impl<'s> Placement<'s> {
         };
         self.record_property_type(Some(info.domain), &info.ty, property, value_span);
         let message = info.domain.property_error(property).or_else(|| {
-            if matches!(info.ty.as_str(), "Space3D" | "Plane" | "Sphere" | "Box3D" | "SurfacePlot")
-                && matches!(property, "shade" | "mount" | "order" | "light_dir" | "double_sided")
+            if matches!(
+                info.ty.as_str(),
+                "Space3D" | "Plane" | "Sphere" | "Box3D" | "SurfacePlot" | "Cylinder"
+            ) && matches!(property, "shade" | "mount" | "order" | "light_dir" | "double_sided")
             {
                 Some("This spatial property must be specified on the declaration")
             } else if info.ty == "SurfacePlot"
@@ -337,6 +352,7 @@ impl<'s> Placement<'s> {
         let required: &[&str] = match (role, domain) {
             (SpatialRole::Box, _) => &["size"],
             (SpatialRole::Sphere, _) => &["radius"],
+            (SpatialRole::Cylinder, _) => &["radius", "height"],
             (SpatialRole::HeightField, _) | (SpatialRole::Curve, Some(Domain::Model)) => &["func"],
             (SpatialRole::Line | SpatialRole::Arrow, Some(Domain::Model)) => &["from", "to"],
             _ => &[],
@@ -396,14 +412,15 @@ impl<'s> Placement<'s> {
         }
         self.domain = role.child_domain().or_else(|| known.then_some(domain).flatten());
         let mut seen = HashSet::new();
+        let face_slots = role.face_slots();
         for child in children {
             if domain == Some(Domain::Model) && role.leaf_in_model() {
                 self.report(ty, &format!("{ty} cannot contain children in model space"), None);
                 break;
             }
-            if role == SpatialRole::Box {
+            if !face_slots.is_empty() {
                 if let InlineItem::SlotFill { slot, items } = child
-                    && FACES.contains(&slot.as_str())
+                    && face_slots.contains(&slot.as_str())
                     && seen.insert(slot)
                 {
                     self.domain = Some(Domain::Surface);
@@ -412,7 +429,12 @@ impl<'s> Placement<'s> {
                         self.visit_inline_item(item);
                     }
                 } else {
-                    self.report(ty, "Box3D expects each named face slot at most once", None);
+                    let message = if role == SpatialRole::Cylinder {
+                        "Cylinder expects @top and @bottom cap slots only, at most once each"
+                    } else {
+                        "Box3D expects each named face slot at most once"
+                    };
+                    self.report(ty, message, None);
                 }
             } else {
                 self.visit_inline_item(child);

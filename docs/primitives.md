@@ -765,6 +765,13 @@ A centered solid with `size:(width, depth, height)`. The six named face slots ac
 
 A centered solid with a positive `radius`. Use `xyz` to position the center. Sphere and Box3D support `color` and the `matte` and `flat` shading modes.
 
+## Cylinder
+
+A solid of positive `radius` and full axial `height`, centered on its local Z axis.
+Use `xyz` and `rotate_deg` for placement. Artwork in `@top` and `@bottom` moves with
+the cap and clips to a circle. Cylinder sides and caps share depth with other solids.
+[Model-space syntax](spec.md#orthographic-model-spaces)
+
 ## Plane
 
 A 2D drawing surface mounted in model space. `mount` selects top, bottom, front, back, left, right, or camera. Declarations inside the surface use their usual 2D coordinates. Use `mount:"camera"` for a readable label that follows a model-space anchor and participates in depth testing. Its orientation comes from the camera. [Coordinates and face directions](spec.md#orthographic-model-spaces) · [Playable instrument demo](assets/space3d-orbit.mp4)

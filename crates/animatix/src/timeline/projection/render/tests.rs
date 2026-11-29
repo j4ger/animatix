@@ -1,3 +1,4 @@
+use super::{Affine, Camera, Geometry, Pose};
 use crate::scene::{Brush, Draw, Scene};
 use crate::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
 use kurbo::Point;
@@ -374,5 +375,90 @@ stage.view = ortho(azimuth_deg:175, pitch_deg:65) [1s]
         assert_eq!(hit(&tl, 39, 35).as_deref(), Some("ink"), "{t}");
         assert_ne!(hit(&tl, 39, 38).as_deref(), Some("ink"), "{t}");
         assert_ne!(hit(&tl, 43, 35).as_deref(), Some("ink"), "{t}");
+    }
+}
+
+#[test]
+fn cylinder_side_and_capped_ray_depth_are_exact() {
+    let pose = Pose::rigid([0., 0., 0.], [0., 0., 0.]);
+    let (top, _) = Geometry::cylinder(pose, 10., 4., Camera::new([0., 90.]), Affine::IDENTITY);
+    let (depth, normal) = top.intersect([6., 0., 0.], Point::ORIGIN).unwrap();
+    assert_eq!((depth, normal), (4., [0., 0., 1.]));
+    assert!(top.intersect([8., 8., 0.], Point::ORIGIN).is_none());
+
+    let (side, bounds) = Geometry::cylinder(pose, 10., 4., Camera::new([0., 0.]), Affine::IDENTITY);
+    assert_eq!(bounds, kurbo::Rect::new(-10., -4., 10., 4.));
+    let (depth, normal) = side.intersect([6., 0., 3.], Point::ORIGIN).unwrap();
+    assert_eq!((depth, normal), (8., [0.6, 0.8, 0.]));
+    assert!(side.intersect([6., 0., 5.], Point::ORIGIN).is_none());
+
+    let rotated = Pose::rigid([0., 0., 0.], [90., 0., 0.]);
+    let (rotated_bottom, _) =
+        Geometry::cylinder(rotated, 10., 4., Camera::new([0., 0.]), Affine::IDENTITY);
+    let (depth, normal) = rotated_bottom.intersect([0.; 3], Point::ORIGIN).unwrap();
+    assert!((depth - 4.).abs() < 1e-10 && normal[1] > 0.999_999);
+}
+
+#[test]
+fn cylinder_caps_pick_only_inside_circle_and_share_depth_with_other_solids() {
+    let tl = timeline(
+        r#"#0s
+space: Space3D, at:(32,32), view:"top" {
+  barrel: Cylinder, radius:16, height:14 {
+    @top { stamp: Rect, size:(40,40), color:hex_color("aaf9e3") }
+    @bottom { serial: Rect, size:(40,40), color:hex_color("ffbd66") }
+  }
+  pin: Sphere, xyz:(0,0,15), radius:4
+}
+#1s
+space.view = "front"
+#2s
+space.view = "bottom"
+#3s"#,
+    );
+    let samples = [
+        (0., (Some("pin"), Some("stamp"))),
+        (1., (Some("barrel"), Some("barrel"))),
+        (2., (Some("serial"), Some("serial"))),
+        (0., (Some("pin"), Some("stamp"))),
+    ];
+    for (t, expected) in samples {
+        sample(&tl, t);
+        let a = hit(&tl, 32, 32);
+        let b = hit(&tl, 45, 32);
+        let c = hit(&tl, 45, 45);
+        assert_eq!((a.as_deref(), b.as_deref()), expected, "{t}");
+        assert!(matches!(c.as_deref(), None | Some("space")), "{t}: {c:?}");
+    }
+}
+
+#[test]
+fn cylinder_radius_reflows_cap_while_height_moves_its_anchor() {
+    let tl = timeline(
+        r#"#0s
+space: Space3D, at:(32,32), view:"front" {
+  drum: Cylinder, radius:8, height:12 {
+    @top { mark: Rect, size:(50%,50%) }
+  }
+}
+#1s
+drum.radius = 16 [1s]
+drum.height = 28 [1s]
+#2s"#,
+    );
+    let drum = tl.get_entity_id("drum").unwrap();
+    let cap = tl.get_entity_id("drum.top").unwrap();
+    let mark = tl.get_entity_id("mark").unwrap();
+    let g = tl.world.geometry(drum).projection.as_ref().unwrap();
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    for (t, r, h) in [(1000, 8., 12.), (1500, 12., 20.), (2000, 16., 28.)] {
+        assert_eq!(g.face_dimensions(t), Some([2. * r, 2. * r, h]));
+        assert_eq!(tl.world.geometry(mark).layout_size_get(t), Some([r as f32 / 2.; 2]));
+        let p = tl.actor_world_affine("drum.top", t, dims).unwrap() * Point::ORIGIN;
+        assert_eq!(p, Point::new(32., 32. - h / 2.));
+        assert_eq!(tl.world.hierarchy(cap).parent, Some(drum));
     }
 }

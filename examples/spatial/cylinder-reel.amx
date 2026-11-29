@@ -1,0 +1,71 @@
+// One reel: the stripes are wider than the discs and are clipped by the caps.
+config { canvas_size:(832,468), duration:7.8 }
+
+let ink = hex_color("0f1927")
+let stage = hex_color("142335")
+let edge = hex_color("31485c")
+let paper = hex_color("eef5f8")
+let slate = hex_color("9ab0bc")
+let teal_ink = hex_color("205b68")
+let mint_ink = hex_color("92e3d0")
+let gold_ink = hex_color("ffca87")
+let copper_ink = hex_color("b8784b")
+let spool_core = hex_color("273a4f")
+let axle_color = hex_color("a5bdc9")
+
+#0s
+  backdrop: Rect, at:(416,234), size:(832,468), fill_gradient:linear(132,{ink,hex_color("21394b"),ink})
+  stage_card: Rect, at:(553,234), size:(460,344), corner_radius:24, color:stage, stroke:edge, stroke_width:1.2
+  x_guide: Line, from:(335,234), to:(771,234), stroke:edge, stroke_width:1
+  y_guide: Line, from:(553,76), to:(553,392), stroke:edge, stroke_width:1
+  catalog_rail: Line, from:(55,112), to:(267,112), stroke:edge, stroke_width:1.2
+  id_tag: Text, at:(57,86), text_anchor:"left", text:"WORKSHOP  /  07", font_size:13,
+    font_weight:700, letter_spacing:1.8, color:mint_ink
+  title: Text, at:(52,168), text_anchor:"left", text:"Cable reel", font_size:49, font_weight:700, color:paper
+  description: Text, at:(56,212), text_anchor:"left", text:"One axle. Two marked ends.", font_size:17, color:slate
+
+  key_a: Rect, at:(69,302), size:(24,24), corner_radius:6, color:mint_ink
+  letter_a: Text, at:(69,302), text:"A", font_size:13, font_weight:700, color:ink
+  caption_a: Text, at:(96,302), text_anchor:"left", text:"Top cap", font_size:15, color:paper
+  key_b: Rect, at:(69,339), size:(24,24), corner_radius:6, color:gold_ink
+  letter_b: Text, at:(69,339), text:"B", font_size:13, font_weight:700, color:ink
+  caption_b: Text, at:(96,339), text_anchor:"left", text:"Bottom cap", font_size:15, color:paper
+  rig: Space3D, at:(553,234), scale:1.46, view:ortho(azimuth_deg:21,pitch_deg:33),
+    light_dir:(-0.65,0.2,0.9) {
+    reel: Group {
+      core: Cylinder, radius:44, height:90, color:spool_core
+      for z, i in {-34,-22,-10,2,14,26,38} {
+        wrap[i]: Cylinder, xyz:(0,0,z), radius:47, height:3, color:copper_ink
+      }
+      top_flange: Cylinder, xyz:(0,0,49), radius:84, height:14, color:teal_ink {
+        @top {
+          top_stripe: Rect, at:(0,-41), size:(220,21), color:mint_ink
+          top_hairline: Rect, at:(0,-24), size:(220,3), color:mint_ink
+          top_mark: Text, at:(-39,23), text:"A", font_size:31, font_weight:700, color:mint_ink
+          top_serial: Text, at:(32,28), text:"07", font_size:14, font_weight:700, color:paper
+          top_rim: Ellipse, size:(157,157), fill_opacity:0, stroke:mint_ink, stroke_width:1.2
+        }
+      }
+      bottom_flange: Cylinder, xyz:(0,0,-49), radius:84, height:14, color:copper_ink {
+        @bottom {
+          bottom_stripe: Rect, at:(0,43), size:(220,22), color:gold_ink
+          bottom_hairline: Rect, at:(0,25), size:(220,3), color:gold_ink
+          bottom_mark: Text, at:(-39,-20), text:"B", font_size:31, font_weight:700, color:gold_ink
+          bottom_serial: Text, at:(32,-26), text:"07", font_size:14, font_weight:700, color:ink
+          bottom_rim: Ellipse, size:(157,157), fill_opacity:0, stroke:gold_ink, stroke_width:1.2
+        }
+      }
+      top_axle: Cylinder, xyz:(0,0,62), radius:17, height:19, color:axle_color
+      bottom_axle: Cylinder, xyz:(0,0,-62), radius:17, height:19, color:axle_color
+    }
+  }
+
+#0.45s
+  rig.view = "top" [1.30s, ease:ease_in_out]
+#2.25s
+  rig.view = "front" [1.30s, ease:ease_in_out]
+#4.05s
+  rig.view = "bottom" [1.30s, ease:ease_in_out]
+#5.90s
+  rig.view = ortho(azimuth_deg:21,pitch_deg:33) [1.60s, ease:ease_in_out]
+#7.8s

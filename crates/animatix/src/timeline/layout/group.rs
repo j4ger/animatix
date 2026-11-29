@@ -71,9 +71,9 @@ impl Timeline {
         self.reflow_group_children(id, t, diagnostics, 0, [false; 2]);
     }
 
-    /// Carry a box dimension keyframe through its six drawing surfaces and
+    /// Carry an authored size change through drawing surfaces and
     /// the ordinary layout tracks of relative artwork on each face.
-    pub(crate) fn resize_box_faces(
+    pub(crate) fn resize_solid_faces(
         &mut self,
         id: EntityId,
         start: u64,
@@ -101,8 +101,8 @@ impl Timeline {
             }
         }
         for t in [Some(seed), (end != seed).then_some(end)].into_iter().flatten() {
-            let Some(crate::timeline::Value::Vec3(dimensions)) =
-                self.world.geometry(id).projection.as_ref().and_then(|g| g.read("size", t))
+            let Some(dimensions) =
+                self.world.geometry(id).projection.as_ref().and_then(|g| g.face_dimensions(t))
             else {
                 return;
             };

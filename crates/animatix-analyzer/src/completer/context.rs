@@ -29,8 +29,10 @@ impl CompletionContext {
                 .map(|prefix| CompletionContext::NamespacePosition { prefix })
                 .unwrap_or(CompletionContext::Unknown),
             TokenKind::At
-                if super::spatial::CursorSpace::at(tokens, byte, symbols, None).owner
-                    == Some("Box3D") =>
+                if super::spatial::CursorSpace::at(tokens, byte, symbols, None)
+                    .owner
+                    .map(animatix_core::spatial::role_for_type)
+                    .is_some_and(|role| !role.face_slots().is_empty()) =>
             {
                 CompletionContext::FaceSlot
             },

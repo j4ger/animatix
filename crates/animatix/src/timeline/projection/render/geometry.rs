@@ -30,6 +30,12 @@ pub(super) enum Geometry {
         center_depth: f64,
         eye: V3,
     },
+    Cylinder {
+        pose: Pose,
+        radius: f64,
+        half_height: f64,
+        dir: V3,
+    },
     Stroke {
         from: Vertex,
         to: Vertex,
@@ -92,6 +98,31 @@ impl Geometry {
         };
         let bounds = world.transform_rect_bbox(Rect::new(cx - rx, cy - ry, cx + rx, cy + ry));
         (geometry, bounds)
+    }
+
+    pub(super) fn cylinder(
+        pose: Pose,
+        radius: f64,
+        half_height: f64,
+        camera: Camera,
+        world: Affine,
+    ) -> (Self, Rect) {
+        let [cx, cy] = camera.xy(pose.o);
+        let rx = super::super::cylinder_extent(pose, radius, half_height, camera.right);
+        let ry = super::super::cylinder_extent(pose, radius, half_height, camera.down);
+        (
+            Self::Cylinder {
+                pose,
+                radius,
+                half_height,
+                dir: [
+                    dot(camera.eye, pose.u),
+                    dot(camera.eye, pose.v),
+                    dot(camera.eye, pose.n),
+                ],
+            },
+            world.transform_rect_bbox(Rect::new(cx - rx, cy - ry, cx + rx, cy + ry)),
+        )
     }
 
     pub(super) fn stroke(from: Vertex, to: Vertex, radius: f64, world: Affine) -> (Self, Rect) {
@@ -163,6 +194,12 @@ impl Geometry {
                 let h = h2.sqrt();
                 Some((center_depth + h, mul(add(d, mul(eye, h)), 1. / radius)))
             },
+            Self::Cylinder {
+                pose,
+                radius,
+                half_height,
+                dir,
+            } => intersect_cylinder(pose, radius, half_height, dir, q),
             Self::Stroke {
                 from,
                 to,
@@ -227,4 +264,52 @@ fn intersect_box(pose: Pose, half: V3, dir: V3, q: V3) -> Option<(f64, V3)> {
     let mut n = [0.; 3];
     n[axis] = dir[axis].signum();
     Some((near, pose.vector(n)))
+}
+
+// Intersect the radial cylinder and the axial slab. A ray is parametrized
+// toward the eye; the greater surviving depth is the visible surface.
+fn intersect_cylinder(
+    pose: Pose,
+    radius: f64,
+    half_height: f64,
+    [dx, dy, dz]: V3,
+    q: V3,
+) -> Option<(f64, V3)> {
+    let [x, y, z] = pose.local_point(q);
+    let a = dx * dx + dy * dy;
+    let r2 = radius * radius;
+    let (radial_lo, radial_hi) = if a <= 1e-24 {
+        if x * x + y * y > r2 {
+            return None;
+        }
+        (f64::NEG_INFINITY, f64::INFINITY)
+    } else {
+        let cross = x * dy - y * dx;
+        let discriminant = a * r2 - cross * cross;
+        if discriminant < 0. {
+            return None;
+        }
+        let mid = -(x * dx + y * dy) / a;
+        let span = discriminant.sqrt() / a;
+        (mid - span, mid + span)
+    };
+    let (axial_lo, axial_hi) = if dz.abs() <= 1e-12 {
+        if z.abs() > half_height {
+            return None;
+        }
+        (f64::NEG_INFINITY, f64::INFINITY)
+    } else {
+        let sign = dz.signum();
+        ((-sign * half_height - z) / dz, (sign * half_height - z) / dz)
+    };
+    let depth = radial_hi.min(axial_hi);
+    if radial_lo.max(axial_lo) > depth {
+        return None;
+    }
+    let normal = if axial_hi <= radial_hi {
+        [0., 0., dz.signum()]
+    } else {
+        [(x + dx * depth) / radius, (y + dy * depth) / radius, 0.]
+    };
+    Some((depth, pose.vector(normal)))
 }

@@ -98,11 +98,11 @@ impl Timeline {
                 && let Some(receiver) = self.world.get_id(actor.label())
                 && id != receiver
                 && ((self.world.actor_type(receiver) == "Plane"
-                    && self
-                        .world
-                        .hierarchy(receiver)
-                        .parent
-                        .is_some_and(|p| self.world.actor_type(p) == "Box3D"))
+                    && self.world.hierarchy(receiver).parent.is_some_and(|p| {
+                        !animatix_core::spatial::role_for_type(self.world.actor_type(p))
+                            .face_slots()
+                            .is_empty()
+                    }))
                     || matches!(
                         self.world.caps(receiver).shape,
                         Some(

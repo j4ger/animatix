@@ -24,3 +24,11 @@ ages. Open the single AMX file to edit both the leaf and the emitter.
 - **A saddle surface.** Two curves cut through the center of a height field and show how it bends along each axis. [AMX source](../web/content/scenes/spatial-surface.amx) · [Video](../docs/assets/spatial-surface.mp4)
 
 Run either scene with `animatix-gui` or choose it in the Playground. [Model-space syntax](../docs/spec.md#orthographic-model-spaces)
+
+## Cylinders
+
+- [Cable reel](spatial/cylinder-reel.amx): the camera passes the curved winding and both printed end caps; the axle occludes each cap.
+- [Rotary dial](spatial/cylinder-dial.amx): the cap mark turns past a fixed pointer while a model-space curve passes around the housing.
+- [Service hatch](spatial/cylinder-hatch.amx): two instances use the same assembly. Its cylinder shaft, loop-generated rails, and tray shadow stay local to each one.
+
+Open the scenes with the native CLI or workbench. Each uses `Cylinder` inside a `Space3D`.

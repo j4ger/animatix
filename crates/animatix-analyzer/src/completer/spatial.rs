@@ -1,7 +1,7 @@
 //! Read the enclosing actor bodies from the token prefix. Completion runs while
 //! the declaration under the cursor may still be syntactically incomplete.
 use super::*;
-use animatix_core::spatial::{Domain, FACES, SpatialRole, role_for_type};
+use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
 
 #[derive(Clone)]
 struct Scope<'a> {
@@ -113,8 +113,10 @@ impl<'a> CursorSpace<'a> {
                             Some(Domain::Canvas)
                         },
                         Some(face)
-                            if current.owner.map(role_for_type) == Some(SpatialRole::Box)
-                                && FACES.contains(&face) =>
+                            if current
+                                .owner
+                                .map(role_for_type)
+                                .is_some_and(|role| role.face_slots().contains(&face)) =>
                         {
                             Some(Domain::Surface)
                         },
@@ -149,15 +151,22 @@ impl<'a> CursorSpace<'a> {
     }
 }
 
-pub(super) fn face_slots() -> Vec<CompletionItem> {
-    FACES
-        .into_iter()
+pub(super) fn face_slots(owner: SpatialRole) -> Vec<CompletionItem> {
+    let (kind, region) = if owner == SpatialRole::Cylinder {
+        ("Cylinder cap", "cap")
+    } else {
+        ("Box3D face", "face")
+    };
+    owner
+        .face_slots()
+        .iter()
+        .copied()
         .map(|face| CompletionItem {
             label: face.to_owned(),
             kind: CompletionKind::Snippet,
-            detail: Some("Box3D face".into()),
+            detail: Some(kind.into()),
             detail_message: None,
-            documentation: Some("2D artwork centered on this box face.".into()),
+            documentation: Some(format!("2D artwork centered on this {region}.")),
             insert_text: Some(format!("{face} {{\n  ${{1}}\n}}")),
         })
         .collect()

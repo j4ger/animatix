@@ -26,6 +26,7 @@ pub enum SpatialRole {
     Arrow,
     Curve,
     HeightField,
+    Cylinder,
 }
 
 pub fn role_for_type(actor_type: &str) -> SpatialRole {
@@ -36,13 +37,23 @@ impl SpatialRole {
     /// A fixed child coordinate domain, or None when the actor inherits its host.
     pub const fn child_domain(self) -> Option<Domain> {
         match self {
-            Self::Space | Self::Box => Some(Domain::Model),
+            Self::Space | Self::Box | Self::Cylinder => Some(Domain::Model),
             Self::Plane => Some(Domain::Surface),
             _ => None,
         }
     }
+    pub const fn face_slots(self) -> &'static [&'static str] {
+        match self {
+            Self::Box => &FACES,
+            Self::Cylinder => &["top", "bottom"],
+            _ => &[],
+        }
+    }
     pub const fn model_only(self) -> bool {
-        matches!(self, Self::Plane | Self::Box | Self::Sphere | Self::HeightField)
+        matches!(
+            self,
+            Self::Plane | Self::Box | Self::Sphere | Self::HeightField | Self::Cylinder
+        )
     }
     pub const fn model_stroke(self) -> bool {
         matches!(self, Self::Line | Self::Arrow | Self::Curve)
@@ -63,7 +74,7 @@ impl Domain {
             (Self::Canvas, SpatialRole::Space) => None,
             (_, SpatialRole::Space) => Some("Place Space3D on the outer 2D canvas"),
             (Self::Model, SpatialRole::Planar) => {
-                Some("Place 2D artwork inside a Plane or a Box3D face slot")
+                Some("Place 2D artwork inside a Plane or a solid's face slot")
             },
             (Self::Model, _) => None,
             (_, role) if role.model_only() => Some("This actor requires a Space3D parent"),

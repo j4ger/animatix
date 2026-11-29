@@ -256,8 +256,7 @@ impl Timeline {
         }
 
         for (label, id) in self.world.tracks.iter() {
-            if self.world.geometry(id).projection.is_some() && self.world.actor_type(id) == "Box3D"
-            {
+            if self.world.geometry(id).projection.as_ref().is_some_and(|g| g.has_faces()) {
                 self.inject_face_queries(id, label, time_ms, scene_dimensions, overrides, env);
             }
             // Index the build-fixed injection plan rather than format and hash keys per actor.

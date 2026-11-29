@@ -110,6 +110,14 @@ impl Timeline {
                 ),
                 Err(message) => self.report_model_geometry(id, t, message),
             }
+        } else if g.kind == Kind::Cylinder {
+            add_geometry(Geometry::cylinder(
+                pose,
+                f64::from(sample.radius),
+                f64::from(sample.height) * 0.5,
+                cam,
+                world,
+            ));
         } else if matches!(g.kind, Kind::Box | Kind::Sphere) {
             let half = if g.kind == Kind::Box {
                 sample.dimensions.map(|v| f64::from(v) / 2.)

@@ -16,14 +16,17 @@ impl FrameGeometry<'_> {
     pub(in crate::timeline) fn face_center(&self, args: &[Value]) -> Result<Value, EvalError> {
         if let [Value::ActorRef(actor), Value::Str(name)] = args
             && let Some(id) = actor.entity_id()
-            && self.timeline.world.actor_type(id) == "Box3D"
-            && animatix_core::spatial::FACES.contains(&name.as_str())
+            && animatix_core::spatial::role_for_type(self.timeline.world.actor_type(id))
+                .face_slots()
+                .contains(&name.as_str())
             && let Some(face) = actor.child_resolved(name)
             && let Some(p) = self.actor_point(&face, ActorPoint::Origin)
         {
             return Ok(Value::Vec2([p.x, p.y]));
         }
-        Err(EvalError::TypeMismatch("expected a Box3D and a named face".into()))
+        Err(EvalError::TypeMismatch(
+            "expected a Box3D or Cylinder and a supported face name".into(),
+        ))
     }
     fn actor_point(
         &self,

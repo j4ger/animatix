@@ -1255,3 +1255,54 @@ let edge = canvas.from
         );
     }
 }
+
+#[test]
+fn cylinder_dimensions_and_caps_use_the_model_and_surface_contracts() {
+    let source = r#"
+#0s
+  stage: Space3D {
+    roller: Cylinder, radius:10, height:26, xyz:(5,0,0), rotate_deg:(0,90,0), shade:"flat" {
+      @top { mark: Line, from:(0,0), to:(3,4) }
+      @bottom { label: Text, text:"B" }
+    }
+  }
+  let cap = roller.face("top")
+  let loc = roller.face_center("bottom")
+#1s
+  stage.roller.height = 38 [1s]
+  stage.roller.radius = 12 [1s]
+"#;
+    let analyzer = Analyzer::new(source);
+    for code in [
+        "type-mismatch",
+        "invalid-property-value",
+        "unknown-property",
+        "unknown-type",
+    ] {
+        let messages = messages_for_code(&analyzer, code);
+        assert!(messages.is_empty(), "unexpected {code}: {messages:?}");
+    }
+
+    let invalid = source
+        .replace("radius:10", "radius:-10")
+        .replace("height:26, ", "")
+        .replace("@bottom", "@front")
+        .replace("stage.roller.height = 38", "stage.roller.height = 0")
+        .replace("stage.roller.radius = 12", "stage.roller.radius = -12");
+    let issues = messages_for_code(&Analyzer::new(&invalid), "invalid-property-value");
+    for want in [
+        "radius must be finite and positive",
+        "requires height on first declaration",
+        "expects @top and @bottom",
+        "height must be finite and positive",
+    ] {
+        assert!(issues.iter().any(|msg| msg.contains(want)), "missing {want}: {issues:?}");
+    }
+    assert_eq!(issues.iter().filter(|m| m.contains("radius must")).count(), 2);
+    let on_canvas = Analyzer::new("loose: Cylinder, radius:4, height:8");
+    assert!(
+        messages_for_code(&on_canvas, "invalid-property-value")
+            .iter()
+            .any(|m| m.contains("requires a Space3D parent"))
+    );
+}

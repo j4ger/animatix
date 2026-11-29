@@ -6,7 +6,7 @@ use crate::{
     scene::Scene,
     timeline::TrackAccessor,
 };
-use kurbo::{Affine, BezPath, Point, Rect, Shape};
+use kurbo::{Affine, BezPath, Circle, Point, Rect, Shape};
 use std::collections::{BTreeMap, HashMap};
 mod coverage;
 mod geometry;
@@ -365,6 +365,7 @@ impl Timeline {
                 Kind::Group
                     | Kind::Box
                     | Kind::Sphere
+                    | Kind::Cylinder
                     | Kind::Curve
                     | Kind::Line
                     | Kind::Arrow
@@ -384,7 +385,8 @@ impl Timeline {
             return;
         };
         let pose = sample.placed(g, parent, owner_size, cam);
-        let isolate = items.authored && opacity < 1. && matches!(g.kind, Kind::Box | Kind::Group);
+        let isolate =
+            items.authored && opacity < 1. && (g.kind == Kind::Group || g.kind.has_faces());
         if isolate {
             items.paint.push(Paint::Isolate(opacity));
         }
@@ -395,6 +397,7 @@ impl Timeline {
         match g.kind {
             Kind::Box
             | Kind::Sphere
+            | Kind::Cylinder
             | Kind::Curve
             | Kind::Line
             | Kind::Arrow
@@ -410,6 +413,7 @@ impl Timeline {
             Kind::Group
             | Kind::Box
             | Kind::Sphere
+            | Kind::Cylinder
             | Kind::Curve
             | Kind::Line
             | Kind::Arrow
@@ -422,7 +426,7 @@ impl Timeline {
                 world,
                 cam,
                 pose,
-                (g.kind == Kind::Box).then_some(sample.dimensions),
+                sample.face_owner(g.kind),
                 opacity,
                 frame,
                 out,
@@ -465,13 +469,20 @@ impl Timeline {
         let parent_id = self.world.hierarchy(id).parent;
         let owner = parent_id
             .and_then(|p| self.world.geometry(p).projection.as_ref())
-            .filter(|p| p.kind == Kind::Box);
+            .filter(|p| p.kind.has_faces());
         let clip = owner_size.map(|d| {
             let [w, h] = super::face_size(&g.mount, d.map(f64::from));
             Rect::from_center_size(Point::ORIGIN, (w, h))
         });
-        if let Some(rect) = clip {
-            scene.push_clip(peniko::Fill::NonZero, transform, &rect);
+        let clip_path = clip.map(|r| {
+            if owner.is_some_and(|g| g.kind == Kind::Cylinder) {
+                Circle::new(Point::ORIGIN, r.width() * 0.5).to_path(0.1)
+            } else {
+                r.to_path(0.1)
+            }
+        });
+        if let Some(path) = &clip_path {
+            scene.push_clip(peniko::Fill::NonZero, transform, path);
         }
         let hit_start = out.hit_regions.len();
         let hits = if frame.debug_options.compute_hit_regions {
@@ -525,7 +536,7 @@ impl Timeline {
             order,
             Surface {
                 hits,
-                clip: clip.map(|r| transform * r.to_path(0.1)),
+                clip: clip_path.map(|path| transform * path),
                 scene,
                 normal: pose.n,
                 constant: dot(pose.o, pose.n),

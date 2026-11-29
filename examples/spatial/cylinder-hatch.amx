@@ -1,0 +1,63 @@
+// Both cases share the same assembly; the right instance opens and lifts its pin.
+config { canvas_size:(832,468), duration:6.6 }
+let night = hex_color("10202f")
+let panel_ink = hex_color("203645")
+let steel = hex_color("527e8f")
+let trim = hex_color("335466")
+let mint_ink = hex_color("86e8d4")
+let copper_ink = hex_color("ffc179")
+let paper = hex_color("f3f8fa")
+let muted = hex_color("a2b9c1")
+
+component InspectionCase {
+  pub fn swing(angle: Num, travel: Duration = 950ms) {
+    return fit_duration(animation: #{ self.hinge.rotate_deg = (angle,0,0) [1s, ease:ease_in_out] }, duration: travel)
+  }
+  pub fn lift(height: Num, travel: Duration = 750ms) {
+    return fit_duration(animation: #{ self.pin.xyz = (0,8,height) [1s, ease:ease_in_out] }, duration: travel)
+  }
+  tray: Box3D, xyz:(0,0,-8), size:(112,76,16), color:steel
+  for x, i in {-52,52} {
+    rail[i]: Box3D, xyz:(x,0,7), size:(8,76,14), color:trim
+  }
+  hinge: Group, xyz:(0,-38,17) {
+    lid: Box3D, xyz:(0,38,0), size:(112,76,5), color:steel {
+      @top {
+        faceplate: Rect, size:(74,26), corner_radius:5, color:night
+        glyph: Text, text:"SERVICE", font_size:11, font_weight:700, letter_spacing:1.5, color:paper
+      }
+      @bottom {
+        pad: Rect, size:(92,59), fill_opacity:0, stroke:mint_ink, stroke_width:1.4
+      }
+    }
+  }
+  shaft: Cylinder, xyz:(0,-38,17), rotate_deg:(0,90,0), radius:4.8, height:126, color:mint_ink
+  pin: Sphere, xyz:(0,8,6), radius:6, color:copper_ink,
+    contact_shadow:contact(receiver:tray.face("top"), footprint:(28,25), fade_height:30)
+}
+
+#0s
+  backdrop: Rect, at:(416,234), size:(832,468), fill_gradient:linear(130,{night,hex_color("213c47"),night})
+  tag: Text, at:(49,55), text:"MECHANISM  /  03", text_anchor:"left", font_size:14, font_weight:700,
+    color:mint_ink, letter_spacing:2
+  title: Text, at:(46,100), text:"Inside a service hatch", text_anchor:"left", font_size:39, font_weight:700, color:paper
+  subtitle: Text, at:(49,141), text:"Two copies. Only the right one moves.", text_anchor:"left", font_size:17, color:muted
+  left_card: Rect, at:(226,297), size:(328,228), corner_radius:18, color:panel_ink, stroke:trim, stroke_width:1.2
+  right_card: Rect, at:(607,297), size:(328,228), corner_radius:18, color:panel_ink, stroke:trim, stroke_width:1.2
+  left_caption: Text, at:(226,423), text:"REFERENCE", font_size:13, font_weight:700, letter_spacing:1.2, color:muted
+  right_caption: Text, at:(607,423), text:"INSPECTION", font_size:13, font_weight:700, letter_spacing:1.2, color:mint_ink
+  lab: Space3D, at:(416,299), scale:1.29, view:ortho(azimuth_deg:12,pitch_deg:37), light_dir:(-0.5,0.5,1) {
+    reference: InspectionCase, xyz:(-150,0,0)
+    active: InspectionCase, xyz:(150,0,0)
+  }
+#0.65s
+  active.swing(angle:110)
+#2s
+  active.lift(height:30)
+#3.05s
+  lab.view = ortho(azimuth_deg:19,pitch_deg:51) [1.15s, ease:ease_in_out]
+#4.45s
+  active.lift(height:6)
+#5.35s
+  active.swing(angle:0, travel:850ms)
+#6.6s

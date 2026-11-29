@@ -1,5 +1,5 @@
 use super::*;
-use animatix_core::spatial::{Domain, FACES, SpatialRole, role_for_type};
+use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
 
 struct ExprPlanCollector<'a> {
     table: &'a mut SymbolTable,
@@ -610,7 +610,7 @@ impl SymbolTable {
             InlineItem::SlotMarker => {},
             InlineItem::Expr(expr, _) => self.collect_expr_plans(expr, component_depth),
             InlineItem::SlotFill { slot, items, .. } => {
-                let domain = if owner == SpatialRole::Box && FACES.contains(&slot.as_str()) {
+                let domain = if owner.face_slots().contains(&slot.as_str()) {
                     Some(Domain::Surface)
                 } else {
                     domain

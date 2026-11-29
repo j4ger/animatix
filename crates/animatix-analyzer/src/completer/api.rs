@@ -27,8 +27,9 @@ pub fn completions_at(
         _ => None,
     };
     let space = spatial::CursorSpace::at(tokens, byte, symbols, receiver);
+    let owner = space.owner.map_or(SpatialRole::Planar, role_for_type);
     match context {
-        Some(CompletionContext::FaceSlot) => items.extend(spatial::face_slots()),
+        Some(CompletionContext::FaceSlot) => items.extend(spatial::face_slots(owner)),
         None => {
             items.extend(snippet_completions());
             items.extend(keyword_completions(symbols));
@@ -140,11 +141,10 @@ pub fn completions_at(
     }
 
     if let Some(domain) = space.domain {
-        let owner = space.owner.map(role_for_type);
         items.retain(|item| {
             item.kind != CompletionKind::Type
-                || (owner != Some(SpatialRole::Box)
-                    && !(domain == Domain::Model && owner.is_some_and(SpatialRole::leaf_in_model))
+                || (owner.face_slots().is_empty()
+                    && !(domain == Domain::Model && owner.leaf_in_model())
                     && (animatix_core::builtins::caps_for_type(&item.label).is_none()
                         || domain.placement_error(&item.label).is_none()))
         });

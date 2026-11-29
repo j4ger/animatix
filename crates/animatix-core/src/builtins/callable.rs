@@ -757,8 +757,18 @@ fn sequence_catalog() -> Vec<CallableDescriptor> {
 
 fn construction_catalog() -> Vec<CallableDescriptor> {
     let mut out = Vec::new();
-    for (name, result) in [("face", T::Actor), ("face_center", T::Vec2)] {
-        out.push(descriptor(name, vec![param("box", T::Actor), param("name", T::Str)], result));
+    for (name, result, help) in [
+        ("face", T::Actor, "Get a named Box3D face or Cylinder cap."),
+        (
+            "face_center",
+            T::Vec2,
+            "Get the scene-space center of a Box3D face or Cylinder cap.",
+        ),
+    ] {
+        out.push(CallableDescriptor {
+            help: help.into(),
+            ..descriptor(name, vec![param("box", T::Actor), param("name", T::Str)], result)
+        });
     }
     out.push(descriptor(
         "ortho",

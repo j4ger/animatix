@@ -1,0 +1,96 @@
+// The mark on the dial turns; the arrow on the housing stays put.
+config { canvas_size:(864,486), duration:7.2 }
+
+let ink = hex_color("101b29")
+let panel = hex_color("172839")
+let rim = hex_color("395367")
+let plate = hex_color("684d79")
+let body = hex_color("4c3862")
+let grid = hex_color("9e85ae")
+let gold = hex_color("ffcf87")
+let paper = hex_color("edf3f6")
+let muted = hex_color("9db5c5")
+let ticks = hex_color("d5c6df")
+let on_circle = (r,a)=>(r*cos(a),r*sin(a))
+let check_stripe = (u)=>(84*cos(u),84*sin(u),-7+8*sin(u))
+
+#0s
+#cue:aligned
+  backdrop: Rect, at:(432,243), size:(864,486), color:ink
+  plate_bg: Rect, at:(574,244), size:(462,386), corner_radius:22,
+    color:panel, stroke:rim, stroke_width:1
+  horizon: Line, from:(366,103), to:(782,103), stroke:rim, stroke_width:1
+  figure_id: Text, at:(367,82), text_anchor:"left", text:"ROTARY DIAL",
+    font_weight:700, font_size:12, letter_spacing:1.8, color:muted
+
+  eyebrow: Text, at:(47,82), text_anchor:"left", text:"A FIXED REFERENCE",
+    font_weight:700, font_size:12, letter_spacing:2.2, color:gold
+  heading_a: Text, at:(45,128), text_anchor:"left", text:"Which part",
+    font_weight:700, font_size:41, color:paper
+  heading_b: Text, at:(45,175), text_anchor:"left", text:"turns?", font_weight:700,
+    font_size:41, color:paper
+  rule: Line, from:(47,220), to:(313,220), stroke:rim, stroke_width:1
+  label_a: Text, at:(47,261), text_anchor:"left", text:"The two marks line up.",
+    font_size:18, color:paper
+  label_b: Text, at:(47,289), text_anchor:"left", text:"One is fixed to the case.",
+    font_size:18, color:muted
+
+  assembly: Space3D, at:(560,255), scale:1.16, light_dir:(-0.5,0.45,1),
+    view:ortho(azimuth_deg:-12,pitch_deg:64) {
+    case: Cylinder, radius:106, height:34, xyz:(0,0,-45), color:rim {
+      @bottom {
+        inset: Ellipse, size:(161,161), color:panel
+        rim_line: Ellipse, size:(144,144), fill_opacity:0, stroke:muted, stroke_width:1
+        underline: Line, from:(-41,13), to:(41,13), stroke:rim, stroke_width:2
+        serial: Text, at:(0,-6), text:"DATUM", font_size:21, font_weight:700,
+          letter_spacing:1.4, color:paper
+        for a,i in {0,pi/2,pi,3*pi/2} {
+          bolt[i]: Ellipse, at:on_circle(90,a), size:(7,7), color:muted
+        }
+      }
+    }
+    axle: Cylinder, radius:45, height:14, xyz:(0,0,-27), color:ink
+    knob: Group {
+      dial: Cylinder, radius:82, height:66, xyz:(0,0,7), color:body {
+        @top {
+          center: Ellipse, size:(66,66), color:plate
+          ring: Ellipse, size:(112,112), fill_opacity:0, stroke:grid, stroke_width:1
+          for a,i in {0,pi/6,pi/3,pi/2,2*pi/3,5*pi/6,pi,7*pi/6,4*pi/3,3*pi/2,5*pi/3,11*pi/6} {
+            tick[i]: Line, from:on_circle(59,a), to:on_circle(71,a), stroke:ticks, stroke_width:2.4
+          }
+          // Overshoot the disk on purpose: the cap should clip this at its silhouette.
+          moving: Line, from:(34,0), to:(102,0), stroke:gold, stroke_width:4
+          hub: Ellipse, size:(15,15), color:gold
+        }
+      }
+      // A shallow wrap crosses the near/far visibility boundary on the same solid.
+      check: PlotCurve, func:check_stripe, t_domain:(0,2*pi), stroke:gold,
+        stroke_width:2.2, tolerance:0.15
+    }
+    // The case pointer ends outside the dial rim; it belongs to the stationary frame.
+    fixed: Arrow, from:(127,0,39), to:(90,0,39), stroke:paper,
+      stroke_width:2.6, head_size:9.5
+  }
+
+#0.85s
+  label_a.text = "The gold mark turns."
+  label_b.text = "The white arrow stays put."
+  assembly.knob.rotate_deg = (0,0,112) [2.05s, ease:ease_in_out]
+
+#1.35s
+  assembly.view = ortho(azimuth_deg:101,pitch_deg:24) [2.1s, ease:ease_in_out]
+
+#3.5s
+#cue:side
+  label_a.text = "The line wraps the dial."
+  label_b.text = "The far side disappears."
+
+#4.55s
+  assembly.view = ortho(azimuth_deg:0,pitch_deg:-66) [1.8s, ease:ease_in_out]
+
+#5.9s
+#cue:underneath
+  label_a.text = "Underneath, the case"
+  label_b.text = "has its own markings."
+
+#7.2s

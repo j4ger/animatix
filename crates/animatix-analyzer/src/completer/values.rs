@@ -39,7 +39,9 @@ pub(super) fn value_for_property(
         },
         (Some("Space3D"), Some("order")) => &["depth", "authored"],
         (Some("Plane"), Some("mount")) => &animatix_core::spatial::PLANE_MOUNTS,
-        (Some("Box3D" | "Sphere" | "SurfacePlot"), Some("shade")) => &["matte", "flat"],
+        (Some("Box3D" | "Sphere" | "SurfacePlot" | "Cylinder"), Some("shade")) => {
+            &["matte", "flat"]
+        },
         (Some("PlotCurve"), Some("kind")) if domain == Some(Domain::Model) => &["parametric"],
         _ => &[],
     };

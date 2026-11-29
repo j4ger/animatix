@@ -307,3 +307,35 @@ stage: Space3D {
     assert!(complete_space(source, "stage.axis.from.").iter().any(|item| item.label == "z"));
     assert!(!complete_space(source, "canvas.from.").iter().any(|item| item.label == "z"));
 }
+
+#[test]
+fn cylinder_completes_cap_slots_methods_and_dimensions() {
+    let source = r#"
+stage: Space3D {
+  drum: Cylinder, height:16, radius:20, shade:"matte" {
+    @top { label: Text, text:"A" }
+  }
+}
+#1s
+  stage.drum.radius = 12
+  let p = drum.face_center("top")
+"#;
+    let model = complete_space(source, "  drum: ");
+    assert!(model.iter().any(|item| item.label == "Cylinder"));
+    let caps = complete_space(source, "    @");
+    assert_eq!(
+        caps.iter().map(|item| item.label.as_str()).collect::<Vec<_>>(),
+        ["top", "bottom"]
+    );
+    let on_cap = complete_space(source, "label: ");
+    assert!(on_cap.iter().any(|item| item.label == "Text"));
+    assert!(!on_cap.iter().any(|item| item.label == "Cylinder"));
+    let model_properties = complete_space(source, "stage.drum.");
+    for property in ["height", "radius"] {
+        assert!(model_properties.iter().any(|item| item.label == property));
+    }
+    let choices = complete_space(source, "drum.face_center(");
+    assert!(choices.iter().any(|item| item.insert_text.as_deref() == Some("\"top\"")));
+    assert!(choices.iter().any(|item| item.insert_text.as_deref() == Some("\"bottom\"")));
+    assert!(!choices.iter().any(|item| item.insert_text.as_deref() == Some("\"front\"")));
+}

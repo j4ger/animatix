@@ -29,6 +29,13 @@ enum Kind {
     Arrow,
     Curve,
     HeightField,
+    Cylinder,
+}
+
+impl Kind {
+    fn has_faces(self) -> bool {
+        matches!(self, Self::Box | Self::Cylinder)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -49,6 +56,8 @@ pub(crate) struct ProjectedGeometry {
     path: Option<plot::ModelPath>,
     #[cfg_attr(feature = "serde", serde(default))]
     surface: Option<Box<surface::SurfacePlot>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    height: Option<Box<PropertyTrack<f32>>>,
 }
 
 impl Interpolate for [f32; 3] {
@@ -97,16 +106,26 @@ pub(super) fn register(env: &mut Environment) {
         "face",
         Value::NativeFn(Arc::new(|args, env| {
             let [Value::ActorRef(actor), Value::Str(name)] = args else {
-                return Err(EvalError::TypeMismatch("face expects a box and face name".into()));
+                return Err(EvalError::TypeMismatch(
+                    "face expects a Box3D or Cylinder and face name".into(),
+                ));
             };
             if !animatix_core::spatial::FACES.contains(&name.as_str()) {
                 return Err(EvalError::TypeMismatch("unknown box face".into()));
             }
-            let child = actor.child(name);
             if env.get_ref(&format!("{}.$box", actor.label())).is_none() {
-                return Err(EvalError::TypeMismatch("face requires a declared Box3D".into()));
+                if env.get_ref(&format!("{}.$cylinder", actor.label())).is_none() {
+                    return Err(EvalError::TypeMismatch(
+                        "face requires a declared Box3D or Cylinder".into(),
+                    ));
+                }
+                if !SpatialRole::Cylinder.face_slots().contains(&name.as_str()) {
+                    return Err(EvalError::TypeMismatch(
+                        "Cylinder has top and bottom faces".into(),
+                    ));
+                }
             }
-            Ok(Value::ActorRef(child))
+            Ok(Value::ActorRef(actor.child(name)))
         })),
     );
     env.set(
@@ -114,13 +133,15 @@ pub(super) fn register(env: &mut Environment) {
         Value::NativeFn(Arc::new(|args, env| {
             let [Value::ActorRef(actor), Value::Str(name)] = args else {
                 return Err(EvalError::TypeMismatch(
-                    "face_center expects a box and face name".into(),
+                    "face_center expects a Box3D or Cylinder and face name".into(),
                 ));
             };
             let child = actor.child(name);
-            env.get_ref(&format!("{}.$face_center", child.label()))
-                .cloned()
-                .ok_or_else(|| EvalError::TypeMismatch("face_center requires a sampled box".into()))
+            env.get_ref(&format!("{}.$face_center", child.label())).cloned().ok_or_else(|| {
+                EvalError::TypeMismatch(
+                    "face_center requires a named face on a sampled Box3D or Cylinder".into(),
+                )
+            })
         })),
     );
     env.set(
@@ -170,6 +191,7 @@ pub(super) fn ordinary_props<'a>(
                 .filter(|p| {
                     !(spatial_key(&p.name)
                         || plot == SpatialRole::Box && p.name == "size"
+                        || plot == SpatialRole::Cylinder && p.name == "height"
                         || plot::model_path_property(plot, &p.name)
                         || plot == SpatialRole::HeightField
                             && matches!(
@@ -199,22 +221,23 @@ pub(super) fn face_slots<'a>(
     dimensions: Option<[f64; 3]>,
     diag: &mut Vec<Diagnostic>,
 ) -> Cow<'a, [InlineItem]> {
-    if role_for_type(ty) != SpatialRole::Box {
+    let faces = role_for_type(ty).face_slots();
+    if faces.is_empty() {
         return Cow::Borrowed(items);
     }
     let mut artwork = std::collections::HashMap::new();
     for item in items {
         if let InlineItem::SlotFill { slot, items } = item
-            && animatix_core::spatial::FACES.contains(&slot.as_str())
+            && faces.contains(&slot.as_str())
             && artwork.insert(slot.as_str(), items.as_slice()).is_none()
         {
             continue;
         }
-        diag.push(error(label, "Box3D expects each named face slot at most once"));
+        diag.push(error(label, format!("{ty} expects each supported face slot at most once")));
     }
-    let children = animatix_core::spatial::FACES
-        .into_iter()
-        .map(|slot| {
+    let children = faces
+        .iter()
+        .map(|&slot| {
             let [width, height] = face_size(slot, dimensions.unwrap_or([1.; 3]));
             InlineItem::Labeled {
                 label: format!("{label}.{slot}"),
@@ -238,10 +261,19 @@ struct ModelSample {
     angles: [f64; 3],
     dimensions: [f32; 3],
     radius: f32,
+    height: f32,
     view: [f32; 2],
 }
 
 impl ModelSample {
+    fn face_owner(self, kind: Kind) -> Option<[f32; 3]> {
+        match kind {
+            Kind::Box => Some(self.dimensions),
+            Kind::Cylinder => Some([2. * self.radius, 2. * self.radius, self.height]),
+            _ => None,
+        }
+    }
+
     fn local_pose(&self, g: &ProjectedGeometry, owner: Option<[f32; 3]>) -> Pose {
         let mut pose = Pose::rigid(self.xyz, self.angles);
         if g.kind == Kind::Plane && g.mount != "camera" {
@@ -285,10 +317,12 @@ impl ModelSample {
             {
                 self.dimensions = v.map(|n| n as f32)
             },
-            ("radius", Value::Num(r))
-                if kind == Kind::Sphere && (*r as f32).is_finite() && (*r as f32) > 0. =>
-            {
-                self.radius = *r as f32
+            ("radius", Value::Num(r)) if valid_radius(kind, *r) => self.radius = *r as f32,
+            ("height", Value::Num(h)) if kind == Kind::Cylinder && positive_length(*h) => {
+                self.height = *h as f32
+            },
+            ("height", _) if kind == Kind::Cylinder => {
+                return Err("expected positive finite height");
             },
             ("view", Value::Vec2(v))
                 if kind == Kind::Space
@@ -310,6 +344,25 @@ impl ModelSample {
         }
         Ok(())
     }
+}
+
+fn positive_length(v: f64) -> bool {
+    (v as f32).is_finite() && (v as f32) > 0.
+}
+
+fn valid_radius(kind: Kind, radius: f64) -> bool {
+    matches!(kind, Kind::Sphere | Kind::Cylinder)
+        && positive_length(radius)
+        && (kind != Kind::Cylinder || positive_length(2. * radius))
+}
+
+fn owns_dimension(kind: Kind, name: &str) -> bool {
+    matches!((kind, name), (Kind::Box, "size") | (Kind::Cylinder, "height"))
+}
+
+fn cylinder_extent(pose: Pose, radius: f64, half_height: f64, v: V3) -> f64 {
+    radius * math::dot(v, pose.u).hypot(math::dot(v, pose.v))
+        + half_height * math::dot(v, pose.n).abs()
 }
 
 enum ModelTrack<'a> {
@@ -349,6 +402,21 @@ impl ModelTrack<'_> {
     }
 }
 impl ProjectedGeometry {
+    pub(super) fn has_faces(&self) -> bool {
+        self.kind.has_faces()
+    }
+
+    pub(super) fn face_dimensions(&self, t: u64) -> Option<[f64; 3]> {
+        match self.kind {
+            Kind::Box => Some(self.dimensions.evaluate(t).map(f64::from)),
+            Kind::Cylinder => {
+                let d = 2. * f64::from(self.radius.evaluate(t));
+                Some([d, d, f64::from(self.height.as_ref()?.evaluate(t))])
+            },
+            _ => None,
+        }
+    }
+
     pub(super) fn is_space(&self) -> bool {
         self.kind == Kind::Space
     }
@@ -370,6 +438,7 @@ impl ProjectedGeometry {
                 _ => None,
             },
             Kind::Line | Kind::Arrow if matches!(name, "from" | "to") => Some(true),
+            Kind::Cylinder if name == "height" => Some(true),
             _ => None,
         }
     }
@@ -387,6 +456,7 @@ impl ProjectedGeometry {
             || self.angles.keyframes.len() > 1
             || self.dimensions.keyframes.len() > 1
             || self.radius.keyframes.len() > 1
+            || self.height.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.view.keyframes.len() > 1
     }
     pub(super) fn freeze(&mut self, t: u64) {
@@ -400,6 +470,9 @@ impl ProjectedGeometry {
         self.angles = track(self.angles.evaluate(t));
         self.dimensions = track(self.dimensions.evaluate(t));
         self.radius = track(self.radius.evaluate(t));
+        if let Some(height) = &mut self.height {
+            **height = track(height.evaluate(t));
+        }
         self.view = track(self.view.evaluate(t));
     }
     fn track(&self, n: &str) -> Option<ModelTrack<'_>> {
@@ -408,7 +481,10 @@ impl ProjectedGeometry {
             "rotate_deg" if self.kind != Kind::Space => Some(ModelTrack::Vec3(&self.angles)),
             "size" if self.kind == Kind::Box => Some(ModelTrack::Vec3(&self.dimensions)),
             "view" if self.kind == Kind::Space => Some(ModelTrack::Vec2(&self.view)),
-            "radius" if self.kind == Kind::Sphere => Some(ModelTrack::Scalar(&self.radius)),
+            "radius" if matches!(self.kind, Kind::Sphere | Kind::Cylinder) => {
+                Some(ModelTrack::Scalar(&self.radius))
+            },
+            "height" => self.height.as_deref().map(ModelTrack::Scalar),
             "from" | "to" => self.path.as_ref()?.endpoint(n).map(ModelTrack::Vec3),
             _ => None,
         }
@@ -422,7 +498,7 @@ impl ProjectedGeometry {
                 Value::Str((if self.authored { "authored" } else { "depth" }).into())
             },
             ("light_dir", Kind::Space) => Value::Vec3(self.light),
-            ("shade", Kind::Box | Kind::Sphere | Kind::HeightField) => {
+            ("shade", Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField) => {
                 Value::Str((if self.flat { "flat" } else { "matte" }).into())
             },
             ("double_sided", Kind::Plane) => Value::Bool(self.double_sided),
@@ -445,6 +521,7 @@ impl ProjectedGeometry {
             self.angles.last_keyframe_time(),
             self.view.last_keyframe_time(),
             self.radius.last_keyframe_time(),
+            self.height.as_ref().and_then(|t| t.last_keyframe_time()),
             self.dimensions.last_keyframe_time(),
         ]
         .into_iter()
@@ -460,6 +537,7 @@ impl ProjectedGeometry {
             angles: track([0.; 3]),
             dimensions: track([1.; 3]),
             radius: track(1.),
+            height: (kind == Kind::Cylinder).then(|| Box::new(track(1.))),
             view: track(ISO),
             mount: "top".into(),
             double_sided: true,
@@ -483,10 +561,12 @@ impl ProjectedGeometry {
                 };
                 write(dest, a.map(|v| v as f32), start, end, e)
             },
-            ("radius", Value::Num(v))
-                if self.kind == Kind::Sphere && (v as f32).is_finite() && (v as f32) > 0. =>
-            {
+            ("radius", Value::Num(v)) if valid_radius(self.kind, v) => {
                 write(&mut self.radius, v as f32, start, end, e)
+            },
+            ("height", Value::Num(v)) if positive_length(v) && self.kind == Kind::Cylinder => {
+                let height = self.height.get_or_insert_with(|| Box::new(track(1.)));
+                write(height.as_mut(), v as f32, start, end, e)
             },
             ("view", v) if self.kind == Kind::Space => {
                 let view = match v {
@@ -518,8 +598,10 @@ impl ProjectedGeometry {
                 self.authored = s == "authored"
             },
             ("shade", Value::Str(s))
-                if matches!(self.kind, Kind::Sphere | Kind::Box | Kind::HeightField)
-                    && matches!(s.as_str(), "flat" | "matte") =>
+                if matches!(
+                    self.kind,
+                    Kind::Sphere | Kind::Box | Kind::Cylinder | Kind::HeightField
+                ) && matches!(s.as_str(), "flat" | "matte") =>
             {
                 self.flat = s == "flat"
             },
@@ -588,6 +670,7 @@ impl Timeline {
             (Domain::Model, SpatialRole::Plane) => Kind::Plane,
             (Domain::Model, SpatialRole::Sphere) => Kind::Sphere,
             (Domain::Model, SpatialRole::Box) => Kind::Box,
+            (Domain::Model, SpatialRole::Cylinder) => Kind::Cylinder,
             (Domain::Model, SpatialRole::Line) => Kind::Line,
             (Domain::Model, SpatialRole::Arrow) => Kind::Arrow,
             (Domain::Model, SpatialRole::Curve) => Kind::Curve,
@@ -608,7 +691,7 @@ impl Timeline {
                 diag.push(error(label, message).with_byte_span(p.value_span));
                 continue;
             }
-            if spatial_key(&p.name) || (kind == Kind::Box && p.name == "size") {
+            if spatial_key(&p.name) || owns_dimension(kind, &p.name) {
                 if old.is_some()
                     && t > 0.
                     && matches!(
@@ -646,16 +729,18 @@ impl Timeline {
                 Err(message) => diag.push(error(label, message)),
             }
         }
-        let required = match kind {
-            Kind::Sphere => Some("radius"),
-            Kind::Box => Some("size"),
-            _ => None,
-        };
-        if old.is_none()
-            && let Some(n) = required
-            && !props.iter().any(|p| p.name == n)
-        {
-            diag.push(error(label, format!("{ty} requires {n}")));
+        if old.is_none() {
+            let required: &[&str] = match kind {
+                Kind::Sphere => &["radius"],
+                Kind::Box => &["size"],
+                Kind::Cylinder => &["radius", "height"],
+                _ => &[],
+            };
+            for &n in required {
+                if !props.iter().any(|p| p.name == n) {
+                    diag.push(error(label, format!("{ty} requires {n}")));
+                }
+            }
         }
         Some(g)
     }
@@ -708,7 +793,7 @@ impl Timeline {
             }
             return true;
         }
-        if !spatial_key(n) && !(g.kind == Kind::Box && n == "size") {
+        if !spatial_key(n) && !owns_dimension(g.kind, n) {
             if g.kind != Kind::Space
                 && let Some(message) = animatix_core::spatial::Domain::Model.property_error(n)
             {
@@ -725,8 +810,8 @@ impl Timeline {
         });
         if let Err(e) = result {
             diag.push(error(&label, e));
-        } else if g.kind == Kind::Box && n == "size" {
-            self.resize_box_faces(id, start, end, e, diag);
+        } else if matches!((g.kind, n), (Kind::Box, "size") | (Kind::Cylinder, "radius")) {
+            self.resize_solid_faces(id, start, end, e, diag);
         }
         true
     }
@@ -743,6 +828,7 @@ impl Timeline {
             dimensions: g.dimensions.evaluate(t),
             view: g.view.evaluate(t),
             radius: g.radius.evaluate(t),
+            height: g.height.as_ref().map_or(1., |h| h.evaluate(t)),
         };
         if let Some(map) = overrides
             .filter(|m| !m.is_empty())
@@ -784,9 +870,8 @@ impl Timeline {
             .geometry(parent)
             .projection
             .as_ref()
-            .filter(|g| g.kind == Kind::Box)
-            .and_then(|_| self.model_sample(parent, t, overrides))
-            .map(|s| s.dimensions);
+            .filter(|g| g.kind.has_faces())
+            .and_then(|g| self.model_sample(parent, t, overrides)?.face_owner(g.kind));
         Some((cam, s.placed(g, par, owner, cam), par))
     }
     pub(super) fn inject_face_queries(
@@ -798,7 +883,13 @@ impl Timeline {
         overrides: Option<&ModifierOverrides>,
         env: &mut Environment,
     ) {
-        env.set(&format!("{label}.$box"), Value::Bool(true));
+        let role = role_for_type(self.world.actor_type(id));
+        let marker = if role == SpatialRole::Cylinder {
+            "$cylinder"
+        } else {
+            "$box"
+        };
+        env.set(&format!("{label}.{marker}"), Value::Bool(true));
         let empty = Default::default();
         let frame = Self::point_query_frame(
             t,
@@ -816,8 +907,14 @@ impl Timeline {
             return;
         };
         let transform = self.actor_point_transform(space, &frame, false).0;
-        let half = g.dimensions.map(|v| f64::from(v) * 0.5);
-        for name in animatix_core::spatial::FACES {
+        let Some(owner) = self.world.geometry(id).projection.as_ref() else {
+            return;
+        };
+        let Some(sizes) = g.face_owner(owner.kind) else {
+            return;
+        };
+        let half = sizes.map(|v| f64::from(v) * 0.5);
+        for &name in role.face_slots() {
             let face = Pose::face(name).expect("catalogued face");
             let p = add(pose.o, pose.vector(std::array::from_fn(|i| half[i] * face.n[i])));
             let [x, y] = camera.xy(p);
@@ -852,6 +949,9 @@ impl Timeline {
         let [a, b, c, d, x, y] = world.as_coeffs();
         let extent = |v: V3| match g.kind {
             Kind::Sphere => Some(f64::from(s.radius) * math::dot(v, v).sqrt()),
+            Kind::Cylinder => {
+                Some(cylinder_extent(pose, f64::from(s.radius), f64::from(s.height) * 0.5, v))
+            },
             Kind::Box => {
                 let h = s.dimensions.map(|d| f64::from(d) * 0.5);
                 Some(

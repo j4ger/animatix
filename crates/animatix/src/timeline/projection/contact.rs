@@ -12,13 +12,9 @@ impl Timeline {
         match (c, r) {
             (None, None) => Ok(false),
             (Some((root, _)), Some((other, plane))) if root == other && plane != root => {
-                if !self
-                    .world
-                    .geometry(caster)
-                    .projection
-                    .as_deref()
-                    .is_some_and(|g| matches!(g.kind, Kind::Group | Kind::Sphere | Kind::Box))
-                {
+                if !self.world.geometry(caster).projection.as_deref().is_some_and(|g| {
+                    matches!(g.kind, Kind::Group | Kind::Sphere | Kind::Box | Kind::Cylinder)
+                }) {
                     return Err("Spatial contact requires a model-space caster");
                 }
                 let (_, p, _) =
@@ -29,7 +25,7 @@ impl Timeline {
                 Ok(true)
             },
             _ => Err(
-                "Contact requires a receiver in the same Space3D on a horizontal Plane or box face",
+                "Contact requires a receiver in the same Space3D on a horizontal Plane or solid face",
             ),
         }
     }
@@ -57,8 +53,14 @@ impl Timeline {
         }
         let mut at = add(pose.o, pose.vector(point));
         let g = self.world.geometry(caster).projection.as_ref()?;
-        if implicit && g.kind == Kind::Sphere {
-            at[2] -= f64::from(self.model_sample(caster, t, Some(frame.overrides))?.radius);
+        if implicit && matches!(g.kind, Kind::Sphere | Kind::Cylinder) {
+            let s = self.model_sample(caster, t, Some(frame.overrides))?;
+            let radius = f64::from(s.radius);
+            at[2] -= if g.kind == Kind::Sphere {
+                radius
+            } else {
+                cylinder_extent(pose, radius, f64::from(s.height) * 0.5, [0., 0., 1.])
+            };
         }
         let height = at[2] - support.o[2];
         if height < -1e-6 {

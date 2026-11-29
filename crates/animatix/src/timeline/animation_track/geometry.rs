@@ -453,7 +453,7 @@ impl GeometryTracks {
     /// Model and camera property lanes exposed by this entity, including empty tracks.
     pub fn model_keyframes(&self) -> impl Iterator<Item = (&'static str, Vec<u64>)> + '_ {
         self.projection.iter().flat_map(|g| {
-            ["xyz", "rotate_deg", "size", "radius", "view"]
+            ["xyz", "rotate_deg", "size", "radius", "height", "view"]
                 .into_iter()
                 .filter_map(|n| g.times(n).map(|v| (n, v)))
         })

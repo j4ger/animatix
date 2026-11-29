@@ -417,6 +417,19 @@ pub static SPHERE: PrimitiveInfo = PrimitiveInfo::new(
 )
 .with_doc("A solid sphere centered at xyz.")
 .with_spatial(SpatialRole::Sphere);
+pub static CYLINDER: PrimitiveInfo = PrimitiveInfo::new(
+    "Cylinder",
+    "Cylinder",
+    icon_glyphs::FOLDER,
+    ActorCategory::Container,
+    crate::caps::PrimitiveCapabilities {
+        has_visual_content: true,
+        ..GROUP_CAPS
+    },
+)
+.with_doc("An upright solid cylinder with radius, axial height, and top and bottom artwork caps.")
+.with_stub("radius: 30, height: 60")
+.with_spatial(SpatialRole::Cylinder);
 pub static SURFACE_PLOT: PrimitiveInfo = PrimitiveInfo::new(
     "SurfacePlot",
     "Surface Plot",
@@ -602,4 +615,5 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &BOX3D,
     &SPHERE,
     &SURFACE_PLOT,
+    &CYLINDER,
 ];

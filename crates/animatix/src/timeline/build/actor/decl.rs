@@ -134,10 +134,7 @@ impl Timeline {
         let spatial = self.spatial_declaration(label, ty, &sized, time_ms, diagnostics);
         self.env.spatial_domain = domain.children(ty);
         let props = crate::timeline::projection::ordinary_props(ty, &sized, spatial.is_some());
-        let dimensions = spatial.as_ref().and_then(|g| match g.read("size", time_ms as u64) {
-            Some(Value::Vec3(size)) => Some(size),
-            _ => None,
-        });
+        let dimensions = spatial.as_ref().and_then(|g| g.face_dimensions(time_ms as u64));
         let slots =
             crate::timeline::projection::face_slots(ty, label, children, dimensions, diagnostics);
         self.process_sized_actor_decl(
