@@ -284,7 +284,7 @@ fn seed_host_actor_references(env: &mut Environment, ast: &[Stmt]) {
                     }
                     inline_labels(children, &path, labels, aliases);
                 },
-                crate::ast::InlineItem::SlotMarker => {},
+                crate::ast::InlineItem::ComponentBody(_) | crate::ast::InlineItem::SlotMarker => {},
                 crate::ast::InlineItem::SlotFill { items, .. }
                 | crate::ast::InlineItem::ForLoop { body: items, .. }
                 | crate::ast::InlineItem::Anonymous {

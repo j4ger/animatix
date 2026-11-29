@@ -214,6 +214,7 @@ impl SymbolTable {
                 }
             },
             InlineItem::Expr(expr, _) => self.collect_refs_from_expr(expr),
+            InlineItem::ComponentBody(body) => self.collect_references(body),
             InlineItem::SlotMarker => {},
             InlineItem::SlotFill { items, .. } => {
                 for item in items {

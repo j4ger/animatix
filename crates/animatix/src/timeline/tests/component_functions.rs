@@ -523,3 +523,50 @@ component Press {
         assert_eq!(point("press.piston.stem.faces.top"), kurbo::Point::new(280. + dx, 105. - dx));
     }
 }
+
+#[test]
+fn conditional_and_mixed_loop_parts_inherit_component_placement() {
+    let BuildTarget::SingleScene(timeline) = build(
+        r#"
+config { canvas_size:(320,240) }
+component Part(show: Bool) {
+  let enabled = show
+  if enabled {
+    dot: Rect, at:(18,0), size:(8,8)
+  }
+  for x, i in {4,8} {
+    let pos = (x,15)
+    ticks[i]: Rect, at:pos, size:(2,3)
+  }
+}
+#0s
+  item: Part, at:(90,100), show:true
+  empty: Part, at:(0,0), show:false
+  for x, i in {220,260} {
+    items[i]: Part, at:(x,80), show:i == 1
+  }
+#1s
+  item.at = (180,150) [1s]
+#2s
+"#,
+    ) else {
+        panic!("single scene")
+    };
+    let dims = timeline.canvas_dimensions();
+    assert!(timeline.get_entity_id("empty.dot").is_none());
+    assert!(timeline.get_entity_id("items__0.dot").is_none());
+    assert_eq!(
+        timeline.actor_world_affine("items__1.dot", 0, dims).unwrap() * kurbo::Point::ORIGIN,
+        kurbo::Point::new(278., 80.),
+    );
+    for (t, x, y) in [(0, 90., 100.), (2000, 180., 150.), (0, 90., 100.)] {
+        for (label, dx, dy) in [
+            ("item.dot", 18., 0.),
+            ("item.ticks__0", 4., 15.),
+            ("item.ticks__1", 8., 15.),
+        ] {
+            let p = timeline.actor_world_affine(label, t, dims).unwrap() * kurbo::Point::ORIGIN;
+            assert_eq!(p, kurbo::Point::new(x + dx, y + dy), "{label} at {t}");
+        }
+    }
+}

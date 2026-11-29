@@ -4,7 +4,7 @@
     {
       "id": "ripple-and-cascade",
       "source": "scenes/ripple-and-cascade.amx",
-      "source_sha256": "248ff70017dc914d43224a2e797fac44eb1c157d5c75c52f851099d4d9868962",
+      "source_sha256": "b7759966033f20a6f1fc5c4349fb1103c4e803af6a7c7277a5a753a183d71eb9",
       "poster": "posters/ripple-and-cascade.png",
       "poster_time_seconds": 6.5,
       "poster_sha256": "04ec2488fcf177af6e1bd4174f8bebbea9a77193d12cb580d2392c7d45d47550",
@@ -38,7 +38,7 @@
     {
       "id": "words-keep-time",
       "source": "scenes/words-keep-time.amx",
-      "source_sha256": "915ec05c80fdb7b0b740dc7555cac27e1699bc84c03a74f3c33147275a6b22b2",
+      "source_sha256": "d197c9a9471d1b79e2b42237c104f7b9c1c44e0a0e12c797169fc6761f3ae6b9",
       "poster": "posters/words-keep-time.png",
       "poster_time_seconds": 20,
       "poster_sha256": "32d6175120284a8192f983931b0c5d6db5f8c53aadbc3da5f87e3b1e91d523da",
@@ -65,7 +65,7 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "49cc3bc1ee0e052ea15feea037d58b3f1449c87835bfb6860fb38d7cbe8bb314",
+      "source_sha256": "a593645a45d0d3b9186af157e72147d6f3c8b4289a2e37cd4b8414cd82f3737f",
       "poster_sha256": "a3e6f327f0421e50af642fbcae0ae24b78d5f4719047a6d8069c586eade37a26",
       "recording_sha256": "5dd0d691cdb09e2fd528fcd9decdef946fa8391cf91ff325d91e018b2fb1b486"
     },
@@ -82,7 +82,7 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "5042ca8c48fbdc7418f452b346f04b8f99195b754e220a62f0a5ea6b1be6fe11",
+      "source_sha256": "e6f5a644900aaef0cff3dc5df5d5103736198ed945c6e559918e133d4e4e26af",
       "poster_sha256": "cb80670df0dc50354d210d8870a6300310505c888c753a00ea636c0fe1205e80",
       "recording_sha256": "6bff9aef4434cc026be082cfb22efe552cbfbcda995b3bd4b47bfcd3dc00cb93"
     }
@@ -96,7 +96,7 @@
       "width": 960,
       "height": 540,
       "renderer": "native CLI image at authored 960x540",
-      "source_sha256": "d1b382afd83005127c9e3f52cf72e0349180f70967ba7616d507625290ef6945",
+      "source_sha256": "e28679947ede780d0e76b88bb936945ec1c9a18ca026f0156960cc1524836262",
       "poster_sha256": "88841e256eb710095e5c7c1066c6741f22a50705ddd3e2614b982173b77be3c1"
     },
     {
@@ -211,6 +211,6 @@
     }
   ],
   "source_modules": {
-    "templates/layout.amx": "d873be1928cad8203d4af372f3765cd43facb64c8d443667336275205cf7ad01"
+    "templates/layout.amx": "c06bf546fbbeebb93326c4112e0c08a16ab1911852ef58f8675f7d5944c6c700"
   }
 }

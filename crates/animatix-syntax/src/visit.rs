@@ -356,6 +356,7 @@ pub fn walk_inline_item<'ast, V: AstVisitor<'ast> + ?Sized>(
                 visitor.visit_inline_item(child);
             }
         },
+        InlineItem::ComponentBody(body) => body.iter().for_each(|stmt| visitor.visit_stmt(stmt)),
         InlineItem::SlotMarker => {},
     }
 }
@@ -778,6 +779,7 @@ pub fn walk_fold_inline_item<F: AstFolder + ?Sized>(
             items: items.into_iter().map(|c| folder.fold_inline_item(c)).collect(),
         },
         InlineItem::Expr(expr, span) => InlineItem::Expr(folder.fold_expr(expr), span),
+        InlineItem::ComponentBody(body) => InlineItem::ComponentBody(folder.fold_stmts(body)),
         InlineItem::SlotMarker => InlineItem::SlotMarker,
     }
 }

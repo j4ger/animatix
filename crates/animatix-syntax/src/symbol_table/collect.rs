@@ -609,6 +609,7 @@ impl SymbolTable {
                     self.collect_inline_declarations(item, component_depth, domain, owner, path);
                 }
             },
+            InlineItem::ComponentBody(body) => self.collect_body(body, component_depth),
             InlineItem::SlotMarker => {},
             InlineItem::Expr(expr, _) => self.collect_expr_plans(expr, component_depth),
             InlineItem::SlotFill { slot, items, .. } => {

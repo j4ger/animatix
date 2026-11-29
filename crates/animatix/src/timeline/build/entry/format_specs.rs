@@ -170,7 +170,7 @@ fn visit_inline_items(
             InlineItem::Expr(expr, _) => {
                 visit_expr(expr, actor, actor.unwrap_or("timeline"), None, diagnostics)
             },
-            InlineItem::SlotMarker => {},
+            InlineItem::ComponentBody(_) | InlineItem::SlotMarker => {},
         }
     }
 }

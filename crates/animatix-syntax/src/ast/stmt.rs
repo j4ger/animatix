@@ -41,6 +41,9 @@ pub enum InlineItem {
         /// Body inline items to repeat.
         body: Vec<InlineItem>,
     },
+    /// Expanded component statements executed in this container's placement context.
+    /// The surface parser never emits this variant.
+    ComponentBody(Vec<Stmt>),
     /// `@slot` marker inside a container's children block.
     SlotMarker,
     /// `@slot` fill item: maps to a container label inside the component body.

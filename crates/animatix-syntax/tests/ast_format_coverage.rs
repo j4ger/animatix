@@ -87,7 +87,7 @@ fn scrub_inline(items: &mut [InlineItem]) {
                 scrub_inline(body)
             },
             InlineItem::Expr(_, _) => {},
-            InlineItem::SlotMarker => {},
+            InlineItem::ComponentBody(_) | InlineItem::SlotMarker => {},
         }
     }
 }

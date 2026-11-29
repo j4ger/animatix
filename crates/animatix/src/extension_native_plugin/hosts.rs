@@ -351,6 +351,7 @@ pub(crate) fn native_build_child(
             label, ty, props, ..
         } => (label.as_str(), ty.as_str(), props),
         InlineItem::ForLoop { .. } => ("for", "ForLoop", &empty_props),
+        InlineItem::ComponentBody(_) => ("", "", &empty_props),
         InlineItem::SlotMarker => ("@slot", "Slot", &empty_props),
         // This is source metadata, not a primitive or a World entity. The host
         // container walker mounts the expression's plan under the real parent.

@@ -186,7 +186,7 @@ fn expand_inline_items(
                     body: expanded_body,
                 });
             },
-            InlineItem::SlotMarker => result.push(InlineItem::SlotMarker),
+            InlineItem::ComponentBody(_) | InlineItem::SlotMarker => result.push(item.clone()),
             InlineItem::SlotFill { slot, items } => {
                 let (expanded, nested_hoisted) = ctx.in_domain(
                     if ctx.domain == Domain::Model {
@@ -589,7 +589,19 @@ fn assemble_component_instance(
     let first_part = root_label.map(|name| format!("{instance_label}.{name}"));
     for mut stmt in expanded_stmts {
         if !is_inline_structure(&stmt) {
-            hoisted.push(stmt);
+            if matches!(
+                stmt,
+                Stmt::LetDecl { .. }
+                    | Stmt::Conditional { .. }
+                    | Stmt::Match { .. }
+                    | Stmt::ForLoop { .. }
+                    | Stmt::Sequence { .. }
+                    | Stmt::Stagger { .. }
+            ) {
+                children.push(InlineItem::ComponentBody(vec![stmt]));
+            } else {
+                hoisted.push(stmt);
+            }
             continue;
         }
         if domain != Domain::Model

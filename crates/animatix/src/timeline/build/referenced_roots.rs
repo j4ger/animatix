@@ -241,6 +241,7 @@ fn collect_inline_item_roots(items: &[InlineItem], scan: &mut ReferenceScan) {
             },
             // A slot marker references no actors; fills carry the slotted items.
             InlineItem::Expr(expr, _) => collect_expr_roots(expr, scan),
+            InlineItem::ComponentBody(body) => collect_stmt_roots(body, scan),
             InlineItem::SlotMarker => {},
             InlineItem::SlotFill { items, .. } => {
                 collect_inline_item_roots(items, scan);

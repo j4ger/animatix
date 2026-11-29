@@ -222,7 +222,7 @@ impl<'a> Walker<'a> {
                     self.walk_children(items, flagging);
                 },
                 InlineItem::Expr(expr, _) => self.walk_expr_plan(expr, flagging),
-                InlineItem::SlotMarker => {},
+                InlineItem::ComponentBody(_) | InlineItem::SlotMarker => {},
             }
         }
     }

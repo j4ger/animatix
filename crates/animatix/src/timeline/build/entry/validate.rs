@@ -285,7 +285,7 @@ fn scan_runtime_input_inline_items(
             crate::ast::InlineItem::Expr(expr, _) => {
                 scan_runtime_input_expr(expr, configured, "a container timeline", invalid)
             },
-            crate::ast::InlineItem::SlotMarker => {},
+            crate::ast::InlineItem::ComponentBody(_) | crate::ast::InlineItem::SlotMarker => {},
         }
     }
 }

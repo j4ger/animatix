@@ -107,7 +107,10 @@ impl IndexedChildren<'_> {
                     *children =
                         self.qualify_group(std::mem::take(children), parent, in_nested_loop);
                 },
-                InlineItem::Expr(..) | InlineItem::SlotMarker | InlineItem::SlotFill { .. } => {
+                InlineItem::ComponentBody(_)
+                | InlineItem::Expr(..)
+                | InlineItem::SlotMarker
+                | InlineItem::SlotFill { .. } => {
                     // Expressions contain no inline declarations, and slots were expanded earlier.
                 },
             }

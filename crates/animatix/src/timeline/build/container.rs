@@ -112,6 +112,9 @@ impl Timeline {
                         diagnostics,
                     );
                 },
+                crate::ast::InlineItem::ComponentBody(body) => {
+                    self.process_body(time_ms, body, Some(parent_label), diagnostics);
+                },
                 // SlotMarker and SlotFill are resolved during component expansion.
                 // At timeline build time they should never appear in the AST.
                 crate::ast::InlineItem::SlotMarker | crate::ast::InlineItem::SlotFill { .. } => {

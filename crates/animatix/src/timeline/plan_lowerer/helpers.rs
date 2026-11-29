@@ -538,6 +538,7 @@ fn inline_item_extent_ms(item: &InlineItem, env: &Environment) -> Option<f64> {
             _ => Some(0.0),
         },
         InlineItem::SlotFill { items, .. } => inline_items_extent_ms(items, env),
+        InlineItem::ComponentBody(body) => statement_list_extent_ms(body, env),
         InlineItem::SlotMarker => Some(0.0),
     }
 }

@@ -89,7 +89,7 @@ pub fn walk_inline_item_mut(item: &mut InlineItem, visitor: &mut dyn FnMut(&mut 
         InlineItem::SlotFill { items, .. } => {
             walk_inline_items_mut(items, visitor);
         },
-        InlineItem::Expr(..) => {},
+        InlineItem::Expr(..) | InlineItem::ComponentBody(_) => {},
         InlineItem::SlotMarker => {},
     }
 }

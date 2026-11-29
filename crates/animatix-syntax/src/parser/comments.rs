@@ -123,7 +123,7 @@ fn collect_inline_property_spans<'a>(item: &'a mut InlineItem, out: &mut Vec<&'a
                 collect_inline_property_spans(child, out);
             }
         },
-        InlineItem::SlotMarker => {},
+        InlineItem::ComponentBody(_) | InlineItem::SlotMarker => {},
         InlineItem::Expr(_, _) => {},
     }
 }

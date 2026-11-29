@@ -479,6 +479,7 @@ pub fn format_inline_item(item: &InlineItem, depth: usize, indent_size: usize) -
                 " ".repeat(depth * indent_size)
             )
         },
+        InlineItem::ComponentBody(_) => String::new(), // Internal; never produced by source parsing.
         InlineItem::SlotMarker => "@slot".into(),
         InlineItem::Expr(expr, _) => format_expr(expr),
         InlineItem::SlotFill { slot, items } => {

@@ -106,7 +106,24 @@ pub(crate) fn declared_actor_members(
                     Stmt::Keyframe { body, .. }
                     | Stmt::RelativeKeyframe { body, .. }
                     | Stmt::Scene { body, .. }
-                    | Stmt::ForLoop { body, .. } => self.statements(body),
+                    | Stmt::ForLoop { body, .. }
+                    | Stmt::Sequence { body, .. }
+                    | Stmt::Stagger { body, .. } => self.statements(body),
+                    Stmt::Conditional {
+                        then_branch,
+                        else_branch,
+                        ..
+                    } => {
+                        self.statements(then_branch);
+                        if let Some(branch) = else_branch {
+                            self.statements(branch);
+                        }
+                    },
+                    Stmt::Match { arms, .. } => {
+                        for (_, branch) in arms {
+                            self.statements(branch);
+                        }
+                    },
                     _ => {},
                 }
             }
