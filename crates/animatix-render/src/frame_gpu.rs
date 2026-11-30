@@ -2,6 +2,9 @@
 
 mod composite;
 mod retained;
+mod transition;
+
+pub use transition::TransitionFrame;
 
 use animatix::scene::{CompositePlacement, Draw, Scene};
 use animatix::timeline::SceneDimensions;
@@ -51,6 +54,65 @@ pub struct FrameGpu {
     output: Option<wgpu::TextureView>,
     scratch: Vec<wgpu::TextureView>,
     used: usize,
+}
+
+#[derive(Clone, Copy)]
+struct PaintTarget<'a> {
+    view: &'a wgpu::TextureView,
+    raster: Affine,
+    canvas: SceneDimensions,
+}
+
+#[derive(Default)]
+pub(crate) struct FrameCommands {
+    encoder: Option<wgpu::CommandEncoder>,
+    has_raster: bool,
+    has_effects: bool,
+}
+
+impl FrameCommands {
+    pub(crate) fn encoder(&mut self, device: &wgpu::Device) -> &mut wgpu::CommandEncoder {
+        self.encoder.get_or_insert_with(|| {
+            device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Animatix Vello GPU frame"),
+            })
+        })
+    }
+
+    fn raster(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> &mut wgpu::CommandEncoder {
+        // Vello recycles staging buffers and intermediates between renders.
+        if self.has_raster {
+            self.submit(queue);
+        }
+        self.has_raster = true;
+        self.encoder(device)
+    }
+
+    fn effects(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> &mut wgpu::CommandEncoder {
+        // Each chain populates the same uniform offsets with queue writes.
+        if self.has_effects {
+            self.submit(queue);
+        }
+        self.has_effects = true;
+        self.encoder(device)
+    }
+
+    fn submit(&mut self, queue: &wgpu::Queue) -> Option<wgpu::SubmissionIndex> {
+        self.has_raster = false;
+        self.has_effects = false;
+        self.encoder.take().map(|encoder| queue.submit([encoder.finish()]))
+    }
+
+    pub(crate) fn finish<T>(
+        mut self,
+        queue: &wgpu::Queue,
+        result: Result<T, String>,
+    ) -> Result<(T, wgpu::SubmissionIndex), String> {
+        // Submit recorded Vello work even if a later stage failed so its
+        // staging allocations can be reclaimed on the next render.
+        let submission = self.submit(queue);
+        Ok((result?, submission.ok_or("Frame produced no GPU commands")?))
+    }
 }
 
 impl FrameGpu {
@@ -111,8 +173,7 @@ impl FrameGpu {
         self.render_with_clear(scene, destination, raster, peniko::Color::BLACK)
     }
 
-    /// Rasterize a complete scene and present it in the same submission when
-    /// no effect needs to consume an intermediate frame.
+    /// Rasterize a complete scene and encode the surface blit with its final pass.
     pub fn render_and_present(
         &mut self,
         scene: &Scene,
@@ -147,40 +208,36 @@ impl FrameGpu {
         discard_intermediate: bool,
     ) -> Result<(), String> {
         if contains_effects(scene.draws()) {
-            self.render_frame_into(scene, intermediate, raster)?;
-            self.blit(intermediate, surface, format, false);
-            return Ok(());
+            return self.render_frame(
+                scene,
+                intermediate,
+                raster,
+                peniko::Color::BLACK,
+                Some((surface, format)),
+            );
         }
         self.validate_target(intermediate)?;
         self.used = 0;
-        let mut encoder = self.encoder();
+        let mut commands = FrameCommands::default();
+        let encoder = commands.raster(&self.device, &self.queue);
         // Bilinear scaling after composition differs from scaling each input
         // before blending. Only fuse the 1:1 draw into an equivalent format.
         let direct = (discard_intermediate
             && dimensions(surface) == dimensions(intermediate)
             && matches!(format, wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm))
         .then_some((surface, format));
-        let presented = self.encode_plain(
+        let result = self.encode_plain(
             scene.draws(),
             intermediate,
             raster,
             peniko::Color::BLACK,
-            &mut encoder,
+            encoder,
             direct,
-        )?;
-        if !presented {
-            self.compositor.encode(
-                &self.device,
-                &mut encoder,
-                intermediate,
-                intermediate,
-                surface,
-                format,
-                Parameters::default(),
-            );
+        );
+        if let Ok(false) = &result {
+            self.encode_blit(commands.encoder(&self.device), intermediate, surface, format, false);
         }
-        self.queue.submit([encoder.finish()]);
-        Ok(())
+        commands.finish(&self.queue, result).map(|_| ())
     }
 
     pub(crate) fn render_with_clear(
@@ -190,6 +247,33 @@ impl FrameGpu {
         raster: Affine,
         color: peniko::Color,
     ) -> Result<(), String> {
+        self.render_frame(scene, destination, raster, color, None)
+    }
+
+    fn render_frame(
+        &mut self,
+        scene: &Scene,
+        destination: &wgpu::TextureView,
+        raster: Affine,
+        color: peniko::Color,
+        presentation: Option<(&wgpu::TextureView, wgpu::TextureFormat)>,
+    ) -> Result<(), String> {
+        let mut commands = FrameCommands::default();
+        let result = self.encode_frame(scene, destination, raster, color, &mut commands);
+        if let (Ok(()), Some((surface, format))) = (&result, presentation) {
+            self.encode_blit(commands.encoder(&self.device), destination, surface, format, false);
+        }
+        commands.finish(&self.queue, result).map(|_| ())
+    }
+
+    pub(crate) fn encode_frame(
+        &mut self,
+        scene: &Scene,
+        destination: &wgpu::TextureView,
+        raster: Affine,
+        color: peniko::Color,
+        commands: &mut FrameCommands,
+    ) -> Result<(), String> {
         self.validate_target(destination)?;
         self.used = 0;
         let (width, height) = dimensions(destination);
@@ -198,7 +282,12 @@ impl FrameGpu {
             width: scaled_extent(width, scale.recip()),
             height: scaled_extent(height, scale.recip()),
         };
-        self.paint(scene, destination, raster, canvas, color)
+        let target = PaintTarget {
+            view: destination,
+            raster,
+            canvas,
+        };
+        self.paint(scene, target, color, commands)
     }
 
     /// Copy a premultiplied frame into a surface or an export target.
@@ -211,19 +300,29 @@ impl FrameGpu {
         format: wgpu::TextureFormat,
         straight_alpha: bool,
     ) {
-        let mut params = Parameters::default();
-        params.settings[0] = if straight_alpha { 1.0 } else { 0.0 };
-        let mut encoder = self.encoder();
-        self.compositor.encode(
-            &self.device,
-            &mut encoder,
-            source,
+        let mut commands = FrameCommands::default();
+        self.encode_blit(
+            commands.encoder(&self.device),
             source,
             destination,
             format,
-            params,
+            straight_alpha,
         );
-        self.queue.submit([encoder.finish()]);
+        commands.submit(&self.queue);
+    }
+
+    pub(crate) fn encode_blit(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        source: &wgpu::TextureView,
+        destination: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+        straight_alpha: bool,
+    ) {
+        let mut params = Parameters::default();
+        params.settings[0] = if straight_alpha { 1.0 } else { 0.0 };
+        self.compositor
+            .encode(&self.device, encoder, source, source, destination, format, params);
     }
 
     /// Composite a premultiplied layer onto an independent target of the same dimensions.
@@ -241,25 +340,29 @@ impl FrameGpu {
             );
         }
         let area = PixelRect::full(destination).rect();
-        self.composite(destination, source, area, area, [3.0, opacity, 0.0, 0.0]);
+        let mut commands = FrameCommands::default();
+        self.composite(destination, source, area, area, [3.0, opacity, 0.0, 0.0], &mut commands);
+        commands.submit(&self.queue);
         Ok(())
     }
 
     fn paint(
         &mut self,
         scene: &Scene,
-        destination: &wgpu::TextureView,
-        raster: Affine,
-        canvas: SceneDimensions,
+        target: PaintTarget<'_>,
         color: peniko::Color,
+        commands: &mut FrameCommands,
     ) -> Result<(), String> {
+        let PaintTarget {
+            view: destination,
+            raster,
+            ..
+        } = target;
         let draws = scene.draws();
         let clear = TargetInit::Clear(ClearSettings::Viewport { color });
         if !contains_effects(draws) {
-            let mut encoder = self.encoder();
-            let result = self.encode_plain(draws, destination, raster, color, &mut encoder, None);
-            self.queue.submit([encoder.finish()]);
-            return result.map(|_| ());
+            let encoder = commands.raster(&self.device, &self.queue);
+            return self.encode_plain(draws, destination, raster, color, encoder, None).map(|_| ());
         }
 
         let mut base = Vec::with_capacity(draws.len());
@@ -276,7 +379,7 @@ impl FrameGpu {
                     placement: CompositePlacement::Inline,
                 } => {
                     let Some((view, area)) =
-                        self.filtered_scene(scene, *region, chain, destination, raster, canvas)?
+                        self.filtered_scene(scene, *region, chain, target, commands)?
                     else {
                         continue;
                     };
@@ -289,12 +392,19 @@ impl FrameGpu {
                         transform: Affine::IDENTITY,
                     });
                 },
-                Draw::Filter { .. } | Draw::Glass { .. } => deferred.push(draw),
+                Draw::Filter { .. } | Draw::Backdrop { .. } => deferred.push(draw),
                 draw => base.push(transform_draw(draw.clone(), raster)),
             }
         }
         self.raster
-            .render_draws(&base, destination, Affine::IDENTITY, Some(&textures), clear)
+            .encode_draws(
+                &base,
+                destination,
+                Affine::IDENTITY,
+                Some(&textures),
+                clear,
+                commands.raster(&self.device, &self.queue),
+            )
             .map_err(|error| error.to_string())?;
         self.used = base_checkpoint;
         let deferred_checkpoint = self.used;
@@ -308,23 +418,41 @@ impl FrameGpu {
                     ..
                 } => {
                     if let Some((view, area)) =
-                        self.filtered_scene(scene, *region, chain, destination, raster, canvas)?
+                        self.filtered_scene(scene, *region, chain, target, commands)?
                     {
-                        self.composite(destination, &view, area, area, [3.0, *opacity, 0.0, 0.0]);
+                        self.composite(
+                            destination,
+                            &view,
+                            area,
+                            area,
+                            [3.0, *opacity, 0.0, 0.0],
+                            commands,
+                        );
                     }
                 },
-                Draw::Glass { backdrop, children } => {
-                    self.backdrop(destination, backdrop, raster)?;
-                    let area = PixelRect::full(destination);
-                    let layer = self.scratch(area.width, area.height);
-                    self.paint(children, &layer, raster, canvas, peniko::Color::TRANSPARENT)?;
-                    self.composite(
-                        destination,
-                        &layer,
-                        area.rect(),
-                        area.rect(),
-                        [3.0, 1.0, 0.0, 0.0],
-                    );
+                Draw::Backdrop { backdrop, children } => {
+                    self.backdrop(destination, backdrop, raster, commands)?;
+                    if !children.draws().is_empty() {
+                        let area = PixelRect::full(destination);
+                        let layer = self.scratch(area.width, area.height);
+                        self.paint(
+                            children,
+                            PaintTarget {
+                                view: &layer,
+                                ..target
+                            },
+                            peniko::Color::TRANSPARENT,
+                            commands,
+                        )?;
+                        self.composite(
+                            destination,
+                            &layer,
+                            area.rect(),
+                            area.rect(),
+                            [3.0, 1.0, 0.0, 0.0],
+                            commands,
+                        );
+                    }
                 },
                 _ => unreachable!("only effect draws are deferred"),
             }
@@ -338,10 +466,14 @@ impl FrameGpu {
         scene: &Scene,
         region: Option<EffectRegion>,
         chain: &EffectChain,
-        destination: &wgpu::TextureView,
-        raster: Affine,
-        canvas: SceneDimensions,
+        target: PaintTarget<'_>,
+        commands: &mut FrameCommands,
     ) -> Result<Option<(wgpu::TextureView, Rect)>, String> {
+        let PaintTarget {
+            view: destination,
+            raster,
+            canvas,
+        } = target;
         let region = region.unwrap_or(EffectRegion {
             origin: [0.0; 2],
             size: canvas,
@@ -358,7 +490,16 @@ impl FrameGpu {
         let checkpoint = self.used;
         let shifted = Affine::translate((-area.x0, -area.y0)) * raster;
         if chain.is_empty() {
-            self.paint(scene, &result, shifted, canvas, peniko::Color::TRANSPARENT)?;
+            self.paint(
+                scene,
+                PaintTarget {
+                    view: &result,
+                    raster: shifted,
+                    canvas,
+                },
+                peniko::Color::TRANSPARENT,
+                commands,
+            )?;
             self.used = checkpoint;
             return Ok(Some((result, area)));
         }
@@ -368,10 +509,20 @@ impl FrameGpu {
             scaled_extent(bucket_width, scale).max(width),
             scaled_extent(bucket_height, scale).max(height),
         );
-        self.paint(scene, &seed, shifted, canvas, peniko::Color::TRANSPARENT)?;
-        let filtered = self.run_effects(&seed, [area.x0 as f32, area.y0 as f32], chain, raster)?;
+        self.paint(
+            scene,
+            PaintTarget {
+                view: &seed,
+                raster: shifted,
+                canvas,
+            },
+            peniko::Color::TRANSPARENT,
+            commands,
+        )?;
+        let filtered =
+            self.run_effects(&seed, [area.x0 as f32, area.y0 as f32], chain, raster, commands)?;
         // A later Filter may reuse scratch before the main raster pass consumes this result.
-        self.copy(&filtered, PixelRect::full(&result), &result);
+        encode_copy(commands.encoder(&self.device), &filtered, PixelRect::full(&result), &result);
         self.used = checkpoint;
         Ok(Some((result, area)))
     }
@@ -381,6 +532,7 @@ impl FrameGpu {
         destination: &wgpu::TextureView,
         backdrop: &PendingBackdrop,
         raster: Affine,
+        commands: &mut FrameCommands,
     ) -> Result<(), String> {
         let Some(region) = PixelRect::rasterized(backdrop.region, raster, destination) else {
             return Ok(());
@@ -397,7 +549,7 @@ impl FrameGpu {
             ..region
         };
         let seed = self.scratch(width, height);
-        let mut encoder = self.encoder();
+        let encoder = commands.encoder(&self.device);
         if (width, height) != (region.width, region.height) {
             encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Animatix Clear Backdrop Padding"),
@@ -413,10 +565,14 @@ impl FrameGpu {
                 ..Default::default()
             });
         }
-        encode_copy(&mut encoder, destination, region, &seed);
-        self.queue.submit([encoder.finish()]);
-        let filtered =
-            self.run_effects(&seed, [region.x as f32, region.y as f32], &backdrop.chain, raster)?;
+        encode_copy(encoder, destination, region, &seed);
+        let filtered = self.run_effects(
+            &seed,
+            [region.x as f32, region.y as f32],
+            &backdrop.chain,
+            raster,
+            commands,
+        )?;
         self.composite(
             destination,
             &filtered,
@@ -428,6 +584,7 @@ impl FrameGpu {
                 backdrop.corner_radius * raster_scale(raster),
                 0.0,
             ],
+            commands,
         );
         Ok(())
     }
@@ -438,6 +595,7 @@ impl FrameGpu {
         origin: [f32; 2],
         chain: &EffectChain,
         raster: Affine,
+        commands: &mut FrameCommands,
     ) -> Result<wgpu::TextureView, String> {
         if chain.is_empty() {
             return Ok(seed.clone());
@@ -447,7 +605,7 @@ impl FrameGpu {
         let chain = chain.normalized_points(shifted, [width, height]);
         Ok(self
             .effects
-            .apply(
+            .encode(
                 seed,
                 &chain,
                 EffectsExtent {
@@ -456,6 +614,7 @@ impl FrameGpu {
                     origin,
                 },
                 raster_scale(raster),
+                commands.effects(&self.device, &self.queue),
             )?
             .view)
     }
@@ -467,6 +626,7 @@ impl FrameGpu {
         source_area: Rect,
         clip: Rect,
         settings: [f32; 4],
+        commands: &mut FrameCommands,
     ) {
         let checkpoint = self.used;
         let (width, height) = dimensions(destination);
@@ -486,31 +646,18 @@ impl FrameGpu {
             ],
             settings,
         };
-        let mut encoder = self.encoder();
+        let encoder = commands.encoder(&self.device);
         self.compositor.encode(
             &self.device,
-            &mut encoder,
+            encoder,
             destination,
             source,
             &temporary,
             FORMAT,
             params,
         );
-        encode_copy(&mut encoder, &temporary, PixelRect::full(&temporary), destination);
-        self.queue.submit([encoder.finish()]);
+        encode_copy(encoder, &temporary, PixelRect::full(&temporary), destination);
         self.used = checkpoint;
-    }
-
-    fn copy(&self, source: &wgpu::TextureView, area: PixelRect, destination: &wgpu::TextureView) {
-        let mut encoder = self.encoder();
-        encode_copy(&mut encoder, source, area, destination);
-        self.queue.submit([encoder.finish()]);
-    }
-
-    fn encoder(&self) -> wgpu::CommandEncoder {
-        self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Animatix Vello GPU frame"),
-        })
     }
 
     fn scratch(&mut self, width: u32, height: u32) -> wgpu::TextureView {
@@ -615,7 +762,7 @@ fn raster_bounds(region: EffectRegion, raster: Affine) -> Rect {
 fn contains_effects(draws: &[Draw]) -> bool {
     draws
         .iter()
-        .any(|draw| matches!(draw, Draw::Filter { .. } | Draw::Glass { .. }))
+        .any(|draw| matches!(draw, Draw::Filter { .. } | Draw::Backdrop { .. }))
 }
 
 fn raster_scale(raster: Affine) -> f32 {
@@ -679,7 +826,7 @@ fn transform_draw(mut draw: Draw, raster: Affine) -> Draw {
         | Draw::Glyphs { transform, .. }
         | Draw::Spatial { transform, .. }
         | Draw::Texture { transform, .. } => *transform = raster * *transform,
-        Draw::Filter { .. } | Draw::Glass { .. } | Draw::Pop => {},
+        Draw::Filter { .. } | Draw::Backdrop { .. } | Draw::Pop => {},
     }
     draw
 }

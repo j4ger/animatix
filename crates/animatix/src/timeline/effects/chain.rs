@@ -103,7 +103,7 @@ pub trait FilterBackend: Send {
     /// Whether effect scopes should be recorded into the device-neutral Scene
     /// instead of executed while evaluating the timeline.
     ///
-    /// New renderers use this to preserve Filter and Glass operations in painter
+    /// New renderers use this to preserve content and backdrop filters in painter
     /// order. The legacy Vello adapter leaves this disabled.
     fn records_scene_effects(&self) -> bool {
         false

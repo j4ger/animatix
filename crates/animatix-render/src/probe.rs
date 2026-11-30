@@ -17,7 +17,7 @@ static TIMING_ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
 /// The printing at every call site was env-gated, but the *clock* was not:
 /// `std::time::Instant::now()` traps on wasm32-unknown-unknown with "time not
 /// implemented on this platform", and the scopes these probes sit on —
-/// `Filter`, `Mask`, `Glass` — are exactly the ones the web player renders, so
+/// `Filter` and `Mask` — are exactly the ones the web player renders, so
 /// a browser frame with a backdrop scope panicked inside the engine and left
 /// the player unable to render for the rest of the page's life. A probe is
 /// additive or it does not land: the clock is now as conditional as the output.

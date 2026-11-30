@@ -34,8 +34,8 @@ the standard embed selects WebGPU. Serve the SDK on port 8124 and run
 `node web/tools/test/vello-gpu-webgl-smoke.mjs` with
 `WEBGL_CANDIDATE_GPU=1` for both automatic WebGL2 fallback and forced WebGL2
 (`WEBGL_CANDIDATE_MODE=webgl2`). Record Chromium's renderer, SDK build ID,
-and the player's backend. The smoke exercises edit rollback, Glass, transitions,
-context recovery and presentation without CPU pixel readback.
+and the player's backend. The smoke exercises edit rollback, content and
+backdrop filters, transitions, context recovery, and RGBA readback.
 
 Use `tools/release/native/video-proof.sh` for packaged video smoke on macOS
 and Windows. On Linux, export a narrated fixture with the release CLI and

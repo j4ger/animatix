@@ -851,12 +851,14 @@ group: Group, opacity: 0.5, isolate_opacity: true {
 }
 
 #[test]
-fn isolated_group_reports_unsupported_glass_backdrop() {
+fn isolated_group_reports_unsupported_backdrop_filter() {
     let report = super::support::build(
         r#"
 #0s
 group: Group, isolate_opacity: true {
-  glass: Glass, size: (100, 100)
+  panel: Filter, size: (100, 100) {
+    BackdropBlur, radius: 8
+  }
 }
 "#,
     );

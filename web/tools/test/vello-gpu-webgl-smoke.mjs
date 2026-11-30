@@ -135,7 +135,7 @@ try {
   near((await frame(cdp, 2.5))(920 / 1280, 0.5), [101, 217, 232]);
 
   await browser(cdp, async () => {
-    const source = await (await fetch('./vello-gpu-glass.amx')).text();
+    const source = await (await fetch('./vello-gpu-backdrop.amx')).text();
     await document.querySelector('amx-player').applySource(source);
   });
   const frosted = await frame(cdp, 0.4);
@@ -144,7 +144,7 @@ try {
   near(frosted(0.05, 0.05), [16, 24, 39]);
   near(frosted(0.26, 0.22), [252, 120, 108]);
   near(frosted(0.245, 0.22), [252, 120, 108]);
-  assert(frosted(0.245, 0.4)[0] < 245, 'Glass did not soften the bar behind the panel');
+  assert(frosted(0.245, 0.4)[0] < 245, 'BackdropBlur did not soften the bar behind the panel');
   near(frosted(0.5, 0.5), [255, 255, 255]);
   near(blend(0.05, 0.05), [34, 29, 56]);
   near(after(0.05, 0.05), [51, 34, 72]);
@@ -212,7 +212,7 @@ try {
   assert.deepEqual(await cdp.evaluate('__smoke.errors'), []);
   assert.deepEqual(browserErrors, []);
   console.log(JSON.stringify({ renderer, hardware, selection: mode, buildId: manifest.build_id }));
-  console.log('Vello GPU WebGL2 passed: playback, edit rollback, Glass, transition, Filter, context recovery, RGBA readback');
+  console.log('Vello GPU WebGL2 passed: playback, edit rollback, backdrop and content filters, transition, context recovery, RGBA readback');
 } catch (error) {
   console.error(browserErrors.join('\n'));
   throw error;

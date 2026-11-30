@@ -1,17 +1,15 @@
 use crate::timeline::{EntityId, Timeline, TrackAccessor};
 
 impl Timeline {
-    /// Glass strategy selected by `ChildProcessingKind::Glass`: the panel's
-    /// children render into their own sub-scene, a backdrop pass is queued first
-    /// so the pixels *behind* the panel are blurred, then the children are
-    /// composited above that blur.
+    /// Apply the effect chain to the backdrop and composite the panel's child
+    /// scene above the result.
     ///
     /// The order of the two queue entries is the whole trick: the drain composites
     /// in queue order, so `backdrop` then `children` reproduces the depth the walk
     /// had, which no single `crate::scene::Scene` can express (the pinned vello always
     /// clears its target, so the "above" half cannot simply be rendered into the
     /// main target afterwards).
-    fn render_glass_children(
+    fn render_backdrop_children(
         &self,
         node_id: EntityId,
         node_label: &str,
@@ -38,16 +36,8 @@ impl Timeline {
             crate::timeline::layout::empty_layout_positions()
         };
 
-        // A glass scope with no effect stages has nothing to blur: render it as
-        // an ordinary container rather than paying a backdrop pass for a copy.
-        //
-        // `allow_pending_composites` is deliberately NOT part of this gate. That
-        // flag answers a question `Filter` asks itself — "may I blit after the
-        // frame, given something renders after me?" — and `Glass` has the
-        // opposite answer: the frost *is* what the finished frame holds under
-        // the panel, so painting it over later siblings is the documented
-        // behaviour, not an ordering bug. Honouring the flag here silently
-        // disabled every glass panel that was not the scene's last root actor.
+        // Backdrop input comes from the finished base even with later siblings.
+        // An empty chain renders the children directly in their usual order.
         let chain = self
             .world
             .effects(node_id)
@@ -65,8 +55,8 @@ impl Timeline {
                         crate::diagnostics::DiagnosticCode::RenderFailure,
                         crate::diagnostics::DiagnosticPhase::Render,
                         format!(
-                            "Glass '{node_label}' has no filter backend available; \
-                             rendering children without the backdrop blur"
+                            "Backdrop filter '{node_label}' has no filter backend available; \
+                             rendering children without backdrop effects"
                         ),
                     ),
                 );
@@ -171,7 +161,7 @@ impl Timeline {
             alpha: global_opacity,
         };
         if backend.records_scene_effects() {
-            out.scene.push_glass(backdrop, sub_scene);
+            out.scene.push_backdrop(backdrop, sub_scene);
             return;
         }
         if let std::borrow::Cow::Owned(chain) =
@@ -180,18 +170,19 @@ impl Timeline {
             backdrop.chain = chain;
         }
         if let Err(e) = backend.enqueue_backdrop(&backdrop) {
-            tracing::warn!("Glass '{node_label}' backdrop could not be queued: {e}");
+            tracing::warn!("Backdrop filter '{node_label}' could not be queued: {e}");
             return;
         }
-        if let Err(e) =
-            backend.enqueue_scene_composite(&sub_scene, scene_dimensions, [0.0, 0.0], 1.0)
+        if !sub_scene.draws().is_empty()
+            && let Err(e) =
+                backend.enqueue_scene_composite(&sub_scene, scene_dimensions, [0.0, 0.0], 1.0)
         {
-            tracing::warn!("Glass '{node_label}' children could not be queued: {e}");
+            tracing::warn!("Backdrop filter '{node_label}' children could not be queued: {e}");
         }
     }
 
-    /// Apply the Glass strategy from a `RenderChildrenCtx`.
-    pub(crate) fn render_glass_children_ctx(
+    /// Apply the backdrop strategy from a `RenderChildrenCtx`.
+    pub(crate) fn render_backdrop_children_ctx(
         &self,
         ctx: &mut crate::primitives::RenderChildrenCtx<'_, '_, '_>,
     ) {
@@ -201,7 +192,7 @@ impl Timeline {
         let global_opacity = ctx.global_opacity;
         let allow_pending_composites = ctx.allow_pending_composites;
         ctx.with_frame_outputs(|timeline, frame, out| {
-            timeline.render_glass_children(
+            timeline.render_backdrop_children(
                 host_id,
                 node_label,
                 global_transform,

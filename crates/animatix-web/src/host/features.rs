@@ -33,7 +33,7 @@ fn features_for_type(ty: &str) -> FeatureMask {
     if let Some(info) = catalog_lookup(ty) {
         return info.required_features;
     }
-    // Effect children inside a Filter/Glass scope are built-ins, not unknown
+    // Effect children inside a Filter scope are built-ins, not unknown
     // primitives; they do not require any optional capability.
     if animatix_core::builtins::is_effect(ty) {
         return FeatureMask::NONE;

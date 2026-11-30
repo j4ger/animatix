@@ -9,8 +9,8 @@ config { duration: 2 }
   bar3: Rect, at: (298, 180), size: (42, 250), color: hex_color("5fe4cc")
   bar4: Rect, at: (360, 166), size: (42, 186), color: hex_color("68aaff")
   bar5: Rect, at: (422, 174), size: (42, 244), color: hex_color("b98ffb")
-  card: Glass, at: (320, 180), size: (342, 158), corner_radius: 20 {
-    frost: Blur, radius: 18
+  card: Filter, at: (320, 180), size: (342, 158), corner_radius: 20 {
+    frost: BackdropBlur, radius: 18
     frost_surface: Rect, size: (342, 158), corner_radius: 20, color: hex_color("ffffff22"), stroke: hex_color("ffffff80"), stroke_width: 2
     shared_badge: Ellipse, shared_id: "badge", at: (0, 0), size: (30, 30), color: hex_color("ffffff")
   }

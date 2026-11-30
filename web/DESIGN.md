@@ -24,7 +24,7 @@ include the first frame, main cues and resting composition.
    (0–20%), mechanism (20–75%) and assembled payoff (75–100%). Adapt it to the idea;
    do not add a decorative effect merely to fill the final act.
 8. **Choose a palette per work.** Derive the backdrop, surfaces, and accents
-   from the scene's colorscheme. Use Glass where it can reveal useful content
+   from the scene's colorscheme. Use a backdrop filter where it can reveal useful content
    beneath it.
 
 The [shared layout library](content/templates/layout.amx) supplies the

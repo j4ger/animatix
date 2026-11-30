@@ -497,7 +497,7 @@ pub(crate) fn overlap_relation(a: &ActorFact, b: &ActorFact, frame: &FrameFact) 
         .iter()
         .any(|scope| b.effect_scope_ancestors.contains(scope))
     {
-        // One Filter/Glass scope composites its children as a unit.
+        // One Filter scope composites its children as a unit.
         return "same_stack";
     }
     if a.group_ancestors.iter().any(|group| b.group_ancestors.contains(group)) {

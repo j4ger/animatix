@@ -1,14 +1,25 @@
-//! `Glass` — what a backdrop-blur scope asks the renderer for.
+//! Backdrop filters at the scene recording and backend boundaries.
 //!
-//! The GPU half of the feature cannot be observed from this crate, so these test
-//! the seam: the scope must queue a backdrop pass over the right rect *before*
-//! the composite that carries its own children, because queue order is what
-//! becomes z-order once the frame is split.
+//! Queue order determines the composition order. The backdrop pass comes
+//! first, and the scope's children composite above it.
 
 use super::support::{build_ignoring_warnings, build_timeline};
 use crate::timeline::SceneDimensions;
 use crate::timeline::effects::{EffectChain, EffectRegion, FilterBackend, PendingBackdrop};
 use crate::timeline::image::SceneImage;
+
+#[test]
+fn removed_glass_primitive_reports_unknown_actor_type() {
+    let (_, diagnostics) = build_ignoring_warnings("#0s\ncard: Glass, size: (200, 100)\n");
+    assert!(
+        diagnostics.iter().any(|diag| {
+            diag.is_error()
+                && diag.code == crate::diagnostics::DiagnosticCode::UnknownActorType
+                && diag.message.contains("Glass")
+        }),
+        "{diagnostics:?}"
+    );
+}
 
 #[derive(Default)]
 struct SpyBackend {
@@ -72,19 +83,74 @@ fn scene_dims() -> SceneDimensions {
     }
 }
 
-const GLASS_SCENE: &str = r#"
+#[test]
+fn filter_resolves_backdrop_children_once_and_carries_its_plan() {
+    use animatix_core::caps::ChildProcessingKind;
+
+    let (mut timeline, diagnostics) = build_ignoring_warnings(
+        r#"
+config { canvas_size: (640, 360) }
+#0s
+card: Filter, at: (320, 180), size: (200, 100), corner_radius: 12 {
+    warm: ColorGrade, contrast: 1.3
+    for r in {18} {
+        BackdropBlur, radius: r, enabled: false
+    }
+}
+local: Filter, bounds: (10, 10, 80, 80) {
+    Blur, radius: 6
+}
+#1s
+card: Filter, corner_radius: 20
+"#,
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .all(|d| !d.is_error() && !d.message.contains("corner_radius")),
+        "{diagnostics:?}"
+    );
+    let card = timeline.get_entity_id("card").expect("backdrop scope");
+    let local = timeline.get_entity_id("local").expect("content scope");
+    assert_eq!(timeline.world.actor_type(card), "Filter");
+    assert_eq!(timeline.world.caps(card).child_processing, ChildProcessingKind::Backdrop);
+    assert_eq!(timeline.world.caps(local).child_processing, ChildProcessingKind::Filter);
+    assert!(timeline.world.hierarchy(card).children.is_empty());
+    let chain = timeline.world.effects(card).expect("effect chain");
+    let ids: Vec<_> = chain.stages.iter().map(|stage| stage.kind.as_str()).collect();
+    assert_eq!(ids, ["ColorGrade", "Blur"]);
+    assert_eq!(chain.build_chain(0).instances.len(), 1);
+    let plan = timeline.world.property_plan(card);
+    assert!(plan.get(crate::timeline::property_id("corner_radius").unwrap()).is_some());
+    assert!(plan.get(crate::timeline::property_id("bounds").unwrap()).is_none());
+
+    timeline.set_persistence_flag("card", true);
+    let bag = timeline.compute_carry_bag(1000, true);
+    let mut carried = crate::timeline::Timeline::new();
+    carried.inject_carry_bag(&bag, &timeline, 0, [640.0, 360.0], &mut Vec::new());
+    let card = carried.get_entity_id("card").expect("carried scope");
+    assert_eq!(carried.world.actor_type(card), "Filter");
+    assert_eq!(carried.world.caps(card).child_processing, ChildProcessingKind::Backdrop);
+    let mut spy = SpyBackend::default();
+    carried.evaluate_program_with_debug(0.0, scene_dims(), Default::default(), &mut Some(&mut spy));
+    assert_eq!(spy.backdrops.len(), 1);
+    assert_eq!(spy.backdrops[0].corner_radius, 20.0);
+    assert_eq!(spy.overlays, 0);
+}
+
+const BACKDROP_SCENE: &str = r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 #0s
 plate: Rect, size: (600, 200), at: (320, 180), color: accent.primary
-card: Glass, at: (320, 180), size: (200, 100), corner_radius: 12 {
-    frost: Blur, radius: 18
+card: Filter, at: (320, 180), size: (200, 100), corner_radius: 12 {
+    frost: BackdropBlur, radius: 18
     label: Text, text: "sharp", font_size: 20, at: (0, 0)
 }
 "#;
 
 #[test]
-fn a_glass_scope_queues_one_backdrop_and_one_overlay() {
-    let timeline = build_timeline(GLASS_SCENE);
+fn a_backdrop_filter_queues_one_backdrop_and_one_overlay() {
+    let timeline = build_timeline(BACKDROP_SCENE);
     let mut spy = SpyBackend::default();
     let mut backend: Option<&mut dyn FilterBackend> = Some(&mut spy);
     timeline.evaluate_program_with_debug(
@@ -97,7 +163,7 @@ fn a_glass_scope_queues_one_backdrop_and_one_overlay() {
     assert_eq!(spy.backdrops.len(), 1, "the panel must ask for exactly one backdrop pass");
     assert_eq!(spy.overlays, 1, "the scope's children ride in one overlay");
     assert_eq!(spy.in_scene_calls, 0, "a backdrop must not go through the readback path");
-    let card_id = timeline.get_entity_id("card").expect("the Glass scope has a track");
+    let card_id = timeline.get_entity_id("card").expect("the backdrop scope has a track");
     let card_children: Vec<&str> = timeline.world.child_labels(card_id).collect();
     assert_eq!(
         card_children,
@@ -107,14 +173,14 @@ fn a_glass_scope_queues_one_backdrop_and_one_overlay() {
 }
 
 #[test]
-fn recorded_glass_stays_in_deferred_order_with_its_children() {
+fn recorded_backdrop_stays_in_deferred_order_with_its_children() {
     let timeline = build_timeline(
         r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 #0s
 plate: Rect, size: (600, 200), at: (320, 180), color: accent.primary
-card: Glass, at: (320, 180), size: (200, 100), corner_radius: 12 {
-    frost: Blur, radius: 18
+card: Filter, at: (320, 180), size: (200, 100), corner_radius: 12 {
+    frost: BackdropBlur, radius: 18
     label: Text, text: "sharp", font_size: 20
 }
 hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
@@ -130,19 +196,25 @@ hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
     );
 
     let draws = program.scene.draws();
-    let glass_index = draws
+    let backdrop_index = draws
         .iter()
-        .position(|draw| matches!(draw, crate::scene::Draw::Glass { .. }))
-        .expect("Glass must be represented in the scene");
+        .position(|draw| matches!(draw, crate::scene::Draw::Backdrop { .. }))
+        .expect("The backdrop must be represented in the scene");
     let later_sibling = draws
         .iter()
         .rposition(|draw| matches!(draw, crate::scene::Draw::Fill { .. }))
         .expect("later sibling must be represented");
-    assert!(glass_index < later_sibling, "the stream preserves the Glass walk position");
-    let crate::scene::Draw::Glass { children, backdrop } = &draws[glass_index] else {
+    assert!(
+        backdrop_index < later_sibling,
+        "the stream preserves the backdrop's walk position"
+    );
+    let crate::scene::Draw::Backdrop { children, backdrop } = &draws[backdrop_index] else {
         unreachable!();
     };
-    assert!(!children.draws().is_empty(), "Glass keeps its child scene with the deferred op");
+    assert!(
+        !children.draws().is_empty(),
+        "The backdrop keeps its child scene with the deferred op"
+    );
     assert_eq!(backdrop.alpha, 1.0);
 }
 
@@ -211,7 +283,7 @@ hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
 
 #[test]
 fn the_backdrop_region_pads_beyond_the_panel_it_clips_to() {
-    let timeline = build_timeline(GLASS_SCENE);
+    let timeline = build_timeline(BACKDROP_SCENE);
     let mut spy = SpyBackend::default();
     let mut backend: Option<&mut dyn FilterBackend> = Some(&mut spy);
     timeline.evaluate_program_with_debug(
@@ -221,7 +293,7 @@ fn the_backdrop_region_pads_beyond_the_panel_it_clips_to() {
         &mut backend,
     );
 
-    let backdrop = spy.backdrops.first().expect("a Glass scope queues a backdrop");
+    let backdrop = spy.backdrops.first().expect("a backdrop scope queues a backdrop");
     // The panel: at (320, 180) with size (200, 100) on a 640x360 stage.
     assert_eq!(backdrop.clip.origin, [220.0, 130.0]);
     assert_eq!((backdrop.clip.size.width, backdrop.clip.size.height), (200, 100));
@@ -248,26 +320,16 @@ fn the_backdrop_region_pads_beyond_the_panel_it_clips_to() {
     assert_eq!(blur.id.as_str(), "Blur", "the frost is the scope's chain");
 }
 
-/// A `Glass` scope must frost whoever declares it, not only the scene's last
-/// root actor.
-///
-/// The root loop passes `allow_pending_composites` down from
-/// `can_post_composite_filter`, whose rule is "may I blit after the frame, given
-/// something renders after me?" — for a `Filter` that is a real hazard, and the
-/// scope falls back to the inline readback path. `Glass` has no such fallback:
-/// reading that flag here silently disabled **every** panel that was not the
-/// scene's last root, drawing the card with no frost at all and saying nothing.
-/// Blitting after the frame is what a backdrop *is*, so the flag must not gate
-/// it — the frost is defined as the finished frame under the panel's rect.
+/// A backdrop filter samples the completed base even with a later root.
 #[test]
-fn a_glass_scope_still_frosts_when_something_renders_after_it() {
+fn a_backdrop_filter_still_frosts_when_something_renders_after_it() {
     let timeline = build_timeline(
         r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 #0s
 plate: Rect, size: (600, 200), at: (320, 180), color: accent.primary
-card: Glass, at: (320, 180), size: (200, 100), corner_radius: 12 {
-    frost: Blur, radius: 18
+card: Filter, at: (320, 180), size: (200, 100), corner_radius: 12 {
+    frost: BackdropBlur, radius: 18
     label: Text, text: "sharp", font_size: 20
 }
 hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
@@ -297,12 +359,13 @@ hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
 }
 
 #[test]
-fn a_glass_scope_without_stages_costs_no_backdrop() {
+fn a_backdrop_filter_with_identity_chain_costs_no_backdrop() {
     let timeline = build_timeline(
         r#"
 config { colorscheme: "editorial-dark", canvas_size: (640, 360) }
 #0s
-plain: Glass, at: (320, 180), size: (200, 100) {
+plain: Filter, at: (320, 180), size: (200, 100) {
+    BackdropBlur, radius: 0
     label: Text, text: "no frost", font_size: 20
 }
 "#,
@@ -322,19 +385,13 @@ plain: Glass, at: (320, 180), size: (200, 100) {
 
 /// A scope that paints nothing must not invite the paint properties.
 ///
-/// `Glass` carries no `ShapeKind`, the same choice `Filter` and `Mask` make, so
-/// the shape predicates (`Applicable::AllShapes*`, which key off
-/// `caps.shape.is_some()`) do not accept it — and the checker names the drop
-/// instead of letting `fill_opacity: 0.5` silently do nothing. This is the guard
-/// that keeps the surface decision from drifting back: re-adding
-/// `.with_shape(ShapeKind::Rect)` to the catalog card makes these two warnings
-/// disappear and fails here.
+/// The backdrop clip supplies bounds without giving the scope a painted surface.
 #[test]
-fn a_glass_scope_names_the_surface_properties_it_cannot_use() {
+fn a_backdrop_filter_names_the_surface_properties_it_cannot_use() {
     let source = r#"
 config { colorscheme: "editorial-dark", canvas_size: (320, 200) }
-c: Glass, at: (160, 100), size: (120, 60), color: rgb(1, 0, 0), fill_opacity: 0.5, stroke_width: 3 {
-    f: Blur, radius: 10
+c: Filter, at: (160, 100), size: (120, 60), color: rgb(1, 0, 0), fill_opacity: 0.5, stroke_width: 3 {
+    f: BackdropBlur, radius: 10
 }
 "#;
     let report = build_ignoring_warnings(source);
@@ -347,8 +404,8 @@ c: Glass, at: (160, 100), size: (120, 60), color: rgb(1, 0, 0), fill_opacity: 0.
     let joined = named.join("\n");
     for dropped in ["color", "fill_opacity", "stroke_width"] {
         assert!(
-            joined.contains(dropped) && joined.contains("Glass"),
-            "`Glass` must name the surface property it drops ({dropped}): {named:?}"
+            joined.contains(dropped) && joined.contains("Filter"),
+            "Filter must name the surface property it drops ({dropped}): {named:?}"
         );
     }
     assert_eq!(named.len(), 3, "exactly the three surface properties: {named:?}");

@@ -83,6 +83,26 @@ fade_in(target: box, duration: 1s)
 }
 
 #[test]
+fn analyzer_resolves_backdrop_effects_and_filter_properties() {
+    let source = r#"card: Filter, size: (160, 100), corner_radius: 12 {
+  frost: BackdropBlur, radius: 4
+  grade: BackdropColorGrade, contrast: 1.2
+}
+#1s
+card.frost.radius = 6
+"#;
+    let analyzer = Analyzer::new(source);
+    assert!(analyzer.parse_errors().is_empty());
+    for code in ["unknown-type", "unknown-property", "type-mismatch"] {
+        assert!(messages_for_code(&analyzer, code).is_empty(), "{:?}", analyzer.diagnostics());
+    }
+    let symbols = analyzer.symbols();
+    assert!(symbols.is_effect_type("BackdropBlur"));
+    assert!(symbols.properties["BackdropBlur"].contains(&"radius".to_string()));
+    assert!(symbols.properties["BackdropColorGrade"].contains(&"contrast".to_string()));
+}
+
+#[test]
 fn analyzer_parses_valid_source() {
     let source = r#"
 # 0s

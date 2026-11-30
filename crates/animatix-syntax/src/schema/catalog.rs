@@ -35,11 +35,18 @@ pub fn effect_specs() -> &'static [EffectSpecDef] {
     use std::sync::OnceLock;
     static SPECS: OnceLock<Vec<EffectSpecDef>> = OnceLock::new();
     SPECS.get_or_init(|| {
-        animatix_core::builtins::EFFECTS
+        use animatix_core::builtins::{EFFECT_ALIASES, EFFECTS};
+        EFFECTS
             .iter()
-            .map(|effect| EffectSpecDef {
-                type_name: effect.type_name(),
-                display_name: effect.display_name(),
+            .map(|effect| (effect.type_name(), effect.display_name(), *effect))
+            .chain(
+                EFFECT_ALIASES
+                    .iter()
+                    .map(|alias| (alias.type_name, alias.display_name, alias.effect)),
+            )
+            .map(|(type_name, display_name, effect)| EffectSpecDef {
+                type_name,
+                display_name,
                 params: effect
                     .params()
                     .iter()
@@ -89,6 +96,7 @@ pub fn property_specs() -> Vec<PropertySpec> {
                     .collect();
             let types = raw_property_types();
             let descriptors = animatix_core::property::PROPERTY_DESCRIPTORS;
+            let backdrop = animatix_core::builtins::backdrop_filter_caps();
             debug_assert_eq!(
                 types.len(),
                 descriptors.len(),
@@ -106,7 +114,11 @@ pub fn property_specs() -> Vec<PropertySpec> {
                     let types: Vec<&'static str> = catalog
                         .iter()
                         .filter(|(type_name, caps)| {
-                            descriptor.applicable.includes(caps, type_name)
+                            // Source tooling offers properties of either Filter mode. The
+                            // build validates the actual mode after expanding effect children.
+                            (descriptor.applicable.includes(caps, type_name)
+                                || (*type_name == "Filter"
+                                    && descriptor.applicable.includes(&backdrop, type_name)))
                                 && !(animatix_core::spatial::role_for_type(type_name).model_only()
                                     && animatix_core::spatial::Domain::Model
                                         .property_error(descriptor.name)

@@ -55,7 +55,7 @@ impl RendererCore {
     }
 
     /// Blit a rect with an optional rounded clip and an optional sub-rectangle
-    /// of the source texture to sample. A `Glass` backdrop composite needs both:
+    /// of the source texture to sample. A backdrop composite needs both:
     /// its texture covers a padded region while only the panel rect is painted.
     pub fn blit_texture_rect_masked(
         &self,
@@ -220,7 +220,7 @@ impl RendererCore {
             .map_err(RenderError::FrameRender)
     }
 
-    /// Render and present using one submission when the frame has no effects.
+    /// Render and encode presentation with the last submission of the frame.
     #[allow(clippy::too_many_arguments)]
     pub fn render_scene_and_present(
         &mut self,

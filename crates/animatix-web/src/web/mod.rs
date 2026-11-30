@@ -28,7 +28,7 @@ pub use engine::{create_player, create_player_for_backend, debug_gpu_drain, init
 pub use prepared::{WasmPreparedProgram, prepare_source, validate_overlay_font};
 pub use resource_probe::debug_resource_stats;
 pub use state::AmxPlayer;
-use state::{EngineContext, FrameTarget, OffscreenTarget};
+use state::{EngineContext, OffscreenTarget};
 pub use text_probe::debug_text_probe;
 use wasm_bindgen::prelude::*;
 

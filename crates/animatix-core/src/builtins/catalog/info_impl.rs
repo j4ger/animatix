@@ -457,22 +457,7 @@ pub static FILTER: PrimitiveInfo = PrimitiveInfo::new(
     CONTAINER_CAPS,
 )
 .with_child_processing(ChildProcessingKind::Filter)
-.with_doc("Compositing scope that applies GPU shader effect chains.");
-/// A backdrop-blur scope: whatever the frame holds behind its rect is blurred
-/// and the scope's children composite above that blur. It draws no surface of
-/// its own — the frost samples the finished frame, so a fill or border on the
-/// scope itself would be inside the pixels that get blurred. Its `size` is the
-/// frosted region and its `corner_radius` is what that region is clipped to.
-pub static GLASS: PrimitiveInfo = PrimitiveInfo::new(
-    "Glass",
-    "Glass",
-    icon_glyphs::SQUARES_FOUR,
-    ActorCategory::Container,
-    GLASS_CAPS,
-)
-.with_child_processing(ChildProcessingKind::Glass)
-.with_doc("Frost/blur glass container that blurs content behind it.")
-.with_stub("corner_radius: 8");
+.with_doc("Applies a GPU effect chain to content or to the rendered backdrop.");
 pub static EQUATION: PrimitiveInfo = PrimitiveInfo::new(
     "Equation",
     "Equation",
@@ -597,7 +582,6 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &GROUP,
     &MASK,
     &FILTER,
-    &GLASS,
     &EQUATION,
     // Equation fragment sub-item
     &FRAGMENT,

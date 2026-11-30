@@ -159,6 +159,8 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "stroke" => Some("Stroke color"),
         "stroke_width" => Some("Stroke width in pixels"),
         "size" => Some("Size as (width, height)"),
+        "bounds" => Some("Region (x, y, width, height) for a content filter"),
+        "corner_radius" => Some("Corner radius in pixels. A Filter uses it for its backdrop clip."),
         "radius" => Some("Radius for circles/rounded shapes"),
         "start" => Some("Start point as (x, y)"),
         "end" => Some("End point as (x, y)"),

@@ -6,6 +6,8 @@ mod support;
 pub(crate) use support::build_timeline;
 
 #[cfg(test)]
+mod backdrop;
+#[cfg(test)]
 mod bar_chart;
 #[cfg(test)]
 mod build;
@@ -38,8 +40,6 @@ mod frame_actor_shadow_audit;
 mod frame_component_methods;
 #[cfg(test)]
 mod frame_dedup;
-#[cfg(test)]
-mod glass;
 #[cfg(test)]
 mod graph_contracts;
 #[cfg(test)]

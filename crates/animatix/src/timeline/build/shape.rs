@@ -60,7 +60,7 @@ impl Timeline {
             match prop.name.as_str() {
                 "at" | "anchor" | "offset" => {},
                 "corner_radius" => {
-                    // Glass also uses Rect-backed state for its frost clip,
+                    // A backdrop scope uses Rect-backed state for its frost clip,
                     // despite not exposing a Rect primitive or ShapeKind.
                     let value = evaluate_expr_with_lookup_diagnostic(
                         &prop.value,

@@ -98,13 +98,6 @@ const CAPTIONS_CAPS: PrimitiveCapabilities = caps!(
     transcript
 );
 const CUE_CAPS: PrimitiveCapabilities = caps!(text_paths, has_visual_content, time_dependent);
-/// `Glass` is a container with a rectangular *region*, not a surface. It carries
-/// no `ShapeKind` — the same choice `Filter` and `Mask` make — so the shape
-/// predicates (`fill_opacity`, the gradient paints) key off `caps.shape.is_some()`
-/// and do not invite a scope that paints nothing; `corner_radius` stays applicable
-/// through its own actor list because it is the frost's clip, and `is_shape` stays
-/// set because the region and its anchors need a bounded actor.
-const GLASS_CAPS: PrimitiveCapabilities = caps!(layout_container, is_container, is_shape);
 const GROUP_CAPS: PrimitiveCapabilities = caps!(is_container);
 /// `Audio` carries the `transcript` property the build's speech pre-pass
 /// parses; it paints nothing itself.

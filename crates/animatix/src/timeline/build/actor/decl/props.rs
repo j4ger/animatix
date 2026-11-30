@@ -110,10 +110,7 @@ impl Timeline {
         let dash_pattern = existing_style.dash_pattern.last(Vec::new());
         let dash_offset = existing_style.dash_offset.last(0.0);
 
-        let vector_shape = self
-            .primitive_registry
-            .info_of(ty)
-            .is_some_and(|info| info.capabilities.is_shape);
+        let vector_shape = caps.is_shape;
         let shape_type = shape_type_for_actor(ty).unwrap_or(ShapeType::Rect);
         let vector_shape_state = self.build_vector_shape_state(
             label,

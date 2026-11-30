@@ -740,9 +740,9 @@ inherit its transform and opacity, but a child cannot paint above a later
 sibling subtree. To keep a note or connector above a component, declare it at
 the scene root after the component and target the component's nested actor;
 actor anchors follow the target's parent transforms. The reverse order puts
-connectors behind content. Mask and Filter keep their children inside the
-scope; Glass applies a post-render backdrop composite and can cover later
-siblings, so source order alone does not define overlays crossing a Glass
+connectors behind content. Mask and content filters keep their children inside the
+scope. A backdrop filter applies a post-render composite and can cover later
+siblings, so source order alone does not define overlays crossing a backdrop
 scope. See
 [`painter_order_annotations.amx`](../crates/animatix/tests/fixtures/amx/layout/painter_order_annotations.amx).
 
@@ -750,7 +750,7 @@ By default, opacity on a Group or component instance multiplies into each
 descendant's opacity, so overlapping children can accumulate alpha.
 With `isolate_opacity: true`, a Group composites its children together
 before applying the Group's opacity. Nested isolated Groups each apply their
-opacity once. Glass scopes require the viewport backdrop and cannot be placed
+opacity once. Backdrop filters require the viewport backdrop and cannot be placed
 inside an isolated Group.
 
 ## Space3D
@@ -847,7 +847,7 @@ padded by the chain's worst-case spatial support, and clamped to the scene.
 Without a GPU filter backend the effects are skipped, the children render
 unfiltered, and a runtime diagnostic is emitted.
 
-Built-in effects (14): `Blur`, `Bloom`, `ColorGrade`, `ChromaticAberration`,
+Built-in effects (14 kernels): `Blur`, `Bloom`, `ColorGrade`, `ChromaticAberration`,
 `Sharpen`, `Vignette`, `MotionBlur`, `Grain`, `Levels`, `DropShadow`, `Duotone`,
 `Edge`, `LensDistortion`, `Posterize`. See [`effects.md`](effects.md) for
 parameters, identity values, ROI rules, and the GPU ABI.
@@ -857,6 +857,21 @@ parameters, identity values, ROI rules, and the GPU ABI.
 > `img` across two Filter scopes re-parents the single shared entity into the
 > later scope, so the earlier scope silently renders empty. `animatix check`
 > reports this as `duplicate-label`.
+
+### Backdrop mode
+
+A direct `BackdropBlur` or `BackdropColorGrade` effect child selects backdrop
+input for the scope's whole chain. Use `size` and `corner_radius` to define the
+clip, and place any sharp foreground content inside the scope.
+
+```animatix
+card: Filter, at: (640, 360), size: (560, 240), corner_radius: 24 {
+  frost: BackdropBlur, radius: 18
+  heading: Text, text: "Backdrop blur", font_size: 40, at: (0, 0)
+}
+```
+
+See [backdrop filters](spec.md#backdrop-filters) for input selection and migration.
 
 ## Mask
 
@@ -885,29 +900,6 @@ as a `clip_shape` warns and falls back to a rectangular clip.
 The Mask clips the complete descendant subtree. Children draw in their normal
 hierarchy order inside that clip; an annotation declared as a scene-root actor
 is outside the Mask and will not be clipped by it.
-
-## Glass
-
-A backdrop-blur scope. Whatever the frame already holds behind the scope's rect is blurred, and the scope's children composite above that blur. It paints no surface of its own — the panel you see is normally its first child, because a fill or border drawn by the scope would sit inside the pixels that get frosted.
-
-**Properties:**
-- `size`: Tuple `(width, height)` — the frosted region
-- `corner_radius`: Number — radius the frosted region is clipped to (default 0)
-- `at`: Tuple `(x, y)`
-
-The backdrop chain is declared as effect children exactly like a `Filter`'s (`frost: Blur, radius: 18`) and animates as `scope.stage.param`. Surface properties (`color`, `stroke`, `fill_opacity`, …) are reported inapplicable because the scope paints nothing; `corner_radius` is not, since the frost's clip consumes it. Without a GPU filter backend the scope renders its children unfiltered and emits a runtime diagnostic.
-
-**Example:**
-```animatix
-card: Glass, at: (640, 360), size: (560, 240), corner_radius: 24 {
-  frost: Blur, radius: 0
-  surface: Rect, size: (560, 240), corner_radius: 24, color: hex_color("ffffff1a"), stroke: hex_color("ffffff40"), stroke_width: 1.5
-  heading: Text, text: "Backdrop blur", font_size: 40, at: (-180, -34)
-}
-
-#1.2s
-frost.radius = 18 [900ms, ease: ease_in_out]
-```
 
 ---
 

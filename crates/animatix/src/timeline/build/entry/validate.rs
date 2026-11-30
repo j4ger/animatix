@@ -715,10 +715,12 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
                         .projection
                         .as_ref()
                         .and_then(|g| g.frame_override_support(property))
-                        .unwrap_or_else(|| schema.supports_frame_override(actor_type));
+                        .unwrap_or_else(|| {
+                            schema.supports_frame_override(actor_type, timeline.world.caps(id))
+                        });
                     return (!support).then_some(actor_type);
                 }
-                if is_indexed && !schema.supports_frame_override("") {
+                if is_indexed && !schema.supports_frame_override("", Default::default()) {
                     return indexed_write_actor_type(&timeline.world, target);
                 }
                 None
@@ -785,7 +787,7 @@ fn indexed_write_actor_type<'a>(
 pub(super) fn validate_opacity_isolation(timeline: &Timeline, diagnostics: &mut Vec<Diagnostic>) {
     let world = &timeline.world;
     for (label, id) in world.tracks.iter() {
-        if world.caps(id).child_processing != animatix_core::caps::ChildProcessingKind::Glass {
+        if world.caps(id).child_processing != animatix_core::caps::ChildProcessingKind::Backdrop {
             continue;
         }
         let mut parent = world.hierarchy(id).parent;
@@ -795,7 +797,7 @@ pub(super) fn validate_opacity_isolation(timeline: &Timeline, diagnostics: &mut 
                     Diagnostic::error(
                         DiagnosticCode::InvalidPropertyValue,
                         DiagnosticPhase::Build,
-                        "Glass composites the viewport backdrop and cannot be inside an isolated-opacity Group",
+                        "A backdrop filter composites the viewport backdrop and cannot be inside an isolated-opacity Group",
                     )
                     .with_subject(label),
                 );

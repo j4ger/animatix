@@ -642,14 +642,15 @@ fn single_shape_pass_keeps_line_and_arrow_endpoints_on_redeclaration() {
 }
 
 #[test]
-fn single_shape_pass_keeps_glass_clip_corner_radius() {
+fn single_shape_pass_keeps_backdrop_clip_corner_radius() {
     let report = build(
         r#"
-card: Glass, size: (200, 100), corner_radius: 17 {
+card: Filter, size: (200, 100), corner_radius: 17 {
+  BackdropBlur, radius: 8
   content: Rect, size: (40, 20), opacity: 1
 }
 #1s
-card: Glass, size: (220, 120)
+card: Filter, size: (220, 120)
 "#,
     );
     assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);

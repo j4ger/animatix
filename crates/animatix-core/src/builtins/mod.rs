@@ -51,17 +51,29 @@ pub static EFFECTS: &[&dyn Effect] = &[
 
 /// True when `name` is a built-in effect type.
 ///
-/// Effect children (`Blur`, `Bloom`, …) live inside a `Filter`/`Glass` scope,
+/// Effect children (`Blur`, `Bloom`, …) live inside a `Filter` scope,
 /// not in the primitive catalog. The browser feature walker must not mistake
 /// them for an unknown actor and select the full engine.
 pub fn is_effect(name: &str) -> bool {
     EFFECTS.iter().any(|effect| effect.type_name() == name)
+        || EFFECT_ALIASES.iter().any(|alias| alias.type_name == name)
+}
+
+/// Effective capabilities of a Filter whose chain samples the backdrop.
+pub fn backdrop_filter_caps() -> crate::caps::ActorCaps {
+    crate::caps::ActorCaps {
+        child_processing: crate::caps::ChildProcessingKind::Backdrop,
+        // The clip region has bounds and anchors. It has no painted shape.
+        is_shape: true,
+        ..caps_from_info(&catalog::FILTER)
+    }
 }
 
 mod registry;
 pub use registry::{
-    EffectHandle, PluginEffectData, PluginEffectInfo, effect, effect_for_type, pack_generic,
-    plugin_effects, register_extension_effect, unregister_extension_effect,
+    EFFECT_ALIASES, EffectAlias, EffectHandle, EffectInput, PluginEffectData, PluginEffectInfo,
+    effect, effect_declaration, effect_for_type, pack_generic, plugin_effects,
+    register_extension_effect, unregister_extension_effect,
 };
 
 #[cfg(test)]

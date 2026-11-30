@@ -128,6 +128,9 @@ fn restore_carried_entity(
     let id = world.spawn_replacing(label, &entry.actor_type);
     // Restore primitive identity after the spawn resets it, so caps/plans resolve.
     world.set_identity(id, &entry.actor_type);
+    if let Some(caps) = entry.caps {
+        world.set_caps(id, caps);
+    }
     world.meta_mut(id).first_seen_ms = 0;
     world.set_payload(id, entry.payload.clone());
     let caps = world.caps(id);
@@ -183,10 +186,7 @@ fn restore_carried_entity(
         world.ensure_legend(id).clone_from(legend);
     }
 
-    // Restore caps/meta flags after `set_identity` and spawn reset them.
-    if let Some(caps) = entry.caps {
-        world.set_caps(id, caps);
-    }
+    // Restore meta flags after the spawn reset them.
     if let Some(meta) = entry.meta {
         let entity_meta = world.meta_mut(id);
         entity_meta.visible = meta.visible;

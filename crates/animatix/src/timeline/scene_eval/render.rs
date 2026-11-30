@@ -759,8 +759,8 @@ impl Timeline {
             animatix_core::caps::ChildProcessingKind::Filter => {
                 self.render_filter_children_ctx(&mut ctx);
             },
-            animatix_core::caps::ChildProcessingKind::Glass => {
-                self.render_glass_children_ctx(&mut ctx);
+            animatix_core::caps::ChildProcessingKind::Backdrop => {
+                self.render_backdrop_children_ctx(&mut ctx);
             },
             animatix_core::caps::ChildProcessingKind::Mask => {
                 self.render_mask_children_ctx(&mut ctx);

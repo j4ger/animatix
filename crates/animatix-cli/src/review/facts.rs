@@ -39,7 +39,7 @@ pub(crate) struct ActorFact {
     pub category: ActorCategory,
     pub is_text: bool,
     pub is_plot: bool,
-    /// Filter/glass effect scope.
+    /// Filter effect scope.
     pub is_effect_scope: bool,
     pub is_callout: bool,
     pub is_legend: bool,

@@ -297,11 +297,10 @@ fn readback_with(
     } = player;
     // Use scene resolution so baselines stay comparable at any playback scale.
     let mut diagnostics = Vec::new();
-    let frame = render_document(
+    let texture = render_document(
         &mut FrameCtx {
             renderer,
             device,
-            queue,
             dims,
             scale: 1.0,
             spatial_quality: 1.0,
@@ -331,7 +330,7 @@ fn readback_with(
         label: Some("animatix-web readback copy"),
     });
     encoder.copy_texture_to_buffer(
-        frame.texture.as_image_copy(),
+        texture.as_image_copy(),
         wgpu::TexelCopyBufferInfo {
             buffer: &buffer,
             layout: wgpu::TexelCopyBufferLayout {

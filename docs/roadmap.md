@@ -283,7 +283,7 @@ display-matched raster/quality work, and measured web/native gap are archived in
 ## Effects — remaining surface gaps
 
 Wave 1, wave 2, the second-input-texture ABI (`Bloom`, `DropShadow.softness`),
-and `Glass` are shipped history: see
+and backdrop compositing are shipped. See
 [`history/2026-09.md`](history/2026-09.md) ("Built-in effects, wave 1/2"),
 [`history/2026-10.md`](history/2026-10.md) (Glass in the resolved-decisions
 table), and "Roadmap cleanup" in the same volume for the chain-`Mix` decision.
@@ -292,15 +292,12 @@ What remains in this family:
 - The backdrop pass reads the live render target, so a scope's children can only
   ever composite **above** the frost — there is no way to put content
   *underneath* it.
-- Every `Glass` scope costs its own region copy + chain run + two composites,
-  with no merging between scopes (`n` panels are `n+1` passes over their regions).
+- Each backdrop filter still performs its own region copy, effect chain, and
+  clipped composite. Overlapping scopes depend on the results of earlier
+  scopes, so combining their source copies requires proving independence.
 - `EffectRegion` is still a plain rect; the rounded panel clip is a
   signed-distance term in the blit shader, so any other non-rectangular scope
   shape still wants real region masks.
-- The root loop's `can_post_composite_filter` rule ("nothing may render after
-  me") still forces `Filter` scopes that are not last onto the inline readback
-  path — `Glass` no longer inherits that restriction, but the filter side of it
-  is unchanged.
 
 ## Web-demo review pass — engine findings (2026-10-02)
 
@@ -367,12 +364,6 @@ Round — Landed Work"). The following items remain:
   palette/chrome/page-structure direction they follow is recorded in
   `docs/history/2026-10.md` ("The instrument redesign"), and the demo-poster deletion
   is the owner's call.
-- **The scope-property rule is now a convention, not a mechanism.** `color`
-  carries an explicit `Applicable::Except(&["Glass", "Filter", "Mask"])` list and
-  the scopes have no `ShapeKind`, so today they report — but a *new* container
-  primitive gets no such protection automatically. Deriving "this actor paints no
-  surface" from the caps (one flag, consulted by the paint predicates) is the
-  follow-up that would make it structural.
 - **The keyframe query path has one property table now** (`Self::field_for_property`,
   `f79099c1`), but the same copy-until-one-path-stops-honoring-it shape still lives
   in the read side: `read_property_value*` / `apply_property_to_field` resolve by
@@ -385,18 +376,10 @@ The October browser findings are recorded in [history](history/2026-10.md).
 Current smoke checks capture the visible canvas in Chromium with SwiftShader.
 The following scenarios still need targeted coverage:
 
-- **`Glass` frost pixels in the web player.** Headless Chromium cannot make a
-  readable RGBA texture (`Could not find SharedImageBackingFactory … RGBA_8888 …
-  WebgpuRead`) — the readback path loses the device the moment it allocates — and
-  `--screenshot` returns byte-identical frames for a looping scene, so canvas
-  contents are not in the capture either. What *is* proven in the browser: the
-  scene builds under the shipped profile, the engine initialises, and the figure
-  renders through the same scale-aware `drain_pending_layers` the native path
-  uses. The pixel behaviour of the frost rests on the native measurement
-  (`(93,27,32)` frosted vs `(255,0,0)` unfrosted on a 4 px border). A machine with
-  working WebGPU adapter can settle it with a fixture that samples the panel
-  interior at zero and nonzero blur on a contrasting border. The archived
-  [glass.amx](https://github.com/j4ger/animatix/blob/fb1aee420f42e86e08f95f3e8e223394d9955056/web/tour/scenes/glass.amx) is a starting point for that comparison.
+- **Backdrop performance on hardware WebGPU.** The WebGL2 smoke fixture
+  checks softened backdrop pixels, foreground rendering, and transition
+  recovery in Chromium. Timing on hardware WebGPU is still open.
+  [Smoke fixture](../web/dev/vello-gpu-backdrop.amx) · [Software baseline](history/2026-11.md#filter-背板输入与空前景合批2026-11-30)
 - **Mixed capabilities on one page.** The current smoke tests exercise
   individual shapes, text/font and SVG fixtures, and the transaction test
   checks device sharing with two concurrent players. Mount a base-only

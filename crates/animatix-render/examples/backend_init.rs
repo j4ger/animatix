@@ -67,7 +67,7 @@ card: Filter, at: (640, 360), size: (600, 300), opacity: 1 {
   face: Rect, size: (600, 300), color: (0.96, 0.97, 0.99, 0.72), opacity: 1
 }
 #1s
-card.frost.radius = 18 [500ms, ease: ease-out]
+card.frost.radius = 18 [500ms, ease: ease_out]
 "#;
 
 const ACTIVE_BLUR: &str = r#"
@@ -84,7 +84,7 @@ card: Filter, at: (640, 360), size: (600, 300), opacity: 1 {
 }
 "#;
 
-const GLASS: &str = r#"
+const BACKDROP_BLUR: &str = r#"
 config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }
 background: Rect, at: (640, 360), size: (1280, 720), color: (0.04, 0.05, 0.08, 1), opacity: 1
 stripe_a: Rect, at: (300, 360), size: (60, 680), color: (0.12, 0.55, 0.78, 1), opacity: 1
@@ -92,8 +92,8 @@ stripe_b: Rect, at: (470, 360), size: (60, 680), color: (0.85, 0.24, 0.2, 1), op
 stripe_c: Rect, at: (640, 360), size: (60, 680), color: (0.92, 0.72, 0.16, 1), opacity: 1
 stripe_d: Rect, at: (810, 360), size: (60, 680), color: (0.25, 0.72, 0.42, 1), opacity: 1
 stripe_e: Rect, at: (980, 360), size: (60, 680), color: (0.52, 0.35, 0.84, 1), opacity: 1
-glass: Glass, at: (640, 360), size: (600, 300), corner_radius: 24, opacity: 1 {
-  frost: Blur, radius: 18
+panel: Filter, at: (640, 360), size: (600, 300), corner_radius: 24, opacity: 1 {
+  frost: BackdropBlur, radius: 18
   surface: Rect, size: (600, 300), color: (0.96, 0.97, 0.99, 0.72), opacity: 1
 }
 "#;
@@ -131,8 +131,8 @@ const SCENARIOS: [Scenario; 5] = [
         steady_start_s: 0.5,
     },
     Scenario {
-        name: "active_glass_blur",
-        source: GLASS,
+        name: "active_backdrop_blur",
+        source: BACKDROP_BLUR,
         frame0_time_s: 0.5,
         steady_start_s: 0.5,
     },

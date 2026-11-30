@@ -119,8 +119,6 @@ mod mask;
 pub use mask::MASK;
 mod filter;
 pub use filter::FILTER;
-mod glass;
-pub use glass::GLASS;
 pub mod payload;
 pub use payload::*;
 mod registry;
@@ -348,12 +346,6 @@ pub static BUILT_INS: &[BuiltIn] = &[
     BuiltIn::new(
         &animatix_core::builtins::catalog::FILTER,
         &FILTER,
-        builtin::effect::evaluate_effect,
-        None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::GLASS,
-        &GLASS,
         builtin::effect::evaluate_effect,
         None,
     ),

@@ -577,7 +577,12 @@ impl Timeline {
         props: &[Property],
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        let Some(caps) = animatix_core::builtins::caps_for_type(ty) else {
+        let Some(caps) = animatix_core::builtins::caps_for_type(ty).map(|caps| {
+            self.world
+                .get_id(label)
+                .filter(|&id| self.world.actor_type(id) == ty)
+                .map_or(caps, |id| self.world.caps(id))
+        }) else {
             // Extension primitives have no catalog caps; their property surface
             // is the extension registry, which `warn_unknown_declaration_
             // properties` already consults.

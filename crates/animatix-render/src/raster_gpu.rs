@@ -509,7 +509,7 @@ fn encode_draws_to_scene(
                 });
                 scene.fill_rect(rect);
             },
-            Draw::Spatial { .. } | Draw::Filter { .. } | Draw::Glass { .. } => {
+            Draw::Spatial { .. } | Draw::Filter { .. } | Draw::Backdrop { .. } => {
                 return Err(RenderError::FrameRender(
                     "scene effects must be lowered by the frame compositor".into(),
                 ));

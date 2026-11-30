@@ -168,7 +168,7 @@ Actor evaluation and build-time customization are decoupled from monolithic trai
 - **`BehaviorDef`**: Immutable behavior descriptor registered in `BehaviorRegistry`, containing capability projections (`ActorCaps`), the family function pointers or extension adapter, and the evaluation source.
 - **Family Systems (`timeline/behavior/builtin/`)**: Built-ins are organized into 10 domain family systems (`shape`, `text`, `media`, `plot`, `container`, `effect`, `equation`, `captions`, `annotation`, `group`). Built-in behaviors evaluate through direct, unboxed function pointers (`EvaluateFn`, `BuildExtraFn`), eliminating dynamic dispatch overhead on frame hot paths.
 - **Extension Adapter**: Plugins implement `Primitive` and are adapted as `BehaviorSource::Extension(Arc<dyn Primitive>)`, keeping extension build and evaluation calls behind the host-owned behavior descriptor.
-- **Tree Recursion**: Frame evaluation retains hierarchical tree traversal (`render_actor_node_by_id`) to support static subtree caching, hierarchical coordinate/camera accumulation, and offscreen compositing order for GPU effects (`Filter`, `Mask`, `Glass`).
+- **Tree Recursion**: Frame evaluation retains hierarchical tree traversal (`render_actor_node_by_id`) to support static subtree caching, hierarchical coordinate/camera accumulation, and offscreen compositing order for content filters, backdrop filters, and masks.
 
 ### Orthographic model spaces
 
@@ -336,6 +336,13 @@ Shipped morph modifiers: `strategy: auto|match|fade`, `path_arc`, `stretch`. Tex
 Evaluation produces a renderer-neutral `Scene` for Web, CLI and GUI.
 `FrameGpu` rasterizes the scene as sparse strips with Vello GPU, runs built-in
 effects through fragment pipelines, and composites the result on the GPU.
+Web, Studio and export use the same frame encoder. Each submission can carry
+one Vello raster and one effect chain alongside copies and compositing. The
+encoder submits before reusing Vello staging or overwriting an effect chain's
+uniforms. The shared transition encoder blends the two rasterized sides and
+paints any FLIP overlay supplied by the caller. Web appends its surface blit
+to the final submission. Native export appends canvas fitting, any required
+straight-alpha conversion, and the copy to a rotating readback buffer.
 Web playback presents through WebGPU or WebGL2. Native preview and exports
 use the available wgpu adapter.
 
@@ -392,10 +399,11 @@ the `EFFECTS` bootstrap array. Plugin effects wrap FFI-declared data
 | `animatix-render/src/frame_gpu.rs` and `effects_gpu.rs` | Record scopes, rasterize and composite the frame, and execute effect passes on the GPU |
 | `timeline/scene_eval/` | Renders the scope's content to a sub-scene, samples the chain, derives the ROI, dispatches the backend |
 
-Adding a built-in effect is one new file plus one `EFFECTS` entry: the identity
-is the authored type name (`EffectId` is a name newtype), and the parser's
-`effect_specs()` derives from `EFFECTS`, so there is no separate contract table,
-no enum variant, and no dispatch match arm to keep in sync.
+Adding a built-in kernel is one new file plus one `EFFECTS` entry. `EffectId`
+stores its canonical name. The parser's `effect_specs()` derives parameters
+from the same kernel table, including authoring aliases in `EFFECT_ALIASES`.
+During child lowering, backdrop aliases resolve to the existing kernel and
+select the owning Filter entity's backdrop capability.
 
 #### Pipeline
 
@@ -406,12 +414,13 @@ no enum variant, and no dispatch match arm to keep in sync.
   `FrameGpu` rasterizes the scope into a translated, region-sized target.
   `EffectsGpu` runs the ordered passes and samples the original input where
   the effect declares that binding.
-- Inline Filter scopes use GPU textures in painter order. Tail Filter scopes
-  composite after the base scene. Glass samples the padded backdrop and
-  composites the clipped result before drawing its children.
+- Inline content filters use GPU textures in painter order. Tail content
+  filters composite after the base scene. Backdrop filters sample the padded
+  backdrop and composite the clipped result before drawing their children.
 - The browser's plain and Mask-only frames share an encoder and submit for
-  scene rasterization and presentation. Effect scopes and transitions use
-  additional GPU submissions. Presentation does not copy pixels to the CPU.
+  scene rasterization and presentation. One backdrop chain with an empty
+  foreground draw stream can use the same submission. Further raster or
+  effect encodes may start another batch. Presentation stays on the GPU.
 - The injected `FilterBackend` seam carries engine types. Evaluation without
   a backend reports a render diagnostic for scopes that need it. The host
   supports native compute effects from plugins through the existing ABI.

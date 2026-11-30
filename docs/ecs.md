@@ -189,7 +189,7 @@ Rules:
 | `ChildOrderComponent` | `PropertyTrack<Vec<EntityId>>` | optional (`ComponentStore<ChildOrderComponent>`) |
 | `TranscriptComponent` | speech transcript | optional (`ComponentStore<TranscriptComponent>`) |
 | `LegendTracks` | legend entries | optional (`ComponentStore<LegendTracks>`) |
-| `EffectChainTrack` | effect stages and named Vignette center tracks for Filter/Glass scopes | optional (`ComponentStore<EffectChainTrack>`) |
+| `EffectChainTrack` | canonical effect stages and named Vignette center tracks for filter scopes | optional (`ComponentStore<EffectChainTrack>`) |
 | `ActorCaps` (overrides) | explicit capability overrides for extension primitives | optional (`ComponentStore<ActorCaps>`, `caps_overrides`) |
 
 `caps` is stored as `RequiredStore<ActorCaps>` initialized at `spawn`/`set_identity`
@@ -294,7 +294,7 @@ Built-in primitives are organized into family systems under `timeline/behavior/b
 3. **`media`**: Asset and streaming payloads (`Image`, `Svg`, `Audio`).
 4. **`plot`**: Mathematical function and coordinate plotting (`Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`).
 5. **`container`**: Layout-constrained flex containers (`Row`, `Col`, `Grid`, `Stack`) and structural grouping (`Group`).
-6. **`effect`**: GPU shader compositing and offscreen filter scopes (`Filter`, `Glass`, `Mask`).
+6. **`effect`**: GPU shader compositing and offscreen scopes (`Filter`, `Mask`).
 7. **`equation`**: Math equation layout containers and fragment animations (`Equation`, `Fragment`).
 8. **`captions`**: Speech-synchronized subtitles and cues (`Captions`, `Cue`).
 9. **`annotation`**: Targeted UI and diagram elements (`Callout`, `Legend`, `Connector`).
@@ -311,7 +311,14 @@ Built-in primitives are organized into family systems under `timeline/behavior/b
 While entity data and evaluation contexts are flattened into ECS component stores, the scene evaluation walk (`render_actor_node_by_id`, `evaluate_node_by_id`) deliberately retains hierarchical tree recursion rather than adopting a flat linear entity loop. This design is retained for three architectural reasons:
 1. **Static Subtree Caching**: Entire subtrees with no animated properties or active modifier targets are cached into pre-rendered static `vello::Scene` buffers. Recursion allows the evaluator to test the static subtree flag at a parent node and blit the cached scene in a single operation, skipping child traversals entirely.
 2. **Camera and Coordinate Scopes**: Ancestor coordinate transformations, camera projections, and layout offsets accumulate along the tree hierarchy. Recursive descent naturally manages the transformation stack (`parent_transform * local_transform`) and opacity blending without intermediate stack allocations.
-3. **Filter and Offscreen Composite Order**: Effects like `Filter`, `Mask`, and `Glass` establish compositing scopes that require rendering all descendant children into an offscreen target before applying GPU shader pipelines and blitting the result back to the parent target. Recursive structure strictly preserves painter's algorithm composite ordering and enables zero-readback optimizations (e.g. `can_post_composite_filter`) for tail nodes.
+3. **Filter input and compositing order**: The build folds a direct backdrop
+   effect declaration into the Filter entity's effective `ActorCaps.child_processing`.
+   The capability override survives carry and redeclaration. Frame evaluation
+   dispatches through that capability and samples the canonical stages in
+   `EffectChainTrack`. A content filter rasterizes its children to a region
+   texture and composites their filtered result in painter order. A backdrop
+   filter samples the rendered base, then composites its content above the
+   effect. `Mask` clips its child stream.
 
 ## 3. Access layer
 

@@ -1,9 +1,9 @@
-//! Effect scope family evaluation system (Filter, Glass, Mask).
+//! Effect scope family evaluation system (Filter and Mask).
 
 use crate::primitives::{EvaluateCtx, RenderCommand, TextCompileCtx};
 use crate::renderer::error::RenderError;
 
-/// Evaluate draw commands for effect scope actors (Filter, Glass, Mask).
+/// Evaluate draw commands for effect scope actors (Filter and Mask).
 ///
 /// Returns an empty command list (`Some(vec![])`) so hit regions and bounds
 /// are computed for the effect scope while children are rendered via the

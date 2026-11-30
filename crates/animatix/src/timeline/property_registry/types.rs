@@ -510,13 +510,16 @@ impl PropertySchema {
         }
     }
     /// Whether the actor samples an override from `always` for this property.
-    pub(crate) fn supports_frame_override(&self, actor_type: &str) -> bool {
+    pub(crate) fn supports_frame_override(
+        &self,
+        actor_type: &str,
+        caps: crate::timeline::ActorCaps,
+    ) -> bool {
         self.flags.contains(PropertyFlags::ANIMATED)
             && !self.flags.contains(PropertyFlags::NO_FRAME_OVERRIDE)
-            && !matches!(
-                (actor_type, self.name),
-                ("Glass", "corner_radius") | ("Legend", "font_size" | "text_max_width")
-            )
+            && !(caps.child_processing == animatix_core::caps::ChildProcessingKind::Backdrop
+                && self.name == "corner_radius")
+            && !matches!((actor_type, self.name), ("Legend", "font_size" | "text_max_width"))
     }
 
     /// `true` if this property affects spatial placement, dimensions, or transform.

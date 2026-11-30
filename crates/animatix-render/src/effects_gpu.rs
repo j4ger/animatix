@@ -214,6 +214,30 @@ impl EffectsGpu {
         extent: EffectsExtent,
         raster_scale: f32,
     ) -> Result<EffectsGpuOutput, String> {
+        self.apply_inner(input, chain, extent, raster_scale, None)
+    }
+
+    /// Record one chain in a frame encoder. Submit it before recording another
+    /// chain on this executor, because the queue writes reuse uniform offsets.
+    pub(crate) fn encode(
+        &mut self,
+        input: &wgpu::TextureView,
+        chain: &EffectChain,
+        extent: EffectsExtent,
+        raster_scale: f32,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<EffectsGpuOutput, String> {
+        self.apply_inner(input, chain, extent, raster_scale, Some(encoder))
+    }
+
+    fn apply_inner(
+        &mut self,
+        input: &wgpu::TextureView,
+        chain: &EffectChain,
+        extent: EffectsExtent,
+        raster_scale: f32,
+        encoder: Option<&mut wgpu::CommandEncoder>,
+    ) -> Result<EffectsGpuOutput, String> {
         validate_extent(input, extent)?;
         if chain.is_empty() {
             return Ok(EffectsGpuOutput {
@@ -230,11 +254,17 @@ impl EffectsGpu {
         let scratch = self.scratch_for(extent.width, extent.height);
         self.write_contexts(&pass_plan, extent.width, extent.height, chain.time_ms);
 
-        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Animatix Portable Effect Encoder"),
-        });
+        let mut standalone_encoder = None;
+        let encoder = match encoder {
+            Some(encoder) => encoder,
+            None => standalone_encoder.insert(self.device.create_command_encoder(
+                &wgpu::CommandEncoderDescriptor {
+                    label: Some("Animatix Portable Effect Encoder"),
+                },
+            )),
+        };
         encode_fullscreen_pass(
-            &mut encoder,
+            encoder,
             &self.alpha_to_straight,
             &self.alpha_bind_group(input),
             &scratch.input.view,
@@ -280,7 +310,7 @@ impl EffectsGpu {
                 let context_offset = u32::try_from(slot as u64 * CONTEXT_STRIDE)
                     .map_err(|error| error.to_string())?;
                 encode_compute_effect_pass(
-                    &mut encoder,
+                    encoder,
                     &bind_group,
                     &pipeline,
                     extent.width,
@@ -315,7 +345,7 @@ impl EffectsGpu {
             let context_offset =
                 u32::try_from(slot as u64 * CONTEXT_STRIDE).map_err(|error| error.to_string())?;
             encode_effect_pass(
-                &mut encoder,
+                encoder,
                 &bind_group,
                 &pipeline,
                 &destination.view,
@@ -328,14 +358,16 @@ impl EffectsGpu {
         }
 
         encode_fullscreen_pass(
-            &mut encoder,
+            encoder,
             &self.alpha_to_premultiplied,
             &self.alpha_bind_group(&current.view),
             &scratch.output.view,
             extent.width,
             extent.height,
         );
-        self.queue.submit([encoder.finish()]);
+        if let Some(encoder) = standalone_encoder {
+            self.queue.submit([encoder.finish()]);
+        }
         Ok(EffectsGpuOutput {
             view: scratch.output.view.clone(),
         })
