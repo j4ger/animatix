@@ -13,7 +13,7 @@ struct Navigator {
     file_tree_revision: u64,
     expanded_dirs: HashSet<PathBuf>,
     commands: ActionQueue,
-    selected: HashSet<String>,
+    selected: ActorSelection,
     collapsed: HashSet<String>,
 }
 
@@ -28,7 +28,7 @@ impl Navigator {
             file_tree_revision: 0,
             expanded_dirs: HashSet::new(),
             commands: ActionQueue::new(),
-            selected: HashSet::new(),
+            selected: ActorSelection::default(),
             collapsed: HashSet::new(),
         }
     }
@@ -220,7 +220,7 @@ fn outline_scene_choice_keeps_layers_in_place_and_hides_in_single_scene() {
     for down in [true, false] {
         nav.frame(&store.source.document, press(graph_label, down));
     }
-    assert!(nav.selected.contains("graph_rect"));
+    assert!(nav.selected.contains(Some("Diagram"), "graph_rect"));
     let mut single =
         DocumentSession::from_source("single.amx".into(), "#0s\ngraph_rect: Rect".into()).unwrap();
     single.rebuild().unwrap();

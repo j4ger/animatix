@@ -1,9 +1,9 @@
 use super::execute::*;
 use super::*;
 
-pub fn actor_label_ops(
+pub fn actor_label_ops<'a>(
     theme: &eparts::Theme,
-    hit_regions: &[(String, kurbo::Rect)],
+    hit_regions: impl IntoIterator<Item = (&'a str, kurbo::Rect)>,
     tx: PreviewTransform,
 ) -> Vec<PreviewOverlayOp> {
     let mut ops = Vec::new();
@@ -164,11 +164,8 @@ mod tests {
 
     #[test]
     fn actor_label_ops_emit_text_per_hit_region() {
-        let ops = actor_label_ops(
-            &theme(),
-            &[("box".to_string(), kurbo::Rect::new(0.0, 0.0, 10.0, 10.0))],
-            tx(),
-        );
+        let ops =
+            actor_label_ops(&theme(), [("box", kurbo::Rect::new(0.0, 0.0, 10.0, 10.0))], tx());
         assert!(ops.iter().any(|op| matches!(op, PreviewOverlayOp::Text { .. })));
     }
 }

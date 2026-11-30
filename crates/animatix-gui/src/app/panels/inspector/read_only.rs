@@ -26,19 +26,44 @@ pub(crate) fn inspector_panel_ui(ctx: &mut InspectorContext<'_>, ui: &mut egui::
             );
             return;
         };
-        ctx.selected_actors.retain(|label| timeline.has_actor(label));
         ScrollArea::vertical()
             .id_salt("readonly_inspector")
             .auto_shrink([false; 2])
-            .show(ui, |ui| match ctx.selected_actors.len() {
-                0 => scene_summary(ctx, timeline, ui),
-                1 => {
-                    let label = ctx.selected_actors.iter().next().cloned().unwrap_or_default();
-                    if let Some(id) = timeline.get_entity_id(&label) {
-                        actor_summary(ctx, timeline, id, &label, ui);
-                    }
-                },
-                _ => selection_summary(ctx, ui),
+            .show(ui, |ui| {
+                if ctx.selected_actors.len() > 1 {
+                    selection_summary(ctx, ui);
+                    ui.separator();
+                }
+                let Some(target) = ctx.selected_actors.primary().cloned() else {
+                    scene_summary(ctx, timeline, ui);
+                    return;
+                };
+                let target_timeline = match target.scene.as_deref() {
+                    Some(name) => ctx
+                        .composition
+                        .and_then(|comp| comp.scenes.get(name))
+                        .map(|scene| &scene.timeline),
+                    None => ctx.timeline.filter(|_| ctx.composition.is_none()),
+                };
+                if let Some(timeline) = target_timeline
+                    && let Some(id) = timeline.get_entity_id(&target.label)
+                {
+                    // Only the Inspector changes context. Playback and timeline keep their scene.
+                    let mut inspection = InspectorContext {
+                        preview: ctx.preview,
+                        timeline: Some(timeline),
+                        composition: ctx.composition,
+                        active_scene: target.scene.as_deref(),
+                        selected_actors: ctx.selected_actors,
+                        commands: ctx.commands,
+                        scene_dimensions: ctx.scene_dimensions,
+                        raw_statements: ctx.raw_statements,
+                        source_path: ctx.source_path,
+                        source_text: ctx.source_text,
+                        source_current: ctx.source_current,
+                    };
+                    actor_summary(&mut inspection, timeline, id, &target.label, ui);
+                }
             });
     });
 }
@@ -82,12 +107,10 @@ fn selection_summary(ctx: &mut InspectorContext<'_>, ui: &mut egui::Ui) {
         ctx.selected_actors.len(),
     ));
     ui.small(text(ui, "gui-inspector-selected-help"));
-    let mut labels: Vec<_> = ctx.selected_actors.iter().cloned().collect();
-    labels.sort();
-    for label in labels {
-        if ui.button(&label).clicked() {
-            ctx.selected_actors.clear();
-            ctx.selected_actors.insert(label);
+    let targets: Vec<_> = ctx.selected_actors.iter().cloned().collect();
+    for target in targets {
+        if ui.button(target.display_name()).clicked() {
+            ctx.selected_actors.pick(target, false);
         }
     }
 }
@@ -101,6 +124,9 @@ fn actor_summary(
 ) {
     ui.add_space(8.0);
     ui.heading(label);
+    if let Some(scene) = ctx.active_scene {
+        ui.small(scene);
+    }
     let actor_type = timeline.world().actor_type(id);
     ui.label(actor_type);
     ui.add_space(10.0);
@@ -236,8 +262,12 @@ fn source_card(
 pub(super) fn local_time(ctx: &InspectorContext<'_>, global_s: f64) -> f64 {
     ctx.composition
         .zip(ctx.active_scene)
-        .and_then(|(comp, scene)| comp.scene_start_times.get(scene))
-        .map_or(global_s, |start| animatix::time::scene_local_seconds(global_s, *start).max(0.0))
+        .and_then(|(comp, name)| {
+            Some((*comp.scene_start_times.get(name)?, comp.scenes.get(name)?.duration_s))
+        })
+        .map_or(global_s, |(start, duration)| {
+            animatix::time::scene_local_seconds(global_s, start).clamp(0.0, duration)
+        })
 }
 
 fn value_rows(ui: &mut egui::Ui, rows: Vec<(&str, String)>) {

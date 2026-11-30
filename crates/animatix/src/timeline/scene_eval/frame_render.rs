@@ -183,11 +183,12 @@ impl Timeline {
         if let Some(items) = out.program_items.as_mut() {
             items.extend(subtree_items.iter().cloned());
         }
-        let new_hit_regions: Vec<(EntityId, kurbo::Rect)> = if debug_options.compute_hit_regions {
-            out.hit_regions[subtree_hits_before..].to_vec()
-        } else {
-            Vec::new()
-        };
+        let new_hit_regions: Vec<crate::timeline::HitRegion<EntityId>> =
+            if debug_options.compute_hit_regions {
+                out.hit_regions[subtree_hits_before..].to_vec()
+            } else {
+                Vec::new()
+            };
         out.scene.append(&temp_scene, None);
         let new_bounds: Vec<(u32, kurbo::Rect)> =
             self.eval_caches.precise_bounds.borrow().pairs_from(subtree_written_before);

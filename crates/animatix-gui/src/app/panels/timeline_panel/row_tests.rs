@@ -29,7 +29,7 @@ fn narrow_actor_disclosure_and_property_button_open_curve_below_owner_row() {
     );
     let mut expanded = HashSet::new();
     let mut collapsed = HashSet::new();
-    let mut selected = HashSet::new();
+    let mut selected = ActorSelection::default();
     let mut keyframes = Vec::new();
     let mut commands = ActionQueue::new();
     let start = 32.0;

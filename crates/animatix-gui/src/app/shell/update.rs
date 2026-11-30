@@ -53,7 +53,6 @@ impl GuiShell {
                     } else {
                         self.document_store.source.source_epoch =
                             self.document_store.source.epoch().next();
-                        self.document_store.source.invalidate_cache();
                         self.document_store.source.editor.set_document(
                             &self.document_store.source.document.file_path,
                             self.document_store.source.document.source_text.clone(),

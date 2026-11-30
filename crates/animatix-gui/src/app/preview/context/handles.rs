@@ -10,8 +10,8 @@ impl PreviewContext<'_> {
     ) {
         let theme = eparts::theme(ui);
         let tx = self.preview_transform(preview_rect);
-        for (label, bounds) in self.hit_regions {
-            if self.selected_actors.contains(label) {
+        for (scene, label, bounds) in self.hit_regions.actor_boxes() {
+            if self.selected_actors.contains(scene, label) {
                 let rect = egui::Rect::from_two_pos(
                     tx.scene_to_screen(kurbo::Point::new(bounds.x0, bounds.y0)),
                     tx.scene_to_screen(kurbo::Point::new(bounds.x1, bounds.y1)),

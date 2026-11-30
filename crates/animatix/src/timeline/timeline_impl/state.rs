@@ -6,15 +6,32 @@ impl Timeline {
         let regions = self.eval_caches.hit_regions.borrow();
         regions
             .iter()
-            .filter_map(|(id, bounds)| {
-                self.world.label(*id).map(|label| (label.to_string(), *bounds))
+            .filter_map(|region| {
+                self.world.label(region.actor).map(|label| (label.to_string(), region.bounds))
             })
             .collect()
     }
 
     /// Returns the hit regions from the last evaluate call, keyed by entity id.
     pub fn hit_regions_by_id(&self) -> Vec<(EntityId, kurbo::Rect)> {
-        self.eval_caches.hit_regions.borrow().clone()
+        self.eval_caches
+            .hit_regions
+            .borrow()
+            .iter()
+            .map(|region| (region.actor, region.bounds))
+            .collect()
+    }
+
+    /// Studio's frame-local point picking data, in paint order.
+    pub fn painted_hit_regions(&self) -> Vec<HitRegion<String>> {
+        self.eval_caches
+            .hit_regions
+            .borrow()
+            .iter()
+            .filter_map(|region| {
+                self.world.label(region.actor).map(|label| region.with_actor(label.to_owned()))
+            })
+            .collect()
     }
 
     /// Return the entity ID corresponding to the given actor label.

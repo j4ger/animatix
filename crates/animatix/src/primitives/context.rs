@@ -156,7 +156,7 @@ pub(crate) struct RenderOutputs<'s, 'f> {
     /// Scene receiving the draw commands.
     pub(crate) scene: &'s mut crate::scene::Scene,
     /// Hit regions (world bounds) collected for this frame, keyed by entity id.
-    pub(crate) hit_regions: &'s mut Vec<(crate::timeline::EntityId, kurbo::Rect)>,
+    pub(crate) hit_regions: &'s mut Vec<crate::timeline::HitRegion<crate::timeline::EntityId>>,
     /// Observable scene items, when collection was requested.
     pub(crate) program_items: &'s mut Option<Vec<crate::timeline::scene_program::SceneItem>>,
     /// The active filter backend, when one is available.
@@ -230,7 +230,7 @@ pub struct RenderChildrenCtx<'a, 'b, 'c> {
     /// Output scene for this frame.
     pub scene: &'b mut crate::scene::Scene,
     /// Output hit regions (world bounds) for this frame, keyed by entity id.
-    pub hit_regions: &'b mut Vec<(crate::timeline::EntityId, kurbo::Rect)>,
+    pub hit_regions: &'b mut Vec<crate::timeline::HitRegion<crate::timeline::EntityId>>,
     /// Output observable scene items, when item collection was requested.
     pub program_items: &'b mut Option<Vec<crate::timeline::scene_program::SceneItem>>,
     pub(crate) paint_omissions: &'a [&'a str],

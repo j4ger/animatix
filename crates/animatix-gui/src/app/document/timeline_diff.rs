@@ -2,7 +2,7 @@
 
 use super::DocumentSession;
 use animatix::timeline::ActorField;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 /// Stable identity of a keyframe selection.
 ///
 /// `scene` is `None` for a single-scene document. `time_ms` is scene-local.
@@ -325,16 +325,10 @@ impl TimelineFingerprint {
         }
     }
 
-    /// Actor labels from `scene` that survived into the current build.
-    pub fn surviving_actors(
-        &self,
-        scene: Option<&str>,
-        labels: impl IntoIterator<Item = String>,
-    ) -> HashSet<String> {
-        let Some(scene_actors) = self.actors_by_scene.get(&scene.map(ToOwned::to_owned)) else {
-            return HashSet::new();
-        };
-        labels.into_iter().filter(|label| scene_actors.contains(label)).collect()
+    pub fn has_actor(&self, scene: Option<&str>, label: &str) -> bool {
+        self.actors_by_scene
+            .get(&scene.map(str::to_owned))
+            .is_some_and(|actors| actors.contains(label))
     }
 
     /// Keyframes that still exist in the current build.

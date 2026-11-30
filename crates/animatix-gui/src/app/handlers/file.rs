@@ -1,3 +1,5 @@
+use crate::app::preview::actor_selection::ActorSelection;
+#[cfg(test)]
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -192,7 +194,7 @@ fn apply_loaded_document(
     reveal_workspace_file(workspace_store, &path, false);
     document_store.source.source_epoch = SourceEpoch::initial();
     document_store.source.document = document;
-    document_store.source.invalidate_cache();
+    ui_store.selection = crate::app::stores::ui_store::SelectionStore::new();
     document_store.source.editor.set_document(
         &document_store.source.document.file_path,
         document_store.source.document.source_text.clone(),
@@ -483,7 +485,7 @@ fn capture_rebuild_view_state(
     document_store: &DocumentStore,
     preview_store: &PreviewStore,
     ui_store: &UiStore,
-) -> (TimelineFingerprint, f64, HashSet<String>, Vec<KeyframeId>, Option<String>) {
+) -> (TimelineFingerprint, f64, ActorSelection, Vec<KeyframeId>, Option<String>) {
     (
         TimelineFingerprint::from_document(&document_store.source.document),
         preview_store.preview.playback.current_time_s(),
@@ -502,7 +504,7 @@ fn preserve_rebuild_view_state(
     ui_store: &mut UiStore,
     fingerprint: &TimelineFingerprint,
     previous_time_s: f64,
-    previous_selected_actors: HashSet<String>,
+    mut previous_selected_actors: ActorSelection,
     previous_selected_keyframes: Vec<KeyframeId>,
     previous_active_scene: Option<String>,
     diff: &TimelineDiff,
@@ -510,12 +512,15 @@ fn preserve_rebuild_view_state(
     let preserved_time = preserved_time_s(previous_time_s, &document_store.source.document);
     preview_store.preview.playback.current_time_s = preserved_time;
 
-    ui_store.selection.selected_actors = fingerprint
-        .surviving_actors(previous_active_scene.as_deref(), previous_selected_actors.clone());
-    let removed_selected_actors: Vec<String> = previous_selected_actors
-        .difference(&ui_store.selection.selected_actors)
-        .cloned()
-        .collect();
+    let mut removed_selected_actors = Vec::new();
+    previous_selected_actors.retain(|target| {
+        let keep = fingerprint.has_actor(target.scene.as_deref(), &target.label);
+        if !keep {
+            removed_selected_actors.push(target.display_name());
+        }
+        keep
+    });
+    ui_store.selection.selected_actors = previous_selected_actors;
 
     ui_store.selection.selected_keyframes =
         fingerprint.surviving_keyframes(previous_selected_keyframes);
@@ -574,7 +579,6 @@ pub fn handle_rebuild(
     preview_store: &mut PreviewStore,
     ui_store: &mut UiStore,
 ) -> Vec<Effect> {
-    document_store.source.invalidate_cache();
     preview_store.rebuild_in_progress = true;
     preview_store.preview.status =
         crate::app::i18n::StatusText::message("gui-status-building-timeline", []);
@@ -620,7 +624,6 @@ pub fn handle_rebuild_submit(
     document_store: &mut DocumentStore,
     preview_store: &mut PreviewStore,
 ) -> Option<RebuildToken> {
-    document_store.source.invalidate_cache();
     preview_store.rebuild_in_progress = true;
     preview_store.preview.status =
         crate::app::i18n::StatusText::message("gui-status-building-timeline", []);
@@ -675,7 +678,6 @@ pub fn handle_rebuild_response(
         Ok(output) => {
             let (previous, previous_time, selected_actors, selected_keyframes, active_scene) =
                 capture_rebuild_view_state(document_store, preview_store, ui_store);
-            document_store.source.invalidate_cache();
             document_store
                 .source
                 .document
@@ -702,7 +704,6 @@ pub fn handle_rebuild_response(
             )
         },
         Err(failure) => {
-            document_store.source.invalidate_cache();
             document_store.source.document.apply_rebuild_failure(&failure);
             rebuild_failed(document_store, preview_store, ui_store, &failure.error)
         },
@@ -836,13 +837,16 @@ mod tests {
 
         preview_store.preview.playback.current_time_s = 1.5;
         document_store.source.document.active_scene = Some("Intro".to_string());
-        ui_store.selection.selected_actors.insert("box".to_string());
+        ui_store.selection.selected_actors.pick(
+            crate::app::preview::actor_selection::ActorTarget::new(Some("Intro"), "box"),
+            true,
+        );
 
         let effects = handle_rebuild(&mut document_store, &mut preview_store, &mut ui_store);
 
         assert_eq!(preview_store.preview.playback.current_time_s, 1.5);
         assert_eq!(document_store.source.document.active_scene.as_deref(), Some("Intro"));
-        assert!(ui_store.selection.selected_actors.contains("box"));
+        assert!(ui_store.selection.selected_actors.contains(Some("Intro"), "box"));
         assert!(effects.is_empty());
     }
 
@@ -853,7 +857,10 @@ mod tests {
         let mut preview_store = preview_store(5.0, document_store.source.document.scene_dimensions);
         let mut ui_store = ui_store();
         preview_store.preview.playback.current_time_s = 1.5;
-        ui_store.selection.selected_actors.insert("box".to_string());
+        ui_store
+            .selection
+            .selected_actors
+            .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "box"), true);
 
         document_store.source.document.set_source_text(
             "#0s\nbox: Rect, size: (100, 100)\ncircle: Ellipse, radius_x: 20, radius_y: 20\n#2s\nbox.color = red\n"
@@ -863,7 +870,7 @@ mod tests {
         handle_rebuild(&mut document_store, &mut preview_store, &mut ui_store);
 
         assert_eq!(preview_store.preview.playback.current_time_s, 1.5);
-        assert!(ui_store.selection.selected_actors.contains("box"));
+        assert!(ui_store.selection.selected_actors.contains(None, "box"));
     }
 
     #[test]
@@ -893,7 +900,10 @@ mod tests {
         let mut ui_store = ui_store();
         preview_store.preview.playback.current_time_s = 3.5;
         document_store.source.document.active_scene = Some("Diagram".to_string());
-        ui_store.selection.selected_actors.insert("graph".to_string());
+        ui_store.selection.selected_actors.pick(
+            crate::app::preview::actor_selection::ActorTarget::new(Some("Diagram"), "graph"),
+            true,
+        );
         ui_store.selection.selected_keyframes.push(KeyframeId {
             scene: Some("Diagram".to_string()),
             actor: "graph".to_string(),
@@ -908,11 +918,11 @@ mod tests {
 
         let effects = handle_rebuild(&mut document_store, &mut preview_store, &mut ui_store);
 
-        assert!(!ui_store.selection.selected_actors.contains("graph"));
+        assert!(!ui_store.selection.selected_actors.contains(Some("Diagram"), "graph"));
         assert!(ui_store.selection.selected_keyframes.is_empty());
         assert_eq!(
             preview_store.preview.status.canonical(),
-            "Built timeline • 0.10s total duration • scene 'Diagram' removed • removed graph"
+            "Built timeline • 0.10s total duration • scene 'Diagram' removed • removed Diagram / graph"
         );
         assert!(effects.is_empty());
     }

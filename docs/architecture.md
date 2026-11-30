@@ -139,10 +139,13 @@ clock, looping, and controls; the transport decision comes from the engine.
 Web preview, Studio preview, and native export share the renderer's
 `TransitionPlan` and batched GPU pass: sample the composition clock, suppress both copies of
 matched actors, blend the scene textures, and draw the floating overlay once.
-The hosts still own surface presentation and export readback. Studio derives
-transition picking from the same whole-source visibility and FLIP opacity as
-painting. Picking uses approximate actor bounds; it does not trace per-pixel
-wipe masks or transform bounds for spatial transition effects.
+The hosts still own surface presentation and export readback. Studio projects
+transition actor bounds into the displayed frame, using the compositor's
+eased progress, source visibility, wipe feather, and push/zoom geometry. Point
+picks test iris and clock coverage at the pointer; marquee keeps its visible
+centre rule. Actor boxes and guides remain approximate, not pixel-accurate
+silhouettes. Floating FLIP actors participate only when painted and retain
+frontmost picking priority.
 
 See [§16 Multi-Scene Composition](#16-multi-scene-composition) below.
 

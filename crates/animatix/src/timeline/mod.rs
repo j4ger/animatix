@@ -9,6 +9,8 @@
 /// Timeline action processing (hover, click, etc.).
 pub mod actions;
 mod actor_aliases;
+mod hit_region;
+pub use hit_region::HitRegion;
 pub mod actor_caps;
 /// Asset loading and caching.
 pub mod assets;
@@ -222,7 +224,7 @@ type StaticSubtreeEntry = (
     Vec<(u32, kurbo::Rect)>,
     Vec<crate::timeline::scene_program::SceneItem>,
     // Hit regions; only populated when the cache key requested them.
-    Vec<(EntityId, kurbo::Rect)>,
+    Vec<HitRegion<EntityId>>,
 );
 
 /// Compiled animation package: scene graph, tracks, and evaluation state.
@@ -441,7 +443,7 @@ pub(crate) struct EvalCaches {
     >,
     scene_buffer: std::cell::RefCell<Option<crate::scene::Scene>>,
     /// Per-frame hit regions by entity id; [`Timeline::hit_regions`] materializes the label view.
-    hit_regions: std::cell::RefCell<Vec<(EntityId, kurbo::Rect)>>,
+    hit_regions: std::cell::RefCell<Vec<HitRegion<EntityId>>>,
     overrides_buffer: std::cell::RefCell<crate::timeline::modifier_runtime::ir::ModifierOverrides>,
     /// Precise world-space bounds for the current frame, indexed by
     /// `World::bounds_slots` ids (flat `Vec` stores, no string keys).

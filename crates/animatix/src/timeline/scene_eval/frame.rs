@@ -18,7 +18,7 @@ pub(super) struct FrameEvaluation<'a> {
     pub(super) bg_color: [f32; 4],
     pub(super) runtime_input_key: u64,
     pub(super) scene: crate::scene::Scene,
-    pub(super) hit_regions: Vec<(EntityId, kurbo::Rect)>,
+    pub(super) hit_regions: Vec<crate::timeline::HitRegion<EntityId>>,
     pub(super) program_items: Option<Vec<crate::timeline::scene_program::SceneItem>>,
     pub(super) overrides: crate::timeline::modifier_runtime::ir::ModifierOverrides,
     pub(super) frame_env: Option<crate::timeline::env::Environment>,
@@ -519,11 +519,12 @@ impl Timeline {
         self.eval_caches.solo_active.set(solo_state.is_active());
         self.eval_caches.solo.replace(solo_state);
 
-        let mut hit_regions: Vec<(EntityId, kurbo::Rect)> = if debug_options.compute_hit_regions {
-            self.eval_caches.hit_regions.take()
-        } else {
-            Vec::new()
-        };
+        let mut hit_regions: Vec<crate::timeline::HitRegion<EntityId>> =
+            if debug_options.compute_hit_regions {
+                self.eval_caches.hit_regions.take()
+            } else {
+                Vec::new()
+            };
         hit_regions.clear();
 
         let mut overrides = self.eval_caches.overrides_buffer.take();

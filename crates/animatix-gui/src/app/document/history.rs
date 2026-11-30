@@ -3,7 +3,7 @@
 //! Captures the user's selection, viewport, and playback state
 //! alongside source text snapshots.
 
-use std::collections::HashSet;
+use crate::app::preview::actor_selection::ActorSelection;
 
 use crate::app::document::timeline_diff::KeyframeId;
 
@@ -11,7 +11,7 @@ use crate::app::document::timeline_diff::KeyframeId;
 #[derive(Debug, Clone, Default)]
 pub struct UiSnapshot {
     pub active_scene: Option<String>,
-    pub selected_actors: HashSet<String>,
+    pub(crate) selected_actors: ActorSelection,
     pub selected_keyframes: Vec<KeyframeId>,
     pub playhead_time_s: f64,
     pub loop_start_s: Option<f64>,

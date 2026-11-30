@@ -299,10 +299,6 @@ fn read_pixels(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Textu
     result
 }
 
-fn pixel(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> [u8; 4] {
-    read_pixels(device, queue, texture)[..4].try_into().unwrap()
-}
-
 fn sample_preview(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
@@ -1001,13 +997,13 @@ cue: Rect, at: (56, 8), size: (5, 5), color: blue
     preview
         .render_composition(&device, &queue, &composition, exact.next_down(), debug)
         .unwrap();
-    assert!(!preview.hit_regions().iter().any(|(name, _)| name == "cue"));
+    assert!(!preview.hit_regions().bounds().any(|(name, _)| name == "cue"));
     preview.render_composition(&device, &queue, &composition, exact, debug).unwrap();
-    assert!(preview.hit_regions().iter().any(|(name, _)| name == "cue"));
+    assert!(preview.hit_regions().bounds().any(|(name, _)| name == "cue"));
 
-    let hero = preview.hit_regions().iter().find(|(name, _)| name == "hero").unwrap();
+    let hero = preview.hit_regions().bounds().find(|(name, _)| *name == "hero").unwrap();
     assert!((hero.1.center().x - 32.).abs() < 0.001, "{hero:?}");
-    assert!(!preview.hit_regions().iter().any(|(name, _)| name == "arrival"));
+    assert!(!preview.hit_regions().bounds().any(|(name, _)| name == "arrival"));
     let [red, green, blue, _] = sample_pixel(
         &device,
         &queue,
@@ -1050,11 +1046,8 @@ fn composition_preview_picks_only_painted_sources_at_whole_side_boundaries() {
             let time = start + local;
             assert!(composition.evaluate(time).2.is_some(), "{kind} at {time}: fixture must blend");
             preview.render_composition(&device, &queue, &composition, time, debug).unwrap();
-            let hit_labels = preview
-                .hit_regions()
-                .iter()
-                .map(|(label, _)| label.as_str())
-                .collect::<Vec<_>>();
+            let hit_labels =
+                preview.hit_regions().bounds().map(|(label, _)| label).collect::<Vec<_>>();
             assert_eq!(hit_labels, expected, "{kind} at {time}");
             let pixel = sample_pixel(&device, &queue, &sampling, preview.sample_view().unwrap());
             assert_eq!(pixel[0] > 0, expected.contains(&"red"), "{kind} at {time}: {pixel:?}");
@@ -1099,15 +1092,334 @@ arrival: Text, at: (32, 32), font_size: 40, text: "B", color: white, shared_id: 
         let pixels =
             sample_preview(&device, &queue, &sampling, preview.sample_view().unwrap(), size);
         assert_eq!(
-            pixels.chunks_exact(4).any(|pixel| pixel[0] > 10),
+            pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[0] > 10),
             visible,
             "title ink at {time}"
         );
-        let hit = preview.hit_regions().iter().any(|(label, bounds)| {
+        let hit = preview.hit_regions().bounds().any(|(label, bounds)| {
             label == "hero" && bounds.contains(kurbo::Point::new(32.0, 32.0))
         });
         assert_eq!(hit, visible, "title picking at {time}");
-        assert!(!preview.hit_regions().iter().any(|(label, _)| label == "arrival"));
+        assert!(!preview.hit_regions().bounds().any(|(label, _)| label == "arrival"));
     }
     assert_no_validation_error(&device, scope);
+}
+
+// Test real pixels and the same candidate function used by hover, left click,
+// and the right-click context menu. Probe pixel centres, not AA boundaries.
+fn assert_spatial_pick(
+    preview: &PreviewSurface,
+    pixels: &[u8],
+    size: SceneDimensions,
+    (x, y): (usize, usize),
+    label: &str,
+) {
+    let index = 4 * (y * size.width as usize + x);
+    let ink = [pixels[index], pixels[index + 1], pixels[index + 2]];
+    let expected = match label {
+        "from_actor" => 0,
+        "hero" => 1,
+        "to_actor" => 2,
+        _ => panic!("no expected colour for {label}"),
+    };
+    assert!(
+        ink[expected] > 30 && ink.iter().filter(|value| **value > 10).count() == 1,
+        "point ({x}, {y}): expected only {label} ink, got {ink:?}"
+    );
+    let hits = crate::app::preview::selection::actors_at_point(
+        preview.hit_regions(),
+        kurbo::Point::new(x as f64 + 0.5, y as f64 + 0.5),
+    );
+    if label == "hero" {
+        assert_eq!(
+            hits.first().map(|hit| hit.label.as_str()),
+            Some(label),
+            "FLIP must remain on top of source actors"
+        );
+    } else {
+        assert_eq!(
+            hits.iter().map(|hit| hit.label.as_str()).collect::<Vec<_>>(),
+            [label],
+            "pick at ({x}, {y})"
+        );
+    }
+}
+
+fn spatial_composition(id: &str, from: &str, to: &str) -> Composition {
+    build_composition(&format!(
+        r#"
+# From
+config {{ colorscheme: "editorial-dark", canvas_size: (96, 64), duration: 0.5 }}
+#0s
+{from}
+play To [{id}, 400ms]
+# To
+config {{ colorscheme: "editorial-dark", canvas_size: (96, 64), duration: 0.5 }}
+#0s
+{to}
+"#
+    ))
+}
+
+#[test]
+fn composition_preview_hides_unpainted_wipe_hit_regions() {
+    let Some((device, queue)) = device_or_skip() else {
+        return;
+    };
+    let size = SceneDimensions {
+        width: 96,
+        height: 64,
+    };
+    let debug = DebugRenderOptions {
+        compute_hit_regions: true,
+        ..Default::default()
+    };
+    let mut preview = PreviewSurface::new(&device, &queue).unwrap();
+    preview.set_dimensions(&device, size);
+    let sampling = SamplingPipeline::new(&device);
+    let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    for (id, time, from_point, to_point) in [
+        ("wipe_left", 0.2, (84, 32), (12, 32)),
+        ("wipe_right", 0.2, (12, 32), (84, 32)),
+        ("wipe_up", 0.2, (48, 56), (48, 8)),
+        ("wipe_down", 0.2, (48, 8), (48, 56)),
+        ("iris", 0.3, (4, 4), (48, 32)),
+        ("clock_wipe", 0.2, (24, 54), (72, 10)),
+    ] {
+        let composition = spatial_composition(
+            id,
+            r#"from_actor: Rect, at: (48, 32), size: (2000, 2000), color: hex_color("ff0000")"#,
+            r#"to_actor: Rect, at: (48, 32), size: (2000, 2000), color: hex_color("0000ff")"#,
+        );
+        preview.render_composition(&device, &queue, &composition, time, debug).unwrap();
+        let pixels =
+            sample_preview(&device, &queue, &sampling, preview.sample_view().unwrap(), size);
+        assert_spatial_pick(&preview, &pixels, size, from_point, "from_actor");
+        assert_spatial_pick(&preview, &pixels, size, to_point, "to_actor");
+    }
+    assert_no_validation_error(&device, validation);
+}
+
+#[test]
+fn composition_preview_picks_pushed_and_zoomed_positions_and_preserves_flip_priority() {
+    let Some((device, queue)) = device_or_skip() else {
+        return;
+    };
+    let size = SceneDimensions {
+        width: 96,
+        height: 64,
+    };
+    let debug = DebugRenderOptions {
+        compute_hit_regions: true,
+        ..Default::default()
+    };
+    let mut preview = PreviewSurface::new(&device, &queue).unwrap();
+    preview.set_dimensions(&device, size);
+    let sampling = SamplingPipeline::new(&device);
+    let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    for (id, time, from_at, to_at, from_point, to_point) in [
+        ("push_left", 0.3, (72, 32), (24, 32), (24, 32), (72, 32)),
+        ("push_right", 0.3, (24, 32), (72, 32), (72, 32), (24, 32)),
+        ("push_up", 0.3, (48, 48), (48, 16), (48, 16), (48, 48)),
+        ("push_down", 0.3, (48, 16), (48, 48), (48, 48), (48, 16)),
+        ("zoom_through", 0.4, (80, 32), (16, 32), (88, 32), (18, 32)),
+    ] {
+        let composition = spatial_composition(
+            id,
+            &format!(
+                r#"from_actor: Rect, at: ({}, {}), size: (8, 8), color: hex_color("ff0000")"#,
+                from_at.0, from_at.1
+            ),
+            &format!(
+                r#"to_actor: Rect, at: ({}, {}), size: (8, 8), color: hex_color("0000ff")"#,
+                to_at.0, to_at.1
+            ),
+        );
+        preview.render_composition(&device, &queue, &composition, time, debug).unwrap();
+        let pixels =
+            sample_preview(&device, &queue, &sampling, preview.sample_view().unwrap(), size);
+        assert_spatial_pick(&preview, &pixels, size, from_point, "from_actor");
+        assert_spatial_pick(&preview, &pixels, size, to_point, "to_actor");
+        if id == "zoom_through" {
+            assert!(
+                !preview
+                    .hit_regions()
+                    .actors_at(kurbo::Point::new(80.5, 32.5))
+                    .any(|(_, label)| label == "from_actor")
+            );
+        }
+    }
+    let composition = spatial_composition(
+        "wipe_left",
+        r#"from_actor: Rect, at: (48, 32), size: (2000, 2000), color: hex_color("ff0000")
+hero: Rect, at: (16, 16), size: (8, 8), color: hex_color("00ff00"), shared_id: "tag""#,
+        r#"to_actor: Rect, at: (48, 32), size: (2000, 2000), color: hex_color("0000ff")
+arrival: Rect, at: (80, 16), size: (8, 8), color: hex_color("00ff00"), shared_id: "tag""#,
+    );
+    preview.render_composition(&device, &queue, &composition, 0.3, debug).unwrap();
+    let pixels = sample_preview(&device, &queue, &sampling, preview.sample_view().unwrap(), size);
+    assert_spatial_pick(&preview, &pixels, size, (48, 16), "hero");
+    assert_no_validation_error(&device, validation);
+}
+
+#[test]
+fn same_named_actors_on_opposite_transition_sides_remain_distinct() {
+    let Some((device, queue)) = device_or_skip() else {
+        return;
+    };
+    let size = SceneDimensions {
+        width: 96,
+        height: 64,
+    };
+    let composition = spatial_composition(
+        "fade",
+        r#"hero: Rect, at: (16, 32), size: (14, 14), color: hex_color("ff0000")"#,
+        r#"hero: Rect, at: (80, 32), size: (14, 14), color: hex_color("0000ff")"#,
+    );
+    let mut preview = PreviewSurface::new(&device, &queue).unwrap();
+    preview.set_dimensions(&device, size);
+    preview
+        .render_composition(
+            &device,
+            &queue,
+            &composition,
+            0.3,
+            DebugRenderOptions {
+                compute_hit_regions: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let pixels = sample_preview(
+        &device,
+        &queue,
+        &SamplingPipeline::new(&device),
+        preview.sample_view().unwrap(),
+        size,
+    );
+    for (x, scene, channel) in [(16, "From", 0), (80, "To", 2)] {
+        let pixel = pixels.as_chunks::<4>().0[32 * 96 + x];
+        assert!(pixel[channel] > 30, "{scene} didn't paint: {pixel:?}");
+        let hits: Vec<_> = preview
+            .hit_regions()
+            .actors_at(kurbo::Point::new(x as f64 + 0.5, 32.5))
+            .collect();
+        assert_eq!(hits, [(Some(scene), "hero")]);
+    }
+}
+
+#[test]
+fn canvas_picking_ignores_zero_opacity_and_the_unpainted_corner_of_a_mask() {
+    let Some((device, queue)) = device_or_skip() else {
+        return;
+    };
+    let size = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let composition = build_composition(
+        r#"
+# Demo
+config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 1 }
+#0s
+ghost: Rect, at: (16, 10), size: (12, 12), color: hex_color("ff0000"), opacity: 0
+cutout: Mask {
+  clip_shape: Ellipse, at: (32, 42), size: (20, 20)
+  ink: Rect, at: (32, 42), size: (58, 36), color: hex_color("ff0000")
+}
+"#,
+    );
+    let mut preview = PreviewSurface::new(&device, &queue).unwrap();
+    preview.set_dimensions(&device, size);
+    let debug = DebugRenderOptions {
+        compute_hit_regions: true,
+        ..Default::default()
+    };
+    // A second evaluation checks that cached subtrees preserve their clip geometry.
+    for time in [0.0, 0.1] {
+        preview.render_composition(&device, &queue, &composition, time, debug).unwrap();
+        let pixels = sample_preview(
+            &device,
+            &queue,
+            &SamplingPipeline::new(&device),
+            preview.sample_view().unwrap(),
+            size,
+        );
+        for (x, y, label, expected_visible) in [
+            (16, 10, "ghost", false),
+            (40, 50, "ink", false),
+            (52, 42, "ink", false),
+            (32, 42, "ink", true),
+        ] {
+            let point = kurbo::Point::new(x as f64 + 0.5, y as f64 + 0.5);
+            let picked = preview.hit_regions().actors_at(point).any(|(_, name)| name == label);
+            let ink = pixels.as_chunks::<4>().0[y * 64 + x][0];
+            assert_eq!(ink > 100, expected_visible, "paint at {point:?}");
+            assert_eq!(picked, expected_visible, "pick at {point:?}");
+            if !expected_visible {
+                assert!(
+                    preview.hit_regions().actors_at(point).next().is_none(),
+                    "invisible mask shell at {point:?}"
+                );
+            }
+        }
+    }
+    assert!(composition.scenes["Demo"].timeline.has_actor("ghost"));
+}
+
+#[test]
+fn push_transition_picks_nested_masks_in_source_coordinates() {
+    let Some((device, queue)) = device_or_skip() else {
+        return;
+    };
+    let size = SceneDimensions {
+        width: 96,
+        height: 64,
+    };
+    let composition = spatial_composition(
+        "push_left",
+        "",
+        r#"outer: Mask {
+  clip_shape: Rect, at: (18, 32), size: (18, 14)
+  inner: Mask, clip: oval {
+    oval: Ellipse, at: (20, 32), size: (20, 20)
+    ink: Rect, at: (20, 32), size: (42, 30), color: hex_color("0000ff")
+  }
+}"#,
+    );
+    let mut preview = PreviewSurface::new(&device, &queue).unwrap();
+    preview.set_dimensions(&device, size);
+    preview
+        .render_composition(
+            &device,
+            &queue,
+            &composition,
+            0.3,
+            DebugRenderOptions {
+                compute_hit_regions: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let pixels = sample_preview(
+        &device,
+        &queue,
+        &SamplingPipeline::new(&device),
+        preview.sample_view().unwrap(),
+        size,
+    );
+    for (x, y, visible) in [
+        (68, 32, true),
+        (58, 38, false),
+        (76, 32, false),
+        (20, 32, false),
+    ] {
+        let at = kurbo::Point::new(x as f64 + 0.5, y as f64 + 0.5);
+        assert_eq!(pixels.as_chunks::<4>().0[y * 96 + x][2] > 100, visible, "paint at {at:?}");
+        assert_eq!(
+            preview.hit_regions().actors_at(at).next(),
+            visible.then_some((Some("To"), "ink")),
+            "pick at {at:?}"
+        );
+    }
 }

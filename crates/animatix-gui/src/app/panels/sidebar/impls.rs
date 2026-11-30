@@ -102,6 +102,7 @@ pub(crate) fn sidebar_tab_content_ui(
             );
             layers_content_ui(
                 &mut LayersContext {
+                    scene: active.as_ref().and_then(|active| active.scene_name),
                     timeline: active.map(|active| active.timeline),
                     selected_actors: ctx.selected_actors,
                     collapsed_actors: ctx.collapsed_actors,

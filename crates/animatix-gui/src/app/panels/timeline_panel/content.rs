@@ -1,5 +1,6 @@
 //! Timeline content layout, wheel navigation, and actor/property track painting.
 
+use crate::app::preview::actor_selection::ActorSelection;
 use std::collections::HashSet;
 
 use animatix::composition::Composition;
@@ -86,7 +87,7 @@ pub(crate) struct TimelineContext<'a> {
     pub commands: &'a mut ActionQueue,
     pub collapsed_actors: &'a mut HashSet<String>,
     pub expanded_properties: &'a mut HashSet<String>,
-    pub selected_actors: &'a mut HashSet<String>,
+    pub selected_actors: &'a mut ActorSelection,
     /// Scene-qualified keyframe selection for read-only track inspection.
     pub selected_keyframes: &'a mut Vec<KeyframeId>,
 }
@@ -236,7 +237,7 @@ struct TimelineRowCtx<'a> {
     preview: &'a PreviewPaneState,
     collapsed_actors: &'a mut HashSet<String>,
     expanded_properties: &'a mut HashSet<String>,
-    selected_actors: &'a mut HashSet<String>,
+    selected_actors: &'a mut ActorSelection,
     selected_keyframes: &'a mut Vec<KeyframeId>,
     curve: &'a curves::Control<'a>,
     curve_height: f32,
@@ -271,10 +272,11 @@ impl TimelineRowCtx<'_> {
         let at_bot = at_top + self.sp.timeline.track_row_height;
         let is_collapsed = self.collapsed_actors.contains(actor_label);
         let has_children = timeline.is_some_and(|tl| tl.child_labels(actor_label).next().is_some());
-        let is_selected = self.selected_actors.contains(actor_label);
+        let is_selected = self.selected_actors.contains(self.active_scene, actor_label);
         let prop_expanded = self.expanded_properties.contains(actor_label);
 
         let header_layout = ActorRowHeaderLayout {
+            scene: self.active_scene,
             actor_label,
             depth,
             track_idx,

@@ -2,6 +2,7 @@
 //!
 //! Focused context struct borrows only the fields the sidebar needs.
 
+use crate::app::preview::actor_selection::ActorSelection;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -35,7 +36,7 @@ pub(crate) struct SidebarContext<'a> {
     pub file_tree_revision: u64,
     pub file_tree_loading: bool,
     pub commands: &'a mut ActionQueue,
-    pub selected_actors: &'a mut HashSet<String>,
+    pub selected_actors: &'a mut ActorSelection,
     pub collapsed_actors: &'a mut HashSet<String>,
     pub sidebar_tab: &'a mut SidebarTab,
     /// True when the window is narrow enough to render the compact icon rail
@@ -56,8 +57,9 @@ pub(crate) struct ExplorerContext<'a> {
 }
 
 pub(crate) struct LayersContext<'a> {
+    pub scene: Option<&'a str>,
     pub timeline: Option<&'a Timeline>,
-    pub selected_actors: &'a mut HashSet<String>,
+    pub selected_actors: &'a mut ActorSelection,
     pub collapsed_actors: &'a mut HashSet<String>,
 }
 

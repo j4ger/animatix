@@ -1,5 +1,6 @@
 //! Read-only scene outline. Selection is workspace state, never a source edit.
 use super::*;
+use crate::app::preview::actor_selection::ActorTarget;
 
 pub(super) fn layers_content_ui(ctx: &mut LayersContext<'_>, ui: &mut egui::Ui) {
     let Some(timeline) = ctx.timeline else {
@@ -31,6 +32,7 @@ pub(super) fn layers_content_ui(ctx: &mut LayersContext<'_>, ui: &mut egui::Ui) 
                     ui,
                     timeline,
                     label,
+                    ctx.scene,
                     ctx.selected_actors,
                     ctx.collapsed_actors,
                     &filter,
@@ -48,11 +50,13 @@ fn matches_subtree(timeline: &Timeline, label: &str, filter: &str) -> bool {
             .any(|child| matches_subtree(timeline, child, filter))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn actor_row(
     ui: &mut egui::Ui,
     timeline: &Timeline,
     label: &str,
-    selected: &mut HashSet<String>,
+    scene: Option<&str>,
+    selected: &mut ActorSelection,
     collapsed: &mut HashSet<String>,
     filter: &str,
     depth: usize,
@@ -74,7 +78,7 @@ fn actor_row(
         .icon(icon.as_deref())
         .has_children(!children.is_empty())
         .expanded(expanded)
-        .selected(selected.contains(label))
+        .selected(selected.contains(scene, label))
         .show(ui, id);
     if response.chevron_clicked {
         if expanded {
@@ -83,13 +87,8 @@ fn actor_row(
             collapsed.remove(label);
         }
     } else if response.row_clicked {
-        let multi = ui.input(|i| i.modifiers.shift || i.modifiers.command);
-        if !multi {
-            selected.clear();
-        }
-        if !multi || !selected.remove(label) {
-            selected.insert(label.to_owned());
-        }
+        let multi = ui.input(|i| i.modifiers.shift || i.modifiers.ctrl || i.modifiers.command);
+        selected.pick(ActorTarget::new(scene, label), multi);
     }
     response.response.on_hover_text(label).context_menu(|ui| {
         if ui.button(crate::app::i18n::text(ui, "gui-layers-copy-name")).clicked() {
@@ -99,7 +98,7 @@ fn actor_row(
     });
     if expanded {
         for child in children {
-            actor_row(ui, timeline, child, selected, collapsed, filter, depth + 1);
+            actor_row(ui, timeline, child, scene, selected, collapsed, filter, depth + 1);
         }
     }
 }

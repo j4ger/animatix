@@ -55,7 +55,7 @@ fn collect(
 /// Recover source positions from the parser's declaration occurrences when the
 /// AST has no span. AST shape proves this is authored directly, occurrences prove
 /// its exact position; neither generated entity names nor text search are used.
-pub(super) fn parsed_declaration(
+pub(crate) fn parsed_declaration(
     source: &str,
     statements: &[Stmt],
     scene: Option<&str>,

@@ -1,3 +1,4 @@
+use crate::app::preview::actor_selection::ActorSelection;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -14,18 +15,18 @@ use crate::app::preview::selection::SelectionState;
 
 /// Selection state for the UI.
 pub struct SelectionStore {
-    pub selected_actors: HashSet<String>,
-    pub hit_regions: Vec<(String, kurbo::Rect)>,
+    pub(crate) selected_actors: ActorSelection,
+    pub hit_regions: animatix_render::transition::PreviewHitRegions,
     pub selection: SelectionState,
     /// Canonical keyframe multi-selection, scene-qualified.
     pub selected_keyframes: Vec<KeyframeId>,
 }
 
 impl SelectionStore {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
-            selected_actors: HashSet::new(),
-            hit_regions: Vec::new(),
+            selected_actors: Default::default(),
+            hit_regions: Default::default(),
             selection: SelectionState::default(),
             selected_keyframes: Vec::new(),
         }
@@ -383,20 +384,32 @@ mod tests {
     fn selection_store_select_actor_adds_to_selected_actors() {
         let mut store = ui_store();
 
-        store.selection.selected_actors.insert("box".to_string());
-        store.selection.selected_actors.insert("circle".to_string());
+        store
+            .selection
+            .selected_actors
+            .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "box"), true);
+        store
+            .selection
+            .selected_actors
+            .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "circle"), true);
 
         assert_eq!(store.selection.selected_actors.len(), 2);
-        assert!(store.selection.selected_actors.contains("box"));
-        assert!(store.selection.selected_actors.contains("circle"));
+        assert!(store.selection.selected_actors.contains(None, "box"));
+        assert!(store.selection.selected_actors.contains(None, "circle"));
     }
 
     #[test]
     fn selection_store_clear_selection_empties_selected_actors() {
         let mut store = ui_store();
 
-        store.selection.selected_actors.insert("box".to_string());
-        store.selection.selected_actors.insert("circle".to_string());
+        store
+            .selection
+            .selected_actors
+            .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "box"), true);
+        store
+            .selection
+            .selected_actors
+            .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "circle"), true);
         assert_eq!(store.selection.selected_actors.len(), 2);
 
         store.selection.selected_actors.clear();

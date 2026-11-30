@@ -29,7 +29,7 @@ fn frame(ctx: &egui::Context, preview: &mut PreviewPaneState, events: Vec<Event>
         commands: &mut actions,
         selection: &mut selection,
         selected_actors: &mut selected,
-        hit_regions: &[],
+        hit_regions: &Default::default(),
         timeline: None,
         composition: None,
         active_scene: None,
@@ -39,7 +39,7 @@ fn frame(ctx: &egui::Context, preview: &mut PreviewPaneState, events: Vec<Event>
         debug_spacing: false,
         rebuild_in_progress: false,
         has_scene: true,
-        source_text: None,
+        source: None,
     };
     let input = egui::RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),

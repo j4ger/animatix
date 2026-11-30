@@ -1,7 +1,3 @@
-use std::collections::HashMap;
-
-use kurbo::Rect;
-
 use crate::app::document::DocumentSession;
 use crate::app::document::source_change::SourceChange;
 use crate::app::document::version::SourceEpoch;
@@ -17,14 +13,6 @@ pub struct SourceStore {
     // ── Source version tracking ──
     pub source_epoch: SourceEpoch,
     pub(crate) media_changed: bool,
-
-    // ── Cached hot-path allocations ──
-    /// Cached per-actor world-space hit regions (actor_label, bounds rect).
-    pub cached_hit_regions: Vec<(String, Rect)>,
-    /// Cached per-actor world-space bounds, keyed by actor label.
-    pub cached_actor_bounds: HashMap<String, Rect>,
-    /// Flag; when false, cached fields must be recomputed.
-    pub cache_valid: bool,
 }
 
 impl SourceStore {
@@ -35,18 +23,7 @@ impl SourceStore {
             editor,
             source_epoch: SourceEpoch::initial(),
             media_changed: false,
-            cached_hit_regions: Vec::new(),
-            cached_actor_bounds: HashMap::new(),
-            cache_valid: false,
         }
-    }
-
-    /// Mark all cached hot-path data as stale.
-    /// Call this whenever the timeline is rebuilt or the document text changes.
-    pub fn invalidate_cache(&mut self) {
-        self.cached_hit_regions.clear();
-        self.cached_actor_bounds.clear();
-        self.cache_valid = false;
     }
 
     pub fn text(&self) -> &str {
@@ -77,7 +54,6 @@ impl SourceStore {
         self.document.source_text = text.clone();
         self.document.is_dirty = true;
         self.editor.replace_text(text.clone());
-        self.invalidate_cache();
         SourceChange {
             after_epoch: self.source_epoch,
         }
@@ -91,30 +67,10 @@ impl SourceStore {
         self.document.source_timing = Default::default();
         self.document.source_text = text;
         self.document.is_dirty = true;
-        self.invalidate_cache();
         SourceChange {
             after_epoch: self.source_epoch,
         }
     }
-}
-
-/// Rebuild cached hit regions and actor bounds from the timeline. This is a free
-/// function to avoid borrow conflicts when called from behavior.rs.
-pub fn rebuild_cache(
-    cached_hit_regions: &mut Vec<(String, Rect)>,
-    cached_actor_bounds: &mut HashMap<String, Rect>,
-    cache_valid: &mut bool,
-    timeline: Option<&animatix::timeline::Timeline>,
-) {
-    // Populate hit_regions and actor_bounds from the timeline
-    let hit_regions: Vec<(String, Rect)> = timeline.map(|tl| tl.hit_regions()).unwrap_or_default();
-    let actor_bounds: HashMap<String, Rect> =
-        hit_regions.iter().map(|(label, bounds)| (label.clone(), *bounds)).collect();
-
-    *cached_hit_regions = hit_regions;
-    *cached_actor_bounds = actor_bounds;
-
-    *cache_valid = true;
 }
 
 #[cfg(test)]

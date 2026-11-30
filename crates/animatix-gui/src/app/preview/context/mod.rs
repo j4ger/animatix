@@ -11,7 +11,7 @@ mod selection;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
+use crate::app::preview::actor_selection::ActorSelection;
 
 use animatix::timeline::{SceneDimensions, Timeline};
 
@@ -26,8 +26,8 @@ pub(crate) struct PreviewContext<'a> {
     pub preview_texture_id: Option<egui::TextureId>,
     pub commands: &'a mut ActionQueue,
     pub selection: &'a mut preview_selection::SelectionState,
-    pub selected_actors: &'a mut HashSet<String>,
-    pub hit_regions: &'a [(String, kurbo::Rect)],
+    pub selected_actors: &'a mut ActorSelection,
+    pub hit_regions: &'a animatix_render::transition::PreviewHitRegions,
     pub timeline: Option<&'a Timeline>,
     pub composition: Option<&'a animatix::composition::Composition>,
     pub active_scene: Option<&'a str>,
@@ -43,5 +43,5 @@ pub(crate) struct PreviewContext<'a> {
     /// True when there is an active non-empty scene to preview.
     pub has_scene: bool,
     /// Current source text of the document for editor jumps.
-    pub source_text: Option<&'a str>,
+    pub source: Option<(&'a str, &'a [animatix_syntax::ast::Stmt])>,
 }

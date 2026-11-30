@@ -1,7 +1,5 @@
 //! Canvas content, overlay HUD, guides, motion paths, and layout debug drawing.
 
-use std::collections::HashSet;
-
 use egui::Vec2;
 
 use crate::app::design_tokens::spatial::preview::MIN_ZOOM as PREVIEW_MIN_ZOOM;
@@ -90,9 +88,9 @@ impl PreviewContext<'_> {
         let mut ops: Vec<PreviewOverlayOp> = Vec::new();
         if let Some(mouse) =
             ui.ctx().input(|i| i.pointer.latest_pos()).filter(|p| preview_rect.contains(*p))
-            && !self
-                .selected_actors
-                .contains(self.selection.hovered_actor.as_deref().unwrap_or(""))
+            && !self.selection.hovered_actor.as_ref().is_some_and(|actor| {
+                self.selected_actors.contains(actor.scene.as_deref(), &actor.label)
+            })
         {
             ops.extend(cycle_indicator_ops(
                 &theme,
@@ -104,25 +102,13 @@ impl PreviewContext<'_> {
 
         if self.preview.overlay.show_hover_highlight
             && let Some(hovered) = self.selection.hovered_actor.as_ref()
-            && !self.selected_actors.contains(hovered)
-            && let Some(hover_rect) = preview::selection_screen_rect(
-                &HashSet::from([hovered.clone()]),
-                self.hit_regions,
-                preview_rect,
-                self.scene_dimensions,
-                self.preview.viewport.preview_zoom,
-                self.preview.viewport.preview_pan,
-            )
+            && !self.selected_actors.contains(hovered.scene.as_deref(), &hovered.label)
         {
-            let scene_min = tx.screen_to_scene(hover_rect.min);
-            let scene_max = tx.screen_to_scene(hover_rect.max);
-            let hover_scene = kurbo::Rect::new(
-                scene_min.x.min(scene_max.x),
-                scene_min.y.min(scene_max.y),
-                scene_min.x.max(scene_max.x),
-                scene_min.y.max(scene_max.y),
-            );
-            ops.extend(hover_highlight_ops(&theme, hovered, hover_scene, tx));
+            for (scene, label, bounds) in self.hit_regions.actor_boxes() {
+                if scene == hovered.scene.as_deref() && label == hovered.label {
+                    ops.extend(hover_highlight_ops(&theme, label, bounds, tx));
+                }
+            }
         }
         execute_overlay_ops(ui.painter(), &ops, &tx);
 
@@ -173,7 +159,7 @@ impl PreviewContext<'_> {
         let ops = motion_path_ops(
             &theme,
             timeline,
-            self.selected_actors.iter().cloned(),
+            self.selected_actors.in_scene(self.active_scene).map(str::to_owned),
             self.preview.playback.current_time_s(),
             tx,
         );

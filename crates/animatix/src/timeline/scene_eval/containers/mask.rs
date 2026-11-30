@@ -91,6 +91,7 @@ impl Timeline {
             &clip_path,
         );
 
+        let hit_start = out.hit_regions.len();
         // Render all children normally inside the clip
         for &child_id in &self.world.hierarchy(node_id).children {
             if self.world.exists(child_id) {
@@ -111,6 +112,18 @@ impl Timeline {
 
         // Pop clip layer
         out.scene.pop_layer();
+        if out.hit_regions.len() > hit_start {
+            let world_clip = std::sync::Arc::new(global_transform * clip_path);
+            let bounds = world_clip.bounding_box();
+            let mut kept = hit_start;
+            for i in hit_start..out.hit_regions.len() {
+                if out.hit_regions[i].clip_to(bounds, &world_clip) {
+                    out.hit_regions.swap(kept, i);
+                    kept += 1;
+                }
+            }
+            out.hit_regions.truncate(kept);
+        }
     }
 
     /// Apply the Mask strategy from a `RenderChildrenCtx`.

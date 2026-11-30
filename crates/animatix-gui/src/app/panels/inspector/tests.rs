@@ -122,7 +122,13 @@ fn inspector_rendering_is_read_only_and_removes_stale_selection() {
     .expect("real built direct actor must be navigable");
     assert_eq!((location.start_line, location.start_col), (1, 1));
 
-    let mut selected = HashSet::from(["box".to_string(), "deleted".to_string()]);
+    let mut selected = ActorSelection::default();
+    selected.pick(crate::app::preview::actor_selection::ActorTarget::new(None, "box"), false);
+    selected.pick(
+        crate::app::preview::actor_selection::ActorTarget::new(Some("Other"), "box"),
+        true,
+    );
+    let before = selected.clone();
     let mut commands = ActionQueue::default();
     let mut inspector = InspectorContext {
         preview: &preview.preview,
@@ -141,7 +147,7 @@ fn inspector_rendering_is_read_only_and_removes_stale_selection() {
     egui.run_ui(egui::RawInput::default(), |ui| inspector_panel_ui(&mut inspector, ui))
         .drop_without_applying_deltas();
     assert!(commands.is_empty(), "read-only observation must not enqueue a document edit");
-    assert_eq!(selected, HashSet::from(["box".to_string()]));
+    assert_eq!(selected, before, "inspecting must not prune cross-scene selection");
     assert_eq!(document.source.document.source_text, "box: Rect, size: (100, 80), opacity: 1");
 }
 

@@ -43,29 +43,18 @@ impl GestureHandler for MarqueeGesture {
                         let start_scene = ctx.preview_screen_to_scene(preview_rect, start);
                         let current_scene = ctx.preview_screen_to_scene(preview_rect, current);
 
-                        let marquee_rect = egui::Rect::from_two_pos(
-                            egui::pos2(start_scene.x as f32, start_scene.y as f32),
-                            egui::pos2(current_scene.x as f32, current_scene.y as f32),
-                        );
-
+                        let marquee_rect = kurbo::Rect::from_points(start_scene, current_scene);
                         let multi = modifiers.shift || modifiers.ctrl || modifiers.command;
-                        if !multi {
-                            ctx.selected_actors.clear();
-                        }
-
-                        for (label, bounds) in ctx.hit_regions {
-                            let center = egui::pos2(
-                                ((bounds.x0 + bounds.x1) / 2.0) as f32,
-                                ((bounds.y0 + bounds.y1) / 2.0) as f32,
-                            );
-                            if marquee_rect.contains(center) {
-                                if multi && ctx.selected_actors.contains(label) {
-                                    ctx.selected_actors.remove(label);
-                                } else {
-                                    ctx.selected_actors.insert(label.clone());
-                                }
-                            }
-                        }
+                        ctx.selected_actors.apply(
+                            ctx.hit_regions.actors_in_marquee(marquee_rect).map(
+                                |(scene, label)| {
+                                    crate::app::preview::actor_selection::ActorTarget::new(
+                                        scene, label,
+                                    )
+                                },
+                            ),
+                            multi,
+                        );
                     }
 
                     ctx.selection.marquee_start = None;
@@ -87,10 +76,11 @@ impl GestureHandler for MarqueeGesture {
 mod tests {
     use super::*;
     use crate::app::commands::ActionQueue;
+    use crate::app::preview::actor_selection::{ActorSelection, ActorTarget};
     use crate::app::preview::{
         context::PreviewContext, performance::PerformanceMetrics, selection::SelectionState,
     };
-    use std::collections::HashSet;
+    use animatix::timeline::HitRegion;
 
     #[test]
     fn marquee_end_selects_hits_and_clears_transient_state_without_source_commands() {
@@ -102,11 +92,12 @@ mod tests {
         preview.viewport.preview_pan = egui::vec2(50.0, 50.0);
         let mut commands = ActionQueue::default();
         let mut selection = SelectionState::default();
-        let mut selected = HashSet::from(["previous".to_owned()]);
-        let regions = vec![
-            ("inside".to_owned(), kurbo::Rect::new(20.0, 20.0, 30.0, 30.0)),
-            ("outside".to_owned(), kurbo::Rect::new(80.0, 80.0, 90.0, 90.0)),
-        ];
+        let mut selected = ActorSelection::default();
+        selected.pick(ActorTarget::new(None, "previous"), false);
+        let regions = animatix_render::transition::PreviewHitRegions::from_regions(vec![
+            HitRegion::new("inside".to_owned(), kurbo::Rect::new(20.0, 20.0, 30.0, 30.0)),
+            HitRegion::new("outside".to_owned(), kurbo::Rect::new(80.0, 80.0, 90.0, 90.0)),
+        ]);
         let mut performance = PerformanceMetrics::new();
         let mut ctx = PreviewContext {
             scene_dimensions: dimensions,
@@ -125,7 +116,7 @@ mod tests {
             debug_spacing: false,
             rebuild_in_progress: false,
             has_scene: true,
-            source_text: Some("#0s\n"),
+            source: None,
         };
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0));
         for event in [
@@ -141,7 +132,8 @@ mod tests {
         ] {
             assert_eq!(MarqueeGesture.handle(&event, &mut ctx, rect), GestureResult::Claimed);
         }
-        assert_eq!(*ctx.selected_actors, HashSet::from(["inside".to_owned()]));
+        assert_eq!(ctx.selected_actors.primary(), Some(&ActorTarget::new(None, "inside")));
+        assert_eq!(ctx.selected_actors.len(), 1);
         assert!(ctx.selection.marquee_start.is_none());
         assert!(ctx.selection.marquee_current.is_none());
         assert!(ctx.commands.is_empty());

@@ -137,6 +137,13 @@ are opt-in, read-only, and remain distinct from authored keyframes.
 
 Audio-backed transcript cues use the clip's start in the scene and the scene's start in the composition. A standalone transcript uses scene-relative timestamps. Source timing markers use the engine's compiled resolution for speech. Identical Audio/Captions transcripts at the same time share a review row.
 
+Canvas selection follows the visible side of a transition without seeking or
+pausing. Scenes may use the same actor name; the Inspector shows the selected
+actor's scene, and the most recently added object is the primary selection.
+The Outline can still select objects with no visible canvas hit, including
+objects that have yet to appear. Alt+click on a canvas object jumps to its
+declaration when the current source proves that location.
+
 Inspector values are sampled tracks/defaults, not a full post-layout ECS dump.
 Expression-driven and layout-derived final values can differ. Direct source links
 are withheld for stale builds and ambiguous/generated/imported declarations.

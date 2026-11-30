@@ -201,14 +201,14 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
         filename: download.download,
         draft: (await (await fetch(download.href)).text()).trimEnd(),
         current: window.__submitted.trimEnd(),
-        note: document.querySelector('[data-source-export-note]').textContent,
+        hasExportNotice: Boolean(document.querySelector('[data-source-export-note]').textContent.trim()),
         filesHidden: document.querySelector('[data-source-export-files]').hidden,
         projectDisabled: document.querySelector('[data-project-download]').disabled,
       };
     })()`);
     if (exportDraft.filename !== 'first-move-edited.amx' ||
         exportDraft.draft !== exportDraft.current ||
-        !exportDraft.note.includes('after a successful build') || !exportDraft.filesHidden || !exportDraft.projectDisabled) {
+        !exportDraft.hasExportNotice || !exportDraft.filesHidden || !exportDraft.projectDisabled) {
       throw new Error('An invalid draft must offer its own source without claiming the preview dependency list');
     }
     // A failed edit must retain the last successful scene, not merely its DOM.

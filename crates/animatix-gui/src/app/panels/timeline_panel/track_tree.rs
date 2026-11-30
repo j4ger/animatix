@@ -1,6 +1,7 @@
 //! Timeline tree hierarchy rendering: actor selection and row expansion.
 
 use crate::app::i18n::{render, text};
+use crate::app::preview::actor_selection::{ActorSelection, ActorTarget};
 use std::collections::HashSet;
 
 use animatix::timeline::Timeline;
@@ -41,6 +42,7 @@ fn add_actor_and_children(
 }
 
 pub(crate) struct ActorRowHeaderLayout<'a> {
+    pub scene: Option<&'a str>,
     pub actor_label: &'a str,
     pub depth: usize,
     pub track_idx: usize,
@@ -184,7 +186,7 @@ fn render_actor_label(
     ui: &egui::Ui,
     layout: &ActorRowHeaderLayout<'_>,
     label_x: f32,
-    selected_actors: &mut HashSet<String>,
+    selected_actors: &mut ActorSelection,
     theme: eparts::Theme,
     sp: &Spatial,
 ) {
@@ -225,16 +227,7 @@ fn render_actor_label(
     if label_resp.clicked() {
         let modifiers = ui.ctx().input(|i| i.modifiers);
         let multi = modifiers.shift || modifiers.ctrl || modifiers.command;
-        if multi {
-            if selected_actors.contains(actor_label) {
-                selected_actors.remove(actor_label);
-            } else {
-                selected_actors.insert(actor_label.to_string());
-            }
-        } else {
-            selected_actors.clear();
-            selected_actors.insert(actor_label.to_string());
-        }
+        selected_actors.pick(ActorTarget::new(layout.scene, actor_label), multi);
         // Only scroll if the clicked row is not fully visible.
         let viewport = ui.clip_rect();
         let row_visible = layout.at_top >= viewport.top() && layout.at_bot <= viewport.bottom();
@@ -250,7 +243,7 @@ pub(crate) fn render_actor_row_header(
     layout: &ActorRowHeaderLayout<'_>,
     collapsed_actors: &mut HashSet<String>,
     expanded_properties: &mut HashSet<String>,
-    selected_actors: &mut HashSet<String>,
+    selected_actors: &mut ActorSelection,
     theme: eparts::Theme,
     sp: &Spatial,
 ) {

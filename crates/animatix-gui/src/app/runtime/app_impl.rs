@@ -446,18 +446,7 @@ impl AnimatixApp {
             }
             self.shell.document_store.history.runtime_diagnostics = runtime_diagnostics;
 
-            // Transfer hit regions from the preview surface (moved, not cloned)
-            // into the document store cache.  A small clone is still needed for
-            // ui_store because Behavior borrows document_store mutably and cannot
-            // alias &cached_hit_regions simultaneously.
-            let fresh_hit_regions = self.preview_surface.take_hit_regions();
-            self.shell.document_store.source.cached_actor_bounds = fresh_hit_regions
-                .iter()
-                .map(|(label, bounds)| (label.clone(), *bounds))
-                .collect();
-            self.shell.document_store.source.cached_hit_regions = fresh_hit_regions;
-            self.shell.ui_store.selection.hit_regions =
-                self.shell.document_store.source.cached_hit_regions.clone();
+            self.shell.ui_store.selection.hit_regions = self.preview_surface.take_hit_regions();
             self.shell.clear_any_error();
 
             // Record render time
@@ -510,11 +499,13 @@ mod escape_tests {
         let mut preview = preview_store(2.0, crate::app::DEFAULT_PREVIEW_SIZE);
         ui.selection.selection.marquee_start = Some(egui::pos2(10.0, 20.0));
         ui.selection.selection.marquee_current = Some(egui::pos2(100.0, 120.0));
-        ui.selection.selected_actors.insert("box".into());
+        ui.selection
+            .selected_actors
+            .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "box"), true);
         apply_escape_shortcut(&mut ui, &mut preview.preview);
         assert!(ui.selection.selection.marquee_start.is_none());
         assert!(ui.selection.selection.marquee_current.is_none());
-        assert!(ui.selection.selected_actors.contains("box"));
+        assert!(ui.selection.selected_actors.contains(None, "box"));
         assert!(ui.pending_actions.is_empty());
         assert_eq!(preview.preview.status.canonical(), "Selection cancelled");
         apply_escape_shortcut(&mut ui, &mut preview.preview);

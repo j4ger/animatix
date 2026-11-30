@@ -126,7 +126,11 @@ outro: Text, text: "Outro"
     #[test]
     fn source_navigation_reveals_the_shared_editor_without_toggling_it_closed() {
         let mut shell = shell();
-        shell.ui_store.selection.selected_actors.insert("pulse".into());
+        shell
+            .ui_store
+            .selection
+            .selected_actors
+            .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "pulse"), true);
         let initial_time = shell.preview_store.preview.playback.current_time_s();
         for compact in [false, true] {
             shell.ui_store.view.compact = compact;
@@ -135,7 +139,7 @@ outro: Text, text: "Outro"
             assert!(persistence::pane_visible(&shell.ui_store.view.tree, WorkspaceTab::Code));
             assert!(shell.ui_store.view.compact_drawer.is_none());
             assert_eq!(shell.preview_store.preview.playback.current_time_s(), initial_time);
-            assert!(shell.ui_store.selection.selected_actors.contains("pulse"));
+            assert!(shell.ui_store.selection.selected_actors.contains(None, "pulse"));
         }
     }
 
@@ -146,7 +150,11 @@ outro: Text, text: "Outro"
         shell.document_store = crate::app::test_support::make_document_store("#0s\npulse: Rect\n");
         shell.preview_store.preview.playback.duration_s = 3.0;
         shell.handle_action(Command::ScrubTo(1.25).into());
-        shell.ui_store.selection.selected_actors.insert("pulse".into());
+        shell
+            .ui_store
+            .selection
+            .selected_actors
+            .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "pulse"), true);
 
         let source = shell.document_store.source.text().to_owned();
         shell.handle_action(ShellAction::View(ViewAction::ApplyLayout(LayoutPreset::Code)));
@@ -158,7 +166,7 @@ outro: Text, text: "Outro"
 
         assert_eq!(shell.document_store.source.text(), source);
         assert_eq!(shell.preview_store.preview.playback.current_time_s(), 1.25);
-        assert!(shell.ui_store.selection.selected_actors.contains("pulse"));
+        assert!(shell.ui_store.selection.selected_actors.contains(None, "pulse"));
     }
 
     #[test]

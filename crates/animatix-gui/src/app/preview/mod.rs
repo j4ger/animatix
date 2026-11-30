@@ -1,3 +1,4 @@
+pub(crate) mod actor_selection;
 pub mod context;
 pub mod gesture;
 pub mod gesture_router;
@@ -7,8 +8,6 @@ pub mod overlay_ops;
 pub mod performance;
 pub mod selection;
 pub mod time_lens;
-
-use std::collections::HashSet;
 
 use animatix::timeline::SceneDimensions;
 use egui::Vec2;

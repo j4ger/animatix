@@ -18,8 +18,11 @@ pub(super) fn draw_preview_overlays(
 
     // ── Actor labels overlay ──
     if ctx.preview.overlay.show_actor_labels {
-        let ops =
-            crate::app::preview::overlay_ops::actor_label_ops(theme, ctx.hit_regions, overlay_tx);
+        let ops = crate::app::preview::overlay_ops::actor_label_ops(
+            theme,
+            ctx.hit_regions.bounds(),
+            overlay_tx,
+        );
         crate::app::preview::overlay_ops::execute_overlay_ops(ui.painter(), &ops, &overlay_tx);
     }
 

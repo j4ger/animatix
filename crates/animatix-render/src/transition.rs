@@ -4,6 +4,9 @@ use std::cell::RefCell;
 mod frame;
 pub use frame::TransitionPlan;
 
+mod picking;
+pub use picking::PreviewHitRegions;
+
 mod shared_shape;
 mod shared_text;
 
@@ -46,16 +49,17 @@ impl TransitionUniforms {
                 1.0
             },
             visibility_boundary: match transition_type {
-                0 => 0.5,   // Cut: replace the outgoing source here.
-                12 => 0.55, // ZoomThrough: begin blending after the hold.
+                0 => 0.5,                // Cut: replace the outgoing source here.
+                12 => 0.55,              // ZoomThrough: begin blending after the hold.
+                2..=5 | 10..=11 => 0.04, // Spatial wipe mask feather.
                 _ => 0.0,
             },
         }
     }
 
     /// Whole-source visibility, matching the compositor's endpoint guards
-    /// and the cut/zoom branches. Spatial effects keep approximate bounds while both
-    /// scenes contribute; picking does not trace per-pixel shader coverage.
+    /// and the cut/zoom branches. Spatial masks further restrict selection
+    /// where only part of a contributing scene is visible.
     fn visible_sources(&self) -> (bool, bool) {
         if self.progress <= 0.0 {
             (true, false)
@@ -128,7 +132,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         return textureSampleLevel(to_texture, texture_sampler, in.uv, 0.0);
     }
 
-    let feather: f32 = 0.04;
+    let feather = uniforms.visibility_boundary;
     var alpha: f32 = uniforms.progress;
 
     switch uniforms.transition_type {

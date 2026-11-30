@@ -213,15 +213,15 @@ pub fn handle_zoom_to_selection(
         return vec![];
     }
 
-    let bounds = &document_store.source.cached_actor_bounds;
+    let selection = &ui_store.selection;
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
     let mut max_x = f64::NEG_INFINITY;
     let mut max_y = f64::NEG_INFINITY;
     let mut has_any = false;
 
-    for actor in &ui_store.selection.selected_actors {
-        if let Some(rect) = bounds.get(actor) {
+    for (scene, label, rect) in selection.hit_regions.actor_boxes() {
+        if selection.selected_actors.contains(scene, label) {
             min_x = min_x.min(rect.x0);
             min_y = min_y.min(rect.y0);
             max_x = max_x.max(rect.x1);

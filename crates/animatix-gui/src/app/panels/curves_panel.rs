@@ -6,10 +6,11 @@ use crate::app::design_tokens::spatial::{RADIUS_S, STROKE_WIDTH};
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::i18n::{render, text};
 use crate::app::panels::curve_plot::{self, Axis, CurveChannel};
+use crate::app::preview::actor_selection::ActorSelection;
 use animatix::timeline::{EntityId, Timeline};
 use egui::{Pos2, Sense, Stroke, Vec2};
 use eparts::Theme;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 const HEADER_HEIGHT: f32 = 24.0;
 const LEGEND_HEIGHT: f32 = 20.0;
 const PLOT_PADDING: f32 = 8.0;
@@ -17,9 +18,10 @@ const PLOT_PADDING: f32 = 8.0;
 pub(crate) struct CurvesContext<'a> {
     pub preview: &'a PreviewPaneState,
     pub timeline: Option<&'a Timeline>,
+    pub active_scene: Option<&'a str>,
     pub scene_offset_s: f64,
     pub scene_duration_s: f64,
-    pub selected_actors: &'a HashSet<String>,
+    pub selected_actors: &'a ActorSelection,
     pub commands: &'a mut ActionQueue,
 }
 
@@ -34,11 +36,10 @@ pub(crate) fn curves_panel_ui(ctx: &mut CurvesContext<'_>, ui: &mut egui::Ui) {
         );
         return;
     };
-    let mut actors: Vec<_> = ctx.selected_actors.iter().collect();
-    actors.sort();
-    let tracks: Vec<(&str, EntityId)> = actors
-        .iter()
-        .filter_map(|name| timeline.get_entity_id(name).map(|id| (name.as_str(), id)))
+    let tracks: Vec<(&str, EntityId)> = ctx
+        .selected_actors
+        .in_scene(ctx.active_scene)
+        .filter_map(|name| timeline.get_entity_id(name).map(|id| (name, id)))
         .collect();
     let Some((actor, _)) = tracks.first() else {
         crate::app::i18n::empty_state(

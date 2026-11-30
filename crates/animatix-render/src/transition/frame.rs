@@ -12,6 +12,7 @@ pub struct TransitionPlan<'a> {
     progress: f32,
     id: &'a str,
     easing: Easing,
+    dimensions: SceneDimensions,
 }
 
 impl<'a> TransitionPlan<'a> {
@@ -32,6 +33,7 @@ impl<'a> TransitionPlan<'a> {
             progress,
             id,
             easing,
+            dimensions,
         }
     }
 
@@ -49,28 +51,23 @@ impl<'a> TransitionPlan<'a> {
     /// paints, including when its base scene itself is hidden.
     pub fn overlay_with_hit_regions(
         &self,
-        mut outgoing: Vec<(String, kurbo::Rect)>,
-        mut incoming: Vec<(String, kurbo::Rect)>,
-    ) -> (Option<animatix::scene::Scene>, Vec<(String, kurbo::Rect)>) {
+        mut outgoing: Vec<animatix::timeline::HitRegion<String>>,
+        mut incoming: Vec<animatix::timeline::HitRegion<String>>,
+    ) -> (Option<animatix::scene::Scene>, PreviewHitRegions) {
         let eased = animatix::easing::apply_easing(self.progress, self.easing);
-        let (show_outgoing, show_incoming) =
-            TransitionUniforms::new(eased, self.id, 1.0).visible_sources();
-        if show_outgoing {
-            outgoing.retain(|(label, _)| !self.suppressed_from().contains(label));
-        } else {
-            outgoing.clear();
-        }
-        if show_incoming {
-            incoming.retain(|(label, _)| !self.suppressed_to().contains(label));
-            outgoing.extend(incoming);
-        }
+        let aspect = self.dimensions.width as f32 / self.dimensions.height.max(1) as f32;
+        let uniforms = TransitionUniforms::new(eased, self.id, aspect);
+        outgoing.retain(|region| !self.suppressed_from().contains(&region.actor));
+        incoming.retain(|region| !self.suppressed_to().contains(&region.actor));
+        let mut regions =
+            PreviewHitRegions::transition(self.dimensions, uniforms, outgoing, incoming);
 
         let p = f64::from(eased);
         let overlay = (!self.items.is_empty()).then(|| {
             encode_flip_overlay_observing(&self.items, self.progress, eased, |item| {
                 if let Some((from, to)) = item.pick_bounds {
                     let mix = |a, b| (1.0 - p) * a + p * b;
-                    outgoing.push((
+                    regions.push_overlay(
                         item.from.label.clone(),
                         kurbo::Rect::new(
                             mix(from.x0, to.x0),
@@ -78,11 +75,11 @@ impl<'a> TransitionPlan<'a> {
                             mix(from.x1, to.x1),
                             mix(from.y1, to.y1),
                         ),
-                    ));
+                    );
                 }
             })
         });
-        (overlay, outgoing)
+        (overlay, regions)
     }
 
     /// Build a logical overlay for the frame; audit-only omissions do not

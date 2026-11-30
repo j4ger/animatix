@@ -359,7 +359,8 @@ impl Timeline {
             draw_pixels(&mut image, bounds, scale, pixels);
         }
         for (id, regions) in hits {
-            out.hit_regions.extend(regions.rects.into_iter().map(|r| (id, r)));
+            out.hit_regions
+                .extend(regions.rects.into_iter().map(|r| crate::timeline::HitRegion::new(id, r)));
         }
         let clips = clips
             .into_iter()

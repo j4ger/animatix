@@ -44,7 +44,7 @@ impl Timeline {
         vector_paths: &[VelloPath],
         commands: Vec<crate::primitives::RenderCommand>,
         scene: &mut crate::scene::Scene,
-        hit_regions: &mut Vec<(EntityId, kurbo::Rect)>,
+        hit_regions: &mut Vec<crate::timeline::HitRegion<EntityId>>,
         program_items: &mut Option<Vec<crate::timeline::scene_program::SceneItem>>,
     ) {
         if !omit_paint {
@@ -134,8 +134,10 @@ impl Timeline {
             transform_rect_bbox(&local_transform, default_bounds)
         };
         // Picking stores entity IDs, avoiding per-frame label materialization.
-        if debug_options.compute_hit_regions {
-            hit_regions.push((node_id, world_bounds));
+        // A Mask is an editing scope; its children provide the visual hit regions.
+        let is_mask = caps.child_processing == animatix_core::caps::ChildProcessingKind::Mask;
+        if debug_options.compute_hit_regions && opacity > 0.0 && !omit_paint && !is_mask {
+            hit_regions.push(crate::timeline::HitRegion::new(node_id, world_bounds));
         }
         // Frame-stamped slots let bounds writes avoid label hashing.
         let slot = self.world.bounds_slot(node_id);

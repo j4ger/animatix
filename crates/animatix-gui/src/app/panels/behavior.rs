@@ -1,3 +1,4 @@
+use crate::app::preview::actor_selection::ActorSelection;
 use std::collections::HashSet;
 
 use egui::{Color32, RichText, Stroke, Visuals};
@@ -22,8 +23,8 @@ pub(crate) struct WorkspaceBehavior<'a> {
     pub(crate) shortcut_registry: &'a ShortcutRegistry,
     pub(crate) collapsed_actors: &'a mut HashSet<String>,
     pub(crate) expanded_properties: &'a mut HashSet<String>,
-    pub(crate) selected_actors: &'a mut HashSet<String>,
-    pub(crate) hit_regions: &'a [(String, kurbo::Rect)],
+    pub(crate) selected_actors: &'a mut ActorSelection,
+    pub(crate) hit_regions: &'a animatix_render::transition::PreviewHitRegions,
     pub(crate) selection: &'a mut selection::SelectionState,
     pub(crate) selected_keyframes: &'a mut Vec<crate::app::document::timeline_diff::KeyframeId>,
     pub(crate) sidebar_tab: &'a mut crate::app::panels::SidebarTab,
@@ -100,8 +101,13 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                     debug_spacing: self.debug_spacing,
                     rebuild_in_progress: self.preview_store.rebuild_in_progress,
                     has_scene,
-                    source_text: source_current
-                        .then_some(self.document_store.source.document.source_text.as_str()),
+                    source: source_current.then(|| {
+                        let doc = &self.document_store.source.document;
+                        (
+                            doc.source_text.as_str(),
+                            doc.raw_statements.as_deref().unwrap_or_default(),
+                        )
+                    }),
                 };
                 preview_panel::preview_panel_ui(&mut ctx, ui, self.shortcut_registry);
             },
@@ -147,15 +153,6 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
             WorkspaceTab::Timeline => {
                 // Resolve the active timeline using the centralized API.
                 let resolved_timeline = self.document_store.source.document.active_timeline();
-                // Populate hot-path caches if stale (use free fn to avoid borrow conflict)
-                if !self.document_store.source.cache_valid {
-                    crate::app::source_store::rebuild_cache(
-                        &mut self.document_store.source.cached_hit_regions,
-                        &mut self.document_store.source.cached_actor_bounds,
-                        &mut self.document_store.source.cache_valid,
-                        resolved_timeline,
-                    );
-                }
                 let active_scene =
                     self.document_store.source.document.active_scene.as_deref().or_else(|| {
                         self.document_store
@@ -224,6 +221,7 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                         .and_then(|c| active_scene.and_then(|name| c.scene_start_times.get(name)))
                         .copied()
                         .unwrap_or(0.0),
+                    active_scene,
                     scene_duration_s: scene
                         .map(|scene| scene.duration_s)
                         .unwrap_or(self.preview_store.preview.playback.duration_s),

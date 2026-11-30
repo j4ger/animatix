@@ -1,9 +1,9 @@
 use animatix::composition::Composition;
+use animatix::timeline::HitRegion;
 use animatix::timeline::effects::FilterBackend;
 use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
 use animatix_render::frame_gpu::{FrameGpu, SceneRecorder};
-use animatix_render::transition::{TransitionCompositor, TransitionPlan};
-use kurbo::Rect;
+use animatix_render::transition::{PreviewHitRegions, TransitionCompositor, TransitionPlan};
 
 pub struct PreviewSurface {
     renderer: FrameGpu,
@@ -19,7 +19,7 @@ pub struct PreviewSurface {
     compositor: Option<TransitionCompositor>,
     dimensions: SceneDimensions,
     /// Per-actor world-space hit regions from the last render call.
-    hit_regions: Vec<(String, Rect)>,
+    hit_regions: PreviewHitRegions,
 }
 
 #[derive(Clone, Copy)]
@@ -36,7 +36,7 @@ fn render_scene_into_target(
     debug_options: DebugRenderOptions,
     target: &wgpu::TextureView,
     suppressed: &[String],
-) -> Result<Vec<(String, Rect)>, String> {
+) -> Result<Vec<HitRegion<String>>, String> {
     timeline.set_raster_scale(1.0);
     let mut recorder = SceneRecorder;
     let mut backend: Option<&mut dyn FilterBackend> = Some(&mut recorder);
@@ -54,7 +54,7 @@ fn render_scene_into_target(
             .scene
     };
     renderer.render_frame_into(&scene, target, kurbo::Affine::IDENTITY)?;
-    Ok(timeline.hit_regions())
+    Ok(timeline.painted_hit_regions())
 }
 
 impl PreviewSurface {
@@ -75,7 +75,7 @@ impl PreviewSurface {
                 width: 0,
                 height: 0,
             },
-            hit_regions: Vec::new(),
+            hit_regions: PreviewHitRegions::default(),
         })
     }
 
@@ -84,14 +84,14 @@ impl PreviewSurface {
     }
 
     /// Returns the actor hit regions from the last render call.
-    pub fn hit_regions(&self) -> &[(String, Rect)] {
+    pub fn hit_regions(&self) -> &PreviewHitRegions {
         &self.hit_regions
     }
 
     /// Takes ownership of the hit regions, leaving an empty Vec in their place.
     /// This avoids a per-frame `.to_vec()` allocation when transferring data
     /// to the document store cache.
-    pub fn take_hit_regions(&mut self) -> Vec<(String, Rect)> {
+    pub fn take_hit_regions(&mut self) -> PreviewHitRegions {
         std::mem::take(&mut self.hit_regions)
     }
 
@@ -214,7 +214,7 @@ impl PreviewSurface {
             .render_view
             .as_ref()
             .ok_or_else(|| "Preview texture is not initialized".to_string())?;
-        self.hit_regions = render_scene_into_target(
+        self.hit_regions = PreviewHitRegions::from_regions(render_scene_into_target(
             &mut self.renderer,
             timeline,
             time_s,
@@ -222,7 +222,7 @@ impl PreviewSurface {
             debug_options,
             render_view,
             &[],
-        )?;
+        )?);
 
         self.set_sample_source(SampleSource::Render);
         Ok(())
@@ -298,7 +298,8 @@ impl PreviewSurface {
                 )?;
                 let (overlay, hit_regions) =
                     frame.overlay_with_hit_regions(from_hit_regions, to_hit_regions);
-                self.hit_regions = hit_regions;
+                self.hit_regions =
+                    hit_regions.with_scenes(Some(blend.from_scene), Some(blend.to_scene));
                 self.renderer.render_transition(
                     compositor,
                     frame.frame(
@@ -312,12 +313,14 @@ impl PreviewSurface {
 
                 self.set_sample_source(SampleSource::Composite);
             } else {
-                self.hit_regions.clear();
+                self.hit_regions = PreviewHitRegions::default();
             }
         } else if let Some(scene) = composition.scenes.get(&scene_name) {
             self.render(&scene.timeline, local_time_s, debug_options)?;
+            self.hit_regions =
+                std::mem::take(&mut self.hit_regions).with_scenes(Some(scene_name), None);
         } else {
-            self.hit_regions.clear();
+            self.hit_regions = PreviewHitRegions::default();
         }
 
         Ok(())
