@@ -1,6 +1,6 @@
 //! Coordinate domains shared by the editor and timeline builder.
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Domain {
     #[default]
     Canvas,
@@ -13,7 +13,7 @@ pub const PLANE_MOUNTS: [&str; 7] = ["front", "back", "left", "right", "top", "b
 pub const FACES: [&str; 6] = ["front", "back", "left", "right", "top", "bottom"];
 
 /// The placement and child-coordinate behavior declared by a primitive card.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SpatialRole {
     #[default]
     Planar,
@@ -69,7 +69,10 @@ impl Domain {
     }
 
     pub fn placement_error(self, actor: &str) -> Option<&'static str> {
-        let role = role_for_type(actor);
+        self.placement_error_for(role_for_type(actor))
+    }
+
+    pub(crate) fn placement_error_for(self, role: SpatialRole) -> Option<&'static str> {
         match (self, role) {
             (Self::Canvas, SpatialRole::Space) => None,
             (_, SpatialRole::Space) => Some("Place Space3D on the outer 2D canvas"),
@@ -89,6 +92,7 @@ impl Domain {
                 "at" | "position" | "offset" | "shift" | "anchor" | "rotation" | "transform"
                 | "scale" | "rotate_x" | "rotate_y" | "elevation",
             ) => Some("Use xyz and rotate_deg to place a model in Space3D"),
+            (Self::Model, "blend") => Some("Model-space blending is not implemented"),
             (Self::Canvas | Self::Surface, "xyz" | "rotate_deg") => {
                 Some("Use at on a 2D surface, or move its enclosing Plane with xyz")
             },

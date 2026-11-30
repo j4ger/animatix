@@ -11,6 +11,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use crate::ast::{Expr, MatchPattern};
+use crate::timeline::env::checked_list_index;
 use crate::timeline::env::{CapturedEnv, Environment, EvalError, Value};
 
 use super::value::format_value;
@@ -803,7 +804,7 @@ pub(crate) fn eval_method_dispatch(
                 ));
             }
             let substr = args[0].as_str();
-            Ok(Value::Num(if s.contains(&substr) { 1.0 } else { 0.0 }))
+            Ok(Value::Bool(s.contains(&substr)))
         },
         (Value::Str(s), "trim") => {
             if !args.is_empty() {
@@ -820,7 +821,7 @@ pub(crate) fn eval_method_dispatch(
                 ));
             }
             let prefix = args[0].as_str();
-            Ok(Value::Num(if s.starts_with(&prefix) { 1.0 } else { 0.0 }))
+            Ok(Value::Bool(s.starts_with(&prefix)))
         },
         (Value::Str(s), "ends_with") => {
             if args.len() != 1 {
@@ -829,7 +830,7 @@ pub(crate) fn eval_method_dispatch(
                 ));
             }
             let suffix = args[0].as_str();
-            Ok(Value::Num(if s.ends_with(&suffix) { 1.0 } else { 0.0 }))
+            Ok(Value::Bool(s.ends_with(&suffix)))
         },
         (Value::List(items), "get") => {
             if args.len() != 1 {
@@ -837,14 +838,16 @@ pub(crate) fn eval_method_dispatch(
                     "List.get(index) takes exactly 1 argument".to_string(),
                 ));
             }
-            let idx = args[0].as_num() as usize;
-            items.get(idx).cloned().ok_or_else(|| {
-                EvalError::TypeMismatch(format!(
-                    "Index {} out of bounds for list of length {}",
-                    idx,
-                    items.len()
-                ))
-            })
+            let raw_index = match &args[0] {
+                Value::Num(value) => *value,
+                other => {
+                    return Err(EvalError::TypeMismatch(format!(
+                        "index must be Num, got {other:?}"
+                    )));
+                },
+            };
+            let idx = checked_list_index(raw_index, items.len())?;
+            Ok(items[idx].clone())
         },
         (Value::List(items), "contains") => {
             if args.len() != 1 {
@@ -853,7 +856,7 @@ pub(crate) fn eval_method_dispatch(
                 ));
             }
             let item = args[0].clone();
-            Ok(Value::Num(if items.contains(&item) { 1.0 } else { 0.0 }))
+            Ok(Value::Bool(items.contains(&item)))
         },
         (Value::Num(n), "abs") => {
             if !args.is_empty() {

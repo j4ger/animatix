@@ -166,6 +166,12 @@ impl Schedule {
         (value, Some(value))
     }
 
+    /// Sample the instantaneous authored rate. Before the first rate key the
+    /// emitter is idle; ramps interpolate linearly up to their endpoint.
+    pub fn rate_at(&self, time: f64) -> f64 {
+        self.segment_at(time).0
+    }
+
     fn key(&mut self, time: f64, rate: f64, incoming: Option<f64>) {
         let i = self.rates.partition_point(|k| k.time < time);
         let key = RateKey {

@@ -59,13 +59,7 @@ pub fn format_modifier(m: &Modifier) -> String {
 /// Serialize a time value to source text.
 pub fn format_time(t: &Time) -> String {
     match t {
-        Time::Seconds(s) => {
-            if (s - s.round()).abs() < 1e-9 {
-                format!("{}s", *s as i64)
-            } else {
-                format!("{}s", s)
-            }
-        },
+        Time::Seconds(s) => format!("{s}s"),
         Time::Milliseconds(ms) => format!("{}ms", ms),
         Time::Beats(b) => format!("{b}b"),
         Time::Expression(expr) => format!("({})", format_expr(expr)),
@@ -200,18 +194,32 @@ fn binary_operand_needs_parens(expr: &Expr, parent: &BinaryOp) -> bool {
     }
 }
 
+/// Postfix operators are parsed as part of an atom/access chain, before unary
+/// and binary expressions. Keep a grouped receiver when an AST was built with
+/// one of those lower-precedence forms as its base.
+fn format_postfix_operand(expr: &Expr) -> String {
+    let formatted = format_expr(expr);
+    if matches!(
+        expr,
+        Expr::Binary(..)
+            | Expr::Unary(..)
+            | Expr::Conditional(..)
+            | Expr::Closure(..)
+            | Expr::Match(..)
+            | Expr::LetChain(..)
+    ) {
+        format!("({formatted})")
+    } else {
+        formatted
+    }
+}
+
 /// Serialize an expression to source text.
 ///
 /// Expressions are always inline (no depth/indent needed).
 pub fn format_expr(expr: &Expr) -> String {
     match expr {
-        Expr::Num(n) => {
-            if (n - n.round()).abs() < 1e-9 {
-                format!("{}", *n as i64)
-            } else {
-                format!("{}", n)
-            }
-        },
+        Expr::Num(n) => n.to_string(),
         Expr::Percent(n) => format!("{}%", n),
         Expr::Str(s) => {
             let escaped = escape_string(s);
@@ -227,9 +235,11 @@ pub fn format_expr(expr: &Expr) -> String {
         Expr::Ident(s) => s.clone(),
         Expr::Path(segs) => segs.join("."),
         Expr::QualifiedPath(segs) => segs.join("::"),
-        Expr::Field(receiver, field) => format!("{}.{}", format_expr(receiver), field),
+        Expr::Field(receiver, field) => {
+            format!("{}.{}", format_postfix_operand(receiver), field)
+        },
         Expr::Index(base, idx) => {
-            format!("{}[{}]", format_expr(base), format_expr(idx))
+            format!("{}[{}]", format_postfix_operand(base), format_expr(idx))
         },
         Expr::List(items) => {
             let inner = items.iter().map(format_expr).collect::<Vec<_>>().join(", ");
@@ -275,7 +285,7 @@ pub fn format_expr(expr: &Expr) -> String {
         },
         Expr::Call(callee, args) => {
             let inner = args.iter().map(format_call_argument).collect::<Vec<_>>().join(", ");
-            format!("{}({})", format_expr(callee), inner)
+            format!("{}({})", format_postfix_operand(callee), inner)
         },
         Expr::Closure(params, body) => {
             let params_str = params.join(", ");
@@ -368,13 +378,7 @@ fn format_duration(seconds: f64) -> String {
 pub fn format_match_pat(pat: &MatchPattern) -> String {
     match pat {
         MatchPattern::Wildcard => "_".to_string(),
-        MatchPattern::Num(n) => {
-            if *n == (*n as i64) as f64 {
-                format!("{}", *n as i64)
-            } else {
-                format!("{}", n)
-            }
-        },
+        MatchPattern::Num(n) => n.to_string(),
         MatchPattern::Str(s) => format!("{:?}", s),
         MatchPattern::Bool(b) => format!("{}", b),
         MatchPattern::Range(lo, hi) => {

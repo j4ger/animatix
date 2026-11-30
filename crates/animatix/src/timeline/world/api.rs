@@ -36,6 +36,11 @@ impl World {
     pub fn exists(&self, id: EntityId) -> bool {
         self.tracks.exists(id)
     }
+
+    /// Sample an emitter's scheduled rate, in authored births per second.
+    pub(crate) fn emitter_rate_at(&self, id: EntityId, time_ms: u64) -> Option<f32> {
+        self.emitters.get(id).map(|emitter| emitter.rate_at(time_ms as f64 / 1000.0))
+    }
     /// A read-only entity view.
     #[inline(always)]
     pub fn view(&self, id: EntityId) -> Option<EntityRef<'_>> {

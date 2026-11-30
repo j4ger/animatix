@@ -16,6 +16,7 @@ use criterion::{Criterion, criterion_group, criterion_main};
 
 fn bench_stage_target(c: &mut Criterion) {
     stage_breakdown::bench_stage_breakdown(c);
+    stage_breakdown::bench_filtered_frame_env(c);
     cost_breakdown::bench_cost_breakdown(c);
     scene_costs::bench_scene_costs(c);
     equation_frame::bench_equation_frame(c);

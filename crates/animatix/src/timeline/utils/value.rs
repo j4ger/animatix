@@ -45,11 +45,11 @@ pub fn parse_color(expr: &Expr) -> [f32; 4] {
     parse_color_in_env(expr, &Environment::new())
 }
 
-fn named_color(name: &str) -> Option<[f32; 4]> {
+pub(crate) fn named_color(name: &str) -> Option<[f32; 4]> {
     animatix_syntax::typing::named_color_rgba(name).map(|c| c.map(|v| v as f32))
 }
 
-fn color_from_value(value: Value) -> Option<[f32; 4]> {
+pub(crate) fn color_from_value(value: &Value) -> Option<[f32; 4]> {
     // All-numeric brace lists of length 3/4 are accepted alongside
     // Vec3/Vec4/Color so `color = {1, 0, 0, 1}` works like the paren form;
     // heterogeneous or wrong-arity lists stay None (fallback color) — the
@@ -69,19 +69,22 @@ fn color_from_value(value: Value) -> Option<[f32; 4]> {
     }
 }
 
-/// Resolve a color expression in the given environment, returning `None` if not a color.
-pub fn resolve_color_in_env(expr: &Expr, env: &Environment) -> Result<Option<[f32; 4]>, EvalError> {
+pub(crate) fn evaluate_color_expr(expr: &Expr, env: &Environment) -> Result<Value, EvalError> {
     if let Expr::Ident(name) = expr
         && let Some(color) = named_color(name)
     {
-        return Ok(Some(color));
+        return Ok(Value::Color(color.map(f64::from)));
     }
+    evaluate_expr(expr, env)
+}
 
-    let value = evaluate_expr(expr, env)?;
+/// Resolve a color expression in the given environment, returning `None` if not a color.
+pub fn resolve_color_in_env(expr: &Expr, env: &Environment) -> Result<Option<[f32; 4]>, EvalError> {
+    let value = evaluate_color_expr(expr, env)?;
     if matches!(value, Value::Str(_)) {
         return Err(EvalError::StringInColor);
     }
-    Ok(color_from_value(value))
+    Ok(color_from_value(&value))
 }
 
 /// Parse a color expression in the given environment, falling back to a default gray.

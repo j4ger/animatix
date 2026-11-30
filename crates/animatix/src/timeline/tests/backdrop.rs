@@ -85,6 +85,7 @@ fn scene_dims() -> SceneDimensions {
 
 #[test]
 fn filter_resolves_backdrop_children_once_and_carries_its_plan() {
+    use animatix_core::actor_query::{Access, Operation, Restriction, Support};
     use animatix_core::caps::ChildProcessingKind;
 
     let (mut timeline, diagnostics) = build_ignoring_warnings(
@@ -115,6 +116,16 @@ card: Filter, corner_radius: 20
     assert_eq!(timeline.world.actor_type(card), "Filter");
     assert_eq!(timeline.world.caps(card).child_processing, ChildProcessingKind::Backdrop);
     assert_eq!(timeline.world.caps(local).child_processing, ChildProcessingKind::Filter);
+    let rounded_clip = |access| Operation::Property("corner_radius", access);
+    assert_eq!(timeline.world.supports(card, rounded_clip(Access::Declare)), Support::Allowed);
+    assert_eq!(
+        timeline.world.supports(card, rounded_clip(Access::FrameWrite)),
+        Support::Denied(Restriction::AccessMode)
+    );
+    assert_eq!(
+        timeline.world.supports(local, rounded_clip(Access::Declare)),
+        Support::Denied(Restriction::MissingMember)
+    );
     assert!(timeline.world.hierarchy(card).children.is_empty());
     let chain = timeline.world.effects(card).expect("effect chain");
     let ids: Vec<_> = chain.stages.iter().map(|stage| stage.kind.as_str()).collect();

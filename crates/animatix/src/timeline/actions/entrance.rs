@@ -128,17 +128,36 @@ impl BuiltinAction for FadeIn {
 
             // Use the lift to clear hidden-by-default for later actions/diagnostics,
             // including hidden descendants such as Graph-hosted PlotCurves (probe 010).
-            let was_hidden = timeline
-                .world
-                .meta
-                .get(timeline.world.get_id(target).unwrap_or_default())
-                .is_some_and(|m| m.hidden_by_default);
-            super::lift_hidden_by_default_subtree(timeline, target, t_start_ms, t_end_ms, easing);
+            let target_id = timeline.world.get_id(target).expect("validated action target");
+            let was_hidden =
+                timeline.world.meta.get(target_id).is_some_and(|m| m.hidden_by_default);
+            if timeline.world.geometry(target_id).projection.is_some() {
+                // A projected actor or Space3D supplies one opacity ramp for
+                // its composed contents. Reveal seeded descendants at the
+                // start so their local opacity does not multiply that ramp.
+                let children: Vec<_> = timeline.child_labels(target).map(str::to_owned).collect();
+                for child in children {
+                    super::lift_hidden_by_default_subtree(
+                        timeline,
+                        &child,
+                        t_start_ms,
+                        t_start_ms,
+                        Easing::Linear,
+                    );
+                }
+                let style = timeline.world.style.get_mut(target_id);
+                let meta = timeline
+                    .world
+                    .meta
+                    .get_or_insert_with(target_id, crate::timeline::world::EntityMeta::default);
+                super::lift_hidden_by_default(style, meta, t_start_ms, t_end_ms, easing);
+            } else {
+                super::lift_hidden_by_default_subtree(
+                    timeline, target, t_start_ms, t_end_ms, easing,
+                );
+            }
             if !was_hidden {
-                let Some(id) = timeline.world.get_id(target) else {
-                    continue;
-                };
-                let style = timeline.world.style_mut(id);
+                let style = timeline.world.style_mut(target_id);
                 // Only explicit zero is a reveal seed; otherwise settle on authored opacity.
                 let end_opacity = super::entrance_opacity_target(style, t_start_ms);
                 style.opacity.ensure(1.0).add_keyframe(t_start_ms, 0.0, Easing::Linear);

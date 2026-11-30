@@ -65,11 +65,41 @@ targets, so benchmark IDs and Criterion groups are unchanged:
 | Equation frames | `stage` | `equation_frame.rs` | per-frame Typst recompilation of an `Equation`/`Fragment` subtree (dynamic scene, so the static-subtree cache does not apply) |
 | Property interpolation | `vm` | `property_interpolation.rs` | track/existing keyframe sampling + easing lerp |
 | Modifier runtime | `vm` | `modifier_runtime.rs`, `vm_vs_ir.rs`, `vm_regression.rs` | IR executor vs. VM, regression vs. reference |
-| **Editor intelligence** | — | `animatix-analyzer/benches/editor_intelligence.rs` | **the per-keystroke analyzer path**: `Analyzer::update` (parse + symbols + typecheck), `Analyzer::diagnostics`, and `diagnostics_with_config`, over curated example files |
+| Editor intelligence | `editor_intelligence` | `animatix-analyzer/benches/editor_intelligence.rs` | Source updates, diagnostics and spatial member completion |
+| Filtered frame environment | `stage` | `stage_breakdown.rs` | Frame-environment sampling with 60 fixed property reads on distinct frames |
 
 The editor-intelligence suite lives in its own crate because the layering is
 one-way: the engine does not depend on `animatix-analyzer`, so the engine's
 benches cannot reach it. `tools/quality/perf-bench.sh` covers both crates.
+
+### Spatial completion and fixed property reads
+
+Use the two focused Criterion groups to measure editor queries and frame
+sampling independently.
+
+```bash
+cargo bench --locked -p animatix-analyzer --bench editor_intelligence -- analyzer_spatial_completion
+cargo bench --locked -p animatix --bench stage -- filtered_frame_env
+```
+
+`analyzer_spatial_completion` reuses a parsed document with 64 model groups
+and measures requests at `g63.` and at the prefix `g63.ro` in a keyframe
+assignment. It includes cursor-context discovery and construction of the
+completion items. Use `analyzer_update` separately to measure reparsing and
+symbol rebuilding across edits.
+
+`filtered_frame_env/60_fixed_reads` warms the injection plan, evaluates
+distinct frame times, and reports the elapsed `build_frame_env` stage. Each
+of its 60 assignments reads one property on a different source actor. Use
+`stage/eval_total` for the cost of the complete evaluation.
+
+During the spatial-query refactor, a debug CLI workload with 60 fixed
+`always` reads and eight structural samples used **4.71 s → 4.09 s** of
+median process CPU time over four samples per build. That measurement included
+CLI startup, compilation of the scene, and measurement output. The focused
+Criterion group above measures frame-environment time in isolation. The
+editor probe reduced the matching candidates for `g.ro` from 53 to 1.
+Completion latency varied between runs.
 
 ### Full-pipeline measurement contract, revision 2
 

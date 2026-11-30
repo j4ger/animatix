@@ -16,6 +16,7 @@
 //! - [`stroke_icons`]: the bundled stroke-icon table that the engine's `icon:` property expands
 //!   into `Path` geometry.
 
+pub mod actor_query;
 pub mod builtins;
 pub mod callable;
 pub mod caps;

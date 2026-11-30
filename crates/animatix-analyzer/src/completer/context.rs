@@ -44,26 +44,28 @@ impl CompletionContext {
                 .unwrap_or(CompletionContext::Unknown),
             TokenKind::Colon => {
                 let parent = enclosing_actor_type(tokens, previous, symbols);
-                let before_colon = tokens[..previous]
+                let name = tokens[..previous]
                     .iter()
                     .rev()
-                    .find(|token| !matches!(token.kind, TokenKind::Comment(_)));
-                if before_colon.is_some_and(|token| {
-                    matches!(&token.kind, TokenKind::Ident(name) if symbols.labels.contains_key(name))
-                }) || ((matches!(parent.as_deref(), Some("Captions" | "Equation" | "Space3D" | "Group" | "Plane")) || super::spatial::CursorSpace::at(tokens,byte,symbols,None).domain==Some(animatix_core::spatial::Domain::Model))
-                    && !before_colon.is_some_and(|token| {
-                        matches!(&token.kind, TokenKind::Ident(name)
-                            if animatix_core::property::descriptor(name).is_some())
-                    }))
+                    .find(|token| !matches!(token.kind, TokenKind::Comment(_)))
+                    .and_then(|token| match &token.kind {
+                        TokenKind::Ident(name) => Some(name),
+                        _ => None,
+                    });
+                let known_label = name.is_some_and(|name| symbols.labels.contains_key(name));
+                let property =
+                    name.is_some_and(|name| animatix_core::property::descriptor(name).is_some());
+                if known_label
+                    || !property && can_declare_child(tokens, byte, symbols, parent.as_deref())
                 {
                     CompletionContext::TypePosition { parent }
                 } else {
-                    let property_name = before_colon.and_then(|token| match &token.kind {
-                        TokenKind::Ident(name) => Some(name.clone()),
-                        _ => None,
-                    });
                     let actor_type = find_inline_actor_type(tokens, previous, symbols);
-                    CompletionContext::PropertyValue { property_name, actor_type, receiver: None }
+                    CompletionContext::PropertyValue {
+                        property_name: name.cloned(),
+                        actor_type,
+                        receiver: None,
+                    }
                 }
             },
             TokenKind::Assign | TokenKind::ReactiveAssign => {
@@ -90,6 +92,21 @@ impl CompletionContext {
             _ => CompletionContext::Unknown,
         }
     }
+}
+
+fn can_declare_child(
+    tokens: &[Token],
+    byte: usize,
+    symbols: &SymbolTable,
+    parent: Option<&str>,
+) -> bool {
+    use animatix_core::spatial::Domain;
+
+    matches!(parent, Some("Captions" | "Equation" | "Space3D" | "Group" | "Plane"))
+        || matches!(
+            super::spatial::CursorSpace::at(tokens, byte, symbols, None).domain,
+            Some(Domain::Model | Domain::Surface)
+        )
 }
 
 fn receiver_before_dot(tokens: &[Token], mut dot: usize) -> Option<String> {

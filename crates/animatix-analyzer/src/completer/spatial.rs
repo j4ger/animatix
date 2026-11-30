@@ -1,11 +1,13 @@
 //! Read the enclosing actor bodies from the token prefix. Completion runs while
 //! the declaration under the cursor may still be syntactically incomplete.
 use super::*;
+use animatix_core::actor_query::{Slot, SlotName};
 use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
 
 #[derive(Clone)]
 struct Scope<'a> {
     domain: Option<Domain>,
+    slot: Slot,
     owner: Option<&'a str>,
     label: Option<&'a str>,
 }
@@ -55,7 +57,8 @@ fn before_body<'a>(
 pub(crate) struct CursorSpace<'a> {
     pub domain: Option<Domain>,
     pub owner: Option<&'a str>,
-    pub target: Option<(&'a str, Domain)>,
+    pub slot: Slot,
+    pub target: Option<(&'a str, Option<Domain>)>,
 }
 
 impl<'a> CursorSpace<'a> {
@@ -67,6 +70,7 @@ impl<'a> CursorSpace<'a> {
     ) -> Self {
         let mut scopes = vec![Scope {
             domain: Some(Domain::Canvas),
+            slot: Slot::root(Some(Domain::Canvas)),
             owner: None,
             label: None,
         }];
@@ -76,7 +80,7 @@ impl<'a> CursorSpace<'a> {
         let mut scene = None;
         for (i, t) in tokens.iter().enumerate().take_while(|(_, t)| t.span.end <= byte) {
             let current = scopes.last().expect("canvas scope");
-            if let (Some(wanted), Some(domain), Some(label)) = (receiver, current.domain, ident(t))
+            if let (Some(wanted), Some(label)) = (receiver, ident(t))
                 && wanted.rsplit('.').next() == Some(label)
                 && let [colon, ty, ..] = &tokens[i + 1..]
                 && colon.kind == TokenKind::Colon
@@ -90,10 +94,10 @@ impl<'a> CursorSpace<'a> {
                     .collect::<Vec<_>>()
                     .join(".");
                 if qualified == wanted {
-                    exact_target = Some((ty, domain));
+                    exact_target = Some((ty, current.domain));
                 } else if qualified.strip_suffix(wanted).is_some_and(|prefix| prefix.ends_with('.'))
                 {
-                    let info = (ty, domain);
+                    let info = (ty, current.domain);
                     if target.is_some_and(|existing| existing != info) {
                         ambiguous = true;
                     }
@@ -103,6 +107,14 @@ impl<'a> CursorSpace<'a> {
             match t.kind {
                 TokenKind::LBrace => {
                     let (owner, label) = before_body(tokens, i, symbols);
+                    let face = current.owner.map(role_for_type).and_then(|role| {
+                        let owner = owner?;
+                        role.face_slots()
+                            .iter()
+                            .find(|&&face| face == owner)
+                            .filter(|_| i >= 2 && tokens[i - 2].kind == TokenKind::At)
+                            .map(|&face| (role, face))
+                    });
                     let domain = match owner {
                         Some("fn" | "component") => None,
                         Some("scene") => {
@@ -112,20 +124,28 @@ impl<'a> CursorSpace<'a> {
                             scene = Some(scopes.len());
                             Some(Domain::Canvas)
                         },
-                        Some(face)
-                            if current
-                                .owner
-                                .map(role_for_type)
-                                .is_some_and(|role| role.face_slots().contains(&face)) =>
-                        {
-                            Some(Domain::Surface)
-                        },
+                        _ if face.is_some() => Some(Domain::Surface),
                         _ => {
                             owner.and_then(|ty| role_for_type(ty).child_domain()).or(current.domain)
                         },
                     };
+                    let slot =
+                        if face.is_some() || matches!(owner, Some("fn" | "component" | "scene")) {
+                            Slot::root(domain)
+                        } else {
+                            Slot {
+                                owner: owner.map(role_for_type),
+                                domain: current.domain,
+                                name: Some(SlotName::Default),
+                                occupied: false,
+                                effects: owner
+                                    .and_then(|ty| symbols.caps_of(ty))
+                                    .map(|caps| caps.is_effect_scope()),
+                            }
+                        };
                     scopes.push(Scope {
                         domain,
+                        slot,
                         owner,
                         label,
                     });
@@ -146,21 +166,42 @@ impl<'a> CursorSpace<'a> {
         Self {
             domain: current.domain,
             owner: current.owner,
+            slot: current.slot,
             target: exact_target.or_else(|| target.filter(|_| !ambiguous)),
         }
     }
 }
 
-pub(super) fn face_slots(owner: SpatialRole) -> Vec<CompletionItem> {
+pub(super) fn face_slots(owner: SpatialRole, tokens: &[Token], byte: usize) -> Vec<CompletionItem> {
     let (kind, region) = if owner == SpatialRole::Cylinder {
         ("Cylinder cap", "cap")
     } else {
         ("Box3D face", "face")
     };
+    let end = tokens.partition_point(|token| token.span.end <= byte);
+    let mut depth = 0;
+    let mut occupied = Vec::new();
+    for (index, token) in tokens[..end].iter().enumerate().rev() {
+        match token.kind {
+            TokenKind::RBrace => depth += 1,
+            TokenKind::LBrace if depth > 0 => depth -= 1,
+            TokenKind::LBrace => break,
+            TokenKind::At if depth == 0 => {
+                if let Some([name, brace]) = tokens[..end].get(index + 1..index + 3)
+                    && brace.kind == TokenKind::LBrace
+                    && let Some(name) = ident(name)
+                {
+                    occupied.push(name);
+                }
+            },
+            _ => {},
+        }
+    }
     owner
         .face_slots()
         .iter()
         .copied()
+        .filter(|face| !occupied.contains(face))
         .map(|face| CompletionItem {
             label: face.to_owned(),
             kind: CompletionKind::Snippet,
@@ -170,4 +211,24 @@ pub(super) fn face_slots(owner: SpatialRole) -> Vec<CompletionItem> {
             insert_text: Some(format!("{face} {{\n  ${{1}}\n}}")),
         })
         .collect()
+}
+
+pub(super) fn inside_always(tokens: &[Token], byte: usize) -> bool {
+    let end = tokens.partition_point(|token| token.span.end <= byte);
+    let mut depth = 0;
+    for (i, token) in tokens[..end].iter().enumerate().rev() {
+        match token.kind {
+            TokenKind::RBrace => depth += 1,
+            TokenKind::LBrace if depth > 0 => depth -= 1,
+            TokenKind::LBrace
+                if i > 0
+                    && matches!(&tokens[i - 1].kind,
+                TokenKind::Keyword(name) if name == "always") =>
+            {
+                return true;
+            },
+            _ => {},
+        }
+    }
+    false
 }

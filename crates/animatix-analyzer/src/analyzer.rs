@@ -210,7 +210,7 @@ impl Analyzer {
             Self::enrich_positions(occurrences, &self.tokens, &line_index, &mut table);
             table
         } else {
-            SymbolTable::default()
+            SymbolTable::build_from_ast(&[])
         };
         if let Some(resolved) = &self.import_symbols {
             table.merge(resolved);

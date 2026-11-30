@@ -143,6 +143,46 @@ fn typecheck_accepts_valid_props() {
 }
 
 #[test]
+fn actor_receiver_methods_allow_property_name_collisions() {
+    let diagnostics = typecheck_source(
+        "fn take_plan(plan: Timeline) {}\nrect: Rect\ntake_plan(rect.scale(by: 2))\ntake_plan(rect.fade_out())\n",
+    );
+    let errors = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.is_error())
+        .collect::<Vec<_>>();
+    assert!(errors.is_empty(), "actor receiver methods should typecheck: {errors:?}");
+}
+
+#[test]
+fn component_methods_precede_same_named_actor_aliases_in_checking_and_inference() {
+    let diagnostics = typecheck_source(
+        "component Gauge {\n  child: Rect\n  pub fn fade_out(duration: Num) {}\n}\ngauge: Gauge\nfn take_unit(value: Unit) {}\ntake_unit(gauge.fade_out(duration: 1))\ntake_unit(gauge.fade_out())\n",
+    );
+    let errors = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.is_error())
+        .collect::<Vec<_>>();
+    assert_eq!(errors.len(), 1, "component method signature should win: {errors:?}");
+    assert!(
+        errors[0].message.contains("Missing required parameter 'duration'"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn predicate_methods_typecheck_as_bool() {
+    let diagnostics = typecheck_source(
+        "fn accept(value: Bool) {}\nfn accept_num(value: Num) {}\nlet text = \"hello\"\naccept(text.contains(\"ell\"))\naccept(text.starts_with(\"he\"))\naccept_num(text.char_count)\nlet items = {1, 2}\naccept(items.contains(2))\n",
+    );
+    let errors = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.is_error())
+        .collect::<Vec<_>>();
+    assert!(errors.is_empty(), "predicate methods return Bool: {errors:?}");
+}
+
+#[test]
 fn typecheck_rejects_mismatched_prop() {
     let env = make_env();
     let stmts = vec![actor_with_props(

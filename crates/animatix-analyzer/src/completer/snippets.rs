@@ -114,6 +114,7 @@ pub(super) fn type_completions(
     symbols: &SymbolTable,
     manifest: &ExtensionManifest,
     parent: Option<&str>,
+    slot: animatix_core::actor_query::Slot,
 ) -> Vec<CompletionItem> {
     symbols
         .types
@@ -122,6 +123,13 @@ pub(super) fn type_completions(
             "Cue" => parent == Some("Captions"),
             "Fragment" => parent == Some("Equation"),
             _ => true,
+        })
+        .filter(|ty| {
+            if manifest.effects.iter().any(|effect| effect.name == **ty) {
+                !slot.accepts_effect().is_denied()
+            } else {
+                !slot.accepts(ty).is_denied()
+            }
         })
         .map(|ty| {
             let (detail, doc, detail_message) = manifest

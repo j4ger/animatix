@@ -6,7 +6,8 @@ use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use crate::module::ComponentEntry;
 use crate::symbol_table::SymbolTable;
 use crate::typing::{self, Type};
-use crate::visit::{AstVisitor, walk_inline_item, walk_stmt};
+use crate::visit::{AstVisitor, walk_expr, walk_inline_item, walk_stmt};
+use animatix_core::actor_query::{Access, Actor, Operation, Restriction, Slot, Support};
 use animatix_core::spatial::{Domain, FACES, SpatialRole, role_for_type};
 use std::collections::{HashMap, HashSet};
 
@@ -157,7 +158,9 @@ pub(super) type ContextualTypes = HashMap<usize, Type>;
 pub(super) struct Placement<'s> {
     components: HashMap<String, ComponentEntry>,
     imports: Option<&'s crate::symbol_table::ImportedComponentScopes>,
+    symbols: Option<&'s SymbolTable>,
     expanded: bool,
+    in_always: bool,
     domain: Option<Domain>,
     targets: HashMap<String, Target>,
     depth_order: Option<bool>,
@@ -192,7 +195,14 @@ impl<'s> Placement<'s> {
                     if matches!(n.as_str(), "xyz" | "rotate_deg")
                         || SPATIAL_TYPES.contains(n.as_str()))
             });
-        if !spatial && !tokens.is_empty() && !tokens.iter().any(|t|matches!(&t.kind,crate::token::TokenKind::Ident(n) if n=="pitch_deg"||n=="plane_z")) {
+        if !spatial
+            && !tokens.is_empty()
+            && !tokens.iter().any(|t| {
+                matches!(&t.kind,crate::token::TokenKind::Ident(n) if n=="pitch_deg"||n=="plane_z")
+                    || matches!(&t.kind, crate::token::TokenKind::Keyword(n) if n=="always")
+                    || t.kind == crate::token::TokenKind::ReactiveAssign
+            })
+        {
             return (Vec::new(), ContextualTypes::new());
         }
         let mut components = HashMap::new();
@@ -213,6 +223,7 @@ impl<'s> Placement<'s> {
         }
         let mut v = Self {
             imports,
+            symbols: Some(symbols),
             components,
             domain: Some(Domain::Canvas),
             ..Self::default()
@@ -221,6 +232,56 @@ impl<'s> Placement<'s> {
             v.visit_stmt(stmt);
         }
         (v.diagnostics, v.types)
+    }
+
+    fn check_action(&mut self, callee: &Expr, args: &[crate::ast::CallArgument]) {
+        use animatix_core::builtins::callable::TimelineBuiltin;
+        let Some(name) = callee.callable_name() else {
+            return;
+        };
+        let (receiver, action_name) = if let Some((receiver, method)) = name.rsplit_once('.') {
+            (Some(receiver.to_owned()), method)
+        } else {
+            if self.symbols.is_some_and(|symbols| {
+                symbols.function_defs.contains_key(&name)
+                    || symbols.resolve_namespaced_function(&name).is_some()
+            }) {
+                return;
+            }
+            let target = args
+                .iter()
+                .find(|arg| arg.name.as_deref() == Some("target"))
+                .or_else(|| args.first().filter(|arg| arg.name.is_none()));
+            (
+                target.and_then(|arg| arg.value.callable_name()),
+                name.strip_prefix("std::").unwrap_or(&name),
+            )
+        };
+        let (Some(receiver), Some(action)) = (receiver, TimelineBuiltin::from_name(action_name))
+        else {
+            return;
+        };
+        let Some(info) = self.targets.get(&receiver) else {
+            return;
+        };
+        if animatix_core::builtins::caps_for_type(&info.ty).is_none() {
+            return;
+        }
+        if let Support::Denied(Restriction::Spatial(reason)) =
+            Actor::builtin(&info.ty, Some(info.domain)).supports(Operation::Action(action))
+        {
+            self.diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::UnsupportedActionTarget,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Function '{action_name}' does not support target '{receiver}': {reason}"
+                    ),
+                )
+                .with_subject(format!("{action_name} {receiver}"))
+                .with_ast_span(self.span),
+            );
+        }
     }
 
     fn record_property_type(
@@ -265,7 +326,39 @@ impl<'s> Placement<'s> {
             return;
         };
         self.record_property_type(Some(info.domain), &info.ty, property, value_span);
-        let message = info.domain.property_error(property).or_else(|| {
+        let actor = Actor::builtin(&info.ty, Some(info.domain));
+        let access = if self.in_always {
+            Access::FrameWrite
+        } else {
+            Access::KeyframeWrite
+        };
+        let support = actor.supports(Operation::Property(property, access));
+        if self.in_always {
+            if let Support::Denied(reason @ (Restriction::Spatial(_) | Restriction::AccessMode)) =
+                support
+            {
+                self.diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::AlwaysWriteNotAnimatable,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "Always block writes `{property}` on `{path}` ({}); {}.",
+                            info.ty,
+                            reason.message()
+                        ),
+                    )
+                    .with_subject(property)
+                    .with_ast_span(span)
+                    .with_byte_span(value_span),
+                );
+            }
+            return;
+        }
+        let message = match support {
+            Support::Denied(Restriction::Spatial(message)) => Some(message),
+            _ => None,
+        }
+        .or_else(|| {
             if matches!(
                 info.ty.as_str(),
                 "Space3D" | "Plane" | "Sphere" | "Box3D" | "SurfacePlot" | "Cylinder"
@@ -367,8 +460,8 @@ impl<'s> Placement<'s> {
             }
         }
         if let Some(d) = domain {
-            if known && let Some(m) = d.placement_error(ty) {
-                self.report(label.unwrap_or(ty), m, props.first());
+            if known && let Support::Denied(reason) = Slot::root(Some(d)).accepts(ty) {
+                self.report(label.unwrap_or(ty), reason.message(), props.first());
             }
             if let Some(label) = label {
                 let info = Target {
@@ -390,9 +483,12 @@ impl<'s> Placement<'s> {
         }
         for p in props {
             self.record_property_type(domain, ty, &p.name, p.value_span);
-            let message = domain
-                .and_then(|d| known.then(|| d.property_error(&p.name)).flatten())
-                .or_else(|| value_error(ty, domain, &p.name, &p.value, self.depth_order));
+            let support =
+                Actor::builtin(ty, domain).supports(Operation::Property(&p.name, Access::Declare));
+            let message = match support {
+                Support::Denied(Restriction::Spatial(message)) if known => Some(message),
+                _ => value_error(ty, domain, &p.name, &p.value, self.depth_order),
+            };
             if let Some(m) = message {
                 self.report(label.unwrap_or(ty), m, Some(p));
             }
@@ -463,6 +559,11 @@ impl<'a> AstVisitor<'a> for Placement<'_> {
                 self.declaration(Some(label), ty, props, children);
                 self.span = old;
             },
+            Stmt::Expr(expression, span) => {
+                let old = std::mem::replace(&mut self.span, *span);
+                self.visit_expr(expression);
+                self.span = old;
+            },
             Stmt::Assignment {
                 target,
                 property,
@@ -470,8 +571,8 @@ impl<'a> AstVisitor<'a> for Placement<'_> {
                 span,
                 value_span,
                 ..
-            }
-            | Stmt::ReactiveBinding {
+            } => self.assignment(target, property, value, *span, *value_span),
+            Stmt::ReactiveBinding {
                 target,
                 property,
                 value,
@@ -479,7 +580,14 @@ impl<'a> AstVisitor<'a> for Placement<'_> {
                 value_span,
                 ..
             } => {
+                let old = std::mem::replace(&mut self.in_always, true);
                 self.assignment(target, property, value, *span, *value_span);
+                self.in_always = old;
+            },
+            Stmt::Always { .. } => {
+                let old = std::mem::replace(&mut self.in_always, true);
+                walk_stmt(self, stmt);
+                self.in_always = old;
             },
             Stmt::ComponentDef(..) | Stmt::FnDecl { .. } | Stmt::Scene { .. } => {
                 let previous = std::mem::take(&mut self.targets);
@@ -496,6 +604,13 @@ impl<'a> AstVisitor<'a> for Placement<'_> {
             _ => walk_stmt(self, stmt),
         }
     }
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        if let Expr::Call(callee, args) = expr {
+            self.check_action(callee, args);
+        }
+        walk_expr(self, expr);
+    }
+
     fn visit_inline_item(&mut self, item: &'a InlineItem) {
         match item {
             InlineItem::Anonymous {

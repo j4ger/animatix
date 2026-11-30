@@ -234,7 +234,8 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let response = ui.interact(rect, egui::Id::new("canvas"), egui::Sense::click());
+                    let response =
+                        ui.interact(rect, egui::Id::unique("canvas"), egui::Sense::click());
                     view.handle_preview_selection(ui, rect, &response);
                 },
             )

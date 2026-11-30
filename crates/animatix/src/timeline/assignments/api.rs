@@ -58,6 +58,8 @@ impl Timeline {
             plan.t_end_ms,
             plan.easing,
             plan.func_blend_mode,
+            &plan.subject,
+            span,
             diagnostics,
         ) {
             return;

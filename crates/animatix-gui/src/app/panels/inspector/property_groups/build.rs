@@ -133,11 +133,15 @@ fn collect_registry_entries(
     indices: &[usize],
     actor_type: &str,
 ) {
+    let actor = timeline.world().actor_query(id);
     for &idx in indices {
         let schema = &PROPERTY_REGISTRY[idx];
         // Skip group-resolution fields and build-time-only properties
         if is_inspector_skipped(schema)
-            || timeline.world().coordinate_property_error(id, schema.name).is_some()
+            || actor.is_some_and(|actor| {
+                use animatix::actor_query::{Access, Operation};
+                actor.supports(Operation::Property(schema.name, Access::Declare)).is_denied()
+            })
         {
             continue;
         }
@@ -310,7 +314,7 @@ fn route_tagged_entry(
         "arrow" | "routing" => buckets.shape.push(entry),
         "callout_place" => buckets.annotation.push(entry),
         "shadow" | "shadow_color" => buckets.style.push(entry),
-        "rotate_x" | "rotate_y" | "perspective" | "idle" => buckets.geometry.push(entry),
+        "rotate_x" | "rotate_y" | "idle" => buckets.geometry.push(entry),
         "solo" => buckets.visibility.push(entry),
         "comma" | "decimals" | "prefix" | "suffix" | "value" | "split_by" | "split_mask"
         | "split_offset_y" | "split_stagger" => buckets.text.push(entry),

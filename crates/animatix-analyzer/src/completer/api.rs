@@ -1,6 +1,7 @@
 use super::callables::method_completions;
 use super::*;
-use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
+use animatix_core::actor_query::Access;
+use animatix_core::spatial::{SpatialRole, role_for_type};
 
 /// Get completions at a cursor position.
 pub fn completions_at(
@@ -14,11 +15,12 @@ pub fn completions_at(
     let mut items = Vec::new();
 
     let byte = line_col_to_byte_utf16(source, line, col);
+    let (context_byte, prefix) = member_prefix(tokens, byte);
     let context = if tokens.is_empty() {
         None
     } else {
         // LSP positions count UTF-16 code units, not Unicode scalar values.
-        Some(CompletionContext::from_tokens(tokens, byte, symbols, source))
+        Some(CompletionContext::from_tokens(tokens, context_byte, symbols, source))
     };
 
     let receiver = match &context {
@@ -29,32 +31,39 @@ pub fn completions_at(
     let space = spatial::CursorSpace::at(tokens, byte, symbols, receiver);
     let owner = space.owner.map_or(SpatialRole::Planar, role_for_type);
     match context {
-        Some(CompletionContext::FaceSlot) => items.extend(spatial::face_slots(owner)),
+        Some(CompletionContext::FaceSlot) => {
+            items.extend(
+                spatial::face_slots(owner, tokens, context_byte)
+                    .into_iter()
+                    .filter(|item| item.label.starts_with(prefix)),
+            );
+        },
         None => {
             items.extend(snippet_completions());
             items.extend(keyword_completions(symbols));
             items.extend(label_completions(symbols));
-            items.extend(type_completions(symbols, manifest, None));
+            items.extend(type_completions(symbols, manifest, None, space.slot));
             items.extend(callable_completions(symbols, manifest));
         },
         Some(CompletionContext::TopLevel) => {
             items.extend(snippet_completions());
             items.extend(keyword_completions(symbols));
             items.extend(label_completions(symbols));
-            items.extend(type_completions(symbols, manifest, None));
+            items.extend(type_completions(symbols, manifest, None, space.slot));
             items.extend(callable_completions(symbols, manifest));
         },
         Some(CompletionContext::TypePosition { parent }) => {
-            items.extend(type_completions(symbols, manifest, parent.as_deref()));
+            items.extend(type_completions(symbols, manifest, parent.as_deref(), space.slot));
         },
         Some(CompletionContext::PropertyBlock { actor_type }) => {
-            items.extend(
-                property_completions(symbols, actor_type.as_deref(), manifest)
-                    .into_iter()
-                    .filter(|item| {
-                        space.domain.is_none_or(|d| d.property_error(&item.label).is_none())
-                    }),
-            );
+            items.extend(property_completions(
+                symbols,
+                actor_type.as_deref(),
+                manifest,
+                space.domain,
+                Access::Declare,
+                "",
+            ));
             items.extend(value_completions());
         },
         Some(CompletionContext::CallablePosition) => {
@@ -77,30 +86,37 @@ pub fn completions_at(
             );
         },
         Some(CompletionContext::MethodPosition { receiver }) => {
+            let access = member_access(tokens, byte, source);
             if let Some((ty, domain)) = space.target {
-                for mut member in property_completions(symbols, Some(ty), manifest) {
-                    if domain.property_error(&member.label).is_none()
-                        && symbols.properties.get(ty).is_some_and(|p| p.contains(&member.label))
-                    {
-                        member.insert_text = Some(member.label.clone());
-                        if let Some(ty) = animatix_syntax::typing::spatial_property_type(
-                            domain,
-                            ty,
-                            &member.label,
-                        ) {
-                            member.detail = Some(ty.to_string());
-                        }
+                let mut properties =
+                    property_completions(symbols, Some(ty), manifest, domain, access, prefix);
+                for member in &mut properties {
+                    member.insert_text = Some(member.label.clone());
+                    if let Some(ty) = domain.and_then(|domain| {
+                        animatix_syntax::typing::spatial_property_type(domain, ty, &member.label)
+                    }) {
+                        member.detail = Some(ty.to_string());
+                    }
+                }
+                items.extend(properties);
+            }
+            if matches!(access, Access::BuildRead | Access::FrameRead) {
+                items.extend(face_members(symbols, &receiver));
+                for member in member_completions(symbols, &receiver) {
+                    if !items.iter().any(|item| item.label == member.label) {
                         items.push(member);
                     }
                 }
+                items.extend(method_completions(
+                    symbols,
+                    &receiver,
+                    space.target.and_then(|(_, d)| d),
+                    space.target.map(|(ty, _)| ty),
+                    prefix,
+                    access == Access::FrameRead,
+                ));
             }
-            items.extend(face_members(symbols, &receiver));
-            for member in member_completions(symbols, &receiver) {
-                if !items.iter().any(|item| item.label == member.label) {
-                    items.push(member);
-                }
-            }
-            items.extend(method_completions(symbols, &receiver));
+            items.retain(|item| item.label.starts_with(prefix));
         },
         Some(CompletionContext::CallArgument {
             callee,
@@ -126,7 +142,7 @@ pub fn completions_at(
             receiver,
         }) => {
             let (actor_type, domain) = if receiver.is_some() {
-                space.target.map_or((None, None), |(ty, domain)| (Some(ty), Some(domain)))
+                space.target.map_or((None, None), |(ty, domain)| (Some(ty), domain))
             } else {
                 (actor_type.as_deref(), space.domain)
             };
@@ -136,21 +152,44 @@ pub fn completions_at(
         Some(CompletionContext::Unknown) => {
             items.extend(keyword_completions(symbols));
             items.extend(label_completions(symbols));
-            items.extend(type_completions(symbols, manifest, None));
+            items.extend(type_completions(symbols, manifest, None, space.slot));
             items.extend(callable_completions(symbols, manifest));
         },
     }
 
-    if let Some(domain) = space.domain {
-        items.retain(|item| {
-            item.kind != CompletionKind::Type
-                || (owner.face_slots().is_empty()
-                    && !(domain == Domain::Model && owner.leaf_in_model())
-                    && (animatix_core::builtins::caps_for_type(&item.label).is_none()
-                        || domain.placement_error(&item.label).is_none()))
-        });
-    }
     items
+}
+
+fn member_prefix(tokens: &[Token], byte: usize) -> (usize, &str) {
+    let end = tokens.partition_point(|token| token.span.start < byte);
+    if let Some([dot, token]) = tokens.get(end.saturating_sub(2)..end)
+        && matches!(dot.kind, TokenKind::Dot | TokenKind::At)
+        && byte <= token.span.end
+        && let TokenKind::Ident(name) = &token.kind
+        && let Some(prefix) = name.get(..byte - token.span.start)
+    {
+        return (dot.span.end, prefix);
+    }
+    (byte, "")
+}
+
+fn member_access(tokens: &[Token], byte: usize, source: &str) -> Access {
+    let frame = spatial::inside_always(tokens, byte);
+    let after = &source[byte..];
+    let suffix = after.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_').trim_start();
+    if suffix.starts_with('=') && !suffix.starts_with("==") {
+        if frame {
+            Access::FrameWrite
+        } else {
+            Access::KeyframeWrite
+        }
+    } else if suffix.starts_with(":=") {
+        Access::FrameWrite
+    } else if frame {
+        Access::FrameRead
+    } else {
+        Access::BuildRead
+    }
 }
 
 fn face_members(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
@@ -216,7 +255,13 @@ fn member_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionIt
             "Vec2 · read-only geometry",
             CompletionDetail::ReadOnlyGeometry,
         ),
-        Type::List(_) | Type::Str => (
+        Type::Str => (
+            &["length", "char_count"][..],
+            &[][..],
+            "Num · read-only count",
+            CompletionDetail::ReadOnlyLength,
+        ),
+        Type::List(_) => (
             &["length"][..],
             &[][..],
             "Num · read-only length",

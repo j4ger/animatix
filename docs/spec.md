@@ -1138,6 +1138,12 @@ A model-space `Group` inherits its parent's axes. Translate it with `xyz` and ro
 it with `rotate_deg:(x,y,z)` in degrees about local X, then Y, then Z.
 A `Plane` supplies an ordinary 2D drawing surface. Children of a box face use
 the same 2D coordinates with the origin at the face center.
+The 2D `move`, `shift`, `rotate`, `scale`, `shake`, `pulse`, `bounce`, and scale
+entrance/exit actions do not target model-space actors; use `xyz` and
+`rotate_deg` for model transforms. The outer Space3D remains a 2D canvas actor.
+Cylinder requires model space. Its `@top` and `@bottom` slots accept 2D artwork,
+including `Text` with the same `at` syntax used on the canvas.
+[Coordinate domains](primitives.md#coordinate-domains) · [Cable reel example](../examples/spatial/cylinder-reel.amx).
 
 ```amx
 #0s
@@ -1200,7 +1206,10 @@ Box, sphere, cylinder and height field support `color` and `shade:"matte"` (defa
 `light_dir` on the space is a nonzero model-space vector pointing toward the light.
 Set `order:"authored"` on the space for declaration-order compositing. The default
 `"depth"` uses surface intersections. For translucent geometry or overlapping model groups with fractional opacity, choose authored order.
-Animate opacity on the outer Space3D to fade the whole model after composition.
+Use `fade_out` or `fade_in` on a solid, Plane, model Group, or Space3D to animate
+that actor's overall opacity. A Space3D fade is composited after the whole model;
+model Groups and solids with fractional opacity use `order:"authored"` for
+consistent compositing across their geometry.
 A fixed face is an actor: `box.faces.front` selects the front of a box and
 `stem.faces.top` selects a cylinder cap. Its `.center` is the geometric center
 projected into scene space (Vec2). It follows the model and camera even when
@@ -3065,7 +3074,9 @@ such as `trim()` that happen to take no arguments.
 let text = "hello,world"
 let parts = text.split(",")     // List["hello", "world"]
 let n = text.length             // 11 UTF-8 bytes
+let chars = text.char_count      // 11 Unicode scalar values
 let clean = "  hello  ".trim()  // "hello"
+let has_hello = text.contains("hello") // Bool
 
 let items = {1, 2, 3}
 let len = items.length          // 3
@@ -3075,14 +3086,19 @@ let x = -42.5
 let y = abs(x)                  // 42.5
 ```
 
-Use `length` for a string's UTF-8 byte count or a list's element count. Use the
-standard functions `abs(x)`, `floor(x)`, `ceil(x)` and `round(x)` for arithmetic.
+Use `length` for a string's UTF-8 byte count or a list's element count. Use
+`char_count` for a string's Unicode scalar value count. `contains` returns Bool
+for strings and lists. `starts_with` and `ends_with` return Bool for strings.
+List `get(index)` uses the same zero-based, non-negative integer indices as
+bracket indexing.
+Use the standard functions `abs(x)`, `floor(x)`, `ceil(x)` and
+`round(x)` for arithmetic.
 Numeric receiver methods such as `x.abs()` are also operations. A field holding
 a function can be called; a plain field such as `point.x` cannot.
 [Runnable property and method example](../examples/expressions/read-and-call.amx).
 
-**String methods:** `split(delim)`, `contains(substr)`, `trim()`, `starts_with(prefix)`, `ends_with(suffix)`
-**List methods:** `get(index)`, `contains(item)`
+**String methods:** `split(delim)`, `contains(substr) -> Bool`, `trim()`, `starts_with(prefix) -> Bool`, `ends_with(suffix) -> Bool`
+**List methods:** `get(index)`, `contains(item) -> Bool`
 
 ### Object Construction
 
@@ -3266,7 +3282,11 @@ The composition builder uses the following rules.
 1. **`play` placement.** Place `play` at the top level of a scene body.
    The builder ignores `play` inside a keyframe. A preceding sibling keyframe
    does not schedule the transition. A transition overlaps the end of the
-   outgoing scene by its configured duration.
+   outgoing scene by its configured duration. A standalone time header immediately
+   before `play` contributes to the inferred outgoing duration. If that header
+   matches neither the resolved scene end nor the start of the transition overlap,
+   the builder reports the marker time and the scene end. For an
+   exact cut at 4 seconds, set the outgoing scene's duration to 4 and use a cut.
 2. **Config scope.** A `config` block inside a scene applies to that scene;
    a file-level `config` (before the first scene) is the file prelude. For
 **cross-file scenes** (`import "file.amx" as alias` + `play alias::Scene`),

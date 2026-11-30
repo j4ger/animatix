@@ -16,6 +16,7 @@
 //! stage sum against (stages nest, e.g. `sample` wraps `layout`, so the sum
 //! overcounts nested stages — read the table as relative weights).
 
+use std::fmt::Write;
 use std::time::Duration;
 
 use animatix::perf::{self, stage};
@@ -147,4 +148,40 @@ pub(crate) fn bench_stage_breakdown(c: &mut Criterion) {
         });
         group.finish();
     }
+}
+
+/// The fixed property reads use the compiled injection plan during playback.
+pub(crate) fn bench_filtered_frame_env(c: &mut Criterion) {
+    let mut source = "config { duration: 1 }\n#0s\n".to_owned();
+    for id in 0..N_ACTORS {
+        writeln!(source, "source{id}: Rect, at:({id},80), size:(1,1)").unwrap();
+        writeln!(source, "marker{id}: Rect, size:(1,1)").unwrap();
+    }
+    source.push_str("always {\n");
+    for id in 0..N_ACTORS {
+        writeln!(source, "  marker{id}.at = (source{id}.opacity * t, {id})").unwrap();
+    }
+    source.push_str("}\n");
+
+    let timeline = common::parse_timeline(&source);
+    black_box(timeline.evaluate(0.0, DIMS));
+    let mut group = c.benchmark_group("filtered_frame_env");
+    group.bench_function("60_fixed_reads", |b| {
+        let mut frame = 0;
+        b.iter_custom(|iters| {
+            let _ = perf::take_measurements();
+            for _ in 0..iters {
+                frame = (frame + 1) % 100;
+                black_box(timeline.evaluate(f64::from(frame) * 0.01, DIMS));
+            }
+            let duration: Duration = perf::take_measurements()
+                .into_iter()
+                .filter(|(name, _)| name == stage::BUILD_FRAME_ENV)
+                .map(|(_, elapsed)| elapsed)
+                .sum();
+            assert!(!duration.is_zero(), "fixed reads must sample the frame environment");
+            duration
+        });
+    });
+    group.finish();
 }

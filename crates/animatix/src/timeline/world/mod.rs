@@ -135,6 +135,7 @@ macro_rules! reset_stores_at {
     };
 }
 
+mod actor_queries;
 mod api;
 mod spawn;
 

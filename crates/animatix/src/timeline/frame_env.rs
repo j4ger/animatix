@@ -266,7 +266,7 @@ impl Timeline {
             let decision = plan
                 .and_then(|plan| plan.decision(id))
                 .unwrap_or_else(|| self.env_inject_decision(label));
-            let (allowed_props, inject_animating_flags) = match decision {
+            let (allowed_props, builtin_schemas, inject_animating_flags) = match decision {
                 crate::timeline::timeline_impl::EnvInjectDecision::Skip => continue,
                 crate::timeline::timeline_impl::EnvInjectDecision::NoProps => {
                     // For unread actors, inject only explicit overrides.
@@ -306,11 +306,13 @@ impl Timeline {
                     continue;
                 },
                 crate::timeline::timeline_impl::EnvInjectDecision::Wildcard(animating) => {
-                    (None, animating)
+                    (None, None, animating)
                 },
-                crate::timeline::timeline_impl::EnvInjectDecision::Props(allowed, animating) => {
-                    (Some(allowed), animating)
-                },
+                crate::timeline::timeline_impl::EnvInjectDecision::Props {
+                    allowed,
+                    builtins,
+                    animating,
+                } => (Some(allowed), builtins, animating),
             };
 
             crate::timeline::property_engine::inject_property_into_env(
@@ -321,6 +323,7 @@ impl Timeline {
                 &self.world,
                 time_ms,
                 allowed_props,
+                builtin_schemas,
                 inject_animating_flags,
             );
             crate::timeline::property_engine::inject_extension_properties_into_env(

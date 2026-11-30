@@ -247,6 +247,28 @@ fn partial_opacity_isolates_overlapping_members_in_authored_order() {
 }
 
 #[test]
+fn model_group_fade_in_uses_one_overall_midpoint_opacity() {
+    let tl = timeline(
+        r#"model: Space3D, at:(32,32), view:"top", order:"authored", opacity:1 {
+            assembly: Group {
+                a: Sphere, radius:12, shade:"flat", color:hex_color("ef1100")
+                b: Sphere, radius:8, shade:"flat", color:hex_color("1122ff")
+            }
+        }
+        #0s
+        fade_in(target:model.assembly, duration:1s, ease:linear)"#,
+    );
+    let scene = sample(&tl, 0.5);
+    let layers = scene
+        .draws()
+        .iter()
+        .filter(|op| matches!(op,Draw::Push{alpha,..} if (*alpha-0.5).abs()<1e-5))
+        .count();
+    assert_eq!(layers, 1, "the model group should own the one midpoint fade");
+    assert_eq!(color(&scene, 32, 32)[3], 255, "children stay opaque inside the group layer");
+}
+
+#[test]
 fn picking_a_glyph_counter_reaches_the_face_behind_it() {
     let tl = timeline(
         r#"#0s

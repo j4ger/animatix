@@ -3,6 +3,7 @@
 //! Core animation engine: timeline, renderer, and evaluation.
 
 // Re-export syntax modules internally so animatix code can use `crate::ast` etc.
+pub use animatix_core::actor_query;
 pub use animatix_syntax::{ast, easing};
 pub(crate) use animatix_syntax::{diagnostics, module};
 

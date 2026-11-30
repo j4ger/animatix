@@ -29,11 +29,13 @@ impl Timeline {
         time_ms: f64,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        let Some(parent_id) = self
-            .world
-            .get_id(parent_label)
-            .filter(|&id| self.world.caps(id).is_effect_scope())
-        else {
+        let Some(parent_id) = self.world.get_id(parent_label).filter(|&id| {
+            self.world
+                .insertion_slot(Some(id), animatix_core::actor_query::SlotName::Default)
+                .is_some_and(|slot| {
+                    slot.accepts_effect() == animatix_core::actor_query::Support::Allowed
+                })
+        }) else {
             diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::UnknownActorType,

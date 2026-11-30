@@ -62,7 +62,7 @@ pub fn hover_at(
                 symbols,
                 Some(text),
             );
-            match cursor.target.map(|(_, d)| d) {
+            match cursor.target.and_then(|(_, d)| d) {
                 Some(animatix_core::spatial::Domain::Canvas) => " · canvas coordinates (at)",
                 Some(animatix_core::spatial::Domain::Model) => " · model coordinates (xyz)",
                 Some(animatix_core::spatial::Domain::Surface) => " · surface coordinates (at)",

@@ -88,6 +88,7 @@ pub(crate) use loop_scope::LoopScope;
 pub(crate) use value::ComponentMethodScope;
 pub(crate) use value::EnvStamp;
 pub use value::Value;
+pub(crate) use value::checked_list_index;
 
 /// Internal IR identifier for the frame clock, separate from authored `t`.
 pub(crate) const FRAME_TIME_IDENT: &str = "\0animatix.frame.time";

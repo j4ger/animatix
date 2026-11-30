@@ -43,16 +43,95 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let doc = fs::read_to_string(&doc_path)?;
     let rendered = render_tables(&doc, &groups, &specs_by_name, &runtime_by_name)?;
+    let primitives_path = docs_dir.join("primitives.md");
+    let primitives = fs::read_to_string(&primitives_path)?;
+    let spatial_table = render_spatial_table(&primitives)?;
     match mode {
-        Mode::Write => fs::write(doc_path, rendered)?,
-        Mode::Check if rendered != doc => {
+        Mode::Write => {
+            fs::write(doc_path, rendered)?;
+            fs::write(primitives_path, spatial_table)?;
+        },
+        Mode::Check if rendered != doc || spatial_table != primitives => {
             return Err(invalid(
-                "property reference tables are stale; run `cargo run -p animatix --example property_reference -- --write`",
+                "generated property or spatial reference tables are stale; run `cargo run -p animatix --example property_reference -- --write`",
             ));
         },
         Mode::Check => {},
     }
     Ok(())
+}
+
+fn render_spatial_table(doc: &str) -> Result<String, Box<dyn Error>> {
+    use animatix_core::actor_query::{Slot, Support};
+    use animatix_core::spatial::{Domain, SpatialRole};
+
+    let (_, body) = doc
+        .split_once("<!-- generated-spatial-table:start -->")
+        .ok_or_else(|| invalid("missing spatial table start marker"))?;
+    let (previous, _) = body
+        .split_once("<!-- generated-spatial-table:end -->")
+        .ok_or_else(|| invalid("missing spatial table end marker"))?;
+    let mut rows = vec![
+        "| Actor | Placement | Child coordinates |".to_owned(),
+        "|-------|-----------|-------------------|".to_owned(),
+    ];
+    for primitive in animatix_core::builtins::CATALOG {
+        let Some(ty) = primitive.static_type_name() else {
+            continue;
+        };
+        if primitive.spatial == SpatialRole::Planar && ty != "Text" {
+            continue;
+        }
+        let placement = [Domain::Canvas, Domain::Model, Domain::Surface]
+            .into_iter()
+            .filter(|domain| Slot::root(Some(*domain)).accepts(ty) == Support::Allowed)
+            .map(domain_name)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let role = primitive.spatial;
+        let children = if !role.face_slots().is_empty() {
+            let names = role
+                .face_slots()
+                .iter()
+                .map(|name| format!("`@{name}`"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("{names} → Surface")
+        } else if let Some(domain) = role.child_domain() {
+            format!("Default → {}", domain_name(domain))
+        } else if role == SpatialRole::Group {
+            "Default → inherits placement".into()
+        } else if role.leaf_in_model() {
+            "No child slots in Model".into()
+        } else {
+            "—".into()
+        };
+        rows.push(format!("| `{ty}` | {placement} | {children} |"));
+    }
+    let start = doc.len() - body.len();
+    let mut out = doc.to_owned();
+    out.replace_range(
+        start..start + previous.len(),
+        &format!(
+            "
+{}
+",
+            rows.join(
+                "
+"
+            )
+        ),
+    );
+    Ok(out)
+}
+
+fn domain_name(domain: animatix_core::spatial::Domain) -> &'static str {
+    use animatix_core::spatial::Domain;
+    match domain {
+        Domain::Canvas => "Canvas",
+        Domain::Model => "Model",
+        Domain::Surface => "Surface",
+    }
 }
 
 #[derive(Clone, Copy)]

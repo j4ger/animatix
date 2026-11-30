@@ -376,6 +376,10 @@ either: it is a backdrop filter, whose chain runs on a copy of the live render
 target rather than on the scope's own sub-scene (§4.7), so no chain input can
 ever express it. See [backdrop filters](spec.md#backdrop-filters).
 
+This compositor is a 2D canvas-space operation. Model-space actors inside
+`Space3D` do not support per-actor `blend:` yet; the outer `Space3D` actor and
+planar artwork hosted inside a `Plane` remain canvas-space layers and support it.
+
 ## 7. Plugin authoring (implemented, ABI snapshot 9)
 
 A plugin supplies **WGSL source text and a parameter schema, never a GPU

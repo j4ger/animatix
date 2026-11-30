@@ -106,6 +106,8 @@ pub enum DiagnosticCode {
     /// A `play` statement sits inside a keyframe body where the composition
     /// builder never sees it.
     PlayInsideKeyframe,
+    /// A standalone marker before a scene edge differs from the resolved scene end.
+    PlayMarkerOutsideSceneEnd,
     /// An actor is seeded hidden (pre-keyframe) and no entrance action ever
     /// lifted it — it will never be visible.
     NeverRevealed,

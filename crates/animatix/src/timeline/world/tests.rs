@@ -195,3 +195,26 @@ fn resolve_path_prefers_direct_labels_then_walks_the_hierarchy() {
     world.spawn("card.title", "Text");
     assert_eq!(world.resolve_path(&["card", "title"]).as_deref(), Some("card.title"));
 }
+
+#[test]
+fn actor_queries_follow_live_placement_and_distinguish_solid_slots() {
+    use animatix_core::actor_query::{Access, Operation, SlotName, Support};
+    use animatix_core::spatial::Domain;
+
+    let mut world = super::World::default();
+    let stage = world.spawn("stage", "Space3D");
+    let group = world.spawn("group", "Group");
+    let drum = world.spawn("drum", "Cylinder");
+    world.link(stage, drum);
+    assert_eq!(world.placement_domain(stage), Some(Domain::Canvas));
+    assert_eq!(world.placement_domain(drum), Some(Domain::Model));
+    assert!(world.insertable_types(Some(drum), SlotName::Face("top")).any(|ty| ty == "Text"));
+    assert_eq!(world.insertable_types(Some(drum), SlotName::Default).count(), 0);
+    let keyframe = |name| Operation::Property(name, Access::KeyframeWrite);
+    assert_eq!(world.supports(group, keyframe("at")), Support::Allowed);
+    world.link(stage, group);
+    assert!(world.supports(group, keyframe("at")).is_denied());
+    assert!(world.query_supporting(keyframe("xyz")).any(|id| id == group));
+    world.unlink(group);
+    assert_eq!(world.supports(group, keyframe("at")), Support::Allowed);
+}

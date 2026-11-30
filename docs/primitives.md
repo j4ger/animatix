@@ -601,10 +601,10 @@ modes.
 - `size`: Tuple `(width, height)` — chart visual bounds
 - `bar_width`: Number or `"auto"` — per-bar width (default auto-distributes)
 - `gap`: Number or `"auto"` — spacing between bars (default auto)
-- `bar_colors`: bare `auto`, one color, or a brace list of colors — per-bar fill colors. Use values such as `hex_color("ff2d55")`, RGBA tuples, or scheme tokens such as `accent.danger`.
+- `bar_colors`: bare `auto`, one color, or a brace list of colors — per-bar fill colors. A variable or pure function may also provide a color list. Use values such as `hex_color("ff2d55")`, RGBA tuples, or scheme tokens such as `accent.danger`.
 - `show_axis`: Bool or string `"true"` | `"false"` — show baseline axis (default `"true"`)
 - `show_labels`: Bool or string `"true"` | `"false"` — show bar labels (default `"true"`)
-- `direction`: `"vertical"` | `"horizontal"` — bar orientation (default `"vertical"`, horizontal reserved)
+- `direction`: `"vertical"` — bar orientation (default). `"horizontal"` is reserved and produces a diagnostic; charts continue as vertical bars.
 - `max_value`: positive Number or `"auto"` (default) — a number is the value
   for one full plot height. Auto uses the parent linear `Graph`'s y-domain
   or the largest positive value for a standalone chart.
@@ -752,6 +752,29 @@ With `isolate_opacity: true`, a Group composites its children together
 before applying the Group's opacity. Nested isolated Groups each apply their
 opacity once. Backdrop filters require the viewport backdrop and cannot be placed
 inside an isolated Group.
+
+## Coordinate domains
+
+Canvas is the outer drawing area. Model uses 3D coordinates and Surface uses
+2D coordinates attached to a model face or Plane. The placement column
+describes the actor itself. The child column describes its authored slots.
+Planar actors such as Text can be used both on the canvas and on a surface.
+
+<!-- generated-spatial-table:start -->
+| Actor | Placement | Child coordinates |
+|-------|-----------|-------------------|
+| `Line` | Canvas, Model, Surface | No child slots in Model |
+| `Arrow` | Canvas, Model, Surface | No child slots in Model |
+| `Text` | Canvas, Surface | — |
+| `PlotCurve` | Canvas, Model, Surface | No child slots in Model |
+| `Group` | Canvas, Model, Surface | Default → inherits placement |
+| `Space3D` | Canvas | Default → Model |
+| `Plane` | Model | Default → Surface |
+| `Box3D` | Model | `@front`, `@back`, `@left`, `@right`, `@top`, `@bottom` → Surface |
+| `Sphere` | Model | No child slots in Model |
+| `SurfacePlot` | Model | No child slots in Model |
+| `Cylinder` | Model | `@top`, `@bottom` → Surface |
+<!-- generated-spatial-table:end -->
 
 ## Space3D
 

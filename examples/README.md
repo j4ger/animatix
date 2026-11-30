@@ -33,7 +33,7 @@ Run either scene with `animatix-gui` or choose it in the Playground. [Model-spac
 - [Shaft tip](spatial/cylinder-tip.amx): canvas markers follow each component’s named tip during extension and a camera move.
 - [Nested piston](spatial/nested-piston.amx): a single-part piston inside a single-part press, with independent placement and live cap selection.
 
-Open the scenes with the native CLI or workbench. Each uses `Cylinder` inside a `Space3D`.
+Open the scenes with the native CLI or workbench. Each uses `Cylinder` inside a `Space3D`. The cable reel also shows how the same `Text` actor uses `at` on the canvas and inside a cap. [Editor walkthrough](../docs/space3d-design.md#在编辑器里检查坐标域)
 
 ## Expressions
 

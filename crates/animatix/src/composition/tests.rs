@@ -177,6 +177,42 @@ fn test_scene_with_play() {
     assert!(comp.scene_start_times["Intro"] < comp.scene_start_times["Diagram"]);
 }
 
+#[test]
+fn standalone_play_marker_is_compared_to_the_resolved_outgoing_duration() {
+    for (marker, expected) in [("#1s", true), ("#6s", false), ("#1s\na.opacity = 0", false)] {
+        let source =
+            format!("# A\nconfig {{ duration:6 }}\n#0s\na:Rect\n{marker}\nplay B\n# B\nb:Rect");
+        let report = build_composition(&source);
+        assert_no_errors(&report);
+        assert_eq!(report.output.scene_start_times["B"], 6.0);
+        assert_eq!(
+            has_code(&report, DiagnosticCode::PlayMarkerOutsideSceneEnd),
+            expected,
+            "{marker}"
+        );
+    }
+    for (marker, warn) in [(2.0, true), (2.5, false), (3.0, false)] {
+        let source = format!(
+            "# A\nconfig {{duration:3}}\n#{marker}s\nplay B [wipe_left,500ms]\n# B\nconfig {{duration:2}}"
+        );
+        let report = build_composition(&source);
+        assert_no_errors(&report);
+        assert_eq!(report.output.scene_start_times["B"], 2.5);
+        assert_eq!(has_code(&report, DiagnosticCode::PlayMarkerOutsideSceneEnd), warn);
+    }
+
+    let inferred = build_composition("# A\n#4s\nplay B\n# B\nb:Rect");
+    assert_eq!(inferred.output.scene_start_times["B"], 4.0);
+    assert!(!has_code(&inferred, DiagnosticCode::PlayMarkerOutsideSceneEnd));
+
+    let carried = build_composition(
+        "# A\n#0s\nbadge:Rect\n#1s\npersist(target:badge)\nplay B\n# B\n#4s\nplay C\n# C\n#0s\ndot:Ellipse",
+    );
+    assert_no_errors(&carried);
+    assert_eq!(carried.output.scene_start_times["C"], 5.0);
+    assert!(!has_code(&carried, DiagnosticCode::PlayMarkerOutsideSceneEnd));
+}
+
 /// Diagnostic fixtures: keep each source so failures name the input.
 #[test]
 fn composition_reports_build_diagnostics() {

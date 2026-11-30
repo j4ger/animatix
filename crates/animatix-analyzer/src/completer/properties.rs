@@ -1,9 +1,14 @@
 use super::*;
+use animatix_core::actor_query::Access;
+use animatix_core::spatial::Domain;
 
 pub(super) fn property_completions(
     symbols: &SymbolTable,
     actor_type: Option<&str>,
     manifest: &ExtensionManifest,
+    domain: Option<Domain>,
+    access: Access,
+    prefix: &str,
 ) -> Vec<CompletionItem> {
     let mut items = Vec::new();
 
@@ -59,15 +64,36 @@ pub(super) fn property_completions(
         }
 
         if let Some(props) = symbols.properties.get(ty) {
-            for prop in props {
-                if ty == "Stack" && prop == "gap" {
-                    continue; // Stack accepts gap for compatibility and diagnoses it.
-                }
+            let cached = super::property_candidates::builtin_candidates(ty, domain, access);
+            let authored = || {
+                props.iter().map(String::as_str).filter(|name| {
+                    let extension = manifest.properties.iter().find(|spec| {
+                        spec.name == *name && spec.actor_types.iter().any(|actor| actor == ty)
+                    });
+                    match extension {
+                        Some(spec) => {
+                            spec.injectable
+                                || !matches!(access, Access::BuildRead | Access::FrameRead)
+                        },
+                        None => {
+                            cached.is_none() || animatix_core::property::descriptor(name).is_none()
+                        },
+                    }
+                })
+            };
+            let candidates: Box<dyn Iterator<Item = &str>> = match &cached {
+                Some(cached) if manifest.properties.is_empty() => Box::new(cached.iter().copied()),
+                Some(cached) => Box::new(
+                    cached.iter().copied().chain(authored().filter(|name| !cached.contains(name))),
+                ),
+                None => Box::new(authored()),
+            };
+            for prop in candidates.filter(|name| name.starts_with(prefix)) {
                 let extension = manifest
                     .properties
                     .iter()
                     .find(|property| {
-                        property.name == *prop && property.actor_types.iter().any(|a| a == ty)
+                        property.name == prop && property.actor_types.iter().any(|a| a == ty)
                     })
                     .map(|property| {
                         (
@@ -89,8 +115,16 @@ pub(super) fn property_completions(
                             CompletionDetail::Property(ty.to_owned()),
                         )
                     });
+                let detail = if domain.is_none() {
+                    match prop {
+                        "xyz" | "rotate_deg" => format!("{detail} · model coordinates"),
+                        _ => detail,
+                    }
+                } else {
+                    detail
+                };
                 items.push(CompletionItem {
-                    label: prop.clone(),
+                    label: prop.to_owned(),
                     kind: CompletionKind::Property,
                     detail: Some(detail),
                     detail_message: Some(detail_message),
@@ -101,7 +135,10 @@ pub(super) fn property_completions(
         }
     }
 
-    // Also suggest common properties
+    if actor_type.is_some() || access != Access::Declare {
+        return items;
+    }
+    // Fall back to common properties while the declaration type is incomplete.
     for prop in &[
         "position", "anchor", "offset", "scale", "rotation", "opacity", "color",
     ] {

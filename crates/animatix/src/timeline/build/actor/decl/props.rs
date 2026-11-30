@@ -536,27 +536,25 @@ impl Timeline {
         }
     }
 
-    /// `perspective` is declared for every actor (default 800) as the focal
-    /// length of the planned 2.5D perspective tilt, but only `rotate_x` /
-    /// `rotate_y` are implemented and they apply an *orthographic* tilt — no
-    /// focal length, no `1/w` foreshortening. So an authored `perspective` is
-    /// stored and never read; say so instead of accepting a value that does
-    /// nothing.
+    /// `perspective` remains in the stable property schema as a reserved name,
+    /// but there is no projection consumer. `rotate_x` / `rotate_y` currently
+    /// apply an orthographic tilt, so authored values need a clear warning.
     pub(super) fn warn_unimplemented_perspective(
         label: &str,
         props: &[Property],
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        if props.iter().any(|p| p.name == "perspective") {
+        if let Some(prop) = props.iter().find(|p| p.name == "perspective") {
             diagnostics.push(Diagnostic::warning(
                 crate::diagnostics::DiagnosticCode::UnimplementedProperty,
                 crate::diagnostics::DiagnosticPhase::Build,
                 format!(
-                    "`{label}.perspective` is not implemented yet: `rotate_x`/`rotate_y` apply an \
-                     orthographic tilt, so the focal length has no effect. Tracked in \
-                     docs/roadmap.md (2.5D perspective tilt)."
+                    "`{label}.perspective` is reserved and has no effect yet; `rotate_x`/`rotate_y` \
+                     apply an orthographic tilt."
                 ),
-            ));
+            )
+            .with_subject("perspective")
+            .with_byte_span(prop.value_span));
         }
     }
 

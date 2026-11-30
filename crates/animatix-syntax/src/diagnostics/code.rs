@@ -64,6 +64,7 @@ impl fmt::Display for DiagnosticCode {
             DiagnosticCode::PlayCycleDetected => write!(f, "play-cycle-detected"),
             DiagnosticCode::MultiplePlayTargets => write!(f, "multiple-play-targets"),
             DiagnosticCode::PlayInsideKeyframe => write!(f, "play-inside-keyframe"),
+            DiagnosticCode::PlayMarkerOutsideSceneEnd => write!(f, "play-marker-outside-scene-end"),
             DiagnosticCode::NeverRevealed => write!(f, "never-revealed"),
             DiagnosticCode::DurationShorterThanContent => {
                 write!(f, "duration-shorter-than-content")

@@ -706,26 +706,28 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
             let unsupported = schema.and_then(|schema| {
                 if let Some(id) = id {
                     let actor_type = timeline.world.actor_type(id);
-                    if timeline.world.coordinate_property_error(id, property).is_some() {
-                        return Some(actor_type);
+                    use animatix_core::actor_query::{Access, Operation, Restriction, Support};
+                    let operation = Operation::Property(property, Access::FrameWrite);
+                    match timeline.world.supports(id, operation) {
+                        Support::Denied(Restriction::Spatial(reason)) => {
+                            return Some((actor_type, Some(reason)));
+                        },
+                        Support::Denied(Restriction::AccessMode) => {
+                            return Some((actor_type, None));
+                        },
+                        Support::Allowed => return None,
+                        _ => {},
                     }
-                    let support = timeline
-                        .world
-                        .geometry(id)
-                        .projection
-                        .as_ref()
-                        .and_then(|g| g.frame_override_support(property))
-                        .unwrap_or_else(|| {
-                            schema.supports_frame_override(actor_type, timeline.world.caps(id))
-                        });
-                    return (!support).then_some(actor_type);
+                    let support =
+                        schema.supports_frame_override(actor_type, timeline.world.caps(id));
+                    return (!support).then_some((actor_type, None));
                 }
                 if is_indexed && !schema.supports_frame_override("", Default::default()) {
-                    return indexed_write_actor_type(&timeline.world, target);
+                    return indexed_write_actor_type(&timeline.world, target).map(|ty| (ty, None));
                 }
                 None
             });
-            if let Some(actor_type) = unsupported {
+            if let Some((actor_type, coordinate_reason)) = unsupported {
                 let authored_target = animatix_syntax::format_core::format_target_segments(
                     target,
                     animatix_syntax::format_core::format_expr,
@@ -735,9 +737,11 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
                         DiagnosticCode::AlwaysWriteNotAnimatable,
                         DiagnosticPhase::Build,
                         format!(
-                            "Always block writes `{property}` on `{authored_target}` ({actor_type}), \
-                             which does not support a per-frame override. Use a declaration or \
-                             a keyframe operation where the property supports it."
+                            "Always block writes `{property}` on `{authored_target}` ({actor_type}){reason}.",
+                            reason = coordinate_reason.map_or_else(
+                                || "; this property does not support a per-frame override".to_string(),
+                                |reason| format!("; {reason}"),
+                            ),
                         ),
                     )
                     .with_subject(property)

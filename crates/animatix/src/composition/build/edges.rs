@@ -12,9 +12,9 @@ use super::*;
 /// Turn each scene's stored play target into a validated edge.
 pub(super) fn resolve_edges(namespaces: &HashMap<String, Namespace>, state: &mut SceneCollection) {
     for name in &state.declaration_order {
-        if let Some((target, transition, _play_time)) = state.play_targets.get(name) {
+        if let Some(play) = state.play_targets.get(name) {
             let _ = validate_play_target(
-                target,
+                &play.name,
                 &state.scenes,
                 namespaces,
                 &mut state.diagnostics,
@@ -23,8 +23,8 @@ pub(super) fn resolve_edges(namespaces: &HashMap<String, Namespace>, state: &mut
             state.edges.insert(
                 name.clone(),
                 SceneEdge {
-                    to_scene: target.clone(),
-                    transition: transition.clone().unwrap_or(Transition {
+                    to_scene: play.name.clone(),
+                    transition: play.transition.clone().unwrap_or(Transition {
                         id: "cut".into(),
                         duration_ms: 0,
                         easing: crate::easing::Easing::Linear,

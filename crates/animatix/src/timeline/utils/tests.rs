@@ -93,6 +93,43 @@ fn string_length_is_a_property() {
             .contains("without parentheses")
     );
     assert_eq!(result.as_num(), 4.0);
+    let char_count = Expr::Field(Box::new(Expr::Ident("text".into())), "char_count".into());
+    assert_eq!(evaluate_expr(&char_count, &env).unwrap().as_num(), 2.0);
+}
+
+#[test]
+fn list_get_rejects_non_integer_and_negative_indices_like_bracket_indexing() {
+    let mut env = Environment::new();
+    env.set("items", Value::List(vec![Value::Num(10.0), Value::Num(20.0)].into()));
+    for raw in [-1.0, 1.9] {
+        let get = Expr::Call(
+            Box::new(Expr::Field(Box::new(Expr::Ident("items".into())), "get".into())),
+            vec![CallArgument::positional(Expr::Num(raw))],
+        );
+        let bracket = Expr::Index(Box::new(Expr::Ident("items".into())), Box::new(Expr::Num(raw)));
+        let get_error = evaluate_expr(&get, &env).unwrap_err().to_string();
+        let bracket_error = evaluate_expr(&bracket, &env).unwrap_err().to_string();
+        assert_eq!(get_error, bracket_error);
+    }
+}
+
+#[test]
+fn string_and_list_predicate_methods_return_bool() {
+    let mut env = Environment::new();
+    env.set("text", Value::Str("hello".into()));
+    env.set("items", Value::List(vec![Value::Num(2.0)].into()));
+    for (receiver, method, arg) in [
+        ("text", "contains", Expr::Str("ell".into())),
+        ("text", "starts_with", Expr::Str("he".into())),
+        ("text", "ends_with", Expr::Str("lo".into())),
+        ("items", "contains", Expr::Num(2.0)),
+    ] {
+        let call = Expr::Call(
+            Box::new(Expr::Field(Box::new(Expr::Ident(receiver.into())), method.into())),
+            vec![CallArgument::positional(arg)],
+        );
+        assert_eq!(evaluate_expr(&call, &env).unwrap(), Value::Bool(true));
+    }
 }
 
 #[test]
