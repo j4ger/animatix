@@ -631,6 +631,97 @@ block.size = (34,20,8) [1s]
     }
 }
 
+#[test]
+fn retained_foreground_matches_full_raster_across_spatial_animation_and_edits() {
+    use animatix::timeline::Timeline;
+    use animatix_render::raster_gpu::RasterGpu;
+
+    let Some((device, queue, _)) = headless_device() else {
+        return skip_if_no_gpu();
+    };
+    let source = r#"
+#0s
+bg: Rect, at:(64,48), size:(128,96), color:hex_color("203040")
+left_view: Space3D, at:(38,48), view:"top" {
+    left_box: Box3D, size:(36,25,10), shade:"flat", color:hex_color("d24129")
+}
+right_view: Space3D, at:(85,43), view:"iso" {
+    right_box: Box3D, size:(36,25,10), shade:"flat", color:hex_color("19b3d9")
+}
+#1s
+left_view.view = "iso" [1s]
+right_view.view = "top" [1s]
+"#;
+    let (ast, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
+    assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+    let timeline = report.output;
+    timeline.set_gpu_spatial(true);
+    let logical = SceneDimensions {
+        width: 128,
+        height: 96,
+    };
+    let mut renderer = FrameGpu::new(&device, &queue);
+    let mut reference = RasterGpu::new(&device, &queue);
+
+    for (size, raster) in [
+        ([128, 96], Affine::IDENTITY),
+        ([192, 144], Affine::translate((-3.25, 1.75)) * Affine::scale(1.5)),
+    ] {
+        let intermediate = render_target(&device, size, "retained foreground intermediate");
+        let expected = render_target(&device, size, "uncached foreground reference");
+        let surface =
+            surface_target(&device, size, TextureFormat::Rgba8Unorm, "foreground surface");
+        timeline.set_raster_scale(raster.as_coeffs()[0]);
+        for (time, alternate) in [
+            (1.0, false),
+            (1.5, false),
+            (2.0, false),
+            (1.5, true),
+            (2.0, true),
+            (1.0, false),
+        ] {
+            let mut scene = timeline.evaluate(time, logical);
+            // The cropped run includes out-of-bounds coverage and overlapping
+            // translucent marks. A changed color exercises the texture key.
+            for index in 0..10 {
+                let x = f64::from(index) * 10. + 0.4 - 5.;
+                let red = if alternate && index == 5 { 25 } else { 225 };
+                scene.fill(
+                    peniko::Fill::NonZero,
+                    Affine::IDENTITY,
+                    Color::from_rgba8(red, 150, 45, 143),
+                    None,
+                    &Rect::new(x, 38.7, x + 17., 55.3),
+                );
+            }
+            reference
+                .render_draws(
+                    scene.draws(),
+                    &expected.view,
+                    raster,
+                    None,
+                    vello_gpu::TargetInit::Clear(vello_gpu::ClearSettings::Viewport {
+                        color: Color::BLACK,
+                    }),
+                )
+                .unwrap();
+            renderer
+                .present_frame(&scene, &intermediate.view, &surface.view, raster, surface.format)
+                .unwrap();
+            let actual = readback(&device, &queue, &surface);
+            let expected_pixels = readback(&device, &queue, &expected);
+            let max_delta =
+                actual.iter().zip(&expected_pixels).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+            assert!(
+                max_delta <= 2,
+                "{size:?} at {time}s, alternate={alternate}, max difference {max_delta}"
+            );
+        }
+    }
+}
+
 fn brightness_chain(brightness: f32) -> EffectChain {
     EffectChain {
         instances: vec![EffectInstance {
