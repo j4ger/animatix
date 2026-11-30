@@ -52,13 +52,27 @@ fn preview_provenance(
     if pending {
         (
             with_arg(language, "gui-status-preview-building", "build", build),
-            text_for(language, "gui-status-preview-building-help"),
+            text_for(
+                language,
+                if generation.is_some() {
+                    "gui-status-preview-building-help"
+                } else {
+                    "gui-status-preview-first-build-help"
+                },
+            ),
             true,
         )
     } else if failed {
         (
             with_arg(language, "gui-status-preview-build-failed", "build", build),
-            text_for(language, "gui-status-preview-failed-help"),
+            text_for(
+                language,
+                if generation.is_some() {
+                    "gui-status-preview-failed-help"
+                } else {
+                    "gui-status-preview-first-build-failed-help"
+                },
+            ),
             true,
         )
     } else if stale {
@@ -91,6 +105,34 @@ fn preview_provenance(
 #[cfg(test)]
 mod tests {
     use super::{Language, preview_provenance};
+    use crate::app::i18n::text_for;
+
+    #[test]
+    fn build_help_distinguishes_the_first_attempt_from_a_retained_preview() {
+        for language in Language::ALL {
+            for (pending, failed, first_help, retained_help) in [
+                (
+                    true,
+                    false,
+                    "gui-status-preview-first-build-help",
+                    "gui-status-preview-building-help",
+                ),
+                (
+                    false,
+                    true,
+                    "gui-status-preview-first-build-failed-help",
+                    "gui-status-preview-failed-help",
+                ),
+            ] {
+                let first = preview_provenance(language, pending, failed, false, None, false);
+                let retained = preview_provenance(language, pending, failed, true, Some(2), false);
+                assert_eq!(first.1, text_for(language, first_help));
+                assert_eq!(retained.1, text_for(language, retained_help));
+                assert_ne!(first.1, retained.1);
+            }
+        }
+    }
+
     #[test]
     fn pending_and_failed_never_claim_current() {
         assert!(
