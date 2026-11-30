@@ -337,15 +337,43 @@ fn syntax_errors_are_navigable_only_in_their_source_document() {
         (diagnostic.line, diagnostic.column, diagnostic.span),
         (Some(2), Some(16), Some([source.find('"').unwrap(), source.len()]))
     );
+    assert_eq!((diagnostic.phase, diagnostic.file.as_deref()), ("parse", None));
+    assert!(
+        diagnostic
+            .localized
+            .iter()
+            .any(|item| item.locale == "zh-Hans" && item.message.contains("结束引号"))
+    );
     let modules = [(PathBuf::from("bad.amx"), source.to_owned())];
     let imported = prepare_document("import \"bad.amx\"\n#0s", &modules, &[], None);
     assert!(!imported.analysis.ok);
+    assert!(imported.analysis.diagnostics.iter().any(|d| d.phase == "parse"
+        && d.file.as_deref() == Some("bad.amx")
+        && d.line == Some(2)
+        && d.column == Some(16)));
+}
+
+#[test]
+fn build_warning_preserves_the_authored_inline_label_location() {
+    let source = "#0s\na: Row {\n    art: Rect, size: (10, 10)\n}\nb: Row {\n    art: Rect, size: (10, 10)\n}";
+    let doc = build_document(source, Arc::new(FontContext::new()), BuildQuality::Draft);
+    assert!(doc.result.ok, "{:?}", doc.result.diagnostics);
+    let warning = doc.result.diagnostics.iter().find(|d| d.code == "duplicate-label").unwrap();
+    assert_eq!(
+        (
+            warning.phase,
+            warning.severity.as_str(),
+            warning.file.as_deref(),
+            warning.line,
+            warning.column
+        ),
+        ("build", "warning", None, Some(6), Some(5)),
+    );
     assert!(
-        imported
-            .analysis
-            .diagnostics
+        warning
+            .localized
             .iter()
-            .any(|d| d.line.is_none() && d.message.contains("bad.amx:2:16"))
+            .any(|item| item.locale == "zh-Hans" && item.message.contains("原容器"))
     );
 }
 

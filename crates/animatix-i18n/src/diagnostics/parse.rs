@@ -1,7 +1,10 @@
-use animatix_i18n::FluentArgs;
 use animatix_syntax::diagnostics::{ParseExpectation, ParsePresentation};
 
-use crate::app::i18n::{Language, text_for};
+use crate::{FluentArgs, Language};
+
+fn text_for(language: Language, id: &str) -> String {
+    language.format(id, None).unwrap_or_else(|| id.to_owned())
+}
 
 pub(super) fn message(
     language: Language,

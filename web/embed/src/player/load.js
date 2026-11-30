@@ -148,6 +148,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
         console.warn(`amx-player: ${src} built with ${diags.length} diagnostic(s)`, diags[0]);
       }
 
+      this._buildDiagnostics = diags;
       this._state = "ready";
       player = null;
       candidate = null;

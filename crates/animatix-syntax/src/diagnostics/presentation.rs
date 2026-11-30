@@ -48,6 +48,13 @@ pub enum DiagnosticPresentation {
     },
     /// The width or height was not a positive integer literal.
     InvalidCanvasSize,
+    /// An actor label was reused under a different parent.
+    DuplicateLabelParent {
+        /// Previous parent label, or none when the original was at the root.
+        previous: Option<String>,
+        /// The destination parent label.
+        parent: String,
+    },
     /// The document declared the canvas size more than once.
     DuplicateCanvasSize,
     /// The retired resolution key was used.

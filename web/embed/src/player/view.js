@@ -519,6 +519,11 @@ export class AmxPlayerView extends AmxPlayerBase {
     }
   }
 
+  /// A detached copy of the most recent successful source build diagnostics.
+  get buildDiagnostics() {
+    return structuredClone(this._buildDiagnostics);
+  }
+
   async applySource(text) {
     return this._applySource(text, this._loadedBundle?.sourceUrl ?? this.getAttribute("src"));
   }
@@ -543,6 +548,7 @@ export class AmxPlayerView extends AmxPlayerBase {
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
       const oldBundle = this._loadedBundle;
       this._installDocument(result);
+      this._buildDiagnostics = diags;
       this._loadedSource = text;
       this._loadedBundle = candidate;
       this._committedVars = { ...candidate.vars };

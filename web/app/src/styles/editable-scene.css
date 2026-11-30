@@ -145,7 +145,34 @@
 .sample-chooser select { max-width: 100%; }
 .sample[data-workspace] .source-editor { height: clamp(310px, 52svh, 550px); }
 .sample[data-workspace] .scene-surface:has(.scene-placeholder[hidden]) { aspect-ratio: auto; }
-.sample .diagnostic { display: block; width: 100%; padding: 8px 12px; border: 0; text-align: start; overflow-wrap: anywhere; color: var(--error-text); background: var(--error-surface); }
+.source-diagnostics { border-top: 1px solid var(--line); font: .82rem/1.4 system-ui, sans-serif; }
+.source-diagnostics[data-inline]:not(:has(.diagnostic)) { display: none; }
+.source-diagnostics summary { cursor: pointer; padding: 8px 12px; }
+.diagnostic-counts { margin-inline-start: 8px; color: var(--muted); }
+.source-diagnostics[data-pending] .diagnostic-counts { font-style: italic; }
+.diagnostic-list { list-style: none; margin: 0; padding: 0; max-height: 13rem; overflow: auto; }
+.diagnostic-list:empty { display: none; }
+.sample .diagnostic {
+  display: grid; gap: 2px; width: 100%; padding: 7px 12px; border: 0;
+  border-inline-start: 2px solid var(--diagnostic-color, var(--line));
+  background: transparent; color: var(--ink); text-align: start; overflow-wrap: anywhere;
+  font: inherit;
+}
+.diagnostic-message { white-space: pre-wrap; }
+.diagnostic-meta { color: var(--diagnostic-color, var(--muted)); font-size: .75rem; }
+.sample button.diagnostic { cursor: pointer; }
+.sample button.diagnostic:hover { background: var(--panel); }
+.sample button.diagnostic:focus-visible { outline-offset: -2px; }
+.source-panel [data-severity="error"], .source-panel [data-diagnostic="error"] {
+  --diagnostic-color: var(--error-text);
+}
+.source-panel [data-severity="warning"], .source-panel [data-diagnostic="warning"] {
+  --diagnostic-color: light-dark(#88600f, #f0bf68);
+}
+.source-editor .source-guide-line[data-diagnostic]::before {
+  color: var(--diagnostic-color, var(--ink));
+  font-weight: 700;
+}
 @media (width > 800px) {
   .sample[data-source-open] .sample-preview, .sample[data-source-open] .source-panel {
     display: flex;

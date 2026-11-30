@@ -93,6 +93,7 @@ fn expand_inline_items(
     for item in items {
         match item {
             InlineItem::Labeled {
+                span,
                 label,
                 array_index,
                 ty,
@@ -123,6 +124,7 @@ fn expand_inline_items(
                         expand_actor_children(ty, children, components, registry, ctx);
                     hoisted.extend(nested_hoisted);
                     result.push(InlineItem::Labeled {
+                        span: *span,
                         label: label.clone(),
                         array_index: array_index.clone(),
                         ty: ty.clone(),
@@ -334,6 +336,7 @@ fn is_inline_structure(stmt: &Stmt) -> bool {
 fn stmt_to_inline_item(stmt: &Stmt) -> Option<InlineItem> {
     match stmt {
         Stmt::ActorDecl {
+            span,
             label,
             array_index,
             ty,
@@ -342,6 +345,7 @@ fn stmt_to_inline_item(stmt: &Stmt) -> Option<InlineItem> {
             children,
             ..
         } => Some(InlineItem::Labeled {
+            span: *span,
             label: label.clone(),
             array_index: array_index.clone(),
             ty: ty.clone(),

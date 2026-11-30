@@ -106,6 +106,7 @@ impl AstFolder for ModuleRewriter<'_> {
     fn fold_inline_item(&mut self, item: InlineItem) -> InlineItem {
         match item {
             InlineItem::Labeled {
+                span,
                 label,
                 array_index,
                 ty,
@@ -113,6 +114,7 @@ impl AstFolder for ModuleRewriter<'_> {
                 modifiers,
                 children,
             } => InlineItem::Labeled {
+                span,
                 label: rewrite_label(&label, self.prefix, self.root_label, self.known_labels),
                 array_index: array_index.map(|idx| self.fold_expr(idx)),
                 ty,

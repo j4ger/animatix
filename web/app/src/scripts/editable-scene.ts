@@ -1,5 +1,6 @@
 import {bindRecording, closeRecording, loadPlayer, loadPlayerModule, resetPlayer, showPlaybackFailure} from './scene';
-import {diagnosticSelection, diagnosticsFrom, readableError} from '../lib/errors';
+import {diagnosticsFrom, readableError, type PlayerDiagnostic} from '../lib/errors';
+import {bindEditorDiagnostics} from '../lib/editor-diagnostics';
 import {draftSelection, takeEditorTransfer, transferEditor, type EditorDraft} from '../lib/editor-transfer';
 import {clientUi} from '../lib/client-ui';
 import {bindTimeline} from '../lib/timeline';
@@ -52,7 +53,11 @@ function bindEditableScene(sample: HTMLElement) {
   const download = sample.querySelector<HTMLAnchorElement>('[data-source-download]');
   const filename = sample.querySelector<HTMLElement>('[data-scene-filename]')!;
   const mount = shell.querySelector<HTMLElement>('.scene-mount')!;
-  const diagnostics = sample.querySelector<HTMLElement>('#diagnostics');
+  const diagnostics = panel.querySelector<HTMLDetailsElement>('.source-diagnostics')!;
+  const diagnosticCounts = diagnostics.querySelector<HTMLElement>('.diagnostic-counts')!;
+  const showProblems = bindEditorDiagnostics(diagnostics, t, () => editor.value, selectLine, highlight.markDiagnosticLines);
+  let buildProblems: readonly PlayerDiagnostic[] = [];
+  let failedSource: string | undefined;
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const workspace = sample.hasAttribute('data-workspace');
   let id = workspace ? '' : sample.id;
@@ -183,29 +188,38 @@ function bindEditableScene(sample: HTMLElement) {
     document.body.append(measure);
     editor.scrollTop = Math.max(0, measure.getBoundingClientRect().height - 3 * parseFloat(style.lineHeight));
     measure.remove();
+    highlight.sync();
+    const bounds = editor.getBoundingClientRect();
+    if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) editor.scrollIntoView({block: 'nearest'});
+  }
+
+  function renderDiagnostics() {
+    if (!player || editor.value !== compiled || editor.value === failedSource) return;
+    diagnostics.removeAttribute('data-pending');
+    showProblems([
+      ...buildProblems.map(diagnostic => ({diagnostic})),
+      ...(player.frameDiagnostics?.diagnostics ?? []).map(({scene, diagnostic}) => ({
+        scene, diagnostic, phase: 'render' as const,
+      })),
+    ]);
   }
 
   function clearDiagnostics() {
     status.textContent = '';
-    diagnostics?.replaceChildren();
+    failedSource = undefined;
+    showProblems([]);
+    diagnostics.setAttribute('data-pending', '');
+    diagnosticCounts.textContent = t(player ? 'web-client-diagnostics-checking' : 'web-client-diagnostics-unchecked');
   }
 
-  function showDiagnostics(error: unknown) {
-    status.textContent = (workspace ? t('web-client-editor-build-failed') + ' ' : '') + readableError(error, t);
-    if (!diagnostics) return;
-    for (const item of diagnosticsFrom(error)) {
-      const line = item.line;
-      if (!line) continue;
-      const button = document.createElement('button');
-      button.className = 'diagnostic';
-      button.type = 'button';
-      button.textContent = `${t('web-client-line', {line: String(line)})} · ${item.message ?? item.code ?? ''}`;
-      button.addEventListener('click', () => {
-        const range = diagnosticSelection(editor.value, item);
-        selectLine(line, range?.from, range?.length);
-      });
-      diagnostics.append(button);
-    }
+  function showDiagnostics(error: unknown, retained: boolean) {
+    const items = diagnosticsFrom(error);
+    diagnostics.removeAttribute('data-pending');
+    failedSource = editor.value;
+    const fallback = (workspace ? t('web-client-editor-build-failed') + ' ' : '') + readableError(error, t);
+    status.textContent = retained && items.length ? t('web-client-editor-preview-retained') : fallback;
+    showProblems(items.map(diagnostic => ({diagnostic})), Boolean(items.length));
+    if (!items.length) diagnosticCounts.textContent = t('web-client-diagnostics-unchecked');
   }
 
   function tick() {
@@ -250,6 +264,11 @@ function bindEditableScene(sample: HTMLElement) {
     player = undefined;
     resetPlayer(shell);
     compiled = canonical;
+    if (failedSource === undefined) {
+      showProblems([]);
+      diagnostics.removeAttribute('data-pending');
+      diagnosticCounts.textContent = t('web-client-diagnostics-unchecked');
+    }
     problem = true;
     showPlaybackFailure(shell, error);
     signalDocument();
@@ -266,10 +285,12 @@ function bindEditableScene(sample: HTMLElement) {
     closeRecording(shell);
     try {
       player = await loadPlayer(shell);
+      buildProblems = player.buildDiagnostics ?? [];
       if (previousPreview !== undefined && previousPreview !== canonical) {
-        await player.applySource(previousPreview);
+        buildProblems = await player.applySource(previousPreview);
         compiled = previousPreview;
       }
+      renderDiagnostics();
       previousPreview = undefined;
       timeline.setDocument(player);
       updateKeyframes();
@@ -278,6 +299,7 @@ function bindEditableScene(sample: HTMLElement) {
       signalDocument();
       if (buildTimer === undefined) buildPending = editor.value !== compiled;
     } catch (error) {
+      if (editor.value === canonical && diagnosticsFrom(error).length) showDiagnostics(error, false);
       fail(error);
     } finally {
       busy = false;
@@ -296,16 +318,24 @@ function bindEditableScene(sample: HTMLElement) {
     const submitted = editor.value;
     const replay = submitted === replaySource;
     replaySource = undefined;
-    if (submitted === compiled) return;
+    if (submitted === compiled) {
+      renderDiagnostics();
+      return;
+    }
     const preview = player;
     busy = true;
     updateControls();
     try {
-      await preview.applySource(submitted);
+      const items = await preview.applySource(submitted);
       if (player !== preview) return;
       // applySource resets the runtime clock. Restore the visible playhead and
       // preserve its playback state without restarting the film.
       compiled = submitted;
+      buildProblems = items;
+      if (editor.value === submitted) {
+        failedSource = undefined;
+        renderDiagnostics();
+      }
       timeline.setDocument(preview);
       updateKeyframes();
       if (replay && editor.value === submitted) {
@@ -320,7 +350,7 @@ function bindEditableScene(sample: HTMLElement) {
       signalDocument();
     } catch (error) {
       if (player === preview && editor.value === submitted) {
-        showDiagnostics(error);
+        showDiagnostics(error, true);
         if (replay && panel.hidden && presetStatus) presetStatus.textContent = status.textContent;
       }
     } finally {
@@ -380,6 +410,7 @@ function bindEditableScene(sample: HTMLElement) {
     pause();
     resetPlayer(shell);
     player = undefined;
+    buildProblems = [];
     id = scene.id;
     shell.dataset.source = scene.path;
     shell.dataset.title = scene.title;
@@ -471,6 +502,9 @@ function bindEditableScene(sample: HTMLElement) {
     else play();
   });
   media.addEventListener('change', () => { if (media.matches && playing) seek(player!.time); });
+  shell.addEventListener('amxframediagnostics', event => {
+    if (event.target === player && editor.value === compiled && failedSource === undefined) renderDiagnostics();
+  });
   shell.addEventListener('amxerror', event => {
     if (player) fail((event as CustomEvent).detail.error);
   });
@@ -481,6 +515,7 @@ function bindEditableScene(sample: HTMLElement) {
   if (transferred) restoreEditor(transferred);
   if (!workspace) transferEditor(transferKey, snapshot);
   renderSource();
+  clearDiagnostics();
   updateControls();
   const autoplay = sample.hasAttribute('data-autoplay');
   if (id) void start(autoplay && !transferred && !media.matches);

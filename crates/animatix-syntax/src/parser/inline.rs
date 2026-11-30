@@ -22,7 +22,7 @@ use crate::occurrence::OccurrenceKind;
 #[derive(Clone)]
 pub(crate) enum FlatItem {
     /// `label: Type [modifiers] [{ children }]`
-    Labeled(String, Option<Expr>, String, Vec<Modifier>, Vec<InlineItem>),
+    Labeled(String, Option<Expr>, String, Vec<Modifier>, Vec<InlineItem>, Option<Span>),
     /// `Type [modifiers] [{ children }]`
     Anonymous(String, Vec<Modifier>, Vec<InlineItem>),
     /// `name: value`
@@ -51,6 +51,7 @@ pub(crate) fn parser<'src>(
     let label_expr = common::label_expr(expr.clone());
 
     let inline_items = recursive(|inline_items| {
+        let label_source = source.clone();
         let children_block = inline_items
             .clone()
             .delimited_by(lbrace(), rbrace())
@@ -93,13 +94,20 @@ pub(crate) fn parser<'src>(
                 .then(type_ident.clone())
                 .then(modifiers.clone())
                 .then(children_block.clone())
-                .map_with(|((((label, array_index, label_span), ty), mods), children), _extra| {
+                .map(move |((((label, array_index, label_span), ty), mods), children)| {
                     crate::occurrence::record_declaration(
                         OccurrenceKind::Label,
                         label.clone(),
                         label_span,
                     );
-                    FlatItem::Labeled(label, array_index, ty, mods, children)
+                    FlatItem::Labeled(
+                        label,
+                        array_index,
+                        ty,
+                        mods,
+                        children,
+                        common::source_span(&label_source, label_span),
+                    )
                 }),
             type_ident
                 .clone()
@@ -133,9 +141,10 @@ pub(crate) fn parser<'src>(
                 let mut result = Vec::new();
                 for item in items {
                     match item {
-                        FlatItem::Labeled(label, array_index, ty, mods, children) => {
+                        FlatItem::Labeled(label, array_index, ty, mods, children, span) => {
                             result.push(InlineItem::Labeled {
                                 label,
+                                span,
                                 array_index,
                                 ty,
                                 props: Vec::new(),

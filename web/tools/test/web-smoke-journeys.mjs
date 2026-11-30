@@ -101,7 +101,8 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     if (contract.action === 'load') await playReadyScene(cdp, contract);
     if (contract.name === 'cues') await cueJourney(cdp, record);
     if (contract.action === 'edit') {
-      await cdp.evaluate(`(() => {
+      await diagnosticWarningJourney(cdp);
+    await cdp.evaluate(`(() => {
         const code = document.querySelector('#source-code');
         if (!code.value.includes('color: accent.primary')) throw Error('Unexpected first-move dot color');
         const source = code.value
@@ -211,6 +212,44 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
   const events = await cdp.evaluate(`__smoke.events`);
   record({kind:'resources',resources,events});
   await checkErrors();
+}
+
+async function diagnosticWarningJourney(cdp) {
+  await cdp.evaluate(`(() => {
+    const editor = document.querySelector('#source-code');
+    window.__beforeWarning = {source: editor.value, duration: document.querySelector('amx-player').duration};
+    editor.value = ${JSON.stringify([
+      'config { duration: 2, canvas_size: (320, 180) }',
+      '#0s',
+      'a: Row {',
+      '  art: Rect, size: (20, 20)',
+      '}',
+      'b: Row {',
+      '  art: Rect, size: (20, 20)',
+      '}',
+    ].join('\n'))};
+    editor.dispatchEvent(new Event('input', {bubbles:true}));
+  })()`);
+  await until('successful build lists the duplicate-label warning', () => cdp.evaluate(`
+    document.querySelector('amx-player').duration === 2 &&
+    document.querySelector('#diagnostics button[data-severity="warning"]')?.textContent.includes('re-parents')
+  `));
+  await cdp.evaluate(`(() => {
+    const panel = document.querySelector('#diagnostics');
+    panel.open = true;
+    [...panel.querySelectorAll('button')].find(row => row.textContent.includes('re-parents')).click();
+    const editor = document.querySelector('#source-code');
+    const line = editor.value.slice(0, editor.selectionStart).split('\\n').length;
+    if (line !== 7 || !editor.closest('.source-editor').querySelector('[data-line="7"][data-diagnostic="warning"]')) {
+      throw Error('The warning must mark and select the conflicting declaration');
+    }
+    editor.value = window.__beforeWarning.source;
+    editor.dispatchEvent(new Event('input', {bubbles:true}));
+  })()`);
+  await until('recovery clears the stale warning and restores the preview', () => cdp.evaluate(`
+    ![...document.querySelectorAll('#diagnostics .diagnostic')].some(row => row.textContent.includes('re-parents')) &&
+    document.querySelector('amx-player').duration === window.__beforeWarning.duration
+  `));
 }
 
 async function playgroundSwitchJourney(cdp) {

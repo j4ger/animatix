@@ -213,6 +213,7 @@ pub(crate) fn children_stmts_to_inline(stmts: &[Stmt]) -> Vec<crate::ast::Inline
             {
                 // For Group children, use the label as an inline labeled item
                 Some(crate::ast::InlineItem::Labeled {
+                    span: None,
                     label: label.clone(),
                     array_index: None,
                     ty: ty.clone(),

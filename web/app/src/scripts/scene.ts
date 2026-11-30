@@ -1,4 +1,4 @@
-import {playbackError, readableError} from '../lib/errors';
+import {playbackError, readableError, type PlayerDiagnostic} from '../lib/errors';
 import {withTimeout} from '../lib/requests';
 import {clientUi} from '../lib/client-ui';
 import type {SourceSdk} from '../lib/source-highlight';
@@ -13,7 +13,9 @@ type Player = HTMLElement & {
   play(): void;
   pause(): void;
   seek(time: number): void;
-  applySource(source: string): Promise<unknown[]>;
+  readonly buildDiagnostics?: readonly PlayerDiagnostic[];
+  readonly frameDiagnostics?: {time: number; diagnostics: readonly {scene?: string | null; diagnostic: PlayerDiagnostic}[]} | null;
+  applySource(source: string): Promise<readonly PlayerDiagnostic[]>;
   destroy(): void;
 };
 

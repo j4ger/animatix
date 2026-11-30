@@ -77,6 +77,7 @@ fn container_and_non_container_with_children_unused_behavior() {
             props: vec![],
             modifiers: vec![],
             children: vec![InlineItem::Labeled {
+                span: None,
                 label: "child".to_string(),
                 array_index: None,
                 ty: "Rect".to_string(),

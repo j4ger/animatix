@@ -19,6 +19,8 @@ pub enum InlineItem {
     Labeled {
         /// Item label.
         label: String,
+        /// Authored label location, if the item came from source.
+        span: Option<Span>,
         /// Array index expression for programmatic generation; `None` for normal items.
         array_index: Option<Expr>,
         /// Actor type name.

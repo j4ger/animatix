@@ -206,21 +206,9 @@ fn module_error(error: ModuleError, analysis: &mut AnalysisDto) -> Box<AnalysisD
         analysis.missing_imports.push(path.display().to_string());
     } else if let ModuleError::ParseErrors(errors) = error {
         for error in errors {
-            let path = error.source_path.as_deref();
-            if let Some(path) = path.filter(|path| *path != std::path::Path::new(ENTRY_PATH)) {
-                let message = format!(
-                    "{}:{}:{}: {}",
-                    path.display(),
-                    error.line,
-                    error.column,
-                    error.message
-                );
-                analysis.diagnostics.push(error_diagnostic("parse-error", &message, None));
-            } else {
-                analysis
-                    .diagnostics
-                    .push(DiagnosticDto::from_diagnostic(&error.to_diagnostic()));
-            }
+            let mut diagnostic = error.to_diagnostic();
+            diagnostic.location.path = error.source_path;
+            analysis.diagnostics.push(DiagnosticDto::from_diagnostic(&diagnostic));
         }
     } else {
         analysis
@@ -232,7 +220,10 @@ fn module_error(error: ModuleError, analysis: &mut AnalysisDto) -> Box<AnalysisD
 
 pub(super) fn error_diagnostic(code: &str, message: &str, subject: Option<&str>) -> DiagnosticDto {
     DiagnosticDto {
+        localized: Vec::new(),
         severity: "error".to_string(),
+        phase: "build",
+        file: None,
         code: code.to_string(),
         message: message.to_string(),
         subject: subject.map(str::to_owned),

@@ -4,6 +4,7 @@ use super::helpers::ActorKeyframeTiming;
 use super::prepare::ActorPrep;
 use super::*;
 use crate::ast::{InlineItem, Property};
+use animatix_syntax::diagnostics::DiagnosticPresentation;
 use props::DeclarationSeed;
 
 mod isolation;
@@ -44,6 +45,10 @@ impl Timeline {
                         ),
                     )
                     .with_subject(label)
+                    .with_presentation(DiagnosticPresentation::DuplicateLabelParent {
+                        previous: Some(old_parent.to_owned()),
+                        parent: new_parent.to_owned(),
+                    })
                     .with_ast_span(decl_span),
                 );
             },
@@ -58,6 +63,10 @@ impl Timeline {
                         ),
                     )
                     .with_subject(label)
+                    .with_presentation(DiagnosticPresentation::DuplicateLabelParent {
+                        previous: None,
+                        parent: new_parent.to_owned(),
+                    })
                     .with_ast_span(decl_span),
                 );
             },

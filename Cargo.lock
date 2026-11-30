@@ -239,6 +239,7 @@ dependencies = [
 name = "animatix-i18n"
 version = "0.1.0"
 dependencies = [
+ "animatix-syntax",
  "fluent-bundle",
  "unic-langid",
 ]
@@ -355,6 +356,7 @@ dependencies = [
  "animatix",
  "animatix-analyzer",
  "animatix-core",
+ "animatix-i18n",
  "animatix-render",
  "animatix-syntax",
  "console_error_panic_hook",

@@ -73,6 +73,9 @@ fn scrub_props(props: &mut [Property]) {
 
 fn scrub_inline(items: &mut [InlineItem]) {
     for item in items {
+        if let InlineItem::Labeled { span, .. } = item {
+            *span = None;
+        }
         match item {
             InlineItem::Anonymous {
                 props, children, ..
@@ -197,7 +200,10 @@ impl AstFolder for CallArgumentSpanScrubber {
         }
     }
 
-    fn fold_inline_item(&mut self, item: InlineItem) -> InlineItem {
+    fn fold_inline_item(&mut self, mut item: InlineItem) -> InlineItem {
+        if let InlineItem::Labeled { span, .. } = &mut item {
+            *span = None;
+        }
         match item {
             InlineItem::Expr(expr, _) => InlineItem::Expr(self.fold_expr(expr), None),
             other => walk_fold_inline_item(self, other),
@@ -857,6 +863,7 @@ fn every_inline_item_variant_round_trips() {
             children: vec![],
         },
         InlineItem::Labeled {
+            span: None,
             label: "chip".into(),
             array_index: None,
             ty: "Text".into(),

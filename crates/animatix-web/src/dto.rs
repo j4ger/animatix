@@ -1,6 +1,7 @@
 //! Serializable diagnostic shape crossing the wasm boundary to the JS shell.
 
-use animatix_syntax::diagnostics::{Diagnostic, DiagnosticSeverity};
+use animatix_i18n::{Language, diagnostics::diagnostic_message};
+use animatix_syntax::diagnostics::{Diagnostic, DiagnosticPhase, DiagnosticSeverity};
 use serde::Serialize;
 
 /// A flattened, JSON-friendly diagnostic for the web editor.
@@ -8,9 +9,17 @@ use serde::Serialize;
 pub struct DiagnosticDto {
     /// "error" | "warning" | "info" | "hint".
     pub severity: String,
+    /// "parse" | "build" | "render", shared with Studio.
+    pub phase: &'static str,
+    /// Source module if the location isn't in the editable entry document.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     /// Kebab-case diagnostic code (e.g. "parse-error"), empty when unknown.
     pub code: String,
     pub message: String,
+    /// Display texts from the same Fluent catalog as Studio.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub localized: Vec<LocalizedDiagnostic>,
     /// Subject the diagnostic refers to, when known.
     pub subject: Option<String>,
     /// 1-based source line, when known.
@@ -21,6 +30,15 @@ pub struct DiagnosticDto {
     pub span: Option<[usize; 2]>,
 }
 
+/// One available translation of a canonical diagnostic.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct LocalizedDiagnostic {
+    /// IETF locale of this display text.
+    pub locale: &'static str,
+    /// Message formatted for display in this locale.
+    pub message: String,
+}
+
 impl DiagnosticDto {
     pub fn from_diagnostic(d: &Diagnostic) -> Self {
         let severity = match d.severity {
@@ -29,8 +47,32 @@ impl DiagnosticDto {
             DiagnosticSeverity::Info => "info",
             DiagnosticSeverity::Hint => "hint",
         };
+        let phase = match d.phase {
+            DiagnosticPhase::Parse => "parse",
+            DiagnosticPhase::Build => "build",
+            DiagnosticPhase::Render => "render",
+        };
+        let file = d
+            .location
+            .path
+            .as_deref()
+            .filter(|path| *path != std::path::Path::new(crate::host::ENTRY_PATH))
+            .map(|path| path.to_string_lossy().into_owned());
+        let localized = Language::ALL
+            .into_iter()
+            .filter_map(|language| {
+                let message = diagnostic_message(language, d);
+                (message != d.message).then(|| LocalizedDiagnostic {
+                    locale: language.locale(),
+                    message: message.into_owned(),
+                })
+            })
+            .collect();
         Self {
+            localized,
             severity: severity.to_string(),
+            phase,
+            file,
             code: d.code.to_string(),
             message: d.message.clone(),
             subject: d.location.subject.clone(),

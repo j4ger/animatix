@@ -109,3 +109,5 @@ web-client-error-resource = 播放器无法加载所需资源。
 web-client-error-version = 播放器运行时与此页面不兼容。
 web-sdk-guide-title = Web SDK
 web-sdk-guide-summary = 把 AMX 动画嵌进网页，用文章按钮跳到指定画面，或按讲解节奏分步播放。
+
+web-diagnostics-title = 诊断

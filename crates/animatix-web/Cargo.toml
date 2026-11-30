@@ -19,6 +19,7 @@ raster-encode = ["animatix-render/raster-encode"]
 [dependencies]
 animatix = { path = "../animatix", default-features = false }
 animatix-core = { path = "../animatix-core" }
+animatix-i18n = { path = "../animatix-i18n", default-features = false }
 animatix-syntax = { path = "../animatix-syntax" }
 serde = { workspace = true }
 url = "2.5"

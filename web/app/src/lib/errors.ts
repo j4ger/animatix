@@ -1,17 +1,22 @@
 import {isGraphicsBackendError} from '../../../embed/src/player/errors.js';
 import type {Translate} from './fluent';
 
-interface PlayerDiagnostic {
-  line?: number;
-  column?: number;
-  span?: readonly [number, number];
+export interface PlayerDiagnostic {
+  severity?: 'error' | 'warning' | 'info' | 'hint';
+  phase?: 'parse' | 'build' | 'render';
+  file?: string | null;
+  line?: number | null;
+  column?: number | null;
+  span?: readonly [number, number] | null;
   message?: string;
+  localized?: readonly {locale: string; message: string}[];
   code?: string;
+  subject?: string | null;
 }
 
 /** Rust spans are UTF-8 bytes; textarea selection uses UTF-16 code units. */
 export function diagnosticSelection(source: string, diagnostic: PlayerDiagnostic) {
-  if (!diagnostic.line) return;
+  if (diagnostic.file || !diagnostic.line) return;
   const lines = source.split('\n');
   const lineStart = lines.slice(0, diagnostic.line - 1).reduce((start, line) => start + line.length + 1, 0);
   if (diagnostic.span) {
@@ -27,8 +32,13 @@ export function diagnosticSelection(source: string, diagnostic: PlayerDiagnostic
     return {from: Math.max(0, start - lineStart), length: Math.max(0, units - start)};
   }
   if (diagnostic.column) {
-    const line = [...(lines[diagnostic.line - 1] ?? '')];
-    return {from: line.slice(0, diagnostic.column - 1).join('').length, length: line[diagnostic.column - 1]?.length ?? 0};
+    const text = lines[diagnostic.line - 1] ?? '';
+    const line = [...text];
+    const from = line.slice(0, diagnostic.column - 1).join('').length;
+    const subject = diagnostic.subject;
+    const length = subject && text.startsWith(subject, from)
+      ? subject.length : line[diagnostic.column - 1]?.length ?? 0;
+    return {from, length};
   }
 }
 

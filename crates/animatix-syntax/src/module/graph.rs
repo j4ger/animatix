@@ -15,7 +15,14 @@ fn parse_module(path: &Path, source: &str) -> Result<Vec<Stmt>, ModuleError> {
             expected: Vec::new(),
             found: None,
             context: Vec::new(),
-            presentation: None,
+            presentation: match issue.kind {
+                crate::token::TokenIssueKind::UnterminatedString => {
+                    Some(crate::diagnostics::ParsePresentation::Rule {
+                        id: "diagnostic-parse-unterminated-string".to_owned(),
+                        argument: None,
+                    })
+                },
+            },
         });
     }
     if errors.is_empty() {

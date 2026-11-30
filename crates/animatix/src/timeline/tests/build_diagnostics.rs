@@ -542,6 +542,8 @@ b: Filter, at: (240, 90) {
         .filter(|d| d.code == crate::diagnostics::DiagnosticCode::DuplicateLabel)
         .collect();
     assert_eq!(warnings.len(), 1, "expected one duplicate-label warning: {warnings:?}");
+    assert_eq!(warnings[0].location.line, Some(10));
+    assert_eq!(warnings[0].location.column, Some(3));
     assert!(
         warnings[0].message.contains("art") && warnings[0].message.contains("re-parents"),
         "warning should name the label and explain the re_parenting: {}",

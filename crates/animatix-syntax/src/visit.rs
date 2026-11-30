@@ -749,6 +749,7 @@ pub fn walk_fold_inline_item<F: AstFolder + ?Sized>(
             children: children.into_iter().map(|c| folder.fold_inline_item(c)).collect(),
         },
         InlineItem::Labeled {
+            span,
             label,
             array_index,
             ty,
@@ -756,6 +757,7 @@ pub fn walk_fold_inline_item<F: AstFolder + ?Sized>(
             modifiers,
             children,
         } => InlineItem::Labeled {
+            span,
             label,
             array_index: array_index.map(|idx| folder.fold_expr(idx)),
             ty,

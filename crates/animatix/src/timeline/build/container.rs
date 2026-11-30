@@ -54,6 +54,7 @@ impl Timeline {
                 },
                 crate::ast::InlineItem::Labeled {
                     label,
+                    span,
                     array_index,
                     ty,
                     props,
@@ -82,7 +83,7 @@ impl Timeline {
                         props: props.clone(),
                         modifiers: modifiers.clone(),
                         children: children.clone(),
-                        span: None,
+                        span: *span,
                     };
                     self.process_body(time_ms, &[stmt], Some(parent_label), diagnostics);
                 },

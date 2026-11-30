@@ -120,7 +120,7 @@ pub fn build_prepared(
     diagnostics.extend(report.diagnostics.iter().map(DiagnosticDto::from_diagnostic));
     if !prepared.vars.is_empty() && matches!(target, BuildTarget::MultiScene(_)) {
         diagnostics.push(DiagnosticDto {
-            severity: "warning".to_string(), code: "vars-not-applied".to_string(),
+            localized: Vec::new(), severity: "warning".to_string(), phase: "build", file: None, code: "vars-not-applied".to_string(),
             message: "Build-time variable overrides reach a single-scene document only; this composition keeps each scene's own defaults.".to_string(),
             subject: None, line: None, column: None, span: None,
         });

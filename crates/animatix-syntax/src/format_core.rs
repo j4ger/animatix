@@ -447,6 +447,7 @@ pub fn format_inline_item(item: &InlineItem, depth: usize, indent_size: usize) -
             props,
             modifiers,
             children,
+            ..
         } => format_actor_like(
             Some(label),
             array_index.as_ref(),

@@ -31,7 +31,7 @@ WEB_SCRIPT_COPY = re.compile(
 # Record exclusions at the literal boundary instead of ignoring whole panels.
 GUI_MESSAGE_IDS = set(re.findall(
     r"(?m)^([a-z][a-z0-9-]*)\s*=",
-    (ROOT / "crates/animatix-i18n/locales/en/gui.ftl").read_text(),
+    "\n".join(path.read_text() for path in sorted((ROOT / "crates/animatix-i18n/locales/en").glob("*.ftl"))),
 ))
 GUI_EXCLUSIONS = {
     "/path/to/workspace": "filesystem placeholder",

@@ -156,6 +156,7 @@ pub(super) fn resolve_slots_in_items(
         .iter()
         .flat_map(|item| match item {
             InlineItem::Labeled {
+                span,
                 label,
                 array_index,
                 ty,
@@ -174,6 +175,7 @@ pub(super) fn resolve_slots_in_items(
                             .collect()
                     });
                     vec![InlineItem::Labeled {
+                        span: *span,
                         label: label.clone(),
                         array_index: array_index.clone(),
                         ty: ty.clone(),
@@ -184,6 +186,7 @@ pub(super) fn resolve_slots_in_items(
                 } else {
                     let children = resolve_slots_in_items(children, slot_fills);
                     vec![InlineItem::Labeled {
+                        span: *span,
                         label: label.clone(),
                         array_index: array_index.clone(),
                         ty: ty.clone(),

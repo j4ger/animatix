@@ -69,6 +69,7 @@ export class AmxPlayerBase extends HTMLElement {
     this._committedVars = {};
     this._vars = null; // merged build-time overrides; null = read `data-vars`
     this._varsTimer = null; // setVars/data-vars debounce; see view.js
+    this._buildDiagnostics = [];
     this._loadedSource = null; // scene text, cached for an in-place rebuild
     this._loadedBundle = null; // committed prepared source and resources
     this._operationGeneration = 0;
@@ -278,6 +279,7 @@ export class AmxPlayerBase extends HTMLElement {
     this._player = null;
     releasePreparedBundle(this._loadedBundle);
     this._loadedBundle = null;
+    this._buildDiagnostics = [];
     this._state = "destroyed";
     if (this._canvas) this._canvas.width = this._canvas.height = 1;
     this.shadowRoot.replaceChildren();
@@ -310,6 +312,7 @@ export class AmxPlayerBase extends HTMLElement {
     this._varsTimer = null;
     this._loadedSource = null;
     this._loadedBundle = null;
+    this._buildDiagnostics = [];
     this._invalidateRestFrame();
     this._renderSkeleton();
     this._maybeStartLoading();

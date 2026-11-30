@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use super::{ComponentDef, Stmt};
-use crate::visit::{AstFolder, walk_fold_stmt};
+use crate::ast::InlineItem;
+use crate::visit::{AstFolder, walk_fold_inline_item, walk_fold_stmt};
 
 pub(super) fn collect_imports(statements: &[Stmt]) -> Vec<(String, Option<String>)> {
     let mut imports = Vec::new();
@@ -31,6 +32,15 @@ impl AstFolder for ImportStripper {
                 (!drops_when_empty(&folded)).then_some(folded)
             })
             .collect()
+    }
+
+    fn fold_inline_item(&mut self, mut item: InlineItem) -> InlineItem {
+        if !self.preserve_keyframe_spans
+            && let InlineItem::Labeled { span, .. } = &mut item
+        {
+            *span = None;
+        }
+        walk_fold_inline_item(self, item)
     }
 
     fn fold_stmt(&mut self, stmt: Stmt) -> Stmt {
@@ -79,7 +89,7 @@ pub(super) fn strip_imports(stmt: &Stmt) -> Option<Stmt> {
     strip_imports_with_keyframe_spans(stmt, false)
 }
 
-/// Strip imports from an entry file while retaining its keyframe locations.
+/// Strip imports from an entry file while retaining its keyframe and inline label locations.
 /// Imported statements are kept spanless when flattened because their source
 /// coordinates belong to a different file.
 pub(super) fn strip_imports_preserving_keyframe_spans(stmt: &Stmt) -> Option<Stmt> {

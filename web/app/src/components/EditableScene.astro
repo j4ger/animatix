@@ -75,7 +75,13 @@ const poster = url(posterPath);
       <p id={sourceStatus} class="source-status" role="status"></p>
       <button class="reset-source" type="button" aria-label={t('web-reset-source')} disabled>{labels.reset}</button>
     </div>
-    {workspace && <div id="diagnostics"></div>}
+    <details id={workspace ? 'diagnostics' : undefined} class="source-diagnostics" data-inline={!workspace || undefined}>
+      <summary>
+        <span>{t('web-diagnostics-title')}</span>
+        <span class="diagnostic-counts" role="status"></span>
+      </summary>
+      <ol class="diagnostic-list"></ol>
+    </details>
   </div>
   {!download && <noscript><a href={sourceUrl}>{t('web-scene-view-file', {file: `${id}.amx`})} →</a></noscript>}
 </figure>

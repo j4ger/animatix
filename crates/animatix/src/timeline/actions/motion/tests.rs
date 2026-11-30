@@ -175,6 +175,7 @@ fn shift_preserves_layout_managed_targets() {
                 }],
                 modifiers: vec![],
                 children: vec![crate::ast::InlineItem::Labeled {
+                    span: None,
                     label: "child".to_string(),
                     array_index: None,
                     ty: "Ellipse".to_string(),

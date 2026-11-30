@@ -65,8 +65,8 @@ for (const {name, directories, files, extra = () => [], source, prefix} of [
   {
     name: 'GUI and Analyzer',
     directories: rustLocales,
-    files: ['gui.ftl'],
-    source: [...sources(gui, ['.rs']), ...sources(analyzer, ['.rs']), ...sources(parser, ['.rs'])].join('\n'),
+    files: ['gui.ftl', 'diagnostics.ftl'],
+    source: [...sources(gui, ['.rs']), ...sources(analyzer, ['.rs']), ...sources(parser, ['.rs']), ...sources('crates/animatix-i18n/src', ['.rs']), ...sources('crates/animatix-syntax/src/module', ['.rs'])].join('\n'),
     prefix: '(?:gui|diagnostic|completion)-',
   },
   {

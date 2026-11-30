@@ -90,11 +90,19 @@ The current Astro Playground provides source editing. The former tour editor
 has been retired. The shared element-level
 `applySource(text)` is asynchronous: it prepares imports, assets, fonts, and
 required runtime capabilities, then replaces the document on success. It
-resets the clock and landmarks, and returns the build's diagnostics — the same
-set the LSP surfaces — for the editor panel. A failed build throws with
-`.diagnostics` attached and the previous scene keeps playing, so a typo never
-blanks the figure. Reset restores the original source; edits live only on
-the page.
+resets the clock and landmarks, and returns the build diagnostics. After the
+initial load or a successful edit, `player.buildDiagnostics` is a detached
+copy of that document's diagnostics. A failed build rejects with
+`.diagnostics` attached and retains the last successful preview.
+
+The Playground and inline editors show warnings from successful builds as well
+as errors, with severity, phase and line/column when available. Diagnostic
+text uses the same Fluent catalog as Studio where a translation exists.
+Click an issue
+in the current file to select its source location. Issues in imports or without
+a location remain visible without jumping to an unrelated line. The list also
+reports issues on the currently presented frame when the editor matches the
+preview. Reset restores the original source; edits live only on the page.
 
 `applySource(text)` and `setVars(obj)` return promises. `setInputs(obj)` and
 `clearInputs()` are synchronous frame-time updates. `destroy()` explicitly

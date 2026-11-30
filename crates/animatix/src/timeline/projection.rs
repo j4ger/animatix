@@ -233,6 +233,7 @@ pub(super) fn face_slots<'a>(
         .map(|&slot| {
             let [width, height] = face_size(slot, dimensions.unwrap_or([1.; 3]));
             InlineItem::Labeled {
+                span: None,
                 label: format!("{label}.faces.{slot}"),
                 array_index: None,
                 ty: "Plane".into(),

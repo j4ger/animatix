@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
+[features]
+default = ["gui"]
+gui = []
+
 [dependencies]
+animatix-syntax = { path = "../animatix-syntax" }
 fluent-bundle = "0.16"
 unic-langid = "0.9"

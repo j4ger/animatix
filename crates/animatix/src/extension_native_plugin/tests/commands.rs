@@ -462,6 +462,7 @@ fn native_build_exposes_props_modifiers_and_children() {
         value: Expr::Ident("bounce".to_string()),
     }];
     let children = vec![InlineItem::Labeled {
+        span: None,
         label: "kid".to_string(),
         array_index: None,
         ty: "Rect".to_string(),

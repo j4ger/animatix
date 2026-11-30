@@ -1,13 +1,19 @@
 //! Embedded interface translations for Rust frontends.
 
+pub mod diagnostics;
+
 use std::sync::OnceLock;
 
 pub use fluent_bundle::{FluentArgs, FluentValue};
 use fluent_bundle::{FluentResource, concurrent::FluentBundle};
 use unic_langid::LanguageIdentifier;
 
-const EN: &str = include_str!("../locales/en/gui.ftl");
-const ZH_HANS: &str = include_str!("../locales/zh-Hans/gui.ftl");
+const EN_DIAGNOSTICS: &str = include_str!("../locales/en/diagnostics.ftl");
+const ZH_DIAGNOSTICS: &str = include_str!("../locales/zh-Hans/diagnostics.ftl");
+#[cfg(feature = "gui")]
+const EN_GUI: &str = include_str!("../locales/en/gui.ftl");
+#[cfg(feature = "gui")]
+const ZH_GUI: &str = include_str!("../locales/zh-Hans/gui.ftl");
 
 type Bundle = FluentBundle<FluentResource>;
 
@@ -44,22 +50,43 @@ impl Language {
         }
     }
 
+    /// The IETF locale identifier used by the catalog and web pages.
+    pub const fn locale(self) -> &'static str {
+        match self {
+            Self::English => "en",
+            Self::SimplifiedChinese => "zh-Hans",
+        }
+    }
+
     /// Format a message or a message attribute (using "message.attribute").
     ///
     /// English is the fallback for a missing value or failed format.
     pub fn format(self, key: &str, args: Option<&FluentArgs<'_>>) -> Option<String> {
-        let primary = self.bundle();
-        let english = Self::English.bundle();
+        let (primary, english) = if key.starts_with("diagnostic-") {
+            static EN: OnceLock<Bundle> = OnceLock::new();
+            static ZH: OnceLock<Bundle> = OnceLock::new();
+            let english = EN.get_or_init(|| load("en", EN_DIAGNOSTICS));
+            let primary = match self {
+                Self::English => english,
+                Self::SimplifiedChinese => ZH.get_or_init(|| load("zh-Hans", ZH_DIAGNOSTICS)),
+            };
+            (primary, english)
+        } else {
+            #[cfg(feature = "gui")]
+            {
+                static EN: OnceLock<Bundle> = OnceLock::new();
+                static ZH: OnceLock<Bundle> = OnceLock::new();
+                let english = EN.get_or_init(|| load("en", EN_GUI));
+                let primary = match self {
+                    Self::English => english,
+                    Self::SimplifiedChinese => ZH.get_or_init(|| load("zh-Hans", ZH_GUI)),
+                };
+                (primary, english)
+            }
+            #[cfg(not(feature = "gui"))]
+            return None;
+        };
         format_with_fallback(primary, english, key, args)
-    }
-
-    fn bundle(self) -> &'static Bundle {
-        static ENGLISH: OnceLock<Bundle> = OnceLock::new();
-        static CHINESE: OnceLock<Bundle> = OnceLock::new();
-        match self {
-            Self::English => ENGLISH.get_or_init(|| load("en", EN)),
-            Self::SimplifiedChinese => CHINESE.get_or_init(|| load("zh-Hans", ZH_HANS)),
-        }
     }
 }
 
@@ -119,6 +146,7 @@ mod tests {
         assert_eq!(translate("only-en").as_deref(), Some("English"));
     }
 
+    #[cfg(feature = "gui")]
     #[test]
     fn both_embedded_catalogs_are_valid_and_use_existing_language_keys() {
         let chosen = Language::from_key("zh-CN");

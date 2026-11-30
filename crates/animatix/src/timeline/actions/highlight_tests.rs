@@ -16,6 +16,7 @@ fn make_equation_with_fragment() -> Vec<Stmt> {
             props: vec![],
             modifiers: vec![],
             children: vec![InlineItem::Labeled {
+                span: None,
                 label: "f1".to_string(),
                 array_index: None,
                 ty: "Fragment".to_string(),
@@ -34,6 +35,7 @@ fn make_equation_with_fragments(labels: &[&str]) -> Vec<Stmt> {
     let children: Vec<InlineItem> = labels
         .iter()
         .map(|label| InlineItem::Labeled {
+            span: None,
             label: label.to_string(),
             array_index: None,
             ty: "Fragment".to_string(),
@@ -77,6 +79,7 @@ fn make_two_equations() -> Vec<Stmt> {
                 modifiers: vec![],
                 children: vec![
                     InlineItem::Labeled {
+                        span: None,
                         label: "fA1".to_string(),
                         array_index: None,
                         ty: "Fragment".to_string(),
@@ -85,6 +88,7 @@ fn make_two_equations() -> Vec<Stmt> {
                         children: vec![],
                     },
                     InlineItem::Labeled {
+                        span: None,
                         label: "fA2".to_string(),
                         array_index: None,
                         ty: "Fragment".to_string(),
@@ -105,6 +109,7 @@ fn make_two_equations() -> Vec<Stmt> {
                 modifiers: vec![],
                 children: vec![
                     InlineItem::Labeled {
+                        span: None,
                         label: "fB1".to_string(),
                         array_index: None,
                         ty: "Fragment".to_string(),
@@ -113,6 +118,7 @@ fn make_two_equations() -> Vec<Stmt> {
                         children: vec![],
                     },
                     InlineItem::Labeled {
+                        span: None,
                         label: "fB2".to_string(),
                         array_index: None,
                         ty: "Fragment".to_string(),

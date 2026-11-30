@@ -113,6 +113,13 @@ export function bindSourceEditor(
 
   return {
     sync,
+    markDiagnosticLines(lines: ReadonlyMap<number, string>) {
+      for (const [index, row] of rows.entries()) {
+        const severity = lines.get(index + 1);
+        if (severity) row.dataset.diagnostic = severity;
+        else row.removeAttribute('data-diagnostic');
+      }
+    },
     setVisible(visible: boolean) {
       enabled = visible;
       if (visible) schedule();

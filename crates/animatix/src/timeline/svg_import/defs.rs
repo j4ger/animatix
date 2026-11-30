@@ -513,6 +513,7 @@ pub(crate) fn wrap_new_statements_with_mask(
     // Create the mask shape actor (invisible, defines clip geometry)
     let mask_label = super::make_label("mask_shape", counter);
     let mask_shape = crate::ast::InlineItem::Labeled {
+        span: None,
         label: mask_label,
         array_index: None,
         ty: "Path".into(),

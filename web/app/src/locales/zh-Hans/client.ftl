@@ -1,3 +1,20 @@
 web-client-line = 第 { $line } 行
 web-client-missing-cues = 滚动同步已暂停。缺少锚点 { $cues }。
 web-client-playback = { $title }播放区
+
+web-client-diagnostics-clear = 未发现问题
+web-client-diagnostics-unchecked = 尚未检查
+web-client-diagnostics-checking = 正在检查…
+web-client-editor-preview-retained = 构建失败，预览仍显示上一次成功构建的版本。
+web-client-diagnostic-error = 错误
+web-client-diagnostic-warning = 警告
+web-client-diagnostic-info = 信息
+web-client-diagnostic-hint = 提示
+web-client-diagnostic-parse = 解析
+web-client-diagnostic-build = 构建
+web-client-diagnostic-render = 渲染
+web-client-diagnostic-line-col = 第 { $line } 行，第 { $column } 列
+web-client-diagnostic-count-error = { $count } 个错误
+web-client-diagnostic-count-warning = { $count } 个警告
+web-client-diagnostic-count-info = { $count } 条信息
+web-client-diagnostic-count-hint = { $count } 条提示
