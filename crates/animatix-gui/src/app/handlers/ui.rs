@@ -22,6 +22,35 @@ pub fn handle_show_inspector(ui_store: &mut UiStore) -> Vec<Effect> {
     vec![]
 }
 
+pub(crate) fn handle_inspect_selection(ui_store: &mut UiStore) -> Vec<Effect> {
+    use crate::app::{panels::CompactDrawer, persistence};
+    let view = &mut ui_store.view;
+    if view.compact || !persistence::detail_visible(&view.tree) {
+        view.compact_drawer = Some(CompactDrawer::Detail);
+    }
+    vec![]
+}
+
+pub(crate) fn handle_reveal_selection_in_outline(ui_store: &mut UiStore) -> Vec<Effect> {
+    use crate::app::{
+        panels::{CompactDrawer, SidebarTab},
+        persistence,
+    };
+    if let Some(target) = ui_store.selection.selected_actors.primary() {
+        ui_store.selection.outline_reveal = Some(crate::app::panels::sidebar::OutlineReveal {
+            target: target.clone(),
+            needs_scroll: true,
+        });
+        ui_store.sidebar_tab = SidebarTab::Outline;
+        if ui_store.view.compact {
+            ui_store.view.compact_drawer = Some(CompactDrawer::Sidebar);
+        } else {
+            persistence::show_sidebar(&mut ui_store.view.tree);
+        }
+    }
+    vec![]
+}
+
 pub fn handle_show_code(ui_store: &mut UiStore) -> Vec<Effect> {
     use crate::app::LayoutPreset;
     let next = match ui_store.view.layout_preset {

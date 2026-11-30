@@ -1,6 +1,5 @@
 //! Read-only scene outline. Selection is workspace state, never a source edit.
 use super::*;
-use crate::app::preview::actor_selection::ActorTarget;
 
 pub(super) fn layers_content_ui(ctx: &mut LayersContext<'_>, ui: &mut egui::Ui) {
     let Some(timeline) = ctx.timeline else {
@@ -13,6 +12,16 @@ pub(super) fn layers_content_ui(ctx: &mut LayersContext<'_>, ui: &mut egui::Ui) 
         return;
     };
     let filter_id = egui::Id::unique(LAYERS_FILTER_ID);
+    if let Some(label) = ctx.reveal_label {
+        ui.data_mut(|d| d.remove::<String>(filter_id));
+        let mut cursor = timeline.get_entity_id(label);
+        while let Some(parent) = cursor.and_then(|id| timeline.world().hierarchy(id).parent) {
+            if let Some(label) = timeline.get_entity_label(parent) {
+                ctx.collapsed_actors.remove(label);
+            }
+            cursor = Some(parent);
+        }
+    }
     let mut filter = ui.data(|d| d.get_temp::<String>(filter_id)).unwrap_or_default();
     if TextField::new(&mut filter)
         .placeholder(&crate::app::i18n::text(ui, "gui-layers-filter"))
@@ -36,6 +45,7 @@ pub(super) fn layers_content_ui(ctx: &mut LayersContext<'_>, ui: &mut egui::Ui) 
                     ctx.selected_actors,
                     ctx.collapsed_actors,
                     &filter,
+                    ctx.reveal_label,
                     0,
                 );
             }
@@ -59,6 +69,7 @@ fn actor_row(
     selected: &mut ActorSelection,
     collapsed: &mut HashSet<String>,
     filter: &str,
+    reveal_label: Option<&str>,
     depth: usize,
 ) {
     if !filter.is_empty() && !matches_subtree(timeline, label, filter) {
@@ -80,6 +91,9 @@ fn actor_row(
         .expanded(expanded)
         .selected(selected.contains(scene, label))
         .show(ui, id);
+    if reveal_label == Some(label) {
+        response.response.scroll_to_me(Some(egui::Align::Center));
+    }
     if response.chevron_clicked {
         if expanded {
             collapsed.insert(label.to_owned());
@@ -98,7 +112,17 @@ fn actor_row(
     });
     if expanded {
         for child in children {
-            actor_row(ui, timeline, child, scene, selected, collapsed, filter, depth + 1);
+            actor_row(
+                ui,
+                timeline,
+                child,
+                scene,
+                selected,
+                collapsed,
+                filter,
+                reveal_label,
+                depth + 1,
+            );
         }
     }
 }

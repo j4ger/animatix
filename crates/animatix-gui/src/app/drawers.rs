@@ -89,6 +89,7 @@ impl GuiShell {
                             file_tree_loading: self.workspace_store.file_tree_loader.pending(),
                             commands,
                             selected_actors: &mut self.ui_store.selection.selected_actors,
+                            outline_reveal: &mut self.ui_store.selection.outline_reveal,
                             collapsed_actors: &mut self.ui_store.view.collapsed_actors,
                             sidebar_tab: &mut self.ui_store.sidebar_tab,
                             compact: false,

@@ -16,6 +16,7 @@ use crate::app::preview::selection::SelectionState;
 /// Selection state for the UI.
 pub struct SelectionStore {
     pub(crate) selected_actors: ActorSelection,
+    pub(crate) outline_reveal: Option<crate::app::panels::sidebar::OutlineReveal>,
     pub hit_regions: animatix_render::transition::PreviewHitRegions,
     pub selection: SelectionState,
     /// Canonical keyframe multi-selection, scene-qualified.
@@ -26,6 +27,7 @@ impl SelectionStore {
     pub(crate) fn new() -> Self {
         Self {
             selected_actors: Default::default(),
+            outline_reveal: None,
             hit_regions: Default::default(),
             selection: SelectionState::default(),
             selected_keyframes: Vec::new(),

@@ -494,6 +494,7 @@ impl GuiShell {
             collapsed_actors: &mut self.ui_store.view.collapsed_actors,
             expanded_properties: &mut self.ui_store.view.expanded_properties,
             selected_actors: &mut self.ui_store.selection.selected_actors,
+            outline_reveal: &mut self.ui_store.selection.outline_reveal,
             selected_keyframes: &mut self.ui_store.selection.selected_keyframes,
             hit_regions: &self.ui_store.selection.hit_regions,
             selection: &mut self.ui_store.selection.selection,

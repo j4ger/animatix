@@ -21,6 +21,10 @@ impl GuiShell {
                 vec![]
             },
             ViewAction::ShowInspector => ui::handle_show_inspector(&mut self.ui_store),
+            ViewAction::InspectSelection => ui::handle_inspect_selection(&mut self.ui_store),
+            ViewAction::RevealSelectionInOutline => {
+                ui::handle_reveal_selection_in_outline(&mut self.ui_store)
+            },
             ViewAction::ShowCode => ui::handle_show_code(&mut self.ui_store),
             ViewAction::ShowCurves => ui::handle_show_curves(&mut self.ui_store),
             ViewAction::ShowTimeline => ui::handle_show_timeline(&mut self.ui_store),

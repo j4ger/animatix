@@ -282,6 +282,7 @@ impl GuiShell {
     }
 
     fn command_select_scene(&mut self, scene: String) -> Vec<Effect> {
+        self.ui_store.selection.outline_reveal = None;
         self.ui_store.selection.selection.clear_tapped_place();
         self.ui_store.selection.selected_keyframes.clear();
         scene::handle_select_scene(

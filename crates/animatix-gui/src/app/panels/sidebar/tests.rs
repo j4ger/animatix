@@ -15,6 +15,7 @@ struct Navigator {
     commands: ActionQueue,
     selected: ActorSelection,
     collapsed: HashSet<String>,
+    reveal: Option<OutlineReveal>,
 }
 
 impl Navigator {
@@ -30,6 +31,7 @@ impl Navigator {
             commands: ActionQueue::new(),
             selected: ActorSelection::default(),
             collapsed: HashSet::new(),
+            reveal: None,
         }
     }
 
@@ -56,6 +58,7 @@ impl Navigator {
                         selected_actors: &mut self.selected,
                         collapsed_actors: &mut self.collapsed,
                         sidebar_tab: &mut self.tab,
+                        outline_reveal: &mut self.reveal,
                         compact: false,
                         compact_drawer: &mut None,
                     },
@@ -227,6 +230,35 @@ fn outline_scene_choice_keeps_layers_in_place_and_hides_in_single_scene() {
     let single = nav.frame(&single, vec![]);
     assert!(!single.iter().any(|s| s.galley.job.text == "Diagram"));
     assert!(label_center(&single, "graph_rect").y < graph_label.y);
+}
+
+#[test]
+fn outline_reveals_the_incoming_selection_without_switching_transport_scene() {
+    let mut document = composition_document();
+    document.active_scene = Some("Intro".into());
+    let mut nav = Navigator::new(SidebarTab::Outline);
+    let target = ActorTarget::new(Some("Diagram"), "graph_rect");
+    nav.selected.pick(target.clone(), false);
+    nav.egui.data_mut(|data| {
+        data.insert_temp(egui::Id::unique(LAYERS_FILTER_ID), "unrelated".to_owned())
+    });
+    nav.reveal = Some(OutlineReveal {
+        target,
+        needs_scroll: true,
+    });
+
+    let labels = nav.frame(&document, vec![]);
+    assert!(label_center(&labels, "Diagram").y < label_center(&labels, "graph_rect").y);
+    assert_eq!(document.active_scene.as_deref(), Some("Intro"));
+    assert!(nav.commands.is_empty(), "reveal must not issue SelectScene");
+    assert!(!nav.reveal.as_ref().unwrap().needs_scroll);
+    let labels = nav.frame(&document, vec![]);
+    assert!(label_center(&labels, "Diagram").y < label_center(&labels, "graph_rect").y);
+
+    nav.selected.pick(ActorTarget::new(Some("Intro"), "title_rect"), false);
+    let labels = nav.frame(&document, vec![]);
+    assert!(label_center(&labels, "Intro").y < label_center(&labels, "title_rect").y);
+    assert!(nav.reveal.is_none());
 }
 
 fn composition_document() -> DocumentSession {

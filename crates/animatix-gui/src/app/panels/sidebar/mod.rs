@@ -2,7 +2,7 @@
 //!
 //! Focused context struct borrows only the fields the sidebar needs.
 
-use crate::app::preview::actor_selection::ActorSelection;
+use crate::app::preview::actor_selection::{ActorSelection, ActorTarget};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -24,6 +24,12 @@ const EXPLORER_FILTER_ID: &str = "explorer_filter";
 /// Id used to persist the layers filter string in egui's data store.
 const LAYERS_FILTER_ID: &str = "layers_filter";
 
+/// A temporary Outline focus, independent of the current preview scene.
+pub(crate) struct OutlineReveal {
+    pub target: ActorTarget,
+    pub needs_scroll: bool,
+}
+
 /// Shared context for the sidebar panel (tab bar + dispatch only).
 ///
 /// This is a wide struct because it carries everything the sidebar tabs might
@@ -38,6 +44,7 @@ pub(crate) struct SidebarContext<'a> {
     pub commands: &'a mut ActionQueue,
     pub selected_actors: &'a mut ActorSelection,
     pub collapsed_actors: &'a mut HashSet<String>,
+    pub outline_reveal: &'a mut Option<OutlineReveal>,
     pub sidebar_tab: &'a mut SidebarTab,
     /// True when the window is narrow enough to render the compact icon rail
     /// instead of the tab bar + content.
@@ -57,6 +64,7 @@ pub(crate) struct ExplorerContext<'a> {
 }
 
 pub(crate) struct LayersContext<'a> {
+    pub reveal_label: Option<&'a str>,
     pub scene: Option<&'a str>,
     pub timeline: Option<&'a Timeline>,
     pub selected_actors: &'a mut ActorSelection,

@@ -395,6 +395,7 @@ gui-inspector-canvas = Canvas
 gui-inspector-composition = Composition
 gui-inspector-empty-help = Open an .amx file to inspect its preview.
 gui-inspector-global-time = Global time
+gui-inspector-reveal-in-outline = Reveal in Outline
 gui-inspector-go-to-declaration = Go to declaration · { $position }
 gui-inspector-group-annotation = Annotation
 gui-inspector-group-audio = Audio

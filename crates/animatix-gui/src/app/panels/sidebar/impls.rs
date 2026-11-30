@@ -92,18 +92,50 @@ pub(crate) fn sidebar_tab_content_ui(
         SidebarTab::Project => project_ui(ctx, ui),
         SidebarTab::Outline => {
             let active = ctx.document.active_timeline_ref();
+            let composition = ctx.document.composition.as_ref();
+            // A reveal lasts while this actor remains primary. Switching the
+            // transport is not required to inspect the other transition source.
+            if ctx
+                .outline_reveal
+                .as_ref()
+                .is_some_and(|reveal| ctx.selected_actors.primary() != Some(&reveal.target))
+            {
+                *ctx.outline_reveal = None;
+            }
+            let needs_scroll = ctx
+                .outline_reveal
+                .as_mut()
+                .is_some_and(|reveal| std::mem::take(&mut reveal.needs_scroll));
+            let reveal_label = ctx
+                .outline_reveal
+                .as_ref()
+                .filter(|_| needs_scroll)
+                .map(|reveal| reveal.target.label.as_str());
+            let revealed = ctx.outline_reveal.as_ref().and_then(|reveal| {
+                let scene = reveal.target.scene.as_deref()?;
+                let timeline = &composition?.scenes.get(scene)?.timeline;
+                timeline.get_entity_id(&reveal.target.label)?;
+                Some((scene, timeline))
+            });
+            let scene = revealed
+                .map(|(scene, _)| scene)
+                .or_else(|| active.as_ref().and_then(|active| active.scene_name));
+            let timeline = revealed
+                .map(|(_, timeline)| timeline)
+                .or_else(|| active.map(|active| active.timeline));
             scene_picker_ui(
                 &mut ScenesContext {
-                    composition: ctx.document.composition.as_ref(),
-                    active_scene: active.as_ref().and_then(|active| active.scene_name),
+                    composition,
+                    active_scene: scene,
                     commands: ctx.commands,
                 },
                 ui,
             );
             layers_content_ui(
                 &mut LayersContext {
-                    scene: active.as_ref().and_then(|active| active.scene_name),
-                    timeline: active.map(|active| active.timeline),
+                    scene,
+                    timeline,
+                    reveal_label,
                     selected_actors: ctx.selected_actors,
                     collapsed_actors: ctx.collapsed_actors,
                 },

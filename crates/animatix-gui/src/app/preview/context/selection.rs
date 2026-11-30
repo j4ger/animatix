@@ -38,18 +38,24 @@ impl PreviewContext<'_> {
             suppress_click = true;
         }
 
-        // ── End of context-menu / click handling ──
-        if response.clicked_by(egui::PointerButton::Primary)
+        let primary = egui::PointerButton::Primary;
+        let double = response.double_clicked_by(primary);
+        let continued_click = double || response.triple_clicked_by(primary);
+        if response.clicked_by(primary)
             && !is_dragging
             && !self.selection.context_menu_open
             && !suppress_click
             && let Some(click_pos) = response.interact_pointer_pos()
         {
-            self.handle_preview_click(ui, preview_rect, click_pos, hit_regions);
-        }
-
-        if response.double_clicked_by(egui::PointerButton::Primary) && !is_dragging {
-            self.handle_preview_double_click();
+            // egui reports the second press/release as both a click and a
+            // double-click. The first click already chose (or toggled) a layer.
+            // If both clicks reached the same UI frame, handle one pick here.
+            if !continued_click || primary_releases(ui) > 1 {
+                self.handle_preview_click(ui, preview_rect, click_pos, hit_regions);
+            }
+            if double {
+                self.commands.push_back(ShellAction::View(ViewAction::InspectSelection));
+            }
         }
     }
 
@@ -136,11 +142,26 @@ impl PreviewContext<'_> {
                 .push_back(Command::ScrollToLine(span.start_line - 1, span.start_col - 1).into());
         }
     }
+}
 
-    /// Double click inspects, never edits evaluated text.
-    fn handle_preview_double_click(&mut self) {
-        self.commands.push_back(ShellAction::View(ViewAction::ShowInspector));
-    }
+fn primary_releases(ui: &egui::Ui) -> usize {
+    ui.input(|input| {
+        input
+            .events
+            .iter()
+            .filter(|event| {
+                matches!(
+                    event,
+                    egui::Event::PointerButton {
+                        button: egui::PointerButton::Primary,
+                        pressed: false,
+                        ..
+                    }
+                )
+            })
+            .take(2)
+            .count()
+    })
 }
 
 #[cfg(test)]
@@ -154,6 +175,88 @@ mod tests {
     };
     use animatix::timeline::HitRegion;
     use animatix_render::transition::PreviewHitRegions;
+
+    #[test]
+    fn double_click_inspects_first_pick_without_breaking_slow_cycling() {
+        let ctx = egui::Context::default();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100., 100.));
+        let size = animatix::timeline::SceneDimensions {
+            width: 100,
+            height: 100,
+        };
+        let regions = PreviewHitRegions::from_regions(
+            ["ground", "hero"]
+                .into_iter()
+                .map(|actor| HitRegion::new(actor.to_owned(), kurbo::Rect::new(0., 0., 100., 100.)))
+                .collect(),
+        );
+        let mut preview = crate::app::PreviewPaneState::new(3.0, size);
+        preview.viewport.preview_pan = egui::vec2(50.0, 50.0);
+        let mut selection = SelectionState::default();
+        let mut selected = ActorSelection::default();
+        let mut commands = ActionQueue::default();
+        let mut performance = PerformanceMetrics::new();
+        let mut view = PreviewContext {
+            scene_dimensions: size,
+            preview: &mut preview,
+            preview_texture_id: None,
+            commands: &mut commands,
+            selection: &mut selection,
+            selected_actors: &mut selected,
+            hit_regions: &regions,
+            timeline: None,
+            composition: None,
+            active_scene: None,
+            performance_metrics: &mut performance,
+            debug_layout: false,
+            preview_fullscreen: false,
+            debug_spacing: false,
+            rebuild_in_progress: false,
+            has_scene: true,
+            source: None,
+        };
+        let frame = |view: &mut PreviewContext<'_>, time, pressed| {
+            let pos = rect.center();
+            let mut events = vec![egui::Event::PointerMoved(pos)];
+            if let Some(pressed) = pressed {
+                events.push(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            ctx.run_ui(
+                egui::RawInput {
+                    time: Some(time),
+                    events,
+                    screen_rect: Some(rect),
+                    ..Default::default()
+                },
+                |ui| {
+                    let response = ui.interact(rect, egui::Id::new("canvas"), egui::Sense::click());
+                    view.handle_preview_selection(ui, rect, &response);
+                },
+            )
+            .drop_without_applying_deltas();
+        };
+        frame(&mut view, 0.0, None);
+        frame(&mut view, 0.1, Some(true));
+        frame(&mut view, 0.15, Some(false));
+        assert!(view.selected_actors.contains(None, "hero"));
+        frame(&mut view, 0.22, Some(true));
+        frame(&mut view, 0.27, Some(false));
+        assert!(view.selected_actors.contains(None, "hero"));
+        assert!(matches!(
+            view.commands.pop_front(),
+            Some(ShellAction::View(ViewAction::InspectSelection))
+        ));
+        assert!(view.commands.is_empty());
+        frame(&mut view, 0.9, Some(true));
+        frame(&mut view, 0.95, Some(false));
+        assert!(view.selected_actors.contains(None, "ground"));
+        assert!(view.commands.is_empty());
+    }
 
     #[test]
     fn selecting_incoming_actor_keeps_transport_and_alt_click_uses_its_scene() {

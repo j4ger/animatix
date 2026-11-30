@@ -274,6 +274,9 @@ pub(crate) fn detail_visible(tree: &Tree<WorkspaceTab>) -> bool {
 pub(crate) fn show_timeline(tree: &mut Tree<WorkspaceTab>) -> bool {
     show_pane(tree, WorkspaceTab::Timeline)
 }
+pub(crate) fn show_sidebar(tree: &mut Tree<WorkspaceTab>) -> bool {
+    show_pane(tree, WorkspaceTab::Sidebar)
+}
 pub(crate) fn show_inspector(tree: &mut Tree<WorkspaceTab>) -> bool {
     show_pane(tree, WorkspaceTab::Inspector)
 }

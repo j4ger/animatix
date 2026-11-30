@@ -387,6 +387,7 @@ gui-inspector-canvas = 画布
 gui-inspector-composition = 合成
 gui-inspector-empty-help = 打开 .amx 文件以检查场景预览。
 gui-inspector-global-time = 全局时间
+gui-inspector-reveal-in-outline = 在大纲中定位
 gui-inspector-go-to-declaration = 跳转到声明 · { $position }
 gui-inspector-group-annotation = 标注
 gui-inspector-group-audio = 音频

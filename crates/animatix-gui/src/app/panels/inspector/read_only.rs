@@ -1,7 +1,7 @@
 //! Inspection deliberately has no document mutation commands or value editors.
 use super::property_groups::{PropertyKind, build_property_groups};
 use super::{InspectorContext, source};
-use crate::app::commands::Command;
+use crate::app::commands::{Command, ShellAction, ViewAction};
 use crate::app::i18n::{current_language, empty_state, format, text, with_arg};
 use crate::app::panels::panel_frame;
 use animatix::timeline::{EntityId, Timeline};
@@ -129,6 +129,9 @@ fn actor_summary(
     }
     let actor_type = timeline.world().actor_type(id);
     ui.label(actor_type);
+    if ui.link(text(ui, "gui-inspector-reveal-in-outline")).clicked() {
+        ctx.commands.push_back(ShellAction::View(ViewAction::RevealSelectionInOutline));
+    }
     ui.add_space(10.0);
     source_card(ctx, timeline, id, label, actor_type, ui);
     ui.add_space(12.0);

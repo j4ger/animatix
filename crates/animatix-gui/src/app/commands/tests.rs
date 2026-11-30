@@ -124,6 +124,55 @@ outro: Text, text: "Outro"
     }
 
     #[test]
+    fn inspect_and_outline_reveal_preserve_transport_in_docked_and_compact_layouts() {
+        use crate::app::panels::{CompactDrawer, SidebarTab};
+        use crate::app::preview::actor_selection::ActorTarget;
+        let mut shell = shell();
+        shell.document_store = crate::app::test_support::make_document_store(
+            "# Intro\n#0s\nhero: Rect\nplay Outro [fade, 400ms]\n# Outro\n#0s\nhero: Rect\n",
+        );
+        shell.document_store.source.document.active_scene = Some("Intro".into());
+        shell.preview_store.preview.playback.current_time_s = 0.2;
+        shell.preview_store.preview.playback.is_playing = true;
+        let target = ActorTarget::new(Some("Outro"), "hero");
+        shell.ui_store.selection.selected_actors.pick(target.clone(), false);
+
+        for compact in [false, true] {
+            shell.ui_store.view.compact = compact;
+            persistence::set_detail_visible(&mut shell.ui_store.view.tree, !compact);
+            shell.ui_store.view.compact_drawer = None;
+            for _ in 0..2 {
+                shell.handle_action(ShellAction::View(ViewAction::InspectSelection));
+            }
+            if compact {
+                assert_eq!(shell.ui_store.view.compact_drawer, Some(CompactDrawer::Detail));
+            } else {
+                assert!(persistence::detail_visible(&shell.ui_store.view.tree));
+            }
+            persistence::set_pane_visible(
+                &mut shell.ui_store.view.tree,
+                WorkspaceTab::Sidebar,
+                false,
+            );
+            shell.handle_action(ShellAction::View(ViewAction::RevealSelectionInOutline));
+            assert!(matches!(shell.ui_store.sidebar_tab, SidebarTab::Outline));
+            if compact {
+                assert_eq!(shell.ui_store.view.compact_drawer, Some(CompactDrawer::Sidebar));
+            } else {
+                assert!(persistence::pane_visible(
+                    &shell.ui_store.view.tree,
+                    WorkspaceTab::Sidebar
+                ));
+            }
+            assert_eq!(shell.ui_store.selection.outline_reveal.as_ref().unwrap().target, target);
+            assert_eq!(shell.ui_store.selection.selected_actors.primary(), Some(&target));
+            assert_eq!(shell.preview_store.preview.playback.current_time_s(), 0.2);
+            assert!(shell.preview_store.preview.playback.is_playing);
+            assert_eq!(shell.document_store.source.document.active_scene.as_deref(), Some("Intro"));
+        }
+    }
+
+    #[test]
     fn source_navigation_reveals_the_shared_editor_without_toggling_it_closed() {
         let mut shell = shell();
         shell

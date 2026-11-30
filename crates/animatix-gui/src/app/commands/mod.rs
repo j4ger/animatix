@@ -84,6 +84,8 @@ pub enum Command {
 #[derive(Debug, Clone)]
 pub enum ViewAction {
     ShowInspector,
+    InspectSelection,
+    RevealSelectionInOutline,
     UnpinInspector,
     TogglePreviewFullscreen,
     ShowCode,

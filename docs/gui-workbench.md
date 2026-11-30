@@ -147,7 +147,9 @@ pausing. Scenes may use the same actor name; the Inspector shows the selected
 actor's scene, and the most recently added object is the primary selection.
 The Outline can still select objects with no visible canvas hit, including
 objects that have yet to appear. Alt+click on a canvas object jumps to its
-declaration when the current source proves that location.
+declaration when the current source proves that location. Double-click a canvas
+object to open its Inspector. **Reveal in Outline** shows that object's scene
+and row without moving or pausing the playhead.
 
 Inspector values are sampled tracks/defaults, not a full post-layout ECS dump.
 Expression-driven and layout-derived final values can differ. Direct source links
