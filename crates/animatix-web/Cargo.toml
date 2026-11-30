@@ -18,6 +18,7 @@ raster-encode = ["animatix-render/raster-encode"]
 
 [dependencies]
 animatix = { path = "../animatix", default-features = false }
+animatix-analyzer = { path = "../animatix-analyzer" }
 animatix-core = { path = "../animatix-core" }
 animatix-i18n = { path = "../animatix-i18n", default-features = false }
 animatix-syntax = { path = "../animatix-syntax" }
@@ -31,8 +32,6 @@ sha2 = "0.10.9"
 tracing = { workspace = true }
 
 [dev-dependencies]
-# Canonical site teaching sources need the same authored-property diagnostics as CLI check.
-animatix-analyzer = { path = "../animatix-analyzer" }
 # Native host tests exercise the full text pipeline; wasm packages built for
 # the web load the external font pack instead of embedding these bytes.
 animatix = { path = "../animatix", features = ["bundled-fonts"] }

@@ -32,6 +32,38 @@ impl AmxPlayer {
         self.target.as_ref().and_then(|t| t.step_prev(current_time_s))
     }
 
+    /// Presentation transport command, separate from the browser playback clock.
+    pub fn presentation_step(
+        &self,
+        time: f64,
+        playing: bool,
+        backward: bool,
+    ) -> Result<JsValue, JsError> {
+        use animatix::composition::presentation::{self, StepDecision};
+        let Some(target) = &self.target else {
+            return Ok(JsValue::UNDEFINED);
+        };
+        let decision = if backward {
+            presentation::step_back(target.pause_points_s(), time)
+        } else {
+            presentation::step_forward(target.pause_points_s(), time, self.duration_s, playing)
+        };
+        let payload = match decision {
+            StepDecision::PauseAt(t) => ("pause", Some(t)),
+            StepDecision::PauseAtStart => ("start", Some(0.0)),
+            StepDecision::ResumeToStep => ("step", None),
+            StepDecision::ResumeToEnd => ("end", None),
+            StepDecision::Restart => ("restart", Some(0.0)),
+        };
+        serde_wasm_bindgen::to_value(&payload).map_err(|error| JsError::new(&error.to_string()))
+    }
+
+    pub fn presentation_crossed_pause(&self, old: f64, next: f64) -> Option<f64> {
+        self.target.as_ref().and_then(|target| {
+            animatix::composition::presentation::crossed_pause(target.pause_points_s(), old, next)
+        })
+    }
+
     /// Set raster scale, clamped to `MIN_RENDER_SCALE..=MAX_RENDER_SCALE`, and
     /// return the effective value. GPU cost tracks raster pixels; layout uses
     /// unscaled scene dimensions. The blit fits the raster to the canvas.

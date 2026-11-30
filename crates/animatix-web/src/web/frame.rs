@@ -7,10 +7,7 @@ use animatix::timeline::effects::FilterBackend;
 use animatix::timeline::frame_signature::FrameSignature;
 use animatix::timeline::{DebugRenderOptions, RuntimeInputs, SceneDimensions, Timeline};
 pub(super) use animatix_render::frame_gpu::FrameGpu as FrameRenderer;
-use animatix_render::frame_gpu::TransitionFrame;
-use animatix_render::transition::{
-    TransitionCompositor, collect_flip_pairs, encode_flip_overlay, plan_shared_actors,
-};
+use animatix_render::transition::{TransitionCompositor, TransitionPlan};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 use wgpu::CurrentSurfaceTexture;
@@ -371,15 +368,14 @@ fn render_document_inner(
             to_timeline.set_raster_scale(scale);
             from_timeline.set_spatial_quality(f64::from(ctx.spatial_quality));
             to_timeline.set_spatial_quality(f64::from(ctx.spatial_quality));
-            let shared = plan_shared_actors(from_timeline, blend.from_local, to_timeline, to_local);
-            let flip_items = collect_flip_pairs(
-                &shared,
-                from_timeline,
-                blend.from_local,
-                to_timeline,
-                to_local,
+            let mut frame = TransitionPlan::new(
+                (from_timeline, blend.from_local),
+                (to_timeline, to_local),
                 ctx.dims,
                 DebugRenderOptions::default(),
+                blend.progress as f32,
+                &blend.id,
+                blend.easing,
             );
             let to = ensure_offscreen(
                 targets.secondary,
@@ -405,7 +401,7 @@ fn render_document_inner(
                     timeline: from_timeline,
                     scene: Some(&blend.from_scene),
                     time_s: blend.from_local,
-                    suppressed: &shared.suppressed_from,
+                    suppressed: frame.suppressed_from(),
                 },
                 None,
             )?;
@@ -416,27 +412,22 @@ fn render_document_inner(
                     timeline: to_timeline,
                     scene: Some(&blend.to_scene),
                     time_s: to_local,
-                    suppressed: &shared.suppressed_to,
+                    suppressed: frame.suppressed_to(),
                 },
                 None,
             )?;
-            let progress = blend.progress as f32;
-            let overlay = (!flip_items.is_empty())
-                .then(|| encode_flip_overlay(&flip_items, progress, blend.easing));
+            let overlay = frame.overlay((&[], &[]));
             let raster = kurbo::Affine::scale(f64::from(
                 ctx.scale.clamp(MIN_RENDER_SCALE, MAX_RENDER_SCALE),
             ));
             ctx.renderer.render_transition(
                 compositor,
-                TransitionFrame {
-                    from: &from.view,
-                    to: &to.view,
-                    output: &composite_target.view,
-                    progress,
-                    id: &blend.id,
-                    easing: blend.easing,
-                    overlay: overlay.as_ref().map(|scene| (scene, raster)),
-                },
+                frame.frame(
+                    &from.view,
+                    &to.view,
+                    &composite_target.view,
+                    overlay.as_ref().map(|scene| (scene, raster)),
+                ),
                 surface,
             )?;
             Ok(composite_target.texture.clone())

@@ -5,10 +5,8 @@ use super::renderer::ReadbackAlpha;
 use super::{
     CanvasMapping, OffscreenRenderer, PendingFrame, RenderedFrame, render_timeline_into_frame_gpu,
 };
-use crate::frame_gpu::{FrameCommands, TransitionFrame};
-use crate::transition::{
-    TransitionCompositor, collect_flip_pairs, encode_flip_overlay, plan_shared_actors,
-};
+use crate::frame_gpu::FrameCommands;
+use crate::transition::{TransitionCompositor, TransitionPlan};
 
 #[derive(Clone, Copy)]
 enum TransitionSceneSide {
@@ -185,22 +183,15 @@ impl OffscreenRenderer {
             self.compositor =
                 Some(TransitionCompositor::new(&self.device).map_err(|e| e.to_string())?);
         }
-        // Match `shared_id` at each side's local time. Shared actors paint in the overlay instead.
-        let shared = plan_shared_actors(from_timeline, from_time, to_timeline, to_time);
-        let mut flip_items = collect_flip_pairs(
-            &shared,
-            from_timeline,
-            from_time,
-            to_timeline,
-            to_time,
+        let mut frame = TransitionPlan::new(
+            (from_timeline, from_time),
+            (to_timeline, to_time),
             mapping.logical,
             debug_options,
+            progress,
+            &transition_id,
+            easing,
         );
-
-        if !omit.0.is_empty() || !omit.1.is_empty() {
-            flip_items.retain(|pair| !pair.is_omitted(omit.0, omit.1));
-        }
-
         // Drop each evaluated scene before evaluating the other side.
         self.render_transition_scene(
             TransitionSceneSide::Outgoing,
@@ -208,7 +199,7 @@ impl OffscreenRenderer {
             from_time,
             mapping,
             debug_options,
-            &shared.suppressed_from,
+            frame.suppressed_from(),
             omit.0,
         )?;
         self.render_transition_scene(
@@ -217,7 +208,7 @@ impl OffscreenRenderer {
             to_time,
             mapping,
             debug_options,
-            &shared.suppressed_to,
+            frame.suppressed_to(),
             omit.1,
         )?;
 
@@ -227,20 +218,16 @@ impl OffscreenRenderer {
         let output_view = views.output.clone();
         let compositor =
             self.compositor.as_ref().ok_or_else(|| "Missing compositor".to_string())?;
-        let overlay =
-            (!flip_items.is_empty()).then(|| encode_flip_overlay(&flip_items, progress, easing));
+        let overlay = frame.overlay(omit);
         let mut commands = FrameCommands::default();
         let result = self.core.frame.encode_transition(
             compositor,
-            TransitionFrame {
-                from: &view_a,
-                to: &view_b,
-                output: &output_view,
-                progress,
-                id: &transition_id,
-                easing,
-                overlay: overlay.as_ref().map(|scene| (scene, mapping.transform)),
-            },
+            frame.frame(
+                &view_a,
+                &view_b,
+                &output_view,
+                overlay.as_ref().map(|scene| (scene, mapping.transform)),
+            ),
             &mut commands,
         );
         self.submit_canvas_readback(mapping, ReadbackAlpha::MayBePremultiplied, commands, result)

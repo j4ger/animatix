@@ -1,4 +1,5 @@
 use super::*;
+use animatix::composition::presentation::{self, StepDecision};
 
 pub(crate) fn format_timecode(time: f64, fps: f32) -> String {
     let total_seconds = time.max(0.0);
@@ -131,8 +132,11 @@ impl PlaybackController {
         let next_time = old_time + dt;
 
         if self.presentation_mode
-            && dt > 0.0
-            && let Some(&p) = self.pause_points_s.iter().find(|&&p| p > old_time && p <= next_time)
+            && let Some(p) = presentation::crossed_pause(
+                self.pause_points_s.iter().copied(),
+                old_time,
+                next_time,
+            )
         {
             self.current_time_s = p;
             self.is_playing = false;
@@ -183,36 +187,30 @@ impl PlaybackController {
     }
 
     pub(crate) fn presentation_step_next(&mut self) {
-        if let Some(&next_p) = self.pause_points_s.iter().find(|&&p| p > self.current_time_s) {
-            if self.is_playing {
-                self.current_time_s = next_p;
-                self.is_playing = false;
-                self.paused_at_step = true;
-            } else {
-                self.is_playing = true;
-                self.paused_at_step = false;
-            }
-        } else if self.current_time_s >= self.duration_s {
-            self.current_time_s = 0.0;
-            self.is_playing = true;
-            self.paused_at_step = false;
-        } else {
-            self.is_playing = true;
-            self.paused_at_step = false;
-        }
+        let decision = presentation::step_forward(
+            self.pause_points_s.iter().copied(),
+            self.current_time_s,
+            self.duration_s,
+            self.is_playing,
+        );
+        self.apply_presentation_step(decision);
     }
 
     pub(crate) fn presentation_step_prev(&mut self) {
-        if let Some(&prev_p) = self.pause_points_s.iter().rev().find(|&&p| p < self.current_time_s)
-        {
-            self.current_time_s = prev_p;
-            self.is_playing = false;
-            self.paused_at_step = true;
-        } else {
+        let decision =
+            presentation::step_back(self.pause_points_s.iter().copied(), self.current_time_s);
+        self.apply_presentation_step(decision);
+    }
+
+    fn apply_presentation_step(&mut self, decision: StepDecision) {
+        if let StepDecision::PauseAt(time) = decision {
+            self.current_time_s = time;
+        } else if matches!(decision, StepDecision::PauseAtStart | StepDecision::Restart) {
             self.current_time_s = 0.0;
-            self.is_playing = false;
-            self.paused_at_step = true;
         }
+        self.is_playing =
+            !matches!(decision, StepDecision::PauseAt(_) | StepDecision::PauseAtStart);
+        self.paused_at_step = !self.is_playing;
     }
 
     pub(crate) fn toggle_presentation_mode(&mut self) {

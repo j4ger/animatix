@@ -88,6 +88,7 @@ async function createPlayer(shell: HTMLElement): Promise<Player> {
     player.lang = document.documentElement.lang;
     player.setAttribute('aspect', shell.dataset.aspect!);
     for (const flag of ['sealed', 'no-veil', 'eager']) player.setAttribute(flag, '');
+    player.setAttribute('data-editor-diagnostics', '');
     if (shell.closest('[data-workspace]')?.querySelector('[data-project-download]')) {
       player.setAttribute('data-project-export', '');
     }

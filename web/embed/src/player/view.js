@@ -9,7 +9,7 @@ const {
   ASPECTS, arbitrateConcurrency,
 } = core;
 import { AmxPlayerBase } from "./base.js";
-import { buildDiagnosticError, cancellationError, dispatchPlayerError, playerError } from "./errors.js";
+import { buildDiagnosticError, cancellationError, dispatchPlayerError, mergeSourceDiagnostics, playerError } from "./errors.js";
 import {
   fetchFontFace, fetchOverlayFont, fetchPreparedAssets, fetchMissingModules, fetchSource,
 } from "./runtime.js";
@@ -431,8 +431,21 @@ export class AmxPlayerView extends AmxPlayerBase {
       prepared?.free?.();
       throw playerError(new Error("import graph exceeded the 32-module preparation limit"), "build");
     }
+    let editorDiagnostics = [];
+    if (this.hasAttribute("data-editor-diagnostics")) {
+      // The last successful snapshot can provide imports while the draft
+      // contains a parse error; it must never substitute for actual fetches.
+      const previous = this._loadedBundle?.sourceUrl === sourceUrl ? this._loadedBundle.modules : [];
+      const knownModules = Object.fromEntries([...previous, ...modules]);
+      try {
+        editorDiagnostics = runtime.module.editor_diagnostics(source, knownModules);
+      } catch (error) {
+        prepared.free?.();
+        throw playerError(error, "build");
+      }
+    }
     if (!analysis.ok) {
-      const error = buildDiagnosticError(analysis.diagnostics, "source analysis failed");
+      const error = buildDiagnosticError(mergeSourceDiagnostics(analysis.diagnostics, editorDiagnostics), "source analysis failed");
       prepared.free?.();
       throw playerError(error, "resource");
     }
@@ -479,10 +492,14 @@ export class AmxPlayerView extends AmxPlayerBase {
       const fontFaces = projectFontsOnly ? [] : selectFontFaces(runtime, analysis.fonts ?? {});
       const defaultFonts = await Promise.all(fontFaces.map((face) => fetchFontFace(runtime, face, signal)));
       const overlayFonts = projectFontsOnly ? [] : await Promise.all(this._fontUrls().map((url) => fetchOverlayFont(runtime, url, signal)));
-      return { prepared, analysis, assets, videos, fontBytes: [...defaultFonts, ...overlayFonts], sourceUrl, modules, vars };
+      return { prepared, analysis, editorDiagnostics, assets, videos, fontBytes: [...defaultFonts, ...overlayFonts], sourceUrl, modules, vars };
     } catch (error) {
       releasePreparedBundle({ prepared, videos });
-      throw playerError(error, "resource");
+      const normalized = playerError(error, "resource");
+      if (editorDiagnostics.length && normalized.kind !== "cancel") {
+        normalized.diagnostics = mergeSourceDiagnostics(normalized.diagnostics, editorDiagnostics);
+      }
+      throw normalized;
     }
   }
 
@@ -582,7 +599,7 @@ export class AmxPlayerView extends AmxPlayerBase {
       candidate = await this._prepareDocument(runtime, text, sceneSrc, vars, controller.signal);
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
       const result = this._buildPrepared(this._player, candidate);
-      const diags = result?.diagnostics ?? [];
+      const diags = mergeSourceDiagnostics(result?.diagnostics, candidate.editorDiagnostics);
       if (!result?.ok) throw this._buildError(diags);
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
       const oldBundle = this._loadedBundle;
@@ -795,7 +812,7 @@ export class AmxPlayerView extends AmxPlayerBase {
       );
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
       const result = this._buildPrepared(player, candidate);
-      const diags = result?.diagnostics ?? [];
+      const diags = mergeSourceDiagnostics(result?.diagnostics, candidate.editorDiagnostics);
       if (!result?.ok) throw this._buildError(diags);
       if (!this._isCurrentOperation(generation)) throw cancellationError("Operation superseded");
       const previous = this._loadedBundle;

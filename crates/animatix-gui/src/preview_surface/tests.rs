@@ -940,3 +940,61 @@ fn benchmark_legacy_copy_versus_direct_srgb_view() {
         median_ms(direct_samples),
     );
 }
+
+#[test]
+fn composition_preview_renders_shared_overlay_at_exact_incoming_keyframe() {
+    let Some((device, queue)) = device_or_skip() else {
+        return;
+    };
+    let composition = build_composition(
+        r#"
+# From
+config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 0.5 }
+#0s
+hero: Rect, at: (16, 32), size: (10, 10), color: hex_color("ff0000"), shared_id: "hero"
+play To [fade, 400ms]
+
+# To
+config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 0.5 }
+#0s
+arrival: Rect, at: (48, 32), size: (10, 10), color: hex_color("ff0000"), shared_id: "hero"
+#0.2s
+cue: Rect, at: (56, 8), size: (5, 5), color: blue
+"#,
+    );
+    let exact = 0.3_f64;
+    assert_eq!(composition.scene_start_times["To"], 0.1);
+    assert_eq!(composition.evaluate(exact).2.unwrap().to_local, 0.2);
+
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let mut preview = PreviewSurface::new(&device, &queue).unwrap();
+    preview.set_dimensions(
+        &device,
+        SceneDimensions {
+            width: 64,
+            height: 64,
+        },
+    );
+    let debug = DebugRenderOptions {
+        compute_hit_regions: true,
+        ..Default::default()
+    };
+    preview
+        .render_composition(&device, &queue, &composition, exact.next_down(), debug)
+        .unwrap();
+    assert!(!preview.hit_regions().iter().any(|(name, _)| name == "cue"));
+    preview.render_composition(&device, &queue, &composition, exact, debug).unwrap();
+    assert!(preview.hit_regions().iter().any(|(name, _)| name == "cue"));
+
+    let hero = preview.hit_regions().iter().find(|(name, _)| name == "hero").unwrap();
+    assert!((hero.1.center().x - 32.).abs() < 0.001, "{hero:?}");
+    assert!(!preview.hit_regions().iter().any(|(name, _)| name == "arrival"));
+    let [red, green, blue, _] = sample_pixel(
+        &device,
+        &queue,
+        &SamplingPipeline::new(&device),
+        preview.sample_view().unwrap(),
+    );
+    assert!(red > 200 && green < 50 && blue < 50, "midpoint pixel: {red} {green} {blue}");
+    assert_no_validation_error(&device, scope);
+}

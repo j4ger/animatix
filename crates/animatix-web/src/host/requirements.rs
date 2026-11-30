@@ -487,20 +487,34 @@ impl Requirements<'_> {
             self.analysis.fonts.dynamic = true;
         }
         self.has_legend_host |= info.capabilities.legend_host;
-        if info.capabilities.transcript {
-            for prop in props.iter().filter(|prop| prop.name == "transcript") {
-                self.transcript(&prop.value, label);
-            }
-        }
         if ty == "Captions" {
             self.caption_sources.insert(label.to_string());
-            for prop in props.iter().filter(|prop| prop.name == "source") {
-                self.caption_source(&prop.value);
-            }
         }
-        if ty == "Video" {
-            for prop in props.iter().filter(|prop| prop.name == "source") {
-                self.asset("video", &prop.value, label);
+        use animatix::resource_paths::{ResourceKind, resource_kind};
+        for prop in props {
+            match resource_kind(Some(ty), &prop.name) {
+                Some(ResourceKind::Transcript) => self.transcript(&prop.value, label),
+                Some(
+                    kind @ (ResourceKind::Image
+                    | ResourceKind::Svg
+                    | ResourceKind::Video
+                    | ResourceKind::SourceText),
+                ) => {
+                    let kind = match kind {
+                        ResourceKind::Image => "image",
+                        ResourceKind::Svg => "svg",
+                        ResourceKind::Video => "video",
+                        _ => "source-text",
+                    };
+                    self.asset(kind, &prop.value, label);
+                },
+                Some(ResourceKind::TypstModules) => {
+                    self.asset_list("source-text", &prop.value, label, true)
+                },
+                Some(ResourceKind::FontList) => self.asset_list("font", &prop.value, label, false),
+                _ if ty == "Captions" && prop.name == "source" => self.caption_source(&prop.value),
+                _ if ty == "Code" && prop.name == "diff_from" => self.text_value(prop),
+                _ => {}, // Audio transport is browser-managed; other properties name no file.
             }
         }
         if ty == "Equation" || ty == "Fragment" {
@@ -514,20 +528,6 @@ impl Requirements<'_> {
                 &mut self.analysis.fonts.families,
                 animatix::renderer::text::DEFAULT_CODE_FONT_FAMILY.to_string(),
             );
-        }
-        if matches!(ty, "Code" | "Typst") {
-            for prop in props {
-                match prop.name.as_str() {
-                    "text_file" | "diff_file" => {
-                        self.asset("source-text", &prop.value, label);
-                    },
-                    "diff_from" => self.text_value(prop),
-                    "typst_modules" if ty == "Typst" => {
-                        self.asset_list("source-text", &prop.value, label, true)
-                    },
-                    _ => {}, // The remaining text properties do not name files.
-                }
-            }
         }
         if info.capabilities.text_paths
             || info.capabilities.plot_geometry
@@ -552,12 +552,6 @@ impl Requirements<'_> {
             } else {
                 self.legend_text.push(prettify_legend_label(label));
             }
-        }
-        if matches!(ty, "Image" | "Svg")
-            && let Some(prop) = props.iter().find(|prop| prop.name == "url")
-        {
-            // Errors are recorded in analysis; image URLs need no extra text closure.
-            let _ = self.asset(if ty == "Svg" { "svg" } else { "image" }, &prop.value, label);
         }
     }
 
@@ -648,7 +642,9 @@ impl<'ast> AstVisitor<'ast> for Requirements<'_> {
             },
             Stmt::Config { settings, .. } => {
                 for prop in settings {
-                    if prop.name == "font_files" {
+                    if animatix::resource_paths::resource_kind(None, &prop.name)
+                        == Some(animatix::resource_paths::ResourceKind::FontList)
+                    {
                         self.asset_list("font", &prop.value, "font_files", false);
                     }
                     if prop.name == "font_files_only"

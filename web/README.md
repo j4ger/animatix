@@ -95,11 +95,12 @@ initial load or a successful edit, `player.buildDiagnostics` is a detached
 copy of that document's diagnostics. A failed build rejects with
 `.diagnostics` attached and retains the last successful preview.
 
-The Playground and inline editors show warnings from successful builds as well
-as errors, with severity, phase and line/column when available. Diagnostic
-text uses the same Fluent catalog as Studio where a translation exists.
-Click an issue
-in the current file to select its source location. Issues in imports or without
+The Playground and inline editors combine compiler diagnostics with the
+same static analysis used by Studio. A malformed line can still yield
+diagnostics farther down the draft. Static feedback does not decide whether
+a successful build replaces the preview. Where a translation exists, compiler
+diagnostics use Studio's Fluent catalog. Click an issue in the current file
+to select its source location. Issues in imports or without
 a location remain visible without jumping to an unrelated line. The list also
 reports issues on the currently presented frame when the editor matches the
 preview. Reset restores the original source; edits live only on the page.

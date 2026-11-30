@@ -1,6 +1,9 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 
+mod frame;
+pub use frame::TransitionPlan;
+
 mod shared_shape;
 mod shared_text;
 
@@ -460,6 +463,7 @@ pub struct FlipItem {
     to: SceneItem,
     text_geometry: Option<(f64, kurbo::Vec2)>,
     fade_through: bool,
+    pick_bounds: Option<(kurbo::Rect, kurbo::Rect)>,
 }
 
 impl FlipItem {
@@ -530,11 +534,21 @@ pub fn collect_flip_pairs(
             let text_geometry = shared_text::text_geometry(&from, to);
             let fade_through = text_geometry.is_none()
                 && to_timeline.shared_text_fade_through(to_label, sample_tick_millis(to_time_s));
+            let pick_bounds = if debug_options.compute_hit_regions {
+                from_program
+                    .precise_bounds
+                    .get(&from.label)
+                    .copied()
+                    .zip(to_program.precise_bounds.get(&to.label).copied())
+            } else {
+                None
+            };
             items.push(FlipItem {
                 from,
                 to: to.clone(),
                 text_geometry,
                 fade_through,
+                pick_bounds,
             });
         }
     }
@@ -557,6 +571,7 @@ pub fn encode_flip_overlay(
         to: to_item,
         text_geometry,
         fade_through,
+        ..
     } in pairs
     {
         let from_coeffs = from_item.transform.as_coeffs();

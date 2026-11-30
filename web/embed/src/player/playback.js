@@ -399,7 +399,7 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     const nextTime = oldTime + dtEff;
 
     if (this._isPresentation() && this._pausePoints.length > 0) {
-      const nextPause = this._pausePoints.find((p) => p > oldTime && p <= nextTime);
+      const nextPause = this._player?.presentation_crossed_pause(oldTime, nextTime);
       if (nextPause !== undefined) {
         this._time = nextPause;
         this._restTime = nextPause;

@@ -25,7 +25,10 @@ pub(super) fn apply(timeline: &mut Timeline, ast: &[Stmt], diagnostics: &mut Vec
     if project_only {
         timeline.font_context = std::sync::Arc::new(crate::renderer::text::FontContext::empty());
     }
-    for setting in settings.filter(|setting| setting.name == "font_files") {
+    for setting in settings.filter(|setting| {
+        crate::resource_paths::resource_kind(None, &setting.name)
+            == Some(crate::resource_paths::ResourceKind::FontList)
+    }) {
         if let Err(error) = register(timeline, &setting.value) {
             diagnostics.push(
                 Diagnostic::error(

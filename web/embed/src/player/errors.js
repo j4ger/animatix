@@ -66,3 +66,19 @@ export function cancellationError(message = "Operation cancelled", cause) {
   if (cause !== undefined) error.cause = cause;
   return error;
 }
+
+/// Prefer compiler diagnostics where the editor and build identify the same issue.
+export function mergeSourceDiagnostics(build = [], editor = []) {
+  const key = ({code, file, line, column, subject, message}) =>
+    JSON.stringify([code, file ?? null, line, column, subject ?? message]);
+  const seen = new Set();
+  const at = ({line, column}) => `${line}:${column}`;
+  const coveredParse = new Set(build.filter(item => item.phase === "parse" && !item.file).map(at));
+  return [...build, ...editor.filter(item => item.phase !== "parse" || !coveredParse.has(at(item)))]
+    .filter(item => {
+      const id = key(item);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+}

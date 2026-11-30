@@ -7,7 +7,7 @@ use std::path::Path;
 use animatix_syntax::ast::{Expr, InlineItem, Property, Stmt};
 use animatix_syntax::module::{
     LoadedProgram, ModuleError, ModuleGraph,
-    resource_markers::{ARGUMENT, LIST, PATH},
+    resource_markers::{ARGUMENT, LIST, PATH, PROJECT_PATH},
 };
 use animatix_syntax::visit::{AstFolder, walk_fold_inline_item, walk_fold_stmt};
 use url::Url;
@@ -53,6 +53,43 @@ fn module_url(entry_url: &Url, entry: &Path, path: &Path) -> String {
     entry_url.join(&path).map_or_else(|_| path.into_owned(), Into::into)
 }
 
+/// Authored resource properties, shared by path binding and Web prefetch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResourceKind {
+    /// Raster image URL.
+    Image,
+    /// Vector image URL.
+    Svg,
+    /// Video source URL.
+    Video,
+    /// Audio source URL, handled by the host transport.
+    Audio,
+    /// Narration or caption source, relative to its declaration.
+    Transcript,
+    /// Code, diff, or Typst text file relative to the project entry.
+    SourceText,
+    /// List of project-entry-relative font files.
+    FontList,
+    /// Pairs of virtual names and project-entry-relative Typst files.
+    TypstModules,
+}
+
+/// Classify an actor property, or a scene/config setting when `actor` is None.
+pub fn resource_kind(actor: Option<&str>, property: &str) -> Option<ResourceKind> {
+    use ResourceKind::*;
+    Some(match (actor, property) {
+        (Some("Image"), "url") => Image,
+        (Some("Svg"), "url") => Svg,
+        (Some("Video"), "source") => Video,
+        (Some("Audio"), "source") => Audio,
+        (Some("Audio" | "Captions"), "transcript") => Transcript,
+        (Some("Code" | "Typst"), "text_file") | (Some("Code"), "diff_file") => SourceText,
+        (Some("Typst"), "typst_modules") => TypstModules,
+        (None, "font_files") => FontList,
+        _ => return None,
+    })
+}
+
 struct Origin {
     base: Expr,
     project: Expr,
@@ -75,40 +112,35 @@ impl Origin {
 
     fn declaration(&self, ty: &str, properties: &mut [Property]) {
         let built_in = animatix_core::builtins::catalog::catalog_lookup(ty).is_some();
-        for prop in properties.iter_mut() {
-            let value = std::mem::replace(&mut prop.value, Expr::Unit);
-            prop.value = match (ty, prop.name.as_str()) {
-                ("Image" | "Svg", "url")
-                | ("Audio" | "Video", "source")
-                | ("Audio" | "Captions", "transcript") => self.path(value),
-                _ if !built_in => self.argument(value),
-                _ => value, // Other primitive properties are not source-relative resources.
-            };
-        }
-        if matches!(ty, "Code" | "Typst") {
-            self.project_properties(properties);
-        }
+        self.properties(Some(ty), properties, !built_in);
     }
 
-    fn project_properties(&self, properties: &mut [Property]) {
-        if !self.web {
-            return; // Native's project directory already resolves these resources.
-        }
+    fn properties(&self, ty: Option<&str>, properties: &mut [Property], arguments: bool) {
         for prop in properties {
             let value = std::mem::replace(&mut prop.value, Expr::Unit);
-            prop.value = match prop.name.as_str() {
-                "text_file" | "diff_file" => {
-                    Expr::call(PATH, vec![self.project.clone(), Expr::Bool(true), value])
+            prop.value = match resource_kind(ty, &prop.name) {
+                Some(
+                    ResourceKind::Image
+                    | ResourceKind::Svg
+                    | ResourceKind::Video
+                    | ResourceKind::Audio
+                    | ResourceKind::Transcript,
+                ) => self.path(value),
+                Some(ResourceKind::SourceText) if self.web => {
+                    Expr::call(PROJECT_PATH, vec![self.project.clone(), value])
                 },
-                "font_files" | "typst_modules" => Expr::call(
-                    LIST,
-                    vec![
-                        self.project.clone(),
-                        value,
-                        Expr::Bool(prop.name == "typst_modules"),
-                    ],
-                ),
-                _ => value, // Not a project-relative resource.
+                Some(kind @ (ResourceKind::FontList | ResourceKind::TypstModules)) if self.web => {
+                    Expr::call(
+                        LIST,
+                        vec![
+                            self.project.clone(),
+                            value,
+                            Expr::Bool(kind == ResourceKind::TypstModules),
+                        ],
+                    )
+                },
+                _ if arguments => self.argument(value),
+                _ => value, // Native resolves project files through the project loader.
             };
         }
     }
@@ -135,7 +167,7 @@ impl AstFolder for Origin {
             | Stmt::Scene {
                 config: settings, ..
             } => {
-                self.project_properties(settings);
+                self.properties(None, settings, false);
             },
             _ => {}, // No resource properties at this node.
         }
@@ -221,7 +253,12 @@ pub(crate) fn evaluate(
                 (_, Value::Str(path)),
             ],
         ) => resolve(base, *web, path).map(Value::Str),
-        (PATH, _) => Err(EvalError::TypeMismatch("resource path must be a string".into())),
+        (PROJECT_PATH, [(_, Value::Str(base)), (_, Value::Str(path))]) => {
+            resolve(base, true, path).map(Value::Str)
+        },
+        (PATH | PROJECT_PATH, _) => {
+            Err(EvalError::TypeMismatch("resource path must be a string".into()))
+        },
         (
             LIST,
             [

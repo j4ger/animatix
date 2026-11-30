@@ -306,12 +306,12 @@ impl BuildTarget {
 
     /// The next pause point strictly after the requested sample time.
     pub fn step_next(&self, seconds: f64) -> Option<f64> {
-        self.pause_points_s().find(|&t| t > seconds)
+        super::presentation::next_pause(self.pause_points_s(), seconds)
     }
 
     /// The previous pause point strictly before the requested sample time.
     pub fn step_prev(&self, seconds: f64) -> Option<f64> {
-        self.pause_points_s().rfind(|&t| t < seconds)
+        super::presentation::previous_pause(self.pause_points_s(), seconds)
     }
 
     fn set_asset_source_base(&mut self, source_path: &std::path::Path) {

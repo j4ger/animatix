@@ -370,3 +370,92 @@ if gate.opacity > 0 {
         assert!(prepared.with_transcript_sources(&[input.clone(), input]).is_err());
     }
 }
+
+#[cfg(feature = "rich-text")]
+#[test]
+fn project_text_resources_use_entry_directory_on_both_hosts() {
+    use animatix::{
+        composition::BuildTarget,
+        renderer::text::FontContext,
+        timeline::{BuildOptions, BuildQuality, assets::AssetCache},
+    };
+    use animatix_syntax::module::ModuleGraph;
+    use std::{
+        path::{Path, PathBuf},
+        sync::Arc,
+    };
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../animatix/tests/fixtures/project-resource-origin")
+        .canonicalize()
+        .unwrap();
+    let entry = root.join("main.amx");
+    let source = std::fs::read_to_string(&entry).unwrap();
+    let module = "parts/reader.amx";
+    let sources = [
+        "snippet.rs",
+        "next.rs",
+        "old.rs",
+        "equation.typ",
+        "shared.typ",
+    ];
+    let modules = [(PathBuf::from(module), std::fs::read_to_string(root.join(module)).unwrap())];
+    let base = "https://example.test/project";
+    let prepared =
+        super::prepare_document(&source, &modules, &[], Some(&format!("{base}/entry.amx")));
+    assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
+    let mut assets = AssetCache::new();
+    let mut payloads = Vec::new();
+    for file in sources {
+        let id = format!("{base}/{file}");
+        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        assert!(
+            prepared
+                .analysis
+                .assets
+                .iter()
+                .any(|asset| asset.id == id && asset.kind == "source-text"),
+            "{:?}",
+            prepared.analysis.assets
+        );
+        assets.insert_text_source(&id, text.clone());
+        payloads.push((id, text));
+    }
+    assert_eq!(prepared.analysis.assets.len(), sources.len());
+    let prepared = prepared.with_transcript_sources(&payloads).unwrap();
+    let web = super::build_prepared(
+        &prepared,
+        Arc::new(FontContext::new()),
+        BuildQuality::Production,
+        Some(Arc::new(assets)),
+    );
+    assert!(web.result.ok, "{:?}", web.result.diagnostics);
+    let Some(BuildTarget::SingleScene(web)) = web.target else {
+        panic!("expected timeline");
+    };
+
+    let (_, program) =
+        animatix::resource_paths::load(&mut ModuleGraph::new(), &entry, None, None).unwrap();
+    let expanded = program.expand_components().unwrap();
+    let native = BuildTarget::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        Some(&entry),
+        BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert!(native.diagnostics.iter().all(|d| !d.is_error()), "{:?}", native.diagnostics);
+    let BuildTarget::SingleScene(native) = native.output else {
+        panic!("expected timeline");
+    };
+
+    let web_usage: std::collections::HashMap<_, _> = web.asset_usage().collect();
+    let native_usage: std::collections::HashMap<_, _> = native.asset_usage().collect();
+    for file in sources {
+        let web_key = format!("{base}/{file}");
+        let native_key = root.join(file).to_string_lossy().into_owned();
+        assert_eq!(web_usage.get(&web_key), native_usage.get(&native_key), "{file}");
+        assert!(web_usage.contains_key(&web_key), "{file} missing from actual build");
+    }
+}

@@ -8,8 +8,10 @@ use super::{FnTemplate, InstanceFnRegistry};
 
 /// A plain string with its component argument's source base.
 pub const ARGUMENT: &str = "\0resource_argument";
-/// Resolve one media property or project file.
+/// Resolve one media property using source/argument provenance.
 pub const PATH: &str = "\0resource_path";
+/// Resolve a single file from the project entry, ignoring argument provenance.
+pub const PROJECT_PATH: &str = "\0project_resource_path";
 /// Resolve a list of project files.
 pub const LIST: &str = "\0resource_list";
 

@@ -255,44 +255,29 @@ export class AmxPlayerInput extends AmxPlayerLoad {
 
   /// Advance to the next presentation pause point, or resume playing towards it.
   stepNext() {
-    if (this._state !== "ready") return;
-    const nextP = this._pausePoints.find((p) => p > this._time);
-    if (nextP !== undefined) {
-      if (this._playing) {
-        // Fast-forward immediately to the target step and pause
-        this.seek(nextP);
-        this.pause();
-        this._triggerStepHud();
-      } else {
-        // Resume playing towards nextP
-        this._pausedAtStep = false;
-        this.play();
-        this._triggerSkipHud("Step »", true);
-      }
-    } else if (this._time >= this._duration) {
-      this.seek(0);
-      this._pausedAtStep = false;
-      this.play();
-      this._triggerSkipHud("Restart", true);
-    } else {
-      this._pausedAtStep = false;
-      this.play();
-      this._triggerSkipHud("End »", true);
-    }
+    this._applyPresentationStep(false);
   }
 
   /// Step backward to the previous presentation pause point.
   stepPrev() {
-    if (this._state !== "ready") return;
-    const prevP = [...this._pausePoints].reverse().find((p) => p < this._time);
-    if (prevP !== undefined) {
-      this.seek(prevP);
+    this._applyPresentationStep(true);
+  }
+
+  _applyPresentationStep(backward) {
+    if (this._state !== "ready" || !this._player) return;
+    const decision = this._player.presentation_step(this._time, this._playing, backward);
+    if (!decision) return;
+    const [action, time] = decision;
+    if (time !== undefined && time !== null) this.seek(time);
+    if (action === "pause" || action === "start") {
+      this._pausedAtStep = true;
       this.pause();
-      this._triggerStepHud();
+      if (action === "pause") this._triggerStepHud();
+      else this._triggerSkipHud("« Start", false);
     } else {
-      this.seek(0);
-      this.pause();
-      this._triggerSkipHud("« Start", false);
+      this._pausedAtStep = false;
+      this.play();
+      this._triggerSkipHud({step: "Step »", restart: "Restart", end: "End »"}[action], true);
     }
   }
 }

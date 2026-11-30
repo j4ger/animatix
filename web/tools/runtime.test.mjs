@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { bundleEngine } from "./bundle-engine.mjs";
 
 import { configureRuntime, createRuntimePlayer, decodedWasmResponse, fetchOverlayFont, fetchPreparedAssets, fetchMissingModules, loadIntegrityModule, runtimeBackend, runtimeBackendGeneration } from "../embed/src/player/runtime.js";
-import { buildDiagnosticError, cancellationError, dispatchPlayerError, playerError, playerErrorDetail } from "../embed/src/player/errors.js";
+import { buildDiagnosticError, cancellationError, dispatchPlayerError, mergeSourceDiagnostics, playerError, playerErrorDetail } from "../embed/src/player/errors.js";
 import { loadVideo } from "../embed/src/player/video.js";
 import { selectFontFaces } from "../embed/src/player/font-selection.js";
 
@@ -42,6 +42,14 @@ test("plain build errors include imported source locations without changing stru
   assert.equal(buildDiagnosticError([root]).message, root.message);
   assert.equal(buildDiagnosticError([{...imported, line: null}]).message, "bad.amx: unterminated string");
   assert.equal(buildDiagnosticError(undefined, "source analysis failed").message, "source analysis failed");
+});
+
+test("draft diagnostics add recovery issues without obscuring compiler locations", () => {
+  const primary = {phase: "parse", line: 5, column: 2, message: "invalid syntax", localized: [{locale: "zh-Hans", message: "语法无效"}]};
+  const duplicate = {...primary, localized: undefined};
+  const downstream = {phase: "build", code: "unknown-callable", line: 8, column: 1, message: "Unknown callable"};
+  const separate = {...duplicate, column: 8};
+  assert.deepEqual(mergeSourceDiagnostics([primary], [duplicate, downstream, separate]), [primary, downstream, separate]);
 });
 
 test("standalone player labels and graphics failure explanation use the embed language", async () => {
@@ -79,6 +87,78 @@ async function loadPlaybackClass() {
     }
   }
 }
+
+test("the editor surfaces analyzer recovery diagnostics even when preparation fails", async () => {
+  const Playback = await loadPlaybackClass();
+  const player = Object.create(Playback.prototype);
+  player.hasAttribute = (name) => name === "data-editor-diagnostics";
+  player._loadedBundle = {
+    sourceUrl: "https://example.test/project/main.amx",
+    modules: new Map([["parts/lib.amx", "known module source"]]),
+  };
+  const parse = {severity: "error", phase: "parse", line: 5, column: 1, message: "parse failed"};
+  const downstream = {severity: "error", phase: "build", line: 8, code: "unknown-callable", message: "unknown callable"};
+  let freed = false;
+  const runtime = {module: {
+    prepare_source(_source, modules) {
+      assert.deepEqual(modules, {}, "stale modules must not enter strict preparation");
+      return {analysis: () => ({ok: false, diagnostics: [parse]}), free() { freed = true; }};
+    },
+    editor_diagnostics(source, modules) {
+      assert.equal(source, "broken draft");
+      assert.deepEqual(modules, {"parts/lib.amx": "known module source"});
+      return [downstream];
+    },
+  }};
+  const oldDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+  try {
+    Object.defineProperty(globalThis, "document", {value: {baseURI: "https://example.test/project/"}, configurable: true});
+    await assert.rejects(player._prepareDocument(runtime, "broken draft", "main.amx", {}, null), (error) => {
+      assert.deepEqual(error.diagnostics, [parse, downstream]);
+      assert.equal(error.message, "parse failed");
+      return true;
+    });
+  } finally {
+    if (oldDocument) Object.defineProperty(globalThis, "document", oldDocument);
+    else delete globalThis.document;
+  }
+  assert.equal(freed, true);
+});
+
+test("presentation UI uses the engine command and clock-crossing decisions", async () => {
+  const Playback = await loadPlaybackClass();
+  const player = Object.create(Playback.prototype);
+  const calls = [];
+  Object.assign(player, {
+    _state: "ready", _time: 1, _playing: true, _visible: true, _cycle: 5, _duration: 5,
+    _pausePoints: [2, 4], // The shell's HUD list does not drive transport decisions.
+    _player: {
+      presentation_step(time, playing, backward) {
+        calls.push(["step", time, playing, backward]);
+        return backward ? ["start", 0] : ["pause", 3];
+      },
+      presentation_crossed_pause(old, next) {
+        calls.push(["cross", old, next]);
+        return 3;
+      },
+    },
+    seek(time) { calls.push(["seek", time]); this._time = time; },
+    pause() { calls.push(["pause"]); this._playing = false; },
+    _isPresentation: () => true,
+    _looping: () => false,
+    _triggerStepHud() { calls.push(["hud"]); },
+    _triggerSkipHud() {},
+    _renderScene() {},
+  });
+  player.stepNext();
+  assert.deepEqual(calls.splice(0), [["step", 1, true, false], ["seek", 3], ["pause"], ["hud"]]);
+  player.stepPrev();
+  assert.deepEqual(calls.splice(0), [["step", 3, false, true], ["seek", 0], ["pause"]]);
+  player._playing = true;
+  assert.equal(player.advance(4), false);
+  assert.equal(player._time, 3);
+  assert.deepEqual(calls, [["cross", 0, 4], ["pause"], ["hud"]]);
+});
 
 test("spatial quality spends missed-frame budget without resizing the canvas", async () => {
   const Playback = await loadPlaybackClass();

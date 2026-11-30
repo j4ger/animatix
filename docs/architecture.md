@@ -132,6 +132,15 @@ The `Composition` type in `composition/` manages multiple scenes:
 - **Cycle detection**: Reports diagnostics on `play` edge cycles
 - **Routing**: `BuildTarget` enum automatically detects single vs multi-scene and dispatches
 
+Presentation step commands and the forward pause crossing rule `(old, next]`
+live in `composition::presentation`. Studio and Web provide their own
+clock, looping, and controls; the transport decision comes from the engine.
+
+Web preview, Studio preview, and native export share the renderer's
+`TransitionPlan` and batched GPU pass: sample the composition clock, suppress both copies of
+matched actors, blend the scene textures, and draw the floating overlay once.
+The host still owns surface presentation, picking, and export readback.
+
 See [§16 Multi-Scene Composition](#16-multi-scene-composition) below.
 
 ---
@@ -355,6 +364,20 @@ The GUI samples an `Rgba8UnormSrgb` view of its current `Rgba8Unorm` render or
 transition-composite texture. This preserves the preview's sRGB interpretation
 without a full-frame copy into a separate sampling texture. Rendering uses the
 Unorm view; egui's registered texture is updated when the active target changes.
+
+### Resource and editor host boundaries
+
+`resource_paths::resource_kind` classifies authored paths for native source
+binding and Web prefetch. A media path uses its source file or the literal
+argument's source. Code, Typst, and project fonts use the project entry even
+through component defaults and forwarding. Native reads files; Web resolves
+URLs and fetches the same references before installing the document.
+
+The Playground and Studio use `animatix-analyzer` for static editor feedback,
+including recovery beyond malformed statements. The Web host provides imported
+sources from memory and combines editor diagnostics with compiler diagnostics
+without letting editor lints veto a preview that built successfully. Runtime
+and resource errors remain separate from static analysis.
 
 ### Post-Processing (Filter)
 

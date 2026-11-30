@@ -92,11 +92,56 @@ impl Analyzer {
             return;
         };
         let mut graph = animatix_syntax::module::ModuleGraph::new();
-        let Ok(program) = graph.load_program(&path) else {
-            return;
-        };
-        let mut imported = graph.resolve_symbols(&path);
         let entry = path.canonicalize().unwrap_or(path);
+        graph.add_source(entry.clone(), &self.source);
+        self.merge_imports(&mut graph, &entry);
+    }
+
+    /// Resolve imports against the supplied source snapshot, without touching disk.
+    /// Use this with a pathless analyzer so import availability is reported by
+    /// the host that owns module fetching, not by native filesystem diagnostics.
+    pub fn merge_source_imports(&mut self, entry: &Path, modules: &[(PathBuf, String)]) {
+        use animatix_syntax::module::{ModuleGraph, SourceAccess, source_map::normalize_path};
+        let mut graph = ModuleGraph::new().with_source_access(SourceAccess::SourcesOnly);
+        for (path, source) in modules {
+            graph.add_source(path.clone(), source);
+        }
+        let entry = normalize_path(entry);
+        graph.add_source(entry.clone(), &self.source);
+        self.merge_imports(&mut graph, &entry);
+    }
+
+    fn merge_imports(&mut self, graph: &mut animatix_syntax::module::ModuleGraph, entry: &Path) {
+        use animatix_syntax::module::ModuleError;
+        let program = match graph.load_program(entry) {
+            Ok(program) => program,
+            Err(ModuleError::ParseErrors(_)) => {
+                // A broken draft can still tell us which modules it imports.
+                // Resolve those declarations without letting an unrelated
+                // syntax error erase their symbols from later diagnostics.
+                let imports = self
+                    .ast
+                    .as_deref()
+                    .unwrap_or_default()
+                    .iter()
+                    .filter(|stmt| matches!(stmt, Stmt::Import { .. }))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                if imports.is_empty() {
+                    return;
+                }
+                graph.upsert_source(
+                    entry.to_path_buf(),
+                    animatix_syntax::to_source::stmts_to_source(&imports),
+                );
+                let Ok(program) = graph.load_program(entry) else {
+                    return;
+                };
+                program
+            },
+            Err(_) => return,
+        };
+        let mut imported = graph.resolve_symbols(entry);
         let visible = program
             .components
             .into_iter()
@@ -113,7 +158,7 @@ impl Analyzer {
                         .function_context
                         .modules
                         .iter()
-                        .filter(|(path, _)| **path != entry)
+                        .filter(|(path, _)| path.as_path() != entry)
                         .map(|(path, m)| (path.clone(), m.components.clone()))
                         .collect(),
                 }));

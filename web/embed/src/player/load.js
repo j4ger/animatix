@@ -9,7 +9,7 @@ const {
 } = core;
 import { AmxPlayerView } from "./view.js";
 import { loadRuntime, fetchSource } from "./runtime.js";
-import { dispatchPlayerError, isGraphicsBackendError, playerError } from "./errors.js";
+import { dispatchPlayerError, isGraphicsBackendError, mergeSourceDiagnostics, playerError } from "./errors.js";
 import { findTimelineSnap, renderTimelineMarks } from "./timeline.js";
 import { playerLabels } from "./labels.js";
 
@@ -47,7 +47,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
       this._backendUnregister?.();
       this._backendUnregister = runtime.registerPlayer?.(this) ?? null;
       const result = this._buildPrepared(player, candidate);
-      const diags = result.diagnostics ?? [];
+      const diags = mergeSourceDiagnostics(result.diagnostics, candidate.editorDiagnostics);
       const errors = diags.filter((d) => d.severity === "error");
       if (!result.ok) {
         const first = errors[0] ?? diags[0];

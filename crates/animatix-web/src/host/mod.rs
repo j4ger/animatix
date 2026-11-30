@@ -7,6 +7,7 @@
 //! text), then build through the font-context-aware engine entry points.
 
 mod build;
+mod editor;
 mod features;
 mod highlight;
 mod identity;
@@ -25,6 +26,7 @@ pub use build::{
     BuiltDocument, build_document, build_document_with_assets, build_document_with_modules,
     build_document_with_vars, build_prepared,
 };
+pub use editor::editor_diagnostics;
 pub use features::required_features;
 pub use highlight::{highlight_lexical, highlight_source};
 pub use identity::{BUILD_ID, ENTRY_PATH};

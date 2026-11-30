@@ -727,11 +727,20 @@ fn imported_media_keep_their_source_directory_through_studio_rebuilds() {
         let timeline = document.timeline.as_ref().expect("scene built");
         let cwd = root.join("icon.png").to_string_lossy().into_owned();
         let module = root.join("parts/icon.png").to_string_lossy().into_owned();
-        let usage: std::collections::HashMap<_, _> = timeline.asset_usage().collect();
-        assert!(usage[&cwd].contains("second"));
-        assert!(usage[&cwd].contains("forwarded"));
-        assert!(usage[&module].contains("defaulted"));
-        assert!(usage[&module].contains("internal"));
+        let usage: std::collections::HashMap<_, _> =
+            timeline.asset_usage().map(|(path, labels)| (path.as_str(), labels)).collect();
+        assert_eq!(usage.len(), 2);
+        let actors = |path: &str| {
+            usage[path]
+                .iter()
+                .map(String::as_str)
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        assert_eq!(
+            actors(&cwd),
+            ["direct", "first.art", "forwarded.deeper.art", "second.art"].into()
+        );
+        assert_eq!(actors(&module), ["defaulted.art", "internal.art"].into());
     };
     assert_assets(&document);
     document.source_text.push_str("\n// Rebuild from an in-memory editor buffer.\n");

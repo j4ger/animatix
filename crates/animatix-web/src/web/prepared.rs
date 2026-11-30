@@ -48,6 +48,15 @@ pub fn prepare_source(
     vars: &JsValue,
     source_url: &str,
 ) -> Result<WasmPreparedProgram, JsError> {
+    let modules = module_sources(modules)?;
+    let vars = super::assets::js_var_defines(vars)?;
+    Ok(WasmPreparedProgram {
+        program: host::prepare_document(source, &modules, &vars, Some(source_url)),
+        transcripts: HashMap::new(),
+    })
+}
+
+fn module_sources(modules: JsValue) -> Result<Vec<(PathBuf, String)>, JsError> {
     let modules: HashMap<String, String> = serde_wasm_bindgen::from_value(modules)
         .map_err(|error| JsError::new(&format!("module sources: {error}")))?;
     let mut modules: Vec<_> = modules
@@ -55,11 +64,15 @@ pub fn prepare_source(
         .map(|(path, source)| (PathBuf::from(path), source))
         .collect();
     modules.sort_by(|a, b| a.0.cmp(&b.0));
-    let vars = super::assets::js_var_defines(vars)?;
-    Ok(WasmPreparedProgram {
-        program: host::prepare_document(source, &modules, &vars, Some(source_url)),
-        transcripts: HashMap::new(),
-    })
+    Ok(modules)
+}
+
+/// Run the same static draft diagnostics as Studio without requiring a GPU.
+#[wasm_bindgen]
+pub fn editor_diagnostics(source: &str, modules: JsValue) -> Result<JsValue, JsError> {
+    let modules = module_sources(modules)?;
+    serde_wasm_bindgen::to_value(&host::editor_diagnostics(source, &modules))
+        .map_err(|error| JsError::new(&error.to_string()))
 }
 
 #[wasm_bindgen]

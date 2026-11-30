@@ -1,8 +1,8 @@
 use animatix::composition::Composition;
 use animatix::timeline::effects::FilterBackend;
 use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
-use animatix_render::frame_gpu::{FrameGpu, SceneRecorder, TransitionFrame};
-use animatix_render::transition::TransitionCompositor;
+use animatix_render::frame_gpu::{FrameGpu, SceneRecorder};
+use animatix_render::transition::{TransitionCompositor, TransitionPlan};
 use kurbo::Rect;
 
 pub struct PreviewSurface {
@@ -35,11 +35,24 @@ fn render_scene_into_target(
     dimensions: SceneDimensions,
     debug_options: DebugRenderOptions,
     target: &wgpu::TextureView,
+    suppressed: &[String],
 ) -> Result<Vec<(String, Rect)>, String> {
     timeline.set_raster_scale(1.0);
     let mut recorder = SceneRecorder;
     let mut backend: Option<&mut dyn FilterBackend> = Some(&mut recorder);
-    let scene = timeline.evaluate_with_debug(time_s, dimensions, debug_options, &mut backend);
+    let scene = if suppressed.is_empty() {
+        timeline.evaluate_with_debug(time_s, dimensions, debug_options, &mut backend)
+    } else {
+        timeline
+            .evaluate_program_with_suppressed(
+                time_s,
+                dimensions,
+                debug_options,
+                &mut backend,
+                suppressed,
+            )
+            .scene
+    };
     renderer.render_frame_into(&scene, target, kurbo::Affine::IDENTITY)?;
     Ok(timeline.hit_regions())
 }
@@ -163,7 +176,9 @@ impl PreviewSurface {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST,
             view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
         });
         let composite_view = composite_texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -206,6 +221,7 @@ impl PreviewSurface {
             self.dimensions,
             debug_options,
             render_view,
+            &[],
         )?;
 
         self.set_sample_source(SampleSource::Render);
@@ -227,9 +243,17 @@ impl PreviewSurface {
             let to_scene = composition.scenes.get(&blend.to_scene);
 
             if let (Some(from), Some(to)) = (from_scene, to_scene) {
-                let to_start =
-                    composition.scene_start_times.get(&blend.to_scene).copied().unwrap_or(0.0);
-                let to_local = global_time_s - to_start;
+                from.timeline.set_raster_scale(1.0);
+                to.timeline.set_raster_scale(1.0);
+                let mut frame = TransitionPlan::new(
+                    (&from.timeline, blend.from_local),
+                    (&to.timeline, blend.to_local),
+                    self.dimensions,
+                    debug_options,
+                    blend.progress as f32,
+                    &blend.id,
+                    blend.easing,
+                );
 
                 // Lazy-init compositor
                 if self.compositor.is_none() {
@@ -258,38 +282,40 @@ impl PreviewSurface {
                     let mut from_hit_regions = render_scene_into_target(
                         &mut self.renderer,
                         &from.timeline,
-                        local_time_s,
+                        blend.from_local,
                         self.dimensions,
                         debug_options,
                         render_view,
+                        frame.suppressed_from(),
                     )?;
 
                     // Render to scene to render_texture_b
-                    let to_hit_regions = render_scene_into_target(
+                    let mut to_hit_regions = render_scene_into_target(
                         &mut self.renderer,
                         &to.timeline,
-                        to_local,
+                        blend.to_local,
                         self.dimensions,
                         debug_options,
                         render_view_b,
+                        frame.suppressed_to(),
                     )?;
 
-                    // Merge hit regions: from scene first, then to scene (to scene is on top)
+                    from_hit_regions.retain(|(label, _)| !frame.suppressed_from().contains(label));
+                    to_hit_regions.retain(|(label, _)| !frame.suppressed_to().contains(label));
                     from_hit_regions.extend(to_hit_regions);
+                    from_hit_regions.extend(frame.overlay_hit_regions());
                     self.hit_regions = from_hit_regions;
                 }
 
+                let overlay = frame.overlay((&[], &[]));
                 self.renderer.render_transition(
                     compositor,
-                    TransitionFrame {
-                        from: render_view,
-                        to: render_view_b,
-                        output: composite_view,
-                        progress: blend.progress as f32,
-                        id: &blend.id,
-                        easing: blend.easing,
-                        overlay: None,
-                    },
+                    frame.frame(
+                        render_view,
+                        render_view_b,
+                        composite_view,
+                        overlay.as_ref().map(|scene| (scene, kurbo::Affine::IDENTITY)),
+                    ),
                     None,
                 )?;
 
