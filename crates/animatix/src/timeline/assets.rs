@@ -31,6 +31,7 @@ pub struct AssetCache {
     videos: HashMap<String, Arc<dyn super::video::VideoAsset>>,
     video_loader: Option<Arc<dyn super::video::VideoLoader>>,
     transcripts: HashMap<String, Arc<str>>,
+    transcript_dependencies: BTreeSet<String>,
     font_files: HashMap<String, Arc<[u8]>>,
     project_dir: Option<PathBuf>,
     usage: HashMap<String, BTreeSet<String>>,
@@ -241,7 +242,17 @@ impl AssetCache {
     /// filesystem on a miss. Web builds must pre-register text because their
     /// filesystem is unavailable.
     pub fn load_transcript_text(&mut self, url: &str) -> Result<Arc<str>, String> {
+        self.transcript_dependencies.insert(self.normalize_asset_url(url));
         self.load_text_source(url)
+    }
+
+    /// Transcript paths read or attempted by the current build, including missing files.
+    pub fn transcript_dependencies(&self) -> impl Iterator<Item = &str> {
+        self.transcript_dependencies.iter().map(String::as_str)
+    }
+
+    pub(crate) fn clear_transcript_dependencies(&mut self) {
+        self.transcript_dependencies.clear();
     }
 
     /// Read a UTF-8 project resource once per asset snapshot.

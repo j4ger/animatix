@@ -101,6 +101,10 @@ and retakes. The tool verifies cached audio and word timings before reusing a
 take. A regular build can regenerate missing takes and reorder sentences. If
 a later sentence fails, the next build can reuse earlier validated takes.
 
+If a bound transcript is missing when Studio builds the scene, restore it at
+the path in `transcript:`. Studio retries without reopening the document or
+discarding unsaved source edits.
+
 ## Correct an external transcript and export subtitles
 
 Point a `Captions` actor at Whisper JSON, speech JSON, SRT, or VTT. The CLI

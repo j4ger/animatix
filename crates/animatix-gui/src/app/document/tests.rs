@@ -469,6 +469,7 @@ fn apply_rebuild_failure_keeps_last_good_ast_and_timeline() {
             "rejected source",
         )],
         partial_source_index: None,
+        transcript_paths: Default::default(),
     });
 
     assert_eq!(document.last_rebuild_error.as_deref(), Some("rejected source"));

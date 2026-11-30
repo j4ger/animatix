@@ -90,6 +90,93 @@ mod tests {
         }
     }
     #[test]
+    fn restoring_a_missing_transcript_recovers_the_first_build() {
+        use crate::app::GuiShell;
+
+        let dir = crate::app::test_support::TestTempDir::new("missing-transcript");
+        let path = dir.path().join("demo.amx");
+        let transcript = dir.path().join("voice.speech.json");
+        let text = r#"config { duration: 5 }
+let timing = "voice.speech.json"
+voice: Audio, source: "voice.wav", transcript: timing
+box: Rect, opacity: 0
+#voice@cue
+  box.opacity = 1"#;
+        std::fs::write(&path, text).unwrap();
+
+        let mut shell = GuiShell::load(path.clone(), false);
+        assert!(shell.document_store.source.document.last_rebuild_error.is_some());
+        let start = Instant::now();
+        shell.check_hot_reload(start);
+
+        std::fs::write(&transcript, r#"{"markers":{"cue":1.0},"segments":[]}"#).unwrap();
+        shell.check_hot_reload(start + CHECK_INTERVAL);
+        assert!(shell.document_store.source.media_changed, "restore must schedule a rebuild");
+        shell.preview_store.pending_rebuild_at = Some(Instant::now());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while shell.document_store.source.media_changed && Instant::now() < deadline {
+            shell.prepare_frame();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let document = &shell.document_store.source.document;
+        assert!(document.last_rebuild_error.is_none(), "{:?}", document.last_rebuild_error);
+        assert_eq!(
+            document
+                .active_timeline()
+                .unwrap()
+                .transcript("voice")
+                .unwrap()
+                .find_marker("cue"),
+            Some(1.0)
+        );
+        assert!(!shell.document_store.source.is_dirty());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    }
+
+    #[test]
+    fn adding_a_new_transcript_after_a_failed_edit_preserves_unsaved_source() {
+        let dir = crate::app::test_support::TestTempDir::new("changed-transcript");
+        let path = dir.path().join("demo.amx");
+        let text = r#"#0s
+voice: Audio, source: "voice.wav", transcript: "old.json"
+box: Rect, opacity: 0
+#voice@cue
+  box.opacity = 1
+#5s"#;
+        let transcript = r#"{"markers":{"cue":1.0},"segments":[]}"#;
+        std::fs::write(&path, text).unwrap();
+        std::fs::write(dir.path().join("old.json"), transcript).unwrap();
+        let mut shell = crate::app::GuiShell::load(path.clone(), false);
+        assert!(shell.document_store.source.document.last_rebuild_error.is_none());
+        let edit = text.replace("old.json", "new.json");
+        shell.document_store.source.replace_text(edit.clone());
+        shell.preview_store.pending_rebuild_at = Some(Instant::now());
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !shell.document_store.showing_last_good() && Instant::now() < deadline {
+            shell.prepare_frame();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(shell.document_store.showing_last_good());
+
+        let start = Instant::now();
+        shell.check_hot_reload(start);
+        std::fs::write(dir.path().join("new.json"), transcript).unwrap();
+        shell.check_hot_reload(start + CHECK_INTERVAL);
+        assert!(shell.document_store.source.media_changed);
+        shell.preview_store.pending_rebuild_at = Some(Instant::now());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while shell.document_store.source.media_changed && Instant::now() < deadline {
+            shell.prepare_frame();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(shell.document_store.source.document.last_rebuild_error.is_none());
+        assert_eq!(shell.document_store.source.editor.text(), edit);
+        assert!(shell.document_store.source.is_dirty());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    }
+
+    #[test]
     fn external_transcript_rebuild_keeps_dirty_editor_and_playback_clock() {
         use crate::app::GuiShell;
         let dir = crate::app::test_support::TestTempDir::new("retake-dirty");

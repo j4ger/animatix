@@ -65,6 +65,7 @@ pub struct DocumentSession {
     pub active_scene: Option<String>,
     pub diagnostics: Vec<Diagnostic>,
     pub last_rebuild_error: Option<String>,
+    pub(crate) failed_transcript_paths: std::collections::BTreeSet<PathBuf>,
     pub is_dirty: bool,
     pub duration_s: f64,
     pub scene_dimensions: SceneDimensions,

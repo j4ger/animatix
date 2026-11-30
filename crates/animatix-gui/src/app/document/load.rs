@@ -87,6 +87,7 @@ impl DocumentSession {
             active_scene: None,
             diagnostics: Vec::new(),
             last_rebuild_error: None,
+            failed_transcript_paths: Default::default(),
             is_dirty: false,
             duration_s: 5.0,
             scene_dimensions: SceneDimensions::default(),

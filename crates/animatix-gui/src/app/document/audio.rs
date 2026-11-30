@@ -1,6 +1,8 @@
 //! Audio-segment collection with document-relative path resolution.
 
+use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::DocumentSession;
@@ -53,20 +55,32 @@ impl DocumentSession {
     }
 }
 
+pub(crate) fn transcript_paths<'a>(
+    timelines: impl IntoIterator<Item = &'a animatix::timeline::Timeline>,
+) -> BTreeSet<PathBuf> {
+    timelines
+        .into_iter()
+        .flat_map(|timeline| timeline.asset_cache().transcript_dependencies())
+        .map(PathBuf::from)
+        .collect()
+}
+
 impl DocumentSession {
-    pub(crate) fn narration_asset_paths(&self) -> std::collections::BTreeSet<std::path::PathBuf> {
-        let mut paths: std::collections::BTreeSet<_> = self
+    pub(crate) fn narration_asset_paths(&self) -> BTreeSet<PathBuf> {
+        let mut paths: BTreeSet<_> = self
             .all_audio_segments()
             .into_iter()
-            .map(|segment| std::path::PathBuf::from(segment.source))
+            .map(|segment| PathBuf::from(segment.source))
             .collect();
         let timelines = self.timeline.iter().chain(
             self.composition
                 .iter()
                 .flat_map(|composition| composition.scenes.values().map(|scene| &scene.timeline)),
         );
+        paths.extend(self.failed_transcript_paths.iter().cloned());
         for timeline in timelines {
             let assets = timeline.asset_cache();
+            paths.extend(assets.transcript_dependencies().map(PathBuf::from));
             paths.extend(assets.transcripts().map(|(name, _)| name.into()));
             paths.extend(assets.project_font_paths().map(Into::into));
         }

@@ -71,6 +71,7 @@ impl DocumentSession {
             return Ok(());
         }
 
+        self.failed_transcript_paths.clear();
         let result = match self.load_program() {
             Ok(result) => result,
             Err(err) => {
@@ -140,6 +141,12 @@ impl DocumentSession {
         }) {
             let message = error.message.clone();
             self.diagnostics = all_diagnostics;
+            self.failed_transcript_paths = match &report.output {
+                BuildTarget::SingleScene(timeline) => super::audio::transcript_paths([timeline]),
+                BuildTarget::MultiScene(composition) => super::audio::transcript_paths(
+                    composition.scenes.values().map(|scene| &scene.timeline),
+                ),
+            };
             self.last_rebuild_error = Some(message.clone());
             return Err(GuiError::Build { message });
         }
@@ -219,6 +226,7 @@ impl DocumentSession {
             .unwrap_or_default();
 
         self.last_rebuild_error = None;
+        self.failed_transcript_paths.clear();
         self.raw_statements = Some(output.raw_statements);
         self.expanded_statements = Some(output.expanded_statements);
         self.namespaces = output.namespaces;
@@ -265,6 +273,7 @@ impl DocumentSession {
     ) {
         self.last_rebuild_error = Some(failure.error.clone());
         self.diagnostics = failure.diagnostics.clone();
+        self.failed_transcript_paths.clone_from(&failure.transcript_paths);
         if self.source_index.is_none() {
             self.source_index = failure.partial_source_index.clone();
         }

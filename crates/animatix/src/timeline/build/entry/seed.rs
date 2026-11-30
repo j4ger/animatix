@@ -32,7 +32,9 @@ pub(super) fn seed_environment(
     timeline.sync_extension_behaviors();
     if let Some(cache) = options.asset_cache.clone() {
         timeline.asset_cache = cache;
-        std::sync::Arc::make_mut(&mut timeline.asset_cache).invalidate_changed_assets();
+        let assets = std::sync::Arc::make_mut(&mut timeline.asset_cache);
+        assets.invalidate_changed_assets();
+        assets.clear_transcript_dependencies();
     }
     if let Some(source_path) = options.function_scope {
         timeline
