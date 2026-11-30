@@ -342,6 +342,30 @@ fn presentation_mode_clamps_at_pause_point_when_ticking() {
 }
 
 #[test]
+fn presentation_uses_authored_stops_on_initial_file_open() {
+    let dir = super::test_support::TestTempDir::new("presentation-cold-open");
+    let path = dir.path().join("talk.amx");
+    std::fs::write(
+        &path,
+        "config { duration: 6 }\n#0s\nbox: Rect\n#1.2s\n#step 1\n#3.4s\n#pause\n#6s\n",
+    )
+    .unwrap();
+    let mut shell = super::GuiShell::load(path, false);
+
+    let playback = &mut shell.preview_store.preview.playback;
+    assert_eq!(playback.pause_points_s, [1.2, 3.4]);
+    playback.toggle_presentation_mode();
+    for expected in [1.2, 3.4] {
+        playback.presentation_step_next();
+        playback.tick(std::time::Duration::from_secs(4));
+        assert_eq!(playback.current_time_s, expected);
+        assert!(!playback.is_playing);
+    }
+    playback.presentation_step_prev();
+    assert_eq!(playback.current_time_s, 1.2);
+}
+
+#[test]
 fn presentation_step_next_and_previous_navigation() {
     let mut preview = super::PreviewPaneState::new(
         5.0,

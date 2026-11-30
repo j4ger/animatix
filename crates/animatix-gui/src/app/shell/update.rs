@@ -132,6 +132,7 @@ impl GuiShell {
         };
         let duration_s = document.duration_s.max(0.1);
         let mut preview = PreviewPaneState::new(duration_s, document.scene_dimensions);
+        preview.playback.pause_points_s = document.pause_points_s();
         if has_source_load_failure(&document.diagnostics) {
             preview.set_status_error(crate::app::handlers::file::opened_status(&document));
         }
