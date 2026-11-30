@@ -139,11 +139,7 @@ impl GuiShell {
                 vec![]
             },
             ViewAction::OpenExportDialog => {
-                if self.document_store.source.document.last_rebuild_error.is_some()
-                    || self.document_store.showing_last_good()
-                    || self.document_store.snapshot_is_stale()
-                    || self.preview_store.has_pending_rebuild()
-                {
+                if !self.export_build_is_ready() {
                     vec![Effect::Status(crate::app::i18n::StatusText::message(
                         "gui-export-unavailable",
                         [],

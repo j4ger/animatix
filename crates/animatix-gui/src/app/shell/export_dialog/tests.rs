@@ -60,6 +60,25 @@ fn switching_format_updates_suggested_filename_and_preserves_custom_path() {
 }
 
 #[test]
+fn export_build_readiness_tracks_pending_and_failed_builds() {
+    let dir = crate::app::test_support::TestTempDir::new("export-readiness");
+    let path = dir.path().join("scene.amx");
+    std::fs::write(&path, "#0s\nbox: Rect\n").unwrap();
+    let mut shell = GuiShell::load(path, false);
+    assert!(shell.export_build_is_ready());
+
+    shell.preview_store.rebuild_in_progress = true;
+    assert!(!shell.export_build_is_ready());
+    shell.preview_store.rebuild_in_progress = false;
+    assert!(shell.export_build_is_ready());
+
+    shell.document_store.source.document.last_rebuild_error = Some("missing asset".into());
+    assert!(!shell.export_build_is_ready());
+    shell.document_store.source.document.last_rebuild_error = None;
+    assert!(shell.export_build_is_ready());
+}
+
+#[test]
 fn export_submission_rechecks_source_after_dialog_opened() {
     let mut shell = GuiShell::load(PathBuf::from("missing-export-boundary.amx"), false);
     shell.document_store = crate::app::test_support::make_document_store("#0s\n");

@@ -3,105 +3,105 @@ use super::*;
 impl GuiShell {
     pub(super) fn render_export_action_bar(&mut self, ui: &mut egui::Ui) {
         let theme = eparts::theme(ui);
-        let sp = crate::app::design_tokens::spatial::spatial(ui);
-
-        ui.horizontal(|ui| {
-            // Status message (left side)
-            match &self.export_store.export_status {
-                ExportStatus::Idle | ExportStatus::ConfirmDraft(_) => {},
-                ExportStatus::Complete { path } => {
-                    let path_str = path.display().to_string();
-                    let label = truncate_middle(&path_str, 15, 15);
-                    let resp = ui.add(
-                        Tag::new(format!("{} {}", egui_phosphor::regular::CHECK, label))
-                            .color(theme.palette.status.success)
-                            .removable(true),
-                    );
-                    if resp.clicked() {
-                        self.export_store.export_status = ExportStatus::Idle;
-                    }
-                },
-                ExportStatus::Failed(err) => {
-                    // Keep the bar readable but never hide the reason: the full
-                    // message is one hover away and copied on request, since
-                    // encoder failures carry the actionable detail.
-                    let error = err.display(self.ui_store.view.language);
-                    let truncated = truncate_chars(&error, 37);
-                    let resp = ui.add(
-                        Tag::new(format!("{} {}", egui_phosphor::regular::WARNING, truncated))
-                            .color(theme.palette.status.error)
-                            .removable(true),
-                    );
-                    let resp = resp.on_hover_ui(|ui| {
-                        ui.set_max_width(420.0);
-                        ui.label(RichText::new(error.as_ref()).size(TextRole::BodyS.size()));
-                        ui.add_space(sp.base.space_1);
-                        if ui
-                            .add(
-                                Button::ghost(crate::app::i18n::text(ui, "gui-action-copy"))
-                                    .with_icon(egui_phosphor::regular::COPY),
-                            )
-                            .clicked()
-                        {
-                            ui.ctx().copy_text(error.to_string());
-                        }
-                    });
-                    if resp.clicked() {
-                        self.export_store.export_status = ExportStatus::Idle;
-                    }
-                },
-                ExportStatus::Running => {},
-            }
-            if !matches!(self.export_store.export_status, ExportStatus::Idle)
-                && !self.export_store.export_warnings.is_empty()
-            {
-                ui.add(
-                    Tag::new(format!(
-                        "{} {}",
-                        egui_phosphor::regular::WARNING,
-                        self.export_store.export_warnings.len(),
-                    ))
-                    .color(theme.palette.status.warning),
-                )
-                .on_hover_text(
-                    self.export_store
-                        .export_warnings
-                        .iter()
-                        .map(|warning| warning.display(self.ui_store.view.language))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                );
+        let build_ready = self.export_build_is_ready();
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let btn_text = match self.export_store.export_state.format {
+                ExportFormat::Image => text(ui, "gui-export-submit-image"),
+                ExportFormat::Video => text(ui, "gui-export-submit-video"),
+                ExportFormat::Gif => text(ui, "gui-export-submit-gif"),
+                ExportFormat::WebM => text(ui, "gui-export-submit-webm"),
+                ExportFormat::Mov => text(ui, "gui-export-submit-mov"),
+                ExportFormat::WebP => text(ui, "gui-export-submit-webp"),
+            };
+            if ui.add(Button::primary(btn_text).disabled(!build_ready)).clicked() {
+                self.start_export();
             }
 
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // Export button
-                let btn_text = match self.export_store.export_state.format {
-                    ExportFormat::Image => text(ui, "gui-export-submit-image"),
-                    ExportFormat::Video => text(ui, "gui-export-submit-video"),
-                    ExportFormat::Gif => text(ui, "gui-export-submit-gif"),
-                    ExportFormat::WebM => text(ui, "gui-export-submit-webm"),
-                    ExportFormat::Mov => text(ui, "gui-export-submit-mov"),
-                    ExportFormat::WebP => text(ui, "gui-export-submit-webp"),
-                };
-                let btn_size = Vec2::new(120.0, sp.base.row_m);
-                let (btn_rect, btn_resp) = ui.allocate_exact_size(btn_size, egui::Sense::click());
-
-                let btn_bg = theme.palette.status.warning;
-
-                ui.painter().rect_filled(btn_rect, RADIUS_M, btn_bg);
-                ui.painter().text(
-                    btn_rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    btn_text,
-                    TextRole::Body.font_id(),
-                    theme.palette.surface.base,
-                );
-
-                if btn_resp.clicked() {
-                    self.start_export();
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                if build_ready {
+                    self.render_last_export_status(ui);
+                } else {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(text(ui, "gui-export-build"))
+                                .font(TextRole::BodyS.font_id())
+                                .color(theme.palette.text.secondary),
+                        )
+                        .wrap(),
+                    );
                 }
             });
         });
+    }
+
+    fn render_last_export_status(&mut self, ui: &mut egui::Ui) {
+        let theme = eparts::theme(ui);
+        let sp = crate::app::design_tokens::spatial::spatial(ui);
+        match &self.export_store.export_status {
+            ExportStatus::Idle | ExportStatus::ConfirmDraft(_) => {},
+            ExportStatus::Complete { path } => {
+                let path_str = path.display().to_string();
+                let label = truncate_middle(&path_str, 15, 15);
+                let resp = ui.add(
+                    Tag::new(format!("{} {}", egui_phosphor::regular::CHECK, label))
+                        .color(theme.palette.status.success)
+                        .removable(true),
+                );
+                if resp.clicked() {
+                    self.export_store.export_status = ExportStatus::Idle;
+                }
+            },
+            ExportStatus::Failed(err) => {
+                // Keep the bar readable but never hide the reason: the full
+                // message is one hover away and copied on request, since
+                // encoder failures carry the actionable detail.
+                let error = err.display(self.ui_store.view.language);
+                let truncated = truncate_chars(&error, 37);
+                let resp = ui.add(
+                    Tag::new(format!("{} {}", egui_phosphor::regular::WARNING, truncated))
+                        .color(theme.palette.status.error)
+                        .removable(true),
+                );
+                let resp = resp.on_hover_ui(|ui| {
+                    ui.set_max_width(420.0);
+                    ui.label(RichText::new(error.as_ref()).size(TextRole::BodyS.size()));
+                    ui.add_space(sp.base.space_1);
+                    if ui
+                        .add(
+                            Button::ghost(crate::app::i18n::text(ui, "gui-action-copy"))
+                                .with_icon(egui_phosphor::regular::COPY),
+                        )
+                        .clicked()
+                    {
+                        ui.ctx().copy_text(error.to_string());
+                    }
+                });
+                if resp.clicked() {
+                    self.export_store.export_status = ExportStatus::Idle;
+                }
+            },
+            ExportStatus::Running => {},
+        }
+        if !matches!(self.export_store.export_status, ExportStatus::Idle)
+            && !self.export_store.export_warnings.is_empty()
+        {
+            ui.add(
+                Tag::new(format!(
+                    "{} {}",
+                    egui_phosphor::regular::WARNING,
+                    self.export_store.export_warnings.len(),
+                ))
+                .color(theme.palette.status.warning),
+            )
+            .on_hover_text(
+                self.export_store
+                    .export_warnings
+                    .iter()
+                    .map(|warning| warning.display(self.ui_store.view.language))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
+        }
     }
 
     pub(super) fn suggest_export_filename(&self) -> PathBuf {
@@ -150,12 +150,15 @@ impl GuiShell {
         }
     }
 
+    pub(in crate::app::shell) fn export_build_is_ready(&self) -> bool {
+        self.document_store.source.document.last_rebuild_error.is_none()
+            && !self.document_store.showing_last_good()
+            && !self.document_store.snapshot_is_stale()
+            && !self.preview_store.has_pending_rebuild()
+    }
+
     fn export_source_is_ready(&mut self) -> bool {
-        if self.document_store.source.document.last_rebuild_error.is_some()
-            || self.document_store.showing_last_good()
-            || self.document_store.snapshot_is_stale()
-            || self.preview_store.has_pending_rebuild()
-        {
+        if !self.export_build_is_ready() {
             self.export_store.export_status =
                 ExportStatus::Failed(StatusText::message("gui-export-build", []));
             return false;

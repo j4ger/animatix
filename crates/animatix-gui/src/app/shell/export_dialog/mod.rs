@@ -6,7 +6,7 @@ use eparts::{Button, Checkbox, NumberField, ProgressBar, TextField};
 
 use crate::app::GuiShell;
 use crate::app::components::{TabBar, Tag};
-use crate::app::design_tokens::spatial::{RADIUS_M, RADIUS_XL, STROKE_WIDTH};
+use crate::app::design_tokens::spatial::{RADIUS_XL, STROKE_WIDTH};
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::document::export_target::ExportScope;
 use crate::app::i18n::{StatusText, render, text};

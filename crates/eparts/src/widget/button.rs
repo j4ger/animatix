@@ -350,7 +350,8 @@ impl egui::Widget for Button {
         } else {
             Vec2::new(content.natural_width, row_height)
         };
-        let sense = if self.loading {
+        let accepts_input = !self.disabled && !self.loading;
+        let sense = if !accepts_input {
             Sense::hover()
         } else {
             Sense::click()
@@ -478,7 +479,11 @@ impl egui::Widget for Button {
             cb();
         }
         response.widget_info(|| {
-            WidgetInfo::labeled(Role::Button, ui.is_enabled(), accessible_label.clone())
+            WidgetInfo::labeled(
+                Role::Button,
+                ui.is_enabled() && accepts_input,
+                accessible_label.clone(),
+            )
         });
         response
     }
@@ -567,6 +572,16 @@ mod tests {
         let b_custom = Button::primary("Save").with_align(ButtonAlign::Left).with_size(Size::Lg);
         assert_eq!(b_custom.align, ButtonAlign::Left);
         assert_eq!(b_custom.size, Size::Lg);
+    }
+
+    #[test]
+    fn disabled_and_loading_buttons_do_not_register_for_clicks() {
+        let ctx = egui::Context::default();
+        let _ = crate::run_ui(&ctx, egui::RawInput::default(), |ui| {
+            assert!(ui.add(Button::primary("Ready")).sense.senses_click());
+            assert!(!ui.add(Button::primary("Disabled").disabled(true)).sense.senses_click());
+            assert!(!ui.add(Button::primary("Loading").loading(true)).sense.senses_click());
+        });
     }
 
     #[test]
