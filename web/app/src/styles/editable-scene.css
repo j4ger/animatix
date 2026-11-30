@@ -3,6 +3,16 @@
 .sample figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 13px; min-height: 44px; padding: 6px clamp(12px, 1.3vw, 22px); font: .78rem/1.4 var(--mono); }
 .sample-file { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
 .sample-download { margin-inline-start: auto; color: var(--muted); font: .78rem/1.4 system-ui, sans-serif; }
+.sample-downloads { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-inline-start: auto; }
+.sample-downloads > * { margin: 0; min-height: 34px; display: inline-flex; align-items: center; }
+.sample-project-download { padding: 4px 9px; border: 1px solid var(--line); border-radius: 5px; color: var(--ink); background: var(--panel); font: .78rem/1.4 system-ui, sans-serif; }
+.sample-project-download:not(:disabled):hover { border-color: var(--accent); }
+.sample-project-download:disabled { opacity: .55; }
+.sample-export { grid-column: 1 / -1; padding: 7px clamp(12px, 1.3vw, 22px); border-bottom: 1px solid var(--edge); font: .79rem/1.5 system-ui, sans-serif; color: var(--muted); }
+.sample-export p { margin: 0; }
+.sample-export p:empty { display: none; }
+.sample-export summary { cursor: pointer; width: fit-content; }
+.sample-export ul { margin: 4px 0 6px; padding-inline-start: 20px; overflow-wrap: anywhere; font-family: var(--mono); }
 .file-icon { display: block; width: 12px; height: 15px; border: 1px solid currentColor; border-radius: 2px; color: var(--accent); background: repeating-linear-gradient(currentColor 0 1px, transparent 1px 3px) 2px 6px / 6px 5px no-repeat; }
 .sample a:hover { color: var(--accent); }
 .sample .scene-shell { position: relative; min-width: 0; overflow: hidden; border: 0; border-radius: 0; background: var(--panel); }

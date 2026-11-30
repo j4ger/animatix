@@ -18,3 +18,15 @@ web-client-diagnostic-count-error = { $count } 个错误
 web-client-diagnostic-count-warning = { $count } 个警告
 web-client-diagnostic-count-info = { $count } 条信息
 web-client-diagnostic-count-hint = { $count } 条提示
+
+web-client-export-current = 下载当前源码
+web-client-export-project = 下载完整项目
+web-client-export-unverified = 编译成功后可下载完整项目，当前源码可随时下载。
+web-client-export-unsupported = 当前播放器版本不支持下载完整项目。
+web-client-export-packing = 正在打包项目…
+web-client-export-too-large = 项目超过 ZIP 下载上限（256 个文件或 64 MiB）。
+web-client-export-unavailable = 无法下载依赖文件：{ $file }。未生成 ZIP。
+web-client-export-nonportable = 这个依赖无法随项目一起移动：{ $file }。
+web-client-export-failed = 无法打包全部依赖，仍可单独下载当前源码。
+web-client-export-file-list = 依赖文件（{ $count }）
+web-client-export-downloaded = 已开始下载：{ $filename }

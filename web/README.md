@@ -130,6 +130,19 @@ operation. Plain build error messages include the file and known coordinates
 when the primary error is in an imported file. The structured diagnostic
 keeps the message and location separate for editor display.
 
+The read-only `player.sourceDependencies` snapshot lists `{ modules, assets }`
+for the last successfully installed source, or is `null` before a document is
+loaded. Module paths are relative to the entry source URL where applicable;
+asset values are resolved fetch URLs. Both arrays are detached copies.
+In the Playground, **Download source (.amx)** saves the current editor contents,
+including drafts that do not build. **Download project (.zip)** packages a
+successful build's source, transitive imports and referenced local assets in their
+relative directories. Extract the archive together and use the entry path in
+`animatix-project.json` to find the main AMX file. Links that cannot be moved with
+the scene, such as absolute or query-bearing URLs, prevent project download;
+the Playground shows the dependency and still offers the source-only download.
+A project ZIP is limited to 256 files and 64 MiB of file data.
+
 Runtime frame errors are separate from load and edit failures. Playback and
 scrubbing continue with a small notice on the affected frame. The read-only
 `player.frameDiagnostics` getter is `null` on a clean frame, otherwise it is a

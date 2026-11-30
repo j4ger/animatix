@@ -561,7 +561,7 @@ export async function fetchOverlayFont(runtime, url, signal) {
   });
 }
 
-export async function fetchPreparedAssets(runtime, assets, signal, videos = new Map()) {
+export async function fetchPreparedAssets(runtime, assets, signal, videos = new Map(), keepSourceBytes = false) {
   // A failed sibling must also stop media requests that have yet to finish.
   const pendingVideoLoads = new AbortController();
   const cancelVideoLoads = () => pendingVideoLoads.abort();
@@ -584,10 +584,12 @@ export async function fetchPreparedAssets(runtime, assets, signal, videos = new 
       }
       const response = await fetch(url, { signal });
       if (!response.ok) throw new Error(`asset '${asset.id}' HTTP ${response.status}: ${url}`);
-      const payload = asset.kind === "text" || asset.kind === "source-text" || asset.kind === "svg"
-        ? await response.text()
-        : new Uint8Array(await response.arrayBuffer());
-      return { id: asset.id, payload };
+      const textual = asset.kind === "text" || asset.kind === "source-text" || asset.kind === "svg";
+      if (textual && !keepSourceBytes) return { id: asset.id, payload: await response.text() };
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      return textual
+        ? { id: asset.id, payload: new TextDecoder().decode(bytes), bytes }
+        : { id: asset.id, payload: bytes };
     }));
   } catch (error) {
     cancelVideoLoads();

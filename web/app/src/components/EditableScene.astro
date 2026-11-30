@@ -36,9 +36,21 @@ const poster = url(posterPath);
   <figcaption>
     <div class="sample-file"><span class="file-icon" aria-hidden="true"></span><span data-scene-filename>{id}.amx</span></div>
     <slot name="chooser"/>
-    {download && <a class="sample-download" data-source-download href={workspace ? undefined : sourceUrl}
-      download={`${id}.amx`}>{t('web-download-amx')} ↓</a>}
+    {download && (workspace ? <div class="sample-downloads">
+      <a class="sample-download" data-source-download download={`${id}.amx`}>{t('web-client-export-current')}</a>
+      <button class="sample-project-download" data-project-download type="button" disabled
+        aria-describedby="playground-download-note">{t('web-client-export-project')}</button>
+    </div> : <a class="sample-download" data-source-download href={sourceUrl}
+      download={`${id}.amx`}><span>{t('web-download-amx')}</span><span aria-hidden="true"> ↓</span></a>)}
   </figcaption>
+  {workspace && download && <div class="sample-export" hidden data-source-export>
+    <p id="playground-download-note" data-source-export-note></p>
+    <details hidden data-source-export-files>
+      <summary></summary>
+      <ul></ul>
+    </details>
+    <p data-source-export-status role="status"></p>
+  </div>}
   <div class="sample-preview">
     <div class="scene-shell" data-scene-shell data-module={url('runtime/amx-player.js')}
          data-source={sourceUrl} data-title={title} data-aspect={`${width}:${height}`}>

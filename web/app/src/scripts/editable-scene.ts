@@ -6,7 +6,8 @@ import {clientUi} from '../lib/client-ui';
 import {bindTimeline} from '../lib/timeline';
 import {bindSourceEditor, type SourceKeyframe} from '../lib/source-highlight';
 import {numericDefault, withOverride} from '../lib/overrides';
-import {withSharedLayout} from '../lib/portable-source';
+import {downloadFilename, externalDownloadFiles, withSharedLayout} from '../lib/portable-source';
+import {projectFiles, ProjectDownloadError, relocatedProjectEntry} from '../lib/project-download';
 import sharedLayout from '../../../content/templates/layout.amx?raw';
 
 const t = clientUi();
@@ -51,6 +52,11 @@ function bindEditableScene(sample: HTMLElement) {
   const preset = sample.querySelector<HTMLSelectElement>('[data-scene-preset]');
   const presetStatus = sample.querySelector<HTMLElement>('.scene-presets [role=status]');
   const download = sample.querySelector<HTMLAnchorElement>('[data-source-download]');
+  const exportPanel = sample.querySelector<HTMLElement>('[data-source-export]');
+  const exportNote = exportPanel?.querySelector<HTMLElement>('[data-source-export-note]');
+  const exportStatus = exportPanel?.querySelector<HTMLElement>('[data-source-export-status]');
+  const exportFiles = exportPanel?.querySelector<HTMLDetailsElement>('[data-source-export-files]');
+  const projectDownload = sample.querySelector<HTMLButtonElement>('[data-project-download]');
   const filename = sample.querySelector<HTMLElement>('[data-scene-filename]')!;
   const mount = shell.querySelector<HTMLElement>('.scene-mount')!;
   const diagnostics = panel.querySelector<HTMLDetailsElement>('.source-diagnostics')!;
@@ -83,6 +89,8 @@ function bindEditableScene(sample: HTMLElement) {
   let buildPending = false;
   let replaySource: string | undefined;
   let downloadUrl: string | undefined;
+  let projectExport: {controller: AbortController; source: string; path: string} | undefined;
+  let projectMessage: {source: string; path: string; message: string} | undefined;
   const hasUnsaved = () => editor.value !== original && editor.value !== savedCopy;
   const signalInteraction = () => sample.dispatchEvent(new Event('scene-interaction'));
   const signalDocument = () => sample.dispatchEvent(new Event('scene-document'));
@@ -115,14 +123,129 @@ function bindEditableScene(sample: HTMLElement) {
     if (!download) return;
     if (downloadUrl) URL.revokeObjectURL(downloadUrl);
     downloadUrl = undefined;
+    const source = editor.value;
+    const path = shell.dataset.source!;
+    for (const item of [projectExport, projectMessage]) {
+      if (!item || (!reading && item.source === source && item.path === path)) continue;
+      if ('controller' in item) {
+        item.controller.abort();
+        projectExport = undefined;
+      } else {
+        projectMessage = undefined;
+      }
+    }
     if (!id || reading) {
       download.removeAttribute('href');
+      if (projectDownload) projectDownload.disabled = true;
+      updateExportNotice([]);
       return;
     }
-    const portable = withSharedLayout(editor.value, sharedLayout);
-    if (portable !== canonical) downloadUrl = URL.createObjectURL(new Blob([portable], {type: 'text/plain'}));
-    download.href = downloadUrl ?? shell.dataset.source!;
-    download.download = `${id}.amx`;
+    // Keep older embedded tutorials' standalone layout behavior. In the
+    // Playground the source action promises exactly the visible draft.
+    const portable = workspace ? source : withSharedLayout(source, sharedLayout);
+    const edited = workspace && source !== canonical;
+    if (workspace || portable !== canonical) downloadUrl = URL.createObjectURL(new Blob([portable], {type: 'text/plain'}));
+    download.href = downloadUrl ?? path;
+    download.download = downloadFilename(id, edited);
+    if (workspace) filename.textContent = download.download;
+    const bundle = player?.sourceDependencies;
+    const checked = Boolean(bundle && !busy && source === compiled && source !== failedSource);
+    const files = checked && bundle ? externalDownloadFiles(
+      source, bundle, new URL(path, document.baseURI).href, portable !== source,
+    ) : [];
+    if (projectDownload) projectDownload.disabled = !checked || !player?.sourceProject || !!projectExport;
+    updateExportNotice(files, !checked);
+  }
+
+  function updateExportNotice(files: string[], unverified = false) {
+    if (!exportPanel || !exportNote || !exportFiles || !exportStatus) return;
+    const canDownload = download!.hasAttribute('href');
+    exportNote.textContent = !canDownload ? '' : unverified
+      ? t('web-client-export-unverified')
+      : !player?.sourceProject ? t('web-client-export-unsupported') : '';
+    exportFiles.hidden = !canDownload || !files.length;
+    if (exportFiles.hidden) exportFiles.open = false;
+    exportFiles.querySelector('summary')!.textContent = files.length
+      ? t('web-client-export-file-list', {count: files.length}) : '';
+    const list = exportFiles.querySelector('ul')!;
+    if (Array.from(list.children).map(item => item.textContent).join('\n') !== files.join('\n')) {
+      list.replaceChildren(...files.map(path => {
+        const item = document.createElement('li');
+        item.textContent = path;
+        return item;
+      }));
+    }
+    exportStatus.textContent = projectExport
+      ? t('web-client-export-packing')
+      : projectMessage?.message ?? (canDownload && savedCopy === editor.value
+        ? t('web-client-export-downloaded', {filename: download!.download}) : '');
+    exportPanel.hidden = !exportNote.textContent && !exportStatus.textContent && exportFiles.hidden;
+  }
+
+  function packProject(files: Record<string, Uint8Array<ArrayBuffer>>, signal: AbortSignal) {
+    signal.throwIfAborted();
+    return new Promise<Blob>((resolve, reject) => {
+      const worker = new Worker(new URL('../lib/project-zip.worker.ts', import.meta.url), {type: 'module'});
+      const stop = () => {
+        worker.terminate();
+        signal.removeEventListener('abort', cancel);
+      };
+      const cancel = () => { stop(); reject(signal.reason); };
+      const fail = () => { stop(); reject(new Error('Could not create project ZIP')); };
+      signal.addEventListener('abort', cancel, {once: true});
+      worker.onerror = fail;
+      worker.onmessageerror = fail;
+      worker.onmessage = ({data}) => {
+        if (data instanceof Blob) { stop(); resolve(data); }
+        else fail();
+      };
+      // The files are export-owned copies. Transfer them rather than clone them.
+      try { worker.postMessage(files, Object.values(files).map(bytes => bytes.buffer)); }
+      catch { fail(); }
+    });
+  }
+
+  async function downloadProject() {
+    if (!projectDownload || projectDownload.disabled || !download) return;
+    const owner = player;
+    const path = shell.dataset.source!;
+    const source = editor.value;
+    const url = new URL(path, document.baseURI).href;
+    const name = download.download.replace(/\.amx$/, '.zip');
+    const controller = new AbortController();
+    const job = {controller, source, path};
+    projectExport = job;
+    projectMessage = undefined;
+    updateDownload();
+    try {
+      const snapshot = owner?.sourceProject?.(source, relocatedProjectEntry(url));
+      if (!snapshot) throw new Error('No portable source snapshot');
+      const files = await projectFiles(source, url, snapshot, controller.signal);
+      const archive = await packProject(files, controller.signal);
+      if (projectExport !== job || owner !== player || editor.value !== source) return;
+      const objectUrl = URL.createObjectURL(archive);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+      savedCopy = source;
+      projectMessage = {path, source, message: t('web-client-export-downloaded', {filename: name})};
+    } catch (error) {
+      if (controller.signal.aborted || owner !== player) return;
+      const message = error instanceof ProjectDownloadError
+        ? error.reason === 'size' ? t('web-client-export-too-large')
+          : t(error.reason === 'asset' ? 'web-client-export-unavailable' : 'web-client-export-nonportable', {file: error.file})
+        : t('web-client-export-failed');
+      projectMessage = {path, source, message};
+    } finally {
+      if (projectExport === job) {
+        projectExport = undefined;
+        updateDownload();
+      }
+    }
   }
 
   function revealCurrentCell() {
@@ -219,6 +342,7 @@ function bindEditableScene(sample: HTMLElement) {
     const fallback = (workspace ? t('web-client-editor-build-failed') + ' ' : '') + readableError(error, t);
     status.textContent = retained && items.length ? t('web-client-editor-preview-retained') : fallback;
     showProblems(items.map(diagnostic => ({diagnostic})), Boolean(items.length));
+    updateDownload();
     if (!items.length) diagnosticCounts.textContent = t('web-client-diagnostics-unchecked');
   }
 
@@ -270,6 +394,9 @@ function bindEditableScene(sample: HTMLElement) {
       diagnosticCounts.textContent = t('web-client-diagnostics-unchecked');
     }
     problem = true;
+    projectExport?.controller.abort();
+    projectExport = undefined;
+    updateDownload();
     showPlaybackFailure(shell, error);
     signalDocument();
     paint();
@@ -308,6 +435,7 @@ function bindEditableScene(sample: HTMLElement) {
         const fallback = shell.querySelector<HTMLButtonElement>('.scene-fallback:not([hidden]) .watch-recording');
         (fallback ?? controls).focus({preventScroll: true});
       }
+      updateDownload();
       await buildDraft();
     }
   }
@@ -356,6 +484,7 @@ function bindEditableScene(sample: HTMLElement) {
     } finally {
       busy = false;
       updateControls();
+      updateDownload();
       void buildDraft();
     }
   }
@@ -508,8 +637,13 @@ function bindEditableScene(sample: HTMLElement) {
   shell.addEventListener('amxerror', event => {
     if (player) fail((event as CustomEvent).detail.error);
   });
+  projectDownload?.addEventListener('click', () => { void downloadProject(); });
   download?.addEventListener('click', () => {
-    if (download.hasAttribute('href')) savedCopy = editor.value;
+    if (!download.hasAttribute('href')) return;
+    savedCopy = editor.value;
+    projectMessage = undefined;
+    // Let the link start its Blob download before refreshing its URL.
+    window.setTimeout(updateDownload, 0);
   });
 
   if (transferred) restoreEditor(transferred);

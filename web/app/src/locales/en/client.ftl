@@ -34,3 +34,15 @@ web-client-diagnostic-count-hint =
        [one] { $count } hint
       *[other] { $count } hints
     }
+
+web-client-export-current = Download source (.amx)
+web-client-export-project = Download project (.zip)
+web-client-export-unverified = Project ZIP is available after a successful build. The source can be downloaded now.
+web-client-export-unsupported = Project ZIP is unavailable with this version of the player.
+web-client-export-packing = Packaging project…
+web-client-export-too-large = This project exceeds the ZIP download limit (256 files or 64 MiB).
+web-client-export-unavailable = Could not download a required file: { $file }. No partial ZIP was created.
+web-client-export-nonportable = This dependency cannot be moved into a portable project: { $file }.
+web-client-export-failed = Could not package all dependencies. You can still download the source.
+web-client-export-file-list = Files to keep with the scene ({ $count })
+web-client-export-downloaded = Download started: { $filename }

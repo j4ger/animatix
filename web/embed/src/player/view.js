@@ -440,7 +440,9 @@ export class AmxPlayerView extends AmxPlayerBase {
     const videos = new Map();
     try {
       await runtime.ensureCapabilities(Number(analysis.required_features ?? 0) >>> 0);
-      const assets = await fetchPreparedAssets(runtime, analysis.assets ?? [], signal, videos);
+      const assets = await fetchPreparedAssets(
+        runtime, analysis.assets ?? [], signal, videos, this.hasAttribute("data-project-export"),
+      );
       const textAssets = (analysis.assets ?? []).filter((asset) => asset?.kind === "text" || asset?.kind === "source-text");
       if (textAssets.length) {
         if (typeof prepared.prepare_transcripts !== "function") {
@@ -520,6 +522,45 @@ export class AmxPlayerView extends AmxPlayerBase {
   /// A detached copy of the most recent successful source build diagnostics.
   get buildDiagnostics() {
     return structuredClone(this._buildDiagnostics);
+  }
+
+  /// Files resolved for the last successfully installed source. Bundled SDK fonts
+  /// are not scene dependencies; authored fonts are listed among the assets.
+  get sourceDependencies() {
+    const bundle = this._loadedBundle;
+    if (!bundle) return null;
+    return {
+      modules: [...bundle.modules.keys()],
+      assets: (bundle.analysis.assets ?? []).map(asset => asset.url),
+    };
+  }
+
+  /// Snapshot the installed source graph for a caller relocating the document.
+  /// Re-analyze at the new URL so absolute asset references cannot masquerade
+  /// as files that will work from a different project directory.
+  sourceProject(source, relocatedEntry) {
+    const bundle = this._loadedBundle;
+    if (!bundle || !this.hasAttribute("data-project-export") || source !== this._loadedSource) return null;
+    const prepared = this._runtime.module.prepare_source(
+      source, Object.fromEntries(bundle.modules), bundle.vars, relocatedEntry,
+    );
+    try {
+      const relocated = prepared.analysis();
+      if (!relocated.ok || relocated.missing_imports?.length) return null;
+      const payloads = new Map(bundle.assets.map(asset => [asset.id, asset.bytes ?? asset.payload]));
+      return {
+        modules: [...bundle.modules],
+        assets: (bundle.analysis.assets ?? []).map(({id, url, kind}) => {
+          const payload = payloads.get(id);
+          const data = payload instanceof Uint8Array
+            ? {byteLength: payload.byteLength, copyBytes: () => payload.slice()} : undefined;
+          return {url, kind, data};
+        }),
+        relocatedAssets: (relocated.assets ?? []).map(({url, kind}) => ({url, kind})),
+      };
+    } finally {
+      prepared.free?.();
+    }
   }
 
   async applySource(text) {

@@ -1,3 +1,5 @@
+import type {SourceProject} from '../lib/project-download';
+import type {SourceDependencies} from '../lib/portable-source';
 import {playbackError, readableError, type PlayerDiagnostic} from '../lib/errors';
 import {withTimeout} from '../lib/requests';
 import {clientUi} from '../lib/client-ui';
@@ -13,8 +15,10 @@ type Player = HTMLElement & {
   play(): void;
   pause(): void;
   seek(time: number): void;
+  readonly sourceDependencies?: SourceDependencies | null;
   readonly buildDiagnostics?: readonly PlayerDiagnostic[];
   readonly frameDiagnostics?: {time: number; diagnostics: readonly {scene?: string | null; diagnostic: PlayerDiagnostic}[]} | null;
+  sourceProject?(source: string, relocatedEntry: string): SourceProject | null;
   applySource(source: string): Promise<readonly PlayerDiagnostic[]>;
   destroy(): void;
 };
@@ -84,6 +88,9 @@ async function createPlayer(shell: HTMLElement): Promise<Player> {
     player.lang = document.documentElement.lang;
     player.setAttribute('aspect', shell.dataset.aspect!);
     for (const flag of ['sealed', 'no-veil', 'eager']) player.setAttribute(flag, '');
+    if (shell.closest('[data-workspace]')?.querySelector('[data-project-download]')) {
+      player.setAttribute('data-project-export', '');
+    }
     const ready = new Promise<void>((resolve, reject) => {
       const options = {once: true, signal: listeners.signal};
       player!.addEventListener('amxready', () => resolve(), options);

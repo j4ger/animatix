@@ -14,7 +14,8 @@
   },
   "dependencies": {
     "@fluent/bundle": "0.19.1",
-    "astro": "7.4.12"
+    "astro": "7.4.12",
+    "fflate": "0.8.2"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.8",

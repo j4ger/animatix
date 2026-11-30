@@ -191,6 +191,22 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     `));
     await until('visible build diagnostic', () => cdp.evaluate(`document.querySelector('#editor-status').textContent.startsWith('Not built:')`));
     if (!await cdp.evaluate(`document.querySelector('#source-code').value===window.__submitted`)) throw new Error('Failed build changed source');
+    const exportDraft = await cdp.evaluate(`(async () => {
+      const download = document.querySelector('[data-source-download]');
+      return {
+        filename: download.download,
+        draft: (await (await fetch(download.href)).text()).trimEnd(),
+        current: window.__submitted.trimEnd(),
+        note: document.querySelector('[data-source-export-note]').textContent,
+        filesHidden: document.querySelector('[data-source-export-files]').hidden,
+        projectDisabled: document.querySelector('[data-project-download]').disabled,
+      };
+    })()`);
+    if (exportDraft.filename !== 'first-move-edited.amx' ||
+        exportDraft.draft !== exportDraft.current ||
+        !exportDraft.note.includes('after a successful build') || !exportDraft.filesHidden || !exportDraft.projectDisabled) {
+      throw new Error('An invalid draft must offer its own source without claiming the preview dependency list');
+    }
     // A failed edit must retain the last successful scene, not merely its DOM.
     await cdp.evaluate(`(() => {
       const slider = document.querySelector('.timeline-input');
