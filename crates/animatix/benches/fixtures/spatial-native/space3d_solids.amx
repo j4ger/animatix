@@ -1,0 +1,10 @@
+// 3D solid control: simple native solids under a continuously changing camera.
+config { canvas_size:(480,270), duration:8 }
+#0s
+  model: Space3D, at:(240,142), scale:1.15,
+    view:ortho(azimuth_deg:19,pitch_deg:27), light_dir:(0.4,0.55,0.75) {
+    crate: Box3D, xyz:(-38,0,0), size:(42,42,42), color:hex_color("4a92d1")
+    ball: Sphere, xyz:(34,0,11), radius:25, color:hex_color("e69a50")
+    shaft: Cylinder, xyz:(0,0,-26), radius:12, height:58, color:hex_color("6ec29c")
+  }
+  model.view = ortho(azimuth_deg:177,pitch_deg:31) [8s, ease:linear]

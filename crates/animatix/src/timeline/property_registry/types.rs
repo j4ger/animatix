@@ -186,6 +186,8 @@ pub enum ActorField {
     StrokeWidth,
     /// Color of the stroke outline.
     StrokeColor,
+    /// Optional color for hidden spans of a model-space stroke.
+    HiddenStrokeColor,
     /// How much of the stroke is drawn (0–1).
     StrokeProgress,
     /// Opacity of the fill interior.
@@ -344,6 +346,7 @@ impl ActorField {
             ActorField::Opacity => PropertyValue::F32(1.0),
             ActorField::StrokeWidth => PropertyValue::F32(2.0),
             ActorField::StrokeColor => PropertyValue::Vec4(DEFAULT_WHITE),
+            ActorField::HiddenStrokeColor => PropertyValue::Vec4([0.0; 4]),
             ActorField::StrokeProgress => PropertyValue::F32(1.0),
             ActorField::FillOpacity => PropertyValue::F32(1.0),
             ActorField::MorphOptions => return None,

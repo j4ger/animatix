@@ -39,7 +39,7 @@
     },
     {
       "role": "signal_only",
-      "pattern": "^(analyzer_diagnostics(_configured)?__.*|env_[0-9]+|interpolate_.*|property_track_evaluate)$",
+      "pattern": "^(analyzer_diagnostics(_configured)?__.*|env_[0-9]+|interpolate_.*|property_track_evaluate|spatial_native_cpu__.*)$",
       "reason": "Isolated leaf with no documented invocation scale; show statistical and absolute deltas, but do not block on this row alone."
     }
   ],

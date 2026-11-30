@@ -88,6 +88,18 @@ impl Timeline {
     ) {
         use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
         let role = role_for_type(ty);
+        if role.no_children() && !children.is_empty() {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!("{ty} cannot contain children"),
+                )
+                .with_subject(label)
+                .with_ast_span(decl_span),
+            );
+            return;
+        }
         let outer = self.env.spatial_domain;
         let existing = self.world.get_id(label);
         let domain = if parent_label.is_none()
@@ -98,6 +110,21 @@ impl Timeline {
         } else {
             outer
         };
+        if matches!(ty, "Line" | "Arrow" | "PlotCurve")
+            && domain == Domain::Model
+            && props.iter().any(|property| property.name == "hidden_stroke")
+            && self.has_authored_space_ancestor(parent_label)
+        {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    "hidden_stroke requires Space3D order:\"depth\"",
+                )
+                .with_subject(label)
+                .with_ast_span(decl_span),
+            );
+        }
         if let Some(id) = existing
             && self.world.actor_type(id) != ty
             && (self.world.geometry(id).projection.is_some()

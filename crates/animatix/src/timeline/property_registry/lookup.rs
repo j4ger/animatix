@@ -72,6 +72,7 @@ pub fn field_for_property(property: &str) -> Option<ActorField> {
         "placement_mode" => PlacementMode,
         "morph_options" => MorphOptions,
         "stroke_color" => StrokeColor,
+        "hidden_stroke" => HiddenStrokeColor,
         "vector_paths" => VectorPaths,
         "text_paths" => TextPaths,
         _ => return None,

@@ -1220,6 +1220,7 @@ let edge = canvas.from
   canvas.from = edge
   stage.path.func = (u) => (u, u, 2 * u)
   stage.mesh.func = (x, y) => null
+  stage.mesh.func = (u, v) => (u, v, u * v)
 "#;
     let analyzer = Analyzer::new(source);
     for (name, ty) in [
@@ -1243,8 +1244,9 @@ let edge = canvas.from
         .replace("canvas.to = (2,3)", "canvas.to = (2,3,4)")
         .replace("path: PlotCurve, func:(u) => (u, u, u)", "path: PlotCurve, func:(u) => (u, u)")
         .replace("mesh: SurfacePlot, func:(x, y) => x + y", "mesh: SurfacePlot, func:(x) => x");
+    let invalid_types = invalid_types.replace("(u, v) => (u, v, u * v)", "(u, v) => (u, v)");
     let types = messages_for_code(&Analyzer::new(&invalid_types), "type-mismatch");
-    assert_eq!(types.len(), 5, "{types:?}");
+    assert_eq!(types.len(), 6, "{types:?}");
     let invalid_values = source
         .replace("axis: Arrow, from:(0,0,0), to:(1,1,1)", "axis: Arrow")
         .replace(
@@ -1347,5 +1349,36 @@ let magnitude = numbers.get(0).abs()
     ] {
         let issues = issues(&source.replace(before, after));
         assert!(issues.iter().any(|issue| issue.contains(expected)), "{issues:?}");
+    }
+}
+
+#[test]
+fn section_plane_is_declared_in_model_coordinates_and_only_its_distance_animates() {
+    let source = r#"
+#0s
+  stage: Space3D {
+    part: Group, section_offset:-5, section_normal:(1,0,0) {
+      ball: Sphere, radius:10
+    }
+  }
+#1s
+  part.section_offset = 8 [1s]
+"#;
+    let errors = |source: &str| messages_for_code(&Analyzer::new(source), "invalid-property-value");
+    assert!(errors(source).is_empty(), "{:?}", errors(source));
+    let siblings = r#"#0s
+  stage: Space3D {
+    left: Group { cut: Group, section_normal:(1,0,0) {} }
+    right: Group { cut: Group, section_normal:(0,1,0) {} }
+  }
+"#;
+    assert!(errors(siblings).is_empty(), "{:?}", errors(siblings));
+    for (from, to, reason) in [
+        ("section_normal:(1,0,0)", "section_normal:(0,0,0)", "nonzero"),
+        (", section_normal:(1,0,0)", "", "section_normal"),
+        ("part.section_offset = 8", "part.section_normal = (0,1,0)", "first declaration"),
+    ] {
+        let messages = errors(&source.replace(from, to));
+        assert!(messages.iter().any(|m| m.contains(reason)), "{messages:?}");
     }
 }

@@ -19,6 +19,8 @@ pub struct StyleTracks {
     pub stroke_width: Option<PropertyTrack<f32>>,
     /// Stroke color in RGBA.
     pub stroke_color: Option<PropertyTrack<[f32; 4]>>,
+    /// Optional model-space hidden-line color; absence disables the overlay.
+    pub hidden_stroke: Option<PropertyTrack<[f32; 4]>>,
     /// Stroke draw progress (0-1).
     pub stroke_progress: Option<PropertyTrack<f32>>,
     /// Fill opacity multiplier.
@@ -62,6 +64,7 @@ impl StyleTracks {
             opacity,
             stroke_width,
             stroke_color,
+            hidden_stroke,
             stroke_progress,
             fill_opacity,
             line_cap,
@@ -89,6 +92,7 @@ impl StyleTracks {
             opacity,
             stroke_width,
             stroke_color,
+            hidden_stroke,
             stroke_progress,
             fill_opacity,
             line_cap,

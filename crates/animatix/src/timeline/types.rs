@@ -164,6 +164,9 @@ impl ContainerMetadata {
                 if !world.exists(*child_id) {
                     return None;
                 }
+                if !world.caps(*child_id).participates_in_layout() {
+                    return None;
+                }
                 let geometry = world.geometry(*child_id);
                 // A child needs a measured `layout_size`, OR a size spec the
                 // layout pass can resolve (`Percent`/`Fill`/`Auto`/`Fit`). The
@@ -214,7 +217,33 @@ pub struct SceneDimensions {
     pub height: u32,
 }
 
-/// Optional debug overlays for the renderer.
+/// How to collect model-space hits when hit regions are requested.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SpatialHitMode {
+    /// Compute full painted coverage for point and marquee selection.
+    #[default]
+    Full,
+    /// Record outline bounds during playback. Resolve selection separately.
+    Bounds,
+    /// Test one canvas pixel against the model, without painting the model.
+    Pixel([u32; 2]),
+    /// Compute full hit coverage without painting model pixels.
+    Coverage,
+}
+
+/// Select the depth encoder for one frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SpatialDepthMode {
+    /// Use the caller's default. Native presentation prefers WGPU.
+    #[default]
+    Auto,
+    /// Request GPU depth layers wherever their coverage rules allow.
+    Gpu,
+    /// Use the CPU reference encoder, including on a GPU renderer.
+    Reference,
+}
+
+/// Optional frame rendering and debug options.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub struct DebugRenderOptions {
     /// Draw bounding-box outlines around actors.
@@ -222,6 +251,10 @@ pub struct DebugRenderOptions {
     /// When true, compute hit regions during evaluation.
     /// The GUI sets this to true when it needs click-to-select data.
     pub compute_hit_regions: bool,
+    /// Model-space coverage needed by this consumer.
+    pub spatial_hits: SpatialHitMode,
+    /// Depth path request for this frame.
+    pub spatial_depth: SpatialDepthMode,
     /// Show layout-specific debug info (container labels, slot outlines, sizes).
     pub draw_layout_debug: bool,
     /// Show padding and gap regions as semi-transparent overlays.

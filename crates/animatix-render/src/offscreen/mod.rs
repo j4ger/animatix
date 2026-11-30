@@ -64,3 +64,15 @@ pub struct PendingFrame {
     dims: SceneDimensions,
     bytes_per_row: u32,
 }
+
+// Offscreen output always goes to FrameGpu. Explicit requests stay local to
+// this evaluation, so a shared timeline can also serve the CPU reference.
+fn native_depth_options(
+    mut options: animatix::timeline::DebugRenderOptions,
+) -> animatix::timeline::DebugRenderOptions {
+    use animatix::timeline::SpatialDepthMode;
+    if options.spatial_depth == SpatialDepthMode::Auto {
+        options.spatial_depth = SpatialDepthMode::Gpu;
+    }
+    options
+}

@@ -23,7 +23,12 @@ ages. Open the single AMX file to edit both the leaf and the emitter.
 - **A circle, rising.** A shared parameter drives a 3D helix and its top view. A solid column hides parts of the helix during the orbit, and the Z label faces the camera. [AMX source](../web/content/scenes/spatial-plot.amx) · [Video](../docs/assets/spatial-plot.mp4)
 - **A saddle surface.** Two curves cut through the center of a height field and show how it bends along each axis. [AMX source](../web/content/scenes/spatial-surface.amx) · [Video](../docs/assets/spatial-surface.mp4)
 
-Run either scene with `animatix-gui` or choose it in the Playground. [Model-space syntax](../docs/spec.md#orthographic-model-spaces)
+- Sweep a tube along a helix and animate its growth. [Tube](spatial/tube.amx)
+- Sample a torus using a two-parameter model-space function. [Parametric surface](spatial/parametric-surface.amx)
+- Move a section plane through an assembly. [Section](spatial/section.amx)
+- Trace occluded portions of a model stroke. [Hidden line](spatial/hidden-line.amx)
+
+Run these scenes with `animatix-gui` or open the public helix and saddle examples in the Playground. [Model-space syntax](../docs/spec.md#orthographic-model-spaces)
 
 ## Cylinders
 

@@ -287,6 +287,13 @@ impl ActorCaps {
         (self.layout_container || self.is_container)
             && self.child_processing != ChildProcessingKind::Equation
     }
+
+    /// Whether this actor has a visual or structural box that should occupy a
+    /// place in a parent layout. Geometry-free markers such as Anchor are
+    /// excluded without relying on their authored type name.
+    pub fn participates_in_layout(&self) -> bool {
+        self.has_visual_content || self.is_container
+    }
 }
 
 /// Declares which actors a property applies to. Capability variants read
@@ -315,6 +322,10 @@ pub enum Applicable {
     TextLike,
     /// Applies to every actor except text-engine actors.
     ExceptTextLike,
+    /// Applies to every actor except the listed authored types.
+    ExceptActors(&'static [&'static str]),
+    /// Applies to non-text actors except the listed authored types.
+    ExceptTextLikeExceptActors(&'static [&'static str]),
     /// Applies to actors hosting time-varying plot geometry.
     PlotGeometry,
     /// Applies to the math coordinate host (Graph).
@@ -352,6 +363,10 @@ impl Applicable {
             Applicable::ChildProcessing(kind) => caps.child_processing == kind,
             Applicable::TextLike => caps.text.is_some(),
             Applicable::ExceptTextLike => caps.text.is_none(),
+            Applicable::ExceptActors(actors) => !actors.contains(&actor_type),
+            Applicable::ExceptTextLikeExceptActors(actors) => {
+                caps.text.is_none() && !actors.contains(&actor_type)
+            },
             Applicable::PlotGeometry => caps.plot_geometry,
             Applicable::PlotHost => caps.plot_host,
             Applicable::LegendHost => caps.legend_host,

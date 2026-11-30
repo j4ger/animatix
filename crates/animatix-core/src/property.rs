@@ -189,6 +189,8 @@ macro_rules! declare_property_descriptors {
     };
 }
 
+const POSITION_ONLY_ACTORS: &[&str] = &["Anchor"];
+
 const BACKDROP_ACTORS: Applicable = Applicable::Any(&[
     Applicable::LayoutContainers,
     Applicable::Actors(&["Text", "Captions"]),
@@ -198,7 +200,7 @@ use PropertyFlags as F;
 
 declare_property_descriptors! {
     "align" => (Applicable::LayoutContainers, String),
-    "anchor" => (Applicable::Everything, Generic); F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
+    "anchor" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic); F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "ascent" => (Applicable::Never, F32); F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "at" => (Applicable::Everything, Vec2); F::SPATIAL_AI,
     "background_color" => (Applicable::Never, Vec4, Color); F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
@@ -226,7 +228,7 @@ declare_property_descriptors! {
     "font_style" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String); F::ASSIGNABLE_A,
     "font_weight" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32, NumOrStr); F::ASSIGNABLE_A,
     "from" => (Applicable::Actors(&["Arrow", "Callout", "Connector", "Line"]), Vec2); F::SPATIAL_PATH_AI,
-    "func" => (Applicable::Actors(&["ContourSet", "Heatmap", "PlotCurve", "SurfacePlot", "VectorField"]), Generic),
+    "func" => (Applicable::Actors(&["ContourSet", "Heatmap", "PlotCurve", "SurfacePlot", "Tube", "VectorField"]), Generic),
     "gap" => (// `BarChart` bar spacing and container child gap: one row, two consumers.
         Applicable::Actors(&[
             "BarChart", "Col", "Grid", "Group", "Legend", "Mask", "Row", "Stack",
@@ -245,7 +247,7 @@ declare_property_descriptors! {
     "label" => (Applicable::Callout, String); F::ASSIGNABLE_A,
     "label_at" => (Applicable::Callout, Vec2); F::ASSIGNABLE_AI,
     "label_color" => (Applicable::LegendHost, Vec4, Color); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
-    "legend" => (Applicable::Everything, Generic, BoolOrStr); F::ASSIGNABLE_A,
+    "legend" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic, BoolOrStr); F::ASSIGNABLE_A,
     // Layout containers do not consume this text property.
     "letter_spacing" => (Applicable::Actors(&[
             "Captions", "Code", "Math", "Text", "Typst",
@@ -263,31 +265,31 @@ declare_property_descriptors! {
         ]), F32); F::ASSIGNABLE_A,
     "min_height" => (Applicable::SizedActors, F32); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
     "min_width" => (Applicable::SizedActors, F32); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
-    "offset" => (Applicable::Everything, Vec2); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
-    "opacity" => (Applicable::Everything, F32); F::PRESENCE_AI,
+    "offset" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
+    "opacity" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32); F::PRESENCE_AI,
     "overflow" => (Applicable::TextLike, String); F::ASSIGNABLE_A,
     "padding" => (Applicable::Actors(&["Col", "Graph", "Grid", "Row", "Stack"]), F32),
     "place" => (Applicable::Callout, Generic, Str); F::ASSIGNABLE,
     "points" => (Applicable::ShapeKinds(&[ShapeKind::Polygon]), PointList, Vec2List); F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
-    "position" => (Applicable::Everything, Vec2); F::SPATIAL_AI,
+    "position" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2); F::SPATIAL_AI,
     "radius_x" => (Applicable::ShapeKinds(&[ShapeKind::Ellipse]), F32); F::SPATIAL_PATH_AI,
     "radius_y" => (Applicable::ShapeKinds(&[ShapeKind::Ellipse]), F32); F::SPATIAL_PATH_AI,
     "resolution" => (Applicable::Actors(&["ContourSet", "Heatmap", "PlotCurve", "SurfacePlot"]), F32),
-    "rotation" => (Applicable::Everything, F32); F::SPATIAL_AI,
-    "scale" => (Applicable::Everything, F32); F::SPATIAL_AI,
-    "shift" => (Applicable::Everything, Vec2); F::SPATIAL_AI,
+    "rotation" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32); F::SPATIAL_AI,
+    "scale" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32); F::SPATIAL_AI,
+    "shift" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2); F::SPATIAL_AI,
     "show_axis" => (Applicable::Actors(&["BarChart"]), Generic, BoolOrStr),
     "show_labels" => (Applicable::Actors(&["BarChart"]), Generic, BoolOrStr),
-    "size" => (Applicable::ExceptTextLike, Vec2); F::ALL.union(F::SPATIAL).union(F::PATH_AFFECTING),
+    "size" => (Applicable::ExceptTextLikeExceptActors(POSITION_ONLY_ACTORS), Vec2); F::ALL.union(F::SPATIAL).union(F::PATH_AFFECTING),
     // Solo hides unrelated subtrees in preview and export.
-    "solo" => (Applicable::Everything, Bool); F::ASSIGNABLE,
+    "solo" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool); F::ASSIGNABLE,
     "source" => (Applicable::Actors(&["Audio", "Captions", "Video"]), String); F::ASSIGNABLE,
     "standoff" => (Applicable::Callout, F32); F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "stroke" => (Applicable::AllStrokePaths, Vec4, Color); F::ASSIGNABLE_AI,
-    "stroke_progress" => (Applicable::AllStrokePaths, F32); F::ASSIGNABLE_AI,
+    "stroke_progress" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube"])]), F32); F::ASSIGNABLE_AI,
     "stroke_width" => (Applicable::AllStrokePaths, F32); F::ASSIGNABLE_AI,
     "swatch_size" => (Applicable::LegendHost, F32); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
-    "t_domain" => (Applicable::Actors(&["PlotCurve"]), Vec2),
+    "t_domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2),
     "target" => (Applicable::Callout, Generic); F::ASSIGNABLE,
     // Uniform body property for every text-like actor; `code` is the `Code` spelling.
     "text" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Fragment", "Cue"])]), String); F::ASSIGNABLE_A,
@@ -305,7 +307,7 @@ declare_property_descriptors! {
     "to" => (Applicable::Actors(&["Arrow", "Callout", "Connector", "Line"]), Vec2); F::SPATIAL_PATH_AI,
     "to_offset" => (Applicable::Callout, Vec2); F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "tolerance" => (Applicable::Actors(&["PlotCurve"]), F32),
-    "transform" => (Applicable::Everything, Generic, Transform); F::SPATIAL_AI,
+    "transform" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic, Transform); F::SPATIAL_AI,
     "url" => (Applicable::Actors(&["Image", "Svg"]), String); F::ASSIGNABLE,
     "vertical_align" => (Applicable::Actors(&["Col", "Row"]), String),
     "volume" => (Applicable::Actors(&["Audio", "Video"]), F32); F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
@@ -325,7 +327,7 @@ declare_property_descriptors! {
     "language" => (Applicable::Actors(&["Code"]), String); F::ASSIGNABLE_A,
     "dash_offset" => (Applicable::AllStrokePaths, F32); F::ASSIGNABLE_AI,
     "dash_pattern" => (Applicable::AllStrokePaths, Generic, NumList); F::ASSIGNABLE_A,
-    "blend" => (Applicable::Everything, String); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+    "blend" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String); F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
     "fill_gradient" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::TextLike]), Generic); F::ASSIGNABLE_A,
     "stroke_gradient" => (Applicable::AllStrokePaths, Generic); F::ASSIGNABLE_A,
     "gradient_extend" => (Applicable::Any(&[Applicable::AllShapes, Applicable::AllStrokePaths]), String); F::ASSIGNABLE_A,
@@ -333,9 +335,9 @@ declare_property_descriptors! {
     // Expand named stroke icons at build time; `Generic` matches `BuildTimeOnly`.
     "icon" => (Applicable::Actors(&["Path"]), Generic, Str),
     // Any root can opt out; `Generic` matches the build-time-only binding.
-    "camera_follow" => (Applicable::Everything, Generic),
+    "camera_follow" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic),
     // Parallax multiplier for camera movement on root actors (1.0 normal, 0.0 static).
-    "parallax" => (Applicable::Everything, F32),
+    "parallax" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32),
     // Connector routing algorithm ("elbow", "l-bend", "straight").
     "routing" => (Applicable::Actors(&["Connector"]), String); F::ASSIGNABLE_AI,
     "arrow" => (Applicable::Actors(&["Connector"]), Bool); F::ASSIGNABLE_AI,
@@ -352,18 +354,18 @@ declare_property_descriptors! {
     "decimals" => (Applicable::Actors(&["Counter"]), U32); F::ASSIGNABLE_AI,
     "comma" => (Applicable::Actors(&["Counter"]), Bool); F::ASSIGNABLE_AI,
     // Declarative idle ambient motion ("float" or "breath").
-    "idle" => (Applicable::Everything, String); F::ASSIGNABLE_AI,
+    "idle" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String); F::ASSIGNABLE_AI,
     // Instanced Gaussian shadow [offset_x, offset_y, blur, spread].
     "shadow" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::LayoutContainers]), Vec4, Vec4); F::ASSIGNABLE_AI,
     "shadow_color" => (Applicable::Any(&[Applicable::AllShapesExceptLine, Applicable::LayoutContainers]), Vec4, Color); F::ASSIGNABLE_AI,
     // 2.5D X-axis rotation angle in radians.
-    "rotate_x" => (Applicable::Everything, F32); F::ASSIGNABLE_AI.union(F::SPATIAL),
+    "rotate_x" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32); F::ASSIGNABLE_AI.union(F::SPATIAL),
     // 2.5D Y-axis rotation angle in radians.
-    "rotate_y" => (Applicable::Everything, F32); F::ASSIGNABLE_AI.union(F::SPATIAL),
+    "rotate_y" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32); F::ASSIGNABLE_AI.union(F::SPATIAL),
     // 2.5D perspective projection camera distance in points.
     // Reserved for future perspective projection; keep its stable row/PropertyId.
     "perspective" => (Applicable::Never, F32),
-    "shared_id" => (Applicable::Everything, String); F::ASSIGNABLE,
+    "shared_id" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), String); F::ASSIGNABLE,
     // Display mode for captions ("block", "karaoke", "pop", "roll").
     "caption_mode" => (Applicable::Actors(&["Captions"]), String); F::ASSIGNABLE_AI,
     "active_color" => (Applicable::Actors(&["Captions", "Cue"]), Vec4, Color); F::ASSIGNABLE_AI,
@@ -449,17 +451,21 @@ declare_property_descriptors! {
     "particle_spin" => (Applicable::Actors(&["Emitter"]), Vec2),
     "particle_animation" => (Applicable::Actors(&["Emitter"]), Generic),
     "particle_exit" => (Applicable::Actors(&["Emitter"]), String),
-    "elevation" => (Applicable::Everything, F32); F::ASSIGNABLE_AI.union(F::SPATIAL),
-    "contact_shadow" => (Applicable::Everything, Generic),
-    "xyz" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder"]), Generic, Vec3); F::SPATIAL_AI,
-    "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder"]), Generic, Vec3); F::SPATIAL_AI,
+    "elevation" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32); F::ASSIGNABLE_AI.union(F::SPATIAL),
+    "contact_shadow" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic),
+    "xyz" => (Applicable::Actors(&["Group", "Anchor", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube"]), Generic, Vec3); F::SPATIAL_AI,
+    "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube"]), Generic, Vec3); F::SPATIAL_AI,
     "view" => (Applicable::Actors(&["Space3D"]), Generic); F::SPATIAL_AI,
     "mount" => (Applicable::Actors(&["Plane"]), String); F::INJECTABLE,
-    "radius" => (Applicable::Actors(&["Sphere", "Ellipse", "Cylinder"]), F32); F::SPATIAL_AI,
-    "shade" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder"]), String); F::INJECTABLE,
+    "radius" => (Applicable::Actors(&["Sphere", "Ellipse", "Cylinder", "Tube"]), F32); F::SPATIAL_AI,
+    "shade" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube"]), String); F::INJECTABLE,
     "order" => (Applicable::Actors(&["Space3D"]), String); F::INJECTABLE,
     "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3); F::INJECTABLE,
     "double_sided" => (Applicable::Actors(&["Plane"]), Bool); F::INJECTABLE,
+    // Dashed color used only for model-stroke spans hidden by opaque solids.
+    "hidden_stroke" => (Applicable::Actors(&["Line", "Arrow", "PlotCurve"]), Vec4, Color); F::ASSIGNABLE_AI,
+    "section_normal" => (Applicable::Actors(&["Space3D", "Group"]), Generic, Vec3); F::INJECTABLE,
+    "section_offset" => (Applicable::Actors(&["Space3D", "Group"]), F32); F::SPATIAL_AI,
 }
 
 /// The descriptor for `name`, when it is a built-in property.

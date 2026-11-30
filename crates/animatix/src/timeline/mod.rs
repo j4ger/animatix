@@ -43,8 +43,8 @@ pub use entity::{EntityId, EntityStore};
 mod types;
 pub use types::{
     AudioSegment, BuildQuality, ContainerLayoutChild, ContainerMetadata, DebugRenderOptions,
-    HasDuration, LayoutEngine, LayoutType, SceneDimensions, VariableTrack,
-    collect_all_keyframe_times, gap_uniform, padding_uniform,
+    HasDuration, LayoutEngine, LayoutType, SceneDimensions, SpatialDepthMode, SpatialHitMode,
+    VariableTrack, collect_all_keyframe_times, gap_uniform, padding_uniform,
 };
 /// The ECS world: entities, component stores, and entity views.
 pub mod world;
@@ -377,6 +377,7 @@ pub(crate) struct FrameCacheEntry {
     /// Content signature of the read-only runtime-input overlay.
     runtime_input_key: u64,
     dimensions: SceneDimensions,
+    spatial_depth: SpatialDepthMode,
     has_modifiers: bool,
     has_dynamic_layout: bool,
     has_child_orders: bool,
@@ -423,6 +424,7 @@ pub(crate) struct EvalCaches {
     raster_scale: std::cell::Cell<Option<f64>>,
     gpu_spatial: std::cell::Cell<bool>,
     spatial_quality: std::cell::Cell<Option<f64>>,
+    has_spatial_raster: std::cell::Cell<Option<bool>>,
     spatial_rasters: std::cell::RefCell<projection::SpatialRasterCache>,
     pub(crate) frame_time_s: std::cell::Cell<f64>,
     frame_cache: std::cell::RefCell<Option<FrameCacheEntry>>,

@@ -212,3 +212,6 @@
 209	order	Str
 210	light_dir	Vec3
 211	double_sided	Bool
+212	hidden_stroke	Color
+213	section_normal	Vec3
+214	section_offset	Num

@@ -648,6 +648,7 @@ impl Timeline {
                             | crate::timeline::ActorField::Blend
                             | crate::timeline::ActorField::FillGradient
                             | crate::timeline::ActorField::StrokeGradient
+                            | crate::timeline::ActorField::HiddenStrokeColor
                             | crate::timeline::ActorField::GradientExtend
                             | crate::timeline::ActorField::GradientSpace
                             | crate::timeline::ActorField::Scale

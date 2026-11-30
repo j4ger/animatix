@@ -41,18 +41,20 @@ impl Timeline {
         // Measure once to get the container width for text wrapping.
         self.apply_container_layout(label, time_ms as f64, diagnostics);
 
-        let child_extents: Vec<ChildExtent> = metadata
-            .child_order
+        let admitted = self
+            .world
+            .get_id(label)
+            .map(|container_id| self.layout_children_for(container_id))
+            .unwrap_or_default();
+        let child_extents: Vec<ChildExtent> = admitted
             .iter()
-            .filter_map(|child_id| {
-                let geometry = self.world.geometry(*child_id);
+            .filter_map(|child| {
+                let geometry = self.world.geometry(child.id);
                 // Use the latest size key, as in `apply_container_layout`.
                 let half_size = geometry.layout_size_last()?;
                 Some(ChildExtent {
                     half_size,
-                    placement_mode: geometry
-                        .placement_mode
-                        .last(crate::timeline::PlacementMode::LayoutManaged),
+                    placement_mode: child.placement_mode,
                 })
             })
             .collect();

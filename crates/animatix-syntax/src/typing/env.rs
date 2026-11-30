@@ -284,6 +284,11 @@ impl TypeEnv {
                 if name == "faces" && !role.face_slots().is_empty() {
                     return Some(Type::FaceSet(role));
                 }
+                if actor_ty == "Anchor" {
+                    return animatix_core::builtins::members::ANCHOR_POINT_MEMBERS
+                        .contains(&name)
+                        .then_some(Type::Vec2);
+                }
                 property_type(actor_ty, name).or_else(|| actor_point_member(name))
             },
             Type::Component(component) => {

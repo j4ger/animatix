@@ -288,6 +288,13 @@ impl Timeline {
                 continue;
             };
 
+            // Nonvisual markers have no box to admit. In particular this must
+            // suppress the missing-size diagnostic as well as their extent;
+            // Anchor placement is purely for point queries.
+            if !self.world.caps(child_id).participates_in_layout() {
+                continue;
+            }
+
             let placement_mode =
                 self.world.geometry(child_id).placement_mode.last(PlacementMode::LayoutManaged);
 

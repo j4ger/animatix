@@ -287,6 +287,7 @@ impl OffscreenRenderer {
         self.prepare_canvas(mapping, false)?;
         timeline.set_raster_scale(mapping.transform.as_coeffs()[0]);
 
+        let debug_options = super::native_depth_options(debug_options);
         let t_eval = crate::probe::timing_probe();
         let mut recorder = crate::frame_gpu::SceneRecorder;
         let mut backend: Option<&mut dyn animatix::timeline::effects::FilterBackend> =

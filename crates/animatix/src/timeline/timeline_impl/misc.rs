@@ -52,13 +52,18 @@ impl Timeline {
 
     /// Whether the timeline contains any orthographic model spaces.
     pub fn uses_spatial_raster(&self) -> bool {
-        self.world.tracks.iter().any(|(_, id)| {
+        if let Some(has_spatial) = self.eval_caches.has_spatial_raster.get() {
+            return has_spatial;
+        }
+        let has_spatial = self.world.tracks.iter().any(|(_, id)| {
             self.world
                 .geometry(id)
                 .projection
                 .as_ref()
                 .is_some_and(|model| model.is_space())
-        })
+        });
+        self.eval_caches.has_spatial_raster.set(Some(has_spatial));
+        has_spatial
     }
 
     /// Invalidate the cached frame, forcing the next evaluation to rebuild it.

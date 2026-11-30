@@ -390,9 +390,15 @@ impl Timeline {
             .ensure([0.0, 0.0])
             .add_keyframe(t_end_ms, values.position, easing);
         geometry.size.ensure(default_size).add_keyframe(t_end_ms, values.size, easing);
-        geometry
-            .ensure_layout_size(default_size)
-            .add_keyframe(t_end_ms, values.size, easing);
+        if caps.participates_in_layout() {
+            geometry
+                .ensure_layout_size(default_size)
+                .add_keyframe(t_end_ms, values.size, easing);
+        } else {
+            // Keep a reused drawable label from carrying its old measured box
+            // after it becomes a geometry-free marker or nonvisual actor.
+            geometry.layout_size = None;
+        }
         shape
             .line_from
             .ensure([-50.0, 0.0])

@@ -39,7 +39,7 @@ pub(super) fn value_for_property(
         },
         (Some("Space3D"), Some("order")) => &["depth", "authored"],
         (Some("Plane"), Some("mount")) => &animatix_core::spatial::PLANE_MOUNTS,
-        (Some("Box3D" | "Sphere" | "SurfacePlot" | "Cylinder"), Some("shade")) => {
+        (Some("Box3D" | "Sphere" | "SurfacePlot" | "Cylinder" | "Tube"), Some("shade")) => {
             &["matte", "flat"]
         },
         (Some("PlotCurve"), Some("kind")) if domain == Some(Domain::Model) => &["parametric"],
@@ -63,26 +63,32 @@ pub(super) fn value_for_property(
             };
         }
         if domain == Some(Domain::Model) {
-            let template = match (role, property) {
-                (SpatialRole::Curve, "func") => {
-                    Some(("(u) => (x, y, z)", "(u) => (${1:u}, ${2:0}, ${3:0})"))
+            let templates: &[(&str, &str)] = match (role, property) {
+                (SpatialRole::Curve | SpatialRole::Tube, "func") => {
+                    &[("(u) => (x, y, z)", "(u) => (${1:u}, ${2:0}, ${3:0})")]
                 },
-                (SpatialRole::HeightField, "func") => Some(("(x, y) => z", "(x, y) => ${1:x * y}")),
-                (SpatialRole::Curve, "t_domain")
+                (SpatialRole::HeightField, "func") => &[
+                    ("(x, y) => z", "(x, y) => ${1:x * y}"),
+                    ("(u, v) => (x, y, z)", "(u, v) => (${1:u}, ${2:v}, ${3:0})"),
+                ],
+                (SpatialRole::Curve | SpatialRole::Tube, "t_domain")
                 | (SpatialRole::HeightField, "x_domain" | "y_domain") => {
-                    Some(("(min, max)", "(${1:0}, ${2:1})"))
+                    &[("(min, max)", "(${1:0}, ${2:1})")]
                 },
-                _ => None,
+                _ => &[],
             };
-            if let Some((label, insert_text)) = template {
-                return vec![CompletionItem {
-                    label: label.to_owned(),
-                    insert_text: Some(insert_text.to_owned()),
-                    kind: CompletionKind::Snippet,
-                    detail: None,
-                    detail_message: None,
-                    documentation: None,
-                }];
+            if !templates.is_empty() {
+                return templates
+                    .iter()
+                    .map(|&(label, insert_text)| CompletionItem {
+                        label: label.to_owned(),
+                        insert_text: Some(insert_text.to_owned()),
+                        kind: CompletionKind::Snippet,
+                        detail: None,
+                        detail_message: None,
+                        documentation: None,
+                    })
+                    .collect();
             }
         }
     }

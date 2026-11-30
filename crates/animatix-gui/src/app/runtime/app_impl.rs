@@ -349,31 +349,43 @@ impl AnimatixApp {
         self.preview_surface.set_dimensions(device, dimensions);
 
         if self.shell.preview_store.preview_dirty {
+            use animatix::timeline::{SpatialDepthMode, SpatialHitMode};
             let render_start = std::time::Instant::now();
+            let displayed_time = self.shell.preview_store.preview.playback.current_time_s();
+            let document = &self.shell.document_store.source.document;
+            let defer_spatial_hits = fallback.is_none()
+                && if let Some(composition) = &document.composition {
+                    let (scene, _, blend) = composition.evaluate(displayed_time);
+                    blend.is_none()
+                        && composition
+                            .scenes
+                            .get(&scene)
+                            .is_some_and(|scene| scene.timeline.uses_spatial_raster())
+                } else {
+                    document
+                        .active_timeline()
+                        .is_some_and(|timeline| timeline.uses_spatial_raster())
+                };
             let debug = animatix::timeline::DebugRenderOptions {
                 draw_bounds: self.shell.ui_store.view.debug_bounds,
                 compute_hit_regions: true,
+                spatial_hits: if defer_spatial_hits {
+                    SpatialHitMode::Bounds
+                } else {
+                    SpatialHitMode::Full
+                },
+                spatial_depth: SpatialDepthMode::Gpu,
                 draw_layout_debug: self.shell.ui_store.view.debug_layout,
                 draw_spacing: self.shell.ui_store.view.debug_spacing,
             };
 
             let render_result = if let Some(ref snapshot) = fallback {
                 match &snapshot.target {
-                    crate::app::document::snapshot::BuildTargetSnapshot::Composition(c) => {
-                        self.preview_surface.render_composition(
-                            device,
-                            queue,
-                            c,
-                            self.shell.preview_store.preview.playback.current_time_s(),
-                            debug,
-                        )
-                    },
+                    crate::app::document::snapshot::BuildTargetSnapshot::Composition(c) => self
+                        .preview_surface
+                        .render_composition(device, queue, c, displayed_time, debug),
                     crate::app::document::snapshot::BuildTargetSnapshot::Timeline(t) => {
-                        self.preview_surface.render(
-                            t,
-                            self.shell.preview_store.preview.playback.current_time_s(),
-                            debug,
-                        )
+                        self.preview_surface.render(t, displayed_time, debug)
                     },
                     _ => Ok(()),
                 }
@@ -384,22 +396,19 @@ impl AnimatixApp {
                     device,
                     queue,
                     composition,
-                    self.shell.preview_store.preview.playback.current_time_s(),
+                    displayed_time,
                     debug,
                 )
             } else if let Some(timeline) =
                 self.shell.document_store.source.document.active_timeline()
             {
-                self.preview_surface.render(
-                    timeline,
-                    self.shell.preview_store.preview.playback.current_time_s(),
-                    debug,
-                )
+                self.preview_surface.render(timeline, displayed_time, debug)
             } else {
                 Ok(())
             };
 
             if let Err(error) = render_result {
+                self.shell.ui_store.selection.hit_regions = Default::default();
                 self.shell.set_render_error(error);
                 return Ok(());
             }
@@ -446,7 +455,12 @@ impl AnimatixApp {
             }
             self.shell.document_store.history.runtime_diagnostics = runtime_diagnostics;
 
-            self.shell.ui_store.selection.hit_regions = self.preview_surface.take_hit_regions();
+            let hit_regions = self.preview_surface.take_hit_regions();
+            self.shell.ui_store.selection.hit_regions = if defer_spatial_hits {
+                hit_regions.defer_spatial_hits_at(displayed_time)
+            } else {
+                hit_regions
+            };
             self.shell.clear_any_error();
 
             // Record render time

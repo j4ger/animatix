@@ -21,6 +21,8 @@ mod audit_paint_contract;
 
 #[path = "offscreen_render/paint_picking.rs"]
 mod paint_picking;
+#[path = "offscreen_render/spatial_depth.rs"]
+mod spatial_depth;
 
 use common::{build, build_checked, parse, solid_rect_timeline};
 

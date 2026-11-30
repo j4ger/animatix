@@ -448,6 +448,18 @@ pub static BUILT_INS: &[BuiltIn] = &[
         builtin::container::evaluate_container,
         None,
     ),
+    BuiltIn::new(
+        &animatix_core::builtins::catalog::TUBE,
+        &SpatialPrimitive("Tube"),
+        builtin::container::evaluate_container,
+        None,
+    ),
+    BuiltIn::new(
+        &animatix_core::builtins::catalog::ANCHOR,
+        &SpatialPrimitive("Anchor"),
+        builtin::container::evaluate_anchor,
+        None,
+    ),
 ];
 
 pub use animatix_core::builtins::PrimitiveInfo;

@@ -86,7 +86,7 @@ fn property_id_order_is_pinned() {
     let specs = property_specs();
     assert_eq!(
         specs.len(),
-        212,
+        215,
         "the built-in property count changed; update this pin deliberately (ids are persisted)"
     );
     // Dense, unique ids starting at zero — no gaps for a join to fall into.
@@ -96,7 +96,16 @@ fn property_id_order_is_pinned() {
     // `transform`/`y_scale` moved 85->83 and 96->94 on 2026-09-14, when the
     // redundant `latex` and `math` body aliases were removed (both rows sat
     // before `transform`).
-    for (name, expected) in [("align", 0), ("at", 3), ("transform", 83), ("y_scale", 94)] {
+    for (name, expected) in [
+        ("align", 0),
+        ("at", 3),
+        ("transform", 83),
+        ("y_scale", 94),
+        ("double_sided", 211),
+        ("hidden_stroke", 212),
+        ("section_normal", 213),
+        ("section_offset", 214),
+    ] {
         let spec = specs
             .iter()
             .find(|spec| spec.name == name)
@@ -193,6 +202,11 @@ fn common_property_list_stays_in_sync_with_schema() {
     // The schema must not silently introduce new near-universal properties
     // that are missing from the list.
     for spec in specs.iter().filter(|spec| spec.actor_types.len() >= 15) {
+        // Path geometry and Tube share a reveal track. Extensions without
+        // either capability do not inherit it from the generic actor schema.
+        if spec.name == "stroke_progress" {
+            continue;
+        }
         assert!(
             names.contains(&spec.name),
             "property '{}' applies to {} built-in actor types but is not in \

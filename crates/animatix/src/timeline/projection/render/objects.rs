@@ -20,34 +20,41 @@ impl Timeline {
         frame: &RenderFrame,
         out: &mut RenderOutputs,
         items: &mut Contents,
+        cuts: Option<&Arc<[SectionPlane]>>,
     ) {
         let t = frame.time_ms;
         let tracks = self.world.style(id);
         let overrides = self.world.label(id).and_then(|label| frame.overrides.get(label));
         let stroke = g.path.is_some();
-        let color_override = overrides.and_then(|values| {
-            if stroke {
-                override_color(values, "stroke")
-                    .or_else(|| override_color(values, "stroke_color"))
-                    .or_else(|| override_color(values, "color"))
-            } else {
-                override_color(values, "color")
+        let Some((color, hidden_stroke)) =
+            self.model_colors(id, t, stroke, opacity, items.authored, overrides)
+        else {
+            return;
+        };
+        let env = frame.frame_env.unwrap_or(&self.env);
+        let mesh = sample_mesh(g, t, env, overrides, tracks, sample.radius);
+        let mesh = match mesh.transpose() {
+            Ok(mesh) => mesh,
+            Err(message) => {
+                self.report_model_geometry(id, t, message);
+                return;
+            },
+        };
+        let cut_planes = cuts.map(|cuts| cuts.as_ref());
+        let cut = if let Some(mesh) = &mesh {
+            if mesh.triangles.is_empty() {
+                return;
             }
-        });
-        // Authored colors and both stroke aliases are written to the shared
-        // track by the usual actor declaration and assignment paths.
-        let mut color = color_override.unwrap_or_else(|| {
-            if stroke {
-                tracks.stroke_color.get(t, [1.; 4])
-            } else {
-                tracks.color.get(t, [1.; 4])
-            }
-        });
-        if !items.authored && color_override.is_some() && color[3] > 0. && color[3] < 1. {
-            self.report_spatial_alpha(id, t);
+            sections::classify_mesh(cut_planes, pose, mesh.bounds)
+        } else {
+            classify_analytic(cut_planes, g.kind, sample, pose)
+        };
+        if cut == Cut::Drop {
             return;
         }
-        color[3] *= opacity;
+        if cut == Cut::Intersects {
+            items.patches = None;
+        }
         if color[3] > 0.
             && let Some(patches) = &mut items.patches
         {
@@ -64,13 +71,38 @@ impl Timeline {
         let start = items.solids.len();
         let mut bounds: Option<Rect> = None;
         let gpu_mesh = items.patches.is_some() && color[3] > 0.;
+        let mut hidden_phase = 0.0;
         let mut add_geometry = |(geometry, piece_bounds): (Geometry, Rect)| {
             if !piece_bounds.is_finite() || piece_bounds.is_zero_area() {
                 return;
             }
+            let piece_cut = if stroke {
+                sections::classify_piece(cut_planes, &geometry)
+            } else {
+                cut
+            };
+            if let Some(hidden_color) = hidden_stroke.filter(|_| color[3] > 0.) {
+                // A discarded span still contributes its length to the dash phase.
+                let start = items.hidden_strokes.len();
+                hidden_stroke::record(items, id, &geometry, world, hidden_color, &mut hidden_phase);
+                match piece_cut {
+                    Cut::Drop => items.hidden_strokes.truncate(start),
+                    Cut::Intersects => {
+                        for stroke in &mut items.hidden_strokes[start..] {
+                            stroke.sections = cuts.cloned();
+                        }
+                    },
+                    Cut::Keep => {},
+                }
+            }
+            if piece_cut == Cut::Drop {
+                return;
+            }
             bounds = Some(bounds.map_or(piece_bounds, |b| b.union(piece_bounds)));
             if color[3] > 0. {
-                if stroke
+                if piece_cut == Cut::Intersects {
+                    items.patches = None;
+                } else if stroke
                     && let Some(patches) = &mut items.patches
                     && let Some(piece) = patches::line_piece(id, &geometry, world, color)
                 {
@@ -84,6 +116,11 @@ impl Timeline {
                     Solid {
                         id,
                         bounds: piece_bounds,
+                        sections: if piece_cut == Cut::Intersects {
+                            cuts.cloned()
+                        } else {
+                            None
+                        },
                         paint: SolidPaint::new(
                             color,
                             stroke || g.flat,
@@ -96,7 +133,6 @@ impl Timeline {
                 ));
             }
         };
-        let env = frame.frame_env.unwrap_or(&self.env);
         if let Some(path) = &g.path {
             match path.segments(t, env, overrides) {
                 Ok(segments) => {
@@ -127,39 +163,11 @@ impl Timeline {
                 },
                 Err(message) => self.report_model_geometry(id, t, message),
             }
-        } else if let Some(surface) = &g.surface {
-            match surface.mesh(t, env, overrides.and_then(|p| p.get("func"))) {
-                Ok(mesh) if mesh.triangles.is_empty() => {},
-                Ok(mesh) if gpu_mesh => {
-                    let (patch, area) = patches::mesh(
-                        id,
-                        mesh.clone(),
-                        pose,
-                        cam,
-                        world,
-                        color,
-                        (!g.flat).then_some(items.light),
-                    );
-                    items.patches.as_mut().unwrap().push(patch);
-                    bounds = Some(area);
-                    items.deferred_meshes.push(DeferredMesh {
-                        mesh,
-                        pose,
-                        color,
-                        flat: g.flat,
-                        order: items.serial,
-                        id,
-                    });
-                },
-                Ok(mesh) => collect_mesh(
-                    &mesh.vertices,
-                    &mesh.triangles,
-                    cam,
-                    pose,
-                    world,
-                    &mut add_geometry,
-                ),
-                Err(message) => self.report_model_geometry(id, t, message),
+        } else if let Some(mesh) = mesh {
+            if gpu_mesh {
+                bounds = Some(defer_mesh(id, mesh, color, g.flat, pose, cam, world, items));
+            } else {
+                collect_mesh(&mesh.vertices, &mesh.triangles, cam, pose, world, &mut add_geometry);
             }
         } else if g.kind == Kind::Cylinder {
             add_geometry(Geometry::cylinder(
@@ -186,12 +194,68 @@ impl Timeline {
                 bounds,
                 out,
             );
+            if frame.debug_options.compute_hit_regions
+                && frame.debug_options.spatial_hits == SpatialHitMode::Bounds
+                && color[3] > 0.
+            {
+                out.hit_regions.push(HitRegion::new(id, bounds));
+            }
             items.include(bounds);
             let end = items.solids.len();
             if start < end && items.authored {
                 items.paint.push(Paint::Solid { start, end, bounds });
             }
         }
+    }
+
+    fn model_colors(
+        &self,
+        id: EntityId,
+        t: u64,
+        stroke: bool,
+        opacity: f32,
+        authored: bool,
+        overrides: Option<&HashMap<String, Value>>,
+    ) -> Option<([f32; 4], Option<[f32; 4]>)> {
+        let tracks = self.world.style(id);
+        let color_override = overrides.and_then(|values| {
+            if stroke {
+                override_color(values, "stroke")
+                    .or_else(|| override_color(values, "stroke_color"))
+                    .or_else(|| override_color(values, "color"))
+            } else {
+                override_color(values, "color")
+            }
+        });
+        // Authored colors and both stroke aliases are written to the shared
+        // track by the usual actor declaration and assignment paths.
+        let mut color = color_override.unwrap_or_else(|| {
+            if stroke {
+                tracks.stroke_color.get(t, [1.; 4])
+            } else {
+                tracks.color.get(t, [1.; 4])
+            }
+        });
+        let mut hidden_stroke = overrides
+            .and_then(|values| override_color(values, "hidden_stroke"))
+            .or_else(|| tracks.hidden_stroke.as_ref().map(|track| track.evaluate(t)));
+        if let Some(hidden) = &mut hidden_stroke {
+            hidden[3] *= opacity;
+        }
+        if authored && hidden_stroke.is_some_and(|color| color[3] > 0.0) {
+            self.report_model_geometry(
+                id,
+                t,
+                "hidden_stroke requires Space3D order:\"depth\"".into(),
+            );
+            hidden_stroke = None;
+        }
+        if !authored && color_override.is_some() && color[3] > 0. && color[3] < 1. {
+            self.report_spatial_alpha(id, t);
+            return None;
+        }
+        color[3] *= opacity;
+        Some((color, hidden_stroke))
     }
 
     fn report_model_geometry(&self, id: EntityId, time_ms: u64, message: String) {
@@ -206,6 +270,42 @@ impl Timeline {
         if !diagnostics.contains(&diagnostic) {
             diagnostics.push(diagnostic);
         }
+    }
+}
+
+fn sample_mesh(
+    g: &ProjectedGeometry,
+    time: u64,
+    env: &super::super::Environment,
+    overrides: Option<&HashMap<String, Value>>,
+    tracks: &crate::timeline::StyleTracks,
+    radius: f32,
+) -> Option<Result<Arc<crate::scene::SpatialMesh>, String>> {
+    if let Some(surface) = &g.surface {
+        Some(surface.mesh(time, env, overrides.and_then(|p| p.get("func"))))
+    } else if let Some(tube) = &g.tube {
+        let progress = sample_stroke_progress(tracks, time, overrides);
+        Some(tube.mesh(time, env, overrides, f64::from(radius), progress))
+    } else {
+        None
+    }
+}
+
+fn classify_analytic(
+    cuts: Option<&[SectionPlane]>,
+    kind: Kind,
+    sample: ModelSample,
+    pose: Pose,
+) -> Cut {
+    match kind {
+        Kind::Box => sections::classify_model(cuts, pose, [0.; 3], |n| {
+            dot(n.map(f64::abs), sample.dimensions.map(|v| f64::from(v) * 0.5))
+        }),
+        Kind::Sphere => sections::classify_model(cuts, pose, [0.; 3], |_| f64::from(sample.radius)),
+        Kind::Cylinder => sections::classify_model(cuts, pose, [0.; 3], |[x, y, z]| {
+            x.hypot(y) * f64::from(sample.radius) + z.abs() * f64::from(sample.height) * 0.5
+        }),
+        _ => Cut::Keep, // Strokes classify each projected span and arrowhead.
     }
 }
 
@@ -312,6 +412,34 @@ fn collect_mesh(
     }
 }
 
+fn defer_mesh(
+    id: EntityId,
+    mesh: std::sync::Arc<crate::scene::SpatialMesh>,
+    color: [f32; 4],
+    flat: bool,
+    pose: Pose,
+    camera: Camera,
+    world: Affine,
+    items: &mut Contents,
+) -> Rect {
+    let (patch, area) =
+        patches::mesh(id, mesh.clone(), pose, camera, world, color, (!flat).then_some(items.light));
+    items
+        .patches
+        .as_mut()
+        .expect("GPU mesh collection requires a patch list")
+        .push(patch);
+    items.deferred_meshes.push(DeferredMesh {
+        mesh,
+        pose,
+        color,
+        flat,
+        order: items.serial,
+        id,
+    });
+    area
+}
+
 pub(super) struct DeferredMesh {
     mesh: std::sync::Arc<crate::scene::SpatialMesh>,
     pose: Pose,
@@ -337,6 +465,7 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
                 Solid {
                     id: m.id,
                     bounds,
+                    sections: None,
                     paint,
                     geometry,
                 },

@@ -1,0 +1,11 @@
+// The tube grows during the camera orbit so the partial mesh varies every frame.
+config { canvas_size:(480,270), duration:8 }
+let helix = (u)=>(38*cos(u),38*sin(u),-56 + 112*u/(4*pi))
+#0s
+  model: Space3D, at:(240,142), scale:1.18,
+    view:ortho(azimuth_deg:19,pitch_deg:27), light_dir:(0.4,0.55,0.75) {
+    tube: Tube, func:helix, t_domain:(0,4*pi), radius:8,
+      stroke_progress:0.05, color:hex_color("39bea9")
+  }
+  model.view = ortho(azimuth_deg:177,pitch_deg:31) [8s, ease:linear]
+  tube.stroke_progress = 1 [8s, ease:linear]

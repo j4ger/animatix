@@ -75,6 +75,18 @@ fn hit(tl: &Timeline, x: u32, y: u32) -> Option<String> {
         .map(|(id, _)| id)
 }
 
+fn widest_clip(scene: &Scene) -> f64 {
+    use kurbo::Shape as _;
+    scene
+        .draws()
+        .iter()
+        .filter_map(|draw| match draw {
+            Draw::Push { clip, .. } => Some(clip.bounding_box().width()),
+            _ => None,
+        })
+        .fold(0., f64::max)
+}
+
 #[test]
 fn sphere_surface_crosses_box_face_in_both_declaration_orders() {
     for (a, b) in [(RED, BLUE), (BLUE, RED)] {
@@ -122,6 +134,131 @@ fn authored_picking_tracks_declaration_order_and_opaque_silhouette() {
         assert_eq!(hit(&tl, 42, 42).as_deref(), Some("block"));
         assert_eq!(color(&scene, 32, 32)[2] > 200, last == "ball");
     }
+}
+
+#[test]
+fn section_plane_caps_box_sphere_and_cylinder() {
+    for primitive in [
+        r#"piece: Box3D, size:(24,24,24), color:hex_color("ef1100"), shade:"flat""#,
+        r#"piece: Sphere, radius:12, color:hex_color("ef1100"), shade:"flat""#,
+        r#"piece: Cylinder, radius:12, height:24, color:hex_color("ef1100"), shade:"flat""#,
+    ] {
+        let source = format!(
+            r#"#0s
+stage: Space3D, at:(32,32), view:"left", section_normal:(1,0,0), section_offset:0 {{
+  {primitive}
+}}"#
+        );
+        let tl = timeline(&source);
+        let image = sample(&tl, 0.);
+        let pixel = color(&image, 32, 32);
+        assert!(pixel[0] > 200 && pixel[1] < 80 && pixel[2] < 80, "{primitive}: {pixel:?}");
+        assert_eq!(hit(&tl, 32, 32).as_deref(), Some("piece"));
+    }
+}
+
+#[test]
+fn section_half_space_and_picking_stay_model_local_during_orbit() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(40,30), view:"front", section_normal:(1,0,0), section_offset:0 {
+  block: Box3D, size:(24,24,24), color:hex_color("ef1100"), shade:"flat"
+}
+#1s
+stage.view = "back" [1s]"#,
+    );
+    sample(&tl, 0.);
+    assert_ne!(hit(&tl, 34, 30).as_deref(), Some("block"));
+    assert_eq!(hit(&tl, 46, 30).as_deref(), Some("block"));
+    sample(&tl, 2.);
+    assert_eq!(hit(&tl, 34, 30).as_deref(), Some("block"));
+    assert_ne!(hit(&tl, 46, 30).as_deref(), Some("block"));
+}
+
+#[test]
+fn animated_section_offset_clips_mounted_plane_picking() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-20 {
+  sheet: Plane, xyz:(0,0,4) {
+    ink: Rect, size:(40,40), color:hex_color("ef1100")
+  }
+}
+#1s
+stage.section_offset = 0 [1s]"#,
+    );
+    let start = sample(&tl, 0.);
+    assert_eq!(hit(&tl, 26, 32).as_deref(), Some("ink"));
+    let end = sample(&tl, 2.);
+    assert_ne!(hit(&tl, 26, 32).as_deref(), Some("ink"));
+    assert_eq!(hit(&tl, 38, 32).as_deref(), Some("ink"));
+    assert!(start.draws().iter().any(|draw| matches!(draw, Draw::Push { .. })));
+    assert!(end.draws().iter().any(|draw| matches!(draw, Draw::Push { .. })));
+}
+
+#[test]
+fn nested_section_planes_intersect() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:0 {
+  clipped: Group, section_normal:(0,1,0), section_offset:0 {
+    block: Box3D, size:(24,24,24), color:hex_color("ef1100"), shade:"flat"
+  }
+}"#,
+    );
+    let image = sample(&tl, 0.);
+    assert_eq!(hit(&tl, 38, 38).as_deref(), Some("block"));
+    assert_ne!(hit(&tl, 26, 38).as_deref(), Some("block"));
+    assert_ne!(hit(&tl, 38, 26).as_deref(), Some("block"));
+    assert!(color(&image, 38, 38)[0] > color(&image, 38, 38)[2]);
+}
+
+#[test]
+fn authored_plane_only_cache_tracks_animated_section_offset() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top", order:"authored",
+    section_normal:(1,0,0), section_offset:-20 {
+  sheet: Plane, xyz:(0,0,4) {
+    ink: Rect, size:(40,40), color:hex_color("ef1100")
+  }
+}
+#1s
+stage.section_offset = 0 [1s]"#,
+    );
+    let start = sample(&tl, 0.);
+    assert_eq!(hit(&tl, 26, 32).as_deref(), Some("ink"));
+    let end = sample(&tl, 2.);
+    assert_ne!(hit(&tl, 26, 32).as_deref(), Some("ink"));
+    assert_eq!(hit(&tl, 38, 32).as_deref(), Some("ink"));
+    assert!(
+        widest_clip(&start) > widest_clip(&end),
+        "plane artwork clip should shrink with the cut"
+    );
+    assert!(
+        widest_clip(&end) > 0.,
+        "sectioned authored Plane should retain visible vector art"
+    );
+}
+
+#[test]
+fn sibling_section_scopes_do_not_leak() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top", order:"authored" {
+  x_half: Group, section_normal:(1,0,0), section_offset:0 {
+    red: Box3D, size:(24,24,24), color:hex_color("ef1100"), shade:"flat"
+  }
+  y_half: Group, section_normal:(0,1,0), section_offset:0 {
+    blue: Box3D, size:(24,24,24), color:hex_color("1122ff"), shade:"flat"
+  }
+}"#,
+    );
+    let image = sample(&tl, 0.);
+    assert_eq!(color(&image, 26, 38)[2], 255, "the y-only sibling survives at x < 0");
+    assert_eq!(color(&image, 38, 26)[0], 239, "the x-only sibling survives at y < 0");
+    assert_eq!(color(&image, 38, 38)[2], 255, "authored order picks the later sibling");
+    assert_eq!(color(&image, 26, 26), [0; 4]);
 }
 
 #[test]
@@ -602,6 +739,7 @@ fn mixed_gpu_layers_reuse_model_samples_during_camera_scrub() {
 s: Space3D, at:(32,32), view:"iso" {
   grid: Plane, mount:"top", xyz:(0,0,-12) { tile:Rect, size:(45,45) }
   hill: SurfacePlot, func:(x,y)=>0.02*x*y, x_domain:(-12,12), y_domain:(-12,12), resolution:9
+  pipe: Tube, func:(u)=>(8*cos(u),8*sin(u),u), radius:1
   axis: Arrow, from:(-12,0,5), to:(12,0,5), stroke_width:2
 }
 #1s
@@ -629,17 +767,23 @@ s.view = ortho(azimuth_deg:80,pitch_deg:30) [1s]"#,
         layer
             .patches
             .iter()
-            .find_map(|p| match &p.shape {
+            .filter_map(|patch| match &patch.shape {
                 SpatialShape::Mesh { data, rows, .. } => Some((data.clone(), *rows)),
                 _ => None,
             })
-            .unwrap()
+            .collect::<Vec<_>>()
     };
-    let (first, rows) = mesh_at(0.);
-    let (orbit, turned) = mesh_at(1.6);
-    assert!(Arc::ptr_eq(&first, &orbit));
-    assert_ne!(rows, turned);
-    assert_eq!(mesh_at(0.).1, rows);
+    let start = mesh_at(0.);
+    let orbit = mesh_at(1.6);
+    let rewind = mesh_at(0.);
+    assert_eq!((start.len(), orbit.len(), rewind.len()), (2, 2, 2));
+    for (((first, rows), (turned_mesh, turned_rows)), (_, rewound_rows)) in
+        start.iter().zip(&orbit).zip(&rewind)
+    {
+        assert!(Arc::ptr_eq(first, turned_mesh));
+        assert_ne!(rows, turned_rows);
+        assert_eq!(rows, rewound_rows);
+    }
 }
 
 #[test]
@@ -702,4 +846,108 @@ space: Space3D, at:(32,32), view:"top" {
     assert!(!scene.draws().iter().any(|d| matches!(d, Draw::Spatial { .. })));
     assert!(color(&scene, 32, 32)[2] > 200);
     assert_eq!(color(&scene, 48, 32), [255, 0, 0, 255]);
+}
+
+#[test]
+fn cutting_the_occluder_exposes_a_sibling_tube_in_render_and_pick_on_reverse_seek() {
+    let tl = timeline(
+        r#"
+#0s
+  stage: Space3D, at:(32,32), view:"top" {
+    part: Group, section_offset:-20, section_normal:(1,0,0) {
+      ball: Sphere, radius:14, color:hex_color("ee3300"), shade:"flat"
+    }
+    pipe: Tube, func:(u)=>(u,0,-20), t_domain:(-22,22), radius:3,
+      color:hex_color("0022ee"), shade:"flat"
+  }
+#1s
+  part.section_offset = 20 [1s]
+"#,
+    );
+    for (time, expected, blue) in [(2., "pipe", true), (0., "ball", false), (2., "pipe", true)] {
+        let frame = sample(&tl, time);
+        let rgba = color(&frame, 32, 32);
+        assert_eq!(rgba[2] > rgba[0], blue, "{time}: {rgba:?}");
+        assert_eq!(hit(&tl, 32, 32).as_deref(), Some(expected), "{time}");
+    }
+}
+
+#[test]
+fn section_keeps_the_layer_until_it_touches_geometry_and_seeks_back() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-40 {
+  body: Tube, func:(u)=>(2 * u - 6, 0, 2), t_domain:(0,6), radius:4
+}
+#1s
+stage.section_offset = 0
+#2s
+stage.section_offset = 40
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let options = DebugRenderOptions {
+        spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+        ..Default::default()
+    };
+    let draw = |time| tl.evaluate_with_debug(time, dims, options, &mut None);
+    let spatial =
+        |scene: &Scene| scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. }));
+    assert!(spatial(&draw(0.)));
+    let clipped = draw(1.);
+    assert!(!spatial(&clipped));
+    assert_eq!(color(&clipped, 30, 32)[3], 0);
+    assert_ne!(color(&clipped, 34, 32)[3], 0);
+    let culled = draw(2.);
+    assert!(!spatial(&culled));
+    assert_eq!(color(&culled, 34, 32)[3], 0);
+    assert!(spatial(&draw(0.)));
+}
+
+#[test]
+fn a_canvas_pixel_query_matches_reference_after_cuts_and_rewinds() {
+    use crate::timeline::SpatialHitMode;
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-20 {
+  base: Box3D, size:(40,40,8), xyz:(0,0,-5)
+  ball: Sphere, radius:12, xyz:(0,0,1)
+  sheet: Plane, xyz:(8,0,18), mount:"top" {
+    label: Rect, size:(12,10)
+  }
+}
+#1s
+stage.section_offset = 0
+#2s
+stage.view = "bottom"
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    for time in [0., 1., 2., 0.] {
+        sample(&tl, time);
+        let points = [(20, 32), (32, 32), (40, 33), (4, 60)];
+        let full = points.map(|(x, y)| hit(&tl, x, y));
+        for ((x, y), expected) in points.into_iter().zip(full) {
+            let frame = tl.evaluate_with_debug(
+                time,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+                    compute_hit_regions: true,
+                    spatial_hits: SpatialHitMode::Pixel([x, y]),
+                    ..Default::default()
+                },
+                &mut None,
+            );
+            assert_eq!(hit(&tl, x, y), expected, "at {time}s ({x},{y})");
+            assert!(!frame.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })));
+            assert_eq!(color(&frame, x, y)[3], 0, "the point query must not paint the model");
+        }
+    }
 }

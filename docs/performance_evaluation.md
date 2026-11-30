@@ -144,6 +144,131 @@ measure CPU scene evaluation, not GPU throughput or a demonstrated speedup.
 The repeated-time and animated-varying-time modes must never be compared as
 before/after versions of one workload.
 
+### Native spatial CPU workload v1
+
+`frame` originally added nine signal-only rows in
+[`spatial-native`](../crates/animatix/benches/fixtures/spatial-native/README.md):
+animated ordinary-2D and Space3D controls, full and partially revealed
+parametric Tube paths, a Vec3 SurfacePlot, matched section-clipping off/on
+cases, and matched hidden-stroke off/on occlusion cases. The section workload
+uses `section_normal` + `section_offset` on a model Group with opaque solids;
+the hidden-stroke workload puts a model Line behind an opaque Sphere. The
+fixed 64-sample time sequence forces camera motion and keeps normal mesh/sample
+caches active. `Timeline::evaluate_with_debug` measures CPU scene encoding and
+projection; it does not include GPU raster/readback or isolate Tube mesh
+construction. These rows have no new regression budget. Before a comparative
+run, use binaries from the exact baseline and candidate revisions; the base
+CLI predates the new Tube primitive and cannot render its fixtures.
+
+The `497bf777` run used 10 Criterion samples per row, with 1s warmup and 1s
+measurement windows, after compilation had completed and the host was idle.
+Values below are mean estimates and their 95% confidence intervals. Fixture
+sizes are fixed inputs, not inferred output mesh sizes. On/off timings are
+workload-specific checks of these exact pairs; they do not generalize to all
+scenes or establish a speedup.
+
+| Criterion row | Fixture size | Mean CPU time (95% CI) |
+| --- | --- | ---: |
+| `ordinary_2d_control_32` | 32 Rects in one animated Group | 0.042 ms (0.037–0.049) |
+| `space3d_solids_camera_orbit` | 3 solids: Box3D, Sphere, Cylinder | 2.371 ms (2.259–2.488) |
+| `tube_parametric_uncut` | Helix, 32 initial parameter intervals, adaptive subdivision, 12 sweep sides | 11.202 ms (10.644–11.887) |
+| `tube_parametric_reveal` | Same helix, `stroke_progress:0.55` | 6.332 ms (6.121–6.574) |
+| `surfaceplot_torus_parametric_17` | 17×17 samples, 289 vertices, up to 512 triangles | 7.609 ms (7.440–7.798) |
+| `section_off_solids_camera_orbit` | 2 solids: Sphere, Cylinder; section disabled | 3.902 ms (3.679–4.185) |
+| `section_on_solids_camera_orbit` | Same 2 solids; section plane enabled | 3.471 ms (3.311–3.621) |
+| `hidden_stroke_off_occluded_model_line` | 1 model Line behind 1 Sphere; hidden stroke disabled | 2.012 ms (1.926–2.154) |
+| `hidden_stroke_on_occluded_model_line` | Same Line and Sphere; hidden stroke enabled | 1.940 ms (1.891–1.984) |
+
+#### Supplementary native CLI CPU probe
+
+A bounded 5-sample probe used the exact-head stripped debug-profile CLI and
+the integrated debug-profile CLI, alternating order for the two compatible
+controls. Each fresh process rendered one 480×270 frame at 5.25s through
+SwiftShader. The table reports median child user+system CPU time and the full
+sample range. Candidate-only rows have no old implementation to compare.
+These figures include CLI startup, scene build, GPU setup/readback, and PNG
+encoding; they are not CPU scene-evaluation timings. The run was serial, but
+overlapped release-dependency compilation, so host contention and wide sample
+ranges make it a smoke-level cost check only. No speedup or regression claim
+is inferred from these samples.
+
+| Fixture | Baseline `76ee92a3` median CPU (range) | Candidate median CPU (range) |
+| --- | ---: | ---: |
+| Animated ordinary 2D control | 1.863s (1.237–3.127) | 1.860s (1.241–1.932) |
+| Orbiting Space3D solids control | 2.176s (1.284–2.991) | 2.115s (1.877–3.081) |
+| Full parametric Tube | — | 1.761s (1.387–2.002) |
+| Partially revealed Tube | — | 2.178s (1.290–2.277) |
+| Parametric torus SurfacePlot | — | 1.725s (1.544–1.908) |
+| Section clipping off / on | — | 1.823s (1.310–2.297) / 1.624s (1.404–1.959) |
+| Hidden stroke off / on | — | 1.391s (1.258–1.763) / 2.161s (1.607–2.405) |
+
+The reproducible CPU scene-evaluation command, from `nix develop`, is
+`cargo bench --locked --offline -j2 -p animatix --bench frame -- spatial_native_cpu --sample-size 10 --measurement-time 1 --warm-up-time 1`.
+The baseline binary and source were built from commit `76ee92a3`; the CLI probe
+uses the stock image command and is only supplementary to Criterion.
+
+#### Native depth layers and on-demand picking
+
+Native export requests a WGPU depth layer by default. Set
+`SpatialDepthMode::Reference` to select the CPU raster per call. Studio uses
+the GPU path with projected outline bounds for playback and asks for exact
+coverage during selection.
+
+The optimized Criterion run used Rust 1.100.1 on a Xeon Platinum 8573C VM,
+with 10 samples per row and 1s warmup and measurement windows. The rows use
+the same 480×270 canvas and 64-time camera schedule. Timings cover CPU work
+through frame encoding. An encoded GPU layer still needs device execution
+and compositing.
+
+| Criterion row | Timed work | Mean CPU time (95% CI) |
+| --- | --- | ---: |
+| `ordinary_2d_control_32` | Animate 32 Rects | 0.041 ms (0.039–0.043) |
+| `tube_parametric_uncut` | Paint full Tube with the CPU raster | 10.047 ms (9.756–10.376) |
+| `tube_gpu_encode` | Encode full Tube as a depth draw | 0.0085 ms (0.0083–0.0087) |
+| `tube_section_keep_gpu_encode` | Same Tube with a section outside the mesh | 0.0083 ms (0.0082–0.0085) |
+| `tube_animated_gpu_encode` | Grow the Tube from 5% to full length | 0.0139 ms (0.0124–0.0160) |
+| `hidden_stroke_on_occluded_model_line` | Paint a Sphere and occluded Line with the CPU raster | 1.894 ms (1.829–1.956) |
+| `hidden_stroke_gpu_hybrid` | Encode the depth layer and query along the hidden stroke | 0.0121 ms (0.0119–0.0122) |
+| `tube_paint_and_pick` | Paint the Tube and collect exact coverage together | 11.820 ms (11.654–11.998) |
+| `tube_point_pick` | Exact coverage at one logical pixel | 0.384 ms (0.377–0.392) |
+| `tube_marquee_coverage` | Exact hit coverage across the canvas | 3.639 ms (3.539–3.746) |
+
+The three picking rows were measured consecutively with other builds paused.
+The combined row reproduces the work previously paid on every Studio preview
+frame. The point and marquee rows run only when requested.
+The growing Tube CPU row predates the sampled-endpoint fix. The H.264 run
+below includes that fix and completes all its animation frames.
+
+For native H.264 throughput, run the ignored, GPU-required measurement with
+FFmpeg available in the native dev shell:
+
+```sh
+ANIMATIX_REQUIRE_GPU=1 cargo test --release --locked -p animatix-render \
+  --features video --test offscreen_render spatial_video_throughput -- --ignored --nocapture
+```
+
+Each test case exports the first 96 frames at 24 fps, at 480×270 and 960×540,
+with one render worker, libx264 `veryfast` and no audio. The test alternates
+automatic depth and the CPU reference path across four trials. The result
+includes renderer initialization, timeline evaluation, GPU execution,
+readback and MP4 encoding.
+
+The native release build used Rust 1.99.1 and FFmpeg 8 with SwiftShader Vulkan
+on the same VM. Each row reports the median of four exports per path.
+
+| Fixture | Output | CPU reference (fps) | Automatic depth (fps) | Ratio |
+| --- | --- | ---: | ---: | ---: |
+| Tube with fixed geometry | 480×270 | 50.0 | 79.6 | 1.59× |
+| Tube with fixed geometry | 960×540 | 25.9 | 40.4 | 1.56× |
+| Torus SurfacePlot | 480×270 | 59.7 | 83.8 | 1.40× |
+| Torus SurfacePlot | 960×540 | 29.6 | 41.6 | 1.41× |
+| Growing Tube | 480×270 | 88.1 | 76.8 | 0.87× |
+| Growing Tube | 960×540 | 47.8 | 45.8 | 0.96× |
+
+The growing clip covers the first half of the reveal. The CPU reference path
+is faster for this clip on SwiftShader. When the reveal shares a resident GPU
+mesh prefix, each reveal frame uploads at most 72 changing triangles.
+
 ### Frozen layout invalidation workload v1
 
 The six `layout_invalidation_v1/{static,color,size}/{16,64}` rows compare separately

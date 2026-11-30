@@ -474,6 +474,7 @@ impl EvalCaches {
         // The env-path answers are as build-fixed as the ones above.
         self.needs_frame_env.set(None);
         self.needs_filter_backend.set(None);
+        self.has_spatial_raster.set(None);
         *self.env_injection_plan.borrow_mut() = None;
         // Mutations can add or remove `solo` (and modifiers), so the scan answer is stale.
         self.solo_scan_needed.set(None);

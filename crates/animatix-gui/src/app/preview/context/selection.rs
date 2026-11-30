@@ -24,7 +24,13 @@ impl PreviewContext<'_> {
             && !is_dragging
             && let Some(click_pos) = response.interact_pointer_pos()
         {
-            self.handle_preview_right_click(preview_rect, click_pos, hit_regions);
+            let hits =
+                self.spatial_hits_at(Some(self.preview_screen_to_scene(preview_rect, click_pos)));
+            self.handle_preview_right_click(
+                preview_rect,
+                click_pos,
+                hits.as_ref().unwrap_or(hit_regions),
+            );
         }
 
         let menu_item_clicked = self.handle_preview_context_menu(ui);
@@ -51,7 +57,14 @@ impl PreviewContext<'_> {
             // double-click. The first click already chose (or toggled) a layer.
             // If both clicks reached the same UI frame, handle one pick here.
             if !continued_click || primary_releases(ui) > 1 {
-                self.handle_preview_click(ui, preview_rect, click_pos, hit_regions);
+                let hits = self
+                    .spatial_hits_at(Some(self.preview_screen_to_scene(preview_rect, click_pos)));
+                self.handle_preview_click(
+                    ui,
+                    preview_rect,
+                    click_pos,
+                    hits.as_ref().unwrap_or(hit_regions),
+                );
             }
             if double {
                 self.commands.push_back(ShellAction::View(ViewAction::InspectSelection));
