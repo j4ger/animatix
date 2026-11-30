@@ -1,7 +1,7 @@
 use animatix::composition::Composition;
 use animatix::timeline::effects::FilterBackend;
 use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
-use animatix_render::frame_gpu::{FrameGpu, SceneRecorder};
+use animatix_render::frame_gpu::{FrameGpu, SceneRecorder, TransitionFrame};
 use animatix_render::transition::TransitionCompositor;
 use kurbo::Rect;
 
@@ -215,7 +215,7 @@ impl PreviewSurface {
     pub fn render_composition(
         &mut self,
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        _queue: &wgpu::Queue,
         composition: &Composition,
         global_time_s: f64,
         debug_options: DebugRenderOptions,
@@ -279,21 +279,19 @@ impl PreviewSurface {
                     self.hit_regions = from_hit_regions;
                 }
 
-                // Composite both scenes
-                compositor
-                    .render(
-                        device,
-                        queue,
-                        render_view,
-                        render_view_b,
-                        composite_view,
-                        self.dimensions.width,
-                        self.dimensions.height,
-                        blend.progress as f32,
-                        &blend.id,
-                        blend.easing,
-                    )
-                    .map_err(|e| e.to_string())?;
+                self.renderer.render_transition(
+                    compositor,
+                    TransitionFrame {
+                        from: render_view,
+                        to: render_view_b,
+                        output: composite_view,
+                        progress: blend.progress as f32,
+                        id: &blend.id,
+                        easing: blend.easing,
+                        overlay: None,
+                    },
+                    None,
+                )?;
 
                 self.set_sample_source(SampleSource::Composite);
             } else {

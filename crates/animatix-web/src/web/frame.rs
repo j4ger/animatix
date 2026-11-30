@@ -2,11 +2,11 @@
 //! blit the result to the canvas surface.
 
 use animatix::composition::BuildTarget;
-use animatix::scene::Scene;
 use animatix::timeline::effects::FilterBackend;
 use animatix::timeline::frame_signature::FrameSignature;
 use animatix::timeline::{DebugRenderOptions, RuntimeInputs, SceneDimensions, Timeline};
 pub(super) use animatix_render::frame_gpu::FrameGpu as FrameRenderer;
+use animatix_render::frame_gpu::TransitionFrame;
 use animatix_render::transition::{
     TransitionCompositor, collect_flip_pairs, encode_flip_overlay, plan_shared_actors,
 };
@@ -14,7 +14,7 @@ use wasm_bindgen::prelude::*;
 use wgpu::CurrentSurfaceTexture;
 
 use super::context::with_engine;
-use super::{AmxPlayer, FrameTarget, MAX_RENDER_SCALE, MIN_RENDER_SCALE, OffscreenTarget};
+use super::{AmxPlayer, MAX_RENDER_SCALE, MIN_RENDER_SCALE, OffscreenTarget};
 
 /// Raster target size for `scale`, rounded to whole pixels and clamped to
 /// `MIN_RENDER_SCALE..=MAX_RENDER_SCALE`.
@@ -128,7 +128,6 @@ impl AmxPlayer {
         let mut frame_ctx = FrameCtx {
             renderer,
             device,
-            queue,
             dims: self.dims,
             scale: self.render_scale,
             compositor: self.compositor.as_ref(),
@@ -136,21 +135,18 @@ impl AmxPlayer {
             runtime_inputs: &self.runtime_inputs,
             time_s,
         };
-        let frame_result = render_document_for_surface(
+        let frame_result = render_document_inner(
             &mut frame_ctx,
             Targets {
                 primary: &mut self.offscreen,
                 secondary: &mut self.offscreen_to,
                 composite: &mut self.composite,
             },
-            SurfaceTarget {
-                view: &surface_view,
-                format: self.config.format,
-            },
+            Some((&surface_view, self.config.format)),
         );
 
         match frame_result {
-            Ok(()) => {
+            Ok(_) => {
                 drop(surface_view);
                 queue.present(frame);
                 self.frames_drawn += 1;
@@ -171,7 +167,6 @@ impl AmxPlayer {
 pub(super) struct FrameCtx<'a> {
     pub(super) renderer: &'a mut FrameRenderer,
     pub(super) device: &'a wgpu::Device,
-    pub(super) queue: &'a wgpu::Queue,
     /// Scene dimensions the timeline is evaluated against (layout resolution).
     pub(super) dims: SceneDimensions,
     /// Raster scale applied to the encoded scene, `MIN_RENDER_SCALE..=MAX_RENDER_SCALE`.
@@ -195,11 +190,7 @@ pub(super) struct Targets<'a> {
     pub(super) composite: &'a mut Option<OffscreenTarget>,
 }
 
-#[derive(Clone, Copy)]
-struct SurfaceTarget<'a> {
-    view: &'a wgpu::TextureView,
-    format: wgpu::TextureFormat,
-}
+type SurfaceTarget<'a> = (&'a wgpu::TextureView, wgpu::TextureFormat);
 
 /// One timeline evaluated into one scene target.
 struct ScenePass<'a> {
@@ -216,29 +207,15 @@ struct ScenePass<'a> {
 pub(super) fn render_document(
     ctx: &mut FrameCtx<'_>,
     targets: Targets<'_>,
-) -> Result<FrameTarget, String> {
-    render_document_inner(ctx, targets, None).map(|(frame, _)| frame)
-}
-
-/// Render for the live surface. For plain frames, append the blit to Vello's
-/// submission; frames with GPU compositing still blit after rendering.
-fn render_document_for_surface(
-    ctx: &mut FrameCtx<'_>,
-    targets: Targets<'_>,
-    surface: SurfaceTarget<'_>,
-) -> Result<(), String> {
-    let (frame, already_presented) = render_document_inner(ctx, targets, Some(surface))?;
-    if !already_presented {
-        ctx.renderer.blit(&frame.view, surface.view, surface.format, false);
-    }
-    Ok(())
+) -> Result<wgpu::Texture, String> {
+    render_document_inner(ctx, targets, None)
 }
 
 fn render_document_inner(
     ctx: &mut FrameCtx<'_>,
     targets: Targets<'_>,
     surface: Option<SurfaceTarget<'_>>,
-) -> Result<(FrameTarget, bool), String> {
+) -> Result<wgpu::Texture, String> {
     let scene = raster_dims(ctx.dims, ctx.scale);
     let backend_usage = wgpu::TextureUsages::COPY_DST;
     let from = ensure_offscreen(
@@ -258,7 +235,7 @@ fn render_document_inner(
                     .get(&scene_name)
                     .map(|scene| &scene.timeline)
                     .ok_or_else(|| format!("composition has no scene named '{scene_name}'"))?;
-                let presented = render_timeline(
+                render_timeline(
                     ctx,
                     ScenePass {
                         target: &from,
@@ -268,7 +245,7 @@ fn render_document_inner(
                     },
                     surface,
                 )?;
-                return Ok((from.frame_target(), presented));
+                return Ok(from.texture.clone());
             };
 
             // Hide actors with a shared_id in both scenes; draw each shared
@@ -334,32 +311,29 @@ fn render_document_inner(
                 },
                 None,
             )?;
-            compositor.render(
-                ctx.device,
-                ctx.queue,
-                &from.view,
-                &to.view,
-                &composite_target.view,
-                scene.0,
-                scene.1,
-                blend.progress as f32,
-                &blend.id,
-                blend.easing,
+            let progress = blend.progress as f32;
+            let overlay = (!flip_items.is_empty())
+                .then(|| encode_flip_overlay(&flip_items, progress, blend.easing));
+            let raster = kurbo::Affine::scale(f64::from(
+                ctx.scale.clamp(MIN_RENDER_SCALE, MAX_RENDER_SCALE),
+            ));
+            ctx.renderer.render_transition(
+                compositor,
+                TransitionFrame {
+                    from: &from.view,
+                    to: &to.view,
+                    output: &composite_target.view,
+                    progress,
+                    id: &blend.id,
+                    easing: blend.easing,
+                    overlay: overlay.as_ref().map(|scene| (scene, raster)),
+                },
+                surface,
             )?;
-
-            if !flip_items.is_empty() {
-                composite_web_flip_overlay(
-                    ctx,
-                    &encode_flip_overlay(&flip_items, blend.progress as f32, blend.easing),
-                    &from.view,
-                    &composite_target.view,
-                )?;
-            }
-
-            Ok((composite_target.frame_target(), false))
+            Ok(composite_target.texture.clone())
         },
         Some(BuildTarget::SingleScene(timeline)) => {
-            let presented = render_timeline(
+            render_timeline(
                 ctx,
                 ScenePass {
                     target: &from,
@@ -369,22 +343,9 @@ fn render_document_inner(
                 },
                 surface,
             )?;
-            Ok((from.frame_target(), presented))
+            Ok(from.texture.clone())
         },
         None => Err("no document loaded".to_string()),
-    }
-}
-
-fn composite_web_flip_overlay(
-    ctx: &mut FrameCtx<'_>,
-    overlay: &Scene,
-    from: &wgpu::TextureView,
-    composite: &wgpu::TextureView,
-) -> Result<(), String> {
-    let scale = ctx.scale.clamp(MIN_RENDER_SCALE, MAX_RENDER_SCALE);
-    {
-        ctx.renderer.render_into(overlay, from, kurbo::Affine::scale(scale as f64))?;
-        ctx.renderer.over(composite, from, 1.0)
     }
 }
 
@@ -393,7 +354,7 @@ fn render_timeline(
     ctx: &mut FrameCtx<'_>,
     pass: ScenePass<'_>,
     surface: Option<SurfaceTarget<'_>>,
-) -> Result<bool, String> {
+) -> Result<(), String> {
     let ScenePass {
         target,
         timeline,
@@ -424,31 +385,12 @@ fn render_timeline(
     };
 
     let scale = ctx.scale.clamp(MIN_RENDER_SCALE, MAX_RENDER_SCALE);
-    {
-        let transform = kurbo::Affine::scale(f64::from(scale));
-        if let Some(surface) = surface {
-            ctx.renderer.render_and_present(
-                &scene,
-                &target.view,
-                surface.view,
-                transform,
-                surface.format,
-            )?;
-            Ok(true)
-        } else {
-            ctx.renderer.render_frame_into(&scene, &target.view, transform)?;
-            Ok(false)
-        }
-    }
-}
-
-impl OffscreenTarget {
-    /// A rendered frame keyed to this target's texture and view.
-    fn frame_target(&self) -> FrameTarget {
-        FrameTarget {
-            texture: self.texture.clone(),
-            view: self.view.clone(),
-        }
+    let transform = kurbo::Affine::scale(f64::from(scale));
+    if let Some((surface, format)) = surface {
+        ctx.renderer
+            .render_and_present(&scene, &target.view, surface, transform, format)
+    } else {
+        ctx.renderer.render_frame_into(&scene, &target.view, transform)
     }
 }
 

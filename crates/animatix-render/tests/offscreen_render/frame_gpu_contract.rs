@@ -26,6 +26,59 @@ fn renderer_or_skip() -> Option<OffscreenRenderer> {
 }
 
 #[test]
+fn pipelined_fitted_transitions_keep_both_readbacks_in_order() {
+    let Some(mut renderer) = renderer_or_skip() else {
+        return;
+    };
+    let from = common::build_checked(
+        r#"config { canvas_size: (96, 64) }
+#0s
+base: Rect, at: (48, 32), size: (96, 64), color: red
+mark: Rect, at: (24, 24), size: (12, 12), color: green, shared_id: "mark"
+"#,
+    );
+    let to = common::build_checked(
+        r#"config { canvas_size: (96, 64) }
+#0s
+base: Rect, at: (48, 32), size: (96, 64), color: blue
+mark: Rect, at: (72, 24), size: (12, 12), color: green, shared_id: "mark"
+"#,
+    );
+    let output = SceneDimensions {
+        width: 127,
+        height: 64,
+    };
+    let begin = |renderer: &mut OffscreenRenderer, progress| {
+        renderer
+            .begin_canvas_transition(
+                &from,
+                0.0,
+                &to,
+                0.0,
+                progress,
+                "fade".into(),
+                animatix::easing::Easing::Linear,
+                output,
+                Default::default(),
+            )
+            .unwrap()
+    };
+    let first = begin(&mut renderer, 0.25);
+    let second = begin(&mut renderer, 0.75);
+    let first = renderer.wait_frame(first).unwrap();
+    let second = renderer.wait_frame(second).unwrap();
+    assert_eq!(pixel(&first, 5, 32), [0, 0, 0, 255], "letterbox");
+    let early = pixel(&first, 62, 45);
+    let late = pixel(&second, 62, 45);
+    assert!(early[0] > early[2] && late[2] > late[0], "{early:?}, {late:?}");
+    for (progress, pipelined) in [(0.25, first), (0.75, second)] {
+        let pending = begin(&mut renderer, progress);
+        let one_at_a_time = renderer.wait_frame(pending).unwrap();
+        assert_eq!(pipelined.rgba, one_at_a_time.rgba);
+    }
+}
+
+#[test]
 fn caption_cue_and_page_fades_follow_their_own_windows() {
     let Some(mut renderer) = renderer_or_skip() else {
         return;

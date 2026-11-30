@@ -295,8 +295,10 @@ effects through fragment pipelines, and composites the result on the GPU.
 Web, Studio and export use the same frame encoder. Each submission can carry
 one Vello raster and one effect chain alongside copies and compositing. The
 encoder submits before reusing Vello staging or overwriting an effect chain's
-uniforms. For single-scene frames, Web appends the surface blit to the final
-submission.
+uniforms. The shared transition encoder blends the two rasterized sides and
+paints any FLIP overlay supplied by the caller. Web appends its surface blit
+to the final submission. Native export appends canvas fitting, any required
+straight-alpha conversion, and the copy to a rotating readback buffer.
 Web playback presents through WebGPU or WebGL2. Native preview and exports
 use the available wgpu adapter.
 

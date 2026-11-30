@@ -1,9 +1,11 @@
 use animatix::timeline::DebugRenderOptions;
 use animatix::timeline::{SceneDimensions, Timeline};
 
+use super::renderer::ReadbackAlpha;
 use super::{
     CanvasMapping, OffscreenRenderer, PendingFrame, RenderedFrame, render_timeline_into_frame_gpu,
 };
+use crate::frame_gpu::{FrameCommands, TransitionFrame};
 use crate::transition::{
     TransitionCompositor, collect_flip_pairs, encode_flip_overlay, plan_shared_actors,
 };
@@ -29,7 +31,7 @@ impl OffscreenRenderer {
         dimensions: SceneDimensions,
         debug_options: DebugRenderOptions,
     ) -> Result<PendingFrame, String> {
-        self.render_transition_to_output(
+        self.queue_transition_frame(
             from_timeline,
             from_time,
             to_timeline,
@@ -40,8 +42,7 @@ impl OffscreenRenderer {
             CanvasMapping::new(dimensions, dimensions),
             debug_options,
             (&[], &[]),
-        )?;
-        self.begin_readback(dimensions)
+        )
     }
 
     /// Render a transition between two timelines by compositing them with the
@@ -58,7 +59,7 @@ impl OffscreenRenderer {
         dimensions: SceneDimensions,
         debug_options: DebugRenderOptions,
     ) -> Result<RenderedFrame, String> {
-        self.render_transition_to_output(
+        let pending = self.begin_transition(
             from_timeline,
             from_time,
             to_timeline,
@@ -66,11 +67,10 @@ impl OffscreenRenderer {
             progress,
             transition_id,
             easing,
-            CanvasMapping::new(dimensions, dimensions),
+            dimensions,
             debug_options,
-            (&[], &[]),
         )?;
-        self.readback_output(dimensions)
+        self.wait_frame(pending)
     }
 
     /// Queue an authored composition transition at the requested output size.
@@ -88,7 +88,7 @@ impl OffscreenRenderer {
         debug_options: DebugRenderOptions,
     ) -> Result<PendingFrame, String> {
         let mapping = CanvasMapping::new(from_timeline.canvas_dimensions(), output);
-        self.render_transition_to_output(
+        self.queue_transition_frame(
             from_timeline,
             from_time,
             to_timeline,
@@ -99,8 +99,7 @@ impl OffscreenRenderer {
             mapping,
             debug_options,
             (&[], &[]),
-        )?;
-        self.begin_readback(output)
+        )
     }
 
     /// Render an authored composition transition at the requested output size.
@@ -117,8 +116,7 @@ impl OffscreenRenderer {
         output: SceneDimensions,
         debug_options: DebugRenderOptions,
     ) -> Result<RenderedFrame, String> {
-        let mapping = CanvasMapping::new(from_timeline.canvas_dimensions(), output);
-        self.render_transition_to_output(
+        let pending = self.begin_canvas_transition(
             from_timeline,
             from_time,
             to_timeline,
@@ -126,11 +124,10 @@ impl OffscreenRenderer {
             progress,
             transition_id,
             easing,
-            mapping,
+            output,
             debug_options,
-            (&[], &[]),
         )?;
-        self.readback_output(output)
+        self.wait_frame(pending)
     }
 
     /// Audit variant of the production transition, including its spatial mask and FLIP overlay.
@@ -149,7 +146,7 @@ impl OffscreenRenderer {
         omit: (&[&str], &[&str]),
     ) -> Result<RenderedFrame, String> {
         let mapping = CanvasMapping::new(from_timeline.canvas_dimensions(), output);
-        self.render_transition_to_output(
+        let pending = self.queue_transition_frame(
             from_timeline,
             from_time,
             to_timeline,
@@ -161,12 +158,12 @@ impl OffscreenRenderer {
             DebugRenderOptions::default(),
             omit,
         )?;
-        self.readback_output(output)
+        self.wait_frame(pending)
     }
 
-    /// Composite both scene textures into the output without reading it back.
+    /// Render both sides and queue the composite and its readback together.
     #[allow(clippy::too_many_arguments)]
-    fn render_transition_to_output(
+    fn queue_transition_frame(
         &mut self,
         from_timeline: &Timeline,
         from_time: f64,
@@ -178,7 +175,7 @@ impl OffscreenRenderer {
         mapping: CanvasMapping,
         debug_options: DebugRenderOptions,
         omit: (&[&str], &[&str]),
-    ) -> Result<(), String> {
+    ) -> Result<PendingFrame, String> {
         self.prepare_canvas(mapping, true)?;
         let scale = mapping.transform.as_coeffs()[0];
         from_timeline.set_raster_scale(scale);
@@ -230,29 +227,23 @@ impl OffscreenRenderer {
         let output_view = views.output.clone();
         let compositor =
             self.compositor.as_ref().ok_or_else(|| "Missing compositor".to_string())?;
-        compositor
-            .render(
-                &self.device,
-                &self.queue,
-                &view_a,
-                &view_b,
-                &output_view,
-                mapping.raster.width,
-                mapping.raster.height,
+        let overlay =
+            (!flip_items.is_empty()).then(|| encode_flip_overlay(&flip_items, progress, easing));
+        let mut commands = FrameCommands::default();
+        let result = self.core.frame.encode_transition(
+            compositor,
+            TransitionFrame {
+                from: &view_a,
+                to: &view_b,
+                output: &output_view,
                 progress,
-                &transition_id,
+                id: &transition_id,
                 easing,
-            )
-            .map_err(|e| e.to_string())?;
-
-        // The FLIP overlay paints above the scene blend.
-        if !flip_items.is_empty() {
-            let overlay = encode_flip_overlay(&flip_items, progress, easing);
-            self.core.frame.render_into(&overlay, &view_a, mapping.transform)?;
-            self.core.frame.over(&output_view, &view_a, 1.0)?;
-        }
-
-        self.present_canvas(mapping)
+                overlay: overlay.as_ref().map(|scene| (scene, mapping.transform)),
+            },
+            &mut commands,
+        );
+        self.submit_canvas_readback(mapping, ReadbackAlpha::MayBePremultiplied, commands, result)
     }
 
     #[allow(clippy::too_many_arguments)]

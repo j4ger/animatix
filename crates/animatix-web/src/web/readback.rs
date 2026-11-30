@@ -294,11 +294,10 @@ fn readback_with(
         ..
     } = player;
     // Use scene resolution so baselines stay comparable at any playback scale.
-    let frame = render_document(
+    let texture = render_document(
         &mut FrameCtx {
             renderer,
             device,
-            queue,
             dims,
             scale: 1.0,
             compositor: player.compositor.as_ref(),
@@ -323,7 +322,7 @@ fn readback_with(
         label: Some("animatix-web readback copy"),
     });
     encoder.copy_texture_to_buffer(
-        frame.texture.as_image_copy(),
+        texture.as_image_copy(),
         wgpu::TexelCopyBufferInfo {
             buffer: &buffer,
             layout: wgpu::TexelCopyBufferLayout {

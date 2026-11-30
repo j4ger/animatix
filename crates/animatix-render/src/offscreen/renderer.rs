@@ -1,7 +1,8 @@
 use super::*;
+use crate::frame_gpu::FrameCommands;
 
 #[derive(Clone, Copy)]
-enum ReadbackAlpha {
+pub(super) enum ReadbackAlpha {
     Opaque,
     MayBePremultiplied,
 }
@@ -149,18 +150,18 @@ impl OffscreenRenderer {
         dimensions: SceneDimensions,
         debug_options: DebugRenderOptions,
     ) -> Result<RenderedFrame, String> {
-        // Env-gated timing separates evaluation, render, and readback.
+        // Env-gated timing separates enqueueing from waiting for pixels.
         let t0 = crate::probe::timing_probe();
-        self.render_to_output_texture(timeline, time_s, dimensions, debug_options)?;
-        let t_eval_render_ms = crate::probe::probe_ms(t0);
-        let frame = self.readback_output_with_alpha(dimensions, ReadbackAlpha::Opaque)?;
+        let pending = self.begin_frame_with_debug(timeline, time_s, dimensions, debug_options)?;
+        let enqueue_ms = crate::probe::probe_ms(t0);
+        let frame = self.wait_frame(pending)?;
         if t0.is_some() {
             eprintln!(
-                "[frame-timing] {}x{} evaluate+render={:.2}ms readback={:.2}ms",
+                "[frame-timing] {}x{} enqueue={:.2}ms wait_for_pixels={:.2}ms",
                 dimensions.width,
                 dimensions.height,
-                t_eval_render_ms,
-                crate::probe::probe_ms(t0) - t_eval_render_ms,
+                enqueue_ms,
+                crate::probe::probe_ms(t0) - enqueue_ms,
             );
         }
         Ok(frame)
@@ -174,9 +175,8 @@ impl OffscreenRenderer {
         output: SceneDimensions,
         debug_options: DebugRenderOptions,
     ) -> Result<RenderedFrame, String> {
-        let mapping = CanvasMapping::new(timeline.canvas_dimensions(), output);
-        self.render_to_output_texture_inner(timeline, time_s, mapping, debug_options, &[])?;
-        self.readback_output_with_alpha(output, ReadbackAlpha::Opaque)
+        let pending = self.begin_canvas_frame(timeline, time_s, output, debug_options)?;
+        self.wait_frame(pending)
     }
 
     /// Queue a fitted export frame and its readback without waiting for the GPU.
@@ -188,8 +188,8 @@ impl OffscreenRenderer {
         debug_options: DebugRenderOptions,
     ) -> Result<PendingFrame, String> {
         let mapping = CanvasMapping::new(timeline.canvas_dimensions(), output);
-        self.render_to_output_texture_inner(timeline, time_s, mapping, debug_options, &[])?;
-        self.begin_readback_with_alpha(output, ReadbackAlpha::Opaque)
+        self.queue_canvas_frame(timeline, time_s, mapping, debug_options, &[])
+            .map(|(pending, _)| pending)
     }
 
     /// Queue a render and readback without blocking. Submit the next frame before
@@ -212,21 +212,9 @@ impl OffscreenRenderer {
         dimensions: SceneDimensions,
         debug_options: DebugRenderOptions,
     ) -> Result<PendingFrame, String> {
-        self.render_to_output_texture(timeline, time_s, dimensions, debug_options)?;
-        self.begin_readback_with_alpha(dimensions, ReadbackAlpha::Opaque)
-    }
-
-    /// Render to the output texture without reading it back.
-    fn render_to_output_texture(
-        &mut self,
-        timeline: &Timeline,
-        time_s: f64,
-        dimensions: SceneDimensions,
-        debug_options: DebugRenderOptions,
-    ) -> Result<(), String> {
         let mapping = CanvasMapping::new(dimensions, dimensions);
-        self.render_to_output_texture_inner(timeline, time_s, mapping, debug_options, &[])
-            .map(|_| ())
+        self.queue_canvas_frame(timeline, time_s, mapping, debug_options, &[])
+            .map(|(pending, _)| pending)
     }
 
     /// Return rendered pixels and the program's bounds, items, and diagnostics
@@ -239,9 +227,9 @@ impl OffscreenRenderer {
         debug_options: DebugRenderOptions,
     ) -> Result<(RenderedFrame, animatix::timeline::scene_program::SceneProgram), String> {
         let mapping = CanvasMapping::new(dimensions, dimensions);
-        let program =
-            self.render_to_output_texture_inner(timeline, time_s, mapping, debug_options, &[])?;
-        let frame = self.readback_output_with_alpha(dimensions, ReadbackAlpha::Opaque)?;
+        let (pending, program) =
+            self.queue_canvas_frame(timeline, time_s, mapping, debug_options, &[])?;
+        let frame = self.wait_frame(pending)?;
         Ok((frame, program))
     }
 
@@ -254,9 +242,9 @@ impl OffscreenRenderer {
         debug_options: DebugRenderOptions,
     ) -> Result<(RenderedFrame, animatix::timeline::scene_program::SceneProgram), String> {
         let mapping = CanvasMapping::new(timeline.canvas_dimensions(), output);
-        let program =
-            self.render_to_output_texture_inner(timeline, time_s, mapping, debug_options, &[])?;
-        let frame = self.readback_output_with_alpha(output, ReadbackAlpha::Opaque)?;
+        let (pending, program) =
+            self.queue_canvas_frame(timeline, time_s, mapping, debug_options, &[])?;
+        let frame = self.wait_frame(pending)?;
         Ok((frame, program))
     }
 
@@ -270,25 +258,25 @@ impl OffscreenRenderer {
         omit: &[&str],
     ) -> Result<RenderedFrame, String> {
         let mapping = CanvasMapping::new(timeline.canvas_dimensions(), output);
-        self.render_to_output_texture_inner(
+        let (pending, _) = self.queue_canvas_frame(
             timeline,
             time_s,
             mapping,
             DebugRenderOptions::default(),
             omit,
         )?;
-        self.readback_output_with_alpha(output, ReadbackAlpha::Opaque)
+        self.wait_frame(pending)
     }
 
-    /// Render and return the same evaluated program.
-    fn render_to_output_texture_inner(
+    /// Queue rendering and readback together and return the evaluated program.
+    fn queue_canvas_frame(
         &mut self,
         timeline: &Timeline,
         time_s: f64,
         mapping: CanvasMapping,
         debug_options: DebugRenderOptions,
         omit: &[&str],
-    ) -> Result<animatix::timeline::scene_program::SceneProgram, String> {
+    ) -> Result<(PendingFrame, animatix::timeline::scene_program::SceneProgram), String> {
         self.prepare_canvas(mapping, false)?;
         timeline.set_raster_scale(mapping.transform.as_coeffs()[0]);
 
@@ -309,44 +297,64 @@ impl OffscreenRenderer {
 
         let output_view = self.canvas_views(mapping)?.output.clone();
 
-        self.core
-            .frame
-            .render_frame_into(&program.scene, &output_view, mapping.transform)?;
-        self.present_canvas(mapping)?;
+        let mut commands = FrameCommands::default();
+        let result = self.core.frame.encode_frame(
+            &program.scene,
+            &output_view,
+            mapping.transform,
+            peniko::Color::BLACK,
+            &mut commands,
+        );
+        let pending =
+            self.submit_canvas_readback(mapping, ReadbackAlpha::Opaque, commands, result)?;
         if t_eval.is_some() {
             eprintln!(
-                "[frame-phases] evaluate={:.2}ms main_render={:.2}ms",
+                "[frame-phases] evaluate={:.2}ms render_and_queue_copy={:.2}ms",
                 probe_eval_ms,
                 crate::probe::probe_ms(t_eval) - probe_eval_ms,
             );
         }
 
-        Ok(program)
+        Ok((pending, program))
     }
 
     /// Queue a copy into the rotating readback buffer. Use [`Self::wait_frame`]
     /// for the result, or [`Self::readback_output`] for a blocking one-shot.
     pub fn begin_readback(&mut self, dimensions: SceneDimensions) -> Result<PendingFrame, String> {
-        self.begin_readback_with_alpha(dimensions, ReadbackAlpha::MayBePremultiplied)
+        let mut commands = FrameCommands::default();
+        let encoder = commands.encoder(&self.device);
+        let readback = self.encode_readback(dimensions, ReadbackAlpha::MayBePremultiplied, encoder);
+        self.submit_readback(dimensions, commands, readback)
     }
 
-    fn begin_readback_with_alpha(
+    pub(super) fn submit_canvas_readback(
+        &mut self,
+        mapping: CanvasMapping,
+        alpha: ReadbackAlpha,
+        mut commands: FrameCommands,
+        render_result: Result<(), String>,
+    ) -> Result<PendingFrame, String> {
+        let readback = render_result.and_then(|()| {
+            let encoder = commands.encoder(&self.device);
+            self.encode_canvas(mapping, encoder)?;
+            self.encode_readback(mapping.output, alpha, encoder)
+        });
+        self.submit_readback(mapping.output, commands, readback)
+    }
+
+    fn encode_readback(
         &mut self,
         dimensions: SceneDimensions,
         alpha: ReadbackAlpha,
-    ) -> Result<PendingFrame, String> {
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<wgpu::Buffer, String> {
         let output_texture = self
             .output_texture
             .as_ref()
             .ok_or_else(|| "Missing offscreen output texture".to_string())?;
-        let slot = self.readback_slot;
-        let output_buffer = self.readback_buffers[slot]
+        let output_buffer = self.readback_buffers[self.readback_slot]
             .as_ref()
             .ok_or_else(|| "Missing offscreen readback buffer".to_string())?;
-
-        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Animatix Offscreen Readback Encoder"),
-        });
 
         // Single-scene frames clear to opaque black and accumulate with SrcOver.
         // Their premultiplied colors are already valid straight-alpha pixels.
@@ -359,7 +367,13 @@ impl OffscreenRenderer {
                 .readback_view_gpu
                 .as_ref()
                 .ok_or_else(|| "Missing straight-alpha readback view".to_string())?;
-            self.core.frame.blit(source, target, wgpu::TextureFormat::Rgba8Unorm, true);
+            self.core.frame.encode_blit(
+                encoder,
+                source,
+                target,
+                wgpu::TextureFormat::Rgba8Unorm,
+                true,
+            );
             self.readback_texture_gpu
                 .as_ref()
                 .ok_or_else(|| "Missing straight-alpha readback texture".to_string())?
@@ -389,11 +403,19 @@ impl OffscreenRenderer {
             },
         );
 
-        let submission = self.queue.submit(std::iter::once(encoder.finish()));
-        self.readback_slot = (slot + 1) % self.readback_buffers.len();
+        Ok(output_buffer.clone())
+    }
 
+    fn submit_readback(
+        &mut self,
+        dimensions: SceneDimensions,
+        commands: FrameCommands,
+        readback: Result<wgpu::Buffer, String>,
+    ) -> Result<PendingFrame, String> {
+        let (buffer, submission) = commands.finish(&self.queue, readback)?;
+        self.readback_slot = (self.readback_slot + 1) % self.readback_buffers.len();
         Ok(PendingFrame {
-            buffer: output_buffer.clone(),
+            buffer,
             submission,
             dims: dimensions,
             bytes_per_row: self.bytes_per_row,
@@ -460,15 +482,7 @@ impl OffscreenRenderer {
         &mut self,
         dimensions: SceneDimensions,
     ) -> Result<RenderedFrame, String> {
-        self.readback_output_with_alpha(dimensions, ReadbackAlpha::MayBePremultiplied)
-    }
-
-    fn readback_output_with_alpha(
-        &mut self,
-        dimensions: SceneDimensions,
-        alpha: ReadbackAlpha,
-    ) -> Result<RenderedFrame, String> {
-        let pending = self.begin_readback_with_alpha(dimensions, alpha)?;
+        let pending = self.begin_readback(dimensions)?;
         self.wait_frame(pending)
     }
 

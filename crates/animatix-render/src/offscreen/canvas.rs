@@ -98,14 +98,17 @@ impl OffscreenRenderer {
         }
     }
 
-    pub(super) fn present_canvas(&self, mapping: CanvasMapping) -> Result<(), String> {
+    pub(super) fn encode_canvas(
+        &self,
+        mapping: CanvasMapping,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<(), String> {
         if mapping.raster == mapping.output {
             return Ok(());
         }
         let source = self.canvas_views(mapping)?.output;
         let destination = self.output_view.as_ref().ok_or("Missing offscreen output view")?;
         let blit = self.core.blit.as_ref().ok_or("Missing offscreen blit pipeline")?;
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: destination,
@@ -121,7 +124,7 @@ impl OffscreenRenderer {
         blit.blit_rect_with_encoder(
             &self.device,
             &self.queue,
-            &mut encoder,
+            encoder,
             source,
             destination,
             [
@@ -131,7 +134,6 @@ impl OffscreenRenderer {
             Some([mapping.raster.width, mapping.raster.height]),
             1.0,
         );
-        self.queue.submit([encoder.finish()]);
         Ok(())
     }
 }

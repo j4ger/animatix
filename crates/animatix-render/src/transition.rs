@@ -336,6 +336,38 @@ impl TransitionCompositor {
         transition_id: &str,
         easing: animatix::easing::Easing,
     ) -> Result<(), String> {
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("Animatix Transition Encoder"),
+        });
+        self.encode(
+            device,
+            queue,
+            &mut encoder,
+            from_view,
+            to_view,
+            output_view,
+            [width, height],
+            progress,
+            transition_id,
+            easing,
+        );
+        queue.submit([encoder.finish()]);
+        Ok(())
+    }
+
+    pub(crate) fn encode(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        from_view: &wgpu::TextureView,
+        to_view: &wgpu::TextureView,
+        output_view: &wgpu::TextureView,
+        [width, height]: [u32; 2],
+        progress: f32,
+        transition_id: &str,
+        easing: animatix::easing::Easing,
+    ) {
         let eased_progress = animatix::easing::apply_easing(progress, easing);
         // Keep aspect finite for degenerate surfaces; offscreen already rejects zero sizes.
         let aspect = width as f32 / height.max(1) as f32;
@@ -379,10 +411,6 @@ impl TransitionCompositor {
             }
         };
 
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Animatix Transition Encoder"),
-        });
-
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Animatix Transition Render Pass"),
@@ -405,9 +433,6 @@ impl TransitionCompositor {
             render_pass.set_bind_group(0, &bind_group, &[]);
             render_pass.draw(0..6, 0..1);
         }
-
-        queue.submit(std::iter::once(encoder.finish()));
-        Ok(())
     }
 }
 

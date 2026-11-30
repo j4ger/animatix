@@ -1,6 +1,9 @@
 //! Shared Vello GPU rendering of evaluated engine scenes.
 
 mod composite;
+mod transition;
+
+pub use transition::TransitionFrame;
 
 use animatix::scene::{CompositePlacement, Draw, Scene};
 use animatix::timeline::SceneDimensions;
@@ -59,14 +62,14 @@ struct PaintTarget<'a> {
 }
 
 #[derive(Default)]
-struct FrameCommands {
+pub(crate) struct FrameCommands {
     encoder: Option<wgpu::CommandEncoder>,
     has_raster: bool,
     has_effects: bool,
 }
 
 impl FrameCommands {
-    fn encoder(&mut self, device: &wgpu::Device) -> &mut wgpu::CommandEncoder {
+    pub(crate) fn encoder(&mut self, device: &wgpu::Device) -> &mut wgpu::CommandEncoder {
         self.encoder.get_or_insert_with(|| {
             device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("Animatix Vello GPU frame"),
@@ -92,12 +95,21 @@ impl FrameCommands {
         self.encoder(device)
     }
 
-    fn submit(&mut self, queue: &wgpu::Queue) {
-        if let Some(encoder) = self.encoder.take() {
-            queue.submit([encoder.finish()]);
-        }
+    fn submit(&mut self, queue: &wgpu::Queue) -> Option<wgpu::SubmissionIndex> {
         self.has_raster = false;
         self.has_effects = false;
+        self.encoder.take().map(|encoder| queue.submit([encoder.finish()]))
+    }
+
+    pub(crate) fn finish<T>(
+        mut self,
+        queue: &wgpu::Queue,
+        result: Result<T, String>,
+    ) -> Result<(T, wgpu::SubmissionIndex), String> {
+        // Submit recorded Vello work even if a later stage failed so its
+        // staging allocations can be reclaimed on the next render.
+        let submission = self.submit(queue);
+        Ok((result?, submission.ok_or("Frame produced no GPU commands")?))
     }
 }
 
@@ -194,6 +206,22 @@ impl FrameGpu {
         color: peniko::Color,
         presentation: Option<(&wgpu::TextureView, wgpu::TextureFormat)>,
     ) -> Result<(), String> {
+        let mut commands = FrameCommands::default();
+        let result = self.encode_frame(scene, destination, raster, color, &mut commands);
+        if let (Ok(()), Some((surface, format))) = (&result, presentation) {
+            self.encode_blit(commands.encoder(&self.device), destination, surface, format, false);
+        }
+        commands.finish(&self.queue, result).map(|_| ())
+    }
+
+    pub(crate) fn encode_frame(
+        &mut self,
+        scene: &Scene,
+        destination: &wgpu::TextureView,
+        raster: Affine,
+        color: peniko::Color,
+        commands: &mut FrameCommands,
+    ) -> Result<(), String> {
         self.validate_target(destination)?;
         self.used = 0;
         let (width, height) = dimensions(destination);
@@ -202,20 +230,12 @@ impl FrameGpu {
             width: scaled_extent(width, scale.recip()),
             height: scaled_extent(height, scale.recip()),
         };
-        let mut commands = FrameCommands::default();
         let target = PaintTarget {
             view: destination,
             raster,
             canvas,
         };
-        let result = self.paint(scene, target, color, &mut commands);
-        if let (Ok(()), Some((surface, format))) = (&result, presentation) {
-            self.encode_blit(commands.encoder(&self.device), destination, surface, format, false);
-        }
-        // Submit recorded Vello work even if a later stage failed so its
-        // staging allocations can be reclaimed on the next render.
-        commands.submit(&self.queue);
-        result
+        self.paint(scene, target, color, commands)
     }
 
     /// Copy a premultiplied frame into a surface or an export target.
@@ -239,7 +259,7 @@ impl FrameGpu {
         commands.submit(&self.queue);
     }
 
-    fn encode_blit(
+    pub(crate) fn encode_blit(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         source: &wgpu::TextureView,

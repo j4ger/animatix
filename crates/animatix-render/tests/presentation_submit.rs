@@ -11,8 +11,9 @@ use animatix::timeline::effects::{
     PendingBackdrop,
 };
 use animatix_render::core::RendererCore;
-use animatix_render::frame_gpu::FrameGpu;
+use animatix_render::frame_gpu::{FrameGpu, TransitionFrame};
 use animatix_render::testing::skip_if_no_gpu;
+use animatix_render::transition::TransitionCompositor;
 use kurbo::{Affine, Rect};
 use peniko::{Color, ImageAlphaType, ImageData as PenikoImageData, ImageFormat, ImageQuality};
 use std::sync::Arc;
@@ -640,5 +641,86 @@ fn nested_effects_keep_uniforms_and_backdrop_order_through_presentation() {
         (49, 24, [40, 30, 20, 255], "glass sees the base"),
     ] {
         assert_color(rgba_pixel(&presented, &surface, x, y), expected, label);
+    }
+}
+
+#[test]
+fn batched_transition_matches_split_blend_overlay_and_presentation() {
+    let Some((device, queue, _)) = headless_device() else {
+        skip_if_no_gpu();
+        return;
+    };
+    let mut frame = FrameGpu::new(&device, &queue);
+    let compositor = TransitionCompositor::new(&device).expect("transition compositor");
+    let size = [24, 16];
+    let from = render_target(&device, size, "outgoing");
+    let to = render_target(&device, size, "incoming");
+    let output = render_target(&device, size, "transition blend");
+    let surface =
+        surface_target(&device, [48, 32], TextureFormat::Bgra8Unorm, "transition surface");
+    let outgoing = solid_scene(size, [200, 0, 0, 255]);
+    let incoming = solid_scene(size, [0, 0, 200, 255]);
+    let mut overlay = Scene::new();
+    overlay.append(&solid_scene([8, 6], [40, 200, 60, 255]), Some(Affine::translate((8.0, 5.0))));
+    let easing = animatix::easing::Easing::Linear;
+
+    frame
+        .render_frame_into(&incoming, &to.view, Affine::IDENTITY)
+        .expect("rasterize incoming");
+    for overlay in [None, Some(&overlay)] {
+        frame
+            .render_frame_into(&outgoing, &from.view, Affine::IDENTITY)
+            .expect("rasterize outgoing");
+        compositor
+            .render(
+                &device,
+                &queue,
+                &from.view,
+                &to.view,
+                &output.view,
+                size[0],
+                size[1],
+                0.5,
+                "fade",
+                easing,
+            )
+            .expect("blend separately");
+        if let Some(overlay) = overlay {
+            frame
+                .render_into(overlay, &from.view, Affine::IDENTITY)
+                .expect("rasterize FLIP separately");
+            frame.over(&output.view, &from.view, 1.0).expect("composite FLIP separately");
+        }
+        frame.blit(&output.view, &surface.view, surface.format, false);
+        let split = readback(&device, &queue, &surface);
+
+        frame
+            .render_frame_into(&outgoing, &from.view, Affine::IDENTITY)
+            .expect("restore outgoing");
+        frame
+            .render_transition(
+                &compositor,
+                TransitionFrame {
+                    from: &from.view,
+                    to: &to.view,
+                    output: &output.view,
+                    progress: 0.5,
+                    id: "fade",
+                    easing,
+                    overlay: overlay.map(|scene| (scene, Affine::IDENTITY)),
+                },
+                Some((&surface.view, surface.format)),
+            )
+            .expect("batch and present transition");
+        let batched = readback(&device, &queue, &surface);
+        assert_eq!(batched, split);
+        assert_color(rgba_pixel(&batched, &surface, 4, 4), [100, 0, 100, 255], "blend");
+        if overlay.is_some() {
+            assert_color(
+                rgba_pixel(&batched, &surface, 24, 16),
+                [40, 200, 60, 255],
+                "FLIP overlay",
+            );
+        }
     }
 }

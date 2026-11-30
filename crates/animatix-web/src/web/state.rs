@@ -57,8 +57,3 @@ pub(super) struct OffscreenTarget {
     pub(super) width: u32,
     pub(super) height: u32,
 }
-
-pub(super) struct FrameTarget {
-    pub(super) texture: wgpu::Texture,
-    pub(super) view: wgpu::TextureView,
-}
