@@ -258,10 +258,11 @@ fn render_sample(
     queue.submit(std::iter::once(encoder.finish()));
 }
 
-fn pixel(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> [u8; 4] {
+fn read_pixels(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Vec<u8> {
+    let bytes_per_row = (texture.width() * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Preview sRGB Sampling Test Readback"),
-        size: 256,
+        size: u64::from(bytes_per_row) * u64::from(texture.height()),
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
@@ -274,15 +275,11 @@ fn pixel(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) ->
             buffer: &buffer,
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(256),
-                rows_per_image: Some(1),
+                bytes_per_row: Some(bytes_per_row),
+                rows_per_image: Some(texture.height()),
             },
         },
-        wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
+        texture.size(),
     );
     queue.submit(std::iter::once(encoder.finish()));
     let slice = buffer.slice(..);
@@ -293,10 +290,31 @@ fn pixel(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) ->
     wait_for_gpu(device);
     receive.recv().expect("map callback").expect("map readback");
     let mapped = slice.get_mapped_range().expect("mapped readback range");
-    let result = [mapped[0], mapped[1], mapped[2], mapped[3]];
+    let result = mapped
+        .chunks_exact(bytes_per_row as usize)
+        .flat_map(|row| row[..(texture.width() * 4) as usize].iter().copied())
+        .collect();
     drop(mapped);
     buffer.unmap();
     result
+}
+
+fn pixel(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> [u8; 4] {
+    read_pixels(device, queue, texture)[..4].try_into().unwrap()
+}
+
+fn sample_preview(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    pipeline: &SamplingPipeline,
+    view: &wgpu::TextureView,
+    size: SceneDimensions,
+) -> Vec<u8> {
+    let target = output_target(device, size);
+    let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
+    let bind_group = pipeline.bind(device, view);
+    render_sample(device, queue, pipeline, &bind_group, &target_view);
+    read_pixels(device, queue, &target)
 }
 
 fn sample_pixel(
@@ -305,17 +323,18 @@ fn sample_pixel(
     pipeline: &SamplingPipeline,
     view: &wgpu::TextureView,
 ) -> [u8; 4] {
-    let target = output_target(
+    sample_preview(
         device,
+        queue,
+        pipeline,
+        view,
         SceneDimensions {
             width: 1,
             height: 1,
         },
-    );
-    let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
-    let bind_group = pipeline.bind(device, view);
-    render_sample(device, queue, pipeline, &bind_group, &target_view);
-    pixel(device, queue, &target)
+    )
+    .try_into()
+    .unwrap()
 }
 
 fn clear_view(
@@ -996,5 +1015,99 @@ cue: Rect, at: (56, 8), size: (5, 5), color: blue
         preview.sample_view().unwrap(),
     );
     assert!(red > 200 && green < 50 && blue < 50, "midpoint pixel: {red} {green} {blue}");
+    assert_no_validation_error(&device, scope);
+}
+
+#[test]
+fn composition_preview_picks_only_painted_sources_at_whole_side_boundaries() {
+    let Some((device, queue)) = device_or_skip() else {
+        return;
+    };
+    let mut preview = PreviewSurface::new(&device, &queue).unwrap();
+    preview.set_dimensions(
+        &device,
+        SceneDimensions {
+            width: 64,
+            height: 64,
+        },
+    );
+    let sampling = SamplingPipeline::new(&device);
+    let debug = DebugRenderOptions {
+        compute_hit_regions: true,
+        ..Default::default()
+    };
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+
+    for (kind, hidden_time, visible_time, expected_after) in [
+        ("fade", 0.0, 0.25, &["red", "blue"][..]),
+        ("cut", 0.125, 0.25, &["blue"][..]),
+        ("zoom_through", 0.25, 0.375, &["red", "blue"][..]),
+    ] {
+        let composition =
+            build_composition(&FADE_COMPOSITION.replace("fade,", &format!("{kind},")));
+        let start = composition.scene_start_times["To"];
+        for (local, expected) in [(hidden_time, &["red"][..]), (visible_time, expected_after)] {
+            let time = start + local;
+            assert!(composition.evaluate(time).2.is_some(), "{kind} at {time}: fixture must blend");
+            preview.render_composition(&device, &queue, &composition, time, debug).unwrap();
+            let hit_labels = preview
+                .hit_regions()
+                .iter()
+                .map(|(label, _)| label.as_str())
+                .collect::<Vec<_>>();
+            assert_eq!(hit_labels, expected, "{kind} at {time}");
+            let pixel = sample_pixel(&device, &queue, &sampling, preview.sample_view().unwrap());
+            assert_eq!(pixel[0] > 0, expected.contains(&"red"), "{kind} at {time}: {pixel:?}");
+            assert_eq!(pixel[2] > 0, expected.contains(&"blue"), "{kind} at {time}: {pixel:?}");
+        }
+    }
+    assert_no_validation_error(&device, scope);
+}
+
+#[test]
+fn composition_preview_ignores_invisible_shared_title_at_fade_through_midpoint() {
+    let Some((device, queue)) = device_or_skip() else {
+        return;
+    };
+    let composition = build_composition(
+        r#"
+# From
+config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 0.5 }
+#0s
+hero: Text, at: (32, 32), font_size: 40, text: "A", color: white, shared_id: "hero"
+play To [fade, 400ms]
+# To
+config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 0.5 }
+#0s
+arrival: Text, at: (32, 32), font_size: 40, text: "B", color: white, shared_id: "hero", shared_text_transition: "fade_through"
+"#,
+    );
+    let mut preview = PreviewSurface::new(&device, &queue).unwrap();
+    let size = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    preview.set_dimensions(&device, size);
+    let sampling = SamplingPipeline::new(&device);
+    let debug = DebugRenderOptions {
+        compute_hit_regions: true,
+        ..Default::default()
+    };
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    for (time, visible) in [(0.25, true), (0.3, false), (0.35, true)] {
+        preview.render_composition(&device, &queue, &composition, time, debug).unwrap();
+        let pixels =
+            sample_preview(&device, &queue, &sampling, preview.sample_view().unwrap(), size);
+        assert_eq!(
+            pixels.chunks_exact(4).any(|pixel| pixel[0] > 10),
+            visible,
+            "title ink at {time}"
+        );
+        let hit = preview.hit_regions().iter().any(|(label, bounds)| {
+            label == "hero" && bounds.contains(kurbo::Point::new(32.0, 32.0))
+        });
+        assert_eq!(hit, visible, "title picking at {time}");
+        assert!(!preview.hit_regions().iter().any(|(label, _)| label == "arrival"));
+    }
     assert_no_validation_error(&device, scope);
 }

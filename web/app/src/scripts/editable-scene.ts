@@ -1,4 +1,4 @@
-import {bindRecording, closeRecording, loadPlayer, loadPlayerModule, resetPlayer, showPlaybackFailure} from './scene';
+import {bindRecording, closeRecording, loadPlayer, loadPlayerModule, resetPlayer, showPlaybackFailure, type CheckedSourceProject} from './scene';
 import {diagnosticsFrom, readableError, type PlayerDiagnostic} from '../lib/errors';
 import {bindEditorDiagnostics} from '../lib/editor-diagnostics';
 import {draftSelection, takeEditorTransfer, transferEditor, type EditorDraft} from '../lib/editor-transfer';
@@ -63,6 +63,8 @@ function bindEditableScene(sample: HTMLElement) {
   const diagnosticCounts = diagnostics.querySelector<HTMLElement>('.diagnostic-counts')!;
   const showProblems = bindEditorDiagnostics(diagnostics, t, () => editor.value, selectLine, highlight.markDiagnosticLines);
   let buildProblems: readonly PlayerDiagnostic[] = [];
+  let checkedDraft: {source: string; path: string; result: CheckedSourceProject} | undefined;
+  let draftCheck: AbortController | undefined;
   let failedSource: string | undefined;
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const workspace = sample.hasAttribute('data-workspace');
@@ -119,6 +121,11 @@ function bindEditableScene(sample: HTMLElement) {
     updateDownload();
   }
 
+  function currentCheckedDraft() {
+    return checkedDraft?.source === editor.value && checkedDraft.path === shell.dataset.source
+      ? checkedDraft.result : undefined;
+  }
+
   function updateDownload() {
     if (!download) return;
     if (downloadUrl) URL.revokeObjectURL(downloadUrl);
@@ -148,12 +155,13 @@ function bindEditableScene(sample: HTMLElement) {
     download.href = downloadUrl ?? path;
     download.download = downloadFilename(id, edited);
     if (workspace) filename.textContent = download.download;
-    const bundle = player?.sourceDependencies;
-    const checked = Boolean(bundle && !busy && source === compiled && source !== failedSource);
+    const draft = player ? undefined : currentCheckedDraft();
+    const bundle = draft?.dependencies ?? player?.sourceDependencies;
+    const checked = Boolean(bundle && !busy && source !== failedSource && (draft || source === compiled));
     const files = checked && bundle ? externalDownloadFiles(
       source, bundle, new URL(path, document.baseURI).href, portable !== source,
     ) : [];
-    if (projectDownload) projectDownload.disabled = !checked || !player?.sourceProject || !!projectExport;
+    if (projectDownload) projectDownload.disabled = !checked || !(draft || player?.sourceProject) || !!projectExport;
     updateExportNotice(files, !checked);
   }
 
@@ -162,7 +170,7 @@ function bindEditableScene(sample: HTMLElement) {
     const canDownload = download!.hasAttribute('href');
     exportNote.textContent = !canDownload ? '' : unverified
       ? t('web-client-export-unverified')
-      : !player?.sourceProject ? t('web-client-export-unsupported') : '';
+      : !player?.sourceProject && !currentCheckedDraft() ? t('web-client-export-unsupported') : '';
     exportFiles.hidden = !canDownload || !files.length;
     if (exportFiles.hidden) exportFiles.open = false;
     exportFiles.querySelector('summary')!.textContent = files.length
@@ -208,6 +216,7 @@ function bindEditableScene(sample: HTMLElement) {
   async function downloadProject() {
     if (!projectDownload || projectDownload.disabled || !download) return;
     const owner = player;
+    const draft = owner ? undefined : currentCheckedDraft();
     const path = shell.dataset.source!;
     const source = editor.value;
     const url = new URL(path, document.baseURI).href;
@@ -218,7 +227,8 @@ function bindEditableScene(sample: HTMLElement) {
     projectMessage = undefined;
     updateDownload();
     try {
-      const snapshot = owner?.sourceProject?.(source, relocatedProjectEntry(url));
+      const relocated = relocatedProjectEntry(url);
+      const snapshot = draft ? draft.project(relocated) : owner?.sourceProject?.(source, relocated);
       if (!snapshot) throw new Error('No portable source snapshot');
       const files = await projectFiles(source, url, snapshot, controller.signal);
       const archive = await packProject(files, controller.signal);
@@ -332,7 +342,7 @@ function bindEditableScene(sample: HTMLElement) {
     failedSource = undefined;
     showProblems([]);
     diagnostics.setAttribute('data-pending', '');
-    diagnosticCounts.textContent = t(player ? 'web-client-diagnostics-checking' : 'web-client-diagnostics-unchecked');
+    diagnosticCounts.textContent = t(player || (workspace && problem) ? 'web-client-diagnostics-checking' : 'web-client-diagnostics-unchecked');
   }
 
   function showDiagnostics(error: unknown, retained: boolean) {
@@ -398,12 +408,17 @@ function bindEditableScene(sample: HTMLElement) {
     projectExport = undefined;
     updateDownload();
     showPlaybackFailure(shell, error);
+    if (workspace && !reading) {
+      buildPending = true;
+      void buildDraft();
+    }
     signalDocument();
     paint();
     updateControls();
   }
 
   async function start(autoplay: boolean) {
+    cancelDraftCheck();
     const hadFocus = document.activeElement === controls;
     const sourceWasOpen = !panel.hidden;
     problem = false;
@@ -412,6 +427,7 @@ function bindEditableScene(sample: HTMLElement) {
     closeRecording(shell);
     try {
       player = await loadPlayer(shell);
+      checkedDraft = undefined;
       buildProblems = player.buildDiagnostics ?? [];
       if (previousPreview !== undefined && previousPreview !== canonical) {
         buildProblems = await player.applySource(previousPreview);
@@ -441,8 +457,12 @@ function bindEditableScene(sample: HTMLElement) {
   }
 
   async function buildDraft() {
-    if (busy || !buildPending || !player) return;
+    if (busy || draftCheck || !id || !buildPending || reading || (!player && !(workspace && problem))) return;
     buildPending = false;
+    if (!player) {
+      await checkDraftWithoutPreview();
+      return;
+    }
     const submitted = editor.value;
     const replay = submitted === replaySource;
     replaySource = undefined;
@@ -489,7 +509,53 @@ function bindEditableScene(sample: HTMLElement) {
     }
   }
 
+  async function checkDraftWithoutPreview() {
+    const source = editor.value;
+    const path = shell.dataset.source!;
+    const previous = checkedDraft?.path === path ? checkedDraft.result.modules : undefined;
+    const controller = new AbortController();
+    draftCheck = controller;
+    const current = () => draftCheck === controller && !controller.signal.aborted && !player && !reading
+      && editor.value === source && shell.dataset.source === path;
+    diagnostics.setAttribute('data-pending', '');
+    diagnosticCounts.textContent = t('web-client-diagnostics-checking');
+    try {
+      const sdk = await loadPlayerModule(shell.dataset.module!);
+      if (!current()) return;
+      if (!sdk.checkSourceProject) {
+        diagnostics.removeAttribute('data-pending');
+        diagnosticCounts.textContent = t('web-client-diagnostics-unchecked');
+        return;
+      }
+      const result = await sdk.checkSourceProject(source, new URL(path, document.baseURI).href, controller.signal, previous);
+      if (!current()) return;
+      checkedDraft = {source, path, result};
+      failedSource = undefined;
+      status.textContent = '';
+      diagnostics.removeAttribute('data-pending');
+      showProblems(result.diagnostics.map(diagnostic => ({diagnostic})));
+    } catch (error) {
+      if (current()) {
+        if (checkedDraft?.source === source && checkedDraft.path === path) checkedDraft = undefined;
+        showDiagnostics(error, false);
+      }
+    } finally {
+      if (draftCheck === controller) {
+        draftCheck = undefined;
+        updateDownload();
+        void buildDraft();
+      }
+    }
+  }
+
+  function cancelDraftCheck() {
+    const controller = draftCheck;
+    draftCheck = undefined;
+    controller?.abort();
+  }
+
   function cancelQueuedBuild() {
+    cancelDraftCheck();
     window.clearTimeout(buildTimer);
     buildTimer = undefined;
     buildPending = false;
@@ -521,9 +587,14 @@ function bindEditableScene(sample: HTMLElement) {
   let selectedTime: number | undefined;
 
   function setReading(value: boolean) {
+    if (value) cancelDraftCheck();
     reading = value;
     updateControls();
     updateDownload();
+    if (!reading && !player && workspace && problem && !currentCheckedDraft()) {
+      buildPending = true;
+      void buildDraft();
+    }
   }
 
   function sourceError(error: unknown) {
@@ -540,6 +611,7 @@ function bindEditableScene(sample: HTMLElement) {
     resetPlayer(shell);
     player = undefined;
     buildProblems = [];
+    checkedDraft = undefined;
     id = scene.id;
     shell.dataset.source = scene.path;
     shell.dataset.title = scene.title;

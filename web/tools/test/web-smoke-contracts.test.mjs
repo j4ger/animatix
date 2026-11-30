@@ -13,7 +13,7 @@ test('SDK fixtures have explicit fonts, count and motion contracts',()=>{
 test('real site covers the homepage preview, static docs and scene editing',()=>{
  const cases=contracts('site');assert.equal(cases.find(c=>c.path==='/').action,'preview');
  assert.equal(cases.find(c=>c.path==='/docs/').action,'static');
- assert.ok(cases.some(c=>c.action==='edit'));assert.ok(cases.some(c=>c.motion&&c.action==='load'));
+ assert.ok(cases.some(c=>c.action==='edit'));assert.ok(cases.some(c=>c.action==='edit-without-graphics'&&c.forceGraphicsFailure));assert.ok(cases.some(c=>c.motion&&c.action==='load'));
  assert.ok(contracts('site','deep').length>cases.length);
 });
 test('unknown configuration fails closed',()=>{

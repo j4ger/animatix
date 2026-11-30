@@ -43,23 +43,46 @@ impl<'a> TransitionPlan<'a> {
         &self.shared.suppressed_to
     }
 
-    /// World-space picking regions for the floating overlay. The outgoing
-    /// scene owns the selection until the composition leaves the blend.
-    pub fn overlay_hit_regions(&self) -> impl Iterator<Item = (String, kurbo::Rect)> + '_ {
-        let p = f64::from(animatix::easing::apply_easing(self.progress, self.easing));
-        self.items.iter().filter_map(move |item| {
-            let (from, to) = item.pick_bounds?;
-            let mix = |a, b| (1.0 - p) * a + p * b;
-            Some((
-                item.from.label.clone(),
-                kurbo::Rect::new(
-                    mix(from.x0, to.x0),
-                    mix(from.y0, to.y0),
-                    mix(from.x1, to.x1),
-                    mix(from.y1, to.y1),
-                ),
-            ))
-        })
+    /// Build Studio's overlay and combine approximate actor bounds in paint
+    /// order. A source hidden by the compositor does not contribute bounds.
+    /// The outgoing actor owns the floating overlay's pick bounds while it
+    /// paints, including when its base scene itself is hidden.
+    pub fn overlay_with_hit_regions(
+        &self,
+        mut outgoing: Vec<(String, kurbo::Rect)>,
+        mut incoming: Vec<(String, kurbo::Rect)>,
+    ) -> (Option<animatix::scene::Scene>, Vec<(String, kurbo::Rect)>) {
+        let eased = animatix::easing::apply_easing(self.progress, self.easing);
+        let (show_outgoing, show_incoming) =
+            TransitionUniforms::new(eased, self.id, 1.0).visible_sources();
+        if show_outgoing {
+            outgoing.retain(|(label, _)| !self.suppressed_from().contains(label));
+        } else {
+            outgoing.clear();
+        }
+        if show_incoming {
+            incoming.retain(|(label, _)| !self.suppressed_to().contains(label));
+            outgoing.extend(incoming);
+        }
+
+        let p = f64::from(eased);
+        let overlay = (!self.items.is_empty()).then(|| {
+            encode_flip_overlay_observing(&self.items, self.progress, eased, |item| {
+                if let Some((from, to)) = item.pick_bounds {
+                    let mix = |a, b| (1.0 - p) * a + p * b;
+                    outgoing.push((
+                        item.from.label.clone(),
+                        kurbo::Rect::new(
+                            mix(from.x0, to.x0),
+                            mix(from.y0, to.y0),
+                            mix(from.x1, to.x1),
+                            mix(from.y1, to.y1),
+                        ),
+                    ));
+                }
+            })
+        });
+        (overlay, outgoing)
     }
 
     /// Build a logical overlay for the frame; audit-only omissions do not

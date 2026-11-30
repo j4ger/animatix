@@ -21,7 +21,7 @@ web-client-diagnostic-count-hint = { $count } 条提示
 
 web-client-export-current = 下载当前源码
 web-client-export-project = 下载完整项目
-web-client-export-unverified = 编译成功后可下载完整项目，当前源码可随时下载。
+web-client-export-unverified = 检查源码和导入项后即可下载完整项目，当前源码可随时下载。
 web-client-export-unsupported = 当前播放器版本不支持下载完整项目。
 web-client-export-packing = 正在打包项目…
 web-client-export-too-large = 项目超过 ZIP 下载上限（256 个文件或 64 MiB）。

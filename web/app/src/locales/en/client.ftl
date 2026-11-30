@@ -37,7 +37,7 @@ web-client-diagnostic-count-hint =
 
 web-client-export-current = Download source (.amx)
 web-client-export-project = Download project (.zip)
-web-client-export-unverified = Project ZIP is available after a successful build. The source can be downloaded now.
+web-client-export-unverified = Project ZIP is available after the source and its imports are checked. The source can be downloaded now.
 web-client-export-unsupported = Project ZIP is unavailable with this version of the player.
 web-client-export-packing = Packaging project…
 web-client-export-too-large = This project exceeds the ZIP download limit (256 files or 64 MiB).

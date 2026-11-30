@@ -31,20 +31,45 @@ struct TransitionUniforms {
     /// Physical aspect ratio (`width / height`) for the aspect-corrected
     /// radial/angular transitions.
     aspect: f32,
-    _padding: f32,
+    visibility_boundary: f32,
 }
 
 impl TransitionUniforms {
     fn new(progress: f32, transition_id: &str, aspect: f32) -> Self {
+        let transition_type = animatix_syntax::transition_registry::shader_case(transition_id);
         Self {
             progress: progress.clamp(0.0, 1.0),
-            transition_type: animatix_syntax::transition_registry::shader_case(transition_id),
+            transition_type,
             aspect: if aspect.is_finite() && aspect > 0.0 {
                 aspect
             } else {
                 1.0
             },
-            _padding: 0.0,
+            visibility_boundary: match transition_type {
+                0 => 0.5,   // Cut: replace the outgoing source here.
+                12 => 0.55, // ZoomThrough: begin blending after the hold.
+                _ => 0.0,
+            },
+        }
+    }
+
+    /// Whole-source visibility, matching the compositor's endpoint guards
+    /// and the cut/zoom branches. Spatial effects keep approximate bounds while both
+    /// scenes contribute; picking does not trace per-pixel shader coverage.
+    fn visible_sources(&self) -> (bool, bool) {
+        if self.progress <= 0.0 {
+            (true, false)
+        } else if self.progress >= 1.0 {
+            (false, true)
+        } else {
+            match self.transition_type {
+                0 => (
+                    self.progress < self.visibility_boundary,
+                    self.progress >= self.visibility_boundary,
+                ),
+                12 => (true, self.progress > self.visibility_boundary),
+                _ => (true, true),
+            }
         }
     }
 }
@@ -54,7 +79,7 @@ struct Uniforms {
     progress: f32,
     transition_type: u32,
     aspect: f32,
-    _padding: f32,
+    visibility_boundary: f32,
 }
 
 struct VertexOutput {
@@ -108,7 +133,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     switch uniforms.transition_type {
         case 0u: { // Cut
-            alpha = select(0.0, 1.0, uniforms.progress >= 0.5);
+            alpha = select(0.0, 1.0, uniforms.progress >= uniforms.visibility_boundary);
         }
         case 1u: { // Fade
             alpha = uniforms.progress;
@@ -197,7 +222,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
             let to_color = textureSampleLevel(to_texture, texture_sampler, uv_to, 0.0);
             // Hold the outgoing scene while it zooms, then crossfade over the
             // last 45% so the incoming scene lands on its own zoom.
-            let crossfade = smoothstep(0.55, 1.0, p);
+            let crossfade = smoothstep(uniforms.visibility_boundary, 1.0, p);
             return mix(from_color, to_color, crossfade);
         }
         default: {
@@ -466,9 +491,50 @@ pub struct FlipItem {
     pick_bounds: Option<(kurbo::Rect, kurbo::Rect)>,
 }
 
+const FLIP_MIN_OPACITY: f32 = 0.001;
+
+enum FlipPaint {
+    Text { incoming: bool, opacity: f32 },
+    SharedShape(f32),
+    Crossfade { from: f32, to: f32 },
+}
+
+impl FlipPaint {
+    fn is_visible(&self) -> bool {
+        match *self {
+            Self::Text { opacity, .. } | Self::SharedShape(opacity) => opacity > FLIP_MIN_OPACITY,
+            Self::Crossfade { from, to } => from > FLIP_MIN_OPACITY || to > FLIP_MIN_OPACITY,
+        }
+    }
+}
+
 impl FlipItem {
     pub(crate) fn is_omitted(&self, from: &[&str], to: &[&str]) -> bool {
         from.contains(&self.from.label.as_str()) || to.contains(&self.to.label.as_str())
+    }
+
+    fn paint(&self, progress: f32, eased: f32) -> FlipPaint {
+        let from = (1.0 - eased) * self.from.opacity;
+        let to = eased * self.to.opacity;
+        let mix = (from + to).clamp(0.0, 1.0);
+        if has_text(&self.from) && has_text(&self.to) {
+            // Paint glyphs once. This handoff deliberately crosses zero in the
+            // middle and must also disable picking when there is no glyph ink.
+            let handoff = if self.fade_through {
+                ((progress - 0.5).abs() / 0.15).min(1.0)
+            } else {
+                1.0
+            };
+            FlipPaint::Text {
+                incoming: progress >= 0.5,
+                opacity: mix * handoff,
+            }
+        } else if shared_shape::same_artwork(&self.from.commands, &self.to.commands) {
+            // Two half-opacity copies leave the backdrop visible through a solid shape.
+            FlipPaint::SharedShape(mix)
+        } else {
+            FlipPaint::Crossfade { from, to }
+        }
     }
 }
 
@@ -563,67 +629,60 @@ pub fn encode_flip_overlay(
     progress: f32,
     easing: Easing,
 ) -> animatix::scene::Scene {
+    encode_flip_overlay_observing(
+        pairs,
+        progress,
+        animatix::easing::apply_easing(progress, easing),
+        |_| {},
+    )
+}
+
+fn encode_flip_overlay_observing(
+    pairs: &[FlipItem],
+    progress: f32,
+    p_eased: f32,
+    mut on_paint: impl FnMut(&FlipItem),
+) -> animatix::scene::Scene {
     let mut overlay = animatix::scene::Scene::new();
-    let p_eased = animatix::easing::apply_easing(progress, easing);
     let p = p_eased as f64;
-    for FlipItem {
-        from: from_item,
-        to: to_item,
-        text_geometry,
-        fade_through,
-        ..
-    } in pairs
-    {
-        let from_coeffs = from_item.transform.as_coeffs();
-        let to_coeffs = to_item.transform.as_coeffs();
+    for item in pairs {
+        let from_coeffs = item.from.transform.as_coeffs();
+        let to_coeffs = item.to.transform.as_coeffs();
         let mut coeffs = [0.0; 6];
         for (index, coeff) in coeffs.iter_mut().enumerate() {
             *coeff = (1.0 - p) * from_coeffs[index] + p * to_coeffs[index];
         }
         let transform = kurbo::Affine::new(coeffs);
-
-        let alpha_from = (1.0 - p_eased) * from_item.opacity;
-        let alpha_to = p_eased * to_item.opacity;
-        if has_text(from_item) && has_text(to_item) {
-            // Paint glyphs once: two translucent draws dim identical text and blur a handoff.
-            let incoming = progress >= 0.5;
-            let item = if incoming { to_item } else { from_item };
-            let transform = text_geometry.map_or(transform, |(scale, offset)| {
-                transform
-                    * shared_text::interpolate_local(scale, offset, p.clamp(0.0, 1.0), incoming)
-            });
-            let handoff = if *fade_through {
-                ((progress - 0.5).abs() / 0.15).min(1.0)
-            } else {
-                1.0
-            };
-            let alpha = (alpha_from + alpha_to).clamp(0.0, 1.0) * handoff;
-            if alpha > 0.001 {
-                for command in &item.commands {
-                    command.execute(&mut overlay, &transform, alpha);
-                }
-            }
+        let paint = item.paint(progress, p_eased);
+        if !paint.is_visible() {
             continue;
         }
-        // Two half-opacity copies leave the backdrop visible through a solid shape.
-        if shared_shape::same_artwork(&from_item.commands, &to_item.commands) {
-            let opacity = (alpha_from + alpha_to).clamp(0.0, 1.0);
-            if opacity > 0.001 {
-                for command in &from_item.commands {
+        on_paint(item);
+        match paint {
+            FlipPaint::Text { incoming, opacity } => {
+                let endpoint = if incoming { &item.to } else { &item.from };
+                let transform = item.text_geometry.map_or(transform, |(scale, offset)| {
+                    transform
+                        * shared_text::interpolate_local(scale, offset, p.clamp(0.0, 1.0), incoming)
+                });
+                for command in &endpoint.commands {
                     command.execute(&mut overlay, &transform, opacity);
                 }
-            }
-            continue;
-        }
-        if alpha_from > 0.001 {
-            for command in &from_item.commands {
-                command.execute(&mut overlay, &transform, alpha_from);
-            }
-        }
-        if alpha_to > 0.001 {
-            for command in &to_item.commands {
-                command.execute(&mut overlay, &transform, alpha_to);
-            }
+            },
+            FlipPaint::SharedShape(opacity) => {
+                for command in &item.from.commands {
+                    command.execute(&mut overlay, &transform, opacity);
+                }
+            },
+            FlipPaint::Crossfade { from, to } => {
+                for (endpoint, opacity) in [(&item.from, from), (&item.to, to)] {
+                    if opacity > FLIP_MIN_OPACITY {
+                        for command in &endpoint.commands {
+                            command.execute(&mut overlay, &transform, opacity);
+                        }
+                    }
+                }
+            },
         }
     }
     overlay
@@ -698,7 +757,9 @@ mod tests {
         assert_eq!(offset_of!(TransitionUniforms, progress), 0);
         assert_eq!(offset_of!(TransitionUniforms, transition_type), 4);
         assert_eq!(offset_of!(TransitionUniforms, aspect), 8);
+        assert_eq!(offset_of!(TransitionUniforms, visibility_boundary), 12);
         assert!(TRANSITION_SHADER_WGSL.contains("aspect: f32"));
+        assert!(TRANSITION_SHADER_WGSL.contains("visibility_boundary: f32"));
 
         let uniforms = TransitionUniforms::new(2.0, "iris", f32::NAN);
         assert_eq!(uniforms.progress, 1.0, "progress is clamped to [0, 1]");

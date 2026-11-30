@@ -24,7 +24,19 @@ type Player = HTMLElement & {
 };
 
 const loading = new WeakMap<HTMLElement, Promise<Player>>();
-const imports = new Map<string, Promise<SourceSdk>>();
+export interface CheckedSourceProject {
+  diagnostics: readonly PlayerDiagnostic[];
+  dependencies: SourceDependencies;
+  modules: ReadonlyMap<string, string>;
+  project(relocatedEntry: string): SourceProject | null;
+}
+
+type SceneSdk = SourceSdk & {
+  checkSourceProject?(
+    source: string, url: string, signal: AbortSignal, previousModules?: ReadonlyMap<string, string>,
+  ): Promise<CheckedSourceProject>;
+};
+const imports = new Map<string, Promise<SceneSdk>>();
 
 export function loadPlayerModule(module: string) {
   let pending = imports.get(module);

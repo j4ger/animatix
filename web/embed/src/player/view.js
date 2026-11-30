@@ -11,8 +11,9 @@ const {
 import { AmxPlayerBase } from "./base.js";
 import { buildDiagnosticError, cancellationError, dispatchPlayerError, mergeSourceDiagnostics, playerError } from "./errors.js";
 import {
-  fetchFontFace, fetchOverlayFont, fetchPreparedAssets, fetchMissingModules, fetchSource,
+  fetchFontFace, fetchOverlayFont, fetchPreparedAssets, fetchSource,
 } from "./runtime.js";
+import { prepareSourceGraph, snapshotSourceProject } from "./source-project.js";
 import { selectFontFaces } from "./font-selection.js";
 import { timelineStyles } from "./timeline.js";
 
@@ -395,60 +396,12 @@ export class AmxPlayerView extends AmxPlayerBase {
   async _prepareDocument(runtime, source, sceneSrc, vars, signal, initialModules = null) {
     const sourceUrl = new URL(sceneSrc, document.baseURI).href;
     vars = scalarVars(vars ?? {});
-    const modules = new Map(initialModules ?? []);
-    let prepared;
-    let analysis;
-    for (let round = 0; round < 32; round += 1) {
-      if (signal?.aborted) throw cancellationError();
-      try {
-        prepared = runtime.module.prepare_source(source, Object.fromEntries(modules), vars, sourceUrl);
-      } catch (error) {
-        throw playerError(error, "build");
-      }
-      try {
-        analysis = prepared.analysis();
-      } catch (error) {
-        prepared.free?.();
-        throw playerError(error, "build");
-      }
-      const missing = analysis.missing_imports ?? [];
-      if (!missing.length) break;
-      const pending = missing.filter((path) => !modules.has(path));
-      if (!pending.length) {
-        prepared.free?.();
-        throw playerError(new Error(`import analysis did not close: ${pending.join(", ") || missing.join(", ")}`), "build");
-      }
-      try {
-        await fetchMissingModules(pending, sourceUrl, modules, signal);
-      } catch (error) {
-        prepared.free?.();
-        throw playerError(error, "resource");
-      }
-      prepared.free?.();
-      prepared = null;
-    }
-    if (!prepared || analysis?.missing_imports?.length) {
-      prepared?.free?.();
-      throw playerError(new Error("import graph exceeded the 32-module preparation limit"), "build");
-    }
-    let editorDiagnostics = [];
-    if (this.hasAttribute("data-editor-diagnostics")) {
-      // The last successful snapshot can provide imports while the draft
-      // contains a parse error; it must never substitute for actual fetches.
-      const previous = this._loadedBundle?.sourceUrl === sourceUrl ? this._loadedBundle.modules : [];
-      const knownModules = Object.fromEntries([...previous, ...modules]);
-      try {
-        editorDiagnostics = runtime.module.editor_diagnostics(source, knownModules);
-      } catch (error) {
-        prepared.free?.();
-        throw playerError(error, "build");
-      }
-    }
-    if (!analysis.ok) {
-      const error = buildDiagnosticError(mergeSourceDiagnostics(analysis.diagnostics, editorDiagnostics), "source analysis failed");
-      prepared.free?.();
-      throw playerError(error, "resource");
-    }
+    const previousModules = this._loadedBundle?.sourceUrl === sourceUrl ? this._loadedBundle.modules : null;
+    const graph = await prepareSourceGraph(runtime.module, source, sourceUrl, vars, signal, {
+      initialModules, previousModules, diagnostics: this.hasAttribute("data-editor-diagnostics"),
+    });
+    const { prepared, editorDiagnostics, modules } = graph;
+    let { analysis } = graph;
 
     const videos = new Map();
     try {
@@ -558,26 +511,7 @@ export class AmxPlayerView extends AmxPlayerBase {
   sourceProject(source, relocatedEntry) {
     const bundle = this._loadedBundle;
     if (!bundle || !this.hasAttribute("data-project-export") || source !== this._loadedSource) return null;
-    const prepared = this._runtime.module.prepare_source(
-      source, Object.fromEntries(bundle.modules), bundle.vars, relocatedEntry,
-    );
-    try {
-      const relocated = prepared.analysis();
-      if (!relocated.ok || relocated.missing_imports?.length) return null;
-      const payloads = new Map(bundle.assets.map(asset => [asset.id, asset.bytes ?? asset.payload]));
-      return {
-        modules: [...bundle.modules],
-        assets: (bundle.analysis.assets ?? []).map(({id, url, kind}) => {
-          const payload = payloads.get(id);
-          const data = payload instanceof Uint8Array
-            ? {byteLength: payload.byteLength, copyBytes: () => payload.slice()} : undefined;
-          return {url, kind, data};
-        }),
-        relocatedAssets: (relocated.assets ?? []).map(({url, kind}) => ({url, kind})),
-      };
-    } finally {
-      prepared.free?.();
-    }
+    return snapshotSourceProject(this._runtime.module, source, bundle, relocatedEntry);
   }
 
   async applySource(text) {

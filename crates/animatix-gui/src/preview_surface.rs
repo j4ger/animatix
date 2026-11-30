@@ -245,7 +245,7 @@ impl PreviewSurface {
             if let (Some(from), Some(to)) = (from_scene, to_scene) {
                 from.timeline.set_raster_scale(1.0);
                 to.timeline.set_raster_scale(1.0);
-                let mut frame = TransitionPlan::new(
+                let frame = TransitionPlan::new(
                     (&from.timeline, blend.from_local),
                     (&to.timeline, blend.to_local),
                     self.dimensions,
@@ -278,36 +278,27 @@ impl PreviewSurface {
                     .as_ref()
                     .ok_or_else(|| "Preview composite view is not initialized".to_string())?;
 
-                {
-                    let mut from_hit_regions = render_scene_into_target(
-                        &mut self.renderer,
-                        &from.timeline,
-                        blend.from_local,
-                        self.dimensions,
-                        debug_options,
-                        render_view,
-                        frame.suppressed_from(),
-                    )?;
-
-                    // Render to scene to render_texture_b
-                    let mut to_hit_regions = render_scene_into_target(
-                        &mut self.renderer,
-                        &to.timeline,
-                        blend.to_local,
-                        self.dimensions,
-                        debug_options,
-                        render_view_b,
-                        frame.suppressed_to(),
-                    )?;
-
-                    from_hit_regions.retain(|(label, _)| !frame.suppressed_from().contains(label));
-                    to_hit_regions.retain(|(label, _)| !frame.suppressed_to().contains(label));
-                    from_hit_regions.extend(to_hit_regions);
-                    from_hit_regions.extend(frame.overlay_hit_regions());
-                    self.hit_regions = from_hit_regions;
-                }
-
-                let overlay = frame.overlay((&[], &[]));
+                let from_hit_regions = render_scene_into_target(
+                    &mut self.renderer,
+                    &from.timeline,
+                    blend.from_local,
+                    self.dimensions,
+                    debug_options,
+                    render_view,
+                    frame.suppressed_from(),
+                )?;
+                let to_hit_regions = render_scene_into_target(
+                    &mut self.renderer,
+                    &to.timeline,
+                    blend.to_local,
+                    self.dimensions,
+                    debug_options,
+                    render_view_b,
+                    frame.suppressed_to(),
+                )?;
+                let (overlay, hit_regions) =
+                    frame.overlay_with_hit_regions(from_hit_regions, to_hit_regions);
+                self.hit_regions = hit_regions;
                 self.renderer.render_transition(
                     compositor,
                     frame.frame(

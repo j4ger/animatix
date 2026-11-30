@@ -95,3 +95,88 @@ test('only export-enabled players retain bytes alongside decoded textual assets'
   assert.deepEqual(ordinary, {id: 'icon', payload: '<svg/>'});
   assert.deepEqual(editable, {...ordinary, bytes: original});
 });
+
+test('a broken draft recovers to an exportable project without a renderer', async () => {
+  const {inspectSourceProject} = await import('../../embed/src/player/source-project.js');
+  const broken = 'import "../parts/code.amx"\n# invalid';
+  const fixed = 'import "../parts/code.amx"\n#0s';
+  const importKey = '../parts/code.amx';
+  const moduleSource = 'pub let value = 42';
+  const resource = './examples/entry.rs';
+  const parseError = {severity: 'error', code: 'parse-error', line: 2};
+  const recoveryNote = {severity: 'warning', code: 'recovered-line', line: 3};
+  const requests = [];
+  let freed = 0;
+  const module = {
+    prepare_source(text, modules, vars, entry) {
+      assert.deepEqual(vars, {});
+      const hasModule = modules[importKey] === moduleSource;
+      const analysis = text === broken
+        ? {ok: false, diagnostics: [parseError]}
+        : hasModule
+          ? {ok: true, diagnostics: [], assets: [{id: 'code', kind: 'source-text', url: new URL(resource, entry).href}]}
+          : {ok: false, missing_imports: [importKey]};
+      return {analysis: () => analysis, free: () => freed++};
+    },
+    editor_diagnostics: text => text === broken ? [recoveryNote] : [],
+    create_player_for_backend: () => assert.fail('CPU check initialized a renderer'),
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async request => {
+    const href = String(request);
+    requests.push(href);
+    if (href === new URL(importKey, url).href) return new Response(moduleSource);
+    if (href === new URL(resource, url).href) return new Response('fn main() {}\n');
+    assert.fail(`unexpected request: ${href}`);
+  };
+  try {
+    await assert.rejects(inspectSourceProject(module, broken, url, signal), error => {
+      assert.deepEqual(error.diagnostics, [parseError, recoveryNote]);
+      return true;
+    });
+    const checked = await inspectSourceProject(module, fixed, url, signal);
+    assert.deepEqual(checked.diagnostics, []);
+    assert.deepEqual(checked.dependencies, {modules: [importKey], assets: [new URL(resource, url).href]});
+    assert.deepEqual(requests, [new URL(importKey, url).href], 'source checking does not eagerly fetch asset bytes');
+    const snapshot = checked.project(relocatedProjectEntry(url));
+    const files = await projectFiles(fixed, url, snapshot, signal);
+    assert.equal(decode(files['content/scenes/scene.amx']), fixed);
+    assert.equal(decode(files['content/parts/code.amx']), moduleSource);
+    assert.equal(decode(files['content/scenes/examples/entry.rs']), 'fn main() {}\n');
+    assert.equal(freed, 4, 'each parse attempt, including relocation, frees its Wasm handle');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('cancelling a renderer-free draft check releases its pending import graph', async () => {
+  const {inspectSourceProject} = await import('../../embed/src/player/source-project.js');
+  const controller = new AbortController();
+  const oldFetch = globalThis.fetch;
+  let entered;
+  const fetching = new Promise(resolve => { entered = resolve; });
+  let prepared = 0;
+  let freed = 0;
+  const module = {
+    prepare_source() {
+      prepared++;
+      return {analysis: () => ({ok: false, missing_imports: ['old.amx']}), free: () => { freed++; }};
+    },
+    editor_diagnostics: () => assert.fail('a stale import must not be analyzed'),
+  };
+  globalThis.fetch = async (_url, {signal}) => new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), {once: true});
+    entered();
+  });
+  try {
+    const result = inspectSourceProject(module, 'import "old.amx"', url, controller.signal);
+    await fetching;
+    controller.abort();
+    await assert.rejects(result, {name: 'AbortError'});
+    assert.equal(prepared, 1);
+    assert.equal(freed, 1);
+  } finally {
+    controller.abort();
+    globalThis.fetch = oldFetch;
+  }
+});

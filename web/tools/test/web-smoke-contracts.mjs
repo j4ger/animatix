@@ -23,6 +23,7 @@ export function contracts(suite, depth = 'critical') {
     { path: '/zh/showcase/ripple-and-cascade/?check=recording', action: 'recording', players: 0, recording: true, locale: 'zh-Hans' },
     { path: '/zh/docs/?check=direct-player', action: 'direct-embed', players: 1 },
     { path: '/zh/docs/?check=direct-player-failure', action: 'direct-embed', players: 1, forceGraphicsFailure: true },
+    { path: '/playground/?scene=first-move&check=no-graphics', action: 'edit-without-graphics', players: 0, forceGraphicsFailure: true },
     { path: '/playground/?scene=first-move', action: 'edit', players: 1, motion: true },
   ];
   if (depth === 'deep') {

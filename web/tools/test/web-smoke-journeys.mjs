@@ -80,6 +80,10 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     return;
   }
   record({kind:'action',action:contract.action,pageTimeMs:await cdp.evaluate('performance.now()')});
+  if (contract.action === 'edit-without-graphics') {
+    await offlinePlaygroundJourney(cdp, record);
+    return;
+  }
   if (contract.action === 'recording') {
     await recordingJourney(cdp, contract.locale, record);
     return;
@@ -266,6 +270,61 @@ async function diagnosticWarningJourney(cdp) {
     ![...document.querySelectorAll('#diagnostics .diagnostic')].some(row => row.textContent.includes('re-parents')) &&
     document.querySelector('amx-player').duration === window.__beforeWarning.duration
   `));
+}
+
+async function offlinePlaygroundJourney(cdp, record) {
+  const fallback = JSON.stringify(fallbackCopy.en + ' ' + graphicsCopy.en);
+  await until('canonical source and ZIP checked without a renderer', () => cdp.evaluate(`
+    document.querySelector('.scene-status').textContent.trim() === ${fallback} &&
+    !document.querySelector('amx-player') &&
+    !document.querySelector('[data-project-download]').disabled
+  `));
+  await cdp.evaluate(`(() => {
+    const editor = document.querySelector('#source-code');
+    window.__originalOfflineSource = editor.value;
+    editor.value += '\\n  dot.at = "';
+    editor.dispatchEvent(new Event('input', {bubbles: true}));
+  })()`);
+  await until('malformed draft is diagnosed without hiding the renderer status', () => cdp.evaluate(`
+    document.querySelector('.scene-status').textContent.trim() === ${fallback} &&
+    /[1-9].*error/i.test(document.querySelector('.diagnostic-counts').textContent) &&
+    document.querySelector('[data-project-download]').disabled &&
+    Boolean(document.querySelector('[data-source-download]').href)
+  `));
+  const downloadedDraft = await cdp.evaluate(`(async () => {
+    const source = await (await fetch(document.querySelector('[data-source-download]').href)).text();
+    return source === document.querySelector('#source-code').value;
+  })()`);
+  if (!downloadedDraft) throw Error('The standalone download must retain even a malformed draft');
+  await cdp.evaluate(`(() => {
+    const editor = document.querySelector('#source-code');
+    editor.value = 'import "../templates/layout.amx"\\n' + __originalOfflineSource +
+      '\\n  qa_poster: Image, url: "../posters/first-move.png", at: (260, 200), size: (100, 100)\\n';
+    editor.dispatchEvent(new Event('input', {bubbles: true}));
+  })()`);
+  await until('corrected draft with imported module and image can export', () => cdp.evaluate(`
+    !document.querySelector('[data-project-download]').disabled &&
+    document.querySelector('.scene-status').textContent.trim() === ${fallback}
+  `));
+  await cdp.evaluate(`(() => {
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function() {
+      if (!this.download.endsWith('.zip')) return click.call(this);
+      HTMLAnchorElement.prototype.click = click;
+      window.__offlineZip = fetch(this.href).then(r => r.arrayBuffer()).then(bytes =>
+        new TextDecoder().decode(bytes));
+    };
+    document.querySelector('[data-project-download]').click();
+  })()`);
+  await until('GPU-independent ZIP is generated with source, import and image', () => cdp.evaluate(`(async () => {
+    if (!window.__offlineZip) return false;
+    const archive = await __offlineZip;
+    if (!archive.startsWith('PK') ||
+        !['animatix-project.json', 'scenes/first-move.amx', 'templates/layout.amx', 'posters/first-move.png']
+          .every(name => archive.includes(name))) throw Error('Incomplete GPU-independent project ZIP');
+    return true;
+  })()`));
+  record({kind:'offline-playground', diagnosedBrokenDraft:true, archivedRelativeResources:true});
 }
 
 async function playgroundSwitchJourney(cdp) {

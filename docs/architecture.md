@@ -139,7 +139,10 @@ clock, looping, and controls; the transport decision comes from the engine.
 Web preview, Studio preview, and native export share the renderer's
 `TransitionPlan` and batched GPU pass: sample the composition clock, suppress both copies of
 matched actors, blend the scene textures, and draw the floating overlay once.
-The host still owns surface presentation, picking, and export readback.
+The hosts still own surface presentation and export readback. Studio derives
+transition picking from the same whole-source visibility and FLIP opacity as
+painting. Picking uses approximate actor bounds; it does not trace per-pixel
+wipe masks or transform bounds for spatial transition effects.
 
 See [§16 Multi-Scene Composition](#16-multi-scene-composition) below.
 

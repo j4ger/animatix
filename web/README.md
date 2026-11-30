@@ -131,6 +131,12 @@ operation. Plain build error messages include the file and known coordinates
 when the primary error is in an imported file. The structured diagnostic
 keeps the message and location separate for editor display.
 
+The Playground can still check a draft and package its source project when no
+graphics backend starts. In that mode the source diagnostics describe parsing,
+analysis, and import resolution, not validation of a rendered frame. The
+preview continues to show the graphics error. ZIP packaging uses the same
+relative paths and fetch and size checks as export from a live preview.
+
 The read-only `player.sourceDependencies` snapshot lists `{ modules, assets }`
 for the last successfully installed source, or is `null` before a document is
 loaded. Module paths are relative to the entry source URL where applicable;
