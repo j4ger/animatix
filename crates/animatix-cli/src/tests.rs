@@ -453,3 +453,30 @@ fn audit_cli_rejects_unknown_sample_mode() {
             .is_err()
     );
 }
+
+#[test]
+fn resource_origins_follow_component_definitions_and_literal_arguments() {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../animatix/tests/fixtures/resource-origin");
+    let root = root.canonicalize().unwrap();
+    let (target, diagnostics) = crate::build::try_load_and_build(
+        &root.join("main.amx"),
+        &crate::extensions::CliExtensions::default(),
+        &[],
+    )
+    .unwrap();
+    assert!(diagnostics.iter().all(|d| !d.is_error()), "{diagnostics:?}");
+    let BuildTarget::SingleScene(timeline) = target else {
+        panic!("expected a single scene");
+    };
+    let usage: std::collections::HashMap<_, _> = timeline.asset_usage().collect();
+    let labels = |path: &str| {
+        let path = root.join(path).to_string_lossy().into_owned();
+        usage[&path]
+            .iter()
+            .map(|label| label.split('.').next().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(labels("icon.png"), ["direct", "first", "forwarded", "second"]);
+    assert_eq!(labels("parts/icon.png"), ["defaulted", "internal"]);
+}

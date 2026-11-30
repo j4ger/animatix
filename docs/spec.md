@@ -16,7 +16,8 @@ Use these rules when generating `.amx` files:
 - Timeline operations are ordinary function calls with parentheses: `fade_in(target: title, duration: 1s, ease: ease_out)`. Positional arguments come before named arguments; animation targets are explicit `target:` or `targets:` parameters. `duration`, `delay`, and `ease` are ordinary parameters. Do not add a call-site `[ ... ]` suffix.
 - Use `sequence { ... }` to order plan statements and `stagger [150ms] { ... }` to offset them. A `#{ ... }` expression builds a local plan; actor declarations inside it belong to each plan mount.
 - Identifiers use `snake_case`; hyphens remain available inside strings such as colorscheme names, display text, and paths. Parameter types use `name: Type`, and defaults use `name: Type = value`.
-- A relative `url:` / `source:` / `transcript:` path resolves against the directory of the file that declares it, then the workspace root — from a scene in `scenes/`, a sibling asset in `assets/` is written `../assets/checker.png`.
+- Relative media paths (`Image.url`, `Svg.url`, `Audio.source`, `Video.source`, and `transcript`) use the file that declares the property. From `scenes/`, a sibling asset is written `../assets/checker.png`.
+- A string literal passed as a component argument uses the caller's file when forwarded directly into a media path. A literal parameter default uses the defining file. The parameter name has no effect. A computed path uses the file of the media property that consumes it.
 - Absolute paths and `http(s)://` / `data:` URLs are used verbatim.
 
 ---

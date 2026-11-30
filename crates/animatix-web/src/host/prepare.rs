@@ -3,7 +3,6 @@
 use std::{cell::RefCell, collections::HashMap, path::PathBuf, sync::Arc};
 
 use animatix_syntax::module::{ModuleError, ModuleGraph, Namespace, SourceAccess};
-use animatix_syntax::visit::AstFolder;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -150,24 +149,24 @@ fn prepare_syntax(
     let path = PathBuf::from(ENTRY_PATH);
     let mut graph = graph(source, modules);
     let mut analysis = AnalysisDto::default();
-    let mut program =
-        graph.load_program(&path).map_err(|error| module_error(error, &mut analysis))?;
+    let (mut raw, mapped) = if let Some(url) = source_url {
+        let url = url::Url::parse(url).map_err(|error| {
+            analysis
+                .diagnostics
+                .push(error_diagnostic("resource-url", &error.to_string(), None));
+            Box::new(analysis.clone())
+        })?;
+        let (raw, mapped) = animatix::resource_paths::load(&mut graph, &path, None, Some(&url))
+            .map_err(|error| module_error(error, &mut analysis))?;
+        (raw, Some(mapped))
+    } else {
+        let raw = graph.load_program(&path).map_err(|error| module_error(error, &mut analysis))?;
+        (raw, None)
+    };
     analysis
         .diagnostics
-        .extend(program.typecheck().iter().map(DiagnosticDto::from_diagnostic));
-    if let Some(url) = source_url {
-        graph.map_loaded_statements(
-            |path, statements| match super::resources::ResourceOrigin::new(url, path) {
-                Ok(mut origin) => *statements = origin.fold_stmts(std::mem::take(statements)),
-                Err(error) => analysis.diagnostics.push(error_diagnostic(
-                    "resource-url",
-                    &error.to_string(),
-                    None,
-                )),
-            },
-        );
-        program = graph.load_program(&path).map_err(|error| module_error(error, &mut analysis))?;
-    }
+        .extend(raw.typecheck().iter().map(DiagnosticDto::from_diagnostic));
+    let program = mapped.unwrap_or(raw);
     let expanded = program.expand_components().map_err(|error| {
         analysis
             .diagnostics

@@ -58,6 +58,7 @@ usvg = { version = "0.47.0", optional = true }
 taffy = { version = "0.10", default-features = false, features = ["flexbox", "grid", "std", "taffy_tree"] }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+url = "2.5"
 unicode-general-category = "1.1.0"
 unicode-segmentation = "1.13.2"
 

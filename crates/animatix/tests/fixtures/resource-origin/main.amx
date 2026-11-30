@@ -1,0 +1,10 @@
+import "parts/tile.amx"
+config { canvas_size: (400, 160), duration: 1 }
+#0s
+direct: Image, size: (44, 44), at: (25, 78), url: "./icon.png"
+first: UrlTile, at: (90, 78), url: "./icon.png"
+second: FileTile, at: (150, 78), file: "./icon.png"
+defaulted: UrlTile, at: (210, 78)
+internal: InnerTile, at: (270, 78)
+forwarded: OuterTile, at: (330, 78), file: "./icon.png"
+message: TextTile, at: (200, 135), url: "./icon.png"

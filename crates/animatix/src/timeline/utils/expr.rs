@@ -393,6 +393,9 @@ pub(crate) fn evaluate_call_arguments(
     env: &Environment,
     points: Option<GeometryLookup<'_>>,
 ) -> Result<Value, EvalError> {
+    if let Some(result) = crate::resource_paths::evaluate(func, &arg_values) {
+        return result;
+    }
     let unqualified = func.strip_prefix("std::").unwrap_or(func);
     let function = if func.starts_with("std::") {
         env.get(func)

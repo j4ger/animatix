@@ -4,6 +4,7 @@
 pub mod discovery;
 pub(crate) mod expand;
 mod indexed;
+pub mod resource_markers;
 mod rewrite;
 pub mod source_map;
 mod types;

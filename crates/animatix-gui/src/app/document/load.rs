@@ -166,10 +166,14 @@ impl DocumentSession {
             // hash and compiled lexical function context see the new definitions.
             graph = animatix_syntax::module::ModuleGraph::new();
         }
-        let mut program =
-            graph.load_program_with_source(&self.file_path, Some(&self.source_text))?;
+        let (mut raw, program) = animatix::resource_paths::load(
+            &mut graph,
+            &self.file_path,
+            Some(&self.source_text),
+            None,
+        )?;
         let type_diagnostics =
-            program.typecheck_with_callables(self.extension_context.callable_descriptors());
+            raw.typecheck_with_callables(self.extension_context.callable_descriptors());
 
         // Hash every AST: expansion caches lexical scopes, including plan-valued lets.
         let expansion_hash = {
@@ -222,12 +226,12 @@ impl DocumentSession {
             },
         }
         Ok(LoadedProgramResult {
-            raw_statements: program.statements,
+            raw_statements: raw.statements,
             expanded,
             namespaces: program.namespaces,
             type_diagnostics,
-            components: program.components,
-            module_fns: program.module_fns,
+            components: raw.components,
+            module_fns: raw.module_fns,
             function_context: program.function_context,
         })
     }

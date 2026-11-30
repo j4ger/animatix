@@ -80,13 +80,14 @@ pub fn try_load_and_build_in(
     extensions: &CliExtensions,
     defines: &[(String, String)],
 ) -> Result<(BuildTarget, Vec<Diagnostic>), String> {
-    let mut program = graph.load_program(input).map_err(|e| format!("Error: {e}"))?;
+    let (mut raw, program) = animatix::resource_paths::load(graph, input, None, None)
+        .map_err(|e| format!("Error: {e}"))?;
     let mut ctx = animatix::extension_context::ExtensionContext::new();
     let disposers = extensions
         .install_into(&mut ctx)
         .map_err(|e| format!("Plugin install failed: {e}"))?;
     let (expanded, namespaces, function_context, type_diagnostics) = {
-        let diagnostics = program.typecheck_with_callables(ctx.callable_descriptors());
+        let diagnostics = raw.typecheck_with_callables(ctx.callable_descriptors());
         let expanded = program.expand_components().map_err(|error| {
             diagnostics
                 .iter()

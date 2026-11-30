@@ -1179,3 +1179,61 @@ fn composition_markers_and_pause_points_share_the_evaluation_clock() {
         assert_eq!(doc.result.pause_points, [boundary]);
     }
 }
+
+#[cfg(feature = "image-decode")]
+#[test]
+fn web_resource_origins_match_native_component_resolution() {
+    let source = include_str!("../../../animatix/tests/fixtures/resource-origin/main.amx");
+    let modules = [
+        (
+            PathBuf::from("parts/tile.amx"),
+            include_str!("../../../animatix/tests/fixtures/resource-origin/parts/tile.amx")
+                .to_owned(),
+        ),
+        (
+            PathBuf::from("parts/deeper/inner.amx"),
+            include_str!("../../../animatix/tests/fixtures/resource-origin/parts/deeper/inner.amx")
+                .to_owned(),
+        ),
+    ];
+    let base = "https://example.test/project";
+    let prepared = prepare_document(source, &modules, &[], Some(&format!("{base}/entry.amx")));
+    assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
+    assert!(prepared.analysis.fonts.text.contains("./icon.png"));
+    let mut cache = animatix::timeline::assets::AssetCache::new();
+    for (path, bytes) in [
+        (
+            "icon.png",
+            include_bytes!("../../../animatix/tests/fixtures/resource-origin/icon.png").as_slice(),
+        ),
+        (
+            "parts/icon.png",
+            include_bytes!("../../../animatix/tests/fixtures/resource-origin/parts/icon.png")
+                .as_slice(),
+        ),
+    ] {
+        let url = format!("{base}/{path}");
+        assert!(prepared.analysis.assets.iter().any(|asset| asset.url == url));
+        cache.insert_image_bytes(&url, bytes).unwrap();
+    }
+    assert_eq!(prepared.analysis.assets.len(), 2);
+    let actual = build_prepared(
+        &prepared,
+        Arc::new(FontContext::new()),
+        BuildQuality::Draft,
+        Some(Arc::new(cache)),
+    );
+    assert!(actual.result.ok, "{:?}", actual.result.diagnostics);
+    let Some(BuildTarget::SingleScene(timeline)) = actual.target else {
+        panic!("expected a single scene");
+    };
+    let usage: std::collections::HashMap<_, _> = timeline.asset_usage().collect();
+    let labels = |path: &str| {
+        usage[&format!("{base}/{path}")]
+            .iter()
+            .map(|label| label.split('.').next().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(labels("icon.png"), ["direct", "first", "forwarded", "second"]);
+    assert_eq!(labels("parts/icon.png"), ["defaulted", "internal"]);
+}

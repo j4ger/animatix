@@ -109,7 +109,6 @@ pub fn build_prepared(
             quality: Some(quality),
             function_context: Some(&syntax.function_context),
             asset_cache: assets,
-            extensions: Some(Arc::new(super::resources::extensions())),
             skip_persist_target_warning: true,
             defines: &prepared.vars,
             ..Default::default()

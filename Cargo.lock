@@ -146,6 +146,7 @@ dependencies = [
  "tracing",
  "unicode-general-category",
  "unicode-segmentation",
+ "url",
  "usvg",
  "wasm-splitter",
  "wgpu",

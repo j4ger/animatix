@@ -1,0 +1,21 @@
+import "deeper/inner.amx"
+
+pub component UrlTile(url: Str = "./icon.png") {
+  art: Image, size: (44, 44), url: url
+}
+
+pub component FileTile(file: Str = "./icon.png") {
+  art: Image, size: (44, 44), url: file
+}
+
+pub component InnerTile() {
+  art: Image, size: (44, 44), url: "./icon.png"
+}
+
+pub component OuterTile(file: Str) {
+  deeper: NestedTile, path: file
+}
+
+pub component TextTile(url: Str) {
+  words: Text, text: url
+}

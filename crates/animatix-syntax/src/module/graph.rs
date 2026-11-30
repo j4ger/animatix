@@ -35,17 +35,6 @@ fn parse_module(path: &Path, source: &str) -> Result<Vec<Stmt>, ModuleError> {
 }
 
 impl ModuleGraph {
-    /// Rewrite already parsed statements while preserving source paths and spans.
-    ///
-    /// Hosts use this after closing the import graph to attach source-relative
-    /// resource resolution before component expansion. The transform must not
-    /// change imports or declaration names; parsed modules are reused without IO.
-    pub fn map_loaded_statements(&mut self, mut transform: impl FnMut(&Path, &mut Vec<Stmt>)) {
-        for module in self.files.values_mut() {
-            transform(&module.path, &mut module.statements);
-        }
-    }
-
     /// Create an empty `ModuleGraph`.
     pub fn new() -> Self {
         ModuleGraph {
@@ -419,6 +408,36 @@ impl ModuleGraph {
             .copied()
             .ok_or_else(|| ModuleError::FileNotFound(path.to_path_buf()))?;
 
+        self.collect_program(entry_id)
+    }
+
+    /// Return raw and mapped views of the same source snapshot without mutating
+    /// the graph's parsed-module cache. The mapper must preserve imports and names.
+    pub fn load_program_mapped(
+        &mut self,
+        path: &Path,
+        source: Option<&str>,
+        mut map: impl FnMut(&Path, Vec<Stmt>) -> Vec<Stmt>,
+    ) -> Result<(LoadedProgram, LoadedProgram), ModuleError> {
+        let mut load = |graph: &mut Self| {
+            graph.load_file(path, &mut HashSet::new())?;
+            let entry = graph
+                .file_id_for_path(path)
+                .ok_or_else(|| ModuleError::FileNotFound(path.to_path_buf()))?;
+            let raw = graph.collect_program(entry)?;
+            let mut mapped = graph.clone();
+            for module in mapped.files.values_mut() {
+                module.statements = map(&module.path, std::mem::take(&mut module.statements));
+            }
+            Ok((raw, mapped.collect_program(entry)?))
+        };
+        match source {
+            Some(source) => self.with_source(path, source, load),
+            None => load(self),
+        }
+    }
+
+    fn collect_program(&self, entry_id: FileId) -> Result<LoadedProgram, ModuleError> {
         let mut statements = Vec::new();
         self.flatten_module_stmts(entry_id, entry_id, &mut statements, &mut Vec::new());
 

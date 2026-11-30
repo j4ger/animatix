@@ -644,7 +644,7 @@ fn normalize_group_root_size(props: &mut [Property]) {
     let Some(size) = props.iter_mut().find(|property| property.name == "size") else {
         return;
     };
-    size.value = match &size.value {
+    size.value = match crate::module::resource_markers::plain_argument(&size.value) {
         Expr::Tuple(axes) => Expr::Tuple(axes.iter().map(relative_axis_to_fill).collect()),
         Expr::Percent(_) => Expr::Ident("fill".to_string()),
         Expr::Str(value) if value == "fill" || is_percent_literal(value) => {
@@ -655,7 +655,7 @@ fn normalize_group_root_size(props: &mut [Property]) {
 }
 
 fn relative_axis_to_fill(axis: &Expr) -> Expr {
-    match axis {
+    match crate::module::resource_markers::plain_argument(axis) {
         Expr::Percent(_) => Expr::Ident("fill".to_string()),
         Expr::Str(value) if value == "fill" || is_percent_literal(value) => {
             Expr::Ident("fill".to_string())

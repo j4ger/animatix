@@ -70,7 +70,7 @@ pub(crate) use component::INSTANCE_FORWARDED_PROPS;
 
 /// Complete expansion atomically; never hand partial statements to a host.
 pub(super) fn finish_expansion(
-    output: crate::module::ExpandedProgram,
+    mut output: crate::module::ExpandedProgram,
     diagnostics: Vec<crate::diagnostics::Diagnostic>,
 ) -> Result<crate::module::ExpandedProgram, crate::module::ExpansionError> {
     // The same function can appear in several lexical/exported contexts.
@@ -82,6 +82,12 @@ pub(super) fn finish_expansion(
         }
     }
     if unique.is_empty() {
+        let mut resolver = super::resource_markers::ResolveArguments;
+        resolver.statements(&mut output.statements);
+        resolver.registry(&mut output.instance_methods);
+        for registry in output.scene_methods.values_mut() {
+            resolver.registry(registry);
+        }
         Ok(output)
     } else {
         Err(crate::module::ExpansionError {

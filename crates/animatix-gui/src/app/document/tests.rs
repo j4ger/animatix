@@ -716,3 +716,25 @@ fn expansion_error_cache_preserves_last_good_scene_without_hiding_failure() {
     assert!(session.timeline.as_ref().unwrap().has_actor("keep"));
     assert!(session.cached_expanded.as_ref().unwrap().is_ok());
 }
+
+#[test]
+fn imported_media_keep_their_source_directory_through_studio_rebuilds() {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../animatix/tests/fixtures/resource-origin");
+    let root = root.canonicalize().unwrap();
+    let mut document = DocumentSession::load(root.join("main.amx")).unwrap();
+    let assert_assets = |document: &DocumentSession| {
+        let timeline = document.timeline.as_ref().expect("scene built");
+        let cwd = root.join("icon.png").to_string_lossy().into_owned();
+        let module = root.join("parts/icon.png").to_string_lossy().into_owned();
+        let usage: std::collections::HashMap<_, _> = timeline.asset_usage().collect();
+        assert!(usage[&cwd].contains("second"));
+        assert!(usage[&cwd].contains("forwarded"));
+        assert!(usage[&module].contains("defaulted"));
+        assert!(usage[&module].contains("internal"));
+    };
+    assert_assets(&document);
+    document.source_text.push_str("\n// Rebuild from an in-memory editor buffer.\n");
+    document.rebuild().unwrap();
+    assert_assets(&document);
+}

@@ -13,7 +13,6 @@ mod identity;
 mod markers;
 mod prepare;
 mod requirements;
-mod resources;
 #[cfg(test)]
 mod tests;
 mod text_probe;

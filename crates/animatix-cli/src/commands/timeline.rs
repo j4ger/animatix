@@ -1,48 +1,25 @@
 use std::path::Path;
 
 use animatix::composition::BuildTarget;
-use animatix_syntax::module::ModuleGraph;
 use tracing::error;
 
+use crate::build::{print_build_diagnostics, try_load_and_build};
+use crate::extensions::CliExtensions;
+
 pub fn run(input: &Path) {
-    let source = match std::fs::read_to_string(input) {
-        Ok(s) => s,
-        Err(e) => {
-            error!("Cannot read {}: {}", input.display(), e);
+    let (target, diagnostics) = match try_load_and_build(input, &CliExtensions::default(), &[]) {
+        Ok(result) => result,
+        Err(message) => {
+            error!("{message}");
             std::process::exit(1);
         },
     };
-    let mut module_graph = ModuleGraph::new();
-    let (expanded, namespaces, function_context) =
-        match module_graph.load_program_with_source(input, Some(&source)) {
-            Ok(mut program) => {
-                let _ = program.typecheck();
-                let expanded = match program.expand_components() {
-                    Ok(expanded) => expanded,
-                    Err(error) => {
-                        crate::build::print_build_diagnostics(&error.diagnostics);
-                        std::process::exit(1);
-                    },
-                };
-                (expanded, program.namespaces, program.function_context)
-            },
-            Err(e) => {
-                error!("Error: {}", e);
-                std::process::exit(1);
-            },
-        };
-    let context = std::sync::Arc::new(animatix::extension_context::ExtensionContext::new());
-    let report = BuildTarget::build_with_options(
-        &expanded.statements,
-        &namespaces,
-        Some(input),
-        animatix::timeline::BuildOptions::default()
-            .with_asset_cache(animatix_render::video_assets::native_asset_cache())
-            .with_context(context)
-            .with_function_context(&function_context)
-            .with_expanded(&expanded),
-    );
-    match report.output {
+    print_build_diagnostics(&diagnostics);
+    if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
+        std::process::exit(1);
+    }
+
+    match target {
         BuildTarget::MultiScene(comp) => {
             let summary = comp.summary();
             println!(

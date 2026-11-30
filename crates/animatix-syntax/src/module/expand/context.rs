@@ -81,6 +81,15 @@ pub(in crate::module) fn expand_function_context(
         module.statements =
             expand_embedded_plans_in_stmts(&module.statements, &module.components, &mut ctx);
         diagnostics.extend(ctx.diagnostics);
+        // Only module values have been expanded. Keep original declarations
+        // and scene bodies available for later expansion with their own scope.
+        use crate::visit::AstFolder;
+        for statement in &mut module.statements {
+            if let Stmt::LetDecl { value, .. } = statement {
+                *value = crate::module::resource_markers::ResolveArguments
+                    .fold_expr(std::mem::replace(value, crate::ast::Expr::Unit));
+            }
+        }
         for template in module.functions.values_mut() {
             expand_template(template, &scopes, diagnostics);
         }
@@ -111,6 +120,7 @@ fn expand_template(
     }
     template.body = expand_embedded_plans_in_stmts(&template.body, components, &mut ctx);
     diagnostics.extend(ctx.diagnostics);
+    crate::module::resource_markers::ResolveArguments.template(template);
 }
 
 fn expand_namespace(
@@ -121,7 +131,9 @@ fn expand_namespace(
     if let Some(components) = scopes.get(&namespace.definition_path) {
         let mut ctx = ExpansionCtx::with_component_scopes(scopes.clone());
         for export in namespace.exports.values_mut() {
-            *export = expand_expr(export, components, &mut ctx);
+            use crate::visit::AstFolder;
+            *export = crate::module::resource_markers::ResolveArguments
+                .fold_expr(expand_expr(export, components, &mut ctx));
         }
         diagnostics.extend(ctx.diagnostics);
     }

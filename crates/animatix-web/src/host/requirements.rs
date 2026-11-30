@@ -46,14 +46,13 @@ pub(super) fn collect(
     } else {
         vars
     };
-    let (mut env, diagnostics) = prepare_input_environment(
+    let (env, diagnostics) = prepare_input_environment(
         statements,
         namespaces,
         vars,
         Some(function_context),
         Some(&expanded.instance_methods),
     );
-    super::resources::extensions().install_functions(&mut env);
     analysis
         .diagnostics
         .extend(diagnostics.iter().map(crate::dto::DiagnosticDto::from_diagnostic));
@@ -317,14 +316,13 @@ impl Requirements<'_> {
             if let Some(module) = scoped.modules.get(&scene.definition_path) {
                 scoped.visible = module.visible_functions.clone().into();
             }
-            let (mut env, diagnostics) = prepare_input_environment(
+            let (env, diagnostics) = prepare_input_environment(
                 &expanded.statements,
                 &namespace.namespaces,
                 &[],
                 Some(&scoped),
                 Some(&expanded.instance_methods),
             );
-            super::resources::extensions().install_functions(&mut env);
             self.analysis
                 .diagnostics
                 .extend(diagnostics.iter().map(crate::dto::DiagnosticDto::from_diagnostic));
