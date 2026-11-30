@@ -30,10 +30,10 @@
 | 放置位置 | 定位方式 | 可以放什么 |
 |---|---|---|
 | 画布或二维布局 | `at:(x,y)` | 二维 actor，包括 Space3D |
-| Space3D 或其下的 Group | `xyz:(x,y,z)`、`rotate_deg:(x,y,z)` | Group、Plane、Box3D、Cylinder、Sphere、Line、Arrow、PlotCurve、SurfacePlot |
+| Space3D 或其下的 Group | `xyz:(x,y,z)`、`rotate_deg:(x,y,z)` | Group、Plane、Box3D、Cylinder、Sphere、Line、Arrow、PlotCurve、SurfacePlot、Tube、Anchor |
 | Plane、盒面或圆柱端盖插槽 | 普通二维坐标 | 路径、文字、二维布局或组件；原点在安装面中心 |
 
-`Group` 继承放置位置的维度，空组也一样。外层 Group 可负责画面排版，内层 Group 可作为整套模型的枢轴。旋转铰链时，把枢轴放在转轴上，让子部件相对转轴偏移，再动画化组的 `rotate_deg`。从画布根节点引用面内文字的 `.center` 可以放置保持直立的标注。源码中的二维铭牌仍可以直接在画布中复用。 组件也可以在端面内放一个不绘制的语义挂点，例如在圆柱的 `@top` 原点声明 `tip`。调用方通过 `gauge.tip.center` 得到画布坐标，挂点随轴和相机移动，与端面是否可见无关。[伸缩轴示例](../examples/spatial/cylinder-tip.amx)
+`Group` 继承放置位置的维度，空组也一样。外层 Group 可负责画面排版，内层 Group 可作为整套模型的枢轴。旋转铰链时，把枢轴放在转轴上，让子部件相对转轴偏移，再动画化组的 `rotate_deg`。从画布根节点引用面内文字的 `.center` 可以放置保持直立的标注。源码中的二维铭牌仍可以直接在画布中复用。 组件也可以在端面内放一个不绘制的语义挂点，例如在圆柱的 `@top` 原点声明 `tip: Anchor, at:(0,0)`。调用方通过 `gauge.tip.center` 得到画布坐标，挂点随轴和相机移动，与端面是否可见无关。[伸缩轴示例](../examples/spatial/cylinder-tip.amx)
 
 用 `Plane, mount:"camera"` 安装需要一直朝向观众的标注。它的位置随模型移动，文字按自身所在平面的深度参与遮挡。画布上的文字可以用来放需要始终可见的字幕。
 
@@ -135,6 +135,10 @@
 
 用 `SurfacePlot` 绘制 `z=f(x,y)`。规则网格在模型中生成，每个网格单元最多两个三角形。相机转动可以复用这批顶点，依赖时间或随帧变化的参数则会重新采样。分辨率控制采样成本，画面占用面积也影响逐像素深度测试的成本。 [鞍面样片](assets/spatial-surface.mp4) · [AMX 源码](../web/content/scenes/spatial-surface.amx)
 
+同一条参数曲线也可以用 `Tube` 画成立体管。半径以模型单位计量，`stroke_progress` 沿中心线弧长推进。要画环面或折回自身上方的曲面，可以让 `SurfacePlot.func` 返回三维点。两个参数仍分别采用 `x_domain` 和 `y_domain`。[立体管](../examples/spatial/tube.amx) · [参数曲面](../examples/spatial/parametric-surface.amx)
+
+在模型组上声明 `section_normal:(1,0,0)`，再动画化 `section_offset`，会依次切去局部 X 坐标小于偏移的部分。这样可以剖开外壳，同时保留同级的内部零件。需要在工程图上标出被外壳遮挡的线段时，在模型线条上设置 `hidden_stroke`，提供隐藏段的虚线颜色。[局部剖切](../examples/spatial/section.amx) · [隐藏线](../examples/spatial/hidden-line.amx)
+
 ### 实测数据
 
 640×360 信号灯，Chromium 156、SwiftShader 及优化的 WebAssembly 构建。在 0、2、3、4、5.7 秒，原生 Vulkan 与两条 Web 后端完全相同的像素占 99.807% 至 99.918%，逐通道平均绝对误差最大为 0.01011（量程 255）。WebGPU 与 WebGL2 的五张帧图逐字节相同。由 5.7 秒跳回 2 秒与首次取 2 秒的画面也逐字节相同。
@@ -145,7 +149,7 @@
 
 `Line`、`Arrow` 和 `PlotCurve` 的相邻线段可以合批提交，圆头和线段上的深度由片元求值。`SurfacePlot` 的顶点和面法线保留在模型坐标中，相机转动只更新变换参数。独立 `Plane` 的局部美术可以复用纹理，在不透明几何之后按深度混合。如果两个半透明平面在重叠区域穿插，或无法确定等深样本的绘制顺序，整个空间使用参考光栅路径，保留遮挡关系。
 
-每个实时 GPU 空间最多接受 4096 个绘制单元，其中独立平面最多 16 个。曲面网格计作一个单元。局部采样宽高上限各为 1024，每轴再取两倍样本。含圆柱体的空间、作者顺序混合、编辑拾取和超出预算的空间使用参考路径。两条路径共享作者接口。
+每个实时 GPU 空间最多接受 4096 个绘制单元，其中独立平面最多 16 个。参数曲面和立体管各以一个网格提交。启用剖切或可见的隐藏线样式时，该空间使用参考光栅路径；同一画面的其他空间仍可使用 GPU 深度通道。局部采样宽高上限各为 1024，每轴再取两倍样本。含圆柱体的空间、作者顺序混合、编辑拾取和超出预算的空间使用参考路径。两条路径共享作者接口。
 
 用同一 Chromium 156、ANGLE SwiftShader、640×360 全精度画布，将提交 `8cecc349` 与 GPU 深度通道按旧、新、新、旧交错测试。下表是两轮 P50 范围，单位为毫秒。提交和同步回读在独立阶段测量，每阶段各 36 帧。
 

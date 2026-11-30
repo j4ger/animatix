@@ -519,8 +519,11 @@ they hold, and `mod.rs` keeps only declarations, re-exports and the entry point.
 
 Each catalog entry declares its spatial role. The syntax checker, completions and
 timeline builder use those declarations to derive the domain of each child. The
-geometry component stores the resolved model-space tracks and optional path or
-height field. Style, timing and entity hierarchy use the existing components.
+geometry component stores the resolved model-space tracks and optional path,
+surface or swept tube. Hosts that declare a section plane store a normalized
+local normal and a signed offset track. The renderer inherits section planes
+along the model hierarchy. A named Anchor exposes the projected point through
+the same geometric member lookup that resolves mounted face centers. Style, timing and entity hierarchy use the existing components.
 
 The surrounding Space3D supplies the camera. A Plane or box face projects its
 children through an affine map. Scene evaluation compares depths from box and sphere

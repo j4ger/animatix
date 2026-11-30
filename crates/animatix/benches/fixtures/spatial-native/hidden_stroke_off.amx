@@ -1,0 +1,10 @@
+// Hidden-stroke control: a model line passes behind a sphere, no dashed style.
+config { canvas_size:(480,270), duration:8 }
+#0s
+  model: Space3D, at:(240,142), scale:1.15,
+    view:ortho(azimuth_deg:19,pitch_deg:27), light_dir:(0.4,0.55,0.75) {
+    guide: Line, from:(-90,0,0), to:(90,0,0),
+      stroke:hex_color("e9c77a"), stroke_width:4
+    blocker: Sphere, xyz:(0,0,0), radius:30, color:hex_color("5d9cc6")
+  }
+  model.view = ortho(azimuth_deg:177,pitch_deg:31) [8s, ease:linear]

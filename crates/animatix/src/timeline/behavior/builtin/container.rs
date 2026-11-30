@@ -13,3 +13,11 @@ pub fn evaluate_container(
 ) -> Result<Option<Vec<RenderCommand>>, RenderError> {
     Ok(Some(vec![]))
 }
+
+/// Anchors carry position state but produce neither ink nor a pickable shell.
+pub fn evaluate_anchor(
+    _ctx: &EvaluateCtx,
+    _text_ctx: Option<&mut TextCompileCtx>,
+) -> Result<Option<Vec<RenderCommand>>, RenderError> {
+    Ok(None)
+}

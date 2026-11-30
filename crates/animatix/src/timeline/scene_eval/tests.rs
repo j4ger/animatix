@@ -427,6 +427,47 @@ fn hit_regions_cover_actors_without_draw_commands() {
 }
 
 #[test]
+fn anchor_has_no_ink_or_pick_region() {
+    let source = r#"
+#0s
+  pin: Anchor, at:(60,40)
+  visible: Rect, at:(60,40), size:(20,20), color:red
+"#;
+    let (ast, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
+    assert!(
+        !report.diagnostics.iter().any(|diag| diag.is_error()),
+        "{:?}",
+        report.diagnostics
+    );
+    let timeline = report.output;
+    let pin = timeline.world.get_id("pin").unwrap();
+    let caps = timeline.world.caps(pin);
+    assert!(!caps.has_visual_content);
+    assert!(!caps.is_container);
+    // The shared declaration pipeline may keep an empty shape track tier on
+    // every actor. The Anchor invariant is that it has no visual content or
+    // pick region, checked below, rather than that the storage tier is absent.
+
+    let _ = timeline.evaluate_with_debug(
+        0.0,
+        SceneDimensions {
+            width: 160,
+            height: 100,
+        },
+        DebugRenderOptions {
+            compute_hit_regions: true,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let hits = timeline.hit_regions();
+    assert!(!hits.iter().any(|(label, _)| label == "pin"));
+    assert!(hits.iter().any(|(label, _)| label == "visible"));
+}
+
+#[test]
 fn evaluate_with_debug_options_skips_cache() {
     let timeline = make_minimal_timeline();
     let dimensions = SceneDimensions {

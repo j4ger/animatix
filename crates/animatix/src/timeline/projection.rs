@@ -1,11 +1,13 @@
 //! Local model coordinates owned by spatial entities, sampled at the requested time.
 use super::{
-    Diagnostic, DiagnosticCode, DiagnosticPhase, Easing, EntityId, Environment, EvalError,
-    Interpolate, PropertyTrack, Timeline, Value,
+    Diagnostic, DiagnosticCode, DiagnosticPhase, Easing, EntityId, Environment, Interpolate,
+    PropertyTrack, Timeline, Value,
 };
-use crate::ast::{Expr, InlineItem, Property};
+use crate::ast::{Expr, Property};
 use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
-use std::{borrow::Cow, sync::Arc};
+use std::borrow::Cow;
+mod authoring;
+pub(super) use authoring::{face_size, face_slots, register};
 mod contact;
 mod materials;
 mod math;
@@ -14,6 +16,7 @@ mod render;
 pub(super) use render::SpatialRasterCache;
 mod sampler;
 mod surface;
+mod tube;
 use super::modifier_runtime::ir::ModifierOverrides;
 use kurbo::Affine;
 use math::{Camera, Pose, V3, add, sub};
@@ -31,6 +34,8 @@ enum Kind {
     Curve,
     HeightField,
     Cylinder,
+    Tube,
+    Anchor,
 }
 
 impl Kind {
@@ -54,11 +59,22 @@ pub(crate) struct ProjectedGeometry {
     authored: bool,
     light: [f64; 3],
     #[cfg_attr(feature = "serde", serde(default))]
+    section: Option<Box<SectionTracks>>,
+    #[cfg_attr(feature = "serde", serde(default))]
     path: Option<plot::ModelPath>,
     #[cfg_attr(feature = "serde", serde(default))]
     surface: Option<Box<surface::SurfacePlot>>,
     #[cfg_attr(feature = "serde", serde(default))]
+    tube: Option<Box<tube::Tube>>,
+    #[cfg_attr(feature = "serde", serde(default))]
     height: Option<Box<PropertyTrack<f32>>>,
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+struct SectionTracks {
+    normal: V3,
+    offset: PropertyTrack<f32>,
 }
 
 impl Interpolate for [f32; 3] {
@@ -102,62 +118,6 @@ fn preset(s: &str) -> Option<[f32; 2]> {
         _ => return None,
     })
 }
-pub(super) fn register(env: &mut Environment) {
-    env.set(
-        "face",
-        Value::NativeFn(Arc::new(|args, env| {
-            let [Value::ActorRef(actor), Value::Str(name)] = args else {
-                return Err(EvalError::TypeMismatch(
-                    "face expects a Box3D or Cylinder and face name".into(),
-                ));
-            };
-            if env.is_frame_phase() {
-                return actor
-                    .child_resolved("faces")
-                    .filter(|namespace| namespace.entity_id().is_none())
-                    .and_then(|faces| faces.child_resolved(name))
-                    .map(Value::ActorRef)
-                    .ok_or_else(|| EvalError::TypeMismatch("unknown face for this solid".into()));
-            }
-            if !animatix_core::spatial::FACES.contains(&name.as_str()) {
-                return Err(EvalError::TypeMismatch("unknown face".into()));
-            }
-            if env.get_ref(&format!("{}.$box", actor.label())).is_none() {
-                if env.get_ref(&format!("{}.$cylinder", actor.label())).is_none() {
-                    return Err(EvalError::TypeMismatch(
-                        "face requires a declared Box3D or Cylinder".into(),
-                    ));
-                }
-                if !SpatialRole::Cylinder.face_slots().contains(&name.as_str()) {
-                    return Err(EvalError::TypeMismatch(
-                        "Cylinder has top and bottom faces".into(),
-                    ));
-                }
-            }
-            Ok(Value::ActorRef(actor.child("faces").child(name)))
-        })),
-    );
-    env.set(
-        "ortho",
-        Value::NativeFn(Arc::new(|args, _| {
-            let [a, p] = args else {
-                return Err(EvalError::TypeMismatch(
-                    "ortho expects azimuth_deg and pitch_deg".into(),
-                ));
-            };
-            let angle = |v: &Value| match v {
-                Value::Num(n) if n.is_finite() => Ok(*n),
-                Value::Null => Ok(0.),
-                _ => Err(EvalError::TypeMismatch("camera angles must be finite".into())),
-            };
-            let pitch = angle(p)?;
-            if pitch.abs() > 90. {
-                return Err(EvalError::TypeMismatch("pitch_deg must be within -90..90".into()));
-            }
-            Ok(Value::Vec2([angle(a)?, pitch]))
-        })),
-    );
-}
 fn spatial_key(n: &str) -> bool {
     matches!(
         n,
@@ -170,6 +130,8 @@ fn spatial_key(n: &str) -> bool {
             | "shade"
             | "light_dir"
             | "radius"
+            | "section_normal"
+            | "section_offset"
     )
 }
 pub(super) fn ordinary_props<'a>(
@@ -199,56 +161,6 @@ pub(super) fn ordinary_props<'a>(
         Cow::Borrowed(p)
     }
 }
-/// Width and height of a drawing surface, measured along its own axes.
-pub(super) fn face_size(face: &str, [width, depth, height]: [f64; 3]) -> [f64; 2] {
-    match face {
-        "front" | "back" => [width, height],
-        "right" | "left" => [depth, height],
-        _ => [width, depth],
-    }
-}
-pub(super) fn face_slots<'a>(
-    ty: &str,
-    label: &str,
-    items: &'a [InlineItem],
-    dimensions: Option<[f64; 3]>,
-    diag: &mut Vec<Diagnostic>,
-) -> Cow<'a, [InlineItem]> {
-    let faces = role_for_type(ty).face_slots();
-    if faces.is_empty() {
-        return Cow::Borrowed(items);
-    }
-    let mut artwork = std::collections::HashMap::new();
-    for item in items {
-        if let InlineItem::SlotFill { slot, items } = item
-            && faces.contains(&slot.as_str())
-            && artwork.insert(slot.as_str(), items.as_slice()).is_none()
-        {
-            continue;
-        }
-        diag.push(error(label, format!("{ty} expects each supported face slot at most once")));
-    }
-    let children = faces
-        .iter()
-        .map(|&slot| {
-            let [width, height] = face_size(slot, dimensions.unwrap_or([1.; 3]));
-            InlineItem::Labeled {
-                span: None,
-                label: format!("{label}.faces.{slot}"),
-                array_index: None,
-                ty: "Plane".into(),
-                props: vec![
-                    Property::new("mount", Expr::Str(slot.into())),
-                    Property::new("size", Expr::Tuple(vec![Expr::Num(width), Expr::Num(height)])),
-                    Property::new("double_sided", Expr::Bool(false)),
-                ],
-                modifiers: vec![],
-                children: artwork.remove(slot).unwrap_or_default().to_vec(),
-            }
-        })
-        .collect();
-    Cow::Owned(children)
-}
 #[derive(Clone, Copy)]
 struct ModelSample {
     xyz: [f64; 3],
@@ -257,6 +169,7 @@ struct ModelSample {
     radius: f32,
     height: f32,
     view: [f32; 2],
+    section_offset: Option<f32>,
 }
 
 impl ModelSample {
@@ -328,7 +241,14 @@ impl ModelSample {
             ("view", Value::Str(s)) if kind == Kind::Space => {
                 self.view = preset(s).ok_or("unknown view preset")?
             },
-            ("xyz" | "rotate_deg" | "view" | "radius", _) => {
+            ("section_offset", Value::Num(offset))
+                if matches!(kind, Kind::Space | Kind::Group)
+                    && self.section_offset.is_some()
+                    && finite_f32(*offset) =>
+            {
+                self.section_offset = Some(*offset as f32)
+            },
+            ("xyz" | "rotate_deg" | "view" | "radius" | "section_normal" | "section_offset", _) => {
                 return Err("invalid spatial override");
             },
             ("size", _) if kind == Kind::Box => {
@@ -344,8 +264,12 @@ fn positive_length(v: f64) -> bool {
     (v as f32).is_finite() && (v as f32) > 0.
 }
 
+fn finite_f32(v: f64) -> bool {
+    (v as f32).is_finite()
+}
+
 fn valid_radius(kind: Kind, radius: f64) -> bool {
-    matches!(kind, Kind::Sphere | Kind::Cylinder)
+    matches!(kind, Kind::Sphere | Kind::Cylinder | Kind::Tube)
         && positive_length(radius)
         && (kind != Kind::Cylinder || positive_length(2. * radius))
 }
@@ -416,11 +340,12 @@ impl ProjectedGeometry {
     }
 
     pub(super) fn has_model_sampler(&self) -> bool {
-        matches!(self.kind, Kind::Curve | Kind::HeightField)
+        matches!(self.kind, Kind::Curve | Kind::HeightField | Kind::Tube)
     }
     pub(super) fn animated(&self) -> bool {
         if self.path.as_ref().is_some_and(|path| path.animated())
             || self.surface.as_ref().is_some_and(|surface| surface.animated())
+            || self.tube.as_ref().is_some_and(|tube| tube.animated())
         {
             return true;
         }
@@ -430,6 +355,7 @@ impl ProjectedGeometry {
             || self.radius.keyframes.len() > 1
             || self.height.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.view.keyframes.len() > 1
+            || self.section.as_ref().is_some_and(|section| section.offset.keyframes.len() > 1)
     }
     pub(super) fn freeze(&mut self, t: u64) {
         if let Some(path) = &mut self.path {
@@ -437,6 +363,9 @@ impl ProjectedGeometry {
         }
         if let Some(surface) = &mut self.surface {
             surface.freeze(t);
+        }
+        if let Some(tube) = &mut self.tube {
+            tube.freeze(t);
         }
         self.xyz = track(self.xyz.evaluate(t));
         self.angles = track(self.angles.evaluate(t));
@@ -446,6 +375,9 @@ impl ProjectedGeometry {
             **height = track(height.evaluate(t));
         }
         self.view = track(self.view.evaluate(t));
+        if let Some(section) = &mut self.section {
+            section.offset = track(section.offset.evaluate(t));
+        }
     }
     fn track(&self, n: &str) -> Option<ModelTrack<'_>> {
         match n {
@@ -453,7 +385,10 @@ impl ProjectedGeometry {
             "rotate_deg" if self.kind != Kind::Space => Some(ModelTrack::Vec3(&self.angles)),
             "size" if self.kind == Kind::Box => Some(ModelTrack::Vec3(&self.dimensions)),
             "view" if self.kind == Kind::Space => Some(ModelTrack::Vec2(&self.view)),
-            "radius" if matches!(self.kind, Kind::Sphere | Kind::Cylinder) => {
+            "section_offset" if matches!(self.kind, Kind::Space | Kind::Group) => {
+                Some(ModelTrack::Scalar(&self.section.as_ref()?.offset))
+            },
+            "radius" if matches!(self.kind, Kind::Sphere | Kind::Cylinder | Kind::Tube) => {
                 Some(ModelTrack::Scalar(&self.radius))
             },
             "height" => self.height.as_deref().map(ModelTrack::Scalar),
@@ -470,9 +405,13 @@ impl ProjectedGeometry {
                 Value::Str((if self.authored { "authored" } else { "depth" }).into())
             },
             ("light_dir", Kind::Space) => Value::Vec3(self.light),
-            ("shade", Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField) => {
-                Value::Str((if self.flat { "flat" } else { "matte" }).into())
+            ("section_normal", Kind::Space | Kind::Group) => {
+                Value::Vec3(self.section.as_ref()?.normal)
             },
+            (
+                "shade",
+                Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube,
+            ) => Value::Str((if self.flat { "flat" } else { "matte" }).into()),
             ("double_sided", Kind::Plane) => Value::Bool(self.double_sided),
             ("mount", Kind::Plane) => Value::Str(self.mount.clone()),
             _ => return None,
@@ -492,6 +431,7 @@ impl ProjectedGeometry {
             self.xyz.last_keyframe_time(),
             self.angles.last_keyframe_time(),
             self.view.last_keyframe_time(),
+            self.section.as_ref().and_then(|section| section.offset.last_keyframe_time()),
             self.radius.last_keyframe_time(),
             self.height.as_ref().and_then(|t| t.last_keyframe_time()),
             self.dimensions.last_keyframe_time(),
@@ -505,6 +445,7 @@ impl ProjectedGeometry {
             kind,
             path: None,
             surface: None,
+            tube: None,
             xyz: track([0.; 3]),
             angles: track([0.; 3]),
             dimensions: track([1.; 3]),
@@ -516,6 +457,7 @@ impl ProjectedGeometry {
             flat: false,
             authored: false,
             light: math::unit([-0.45, 0.6, 0.85]),
+            section: None,
         }
     }
     fn set(&mut self, n: &str, v: Value, start: u64, end: u64, e: Easing) -> Result<(), String> {
@@ -572,7 +514,7 @@ impl ProjectedGeometry {
             ("shade", Value::Str(s))
                 if matches!(
                     self.kind,
-                    Kind::Sphere | Kind::Box | Kind::Cylinder | Kind::HeightField
+                    Kind::Sphere | Kind::Box | Kind::Cylinder | Kind::HeightField | Kind::Tube
                 ) && matches!(s.as_str(), "flat" | "matte") =>
             {
                 self.flat = s == "flat"
@@ -584,12 +526,63 @@ impl ProjectedGeometry {
             {
                 self.light = math::unit(a)
             },
+            ("section_normal", Value::Vec3(a))
+                if matches!(self.kind, Kind::Space | Kind::Group)
+                    && a.iter().all(|n| n.is_finite())
+                    && a.iter().any(|component| *component != 0.) =>
+            {
+                let offset = self
+                    .section
+                    .as_ref()
+                    .map_or_else(|| track(0.), |section| section.offset.clone());
+                self.section = Some(Box::new(SectionTracks {
+                    // Scaling first keeps the normalization valid across the full
+                    // finite input range, including very small direction vectors.
+                    normal: {
+                        let largest = a.iter().fold(0_f64, |m, n| m.max(n.abs()));
+                        math::unit(a.map(|n| n / largest))
+                    },
+                    offset,
+                }));
+            },
+            ("section_offset", Value::Num(offset))
+                if matches!(self.kind, Kind::Space | Kind::Group) && finite_f32(offset) =>
+            {
+                let section =
+                    self.section.as_mut().ok_or("section_offset requires section_normal")?;
+                write(&mut section.offset, offset as f32, start, end, e)
+            },
             _ => return Err(format!("invalid {n} for {:?} in this coordinate space", self.kind)),
         }
         Ok(())
     }
 }
 impl Timeline {
+    /// Whether the containing spatial hierarchy uses authored paint order.
+    /// Build-time property validation uses this before render sampling so an
+    /// unsupported hidden-stroke declaration gets a source diagnostic.
+    pub(super) fn has_authored_space_ancestor(&self, parent_label: Option<&str>) -> bool {
+        let Some(mut id) = parent_label.and_then(|label| self.world.get_id(label)) else {
+            return false;
+        };
+        loop {
+            if self
+                .world
+                .geometry(id)
+                .projection
+                .as_deref()
+                .is_some_and(|geometry| geometry.kind == Kind::Space && geometry.authored)
+            {
+                return true;
+            }
+            let Some(parent) = self.world.hierarchy(id).parent else {
+                break;
+            };
+            id = parent;
+        }
+        false
+    }
+
     pub(super) fn child_coordinate_domain(
         &self,
         parent: EntityId,
@@ -641,6 +634,7 @@ impl Timeline {
         let kind = match (domain, role) {
             (_, SpatialRole::Space) => Kind::Space,
             (Domain::Model, SpatialRole::Group) => Kind::Group,
+            (Domain::Model, SpatialRole::Anchor) => Kind::Anchor,
             (Domain::Model, SpatialRole::Plane) => Kind::Plane,
             (Domain::Model, SpatialRole::Sphere) => Kind::Sphere,
             (Domain::Model, SpatialRole::Box) => Kind::Box,
@@ -648,6 +642,7 @@ impl Timeline {
             (Domain::Model, SpatialRole::Line) => Kind::Line,
             (Domain::Model, SpatialRole::Arrow) => Kind::Arrow,
             (Domain::Model, SpatialRole::Curve) => Kind::Curve,
+            (Domain::Model, SpatialRole::Tube) => Kind::Tube,
             (Domain::Model, SpatialRole::HeightField) => Kind::HeightField,
             _ => {
                 for p in props.iter().filter(|p| spatial_key(&p.name) && p.name != "radius") {
@@ -658,7 +653,11 @@ impl Timeline {
         };
         let mut g = old.cloned().unwrap_or_else(|| ProjectedGeometry::new(kind));
         let env = self.build_eval_env(t as u64);
-        for p in props {
+        let ordered_props = props
+            .iter()
+            .filter(|p| p.name == "section_normal")
+            .chain(props.iter().filter(|p| p.name != "section_normal"));
+        for p in ordered_props {
             if kind != Kind::Space
                 && let Some(message) = animatix_core::spatial::Domain::Model.property_error(&p.name)
             {
@@ -670,7 +669,12 @@ impl Timeline {
                     && t > 0.
                     && matches!(
                         p.name.as_str(),
-                        "mount" | "light_dir" | "double_sided" | "shade" | "order"
+                        "mount"
+                            | "light_dir"
+                            | "double_sided"
+                            | "shade"
+                            | "order"
+                            | "section_normal"
                     )
                 {
                     // Synthetic box faces are redeclared by their owner.
@@ -697,6 +701,12 @@ impl Timeline {
                 Err(message) => diag.push(error(label, message)),
             }
         }
+        if role == SpatialRole::Tube {
+            match tube::Tube::declare(g.tube.as_deref(), props, &env, t as u64) {
+                Ok(tube) => g.tube = Some(Box::new(tube)),
+                Err(message) => diag.push(error(label, message)),
+            }
+        }
         if kind == Kind::HeightField {
             match surface::SurfacePlot::declare(g.surface.as_deref(), props, &env, t as u64) {
                 Ok(surface) => g.surface = Some(Box::new(surface)),
@@ -708,6 +718,7 @@ impl Timeline {
                 Kind::Sphere => &["radius"],
                 Kind::Box => &["size"],
                 Kind::Cylinder => &["radius", "height"],
+                Kind::Tube => &["radius"],
                 _ => &[],
             };
             for &n in required {
@@ -747,7 +758,7 @@ impl Timeline {
             return true;
         }
         if n == "func"
-            && (g.path.is_some() || g.surface.is_some())
+            && (g.path.is_some() || g.surface.is_some() || g.tube.is_some())
             && matches!(blend, super::plot::FuncBlendMode::Opacity)
         {
             diag.push(issue("Model functions support blend: output".into()));
@@ -775,11 +786,25 @@ impl Timeline {
             }
             return true;
         }
+        if let Some(tube) = &mut g.tube
+            && tube.owns(n)
+        {
+            let result = super::evaluate_expr(expr, env)
+                .map_err(|e| e.to_string())
+                .and_then(|value| tube.assign(n, value, start, end, e));
+            if let Err(message) = result {
+                diag.push(issue(message));
+            }
+            return true;
+        }
         if !spatial_key(n) && !owns_dimension(g.kind, n) {
             return false;
         }
         let result = super::evaluate_expr(expr, env).map_err(|e| e.to_string()).and_then(|v| {
-            if matches!(n, "order" | "mount" | "double_sided" | "shade" | "light_dir") {
+            if matches!(
+                n,
+                "order" | "mount" | "double_sided" | "shade" | "light_dir" | "section_normal"
+            ) {
                 return Err(format!("{n} is a declaration property"));
             }
             g.set(n, v, start, end, e)
@@ -805,6 +830,7 @@ impl Timeline {
             view: g.view.evaluate(t),
             radius: g.radius.evaluate(t),
             height: g.height.as_ref().map_or(1., |h| h.evaluate(t)),
+            section_offset: g.section.as_ref().map(|section| section.offset.evaluate(t)),
         };
         if let Some(map) = overrides
             .filter(|m| !m.is_empty())
@@ -888,6 +914,38 @@ impl Timeline {
             }
             id = self.world.hierarchy(id).parent?;
         }
+    }
+    /// Project an Anchor's model or surface origin through its owning Space3D.
+    /// Surface anchors have no model projection of their own, so their 2D
+    /// origin is measured relative to the nearest Plane and embedded in that
+    /// Plane's pose before projection.
+    pub(super) fn projected_anchor_center(
+        &self,
+        id: EntityId,
+        frame: &crate::primitives::RenderFrame<'_>,
+        projected: bool,
+    ) -> Option<kurbo::Point> {
+        let overrides = Some(frame.overrides);
+        let (space, plane) = self.enclosing_model(id)?;
+        let (camera, model_point) = if self.world.geometry(id).projection.is_some() {
+            let (camera, pose, _) = self.model_pose_at(id, frame.time_ms, overrides)?;
+            (camera, pose.o)
+        } else {
+            if plane == space {
+                return None;
+            }
+            let (camera, pose, _) = self.model_pose_at(plane, frame.time_ms, overrides)?;
+            let (anchor_transform, _) = self.actor_point_transform(id, frame, projected);
+            let (plane_transform, _) = self.actor_point_transform(plane, frame, projected);
+            if plane_transform.determinant().abs() < 1e-12 {
+                return None;
+            }
+            let local = plane_transform.inverse() * anchor_transform * kurbo::Point::ORIGIN;
+            (camera, add(pose.o, pose.vector([local.x, local.y, 0.])))
+        };
+        let [x, y] = camera.xy(model_point);
+        let (space_transform, _) = self.actor_point_transform(space, frame, projected);
+        Some(space_transform * kurbo::Point::new(x, y))
     }
     pub(super) fn spatial_bounds(
         &self,

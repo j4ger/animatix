@@ -40,6 +40,9 @@ impl Timeline {
         let child_extents: Vec<ChildExtent> = order
             .iter()
             .filter_map(|child_id| {
+                if !self.world.caps(*child_id).participates_in_layout() {
+                    return None;
+                }
                 let geometry = self.world.geometry(*child_id);
                 let half_size = geometry.layout_size_get(time_ms)?;
                 admitted_ids.push(*child_id);

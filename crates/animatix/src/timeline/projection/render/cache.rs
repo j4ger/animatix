@@ -16,13 +16,14 @@ pub(super) struct RasterSpace {
     pub(super) scale: f64,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 struct PlaneDepth {
     order: usize,
     normal: V3,
     constant: f64,
     front: f64,
     bounds: Rect,
+    sections: Option<std::sync::Arc<[SectionPlane]>>,
 }
 
 fn plane_depth(&(order, ref plane): &(usize, Surface)) -> PlaneDepth {
@@ -32,10 +33,16 @@ fn plane_depth(&(order, ref plane): &(usize, Surface)) -> PlaneDepth {
         constant: plane.constant,
         front: plane.front,
         bounds: plane.bounds,
+        sections: plane.sections.clone(),
     }
 }
 
 pub(super) fn cacheable(items: &Contents, bounds: Rect, scale: f64) -> bool {
+    // Hidden strokes depend on sampled camera-space path pieces as well as the
+    // occluder set; keep this opt-in overlay out of the ordinary raster cache.
+    if !items.hidden_strokes.is_empty() {
+        return false;
+    }
     if items.solids.len() > MAX_SOLIDS {
         return false;
     }
@@ -136,7 +143,7 @@ impl SpatialRasterCache {
             || entry.solids != items.solids
             || (items.authored && entry.paint != items.paint)
             || (!items.authored
-                && !entry.planes.iter().copied().eq(items.planes.iter().map(plane_depth)))
+                && !entry.planes.iter().cloned().eq(items.planes.iter().map(plane_depth)))
         {
             return false;
         }

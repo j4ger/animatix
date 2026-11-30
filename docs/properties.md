@@ -32,7 +32,7 @@ representation separately and do not narrow the type-checker contract.
 <!-- generated-property-table:legend-participation:start -->
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
-| `legend` | `Bool \| Str` | `Sum<auto: Bool, hidden: Bool, label: String>` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder` |
+| `legend` | `Bool \| Str` | `Sum<auto: Bool, hidden: Bool, label: String>` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube` |
 <!-- generated-property-table:legend-participation:end -->
 
 ## Legend Primitive
@@ -63,10 +63,10 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
 | `position` | `Vec2` | `Vec2` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D` |
-| `at` | `Vec2` | `Vec2` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D` |
+| `at` | `Vec2` | `Vec2` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Anchor` |
 | `offset` | `Vec2` | `Vec2` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D` |
 | `anchor` | `Any` | `SceneAnchor` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D` |
-| `size` | `Vec2` | `Vec2` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Sphere`, `SurfacePlot`, `Cylinder` |
+| `size` | `Vec2` | `Vec2` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube` |
 | `size` | `Vec3` | `Vec3` | ✓ | ✓ | `Box3D` |
 | `corner_radius` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Filter`, `Connector` |
 | `width` | `Num` | `F32` | ✓ | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Filter` |
@@ -76,14 +76,16 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `max_height` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Filter` |
 | `max_item_width` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Image`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Filter` |
 | `elevation` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D` |
-| `xyz` | `Vec3` | `Vec3` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve`, `Group`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder` |
-| `rotate_deg` | `Vec3` | `Vec3` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve`, `Group`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder` |
+| `xyz` | `Vec3` | `Vec3` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve`, `Group`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Anchor` |
+| `rotate_deg` | `Vec3` | `Vec3` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve`, `Group`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube` |
 | `view` | `Any` | `Union<String \| Vec2>` | ✓ | ✓ | `Space3D` |
 | `mount` | `Str` | `String` | — | — | `Plane` |
 | `double_sided` | `Bool` | `Bool` | — | — | `Plane` |
 | `light_dir` | `Vec3` | `Vec3` | — | — | `Space3D` |
-| `shade` | `Str` | `String` | — | — | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder` |
-| `radius` | `Num` | `F32` | ✓ | ✓ | `Ellipse`, `Sphere`, `Cylinder` |
+| `section_normal` | `Vec3` | `Vec3` | — | — | `Group`, `Space3D` |
+| `section_offset` | `Num` | `F32` | ✓ | ✓ | `Group`, `Space3D` |
+| `shade` | `Str` | `String` | — | — | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube` |
+| `radius` | `Num` | `F32` | ✓ | ✓ | `Ellipse`, `Sphere`, `Cylinder`, `Tube` |
 | `order` | `Str` | `String` | — | — | `Space3D` |
 | `rotation` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D` |
 | `scale` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D` |
@@ -98,12 +100,13 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 <!-- generated-property-table:style:start -->
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
-| `color` | `Color` | `Color` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder` |
-| `opacity` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder` |
+| `color` | `Color` | `Color` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube` |
+| `opacity` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube` |
 | `fill_opacity` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Arrow`, `Polygon`, `Path` |
 | `stroke` | `Color` | `Color` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector` |
+| `hidden_stroke` | `Color` | `Color` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve` |
 | `stroke_width` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector` |
-| `stroke_progress` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector` |
+| `stroke_progress` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector`, `Tube` |
 | `dash_pattern` | `List<Num>` | `F32List` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector` |
 | `dash_offset` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector` |
 | `blend` | `Str` | `String` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D` |
@@ -113,9 +116,9 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `gradient_space` | `Str` | `String` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Callout`, `Connector` |
 | `shadow` | `Vec4` | `Vec4` | ✓ | ✓ | `Rect`, `Ellipse`, `Arrow`, `Polygon`, `Path`, `Row`, `Col`, `Grid`, `Stack` |
 | `shadow_color` | `Color` | `Color` | ✓ | ✓ | `Rect`, `Ellipse`, `Arrow`, `Polygon`, `Path`, `Row`, `Col`, `Grid`, `Stack` |
-| `contact_shadow` | `Any` | `BuildTimeOnly` | — | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder` |
-| `solo` | `Bool` | `Bool` | — | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder` |
-| `idle` | `Str` | `String` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder` |
+| `contact_shadow` | `Any` | `BuildTimeOnly` | — | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube` |
+| `solo` | `Bool` | `Bool` | — | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube` |
+| `idle` | `Str` | `String` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube` |
 | `role` | `Enum(title, body, note, formula, metric, eyebrow, reference, focus)` | `String` | — | — | `Text`, `Math`, `Typst`, `Counter`, `PlotCurve` |
 <!-- generated-property-table:style:end -->
 
@@ -411,7 +414,7 @@ The language reference covers burst and pulse calls, motion choices, seeded vari
 <!-- generated-property-table:plotting:start -->
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
-| `func` | `Any` | `BuildTimeOnly` | — | — | `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `SurfacePlot` |
+| `func` | `Any` | `BuildTimeOnly` | — | — | `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `SurfacePlot`, `Tube` |
 | `data` | `Any` | `BuildTimeOnly` | — | — | `BarChart` |
 | `bar_width` | `Num \| Str` | `F32` | — | — | `BarChart` |
 | `bar_colors` | `Any` | `BuildTimeOnly` | — | — | `BarChart` |
@@ -423,7 +426,7 @@ The language reference covers burst and pulse calls, motion choices, seeded vari
 | `y_domain` | `Vec2` | `Vec2` | — | — | `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `SurfacePlot` |
 | `x_range` | `Any` | `Vec2` | — | — | `Graph`, `PlotCurve`, `NumberPlane` |
 | `y_range` | `Any` | `Vec2` | — | — | `Graph`, `PlotCurve`, `NumberPlane` |
-| `t_domain` | `Vec2` | `Vec2` | — | — | `PlotCurve` |
+| `t_domain` | `Vec2` | `Vec2` | — | — | `PlotCurve`, `Tube` |
 | `kind` | `Str` | `String` | — | — | `PlotCurve` |
 | `resolution` | `Num` | `F32` | — | — | `PlotCurve`, `Heatmap`, `ContourSet`, `SurfacePlot` |
 | `density` | `Num` | `F32` | — | — | `VectorField` |
@@ -476,9 +479,9 @@ width.
 | Property | Type | Runtime kind | Animated | Assignable | Applies to |
 |----------|------|--------------|----------|------------|------------|
 | `background_color` | `Color` | `Color` | ✓ | ✓ | — |
-| `camera_follow` | `Any` | `BuildTimeOnly` | — | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder` |
-| `parallax` | `Num` | `F32` | — | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder` |
-| `shared_id` | `Str` | `String` | — | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder` |
+| `camera_follow` | `Any` | `BuildTimeOnly` | — | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube` |
+| `parallax` | `Num` | `F32` | — | — | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube` |
+| `shared_id` | `Str` | `String` | — | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Typst`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Equation`, `Fragment`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube` |
 | `shared_text_transition` | `Str` | `String` | ✓ | ✓ | `Text` |
 <!-- generated-property-table:scene:end -->
 

@@ -774,11 +774,21 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `Sphere` | Model | No child slots in Model |
 | `SurfacePlot` | Model | No child slots in Model |
 | `Cylinder` | Model | `@top`, `@bottom` → Surface |
+| `Tube` | Model | No child slots in Model |
+| `Anchor` | Canvas, Model, Surface | No child slots |
 <!-- generated-spatial-table:end -->
 
 ## Space3D
 
-An orthographic model space placed inside the 2D scene. Place and scale it like a Group. Set `view:"iso"`, a named face, or `ortho(azimuth_deg:…, pitch_deg:…)` to choose its camera. Inside it, a Group moves its children with `xyz` and `rotate_deg`.
+An orthographic model space placed inside the 2D scene. Place and scale it like a Group. Set `view:"iso"`, a named face, or `ortho(azimuth_deg:…, pitch_deg:…)` to choose its camera. Inside it, a Group moves its children with `xyz` and `rotate_deg`. Declare `section_normal` on the space or a model Group to cut its descendants. Animate `section_offset` to move the cut in local model units. [Moving section](../examples/spatial/section.amx)
+
+## Anchor
+
+Place a named point on the canvas with `at:(x,y)`, on a mounted surface with
+`at:(x,y)`, or in a model with `xyz:(x,y,z)`. The Anchor has no paint, pick
+region, content, or children. Read its projected scene-space `.center` to
+position a canvas annotation; the point follows its parent surface and the
+active Space3D camera. [Shaft tip example](../examples/spatial/cylinder-tip.amx)
 
 ## Box3D
 
@@ -802,11 +812,15 @@ A 2D drawing surface mounted in model space. `mount` selects top, bottom, front,
 
 ## Model-space strokes
 
-Inside Space3D or a model-space Group, Line and Arrow use Vec3 `from` and `to` coordinates. PlotCurve samples a Vec3-valued parametric closure. Use `stroke_progress` to reveal any of them by model length, including when the view is moving. [Syntax and sampling properties](spec.md#orthographic-model-spaces)
+Inside Space3D or a model-space Group, Line and Arrow use Vec3 `from` and `to` coordinates. PlotCurve samples a Vec3-valued parametric closure. Use `stroke_progress` to reveal any of them by model length, including when the view is moving. Set `hidden_stroke` to a color in depth order to draw occluded portions as dashes. [Hidden-line example](../examples/spatial/hidden-line.amx) · [Syntax and sampling properties](spec.md#orthographic-model-spaces)
+
+## Tube
+
+Sweep a circle along a model-space centerline. The centerline function accepts one parameter and returns a finite Vec3. `radius` sets the cross-section in model units. Sampling uses the PlotCurve model sampler (32 seed intervals, at most five subdivision levels: 1,024 segments); the sweep uses 12 sides. `stroke_progress` trims by sampled centerline arc length and caps the advancing end. The generated model mesh is cached across camera changes while its samples, radius and progress stay the same. [Tube example](../examples/spatial/tube.amx)
 
 ## SurfacePlot
 
-Draw a height field in model space with a numeric `func:(x,y)=>z`. Use `x_domain` and `y_domain` to bound the grid and `resolution` to choose the number of samples per axis. Set `color` and `shade` as for Box3D and Sphere. Return `null` where samples should be omitted. [Syntax and limits](spec.md#orthographic-model-spaces)
+Draw a height field with `func:(x,y)=>z` or a parametric surface with `func:(u,v)=>(x,y,z)`. The two domains bound the arguments in declaration order. To close a periodic surface, use endpoints with matching positions. `resolution` chooses the number of samples per axis. Set `color` and `shade` as for Box3D and Sphere. Return `null` where samples should be omitted. [Syntax and limits](spec.md#orthographic-model-spaces)
 
 ## Grid
 

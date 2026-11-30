@@ -25,29 +25,16 @@ impl Timeline {
         let tracks = self.world.style(id);
         let overrides = self.world.label(id).and_then(|label| frame.overrides.get(label));
         let stroke = g.path.is_some();
-        let color_override = overrides.and_then(|values| {
-            if stroke {
-                override_color(values, "stroke")
-                    .or_else(|| override_color(values, "stroke_color"))
-                    .or_else(|| override_color(values, "color"))
-            } else {
-                override_color(values, "color")
-            }
-        });
-        // Authored colors and both stroke aliases are written to the shared
-        // track by the usual actor declaration and assignment paths.
-        let mut color = color_override.unwrap_or_else(|| {
-            if stroke {
-                tracks.stroke_color.get(t, [1.; 4])
-            } else {
-                tracks.color.get(t, [1.; 4])
-            }
-        });
-        if !items.authored && color_override.is_some() && color[3] > 0. && color[3] < 1. {
-            self.report_spatial_alpha(id, t);
+        let Some((color, hidden_stroke)) =
+            self.model_colors(id, t, stroke, opacity, items.authored, overrides)
+        else {
             return;
+        };
+        if hidden_stroke.is_some_and(|color| color[3] > 0.0) {
+            // The hidden overlay uses the section-aware reference raster. The
+            // default GPU patch path remains untouched when the option is off.
+            items.patches = None;
         }
-        color[3] *= opacity;
         if color[3] > 0.
             && let Some(patches) = &mut items.patches
         {
@@ -64,12 +51,24 @@ impl Timeline {
         let start = items.solids.len();
         let mut bounds: Option<Rect> = None;
         let gpu_mesh = items.patches.is_some() && color[3] > 0.;
+        let env = frame.frame_env.unwrap_or(&self.env);
+        let mut hidden_phase = 0.0;
         let mut add_geometry = |(geometry, piece_bounds): (Geometry, Rect)| {
             if !piece_bounds.is_finite() || piece_bounds.is_zero_area() {
                 return;
             }
             bounds = Some(bounds.map_or(piece_bounds, |b| b.union(piece_bounds)));
             if color[3] > 0. {
+                if let Some(hidden_color) = hidden_stroke {
+                    hidden_stroke::record(
+                        items,
+                        id,
+                        &geometry,
+                        world,
+                        hidden_color,
+                        &mut hidden_phase,
+                    );
+                }
                 if stroke
                     && let Some(patches) = &mut items.patches
                     && let Some(piece) = patches::line_piece(id, &geometry, world, color)
@@ -84,6 +83,7 @@ impl Timeline {
                     Solid {
                         id,
                         bounds: piece_bounds,
+                        sections: None,
                         paint: SolidPaint::new(
                             color,
                             stroke || g.flat,
@@ -96,7 +96,6 @@ impl Timeline {
                 ));
             }
         };
-        let env = frame.frame_env.unwrap_or(&self.env);
         if let Some(path) = &g.path {
             match path.segments(t, env, overrides) {
                 Ok(segments) => {
@@ -127,55 +126,47 @@ impl Timeline {
                 },
                 Err(message) => self.report_model_geometry(id, t, message),
             }
-        } else if let Some(surface) = &g.surface {
-            match surface.mesh(t, env, overrides.and_then(|p| p.get("func"))) {
-                Ok(mesh) if mesh.triangles.is_empty() => {},
-                Ok(mesh) if gpu_mesh => {
-                    let (patch, area) = patches::mesh(
-                        id,
-                        mesh.clone(),
-                        pose,
-                        cam,
-                        world,
-                        color,
-                        (!g.flat).then_some(items.light),
-                    );
-                    items.patches.as_mut().unwrap().push(patch);
-                    bounds = Some(area);
-                    items.deferred_meshes.push(DeferredMesh {
-                        mesh,
-                        pose,
-                        color,
-                        flat: g.flat,
-                        order: items.serial,
-                        id,
-                    });
-                },
-                Ok(mesh) => collect_mesh(
-                    &mesh.vertices,
-                    &mesh.triangles,
-                    cam,
-                    pose,
-                    world,
-                    &mut add_geometry,
-                ),
-                Err(message) => self.report_model_geometry(id, t, message),
-            }
-        } else if g.kind == Kind::Cylinder {
-            add_geometry(Geometry::cylinder(
-                pose,
-                f64::from(sample.radius),
-                f64::from(sample.height) * 0.5,
-                cam,
-                world,
-            ));
-        } else if matches!(g.kind, Kind::Box | Kind::Sphere) {
-            let half = if g.kind == Kind::Box {
-                sample.dimensions.map(|v| f64::from(v) / 2.)
+        } else {
+            let mesh = if let Some(surface) = &g.surface {
+                Some(surface.mesh(t, env, overrides.and_then(|p| p.get("func"))))
+            } else if let Some(tube) = &g.tube {
+                let progress = sample_stroke_progress(tracks, t, overrides);
+                Some(tube.mesh(t, env, overrides, f64::from(sample.radius), progress))
             } else {
-                [f64::from(sample.radius); 3]
+                None
             };
-            add_geometry(Geometry::box_or_sphere(g.kind, pose, half, cam, world));
+            if let Some(mesh) = mesh {
+                match mesh {
+                    Ok(mesh) if mesh.triangles.is_empty() => {},
+                    Ok(mesh) if gpu_mesh => {
+                        bounds = Some(defer_mesh(id, mesh, color, g.flat, pose, cam, world, items));
+                    },
+                    Ok(mesh) => collect_mesh(
+                        &mesh.vertices,
+                        &mesh.triangles,
+                        cam,
+                        pose,
+                        world,
+                        &mut add_geometry,
+                    ),
+                    Err(message) => self.report_model_geometry(id, t, message),
+                }
+            } else if g.kind == Kind::Cylinder {
+                add_geometry(Geometry::cylinder(
+                    pose,
+                    f64::from(sample.radius),
+                    f64::from(sample.height) * 0.5,
+                    cam,
+                    world,
+                ));
+            } else if matches!(g.kind, Kind::Box | Kind::Sphere) {
+                let half = if g.kind == Kind::Box {
+                    sample.dimensions.map(|v| f64::from(v) / 2.)
+                } else {
+                    [f64::from(sample.radius); 3]
+                };
+                add_geometry(Geometry::box_or_sphere(g.kind, pose, half, cam, world));
+            }
         }
         if let Some(bounds) = bounds {
             let [cx, cy] = cam.xy(pose.o);
@@ -192,6 +183,56 @@ impl Timeline {
                 items.paint.push(Paint::Solid { start, end, bounds });
             }
         }
+    }
+
+    fn model_colors(
+        &self,
+        id: EntityId,
+        t: u64,
+        stroke: bool,
+        opacity: f32,
+        authored: bool,
+        overrides: Option<&HashMap<String, Value>>,
+    ) -> Option<([f32; 4], Option<[f32; 4]>)> {
+        let tracks = self.world.style(id);
+        let color_override = overrides.and_then(|values| {
+            if stroke {
+                override_color(values, "stroke")
+                    .or_else(|| override_color(values, "stroke_color"))
+                    .or_else(|| override_color(values, "color"))
+            } else {
+                override_color(values, "color")
+            }
+        });
+        // Authored colors and both stroke aliases are written to the shared
+        // track by the usual actor declaration and assignment paths.
+        let mut color = color_override.unwrap_or_else(|| {
+            if stroke {
+                tracks.stroke_color.get(t, [1.; 4])
+            } else {
+                tracks.color.get(t, [1.; 4])
+            }
+        });
+        let mut hidden_stroke = overrides
+            .and_then(|values| override_color(values, "hidden_stroke"))
+            .or_else(|| tracks.hidden_stroke.as_ref().map(|track| track.evaluate(t)));
+        if let Some(hidden) = &mut hidden_stroke {
+            hidden[3] *= opacity;
+        }
+        if authored && hidden_stroke.is_some_and(|color| color[3] > 0.0) {
+            self.report_model_geometry(
+                id,
+                t,
+                "hidden_stroke requires Space3D order:\"depth\"".into(),
+            );
+            hidden_stroke = None;
+        }
+        if !authored && color_override.is_some() && color[3] > 0. && color[3] < 1. {
+            self.report_spatial_alpha(id, t);
+            return None;
+        }
+        color[3] *= opacity;
+        Some((color, hidden_stroke))
     }
 
     fn report_model_geometry(&self, id: EntityId, time_ms: u64, message: String) {
@@ -312,6 +353,34 @@ fn collect_mesh(
     }
 }
 
+fn defer_mesh(
+    id: EntityId,
+    mesh: std::sync::Arc<crate::scene::SpatialMesh>,
+    color: [f32; 4],
+    flat: bool,
+    pose: Pose,
+    camera: Camera,
+    world: Affine,
+    items: &mut Contents,
+) -> Rect {
+    let (patch, area) =
+        patches::mesh(id, mesh.clone(), pose, camera, world, color, (!flat).then_some(items.light));
+    items
+        .patches
+        .as_mut()
+        .expect("GPU mesh collection requires a patch list")
+        .push(patch);
+    items.deferred_meshes.push(DeferredMesh {
+        mesh,
+        pose,
+        color,
+        flat,
+        order: items.serial,
+        id,
+    });
+    area
+}
+
 pub(super) struct DeferredMesh {
     mesh: std::sync::Arc<crate::scene::SpatialMesh>,
     pose: Pose,
@@ -337,6 +406,7 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
                 Solid {
                     id: m.id,
                     bounds,
+                    sections: None,
                     paint,
                     geometry,
                 },

@@ -138,6 +138,18 @@ impl Timeline {
         frame: &RenderFrame<'_>,
         projected: bool,
     ) -> Option<Point> {
+        if self.world.actor_type(id) == "Anchor" {
+            if point != ActorPoint::Bounds(SceneAnchor::Center)
+                || !self.actor_point_is_available(id, frame.time_ms)
+            {
+                return None;
+            }
+            if let Some(position) = self.projected_anchor_center(id, frame, projected) {
+                return Some(position);
+            }
+            let (transform, _) = self.actor_point_transform(id, frame, projected);
+            return Some(transform * Point::ORIGIN);
+        }
         if frame.overrides.is_empty()
             && !(projected && self.camera_used.get())
             && let Some(fixed) = self.fixed_actor_point(id, point)

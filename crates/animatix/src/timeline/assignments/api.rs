@@ -49,6 +49,27 @@ impl Timeline {
             return;
         };
 
+        if property == "hidden_stroke"
+            && matches!(plan.actor_type.as_str(), "Line" | "Arrow" | "PlotCurve")
+            && self.has_authored_space_ancestor(
+                self.world
+                    .hierarchy(plan.track_id)
+                    .parent
+                    .and_then(|parent| self.world.label(parent)),
+            )
+        {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    "hidden_stroke requires Space3D order:\"depth\"",
+                )
+                .with_subject(&plan.subject)
+                .with_ast_span(span),
+            );
+            return;
+        }
+
         if self.write_spatial_assignment(
             plan.track_id,
             property,

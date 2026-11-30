@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 struct Target {
     domain: Domain,
     ty: String,
+    has_section: bool,
     depth_order: Option<bool>,
 }
 
@@ -46,11 +47,19 @@ fn value_error(
 ) -> Option<&'static str> {
     let unit = |n: f64| n > 0. && n < 1.;
     let role = role_for_type(ty);
+    if n == "hidden_stroke"
+        && role.model_stroke()
+        && domain == Some(Domain::Model)
+        && depth_order == Some(false)
+    {
+        return Some("hidden_stroke requires Space3D order:\"depth\"");
+    }
     let pigment = match role {
         SpatialRole::Box
         | SpatialRole::Sphere
         | SpatialRole::HeightField
-        | SpatialRole::Cylinder => Some("color"),
+        | SpatialRole::Cylinder
+        | SpatialRole::Tube => Some("color"),
         role if role.model_stroke() => Some("stroke"),
         _ => None,
     };
@@ -69,6 +78,9 @@ fn value_error(
                 return Some("A model PlotCurve uses kind:\"parametric\"");
             },
             (SpatialRole::Curve, "t_domain") if property_range_error(v) => {
+                return Some("t_domain must have two increasing finite values");
+            },
+            (SpatialRole::Tube, "t_domain") if property_range_error(v) => {
                 return Some("t_domain must have two increasing finite values");
             },
             (SpatialRole::Curve, "tolerance")
@@ -110,7 +122,7 @@ fn value_error(
         ("Space3D", "order", Expr::Str(s)) if !matches!(s.as_str(), "depth" | "authored") => {
             Some("Expected depth or authored")
         },
-        ("Box3D" | "Sphere" | "SurfacePlot" | "Cylinder", "shade", Expr::Str(s))
+        ("Box3D" | "Sphere" | "SurfacePlot" | "Cylinder" | "Tube", "shade", Expr::Str(s))
             if !matches!(s.as_str(), "flat" | "matte") =>
         {
             Some("Expected matte or flat")
@@ -122,6 +134,11 @@ fn value_error(
             if number(v).is_some_and(|n| !((2. * n) as f32).is_finite() || n as f32 <= 0.) =>
         {
             Some("Cylinder radius must be finite and positive")
+        },
+        ("Tube", "radius", v)
+            if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
+        {
+            Some("Tube radius must be finite and positive")
         },
         ("Cylinder", "height", v)
             if number(v).is_some_and(|n| !(n as f32).is_finite() || n as f32 <= 0.) =>
@@ -138,6 +155,18 @@ fn value_error(
             if values.len() != 3 || values.iter().all(|v| number(v) == Some(0.)) =>
         {
             Some("light_dir requires a nonzero three-dimensional vector")
+        },
+        ("Space3D" | "Group", "section_normal", Expr::Tuple(values))
+            if values.len() != 3
+                || values.iter().all(|value| number(value) == Some(0.))
+                || values.iter().filter_map(number).any(|value| !value.is_finite()) =>
+        {
+            Some("section_normal requires a finite nonzero Vec3 in local model coordinates")
+        },
+        ("Space3D" | "Group", "section_offset", value)
+            if number(value).is_some_and(|n| !(n as f32).is_finite()) =>
+        {
+            Some("section_offset requires a finite model distance")
         },
         ("Space3D", "view", Expr::Call(f, args))
             if matches!(f.as_ref(),Expr::Ident(n) if n=="ortho")
@@ -333,6 +362,27 @@ impl<'s> Placement<'s> {
             Access::KeyframeWrite
         };
         let support = actor.supports(Operation::Property(property, access));
+        if matches!(info.ty.as_str(), "Group" | "Space3D")
+            && (property == "section_normal" || (property == "section_offset" && !info.has_section))
+            && !matches!(support, Support::Denied(Restriction::Spatial(_)))
+        {
+            let message = if property == "section_normal" {
+                "Set section_normal on the first declaration; animate section_offset"
+            } else {
+                "Declare section_normal before animating section_offset"
+            };
+            self.diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    message,
+                )
+                .with_subject(format!("{path}.{property}"))
+                .with_ast_span(span)
+                .with_byte_span(value_span),
+            );
+            return;
+        }
         if self.in_always {
             if let Support::Denied(reason @ (Restriction::Spatial(_) | Restriction::AccessMode)) =
                 support
@@ -436,7 +486,20 @@ impl<'s> Placement<'s> {
         let old = self.domain;
         let known = animatix_core::builtins::caps_for_type(ty).is_some();
         let role = role_for_type(ty);
-        let previous = label.and_then(|name| self.targets.get(name));
+        let previous = label.and_then(|name| {
+            if self.path.is_empty() {
+                self.targets.get(name)
+            } else {
+                let full_path = self
+                    .path
+                    .iter()
+                    .map(String::as_str)
+                    .chain(std::iter::once(name))
+                    .collect::<Vec<_>>()
+                    .join(".");
+                self.targets.get(&full_path)
+            }
+        });
         let domain = if self.path.is_empty() {
             previous.map(|p| p.domain).or(self.domain)
         } else {
@@ -446,11 +509,33 @@ impl<'s> Placement<'s> {
             (SpatialRole::Box, _) => &["size"],
             (SpatialRole::Sphere, _) => &["radius"],
             (SpatialRole::Cylinder, _) => &["radius", "height"],
+            (SpatialRole::Tube, Some(Domain::Model)) => &["func", "radius"],
+            (SpatialRole::Tube, _) => &["radius"],
             (SpatialRole::HeightField, _) | (SpatialRole::Curve, Some(Domain::Model)) => &["func"],
             (SpatialRole::Line | SpatialRole::Arrow, Some(Domain::Model)) => &["from", "to"],
             _ => &[],
         };
-        if previous.is_none() {
+        let first_declaration = previous.is_none();
+        let has_section = previous.is_some_and(|info| info.has_section)
+            || (first_declaration && props.iter().any(|p| p.name == "section_normal"));
+        if !first_declaration && let Some(p) = props.iter().find(|p| p.name == "section_normal") {
+            self.report(
+                label.unwrap_or(ty),
+                "Set section_normal on the first declaration; animate section_offset",
+                Some(p),
+            );
+        }
+        if !has_section
+            && matches!(role, SpatialRole::Space | SpatialRole::Group)
+            && let Some(p) = props.iter().find(|p| p.name == "section_offset")
+        {
+            self.report(
+                label.unwrap_or(ty),
+                "Declare section_normal to use section_offset",
+                Some(p),
+            );
+        }
+        if first_declaration {
             for &name in required.iter().filter(|&&name| !props.iter().any(|p| p.name == name)) {
                 self.report(
                     label.unwrap_or(ty),
@@ -465,6 +550,7 @@ impl<'s> Placement<'s> {
             }
             if let Some(label) = label {
                 let info = Target {
+                    has_section,
                     domain: d,
                     ty: ty.to_owned(),
                     depth_order: self.depth_order,
@@ -510,6 +596,10 @@ impl<'s> Placement<'s> {
         let mut seen = HashSet::new();
         let face_slots = role.face_slots();
         for child in children {
+            if role.no_children() {
+                self.report(ty, &format!("{ty} cannot contain children"), None);
+                break;
+            }
             if domain == Some(Domain::Model) && role.leaf_in_model() {
                 self.report(ty, &format!("{ty} cannot contain children in model space"), None);
                 break;

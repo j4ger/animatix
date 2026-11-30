@@ -303,6 +303,7 @@ static BINDINGS: &[PropertyBinding] = &[
             scale: 2.0
         }
     ),
+    b!("hidden_stroke", V::Color, HiddenStrokeColor, val!(color 0.0, 0.0, 0.0, 0.0)),
     b!("highlight_color", V::Color, HighlightColor, val!(vec4 0.3, 0.5, 1.0, 1.0)),
     b!("highlight_opacity", V::F32, HighlightOpacity, val!(f32 0.0)),
     b!("highlight_padding", V::F32, HighlightPadding, val!(f32 4.0)),
@@ -419,6 +420,14 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("rotation", V::F32, Rotation, val!(f32 0.0)),
     b!("routing", V::String, Tagged, val!(str "elbow")),
     b!("scale", V::F32, Scale, val!(f32 1.0)),
+    b!(
+        "section_normal",
+        V::Vec3,
+        NoStorage,
+        |_| PropertyValue::Vec3([0.; 3]),
+        ReadSource::None_
+    ),
+    b!("section_offset", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("seed", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("selected_span", V::String, Tagged, val!(str "")),
     b!("shade", V::String, NoStorage, val!(str ""), ReadSource::None_),

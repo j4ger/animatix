@@ -71,6 +71,60 @@ fn viewport_bound_ancestor_prevents_folding() {
 }
 
 #[test]
+fn anchor_center_is_zero_extent_in_canvas_and_projected_through_model_spaces() {
+    let source = r#"
+#0s
+  canvas_tip: Anchor, at:(32,44)
+  rig: Space3D, at:(120,100), view:"front" {
+    model_tip: Anchor, xyz:(20,0,0)
+    surface: Plane, mount:"top", size:(80,80) {
+      surface_tip: Anchor, at:(0,15)
+    }
+  }
+#1s
+  rig.view = "right" [1s]
+"#;
+    let (ast, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
+    assert!(
+        !report.diagnostics.iter().any(|diag| diag.is_error()),
+        "{:?}",
+        report.diagnostics
+    );
+    let timeline = report.output;
+    let center = ActorPoint::Bounds(SceneAnchor::Center);
+    let overrides = Default::default();
+    let at_time =
+        |time_ms| Timeline::point_query_frame(time_ms, SceneDimensions::default(), &overrides);
+    let canvas_tip = timeline.world.get_id("canvas_tip").unwrap();
+    let model_tip = timeline.world.get_id("model_tip").unwrap();
+    let surface_tip = timeline.world.get_id("surface_tip").unwrap();
+    assert_eq!(
+        timeline.actor_point(canvas_tip, center, &at_time(1000), false),
+        Some(kurbo::Point::new(32.0, 44.0))
+    );
+    assert_eq!(
+        timeline.actor_point(model_tip, center, &at_time(0), false),
+        Some(kurbo::Point::new(140.0, 100.0))
+    );
+    assert_eq!(
+        timeline.actor_point(model_tip, center, &at_time(2000), false),
+        Some(kurbo::Point::new(120.0, 100.0)),
+        "the model anchor follows the camera after the one-second view transition"
+    );
+    assert_eq!(
+        timeline.actor_point(surface_tip, center, &at_time(0), false),
+        Some(kurbo::Point::new(120.0, 100.0))
+    );
+    assert_eq!(
+        timeline.actor_point(surface_tip, center, &at_time(2000), false),
+        Some(kurbo::Point::new(105.0, 100.0)),
+        "the surface anchor follows its mounted Plane and camera after the view transition"
+    );
+}
+
+#[test]
 fn polygon_centroid_is_area_weighted_and_independent_of_winding() {
     let triangle = [[0.0, 0.0], [90.0, 0.0], [0.0, 60.0]];
     let reverse = [triangle[0], triangle[2], triangle[1]];

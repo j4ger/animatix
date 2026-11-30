@@ -1,14 +1,19 @@
 //! Orthographic ray intersections with opaque solids. Plane artwork stays in the
 //! vector scene and is composited in ray order through scan-converted clips.
-use super::{Camera, EntityId, Kind, Pose, Timeline, V3, math::*};
+use super::math::unit;
+use super::{Camera, EntityId, Kind, ModelSample, Pose, ProjectedGeometry, Timeline, V3, math::*};
 use crate::{
     primitives::{RenderFrame, RenderOutputs},
     scene::Scene,
     timeline::TrackAccessor,
 };
 use kurbo::{Affine, BezPath, Circle, Point, Rect, Shape};
-use std::collections::{BTreeMap, HashMap};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
 mod cache;
+mod hidden_stroke;
 mod patches;
 mod plane_order;
 pub(in crate::timeline) use cache::SpatialRasterCache;
@@ -66,22 +71,116 @@ struct Surface {
     constant: f64,
     front: f64,
     bounds: Rect,
+    sections: Option<Arc<[SectionPlane]>>,
 }
 impl Surface {
     fn depth(&self, q: V3) -> f64 {
         (self.constant - dot(q, self.normal)) / self.front
+    }
+
+    // On a flat mounted surface, every model half-space projects to a
+    // half-plane. Clip the vector artwork itself before painter-order blending.
+    fn clip_authored_art(&mut self, sections: &[SectionPlane], camera: Camera, inverse: Affine) {
+        let b = self.bounds;
+        let mut polygon = vec![
+            Point::new(b.x0, b.y0),
+            Point::new(b.x1, b.y0),
+            Point::new(b.x1, b.y1),
+            Point::new(b.x0, b.y1),
+        ];
+        for section in sections {
+            let distance = |p: Point| {
+                let local = inverse * p;
+                let q = add(mul(camera.right, local.x), mul(camera.down, local.y));
+                dot(section.normal, add(q, mul(camera.eye, self.depth(q)))) - section.offset + 1e-7
+            };
+            let Some(mut prev) = polygon.last().copied() else {
+                break;
+            };
+            let mut prev_distance = distance(prev);
+            let mut clipped = Vec::with_capacity(polygon.len() + 1);
+            for &next in &polygon {
+                let next_distance = distance(next);
+                if (prev_distance >= 0.) != (next_distance >= 0.) {
+                    let u = prev_distance / (prev_distance - next_distance);
+                    clipped.push(prev + (next - prev) * u);
+                }
+                if next_distance >= 0. {
+                    clipped.push(next);
+                }
+                prev = next;
+                prev_distance = next_distance;
+            }
+            polygon = clipped;
+        }
+        let artwork = std::mem::replace(&mut self.scene, Scene::new());
+        if polygon.len() >= 3 {
+            let mut path = BezPath::new();
+            path.move_to(polygon[0]);
+            for &point in &polygon[1..] {
+                path.line_to(point);
+            }
+            path.close_path();
+            self.scene.push_clip(peniko::Fill::NonZero, Affine::IDENTITY, &path);
+            self.scene.append(&artwork, None);
+            self.scene.pop_layer();
+        }
     }
 }
 struct Contents {
     patches: Option<Vec<patches::Patch>>,
     deferred_meshes: Vec<objects::DeferredMesh>,
     solids: Vec<(usize, Solid)>,
+    hidden_strokes: Vec<hidden_stroke::HiddenStroke>,
     planes: Vec<(usize, Surface)>,
     bounds: Option<Rect>,
     serial: usize,
     authored: bool,
     light: V3,
     paint: Vec<Paint>,
+}
+
+/// A normalized half-space in Space3D model coordinates. Points on the plane
+/// are retained; the discarded side is below the authored offset.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SectionPlane {
+    normal: V3,
+    offset: f64,
+}
+
+impl SectionPlane {
+    fn from_local(normal: V3, offset: f64, pose: Pose) -> Self {
+        let normal = unit(normal);
+        let point = add(pose.o, pose.vector(mul(normal, offset)));
+        let normal = unit(pose.vector(normal));
+        Self {
+            normal,
+            offset: dot(point, normal),
+        }
+    }
+
+    fn keeps(self, camera: Camera, pt: Point, depth: f64) -> bool {
+        let point =
+            add(add(mul(camera.right, pt.x), mul(camera.down, pt.y)), mul(camera.eye, depth));
+        dot(self.normal, point) >= self.offset - 1e-7
+    }
+}
+
+fn section_planes(
+    geometry: &ProjectedGeometry,
+    sample: ModelSample,
+    pose: Pose,
+    inherited: Option<Arc<[SectionPlane]>>,
+) -> Option<Arc<[SectionPlane]>> {
+    let Some(section) = &geometry.section else {
+        return inherited;
+    };
+    let mut sections = inherited.as_deref().map_or_else(Vec::new, |sections| sections.to_vec());
+    let Some(offset) = sample.section_offset else {
+        return Some(sections.into());
+    };
+    sections.push(SectionPlane::from_local(section.normal, f64::from(offset), pose));
+    Some(sections.into())
 }
 impl Contents {
     fn include(&mut self, b: Rect) {
@@ -115,6 +214,7 @@ impl Timeline {
                 .then(Vec::new),
             deferred_meshes: vec![],
             solids: vec![],
+            hidden_strokes: vec![],
             planes: vec![],
             bounds: None,
             serial: 0,
@@ -122,8 +222,23 @@ impl Timeline {
             light: settings.light,
             paint: vec![],
         };
+        let root_sections = section_planes(settings, root_sample, Pose::ID, None);
+        if root_sections.is_some() {
+            items.patches = None;
+        }
         for &id in &self.world.hierarchy(root).children {
-            self.collect_space(id, world, camera, Pose::ID, None, 1., frame, out, &mut items);
+            self.collect_space(
+                id,
+                world,
+                camera,
+                Pose::ID,
+                None,
+                root_sections.clone(),
+                1.,
+                frame,
+                out,
+                &mut items,
+            );
         }
         let Some(bounds) = items.bounds else { return };
         let canvas = Rect::new(
@@ -171,6 +286,7 @@ impl Timeline {
         if items.deferred_meshes.is_empty()
             && items.solids.is_empty()
             && items.planes.len() == 1
+            && items.planes[0].1.sections.is_none()
             && !pick
             && !items.authored
         {
@@ -187,6 +303,8 @@ impl Timeline {
             return;
         }
         objects::materialize_meshes(items, camera, world);
+        let hidden_bins = (!items.hidden_strokes.is_empty() && !items.authored)
+            .then(|| hidden_stroke::SolidBins::build(&items.solids));
         let space = cache::RasterSpace {
             world,
             camera,
@@ -214,6 +332,7 @@ impl Timeline {
                         &items.solids[start..end],
                         actor_bounds,
                         world,
+                        camera,
                         bounds,
                         scale,
                         &mut image,
@@ -225,9 +344,16 @@ impl Timeline {
         if !items.authored || pick {
             // Bound each transient RGBA allocation and GPU image dimension.
             for_pixels(bounds, scale, |chunk| {
-                raster
-                    .chunks
-                    .push(Self::raster_chunk(items, camera, world, chunk, scale, pick, out));
+                raster.chunks.push(Self::raster_chunk(
+                    items,
+                    hidden_bins.as_ref(),
+                    camera,
+                    world,
+                    chunk,
+                    scale,
+                    pick,
+                    out,
+                ));
             });
         }
         raster.paint(items, bounds, out.scene);
@@ -237,6 +363,7 @@ impl Timeline {
     }
     fn raster_chunk(
         items: &Contents,
+        hidden_bins: Option<&hidden_stroke::SolidBins>,
         camera: Camera,
         world: Affine,
         bounds: Rect,
@@ -247,7 +374,7 @@ impl Timeline {
         let (w, h) = (bounds.width() as usize, bounds.height() as usize);
         let inv = world.inverse();
         let trace = |pt: Point, indices: &[usize]| {
-            trace_solids(&items.solids, indices, pt, inv * pt, items.authored)
+            trace_solids(&items.solids, indices, pt, inv * pt, items.authored, camera)
         };
         let mut tiles = Tiles::new(&items.solids, &items.planes, bounds, scale);
         let paint_pixels = !items.authored && !items.solids.is_empty();
@@ -256,7 +383,7 @@ impl Timeline {
         } else {
             Vec::new()
         };
-        if paint_pixels {
+        if paint_pixels && items.solids.iter().all(|(_, solid)| solid.sections.is_none()) {
             tiles.classify_interiors(&items.solids, bounds, scale, inv);
         }
         let mut clips: BTreeMap<(usize, usize), Runs> = BTreeMap::new();
@@ -312,6 +439,11 @@ impl Timeline {
                             continue;
                         }
                         let depth = surface.depth(q);
+                        if surface.sections.as_deref().is_some_and(|sections| {
+                            !sections.iter().all(|plane| plane.keeps(camera, inv * pt, depth))
+                        }) {
+                            continue;
+                        }
                         if if items.authored {
                             solid_order.is_none_or(|v| *order > v)
                         } else {
@@ -358,6 +490,16 @@ impl Timeline {
         if paint_pixels {
             draw_pixels(&mut image, bounds, scale, pixels);
         }
+        hidden_stroke::paint_chunk(
+            items,
+            hidden_bins,
+            camera,
+            world,
+            bounds,
+            scale,
+            pick,
+            &mut image,
+        );
         for (id, regions) in hits {
             out.hit_regions
                 .extend(regions.rects.into_iter().map(|r| crate::timeline::HitRegion::new(id, r)));
@@ -371,7 +513,7 @@ impl Timeline {
                 }
                 (id, path)
             })
-            .collect();
+            .collect::<Vec<_>>();
         cache::RasterChunk { image, clips }
     }
     fn collect_space(
@@ -381,6 +523,7 @@ impl Timeline {
         cam: Camera,
         parent: Pose,
         owner_size: Option<[f32; 3]>,
+        inherited_sections: Option<Arc<[SectionPlane]>>,
         parent_opacity: f32,
         frame: &RenderFrame,
         out: &mut RenderOutputs,
@@ -420,6 +563,7 @@ impl Timeline {
                     | Kind::Line
                     | Kind::Arrow
                     | Kind::HeightField
+                    | Kind::Tube
             )
             && local_opacity > 0.
             && local_opacity < 1.
@@ -435,6 +579,12 @@ impl Timeline {
             return;
         };
         let pose = sample.placed(g, parent, owner_size, cam);
+        let sections = section_planes(g, sample, pose, inherited_sections);
+        if sections.is_some() {
+            // Triangle patches do not carry section half-spaces. Clipped
+            // spaces use the reference ray raster for paint and picking.
+            items.patches = None;
+        }
         let isolate =
             items.authored && opacity < 1. && (g.kind == Kind::Group || g.kind.has_faces());
         if isolate {
@@ -451,22 +601,44 @@ impl Timeline {
             | Kind::Curve
             | Kind::Line
             | Kind::Arrow
+            | Kind::Tube
             | Kind::HeightField
                 if draws_self && !omit =>
             {
+                let start = items.solids.len();
+                let hidden_start = items.hidden_strokes.len();
                 self.collect_solid(id, g, sample, world, cam, pose, opacity, frame, out, items);
+                if sections.is_some() {
+                    for (_, solid) in &mut items.solids[start..] {
+                        solid.sections = sections.clone();
+                    }
+                    for stroke in &mut items.hidden_strokes[hidden_start..] {
+                        stroke.sections = sections.clone();
+                    }
+                }
             },
             Kind::Plane => {
+                let start = items.planes.len();
                 self.collect_plane(id, world, cam, pose, owner_size, opacity, frame, out, items);
+                if let Some((_, plane)) = items.planes.get_mut(start) {
+                    if items.authored
+                        && let Some(cuts) = sections.as_deref()
+                    {
+                        plane.clip_authored_art(cuts, cam, world.inverse());
+                    }
+                    plane.sections = sections;
+                }
                 return;
             },
             Kind::Group
+            | Kind::Anchor
             | Kind::Box
             | Kind::Sphere
             | Kind::Cylinder
             | Kind::Curve
             | Kind::Line
             | Kind::Arrow
+            | Kind::Tube
             | Kind::HeightField => {},
             Kind::Space => return,
         }
@@ -477,6 +649,7 @@ impl Timeline {
                 cam,
                 pose,
                 sample.face_owner(g.kind),
+                sections.clone(),
                 opacity,
                 frame,
                 out,
@@ -608,6 +781,7 @@ impl Timeline {
                 constant: dot(pose.o, pose.n),
                 front,
                 bounds,
+                sections: None,
             },
         ));
     }

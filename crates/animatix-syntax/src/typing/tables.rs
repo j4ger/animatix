@@ -11,7 +11,9 @@ pub fn spatial_property_type(domain: Domain, actor: &str, property: &str) -> Opt
     Some(match model_property_type(actor, property)? {
         ModelPropertyType::Vec3 => Type::Vec3,
         ModelPropertyType::CurveFunction => function_type(1, Type::Vec3),
-        ModelPropertyType::SurfaceFunction => function_type(2, Type::Num),
+        ModelPropertyType::SurfaceFunction => {
+            function_type(2, Type::Union(vec![Type::Num, Type::Vec3]))
+        },
     })
 }
 

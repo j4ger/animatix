@@ -36,6 +36,16 @@ fn make_env() -> TypeEnv<'static> {
     TypeEnv::new(Box::leak(Box::new(components)), Box::leak(Box::new(HashMap::new())))
 }
 
+#[test]
+fn anchor_type_exposes_only_its_center_point() {
+    let env = crate::typing::TypeEnv::new();
+    let anchor = crate::typing::Type::Actor("Anchor".into());
+    assert_eq!(env.lookup_property(&anchor, "center"), Some(crate::typing::Type::Vec2));
+    for member in ["right", "origin", "centroid", "opacity"] {
+        assert_eq!(env.lookup_property(&anchor, member), None, "Anchor must not expose {member}");
+    }
+}
+
 fn make_rich_probe_env() -> TypeEnv<'static> {
     let components = HashMap::from([(
         "Probe".to_string(),

@@ -164,6 +164,9 @@ impl ContainerMetadata {
                 if !world.exists(*child_id) {
                     return None;
                 }
+                if !world.caps(*child_id).participates_in_layout() {
+                    return None;
+                }
                 let geometry = world.geometry(*child_id);
                 // A child needs a measured `layout_size`, OR a size spec the
                 // layout pass can resolve (`Percent`/`Fill`/`Auto`/`Fit`). The

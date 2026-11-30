@@ -10,7 +10,7 @@ Use these rules when generating `.amx` files:
 
 - Start with `config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }` unless the user asks otherwise.
 - Declare actors as `label: Type, prop: value`; animate later with keyframes (`#1s`) and assignments (`label.prop = value [800ms, ease: ease_out]`).
-- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Typst`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Emitter`, `Equation`, `Fragment`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
+- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Typst`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Emitter`, `Equation`, `Fragment`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
 - Avoid common hallucinations: `Circle` (use `Ellipse`), `Triangle` (use `Polygon`), `Chart`/`Diagram` (use `Graph`/`PlotCurve`), and `Group3D` (use `Group` in a `Space3D`).
 - For a fixed custom color use `hex_color("ff2d55")`, or `hex_color("ff2d5580")` with alpha. Use `rgb(...)` or `rgba(...)` to compute a color from expressions. Prefer scheme tokens such as `accent.primary` when following a palette.
 - Timeline operations are ordinary function calls with parentheses: `fade_in(target: title, duration: 1s, ease: ease_out)`. Positional arguments come before named arguments; animation targets are explicit `target:` or `targets:` parameters. `duration`, `delay`, and `ease` are ordinary parameters. Do not add a call-site `[ ... ]` suffix.
@@ -42,7 +42,7 @@ Use these rules when generating `.amx` files:
 | Expressions | `Expr::Index` | Yes | Runtime-real | Yes | Yes | Array/vector/string index: `items[0]`, `pos[1]`, `text[0]` |
 | Expressions | `Expr::Construct` | Yes | Runtime-real | Yes | Yes | Object construction: `Point { x: 10, y: 20 }` |
 | Primitives | All shapes (`Text`, `Typst`, `Svg`, `Image`, `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Mask`, etc.) | Yes | Runtime-real | Yes | Yes | See the [primitive reference](primitives.md) |
-| Orthographic 3D | `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Plane`, `SurfacePlot` and model-space groups and strokes | Yes | Runtime-real | Yes | Yes | [Local model spaces](#orthographic-model-spaces) with animated views, depth-tested plots and mounted 2D artwork |
+| Orthographic 3D | `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Tube`, `Plane`, `SurfacePlot` and model-space groups and strokes | Yes | Runtime-real | Yes | Yes | [Local model spaces](#orthographic-model-spaces) with animated views, depth-tested plots and mounted 2D artwork |
 | Primitives | `Code` | Yes | Runtime-real | Yes | Yes | `language` selects Typst syntax highlighting; token colours follow the colorscheme (empty/unknown renders plain). See [31_code.amx](https://github.com/j4ger/animatix/blob/fb1aee420f42e86e08f95f3e8e223394d9955056/examples/basics/31_code.amx) |
 | Plotting | `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane` | Yes | Runtime-real | Yes | Yes | `PlotCurve` with `kind: cartesian|polar|parametric|implicit`. |
 | Post-processing | `Filter` scope + ordered effect chain (14 built-ins) | Yes | Runtime-real | Yes | Yes | Effects are labelled child declarations of a `Filter` scope (`soft: Blur, radius: 10`); animate with `scope.stage.param = value`. GPU-only; no backend means skip + diagnostic. See the [effects reference](effects.md) |
@@ -1164,13 +1164,15 @@ including `Text` with the same `at` syntax used on the canvas.
 |---|---|
 | Space3D | `view` accepts `"iso"`, the six face names, or `ortho(azimuth_deg:…, pitch_deg:…)`. Pitch ranges from −90° to 90°. Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
 | Group | Uses `at` on a 2D canvas or surface and `xyz` inside a model. Descendants inherit the group's pose. |
+| Anchor | A named point. Use `at:(x,y)` on Canvas or Surface and `xyz:(x,y,z)` in Model. Read its projected scene-space `.center` to drive a canvas annotation. |
 | Plane | `mount` selects top (default), bottom, front, back, left, right or camera. A camera-mounted plane follows its projected anchor and faces the active camera. Local artwork uses 2D actors. For fixed mounts, set `double_sided:false` to hide the back. Edge-on surfaces disappear. |
 | Box3D | `size:(width,depth,height)` gives the full positive edge lengths. Optional `@front`, `@back`, `@left`, `@right`, `@top` and `@bottom` slots clip artwork to the face. |
 | Sphere | `radius` is positive. `xyz` places the center. The curved surface participates in depth tests against other geometry. |
 | Cylinder | `radius` and full `height` are positive and animatable. The cylinder is centered at `xyz` along local +Z. Rotate it with `rotate_deg`. Its side and two caps participate in depth tests. Fill `@top` or `@bottom` with artwork clipped to the disc. |
 | Line and Arrow | Use local Vec3 endpoints `from:(x,y,z)` and `to:(x,y,z)`. Stroke width and arrowhead size are drawn in the projected plane. |
 | PlotCurve | Use `func:(u)=>(x,y,z)` and optionally `kind:"parametric"`. The default `t_domain` is `(0, 2π)`. `tolerance` (default 0.5 model units) and `max_depth` (default 5, range 0–6) bound adaptive sampling. |
-| SurfacePlot | `func:(x,y)=>z` samples a height field across `x_domain` and `y_domain`, both defaulting to `(-1,1)`. `resolution` is the number of samples per axis (default 33, range 2–65). Return `null` to omit a sample. |
+| Tube | `func:(u)=>(x,y,z)` defines a continuous centerline in model coordinates; `t_domain` defaults to `(0,2π)`. A positive `radius` sets the circular cross-section in model units. `stroke_progress` reveals it by sampled centerline arc length and caps the moving end. Sampling starts with 32 intervals and subdivides at most five levels (1,024 segments maximum); each section uses 12 sides. Static samples reuse the generated mesh when the view changes. |
+| SurfacePlot | Return a height with `func:(x,y)=>z` or a model-space point with `func:(u,v)=>(x,y,z)`. `x_domain` and `y_domain` are the intervals for the first and second arguments. Both default to `(-1,1)`. `resolution` is the sample count per axis (default 33, range 2–65). Return `null` to omit a sample. |
 
 ```amx
 #0s
@@ -1202,7 +1204,7 @@ layout uses a square of side `2 * radius` before clipping to the disc.
 Radius keyframes resize percentage-based artwork. A frame-time `always`
 radius override changes geometry and clipping, but not cap layout.
 
-Box, sphere, cylinder and height field support `color` and `shade:"matte"` (default) or `"flat"`.
+Box, sphere, cylinder, Tube and SurfacePlot support `color` and `shade:"matte"` (default) or `"flat"`.
 `light_dir` on the space is a nonzero model-space vector pointing toward the light.
 Set `order:"authored"` on the space for declaration-order compositing. The default
 `"depth"` uses surface intersections. For translucent geometry or overlapping model groups with fractional opacity, choose authored order.
@@ -1210,15 +1212,30 @@ Use `fade_out` or `fade_in` on a solid, Plane, model Group, or Space3D to animat
 that actor's overall opacity. A Space3D fade is composited after the whole model;
 model Groups and solids with fractional opacity use `order:"authored"` for
 consistent compositing across their geometry.
+To reveal a cross-section, declare a finite nonzero `section_normal` on a
+`Space3D` or a model-space `Group`. The normal is normalized in the host's
+local model coordinates. The retained half satisfies
+`dot(normal, point) >= section_offset`. The signed offset defaults to zero
+and accepts keyframes. Moving the group moves the cut with its geometry.
+Nested cuts intersect and each group affects only its own descendants.
+Box3D, Sphere and Cylinder expose a filled cut face using the solid's material.
+Tube and SurfacePlot expose the edges of their clipped triangle meshes.
+[Moving section](../examples/spatial/section.amx)
+
+In the default depth order, set `hidden_stroke` on a model Line, Arrow or
+PlotCurve to color the occluded parts of its stroke as dashes. Opaque solids and mesh triangles occlude the line. The effect applies
+to an Arrow's shaft; its filled head uses ordinary depth rendering. Its ordinary
+`stroke` still colors visible spans. Picking follows the visible geometry, so
+an occluded stroke leaves the front solid selectable. [Hidden-line drawing](../examples/spatial/hidden-line.amx)
+
 A fixed face is an actor: `box.faces.front` selects the front of a box and
 `stem.faces.top` selects a cylinder cap. Its `.center` is the geometric center
 projected into scene space (Vec2). It follows the model and camera even when
 the face is occluded or edge-on. Box3D has six faces; Cylinder has `top` and
 `bottom`. Use `solid.face(name)` when the name is computed.
 
-For a reusable component, put a named
-actor at the mounting point (for example, an opacity-zero `tip` at the origin of
-`@top`) and let the caller read `gauge.tip.center`. This is a scene-space position
+For a reusable component, declare `tip: Anchor, at:(0,0)` inside `@top`
+and let the caller read `gauge.tip.center`. This is a scene-space position
 that follows the part and camera, regardless of whether the face is visible.
 The caller does not need the name of the solid or its face.
 [Working shaft-tip example](../examples/spatial/cylinder-tip.amx).
@@ -1563,7 +1580,7 @@ During video export, all `Audio` actors from the current scene or scheduled comp
 
 **Containers:** `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Mask`, `Equation`
 
-**Model spaces:** `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Plane`, `SurfacePlot`
+**Model spaces:** `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Plane`, `SurfacePlot`, `Tube`, `Anchor`
 
 **Annotations:** `Callout`, `Legend`, `Connector`, `Captions`
 

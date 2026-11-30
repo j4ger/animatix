@@ -1,0 +1,31 @@
+// A general two-parameter surface; the inclusive domain endpoints meet at both seams.
+config { canvas_size:(864,486), duration:6 }
+
+let major = 150
+let minor = 58
+let torus_point = (u, v) => (
+  (major + minor * cos(v)) * cos(u),
+  (major + minor * cos(v)) * sin(u),
+  minor * sin(v)
+)
+
+#0s
+  backdrop: Rect, at:(432,243), size:(864,486), color:hex_color("101d29")
+  title: Text, at:(54,68), text_anchor:"left", text:"A parametric surface",
+    font_size:34, font_weight:700, color:hex_color("f3f3ea")
+  note: Text, at:(56,104), text_anchor:"left", text:"(u, v) maps to a point in 3D",
+    font_size:17, color:hex_color("a9b7bc")
+  model: Space3D, at:(432,270), scale:0.96,
+    view:ortho(azimuth_deg:24,pitch_deg:24), light_dir:(-0.4,-0.5,0.8) {
+    surface: SurfacePlot, func:torus_point,
+      x_domain:(0,2*pi), y_domain:(0,2*pi), resolution:49,
+      color:hex_color("59b9ab")
+  }
+  guide: Text, at:(55,438), text_anchor:"left",
+    text:"Periodic endpoints close the mesh seams", font_size:15,
+    color:hex_color("71ddc7")
+
+#1s
+  model.view = ortho(azimuth_deg:148,pitch_deg:58) [4.5s, ease:ease_in_out]
+
+#6s

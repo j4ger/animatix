@@ -219,7 +219,9 @@ fn face_members(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
 }
 
 fn member_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
-    use animatix_core::builtins::members::{ACTOR_GEOMETRY_MEMBERS, BOX_POINT_MEMBERS};
+    use animatix_core::builtins::members::{
+        ACTOR_GEOMETRY_MEMBERS, ANCHOR_POINT_MEMBERS, BOX_POINT_MEMBERS,
+    };
     use animatix_syntax::{ast::Expr, typing::Type};
     let mut ty =
         symbols.infer_expr_type(&Expr::Path(receiver.split('.').map(str::to_owned).collect()));
@@ -249,6 +251,12 @@ fn member_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionIt
             .collect();
     }
     let (names, additional, detail, detail_message) = match ty {
+        Type::Actor(ref actor) if actor == "Anchor" => (
+            ANCHOR_POINT_MEMBERS,
+            &[][..],
+            "Vec2 · read-only anchor point",
+            CompletionDetail::ReadOnlyGeometry,
+        ),
         Type::Actor(_) | Type::Component(_) => (
             BOX_POINT_MEMBERS,
             ACTOR_GEOMETRY_MEMBERS,

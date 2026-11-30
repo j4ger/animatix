@@ -7,7 +7,7 @@ component Gauge {
   stem: Cylinder, xyz:(0,0,28), radius:16, height:56, color:shaft_ink {
     @top {
       // Cap-local origin. The actor supplies a position without drawing.
-      tip: Ellipse, at:(0,0), size:(2,2), opacity:0
+      tip: Anchor, at:(0,0)
     }
   }
   pub fn extend() {

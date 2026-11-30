@@ -9,7 +9,7 @@ use crate::timeline::plot::{
 use animatix_core::spatial::SpatialRole;
 use std::{cell::RefCell, sync::Arc};
 
-type Segments = Arc<[[V3; 2]]>;
+pub(super) type Segments = Arc<[[V3; 2]]>;
 
 pub(super) fn model_path_property(role: SpatialRole, name: &str) -> bool {
     match role {
@@ -17,6 +17,7 @@ pub(super) fn model_path_property(role: SpatialRole, name: &str) -> bool {
         SpatialRole::Curve => {
             matches!(name, "kind" | "func" | "t_domain" | "tolerance" | "max_depth")
         },
+        SpatialRole::Tube => matches!(name, "func" | "t_domain"),
         _ => false,
     }
 }
@@ -43,6 +44,8 @@ pub(super) struct Curve {
     domain: [f64; 2],
     tolerance: f64,
     max_depth: usize,
+    #[cfg_attr(feature = "serde", serde(default))]
+    strict: bool,
     #[cfg_attr(feature = "serde", serde(skip))]
     samples: RefCell<Option<(SampleCacheKey, Segments)>>,
 }
@@ -59,7 +62,7 @@ fn source(value: Value) -> Result<FuncSource, String> {
         Value::Closure(args, body, captures) if args.len() == 1 => {
             Ok(FuncSource::Compiled(args, body, captures))
         },
-        _ => Err("A model PlotCurve expects func: (u) => (x,y,z)".into()),
+        _ => Err("A model centerline expects func: (u) => (x,y,z)".into()),
     }
 }
 
@@ -78,7 +81,7 @@ impl ModelPath {
                 .map(|p| super::super::evaluate_expr(&p.value, env).map_err(|e| e.to_string()))
                 .transpose()
         };
-        if role != SpatialRole::Curve {
+        if !matches!(role, SpatialRole::Curve | SpatialRole::Tube) {
             let mut path = old.cloned().unwrap_or_else(|| {
                 Self::Segment(Box::new(Segment {
                     from: PropertyTrack::new([0.; 3]),
@@ -94,7 +97,8 @@ impl ModelPath {
             }
             return Ok(path);
         }
-        if let Some(kind) = property("kind")?
+        if role == SpatialRole::Curve
+            && let Some(kind) = property("kind")?
             && !matches!(&kind,Value::Str(s) if s=="parametric")
         {
             return Err("A model PlotCurve uses kind:\"parametric\"".into());
@@ -108,6 +112,7 @@ impl ModelPath {
                 domain: DEFAULT_PARAMETER_DOMAIN,
                 tolerance: 0.5,
                 max_depth: 5,
+                strict: role == SpatialRole::Tube,
                 samples: RefCell::new(None),
             })
         };
@@ -283,9 +288,12 @@ impl Curve {
                 let value = evaluate_compiled_expr(body, env);
                 match value {
                     Ok(Value::Vec3(v)) => p = add(p, mul(v, *weight)),
-                    Ok(_) => return Err("A model PlotCurve must return Vec3".to_owned()),
+                    Ok(_) => return Err("A model centerline function must return Vec3".to_owned()),
                     Err(e) => return Err(e.to_string()),
                 }
+            }
+            if self.strict && !p.iter().all(|value| value.is_finite()) {
+                return Err("A Tube centerline function must return finite Vec3 values".into());
             }
             Ok(p)
         };

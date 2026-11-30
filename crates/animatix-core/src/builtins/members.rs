@@ -15,3 +15,6 @@ pub const BOX_POINT_MEMBERS: &[&str] = &[
 
 /// Additional read-only points on an actor.
 pub const ACTOR_GEOMETRY_MEMBERS: &[&str] = &["origin", "centroid"];
+
+/// The only geometric read exposed by a geometry-free Anchor actor.
+pub const ANCHOR_POINT_MEMBERS: &[&str] = &["center"];

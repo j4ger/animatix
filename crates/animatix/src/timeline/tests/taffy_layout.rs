@@ -214,6 +214,29 @@ row: Row, gap: 16, padding: 20, size: (900, 120) {
     assert!(width("b") > 100.0, "fill child must not collapse, got {}", width("b"));
 }
 
+#[test]
+fn geometry_free_anchor_does_not_displace_layout_siblings() {
+    for container in ["Row", "Col", "Grid", "Stack"] {
+        let position_of_b = |middle: &str| {
+            let cols = if container == "Grid" { "cols:2, " } else { "" };
+            let source = format!(
+                "#0s\nlayout: {container}, {cols}gap:10, size:(200,100) {{\n  a: Rect, size:(20,20)\n{middle}  b: Rect, size:(20,20)\n}}"
+            );
+            let (stmts, errors) = animatix_syntax::parser::parse_source(&source);
+            assert!(errors.is_empty(), "{container}: {errors:?}");
+            let timeline = Timeline::build(&stmts.expect("parsed AST"));
+            let id = timeline.world.get_id("b").expect("second layout sibling");
+            timeline.world.geometry(id).position.get(0, [0.0, 0.0])
+        };
+        let baseline = position_of_b("");
+        let with_anchor = position_of_b("  tip: Anchor, at:(35,0)\n");
+        assert_eq!(
+            with_anchor, baseline,
+            "the point marker must not participate in {container} layout"
+        );
+    }
+}
+
 /// A container that sizes children by percentage but declares no `size` has no
 /// parent box to resolve against. It must say so rather than silently
 /// resolving against its own content-driven width.

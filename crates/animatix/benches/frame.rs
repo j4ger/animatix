@@ -12,6 +12,7 @@ mod scaling;
 mod scaling_breakdown;
 mod scaling_no_cache;
 mod scrubbing;
+mod spatial_native;
 mod static_scene;
 mod static_scene_item_collection;
 mod support;
@@ -25,6 +26,7 @@ fn bench_frame_target(c: &mut Criterion) {
     layout_invalidation::bench_layout_invalidation(c);
     timeline_eval::bench_timeline_evaluate(c);
     scrubbing::bench_scrubbing(c);
+    spatial_native::bench_spatial_native(c);
     static_scene::bench_static(c);
     static_scene_item_collection::bench_static_item_collection(c);
     visibility_culling::bench_visibility(c);

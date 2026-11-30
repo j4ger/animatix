@@ -20,11 +20,14 @@ pub enum SpatialRole {
     Group,
     Space,
     Plane,
+    /// A named, non-visual point in the coordinate domain inherited from its parent.
+    Anchor,
     Box,
     Sphere,
     Line,
     Arrow,
     Curve,
+    Tube,
     HeightField,
     Cylinder,
 }
@@ -49,17 +52,26 @@ impl SpatialRole {
             _ => &[],
         }
     }
+    /// Whether this actor is only a positional marker and cannot own children.
+    pub const fn no_children(self) -> bool {
+        matches!(self, Self::Anchor)
+    }
     pub const fn model_only(self) -> bool {
         matches!(
             self,
-            Self::Plane | Self::Box | Self::Sphere | Self::HeightField | Self::Cylinder
+            Self::Plane
+                | Self::Box
+                | Self::Sphere
+                | Self::HeightField
+                | Self::Cylinder
+                | Self::Tube
         )
     }
     pub const fn model_stroke(self) -> bool {
         matches!(self, Self::Line | Self::Arrow | Self::Curve)
     }
     pub const fn leaf_in_model(self) -> bool {
-        matches!(self, Self::Sphere | Self::HeightField) || self.model_stroke()
+        matches!(self, Self::Sphere | Self::HeightField | Self::Tube) || self.model_stroke()
     }
 }
 
@@ -93,10 +105,26 @@ impl Domain {
                 | "scale" | "rotate_x" | "rotate_y" | "elevation",
             ) => Some("Use xyz and rotate_deg to place a model in Space3D"),
             (Self::Model, "blend") => Some("Model-space blending is not implemented"),
+            (Self::Canvas | Self::Surface, "hidden_stroke") => {
+                Some("hidden_stroke is available only on Line, Arrow, or PlotCurve in Space3D")
+            },
             (Self::Canvas | Self::Surface, "xyz" | "rotate_deg") => {
                 Some("Use at on a 2D surface, or move its enclosing Plane with xyz")
             },
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Domain;
+
+    #[test]
+    fn hidden_stroke_is_scoped_to_model_domain() {
+        assert_eq!(Domain::Model.property_error("hidden_stroke"), None);
+        assert!(Domain::Canvas.property_error("hidden_stroke").is_some());
+        assert!(Domain::Surface.property_error("hidden_stroke").is_some());
+        assert_eq!(Domain::Model.property_error("stroke"), None);
     }
 }

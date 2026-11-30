@@ -124,7 +124,8 @@ impl Slot {
             (Some(role), Some(SlotName::Face(face))) => role.face_slots().contains(&face),
             (None, Some(SlotName::Face(_))) => false,
             (Some(role), Some(SlotName::Default)) => {
-                role.face_slots().is_empty()
+                !role.no_children()
+                    && role.face_slots().is_empty()
                     && !(self.domain == Some(Domain::Model) && role.leaf_in_model())
             },
             (None, Some(SlotName::Default)) => true,
@@ -205,6 +206,17 @@ impl<'a> Actor<'a> {
         if !property.applicable.includes(&caps, self.ty) {
             return Support::Denied(Restriction::MissingMember);
         }
+        if self.ty == "Group" && matches!(property.name, "section_normal" | "section_offset") {
+            match self.domain {
+                Some(Domain::Model) => {},
+                Some(_) => {
+                    return Support::Denied(Restriction::Spatial(
+                        "A section requires Space3D or a model-space Group",
+                    ));
+                },
+                None => return Support::Unknown,
+            }
+        }
         if self.domain.is_none()
             && [Domain::Canvas, Domain::Model]
                 .iter()
@@ -219,7 +231,7 @@ impl<'a> Actor<'a> {
                     || matches!((self.ty, property.name), ("Cylinder", "height"))
                     || matches!(
                         (self.ty, property.name),
-                        ("SurfacePlot", "func") | ("PlotCurve", "func")
+                        ("SurfacePlot" | "PlotCurve" | "Tube", "func")
                     )
             },
             Access::FrameWrite => frame_override(self.ty, caps, self.domain, property),
@@ -236,6 +248,13 @@ impl<'a> Actor<'a> {
 
     fn action_support(self, action: TimelineBuiltin) -> Support {
         use TimelineBuiltin::*;
+        if role_for_type(self.ty) == SpatialRole::Anchor
+            && !matches!(action, Move | Shift | Persist | Remove)
+        {
+            return Support::Denied(Restriction::Spatial(
+                "Anchor is a point and does not support this action.",
+            ));
+        }
         match action {
             Move | Shift | Rotate | Scale | Shake | Pulse | Bounce | SettleIn | PopIn | GrowIn
             | ShrinkOut => match self.domain {
@@ -279,8 +298,11 @@ pub fn frame_override(
 ) -> bool {
     let model = domain == Some(Domain::Model);
     match (role_for_type(ty), property.name) {
-        (SpatialRole::Curve | SpatialRole::HeightField, "func") if model => true,
+        (SpatialRole::Curve | SpatialRole::Tube | SpatialRole::HeightField, "func") if model => {
+            true
+        },
         (SpatialRole::Curve, "kind" | "t_domain" | "tolerance" | "max_depth") if model => false,
+        (SpatialRole::Tube, "t_domain") if model => false,
         (SpatialRole::HeightField, "x_domain" | "y_domain" | "resolution") if model => false,
         (SpatialRole::Line | SpatialRole::Arrow, "from" | "to") if model => true,
         (SpatialRole::Cylinder, "height") if model => true,
@@ -305,6 +327,7 @@ pub fn model_property_type(actor_type: &str, property: &str) -> Option<ModelProp
     match (role_for_type(actor_type), property) {
         (SpatialRole::Line | SpatialRole::Arrow, "from" | "to") => Some(ModelPropertyType::Vec3),
         (SpatialRole::Curve, "func") => Some(ModelPropertyType::CurveFunction),
+        (SpatialRole::Tube, "func") => Some(ModelPropertyType::CurveFunction),
         (SpatialRole::HeightField, "func") => Some(ModelPropertyType::SurfaceFunction),
         _ => None,
     }
@@ -376,6 +399,36 @@ mod tests {
             Actor::builtin("Group", None).supports(Operation::Property("xyz", Access::Declare)),
             Support::Unknown
         );
+    }
+
+    #[test]
+    fn anchor_only_offers_typed_placement_and_center_geometry() {
+        let canvas = Actor::builtin("Anchor", Some(Domain::Canvas));
+        let model = Actor::builtin("Anchor", Some(Domain::Model));
+        let surface = Actor::builtin("Anchor", Some(Domain::Surface));
+        assert_eq!(canvas.supports(Operation::Property("at", Access::Declare)), Support::Allowed);
+        assert!(canvas.supports(Operation::Property("xyz", Access::Declare)).is_denied());
+        assert_eq!(model.supports(Operation::Property("xyz", Access::Declare)), Support::Allowed);
+        assert!(model.supports(Operation::Property("at", Access::Declare)).is_denied());
+        assert_eq!(surface.supports(Operation::Property("at", Access::Declare)), Support::Allowed);
+        for property in ["opacity", "color", "size", "scale", "rotation", "offset"] {
+            assert!(
+                canvas.supports(Operation::Property(property, Access::Declare)).is_denied(),
+                "Anchor must not advertise {property}"
+            );
+        }
+        assert!(canvas.supports(Operation::Action(TimelineBuiltin::FadeIn)).is_denied());
+        assert_eq!(canvas.supports(Operation::Action(TimelineBuiltin::Move)), Support::Allowed);
+        assert!(
+            !Slot {
+                owner: Some(SpatialRole::Anchor),
+                ..Slot::root(Some(Domain::Canvas))
+            }
+            .exists()
+        );
+        let caps = canvas.caps.expect("built-in caps");
+        assert!(!caps.has_visual_content);
+        assert!(!caps.is_container);
     }
 
     #[test]

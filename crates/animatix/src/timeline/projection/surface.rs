@@ -1,4 +1,4 @@
-//! Model-space height fields sampled independently of camera and actor pose.
+//! Model-space surfaces sampled independently of camera and actor pose.
 
 use std::{cell::RefCell, sync::Arc};
 
@@ -156,17 +156,31 @@ impl SurfacePlot {
             })
             .collect();
         let mut sample = |x: f64, y: f64| {
-            let mut z = 0.0;
+            let mut point = [0.0; 3];
             for (weight, x_arg, y_arg, body, env) in &mut evaluators {
                 env.set_binding(x_arg, Value::Num(x));
                 env.set_binding(y_arg, Value::Num(y));
                 match evaluate_compiled_expr(body, env).map_err(|err| err.to_string())? {
-                    Value::Num(height) if height.is_finite() => z += height * *weight,
-                    Value::Num(_) | Value::Null => return Ok(None),
-                    _ => return Err("SurfacePlot func must return a number or null".into()),
+                    // A scalar keeps the original height-field interpretation. A Vec3
+                    // is a general parametric point; both forms are promoted before
+                    // blending so transitions between forms interpolate model positions.
+                    Value::Num(height) if height.is_finite() => {
+                        point[0] += x * *weight;
+                        point[1] += y * *weight;
+                        point[2] += height * *weight;
+                    },
+                    Value::Vec3(position) if position.iter().all(|value| value.is_finite()) => {
+                        for (component, value) in point.iter_mut().zip(position) {
+                            *component += value * *weight;
+                        }
+                    },
+                    Value::Num(_) | Value::Vec3(_) | Value::Null => return Ok(None),
+                    _ => {
+                        return Err("SurfacePlot func must return a number, Vec3, or null".into());
+                    },
                 }
             }
-            Ok(z.is_finite().then_some(z))
+            Ok(point.iter().all(|value| value.is_finite()).then_some(point))
         };
 
         let mesh = Arc::new(self.sample_grid(&mut sample)?);
@@ -178,7 +192,7 @@ impl SurfacePlot {
 
     fn sample_grid(
         &self,
-        sample: &mut impl FnMut(f64, f64) -> Result<Option<f64>, String>,
+        sample: &mut impl FnMut(f64, f64) -> Result<Option<[f64; 3]>, String>,
     ) -> Result<SurfaceMesh, String> {
         let count = self.resolution;
         let mut vertices = Vec::with_capacity(count * count);
@@ -187,9 +201,9 @@ impl SurfacePlot {
             let y = coordinate(self.y_domain, row, count);
             for column in 0..count {
                 let x = coordinate(self.x_domain, column, count);
-                index.push(sample(x, y)?.map(|z| {
+                index.push(sample(x, y)?.map(|position| {
                     let next = vertices.len();
-                    vertices.push([x, y, z]);
+                    vertices.push(position);
                     next
                 }));
             }
@@ -246,7 +260,7 @@ fn source(value: Value) -> Result<FuncSource, String> {
         Value::Closure(args, body, captures) if args.len() == 2 && args[0] != args[1] => {
             Ok(FuncSource::Compiled(args, body, captures))
         },
-        _ => Err("SurfacePlot expects func: (x, y) => z".into()),
+        _ => Err("SurfacePlot expects func: (x, y) => z or (u, v) => (x, y, z)".into()),
     }
 }
 
@@ -278,6 +292,18 @@ mod tests {
         )
     }
 
+    fn constant_point(point: [f64; 3]) -> Value {
+        Value::Closure(
+            vec!["u".into(), "v".into()],
+            Box::new(CompiledExpr::Const(Value::Vec3(point))),
+            CapturedEnv::default(),
+        )
+    }
+
+    fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
+        a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+    }
+
     fn height(plot: &SurfacePlot, t: u64, env: &Environment) -> f64 {
         plot.mesh(t, env, None).unwrap().vertices[0][2]
     }
@@ -298,7 +324,7 @@ mod tests {
         );
         // A hole at the lower-left corner requires the other diagonal.
         let mesh = plot
-            .sample_grid(&mut |x, y| Ok(((x, y) != (-1.0, -1.0)).then_some(x + y)))
+            .sample_grid(&mut |x, y| Ok(((x, y) != (-1.0, -1.0)).then_some([x, y, x + y])))
             .unwrap();
         assert_eq!(mesh.vertices, [[1.0, -1.0, 0.0], [-1.0, 1.0, 0.0], [1.0, 1.0, 2.0]]);
         assert_eq!(mesh.triangles, [[0, 2, 1]]);
@@ -382,6 +408,115 @@ mod tests {
         assert_eq!(late.vertices[0][2], 20.0);
         assert_eq!(early.vertices[0][2], 10.0);
         assert!(plot.animated());
+    }
+
+    #[test]
+    fn vec3_closure_samples_parametric_positions_over_xy_domains() {
+        let body = Expr::Tuple(vec![
+            Expr::Ident("u".into()),
+            Expr::Ident("v".into()),
+            Expr::Num(7.0),
+        ]);
+        let plot = SurfacePlot::declare(
+            None,
+            &[
+                Property::new("func", Expr::Closure(vec!["u".into(), "v".into()], Box::new(body))),
+                Property::new("x_domain", Expr::Tuple(vec![Expr::Num(0.0), Expr::Num(4.0)])),
+                Property::new("y_domain", Expr::Tuple(vec![Expr::Num(-2.0), Expr::Num(2.0)])),
+                Property::new("resolution", Expr::Num(3.0)),
+            ],
+            &Environment::new(),
+            0,
+        )
+        .unwrap();
+        let mesh = plot.mesh(0, &Environment::new(), None).unwrap();
+        assert_eq!(
+            mesh.vertices,
+            [
+                [0., -2., 7.],
+                [2., -2., 7.],
+                [4., -2., 7.],
+                [0., 0., 7.],
+                [2., 0., 7.],
+                [4., 0., 7.],
+                [0., 2., 7.],
+                [2., 2., 7.],
+                [4., 2., 7.],
+            ]
+        );
+        assert_eq!(mesh.triangles.len(), 8);
+        assert_eq!(mesh.bounds, [[0., -2., 7.], [4., 2., 7.]]);
+        assert!(Arc::ptr_eq(&mesh, &plot.mesh(2050, &Environment::new(), None).unwrap()));
+    }
+
+    #[test]
+    fn inclusive_domains_close_a_periodic_torus_without_extra_wrap_cells() {
+        let tau = std::f64::consts::TAU;
+        let plot = SurfacePlot::declare(
+            None,
+            &[
+                Property::new(
+                    "func",
+                    Expr::Closure(vec!["u".into(), "v".into()], Box::new(Expr::Num(0.0))),
+                ),
+                Property::new("x_domain", Expr::Tuple(vec![Expr::Num(0.0), Expr::Num(tau)])),
+                Property::new("y_domain", Expr::Tuple(vec![Expr::Num(0.0), Expr::Num(tau)])),
+                Property::new("resolution", Expr::Num(17.0)),
+            ],
+            &Environment::new(),
+            0,
+        )
+        .unwrap();
+        let mesh = plot
+            .sample_grid(&mut |u, v| {
+                let radius = 3.0 + v.cos();
+                Ok(Some([radius * u.cos(), radius * u.sin(), v.sin()]))
+            })
+            .unwrap();
+        let count = plot.resolution;
+        for index in 0..count {
+            let start_u = mesh.vertices[index * count];
+            let end_u = mesh.vertices[index * count + count - 1];
+            let start_v = mesh.vertices[index];
+            let end_v = mesh.vertices[(count - 1) * count + index];
+            assert!(distance_squared(start_u, end_u) < 1e-24);
+            assert!(distance_squared(start_v, end_v) < 1e-24);
+        }
+        assert_eq!(mesh.triangles.len(), 2 * (count - 1).pow(2));
+    }
+
+    #[test]
+    fn vector_and_scalar_samples_transition_in_model_space() {
+        let mut plot = declared(Expr::Num(0.0), 2);
+        let env = Environment::new();
+        plot.assign("func", constant_point([2., 4., 6.]), 100, 500, Easing::Linear)
+            .unwrap();
+        let start = plot.mesh(100, &env, None).unwrap();
+        let middle = plot.mesh(300, &env, None).unwrap();
+        let end = plot.mesh(500, &env, None).unwrap();
+        assert_eq!(start.vertices[0], [-1., -1., 0.]);
+        assert_eq!(middle.vertices[0], [0.5, 1.5, 3.]);
+        assert_eq!(end.vertices[0], [2., 4., 6.]);
+        assert_eq!(plot.mesh(300, &env, None).unwrap().vertices[0], middle.vertices[0]);
+        assert_eq!(plot.mesh(100, &env, None).unwrap().vertices[0], start.vertices[0]);
+    }
+
+    #[test]
+    fn non_finite_vec3_sample_is_omitted_and_wrong_result_type_errors() {
+        let plot = declared(
+            Expr::Tuple(vec![
+                Expr::Ident("x".into()),
+                Expr::Ident("y".into()),
+                Expr::Num(f64::NAN),
+            ]),
+            2,
+        );
+        let mesh = plot.mesh(0, &Environment::new(), None).unwrap();
+        assert!(mesh.vertices.is_empty());
+        assert!(mesh.triangles.is_empty());
+
+        let invalid = declared(Expr::Bool(true), 2);
+        assert!(invalid.mesh(0, &Environment::new(), None).unwrap_err().contains("Vec3"));
     }
 
     #[test]

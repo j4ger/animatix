@@ -336,6 +336,7 @@ stage: Space3D {
         ("kind:", "parametric"),
         ("kind:\"parametric\", func:", "(u) => (x, y, z)"),
         ("plot: SurfacePlot, func:", "(x, y) => z"),
+        ("plot: SurfacePlot, func:", "(u, v) => (x, y, z)"),
         ("mount:", "camera"),
     ] {
         let labels = complete_space(source, needle)
@@ -491,4 +492,33 @@ fn incomplete_declaration_in_a_cylinder_cap_offers_surface_actor_types() {
     let items = analyzer.completions_at(4, 12);
     assert!(items.iter().any(|i| i.kind == CompletionKind::Type && i.label == "Text"));
     assert!(!items.iter().any(|i| i.kind == CompletionKind::Type && i.label == "Cylinder"));
+}
+
+#[test]
+fn model_geometry_styles_and_section_controls_follow_the_edit_site() {
+    let source = r#"
+flat_group: Group, at:(0,0)
+flat_line: Line, from:(0,0), to:(10,0)
+rig: Space3D, view:"top" {
+  cut: Group, xyz:(0,0,0) {
+    guide: Line, from:(0,0,0), to:(10,0,0)
+    pipe: Tube, func:(u)=>(u,0,0), radius:2
+    flag: Plane { pin: Anchor, at:(0,0) }
+  }
+}
+"#;
+    for (position, label, expected) in [
+        ("rig: Space3D,", "section_normal", true),
+        ("cut: Group,", "section_offset", true),
+        ("flat_group: Group,", "section_offset", false),
+        ("guide: Line,", "hidden_stroke", true),
+        ("flat_line: Line,", "hidden_stroke", false),
+        ("pipe: ", "Tube", true),
+        ("pin: ", "Tube", false),
+        ("pin: ", "Anchor", true),
+        ("pipe: Tube, func:", "(u) => (x, y, z)", true),
+    ] {
+        let items = complete_space(source, position);
+        assert_eq!(items.iter().any(|item| item.label == label), expected, "{position}: {label}");
+    }
 }

@@ -144,6 +144,69 @@ measure CPU scene evaluation, not GPU throughput or a demonstrated speedup.
 The repeated-time and animated-varying-time modes must never be compared as
 before/after versions of one workload.
 
+### Native spatial CPU workload v1
+
+`frame` adds nine signal-only rows in
+[`spatial-native`](../crates/animatix/benches/fixtures/spatial-native/README.md):
+animated ordinary-2D and Space3D controls, full and partially revealed
+parametric Tube paths, a Vec3 SurfacePlot, matched section-clipping off/on
+cases, and matched hidden-stroke off/on occlusion cases. The section workload
+uses `section_normal` + `section_offset` on a model Group with opaque solids;
+the hidden-stroke workload puts a model Line behind an opaque Sphere. The
+fixed 64-sample time sequence forces camera motion and keeps normal mesh/sample
+caches active. `Timeline::evaluate_with_debug` measures CPU scene encoding and
+projection; it does not include GPU raster/readback or isolate Tube mesh
+construction. These rows have no new regression budget. Before a comparative
+run, use binaries from the exact baseline and candidate revisions; the base
+CLI predates the new Tube primitive and cannot render its fixtures.
+
+The candidate run used 10 Criterion samples per row, with 1s warmup and 1s
+measurement windows, after compilation had completed and the host was idle.
+Values below are mean estimates and their 95% confidence intervals. Fixture
+sizes are fixed inputs, not inferred output mesh sizes. On/off timings are
+workload-specific checks of these exact pairs; they do not generalize to all
+scenes or establish a speedup.
+
+| Criterion row | Fixture size | Mean CPU time (95% CI) |
+| --- | --- | ---: |
+| `ordinary_2d_control_32` | 32 Rects in one animated Group | 0.042 ms (0.037–0.049) |
+| `space3d_solids_camera_orbit` | 3 solids: Box3D, Sphere, Cylinder | 2.371 ms (2.259–2.488) |
+| `tube_parametric_uncut` | Helix, 32 initial parameter intervals, adaptive subdivision, 12 sweep sides | 11.202 ms (10.644–11.887) |
+| `tube_parametric_reveal` | Same helix, `stroke_progress:0.55` | 6.332 ms (6.121–6.574) |
+| `surfaceplot_torus_parametric_17` | 17×17 samples, 289 vertices, up to 512 triangles | 7.609 ms (7.440–7.798) |
+| `section_off_solids_camera_orbit` | 2 solids: Sphere, Cylinder; section disabled | 3.902 ms (3.679–4.185) |
+| `section_on_solids_camera_orbit` | Same 2 solids; section plane enabled | 3.471 ms (3.311–3.621) |
+| `hidden_stroke_off_occluded_model_line` | 1 model Line behind 1 Sphere; hidden stroke disabled | 2.012 ms (1.926–2.154) |
+| `hidden_stroke_on_occluded_model_line` | Same Line and Sphere; hidden stroke enabled | 1.940 ms (1.891–1.984) |
+
+#### Supplementary native CLI CPU probe
+
+A bounded 5-sample probe used the exact-head stripped debug-profile CLI and
+the integrated debug-profile CLI, alternating order for the two compatible
+controls. Each fresh process rendered one 480×270 frame at 5.25s through
+SwiftShader. The table reports median child user+system CPU time and the full
+sample range. Candidate-only rows have no old implementation to compare.
+These figures include CLI startup, scene build, GPU setup/readback, and PNG
+encoding; they are not CPU scene-evaluation timings. The run was serial, but
+overlapped release-dependency compilation, so host contention and wide sample
+ranges make it a smoke-level cost check only. No speedup or regression claim
+is inferred from these samples.
+
+| Fixture | Baseline `76ee92a3` median CPU (range) | Candidate median CPU (range) |
+| --- | ---: | ---: |
+| Animated ordinary 2D control | 1.863s (1.237–3.127) | 1.860s (1.241–1.932) |
+| Orbiting Space3D solids control | 2.176s (1.284–2.991) | 2.115s (1.877–3.081) |
+| Full parametric Tube | — | 1.761s (1.387–2.002) |
+| Partially revealed Tube | — | 2.178s (1.290–2.277) |
+| Parametric torus SurfacePlot | — | 1.725s (1.544–1.908) |
+| Section clipping off / on | — | 1.823s (1.310–2.297) / 1.624s (1.404–1.959) |
+| Hidden stroke off / on | — | 1.391s (1.258–1.763) / 2.161s (1.607–2.405) |
+
+The reproducible CPU scene-evaluation command, from `nix develop`, is
+`cargo bench --locked --offline -j2 -p animatix --bench frame -- spatial_native_cpu --sample-size 10 --measurement-time 1 --warm-up-time 1`.
+The baseline binary and source were built from commit `76ee92a3`; the CLI probe
+uses the stock image command and is only supplementary to Criterion.
+
 ### Frozen layout invalidation workload v1
 
 The six `layout_invalidation_v1/{static,color,size}/{16,64}` rows compare separately

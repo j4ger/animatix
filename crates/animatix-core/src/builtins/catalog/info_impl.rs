@@ -380,6 +380,15 @@ pub static GROUP: PrimitiveInfo =
     PrimitiveInfo::new("Group", "Group", icon_glyphs::FOLDER, ActorCategory::Container, GROUP_CAPS)
         .with_doc("Structural grouping and transform inheritance without arranging children.")
         .with_spatial(SpatialRole::Group);
+pub static ANCHOR: PrimitiveInfo = PrimitiveInfo::new(
+    "Anchor",
+    "Anchor",
+    icon_glyphs::ARROWS_OUT_CARDINAL,
+    ActorCategory::Annotation,
+    PrimitiveCapabilities::NONE,
+)
+.with_doc("A named, non-visual point in canvas, model, or surface coordinates.")
+.with_spatial(SpatialRole::Anchor);
 pub static SPACE3D: PrimitiveInfo = PrimitiveInfo::new(
     "Space3D",
     "Space3D",
@@ -430,6 +439,16 @@ pub static CYLINDER: PrimitiveInfo = PrimitiveInfo::new(
 .with_doc("An upright solid cylinder with radius, axial height, and top and bottom artwork caps.")
 .with_stub("radius: 30, height: 60")
 .with_spatial(SpatialRole::Cylinder);
+pub static TUBE: PrimitiveInfo = PrimitiveInfo::new(
+    "Tube",
+    "Tube",
+    icon_glyphs::CHART_LINE_UP,
+    ActorCategory::Plot,
+    caps!(has_visual_content),
+)
+.with_doc("A circular solid swept along a parametric model-space curve in Space3D.")
+.with_stub("func: (u) => (cos(u) * 16, sin(u) * 16, u * 2), t_domain: (0, 12.56), radius: 2")
+.with_spatial(SpatialRole::Tube);
 pub static SURFACE_PLOT: PrimitiveInfo = PrimitiveInfo::new(
     "SurfacePlot",
     "Surface Plot",
@@ -437,7 +456,9 @@ pub static SURFACE_PLOT: PrimitiveInfo = PrimitiveInfo::new(
     ActorCategory::Plot,
     caps!(has_visual_content),
 )
-.with_doc("A scalar function (x, y) => z rendered as a height field in Space3D.")
+.with_doc(
+    "Samples a height function (x, y) => z or a parametric surface (u, v) => (x, y, z) in Space3D.",
+)
 .with_spatial(SpatialRole::HeightField);
 pub static MASK: PrimitiveInfo = PrimitiveInfo::new(
     "Mask",
@@ -600,4 +621,6 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &SPHERE,
     &SURFACE_PLOT,
     &CYLINDER,
+    &TUBE,
+    &ANCHOR,
 ];

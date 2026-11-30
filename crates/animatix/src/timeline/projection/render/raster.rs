@@ -159,12 +159,20 @@ pub(super) struct Solid {
     pub(super) bounds: Rect,
     pub(super) geometry: Geometry,
     pub(super) paint: SolidPaint,
+    pub(super) sections: Option<std::sync::Arc<[super::SectionPlane]>>,
 }
 #[derive(Clone, PartialEq)]
 pub(super) enum SolidPaint {
     Constant([u8; 4]),
-    BoxFaces([[u8; 4]; 3]),
-    Lit { color: [f32; 4], light: V3 },
+    BoxFaces {
+        faces: [[u8; 4]; 3],
+        color: [f32; 4],
+        light: V3,
+    },
+    Lit {
+        color: [f32; 4],
+        light: V3,
+    },
 }
 impl SolidPaint {
     pub(super) fn new(
@@ -179,7 +187,11 @@ impl SolidPaint {
         } else if let Geometry::Triangle { normal, .. } = geometry {
             Self::Constant(paint_rgba(color, diffuse(dot(*normal, light))))
         } else if let Geometry::Box(ray) = geometry {
-            Self::BoxFaces(ray.normals.map(|n| paint_rgba(color, diffuse(dot(n, light)))))
+            Self::BoxFaces {
+                faces: ray.normals.map(|n| paint_rgba(color, diffuse(dot(n, light)))),
+                color,
+                light,
+            }
         } else if let Geometry::Sphere { radius, .. } = geometry {
             let camera_light =
                 [camera.right, camera.down, camera.eye].map(|axis| dot(axis, light) / radius);
@@ -196,9 +208,15 @@ impl SolidPaint {
     pub(super) fn rgba(&self, face: HitFace) -> [u8; 4] {
         match (self, face) {
             (Self::Constant(rgba), _) => *rgba,
-            (Self::BoxFaces(faces), HitFace::Box(axis)) => faces[axis],
+            (Self::BoxFaces { faces, .. }, HitFace::Box(axis)) => faces[axis],
+            (Self::BoxFaces { color, light, .. }, HitFace::Section(normal)) => {
+                paint_rgba(*color, diffuse(dot(normal, *light)))
+            },
             (Self::Lit { color, light }, HitFace::Normal(sample)) => {
                 paint_rgba(*color, diffuse(dot(sample, *light)))
+            },
+            (Self::Lit { color, light }, HitFace::Section(normal)) => {
+                paint_rgba(*color, diffuse(dot(normal, *light)))
             },
             _ => unreachable!("solid paint and geometry must agree"),
         }
@@ -216,6 +234,7 @@ pub(super) fn trace_solids<'a>(
     canvas: Point,
     pt: Point,
     authored: bool,
+    camera: Camera,
 ) -> (f64, Option<(usize, &'a Solid, HitFace)>) {
     let mut hit = None;
     let mut z = f64::NEG_INFINITY;
@@ -225,7 +244,8 @@ pub(super) fn trace_solids<'a>(
         if !solid.bounds.contains(canvas) || authored && *order < best_order {
             continue;
         }
-        if let Some((depth, normal)) = solid.geometry.intersect(pt)
+        if let Some((depth, normal)) =
+            solid.geometry.intersect_sectioned(pt, camera, solid.sections.as_deref())
             && (depth >= z || authored && *order > best_order)
         {
             z = depth;
@@ -291,6 +311,7 @@ pub(super) fn paint_actor_solids(
     solids: &[(usize, Solid)],
     bounds: Rect,
     world: Affine,
+    camera: Camera,
     canvas: Rect,
     scale: f64,
     scene: &mut Scene,
@@ -305,7 +326,7 @@ pub(super) fn paint_actor_solids(
         let has_boxes = matches!(solids[0].1.geometry, Geometry::Box(_));
         let tiles = (solids.len() > 1 || has_boxes).then(|| {
             let mut tiles = Tiles::new(solids, &[], chunk, scale);
-            if has_boxes {
+            if has_boxes && solids.iter().all(|(_, solid)| solid.sections.is_none()) {
                 tiles.classify_interiors(solids, chunk, scale, inv);
             }
             tiles
@@ -320,7 +341,7 @@ pub(super) fn paint_actor_solids(
                 } else {
                     let candidates = tile.map_or(&[0][..], |tile| &tile.solids);
                     sample_rgba(sx, sy, 1. / scale, |p| {
-                        trace_solids(solids, candidates, p, inv * p, false)
+                        trace_solids(solids, candidates, p, inv * p, false, camera)
                             .1
                             .map(|(_, s, n)| s.paint.rgba(n))
                     })
