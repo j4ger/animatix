@@ -498,12 +498,14 @@ impl Requirements<'_> {
                     kind @ (ResourceKind::Image
                     | ResourceKind::Svg
                     | ResourceKind::Video
+                    | ResourceKind::Model
                     | ResourceKind::SourceText),
                 ) => {
                     let kind = match kind {
                         ResourceKind::Image => "image",
                         ResourceKind::Svg => "svg",
                         ResourceKind::Video => "video",
+                        ResourceKind::Model => "model",
                         _ => "source-text",
                     };
                     self.asset(kind, &prop.value, label);

@@ -3,6 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+#[cfg(not(target_arch = "wasm32"))]
+use super::model_asset::MAX_MODEL_BYTES;
+use super::model_asset::ModelAsset;
 use crate::renderer::types::VelloPath;
 use crate::timeline::image::SceneImage;
 
@@ -28,6 +31,7 @@ pub struct AssetCache {
     workspace_root: Option<PathBuf>,
     svg_paths: HashMap<String, Vec<VelloPath>>,
     images: HashMap<String, SceneImage>,
+    models: HashMap<String, Arc<ModelAsset>>,
     videos: HashMap<String, Arc<dyn super::video::VideoAsset>>,
     video_loader: Option<Arc<dyn super::video::VideoLoader>>,
     transcripts: HashMap<String, Arc<str>>,
@@ -223,6 +227,41 @@ impl AssetCache {
         Ok(())
     }
 
+    /// Pre-register a self-contained STL or GLB for a later scene build.
+    pub fn insert_model_bytes(&mut self, url: &str, bytes: &[u8]) -> Result<(), String> {
+        let key = self.normalize_asset_url(url);
+        self.models.insert(key, decode_model(url, bytes)?);
+        Ok(())
+    }
+
+    pub(super) fn load_model_for(
+        &mut self,
+        url: &str,
+        actor: &str,
+    ) -> Result<Arc<ModelAsset>, String> {
+        let key = self.normalize_asset_url(url);
+        let model = if let Some(model) = self.models.get(&key) {
+            model.clone()
+        } else {
+            #[cfg(target_arch = "wasm32")]
+            return Err("Mesh3D model was not supplied by the host".into());
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                std::fs::File::open(&key)
+                    .and_then(|file| file.take(MAX_MODEL_BYTES as u64 + 1).read_to_end(&mut bytes))
+                    .map_err(|error| error.to_string())?;
+                let model = decode_model(&key, &bytes)?;
+                self.models.insert(key.clone(), model.clone());
+                self.record_file_metadata(&key);
+                model
+            }
+        };
+        self.record_usage(&key, actor);
+        Ok(model)
+    }
+
     /// Pre-register transcript text so a later build reads it from the asset
     /// cache instead of the filesystem. Used by embedders that fetch resources
     /// before starting the synchronous build.
@@ -339,6 +378,7 @@ impl AssetCache {
             .svg_paths
             .keys()
             .chain(self.images.keys())
+            .chain(self.models.keys())
             .chain(self.videos.keys())
             .chain(self.transcripts.keys())
             .chain(self.font_files.keys())
@@ -392,12 +432,27 @@ impl AssetCache {
     fn drop_asset(&mut self, path: &str) {
         self.svg_paths.remove(path);
         self.images.remove(path);
+        self.models.remove(path);
         self.videos.remove(path);
         self.transcripts.remove(path);
         self.font_files.remove(path);
         self.usage.remove(path);
         self.metadata.remove(path);
     }
+}
+
+fn decode_model(url: &str, bytes: &[u8]) -> Result<Arc<ModelAsset>, String> {
+    let path = url::Url::parse(url).ok().filter(|url| matches!(url.scheme(), "http" | "https"));
+    let extension = Path::new(path.as_ref().map_or(url, url::Url::path))
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default();
+    let glb = match extension.to_ascii_lowercase().as_str() {
+        "glb" => true,
+        "stl" => false,
+        _ => return Err("Mesh3D source must end in .glb or .stl".into()),
+    };
+    ModelAsset::decode(bytes, glb)
 }
 
 fn normalize_lexically(path: PathBuf) -> PathBuf {

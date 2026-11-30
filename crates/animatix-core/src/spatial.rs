@@ -27,6 +27,7 @@ pub enum SpatialRole {
     Curve,
     HeightField,
     Cylinder,
+    Mesh,
 }
 
 pub fn role_for_type(actor_type: &str) -> SpatialRole {
@@ -52,14 +53,19 @@ impl SpatialRole {
     pub const fn model_only(self) -> bool {
         matches!(
             self,
-            Self::Plane | Self::Box | Self::Sphere | Self::HeightField | Self::Cylinder
+            Self::Plane
+                | Self::Box
+                | Self::Sphere
+                | Self::HeightField
+                | Self::Cylinder
+                | Self::Mesh
         )
     }
     pub const fn model_stroke(self) -> bool {
         matches!(self, Self::Line | Self::Arrow | Self::Curve)
     }
     pub const fn leaf_in_model(self) -> bool {
-        matches!(self, Self::Sphere | Self::HeightField) || self.model_stroke()
+        matches!(self, Self::Sphere | Self::HeightField | Self::Mesh) || self.model_stroke()
     }
 }
 

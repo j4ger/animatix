@@ -168,7 +168,9 @@ impl Timeline {
         has_explicit_stroke: bool,
         state: &mut DeclarationPropertyState,
     ) {
+        // An imported material starts with a neutral tint.
         if !has_explicit_color
+            && ty != "Mesh3D"
             && let Some(primitive) = self.primitive_registry.find(ty)
             && let Some(scheme_color) = self.get_default_color(primitive, caps, "color")
         {

@@ -1,5 +1,5 @@
 //! Collect depth geometry once per actor and camera sample.
-use super::super::{ModelSample, ProjectedGeometry};
+use super::super::{ModelSample, ProjectedGeometry, model::MeshInstance};
 use super::*;
 use crate::primitives::{
     sample_shape_style,
@@ -51,8 +51,8 @@ impl Timeline {
         if color[3] > 0.
             && let Some(patches) = &mut items.patches
         {
-            // Use the common reference raster when a cylinder needs to share depth.
-            if color[3] != 1. || g.kind == Kind::Cylinder {
+            // These shapes share depth through the reference raster.
+            if color[3] != 1. || matches!(g.kind, Kind::Cylinder | Kind::Mesh) {
                 items.patches = None;
             } else if matches!(g.kind, Kind::Box | Kind::Sphere) {
                 patches::collect(patches, id, sample, g, pose, cam, world, items.light, color);
@@ -64,7 +64,9 @@ impl Timeline {
         let start = items.solids.len();
         let mut bounds: Option<Rect> = None;
         let gpu_mesh = items.patches.is_some() && color[3] > 0.;
-        let mut add_geometry = |(geometry, piece_bounds): (Geometry, Rect)| {
+        let light = items.light;
+        let mut add_geometry = |(geometry, piece_bounds): (Geometry, Rect),
+                                paint: Option<SolidPaint>| {
             if !piece_bounds.is_finite() || piece_bounds.is_zero_area() {
                 return;
             }
@@ -84,13 +86,9 @@ impl Timeline {
                     Solid {
                         id,
                         bounds: piece_bounds,
-                        paint: SolidPaint::new(
-                            color,
-                            stroke || g.flat,
-                            &geometry,
-                            items.light,
-                            cam,
-                        ),
+                        paint: paint.unwrap_or_else(|| {
+                            SolidPaint::new(color, stroke || g.flat, &geometry, light, cam)
+                        }),
                         geometry,
                     },
                 ));
@@ -122,7 +120,7 @@ impl Timeline {
                         cam,
                         pose,
                         world,
-                        &mut add_geometry,
+                        &mut |piece| add_geometry(piece, None),
                     );
                 },
                 Err(message) => self.report_model_geometry(id, t, message),
@@ -151,31 +149,42 @@ impl Timeline {
                         id,
                     });
                 },
-                Ok(mesh) => collect_mesh(
-                    &mesh.vertices,
-                    &mesh.triangles,
-                    cam,
-                    pose,
-                    world,
-                    &mut add_geometry,
-                ),
+                Ok(mesh) => collect_mesh(&mesh, cam, pose, world, 1., &mut |piece, _| {
+                    add_geometry(piece, None)
+                }),
                 Err(message) => self.report_model_geometry(id, t, message),
             }
-        } else if g.kind == Kind::Cylinder {
-            add_geometry(Geometry::cylinder(
-                pose,
-                f64::from(sample.radius),
-                f64::from(sample.height) * 0.5,
+        } else if let Some(mesh) = &g.mesh {
+            collect_imported_mesh(
+                mesh,
                 cam,
+                pose,
                 world,
-            ));
+                color,
+                g.flat,
+                light,
+                &mut |piece, paint| {
+                    add_geometry(piece, Some(paint));
+                },
+            );
+        } else if g.kind == Kind::Cylinder {
+            add_geometry(
+                Geometry::cylinder(
+                    pose,
+                    f64::from(sample.radius),
+                    f64::from(sample.height) * 0.5,
+                    cam,
+                    world,
+                ),
+                None,
+            );
         } else if matches!(g.kind, Kind::Box | Kind::Sphere) {
             let half = if g.kind == Kind::Box {
                 sample.dimensions.map(|v| f64::from(v) / 2.)
             } else {
                 [f64::from(sample.radius); 3]
             };
-            add_geometry(Geometry::box_or_sphere(g.kind, pose, half, cam, world));
+            add_geometry(Geometry::box_or_sphere(g.kind, pose, half, cam, world), None);
         }
         if let Some(bounds) = bounds {
             let [cx, cy] = cam.xy(pose.o);
@@ -287,19 +296,55 @@ fn arrow_head(
     Some((base, Geometry::triangle([tip, left, right], [0.; 3], world)?))
 }
 
-fn collect_mesh(
-    vertices: &[V3],
-    triangles: &[[usize; 3]],
+fn collect_imported_mesh(
+    instance: &MeshInstance,
     camera: Camera,
     pose: Pose,
     world: Affine,
-    add_geometry: &mut impl FnMut((Geometry, Rect)),
+    color: [f32; 4],
+    flat: bool,
+    light: V3,
+    add_geometry: &mut impl FnMut((Geometry, Rect), SolidPaint),
 ) {
+    for part in &instance.asset.parts {
+        let mut tint = color;
+        for (channel, factor) in tint[..3].iter_mut().zip(part.color) {
+            *channel *= factor;
+        }
+        let texture = instance.replacement.as_ref().or(part.texture.as_ref());
+        let uv = texture.zip(part.uv.as_ref());
+        collect_mesh(&part.mesh, camera, pose, world, instance.scale, &mut |piece, triangle| {
+            let paint = if let Some((texture, uv)) = uv {
+                SolidPaint::textured(
+                    tint,
+                    flat,
+                    &piece.0,
+                    light,
+                    triangle.map(|i| uv[i]),
+                    texture.clone(),
+                )
+            } else {
+                SolidPaint::new(tint, flat, &piece.0, light, camera)
+            };
+            add_geometry(piece, paint);
+        });
+    }
+}
+
+fn collect_mesh(
+    mesh: &crate::scene::SpatialMesh,
+    camera: Camera,
+    pose: Pose,
+    world: Affine,
+    scale: f64,
+    add_geometry: &mut impl FnMut((Geometry, Rect), [usize; 3]),
+) {
+    let vertices = &mesh.vertices;
     let projected: Vec<_> = vertices
         .iter()
-        .map(|&p| Vertex::new(camera, add(pose.o, pose.vector(p))))
+        .map(|&p| Vertex::new(camera, add(pose.o, pose.vector(mul(p, scale)))))
         .collect();
-    for &[a, b, c] in triangles {
+    for &[a, b, c] in &mesh.triangles {
         let normal =
             pose.vector(unit(cross(sub(vertices[b], vertices[a]), sub(vertices[c], vertices[a]))));
         // Keep the signed top normal on both faces, so orbiting below the
@@ -307,7 +352,7 @@ fn collect_mesh(
         if let Some(piece) =
             Geometry::triangle([projected[a], projected[b], projected[c]], normal, world)
         {
-            add_geometry(piece);
+            add_geometry(piece, [a, b, c]);
         }
     }
 }
@@ -327,10 +372,7 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
         return;
     }
     for m in items.deferred_meshes.drain(..) {
-        collect_mesh(&m.mesh.vertices, &m.mesh.triangles, cam, m.pose, world, &mut |(
-            geometry,
-            bounds,
-        )| {
+        collect_mesh(&m.mesh, cam, m.pose, world, 1., &mut |(geometry, bounds), _| {
             let paint = SolidPaint::new(m.color, m.flat, &geometry, items.light, cam);
             items.solids.push((
                 m.order,

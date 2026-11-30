@@ -9,6 +9,7 @@ use std::{borrow::Cow, sync::Arc};
 mod contact;
 mod materials;
 mod math;
+mod model;
 mod plot;
 mod render;
 pub(super) use render::SpatialRasterCache;
@@ -31,6 +32,7 @@ enum Kind {
     Curve,
     HeightField,
     Cylinder,
+    Mesh,
 }
 
 impl Kind {
@@ -59,6 +61,8 @@ pub(crate) struct ProjectedGeometry {
     surface: Option<Box<surface::SurfacePlot>>,
     #[cfg_attr(feature = "serde", serde(default))]
     height: Option<Box<PropertyTrack<f32>>>,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    mesh: Option<Box<model::MeshInstance>>,
 }
 
 impl Interpolate for [f32; 3] {
@@ -185,6 +189,7 @@ pub(super) fn ordinary_props<'a>(
                     !(spatial_key(&p.name)
                         || plot == SpatialRole::Box && p.name == "size"
                         || plot == SpatialRole::Cylinder && p.name == "height"
+                        || plot == SpatialRole::Mesh && model::declaration_property(&p.name)
                         || plot::model_path_property(plot, &p.name)
                         || plot == SpatialRole::HeightField
                             && matches!(
@@ -433,6 +438,7 @@ impl ProjectedGeometry {
             },
             Kind::Line | Kind::Arrow if matches!(name, "from" | "to") => Some(true),
             Kind::Cylinder if name == "height" => Some(true),
+            Kind::Mesh if model::declaration_property(name) => Some(false),
             _ => None,
         }
     }
@@ -492,9 +498,10 @@ impl ProjectedGeometry {
                 Value::Str((if self.authored { "authored" } else { "depth" }).into())
             },
             ("light_dir", Kind::Space) => Value::Vec3(self.light),
-            ("shade", Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField) => {
-                Value::Str((if self.flat { "flat" } else { "matte" }).into())
-            },
+            (
+                "shade",
+                Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Mesh,
+            ) => Value::Str((if self.flat { "flat" } else { "matte" }).into()),
             ("double_sided", Kind::Plane) => Value::Bool(self.double_sided),
             ("mount", Kind::Plane) => Value::Str(self.mount.clone()),
             _ => return None,
@@ -532,6 +539,7 @@ impl ProjectedGeometry {
             dimensions: track([1.; 3]),
             radius: track(1.),
             height: (kind == Kind::Cylinder).then(|| Box::new(track(1.))),
+            mesh: None,
             view: track(ISO),
             mount: "top".into(),
             double_sided: true,
@@ -594,7 +602,7 @@ impl ProjectedGeometry {
             ("shade", Value::Str(s))
                 if matches!(
                     self.kind,
-                    Kind::Sphere | Kind::Box | Kind::Cylinder | Kind::HeightField
+                    Kind::Sphere | Kind::Box | Kind::Cylinder | Kind::HeightField | Kind::Mesh
                 ) && matches!(s.as_str(), "flat" | "matte") =>
             {
                 self.flat = s == "flat"
@@ -627,7 +635,7 @@ impl Timeline {
         }
     }
     pub(super) fn spatial_declaration(
-        &self,
+        &mut self,
         label: &str,
         ty: &str,
         props: &[Property],
@@ -669,6 +677,7 @@ impl Timeline {
             (Domain::Model, SpatialRole::Arrow) => Kind::Arrow,
             (Domain::Model, SpatialRole::Curve) => Kind::Curve,
             (Domain::Model, SpatialRole::HeightField) => Kind::HeightField,
+            (Domain::Model, SpatialRole::Mesh) => Kind::Mesh,
             _ => {
                 for p in props.iter().filter(|p| spatial_key(&p.name) && p.name != "radius") {
                     diag.push(error(label, format!("{} requires a model-space actor", p.name)));
@@ -736,6 +745,9 @@ impl Timeline {
                 }
             }
         }
+        if kind == Kind::Mesh {
+            self.declare_mesh(&mut g, label, props, &env, diag);
+        }
         Some(g)
     }
     pub(super) fn write_spatial_assignment(
@@ -758,6 +770,10 @@ impl Timeline {
             }
             return false;
         };
+        if g.kind == Kind::Mesh && model::declaration_property(n) {
+            diag.push(error(&label, format!("Mesh3D {n} is fixed at declaration")));
+            return true;
+        }
         if n == "func"
             && (g.path.is_some() || g.surface.is_some())
             && matches!(blend, super::plot::FuncBlendMode::Opacity)

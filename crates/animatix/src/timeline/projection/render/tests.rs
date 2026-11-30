@@ -75,6 +75,57 @@ fn hit(tl: &Timeline, x: u32, y: u32) -> Option<String> {
         .map(|(id, _)| id)
 }
 
+#[cfg(feature = "image-decode")]
+#[test]
+fn imported_mesh_samples_uvs_and_shares_depth() {
+    use crate::timeline::{BuildOptions, assets::AssetCache};
+
+    let mut assets = AssetCache::new();
+    assets
+        .insert_model_bytes(
+            "avocado.glb",
+            include_bytes!("../../../../../../examples/spatial/mesh-assets/avocado.glb"),
+        )
+        .unwrap();
+    assets
+        .insert_image_bytes(
+            "contours.png",
+            include_bytes!("../../../../../../examples/spatial/mesh-assets/contours.png"),
+        )
+        .unwrap();
+
+    let render = |texture: &str| {
+        let source = format!(
+            r#"
+            #0s
+            space: Space3D, at:(32,54), view:"back" {{
+                avocado: Mesh3D, source:"avocado.glb", unit_scale:750, shade:"flat"{texture}
+                probe: Sphere, xyz:(0,25,24), radius:6, color:hex_color("1122ff"), shade:"flat"
+            }}
+            #1s
+            probe.xyz = (0,-26,24)
+        "#
+        );
+        let (ast, errors) = animatix_syntax::parser::parse_source(&source);
+        assert!(errors.is_empty(), "{errors:?}");
+        let report = Timeline::build_with_options(
+            &ast.unwrap(),
+            &Default::default(),
+            BuildOptions::default().with_asset_cache(std::sync::Arc::new(assets.clone())),
+        );
+        assert!(!report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
+        let timeline = report.output;
+        let covered = color(&sample(&timeline, 1.), 32, 30);
+        assert_eq!(hit(&timeline, 32, 30).as_deref(), Some("probe"));
+        let revealed = color(&sample(&timeline, 0.), 32, 30);
+        assert_eq!(hit(&timeline, 32, 30).as_deref(), Some("avocado"));
+        assert_eq!(revealed[3], 255);
+        assert_ne!(revealed, covered);
+        revealed
+    };
+    assert_ne!(render(""), render(r#", texture:"contours.png""#));
+}
+
 #[test]
 fn sphere_surface_crosses_box_face_in_both_declaration_orders() {
     for (a, b) in [(RED, BLUE), (BLUE, RED)] {

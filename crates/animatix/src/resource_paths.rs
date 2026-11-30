@@ -62,6 +62,8 @@ pub enum ResourceKind {
     Svg,
     /// Video source URL.
     Video,
+    /// Static model source URL.
+    Model,
     /// Audio source URL, handled by the host transport.
     Audio,
     /// Narration or caption source, relative to its declaration.
@@ -81,6 +83,8 @@ pub fn resource_kind(actor: Option<&str>, property: &str) -> Option<ResourceKind
         (Some("Image"), "url") => Image,
         (Some("Svg"), "url") => Svg,
         (Some("Video"), "source") => Video,
+        (Some("Mesh3D"), "source") => Model,
+        (Some("Mesh3D"), "texture") => Image,
         (Some("Audio"), "source") => Audio,
         (Some("Audio" | "Captions"), "transcript") => Transcript,
         (Some("Code" | "Typst"), "text_file") | (Some("Code"), "diff_file") => SourceText,
@@ -123,6 +127,7 @@ impl Origin {
                     ResourceKind::Image
                     | ResourceKind::Svg
                     | ResourceKind::Video
+                    | ResourceKind::Model
                     | ResourceKind::Audio
                     | ResourceKind::Transcript,
                 ) => self.path(value),

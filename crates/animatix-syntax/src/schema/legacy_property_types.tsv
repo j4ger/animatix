@@ -212,3 +212,5 @@
 209	order	Str
 210	light_dir	Vec3
 211	double_sided	Bool
+212	texture	Str
+213	unit_scale	Num

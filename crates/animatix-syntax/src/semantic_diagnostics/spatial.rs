@@ -49,7 +49,8 @@ fn value_error(
         SpatialRole::Box
         | SpatialRole::Sphere
         | SpatialRole::HeightField
-        | SpatialRole::Cylinder => Some("color"),
+        | SpatialRole::Cylinder
+        | SpatialRole::Mesh => Some("color"),
         role if role.model_stroke() => Some("stroke"),
         _ => None,
     };
@@ -109,10 +110,15 @@ fn value_error(
         ("Space3D", "order", Expr::Str(s)) if !matches!(s.as_str(), "depth" | "authored") => {
             Some("Expected depth or authored")
         },
-        ("Box3D" | "Sphere" | "SurfacePlot" | "Cylinder", "shade", Expr::Str(s))
+        ("Box3D" | "Sphere" | "SurfacePlot" | "Cylinder" | "Mesh3D", "shade", Expr::Str(s))
             if !matches!(s.as_str(), "flat" | "matte") =>
         {
             Some("Expected matte or flat")
+        },
+        ("Mesh3D", "unit_scale", v)
+            if number(v).is_some_and(|n| !((n as f32).is_finite() && n as f32 > 0.)) =>
+        {
+            Some("Mesh3D unit_scale must be finite and positive")
         },
         ("Sphere", "radius", v) if number(v).is_some_and(|n| !n.is_finite() || n <= 0.) => {
             Some("Sphere radius must be finite and positive")
@@ -268,7 +274,7 @@ impl<'s> Placement<'s> {
         let message = info.domain.property_error(property).or_else(|| {
             if matches!(
                 info.ty.as_str(),
-                "Space3D" | "Plane" | "Sphere" | "Box3D" | "SurfacePlot" | "Cylinder"
+                "Space3D" | "Plane" | "Sphere" | "Box3D" | "SurfacePlot" | "Cylinder" | "Mesh3D"
             ) && matches!(property, "shade" | "mount" | "order" | "light_dir" | "double_sided")
             {
                 Some("This spatial property must be specified on the declaration")
@@ -276,6 +282,9 @@ impl<'s> Placement<'s> {
                 && matches!(property, "x_domain" | "y_domain" | "resolution")
             {
                 Some("SurfacePlot sampling domains and resolution are fixed at declaration")
+            } else if info.ty == "Mesh3D" && matches!(property, "source" | "texture" | "unit_scale")
+            {
+                Some("Mesh3D source, texture and unit_scale are fixed at declaration")
             } else {
                 value_error(&info.ty, Some(info.domain), property, value, info.depth_order)
             }
@@ -353,6 +362,7 @@ impl<'s> Placement<'s> {
             (SpatialRole::Box, _) => &["size"],
             (SpatialRole::Sphere, _) => &["radius"],
             (SpatialRole::Cylinder, _) => &["radius", "height"],
+            (SpatialRole::Mesh, _) => &["source"],
             (SpatialRole::HeightField, _) | (SpatialRole::Curve, Some(Domain::Model)) => &["func"],
             (SpatialRole::Line | SpatialRole::Arrow, Some(Domain::Model)) => &["from", "to"],
             _ => &[],

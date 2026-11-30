@@ -215,7 +215,7 @@ declare_property_descriptors! {
     "size" => (Applicable::ExceptTextLike, Vec2),
     // Solo hides unrelated subtrees in preview and export.
     "solo" => (Applicable::Everything, Bool),
-    "source" => (Applicable::Actors(&["Audio", "Captions", "Video"]), String),
+    "source" => (Applicable::Actors(&["Audio", "Captions", "Video", "Mesh3D"]), String),
     "standoff" => (Applicable::Callout, F32),
     "stroke" => (Applicable::AllStrokePaths, Vec4, Color),
     "stroke_progress" => (Applicable::AllStrokePaths, F32),
@@ -384,15 +384,17 @@ declare_property_descriptors! {
     "particle_exit" => (Applicable::Actors(&["Emitter"]), String),
     "elevation" => (Applicable::Everything, F32),
     "contact_shadow" => (Applicable::Everything, Generic),
-    "xyz" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder"]), Generic, Vec3),
-    "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder"]), Generic, Vec3),
+    "xyz" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Mesh3D"]), Generic, Vec3),
+    "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Mesh3D"]), Generic, Vec3),
     "view" => (Applicable::Actors(&["Space3D"]), Generic),
     "mount" => (Applicable::Actors(&["Plane"]), String),
     "radius" => (Applicable::Actors(&["Sphere", "Ellipse", "Cylinder"]), F32),
-    "shade" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder"]), String),
+    "shade" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Mesh3D"]), String),
     "order" => (Applicable::Actors(&["Space3D"]), String),
     "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3),
     "double_sided" => (Applicable::Actors(&["Plane"]), Bool),
+    "texture" => (Applicable::Actors(&["Mesh3D"]), String),
+    "unit_scale" => (Applicable::Actors(&["Mesh3D"]), F32),
 }
 
 /// The descriptor for `name`, when it is a built-in property.

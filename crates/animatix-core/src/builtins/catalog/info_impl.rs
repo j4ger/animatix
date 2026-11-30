@@ -439,6 +439,17 @@ pub static SURFACE_PLOT: PrimitiveInfo = PrimitiveInfo::new(
 )
 .with_doc("A scalar function (x, y) => z rendered as a height field in Space3D.")
 .with_spatial(SpatialRole::HeightField);
+pub static MESH3D: PrimitiveInfo = PrimitiveInfo::new(
+    "Mesh3D",
+    "Mesh 3D",
+    icon_glyphs::FOLDER,
+    ActorCategory::Shape,
+    caps!(has_visual_content),
+)
+.with_doc("A static STL or GLB model placed inside Space3D.")
+.with_stub("source: \"model.glb\"")
+.with_spatial(SpatialRole::Mesh)
+.requires(FeatureMask::IMAGE_DECODE);
 pub static MASK: PrimitiveInfo = PrimitiveInfo::new(
     "Mask",
     "Mask",
@@ -600,4 +611,5 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &SPHERE,
     &SURFACE_PLOT,
     &CYLINDER,
+    &MESH3D,
 ];
