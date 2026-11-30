@@ -66,7 +66,14 @@ pub(super) fn receiver_type<'s>(
         .map(std::borrow::Cow::Borrowed)
 }
 
-pub(super) fn method_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionItem> {
+pub(super) fn method_completions(
+    symbols: &SymbolTable,
+    receiver: &str,
+    domain: Option<animatix_core::spatial::Domain>,
+    known_type: Option<&str>,
+    prefix: &str,
+    frame: bool,
+) -> Vec<CompletionItem> {
     let path = StmtExpr::Path(receiver.split('.').map(str::to_owned).collect());
     let ty = symbols.infer_expr_type(&path);
     if !ty.operation_members().is_empty() {
@@ -83,7 +90,9 @@ pub(super) fn method_completions(symbols: &SymbolTable, receiver: &str) -> Vec<C
             })
             .collect();
     }
-    let Some(actor_type) = receiver_type(symbols, receiver) else {
+    let Some(actor_type) =
+        receiver_type(symbols, receiver).or_else(|| known_type.map(std::borrow::Cow::Borrowed))
+    else {
         return Vec::new();
     };
     let component = symbols.component_defs.get(actor_type.as_ref());
@@ -97,10 +106,8 @@ pub(super) fn method_completions(symbols: &SymbolTable, receiver: &str) -> Vec<C
             _ => None,
         })
         .collect::<Vec<_>>();
-    let mut items = actor_receiver_method_completions()
-        .into_iter()
-        .filter(|item| !component_methods.contains(&item.label.as_str()))
-        .collect::<Vec<_>>();
+    let actor = animatix_core::actor_query::Actor::builtin(&actor_type, domain);
+    let mut items = actor_receiver_method_completions(actor, prefix, &component_methods, frame);
     if !role_for_type(&actor_type).face_slots().is_empty() {
         if !component_methods.contains(&"face")
             && let Some(descriptor) = face_method("face")
@@ -161,11 +168,27 @@ fn component_method_completions(
         .collect()
 }
 
-fn actor_receiver_method_completions() -> Vec<CompletionItem> {
+fn actor_receiver_method_completions(
+    actor: animatix_core::actor_query::Actor<'_>,
+    prefix: &str,
+    shadowed: &[&str],
+    frame: bool,
+) -> Vec<CompletionItem> {
     animatix_core::builtins::callable::callables()
         .iter()
         .filter(|callable| {
             callable.name != "face"
+                && callable.namespace == "std"
+                && (!frame
+                    || callable.phase == animatix_core::callable::CallablePhase::BuildAndFrame)
+                && callable.name.starts_with(prefix)
+                && !shadowed.contains(&callable.name.as_str())
+                && !animatix_core::builtins::callable::TimelineBuiltin::from_name(&callable.name)
+                    .is_some_and(|action| {
+                        actor
+                            .supports(animatix_core::actor_query::Operation::Action(action))
+                            .is_denied()
+                    })
                 && callable.params.first().is_some_and(|param| accepts_actor(&param.ty))
         })
         .map(|callable| {

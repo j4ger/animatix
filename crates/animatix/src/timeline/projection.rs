@@ -415,28 +415,6 @@ impl ProjectedGeometry {
         self.kind == Kind::Space
     }
 
-    pub(super) fn model_endpoint(&self, name: &str) -> bool {
-        self.path.as_ref().is_some_and(|path| path.endpoint(name).is_some())
-    }
-
-    pub(super) fn frame_override_support(&self, name: &str) -> Option<bool> {
-        match self.kind {
-            Kind::Curve => match name {
-                "func" => Some(true),
-                "kind" | "t_domain" | "tolerance" | "max_depth" => Some(false),
-                _ => None,
-            },
-            Kind::HeightField => match name {
-                "func" => Some(true),
-                "x_domain" | "y_domain" | "resolution" => Some(false),
-                _ => None,
-            },
-            Kind::Line | Kind::Arrow if matches!(name, "from" | "to") => Some(true),
-            Kind::Cylinder if name == "height" => Some(true),
-            _ => None,
-        }
-    }
-
     pub(super) fn has_model_sampler(&self) -> bool {
         matches!(self.kind, Kind::Curve | Kind::HeightField)
     }
@@ -614,17 +592,12 @@ impl ProjectedGeometry {
 impl Timeline {
     pub(super) fn child_coordinate_domain(
         &self,
-        mut parent: EntityId,
+        parent: EntityId,
     ) -> animatix_core::spatial::Domain {
-        loop {
-            if let Some(domain) = role_for_type(self.world.actor_type(parent)).child_domain() {
-                return domain;
-            }
-            let Some(next) = self.world.hierarchy(parent).parent else {
-                return Domain::Canvas;
-            };
-            parent = next;
-        }
+        role_for_type(self.world.actor_type(parent))
+            .child_domain()
+            .or_else(|| self.world.placement_domain(parent))
+            .unwrap_or_default()
     }
     pub(super) fn spatial_declaration(
         &self,
@@ -653,7 +626,14 @@ impl Timeline {
             }
         }
         let domain = self.env.spatial_domain;
-        if let Some(message) = domain.placement_error(ty) {
+        use animatix_core::actor_query::{Slot, Support};
+        let placement_error = match Slot::root(Some(domain)).accepts(ty) {
+            Support::Denied(reason) => Some(reason.message()),
+            // Extension primitives retain the legacy planar placement rules.
+            Support::Unknown => domain.placement_error(ty),
+            Support::Allowed => None,
+        };
+        if let Some(message) = placement_error {
             diag.push(error(label, message));
             return None;
         }

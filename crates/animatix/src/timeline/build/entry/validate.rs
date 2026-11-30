@@ -706,16 +706,19 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
             let unsupported = schema.and_then(|schema| {
                 if let Some(id) = id {
                     let actor_type = timeline.world.actor_type(id);
-                    if let Some(reason) = timeline.world.coordinate_property_error(id, property) {
-                        return Some((actor_type, Some(reason)));
+                    use animatix_core::actor_query::{Access, Operation, Restriction, Support};
+                    let operation = Operation::Property(property, Access::FrameWrite);
+                    match timeline.world.supports(id, operation) {
+                        Support::Denied(Restriction::Spatial(reason)) => {
+                            return Some((actor_type, Some(reason)));
+                        },
+                        Support::Denied(Restriction::AccessMode) => {
+                            return Some((actor_type, None));
+                        },
+                        Support::Allowed => return None,
+                        _ => {},
                     }
-                    let support = timeline
-                        .world
-                        .geometry(id)
-                        .projection
-                        .as_ref()
-                        .and_then(|g| g.frame_override_support(property))
-                        .unwrap_or_else(|| schema.supports_frame_override(actor_type));
+                    let support = schema.supports_frame_override(actor_type);
                     return (!support).then_some((actor_type, None));
                 }
                 if is_indexed && !schema.supports_frame_override("") {

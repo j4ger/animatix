@@ -27,12 +27,7 @@ impl World {
 
     /// Check whether a property is supported in this entity's coordinate domain.
     pub fn coordinate_property_error(&self, id: EntityId, property: &str) -> Option<&'static str> {
-        let domain = if self.geometry(id).projection.as_ref().is_some_and(|g| !g.is_space()) {
-            animatix_core::spatial::Domain::Model
-        } else {
-            animatix_core::spatial::Domain::Canvas
-        };
-        domain.property_error(property)
+        self.placement_domain(id)?.property_error(property)
     }
 
     /// Inspect the value type after a property is bound to an entity.
@@ -41,11 +36,9 @@ impl World {
         id: EntityId,
         schema: &crate::timeline::PropertySchema,
     ) -> crate::timeline::ValueType {
-        if self
-            .geometry(id)
-            .projection
-            .as_ref()
-            .is_some_and(|g| g.model_endpoint(schema.name))
+        if self.placement_domain(id) == Some(animatix_core::spatial::Domain::Model)
+            && animatix_core::actor_query::model_property_type(self.actor_type(id), schema.name)
+                == Some(animatix_core::actor_query::ModelPropertyType::Vec3)
         {
             crate::timeline::ValueType::Vec3
         } else {

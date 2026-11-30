@@ -8,12 +8,6 @@ pub(crate) fn resolve_action_target(timeline: &Timeline, target: &str) -> Option
     timeline.world.resolve_path(&segments)
 }
 
-/// Whether ordinary actor-transform channels are ignored by model projection.
-/// The Space3D root is excluded because its canvas placement is still 2D.
-pub(super) fn has_model_pose(timeline: &Timeline, id: crate::timeline::EntityId) -> bool {
-    timeline.world.geometry(id).projection.as_ref().is_some_and(|g| !g.is_space())
-}
-
 pub(super) fn is_space_root(timeline: &Timeline, id: crate::timeline::EntityId) -> bool {
     timeline.world.geometry(id).projection.as_ref().is_some_and(|g| g.is_space())
 }

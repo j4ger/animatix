@@ -89,60 +89,7 @@ pub static LEGEND_SUM_VARIANTS: &[SumVariant] = &[
     },
 ];
 
-/// Feature flags that change how the engine processes a property.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PropertyFlags(u8);
-
-impl PropertyFlags {
-    /// This property supports keyframe animation.
-    pub const ANIMATED: Self = Self(0b0000_0001);
-    /// This property can be assigned from source expressions.
-    pub const ASSIGNABLE: Self = Self(0b0000_0010);
-    /// This property can receive injected environment values.
-    pub const INJECTABLE: Self = Self(0b0000_0100);
-    /// Changes to this property affect layout resolution.
-    pub const LAYOUT_AFFECTING: Self = Self(0b0000_1000);
-    /// Changes to this property alter spatial placement, orientation, or dimensions.
-    pub const SPATIAL: Self = Self(0b0001_0000);
-    /// Changes to this property alter visibility or presence.
-    pub const PRESENCE: Self = Self(0b0010_0000);
-    /// Changes to this property require regenerating vector paths.
-    pub const PATH_AFFECTING: Self = Self(0b0100_0000);
-    /// No frame consumer samples an `always` override for this property.
-    pub const NO_FRAME_OVERRIDE: Self = Self(0b1000_0000);
-
-    /// `ANIMATED | ASSIGNABLE` combined.
-    pub const ASSIGNABLE_A: Self = Self(0b0000_0011);
-    /// `ANIMATED | ASSIGNABLE | INJECTABLE` combined.
-    pub const ASSIGNABLE_AI: Self = Self(0b0000_0111);
-    /// `ANIMATED | INJECTABLE` combined.
-    pub const ANIMATED_I: Self = Self(0b0000_0101);
-    /// `ANIMATED | ASSIGNABLE | INJECTABLE | SPATIAL` combined.
-    pub const SPATIAL_AI: Self = Self(0b0001_0111);
-    /// `ANIMATED | ASSIGNABLE | INJECTABLE | PRESENCE` combined.
-    pub const PRESENCE_AI: Self = Self(0b0010_0111);
-    /// `ANIMATED | ASSIGNABLE | INJECTABLE | PATH_AFFECTING` combined.
-    pub const PATH_AI: Self = Self(0b0100_0111);
-    /// `ANIMATED | ASSIGNABLE | INJECTABLE | SPATIAL | PATH_AFFECTING` combined.
-    pub const SPATIAL_PATH_AI: Self = Self(0b0101_0111);
-    /// All basic flags combined.
-    pub const ALL: Self = Self(0b0000_1111);
-
-    /// Returns an empty flag set.
-    pub const fn empty() -> Self {
-        Self(0)
-    }
-
-    /// Returns `true` if all bits in `other` are set in `self`.
-    pub fn contains(self, other: Self) -> bool {
-        (self.0 & other.0) == other.0
-    }
-
-    /// Combine two flag sets (const, usable in statics).
-    pub const fn union(self, other: Self) -> Self {
-        Self(self.0 | other.0)
-    }
-}
+pub use animatix_core::property::PropertyFlags;
 
 /// Declares how a property's value is READ at frame time (environment
 /// injection, `_animating_*` flags), separate from how it is WRITTEN at build
@@ -517,12 +464,9 @@ impl PropertySchema {
     }
     /// Whether the actor samples an override from `always` for this property.
     pub(crate) fn supports_frame_override(&self, actor_type: &str) -> bool {
-        self.flags.contains(PropertyFlags::ANIMATED)
-            && !self.flags.contains(PropertyFlags::NO_FRAME_OVERRIDE)
-            && !matches!(
-                (actor_type, self.name),
-                ("Glass", "corner_radius") | ("Legend", "font_size" | "text_max_width")
-            )
+        animatix_core::property::descriptor(self.name).is_some_and(|property| {
+            animatix_core::actor_query::frame_override(actor_type, None, property)
+        })
     }
 
     /// `true` if this property affects spatial placement, dimensions, or transform.

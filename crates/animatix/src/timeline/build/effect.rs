@@ -29,7 +29,13 @@ impl Timeline {
         let is_scope = self
             .world
             .get_id(parent_label)
-            .is_some_and(|id| self.world.caps(id).is_effect_scope());
+            .and_then(|id| {
+                self.world
+                    .insertion_slot(Some(id), animatix_core::actor_query::SlotName::Default)
+            })
+            .is_some_and(|slot| {
+                slot.accepts_effect() == animatix_core::actor_query::Support::Allowed
+            });
         if !is_scope {
             diagnostics.push(
                 Diagnostic::error(

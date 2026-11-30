@@ -1,0 +1,412 @@
+//! Authoring rules shared by runtime entities and source-only tools.
+
+use crate::builtins::{CATALOG, callable::TimelineBuiltin};
+use crate::caps::ActorCaps;
+use crate::property::{PROPERTY_DESCRIPTORS, PropertyDescriptor, PropertyFlags};
+use crate::spatial::{Domain, SpatialRole, role_for_type};
+
+/// Whether the available facts are sufficient to allow or reject an operation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Support {
+    Allowed,
+    Denied(Restriction),
+    Unknown,
+}
+
+impl Support {
+    pub const fn is_denied(self) -> bool {
+        matches!(self, Self::Denied(_))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Restriction {
+    Spatial(&'static str),
+    MissingSlot,
+    OccupiedSlot,
+    MissingMember,
+    AccessMode,
+    ActorRequired(&'static str),
+}
+
+impl Restriction {
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::Spatial(message) => message,
+            Self::MissingSlot => "This actor does not provide that child slot",
+            Self::OccupiedSlot => "That child slot is already filled",
+            Self::MissingMember => "This member is unavailable on this actor",
+            Self::AccessMode => "This property does not support this access mode",
+            Self::ActorRequired(name) => name,
+        }
+    }
+}
+
+/// Where a prospective child is authored. A root slot can use an unknown domain
+/// while editing a reusable component.
+#[derive(Clone, Copy, Debug)]
+pub struct Slot {
+    pub owner: Option<SpatialRole>,
+    pub domain: Option<Domain>,
+    pub name: Option<SlotName>,
+    pub occupied: bool,
+    pub effects: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotName {
+    Default,
+    Face(&'static str),
+}
+
+impl Slot {
+    pub const fn root(domain: Option<Domain>) -> Self {
+        Self {
+            owner: None,
+            domain,
+            name: Some(SlotName::Default),
+            occupied: false,
+            effects: Some(false),
+        }
+    }
+
+    /// Domain supplied to content of this slot. An unknown owner or domain can
+    /// yield None during editing. Invalid slots are reported by `accepts`.
+    pub fn content_domain(self) -> Option<Domain> {
+        if !self.exists() {
+            return None;
+        }
+        match (self.owner, self.name) {
+            (Some(_), Some(SlotName::Face(_))) => Some(Domain::Surface),
+            (_, Some(SlotName::Default)) => {
+                self.owner.and_then(SpatialRole::child_domain).or(self.domain)
+            },
+            _ => None,
+        }
+    }
+
+    pub fn accepts(self, actor_type: &str) -> Support {
+        if self.occupied {
+            return Support::Denied(Restriction::OccupiedSlot);
+        }
+        if !self.exists() {
+            return Support::Denied(Restriction::MissingSlot);
+        }
+        if let Some(primitive) = crate::builtins::catalog_lookup(actor_type) {
+            return self.content_domain().map_or(Support::Unknown, |domain| {
+                domain
+                    .placement_error_for(primitive.spatial)
+                    .map_or(Support::Allowed, |message| {
+                        Support::Denied(Restriction::Spatial(message))
+                    })
+            });
+        }
+        if crate::builtins::EFFECTS.iter().any(|effect| effect.type_name() == actor_type) {
+            return self.accepts_effect();
+        }
+        Support::Unknown
+    }
+
+    /// Check whether this slot hosts an effect stage.
+    pub fn accepts_effect(self) -> Support {
+        match (self.name, self.effects) {
+            (Some(SlotName::Default), Some(true)) => Support::Allowed,
+            (Some(SlotName::Default), None) => Support::Unknown,
+            _ => Support::Denied(Restriction::ActorRequired(
+                "Effect stages require a Filter or Glass scope",
+            )),
+        }
+    }
+
+    pub fn exists(self) -> bool {
+        match (self.owner, self.name) {
+            (_, None) => false,
+            (Some(role), Some(SlotName::Face(face))) => role.face_slots().contains(&face),
+            (None, Some(SlotName::Face(_))) => false,
+            (Some(role), Some(SlotName::Default)) => {
+                role.face_slots().is_empty()
+                    && !(self.domain == Some(Domain::Model) && role.leaf_in_model())
+            },
+            (None, Some(SlotName::Default)) => true,
+        }
+    }
+
+    pub fn insertable_types(self) -> impl Iterator<Item = &'static str> {
+        CATALOG.iter().filter_map(move |primitive| {
+            let ty = primitive.static_type_name()?;
+            (self.accepts(ty) == Support::Allowed).then_some(ty)
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Access {
+    Declare,
+    BuildRead,
+    FrameRead,
+    KeyframeWrite,
+    FrameWrite,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Operation<'a> {
+    Property(&'a str, Access),
+    Action(TimelineBuiltin),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Actor<'a> {
+    pub ty: &'a str,
+    pub domain: Option<Domain>,
+    pub caps: Option<ActorCaps>,
+}
+
+impl<'a> Actor<'a> {
+    pub fn builtin(ty: &'a str, domain: Option<Domain>) -> Self {
+        Self {
+            ty,
+            domain,
+            caps: crate::builtins::caps_for_type(ty),
+        }
+    }
+
+    pub fn supports(self, operation: Operation<'_>) -> Support {
+        match operation {
+            Operation::Property(name, access) => {
+                if let Some(message) = self.domain.and_then(|domain| domain.property_error(name)) {
+                    return Support::Denied(Restriction::Spatial(message));
+                }
+                let Some(property) = crate::property::descriptor(name) else {
+                    return Support::Unknown;
+                };
+                self.property_support(property, access)
+            },
+            Operation::Action(action) => self.action_support(action),
+        }
+    }
+
+    pub fn actions(self) -> impl Iterator<Item = TimelineBuiltin> + 'a {
+        TimelineBuiltin::ALL
+            .into_iter()
+            .filter(move |action| self.supports(Operation::Action(*action)) == Support::Allowed)
+    }
+
+    pub fn properties(self, access: Access) -> impl Iterator<Item = &'static PropertyDescriptor> {
+        PROPERTY_DESCRIPTORS.iter().filter(move |property| {
+            self.domain.is_none_or(|domain| domain.property_error(property.name).is_none())
+                && self.property_support(property, access) == Support::Allowed
+        })
+    }
+
+    fn property_support(self, property: &PropertyDescriptor, access: Access) -> Support {
+        let Some(caps) = self.caps else {
+            return Support::Unknown;
+        };
+        if !property.applicable.includes(&caps, self.ty) {
+            return Support::Denied(Restriction::MissingMember);
+        }
+        if self.domain.is_none()
+            && [Domain::Canvas, Domain::Model]
+                .iter()
+                .any(|domain| domain.property_error(property.name).is_some())
+        {
+            return Support::Unknown;
+        }
+        let supported = match access {
+            Access::Declare => !matches!((self.ty, property.name), ("Stack", "gap")),
+            Access::KeyframeWrite => {
+                property.flags.contains(PropertyFlags::ASSIGNABLE)
+                    || matches!((self.ty, property.name), ("Cylinder", "height"))
+                    || matches!(
+                        (self.ty, property.name),
+                        ("SurfacePlot", "func") | ("PlotCurve", "func")
+                    )
+            },
+            Access::FrameWrite => frame_override(self.ty, self.domain, property),
+            Access::BuildRead | Access::FrameRead => {
+                property.flags.contains(PropertyFlags::INJECTABLE) && property.name != "anchor"
+            },
+        };
+        if supported {
+            Support::Allowed
+        } else {
+            Support::Denied(Restriction::AccessMode)
+        }
+    }
+
+    fn action_support(self, action: TimelineBuiltin) -> Support {
+        use TimelineBuiltin::*;
+        match action {
+            Move | Shift | Rotate | Scale | Shake | Pulse | Bounce | SettleIn | PopIn | GrowIn
+            | ShrinkOut => match self.domain {
+                Some(Domain::Model) => Support::Denied(Restriction::Spatial(
+                    "2D motion and transform effects cannot change model-space pose; use xyz or rotate_deg.",
+                )),
+                Some(_) => Support::Allowed,
+                None => Support::Unknown,
+            },
+            Burst | EmitPulse => {
+                if self.ty == "Emitter" {
+                    Support::Allowed
+                } else if self.caps.is_some() {
+                    Support::Denied(Restriction::ActorRequired(
+                        "This operation requires an Emitter",
+                    ))
+                } else {
+                    Support::Unknown
+                }
+            },
+            FadeIn | FadeOut | Persist | Remove => {
+                if self.caps.is_some() {
+                    Support::Allowed
+                } else {
+                    Support::Unknown
+                }
+            },
+            // Other actions can depend on render content, layout or multiple
+            // targets. Their execution-time checks supply those facts.
+            _ => Support::Unknown,
+        }
+    }
+}
+
+/// Whether a concrete property has a frame consumer for overrides.
+pub fn frame_override(ty: &str, domain: Option<Domain>, property: &PropertyDescriptor) -> bool {
+    let model = domain == Some(Domain::Model);
+    match (role_for_type(ty), property.name) {
+        (SpatialRole::Curve | SpatialRole::HeightField, "func") if model => true,
+        (SpatialRole::Curve, "kind" | "t_domain" | "tolerance" | "max_depth") if model => false,
+        (SpatialRole::HeightField, "x_domain" | "y_domain" | "resolution") if model => false,
+        (SpatialRole::Line | SpatialRole::Arrow, "from" | "to") if model => true,
+        (SpatialRole::Cylinder, "height") if model => true,
+        _ => {
+            property.flags.contains(PropertyFlags::ANIMATED)
+                && !property.flags.contains(PropertyFlags::NO_FRAME_OVERRIDE)
+                && !matches!(
+                    (ty, property.name),
+                    ("Glass", "corner_radius") | ("Legend", "font_size" | "text_max_width")
+                )
+        },
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelPropertyType {
+    Vec3,
+    CurveFunction,
+    SurfaceFunction,
+}
+
+pub fn model_property_type(actor_type: &str, property: &str) -> Option<ModelPropertyType> {
+    match (role_for_type(actor_type), property) {
+        (SpatialRole::Line | SpatialRole::Arrow, "from" | "to") => Some(ModelPropertyType::Vec3),
+        (SpatialRole::Curve, "func") => Some(ModelPropertyType::CurveFunction),
+        (SpatialRole::HeightField, "func") => Some(ModelPropertyType::SurfaceFunction),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn insertion_depends_on_the_authored_slot() {
+        let canvas = Slot::root(Some(Domain::Canvas));
+        let model = Slot {
+            owner: Some(SpatialRole::Space),
+            ..canvas
+        };
+        let cap = Slot {
+            owner: Some(SpatialRole::Cylinder),
+            domain: Some(Domain::Model),
+            name: Some(SlotName::Face("top")),
+            occupied: false,
+            effects: Some(false),
+        };
+        assert!(canvas.insertable_types().any(|name| name == "Text"));
+        assert!(canvas.accepts("Cylinder").is_denied());
+        assert!(model.insertable_types().any(|name| name == "Cylinder"));
+        assert!(model.accepts("Text").is_denied());
+        assert_eq!(cap.content_domain(), Some(Domain::Surface));
+        assert_eq!(cap.accepts("Text"), Support::Allowed);
+        assert!(cap.accepts("Cylinder").is_denied());
+        assert_eq!(
+            Slot {
+                occupied: true,
+                ..cap
+            }
+            .accepts("Text"),
+            Support::Denied(Restriction::OccupiedSlot)
+        );
+        assert!(
+            Slot {
+                name: Some(SlotName::Default),
+                ..cap
+            }
+            .accepts("Group")
+            .is_denied()
+        );
+    }
+
+    #[test]
+    fn placement_access_and_method_have_independent_rules() {
+        let model = Actor::builtin("Group", Some(Domain::Model));
+        let opacity = Operation::Property("opacity", Access::KeyframeWrite);
+        assert_eq!(model.supports(opacity), Support::Allowed);
+        assert_eq!(model.supports(Operation::Action(TimelineBuiltin::FadeOut)), Support::Allowed);
+        assert!(model.supports(Operation::Action(TimelineBuiltin::Scale)).is_denied());
+        assert!(model.properties(Access::Declare).any(|property| property.name == "xyz"));
+        assert!(!model.properties(Access::Declare).any(|property| property.name == "at"));
+        let emitter = Actor::builtin("Emitter", Some(Domain::Canvas));
+        for access in [
+            Access::Declare,
+            Access::BuildRead,
+            Access::FrameRead,
+            Access::KeyframeWrite,
+        ] {
+            assert_eq!(emitter.supports(Operation::Property("rate", access)), Support::Allowed);
+        }
+        assert!(emitter.supports(Operation::Property("rate", Access::FrameWrite)).is_denied());
+        assert_eq!(
+            Actor::builtin("Group", None).supports(Operation::Property("xyz", Access::Declare)),
+            Support::Unknown
+        );
+    }
+
+    #[test]
+    fn property_enumeration_matches_single_member_queries() {
+        for primitive in CATALOG {
+            let Some(ty) = primitive.static_type_name() else {
+                continue;
+            };
+            for domain in [
+                Some(Domain::Canvas),
+                Some(Domain::Model),
+                Some(Domain::Surface),
+                None,
+            ] {
+                let actor = Actor::builtin(ty, domain);
+                for access in [
+                    Access::Declare,
+                    Access::BuildRead,
+                    Access::FrameRead,
+                    Access::KeyframeWrite,
+                    Access::FrameWrite,
+                ] {
+                    let names: Vec<_> =
+                        actor.properties(access).map(|property| property.name).collect();
+                    for property in PROPERTY_DESCRIPTORS {
+                        assert_eq!(
+                            names.contains(&property.name),
+                            actor.supports(Operation::Property(property.name, access))
+                                == Support::Allowed,
+                            "{ty}.{0} in {domain:?} for {access:?}",
+                            property.name,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

@@ -90,6 +90,7 @@ mod context;
 mod detail;
 pub use detail::CompletionDetail;
 mod properties;
+mod property_candidates;
 mod snippets;
 pub(crate) mod spatial;
 #[cfg(test)]

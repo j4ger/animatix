@@ -1,6 +1,6 @@
 //! Coordinate domains shared by the editor and timeline builder.
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Domain {
     #[default]
     Canvas,
@@ -13,7 +13,7 @@ pub const PLANE_MOUNTS: [&str; 7] = ["front", "back", "left", "right", "top", "b
 pub const FACES: [&str; 6] = ["front", "back", "left", "right", "top", "bottom"];
 
 /// The placement and child-coordinate behavior declared by a primitive card.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SpatialRole {
     #[default]
     Planar,
@@ -69,7 +69,10 @@ impl Domain {
     }
 
     pub fn placement_error(self, actor: &str) -> Option<&'static str> {
-        let role = role_for_type(actor);
+        self.placement_error_for(role_for_type(actor))
+    }
+
+    pub(crate) fn placement_error_for(self, role: SpatialRole) -> Option<&'static str> {
         match (self, role) {
             (Self::Canvas, SpatialRole::Space) => None,
             (_, SpatialRole::Space) => Some("Place Space3D on the outer 2D canvas"),

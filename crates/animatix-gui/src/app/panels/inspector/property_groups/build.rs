@@ -133,11 +133,15 @@ fn collect_registry_entries(
     indices: &[usize],
     actor_type: &str,
 ) {
+    let actor = timeline.world().actor_query(id);
     for &idx in indices {
         let schema = &PROPERTY_REGISTRY[idx];
         // Skip group-resolution fields and build-time-only properties
         if is_inspector_skipped(schema)
-            || timeline.world().coordinate_property_error(id, schema.name).is_some()
+            || actor.is_some_and(|actor| {
+                use animatix::actor_query::{Access, Operation};
+                actor.supports(Operation::Property(schema.name, Access::Declare)).is_denied()
+            })
         {
             continue;
         }

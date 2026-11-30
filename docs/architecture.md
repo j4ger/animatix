@@ -489,18 +489,42 @@ When both a keyframe track and an `always` block affect the same property, the m
 
 The property system uses a **registry-driven generic engine** to eliminate N×M match-block explosion.
 
+### Actor and slot queries
+
+A slot describes the coordinate domain offered to a child and can represent a
+named solid face. Space3D supplies model coordinates through its default slot.
+Plane supplies surface coordinates through its default slot. Cylinder and
+Box3D supply surface coordinates through their named face slots. Group
+inherits its host's coordinates. An instance can use a different domain than
+its children.
+
+`animatix_core::actor_query` resolves insertion, property access, and supported
+standard actions from those spatial facts and actor capabilities. The engine
+adapts live hierarchy and capabilities through `World::actor_query` and
+`World::insertion_slot`. Syntax and completion supply source-local facts,
+including the cursor's enclosing slot when the code is incomplete. An
+unresolved fact yields `Unknown`; callers retain the ability to diagnose it
+later when the target is resolved. Property access distinguishes declarations,
+build and frame reads, timed assignments, and frame overrides.
+
+The editor caches built-in candidate names by type, domain, and access. It
+applies extension metadata to the current document and formats documentation
+after applying the member prefix. The frame environment's existing
+`EnvInjectionPlan` stores preselected built-in property schemas for fixed read
+filters. Values are sampled from the current frame, including emitter rates.
+
 ### Schema
 
 The property contract has three views with distinct owners:
 
 - `animatix-core::property::PROPERTY_DESCRIPTORS` declares the canonical name,
-  applicability, coarse `PropertyValueKind`, and `AuthoredTypeHint`. The hint
+  applicability, coarse `PropertyValueKind`, `AuthoredTypeHint`, and access flags. The hint
   preserves source-language forms that cannot be inferred from the coarser
   storage kind; `Default` derives the historical mapping.
 - `animatix-syntax` derives its type-system view from those descriptors. It
   does not maintain a second property-type row.
 - `animatix::timeline::property_registry::BINDINGS` declares each runtime
-  `ValueType`, flags, storage field, default, and frame-time read source.
+  `ValueType`, storage field, default, and frame-time read source.
   `PROPERTY_REGISTRY` joins descriptors and bindings by name into a
   process-wide `LazyLock<Vec<PropertySchema>>`, sorted by name and paired with cached name/id indexes.
 
@@ -778,8 +802,8 @@ symbol and is also the stable built-in `BehaviorId` order.
 3. If the primitive adds properties, append its rows to
    `animatix_core::property::PROPERTY_DESCRIPTORS`. Set a non-default
    `AuthoredTypeHint` only when the source-language type differs from the
-   value-kind default. Add matching runtime rows to `BINDINGS` with the
-   `ValueType`, flags, storage, default, and read source. The syntax view
+   value-kind default and set the access flags in the descriptor. Add matching
+   runtime rows to `BINDINGS` with the `ValueType`, storage, default, and read source. The syntax view
    derives from the descriptors; there is no separate syntax row.
 4. `PropertyId` is the descriptor row index and serialized plans store those
    ids: append rows, never reorder or remove them. The id/type snapshot tests

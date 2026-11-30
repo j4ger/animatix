@@ -1,3 +1,4 @@
+use crate::timeline::property_registry::{PROPERTY_REGISTRY, PropertyFlags, PropertySchema};
 use crate::timeline::*;
 
 /// One label's frame-env injection decision, borrowing the referenced property
@@ -10,7 +11,11 @@ pub(crate) enum EnvInjectDecision<'a> {
     /// Full injection (wildcard target, or no referenced-roots analysis).
     Wildcard(bool),
     /// Filtered injection: only these property names are read.
-    Props(&'a std::collections::HashSet<String>, bool),
+    Props {
+        allowed: &'a std::collections::HashSet<String>,
+        builtins: Option<&'a [&'static PropertySchema]>,
+        animating: bool,
+    },
 }
 
 /// Build-fixed per-entity decision for frame-env property injection, derived
@@ -26,6 +31,7 @@ pub(crate) enum EnvInjectEntry {
     /// Filtered injection: only these property names are read.
     Props {
         allowed: std::sync::Arc<std::collections::HashSet<String>>,
+        builtins: Box<[&'static PropertySchema]>,
         animating: bool,
     },
 }
@@ -47,8 +53,14 @@ impl EnvInjectionPlan {
             EnvInjectEntry::Skip => EnvInjectDecision::Skip,
             EnvInjectEntry::NoProps => EnvInjectDecision::NoProps,
             EnvInjectEntry::Wildcard { animating } => EnvInjectDecision::Wildcard(*animating),
-            EnvInjectEntry::Props { allowed, animating } => {
-                EnvInjectDecision::Props(allowed.as_ref(), *animating)
+            EnvInjectEntry::Props {
+                allowed,
+                builtins,
+                animating,
+            } => EnvInjectDecision::Props {
+                allowed,
+                builtins: Some(builtins),
+                animating: *animating,
             },
         })
     }
@@ -92,7 +104,11 @@ impl Timeline {
             .get(label)
             .or_else(|| self.referenced_properties.get(reference_label))
         {
-            Some(p) => EnvInjectDecision::Props(p, self.is_animating_used),
+            Some(allowed) => EnvInjectDecision::Props {
+                allowed,
+                builtins: None,
+                animating: self.is_animating_used,
+            },
             None => EnvInjectDecision::NoProps,
         }
     }
@@ -199,10 +215,19 @@ impl Timeline {
                     estimated_prop_entries += 120;
                     EnvInjectEntry::Wildcard { animating }
                 },
-                EnvInjectDecision::Props(allowed, animating) => {
+                EnvInjectDecision::Props {
+                    allowed, animating, ..
+                } => {
                     estimated_prop_entries += allowed.len() * 4;
                     EnvInjectEntry::Props {
                         allowed: std::sync::Arc::new(allowed.clone()),
+                        builtins: PROPERTY_REGISTRY
+                            .iter()
+                            .filter(|schema| {
+                                schema.flags.contains(PropertyFlags::INJECTABLE)
+                                    && allowed.contains(schema.name)
+                            })
+                            .collect(),
                         animating,
                     }
                 },

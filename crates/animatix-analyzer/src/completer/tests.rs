@@ -57,7 +57,7 @@ fn actor_method_completion_hides_the_implicit_target_argument() {
     assert!(errors.is_empty(), "test source must parse: {errors:?}");
     let symbols = SymbolTable::build_from_ast(stmts.as_deref().unwrap_or(&[]));
     let manifest = ExtensionManifest::default();
-    let methods = method_completions(&symbols, "rect");
+    let methods = method_completions(&symbols, "rect", None, None, "", false);
     assert!(methods.iter().any(|item| item.label == "scale"));
     let args = argument_completions(&symbols, &manifest, Some("rect.scale"), 0, None, &[]);
     assert!(args.iter().any(|item| item.label == "by"));
@@ -81,7 +81,7 @@ fn component_method_shadows_standard_actor_method_in_lookup_and_completion() {
         callable.params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(),
         ["duration"]
     );
-    let methods = method_completions(&symbols, "gauge");
+    let methods = method_completions(&symbols, "gauge", None, None, "", false);
     assert_eq!(methods.iter().filter(|item| item.label == "fade_out").count(), 1);
     assert!(methods.iter().any(|item| {
         item.label == "fade_out"
@@ -175,14 +175,28 @@ fn child_actor_completions_follow_the_enclosing_parent() {
     let symbols = SymbolTable::build_from_ast(&[]);
     let manifest = ExtensionManifest::default();
     assert!(
-        !property_completions(&symbols, Some("Stack"), &manifest)
-            .iter()
-            .any(|i| i.label == "gap")
+        !property_completions(
+            &symbols,
+            Some("Stack"),
+            &manifest,
+            None,
+            animatix_core::actor_query::Access::Declare,
+            ""
+        )
+        .iter()
+        .any(|i| i.label == "gap")
     );
     assert!(
-        property_completions(&symbols, Some("Col"), &manifest)
-            .iter()
-            .any(|i| i.label == "gap")
+        property_completions(
+            &symbols,
+            Some("Col"),
+            &manifest,
+            None,
+            animatix_core::actor_query::Access::Declare,
+            ""
+        )
+        .iter()
+        .any(|i| i.label == "gap")
     );
 }
 
@@ -349,6 +363,7 @@ fn cylinder_completes_cap_slots_methods_and_dimensions() {
 stage: Space3D {
   drum: Cylinder, height:16, radius:20, shade:"matte" {
     @top { label: Text, text:"A" }
+    @bottom {}
   }
 }
 #1s
@@ -363,6 +378,8 @@ stage: Space3D {
         caps.iter().map(|item| item.label.as_str()).collect::<Vec<_>>(),
         ["top", "bottom"]
     );
+    let open_caps = complete_space(source, "    @b");
+    assert_eq!(open_caps.iter().map(|item| item.label.as_str()).collect::<Vec<_>>(), ["bottom"]);
     let on_cap = complete_space(source, "label: ");
     assert!(on_cap.iter().any(|item| item.label == "Text"));
     assert!(!on_cap.iter().any(|item| item.label == "Cylinder"));
@@ -425,4 +442,44 @@ component Press {
     let choices = complete_space(source, "press.piston.stem.face(");
     assert!(choices.iter().any(|item| item.insert_text.as_deref() == Some("\"top\"")));
     assert!(!choices.iter().any(|item| item.insert_text.as_deref() == Some("\"front\"")));
+}
+
+#[test]
+fn completion_distinguishes_filtered_member_reads_frame_writes_and_methods() {
+    let source = "#0s\ne: Emitter, rate:10\nr: Rect\ns: Space3D { g: Group }\n#1s\ne.rate = 20\nalways {\n  r.opacity = e.rate\n  e.rate = 3\n}\ng.fade_out()\ng.scale(by:2)";
+    let has = |needle, label, kind| {
+        complete_space(source, needle)
+            .iter()
+            .any(|item| item.label == label && item.kind == kind)
+    };
+    assert!(has("r.opacity = e.ra", "rate", CompletionKind::Property));
+    assert!(!has("  e.ra", "rate", CompletionKind::Property));
+    assert!(has("\ne.ra", "rate", CompletionKind::Property));
+    assert!(has("g.fade_", "fade_out", CompletionKind::Callable));
+    assert!(
+        complete_space(source, "g.fade_")
+            .iter()
+            .all(|item| item.label.starts_with("fade_"))
+    );
+    assert!(!has("g.sca", "scale", CompletionKind::Callable));
+    let diagnostics = crate::Analyzer::new(source).diagnostics();
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("2D motion and transform effects"))
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("Always block writes `rate`"))
+    );
+}
+
+#[test]
+fn incomplete_document_completes_a_model_receiver_from_tokens() {
+    let source = "#0s\nstage: Space3D { g: Group }\n#1s\ng.ro";
+    let analyzer = crate::Analyzer::new(source);
+    let items = analyzer.completions_at(3, 4);
+    assert!(items.iter().any(|item| item.label == "rotate_deg"), "{items:?}");
+    assert!(!items.iter().any(|item| item.label == "rotation"));
 }

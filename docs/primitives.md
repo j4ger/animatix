@@ -753,6 +753,29 @@ before applying the Group's opacity. Nested isolated Groups each apply their
 opacity once. Glass scopes require the viewport backdrop and cannot be placed
 inside an isolated Group.
 
+## Coordinate domains
+
+Canvas is the outer drawing area. Model uses 3D coordinates and Surface uses
+2D coordinates attached to a model face or Plane. The placement column
+describes the actor itself. The child column describes its authored slots.
+Planar actors such as Text can be used both on the canvas and on a surface.
+
+<!-- generated-spatial-table:start -->
+| Actor | Placement | Child coordinates |
+|-------|-----------|-------------------|
+| `Line` | Canvas, Model, Surface | No child slots in Model |
+| `Arrow` | Canvas, Model, Surface | No child slots in Model |
+| `Text` | Canvas, Surface | — |
+| `PlotCurve` | Canvas, Model, Surface | No child slots in Model |
+| `Group` | Canvas, Model, Surface | Default → inherits placement |
+| `Space3D` | Canvas | Default → Model |
+| `Plane` | Model | Default → Surface |
+| `Box3D` | Model | `@front`, `@back`, `@left`, `@right`, `@top`, `@bottom` → Surface |
+| `Sphere` | Model | No child slots in Model |
+| `SurfacePlot` | Model | No child slots in Model |
+| `Cylinder` | Model | `@top`, `@bottom` → Surface |
+<!-- generated-spatial-table:end -->
+
 ## Space3D
 
 An orthographic model space placed inside the 2D scene. Place and scale it like a Group. Set `view:"iso"`, a named face, or `ortho(azimuth_deg:…, pitch_deg:…)` to choose its camera. Inside it, a Group moves its children with `xyz` and `rotate_deg`.

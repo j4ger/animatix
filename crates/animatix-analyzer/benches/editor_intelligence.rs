@@ -99,5 +99,29 @@ fn bench_diagnostics_with_lint_config(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_update, bench_diagnostics, bench_diagnostics_with_lint_config);
+fn bench_spatial_completion(c: &mut Criterion) {
+    let mut source = "#0s\n".to_owned();
+    for id in 0..64 {
+        use std::fmt::Write;
+        writeln!(source, "stage{id}: Space3D {{ g{id}: Group }}").unwrap();
+    }
+    source.push_str("#1s\ng63.rotate_deg = (0,0,0)\n");
+    let analyzer = Analyzer::new(&source);
+    let line = source.lines().count() - 1;
+    let mut group = c.benchmark_group("analyzer_spatial_completion");
+    for (label, column) in [("receiver", 4), ("prefix", 6)] {
+        group.bench_function(label, |b| {
+            b.iter(|| std::hint::black_box(analyzer.completions_at(line, column)))
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(
+    benches,
+    bench_update,
+    bench_diagnostics,
+    bench_diagnostics_with_lint_config,
+    bench_spatial_completion
+);
 criterion_main!(benches);

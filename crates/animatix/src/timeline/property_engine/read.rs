@@ -25,6 +25,7 @@ pub(crate) fn inject_property_into_env(
     world: &crate::timeline::World,
     time_ms: u64,
     allowed_props: Option<&std::collections::HashSet<String>>,
+    builtin_schemas: Option<&[&crate::timeline::PropertySchema]>,
     inject_animating_flags: bool,
 ) {
     use crate::timeline::property_registry::{PROPERTY_REGISTRY, PropertyFlags, ReadSource};
@@ -40,17 +41,7 @@ pub(crate) fn inject_property_into_env(
     // ── Inject every registered INJECTABLE property via its read_source ──
     let actor_caps = world.caps(id);
     let actor_type = world.actor_type(id);
-    for schema in PROPERTY_REGISTRY.iter() {
-        if !schema.flags.contains(PropertyFlags::INJECTABLE) {
-            continue;
-        }
-
-        if let Some(allowed) = allowed_props
-            && !allowed.contains(schema.name)
-        {
-            continue;
-        }
-
+    let inject = |schema: &crate::timeline::PropertySchema| {
         if let Some(v) = world
             .geometry(id)
             .projection
@@ -79,7 +70,7 @@ pub(crate) fn inject_property_into_env(
                     Value::Bool(animating),
                 );
             }
-            continue;
+            return;
         }
         // Read via the actor-resolved read_source (handles Field, Alias,
         // Component, and `text_max_width`'s per-family storage).
@@ -99,10 +90,10 @@ pub(crate) fn inject_property_into_env(
                             write_default
                         }
                     },
-                    ReadSource::None_ => continue,
+                    ReadSource::None_ => return,
                     // A missing emitter component means this actor does not
                     // provide the custom source; do not inject it by default.
-                    ReadSource::EmitterRate => continue,
+                    ReadSource::EmitterRate => return,
                 }
             },
         };
@@ -119,6 +110,17 @@ pub(crate) fn inject_property_into_env(
             let animating = world.is_field_currently_animating(id, storage, time_ms);
             env.set(&flag_key, Value::Bool(animating));
         }
+    };
+    if let Some(schemas) = builtin_schemas {
+        schemas.iter().copied().for_each(inject);
+    } else {
+        PROPERTY_REGISTRY
+            .iter()
+            .filter(|schema| {
+                schema.flags.contains(PropertyFlags::INJECTABLE)
+                    && allowed_props.is_none_or(|allowed| allowed.contains(schema.name))
+            })
+            .for_each(inject);
     }
 }
 

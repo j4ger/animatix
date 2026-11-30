@@ -66,43 +66,32 @@ pub(super) fn execute_action<H: BuiltinAction + ?Sized>(
     handler: &H,
 ) {
     let mut targets = action.targets.clone();
-    if matches!(
-        action.verb.as_str(),
-        "move"
-            | "shift"
-            | "rotate"
-            | "scale"
-            | "shake"
-            | "pulse"
-            | "bounce"
-            | "settle_in"
-            | "pop_in"
-            | "grow_in"
-            | "shrink_out"
-    ) {
+    if let Some(kind) = BuiltinActionKind::from_name(&action.verb) {
+        use animatix_core::actor_query::{Operation, Restriction, Support};
         targets.retain(|target| {
             let Some(id) = super::resolve_action_target(timeline, target)
                 .and_then(|label| timeline.world.get_id(&label))
             else {
                 return true;
             };
-            if super::targets::has_model_pose(timeline, id) {
-                diagnostics.push(
-                    Diagnostic::error(
-                        crate::diagnostics::DiagnosticCode::UnsupportedActionTarget,
-                        crate::diagnostics::DiagnosticPhase::Build,
-                        format!(
-                            "Function '{}' does not support target '{}': 2D motion and transform effects cannot change model-space pose; use xyz or rotate_deg.",
-                            action.verb, target
-                        ),
-                    )
-                    .with_subject(format!("{} {}", action.verb, target))
-                    .with_byte_span(action.byte_span),
-                );
-                false
-            } else {
-                true
-            }
+            let Support::Denied(Restriction::Spatial(reason)) =
+                timeline.world.supports(id, Operation::Action(kind))
+            else {
+                return true;
+            };
+            diagnostics.push(
+                Diagnostic::error(
+                    crate::diagnostics::DiagnosticCode::UnsupportedActionTarget,
+                    crate::diagnostics::DiagnosticPhase::Build,
+                    format!(
+                        "Function '{}' does not support target '{}': {reason}",
+                        action.verb, target
+                    ),
+                )
+                .with_subject(format!("{} {}", action.verb, target))
+                .with_byte_span(action.byte_span),
+            );
+            false
         });
     }
 
