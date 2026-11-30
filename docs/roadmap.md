@@ -615,23 +615,30 @@ frame cost. Use the text benchmarks described in
 - **Current behaviour**: The frame env is a `HashMap<String, Value>` (FxHash
   since 2026-10-25) whose keys are written by name each frame and read back
   by name (`CompiledExpr::LoadEnv(String)`). The build-fixed parts of that
-  work (injection plan, capacity, hashing) are already precomputed; the
-  remaining cost is the name→value indirection itself for arbitrary dynamic
-  `Value` reads.
+  work (injection plan, capacity, hashing, and the built-in readers selected
+  for fixed property filters) are already precomputed. Arbitrary dynamic
+  `Value` reads still pay for the name lookup.
 - **Landed (2026-11-01)**: numeric modifier assignments and plot closures now
   use dense `FastScalarExpr::Slot(usize)` arrays through `FastModifierProgram`
   and the plot fast paths, covering the hot numeric/Vec2 case where slot-table
   indexing actually wins. `stage/modifier_exec` dropped 49.9% and
   `reactive_playback_100frames` 13.6% versus `ab3a526e`.
-- **Remaining target**: resolve every free variable in general modifier IR to
-  a `(entity, PropertyId)` slot at lower time; the frame env becomes a dense
-  `Vec<Value>` sampled by index, with names surviving only at the GUI and
-  diagnostics boundary. Plot-closure captures (let-scopes, bare param names)
-  are the design edge that needs its own resolution scheme. Trigger: a real
-  scene whose arbitrary `Value` property reads dominate `stage/eval_total`
-  after the numeric fast paths (currently `stage/modifier_exec` is sub-µs).
-- **Verification**: `stage/build_frame_env` and `vm_vs_ir` suites; the
-  `is_animating` and closure parity tests are the behavior pins.
+- **Next measurement.** Profile a real scene with substantial arbitrary
+  `Value` reads using `stage/eval_total` and `stage/build_frame_env`. If name
+  lookup dominates, lower statically resolved reads to `(EntityId, PropertyId)`
+  slots. Computed targets and unresolved closure captures continue to use
+  runtime lookup.
+- **Verification.** Use `filtered_frame_env/60_fixed_reads` for the steady-state
+  injection cost, `stage/build_frame_env` for layout-heavy scenes, and
+  `vm_vs_ir` for executor parity. The `is_animating` and closure tests cover
+  value and timing behavior.
+
+### 5. Editor completion latency
+
+If completion is slow on real documents, profile cursor-context discovery and
+completion-item construction separately. Compare
+`analyzer_spatial_completion` with `analyzer_update` to find out whether the
+query or the document rebuild accounts for the delay.
 
 ## Found by the template round, left open (2026-11-11)
 

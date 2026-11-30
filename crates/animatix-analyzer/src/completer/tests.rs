@@ -483,3 +483,12 @@ fn incomplete_document_completes_a_model_receiver_from_tokens() {
     assert!(items.iter().any(|item| item.label == "rotate_deg"), "{items:?}");
     assert!(!items.iter().any(|item| item.label == "rotation"));
 }
+
+#[test]
+fn incomplete_declaration_in_a_cylinder_cap_offers_surface_actor_types() {
+    let source = "#0s\nrig: Space3D {\n  drum: Cylinder, radius:20, height:30 {\n    @top {\n      mark: \n    }\n  }\n}";
+    let analyzer = crate::Analyzer::new(source);
+    let items = analyzer.completions_at(4, 12);
+    assert!(items.iter().any(|i| i.kind == CompletionKind::Type && i.label == "Text"));
+    assert!(!items.iter().any(|i| i.kind == CompletionKind::Type && i.label == "Cylinder"));
+}

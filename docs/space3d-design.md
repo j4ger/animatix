@@ -30,14 +30,32 @@
 | 放置位置 | 定位方式 | 可以放什么 |
 |---|---|---|
 | 画布或二维布局 | `at:(x,y)` | 二维 actor，包括 Space3D |
-| Space3D 或其下的 Group | `xyz:(x,y,z)`、`rotate_deg:(x,y,z)` | Group、Plane、Box3D、Sphere、Line、Arrow、PlotCurve、SurfacePlot |
-| Plane 或盒面插槽 | 普通二维坐标 | 路径、文字、二维布局或组件；原点在安装面中心 |
+| Space3D 或其下的 Group | `xyz:(x,y,z)`、`rotate_deg:(x,y,z)` | Group、Plane、Box3D、Cylinder、Sphere、Line、Arrow、PlotCurve、SurfacePlot |
+| Plane、盒面或圆柱端盖插槽 | 普通二维坐标 | 路径、文字、二维布局或组件；原点在安装面中心 |
 
 `Group` 继承放置位置的维度，空组也一样。外层 Group 可负责画面排版，内层 Group 可作为整套模型的枢轴。旋转铰链时，把枢轴放在转轴上，让子部件相对转轴偏移，再动画化组的 `rotate_deg`。从画布根节点引用面内文字的 `.center` 可以放置保持直立的标注。源码中的二维铭牌仍可以直接在画布中复用。 组件也可以在端面内放一个不绘制的语义挂点，例如在圆柱的 `@top` 原点声明 `tip`。调用方通过 `gauge.tip.center` 得到画布坐标，挂点随轴和相机移动，与端面是否可见无关。[伸缩轴示例](../examples/spatial/cylinder-tip.amx)
 
 用 `Plane, mount:"camera"` 安装需要一直朝向观众的标注。它的位置随模型移动，文字按自身所在平面的深度参与遮挡。画布上的文字可以用来放需要始终可见的字幕。
 
 `@front { … }` 使用已有的**命名插槽填充**语法。Box3D 预先提供六个插槽，盒体尺寸关键帧也为面内百分比排版和文字换行提供新尺寸。逐帧用 always 写 size 会改变实体投影及裁剪，面内排版仍取已计算的关键帧尺寸。单独安装的绘图面写成 `panel: Plane, mount:"front", xyz:(0,24,32) { … }`。把已有二维组件放在面或槽中，就可以用 `at` 完成面内布局。
+
+### 在编辑器里检查坐标域
+
+打开卷轴示例，拖到 1.75 秒看顶盖，拖到 5.35 秒看底盖。左侧的 `letter_a`
+和 `letter_b` 是画布上的 `Text`，右侧的 `top_mark` 和 `bottom_mark` 则随端盖
+投影。四个文字 actor 都用二维 `at`，端盖中的坐标原点位于端盖中心。
+[卷轴 AMX 源码](../examples/spatial/cylinder-reel.amx)
+
+- 在 `rig: Space3D` 的模型内容中声明 actor，补全会列出 `Cylinder`。
+  在 `top_flange` 的 `@top` 内声明 actor，补全会列出 `Text`。
+- 给 `reel: Group` 增加属性时，补全会提供 `xyz` 和 `rotate_deg`。在画布上
+  声明 `Group` 时，同一位置会提示 `at`。如果手动给模型组写 `at`，
+  诊断会指出它需要模型坐标。
+- 一次声明中的端盖插槽各填一次。在已有的 `@top` 之后键入 `@`，
+  插槽补全会提供尚未填写的 `bottom`。
+
+各 actor 的放置和插槽规则列在组件参考中。
+[坐标域参考](primitives.md#coordinate-domains)
 
 ## 相机和安装方向
 

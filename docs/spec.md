@@ -1140,6 +1140,9 @@ the same 2D coordinates with the origin at the face center.
 The 2D `move`, `shift`, `rotate`, `scale`, `shake`, `pulse`, `bounce`, and scale
 entrance/exit actions do not target model-space actors; use `xyz` and
 `rotate_deg` for model transforms. The outer Space3D remains a 2D canvas actor.
+Cylinder requires model space. Its `@top` and `@bottom` slots accept 2D artwork,
+including `Text` with the same `at` syntax used on the canvas.
+[Coordinate domains](primitives.md#coordinate-domains) · [Cable reel example](../examples/spatial/cylinder-reel.amx).
 
 ```amx
 #0s
