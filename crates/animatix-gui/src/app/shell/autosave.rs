@@ -1,6 +1,6 @@
 //! Crash recovery writes unsaved edits atomically to a sibling `<path>.autosave`
 //! via [`crate::app::document::write_recovery`]. A successful save or clean
-//! exit removes it.
+//! exit removes a recovery copy written by this session.
 
 use std::time::{Duration, Instant};
 
@@ -74,6 +74,7 @@ impl GuiShell {
                     text.len(),
                     source_path.display()
                 );
+                self.ui_store.view.autosave.written_recovery_text = Some(text);
             },
             Err(err) => {
                 tracing::warn!("Autosave failed for {}: {}", source_path.display(), err);
@@ -83,7 +84,27 @@ impl GuiShell {
         self.ui_store.view.autosave.note_write(now);
     }
 
-    /// Remove the sidecar after save or clean exit, except for the welcome
+    /// A clean close may discard our own draft (e.g. after undoing back to the
+    /// saved version), but not a draft that another window wrote or replaced.
+    pub(crate) fn clear_owned_recovery_on_exit(&self) {
+        if self.document_store.source.is_dirty()
+            || self.ui_store.view.welcome_open
+            || self.ui_store.recovery_prompt.is_open
+        {
+            return;
+        }
+
+        let path = self.document_store.source.file_path();
+        let autosave = &self.ui_store.view.autosave;
+        if autosave.last_source_path.as_deref() == Some(path)
+            && let Some(written) = &autosave.written_recovery_text
+            && std::fs::read_to_string(recovery_path(path)).is_ok_and(|latest| &latest == written)
+        {
+            clear_recovery(path);
+        }
+    }
+
+    /// Remove the sidecar after an explicit discard, except for the welcome
     /// placeholder path or an undecided recovery prompt.
     pub(crate) fn clear_recovery_for_current_document(&self) {
         if self.ui_store.view.welcome_open || self.ui_store.recovery_prompt.is_open {
@@ -243,5 +264,57 @@ impl GuiShell {
                 ));
         }
         self.ui_store.recovery_prompt.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::test_support::TestTempDir;
+
+    #[test]
+    fn clean_exit_preserves_a_recovery_written_after_opening() {
+        let dir = TestTempDir::new("external-recovery-after-open");
+        let source = dir.path().join("scene.amx");
+        std::fs::write(&source, "#0s\nbox: Rect\n").unwrap();
+        let shell = GuiShell::load(source.clone(), false);
+        assert!(!shell.recovery_prompt_pending());
+
+        let other_text = "#0s\nother: Ellipse\n";
+        write_recovery(&source, other_text).unwrap();
+        shell.clear_owned_recovery_on_exit();
+
+        assert_eq!(std::fs::read_to_string(recovery_path(&source)).unwrap(), other_text);
+    }
+
+    #[test]
+    fn clean_exit_only_removes_an_unchanged_session_draft() {
+        for replace_sidecar in [false, true] {
+            let dir = TestTempDir::new("owned-recovery-after-undo");
+            let source = dir.path().join("scene.amx");
+            let saved = "#0s\noriginal: Rect\n";
+            let draft = "#0s\nchanged: Ellipse\n";
+            let external = "#0s\nother: Line\n";
+            std::fs::write(&source, saved).unwrap();
+            let mut shell = GuiShell::load(source.clone(), false);
+            shell.ui_store.view.autosave.enabled = true;
+            shell.document_store.replace_text(draft.into());
+            shell.autosave_tick(Instant::now());
+            let sidecar = recovery_path(&source);
+            assert_eq!(std::fs::read_to_string(&sidecar).unwrap(), draft);
+
+            if replace_sidecar {
+                write_recovery(&source, external).unwrap();
+            }
+            shell.document_store.replace_text(saved.into());
+            shell.document_store.source.mark_saved();
+            shell.clear_owned_recovery_on_exit();
+
+            if replace_sidecar {
+                assert_eq!(std::fs::read_to_string(&sidecar).unwrap(), external);
+            } else {
+                assert!(!sidecar.exists());
+            }
+        }
     }
 }

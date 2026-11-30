@@ -50,6 +50,7 @@ pub struct AutosaveState {
     /// Source path the timer tracks; a path change restarts it.
     pub last_source_path: Option<PathBuf>,
     pub last_write: Option<Instant>,
+    pub(crate) written_recovery_text: Option<String>,
 }
 
 impl Default for AutosaveState {
@@ -65,6 +66,7 @@ impl AutosaveState {
             interval: Duration::from_secs_f64(DEFAULT_AUTOSAVE_INTERVAL_S),
             last_source_path: None,
             last_write: None,
+            written_recovery_text: None,
         }
     }
 
@@ -80,6 +82,7 @@ impl AutosaveState {
             interval: Duration::from_secs_f64(interval_s),
             last_source_path: None,
             last_write: None,
+            written_recovery_text: None,
         }
     }
 
@@ -110,6 +113,7 @@ impl AutosaveState {
         if self.last_source_path.as_deref() != Some(source_path) {
             self.last_source_path = Some(source_path.to_path_buf());
             self.last_write = None;
+            self.written_recovery_text = None;
         }
     }
 

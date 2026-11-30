@@ -12,13 +12,7 @@ impl eframe::App for AnimatixApp {
         if self.shell.ui_store.view.welcome_open {
             clear_app_state();
         } else {
-            // A clean shutdown leaves nothing to recover, so drop the sidecar.
-            // If the document is still dirty (an abnormal/forced exit), keep it
-            // so the next launch can offer the unsaved edits back. A pending
-            // recovery prompt also keeps it: the user has not chosen yet.
-            if !self.shell.document_store.source.is_dirty() {
-                self.shell.clear_recovery_for_current_document();
-            }
+            self.shell.clear_owned_recovery_on_exit();
             save_app_state(&self.shell.document_store.source.document.file_path);
         }
     }
