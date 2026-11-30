@@ -66,6 +66,11 @@ nix develop -c cargo test -p animatix-gui --lib \
   --ignored --nocapture --test-threads=1
 ```
 
+The command above reproduces the November 15 experiment on that revision.
+Current Studio still samples the render target directly, but gives egui the
+encoded colors without an extra sRGB decode. Its corresponding benchmark is
+`benchmark_copy_versus_direct_view`.
+
 ## First filter experiment: parameter isolation and resource reuse
 
 The reusable native driver is

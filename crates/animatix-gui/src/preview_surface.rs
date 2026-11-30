@@ -7,14 +7,9 @@ use animatix_render::transition::{PreviewHitRegions, TransitionCompositor, Trans
 
 pub struct PreviewSurface {
     renderer: FrameGpu,
-    render_texture: Option<wgpu::Texture>,
     render_view: Option<wgpu::TextureView>,
-    render_sample_view: Option<wgpu::TextureView>,
-    render_texture_b: Option<wgpu::Texture>,
     render_view_b: Option<wgpu::TextureView>,
-    composite_texture: Option<wgpu::Texture>,
     composite_view: Option<wgpu::TextureView>,
-    composite_sample_view: Option<wgpu::TextureView>,
     sample_source: SampleSource,
     compositor: Option<TransitionCompositor>,
     dimensions: SceneDimensions,
@@ -61,14 +56,9 @@ impl PreviewSurface {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Self, String> {
         Ok(Self {
             renderer: FrameGpu::new(device, queue),
-            render_texture: None,
             render_view: None,
-            render_sample_view: None,
-            render_texture_b: None,
             render_view_b: None,
-            composite_texture: None,
             composite_view: None,
-            composite_sample_view: None,
             sample_source: SampleSource::Render,
             compositor: None,
             dimensions: SceneDimensions {
@@ -95,17 +85,12 @@ impl PreviewSurface {
         std::mem::take(&mut self.hit_regions)
     }
 
-    /// Returns the active sRGB sampling view for registration with egui.
+    /// egui expects gamma-encoded texels before its own framebuffer conversion.
+    /// Sample the render target's encoded bytes without a hardware sRGB decode.
     pub fn sample_view(&self) -> Option<&wgpu::TextureView> {
         match self.sample_source {
-            SampleSource::Render => {
-                self.render_texture.as_ref()?;
-                self.render_sample_view.as_ref()
-            },
-            SampleSource::Composite => {
-                self.composite_texture.as_ref()?;
-                self.composite_sample_view.as_ref()
-            },
+            SampleSource::Render => self.render_view.as_ref(),
+            SampleSource::Composite => self.composite_view.as_ref(),
         }
     }
 
@@ -134,15 +119,9 @@ impl PreviewSurface {
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
+            view_formats: &[],
         });
         let render_view = render_texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let render_sample_view = render_texture.create_view(&wgpu::TextureViewDescriptor {
-            label: Some("Animatix Egui Preview Render sRGB View"),
-            format: Some(wgpu::TextureFormat::Rgba8UnormSrgb),
-            usage: Some(wgpu::TextureUsages::TEXTURE_BINDING),
-            ..Default::default()
-        });
 
         // Secondary render target ("to" scene during transition)
         let render_texture_b = device.create_texture(&wgpu::TextureDescriptor {
@@ -179,24 +158,13 @@ impl PreviewSurface {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
+            view_formats: &[],
         });
         let composite_view = composite_texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let composite_sample_view = composite_texture.create_view(&wgpu::TextureViewDescriptor {
-            label: Some("Animatix Egui Preview Composite sRGB View"),
-            format: Some(wgpu::TextureFormat::Rgba8UnormSrgb),
-            usage: Some(wgpu::TextureUsages::TEXTURE_BINDING),
-            ..Default::default()
-        });
 
-        self.render_texture = Some(render_texture);
         self.render_view = Some(render_view);
-        self.render_sample_view = Some(render_sample_view);
-        self.render_texture_b = Some(render_texture_b);
         self.render_view_b = Some(render_view_b);
-        self.composite_texture = Some(composite_texture);
         self.composite_view = Some(composite_view);
-        self.composite_sample_view = Some(composite_sample_view);
         self.set_sample_source(SampleSource::Render);
         self.dimensions = dimensions;
         if let Some(compositor) = &self.compositor {

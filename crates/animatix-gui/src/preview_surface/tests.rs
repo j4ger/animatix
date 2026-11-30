@@ -401,64 +401,39 @@ fn copy_texture(
 }
 
 #[test]
-fn direct_srgb_view_matches_legacy_copy() {
+fn egui_sample_views_preserve_the_encoded_scene_colors() {
+    use super::SampleSource;
+
     let Some((device, queue)) = device_or_skip() else {
         return;
     };
-    let validation_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-
-    let one = SceneDimensions {
-        width: 1,
-        height: 1,
-    };
-    let source = make_texture(
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let mut preview = PreviewSurface::new(&device, &queue).unwrap();
+    preview.set_dimensions(
         &device,
-        one,
-        wgpu::TextureFormat::Rgba8Unorm,
-        wgpu::TextureUsages::COPY_SRC
-            | wgpu::TextureUsages::COPY_DST
-            | wgpu::TextureUsages::TEXTURE_BINDING,
-        &[wgpu::TextureFormat::Rgba8UnormSrgb],
-        "Legacy and Direct Preview Source",
-    );
-    let encoded_srgb = [64_u8, 128, 192, 255];
-    queue.write_texture(
-        source.as_image_copy(),
-        &encoded_srgb,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(4),
-            rows_per_image: Some(1),
-        },
-        wgpu::Extent3d {
+        SceneDimensions {
             width: 1,
             height: 1,
-            depth_or_array_layers: 1,
         },
     );
-    let direct_view = source.create_view(&wgpu::TextureViewDescriptor {
-        label: Some("Direct Preview sRGB View"),
-        format: Some(wgpu::TextureFormat::Rgba8UnormSrgb),
-        usage: Some(wgpu::TextureUsages::TEXTURE_BINDING),
-        ..Default::default()
-    });
-    let legacy_texture = make_texture(
-        &device,
-        one,
-        wgpu::TextureFormat::Rgba8UnormSrgb,
-        wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
-        &[],
-        "Legacy Egui Preview sRGB Sample Texture",
-    );
-    copy_texture(&device, &queue, &source, &legacy_texture, one);
-    let legacy_view = legacy_texture.create_view(&wgpu::TextureViewDescriptor::default());
     let sampling = SamplingPipeline::new(&device);
-    let legacy_pixel = sample_pixel(&device, &queue, &sampling, &legacy_view);
-    let direct_pixel = sample_pixel(&device, &queue, &sampling, &direct_view);
-    assert_eq!(direct_pixel, legacy_pixel, "sRGB sampling must preserve preview colors");
-    assert_ne!(direct_pixel, encoded_srgb, "the test pixel must exercise sRGB decode");
 
-    assert_no_validation_error(&device, validation_scope);
+    // egui expects its input texture to return gamma-encoded channels regardless
+    // of framebuffer format. Saturated primaries would hide an unwanted decode.
+    let encoded = [64_u8, 128, 192, 255];
+    let [r, g, b, a] = encoded.map(|channel| f64::from(channel) / 255.0);
+    let color = wgpu::Color { r, g, b, a };
+    for source in [SampleSource::Render, SampleSource::Composite] {
+        let target = match source {
+            SampleSource::Render => preview.render_view.as_ref().unwrap(),
+            SampleSource::Composite => preview.composite_view.as_ref().unwrap(),
+        };
+        clear_view(&device, &queue, target, color);
+        preview.set_sample_source(source);
+        let pixel = sample_pixel(&device, &queue, &sampling, preview.sample_view().unwrap());
+        assert_eq!(pixel, encoded);
+    }
+    assert_no_validation_error(&device, scope);
 }
 
 const FADE_COMPOSITION: &str = r##"
@@ -859,8 +834,8 @@ fn median_ms(mut samples: Vec<f64>) -> f64 {
 }
 
 #[test]
-#[ignore = "manual GPU A/B for legacy copy versus direct sRGB view presentation"]
-fn benchmark_legacy_copy_versus_direct_srgb_view() {
+#[ignore = "manual GPU A/B for copy versus direct view presentation"]
+fn benchmark_copy_versus_direct_view() {
     const SIZE: SceneDimensions = SceneDimensions {
         width: 1280,
         height: 720,
@@ -888,13 +863,13 @@ fn benchmark_legacy_copy_versus_direct_srgb_view() {
     let legacy_texture = make_texture(
         &device,
         SIZE,
-        wgpu::TextureFormat::Rgba8UnormSrgb,
+        wgpu::TextureFormat::Rgba8Unorm,
         wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
         &[],
         "Legacy Preview Benchmark Sample Texture",
     );
     let legacy_view = legacy_texture.create_view(&wgpu::TextureViewDescriptor::default());
-    let direct_view = preview.sample_view().expect("direct sRGB sample view");
+    let direct_view = preview.sample_view().expect("direct sample view");
     let legacy_group = SamplingPipeline::new(&device);
     let direct_bind_group = legacy_group.bind(&device, direct_view);
     let legacy_bind_group = legacy_group.bind(&device, &legacy_view);
@@ -906,13 +881,7 @@ fn benchmark_legacy_copy_versus_direct_srgb_view() {
         wait_for_gpu(&device);
     };
     let run_legacy = || {
-        copy_texture(
-            &device,
-            &queue,
-            preview.render_texture.as_ref().expect("render texture"),
-            &legacy_texture,
-            SIZE,
-        );
+        copy_texture(&device, &queue, direct_view.texture(), &legacy_texture, SIZE);
         render_sample(&device, &queue, &legacy_group, &legacy_bind_group, &output_view);
         wait_for_gpu(&device);
     };
@@ -947,7 +916,7 @@ fn benchmark_legacy_copy_versus_direct_srgb_view() {
         }
     }
     eprintln!(
-        "[preview-texture-bench] {}x{} samples={} legacy-copy+sample p50={:.3}ms direct-srgb-view+sample p50={:.3}ms",
+        "[preview-texture-bench] {}x{} samples={} copy+sample p50={:.3}ms direct-view+sample p50={:.3}ms",
         SIZE.width,
         SIZE.height,
         SAMPLES,
