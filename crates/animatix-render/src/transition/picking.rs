@@ -49,7 +49,7 @@ impl PreviewHitRegions {
     /// Selectable actors at this point, from front to back.
     pub fn actors_at(&self, point: Point) -> impl Iterator<Item = (Option<&str>, &str)> {
         self.bounds.iter().enumerate().rev().filter_map(move |(i, region)| {
-            (region.bounds.contains(point) && self.visible_at(i, region, point))
+            (region.bounds.contains(point) && self.visible_at(i, region, point, true))
                 .then_some((self.scene_at(i), region.actor.as_str()))
         })
     }
@@ -57,25 +57,37 @@ impl PreviewHitRegions {
     /// Centre-in-marquee rule, evaluated after clipping and projection.
     pub fn actors_in_marquee(&self, marquee: Rect) -> impl Iterator<Item = (Option<&str>, &str)> {
         self.bounds.iter().enumerate().filter_map(move |(i, region)| {
-            let centre = region.bounds.center();
+            let centre = region.layout_bounds.center();
             let inside = centre.x >= marquee.x0
                 && centre.x <= marquee.x1
                 && centre.y >= marquee.y0
                 && centre.y <= marquee.y1;
-            (inside && self.visible_at(i, region, centre))
+            (inside && self.visible_at(i, region, centre, false))
                 .then_some((self.scene_at(i), region.actor.as_str()))
         })
     }
 
-    fn visible_at(&self, index: usize, region: &HitRegion<String>, point: Point) -> bool {
+    fn visible_at(
+        &self,
+        index: usize,
+        region: &HitRegion<String>,
+        point: Point,
+        check_paint: bool,
+    ) -> bool {
+        let checked = |point| {
+            if check_paint {
+                region.picks_point(point)
+            } else {
+                region.passes_clips(point)
+            }
+        };
         if let Some(projection) = self.projection
             && index < self.source_ends[1]
         {
             let source = projection[usize::from(index >= self.source_ends[0])];
-            source.mask.contains(point)
-                && (!region.has_clips() || region.passes_clips(source.unproject(point)))
+            source.mask.contains(point) && checked(source.unproject(point))
         } else {
-            region.passes_clips(point)
+            checked(point)
         }
     }
 
@@ -98,8 +110,13 @@ impl PreviewHitRegions {
         }
     }
 
-    pub(super) fn push_overlay(&mut self, label: String, bounds: Rect) {
-        self.bounds.push(HitRegion::new(label, bounds));
+    pub(super) fn push_overlay(
+        &mut self,
+        label: String,
+        bounds: Rect,
+        draws: &[animatix::scene::Draw],
+    ) {
+        self.bounds.extend(HitRegion::from_draws(label, Some(bounds), draws));
     }
 }
 
@@ -255,11 +272,10 @@ impl Projection {
             bounds.clear();
             return;
         }
-        bounds.retain_mut(|region| {
-            let rect = &mut region.bounds;
+        let project = |rect: Rect| {
             let base = rect.intersect(self.canvas);
             if base.width() <= 0.0 || base.height() <= 0.0 {
-                return false;
+                return None;
             }
 
             let mut projected = if self.scale == 1.0 {
@@ -287,8 +303,16 @@ impl Projection {
                     projected.y1 = self.canvas.y1;
                 }
             }
-            *rect = self.mask.clip_bounds(projected.intersect(self.clip));
-            rect.width() > 0.0 && rect.height() > 0.0
+            let rect = self.mask.clip_bounds(projected.intersect(self.clip));
+            (rect.width() > 0.0 && rect.height() > 0.0).then_some(rect)
+        };
+        bounds.retain_mut(|region| {
+            let Some(paint) = project(region.bounds) else {
+                return false;
+            };
+            region.bounds = paint;
+            region.layout_bounds = project(region.layout_bounds).unwrap_or(paint);
+            true
         });
     }
 }

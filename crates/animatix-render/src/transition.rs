@@ -637,7 +637,7 @@ pub fn encode_flip_overlay(
         pairs,
         progress,
         animatix::easing::apply_easing(progress, easing),
-        |_| {},
+        |_, _| {},
     )
 }
 
@@ -645,7 +645,7 @@ fn encode_flip_overlay_observing(
     pairs: &[FlipItem],
     progress: f32,
     p_eased: f32,
-    mut on_paint: impl FnMut(&FlipItem),
+    mut on_paint: impl FnMut(&FlipItem, &[animatix::scene::Draw]),
 ) -> animatix::scene::Scene {
     let mut overlay = animatix::scene::Scene::new();
     let p = p_eased as f64;
@@ -661,7 +661,7 @@ fn encode_flip_overlay_observing(
         if !paint.is_visible() {
             continue;
         }
-        on_paint(item);
+        let first_draw = overlay.draws().len();
         match paint {
             FlipPaint::Text { incoming, opacity } => {
                 let endpoint = if incoming { &item.to } else { &item.from };
@@ -688,6 +688,7 @@ fn encode_flip_overlay_observing(
                 }
             },
         }
+        on_paint(item, &overlay.draws()[first_draw..]);
     }
     overlay
 }

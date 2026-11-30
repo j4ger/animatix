@@ -10,6 +10,7 @@
 pub mod actions;
 mod actor_aliases;
 mod hit_region;
+mod paint_coverage;
 pub use hit_region::HitRegion;
 pub mod actor_caps;
 /// Asset loading and caching.

@@ -1252,13 +1252,22 @@ fn composition_preview_picks_pushed_and_zoomed_positions_and_preserves_flip_prio
     let composition = spatial_composition(
         "wipe_left",
         r#"from_actor: Rect, at: (48, 32), size: (2000, 2000), color: hex_color("ff0000")
-hero: Rect, at: (16, 16), size: (8, 8), color: hex_color("00ff00"), shared_id: "tag""#,
+hero: Rect, at: (16, 16), size: (20, 20), fill_opacity: 0, stroke: hex_color("00ff00"), stroke_width: 4, shared_id: "tag""#,
         r#"to_actor: Rect, at: (48, 32), size: (2000, 2000), color: hex_color("0000ff")
-arrival: Rect, at: (80, 16), size: (8, 8), color: hex_color("00ff00"), shared_id: "tag""#,
+arrival: Rect, at: (80, 16), size: (20, 20), fill_opacity: 0, stroke: hex_color("00ff00"), stroke_width: 4, shared_id: "tag""#,
     );
     preview.render_composition(&device, &queue, &composition, 0.3, debug).unwrap();
     let pixels = sample_preview(&device, &queue, &sampling, preview.sample_view().unwrap(), size);
-    assert_spatial_pick(&preview, &pixels, size, (48, 16), "hero");
+    assert_spatial_pick(&preview, &pixels, size, (38, 16), "hero");
+    let hole = pixels.as_chunks::<4>().0[16 * size.width as usize + 45];
+    assert!(hole[2] > 30 && hole[1] < 10, "FLIP hole should show the source: {hole:?}");
+    let picks: Vec<_> = preview
+        .hit_regions()
+        .actors_at(kurbo::Point::new(45.5, 16.5))
+        .map(|(_, label)| label)
+        .collect();
+    assert_eq!(picks.first().copied(), Some("to_actor"));
+    assert!(!picks.contains(&"hero"));
     assert_no_validation_error(&device, validation);
 }
 

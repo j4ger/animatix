@@ -64,7 +64,7 @@ impl<'a> TransitionPlan<'a> {
 
         let p = f64::from(eased);
         let overlay = (!self.items.is_empty()).then(|| {
-            encode_flip_overlay_observing(&self.items, self.progress, eased, |item| {
+            encode_flip_overlay_observing(&self.items, self.progress, eased, |item, draws| {
                 if let Some((from, to)) = item.pick_bounds {
                     let mix = |a, b| (1.0 - p) * a + p * b;
                     regions.push_overlay(
@@ -75,6 +75,7 @@ impl<'a> TransitionPlan<'a> {
                             mix(from.x1, to.x1),
                             mix(from.y1, to.y1),
                         ),
+                        draws,
                     );
                 }
             })

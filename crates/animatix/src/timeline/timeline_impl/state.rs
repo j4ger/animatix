@@ -7,7 +7,9 @@ impl Timeline {
         regions
             .iter()
             .filter_map(|region| {
-                self.world.label(region.actor).map(|label| (label.to_string(), region.bounds))
+                self.world
+                    .label(region.actor)
+                    .map(|label| (label.to_string(), region.layout_bounds))
             })
             .collect()
     }
@@ -18,7 +20,7 @@ impl Timeline {
             .hit_regions
             .borrow()
             .iter()
-            .map(|region| (region.actor, region.bounds))
+            .map(|region| (region.actor, region.layout_bounds))
             .collect()
     }
 

@@ -15,7 +15,7 @@ pub(in crate::timeline) use cache::SpatialRasterCache;
 mod coverage;
 mod geometry;
 mod objects;
-use coverage::SurfaceHit;
+use crate::timeline::HitRegion;
 use geometry::{Geometry, Vertex};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -59,7 +59,7 @@ impl Runs {
 }
 
 struct Surface {
-    hits: Vec<SurfaceHit>,
+    hits: Vec<HitRegion<EntityId>>,
     clip: Option<BezPath>,
     scene: Scene,
     normal: V3,
@@ -329,7 +329,7 @@ impl Timeline {
                                 continue;
                             }
                             if let Some(hit) = surface.hits.iter().rev().find(|h| h.contains(pt)) {
-                                picked = Some(hit.id);
+                                picked = Some(hit.actor);
                                 break;
                             }
                         }

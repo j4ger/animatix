@@ -1,86 +1,17 @@
 //! Build editor-picking coverage from the same command stream that painted a
 //! surface. This work is skipped during playback and export.
 use super::*;
-use crate::{
-    primitives::RenderCommand,
-    scene::{Brush, Draw},
-    timeline::scene_program::SceneItem,
-};
+use crate::scene::Draw;
+use crate::timeline::{HitRegion, scene_program::SceneItem};
 use std::sync::Arc;
 
-struct Region {
-    bounds: Rect,
-    path: BezPath,
-    rule: peniko::Fill,
-}
-impl Region {
-    fn new(path: BezPath, rule: peniko::Fill) -> Self {
-        Self {
-            bounds: path.bounding_box(),
-            path,
-            rule,
-        }
-    }
-    fn contains(&self, pt: Point) -> bool {
-        if !self.bounds.contains(pt) {
-            return false;
-        }
-        let winding = self.path.winding(pt);
-        match self.rule {
-            peniko::Fill::NonZero => winding != 0,
-            peniko::Fill::EvenOdd => winding % 2 != 0,
-        }
-    }
-}
-
-struct Ink {
-    body: Region,
-    clips: Vec<Arc<Region>>,
-    image: Option<(Affine, peniko::ImageBrush)>,
-}
-impl Ink {
-    fn contains(&self, pt: Point) -> bool {
-        if !self.body.contains(pt) || self.clips.iter().any(|clip| !clip.contains(pt)) {
-            return false;
-        }
-        if let Some((inverse, brush)) = &self.image {
-            let p = *inverse * pt;
-            let x = p.x.floor().clamp(0., brush.image.width.saturating_sub(1) as f64) as usize;
-            let y = p.y.floor().clamp(0., brush.image.height.saturating_sub(1) as f64) as usize;
-            return brush
-                .image
-                .data
-                .data()
-                .get(4 * (y * brush.image.width as usize + x) + 3)
-                .is_some_and(|a| *a > 0 && brush.sampler.alpha > 0.);
-        }
-        true
-    }
-}
-pub(super) struct SurfaceHit {
-    pub id: EntityId,
-    bounds: Rect,
-    inks: Vec<Ink>,
-}
-impl SurfaceHit {
-    pub(super) fn contains(&self, p: Point) -> bool {
-        self.bounds.contains(p) && self.inks.iter().any(|ink| ink.contains(p))
-    }
-}
-fn visible(brush: &Brush) -> bool {
-    match brush {
-        Brush::Solid(c) => c.components[3] > 0.,
-        Brush::Gradient(g) => g.stops.iter().any(|s| s.color.components[3] > 0.),
-        Brush::Image(i) => i.sampler.alpha > 0.,
-    }
-}
 impl Timeline {
     fn mask_clips(
         &self,
         mut node: EntityId,
         plane: EntityId,
         frame: &RenderFrame,
-    ) -> Vec<Arc<Region>> {
+    ) -> Vec<Arc<BezPath>> {
         let mut clips = vec![];
         while let Some(parent) = self.world.hierarchy(node).parent {
             if parent == plane {
@@ -113,7 +44,7 @@ impl Timeline {
                         Rect::new(-w, -h, w, h).to_path(0.1)
                     });
                 let transform = self.actor_point_transform(parent, frame, true).0;
-                clips.push(Arc::new(Region::new(transform * path, peniko::Fill::NonZero)));
+                clips.push(Arc::new(transform * path));
             }
             node = parent;
         }
@@ -124,7 +55,7 @@ impl Timeline {
         plane: EntityId,
         items: &[SceneItem],
         frame: &RenderFrame,
-    ) -> Vec<SurfaceHit> {
+    ) -> Vec<HitRegion<EntityId>> {
         let mut hits = vec![];
         for item in items {
             if item.opacity <= 0. || item.commands.is_empty() {
@@ -135,77 +66,15 @@ impl Timeline {
             };
             let mut coverage = Scene::new();
             for command in &item.commands {
-                // Hardware runs omit the individual paths in Draw::Glyphs.
-                // The Text command retains the paths (including counter holes).
-                if let RenderCommand::Text { .. } = command {
-                    let mut vector = command.clone();
-                    if let RenderCommand::Text {
-                        hardware_layout, ..
-                    } = &mut vector
-                    {
-                        *hardware_layout = None;
-                    }
-                    vector.execute(&mut coverage, &item.transform, item.opacity);
-                } else {
-                    command.execute(&mut coverage, &item.transform, item.opacity);
-                }
+                command.execute_for_picking(&mut coverage, &item.transform, item.opacity);
             }
-            let mut clips = self.mask_clips(id, plane, frame);
-            let mut inks = vec![];
-            for draw in coverage.draws() {
-                let (path, rule, image) = match draw {
-                    Draw::Fill {
-                        path,
-                        transform,
-                        rule,
-                        brush,
-                        brush_transform,
-                    } if visible(brush) => {
-                        let image = if let Brush::Image(b) = brush {
-                            Some((
-                                (*transform * brush_transform.unwrap_or(Affine::IDENTITY))
-                                    .inverse(),
-                                b.clone(),
-                            ))
-                        } else {
-                            None
-                        };
-                        (*transform * path, *rule, image)
-                    },
-                    Draw::Stroke {
-                        path,
-                        transform,
-                        style,
-                        brush,
-                        ..
-                    } if visible(brush) => (
-                        *transform * kurbo::stroke(path, style, &Default::default(), 0.1),
-                        peniko::Fill::NonZero,
-                        None,
-                    ),
-                    Draw::Push {
-                        clip,
-                        transform,
-                        fill,
-                        ..
-                    } => {
-                        clips.push(Arc::new(Region::new(*transform * clip, *fill)));
-                        continue;
-                    },
-                    Draw::Pop => {
-                        clips.pop();
-                        continue;
-                    },
-                    _ => continue,
-                };
-                inks.push(Ink {
-                    body: Region::new(path, rule),
-                    clips: clips.clone(),
-                    image,
-                });
-            }
-            if let Some(bounds) = inks.iter().map(|i| i.body.bounds).reduce(|a, b| a.union(b)) {
-                hits.push(SurfaceHit { id, bounds, inks });
+            if let Some(mut hit) = HitRegion::from_draws(id, None, coverage.draws())
+                && self
+                    .mask_clips(id, plane, frame)
+                    .iter()
+                    .all(|clip| hit.clip_to(clip.bounding_box(), clip))
+            {
+                hits.push(hit);
             }
         }
         hits

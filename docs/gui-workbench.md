@@ -137,6 +137,11 @@ are opt-in, read-only, and remain distinct from authored keyframes.
 
 Audio-backed transcript cues use the clip's start in the scene and the scene's start in the composition. A standalone transcript uses scene-relative timestamps. Source timing markers use the engine's compiled resolution for speech. Identical Audio/Captions transcripts at the same time share a review row.
 
+A canvas click follows the object's painted fill or stroke. Click through an
+empty outline or a transparent part of an image to reach the layer below.
+Marquee selection still uses object positions, so a hollow outline can be
+selected as a whole.
+
 Canvas selection follows the visible side of a transition without seeking or
 pausing. Scenes may use the same actor name; the Inspector shows the selected
 actor's scene, and the most recently added object is the primary selection.

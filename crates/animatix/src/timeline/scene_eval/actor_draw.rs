@@ -47,6 +47,7 @@ impl Timeline {
         hit_regions: &mut Vec<crate::timeline::HitRegion<EntityId>>,
         program_items: &mut Option<Vec<crate::timeline::scene_program::SceneItem>>,
     ) {
+        let first_draw = scene.draws().len();
         if !omit_paint {
             for cmd in &commands {
                 cmd.execute(scene, &local_transform, opacity);
@@ -117,9 +118,6 @@ impl Timeline {
                 }
             },
         };
-        // Recycle memo-owned shape commands; other actors simply drop the buffer.
-        self.world.recycle_shape_commands(node_id, commands);
-
         // An empty command list keeps container shells pickable; `evaluate() == None`
         // records no bounds (see `runtime_empty_text_override_clears_stale_glyphs`).
         let world_bounds = if let Some(lb) = local_bounds {
@@ -137,8 +135,25 @@ impl Timeline {
         // A Mask is an editing scope; its children provide the visual hit regions.
         let is_mask = caps.child_processing == animatix_core::caps::ChildProcessingKind::Mask;
         if debug_options.compute_hit_regions && opacity > 0.0 && !omit_paint && !is_mask {
-            hit_regions.push(crate::timeline::HitRegion::new(node_id, world_bounds));
+            let draws = &scene.draws()[first_draw..];
+            let mut outlines = crate::scene::Scene::new();
+            let draws = if crate::timeline::paint_coverage::uses_glyph_runs(draws) {
+                for command in &commands {
+                    command.execute_for_picking(&mut outlines, &local_transform, opacity);
+                }
+                outlines.draws()
+            } else {
+                draws
+            };
+            let hit = if draws.is_empty() && !commands.is_empty() {
+                None
+            } else {
+                crate::timeline::HitRegion::from_draws(node_id, Some(world_bounds), draws)
+            };
+            hit_regions.extend(hit);
         }
+        self.world.recycle_shape_commands(node_id, commands);
+
         // Frame-stamped slots let bounds writes avoid label hashing.
         let slot = self.world.bounds_slot(node_id);
         self.record_precise_bounds(slot, node_label, world_bounds);

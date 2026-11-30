@@ -19,6 +19,9 @@ mod filter_region_contract;
 #[path = "offscreen_render/audit_paint_contract.rs"]
 mod audit_paint_contract;
 
+#[path = "offscreen_render/paint_picking.rs"]
+mod paint_picking;
+
 use common::{build, build_checked, parse, solid_rect_timeline};
 
 /// `None` means "no GPU here, skip" — unless `ANIMATIX_REQUIRE_GPU` is set,

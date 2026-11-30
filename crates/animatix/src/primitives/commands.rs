@@ -246,6 +246,37 @@ impl RenderCommand {
         }
     }
 
+    // Hardware glyph runs don't carry outlines in Draw; use the same text
+    // command's vector paths for picking, including counters and clips.
+    pub(crate) fn execute_for_picking(
+        &self,
+        scene: &mut Scene,
+        transform: &kurbo::Affine,
+        opacity: f32,
+    ) {
+        if let Self::Text {
+            paths,
+            fill_gradient,
+            clip_path,
+            tint_color,
+            ..
+        } = self
+        {
+            execute_text(
+                paths,
+                fill_gradient,
+                clip_path,
+                tint_color,
+                &None,
+                scene,
+                transform,
+                opacity,
+            );
+        } else {
+            self.execute(scene, transform, opacity);
+        }
+    }
+
     /// Compute the local-space bounding box of this command's geometry.
     ///
     /// Returns `None` if the command has no drawable content.
