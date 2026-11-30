@@ -46,6 +46,93 @@ fn is_red(frame: &RenderedFrame, x: usize, y: usize) -> bool {
 }
 
 #[test]
+fn imported_mesh_renders_textures_and_depth_on_the_gpu() {
+    use animatix::scene::{Draw, SpatialShape};
+    use animatix::timeline::{BuildOptions, assets::AssetCache};
+    use std::sync::Arc;
+
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let mut assets = AssetCache::new();
+    assets
+        .insert_model_bytes(
+            "avocado.glb",
+            include_bytes!("../../../../examples/spatial/mesh-assets/avocado.glb"),
+        )
+        .unwrap();
+    assets
+        .insert_image_bytes(
+            "contours.png",
+            include_bytes!("../../../../examples/spatial/mesh-assets/contours.png"),
+        )
+        .unwrap();
+    let source = r#"
+#0s
+stage: Space3D, at:(80,124), view:"back" {
+    fruit: Mesh3D, source:"avocado.glb", texture:"contours.png", unit_scale:1600, shade:"flat"
+    probe: Sphere, xyz:(0,28,53), radius:10, color:hex_color("0022ff"), shade:"flat"
+    cylinder: Cylinder, xyz:(-52,-30,12), radius:4, height:8, opacity:0
+}
+#1s
+probe.xyz = (0,-28,53)
+stage.view = ortho(azimuth_deg:168,pitch_deg:0)
+#2s
+cylinder.opacity = 1
+"#;
+    let report = Timeline::build_with_options(
+        &common::parse(source),
+        &Default::default(),
+        BuildOptions::default().with_asset_cache(Arc::new(assets)),
+    );
+    assert!(!report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
+    let timeline = report.output;
+    let dims = SceneDimensions {
+        width: 160,
+        height: 144,
+    };
+    let mut initial = None;
+    for time in [0., 1., 0., 2.] {
+        timeline.set_gpu_spatial(false);
+        let reference = render_frame(&mut renderer, &timeline, time, dims);
+        timeline.set_gpu_spatial(true);
+        let scene = timeline.evaluate(time, dims);
+        let spatial = scene.draws().iter().any(|draw| {
+            matches!(draw, Draw::Spatial { layer, .. } if layer.patches.iter().any(|patch| {
+                matches!(&patch.shape, SpatialShape::Mesh { texture: Some(_), .. })
+            }))
+        });
+        assert_eq!(spatial, time < 2.);
+        let fast = render_frame(&mut renderer, &timeline, time, dims);
+        if time == 2. {
+            assert_eq!(reference.rgba, fast.rgba, "the cylinder forces the reference path");
+            continue;
+        }
+        if time > 0. {
+            assert_eq!(px(&fast, 80, 71), [0, 34, 255, 255]);
+        } else {
+            let sample = px(&fast, 80, 71);
+            assert!(sample[0] > sample[2], "front of avocado should hide the rear probe");
+            if let Some(prior) = &initial {
+                assert_eq!(prior, &fast.rgba, "seeking must restore the same textured frame");
+            } else {
+                initial = Some(fast.rgba.clone());
+            }
+        }
+        let different = fast
+            .rgba
+            .chunks_exact(4)
+            .zip(reference.rgba.chunks_exact(4))
+            .filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 5))
+            .count();
+        assert!(
+            different < (dims.width * dims.height / 100) as usize,
+            "{different} pixels differ at {time}s"
+        );
+    }
+}
+
+#[test]
 fn canvas_export_scales_edge_content_and_letterboxes_transitions() {
     let Some(mut renderer) = new_renderer() else {
         return;

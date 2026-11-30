@@ -2,7 +2,9 @@
 //! for picking, authored blending, displaced planes and unbounded exports.
 use super::super::{ModelSample, ProjectedGeometry};
 use super::*;
-use crate::scene::{FaceArtwork, SpatialLayer, SpatialMesh, SpatialPatch, SpatialShape};
+use crate::scene::{
+    FaceArtwork, SpatialLayer, SpatialMesh, SpatialPatch, SpatialShape, SpatialTexture,
+};
 
 pub(super) const MAX_PATCHES: usize = 4096;
 
@@ -290,13 +292,15 @@ pub(super) fn mesh(
     world: Affine,
     color: [f32; 4],
     light: Option<V3>,
+    scale: f64,
+    texture: Option<SpatialTexture>,
 ) -> (Patch, Rect) {
     let [a, b, c, d, tx, ty] = world.as_coeffs();
     let row = |axis: V3, t: f64| {
         [
-            dot(axis, pose.u),
-            dot(axis, pose.v),
-            dot(axis, pose.n),
+            dot(axis, pose.u) * scale,
+            dot(axis, pose.v) * scale,
+            dot(axis, pose.n) * scale,
             dot(axis, pose.o) + t,
         ]
     };
@@ -323,7 +327,12 @@ pub(super) fn mesh(
             owner,
             [[x0, y0, z0], [x1, y0, z1], [x0, y1, z0], [x1, y1, z1]],
             color,
-            SpatialShape::Mesh { data, rows, light },
+            SpatialShape::Mesh {
+                rows,
+                light,
+                texture,
+                data,
+            },
         ),
         Rect::new(x0, y0, x1, y1),
     )

@@ -789,8 +789,11 @@ Mesh3D shares depth with other actors in the space.
 STL uses `color`. Opaque GLB materials use their base color and embedded PNG or
 JPEG textures. Set `texture:"finish.png"` to replace the base-color image on a
 GLB with UVs on every primitive. The actor's `color` tints the result and
-`shade` selects `"matte"` or `"flat"`. The mesh uses face lighting and the
-reference raster path. Geometry and texture references are fixed at declaration.
+`shade` selects `"matte"` or `"flat"`. The mesh uses face lighting.
+Web playback and the desktop presentation mode use the GPU depth layer for
+supported spaces, reusing mesh and texture uploads during camera animation.
+Picking, authored blending, and spaces outside the GPU raster or texture
+limits use the reference raster. Geometry and texture references are fixed at declaration.
 [Three-way comparison scene](../examples/spatial/mesh-import.amx)
 
 ## Model-space strokes

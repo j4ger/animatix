@@ -8,7 +8,9 @@ mod spatial;
 pub use kurbo::Stroke;
 use kurbo::{Affine, BezPath, Rect, RoundedRect, Shape};
 pub use peniko::{BlendMode, Brush, Color, Fill, FontData, ImageBrush};
-pub use spatial::{FaceArtwork, SpatialLayer, SpatialMesh, SpatialPatch, SpatialShape};
+pub use spatial::{
+    FaceArtwork, SpatialLayer, SpatialMesh, SpatialPatch, SpatialShape, SpatialTexture,
+};
 
 use crate::timeline::effects::{EffectChain, EffectRegion, PendingBackdrop};
 

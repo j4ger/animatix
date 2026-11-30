@@ -29,7 +29,9 @@ pub(super) struct SpatialGpu {
     mesh: wgpu::RenderPipeline,
     geometry: mesh::MeshCache,
     blank: wgpu::BindGroup,
+    blank_view: TextureView,
     sampler: wgpu::Sampler,
+    mesh_samplers: [Option<wgpu::Sampler>; 9],
 
     slots: [Option<(TextureView, TextureView)>; 4],
 }
@@ -65,8 +67,8 @@ fn attachment(device: &Device, width: u32, height: u32, depth: bool) -> TextureV
 impl SpatialGpu {
     pub(super) fn new(device: &Device) -> Self {
         const QUAD: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x3,3=>Float32x3,4=>Float32x4,5=>Float32x4,6=>Float32x4];
-        const MESH: [wgpu::VertexAttribute; 2] =
-            wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3];
+        const MESH: [wgpu::VertexAttribute; 3] =
+            wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2];
         let quads = [None, Some(false), Some(true)].map(|mode| {
             setup::pipeline(
                 device,
@@ -83,7 +85,7 @@ impl SpatialGpu {
             device,
             include_str!("spatial_mesh.wgsl"),
             wgpu::VertexBufferLayout {
-                array_stride: 24,
+                array_stride: 32,
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: &MESH,
             },
@@ -94,14 +96,17 @@ impl SpatialGpu {
             mag_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let blank = material(device, &quads[0], &sampler, &attachment(device, 1, 1, false));
+        let blank_view = attachment(device, 1, 1, false);
+        let blank = material(device, &quads[0], &sampler, &blank_view);
         Self {
             quads,
             mesh,
             geometry: Default::default(),
             slots: Default::default(),
             blank,
+            blank_view,
             sampler,
+            mesh_samplers: Default::default(),
         }
     }
 
@@ -242,8 +247,13 @@ impl SpatialGpu {
             let mut params = [0., -1., 0., 0.];
             let mut kind = 0;
             match &patch.shape {
-                SpatialShape::Mesh { data, rows, light } => {
-                    let mut uniform = Vec::with_capacity(20);
+                SpatialShape::Mesh {
+                    data,
+                    rows,
+                    light,
+                    texture,
+                } => {
+                    let mut uniform = [0.; 24];
                     for i in 0..3 {
                         let mut row = rows[i].map(|v| v * scales[i]);
                         // Vertices are relative to the model bounds corner, keeping
@@ -252,23 +262,39 @@ impl SpatialGpu {
                         let at_origin =
                             rows[i][3] + (0..3).map(|j| rows[i][j] * model_origin[j]).sum::<f64>();
                         row[3] = clip(i, at_origin);
-                        uniform.extend(row.map(|v| v as f32));
+                        uniform[4 * i..4 * i + 4].copy_from_slice(&row.map(|v| v as f32));
                     }
-                    uniform.extend(patch.color);
-                    uniform.extend(light.unwrap_or_default());
-                    uniform.push(f32::from(light.is_some()));
+                    uniform[12..16].copy_from_slice(&patch.color);
+                    uniform[16..19].copy_from_slice(&light.unwrap_or_default());
+                    uniform[19] = f32::from(light.is_some());
+                    uniform[20] = f32::from(texture.is_some());
                     let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Spatial mesh view"),
                         contents: bytemuck::cast_slice(&uniform),
                         usage: wgpu::BufferUsages::UNIFORM,
                     });
+                    let sampler = texture.as_ref().map_or(&self.sampler, |texture| {
+                        mesh_sampler(device, &mut self.mesh_samplers, texture.wrap)
+                    });
                     let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                         label: Some("Spatial mesh view"),
                         layout: &self.mesh.get_bind_group_layout(0),
-                        entries: &[wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: params.as_entire_binding(),
-                        }],
+                        entries: &[
+                            wgpu::BindGroupEntry {
+                                binding: 0,
+                                resource: params.as_entire_binding(),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 1,
+                                resource: wgpu::BindingResource::TextureView(
+                                    view.as_ref().unwrap_or(&self.blank_view),
+                                ),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 2,
+                                resource: wgpu::BindingResource::Sampler(sampler),
+                            },
+                        ],
                     });
                     batches.push(Batch::Mesh {
                         buffer: self.geometry.buffer(device, data),
@@ -329,6 +355,28 @@ impl SpatialGpu {
         });
         (buffer, batches)
     }
+}
+
+fn mesh_sampler<'a>(
+    device: &Device,
+    samplers: &'a mut [Option<wgpu::Sampler>; 9],
+    wrap: [peniko::Extend; 2],
+) -> &'a wgpu::Sampler {
+    use wgpu::AddressMode;
+    let [u, v] = wrap.map(|mode| match mode {
+        peniko::Extend::Pad => AddressMode::ClampToEdge,
+        peniko::Extend::Repeat => AddressMode::Repeat,
+        peniko::Extend::Reflect => AddressMode::MirrorRepeat,
+    });
+    samplers[wrap[0] as usize * 3 + wrap[1] as usize].get_or_insert_with(|| {
+        device.create_sampler(&wgpu::SamplerDescriptor {
+            address_mode_u: u,
+            address_mode_v: v,
+            min_filter: wgpu::FilterMode::Linear,
+            mag_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        })
+    })
 }
 
 fn material(

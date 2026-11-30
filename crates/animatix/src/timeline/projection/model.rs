@@ -4,14 +4,14 @@ use super::{
     Diagnostic, DiagnosticCode, DiagnosticPhase, Environment, ProjectedGeometry, Property,
     Timeline, Value, error,
 };
-use crate::timeline::model_asset::{ModelAsset, Texture};
+use crate::{scene::SpatialTexture, timeline::model_asset::ModelAsset};
 
 #[derive(Clone, Debug)]
 pub(super) struct MeshInstance {
     source: String,
     texture_source: Option<String>,
     pub asset: Arc<ModelAsset>,
-    pub replacement: Option<Texture>,
+    pub replacement: Option<SpatialTexture>,
     pub scale: f64,
 }
 
@@ -89,7 +89,7 @@ impl Timeline {
             },
         };
         let replacement = if let Some(path) = &texture {
-            if asset.parts.iter().any(|part| part.uv.is_none()) {
+            if asset.parts.iter().any(|part| part.mesh.uv.is_none()) {
                 diagnostics.push(error(
                     label,
                     "Mesh3D texture overrides require UV coordinates on every primitive",
@@ -97,7 +97,7 @@ impl Timeline {
                 return;
             }
             match cache.load_image_for(path, label) {
-                Ok(image) => Some(Texture::replacement(image)),
+                Ok(image) => Some(SpatialTexture::replacement(image)),
                 Err(message) => {
                     diagnostics.push(report(path, message));
                     return;

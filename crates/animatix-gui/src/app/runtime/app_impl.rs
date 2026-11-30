@@ -352,7 +352,7 @@ impl AnimatixApp {
             let render_start = std::time::Instant::now();
             let debug = animatix::timeline::DebugRenderOptions {
                 draw_bounds: self.shell.ui_store.view.debug_bounds,
-                compute_hit_regions: true,
+                compute_hit_regions: !self.shell.preview_store.preview.playback.presentation_mode,
                 draw_layout_debug: self.shell.ui_store.view.debug_layout,
                 draw_spacing: self.shell.ui_store.view.debug_spacing,
             };

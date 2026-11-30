@@ -37,6 +37,7 @@ fn render_scene_into_target(
     target: &wgpu::TextureView,
     suppressed: &[String],
 ) -> Result<Vec<(String, Rect)>, String> {
+    timeline.set_gpu_spatial(!debug_options.compute_hit_regions);
     timeline.set_raster_scale(1.0);
     let mut recorder = SceneRecorder;
     let mut backend: Option<&mut dyn FilterBackend> = Some(&mut recorder);

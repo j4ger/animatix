@@ -3,9 +3,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gltf::texture::WrappingMode;
+use peniko::Extend;
 
 use super::image::SceneImage;
-use crate::scene::SpatialMesh;
+use crate::scene::{SpatialMesh, SpatialTexture};
 
 pub(super) const MAX_MODEL_BYTES: usize = 32 * 1024 * 1024;
 const MAX_TRIANGLES: usize = 100_000;
@@ -18,27 +19,20 @@ pub(super) struct ModelAsset {
 
 #[derive(Debug)]
 pub(super) struct ModelPart {
-    pub mesh: SpatialMesh,
-    pub uv: Option<Vec<[f32; 2]>>,
+    pub mesh: Arc<SpatialMesh>,
     pub color: [f32; 3],
-    pub texture: Option<Texture>,
+    pub texture: Option<SpatialTexture>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct Texture {
-    pub image: peniko::ImageData,
-    wrap: [WrappingMode; 2],
-}
-
-impl Texture {
-    pub fn replacement(image: SceneImage) -> Self {
+impl SpatialTexture {
+    pub(crate) fn replacement(image: SceneImage) -> Self {
         Self {
             image: image.data,
-            wrap: [WrappingMode::ClampToEdge; 2],
+            wrap: [Extend::Pad; 2],
         }
     }
 
-    pub fn rgb(&self, uv: [f64; 2]) -> [f32; 3] {
+    pub(crate) fn rgb(&self, uv: [f64; 2]) -> [f32; 3] {
         let mut axes =
             uv.into_iter().zip(self.wrap).zip([self.image.width, self.image.height]).map(
                 |((coordinate, mode), size)| {
@@ -46,9 +40,9 @@ impl Texture {
                     let pixel = coordinate * size as f64 - 0.5;
                     let start = pixel.floor() as i64;
                     let wrap = |i: i64| match mode {
-                        WrappingMode::ClampToEdge => i.clamp(0, size - 1),
-                        WrappingMode::Repeat => i.rem_euclid(size),
-                        WrappingMode::MirroredRepeat => {
+                        Extend::Pad => i.clamp(0, size - 1),
+                        Extend::Repeat => i.rem_euclid(size),
+                        Extend::Reflect => {
                             let index = i.rem_euclid(size * 2);
                             index.min(size * 2 - 1 - index)
                         },
@@ -96,8 +90,7 @@ impl ModelAsset {
         let triangles = mesh.faces.iter().map(|face| face.vertices).collect();
         Ok(Self {
             parts: vec![ModelPart {
-                mesh: checked_mesh(vertices, triangles, MAX_TRIANGLES)?,
-                uv: None,
+                mesh: Arc::new(checked_mesh(vertices, triangles, None, MAX_TRIANGLES)?),
                 color: [1.; 3],
                 texture: None,
             }],
@@ -171,6 +164,7 @@ fn point(matrix: Matrix, vertex: [f32; 3]) -> [f64; 3] {
 fn checked_mesh(
     vertices: Vec<[f64; 3]>,
     triangles: Vec<[usize; 3]>,
+    uv: Option<Vec<[f32; 2]>>,
     budget: usize,
 ) -> Result<SpatialMesh, String> {
     if triangles.is_empty() || triangles.len() > budget {
@@ -192,12 +186,13 @@ fn checked_mesh(
         vertices,
         triangles,
         bounds,
+        uv,
     })
 }
 
 struct GlbDecoder<'a> {
     blob: &'a [u8],
-    textures: HashMap<usize, Texture>,
+    textures: HashMap<usize, SpatialTexture>,
     remaining_triangles: usize,
     parts: Vec<ModelPart>,
 }
@@ -268,22 +263,22 @@ impl GlbDecoder<'_> {
             }
         }
         let uv: Option<Vec<_>> = reader.read_tex_coords(uv_set).map(|uv| uv.into_f32().collect());
-        let mesh = checked_mesh(
-            positions.map(|vertex| point(matrix, vertex)).collect(),
-            indices.chunks_exact(3).map(|i| [i[0], i[1], i[2]]).collect(),
-            self.remaining_triangles,
-        )?;
         if uv.as_ref().is_some_and(|uv| {
-            uv.len() != mesh.vertices.len() || uv.iter().flatten().any(|v| !v.is_finite())
+            uv.len() != positions.len() || uv.iter().flatten().any(|v| !v.is_finite())
         }) || texture_info.is_some() && uv.is_none()
         {
             return Err("GLB material has missing or invalid texture coordinates".into());
         }
+        let mesh = checked_mesh(
+            positions.map(|vertex| point(matrix, vertex)).collect(),
+            indices.chunks_exact(3).map(|i| [i[0], i[1], i[2]]).collect(),
+            uv,
+            self.remaining_triangles,
+        )?;
         let texture = texture_info.map(|info| self.texture(info.texture())).transpose()?;
         let [r, g, b, _] = material.base_color_factor();
         self.parts.push(ModelPart {
-            mesh,
-            uv,
+            mesh: Arc::new(mesh),
             color: [r, g, b].map(|v| v.powf(1. / 2.2)),
             texture,
         });
@@ -313,7 +308,7 @@ impl GlbDecoder<'_> {
         Ok(())
     }
 
-    fn texture(&mut self, texture: gltf::Texture<'_>) -> Result<Texture, String> {
+    fn texture(&mut self, texture: gltf::Texture<'_>) -> Result<SpatialTexture, String> {
         if let Some(cached) = self.textures.get(&texture.index()) {
             return Ok(cached.clone());
         }
@@ -326,9 +321,13 @@ impl GlbDecoder<'_> {
         let end = view.offset().checked_add(view.length()).ok_or("Invalid GLB image range")?;
         let bytes = self.blob.get(view.offset()..end).ok_or("Invalid GLB image range")?;
         let sampler = texture.sampler();
-        let texture_data = Texture {
+        let texture_data = SpatialTexture {
             image: decode_texture(bytes)?,
-            wrap: [sampler.wrap_s(), sampler.wrap_t()],
+            wrap: [sampler.wrap_s(), sampler.wrap_t()].map(|mode| match mode {
+                WrappingMode::ClampToEdge => Extend::Pad,
+                WrappingMode::Repeat => Extend::Repeat,
+                WrappingMode::MirroredRepeat => Extend::Reflect,
+            }),
         };
         self.textures.insert(texture.index(), texture_data.clone());
         Ok(texture_data)

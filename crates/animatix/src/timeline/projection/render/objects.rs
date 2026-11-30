@@ -5,7 +5,9 @@ use crate::primitives::{
     sample_shape_style,
     styling::{override_color, sample_stroke_progress},
 };
+use crate::scene::{SpatialMesh, SpatialTexture};
 use crate::timeline::Value;
+use std::sync::Arc;
 
 impl Timeline {
     pub(super) fn collect_solid(
@@ -52,7 +54,10 @@ impl Timeline {
             && let Some(patches) = &mut items.patches
         {
             // These shapes share depth through the reference raster.
-            if color[3] != 1. || matches!(g.kind, Kind::Cylinder | Kind::Mesh) {
+            if color[3] != 1.
+                || g.kind == Kind::Cylinder
+                || g.mesh.as_deref().is_some_and(mesh_needs_reference)
+            {
                 items.patches = None;
             } else if matches!(g.kind, Kind::Box | Kind::Sphere) {
                 patches::collect(patches, id, sample, g, pose, cam, world, items.light, color);
@@ -129,25 +134,19 @@ impl Timeline {
             match surface.mesh(t, env, overrides.and_then(|p| p.get("func"))) {
                 Ok(mesh) if mesh.triangles.is_empty() => {},
                 Ok(mesh) if gpu_mesh => {
-                    let (patch, area) = patches::mesh(
-                        id,
-                        mesh.clone(),
-                        pose,
-                        cam,
-                        world,
-                        color,
-                        (!g.flat).then_some(items.light),
+                    bounds = Some(
+                        DeferredMesh {
+                            mesh,
+                            pose,
+                            color,
+                            flat: g.flat,
+                            order: items.serial,
+                            id,
+                            scale: 1.,
+                            texture: None,
+                        }
+                        .submit(items, cam, world),
                     );
-                    items.patches.as_mut().unwrap().push(patch);
-                    bounds = Some(area);
-                    items.deferred_meshes.push(DeferredMesh {
-                        mesh,
-                        pose,
-                        color,
-                        flat: g.flat,
-                        order: items.serial,
-                        id,
-                    });
                 },
                 Ok(mesh) => collect_mesh(&mesh, cam, pose, world, 1., &mut |piece, _| {
                     add_geometry(piece, None)
@@ -155,18 +154,22 @@ impl Timeline {
                 Err(message) => self.report_model_geometry(id, t, message),
             }
         } else if let Some(mesh) = &g.mesh {
-            collect_imported_mesh(
-                mesh,
-                cam,
-                pose,
-                world,
-                color,
-                g.flat,
-                light,
-                &mut |piece, paint| {
-                    add_geometry(piece, Some(paint));
-                },
-            );
+            if gpu_mesh {
+                bounds = submit_imported_mesh(mesh, id, cam, pose, world, color, g.flat, items);
+            } else {
+                collect_imported_mesh(
+                    mesh,
+                    cam,
+                    pose,
+                    world,
+                    color,
+                    g.flat,
+                    light,
+                    &mut |piece, paint| {
+                        add_geometry(piece, Some(paint));
+                    },
+                );
+            }
         } else if g.kind == Kind::Cylinder {
             add_geometry(
                 Geometry::cylinder(
@@ -296,6 +299,52 @@ fn arrow_head(
     Some((base, Geometry::triangle([tip, left, right], [0.; 3], world)?))
 }
 
+fn mesh_needs_reference(instance: &MeshInstance) -> bool {
+    instance.asset.parts.iter().any(|part| {
+        instance.replacement.as_ref().or(part.texture.as_ref()).is_some_and(|texture| {
+            // Guaranteed by the WebGL2 downlevel limits.
+            texture.image.width.max(texture.image.height) > 2048
+        })
+    })
+}
+
+fn mesh_tint(mut color: [f32; 4], factors: [f32; 3]) -> [f32; 4] {
+    for (channel, factor) in color[..3].iter_mut().zip(factors) {
+        *channel *= factor;
+    }
+    color
+}
+
+fn submit_imported_mesh(
+    instance: &MeshInstance,
+    id: EntityId,
+    camera: Camera,
+    pose: Pose,
+    world: Affine,
+    color: [f32; 4],
+    flat: bool,
+    items: &mut Contents,
+) -> Option<Rect> {
+    instance
+        .asset
+        .parts
+        .iter()
+        .map(|part| {
+            DeferredMesh {
+                mesh: part.mesh.clone(),
+                pose,
+                color: mesh_tint(color, part.color),
+                flat,
+                order: items.serial,
+                id,
+                scale: instance.scale,
+                texture: instance.replacement.as_ref().or(part.texture.as_ref()).cloned(),
+            }
+            .submit(items, camera, world)
+        })
+        .reduce(|a, b| a.union(b))
+}
+
 fn collect_imported_mesh(
     instance: &MeshInstance,
     camera: Camera,
@@ -307,32 +356,35 @@ fn collect_imported_mesh(
     add_geometry: &mut impl FnMut((Geometry, Rect), SolidPaint),
 ) {
     for part in &instance.asset.parts {
-        let mut tint = color;
-        for (channel, factor) in tint[..3].iter_mut().zip(part.color) {
-            *channel *= factor;
-        }
+        let tint = mesh_tint(color, part.color);
         let texture = instance.replacement.as_ref().or(part.texture.as_ref());
-        let uv = texture.zip(part.uv.as_ref());
         collect_mesh(&part.mesh, camera, pose, world, instance.scale, &mut |piece, triangle| {
-            let paint = if let Some((texture, uv)) = uv {
-                SolidPaint::textured(
-                    tint,
-                    flat,
-                    &piece.0,
-                    light,
-                    triangle.map(|i| uv[i]),
-                    texture.clone(),
-                )
-            } else {
-                SolidPaint::new(tint, flat, &piece.0, light, camera)
-            };
+            let paint =
+                mesh_paint(tint, flat, light, camera, &piece.0, &part.mesh, texture, triangle);
             add_geometry(piece, paint);
         });
     }
 }
 
+fn mesh_paint(
+    tint: [f32; 4],
+    flat: bool,
+    light: V3,
+    camera: Camera,
+    geometry: &Geometry,
+    mesh: &SpatialMesh,
+    texture: Option<&SpatialTexture>,
+    triangle: [usize; 3],
+) -> SolidPaint {
+    if let Some((texture, uv)) = texture.zip(mesh.uv.as_ref()) {
+        SolidPaint::textured(tint, flat, geometry, light, triangle.map(|i| uv[i]), texture.clone())
+    } else {
+        SolidPaint::new(tint, flat, geometry, light, camera)
+    }
+}
+
 fn collect_mesh(
-    mesh: &crate::scene::SpatialMesh,
+    mesh: &SpatialMesh,
     camera: Camera,
     pose: Pose,
     world: Affine,
@@ -358,12 +410,33 @@ fn collect_mesh(
 }
 
 pub(super) struct DeferredMesh {
-    mesh: std::sync::Arc<crate::scene::SpatialMesh>,
+    mesh: Arc<SpatialMesh>,
     pose: Pose,
     color: [f32; 4],
     flat: bool,
     order: usize,
     id: EntityId,
+    scale: f64,
+    texture: Option<SpatialTexture>,
+}
+
+impl DeferredMesh {
+    fn submit(self, items: &mut Contents, camera: Camera, world: Affine) -> Rect {
+        let (patch, bounds) = patches::mesh(
+            self.id,
+            self.mesh.clone(),
+            self.pose,
+            camera,
+            world,
+            self.color,
+            (!self.flat).then_some(items.light),
+            self.scale,
+            self.texture.clone(),
+        );
+        items.patches.as_mut().expect("GPU mesh requires a patch list").push(patch);
+        items.deferred_meshes.push(self);
+        bounds
+    }
 }
 
 // A later actor or the layer size limit may require the reference raster.
@@ -372,8 +445,17 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
         return;
     }
     for m in items.deferred_meshes.drain(..) {
-        collect_mesh(&m.mesh, cam, m.pose, world, 1., &mut |(geometry, bounds), _| {
-            let paint = SolidPaint::new(m.color, m.flat, &geometry, items.light, cam);
+        collect_mesh(&m.mesh, cam, m.pose, world, m.scale, &mut |(geometry, bounds), triangle| {
+            let paint = mesh_paint(
+                m.color,
+                m.flat,
+                items.light,
+                cam,
+                &geometry,
+                &m.mesh,
+                m.texture.as_ref(),
+                triangle,
+            );
             items.solids.push((
                 m.order,
                 Solid {
