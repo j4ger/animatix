@@ -3,8 +3,40 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use super::EFFECTS;
+use super::{BLUR, COLOR_GRADE, EFFECTS};
 use crate::effect::{Effect, EffectParamSpec, EffectParams, EffectPassSpec};
+
+/// Input requested by an authored effect declaration. The owning scope
+/// resolves this once for its whole chain.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EffectInput {
+    #[default]
+    Inherit,
+    Backdrop,
+}
+
+/// An authoring name for an existing kernel, with an input requirement.
+pub struct EffectAlias {
+    pub type_name: &'static str,
+    pub display_name: &'static str,
+    pub effect: &'static dyn Effect,
+    pub input: EffectInput,
+}
+
+pub static EFFECT_ALIASES: &[EffectAlias] = &[
+    EffectAlias {
+        type_name: "BackdropBlur",
+        display_name: "Backdrop Blur",
+        effect: &BLUR,
+        input: EffectInput::Backdrop,
+    },
+    EffectAlias {
+        type_name: "BackdropColorGrade",
+        display_name: "Backdrop Color Grade",
+        effect: &COLOR_GRADE,
+        input: EffectInput::Backdrop,
+    },
+];
 
 // ── Dispatch ────────────────────────────────────────────────────────────────
 
@@ -45,12 +77,24 @@ impl std::ops::Deref for EffectHandle {
 /// Returns `None` for a name that is not (or no longer) registered — callers
 /// must skip the stage with a diagnostic instead of panicking.
 pub fn effect(id: &crate::effect::EffectId) -> Option<EffectHandle> {
-    effect_for_type(id.as_str())
+    effect_by_name(id.as_str())
 }
 
 /// Look up an effect by its authored type name: built-ins first, then
 /// plugin-registered effects.
 pub fn effect_for_type(type_name: &str) -> Option<EffectHandle> {
+    effect_declaration(type_name).map(|(effect, _)| effect)
+}
+
+/// Resolve an authored name to a canonical kernel and its scope input hint.
+pub fn effect_declaration(type_name: &str) -> Option<(EffectHandle, EffectInput)> {
+    if let Some(alias) = EFFECT_ALIASES.iter().find(|alias| alias.type_name == type_name) {
+        return Some((EffectHandle(EffectHandleInner::Builtin(alias.effect)), alias.input));
+    }
+    effect_by_name(type_name).map(|effect| (effect, EffectInput::Inherit))
+}
+
+fn effect_by_name(type_name: &str) -> Option<EffectHandle> {
     if let Some(builtin) = EFFECTS.iter().find(|effect| effect.type_name() == type_name) {
         return Some(EffectHandle(EffectHandleInner::Builtin(*builtin)));
     }
@@ -136,7 +180,7 @@ fn plugin_registry() -> &'static Mutex<BTreeMap<Box<str>, Arc<PluginEffect>>> {
 /// Re-registering an existing type name is idempotent (it returns the existing
 /// registration); a name that collides with a built-in effect is rejected.
 pub fn register_extension_effect(data: PluginEffectData) -> Option<Box<str>> {
-    if EFFECTS.iter().any(|effect| effect.type_name() == data.type_name.as_ref()) {
+    if super::is_effect(&data.type_name) {
         tracing::warn!(
             effect = %data.type_name,
             "plugin effect name collides with a built-in effect; rejected"

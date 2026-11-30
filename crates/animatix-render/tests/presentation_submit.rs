@@ -607,17 +607,17 @@ fn nested_effects_keep_uniforms_and_backdrop_order_through_presentation() {
         CompositePlacement::Inline,
     );
 
-    let glass_region = EffectRegion {
+    let backdrop_region = EffectRegion {
         origin: [24.0, 20.0],
         size: SceneDimensions {
             width: 29,
             height: 19,
         },
     };
-    scene.push_glass(
+    scene.push_backdrop(
         PendingBackdrop {
-            region: glass_region,
-            clip: glass_region,
+            region: backdrop_region,
+            clip: backdrop_region,
             chain: brightness_chain(0.5),
             corner_radius: 0.0,
             alpha: 1.0,
@@ -637,8 +637,8 @@ fn nested_effects_keep_uniforms_and_backdrop_order_through_presentation() {
     for (x, y, expected, label) in [
         (4, 4, [80, 60, 40, 255], "base"),
         (20, 24, [72, 60, 48, 255], "two nested filter uniforms"),
-        (32, 24, [36, 30, 24, 255], "glass sees the inline filter"),
-        (49, 24, [40, 30, 20, 255], "glass sees the base"),
+        (32, 24, [36, 30, 24, 255], "backdrop sees the inline filter"),
+        (49, 24, [40, 30, 20, 255], "backdrop sees the base"),
     ] {
         assert_color(rgba_pixel(&presented, &surface, x, y), expected, label);
     }

@@ -155,7 +155,7 @@ Exclusions applied at build time to prevent feedback loops and uninitialized def
   full-screen rect makes `spread` and `ink` constant and the whole feature inert.
 - **Containers and non-visual actors do not count.** Containers exist for hierarchy,
   layout grouping, or effect scoping (`Group`, `Row`, `Col`, `Grid`, `Stack`, `Mask`,
-  `Filter`, `Glass`, `Equation`) and non-visual media (`Audio`) have no visual stroke/fill
+  `Filter`, `Equation`) and non-visual media (`Audio`) have no visual stroke/fill
   ink of their own. They are systematically excluded via `track.renders_visual_content()`
   (`ActorCaps::renders_visual_content()`) so they do not pollute statistics with phantom
   box centroids or duplicate ink.

@@ -34,7 +34,7 @@ figure, even though nothing was erased.
 What this cannot see, on purpose: the measurement is whole-frame coverage, so it
 catches a closing beat that erases *the cast* (the defect it was written for) and
 is blind to one that erases a single actor sitting on busy pixels behind it — a
-`Glass` card's own heading can vanish here and the frame keeps its ink, because
+backdrop-filter card's own heading can vanish here and the frame keeps its ink, because
 `measure`'s ink coverage measures the coverage of the actor's bounds, not
 its own pixels. Isolating one actor needs a per-actor render, which the engine
 does not offer. Figures where that matters are accepted by eye and recorded in

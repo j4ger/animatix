@@ -471,7 +471,7 @@ impl Primitive for NativePrimitiveAdapter {
         let timeline = ctx.timeline;
         match self.child_processing {
             ChildProcessing::Filter => timeline.render_filter_children_ctx(ctx),
-            ChildProcessing::Glass => timeline.render_glass_children_ctx(ctx),
+            ChildProcessing::Backdrop => timeline.render_backdrop_children_ctx(ctx),
             ChildProcessing::Mask => timeline.render_mask_children_ctx(ctx),
             ChildProcessing::Equation => timeline.render_equation_children_ctx(ctx),
             ChildProcessing::Captions => timeline.render_captions_children_ctx(ctx),

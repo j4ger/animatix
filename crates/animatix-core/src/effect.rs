@@ -16,7 +16,7 @@ use std::borrow::Cow;
 
 // ── Effect identity ─────────────────────────────────────────────────────────
 
-/// Stable identity of an effect: its **authored type name**. Used as the
+/// Stable identity of an effect: its **canonical type name**. Used as the
 /// pipeline-cache key and persisted as the `kind` of an effect stage, so a
 /// saved project keeps pointing at the same effect across runs — including
 /// plugin effects, which have no host-assigned slot to drift.
@@ -27,17 +27,17 @@ use std::borrow::Cow;
     serde(transparent)
 )]
 pub struct EffectId(
-    /// The authored type name (`Blur`, `ColorGrade`, a plugin effect's name).
+    /// The canonical type name (`Blur`, `ColorGrade`, a plugin effect's name).
     pub Box<str>,
 );
 
 impl EffectId {
-    /// Identity for an authored type name.
+    /// Identity for a canonical type name.
     pub fn new(name: impl Into<Box<str>>) -> Self {
         Self(name.into())
     }
 
-    /// The authored type name.
+    /// The canonical type name.
     pub fn as_str(&self) -> &str {
         &self.0
     }

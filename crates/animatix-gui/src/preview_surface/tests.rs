@@ -657,23 +657,23 @@ fn mixed_filter_transition_preserves_both_scenes() {
     assert_no_validation_error(&device, validation_scope);
 }
 
-const GLASS_SCENE: &str = r##"
+const BACKDROP_SCENE: &str = r##"
 config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 2.0 }
 #0s
 plate: Rect, size: (60, 60), at: (32, 32), color: hex_color("304050")
-card: Glass, at: (32, 32), size: (28, 22), corner_radius: 4 {
-    frost: Blur, radius: 3
+card: Filter, at: (32, 32), size: (28, 22), corner_radius: 4 {
+    frost: BackdropBlur, radius: 3
     surface: Rect, size: (28, 22), color: hex_color("ffffff1a")
 }
 "##;
 
-const TRANSITION_GLASS_COMPOSITION: &str = r##"
+const TRANSITION_BACKDROP_COMPOSITION: &str = r##"
 # From
 config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 2.0 }
 #0s
 backdrop: Rect, size: (2000, 2000), at: (32, 32), color: hex_color("ff0000")
-card: Glass, at: (32, 32), size: (64, 64), corner_radius: 0 {
-    frost: Blur, radius: 6
+card: Filter, at: (32, 32), size: (64, 64), corner_radius: 0 {
+    frost: BackdropBlur, radius: 6
     surface: Rect, size: (64, 64), color: hex_color("ffffff")
 }
 play To [fade, 500ms]
@@ -682,32 +682,35 @@ play To [fade, 500ms]
 config { colorscheme: "editorial-dark", canvas_size: (64, 64), duration: 2.0 }
 #0s
 backdrop: Rect, size: (2000, 2000), at: (32, 32), color: hex_color("0000ff")
-card: Glass, at: (32, 32), size: (64, 64), corner_radius: 0 {
-    frost: Blur, radius: 6
+card: Filter, at: (32, 32), size: (64, 64), corner_radius: 0 {
+    frost: BackdropBlur, radius: 6
     surface: Rect, size: (64, 64), color: hex_color("ffffff")
 }
 "##;
 
-fn glass_timeline() -> Timeline {
-    let (statements, parse_errors) = animatix_syntax::parser::parse_source(GLASS_SCENE);
-    assert!(parse_errors.is_empty(), "Glass preview fixture parse errors: {parse_errors:?}");
-    let statements = statements.expect("Glass preview fixture parses");
+fn backdrop_timeline() -> Timeline {
+    let (statements, parse_errors) = animatix_syntax::parser::parse_source(BACKDROP_SCENE);
+    assert!(
+        parse_errors.is_empty(),
+        "backdrop preview fixture parse errors: {parse_errors:?}"
+    );
+    let statements = statements.expect("backdrop preview fixture parses");
     let report = Timeline::build_with_options(
         &statements,
         &std::collections::HashMap::new(),
         BuildOptions::default(),
     );
     let errors: Vec<_> = report.diagnostics.iter().filter(|item| item.is_error()).collect();
-    assert!(errors.is_empty(), "Glass preview fixture diagnostics: {errors:?}");
+    assert!(errors.is_empty(), "backdrop preview fixture diagnostics: {errors:?}");
     report.output
 }
 
 #[test]
-fn transition_glass_layers_render_after_resize() {
+fn transition_backdrop_layers_render_after_resize() {
     let Some((device, queue)) = device_or_skip() else {
         return;
     };
-    let composition = build_composition(TRANSITION_GLASS_COMPOSITION);
+    let composition = build_composition(TRANSITION_BACKDROP_COMPOSITION);
     let transition_time = composition.scene_start_times["To"] + 0.25;
     assert!(
         composition.evaluate(transition_time).2.is_some(),
@@ -729,7 +732,7 @@ fn transition_glass_layers_render_after_resize() {
             transition_time,
             DebugRenderOptions::default(),
         )
-        .expect("first Glass transition frame");
+        .expect("first backdrop transition frame");
 
     let sampling = SamplingPipeline::new(&device);
     let first_pixel = sample_pixel(
@@ -754,7 +757,7 @@ fn transition_glass_layers_render_after_resize() {
             transition_time,
             DebugRenderOptions::default(),
         )
-        .expect("resized Glass transition frame");
+        .expect("resized backdrop transition frame");
 
     let resized_pixel = sample_pixel(
         &device,
@@ -767,11 +770,11 @@ fn transition_glass_layers_render_after_resize() {
 }
 
 #[test]
-fn glass_preview_keeps_backdrop_copy_valid_and_rebuilds_after_resize() {
+fn backdrop_preview_keeps_backdrop_copy_valid_and_rebuilds_after_resize() {
     let Some((device, queue)) = device_or_skip() else {
         return;
     };
-    let timeline = glass_timeline();
+    let timeline = backdrop_timeline();
     let mut preview = PreviewSurface::new(&device, &queue).expect("preview surface");
     let debug = DebugRenderOptions::default();
     let first = SceneDimensions {
@@ -780,7 +783,7 @@ fn glass_preview_keeps_backdrop_copy_valid_and_rebuilds_after_resize() {
     };
     let first_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
     preview.set_dimensions(&device, first);
-    preview.render(&timeline, 0.0, debug).expect("Glass preview render");
+    preview.render(&timeline, 0.0, debug).expect("backdrop preview render");
 
     assert_no_validation_error(&device, first_scope);
 
@@ -791,18 +794,18 @@ fn glass_preview_keeps_backdrop_copy_valid_and_rebuilds_after_resize() {
     let resized_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
     preview.set_dimensions(&device, resized);
 
-    preview.render(&timeline, 0.0, debug).expect("resized Glass preview render");
+    preview.render(&timeline, 0.0, debug).expect("resized backdrop preview render");
 
     assert_no_validation_error(&device, resized_scope);
 }
 
 #[test]
-fn glass_preview_remains_visible_after_resize() {
+fn backdrop_preview_remains_visible_after_resize() {
     let Some((device, queue)) = device_or_skip() else {
         return;
     };
     let mut preview = PreviewSurface::new(&device, &queue).expect("Vello GPU preview surface");
-    let timeline = glass_timeline();
+    let timeline = backdrop_timeline();
     let sampling = SamplingPipeline::new(&device);
     let validation_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
 
@@ -819,14 +822,17 @@ fn glass_preview_remains_visible_after_resize() {
         preview.set_dimensions(&device, dimensions);
         preview
             .render(&timeline, 0.0, DebugRenderOptions::default())
-            .expect("Vello GPU Glass preview render");
+            .expect("Vello GPU backdrop preview render");
         let pixel = sample_pixel(
             &device,
             &queue,
             &sampling,
             preview.sample_view().expect("Vello GPU sample view"),
         );
-        assert!(pixel[0] > 0 && pixel[1] > 0 && pixel[2] > 0, "Glass render is blank: {pixel:?}");
+        assert!(
+            pixel[0] > 0 && pixel[1] > 0 && pixel[2] > 0,
+            "backdrop render is blank: {pixel:?}"
+        );
     }
 
     assert_no_validation_error(&device, validation_scope);

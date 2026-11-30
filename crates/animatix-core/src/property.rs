@@ -1,7 +1,7 @@
 //! Canonical built-in descriptors shared by syntax and engine bindings.
 //! `AuthoredTypeHint` supplies source types not implied by the stored kind.
 
-use crate::caps::{Applicable, ShapeKind};
+use crate::caps::{Applicable, ChildProcessingKind, ShapeKind};
 
 /// Scene-wide transform target shared by parser and engine: `camera.at`,
 /// `camera.zoom`, and `camera.rotation`.
@@ -139,10 +139,10 @@ declare_property_descriptors! {
     "bar_colors" => (Applicable::Actors(&["BarChart"]), Generic),
     "bar_width" => (Applicable::Actors(&["BarChart"]), F32, NumOrStr),
     "baseline" => (Applicable::Never, F32),
-    "bounds" => (Applicable::Actors(&["Filter"]), Vec4, Vec4),
+    "bounds" => (Applicable::ChildProcessing(ChildProcessingKind::Filter), Vec4, Vec4),
     "char_progress" => (Applicable::TextLike, F32),
     "code" => (Applicable::Actors(&["Code"]), String),
-    // Exclude surface-less Glass, Filter, and Mask: a scope color would be ignored.
+    // Exclude surface-less Filter and Mask scopes: a scope color would be ignored.
     "color" => (Applicable::AllDrawables, Vec4, Color),
     "cols" => (Applicable::Actors(&["Grid"]), U32),
     "commands" => (Applicable::ShapeKinds(&[ShapeKind::Path]), Generic),
@@ -251,8 +251,11 @@ declare_property_descriptors! {
     "y_domain" => (Applicable::Any(&[Applicable::PlotGeometry, Applicable::Actors(&["SurfacePlot"])]), Vec2),
     "y_range" => (Applicable::Actors(&["Graph", "NumberPlane", "PlotCurve"]), Vec2, Any),
     "y_scale" => (Applicable::PlotHost, String),
-    // Glass has no surface, but its backdrop blit uses this rounded clip.
-    "corner_radius" => (Applicable::Actors(&["Rect", "Glass", "Connector"]), F32),
+    // Backdrop scopes use this for the clipped composite.
+    "corner_radius" => (Applicable::Any(&[
+        Applicable::Actors(&["Rect", "Connector"]),
+        Applicable::ChildProcessing(ChildProcessingKind::Backdrop),
+    ]), F32),
     "language" => (Applicable::Actors(&["Code"]), String),
     "dash_offset" => (Applicable::AllStrokePaths, F32),
     "dash_pattern" => (Applicable::AllStrokePaths, Generic, NumList),

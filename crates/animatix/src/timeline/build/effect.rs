@@ -1,6 +1,6 @@
 //! Effect-chain lowering for compositing scopes.
 //!
-//! Effect children of a `Filter` or `Glass` scope are lowered into the scope's
+//! Effect children of a `Filter` scope are lowered into the scope's
 //! [`EffectChainTrack`](crate::timeline::effects::EffectChainTrack) instead of
 //! becoming scene-graph actors: they own no property tiers, no layout, and no
 //! hit region, and are not rendered as content.
@@ -9,6 +9,8 @@ use super::*;
 use crate::timeline::effects::{Effect, EffectStage, identity_to_property, value_to_property};
 use crate::timeline::property_engine::PropertyValue;
 use crate::timeline::timing::{ModifierHost, ParsedTimingModifiers, parse_timing_modifiers};
+use animatix_core::builtins::EffectInput;
+use animatix_core::caps::ChildProcessingKind;
 
 impl Timeline {
     /// Lower one effect declaration into its parent scope's chain.
@@ -21,16 +23,17 @@ impl Timeline {
         parent_label: &str,
         label: &str,
         effect: &dyn Effect,
+        input: EffectInput,
         props: &[crate::ast::Property],
         modifiers: &[Modifier],
         time_ms: f64,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        let is_scope = self
+        let Some(parent_id) = self
             .world
             .get_id(parent_label)
-            .is_some_and(|id| self.world.caps(id).is_effect_scope());
-        if !is_scope {
+            .filter(|&id| self.world.caps(id).is_effect_scope())
+        else {
             diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::UnknownActorType,
@@ -42,6 +45,12 @@ impl Timeline {
                 )
                 .with_subject(label),
             );
+            return;
+        };
+
+        if input == EffectInput::Backdrop
+            && !self.resolve_backdrop_input(parent_id, parent_label, diagnostics)
+        {
             return;
         }
 
@@ -142,10 +151,37 @@ impl Timeline {
             track.add_keyframe_eased(t_end_ms, parsed, easing);
         }
 
-        // Re-borrow the parent mutably only now: `lower_effect_stage` read the
-        // parent above, and the stage may need environment lookups in between.
-        if let Some(parent_id) = self.world.get_id(parent_label) {
-            self.world.ensure_effects(parent_id).stages.push(stage);
+        self.world.ensure_effects(parent_id).stages.push(stage);
+    }
+
+    fn resolve_backdrop_input(
+        &mut self,
+        id: EntityId,
+        label: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> bool {
+        if self.world.caps(id).child_processing == ChildProcessingKind::Backdrop {
+            return true;
         }
+        let message = if self.world.actor_type(id) != "Filter" {
+            "A backdrop effect requires a Filter scope"
+        } else if self.world.meta(id).first_seen_ms != u64::MAX {
+            "Declare a backdrop effect when first declaring this Filter to fix its input"
+        } else {
+            let caps = animatix_core::builtins::backdrop_filter_caps();
+            self.world.set_caps(id, caps);
+            self.world.ensure_shape(id);
+            self.world.property_plan.get_mut(id).rebuild_for(&caps, "Filter");
+            return true;
+        };
+        diagnostics.push(
+            Diagnostic::error(
+                DiagnosticCode::InvalidPropertyValue,
+                DiagnosticPhase::Build,
+                message,
+            )
+            .with_subject(label),
+        );
+        false
     }
 }

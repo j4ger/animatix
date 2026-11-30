@@ -281,7 +281,7 @@ impl Timeline {
             return None;
         };
 
-        let primitive = self
+        let mut primitive = self
             .primitive_registry
             .info_of(ty)
             .map(PrimitiveFamilyDescriptor::from_info)
@@ -330,13 +330,29 @@ impl Timeline {
         // Set parent identity before checking layout children. Do not create a
         // childless actor early; that would hide its first-declaration status.
         if !children.is_empty() {
+            let new_filter = ty == "Filter"
+                && self.world.get_id(label).is_none_or(|id| self.world.actor_type(id) != ty);
             let track_id = self.world.spawn(label, ty);
-            self.world.set_identity(track_id, ty);
-            let track_caps = self.world.caps(track_id);
-            self.world.property_plan.get_mut(track_id).rebuild_for(&track_caps, ty);
+            self.world.set_declared_identity(track_id, ty);
+            // A new Filter's child declarations can select backdrop input
+            // before the mode-specific plan is installed.
+            if !new_filter {
+                let track_caps = self.world.caps(track_id);
+                self.world.property_plan.get_mut(track_id).rebuild_for(&track_caps, ty);
+            }
         }
 
         self.process_inline_items(time_ms, children, label, diagnostics);
+        let caps = if ty == "Filter"
+            && let Some(id) = self.world.get_id(label)
+            && self.world.actor_type(id) == ty
+        {
+            let resolved = self.world.caps(id);
+            primitive.caps = resolved;
+            resolved
+        } else {
+            caps
+        };
         Some(ActorPrep {
             caps,
             primitive,

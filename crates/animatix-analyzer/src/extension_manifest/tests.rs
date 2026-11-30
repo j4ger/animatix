@@ -170,7 +170,7 @@ fn runtime_manifest_roundtrips_through_toml() {
             is_shape: true,
             ..PrimitiveCapabilities::default()
         },
-        child_processing: ChildProcessingKind::Filter,
+        child_processing: ChildProcessingKind::Backdrop,
     };
     let property = PropertyDescriptor {
         id: Some(animatix_syntax::schema::PropertyId(1_000_000)),
@@ -233,7 +233,7 @@ fn runtime_manifest_roundtrips_through_toml() {
     let toml = manifest.to_toml().expect("serialize manifest");
     assert!(toml.contains("icon_id = \"extension:pulse\""));
     assert!(toml.contains("type = \"U32\""));
-    assert!(toml.contains("child_processing = \"Filter\""));
+    assert!(toml.contains("child_processing = \"Backdrop\""));
     assert!(toml.contains("[[callables]]"));
     assert!(!toml.contains("[[actions]]"));
     assert!(!toml.contains("[[functions]]"));

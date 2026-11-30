@@ -251,7 +251,7 @@ fn load_fixture(name: &str, path: PathBuf) -> Result<Fixture, Box<dyn Error>> {
     };
     if timeline.needs_filter_backend() {
         return Err(error(format!(
-            "fixture {} uses Filter or Glass; this benchmark intentionally covers the plain-frame path",
+            "fixture {} uses an effect scope; this benchmark intentionally covers the plain-frame path",
             path.display()
         )));
     }

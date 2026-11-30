@@ -151,7 +151,7 @@ fn needs_filter_backend_memo_tracks_post_build_scope_changes() {
     assert!(!timeline.needs_filter_backend());
     assert_eq!(timeline.eval_caches.needs_filter_backend.get(), Some(false));
 
-    timeline.spawn_entity("scope", "Glass");
+    timeline.spawn_entity("scope", "Filter");
     assert_eq!(timeline.eval_caches.needs_filter_backend.get(), None);
     assert!(timeline.needs_filter_backend());
 
@@ -736,16 +736,16 @@ fn presentation_scene_matches_debug_and_skips_frame_cache() {
 }
 
 #[test]
-fn nested_filter_and_glass_scopes_with_future_effects_admit_backend() {
+fn nested_content_and_backdrop_filters_with_future_effects_admit_backend() {
     let timeline = build_timeline(
         "#0s\nouter: Group {\n\
            panel: Filter, size: (40, 40) {\n\
              soft: Blur, radius: 0\n\
              panel_child: Rect, size: (20, 20)\n\
            }\n\
-           card: Glass, size: (40, 40) {\n\
-             frost: Blur, radius: 0\n\
-             glass_child: Rect, size: (20, 20)\n\
+           card: Filter, size: (40, 40) {\n\
+             frost: BackdropBlur, radius: 0\n\
+             backdrop_child: Rect, size: (20, 20)\n\
            }\n\
          }\n\
          #1s\n\
@@ -767,7 +767,7 @@ fn nested_filter_and_glass_scopes_with_future_effects_admit_backend() {
     }
     assert!(
         timeline.needs_filter_backend(),
-        "nested Filter/Glass scopes must admit a backend even while their \
+        "nested scopes of both Filter modes must admit a backend even while their \
          current stages are identity"
     );
 }

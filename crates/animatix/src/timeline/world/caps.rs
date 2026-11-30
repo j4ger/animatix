@@ -26,6 +26,18 @@ impl World {
         self.apply_identity(id, actor_type);
     }
 
+    /// Reapply a DSL declaration's identity, preserving the resolved backdrop
+    /// strategy of the same Filter across keyframe declarations.
+    pub(crate) fn set_declared_identity(&mut self, id: EntityId, actor_type: &str) {
+        let backdrop = actor_type == "Filter"
+            && self.actor_type(id) == actor_type
+            && self.caps(id).child_processing == animatix_core::caps::ChildProcessingKind::Backdrop;
+        self.set_identity(id, actor_type);
+        if backdrop {
+            self.set_caps(id, animatix_core::builtins::backdrop_filter_caps());
+        }
+    }
+
     /// Write an entity's identity: actor type, catalog-derived caps and
     /// behavior, plus the optional tier stores those caps require.
     ///

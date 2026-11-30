@@ -197,7 +197,7 @@ impl Timeline {
             .insert(cache_key, (temp_scene, new_bounds, subtree_items, new_hit_regions));
     }
 
-    /// Whether the subtree can reach the backend (`Filter` / `Glass`). Such
+    /// Whether the subtree can reach the backend (content or backdrop filters). Such
     /// encodings are not self-contained when effects use pending composites.
     fn subtree_has_effect_scope(&self, id: EntityId) -> bool {
         if !self.world.exists(id) {

@@ -100,6 +100,7 @@ fn collapse_shape_tracks(tracks: &mut ShapeTracks, time_ms: u64) {
     collapse_optional_track(&mut tracks.line_to, time_ms);
     collapse_optional_track(&mut tracks.head_size, time_ms);
     collapse_optional_track(&mut tracks.arc_angles, time_ms);
+    collapse_optional_track(&mut tracks.corner_radius, time_ms);
     collapse_optional_track(&mut tracks.points, time_ms);
     collapse_optional_track(&mut tracks.commands, time_ms);
     // vector_paths is preserved unchanged per spec

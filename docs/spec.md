@@ -10,7 +10,7 @@ Use these rules when generating `.amx` files:
 
 - Start with `config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }` unless the user asks otherwise.
 - Declare actors as `label: Type, prop: value`; animate later with keyframes (`#1s`) and assignments (`label.prop = value [800ms, ease: ease_out]`).
-- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Typst`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Emitter`, `Equation`, `Fragment`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Filter`, `Glass`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
+- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Typst`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Emitter`, `Equation`, `Fragment`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
 - Avoid common hallucinations: `Circle` (use `Ellipse`), `Triangle` (use `Polygon`), `Chart`/`Diagram` (use `Graph`/`PlotCurve`), and `Group3D` (use `Group` in a `Space3D`).
 - For a fixed custom color use `hex_color("ff2d55")`, or `hex_color("ff2d5580")` with alpha. Use `rgb(...)` or `rgba(...)` to compute a color from expressions. Prefer scheme tokens such as `accent.primary` when following a palette.
 - Timeline operations are ordinary function calls with parentheses: `fade_in(target: title, duration: 1s, ease: ease_out)`. Positional arguments come before named arguments; animation targets are explicit `target:` or `targets:` parameters. `duration`, `delay`, and `ease` are ordinary parameters. Do not add a call-site `[ ... ]` suffix.
@@ -746,10 +746,10 @@ next sibling. Put background connectors before content and root-level
 annotations after content; actor targets and anchors continue to follow nested
 actors' current world bounds. `swap` and `reorder` change layout positions, not
 paint order. Group opacity multiplies each child's opacity rather than
-isolating and fading a composited image. Mask and Filter keep their content in
-their clipping/effect scopes. Glass uses a post-render backdrop composite and
+isolating and fading a composited image. Mask and content filters keep their content in
+their clipping/effect scopes. A backdrop filter uses a post-render composite and
 can cover later siblings, so source order alone does not define overlays that
-cross a Glass scope. See
+cross a backdrop scope. See
 [`painter_order_annotations.amx`](../crates/animatix/tests/fixtures/amx/layout/painter_order_annotations.amx).
 
 **Declaration-time measure/place contract:** Layout containers consume each child's `size` track at timeline build; children with explicit `at` opt into manual placement instead.
@@ -1470,42 +1470,40 @@ harvests only inside `bounds` expanded by the chain's worst-case effect support
 by the same worst-case support and clamped to the scene; only a region that
 covers the whole scene falls back to full-canvas textures.
 
-### Glass (Backdrop Blur)
+### Backdrop filters
 
-`Glass` is a compositing scope that blurs **what the frame already holds behind
-it** and then draws its children above that blur. It is a container rather than
-an effect because its input is the render target, which no effect chain can
-bind: a `Filter` chain's two inputs are its own sub-scene (binding 0, the
-previous pass) and that same sub-scene before the chain ran (binding 5) — never
-the picture underneath the scope.
+A `Filter` normally processes its content children. Declare `BackdropBlur` or
+`BackdropColorGrade` as a direct effect child when you first declare the scope
+to process **the rendered backdrop**. The entire effect chain samples the same
+input and runs in declaration order. For example, adding a regular `ColorGrade`
+after `BackdropBlur` grades the blurred backdrop. Content children composite
+above the result and remain sharp.
 
 ```animatix
 stripes: Group, …          // content behind the panel, moving
 
-card: Glass, at: (640, 360), size: (560, 240), corner_radius: 24 {
-    frost: Blur, radius: 0     // the backdrop chain, declared like a Filter's
+card: Filter, at: (640, 360), size: (560, 240), corner_radius: 24 {
+    frost: BackdropBlur, radius: 0
     surface: Rect, size: (560, 240), corner_radius: 24,
         color: hex_color("ffffff1a"), stroke: hex_color("ffffff40"), stroke_width: 1.5
     heading: Text, text: "Backdrop blur", font_size: 40, at: (-180, -34)
 }
 
 #1.2s
-frost.radius = 18 [900ms, ease: ease_in_out]
+card.frost.radius = 18 [900ms, ease: ease_in_out]
 ```
 
-- Like every other container (`Group`, `Filter`, `Mask`), a `Glass` scope paints
-  nothing of its own. Its `size` and `corner_radius` define the frosted region —
-  the blur is clipped to the scope's rounded rect, not to its bounding box — and
-  the panel you see is its first child. That is not a stylistic choice: the
-  frost is a copy of the finished frame, so a fill or hairline border drawn by
-  the scope itself would land *inside* the pixels that get blurred. As a child
-  it lands on top of the blur, crisp.
+- A backdrop filter uses `at`, `size`, and `corner_radius` for its rounded
+  clip. The `bounds` property applies to content filters. Add a `Rect` child
+  for a tint or border. A scope with only effect children still paints the backdrop.
+- The input is fixed when the scope is built. Animating `enabled` or starting
+  a blur at zero keeps the same input and skips only the inactive stage.
 
-    A `Glass` scope carries no `ShapeKind` (like `Filter` and `Mask`), and `color`
-  lists those three as exceptions, so every surface property — `color`,
-  `fill_opacity`, `stroke`, `stroke_width`, the gradient paints — is reported as
-  `inapplicable-property` on a scope that paints nothing, instead of being dropped
-  in silence. `corner_radius` is not reported: the frost's clip consumes it.
+To migrate the removed `Glass` primitive, declare a `Filter` and change an
+existing `Blur` or `ColorGrade` stage to its backdrop spelling. Keep the
+stage's label, properties, and chain position. If the chain uses other kernels,
+`BackdropColorGrade` at its defaults selects backdrop input and contributes
+no GPU passes.
 
 ### Video
 
@@ -1553,7 +1551,7 @@ During video export, all `Audio` actors from the current scene or scheduled comp
 
 **Plotting:** `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`
 
-**Containers:** `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Glass`, `Mask`, `Equation`
+**Containers:** `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Mask`, `Equation`
 
 **Model spaces:** `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Plane`, `SurfacePlot`
 

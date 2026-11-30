@@ -314,8 +314,8 @@ fn opaque_readback_matches_straight_alpha_conversion() {
 config { canvas_size: (96, 64) }
 #0s
   translucent: Rect, at: (28, 30), size: (46, 38), color: hex_color("ff804080")
-  panel: Glass, at: (52, 32), size: (45, 38), corner_radius: 5 {
-    frost: Blur, radius: 4
+  panel: Filter, at: (52, 32), size: (45, 38), corner_radius: 5 {
+    frost: BackdropBlur, radius: 4
     tint: Rect, size: (43, 36), color: hex_color("ffeee033")
   }
 "##,
@@ -369,9 +369,10 @@ config { canvas_size: (96, 64), duration: 1 }
     edges: Vignette, amount: 0.8, radius: 0.15, softness: 0.25
     fill: Rect, size: (42, 26), color: hex_color("778899")
   }
-  panel: Glass, at: (76, 24), size: (26, 26) {
-    glass_grain: Grain, amount: 0.6, seed: 3, monochrome: true
-    glass_edges: Vignette, amount: 0.8, radius: 0.15, softness: 0.25
+  panel: Filter, at: (76, 24), size: (26, 26) {
+    BackdropColorGrade
+    backdrop_grain: Grain, amount: 0.6, seed: 3, monochrome: true
+    backdrop_edges: Vignette, amount: 0.8, radius: 0.15, softness: 0.25
   }
 "##,
     );
@@ -482,23 +483,38 @@ config { canvas_size: (96, 64), duration: 2 }
 }
 
 #[test]
-fn deferred_glass_panel_stays_above_later_base_draws() {
+fn backdrop_filter_reads_later_base_draws_with_or_without_foreground() {
     let Some(mut candidate) = renderer_or_skip() else {
         return;
     };
-    let timeline = common::build_checked(
-        r##"
+    let source = r##"
 config { canvas_size: (96, 64) }
 #0s
   bg: Rect, at: (48, 32), size: (96, 64), color: hex_color("152436")
-  panel: Glass, at: (48, 32), size: (60, 48), corner_radius: 6 {
-    frost: Blur, radius: 4
+  panel: Filter, at: (48, 32), size: (60, 48), corner_radius: 6 {
+    frost: BackdropBlur, radius: 4
+    grade: ColorGrade, contrast: 1.1
     badge: Rect, size: (12, 12), color: hex_color("fc786c")
   }
   later: Rect, at: (48, 32), size: (30, 30), color: hex_color("a8e676")
-"##,
-    );
-    let new = candidate.render_timeline(&timeline, 0.0, DIMS).expect("candidate frame");
-    assert_eq!(pixel(&new, 48, 32), [252, 120, 108, 255]);
-    assert_eq!(pixel(&new, 82, 32), [21, 36, 54, 255]);
+"##;
+    for has_foreground in [true, false] {
+        let source = if has_foreground {
+            std::borrow::Cow::Borrowed(source)
+        } else {
+            std::borrow::Cow::Owned(
+                source
+                    .replace("    badge: Rect, size: (12, 12), color: hex_color(\"fc786c\")\n", ""),
+            )
+        };
+        let timeline = common::build_checked(&source);
+        let new = candidate.render_timeline(&timeline, 0.0, DIMS).expect("candidate frame");
+        assert_eq!(pixel(&new, 82, 32), [21, 36, 54, 255]);
+        if has_foreground {
+            assert_eq!(pixel(&new, 48, 32), [252, 120, 108, 255]);
+        } else {
+            assert_ne!(pixel(&new, 48, 32), [252, 120, 108, 255]);
+            assert_ne!(pixel(&new, 33, 32), [21, 36, 54, 255]);
+        }
+    }
 }

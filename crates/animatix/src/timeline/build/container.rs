@@ -2,6 +2,7 @@
 //! child ordering, and anonymous/labeled inline item expansion.
 
 use super::*;
+use animatix_core::builtins::effect_declaration;
 
 impl Timeline {
     /// Apply layout algorithm for Row and Col containers.
@@ -27,11 +28,12 @@ impl Timeline {
                     ..
                 } => {
                     let id = format!("__anon_{}_{}", parent_label, index);
-                    if let Some(effect) = crate::timeline::effects::effect_for_type(ty) {
+                    if let Some((effect, input)) = effect_declaration(ty) {
                         self.lower_effect_stage(
                             parent_label,
                             &id,
                             effect.as_effect(),
+                            input,
                             props,
                             modifiers,
                             time_ms,
@@ -61,11 +63,12 @@ impl Timeline {
                     children,
                     ..
                 } => {
-                    if let Some(effect) = crate::timeline::effects::effect_for_type(ty) {
+                    if let Some((effect, input)) = effect_declaration(ty) {
                         self.lower_effect_stage(
                             parent_label,
                             label,
                             effect.as_effect(),
+                            input,
                             props,
                             modifiers,
                             time_ms,

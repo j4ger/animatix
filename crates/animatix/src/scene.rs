@@ -205,8 +205,8 @@ pub enum Draw {
     /// A deferred backdrop blur followed by its panel content.
     ///
     /// This remains a single queue entry so the renderer always composites the
-    /// backdrop before the children and preserves Glass ordering across scopes.
-    Glass {
+    /// backdrop before the children and preserves ordering across backdrop scopes.
+    Backdrop {
         /// Backdrop blur and panel clip.
         backdrop: PendingBackdrop,
         /// Panel children composited above the blurred backdrop.
@@ -261,7 +261,7 @@ impl Scene {
                 Draw::Glyphs { color, .. } | Draw::BlurredRect { color, .. } => {
                     shade(color, factor)
                 },
-                Draw::Glass { children, .. } => children.shade_paints(factor),
+                Draw::Backdrop { children, .. } => children.shade_paints(factor),
                 Draw::Filter { scene, .. } => scene.shade_paints(factor),
                 Draw::Push { .. } | Draw::Pop | Draw::Texture { .. } => {},
             }
@@ -492,9 +492,9 @@ impl Scene {
         });
     }
 
-    /// Record one deferred Glass scope and its child scene.
-    pub fn push_glass(&mut self, backdrop: PendingBackdrop, children: Scene) {
-        self.draws.push(Draw::Glass {
+    /// Record one deferred backdrop filter and its child scene.
+    pub fn push_backdrop(&mut self, backdrop: PendingBackdrop, children: Scene) {
+        self.draws.push(Draw::Backdrop {
             backdrop,
             children: Box::new(children),
         });
@@ -592,7 +592,7 @@ impl Draw {
                 transformed.append(scene, Some(outer));
                 **scene = transformed;
             },
-            Self::Glass { children, backdrop } => {
+            Self::Backdrop { children, backdrop } => {
                 backdrop.chain.transform_points(outer);
                 let mut transformed = Scene::new();
                 transformed.append(children, Some(outer));

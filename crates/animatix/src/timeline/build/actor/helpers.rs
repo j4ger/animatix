@@ -72,9 +72,8 @@ pub(super) struct ActorKeyframeValues {
 impl Timeline {
     /// Shared declaration prologue for the generic and plot actor paths.
     ///
-    /// Captures first-declaration status before creating the track, re-derives
-    /// caps from the declared type (a re-declaration must not keep a stale
-    /// override), rebuilds the property plan, records the declaration span and
+    /// Captures first-declaration status before creating the track, refreshes
+    /// caps from the declaration, rebuilds the property plan, records the span and
     /// seeds the hidden-by-default opacity. The seed lands at t=0 so a start
     /// snapshot taken later in [`Self::finish_actor_decl`] reads it.
     pub(super) fn begin_actor_decl(
@@ -97,9 +96,7 @@ impl Timeline {
                 entity.clear_method_table_id();
             }
         }
-        // The World form clears any capability override so caps re-derive from
-        // the declaration type on a re-declaration.
-        self.world.set_identity(track_id, ty);
+        self.world.set_declared_identity(track_id, ty);
         let caps = self.world.caps(track_id);
         self.world.property_plan.get_mut(track_id).rebuild_for(&caps, ty);
         if let Some(span) = decl_span

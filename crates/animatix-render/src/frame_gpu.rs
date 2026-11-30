@@ -349,7 +349,7 @@ impl FrameGpu {
                         transform: Affine::IDENTITY,
                     });
                 },
-                Draw::Filter { .. } | Draw::Glass { .. } => deferred.push(draw),
+                Draw::Filter { .. } | Draw::Backdrop { .. } => deferred.push(draw),
                 draw => base.push(transform_draw(draw.clone(), raster)),
             }
         }
@@ -387,27 +387,29 @@ impl FrameGpu {
                         );
                     }
                 },
-                Draw::Glass { backdrop, children } => {
+                Draw::Backdrop { backdrop, children } => {
                     self.backdrop(destination, backdrop, raster, commands)?;
-                    let area = PixelRect::full(destination);
-                    let layer = self.scratch(area.width, area.height);
-                    self.paint(
-                        children,
-                        PaintTarget {
-                            view: &layer,
-                            ..target
-                        },
-                        peniko::Color::TRANSPARENT,
-                        commands,
-                    )?;
-                    self.composite(
-                        destination,
-                        &layer,
-                        area.rect(),
-                        area.rect(),
-                        [3.0, 1.0, 0.0, 0.0],
-                        commands,
-                    );
+                    if !children.draws().is_empty() {
+                        let area = PixelRect::full(destination);
+                        let layer = self.scratch(area.width, area.height);
+                        self.paint(
+                            children,
+                            PaintTarget {
+                                view: &layer,
+                                ..target
+                            },
+                            peniko::Color::TRANSPARENT,
+                            commands,
+                        )?;
+                        self.composite(
+                            destination,
+                            &layer,
+                            area.rect(),
+                            area.rect(),
+                            [3.0, 1.0, 0.0, 0.0],
+                            commands,
+                        );
+                    }
                 },
                 _ => unreachable!("only effect draws are deferred"),
             }
@@ -717,7 +719,7 @@ fn raster_bounds(region: EffectRegion, raster: Affine) -> Rect {
 fn contains_effects(draws: &[Draw]) -> bool {
     draws
         .iter()
-        .any(|draw| matches!(draw, Draw::Filter { .. } | Draw::Glass { .. }))
+        .any(|draw| matches!(draw, Draw::Filter { .. } | Draw::Backdrop { .. }))
 }
 
 fn raster_scale(raster: Affine) -> f32 {
@@ -780,7 +782,7 @@ fn transform_draw(mut draw: Draw, raster: Affine) -> Draw {
         | Draw::BlurredRect { transform, .. }
         | Draw::Glyphs { transform, .. }
         | Draw::Texture { transform, .. } => *transform = raster * *transform,
-        Draw::Filter { .. } | Draw::Glass { .. } | Draw::Pop => {},
+        Draw::Filter { .. } | Draw::Backdrop { .. } | Draw::Pop => {},
     }
     draw
 }

@@ -70,8 +70,8 @@ pub enum ChildProcessingKind {
     Generic,
     /// Render children to an offscreen texture and apply an effect chain.
     Filter,
-    /// Blur what the target already holds behind the scope, then render above it.
-    Glass,
+    /// Apply a chain to the rendered backdrop and composite the children above it.
+    Backdrop,
     /// Clip children to a mask shape.
     Mask,
     /// Aggregate typst fragments with highlight ranges.
@@ -224,10 +224,12 @@ pub struct ActorCaps {
 }
 
 impl ActorCaps {
-    /// `true` when this actor renders children to an offscreen texture with an
-    /// effect chain (`Filter` or `Glass`).
+    /// Whether this actor applies an effect chain to its children or backdrop.
     pub fn is_effect_scope(&self) -> bool {
-        matches!(self.child_processing, ChildProcessingKind::Filter | ChildProcessingKind::Glass)
+        matches!(
+            self.child_processing,
+            ChildProcessingKind::Filter | ChildProcessingKind::Backdrop
+        )
     }
 
     /// `true` when the GUI should offer to nest new actors inside this container:
@@ -307,6 +309,8 @@ pub enum Applicable {
     ShapeKinds(&'static [ShapeKind]),
     /// Applies to the listed authored actor type names.
     Actors(&'static [&'static str]),
+    /// Applies to scopes with this resolved child-rendering strategy.
+    ChildProcessing(ChildProcessingKind),
     /// Applies to text-engine actors (Text, Code, Typst, Math).
     TextLike,
     /// Applies to every actor except text-engine actors.
@@ -345,6 +349,7 @@ impl Applicable {
             },
             Applicable::ShapeKinds(kinds) => caps.shape.is_some_and(|sk| kinds.contains(&sk)),
             Applicable::Actors(actors) => actors.contains(&actor_type),
+            Applicable::ChildProcessing(kind) => caps.child_processing == kind,
             Applicable::TextLike => caps.text.is_some(),
             Applicable::ExceptTextLike => caps.text.is_none(),
             Applicable::PlotGeometry => caps.plot_geometry,
@@ -453,11 +458,11 @@ mod tests {
         };
         assert!(Applicable::LayoutContainers.includes(&row, "Row"));
 
-        let glass = ActorCaps {
+        let backdrop = ActorCaps {
             layout_container: true,
-            child_processing: ChildProcessingKind::Glass,
+            child_processing: ChildProcessingKind::Backdrop,
             ..Default::default()
         };
-        assert!(!Applicable::LayoutContainers.includes(&glass, "Glass"));
+        assert!(!Applicable::LayoutContainers.includes(&backdrop, "Filter"));
     }
 }

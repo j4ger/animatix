@@ -7,7 +7,7 @@
 
 ## 1. Model
 
-An **effect** is a stage in an ordered chain owned by a `Filter` or `Glass`
+An **effect** is a stage in an ordered chain owned by a filter
 compositing scope. Effects are **not primitives or actors**: the scope lowers
 its effect children into its own `EffectChainTrack` at build time, so they
 create no scene-graph node, no layout entry, and no hit region. Declaring an
@@ -27,6 +27,11 @@ Rules:
 
 - **Chain membership is static.** A stage is fixed at build time; it cannot be
   added or removed over time. Its parameters animate like any other property.
+- **Input is fixed per scope.** A direct `BackdropBlur` or `BackdropColorGrade`
+  declaration in the first `Filter` declaration selects backdrop input for
+  the entire chain. Both names reuse the parameter schema and canonical kernel
+  of `Blur` or `ColorGrade`. Ordinary stages inherit the scope's input, even
+  when the selecting stage is disabled.
 - **Effects are declared before content.** Effect children do not render as
   content and do not participate in layout.
 - **Parameters are `DynTrack`-backed.** Each stage stores its parameters as
@@ -146,7 +151,7 @@ the chain's `worst_case_support()` evaluates it over every parametric keyframe
 time and sums the per-stage maxima, so the result is constant per track (PF-7:
 no per-frame reallocation).
 
-**Implemented (explicit knob).** `Filter, bounds: (x, y, w, h)` restricts the
+**Explicit content bounds.** `Filter, bounds: (x, y, w, h)` restricts the
 effect to that region. `bounds ∪ worst-case support` (clamped to the scene)
 determines the harvested area, which is composited back at the region origin.
 A valid authored region that covers the whole canvas after camera mapping,
@@ -190,7 +195,7 @@ Two constraints:
   Both paths keep pixel data on the device.
 
 > **Effect-scope child labels are scene-global.** Give every child of every
-> Filter or Glass scope a unique label (`img_blur`, `img_grade`, …). Reusing a
+> Filter scope a unique label (`img_blur`, `img_grade`, …). Reusing a
 > child label such as `img` across two scopes re-parents the single shared actor
 > into the later scope; the earlier scope silently renders empty. `animatix check`
 > reports `duplicate-label`.
@@ -309,14 +314,16 @@ A chain may dispatch at most 64 effect passes (the per-pass context-buffer slot
 count, `MAX_CHAIN_PASSES`). A larger plan is rejected with a render error before
 any pass is submitted; it is never truncated.
 
-### 4.7 The backdrop seed (`Glass`)
+### 4.7 The backdrop seed
 
-Glass starts from the rendered backdrop. Once the base scene is on the GPU
+Backdrop mode starts from the rendered backdrop. Once the base scene is on the GPU
 target, `FrameGpu` copies the scope's padded bounds into a cleared scratch
-texture and applies the same effect chain as Filter. It samples the panel's
-window within the padded result and clips the composite to the rounded panel.
-The glass children composite immediately above the panel. Each additional
-Glass scope samples the result of the earlier backdrop composites.
+texture and applies the shared effect chain. It samples the panel's window
+within the padded result and clips the composite to the rounded panel. The
+scope's children composite immediately above the panel. A frame with an empty
+foreground draw stream skips the foreground texture, rasterization, and
+composite. Each additional backdrop scope samples the result of earlier
+backdrop composites.
 
 ## 5. Failure policy
 
@@ -365,9 +372,9 @@ full-surface rect otherwise; a wrong clip would be visible, so the fallback is
 deliberately conservative (`docs/history/2026-11.md`). Remaining limits: `blend`
 on `Filter`/`Mask` scopes is untested, and there is no per-actor `Compose` control
 (only `Mix` names are parsed). A backdrop blur is not part of the effect pipeline
-either: it is the `Glass` scope, whose chain runs on a copy of the live render
+either: it is a backdrop filter, whose chain runs on a copy of the live render
 target rather than on the scope's own sub-scene (§4.7), so no chain input can
-ever express it — see `docs/spec.md` ("Glass").
+ever express it. See [backdrop filters](spec.md#backdrop-filters).
 
 ## 7. Plugin authoring (implemented, ABI snapshot 9)
 
