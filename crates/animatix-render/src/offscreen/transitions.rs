@@ -175,6 +175,7 @@ impl OffscreenRenderer {
         omit: (&[&str], &[&str]),
     ) -> Result<PendingFrame, String> {
         self.prepare_canvas(mapping, true)?;
+        let debug_options = super::native_depth_options(debug_options);
         let scale = mapping.transform.as_coeffs()[0];
         from_timeline.set_raster_scale(scale);
         to_timeline.set_raster_scale(scale);

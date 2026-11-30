@@ -3,7 +3,7 @@ use super::{Draw, Scene};
 use kurbo::{Affine, Rect};
 
 /// Immutable sampled surface. Vertices remain in model coordinates across camera changes.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct SpatialMesh {
     /// Positions in model space.
     pub vertices: Vec<[f64; 3]>,
@@ -11,6 +11,28 @@ pub struct SpatialMesh {
     pub triangles: Vec<[usize; 3]>,
     /// Model-space bounds of the sampled vertices.
     pub bounds: [[f64; 3]; 2],
+    /// Stable origin for packing model vertices into f32 GPU buffers.
+    pub buffer_origin: [f64; 3],
+    /// An unchanged prefix of the triangle stream that a renderer can retain.
+    pub prefix: Option<SpatialMeshPrefix>,
+}
+
+impl PartialEq for SpatialMesh {
+    fn eq(&self, other: &Self) -> bool {
+        self.bounds == other.bounds
+            && self.buffer_origin == other.buffer_origin
+            && self.triangles == other.triangles
+            && self.vertices == other.vertices
+    }
+}
+
+/// Identical leading triangles in an independently cached mesh.
+#[derive(Debug, PartialEq)]
+pub struct SpatialMeshPrefix {
+    /// Stable mesh containing the leading triangles, with no prefix of its own.
+    pub data: std::sync::Arc<SpatialMesh>,
+    /// Number of leading triangles to draw from the stable mesh.
+    pub triangle_count: usize,
 }
 
 /// Shape-specific inputs for a spatial draw.

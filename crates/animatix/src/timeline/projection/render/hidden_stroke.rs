@@ -1,10 +1,9 @@
 //! Dashed overlays for opt-in model strokes hidden by opaque geometry.
 //!
-//! The overlay is composed into each reference-raster chunk after opaque solids
-//! and before mounted Plane artwork. It uses the projected geometry collected
-//! for the ordinary stroke and the same section-aware solid intersections.
+//! The overlay follows opaque solids and precedes mounted Plane artwork. On
+//! eligible GPU layers it runs the same depth queries at stroke samples only.
 use super::{
-    Camera, Contents, EntityId, SectionPlane, Solid, SolidPaint,
+    Contents, EntityId, SectionPlane, Solid, SolidPaint,
     geometry::{Geometry, Vertex},
 };
 use crate::scene::Scene;
@@ -140,11 +139,9 @@ pub(super) fn record(
 pub(super) fn paint_chunk(
     items: &Contents,
     bins: Option<&SolidBins>,
-    camera: Camera,
     world: Affine,
     bounds: Rect,
     scale: f64,
-    _pick: bool,
     image: &mut Scene,
 ) {
     if items.authored || items.hidden_strokes.is_empty() || items.solids.is_empty() {
@@ -163,7 +160,6 @@ pub(super) fn paint_chunk(
             stroke,
             bins,
             &items.solids,
-            camera,
             world,
             clip_for_lines,
             scale,
@@ -212,7 +208,6 @@ fn append_hidden_dashes(
     stroke: &HiddenStroke,
     bins: &SolidBins,
     solids: &[(usize, Solid)],
-    camera: Camera,
     world: Affine,
     clip: Rect,
     scale: f64,
@@ -249,11 +244,12 @@ fn append_hidden_dashes(
         let local = stroke.from.point + local_delta * mid;
         let canvas = world * local;
         let line_depth = stroke.from.depth + (stroke.to.depth - stroke.from.depth) * mid;
-        let source_kept = stroke.sections.as_deref().is_none_or(|sections| {
-            sections.iter().all(|section| section.keeps(camera, local, line_depth))
-        });
+        let source_kept = stroke
+            .sections
+            .as_deref()
+            .is_none_or(|sections| sections.iter().all(|section| section.keeps(local, line_depth)));
         let hidden =
-            source_kept && hidden_by_solid(stroke, bins, solids, camera, canvas, local, line_depth);
+            source_kept && hidden_by_solid(stroke, bins, solids, canvas, local, line_depth);
         if hidden {
             run_start.get_or_insert(t0);
         } else if let Some(start) = run_start.take() {
@@ -271,7 +267,6 @@ fn hidden_by_solid(
     stroke: &HiddenStroke,
     bins: &SolidBins,
     solids: &[(usize, Solid)],
-    camera: Camera,
     canvas: Point,
     local: Point,
     line_depth: f64,
@@ -305,7 +300,7 @@ fn hidden_by_solid(
             continue;
         }
         if let Some((depth, _)) =
-            solid.geometry.intersect_sectioned(local, camera, solid.sections.as_deref())
+            solid.geometry.intersect_sectioned(local, solid.sections.as_deref())
             && (depth > line_depth + 1e-7 || (depth >= line_depth - 1e-7 && *order > stroke.order))
         {
             return true;
@@ -437,7 +432,7 @@ space: Space3D, at:(32,32), view:"front" {
     }
 
     #[test]
-    fn a_mesh_collected_before_a_hidden_line_can_occlude_it_after_gpu_fallback() {
+    fn a_depth_layer_and_hidden_overlay_share_opaque_mesh_occluders() {
         let source = r#"#0s
 s: Space3D, at:(32,32), view:"top" {
     panel: SurfacePlot, func:(x,y)=>4, x_domain:(-15,15), y_domain:(-15,15), resolution:3
@@ -453,7 +448,35 @@ s: Space3D, at:(32,32), view:"top" {
                 height: 64,
             },
         );
-        assert!(scene.draws().iter().any(|draw| matches!(draw, Draw::Stroke { .. })));
+        let gpu = scene
+            .draws()
+            .iter()
+            .position(|draw| matches!(draw, Draw::Spatial { .. }))
+            .unwrap();
+        let overlay = scene
+            .draws()
+            .iter()
+            .position(|draw| matches!(draw, Draw::Stroke { .. }))
+            .unwrap();
+        assert!(gpu < overlay);
+
+        // A mounted Plane needs the reference pass to keep its ink above dashes.
+        let with_art = source.replace(
+            "    wire: Line",
+            "    art: Plane, xyz:(0,0,6) { ink: Rect, size:(5,5) }\n    wire: Line",
+        );
+        let (mounted, errors) = build(&with_art);
+        assert!(!errors.iter().any(|d| d.is_error()), "{errors:?}");
+        mounted.set_gpu_spatial(true);
+        let mounted_scene = mounted.evaluate(
+            0.,
+            SceneDimensions {
+                width: 64,
+                height: 64,
+            },
+        );
+        assert!(!mounted_scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })));
+        assert!(mounted_scene.draws().iter().any(|draw| matches!(draw, Draw::Stroke { .. })));
     }
 
     #[test]

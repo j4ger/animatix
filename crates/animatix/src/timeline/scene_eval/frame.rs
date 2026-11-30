@@ -217,7 +217,7 @@ impl Timeline {
         collect_items: bool,
         runtime_input_key: u64,
     ) -> Option<crate::timeline::scene_program::SceneProgram> {
-        if self.backend_can_run(filter_backend) || debug_options != DebugRenderOptions::default() {
+        if self.backend_can_run(filter_backend) || !allows_frame_cache(debug_options) {
             return None;
         }
         let time_ms = sample_tick_millis(time_s);
@@ -229,6 +229,7 @@ impl Timeline {
             || (self.asset_cache.has_video_assets() && cached.time_s != time_s)
             || cached.runtime_input_key != runtime_input_key
             || cached.dimensions != scene_dimensions
+            || cached.spatial_depth != debug_options.spatial_depth
             || cached.has_modifiers != needs_frame_env
             || cached.has_dynamic_layout != self.dynamic_layout
             || cached.has_child_orders != has_child_orders
@@ -492,7 +493,7 @@ impl Timeline {
         // recycle via `scene_buffer` so they do not consume another path’s cache entry.
         let bypass_frame_cache = presentation
             || self.backend_can_run(filter_backend)
-            || debug_options != DebugRenderOptions::default()
+            || !allows_frame_cache(debug_options)
             || !suppressed_actors.is_empty()
             || !paint_omissions.is_empty()
             || !transient_overrides.is_empty();
@@ -668,7 +669,7 @@ impl Timeline {
             diagnostics: self.eval_caches.runtime_diagnostics.borrow().clone(),
         };
         if !self.backend_can_run(filter_backend)
-            && state.debug_options == DebugRenderOptions::default()
+            && allows_frame_cache(state.debug_options)
             && state.suppressed_actors.is_empty()
             && state.paint_omissions.is_empty()
             && state.transient_overrides.is_empty()
@@ -678,6 +679,7 @@ impl Timeline {
                 time_s: self.eval_caches.frame_time_s.get(),
                 runtime_input_key: state.runtime_input_key,
                 dimensions: state.scene_dimensions,
+                spatial_depth: state.debug_options.spatial_depth,
                 has_modifiers: state.needs_frame_env,
                 has_dynamic_layout: self.dynamic_layout,
                 has_child_orders: state.has_child_orders,
@@ -712,4 +714,11 @@ impl Timeline {
         *self.eval_caches.overrides_buffer.borrow_mut() = state.overrides;
         state.scene
     }
+}
+
+fn allows_frame_cache(options: DebugRenderOptions) -> bool {
+    DebugRenderOptions {
+        spatial_depth: crate::timeline::SpatialDepthMode::Auto,
+        ..options
+    } == DebugRenderOptions::default()
 }

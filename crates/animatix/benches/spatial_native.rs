@@ -5,7 +5,9 @@
 //! Space3D scenarios exercise projection/mesh collection instead of only the
 //! whole-frame static-scene reuse path.
 
-use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
+use animatix::timeline::{
+    DebugRenderOptions, SceneDimensions, SpatialDepthMode, SpatialHitMode, Timeline,
+};
 use criterion::{BenchmarkGroup, Criterion, black_box, measurement::WallTime};
 
 const DIMS: SceneDimensions = SceneDimensions {
@@ -14,19 +16,23 @@ const DIMS: SceneDimensions = SceneDimensions {
 };
 const SAMPLES: usize = 64;
 
-fn evaluate_timeline(timeline: &Timeline, counter: &mut u64) {
+fn evaluate_timeline(timeline: &Timeline, counter: &mut u64, options: DebugRenderOptions) {
     let time = (*counter % SAMPLES as u64) as f64 / 8.0;
     *counter += 1;
     let mut filter_backend = None;
-    black_box(timeline.evaluate_with_debug(
-        black_box(time),
-        DIMS,
-        DebugRenderOptions::default(),
-        &mut filter_backend,
-    ));
+    black_box(timeline.evaluate_with_debug(black_box(time), DIMS, options, &mut filter_backend));
 }
 
 fn bench_scene(group: &mut BenchmarkGroup<'_, WallTime>, id: &str, source: &str) {
+    bench_options(group, id, source, DebugRenderOptions::default());
+}
+
+fn bench_options(
+    group: &mut BenchmarkGroup<'_, WallTime>,
+    id: &str,
+    source: &str,
+    options: DebugRenderOptions,
+) {
     // Validate the frozen fixture before timing; warnings/hints do not affect
     // the measurement, while parser or build errors must fail the benchmark.
     let (ast, parse_diagnostics) = animatix_syntax::parser::parse_source(source);
@@ -43,7 +49,7 @@ fn bench_scene(group: &mut BenchmarkGroup<'_, WallTime>, id: &str, source: &str)
     let timeline = report.output;
     let mut counter = 0;
     group.bench_function(id, |b| {
-        b.iter(|| evaluate_timeline(&timeline, &mut counter));
+        b.iter(|| evaluate_timeline(&timeline, &mut counter, options));
     });
 }
 
@@ -93,6 +99,57 @@ pub(crate) fn bench_spatial_native(c: &mut Criterion) {
         &mut group,
         "hidden_stroke_on_occluded_model_line",
         include_str!("fixtures/spatial-native/hidden_stroke_on.amx"),
+    );
+    let gpu = DebugRenderOptions {
+        spatial_depth: SpatialDepthMode::Gpu,
+        ..Default::default()
+    };
+    let tube = include_str!("fixtures/spatial-native/tube_parametric_uncut.amx");
+    for (id, source) in [
+        ("tube_gpu_encode", tube),
+        (
+            "tube_section_keep_gpu_encode",
+            include_str!("fixtures/spatial-native/tube_section_keep.amx"),
+        ),
+        (
+            "tube_animated_gpu_encode",
+            include_str!("fixtures/spatial-native/tube_parametric_animated.amx"),
+        ),
+        (
+            "hidden_stroke_gpu_hybrid",
+            include_str!("fixtures/spatial-native/hidden_stroke_on.amx"),
+        ),
+    ] {
+        bench_options(&mut group, id, source, gpu);
+    }
+    bench_options(
+        &mut group,
+        "tube_paint_and_pick",
+        tube,
+        DebugRenderOptions {
+            compute_hit_regions: true,
+            ..Default::default()
+        },
+    );
+    bench_options(
+        &mut group,
+        "tube_point_pick",
+        tube,
+        DebugRenderOptions {
+            compute_hit_regions: true,
+            spatial_hits: SpatialHitMode::Pixel([240, 142]),
+            ..Default::default()
+        },
+    );
+    bench_options(
+        &mut group,
+        "tube_marquee_coverage",
+        tube,
+        DebugRenderOptions {
+            compute_hit_regions: true,
+            spatial_hits: SpatialHitMode::Coverage,
+            ..Default::default()
+        },
     );
     group.finish();
 }

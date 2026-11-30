@@ -6,17 +6,23 @@ use super::{
     math::*,
     plot::{ModelPath, Segments},
 };
-use crate::{ast::Property, scene::SpatialMesh};
+use crate::{
+    ast::Property,
+    scene::{SpatialMesh, SpatialMeshPrefix},
+};
 use animatix_core::spatial::SpatialRole;
 
 const SIDES: usize = 12;
 const MAX_CENTERLINE_SEGMENTS: usize = 32 * (1 << 5);
+const MIN_TANGENT_LENGTH: f64 = 1.0e-12;
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Tube {
     path: ModelPath,
     #[cfg_attr(feature = "serde", serde(skip))]
     cached_mesh: RefCell<Option<CachedSweep>>,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    basis: RefCell<Option<SweepBasis>>,
 }
 
 #[derive(Clone, Debug)]
@@ -39,6 +45,7 @@ impl Tube {
         Ok(Self {
             path,
             cached_mesh: RefCell::new(None),
+            basis: RefCell::new(None),
         })
     }
 
@@ -56,6 +63,7 @@ impl Tube {
     ) -> Result<(), String> {
         self.path.assign(name, value, start, end, easing)?;
         self.cached_mesh.take();
+        self.basis.take();
         Ok(())
     }
 
@@ -66,6 +74,7 @@ impl Tube {
     pub(super) fn freeze(&mut self, time: u64) {
         self.path.freeze(time);
         self.cached_mesh.take();
+        self.basis.take();
     }
 
     pub(super) fn mesh(
@@ -94,76 +103,178 @@ impl Tube {
         {
             return Ok(Arc::clone(&cached.mesh));
         }
-        if segments.is_empty() {
-            return Err("Tube centerline must contain at least two distinct points".into());
+        let mut basis = self.basis.borrow_mut();
+        let reused = basis
+            .as_ref()
+            .is_some_and(|old| Arc::ptr_eq(&old.segments, &segments) && old.radius == radius);
+        if !reused {
+            *basis = Some(SweepBasis::new(segments.clone(), radius)?);
         }
-        let mut centerline = Vec::with_capacity(segments.len() + 1);
-        for (index, segment) in segments.iter().enumerate() {
-            if index > 0 && distance_sq(segments[index - 1][1], segment[0]) > 1.0e-12 {
-                return Err("Tube centerline contains a discontinuity".into());
-            }
-            if index == 0 {
-                centerline.push(segment[0]);
-            }
-            if centerline.last().is_none_or(|last| distance_sq(*last, segment[1]) > 1.0e-18) {
-                centerline.push(segment[1]);
-            }
-        }
-        if centerline.len() < 2 {
-            return Err("Tube centerline must contain at least two distinct points".into());
-        }
-        centerline = trim_centerline(&centerline, progress);
-        if centerline.len() < 2 {
-            let mesh = Arc::new(SpatialMesh {
-                vertices: Vec::new(),
-                triangles: Vec::new(),
-                bounds: [[0.; 3]; 2],
-            });
-            *self.cached_mesh.borrow_mut() = Some(CachedSweep {
-                segments,
-                radius,
-                progress,
-                mesh: Arc::clone(&mesh),
-            });
-            return Ok(mesh);
-        }
-        if !centerline.iter().flatten().all(|value| value.is_finite()) {
-            return Err("Tube centerline must contain finite Vec3 values".into());
-        }
-        let mesh = Arc::new(sweep(&centerline, radius)?);
+        let basis = basis.as_mut().expect("initialized sweep basis");
+        let mesh = basis.mesh(progress, reused)?;
         *self.cached_mesh.borrow_mut() = Some(CachedSweep {
             segments,
             radius,
             progress,
-            mesh: Arc::clone(&mesh),
+            mesh: mesh.clone(),
         });
         Ok(mesh)
     }
 }
 
-fn trim_centerline(points: &[V3], progress: f64) -> Vec<V3> {
-    let progress = progress.clamp(0., 1.);
-    if progress >= 1. {
-        return points.to_vec();
-    }
-    let lengths: Vec<f64> =
-        points.windows(2).map(|pair| distance_sq(pair[0], pair[1]).sqrt()).collect();
-    let target = lengths.iter().sum::<f64>() * progress;
-    if target <= 1.0e-12 {
-        return Vec::new();
-    }
-    let mut result = vec![points[0]];
-    let mut travelled = 0.;
-    for (index, length) in lengths.into_iter().enumerate() {
-        if travelled + length >= target {
-            let fraction = ((target - travelled) / length).clamp(0., 1.);
-            result.push(add(points[index], mul(sub(points[index + 1], points[index]), fraction)));
-            break;
+/// The sampled centerline and its cumulative distances survive reveal changes.
+/// Cache the complete rings on reuse, so a time-dependent path that changes its
+/// samples every frame only pays for the visible part.
+#[derive(Clone, Debug)]
+struct SweepBasis {
+    segments: Segments,
+    radius: f64,
+    points: Vec<V3>,
+    distances: Vec<f64>,
+    full: Option<Result<FullSweep, String>>,
+}
+
+#[derive(Clone, Debug)]
+struct FullSweep {
+    frames: Vec<RingFrame>,
+    mesh: Arc<SpatialMesh>,
+}
+
+impl SweepBasis {
+    fn new(segments: Segments, radius: f64) -> Result<Self, String> {
+        let mut points = Vec::with_capacity(segments.len() + 1);
+        for (index, segment) in segments.iter().enumerate() {
+            if index > 0 && distance_sq(segments[index - 1][1], segment[0]) > 1.0e-12 {
+                return Err("Tube centerline contains a discontinuity".into());
+            }
+            if index == 0 {
+                points.push(segment[0]);
+            }
+            if points.last().is_none_or(|last| distance_sq(*last, segment[1]) > 1.0e-18) {
+                points.push(segment[1]);
+            }
         }
-        travelled += length;
-        result.push(points[index + 1]);
+        if points.len() < 2 {
+            return Err("Tube centerline must contain at least two distinct points".into());
+        }
+        if !points.iter().flatten().all(|value| value.is_finite()) {
+            return Err("Tube centerline must contain finite Vec3 values".into());
+        }
+        let mut distances = vec![0.];
+        for pair in points.windows(2) {
+            distances.push(distances.last().unwrap() + distance_sq(pair[0], pair[1]).sqrt());
+        }
+        if !distances.last().unwrap().is_finite() {
+            return Err("Tube centerline must have finite arc length".into());
+        }
+        Ok(Self {
+            segments,
+            radius,
+            points,
+            distances,
+            full: None,
+        })
     }
-    result
+
+    fn mesh(&mut self, progress: f64, reused: bool) -> Result<Arc<SpatialMesh>, String> {
+        let (end_index, tip) = self.reveal_tip(progress);
+        if end_index == 0 {
+            return Ok(Arc::new(SpatialMesh {
+                vertices: Vec::new(),
+                triangles: Vec::new(),
+                bounds: [[0.; 3]; 2],
+                buffer_origin: self.points[0],
+                prefix: None,
+            }));
+        }
+        if self.full.is_none() && (reused || progress >= 1.) {
+            self.full = Some(self.full_sweep());
+        }
+        if progress >= 1. {
+            return self
+                .full
+                .as_ref()
+                .unwrap()
+                .as_ref()
+                .map(|full| full.mesh.clone())
+                .map_err(Clone::clone);
+        }
+
+        if let Some(Ok(full)) = &self.full
+            && end_index >= 2
+        {
+            return self.trim_sweep(full, end_index, tip).map(Arc::new);
+        }
+        // A degeneracy after the reveal front does not invalidate earlier frames.
+        let mut points = self.points[..end_index].to_vec();
+        points.push(tip);
+        Self::build_sweep(&points, self.radius).map(|sweep| sweep.mesh)
+    }
+
+    fn reveal_tip(&self, progress: f64) -> (usize, V3) {
+        let last = self.points.len() - 1;
+        if progress >= 1. {
+            return (last, self.points[last]);
+        }
+        let target = self.distances[last] * progress;
+        if target <= MIN_TANGENT_LENGTH {
+            return (0, self.points[0]);
+        }
+        let end = self.distances.partition_point(|distance| *distance < target).min(last);
+        let previous = self.points[end - 1];
+        let span = sub(self.points[end], previous);
+        let fraction = ((target - self.distances[end - 1]) / dot(span, span).sqrt()).clamp(0., 1.);
+        let tip = add(previous, mul(span, fraction));
+        // Arc-length rounding can put an exact boundary just past a sampled
+        // point. Close the cap there without adding a zero-length tangent.
+        if distance_sq(previous, tip) <= MIN_TANGENT_LENGTH * MIN_TANGENT_LENGTH {
+            return (end - 1, previous);
+        }
+        (end, tip)
+    }
+
+    fn full_sweep(&self) -> Result<FullSweep, String> {
+        Self::build_sweep(&self.points, self.radius)
+    }
+
+    fn build_sweep(points: &[V3], radius: f64) -> Result<FullSweep, String> {
+        let mut frames = Vec::with_capacity(points.len());
+        frames.push(RingFrame::first(sub(points[1], points[0]))?);
+        for i in 1..points.len() {
+            let end = points[(i + 1).min(points.len() - 1)];
+            frames.push(frames[i - 1].next(sub(end, points[i - 1]))?);
+        }
+        let mut vertices = Vec::with_capacity(points.len() * SIDES + 2);
+        for (&center, &frame) in points.iter().zip(&frames) {
+            frame.ring(center, radius, &mut vertices);
+        }
+        let mesh = Arc::new(build_mesh(vertices, points[0], *points.last().unwrap(), None));
+        Ok(FullSweep { frames, mesh })
+    }
+
+    fn trim_sweep(
+        &self,
+        full: &FullSweep,
+        end_index: usize,
+        tip: V3,
+    ) -> Result<SpatialMesh, String> {
+        // The final two tangents depend on the shortened segment. Frames
+        // transported into every earlier ring are identical to the full sweep.
+        let unchanged = end_index - 1;
+        let preceding = self.points[end_index - 1];
+        let penultimate = full.frames[unchanged - 1].next(sub(tip, self.points[end_index - 2]))?;
+        let end = penultimate.next(sub(tip, preceding))?;
+        let mut vertices = full.mesh.vertices[..unchanged * SIDES].to_vec();
+        penultimate.ring(preceding, self.radius, &mut vertices);
+        end.ring(tip, self.radius, &mut vertices);
+        let triangle_count = (unchanged - 1) * SIDES * 2;
+        // For a short prefix, uploading a single small buffer is cheaper.
+        let prefix = (triangle_count >= 4 * SIDES * 2).then(|| SpatialMeshPrefix {
+            data: full.mesh.clone(),
+            triangle_count,
+        });
+        Ok(build_mesh(vertices, self.points[0], tip, prefix))
+    }
 }
 
 fn distance_sq(a: V3, b: V3) -> f64 {
@@ -173,70 +284,80 @@ fn distance_sq(a: V3, b: V3) -> f64 {
 
 fn normalize(v: V3) -> Result<V3, String> {
     let length = dot(v, v).sqrt();
-    if !length.is_finite() || length <= 1.0e-12 {
+    if !length.is_finite() || length <= MIN_TANGENT_LENGTH {
         Err("Tube centerline has a degenerate tangent".into())
     } else {
         Ok(mul(v, 1.0 / length))
     }
 }
 
-fn sweep(centerline: &[V3], radius: f64) -> Result<SpatialMesh, String> {
-    let count = centerline.len();
-    let mut tangents = Vec::with_capacity(count);
-    for i in 0..count {
-        let delta = if i == 0 {
-            sub(centerline[1], centerline[0])
-        } else if i + 1 == count {
-            sub(centerline[i], centerline[i - 1])
+#[derive(Clone, Copy, Debug)]
+struct RingFrame {
+    tangent: V3,
+    normal: V3,
+    binormal: V3,
+}
+
+impl RingFrame {
+    fn first(delta: V3) -> Result<Self, String> {
+        let tangent = normalize(delta)?;
+        let axis = if tangent[0].abs() < tangent[1].abs() && tangent[0].abs() < tangent[2].abs() {
+            [1., 0., 0.]
+        } else if tangent[1].abs() < tangent[2].abs() {
+            [0., 1., 0.]
         } else {
-            sub(centerline[i + 1], centerline[i - 1])
+            [0., 0., 1.]
         };
-        tangents.push(normalize(delta)?);
+        let normal = normalize(cross(tangent, axis))?;
+        let binormal = normalize(cross(tangent, normal))?;
+        Ok(Self {
+            tangent,
+            normal,
+            binormal,
+        })
     }
 
-    let tangent = tangents[0];
-    let axis = if tangent[0].abs() < tangent[1].abs() && tangent[0].abs() < tangent[2].abs() {
-        [1., 0., 0.]
-    } else if tangent[1].abs() < tangent[2].abs() {
-        [0., 1., 0.]
-    } else {
-        [0., 0., 1.]
-    };
-    let mut normal = normalize(cross(tangent, axis))?;
-    let mut binormal = normalize(cross(tangent, normal))?;
-    let mut frames = Vec::with_capacity(count);
-    frames.push((normal, binormal));
-    for i in 1..count {
-        // Parallel transport the previous section along the changing tangent.
-        let previous = tangents[i - 1];
-        let current = tangents[i];
-        let rotation_axis = cross(previous, current);
-        let sin = dot(rotation_axis, rotation_axis).sqrt();
-        let cos = dot(previous, current).clamp(-1., 1.);
-        if sin > 1.0e-10 {
-            let unit_axis = mul(rotation_axis, 1. / sin);
-            let angle = sin.atan2(cos);
-            normal = rotate(normal, unit_axis, angle);
+    fn next(self, delta: V3) -> Result<Self, String> {
+        let tangent = normalize(delta)?;
+        let axis = cross(self.tangent, tangent);
+        let sin = dot(axis, axis).sqrt();
+        let cos = dot(self.tangent, tangent).clamp(-1., 1.);
+        let transported = if sin > 1.0e-10 {
+            rotate(self.normal, mul(axis, 1. / sin), sin.atan2(cos))
         } else if cos < -0.999_999 {
-            normal = mul(normal, -1.);
-        }
-        normal = normalize(sub(normal, mul(current, dot(normal, current))))?;
-        binormal = normalize(cross(current, normal))?;
-        frames.push((normal, binormal));
+            mul(self.normal, -1.)
+        } else {
+            self.normal
+        };
+        let normal = normalize(sub(transported, mul(tangent, dot(transported, tangent))))?;
+        let binormal = normalize(cross(tangent, normal))?;
+        Ok(Self {
+            tangent,
+            normal,
+            binormal,
+        })
     }
 
-    let mut vertices = Vec::with_capacity(count * SIDES + 2);
-    for (i, &(normal, binormal)) in frames.iter().enumerate() {
+    fn ring(self, center: V3, radius: f64, vertices: &mut Vec<V3>) {
         for side in 0..SIDES {
             let angle = std::f64::consts::TAU * side as f64 / SIDES as f64;
-            let radial = add(mul(normal, angle.cos()), mul(binormal, angle.sin()));
-            vertices.push(add(centerline[i], mul(radial, radius)));
+            let radial = add(mul(self.normal, angle.cos()), mul(self.binormal, angle.sin()));
+            vertices.push(add(center, mul(radial, radius)));
         }
     }
+}
+
+fn build_mesh(
+    mut vertices: Vec<V3>,
+    start: V3,
+    end: V3,
+    prefix: Option<SpatialMeshPrefix>,
+) -> SpatialMesh {
+    let count = vertices.len() / SIDES;
     let start_cap = vertices.len();
-    vertices.push(centerline[0]);
+    vertices.push(start);
     let end_cap = vertices.len();
-    vertices.push(centerline[count - 1]);
+    vertices.push(end);
     let mut triangles = Vec::with_capacity((count - 1) * SIDES * 2 + SIDES * 2);
     for row in 0..count - 1 {
         for side in 0..SIDES {
@@ -261,11 +382,13 @@ fn sweep(centerline: &[V3], radius: f64) -> Result<SpatialMesh, String> {
             bounds[1][axis] = bounds[1][axis].max(vertex[axis]);
         }
     }
-    Ok(SpatialMesh {
+    SpatialMesh {
         vertices,
         triangles,
         bounds,
-    })
+        buffer_origin: start,
+        prefix,
+    }
 }
 
 fn rotate(v: V3, axis: V3, angle: f64) -> V3 {
@@ -324,6 +447,46 @@ mod tests {
         assert!(!Arc::ptr_eq(&half, &full));
         let hidden = tube.mesh(0, &Environment::new(), None, 1., 0.).unwrap();
         assert!(hidden.triangles.is_empty());
+    }
+
+    #[test]
+    fn a_moving_cap_reuses_the_same_prefix_without_changing_sampled_geometry() {
+        let points = (0..48)
+            .map(|i| {
+                let theta = f64::from(i) * 0.22;
+                [18. * theta.cos(), 18. * theta.sin(), theta]
+            })
+            .collect::<Vec<_>>();
+        let segments: Segments = points.windows(2).map(|p| [p[0], p[1]]).collect::<Vec<_>>().into();
+        let mut cached = SweepBasis::new(segments.clone(), 2.).unwrap();
+        let full = cached.mesh(1., false).unwrap();
+        for progress in [0.9, 0.23, 0.67, 0.9] {
+            let got = cached.mesh(progress, true).unwrap();
+            let fresh =
+                SweepBasis::new(segments.clone(), 2.).unwrap().mesh(progress, false).unwrap();
+            assert_eq!(got.as_ref(), fresh.as_ref());
+            let prefix = got.prefix.as_ref().unwrap();
+            assert!(Arc::ptr_eq(&prefix.data, &full));
+            let count = prefix.triangle_count;
+            assert_eq!(got.triangles[..count], full.triangles[..count]);
+            assert!(got.triangles.len() - count <= 6 * SIDES);
+        }
+    }
+
+    #[test]
+    fn a_reveal_just_past_a_sample_closes_without_a_degenerate_tangent() {
+        let corner = [1., 0., 0.];
+        let segments: Segments = vec![[[0., 0., 0.], corner], [corner, [1., 1., 0.]]].into();
+        let mut warm = SweepBasis::new(segments.clone(), 0.2).unwrap();
+        warm.mesh(1., false).unwrap();
+        let mut cold = SweepBasis::new(segments, 0.2).unwrap();
+        let expected = cold.mesh(0.5, false).unwrap();
+        assert_eq!(expected.vertices.last(), Some(&corner));
+        assert_eq!(expected.vertices.len(), 2 * SIDES + 2);
+
+        let just_past = 0.5_f64.next_up();
+        assert_eq!(warm.mesh(just_past, true).unwrap(), expected);
+        assert_eq!(cold.mesh(just_past, false).unwrap(), expected);
     }
 
     #[test]

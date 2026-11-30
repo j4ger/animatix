@@ -207,10 +207,18 @@ pub(super) fn handle_canvas_interaction(
         move |screen: egui::Pos2| tx.screen_to_scene(screen)
     };
 
-    if !ctx.selection.context_menu_open {
+    // Hover a moving frame on pointer input. Click and marquee resolve their
+    // own coverage against the displayed time, including during playback.
+    let hover = !ctx.preview.playback.is_playing
+        || ctx.hit_regions.deferred_spatial_time().is_none()
+        || ui.input(|input| input.pointer.delta() != egui::Vec2::ZERO);
+    if !ctx.selection.context_menu_open && hover {
+        let spatial_hits = pointer_pos
+            .filter(|_| !is_dragging)
+            .and_then(|point| ctx.spatial_hits_at(Some(screen_to_scene(point))));
         selection::update_hover(
             ctx.selection,
-            ctx.hit_regions,
+            spatial_hits.as_ref().unwrap_or(ctx.hit_regions),
             pointer_pos,
             screen_to_scene,
             is_dragging,

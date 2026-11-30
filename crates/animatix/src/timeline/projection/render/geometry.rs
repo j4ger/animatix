@@ -232,7 +232,6 @@ impl Geometry {
     pub(super) fn intersect_sectioned(
         &self,
         pt: Point,
-        camera: Camera,
         sections: Option<&[super::SectionPlane]>,
     ) -> Option<(f64, HitFace)> {
         let Some(sections) = sections.filter(|planes| !planes.is_empty()) else {
@@ -240,26 +239,21 @@ impl Geometry {
         };
         let Some((back, front, front_face)) = self.ray_interval(pt) else {
             let (depth, face) = self.intersect(pt)?;
-            return sections
-                .iter()
-                .all(|plane| plane.keeps(camera, pt, depth))
-                .then_some((depth, face));
+            return sections.iter().all(|plane| plane.keeps(pt, depth)).then_some((depth, face));
         };
         let mut lo = back;
         let mut hi = front;
         let mut face = front_face;
         for plane in sections {
-            let screen_x = dot(plane.normal, camera.right);
-            let screen_y = dot(plane.normal, camera.down);
-            let depth_axis = dot(plane.normal, camera.eye);
-            let remainder = plane.offset - screen_x * pt.x - screen_y * pt.y;
+            let depth_axis = plane.projected_normal[2];
+            let remainder = -plane.screen_distance(pt);
             if depth_axis > 1e-10 {
                 lo = lo.max(remainder / depth_axis);
             } else if depth_axis < -1e-10 {
                 let cap_depth = remainder / depth_axis;
                 if cap_depth < hi {
                     hi = cap_depth;
-                    face = section_face(*plane, camera, matches!(self, Self::Sphere { .. }));
+                    face = section_face(*plane, matches!(self, Self::Sphere { .. }));
                 }
             } else if remainder > 1e-7 {
                 return None;
@@ -484,15 +478,13 @@ fn intersect_cylinder_interval(
     Some((back, front, pose.vector(normal)))
 }
 
-fn section_face(plane: super::SectionPlane, camera: Camera, camera_space: bool) -> HitFace {
-    let normal = mul(plane.normal, -1.);
-    if camera_space {
-        HitFace::Section([
-            dot(normal, camera.right),
-            dot(normal, camera.down),
-            dot(normal, camera.eye),
-        ])
-    } else {
-        HitFace::Section(normal)
-    }
+fn section_face(plane: super::SectionPlane, camera_space: bool) -> HitFace {
+    HitFace::Section(mul(
+        if camera_space {
+            plane.projected_normal
+        } else {
+            plane.normal
+        },
+        -1.,
+    ))
 }

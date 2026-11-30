@@ -13,6 +13,7 @@ pub struct PreviewHitRegions {
     source_ends: [usize; 2],
     projection: Option<[Projection; 2]>,
     scenes: [Option<String>; 2],
+    deferred_spatial_time: Option<f64>,
 }
 
 impl PreviewHitRegions {
@@ -26,6 +27,17 @@ impl PreviewHitRegions {
     /// Tag the source scenes in paint order. An overlay belongs to the outgoing actor.
     pub fn with_scenes(mut self, outgoing: Option<String>, incoming: Option<String>) -> Self {
         self.scenes = [outgoing, incoming];
+        self
+    }
+
+    /// The frame represented by these outline bounds, if spatial hits are deferred.
+    pub fn deferred_spatial_time(&self) -> Option<f64> {
+        self.deferred_spatial_time
+    }
+
+    /// Preserve the exact displayed time for an on-demand spatial hit query.
+    pub fn defer_spatial_hits_at(mut self, time: f64) -> Self {
+        self.deferred_spatial_time = Some(time);
         self
     }
 
@@ -107,6 +119,7 @@ impl PreviewHitRegions {
             source_ends,
             projection: Some([from, to]),
             scenes: [None, None],
+            deferred_spatial_time: None,
         }
     }
 

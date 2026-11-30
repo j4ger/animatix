@@ -64,7 +64,10 @@ impl Tiles {
     ) {
         let step = 1. / scale;
         for (i, tile) in self.tiles.iter_mut().enumerate() {
-            if tile.solids.is_empty() || tile.solids.len() > 8 {
+            if tile.solids.is_empty()
+                || tile.solids.len() > 8
+                || tile.solids.iter().any(|index| solids[*index].1.sections.is_some())
+            {
                 continue;
             }
             let x = bounds.x0 + (i % self.columns * TILE_SIZE) as f64;
@@ -234,7 +237,6 @@ pub(super) fn trace_solids<'a>(
     canvas: Point,
     pt: Point,
     authored: bool,
-    camera: Camera,
 ) -> (f64, Option<(usize, &'a Solid, HitFace)>) {
     let mut hit = None;
     let mut z = f64::NEG_INFINITY;
@@ -245,7 +247,7 @@ pub(super) fn trace_solids<'a>(
             continue;
         }
         if let Some((depth, normal)) =
-            solid.geometry.intersect_sectioned(pt, camera, solid.sections.as_deref())
+            solid.geometry.intersect_sectioned(pt, solid.sections.as_deref())
             && (depth >= z || authored && *order > best_order)
         {
             z = depth;
@@ -311,7 +313,6 @@ pub(super) fn paint_actor_solids(
     solids: &[(usize, Solid)],
     bounds: Rect,
     world: Affine,
-    camera: Camera,
     canvas: Rect,
     scale: f64,
     scene: &mut Scene,
@@ -341,7 +342,7 @@ pub(super) fn paint_actor_solids(
                 } else {
                     let candidates = tile.map_or(&[0][..], |tile| &tile.solids);
                     sample_rgba(sx, sy, 1. / scale, |p| {
-                        trace_solids(solids, candidates, p, inv * p, false, camera)
+                        trace_solids(solids, candidates, p, inv * p, false)
                             .1
                             .map(|(_, s, n)| s.paint.rgba(n))
                     })

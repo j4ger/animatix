@@ -67,7 +67,15 @@ impl Timeline {
             // Unlike the whole-frame gate, the backend vetoes only effect roots.
             // Content-epoch changes invalidate cached roots.
             let backend_can_run = self.backend_can_run(out.filter_backend);
-            let base_allow_static = !self.camera_used.get()
+            // A pointer can visit an unbounded set of pixels. Persist only the
+            // reusable frame and region encodings in the static-subtree cache.
+            let point_pick = state.debug_options.compute_hit_regions
+                && matches!(
+                    state.debug_options.spatial_hits,
+                    crate::timeline::SpatialHitMode::Pixel(_)
+                );
+            let base_allow_static = !point_pick
+                && !self.camera_used.get()
                 && state.suppressed_actors.is_empty()
                 && state.paint_omissions.is_empty()
                 && state.transient_overrides.is_empty();

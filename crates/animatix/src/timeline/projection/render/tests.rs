@@ -871,3 +871,83 @@ fn cutting_the_occluder_exposes_a_sibling_tube_in_render_and_pick_on_reverse_see
         assert_eq!(hit(&tl, 32, 32).as_deref(), Some(expected), "{time}");
     }
 }
+
+#[test]
+fn section_keeps_the_layer_until_it_touches_geometry_and_seeks_back() {
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-40 {
+  body: Tube, func:(u)=>(2 * u - 6, 0, 2), t_domain:(0,6), radius:4
+}
+#1s
+stage.section_offset = 0
+#2s
+stage.section_offset = 40
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let options = DebugRenderOptions {
+        spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+        ..Default::default()
+    };
+    let draw = |time| tl.evaluate_with_debug(time, dims, options, &mut None);
+    let spatial =
+        |scene: &Scene| scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. }));
+    assert!(spatial(&draw(0.)));
+    let clipped = draw(1.);
+    assert!(!spatial(&clipped));
+    assert_eq!(color(&clipped, 30, 32)[3], 0);
+    assert_ne!(color(&clipped, 34, 32)[3], 0);
+    let culled = draw(2.);
+    assert!(!spatial(&culled));
+    assert_eq!(color(&culled, 34, 32)[3], 0);
+    assert!(spatial(&draw(0.)));
+}
+
+#[test]
+fn a_canvas_pixel_query_matches_reference_after_cuts_and_rewinds() {
+    use crate::timeline::SpatialHitMode;
+    let tl = timeline(
+        r#"#0s
+stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-20 {
+  base: Box3D, size:(40,40,8), xyz:(0,0,-5)
+  ball: Sphere, radius:12, xyz:(0,0,1)
+  sheet: Plane, xyz:(8,0,18), mount:"top" {
+    label: Rect, size:(12,10)
+  }
+}
+#1s
+stage.section_offset = 0
+#2s
+stage.view = "bottom"
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    for time in [0., 1., 2., 0.] {
+        sample(&tl, time);
+        let points = [(20, 32), (32, 32), (40, 33), (4, 60)];
+        let full = points.map(|(x, y)| hit(&tl, x, y));
+        for ((x, y), expected) in points.into_iter().zip(full) {
+            let frame = tl.evaluate_with_debug(
+                time,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+                    compute_hit_regions: true,
+                    spatial_hits: SpatialHitMode::Pixel([x, y]),
+                    ..Default::default()
+                },
+                &mut None,
+            );
+            assert_eq!(hit(&tl, x, y), expected, "at {time}s ({x},{y})");
+            assert!(!frame.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })));
+            assert_eq!(color(&frame, x, y)[3], 0, "the point query must not paint the model");
+        }
+    }
+}

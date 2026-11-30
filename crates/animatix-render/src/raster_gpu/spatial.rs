@@ -243,12 +243,18 @@ impl SpatialGpu {
             let mut kind = 0;
             match &patch.shape {
                 SpatialShape::Mesh { data, rows, light } => {
+                    let prefix = data.prefix.as_ref().filter(|prefix| {
+                        prefix.triangle_count > 0
+                            && prefix.triangle_count < data.triangles.len()
+                            && prefix.triangle_count <= prefix.data.triangles.len()
+                    });
+                    let model_origin =
+                        prefix.map_or(data.buffer_origin, |prefix| prefix.data.buffer_origin);
                     let mut uniform = Vec::with_capacity(20);
                     for i in 0..3 {
                         let mut row = rows[i].map(|v| v * scales[i]);
-                        // Vertices are relative to the model bounds corner, keeping
-                        // small features around a large model origin visible in f32.
-                        let model_origin = data.bounds[0];
+                        // Place f32 vertices near their model origin. A sweep
+                        // shares that origin across all reveal positions.
                         let at_origin =
                             rows[i][3] + (0..3).map(|j| rows[i][j] * model_origin[j]).sum::<f64>();
                         row[3] = clip(i, at_origin);
@@ -270,10 +276,23 @@ impl SpatialGpu {
                             resource: params.as_entire_binding(),
                         }],
                     });
+                    let (buffer, count) = if let Some(prefix) = prefix {
+                        batches.push(Batch::Mesh {
+                            buffer: self.geometry.buffer(device, &prefix.data),
+                            group: group.clone(),
+                            count: prefix.triangle_count as u32 * 3,
+                        });
+                        (
+                            mesh::pack_triangles(device, data, prefix.triangle_count, model_origin),
+                            data.triangles.len() - prefix.triangle_count,
+                        )
+                    } else {
+                        (self.geometry.buffer(device, data), data.triangles.len())
+                    };
                     batches.push(Batch::Mesh {
-                        buffer: self.geometry.buffer(device, data),
+                        buffer,
                         group,
-                        count: data.triangles.len() as u32 * 3,
+                        count: count as u32 * 3,
                     });
                     continue;
                 },

@@ -15,6 +15,13 @@ stroke rendering.
 | `spatial_native_cpu/section_on_solids_camera_orbit` | `section_on.amx` | Same opaque assembly with `section_normal:(1,0,0)`, `section_offset:0` on its Group. |
 | `spatial_native_cpu/hidden_stroke_off_occluded_model_line` | `hidden_stroke_off.amx` | Model Line hidden behind an opaque Sphere, without hidden stroke. |
 | `spatial_native_cpu/hidden_stroke_on_occluded_model_line` | `hidden_stroke_on.amx` | Same line and Sphere, with `hidden_stroke` color enabled. |
+| `spatial_native_cpu/tube_gpu_encode` | `tube_parametric_uncut.amx` | CPU collection of one GPU depth mesh. |
+| `spatial_native_cpu/tube_section_keep_gpu_encode` | `tube_section_keep.amx` | Same Tube with a section plane outside its geometry. |
+| `spatial_native_cpu/tube_animated_gpu_encode` | `tube_parametric_animated.amx` | Camera orbit and a reveal from 5% to full length. |
+| `spatial_native_cpu/hidden_stroke_gpu_hybrid` | `hidden_stroke_on.amx` | GPU depth draw with CPU occlusion tests along the stroke. |
+| `spatial_native_cpu/tube_paint_and_pick` | `tube_parametric_uncut.amx` | Model paint and full hit coverage in one pass. |
+| `spatial_native_cpu/tube_point_pick` | `tube_parametric_uncut.amx` | Hit coverage at pixel (240, 142). |
+| `spatial_native_cpu/tube_marquee_coverage` | `tube_parametric_uncut.amx` | Full hit coverage without painting model pixels. |
 
 All inputs use the same 480×270 canvas. Their source is embedded at compile
 time by `benches/spatial_native.rs`; parsing and `Timeline::build` happen

@@ -45,14 +45,12 @@ impl GestureHandler for MarqueeGesture {
 
                         let marquee_rect = kurbo::Rect::from_points(start_scene, current_scene);
                         let multi = modifiers.shift || modifiers.ctrl || modifiers.command;
+                        let spatial_hits = ctx.spatial_hits_at(None);
+                        let regions = spatial_hits.as_ref().unwrap_or(ctx.hit_regions);
                         ctx.selected_actors.apply(
-                            ctx.hit_regions.actors_in_marquee(marquee_rect).map(
-                                |(scene, label)| {
-                                    crate::app::preview::actor_selection::ActorTarget::new(
-                                        scene, label,
-                                    )
-                                },
-                            ),
+                            regions.actors_in_marquee(marquee_rect).map(|(scene, label)| {
+                                crate::app::preview::actor_selection::ActorTarget::new(scene, label)
+                            }),
                             multi,
                         );
                     }

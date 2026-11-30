@@ -20,6 +20,7 @@ impl Timeline {
         frame: &RenderFrame,
         out: &mut RenderOutputs,
         items: &mut Contents,
+        cuts: Option<&Arc<[SectionPlane]>>,
     ) {
         let t = frame.time_ms;
         let tracks = self.world.style(id);
@@ -30,9 +31,28 @@ impl Timeline {
         else {
             return;
         };
-        if hidden_stroke.is_some_and(|color| color[3] > 0.0) {
-            // The hidden overlay uses the section-aware reference raster. The
-            // default GPU patch path remains untouched when the option is off.
+        let env = frame.frame_env.unwrap_or(&self.env);
+        let mesh = sample_mesh(g, t, env, overrides, tracks, sample.radius);
+        let mesh = match mesh.transpose() {
+            Ok(mesh) => mesh,
+            Err(message) => {
+                self.report_model_geometry(id, t, message);
+                return;
+            },
+        };
+        let cut_planes = cuts.map(|cuts| cuts.as_ref());
+        let cut = if let Some(mesh) = &mesh {
+            if mesh.triangles.is_empty() {
+                return;
+            }
+            sections::classify_mesh(cut_planes, pose, mesh.bounds)
+        } else {
+            classify_analytic(cut_planes, g.kind, sample, pose)
+        };
+        if cut == Cut::Drop {
+            return;
+        }
+        if cut == Cut::Intersects {
             items.patches = None;
         }
         if color[3] > 0.
@@ -51,25 +71,38 @@ impl Timeline {
         let start = items.solids.len();
         let mut bounds: Option<Rect> = None;
         let gpu_mesh = items.patches.is_some() && color[3] > 0.;
-        let env = frame.frame_env.unwrap_or(&self.env);
         let mut hidden_phase = 0.0;
         let mut add_geometry = |(geometry, piece_bounds): (Geometry, Rect)| {
             if !piece_bounds.is_finite() || piece_bounds.is_zero_area() {
                 return;
             }
+            let piece_cut = if stroke {
+                sections::classify_piece(cut_planes, &geometry)
+            } else {
+                cut
+            };
+            if let Some(hidden_color) = hidden_stroke.filter(|_| color[3] > 0.) {
+                // A discarded span still contributes its length to the dash phase.
+                let start = items.hidden_strokes.len();
+                hidden_stroke::record(items, id, &geometry, world, hidden_color, &mut hidden_phase);
+                match piece_cut {
+                    Cut::Drop => items.hidden_strokes.truncate(start),
+                    Cut::Intersects => {
+                        for stroke in &mut items.hidden_strokes[start..] {
+                            stroke.sections = cuts.cloned();
+                        }
+                    },
+                    Cut::Keep => {},
+                }
+            }
+            if piece_cut == Cut::Drop {
+                return;
+            }
             bounds = Some(bounds.map_or(piece_bounds, |b| b.union(piece_bounds)));
             if color[3] > 0. {
-                if let Some(hidden_color) = hidden_stroke {
-                    hidden_stroke::record(
-                        items,
-                        id,
-                        &geometry,
-                        world,
-                        hidden_color,
-                        &mut hidden_phase,
-                    );
-                }
-                if stroke
+                if piece_cut == Cut::Intersects {
+                    items.patches = None;
+                } else if stroke
                     && let Some(patches) = &mut items.patches
                     && let Some(piece) = patches::line_piece(id, &geometry, world, color)
                 {
@@ -83,7 +116,11 @@ impl Timeline {
                     Solid {
                         id,
                         bounds: piece_bounds,
-                        sections: None,
+                        sections: if piece_cut == Cut::Intersects {
+                            cuts.cloned()
+                        } else {
+                            None
+                        },
                         paint: SolidPaint::new(
                             color,
                             stroke || g.flat,
@@ -126,47 +163,27 @@ impl Timeline {
                 },
                 Err(message) => self.report_model_geometry(id, t, message),
             }
-        } else {
-            let mesh = if let Some(surface) = &g.surface {
-                Some(surface.mesh(t, env, overrides.and_then(|p| p.get("func"))))
-            } else if let Some(tube) = &g.tube {
-                let progress = sample_stroke_progress(tracks, t, overrides);
-                Some(tube.mesh(t, env, overrides, f64::from(sample.radius), progress))
+        } else if let Some(mesh) = mesh {
+            if gpu_mesh {
+                bounds = Some(defer_mesh(id, mesh, color, g.flat, pose, cam, world, items));
             } else {
-                None
-            };
-            if let Some(mesh) = mesh {
-                match mesh {
-                    Ok(mesh) if mesh.triangles.is_empty() => {},
-                    Ok(mesh) if gpu_mesh => {
-                        bounds = Some(defer_mesh(id, mesh, color, g.flat, pose, cam, world, items));
-                    },
-                    Ok(mesh) => collect_mesh(
-                        &mesh.vertices,
-                        &mesh.triangles,
-                        cam,
-                        pose,
-                        world,
-                        &mut add_geometry,
-                    ),
-                    Err(message) => self.report_model_geometry(id, t, message),
-                }
-            } else if g.kind == Kind::Cylinder {
-                add_geometry(Geometry::cylinder(
-                    pose,
-                    f64::from(sample.radius),
-                    f64::from(sample.height) * 0.5,
-                    cam,
-                    world,
-                ));
-            } else if matches!(g.kind, Kind::Box | Kind::Sphere) {
-                let half = if g.kind == Kind::Box {
-                    sample.dimensions.map(|v| f64::from(v) / 2.)
-                } else {
-                    [f64::from(sample.radius); 3]
-                };
-                add_geometry(Geometry::box_or_sphere(g.kind, pose, half, cam, world));
+                collect_mesh(&mesh.vertices, &mesh.triangles, cam, pose, world, &mut add_geometry);
             }
+        } else if g.kind == Kind::Cylinder {
+            add_geometry(Geometry::cylinder(
+                pose,
+                f64::from(sample.radius),
+                f64::from(sample.height) * 0.5,
+                cam,
+                world,
+            ));
+        } else if matches!(g.kind, Kind::Box | Kind::Sphere) {
+            let half = if g.kind == Kind::Box {
+                sample.dimensions.map(|v| f64::from(v) / 2.)
+            } else {
+                [f64::from(sample.radius); 3]
+            };
+            add_geometry(Geometry::box_or_sphere(g.kind, pose, half, cam, world));
         }
         if let Some(bounds) = bounds {
             let [cx, cy] = cam.xy(pose.o);
@@ -177,6 +194,12 @@ impl Timeline {
                 bounds,
                 out,
             );
+            if frame.debug_options.compute_hit_regions
+                && frame.debug_options.spatial_hits == SpatialHitMode::Bounds
+                && color[3] > 0.
+            {
+                out.hit_regions.push(HitRegion::new(id, bounds));
+            }
             items.include(bounds);
             let end = items.solids.len();
             if start < end && items.authored {
@@ -247,6 +270,42 @@ impl Timeline {
         if !diagnostics.contains(&diagnostic) {
             diagnostics.push(diagnostic);
         }
+    }
+}
+
+fn sample_mesh(
+    g: &ProjectedGeometry,
+    time: u64,
+    env: &super::super::Environment,
+    overrides: Option<&HashMap<String, Value>>,
+    tracks: &crate::timeline::StyleTracks,
+    radius: f32,
+) -> Option<Result<Arc<crate::scene::SpatialMesh>, String>> {
+    if let Some(surface) = &g.surface {
+        Some(surface.mesh(time, env, overrides.and_then(|p| p.get("func"))))
+    } else if let Some(tube) = &g.tube {
+        let progress = sample_stroke_progress(tracks, time, overrides);
+        Some(tube.mesh(time, env, overrides, f64::from(radius), progress))
+    } else {
+        None
+    }
+}
+
+fn classify_analytic(
+    cuts: Option<&[SectionPlane]>,
+    kind: Kind,
+    sample: ModelSample,
+    pose: Pose,
+) -> Cut {
+    match kind {
+        Kind::Box => sections::classify_model(cuts, pose, [0.; 3], |n| {
+            dot(n.map(f64::abs), sample.dimensions.map(|v| f64::from(v) * 0.5))
+        }),
+        Kind::Sphere => sections::classify_model(cuts, pose, [0.; 3], |_| f64::from(sample.radius)),
+        Kind::Cylinder => sections::classify_model(cuts, pose, [0.; 3], |[x, y, z]| {
+            x.hypot(y) * f64::from(sample.radius) + z.abs() * f64::from(sample.height) * 0.5
+        }),
+        _ => Cut::Keep, // Strokes classify each projected span and arrowhead.
     }
 }
 

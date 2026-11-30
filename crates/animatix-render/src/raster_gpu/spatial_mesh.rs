@@ -12,27 +12,7 @@ impl MeshCache {
             self.0.push_back(entry);
             return buffer;
         }
-        let mut vertices = Vec::with_capacity(mesh.triangles.len() * 18);
-        for &[a, b, c] in &mesh.triangles {
-            let [a, b, c] = [a, b, c].map(|i| mesh.vertices[i]);
-            let ab = std::array::from_fn::<_, 3, _>(|i| b[i] - a[i]);
-            let ac = std::array::from_fn::<_, 3, _>(|i| c[i] - a[i]);
-            let n = [
-                ab[1] * ac[2] - ab[2] * ac[1],
-                ab[2] * ac[0] - ab[0] * ac[2],
-                ab[0] * ac[1] - ab[1] * ac[0],
-            ];
-            let norm = n[0].hypot(n[1]).hypot(n[2]).max(1e-30);
-            for p in [a, b, c] {
-                vertices.extend([0, 1, 2].map(|i| (p[i] - mesh.bounds[0][i]) as f32));
-                vertices.extend(n.map(|v| (v / norm) as f32));
-            }
-        }
-        let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Spatial model mesh"),
-            contents: bytemuck::cast_slice(&vertices),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
+        let buffer = pack_triangles(device, mesh, 0, mesh.buffer_origin);
         while self.0.len() >= 8
             || (!self.0.is_empty()
                 && self.0.iter().map(|(_, b)| b.size()).sum::<u64>() + buffer.size() > 16 << 20)
@@ -44,4 +24,33 @@ impl MeshCache {
         }
         buffer
     }
+}
+
+pub(super) fn pack_triangles(
+    device: &Device,
+    mesh: &SpatialMesh,
+    start: usize,
+    origin: [f64; 3],
+) -> wgpu::Buffer {
+    let mut vertices = Vec::with_capacity((mesh.triangles.len() - start) * 18);
+    for &[a, b, c] in &mesh.triangles[start..] {
+        let [a, b, c] = [a, b, c].map(|i| mesh.vertices[i]);
+        let ab = std::array::from_fn::<_, 3, _>(|i| b[i] - a[i]);
+        let ac = std::array::from_fn::<_, 3, _>(|i| c[i] - a[i]);
+        let n = [
+            ab[1] * ac[2] - ab[2] * ac[1],
+            ab[2] * ac[0] - ab[0] * ac[2],
+            ab[0] * ac[1] - ab[1] * ac[0],
+        ];
+        let norm = n[0].hypot(n[1]).hypot(n[2]).max(1e-30);
+        for p in [a, b, c] {
+            vertices.extend([0, 1, 2].map(|i| (p[i] - origin[i]) as f32));
+            vertices.extend(n.map(|v| (v / norm) as f32));
+        }
+    }
+    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("Spatial model mesh"),
+        contents: bytemuck::cast_slice(&vertices),
+        usage: wgpu::BufferUsages::VERTEX,
+    })
 }

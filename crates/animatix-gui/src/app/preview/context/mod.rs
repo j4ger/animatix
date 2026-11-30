@@ -7,6 +7,7 @@ mod camera;
 mod handles;
 mod overlay;
 mod selection;
+mod spatial_picking;
 
 #[cfg(test)]
 mod tests;

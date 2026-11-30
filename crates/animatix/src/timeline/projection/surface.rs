@@ -235,6 +235,8 @@ impl SurfacePlot {
             }
         }
         Ok(SurfaceMesh {
+            prefix: None,
+            buffer_origin: bounds[0],
             bounds,
             vertices,
             triangles,
