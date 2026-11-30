@@ -1,10 +1,7 @@
-//! Gesture handler for marquee (rubber-band) selection on empty canvas.
+//! Gesture handler for marquee (rubber-band) selection on the canvas.
 //!
-//! This is the lowest-priority gesture handler: it starts a marquee when
-//! the user drags on empty canvas (no actor body, handle, pivot, or keyframe
-//! was hit). It updates `selection.marquee_start` / `selection.marquee_current`
-//! during the drag and, on release, computes the scene-space marquee rectangle
-//! to select intersecting actors.
+//! Start at the pointer press, keep the drag visible, and use the release
+//! position to resolve the selected actor centres.
 
 use crate::app::preview::gesture::{Gesture, GestureHandler, GestureResult};
 
@@ -19,8 +16,6 @@ impl GestureHandler for MarqueeGesture {
     ) -> GestureResult {
         match gesture {
             Gesture::Start { pos, .. } => {
-                // Lowest priority: if this handler is called, no actor/handle/
-                // pivot/keyframe claimed the drag, so start a marquee.
                 ctx.selection.marquee_start = Some(*pos);
                 ctx.selection.marquee_current = Some(*pos);
                 GestureResult::Claimed
@@ -34,30 +29,19 @@ impl GestureHandler for MarqueeGesture {
                     GestureResult::Ignored
                 }
             },
-            Gesture::End { modifiers, .. } => {
-                // Only handle if marquee was active
-                if ctx.selection.marquee_start.is_some() {
-                    if let (Some(start), Some(current)) =
-                        (ctx.selection.marquee_start, ctx.selection.marquee_current)
-                    {
-                        let start_scene = ctx.preview_screen_to_scene(preview_rect, start);
-                        let current_scene = ctx.preview_screen_to_scene(preview_rect, current);
+            Gesture::End { pos, modifiers } => {
+                if let Some(start) = ctx.selection.marquee_start.take() {
+                    let start_scene = ctx.preview_screen_to_scene(preview_rect, start);
+                    let current_scene = ctx.preview_screen_to_scene(preview_rect, *pos);
 
-                        let marquee_rect = kurbo::Rect::from_points(start_scene, current_scene);
-                        let multi = modifiers.shift || modifiers.ctrl || modifiers.command;
-                        ctx.selected_actors.apply(
-                            ctx.hit_regions.actors_in_marquee(marquee_rect).map(
-                                |(scene, label)| {
-                                    crate::app::preview::actor_selection::ActorTarget::new(
-                                        scene, label,
-                                    )
-                                },
-                            ),
-                            multi,
-                        );
-                    }
-
-                    ctx.selection.marquee_start = None;
+                    let marquee_rect = kurbo::Rect::from_points(start_scene, current_scene);
+                    let multi = modifiers.shift || modifiers.ctrl || modifiers.command;
+                    ctx.selected_actors.apply(
+                        ctx.hit_regions.actors_in_marquee(marquee_rect).map(|(scene, label)| {
+                            crate::app::preview::actor_selection::ActorTarget::new(scene, label)
+                        }),
+                        multi,
+                    );
                     ctx.selection.marquee_current = None;
 
                     // NOTE: does NOT call finish_drag() or emit DragEnded —
@@ -83,7 +67,7 @@ mod tests {
     use animatix::timeline::HitRegion;
 
     #[test]
-    fn marquee_end_selects_hits_and_clears_transient_state_without_source_commands() {
+    fn primary_drag_uses_press_and_release_positions_and_clears_transient_state() {
         let dimensions = animatix::timeline::SceneDimensions {
             width: 100,
             height: 100,
@@ -96,6 +80,7 @@ mod tests {
         selected.pick(ActorTarget::new(None, "previous"), false);
         let regions = animatix_render::transition::PreviewHitRegions::from_regions(vec![
             HitRegion::new("inside".to_owned(), kurbo::Rect::new(20.0, 20.0, 30.0, 30.0)),
+            HitRegion::new("release_edge".to_owned(), kurbo::Rect::new(51., 51., 55., 55.)),
             HitRegion::new("outside".to_owned(), kurbo::Rect::new(80.0, 80.0, 90.0, 90.0)),
         ]);
         let mut performance = PerformanceMetrics::new();
@@ -119,27 +104,74 @@ mod tests {
             source: None,
         };
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0));
-        for event in [
-            Gesture::Start {
-                pos: egui::pos2(10.0, 10.0),
-            },
-            Gesture::Move {
-                pos: egui::pos2(60.0, 60.0),
-            },
-            Gesture::End {
-                modifiers: egui::Modifiers::NONE,
-            },
+        let egui = egui::Context::default();
+        let start = egui::pos2(10., 10.);
+        let after_threshold = egui::pos2(40., 40.);
+        let release = egui::pos2(60., 60.);
+        let event = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for events in [
+            vec![],
+            vec![egui::Event::PointerMoved(start), event(start, true)],
+            vec![egui::Event::PointerMoved(after_threshold)],
+            vec![event(release, false)],
         ] {
-            assert_eq!(MarqueeGesture.handle(&event, &mut ctx, rect), GestureResult::Claimed);
+            egui.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(rect),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let response = ui.interact(
+                        rect,
+                        egui::Id::unique("marquee"),
+                        egui::Sense::click_and_drag(),
+                    );
+                    crate::app::preview::gesture_router::GestureRouter::handle_review_gestures(
+                        &mut ctx, ui, rect, &response,
+                    );
+                },
+            )
+            .drop_without_applying_deltas();
         }
-        assert_eq!(ctx.selected_actors.primary(), Some(&ActorTarget::new(None, "inside")));
-        assert_eq!(ctx.selected_actors.len(), 1);
+        assert!(
+            ctx.selected_actors.contains(None, "inside"),
+            "the first move must not discard the press corner"
+        );
+        assert!(
+            ctx.selected_actors.contains(None, "release_edge"),
+            "release position must replace the last move"
+        );
+        assert_eq!(ctx.selected_actors.len(), 2);
         assert!(ctx.selection.marquee_start.is_none());
         assert!(ctx.selection.marquee_current.is_none());
         assert!(ctx.commands.is_empty());
+        ctx.preview.viewport.preview_zoom = 2.0;
+        let output = egui.run_ui(
+            egui::RawInput {
+                screen_rect: Some(rect.expand(200.)),
+                ..Default::default()
+            },
+            |ui| ctx.render_review_selection_overlay(ui, rect),
+        );
+        let selection_clip = output.shapes.iter().find_map(|shape| {
+            let egui::Shape::Rect(outline) = &shape.shape else {
+                return None;
+            };
+            // The "inside" actor's projected bounds cross the left/top canvas edges.
+            (outline.rect.min.x < 0. && outline.rect.max.x == 10. && outline.stroke.width == 1.)
+                .then_some(shape.clip_rect)
+        });
+        assert_eq!(selection_clip, Some(rect), "clip the stroke, not its geometry");
         assert_eq!(
             MarqueeGesture.handle(
                 &Gesture::End {
+                    pos: release,
                     modifiers: egui::Modifiers::NONE
                 },
                 &mut ctx,
