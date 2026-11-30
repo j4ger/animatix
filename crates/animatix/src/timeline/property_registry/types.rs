@@ -161,6 +161,8 @@ pub enum ReadSource {
         /// Multiplier applied after extraction (e.g. 2.0 for width = size.x * 2).
         scale: f64,
     },
+    /// Sample the emitter's scheduled rate curve rather than a property track.
+    EmitterRate,
     /// Read from a different field than the write target, e.g. write target
     /// `at` (a group handler) but frame-time value in `Position`.
     Alias(ActorField),
@@ -190,6 +192,9 @@ impl ReadSource {
                     pv
                 }
             }),
+            ReadSource::EmitterRate => {
+                world.emitter_rate_at(id, time_ms).map(crate::timeline::PropertyValue::F32)
+            },
             ReadSource::None_ => None,
         }
     }
@@ -199,6 +204,7 @@ impl ReadSource {
         match self {
             ReadSource::Field(f) | ReadSource::Alias(f) => Some(*f),
             ReadSource::Component { field, .. } => Some(*field),
+            ReadSource::EmitterRate => None,
             ReadSource::None_ => None,
         }
     }

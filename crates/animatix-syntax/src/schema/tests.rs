@@ -268,6 +268,17 @@ fn property_ids_are_stable_and_unique() {
 }
 
 #[test]
+fn reserved_perspective_keeps_its_id_without_advertising_applicability() {
+    let spec = property_specs()
+        .into_iter()
+        .find(|spec| spec.name == "perspective")
+        .expect("reserved property keeps its schema row");
+    assert_eq!(spec.id.0, 123);
+    assert!(spec.actor_types.is_empty());
+    assert!(!common_property_names().contains(&"perspective"));
+}
+
+#[test]
 fn builtin_primitive_specs_cover_core_types() {
     let specs = builtin_primitive_specs();
     assert!(specs.iter().any(|spec| spec.type_name == "Rect"));

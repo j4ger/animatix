@@ -30,6 +30,22 @@ clean_build!(
     "#
 );
 clean_build!(
+    bar_colors_from_palette_let,
+    r#"
+        let palette = {accent.danger, accent.success}
+        chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: palette
+    "#
+);
+clean_build!(
+    bar_colors_from_palette_function,
+    r#"
+        fn palette() -> List<Color> {
+          {accent.danger, accent.success}
+        }
+        chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: palette()
+    "#
+);
+clean_build!(
     bar_width_with_variable,
     r#"
         let w = 30
@@ -84,6 +100,143 @@ fn bar_colors_invalid_token_emits_diagnostic() {
         "Expected UnknownColorReference diagnostic, got: {diagnostics:?}"
     );
     assert!(timeline.world.tracks.contains_key("chart"), "chart track should exist");
+}
+
+#[test]
+fn bar_colors_invalid_scalar_emits_diagnostic_and_keeps_chart() {
+    let (timeline, diagnostics) = build_ignoring_warnings(
+        r#"
+        chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: 42
+    "#,
+    );
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == DiagnosticCode::InvalidPropertyValue
+                && diagnostic.message.contains("bar_colors")
+        }),
+        "expected a bar_colors invalid-value diagnostic, got {diagnostics:?}"
+    );
+    assert!(timeline.world.tracks.contains_key("chart"), "chart track should exist");
+}
+
+#[test]
+fn bar_colors_palette_let_is_applied_per_bar() {
+    let inline = build_clean(
+        r#"
+        chart: BarChart, data: {("A", 10), ("B", 20)},
+          bar_colors: {(0.1, 0.2, 0.3, 0.4), (0.5, 0.6, 0.7, 0.8)}, show_labels: false
+    "#,
+    );
+    let timeline = build_clean(
+        r#"
+        let palette = {(0.1, 0.2, 0.3, 0.4), (0.5, 0.6, 0.7, 0.8)}
+        chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: palette, show_labels: false
+    "#,
+    );
+    let inline_fills: Vec<_> =
+        baked_paths(&inline, "chart").iter().filter_map(|path| path.fill).collect();
+    let fills: Vec<_> =
+        baked_paths(&timeline, "chart").iter().filter_map(|path| path.fill).collect();
+    assert!(fills.len() >= 2, "expected two bar fills, got {fills:?}");
+    assert_eq!(
+        &fills[..2],
+        &inline_fills[..2],
+        "computed RGBA colors, including alpha, should match inline colors"
+    );
+}
+
+#[test]
+fn bar_colors_variable_rgba_list_remains_one_color() {
+    let inline = build_clean(
+        r#"
+        let r = 0.1
+        let a = 0.4
+        chart: BarChart, data: {("A", 10), ("B", 20)},
+          bar_colors: {r, 0.2, 0.3, a}, show_labels: false
+    "#,
+    );
+    let computed = build_clean(
+        r#"
+        let r = 0.1
+        let a = 0.4
+        let tone = {r, 0.2, 0.3, a}
+        chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: tone, show_labels: false
+    "#,
+    );
+    let inline_fills: Vec<_> =
+        baked_paths(&inline, "chart").iter().filter_map(|path| path.fill).collect();
+    let computed_fills: Vec<_> =
+        baked_paths(&computed, "chart").iter().filter_map(|path| path.fill).collect();
+    assert_eq!(
+        &computed_fills[..2],
+        &inline_fills[..2],
+        "a computed RGBA list remains one color, including its alpha channel"
+    );
+}
+
+#[test]
+fn bar_colors_palette_function_is_applied_per_bar() {
+    let inline = build_clean(
+        r#"
+        chart: BarChart, data: {("A", 10), ("B", 20)},
+          bar_colors: {(0.1, 0.2, 0.3, 0.4), (0.5, 0.6, 0.7, 0.8)}, show_labels: false
+    "#,
+    );
+    let timeline = build_clean(
+        r#"
+        fn palette() -> List<Color> {
+          {(0.1, 0.2, 0.3, 0.4), (0.5, 0.6, 0.7, 0.8)}
+        }
+        chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: palette(), show_labels: false
+    "#,
+    );
+    let inline_fills: Vec<_> =
+        baked_paths(&inline, "chart").iter().filter_map(|path| path.fill).collect();
+    let fills: Vec<_> =
+        baked_paths(&timeline, "chart").iter().filter_map(|path| path.fill).collect();
+    assert!(fills.len() >= 2, "expected two bar fills, got {fills:?}");
+    assert_eq!(
+        &fills[..2],
+        &inline_fills[..2],
+        "function-returned RGBA colors, including alpha, should match inline colors"
+    );
+}
+
+#[test]
+fn computed_bar_color_channel_errors_keep_the_evaluation_diagnostic() {
+    let (_, diagnostics) = build_ignoring_warnings(
+        r#"
+        let palette = {rgb(2, 0, 0), accent.success}
+        chart: BarChart, data: {("A", 10), ("B", 20)}, bar_colors: palette
+    "#,
+    );
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic.is_error() && diagnostic.message.contains("must be between 0 and 1")
+        }),
+        "expected an out-of-range color diagnostic, got {diagnostics:?}"
+    );
+}
+
+#[test]
+fn horizontal_bar_direction_emits_reserved_diagnostic() {
+    let (timeline, diagnostics) = build_ignoring_warnings(
+        r#"
+        chart: BarChart, data: {("A", 10)}, direction: "horizontal"
+    "#,
+    );
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == DiagnosticCode::InvalidPropertyValue
+                && diagnostic.message.contains("direction")
+                && diagnostic.message.contains("reserved")
+        }),
+        "expected a diagnostic for reserved horizontal direction, got {diagnostics:?}"
+    );
+    assert!(
+        timeline.world.tracks.contains_key("chart"),
+        "chart should keep its vertical fallback"
+    );
 }
 
 #[test]

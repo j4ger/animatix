@@ -749,6 +749,10 @@ fn eval_index(
         }
         return Ok(Value::ActorRef(reference.indexed(index)));
     }
+    if let Value::List(items) = &container_val {
+        let idx = crate::timeline::env::checked_list_index(raw_index, items.len())?;
+        return Ok(items[idx].clone());
+    }
     if !raw_index.is_finite() || raw_index < 0.0 || raw_index.fract() != 0.0 {
         return Err(EvalError::TypeMismatch(format!(
             "index must be a non-negative integer, got {raw_index}"
@@ -756,18 +760,11 @@ fn eval_index(
     }
     let idx = raw_index as usize;
     match container_val {
-        Value::List(items) => items.get(idx).cloned().ok_or_else(|| {
-            EvalError::TypeMismatch(format!(
-                "Index {} out of bounds for list of length {}",
-                idx,
-                items.len()
-            ))
-        }),
         Value::Str(s) => s.chars().nth(idx).map(|c| Value::Str(c.to_string())).ok_or_else(|| {
             EvalError::TypeMismatch(format!(
                 "Index {} out of bounds for string of length {}",
                 idx,
-                s.len()
+                s.chars().count()
             ))
         }),
         Value::Vec2(v) => match idx {

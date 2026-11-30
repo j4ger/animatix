@@ -32,6 +32,13 @@ pub(crate) struct Emitter {
     spin: [f64; 2],
 }
 impl Emitter {
+    /// Read the authored births-per-second value. The scheduler stores rates
+    /// divided by the plan clock scale so a stretched plan preserves particle
+    /// counts; property reads convert back to the declaration's units.
+    pub(crate) fn rate_at(&self, time_s: f64) -> f32 {
+        (self.schedule.rate_at(time_s) * self.clock_scale) as f32
+    }
+
     pub(super) fn end_hint(&self) -> f64 {
         self.schedule.end_hint(self.life * self.clock_scale)
     }

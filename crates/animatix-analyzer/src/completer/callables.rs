@@ -86,28 +86,50 @@ pub(super) fn method_completions(symbols: &SymbolTable, receiver: &str) -> Vec<C
     let Some(actor_type) = receiver_type(symbols, receiver) else {
         return Vec::new();
     };
+    let component = symbols.component_defs.get(actor_type.as_ref());
+    let component_methods = component
+        .into_iter()
+        .flat_map(|component| component.body.iter())
+        .filter_map(|stmt| match stmt {
+            Stmt::FnDecl {
+                is_pub: true, name, ..
+            } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let mut items = actor_receiver_method_completions()
+        .into_iter()
+        .filter(|item| !component_methods.contains(&item.label.as_str()))
+        .collect::<Vec<_>>();
     if !role_for_type(&actor_type).face_slots().is_empty() {
-        return ["face"]
-            .into_iter()
-            .filter_map(|name| {
-                let descriptor = face_method(name)?;
-                Some(CompletionItem {
-                    label: name.into(),
-                    kind: CompletionKind::Callable,
-                    detail: Some(signature(&descriptor)),
-                    detail_message: None,
-                    documentation: Some(descriptor.help),
-                    insert_text: Some(format!("{name}(")),
-                })
-            })
-            .collect();
+        if !component_methods.contains(&"face")
+            && let Some(descriptor) = face_method("face")
+        {
+            items.push(CompletionItem {
+                label: "face".into(),
+                kind: CompletionKind::Callable,
+                detail: Some(signature(&descriptor)),
+                detail_message: None,
+                documentation: Some(descriptor.help),
+                insert_text: Some("face(".into()),
+            });
+        }
+        items.extend(component_method_completions(component));
+        return items;
     }
-    let Some(component) = symbols.component_defs.get(actor_type.as_ref()) else {
-        return Vec::new();
+    let Some(component) = component else {
+        return items;
     };
+    items.extend(component_method_completions(Some(component)));
+    items
+}
+
+fn component_method_completions(
+    component: Option<&animatix_syntax::ast::ComponentDef>,
+) -> Vec<CompletionItem> {
     component
-        .body
-        .iter()
+        .into_iter()
+        .flat_map(|component| component.body.iter())
         .filter_map(|stmt| {
             let Stmt::FnDecl {
                 is_pub: true,
@@ -135,6 +157,28 @@ pub(super) fn method_completions(symbols: &SymbolTable, receiver: &str) -> Vec<C
                 documentation: None,
                 insert_text: Some(format!("{name}(")),
             })
+        })
+        .collect()
+}
+
+fn actor_receiver_method_completions() -> Vec<CompletionItem> {
+    animatix_core::builtins::callable::callables()
+        .iter()
+        .filter(|callable| {
+            callable.name != "face"
+                && callable.params.first().is_some_and(|param| accepts_actor(&param.ty))
+        })
+        .map(|callable| {
+            let mut method = callable.clone();
+            method.params.remove(0);
+            CompletionItem {
+                label: callable.name.clone(),
+                kind: CompletionKind::Callable,
+                detail: Some(signature(&method)),
+                detail_message: None,
+                documentation: Some(callable.help.clone()),
+                insert_text: Some(format!("{}(", callable.name)),
+            }
         })
         .collect()
 }
@@ -233,11 +277,48 @@ pub(crate) fn callable_for(
     symbols: &SymbolTable,
     manifest: &ExtensionManifest,
 ) -> Option<CallableDescriptor> {
+    if let Some((receiver, method)) = callee.rsplit_once('.')
+        && let Some(actor_type) = receiver_type(symbols, receiver)
+        && let Some(component) = symbols.component_defs.get(actor_type.as_ref())
+        && let Some(Stmt::FnDecl {
+            is_pub: true,
+            name,
+            params,
+            return_type,
+            ..
+        }) = component
+            .body
+            .iter()
+            .find(|stmt| matches!(stmt, Stmt::FnDecl { is_pub: true, name, .. } if name == method))
+    {
+        let info = animatix_syntax::symbol_table::FunctionInfo {
+            name: name.clone(),
+            params: params.clone(),
+            return_type: return_type.clone(),
+            span: None,
+            is_pub: true,
+        };
+        return Some(from_function_info("", method, &info));
+    }
     if let Some((receiver, name)) = callee.rsplit_once('.')
         && receiver_type(symbols, receiver)
             .is_some_and(|ty| !role_for_type(&ty).face_slots().is_empty())
         && let Some(method) = face_method(name)
     {
+        return Some(method);
+    }
+    if let Some((receiver, name)) = callee.rsplit_once('.')
+        && receiver_type(symbols, receiver).is_some()
+        && let Some(mut method) = animatix_core::builtins::callable::callables()
+            .iter()
+            .find(|callable| {
+                callable.namespace == "std"
+                    && callable.name == name
+                    && callable.params.first().is_some_and(|param| accepts_actor(&param.ty))
+            })
+            .cloned()
+    {
+        method.params.remove(0);
         return Some(method);
     }
     let callee = callee.replace('.', "::");

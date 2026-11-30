@@ -4,6 +4,14 @@
 use super::edges::resolve_namespace;
 use super::*;
 
+pub(super) struct PlayTarget {
+    pub name: String,
+    pub transition: Option<Transition>,
+    pub marker_s: f64,
+    /// An empty time header immediately before the edge looks like a scheduled cut.
+    pub standalone_marker: Option<crate::ast::Span>,
+}
+
 /// Mutable state accumulated while a composition is assembled.
 pub(super) struct SceneCollection {
     pub diagnostics: Vec<Diagnostic>,
@@ -11,8 +19,7 @@ pub(super) struct SceneCollection {
     pub declaration_order: Vec<String>,
     pub edges: BTreeMap<String, SceneEdge>,
     pub shared_prelude: Vec<Stmt>,
-    /// `scene_name → (target, transition, play_time)` extracted from raw bodies.
-    pub play_targets: BTreeMap<String, (String, Option<Transition>, Option<f64>)>,
+    pub play_targets: BTreeMap<String, PlayTarget>,
     /// Merged AST bodies, cached for the carry-aware rebuild.
     pub merged_bodies: BTreeMap<String, Vec<Stmt>>,
     pub scene_sources: BTreeMap<String, std::path::PathBuf>,
@@ -106,8 +113,8 @@ impl Composition {
         scene_name: &str,
         timeline: &Timeline,
         diagnostics: &mut Vec<Diagnostic>,
-    ) -> Option<(String, Option<Transition>, Option<f64>)> {
-        let mut result: Option<(String, Option<Transition>, Option<f64>)> = None;
+    ) -> Option<PlayTarget> {
+        let mut result: Option<PlayTarget> = None;
         // Track the preceding keyframe: `#4s` and `play Next` parse as siblings.
         let mut current_time: f64 = 0.0;
         // Only top-level `play` creates an edge; diagnose nested calls.
@@ -132,7 +139,9 @@ impl Composition {
                 }
             }
         }
-        for stmt in body {
+        let mut standalone_marker = None;
+        for stmt in body.iter().filter(|s| !matches!(s, Stmt::Comment(..))) {
+            let preceding_marker = standalone_marker.take();
             match stmt {
                 stmt if stmt.is_cue_only_keyframe() => {},
                 Stmt::Keyframe {
@@ -141,10 +150,21 @@ impl Composition {
                     ..
                 } if body.is_empty() && animatix_syntax::narration::is_implicit_anchor(marker) => {
                 },
-                Stmt::Keyframe { time, span, .. }
+                Stmt::Keyframe {
+                    time,
+                    body,
+                    span,
+                    cue_group,
+                }
                 | Stmt::RelativeKeyframe {
-                    offset: time, span, ..
+                    offset: time,
+                    body,
+                    span,
+                    cue_group,
                 } => {
+                    if cue_group.is_none() && body.iter().all(|s| matches!(s, Stmt::Comment(..))) {
+                        standalone_marker = *span;
+                    }
                     if let Some(resolved) = span.and_then(|span| timeline.marker_time(span)) {
                         current_time = resolved / 1000.0;
                         continue;
@@ -192,13 +212,18 @@ impl Composition {
                                 format!(
                                     "Scene '{}' has multiple `play` statements; only the first target '{}' is used.",
                                     scene_name,
-                                    prev_target.0,
+                                    prev_target.name,
                                 ),
                             )
                             .with_subject(scene_name),
                         );
                     } else {
-                        result = Some((target.clone(), transition.clone(), Some(current_time)));
+                        result = Some(PlayTarget {
+                            name: target.clone(),
+                            transition: transition.clone(),
+                            marker_s: current_time,
+                            standalone_marker: preceding_marker,
+                        });
                     }
                 },
                 _ => {},
@@ -339,14 +364,8 @@ fn collect_scenes(
                     Composition::extract_play_stmt(body, name, &timeline, &mut state.diagnostics);
                 // Hot inputs belong to single scenes, not the composition clock.
                 timeline.runtime_input_names.clear();
-                let inferred_duration = timeline.duration_seconds();
-
                 let explicit_duration_s = Composition::extract_duration_from_config(config);
-                let play_time_s = play_target.as_ref().and_then(|(_, _, t)| *t);
-                let duration_s = explicit_duration_s.unwrap_or_else(|| {
-                    // Inferred duration must include the scene’s `play` cue.
-                    play_time_s.map(|t| inferred_duration.max(t)).unwrap_or(inferred_duration)
-                });
+                let duration_s = explicit_duration_s.unwrap_or_else(|| timeline.duration_seconds());
                 if let Some(target) = play_target {
                     state.play_targets.insert(name.clone(), target);
                 }
@@ -412,7 +431,7 @@ fn collect_cross_file_scenes(
     let mut cross_queue: Vec<String> = state
         .play_targets
         .values()
-        .map(|(target, _, _)| target.clone())
+        .map(|target| target.name.clone())
         .filter(|t| t.contains("::") && !state.scenes.contains_key(t))
         .collect();
     let mut queued: std::collections::HashSet<String> = cross_queue.iter().cloned().collect();
@@ -512,13 +531,13 @@ fn collect_cross_file_scenes(
                         _ => None,
                     })
                 });
-            let duration_s = explicit_duration_s.unwrap_or_else(|| timeline.duration_seconds());
             let next_play = Composition::extract_play_stmt(
                 &scene_data.body,
                 &target,
                 &timeline,
                 &mut state.diagnostics,
             );
+            let duration_s = explicit_duration_s.unwrap_or_else(|| timeline.duration_seconds());
             state.scenes.insert(
                 target.clone(),
                 CompositionScene {
@@ -533,17 +552,14 @@ fn collect_cross_file_scenes(
             );
             state.declaration_order.push(target.clone());
 
-            if let Some((next_target, next_transition, next_play_time)) = next_play {
-                state
-                    .play_targets
-                    .insert(target.clone(), (next_target.clone(), next_transition, next_play_time));
-                if next_target.contains("::")
-                    && !state.scenes.contains_key(&next_target)
-                    && !queued.contains(&next_target)
+            if let Some(next) = next_play {
+                if next.name.contains("::")
+                    && !state.scenes.contains_key(&next.name)
+                    && queued.insert(next.name.clone())
                 {
-                    queued.insert(next_target.clone());
-                    cross_queue.push(next_target);
+                    cross_queue.push(next.name.clone());
                 }
+                state.play_targets.insert(target, next);
             }
         }
     }

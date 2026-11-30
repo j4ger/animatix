@@ -420,7 +420,6 @@ pub(crate) fn resolve_bar_chart_layout(
     let mut bar_colors: Vec<[f32; 4]> = vec![];
     let mut show_axis = true;
     let mut show_labels = true;
-    let _direction = "vertical"; // Reserved for horizontal bar support
     let mut max_value_auto = true;
     let mut max_value_val = 0.0f32;
 
@@ -482,7 +481,7 @@ pub(crate) fn resolve_bar_chart_layout(
                 );
             },
             "direction" => {
-                // Parsed but not yet used; reserved for horizontal bar support
+                resolve_bar_direction(prop, env, diagnostics, label, &subject);
             },
             "max_value" => {
                 (max_value_auto, max_value_val) = resolve_bar_max_value(
@@ -645,8 +644,39 @@ fn resolve_bar_bool(
     }
 }
 
+/// Horizontal bars are documented as reserved. Accept the implemented
+/// vertical direction and make unsupported values visible to the author.
+fn resolve_bar_direction(
+    prop: &Property,
+    env: &Environment,
+    diagnostics: &mut Vec<Diagnostic>,
+    label: &str,
+    subject: &str,
+) {
+    let Some(value) = evaluate_expr_with_lookup_diagnostic(&prop.value, env, diagnostics, subject)
+    else {
+        return;
+    };
+    let got = match value {
+        Value::Str(direction) if direction == "vertical" => return,
+        Value::Str(direction) => format!("\"{direction}\""),
+        other => format!("{other:?}"),
+    };
+    diagnostics.push(
+        Diagnostic::warning(
+            DiagnosticCode::InvalidPropertyValue,
+            DiagnosticPhase::Build,
+            format!(
+                "BarChart '{label}' direction expects \"vertical\"; horizontal bars are reserved, got {got}"
+            ),
+        )
+        .with_subject(subject),
+    );
+}
+
 /// `bar_colors`: `auto`, a list (one color per bar) or a single color (uniform).
-/// `auto` and evaluation failures keep the current `(auto, colors)`.
+/// `auto` and evaluation failures keep the current `(auto, colors)`. A
+/// variable or function may supply an evaluated list of color values too.
 fn resolve_bar_colors(
     prop: &Property,
     env: &Environment,
@@ -664,49 +694,46 @@ fn resolve_bar_colors(
         return (auto, colors);
     }
     if let Expr::List(list) = &prop.value {
-        let mut parsed = Vec::with_capacity(list.len());
-        for c in list {
-            if let Some(col) = parse_color_in_env_with_lookup_diagnostic(
-                label,
-                "bar_colors",
-                c,
-                env,
-                diagnostics,
-                subject,
-            ) {
-                parsed.push(col);
-            }
-        }
-        if !parsed.is_empty() {
-            return (false, parsed);
-        }
-        return (auto, colors);
+        return resolve_bar_color_items(
+            list.iter()
+                .map(|item| (Some(item), crate::timeline::utils::evaluate_color_expr(item, env)))
+                .collect(),
+            &prop.value,
+            env,
+            diagnostics,
+            label,
+            subject,
+            (auto, colors),
+        );
     }
-    match resolve_color_in_env(&prop.value, env) {
-        Ok(Some(col)) => (false, vec![col]),
-        Err(error @ (EvalError::StringInColor | EvalError::ColorChannelOutOfRange { .. })) => {
-            diagnostics.push(
-                Diagnostic::error(
-                    DiagnosticCode::TypeMismatch,
-                    DiagnosticPhase::Build,
-                    error.to_string(),
-                )
-                .with_subject(subject),
-            );
+
+    match crate::timeline::utils::evaluate_color_expr(&prop.value, env) {
+        Ok(Value::List(items)) => resolve_bar_color_items(
+            items.iter().cloned().map(|item| (None, Ok(item))).collect(),
+            &prop.value,
+            env,
+            diagnostics,
+            label,
+            subject,
+            (auto, colors),
+        ),
+        Ok(Value::Str(_)) => {
+            push_bar_color_error(EvalError::StringInColor, subject, diagnostics);
             (auto, colors)
         },
-        Ok(None) => {
-            diagnostics.push(
-                Diagnostic::warning(
-                    DiagnosticCode::InvalidPropertyValue,
-                    DiagnosticPhase::Build,
-                    format!(
-                        "BarChart '{label}' bar_colors value is not a color; falling back to auto"
-                    ),
-                )
-                .with_subject(subject),
-            );
-            (auto, colors)
+        Ok(value) => match crate::timeline::utils::color_from_value(&value) {
+            Some(color) => (false, vec![color]),
+            None => {
+                diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::InvalidPropertyValue,
+                        DiagnosticPhase::Build,
+                        format!("BarChart '{label}' bar_colors value is not a color; falling back to auto"),
+                    )
+                    .with_subject(subject),
+                );
+                (auto, colors)
+            },
         },
         Err(EvalError::UndefinedVariable(key)) => {
             let candidate_keys = env.all_keys();
@@ -718,19 +745,67 @@ fn resolve_bar_colors(
                 Diagnostic::warning(
                     DiagnosticCode::UnknownColorReference,
                     DiagnosticPhase::Build,
-                    format!(
-                        "Color value '{key}' on '{}.bar_colors' does not resolve to a known color; falling back to auto bar colors.{hint}",
-                        label
-                    ),
-                ).with_subject(subject),
+                    format!("Color value '{key}' on '{label}.bar_colors' does not resolve to a known color; falling back to auto bar colors.{hint}"),
+                )
+                .with_subject(subject),
             );
             (auto, colors)
         },
-        Err(_) => {
-            // Keep the previous palette on other evaluation failures.
+        Err(error @ (EvalError::StringInColor | EvalError::ColorChannelOutOfRange { .. })) => {
+            push_bar_color_error(error, subject, diagnostics);
             (auto, colors)
         },
+        Err(_) => (auto, colors), // Evaluation already failed; retain the current palette.
     }
+}
+
+fn resolve_bar_color_items(
+    items: Vec<(Option<&Expr>, Result<Value, EvalError>)>,
+    source: &Expr,
+    env: &Environment,
+    diagnostics: &mut Vec<Diagnostic>,
+    label: &str,
+    subject: &str,
+    current: (bool, Vec<[f32; 4]>),
+) -> (bool, Vec<[f32; 4]>) {
+    let (auto, colors) = current;
+    if items.len() == 3 || items.len() == 4 {
+        let values: Option<Vec<_>> =
+            items.iter().map(|(_, item)| item.as_ref().ok().cloned()).collect();
+        if let Some(values) = values
+            && let Some(color) =
+                crate::timeline::utils::color_from_value(&Value::List(values.into()))
+        {
+            return (false, vec![color]);
+        }
+    }
+
+    let mut parsed = Vec::with_capacity(items.len());
+    for (item_expr, item) in items {
+        if let Some(color) = parse_color_value_with_lookup_diagnostic(
+            label,
+            "bar_colors",
+            item_expr.unwrap_or(source),
+            item,
+            env,
+            diagnostics,
+            subject,
+        ) {
+            parsed.push(color);
+        }
+    }
+    if parsed.is_empty() {
+        (auto, colors)
+    } else {
+        (false, parsed)
+    }
+}
+
+fn push_bar_color_error(error: EvalError, subject: &str, diagnostics: &mut Vec<Diagnostic>) {
+    diagnostics.push(
+        Diagnostic::error(DiagnosticCode::TypeMismatch, DiagnosticPhase::Build, error.to_string())
+            .with_subject(subject),
+    );
 }
 
 impl Timeline {

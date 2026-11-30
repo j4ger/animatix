@@ -100,6 +100,9 @@ pub(crate) fn inject_property_into_env(
                         }
                     },
                     ReadSource::None_ => continue,
+                    // A missing emitter component means this actor does not
+                    // provide the custom source; do not inject it by default.
+                    ReadSource::EmitterRate => continue,
                 }
             },
         };

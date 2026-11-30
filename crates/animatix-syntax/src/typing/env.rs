@@ -270,6 +270,7 @@ impl TypeEnv {
                 self.lookup_type_path(ty, first, &parts[1..])
             },
             Type::List(_) | Type::Str if first == "length" && parts.len() == 1 => Some(Type::Num),
+            Type::Str if first == "char_count" && parts.len() == 1 => Some(Type::Num),
             Type::Vec2 | Type::Vec3 if parts.len() == 1 => self.lookup_property(&receiver, first),
             _ => None,
         }
@@ -297,6 +298,7 @@ impl TypeEnv {
                 Some(Type::Actor("Plane".into()))
             },
             Type::List(_) | Type::Str if name == "length" => Some(Type::Num),
+            Type::Str if name == "char_count" => Some(Type::Num),
             Type::Vec2 | Type::Vec3 if matches!(name, "x" | "y") => Some(Type::Num),
             Type::Vec3 if name == "z" => Some(Type::Num),
             _ => None,

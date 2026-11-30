@@ -48,6 +48,61 @@ fn linear_ramp_solves_the_integral() {
         assert!((t * t - id as f64).abs() < 1e-9)
     }
 }
+
+#[test]
+fn instantaneous_rate_samples_steps_and_linear_ramps() {
+    let mut schedule = Schedule::default();
+    schedule.rate(0., 0., 5.);
+    schedule.rate(1., 3., 15.);
+    schedule.rate(4., 4., 2.);
+    for (time, expected) in [
+        (0., 5.),
+        (1., 5.),
+        (2., 10.),
+        (3., 15.),
+        (3.5, 15.),
+        (4., 2.),
+    ] {
+        assert_eq!(schedule.rate_at(time), expected, "t={time}");
+    }
+}
+
+#[test]
+fn emitter_rate_is_readable_at_build_and_frame_time() {
+    let source = "#0s\ne: Emitter, rate: 10, lifetime: 1, speed: 0, opacity: 1\nmarker: Rect, at: (e.rate, 50), size: (2,2)\nalways { marker.at = (e.rate, 50) }\n#1s\ne.rate = 30 [2s]\n#4s\ne.rate = 5\n#5s\n";
+    let tl = build(source);
+    let marker = tl.world.get_id("marker").unwrap();
+    assert_eq!(
+        tl.world.read_property_value(
+            marker,
+            crate::timeline::property_registry::ActorField::Position,
+            0
+        ),
+        Some(crate::timeline::PropertyValue::Vec2([10., 50.])),
+        "the declaration reads the emitter's initial scheduled rate"
+    );
+    for (time_ms, expected) in [
+        (0, 10.),
+        (1_000, 10.),
+        (2_000, 20.),
+        (3_000, 30.),
+        (4_000, 5.),
+    ] {
+        let env = tl.build_frame_env(time_ms, DIMS, &Default::default());
+        assert_eq!(env.get_path("e.rate"), Some(crate::timeline::Value::Num(expected)));
+        assert_eq!(env.get_path("marker.rate"), None);
+    }
+    let rate = crate::timeline::property_registry::resolve_property("rate").unwrap().0;
+    assert!(
+        rate.flags
+            .contains(crate::timeline::property_registry::PropertyFlags::INJECTABLE)
+    );
+    assert!(
+        rate.flags
+            .contains(crate::timeline::property_registry::PropertyFlags::NO_FRAME_OVERRIDE)
+    );
+    assert!(!rate.supports_frame_override("Emitter"));
+}
 #[test]
 fn equivalent_rate_keys_preserve_jittered_birth_times() {
     for ramp in [false, true] {

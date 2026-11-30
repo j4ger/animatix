@@ -310,7 +310,7 @@ fn route_tagged_entry(
         "arrow" | "routing" => buckets.shape.push(entry),
         "callout_place" => buckets.annotation.push(entry),
         "shadow" | "shadow_color" => buckets.style.push(entry),
-        "rotate_x" | "rotate_y" | "perspective" | "idle" => buckets.geometry.push(entry),
+        "rotate_x" | "rotate_y" | "idle" => buckets.geometry.push(entry),
         "solo" => buckets.visibility.push(entry),
         "comma" | "decimals" | "prefix" | "suffix" | "value" | "split_by" | "split_mask"
         | "split_offset_y" | "split_stagger" => buckets.text.push(entry),

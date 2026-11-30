@@ -292,7 +292,8 @@ declare_property_descriptors! {
     // 2.5D Y-axis rotation angle in radians.
     "rotate_y" => (Applicable::Everything, F32),
     // 2.5D perspective projection camera distance in points.
-    "perspective" => (Applicable::Everything, F32),
+    // Reserved for future perspective projection; keep its stable row/PropertyId.
+    "perspective" => (Applicable::Never, F32),
     "shared_id" => (Applicable::Everything, String),
     // Display mode for captions ("block", "karaoke", "pop", "roll").
     "caption_mode" => (Applicable::Actors(&["Captions"]), String),

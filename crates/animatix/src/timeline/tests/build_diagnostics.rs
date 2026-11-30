@@ -92,6 +92,7 @@ always {
     tile[i].blend = "multiply"
   }
 }
+
 "#,
     );
     let diagnostic = report
@@ -100,6 +101,101 @@ always {
         .find(|item| item.code == DiagnosticCode::AlwaysWriteNotAnimatable)
         .expect("unsupported indexed write diagnostic");
     assert!(diagnostic.message.contains("tile[i]"));
+}
+
+#[test]
+fn model_blend_declarations_and_always_writes_are_diagnosed_at_the_boundary() {
+    let source = r#"#0s
+room: Space3D, blend: "screen" {
+  plate: Plane, mount: "front", blend: "multiply" {
+    glow: Rect, size: (30, 20), blend: "screen"
+  }
+  shell: Box3D, size: (40, 30, 20), blend: "multiply"
+}
+#1s
+room.shell.blend = "screen"
+shell.blend = "multiply"
+always {
+  room.shell.blend = "screen"
+  shell.blend = "multiply"
+}
+"#;
+    let report = support::build(source);
+    let shell = report
+        .output
+        .world
+        .get_id("shell")
+        .or_else(|| report.output.world.get_id("room.shell"))
+        .expect("nested Box3D world entity");
+    assert_eq!(
+        report.output.world.style(shell).blend.get(1000, "normal".to_string()),
+        "multiply",
+        "rejected model blend assignments must not write a blend track"
+    );
+    let blend_warnings: Vec<_> = report
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            diagnostic.code == crate::diagnostics::DiagnosticCode::InvalidPropertyValue
+                && diagnostic.message.contains("Model-space blending")
+        })
+        .collect();
+    assert_eq!(blend_warnings.len(), 4, "{:?}", report.diagnostics);
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.code == crate::diagnostics::DiagnosticCode::AlwaysWriteNotAnimatable
+                    && diagnostic.location.subject.as_deref() == Some("blend")
+                    && diagnostic.message.contains("Model-space blending")
+            })
+            .count()
+            == 2,
+        "always writes on model actors need explicit diagnostics: {:?}",
+        report.diagnostics,
+    );
+}
+
+#[test]
+fn model_blend_diagnostics_leave_canvas_and_plane_artwork_supported() {
+    let report = support::build(
+        r#"#0s
+canvas: Rect, size: (30, 30), blend: "screen"
+room: Space3D, blend: "multiply" {
+  plate: Plane, mount: "front" {
+    glow: Rect, size: (30, 20), blend: "screen"
+  }
+}
+#1s
+canvas.blend = "multiply"
+room.blend = "screen"
+glow.blend = "multiply"
+always {
+  canvas.blend = "screen"
+  room.blend = "multiply"
+  glow.blend = "screen"
+}
+"#,
+    );
+    assert!(
+        !report
+            .diagnostics
+            .iter()
+            .any(|diagnostic| { diagnostic.message.contains("Model-space blending") }),
+        "canvas layers and planar artwork inside Plane should accept blend: {:?}",
+        report.diagnostics
+    );
+
+    let quiet = support::build("#0s\nroom: Space3D { shell: Box3D, size: (40, 30, 20) }\n");
+    assert!(
+        !quiet
+            .diagnostics
+            .iter()
+            .any(|diagnostic| { diagnostic.message.contains("Model-space blending") }),
+        "a model actor without a blend write should stay quiet: {:?}",
+        quiet.diagnostics
+    );
 }
 
 #[test]
@@ -468,6 +564,21 @@ card: Rect, size: (100, 60), at: (160, 90)
         "an unauthored `perspective` must not warn: {:?}",
         quiet.diagnostics
     );
+
+    let always = support::build("#0s\ncard: Rect\nalways { card.perspective = 500 }\n");
+    assert!(
+        always.diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == crate::diagnostics::DiagnosticCode::AlwaysWriteNotAnimatable
+                && diagnostic.location.subject.as_deref() == Some("perspective")
+        }),
+        "reserved perspective must reject frame writes: {:?}",
+        always.diagnostics
+    );
+    let perspective = crate::timeline::property_registry::lookup_property("perspective")
+        .expect("reserved perspective keeps its property schema row");
+    use crate::timeline::property_registry::PropertyFlags;
+    assert!(!perspective.flags.contains(PropertyFlags::ANIMATED));
+    assert!(!perspective.flags.contains(PropertyFlags::ASSIGNABLE));
 }
 
 /// Audio `source` cannot be animated, so an assignment to it must be reported.

@@ -102,6 +102,95 @@ fn extension_layout_container_expands_for_leaf_actions() {
 }
 
 #[test]
+fn fades_keep_model_space_targets_and_write_overall_opacity() {
+    use crate::timeline::property_track::TrackAccessor;
+
+    let (ast, errors) = animatix_syntax::parser::parse_source(
+        r#"
+model: Space3D, at:(100,100), order:"authored", opacity:1 {
+  box: Box3D, size:(30,30,30), opacity:1
+  ball: Sphere, radius:12, opacity:1
+  assembly: Group, xyz:(0,0,10), opacity:1 { inner: Sphere, radius:5 }
+  board: Plane, mount:"front", opacity:1 { label: Text, text:"x" }
+}
+#0s
+fade_out(target:model, duration:1s, ease:linear)
+fade_out(target:model.box, duration:1s, ease:linear)
+fade_out(target:model.ball, duration:1s, ease:linear)
+fade_out(target:model.assembly, duration:1s, ease:linear)
+fade_out(target:model.board, duration:1s, ease:linear)
+"#,
+    );
+    assert!(errors.is_empty(), "parse errors: {errors:?}");
+    let report = Timeline::build_with_diagnostics(&ast.expect("parsed AST"), &HashMap::new());
+    let timeline = report.output;
+    for label in ["model", "box", "ball", "assembly", "board"] {
+        let id = timeline.world.get_id(label).expect("actor id");
+        let opacity = &timeline.world.style(id).opacity;
+        assert_eq!(opacity.get(0, 1.0), 1.0, "{label} starts opaque");
+        assert_eq!(opacity.get(500, 1.0), 0.5, "{label} midpoint opacity");
+        assert_eq!(opacity.get(1000, 1.0), 0.0, "{label} ends transparent");
+    }
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+}
+
+#[test]
+fn two_dimensional_motion_is_rejected_for_model_targets_but_kept_on_canvas() {
+    let (ast, errors) = animatix_syntax::parser::parse_source(
+        r#"model: Space3D, at:(20,20) { ball: Sphere, radius:10 }
+dot: Ellipse, size:(10,10)
+#0s
+shift(target:model.ball, by:(12,0), duration:1s)
+shift(target:model, by:(12,0), duration:1s)
+shift(target:dot, by:(12,0), duration:1s)
+"#,
+    );
+    assert!(errors.is_empty(), "parse errors: {errors:?}");
+    let report = Timeline::build_with_diagnostics(&ast.expect("parsed AST"), &HashMap::new());
+    let timeline = report.output;
+    let ball = timeline.world.get_id("ball").expect("ball id");
+    let model = timeline.world.get_id("model").expect("space id");
+    let dot = timeline.world.get_id("dot").expect("dot id");
+    assert!(timeline.world.geometry(ball).motion_offset.is_none());
+    assert!(timeline.world.geometry(model).motion_offset.is_some());
+    assert!(timeline.world.geometry(dot).motion_offset.is_some());
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .any(|d| d.code == DiagnosticCode::UnsupportedActionTarget)
+    );
+}
+
+#[test]
+fn model_fade_in_lifts_pre_keyframe_opacity_for_the_target_subtree() {
+    use crate::timeline::property_track::TrackAccessor;
+
+    let (ast, errors) = animatix_syntax::parser::parse_source(
+        r#"model: Space3D, opacity:1, order:"authored" {
+  assembly: Group, xyz:(0,0,5) { inner: Sphere, radius:5 }
+}
+#0s
+fade_in(target:model.assembly, duration:1s, ease:linear)
+"#,
+    );
+    assert!(errors.is_empty(), "parse errors: {errors:?}");
+    let report = Timeline::build_with_diagnostics(&ast.expect("parsed AST"), &HashMap::new());
+    let timeline = report.output;
+    let assembly = timeline.world.get_id("assembly").expect("group id");
+    let group_opacity = &timeline.world.style(assembly).opacity;
+    assert_eq!(group_opacity.get(0, 1.0), 0.0);
+    assert_eq!(group_opacity.get(500, 1.0), 0.5);
+    assert_eq!(group_opacity.get(1000, 1.0), 1.0);
+
+    let inner = timeline.world.get_id("inner").expect("solid id");
+    let child_opacity = &timeline.world.style(inner).opacity;
+    assert_eq!(child_opacity.get(0, 1.0), 1.0);
+    assert_eq!(child_opacity.get(500, 1.0), 1.0);
+    assert_eq!(child_opacity.get(1000, 1.0), 1.0);
+}
+
+#[test]
 fn runtime_action_names_match_builtins_registry() {
     let mut runtime: Vec<String> =
         BuiltinActionKind::ALL.iter().map(|a| a.signature().name.clone()).collect();

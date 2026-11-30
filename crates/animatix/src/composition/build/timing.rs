@@ -19,7 +19,7 @@ pub(super) fn resolve_timing(
     for (from, edge) in &state.edges {
         reverse_edges.entry(edge.to_scene.clone()).or_default().push(from.clone());
     }
-    let edges = &state.edges;
+    let mut duration_floors = BTreeMap::new();
     for scene in state.scenes.values_mut() {
         if scene.explicit_duration_s.is_some() {
             continue;
@@ -27,13 +27,13 @@ pub(super) fn resolve_timing(
         let incoming_s = reverse_edges
             .get(&scene.name)
             .and_then(|preds| preds.first())
-            .and_then(|pred| edges.get(pred))
+            .and_then(|pred| state.edges.get(pred))
             .map(|edge| edge.transition.duration_ms as f64 / 1000.0)
             .unwrap_or(0.0);
-        let floor_s = incoming_s.max(1.0 / 60.0); // at least one frame
-        if scene.duration_s < floor_s {
-            scene.duration_s = floor_s;
-        }
+        let play_s = state.play_targets.get(&scene.name).map_or(0.0, |play| play.marker_s);
+        let floor_s = incoming_s.max(play_s).max(1.0 / 60.0);
+        scene.duration_s = scene.duration_s.max(floor_s);
+        duration_floors.insert(scene.name.clone(), floor_s);
     }
 
     let walk_order = compute_walk_order(
@@ -44,7 +44,36 @@ pub(super) fn resolve_timing(
     );
     state.walk_order = walk_order.clone();
 
-    inject_carried_state(namespaces, options, &walk_order, &reverse_edges, state);
+    inject_carried_state(namespaces, options, &walk_order, &reverse_edges, &duration_floors, state);
+
+    for (name, play) in &state.play_targets {
+        let Some(span) = play.standalone_marker else {
+            continue;
+        };
+        let Some(scene) = state.scenes.get(name) else {
+            continue;
+        };
+        let marker_ms = crate::time::sample_tick_millis(play.marker_s);
+        let end_ms = crate::time::sample_tick_millis(scene.duration_s);
+        let overlap_ms = play.transition.as_ref().map_or(0, |t| t.duration_ms);
+        if marker_ms != end_ms && marker_ms != end_ms.saturating_sub(overlap_ms) {
+            let mut diagnostic = Diagnostic::warning(
+                DiagnosticCode::PlayMarkerOutsideSceneEnd,
+                DiagnosticPhase::Build,
+                format!(
+                    "The {}s marker before `play {}` does not schedule the scene change. \
+                     Scene '{name}' ends at {}s. Set its duration to choose the cut or transition end.",
+                    play.marker_s, play.name, scene.duration_s,
+                ),
+            )
+            .with_ast_span(Some(span))
+            .with_subject(name);
+            if let Some(path) = &scene.source_path {
+                diagnostic = diagnostic.with_path(path);
+            }
+            state.diagnostics.push(diagnostic);
+        }
+    }
 
     // Warn when persistent targets have no successor.
     if let Some(last_scene_name) = walk_order.last()
@@ -85,6 +114,7 @@ fn inject_carried_state(
     options: &BuildOptions<'_>,
     walk_order: &[String],
     reverse_edges: &BTreeMap<String, Vec<String>>,
+    duration_floors: &BTreeMap<String, f64>,
     state: &mut SceneCollection,
 ) {
     let default_dims = [
@@ -190,7 +220,9 @@ fn inject_carried_state(
         let inferred = new_timeline.duration_seconds();
 
         if let Some(scene) = state.scenes.get_mut(&scene_name) {
-            let duration_s = scene.explicit_duration_s.unwrap_or(inferred);
+            let duration_s = scene.explicit_duration_s.unwrap_or_else(|| {
+                inferred.max(duration_floors.get(&scene_name).copied().unwrap_or_default())
+            });
             scene.timeline = new_timeline;
             scene.duration_s = duration_s;
         }

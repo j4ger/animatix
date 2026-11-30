@@ -620,13 +620,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(str "bubble"),
         ReadSource::None_
     ),
-    b!(
-        "perspective",
-        V::F32,
-        F::ASSIGNABLE_AI.union(F::SPATIAL),
-        Tagged,
-        val!(f32 800.0)
-    ),
+    b!("perspective", V::F32, F::empty(), NoStorage, val!(f32 800.0)),
     b!(
         "place",
         V::Enum(&["auto", "top", "bottom", "left", "right", "above", "below"]),
@@ -675,10 +669,10 @@ static BINDINGS: &[PropertyBinding] = &[
     b!(
         "rate",
         V::F32,
-        F::ASSIGNABLE_A.union(F::NO_FRAME_OVERRIDE),
+        F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
         NoStorage,
         val!(f32 0.0),
-        ReadSource::None_
+        ReadSource::EmitterRate
     ),
     b!(
         "resolution",

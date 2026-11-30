@@ -202,6 +202,13 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
             {
                 return *ret;
             }
+            if let Expr::Field(receiver, method) = callee.as_ref()
+                && matches!(infer_expr_type(receiver, env), Type::Actor(_) | Type::Component(_))
+                && let Some(Type::Function { params, ret }) = env.function_type(method)
+                && params.first().is_some_and(|param| matches!(param, Type::Actor(_)))
+            {
+                return *ret;
+            }
             if let Expr::Field(receiver, name) = callee.as_ref() {
                 let ty = infer_expr_type(receiver, env);
                 return match (name.as_str(), ty) {
@@ -214,8 +221,8 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
                         Type::Actor("Plane".into())
                     },
                     ("contains", Type::Str | Type::List(_))
-                    | ("starts_with" | "ends_with", Type::Str)
-                    | ("abs" | "floor" | "ceil" | "round", Type::Num) => Type::Num,
+                    | ("starts_with" | "ends_with", Type::Str) => Type::Bool,
+                    ("abs" | "floor" | "ceil" | "round", Type::Num) => Type::Num,
                     _ => Type::Any,
                 };
             }

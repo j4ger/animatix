@@ -113,6 +113,27 @@ pub enum Value {
     },
 }
 
+/// Convert a numeric list index only when it is a finite, non-negative integer
+/// representable by `usize`. Shared by bracket indexing and `List.get`.
+pub(crate) fn checked_list_index(raw_index: f64, len: usize) -> Result<usize, EvalError> {
+    if !raw_index.is_finite()
+        || raw_index < 0.0
+        || raw_index.fract() != 0.0
+        || raw_index >= usize::MAX as f64
+    {
+        return Err(EvalError::TypeMismatch(format!(
+            "list index must be a non-negative integer, got {raw_index}"
+        )));
+    }
+    let index = raw_index as usize;
+    if index >= len {
+        return Err(EvalError::TypeMismatch(format!(
+            "Index {index} out of bounds for list of length {len}"
+        )));
+    }
+    Ok(index)
+}
+
 impl fmt::Debug for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -307,6 +328,7 @@ impl Value {
         match (self, name) {
             (Self::List(items), "length") => Some(Self::Num(items.len() as f64)),
             (Self::Str(text), "length") => Some(Self::Num(text.len() as f64)),
+            (Self::Str(text), "char_count") => Some(Self::Num(text.chars().count() as f64)),
             (Self::Vec3([x, ..]), "x") | (Self::Vec2([x, _]), "x") => Some(Self::Num(*x)),
             (Self::Vec3([_, y, _]), "y") | (Self::Vec2([_, y]), "y") => Some(Self::Num(*y)),
             (Self::Vec3([_, _, z]), "z") => Some(Self::Num(*z)),

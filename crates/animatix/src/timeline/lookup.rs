@@ -205,10 +205,42 @@ pub(crate) fn parse_color_in_env_with_lookup_diagnostic(
     diagnostics: &mut Vec<Diagnostic>,
     subject: &str,
 ) -> Option<[f32; 4]> {
+    let evaluated = crate::timeline::utils::evaluate_color_expr(expr, env);
+    parse_color_value_with_lookup_diagnostic(
+        label,
+        property_name,
+        expr,
+        evaluated,
+        env,
+        diagnostics,
+        subject,
+    )
+}
+
+pub(crate) fn parse_color_value_with_lookup_diagnostic(
+    label: &str,
+    property_name: &str,
+    expr: &Expr,
+    evaluated: Result<Value, EvalError>,
+    env: &Environment,
+    diagnostics: &mut Vec<Diagnostic>,
+    subject: &str,
+) -> Option<[f32; 4]> {
     let fallback = [0.8, 0.8, 0.8, 1.0];
-    match resolve_color_in_env(expr, env) {
-        Ok(Some(color)) => Some(color),
-        Ok(None) => Some(fallback),
+    match evaluated {
+        Ok(Value::Str(_)) => {
+            let error = EvalError::StringInColor;
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::TypeMismatch,
+                    DiagnosticPhase::Build,
+                    error.to_string(),
+                )
+                .with_subject(subject),
+            );
+            None
+        },
+        Ok(value) => Some(crate::timeline::utils::color_from_value(&value).unwrap_or(fallback)),
         Err(error @ (EvalError::StringInColor | EvalError::ColorChannelOutOfRange { .. })) => {
             diagnostics.push(
                 Diagnostic::error(

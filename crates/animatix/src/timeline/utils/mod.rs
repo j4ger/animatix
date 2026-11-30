@@ -18,6 +18,7 @@ pub(crate) use expr::{
 pub use expr::{
     clear_eval_cache, disable_eval_cache, enable_eval_cache, evaluate_expr, safe_div, safe_rem,
 };
+pub(crate) use value::{color_from_value, evaluate_color_expr};
 pub use value::{
     parse_color, parse_color_in_env, resolve_color_in_env, time_to_ms, time_to_ms_at_beat,
 };

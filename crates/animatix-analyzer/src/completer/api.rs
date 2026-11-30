@@ -216,7 +216,13 @@ fn member_completions(symbols: &SymbolTable, receiver: &str) -> Vec<CompletionIt
             "Vec2 · read-only geometry",
             CompletionDetail::ReadOnlyGeometry,
         ),
-        Type::List(_) | Type::Str => (
+        Type::Str => (
+            &["length", "char_count"][..],
+            &[][..],
+            "Num · read-only count",
+            CompletionDetail::ReadOnlyLength,
+        ),
+        Type::List(_) => (
             &["length"][..],
             &[][..],
             "Num · read-only length",

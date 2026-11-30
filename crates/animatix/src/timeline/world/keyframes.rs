@@ -25,7 +25,7 @@ impl World {
         }
     }
 
-    /// Check whether a placement property belongs to this entity's coordinate domain.
+    /// Check whether a property is supported in this entity's coordinate domain.
     pub fn coordinate_property_error(&self, id: EntityId, property: &str) -> Option<&'static str> {
         let domain = if self.geometry(id).projection.as_ref().is_some_and(|g| !g.is_space()) {
             animatix_core::spatial::Domain::Model

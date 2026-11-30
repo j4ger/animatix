@@ -65,11 +65,52 @@ pub(super) fn execute_action<H: BuiltinAction + ?Sized>(
     diagnostics: &mut Vec<Diagnostic>,
     handler: &H,
 ) {
-    let expanded_targets = expand_group_targets(timeline, &action.targets, &action.verb);
-    if expanded_targets != action.targets {
+    let mut targets = action.targets.clone();
+    if matches!(
+        action.verb.as_str(),
+        "move"
+            | "shift"
+            | "rotate"
+            | "scale"
+            | "shake"
+            | "pulse"
+            | "bounce"
+            | "settle_in"
+            | "pop_in"
+            | "grow_in"
+            | "shrink_out"
+    ) {
+        targets.retain(|target| {
+            let Some(id) = super::resolve_action_target(timeline, target)
+                .and_then(|label| timeline.world.get_id(&label))
+            else {
+                return true;
+            };
+            if super::targets::has_model_pose(timeline, id) {
+                diagnostics.push(
+                    Diagnostic::error(
+                        crate::diagnostics::DiagnosticCode::UnsupportedActionTarget,
+                        crate::diagnostics::DiagnosticPhase::Build,
+                        format!(
+                            "Function '{}' does not support target '{}': 2D motion and transform effects cannot change model-space pose; use xyz or rotate_deg.",
+                            action.verb, target
+                        ),
+                    )
+                    .with_subject(format!("{} {}", action.verb, target))
+                    .with_byte_span(action.byte_span),
+                );
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    let expanded_targets = expand_group_targets(timeline, &targets, &action.verb);
+    if expanded_targets != targets {
         debug!(
             "Expanded group targets for '{}': {:?} -> {:?}",
-            action.verb, action.targets, expanded_targets
+            action.verb, targets, expanded_targets
         );
     }
     let mut expanded_action = action.clone();
@@ -85,7 +126,7 @@ pub(super) fn execute_action<H: BuiltinAction + ?Sized>(
         let t_end_ms = timing.t_end_ms;
         let easing = timing.easing;
 
-        for orig_target in &action.targets {
+        for orig_target in &targets {
             lift_container_and_intermediate_containers(
                 timeline,
                 orig_target,

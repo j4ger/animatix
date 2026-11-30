@@ -21,10 +21,11 @@
 mod common;
 
 use animatix_syntax::ast::{
-    BinaryOp, Expr, InlineItem, LoopPattern, MatchPattern, Property, Stmt, Transition, UnaryOp,
+    BinaryOp, Expr, InlineItem, LoopPattern, MatchPattern, Property, Stmt, Time, Transition,
+    UnaryOp,
 };
 use animatix_syntax::format_core::{
-    format_expr, format_inline_item, format_stmt_raw, format_stmts_raw,
+    format_expr, format_inline_item, format_stmt_raw, format_stmts_raw, format_time,
 };
 use animatix_syntax::visit::{AstFolder, walk_fold_expr, walk_fold_inline_item, walk_fold_stmt};
 use common::{COMMENT_FIXTURES, comment_texts, parse};
@@ -1111,6 +1112,63 @@ fn compound_expressions_stay_parenthesized_as_operands() {
         };
         assert_eq!(expr, reparsed, "compound operand did not survive: {printed:?}");
     }
+}
+
+#[test]
+fn postfix_receivers_keep_required_grouping() {
+    let binary = || {
+        Expr::Binary(
+            Box::new(Expr::Ident("left_side".into())),
+            BinaryOp::Add,
+            Box::new(Expr::Ident("right_side".into())),
+        )
+    };
+    let unary = || Expr::Unary(UnaryOp::Neg, Box::new(Expr::Ident("value".into())));
+    let probes = [
+        Expr::Field(Box::new(binary()), "member".into()),
+        Expr::Index(Box::new(binary()), Box::new(Expr::Num(0.0))),
+        Expr::Call(Box::new(binary()), vec![]),
+        Expr::Field(Box::new(unary()), "member".into()),
+        Expr::Index(Box::new(unary()), Box::new(Expr::Num(0.0))),
+        Expr::Call(Box::new(unary()), vec![]),
+        Expr::Binary(Box::new(unary()), BinaryOp::Pow, Box::new(Expr::Ident("power".into()))),
+    ];
+    for expr in probes {
+        let printed = format_expr(&expr);
+        let stmts = parse(&format!("probe_target = {printed}\n"));
+        let Stmt::Assignment { value, .. } = &stmts[0] else {
+            panic!("{printed:?} did not reparse as a value: {:?}", stmts[0]);
+        };
+        assert_eq!(expr, *value, "expression changed after formatting: {printed:?}");
+    }
+}
+
+#[test]
+fn near_integer_numbers_and_times_keep_their_value() {
+    let value = 0.9999999999;
+    for expr in [Expr::Num(value), Expr::Duration(value)] {
+        let printed = format_expr(&expr);
+        let stmts = parse(&format!("probe_target = {printed}\n"));
+        let Stmt::Assignment {
+            value: reparsed, ..
+        } = &stmts[0]
+        else {
+            panic!("{printed:?} did not reparse as a value: {:?}", stmts[0]);
+        };
+        assert_eq!(expr, *reparsed, "number changed after formatting: {printed:?}");
+    }
+    let time = Time::Seconds(value);
+    let printed_time = format_time(&time);
+    assert_eq!(printed_time, "0.9999999999s");
+    let reparsed = parse(&format!("#{printed_time}\n"));
+    let Stmt::Keyframe {
+        time: reparsed_time,
+        ..
+    } = &reparsed[0]
+    else {
+        panic!("formatted time did not reparse as a keyframe: {:?}", reparsed[0]);
+    };
+    assert_eq!(time, *reparsed_time, "time changed after formatting");
 }
 
 #[test]

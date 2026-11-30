@@ -748,21 +748,29 @@ impl Timeline {
         end: u64,
         e: Easing,
         blend: super::plot::FuncBlendMode,
+        subject: &str,
+        span: Option<crate::ast::Span>,
         diag: &mut Vec<Diagnostic>,
     ) -> bool {
-        let label = self.world.label(id).unwrap_or("").to_owned();
+        let issue = |message| error(subject, message).with_ast_span(span);
         let Some(g) = self.world.geometry_mut(id).projection.as_deref_mut() else {
             if spatial_key(n) && n != "radius" {
-                diag.push(error(&label, format!("{n} requires a spatial actor")));
+                diag.push(issue(format!("{n} requires a spatial actor")));
                 return true;
             }
             return false;
         };
+        if !g.is_space()
+            && let Some(message) = animatix_core::spatial::Domain::Model.property_error(n)
+        {
+            diag.push(issue(message.to_owned()));
+            return true;
+        }
         if n == "func"
             && (g.path.is_some() || g.surface.is_some())
             && matches!(blend, super::plot::FuncBlendMode::Opacity)
         {
-            diag.push(error(&label, "Model functions support blend: output"));
+            diag.push(issue("Model functions support blend: output".into()));
             return true;
         }
         if let Some(path) = &mut g.path
@@ -772,7 +780,7 @@ impl Timeline {
                 .map_err(|e| e.to_string())
                 .and_then(|v| path.assign(n, v, start, end, e));
             if let Err(message) = result {
-                diag.push(error(&label, message));
+                diag.push(issue(message));
             }
             return true;
         }
@@ -783,17 +791,11 @@ impl Timeline {
                 .map_err(|e| e.to_string())
                 .and_then(|value| surface.assign(n, value, start, end, e));
             if let Err(message) = result {
-                diag.push(error(&label, message));
+                diag.push(issue(message));
             }
             return true;
         }
         if !spatial_key(n) && !owns_dimension(g.kind, n) {
-            if g.kind != Kind::Space
-                && let Some(message) = animatix_core::spatial::Domain::Model.property_error(n)
-            {
-                diag.push(error(&label, message));
-                return true;
-            }
             return false;
         }
         let result = super::evaluate_expr(expr, env).map_err(|e| e.to_string()).and_then(|v| {
@@ -803,7 +805,7 @@ impl Timeline {
             g.set(n, v, start, end, e)
         });
         if let Err(e) = result {
-            diag.push(error(&label, e));
+            diag.push(issue(e));
         } else if matches!((g.kind, n), (Kind::Box, "size") | (Kind::Cylinder, "radius")) {
             self.resize_solid_faces(id, start, end, e, diag);
         }

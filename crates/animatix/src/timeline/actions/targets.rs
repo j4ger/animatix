@@ -8,6 +8,16 @@ pub(crate) fn resolve_action_target(timeline: &Timeline, target: &str) -> Option
     timeline.world.resolve_path(&segments)
 }
 
+/// Whether ordinary actor-transform channels are ignored by model projection.
+/// The Space3D root is excluded because its canvas placement is still 2D.
+pub(super) fn has_model_pose(timeline: &Timeline, id: crate::timeline::EntityId) -> bool {
+    timeline.world.geometry(id).projection.as_ref().is_some_and(|g| !g.is_space())
+}
+
+pub(super) fn is_space_root(timeline: &Timeline, id: crate::timeline::EntityId) -> bool {
+    timeline.world.geometry(id).projection.as_ref().is_some_and(|g| g.is_space())
+}
+
 pub(crate) fn ensure_target_exists(
     timeline: &Timeline,
     target: &str,
@@ -54,6 +64,15 @@ pub(crate) fn expand_group_targets(
         // Resolve dotted paths (e.g. "decomp_eq.f1" → "f1") before track lookup
         let resolved = resolve_action_target(timeline, &label).unwrap_or(label.clone());
         if let Some(id) = timeline.world.get_id(&resolved) {
+            // A Space3D owns a separately composited model scene. Keep it as
+            // a target when reached through a canvas group; its children must
+            // not replace the root actor in the action target list.
+            let projected_actor = timeline.world.geometry(id).projection.is_some();
+            let overall_model_fade = matches!(verb, "fade_in" | "fade_out") && projected_actor;
+            if is_space_root(timeline, id) || overall_model_fade {
+                result.push(resolved);
+                continue;
+            }
             let children = &timeline.world.hierarchy(id).children;
             if children.is_empty() {
                 // Leaf actor — keep the resolved key

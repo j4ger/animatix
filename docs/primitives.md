@@ -601,10 +601,10 @@ modes.
 - `size`: Tuple `(width, height)` — chart visual bounds
 - `bar_width`: Number or `"auto"` — per-bar width (default auto-distributes)
 - `gap`: Number or `"auto"` — spacing between bars (default auto)
-- `bar_colors`: bare `auto`, one color, or a brace list of colors — per-bar fill colors. Use values such as `hex_color("ff2d55")`, RGBA tuples, or scheme tokens such as `accent.danger`.
+- `bar_colors`: bare `auto`, one color, or a brace list of colors — per-bar fill colors. A variable or pure function may also provide a color list. Use values such as `hex_color("ff2d55")`, RGBA tuples, or scheme tokens such as `accent.danger`.
 - `show_axis`: Bool or string `"true"` | `"false"` — show baseline axis (default `"true"`)
 - `show_labels`: Bool or string `"true"` | `"false"` — show bar labels (default `"true"`)
-- `direction`: `"vertical"` | `"horizontal"` — bar orientation (default `"vertical"`, horizontal reserved)
+- `direction`: `"vertical"` — bar orientation (default). `"horizontal"` is reserved and produces a diagnostic; charts continue as vertical bars.
 - `max_value`: positive Number or `"auto"` (default) — a number is the value
   for one full plot height. Auto uses the parent linear `Graph`'s y-domain
   or the largest positive value for a standalone chart.

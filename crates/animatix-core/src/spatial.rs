@@ -89,6 +89,7 @@ impl Domain {
                 "at" | "position" | "offset" | "shift" | "anchor" | "rotation" | "transform"
                 | "scale" | "rotate_x" | "rotate_y" | "elevation",
             ) => Some("Use xyz and rotate_deg to place a model in Space3D"),
+            (Self::Model, "blend") => Some("Model-space blending is not implemented"),
             (Self::Canvas | Self::Surface, "xyz" | "rotate_deg") => {
                 Some("Use at on a 2D surface, or move its enclosing Plane with xyz")
             },

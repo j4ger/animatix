@@ -398,6 +398,38 @@ impl<'a> TypeEnv<'a> {
         );
     }
 
+    fn check_actor_receiver_call(
+        &self,
+        member: &str,
+        receiver_type: &TypedType,
+        args: &[CallArgument],
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> bool {
+        if member == "face"
+            || !matches!(receiver_type, TypedType::Actor(_) | TypedType::Component(_))
+        {
+            return false;
+        }
+        let Some(signature) = super::standard_callable_signature(member) else {
+            return false;
+        };
+        if !signature
+            .params
+            .first()
+            .is_some_and(|param| matches!(&param.ty, TypedType::Actor(_)))
+        {
+            return false;
+        }
+        self.check_call_arguments_with_binding(
+            member,
+            &signature.params[1..],
+            &signature.binding_params[1..],
+            args,
+            diagnostics,
+        );
+        true
+    }
+
     pub(super) fn check_call(
         &self,
         callee: &Expr,
@@ -544,6 +576,10 @@ impl<'a> TypeEnv<'a> {
 
         if let Expr::Field(receiver, member) = callee {
             let receiver_type = typing::infer_expr_type(receiver, &self.typed);
+            // Actor handles supply the first parameter to standard timeline callables.
+            if self.check_actor_receiver_call(member, &receiver_type, args, diagnostics) {
+                return;
+            }
             if member == "face"
                 && let TypedType::Actor(actor_type) = &receiver_type
                 && !animatix_core::spatial::role_for_type(actor_type).face_slots().is_empty()

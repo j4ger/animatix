@@ -51,6 +51,45 @@ fn known_callable_completes_actor_arguments() {
 }
 
 #[test]
+fn actor_method_completion_hides_the_implicit_target_argument() {
+    let source = "rect: Rect\n";
+    let (stmts, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "test source must parse: {errors:?}");
+    let symbols = SymbolTable::build_from_ast(stmts.as_deref().unwrap_or(&[]));
+    let manifest = ExtensionManifest::default();
+    let methods = method_completions(&symbols, "rect");
+    assert!(methods.iter().any(|item| item.label == "scale"));
+    let args = argument_completions(&symbols, &manifest, Some("rect.scale"), 0, None, &[]);
+    assert!(args.iter().any(|item| item.label == "by"));
+    assert!(!args.iter().any(|item| item.label == "target"));
+    let handoff = argument_completions(&symbols, &manifest, Some("rect.handoff"), 0, None, &[]);
+    assert!(handoff.iter().any(|item| item.label == "from"));
+    assert!(handoff.iter().any(|item| item.label == "to"));
+    assert!(!handoff.iter().any(|item| item.label == "target"));
+}
+
+#[test]
+fn component_method_shadows_standard_actor_method_in_lookup_and_completion() {
+    let source =
+        "component Gauge {\n  child: Rect\n  pub fn fade_out(duration: Num) {}\n}\ngauge: Gauge\n";
+    let (stmts, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "test source must parse: {errors:?}");
+    let symbols = SymbolTable::build_from_ast(stmts.as_deref().unwrap_or(&[]));
+    let manifest = ExtensionManifest::default();
+    let callable = callable_for("gauge.fade_out", &symbols, &manifest).unwrap();
+    assert_eq!(
+        callable.params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(),
+        ["duration"]
+    );
+    let methods = method_completions(&symbols, "gauge");
+    assert_eq!(methods.iter().filter(|item| item.label == "fade_out").count(), 1);
+    assert!(methods.iter().any(|item| {
+        item.label == "fade_out"
+            && item.detail.as_deref().is_some_and(|detail| detail.contains("duration"))
+    }));
+}
+
+#[test]
 fn color_property_offers_hex_color_constructor() {
     let items = value_for_property(
         &Some("color".to_string()),
@@ -345,11 +384,12 @@ stage: Space3D {
 }
 
 #[test]
-fn string_methods_complete_with_parenthesis_and_length_does_not() {
+fn string_methods_and_counts_complete_with_expected_syntax() {
     let source = "let raw = \" hi \"\nlet clean = raw.trim()\n";
     let choices = complete_space(source, "raw.");
     for (label, insert_text, kind) in [
         ("length", "length", CompletionKind::Property),
+        ("char_count", "char_count", CompletionKind::Property),
         ("trim", "trim(", CompletionKind::Callable),
     ] {
         assert!(choices.iter().any(|item| {

@@ -46,8 +46,7 @@ evidence backlog; reproduce them against current code before assigning fixes.
   Verify actor-specific diagnostics for indexed arrays with mixed types.
   Record visual compatibility changes to shipped scenes.
 - **Behavior regressions.** Reproduce the remaining same-stamp morph, layout
-  and composition cases below. Give the authored `play` timestamp a defined
-  behavior or a diagnostic.
+  and composition cases below.
 - **Acceptance:** repeated formatting is stable; GUI save/reopen preserves text
   semantics; supported property writes visibly work and unsupported writes report
   a diagnostic. Representative scenes agree across preview and export. Run the
