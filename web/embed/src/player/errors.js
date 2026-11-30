@@ -23,6 +23,20 @@ export function playerError(error, fallbackKind = "resource") {
   return result;
 }
 
+export function buildDiagnosticError(diagnostics, fallback = "build failed") {
+  const primary = diagnostics?.find((item) => item.severity === "error");
+  let message = primary?.message ?? fallback;
+  if (primary?.file && primary.message != null) {
+    const line = primary.line ? `:${primary.line}` : "";
+    const column = line && primary.column ? `:${primary.column}` : "";
+    message = `${primary.file}${line}${column}: ${message}`;
+  }
+  const error = new Error(message);
+  error.kind = "build";
+  error.diagnostics = diagnostics ?? [];
+  return error;
+}
+
 export function playerErrorDetail(src, error, fallbackKind = "resource") {
   const normalized = playerError(error, fallbackKind);
   const detail = {

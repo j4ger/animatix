@@ -9,7 +9,7 @@ const {
   ASPECTS, arbitrateConcurrency,
 } = core;
 import { AmxPlayerBase } from "./base.js";
-import { cancellationError, dispatchPlayerError, playerError } from "./errors.js";
+import { buildDiagnosticError, cancellationError, dispatchPlayerError, playerError } from "./errors.js";
 import {
   fetchFontFace, fetchOverlayFont, fetchPreparedAssets, fetchMissingModules, fetchSource,
 } from "./runtime.js";
@@ -432,9 +432,7 @@ export class AmxPlayerView extends AmxPlayerBase {
       throw playerError(new Error("import graph exceeded the 32-module preparation limit"), "build");
     }
     if (!analysis.ok) {
-      const error = new Error(analysis.diagnostics?.find((d) => d.severity === "error")?.message ?? "source analysis failed");
-      error.kind = "build";
-      error.diagnostics = analysis.diagnostics ?? [];
+      const error = buildDiagnosticError(analysis.diagnostics, "source analysis failed");
       prepared.free?.();
       throw playerError(error, "resource");
     }
@@ -577,10 +575,7 @@ export class AmxPlayerView extends AmxPlayerBase {
   }
 
   _buildError(diags) {
-    const error = new Error(diags.find((d) => d.severity === "error")?.message ?? "build failed");
-    error.kind = "build";
-    error.diagnostics = diags;
-    return error;
+    return buildDiagnosticError(diags);
   }
 
   /// Install the new extent, landmarks, and raster scale. Both rebuild paths

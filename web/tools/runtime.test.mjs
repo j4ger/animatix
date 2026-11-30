@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { bundleEngine } from "./bundle-engine.mjs";
 
 import { configureRuntime, createRuntimePlayer, decodedWasmResponse, fetchOverlayFont, fetchPreparedAssets, fetchMissingModules, loadIntegrityModule, runtimeBackend, runtimeBackendGeneration } from "../embed/src/player/runtime.js";
-import { cancellationError, dispatchPlayerError, playerError } from "../embed/src/player/errors.js";
+import { buildDiagnosticError, cancellationError, dispatchPlayerError, playerError, playerErrorDetail } from "../embed/src/player/errors.js";
 import { loadVideo } from "../embed/src/player/video.js";
 import { selectFontFaces } from "../embed/src/player/font-selection.js";
 
@@ -26,6 +26,22 @@ registerHooks({
       source: "export default " + JSON.stringify(labels),
     };
   },
+});
+
+test("plain build errors include imported source locations without changing structured messages", () => {
+  const root = {severity: "error", line: 2, column: 16, message: "unterminated string"};
+  const imported = {...root, file: "bad.amx", localized: [{locale: "zh-Hans", message: "字符串缺少结束引号"}]};
+  const diagnostics = [{severity: "warning", message: "preceding warning"}, imported];
+  const error = buildDiagnosticError(diagnostics);
+  assert.equal(error.kind, "build");
+  assert.equal(error.message, "bad.amx:2:16: unterminated string");
+  const detail = playerErrorDetail("root.amx", error);
+  assert.equal(detail.message, error.message);
+  assert.deepEqual(detail.diagnostics, diagnostics);
+  assert.equal(detail.diagnostics[1].message, "unterminated string");
+  assert.equal(buildDiagnosticError([root]).message, root.message);
+  assert.equal(buildDiagnosticError([{...imported, line: null}]).message, "bad.amx: unterminated string");
+  assert.equal(buildDiagnosticError(undefined, "source analysis failed").message, "source analysis failed");
 });
 
 test("standalone player labels and graphics failure explanation use the embed language", async () => {

@@ -126,7 +126,9 @@ produced diagnostics. Superseded or destroyed operations reject with
 `error.kind === "cancel"` and do not emit `amxerror`. Explicit `applySource()`
 and `setVars()` failures reject their returned promises with the same
 `kind`/`diagnostics` fields instead of emitting an event for the caller's
-operation.
+operation. Plain build error messages include the file and known coordinates
+when the primary error is in an imported file. The structured diagnostic
+keeps the message and location separate for editor display.
 
 Runtime frame errors are separate from load and edit failures. Playback and
 scrubbing continue with a small notice on the affected frame. The read-only
