@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
-import {withOverride,overridesFor} from '../src/lib/overrides.ts';
+import {canonicalSceneId,withOverride,overridesFor} from '../src/lib/overrides.ts';
 
 test('a configured download changes exactly the canonical scalar default',()=>{
  const source=fs.readFileSync(new URL('../../content/scenes/ripple-and-cascade.amx',import.meta.url),'utf8');
@@ -26,7 +26,10 @@ test('query strings cannot inject unsupported scene variables or expressions',()
  assert.throws(()=>withOverride('let start_pattern = 0','start_pattern',Infinity));
  assert.throws(()=>withOverride('let phase = 0','start_pattern',1));
 });
-test('the journey carries all three choices into editable source',()=>{
+test('the retired spacing sketch opens the Row layout lesson', () => {
+ assert.equal(canonicalSceneId('label-spacing'), 'compose');
+});
+test('the rhythm study carries all three choices into editable source',()=>{
  const original=fs.readFileSync(new URL('../../content/scenes/give-it-a-beat.amx',import.meta.url),'utf8');
  const choices=overridesFor('give-it-a-beat',new URLSearchParams('stress=2&beat=0.20&diagonal=1&onion_skin=1'));
  const edited=choices.reduce((source,[key,value])=>withOverride(source,key,value),original);

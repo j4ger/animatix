@@ -18,23 +18,41 @@ the same component method playing on an actor and on particles of different
 ages. Open the single AMX file to edit both the leaf and the emitter.
 [Watch the four-second comparison](../docs/assets/particle-lifecycle.mp4).
 
-## Optics
+## Home films
 
-[Wagon wheel](optics/wagon-wheel.amx) follows a cyclist, lowers the camera frame rate,
-and compares successive exposures. Edit the captions and shot timing in the entry file.
-The [shot positions and caption layouts](optics/wagon-wheel/layout.amx),
-[wheel geometry](optics/wagon-wheel/wheel.amx), [bicycle and rider](optics/wagon-wheel/ride.amx),
-and [camera and prints](optics/wagon-wheel/camera.amx) live beside it.
+Each entry schedules the shots. Its imported component owns the geometry and
+keeps the reference drawing or readout attached to the subject.
 
-The film uses Fluent catalogs for English and Simplified Chinese. English is the
-default. Use `--locale zh-Hans` to check or render the Chinese version.
+| Film | What to look for | Component |
+|---|---|---|
+| [Wagon wheel](../web/content/scenes/wagon-wheel.amx) | The bicycle keeps moving forward as the camera slows. Compare two exposures to see why the spokes appear to reverse. | [Wheel, rider, camera and layouts](../web/content/scenes/wagon-wheel/) |
+| [Three views](../web/content/scenes/three-shadows.amx) | A cylinder with a ridge projects to a circle, triangle and square. The camera moves around one surface. | [Model and prints](../web/content/templates/films/projections.amx) |
+| [Torn ticket](../web/content/scenes/torn-ticket.amx) | The same version 1-H QR code survives the first tear and fails on the second. Six missing modules travel from the first tear to the codewords they belong to. | [Ticket and reader](../web/content/templates/films/ticket.amx) |
+| [Quiet carriage](../web/content/scenes/quiet-carriage.amx) | Watch one low-frequency tone at the ear as the moving carriage remains noisy. Try `--set speaker_level=0.5` for a residual tone. | [Window and pressure plots](../web/content/templates/films/carriage.amx) |
+| [Piston stroke](../web/content/scenes/piston-stroke.amx) | A section opens the housing. The entry’s `move_to_depth` applies one stroke to the 3D rod and its side elevation. | [Housing, piston and elevation](../web/content/templates/films/cylinder.amx) |
+
+The wheel defaults to English. Its [Fluent catalogs](../web/content/scenes/locales/)
+supply the captions and units for both recordings. Run these commands from the
+repository root to check the Chinese edition and capture the two exposures.
 
 ```sh
-animatix check examples/optics/wagon-wheel.amx --locale zh-Hans
-animatix image examples/optics/wagon-wheel.amx --locale zh-Hans --time 27 -o wheel-zh.png
+animatix check web/content/scenes/wagon-wheel.amx --locale zh-Hans
+animatix image web/content/scenes/wagon-wheel.amx --locale zh-Hans --time 27 -o wheel-zh.png
 ```
 
-Edit the copy in [the Fluent catalogs](optics/locales/).
+## Change one line
+
+Open a sketch on the homepage, edit the selected value, and choose **Replay edit**.
+These same files also run in the native workbench.
+
+| Try changing | AMX source |
+|---|---|
+| Where the ripple starts | [First beat](../web/content/scenes/first-beat.amx) |
+| The target on a rolling frame-rate display | [Rolling counter](../web/content/scenes/rolling-counter.amx) |
+| The destination of a point and its attached label | [Anchoring a label](../web/content/scenes/technique-labels.amx) |
+| Earth’s orbital distance and the time sunlight takes to reach it | [Sunlight travel](../web/content/scenes/sunlight-travel.amx) |
+| The angle from which a coil is viewed | [Orbit a coil](../web/content/scenes/orbit-a-coil.amx) |
+| How long it takes to draw a route | [Trace a route](../web/content/scenes/trace-a-route.amx) |
 
 ## 3D plotting
 
@@ -61,15 +79,3 @@ Open the scenes with the native CLI or workbench. Each uses `Cylinder` inside a 
 ## Expressions
 
 - [Read a property, call a method](expressions/read-and-call.amx): trim and split a label, read the resulting list’s count, and use it to draw a row of dots.
-
-## Home films
-
-Each entry schedules the shots. Its imported component owns the geometry and
-keeps the reference drawing or readout attached to the subject.
-
-| Film | What to look for | Component |
-|---|---|---|
-| [Three views](../web/content/scenes/three-shadows.amx) | A cylinder with a ridge projects to a circle, triangle and square. The camera moves around one surface. | [Model and prints](../web/content/templates/films/projections.amx) |
-| [Torn ticket](../web/content/scenes/torn-ticket.amx) | The same version 1-H QR code survives the first tear and fails on the second. Six missing modules travel from the first tear to the codewords they belong to. | [Ticket and reader](../web/content/templates/films/ticket.amx) |
-| [Quiet carriage](../web/content/scenes/quiet-carriage.amx) | Watch one low-frequency tone at the ear as the moving carriage remains noisy. Try `--set speaker_level=0.5` for a residual tone. | [Window and pressure plots](../web/content/templates/films/carriage.amx) |
-| [Piston stroke](../web/content/scenes/piston-stroke.amx) | A section opens the housing. The entry’s `move_to_depth` applies one stroke to the 3D rod and its side elevation. | [Housing, piston and elevation](../web/content/templates/films/cylinder.amx) |

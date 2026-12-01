@@ -5,7 +5,7 @@ mod common;
 #[test]
 fn wheel_demo_checks_in_both_languages() {
     let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/optics/wagon-wheel.amx");
+        .join("../../web/content/scenes/wagon-wheel.amx");
     for locale in ["en", "zh-Hans"] {
         let output = Command::new(env!("CARGO_BIN_EXE_animatix"))
             .arg("check")

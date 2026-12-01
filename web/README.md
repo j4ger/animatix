@@ -1,8 +1,9 @@
 # Animatix Web
 
-A static Astro site around the `.amx` player. The homepage features an editable
-demo and an examples gallery. **Docs** and **Playground** are in the main
-navigation. No backend, accounts or client-side UI framework are required.
+The Astro homepage opens with the wagon-wheel film. Four companion films have
+poster links to their own pages. Six **Change one line** sketches open a shared
+editor when selected. English and Chinese use the same AMX sources.
+[Examples and source files](../examples/README.md#home-films)
 
 The header groups the navigation and the GitHub, language and theme controls
 on the right. On narrow screens, the navigation sits below the wordmark and
@@ -17,24 +18,19 @@ system, with light and dark overrides. Themes apply to the website and playback
 controls. The scene source, artwork, and recordings use their authored text and
 colors.
 
-The public examples live in `content/scenes/`. Both Playground languages enumerate the same source catalog. The homepage, Showcase,
-lessons, techniques, Playground and the noise cancellation story share one
-player with an editable source panel. Previews prepare the engine as soon as
-the page opens or Playground selects a source. Showcase, lessons and techniques
-hold at the first frame until the visitor chooses **Play**.
-The poster stays visible during loading. Playback tries WebGPU first and falls
-back to WebGL2 automatically.
+The homepage plays a native MP4 of the wheel in the page language. With
+reduced motion it shows the poster until the visitor presses **Play**.
+The other films load on their detail pages. **Open the AMX** opens the film
+in Playground. Selecting a small sketch on the homepage loads the live
+editor, highlights the suggested edit and offers **Replay edit** after a
+successful change.
 
-A Showcase work offers its recording if live playback fails. The video is
-fetched only when the visitor chooses **Play recording**. Lessons and techniques
-keep their poster and source available after an error. The Examples catalog uses
-native scene stills that carry each work’s authored backdrop into its card.
-The homepage opens with 3 beside the sorted row and plays one live insertion
-from `insertion-sort.amx` before holding the result.
-Export the loading poster at the scene's `canvas_size` with
-`animatix image web/content/scenes/insertion-sort.amx -o web/content/posters/insertion-sort.png`
-and update its entry in `content/preview-manifest.json` when the opening frame changes.
-Reduced-motion visitors can start playback manually.
+Showcase, Learn, Playground and the noise-cancellation journey use the live
+AMX player. It tries WebGPU first and falls back to WebGL2. Showcase works,
+lessons and techniques start paused. After a live playback failure a Showcase
+work offers **Play recording**, which fetches the video on demand.
+Insertion sort is the downloadable example in Quickstart.
+
 The timeline uses the full player width in narrow previews, above the other
 controls. The ticks show
 authored keyframes and move when a source edit successfully rebuilds the scene.
@@ -68,8 +64,9 @@ frame covers initial loading and the player offers a retry after an error.
 | Location | Purpose |
 |---|---|
 | `web/app/` | Astro pages, shared layout, small TypeScript interactions, npm lock |
-| `web/content/scenes/` | Current works, lessons, techniques, hero and journey sources |
-| `web/content/journey/` | Native opening artwork for the homepage demo |
+| `web/content/scenes/` | Public AMX entries, wheel modules and Fluent catalogs |
+| `web/content/templates/` | Shared layout components and film illustrations |
+| `web/content/journey/` | Opening poster for the scroll-driven carriage story |
 | `web/content/posters/`, `previews/`, `preview-manifest.json` | Native-rendered media and source/media integrity records |
 | `web/embed/src/` | Existing `<amx-player>` web component |
 | `web/runtime/` | Generated SDK and manifest; copied unchanged into distributions |
@@ -197,8 +194,7 @@ playback. A paused player redraws immediately at the same time, while a playing
 player keeps its clock and continues with the new value. A rejected input call
 throws synchronously and leaves the accepted snapshot and image intact. A
 successful document install clears the snapshot; a failed rebuild leaves the
-current document and its inputs in place. `examples/data/shared_progress_math.amx`
-shows two plots, markers, and readouts driven by one shared progress input.
+current document and its inputs in place. In the [rhythm study](content/scenes/give-it-a-beat.amx), the beat interval controls the tile delays and when the sentence appears.
 
 ## Run it
 
@@ -239,7 +235,7 @@ tools/ci/ci.sh gate web-site-smoke
 
 # Extract and render keyframes from an .amx scene and generate a contact sheet:
 tools/quality/render-keyframes.sh web/content/scenes/insertion-sort.amx /tmp/insertion_sort_frames
-tools/quality/contact-sheet.sh /tmp/hero_frames /tmp/hero_sheet.png
+tools/quality/contact-sheet.sh /tmp/insertion_sort_frames /tmp/insertion_sort_sheet.png
 ```
 
 For a `can't find crate for 'std'` error, check that the active toolchain includes
@@ -656,26 +652,6 @@ not move the active cue. A submission is not a browser paint timestamp.
 Recompute any cached cue map after a successful `applySource()` or `setVars()`.
 A failed rebuild leaves the installed scene and its cue snapshot available.
 
-### The ink design system
-
-The older example collection uses a shared palette:
-`examples/lib/theme.amx` defines the `ink` `Colorscheme` (extends
-`editorial-dark`) plus shared spacing/type/radius tokens. A scene opts in by
-importing the library and naming the scheme:
-
-```amx
-import "../lib/theme.amx"          // path relative to the scene
-config { colorscheme: "ink", canvas_size: (1280, 720), duration: 7 }
-```
-
-`ink.scene.background` equals the site stylesheet's `--bg` (`#0b0e14`)
-exactly, `text.primary` equals `--ink` (bone `#ece7db`), and the accent
-hues are disciplined: amber `#f5b942` leads, coral `#ff8666` is a one-beat
-drama voice, sage `#8fc7a3` and steel `#8ab4f8` only carry a diagram's
-genuine semantic channels. This describes the older examples, not a palette
-requirement for the Astro collection. Use `web/content/scenes/` for current work; the old Transformer scenes
-are historical studies and regression inputs, not endorsed reference lessons.
-
 ### Scene authoring
 
 Review scenes visually with `animatix storyboard`, including the first and resting
@@ -840,7 +816,9 @@ distribution scripts and are not asserted here as acceptance evidence.
 
 - `web/dev/perf-probe.html` — the frame-cost harness
   (`?scene=&players=&frames=&scales=&reps=&base=`): loads a scene, sweeps render
-  scales, prints a table and publishes `window.__perf`. It drives frames by hand
+  scales, prints a table and publishes `window.__perf`. It defaults to the stable
+  `web/tools/fixtures/web-runtime-perf/basic.amx` workload. For comparisons,
+  use the same scene and settings on both revisions. It drives frames by hand
   and drains the GPU queue (`debug_gpu_drain`) rather than timing the page's rAF
   loop, because a backgrounded/headless tab delivers no rAF callbacks at all and
   `queue.submit` returns several milliseconds before the GPU has drawn anything.
@@ -903,11 +881,8 @@ scene density for comparisons.
 
 ## Testing
 
-- `cargo test -p animatix-web` tests the native parse/build host. Its explicit
-  legacy-scene inventory preserves useful regression inputs without requiring
-  old HTML or embedding examples into the Web SDK.
-- Example imports resolve to `examples/lib/` on disk, or to source modules
-  fetched by a browser host. Editing a module does not require rebuilding Wasm.
+- `cargo test -p animatix-web` tests the native parse/build host. The `site_scenes` integration tests build the public entries and exercise nested imports and SVG assets through the SDK fetch protocol.
+- Native tools resolve imports relative to the importing AMX file. The browser host fetches the corresponding module URLs. Editing a module does not require rebuilding Wasm.
 - The assembled-site smoke tests cover actual Astro pages and their canonical
   sources. `web/tools/site/site-check.py` rejects retired AMX and developer utilities
   in the release artifact.

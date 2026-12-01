@@ -21,7 +21,6 @@ export function playgroundScenes(language: Language) {
     {id: 'spatial-surface', title: title('A saddle surface', '鞍面')},
     {id: 'particle-lifecycle', title: title('One leaf, two clocks', '一片叶子的四秒')},
     ...smallExamples(language).filter(x => !techniques.some(t => t.file === x.id)),
-    {id: 'label-spacing', title: title('Change the space between labels', '调整标签间距')},
     {id: 'give-it-a-beat', title: title('Give it a beat.', '给画面一点节奏')},
   ];
 }

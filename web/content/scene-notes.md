@@ -13,11 +13,11 @@ use 1280×720 stages and semantic colorscheme values.
 | Reusable layout | First uses |
 |---|---|
 | `Backdrop`, `ChapterHeader`, and `SceneCaption` | Focus, anchoring, reveal, and stagger compose the same quiet backdrop, heading, and takeaway treatment. |
-| `SequenceTile` and `Counter` | Homepage insertion and stable sort share tile geometry. Stable sort and the shear showcase use the native counter with the metric role. |
-| `SignalLane` and `SignalKey` | Wave addition and train-noise cancellation share graph and legend defaults. Each source keeps its own signal formula and scale. |
+| `SequenceTile` and `Counter` | Quickstart insertion and stable sort share tile geometry. Stable sort and the shear showcase use the native counter with the metric role. |
+| `SignalLane` | The wave-addition showcase stacks both inputs and their sum on the same scale. The carriage film draws its pressure plots in its own film template. |
 | `Panel` and `CaptionPlate` | The maintenance notice and native starters use layout-backed panels. The shear diagram frames its live readout, and the anchoring and reveal lessons attach plates to labels. |
 | `Row`, `Grid`, `tabulate`, and `stagger_each` | The stagger technique and metric starter generate their cast from one collection. Containers own the spacing, and the same generated actor references drive the entrance. |
-| `Backdrop` and `FocusWash` | The two sorting scenes and train-noise film use stationary backdrops. The shear example lets one wash follow the authored shear value. Native starters use the static backdrop and the metric brief adds a wash behind the cards. |
+| `Backdrop` and `FocusWash` | The sorting scenes use stationary backdrops. The shear example lets one wash follow the authored shear value. Native starters use the static backdrop and the metric brief adds a wash behind the cards. |
 
 Six introductory syntax lessons use the style and colorscheme directly so
 their source continues to show the construct being taught. The two
@@ -109,7 +109,7 @@ A Showcase work offers its recording of the authored defaults after a live
 playback failure.
 
 `preview-manifest.json` binds each work to its source, poster and optional
-recording. All five recordings are silent H.264/yuv420p, 1280×720 at 24 fps,
+recording. The five Showcase recordings are silent H.264/yuv420p, 1280×720 at 24 fps,
 with MP4 fast-start and verified frame counts. The manifest carries each
 duration, poster timestamp and artifact hash. The manifest also hashes the shared layout dependency.
 
@@ -117,7 +117,7 @@ The delivered recordings use the scenes' authored canvas sizes. New exports can 
 
 ## Earlier acceptance record
 
-The unchanged hero and six lessons previously passed native CLI check and actually viewed storyboards. Hero 0/7 s full-resolution PNGs were pixel-identical. Lesson samples: first-move 0/0.5/1.25/2/3; compose 0/1/1.5/3/4; repeat 0/1/2/3/5; values 0/1.5/3/4.5/6; timing 0/1.5/2.5/3.5/6; finish 0/1/1.5/2.5/5.
+The earlier insertion-sort homepage and six lessons previously passed native CLI check and actually viewed storyboards. Hero 0/7 s full-resolution PNGs were pixel-identical. Lesson samples: first-move 0/0.5/1.25/2/3; compose 0/1/1.5/3/4; repeat 0/1/2/3/5; values 0/1.5/3/4.5/6; timing 0/1.5/2.5/3.5/6; finish 0/1/1.5/2.5/5.
 
 The three refined works passed native CLI check, including One Rule preset 1 and Waves initial phases 90°/180° (unused-label hints only). The final Waves annotation renders negative additions with parentheses.
 

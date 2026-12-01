@@ -60,14 +60,14 @@
         <div class="tag">Always render · naive</div>
         <h2>Every animation frame draws</h2>
         <div class="sub">Independent rAF loop; ignores visibility and pause.</div>
-        <amx-player id="always" src="../demos/transformer/scenes/attention.amx" sealed no-veil
+        <amx-player id="always" src="../tools/fixtures/web-runtime-perf/basic.amx" sealed no-veil
                     aspect="16:9" title="Always-render panel"></amx-player>
       </section>
       <section class="panel demand">
         <div class="tag">On demand · scheduler</div>
         <h2>Only when there is something to show</h2>
         <div class="sub">Visible + playing + new 60 fps tick; slews during scroll; zero when paused.</div>
-        <amx-player id="demand" src="../demos/transformer/scenes/attention.amx" sealed autoplay loop no-veil
+        <amx-player id="demand" src="../tools/fixtures/web-runtime-perf/basic.amx" sealed autoplay loop no-veil
                     aspect="16:9" title="On-demand panel"></amx-player>
       </section>
     </div>
