@@ -371,8 +371,10 @@ stage.view = ortho(azimuth_deg:159,pitch_deg:12) [0.8s, ease:ease_in_out]
 
         let different = fast
             .rgba
-            .chunks_exact(4)
-            .zip(reference.rgba.chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(reference.rgba.as_chunks::<4>().0)
             .filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 5))
             .count();
         assert!(

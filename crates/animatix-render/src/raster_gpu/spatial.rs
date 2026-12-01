@@ -205,7 +205,7 @@ impl SpatialGpu {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Animatix spatial depth"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &color,
+                view: color,
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
@@ -214,7 +214,7 @@ impl SpatialGpu {
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &depth,
+                view: depth,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(1.),
                     store: wgpu::StoreOp::Discard,
@@ -582,10 +582,10 @@ fn resolve_pipeline(device: &Device) -> wgpu::RenderPipeline {
 }
 
 fn mesh_section_planes(planes: &mut [f32], sections: &[[f64; 4]], origin: [f64; 3]) {
-    for (index, plane) in planes.chunks_exact_mut(4).enumerate() {
+    for (index, plane) in planes.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         if let Some([a, b, c, d]) = sections.get(index).copied() {
             let shift = a * origin[0] + b * origin[1] + c * origin[2];
-            plane.copy_from_slice(&[a as f32, b as f32, c as f32, (d + shift) as f32]);
+            *plane = [a as f32, b as f32, c as f32, (d + shift) as f32];
         } else {
             plane[3] = 1.;
         }

@@ -722,7 +722,7 @@ right_view.view = "top" [1s]
             let actual = readback(&device, &queue, &surface);
             let mut expected_pixels = readback(&device, &queue, &expected);
             if format == TextureFormat::Bgra8Unorm {
-                for pixel in expected_pixels.chunks_exact_mut(4) {
+                for pixel in expected_pixels.as_chunks_mut::<4>().0 {
                     pixel.swap(0, 2);
                 }
             }
@@ -733,8 +733,10 @@ right_view.view = "top" [1s]
                 "{size:?} at {time}s, alternate={alternate}, max difference {max_delta}"
             );
             let unchanged = readback(&device, &queue, &intermediate)
-                .chunks_exact(4)
-                .all(|pixel| pixel == [255, 0, 255, 255]);
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|pixel| *pixel == [255, 0, 255, 255]);
             assert_eq!(unchanged, direct, "{format:?}, {time}s, alternate={alternate}");
         }
     }
@@ -880,8 +882,10 @@ narrow: Space3D, at:(1024,1036), view:"front" {
         .unwrap();
     let expected = readback(&device, &queue, &expected);
     let max_delta = actual
-        .chunks_exact(4)
-        .zip(expected.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(expected.as_chunks::<4>().0)
         .flat_map(|(bgra, rgba)| [bgra[2], bgra[1], bgra[0], bgra[3]].into_iter().zip(rgba))
         .map(|(a, b)| a.abs_diff(*b))
         .max()
