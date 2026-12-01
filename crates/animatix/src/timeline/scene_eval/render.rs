@@ -219,12 +219,16 @@ impl Timeline {
             return;
         }
         let item_start = out.program_items.as_ref().map_or(0, Vec::len);
-        let viewport = kurbo::Rect::new(
-            0.0,
-            0.0,
-            f64::from(frame.scene_dimensions.width),
-            f64::from(frame.scene_dimensions.height),
-        );
+        let viewport = if self.eval_caches.capturing_subtree.get() {
+            unbounded_blend_layer_rect()
+        } else {
+            kurbo::Rect::new(
+                0.0,
+                0.0,
+                f64::from(frame.scene_dimensions.width),
+                f64::from(frame.scene_dimensions.height),
+            )
+        };
         out.scene.push_layer(
             peniko::Fill::NonZero,
             peniko::BlendMode::new(mix, peniko::Compose::SrcOver),
@@ -553,7 +557,11 @@ impl Timeline {
             && coeffs[4] - half_extent < scene_dimensions.width as f64
             && coeffs[5] + half_extent > 0.0
             && coeffs[5] - half_extent < scene_dimensions.height as f64;
-        if !is_visible || !draws_self {
+        if !draws_self
+            || (!is_visible
+                && !self.eval_caches.capturing_subtree.get()
+                && !self.world.snapshots.contains(node_id))
+        {
             return (local_transform, opacity);
         }
 

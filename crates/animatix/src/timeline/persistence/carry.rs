@@ -56,6 +56,9 @@ fn collect_persistent_entries(
         return;
     }
 
+    if timeline.world.snapshots.contains(id) {
+        return; // The capture source and shutter clock are scene-local.
+    }
     if timeline.world.emitters.contains(id) {
         tracing::warn!("Emitter '{label}' ends at its scene boundary");
         return;

@@ -27,8 +27,9 @@ pub component OpeningTitles(headline: Str, question: Str) {
 // Text positions are offsets from the same origin as the counter and meter.
 pub component SideNotes(eyebrow: Str, primary: Str, footer: Str,
                         headline: Str = "", secondary: Str = "", paper_backing: Bool = false) {
-  backing: Rect, at: column_origin + (164, 147), size: (374, 450), color: paper,
-    opacity: if paper_backing { 1 } else { 0 }
+  if paper_backing {
+    backing: Rect, at: column_origin + (164, 147), size: (374, 450), color: paper
+  }
   rule: Line, from: column_origin + (0, 28), to: column_origin + (300, 28),
     stroke: ochre, stroke_width: 1.5
   lead: Group, at: column_origin {

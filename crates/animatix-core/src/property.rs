@@ -283,7 +283,7 @@ declare_property_descriptors! {
     "size" => (Applicable::ExceptTextLikeExceptActors(POSITION_ONLY_ACTORS), Vec2); F::ALL.union(F::SPATIAL).union(F::PATH_AFFECTING),
     // Solo hides unrelated subtrees in preview and export.
     "solo" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool); F::ASSIGNABLE,
-    "source" => (Applicable::Actors(&["Audio", "Captions", "Video", "Mesh3D"]), String); F::ASSIGNABLE,
+    "source" => (Applicable::Actors(&["Audio", "Captions", "Video", "Mesh3D", "Snapshot"]), String); F::ASSIGNABLE,
     "standoff" => (Applicable::Callout, F32); F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "stroke" => (Applicable::AllStrokePaths, Vec4, Color); F::ASSIGNABLE_AI,
     "stroke_progress" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube"])]), F32); F::ASSIGNABLE_AI,
@@ -471,6 +471,7 @@ declare_property_descriptors! {
     "unit_scale" => (Applicable::Actors(&["Mesh3D"]), F32),
     // Optional exact GLB node selector stored with the imported Mesh3D asset.
     "node" => (Applicable::Actors(&["Mesh3D"]), String),
+    "relative_to" => (Applicable::Actors(&["Snapshot"]), Generic, Actor),
 }
 
 /// The descriptor for `name`, when it is a built-in property.

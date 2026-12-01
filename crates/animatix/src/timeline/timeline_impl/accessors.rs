@@ -47,6 +47,7 @@ impl Timeline {
             plan_clock_rate: 1.0,
             compiling_particle_clip: false,
             build_plan_ownership: Vec::new(),
+            snapshot_ids: Vec::new(),
             pending_handoffs: Vec::new(),
             next_auto_color_index: 0,
             layout_children_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
@@ -200,6 +201,12 @@ impl Timeline {
             .iter()
             .map(|(_, clip)| clip.end_s())
             .chain(self.world.emitters.iter().map(|(_, emitter)| emitter.end_hint()))
+            .chain(
+                self.snapshot_ids
+                    .iter()
+                    .filter_map(|&id| self.world.snapshots.get(id)?.times.last())
+                    .map(|&t| t as f64 / 1000.0),
+            )
             .fold((max_ms as f64) / 1000.0, f64::max)
     }
 

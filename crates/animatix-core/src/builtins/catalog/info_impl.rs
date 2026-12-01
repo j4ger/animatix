@@ -563,6 +563,16 @@ pub static CONNECTOR: PrimitiveInfo = PrimitiveInfo::new(
 .connector_geometry()
 .with_doc("Connecting line or curve between two actor anchors.");
 
+pub static SNAPSHOT: PrimitiveInfo = PrimitiveInfo::new(
+    "Snapshot",
+    "Snapshot",
+    icon_glyphs::CIRCLE_NOTCH,
+    ActorCategory::Shape,
+    caps!(has_visual_content, time_dependent),
+)
+.with_doc("A frozen vector exposure of a 2D actor. Refresh it with capture().")
+.with_stub("source: subject");
+
 pub static EMITTER: PrimitiveInfo = PrimitiveInfo::new(
     "Emitter",
     "Particle emitter",
@@ -626,6 +636,7 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &CONNECTOR,
     &VIDEO,
     &EMITTER,
+    &SNAPSHOT,
     &SPACE3D,
     &PLANE,
     &BOX3D,

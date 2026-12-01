@@ -216,6 +216,7 @@
     "properties": [
       "url",
       "source",
+      "relative_to",
       "texture",
       "node",
       "volume",

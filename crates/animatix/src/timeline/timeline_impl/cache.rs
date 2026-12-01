@@ -459,6 +459,7 @@ impl EvalCaches {
         if let Some(entry) = self.frame_cache.borrow_mut().take() {
             *self.scene_buffer.borrow_mut() = Some(entry.program.scene);
         }
+        self.exposure_sampler.borrow_mut().take();
         self.transform_cache.borrow_mut().clear();
         self.fixed_actor_points.borrow_mut().clear();
         self.static_flags.borrow_mut().clear();

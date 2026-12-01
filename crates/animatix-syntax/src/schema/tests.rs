@@ -86,7 +86,7 @@ fn property_id_order_is_pinned() {
     let specs = property_specs();
     assert_eq!(
         specs.len(),
-        218,
+        219,
         "the built-in property count changed; update this pin deliberately (ids are persisted)"
     );
     // Dense, unique ids starting at zero — no gaps for a join to fall into.
@@ -106,6 +106,7 @@ fn property_id_order_is_pinned() {
         ("section_normal", 213),
         ("section_offset", 214),
         ("node", 217),
+        ("relative_to", 218),
     ] {
         let spec = specs
             .iter()

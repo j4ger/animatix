@@ -91,9 +91,6 @@ let start_angle = angle_at(19) % 360
     photo_label: copy.cameraFrame, caption_text: copy.snapshot
   real: Group, at: closeup_center, scale: closeup_scale { physical: Wheel }
   real.at = study_center [0.5s, ease: ease_in_out]
-  print: ExposurePrint, start_angle: start_angle, speed: slow_speed,
-    source_center: study_center, print_center: photo_center, first_shot: 0.75, fade_valve_at: 3.45,
-    compare_at: 6.65, nearest_step: apparent
   fade_in(targets: {page.heading, page.rate}, duration: 0.48s, ease: ease_in_out)
   always {
     real.physical.rotor.rotation = deg_to_rad(resume_angle(start_angle, t, slow_speed, step_angle))
@@ -105,6 +102,11 @@ let start_angle = angle_at(19) % 360
 #0.24s
   fade_in(target: page.caption, duration: 0.46s, ease: ease_in_out)
 
+#(first_shot * 1s)
+  for i in range(0, shot_count) [step: shot_spacing * 1s] {
+    take_print(real.physical, i)
+  }
+
 #1.4s
   page.photo.label.text = copy.history
 
@@ -112,7 +114,10 @@ let start_angle = angle_at(19) % 360
   page.caption.text = copy.fadingValve
 
 #6.65s
-  print.comparison.opacity = 1 [0.35s]
+  comparison: SpokeComparison, at: photo_center, opacity: 0, nearest: apparent,
+    old_angle: slow_angle(start_angle, first_shot + (shot_count - 2) * shot_spacing, slow_speed),
+    turn: slow_speed * shot_spacing
+  comparison.opacity = 1 [0.35s]
   page.photo.label.text = copy.comparison
   page.caption.text = if apparent < 0 {
     copy.stepBack(pitch: round(pitch), turn: round(step_angle), apparent: round(abs(apparent)))

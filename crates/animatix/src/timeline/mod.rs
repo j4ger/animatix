@@ -77,6 +77,7 @@ pub(crate) mod path_commands;
 pub mod path_progress;
 pub mod plan;
 pub(crate) mod plot;
+pub(crate) mod snapshot;
 pub mod video;
 pub(crate) use build::plot::{BarChartLayout, parse_bar_chart_data_expr};
 pub(crate) use plot::BarDataTransition;
@@ -251,6 +252,7 @@ pub struct Timeline {
     /// stack contains only the current placement tokens, never actor data.
     pub(crate) build_plan_ownership: Vec<world::PlanOwnership>,
     /// Typed placement requests awaiting the scene's completed authored tracks.
+    snapshot_ids: Vec<EntityId>,
     pending_handoffs: Vec<actions::handoff::PendingHandoff>,
     /// Runtime primitive registry used by builds that supply extensions.
     pub(crate) primitive_registry: std::sync::Arc<crate::primitives::PrimitiveRegistry>,
@@ -429,6 +431,10 @@ pub(crate) struct EvalCaches {
     spatial_quality: std::cell::Cell<Option<f64>>,
     has_spatial_raster: std::cell::Cell<Option<bool>>,
     spatial_rasters: std::cell::RefCell<projection::SpatialRasterCache>,
+    /// Isolated evaluation state, allocated on the first shutter in a scene.
+    exposure_sampler: std::cell::RefCell<Option<snapshot::ExposureSampler>>,
+    /// Isolated vector capture includes ink beyond the live viewport.
+    capturing_subtree: std::cell::Cell<bool>,
     pub(crate) frame_time_s: std::cell::Cell<f64>,
     frame_cache: std::cell::RefCell<Option<FrameCacheEntry>>,
     /// Bumped by `invalidate_frame_cache`; exported as `Timeline::content_epoch` for frame signatures.

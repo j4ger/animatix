@@ -11,6 +11,7 @@ mod actor_paths;
 mod frame;
 mod frame_render;
 mod render;
+mod snapshot;
 mod solo;
 mod transform;
 

@@ -964,6 +964,27 @@ card: Filter, at: (640, 360), size: (560, 240), corner_radius: 24 {
 
 See [backdrop filters](spec.md#backdrop-filters) for input selection and migration.
 
+## Snapshot
+
+A `Snapshot` displays a transparent vector exposure of an existing actor. Declare it on the shutter beat. Use `photo.capture()` on a later beat to replace the image in place.
+
+```animatix
+#0s
+  wheel: Group, at: (180, 160) {
+    spoke: Line, from: (0, 0), to: (0, -40), stroke_width: 4
+  }
+  always { wheel.rotation = t * 2 }
+
+#750ms
+  photo: Snapshot, source: wheel, at: (180, 160)
+  photo.at = (480, 160) [480ms, ease: ease_in_out]
+
+#2s
+  photo.capture()
+```
+
+The photograph holds the 750 ms pose while it moves. At 2 s its content updates at its current position. Declare a second photo to keep both poses and crossfade them independently. See the [exposure clock and supported sources](spec.md#snapshot-exposures).
+
 ## Mask
 
 Clips its children to a shape. By default the clip is the Mask's own rectangular

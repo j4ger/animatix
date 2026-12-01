@@ -53,6 +53,9 @@ impl BuiltinAction for BuiltinActionKind {
             Self::Burst | Self::EmitPulse => {
                 crate::timeline::particles::emit(action, time_ms, timeline, diagnostics)
             },
+            Self::Capture => {
+                crate::timeline::snapshot::capture(action, time_ms, timeline, diagnostics)
+            },
             Self::Handoff => handoff::queue(action, time_ms, timeline, diagnostics),
         }
     }

@@ -314,9 +314,11 @@ fn render_group_table(
             ));
             continue;
         };
-        let animated = flag_cell(schema.flags.contains(PropertyFlags::ANIMATED));
-        let assignable = flag_cell(schema.flags.contains(PropertyFlags::ASSIGNABLE));
-        let default_kinds = (spec.ty.to_string(), format_runtime_kind(schema.value_type));
+        let default_kinds = (
+            spec.ty.to_string(),
+            format_runtime_kind(schema.value_type),
+            schema.value_type == ValueType::BuildTimeOnly,
+        );
         let mut actors_by_kind = BTreeMap::new();
         for &actor in spec.actor_types.iter() {
             let runtime_kind = schema.value_type_for_actor(actor);
@@ -325,14 +327,21 @@ fn render_group_table(
             } else {
                 let source_type = animatix_syntax::typing::property_type(actor, name)
                     .ok_or_else(|| invalid(format!("missing property type for {actor}.{name}")))?;
-                (source_type.to_string(), format_runtime_kind(runtime_kind))
+                (
+                    source_type.to_string(),
+                    format_runtime_kind(runtime_kind),
+                    runtime_kind == ValueType::BuildTimeOnly,
+                )
             };
             actors_by_kind.entry(kinds).or_insert_with(Vec::new).push(markdown_code(actor));
         }
         if actors_by_kind.is_empty() {
             actors_by_kind.insert(default_kinds, vec!["—".to_owned()]);
         }
-        for ((authored_type, runtime_kind), actors) in actors_by_kind {
+        for ((authored_type, runtime_kind, build_only), actors) in actors_by_kind {
+            let animated = flag_cell(!build_only && schema.flags.contains(PropertyFlags::ANIMATED));
+            let assignable =
+                flag_cell(!build_only && schema.flags.contains(PropertyFlags::ASSIGNABLE));
             rows.push(format!(
                 "| {} | {} | {} | {animated} | {assignable} | {} |",
                 markdown_code(name),
@@ -439,6 +448,21 @@ mod tests {
         assert!(!canvas.contains("`Box3D`"));
         assert_eq!(rows.next(), Some("| `size` | `Vec3` | `Vec3` | ✓ | ✓ | `Box3D` |"));
         assert!(rows.next().is_none());
+    }
+
+    #[test]
+    fn snapshot_source_is_a_declaration_only_actor_reference() {
+        let (spec_rows, runtime) = inputs();
+        let specs = index_specs(&spec_rows).unwrap();
+        let group = Group {
+            id: "media".into(),
+            properties: vec!["source".into()],
+        };
+        let table = render_group_table(&group, &specs, &runtime).unwrap();
+        assert!(
+            table.contains("| `source` | `Actor(Actor)` | `BuildTimeOnly` | — | — | `Snapshot` |")
+        );
+        assert!(table.contains("| `source` | `Str` | `String` | — | ✓ | `Audio`"));
     }
 
     #[test]

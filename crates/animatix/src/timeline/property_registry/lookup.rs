@@ -396,8 +396,8 @@ mod tests {
 
     /// Descriptors the runtime deliberately does not bind.
     ///
-    /// Mesh3D loads and stores these declaration properties with its model.
-    const UNBOUND_DESCRIPTORS: &[&str] = &["node", "texture", "unit_scale"];
+    /// Mesh3D stores its model settings at declaration. Snapshot resolves its reference to an entity.
+    const UNBOUND_DESCRIPTORS: &[&str] = &["node", "relative_to", "texture", "unit_scale"];
 
     #[test]
     fn unbound_descriptors_are_pinned() {

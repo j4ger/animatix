@@ -62,7 +62,12 @@ impl VectorArtwork {
                     clip, transform, ..
                 } => Some(transform.transform_rect_bbox(clip.bounding_box())),
                 Draw::Push { .. } | Draw::Pop => None,
-                _ => return Err("particle_shape supports static vector paints and clipping".into()),
+                _ => {
+                    return Err(
+                        "vector artwork supports path paints, blurred rectangles and clipping"
+                            .into(),
+                    );
+                },
             };
             if let Some(ink) = extent {
                 bounds = Some(bounds.map_or(ink, |b| b.union(ink)));
@@ -607,7 +612,7 @@ impl DrawGlyphs<'_> {
 }
 
 impl Draw {
-    fn transformed(mut self, outer: Affine) -> Self {
+    pub(crate) fn transformed(mut self, outer: Affine) -> Self {
         match &mut self {
             Self::Fill { transform, .. }
             | Self::Stroke { transform, .. }

@@ -218,3 +218,4 @@
 215	texture	Str
 216	unit_scale	Num
 217	node	Str
+218	relative_to	Actor(Actor)

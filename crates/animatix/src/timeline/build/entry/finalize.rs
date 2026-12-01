@@ -113,6 +113,7 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     timeline.refresh_camera_used();
     // Resolve children inserted outside `World::spawn`, including carried actors.
     timeline.world.finish_hierarchy();
+    timeline.validate_snapshot_sources(diagnostics);
     timeline.index_contact_shadows(diagnostics);
     timeline.validate_depth_materials(diagnostics);
     super::super::actor::bind_mask_clips(timeline, diagnostics);

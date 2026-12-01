@@ -66,11 +66,13 @@ pub enum TimelineBuiltin {
     Burst,
     /// Repeated batches of particles.
     EmitPulse,
+    /// Hold a new exposure on a Snapshot.
+    Capture,
 }
 
 impl TimelineBuiltin {
     /// Every built-in timeline operation, in catalog order.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::FadeIn,
         Self::WipeIn,
         Self::Move,
@@ -99,6 +101,7 @@ impl TimelineBuiltin {
         Self::Handoff,
         Self::Burst,
         Self::EmitPulse,
+        Self::Capture,
     ];
 
     /// Resolve a canonical unqualified name.
@@ -399,6 +402,7 @@ fn timeline_catalog() -> Vec<CallableDescriptor> {
             ],
             T::Timeline,
         ),
+        descriptor("capture", vec![param("target", T::Actor)], T::Timeline),
     ]
 }
 

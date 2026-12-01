@@ -168,6 +168,7 @@ impl Timeline {
         runtime_inputs: Option<&crate::timeline::RuntimeInputs>,
     ) -> crate::scene::Scene {
         let empty_overrides = std::collections::HashMap::new();
+        self.prepare_snapshots(time_s, scene_dimensions, runtime_inputs);
         let mut state = self.prepare_frame(
             time_s,
             scene_dimensions,
@@ -442,6 +443,7 @@ impl Timeline {
         {
             return program;
         }
+        self.prepare_snapshots(time_s, scene_dimensions, runtime_inputs);
         let mut state = self.prepare_frame(
             time_s,
             scene_dimensions,
@@ -463,7 +465,7 @@ impl Timeline {
     /// state, stamp bounds slots, resolve solo/hit-region scratch, and build
     /// the frame env.
     #[allow(clippy::too_many_arguments)]
-    fn prepare_frame<'a>(
+    pub(super) fn prepare_frame<'a>(
         &self,
         time_s: f64,
         scene_dimensions: SceneDimensions,
@@ -579,7 +581,7 @@ impl Timeline {
 
     /// Execute lowered modifier IR, re-apply transient overrides, and record
     /// modifier errors as runtime diagnostics.
-    fn run_frame_modifiers(&self, state: &mut FrameEvaluation<'_>) {
+    pub(super) fn run_frame_modifiers(&self, state: &mut FrameEvaluation<'_>) {
         let mut modifier_errors: Vec<EvalError> = Vec::new();
         if !self.modifier_programs.is_empty() {
             if let Some(env) = state.frame_env.as_mut() {

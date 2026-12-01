@@ -63,6 +63,18 @@ impl Timeline {
             return;
         };
 
+        if plan.actor_type == "Snapshot" && matches!(property, "source" | "relative_to") {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!("Snapshot {property} is fixed at declaration"),
+                )
+                .with_subject(&plan.subject)
+                .with_ast_span(span),
+            );
+            return;
+        }
         if property == "hidden_stroke"
             && matches!(plan.actor_type.as_str(), "Line" | "Arrow" | "PlotCurve")
             && self.has_authored_space_ancestor(

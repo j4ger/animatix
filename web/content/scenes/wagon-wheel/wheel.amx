@@ -23,15 +23,21 @@ pub component Spokes {
     paddle[i]: Line, from: polar(32, i*pitch), to: polar(46, i*pitch), stroke: blade, stroke_width: 5.4
   }
 }
-pub component Wheel {
+component Valve(marked: Bool) {
+  stem: Line, from: (0, -46), to: (0, -39), stroke: ink, stroke_width: 2
+  if marked {
+    cap: Ellipse, at: (0, -42), size: (6.8, 6.8), color: signal, stroke: paper, stroke_width: 1
+  }
+}
+
+pub component Wheel(mark_valve: Bool = true) {
   rotor: Group {
-    tire: Ellipse, size: (100, 100), fill_opacity: 0, stroke: ink, stroke_width: 5
-    rim: Ellipse, size: (93, 93), fill_opacity: 0, stroke: ochre, stroke_width: 1.6
-    pattern: Spokes
-    valve: Group {
-      stem: Line, from: (0, -46), to: (0, -39), stroke: ink, stroke_width: 2
-      cap: Ellipse, at: (0, -42), size: (6.8, 6.8), color: signal, stroke: paper, stroke_width: 1
+    inkwork: Group {
+      tire: Ellipse, size: (100, 100), fill_opacity: 0, stroke: ink, stroke_width: 5
+      rim: Ellipse, size: (93, 93), fill_opacity: 0, stroke: ochre, stroke_width: 1.6
+      pattern: Spokes
+      hub: Ellipse, size: (8, 8), color: ink
     }
-    hub: Ellipse, size: (8, 8), color: ink
+    valve: Valve, marked:mark_valve
   }
 }

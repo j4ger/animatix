@@ -10,7 +10,7 @@ Use these rules when generating `.amx` files:
 
 - Start with `config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }` unless the user asks otherwise.
 - Declare actors as `label: Type, prop: value`; animate later with keyframes (`#1s`) and assignments (`label.prop = value [800ms, ease: ease_out]`).
-- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Typst`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Emitter`, `Equation`, `Fragment`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
+- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Typst`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Equation`, `Fragment`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
 - Avoid common hallucinations: `Circle` (use `Ellipse`), `Triangle` (use `Polygon`), `Chart`/`Diagram` (use `Graph`/`PlotCurve`), and `Group3D` (use `Group` in a `Space3D`).
 - For a fixed custom color use `hex_color("ff2d55")`, or `hex_color("ff2d5580")` with alpha. Use `rgb(...)` or `rgba(...)` to compute a color from expressions. Prefer scheme tokens such as `accent.primary` when following a palette.
 - Timeline operations are ordinary function calls with parentheses: `fade_in(target: title, duration: 1s, ease: ease_out)`. Positional arguments come before named arguments; animation targets are explicit `target:` or `targets:` parameters. `duration`, `delay`, and `ease` are ordinary parameters. Do not add a call-site `[ ... ]` suffix.
@@ -868,7 +868,7 @@ a: Rect, size: (500, 50), min_width: 100, max_item_width: 300, min_height: 20
 
 **Text-like:** `Text`, `Typst` (`Math` alias), `Code`, `Counter`
 
-**Media:** `Svg`, `Image`, `Audio`, `Video`
+**Media:** `Svg`, `Image`, `Audio`, `Video`. Use `Snapshot` to hold a 2D vector pose.
 
 **Equation:** `Equation` (container), `Fragment` (child) — typeset equations with per-segment highlighting
 
@@ -1574,13 +1574,21 @@ voice: Audio, source: "voiceover.wav", volume: 0.8 [5s, delay: 1s]
 
 During video export, all `Audio` actors from the current scene or scheduled composition scenes are mixed into one stereo track. Overlapping clips retain their timeline offsets, trims, and volume automation. Use `Captions, source: "voice"` to render captions from the `voice` actor on the same audio clock.
 
+### Snapshot exposures
+
+Declare a `Snapshot` in a keyframe to photograph its `source` at that time. Each `photo.capture()` schedules another exposure on the same actor. Exposures have zero duration. At any playhead position, the photo shows the latest exposure at or before that time, and is empty before its first exposure. Source tracks, layout within the subtree, and `always` expressions are evaluated at the shutter time. Captures inside a mounted or stretched plan use the resolved scene clock. Seeking directly to an exposure produces the same image as playing through it.
+
+The source must be a previously declared actor in the same scene. The supported subtree consists of planar vector shapes (`Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`) and their `Group`, `Row`, `Col`, `Grid`, or `Stack` containers. Capturing another Snapshot, media, model-space content, or an effect subtree produces a build diagnostic. A photo and its source reference are local to their declaring scene.
+
+The source's local origin becomes the photo's pivot. Its own rotation and scale are captured in parent coordinates. Supply an ancestor as `relative_to` to include transforms between that ancestor and the source. For example, `source: wheel.rotor.spokes, relative_to: wheel` retains the rotor's turn while leaving the wheel's placement to the live scene. Each photo has its own `at`, `scale`, `rotation`, and `opacity` tracks. When rendering with runtime inputs, the supplied input values also apply at shutter time.
+
 ### Available Primitives & Common Confusions
 
 **Shapes:** `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`
 
 **Text-like:** `Text`, `Typst` (`Math` alias), `Code`, `Counter`
 
-**Media:** `Svg`, `Image`, `Audio`, `Video`
+**Media:** `Svg`, `Image`, `Audio`, `Video`. Use `Snapshot` to hold a 2D vector pose.
 
 **Plotting:** `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`
 

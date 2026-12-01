@@ -407,6 +407,12 @@ pub static BUILT_INS: &[BuiltIn] = &[
         Some(crate::timeline::video::build_extra),
     ),
     BuiltIn::new(
+        &animatix_core::builtins::catalog::SNAPSHOT,
+        &crate::timeline::snapshot::SnapshotPrimitive,
+        crate::timeline::snapshot::evaluate,
+        Some(crate::timeline::snapshot::build),
+    ),
+    BuiltIn::new(
         &animatix_core::builtins::catalog::EMITTER,
         &emitter::EMITTER,
         crate::timeline::particles::evaluate,

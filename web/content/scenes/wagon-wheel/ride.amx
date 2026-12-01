@@ -23,7 +23,7 @@ component PedalingLeg(far_side: Bool = false) {
 
 pub component Bicycle {
   chassis: Group {
-    back: Wheel, at: (-161, 0)
+    back: Wheel, at: (-161, 0), mark_valve: false
     far_leg: PedalingLeg, far_side: true
     stays: Path, fill_opacity: 0, stroke: teal, stroke_width: 4,
       commands: {
@@ -69,7 +69,6 @@ pub component Bicycle {
       }
   }
   front: Wheel
-  self.chassis.back.rotor.valve.cap.opacity = 0
   always {
     let angle = deg_to_rad(angle_at(t))
     self.front.rotor.rotation = angle

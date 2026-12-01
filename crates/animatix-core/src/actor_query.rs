@@ -226,7 +226,11 @@ impl<'a> Actor<'a> {
         }
         let supported = match access {
             Access::Declare => !matches!((self.ty, property.name), ("Stack", "gap")),
-            Access::KeyframeWrite if (self.ty, property.name) == ("Mesh3D", "source") => false,
+            Access::KeyframeWrite
+                if matches!((self.ty, property.name), ("Mesh3D" | "Snapshot", "source")) =>
+            {
+                false
+            },
             Access::KeyframeWrite => {
                 property.flags.contains(PropertyFlags::ASSIGNABLE)
                     || matches!((self.ty, property.name), ("Cylinder", "height"))
@@ -264,6 +268,10 @@ impl<'a> Actor<'a> {
                 )),
                 Some(_) => Support::Allowed,
                 None => Support::Unknown,
+            },
+            Capture if self.ty == "Snapshot" => Support::Allowed,
+            Capture if self.caps.is_some() => {
+                Support::Denied(Restriction::ActorRequired("capture requires a Snapshot"))
             },
             Burst | EmitPulse => {
                 if self.ty == "Emitter" {

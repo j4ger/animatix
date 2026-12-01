@@ -461,6 +461,8 @@ impl PropertySchema {
     pub fn value_type_for_actor(&self, actor_type: &str) -> ValueType {
         if self.name == "size" && actor_type == "Box3D" {
             ValueType::Vec3
+        } else if self.name == "source" && actor_type == "Snapshot" {
+            ValueType::BuildTimeOnly
         } else {
             self.value_type
         }
