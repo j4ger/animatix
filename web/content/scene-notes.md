@@ -44,7 +44,7 @@ and 499 light-seconds per AU. [JPL planetary elements](https://ssd.jpl.nasa.gov/
 | Film | Runtime | Visual acceptance |
 |---|---:|---|
 | Three views | 18 s | The cards clear the solid before it appears. Each camera turn settles before the caption and matching outline arrive. |
-| Torn ticket | 17 s | Decode the exported frames at 0, 3.3 and 13.5 s. The first two give `ADMIT ONE`; the last gives no result with ZXing. Between scans, six erased dark modules move into their affected codeword slots. The check bytes light up and the damaged markers clear before the reader reports repair. The scan sweep illustrates measured outcomes for this symbol. Set `second_tear` to `small_tear` to repeat the successful scan. Other positions display “Untested tear.” |
+| Torn ticket | 17 s | Decode the exported frames at 0, 3.3 and 13.5 s. The first two give `ADMIT ONE`; the last gives no result with ZXing. Between scans, six erased dark modules move into their affected codeword slots. The check bytes light up and the damaged markers clear before the reader reports repair. On both sweeps the green light follows the paper up to the torn edge. Set `second_tear` to `small_tear` to repeat the successful scan. Other positions display “Untested tear.” |
 | Quiet carriage | 16 s | A passing reflection crosses the window at the opening and returns after cancellation. During the comparison the glass stays clear. Follow the marked ear cup to the output trace. With `speaker_level = 0.5`, half the original amplitude remains. |
 | Piston stroke | 16 s | On the final stroke, compare the original extension with the piston at rest before reading the gauge. Set `stroke_mm` to 21 in the entry. Both views show half the original 42 mm stroke, and the gauge and caption read 21 mm. |
 

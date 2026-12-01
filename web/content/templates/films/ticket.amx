@@ -50,18 +50,23 @@ pub component PaperTicket {
     venue: Text, at:(0,-153), text:"NIGHT SCREENING", font_size:23, font_weight:750, letter_spacing:2, color:stock
     qr: TicketCode
     serial: Text, at:(-130,153), text_anchor:"left", text:"SEAT  08   /   ROW  C", font_size:13, letter_spacing:1.4, color:black
+    // The torn edge covers the scanner light wherever the paper is missing.
+    scan: Group, opacity:0 {
+      afterglow: Rect, at:(0,-10), size:(220,20),
+        fill_gradient:linear(180,{hex_color("46ac9500"),hex_color("46ac9566")})
+      beam: Line, from:(-110,0), to:(110,0), stroke:hex_color("26866e"), stroke_width:2.5
+    }
     rip: Path, at:(180,180), color:desk, commands:{
       move_to(-240,240),line_to(-70,70),line_to(-62,68),line_to(-45,44),line_to(-37,45),
       line_to(-8,6),line_to(3,7),line_to(22,-24),line_to(33,-25),line_to(57,-59),
       line_to(65,-60),line_to(240,-240),line_to(440,-240),line_to(440,440),line_to(-240,440),close()
     }
-    scan: Line, from:(-110,-108), to:(110,-108), stroke:green, stroke_width:3, opacity:0
   }
   pub fn scan_sweep() {
     return #{
-      self.body.scan.at = (0,0)
+      self.body.scan.at = (0,-108)
       self.body.scan.opacity = 1 [100ms]
-      self.body.scan.at = (0,216) [0.8s, ease:ease_in_out]
+      self.body.scan.at = (0,108) [0.8s, ease:ease_in_out]
       #0.8s
       self.body.scan.opacity = 0 [150ms]
     }
