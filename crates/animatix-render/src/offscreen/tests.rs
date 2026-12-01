@@ -127,8 +127,10 @@ cylinder.opacity = 1
         }
         let different = fast
             .rgba
-            .chunks_exact(4)
-            .zip(reference.rgba.chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(reference.rgba.as_chunks::<4>().0)
             .filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 5))
             .count();
         assert!(
