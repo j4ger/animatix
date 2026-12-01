@@ -314,8 +314,8 @@ impl FrameGpu {
                     view
                 };
                 let rect = placement.transform_rect_bbox(layer.bounds);
-                let [width, height] = layer.size.map(|n| n * 2);
-                let settings = if dimensions(&foreground) == (width, height) {
+                let [width, height] = foreground.active_extent;
+                let settings = if dimensions(&foreground.view) == (width, height) {
                     [3., 1., 0., 0.]
                 } else {
                     // A packed spatial pass samples only the rendered viewport.
@@ -326,7 +326,7 @@ impl FrameGpu {
                     &self.device,
                     encoder,
                     &base,
-                    &foreground,
+                    &foreground.view,
                     target,
                     format,
                     Parameters {
@@ -380,14 +380,14 @@ impl FrameGpu {
             extent: [w, h],
         });
         for (slot, draw) in spatial.iter().enumerate() {
-            let view = self
+            let spatial = self
                 .raster
                 .spatial_view(draw.layer, encoder, slot)
                 .map_err(|error| error.to_string())?;
             layers.push(CompositeLayer {
-                view,
+                view: spatial.view,
                 rect: draw.rect,
-                extent: draw.layer.size.map(|n| n * 2),
+                extent: spatial.active_extent,
             });
         }
         if let Some((_, bounds, view)) = foreground {

@@ -1178,7 +1178,7 @@ including `Text` with the same `at` syntax used on the canvas.
 | PlotCurve | Use `func:(u)=>(x,y,z)` and optionally `kind:"parametric"`. The default `t_domain` is `(0, 2π)`. `tolerance` (default 0.5 model units) and `max_depth` (default 5, range 0–6) bound adaptive sampling. |
 | Tube | `func:(u)=>(x,y,z)` defines a continuous centerline in model coordinates; `t_domain` defaults to `(0,2π)`. A positive `radius` sets the circular cross-section in model units. `stroke_progress` reveals it by sampled centerline arc length and caps the moving end. Sampling starts with 32 intervals and subdivides at most five levels (1,024 segments maximum); each section uses 12 sides. Static samples reuse the generated mesh when the view changes. |
 | SurfacePlot | Return a height with `func:(x,y)=>z` or a model-space point with `func:(u,v)=>(x,y,z)`. `x_domain` and `y_domain` are the intervals for the first and second arguments. Both default to `(-1,1)`. `resolution` is the sample count per axis (default 33, range 2–65). Return `null` to omit a sample. |
-| Mesh3D | Imports a static triangle mesh from `source`. Set `unit_scale` to convert model units and `texture` to replace a UV-mapped GLB's base-color image. |
+| Mesh3D | Imports a whole static mesh from `source`, or selects one uniquely named GLB mesh node with `node`. Selected parts use ordinary `xyz` and `rotate_deg` keyframes; `texture` replaces that node's UV-mapped base-color image. |
 
 ```amx
 #0s

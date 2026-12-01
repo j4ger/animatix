@@ -378,6 +378,23 @@ mod tests {
     }
 
     #[test]
+    fn mesh3d_exposes_model_space_annotation_and_group_children() {
+        let mesh = Slot {
+            owner: Some(SpatialRole::Mesh),
+            domain: Some(Domain::Model),
+            name: Some(SlotName::Default),
+            occupied: false,
+            effects: Some(false),
+        };
+        assert_eq!(mesh.accepts("Anchor"), Support::Allowed);
+        assert_eq!(mesh.accepts("Group"), Support::Allowed);
+        assert_eq!(mesh.accepts("Plane"), Support::Allowed);
+        assert_eq!(mesh.accepts("Mesh3D"), Support::Allowed);
+        assert_eq!(mesh.accepts("Sphere"), Support::Allowed);
+        assert!(mesh.accepts("Text").is_denied());
+    }
+
+    #[test]
     fn placement_access_and_method_have_independent_rules() {
         let model = Actor::builtin("Group", Some(Domain::Model));
         let opacity = Operation::Property("opacity", Access::KeyframeWrite);

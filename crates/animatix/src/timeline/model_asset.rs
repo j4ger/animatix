@@ -15,13 +15,42 @@ type Matrix = [[f64; 4]; 4];
 #[derive(Debug)]
 pub(super) struct ModelAsset {
     pub parts: Vec<ModelPart>,
+    /// Rest bounds of the complete asset in Animatix model coordinates.
+    pub bounds: [[f64; 3]; 2],
 }
 
 #[derive(Debug)]
 pub(super) struct ModelPart {
+    /// Samples in the local rigid frame of the mesh-bearing GLB node.
     pub mesh: Arc<SpatialMesh>,
+    /// Exact glTF node name, when one was authored.
+    pub node_name: Option<String>,
+    /// glTF node index disambiguates repeated names that contribute parts.
+    pub node_index: Option<usize>,
+    /// Rigid portion of the converted node world transform. Scale and shear
+    /// stay baked into `mesh`, preserving the static GLB appearance.
+    pub node_pose: Option<ModelNodePose>,
     pub color: [f32; 3],
     pub texture: Option<SpatialTexture>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ModelNodePose {
+    pub origin: [f64; 3],
+    pub u: [f64; 3],
+    pub v: [f64; 3],
+    pub n: [f64; 3],
+}
+
+impl ModelNodePose {
+    fn local_point(self, point: [f64; 3]) -> [f64; 3] {
+        let relative = std::array::from_fn(|i| point[i] - self.origin[i]);
+        [
+            dot(relative, self.u),
+            dot(relative, self.v),
+            dot(relative, self.n),
+        ]
+    }
 }
 
 impl SpatialTexture {
@@ -88,9 +117,14 @@ impl ModelAsset {
             .map_err(|error| format!("Invalid STL: {error}"))?;
         let vertices = mesh.vertices.iter().map(|v| [v[0], v[1], v[2]].map(f64::from)).collect();
         let triangles = mesh.faces.iter().map(|face| face.vertices).collect();
+        let mesh = checked_mesh(vertices, triangles, None, MAX_TRIANGLES)?;
         Ok(Self {
+            bounds: mesh.bounds,
             parts: vec![ModelPart {
-                mesh: Arc::new(checked_mesh(vertices, triangles, None, MAX_TRIANGLES)?),
+                mesh: Arc::new(mesh),
+                node_name: None,
+                node_index: None,
+                node_pose: None,
                 color: [1.; 3],
                 texture: None,
             }],
@@ -119,6 +153,7 @@ impl ModelAsset {
             textures: HashMap::new(),
             remaining_triangles: MAX_TRIANGLES,
             parts: Vec::new(),
+            bounds: [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]],
         };
         // Preserve handedness while converting glTF +Y up to Animatix +Z up.
         let axes = [
@@ -140,13 +175,14 @@ impl ModelAsset {
                 compose(parent, node.transform().matrix().map(|column| column.map(f64::from)));
             if let Some(mesh) = node.mesh() {
                 for primitive in mesh.primitives() {
-                    decoder.primitive(primitive, matrix)?;
+                    decoder.primitive(primitive, matrix, node.index(), node.name())?;
                 }
             }
             nodes.extend(node.children().map(|child| (child, matrix)));
         }
         Ok(Self {
             parts: decoder.parts,
+            bounds: decoder.bounds,
         })
     }
 }
@@ -197,10 +233,17 @@ struct GlbDecoder<'a> {
     textures: HashMap<usize, SpatialTexture>,
     remaining_triangles: usize,
     parts: Vec<ModelPart>,
+    bounds: [[f64; 3]; 2],
 }
 
 impl GlbDecoder<'_> {
-    fn primitive(&mut self, primitive: gltf::Primitive<'_>, matrix: Matrix) -> Result<(), String> {
+    fn primitive(
+        &mut self,
+        primitive: gltf::Primitive<'_>,
+        matrix: Matrix,
+        node_index: usize,
+        node_name: Option<&str>,
+    ) -> Result<(), String> {
         use gltf::accessor::{DataType, Dimensions};
         use gltf::mesh::Semantic;
 
@@ -243,7 +286,10 @@ impl GlbDecoder<'_> {
             self.check_accessor(&accessor)?;
         }
         let reader = primitive.reader(|_| Some(self.blob));
-        let positions = reader.read_positions().ok_or("GLB has no readable positions")?;
+        let positions = reader
+            .read_positions()
+            .ok_or("GLB has no readable positions")?
+            .collect::<Vec<_>>();
         let mut indices = if index.is_some() {
             let indices = reader.read_indices().ok_or("GLB has unreadable indices")?;
             indices.into_u32().map(|index| index as usize).collect::<Vec<_>>()
@@ -271,8 +317,17 @@ impl GlbDecoder<'_> {
         {
             return Err("GLB material has missing or invalid texture coordinates".into());
         }
+        let node_pose = node_pose(matrix);
+        let world_vertices =
+            positions.iter().map(|&vertex| point(matrix, vertex)).collect::<Vec<_>>();
+        for vertex in &world_vertices {
+            for axis in 0..3 {
+                self.bounds[0][axis] = self.bounds[0][axis].min(vertex[axis]);
+                self.bounds[1][axis] = self.bounds[1][axis].max(vertex[axis]);
+            }
+        }
         let mesh = checked_mesh(
-            positions.map(|vertex| point(matrix, vertex)).collect(),
+            world_vertices.iter().map(|&vertex| node_pose.local_point(vertex)).collect(),
             indices.chunks_exact(3).map(|i| [i[0], i[1], i[2]]).collect(),
             uv,
             self.remaining_triangles,
@@ -281,6 +336,9 @@ impl GlbDecoder<'_> {
         let [r, g, b, _] = material.base_color_factor();
         self.parts.push(ModelPart {
             mesh: Arc::new(mesh),
+            node_name: node_name.map(str::to_owned),
+            node_index: Some(node_index),
+            node_pose: Some(node_pose),
             color: [r, g, b].map(|v| v.powf(1. / 2.2)),
             texture,
         });
@@ -333,6 +391,57 @@ impl GlbDecoder<'_> {
         };
         self.textures.insert(texture.index(), texture_data.clone());
         Ok(texture_data)
+    }
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn unit(value: [f64; 3], fallback: [f64; 3]) -> [f64; 3] {
+    let length = dot(value, value).sqrt();
+    if length.is_finite() && length > 1.0e-12 {
+        value.map(|component| component / length)
+    } else {
+        fallback
+    }
+}
+
+fn orthogonal_unit(value: [f64; 3]) -> [f64; 3] {
+    let axis = if value[0].abs() <= value[1].abs() && value[0].abs() <= value[2].abs() {
+        [1., 0., 0.]
+    } else if value[1].abs() <= value[2].abs() {
+        [0., 1., 0.]
+    } else {
+        [0., 0., 1.]
+    };
+    unit(std::array::from_fn(|i| axis[i] - value[i] * dot(value, axis)), [0., 1., 0.])
+}
+
+/// Split a converted node matrix into a rigid world pose and a residual
+/// affine transform that remains in the local vertex coordinates. This keeps
+/// static geometry exact even when parent transforms introduce shear.
+fn node_pose(matrix: Matrix) -> ModelNodePose {
+    let column = |index: usize| -> [f64; 3] { std::array::from_fn(|row| matrix[index][row]) };
+    let x = column(0);
+    let y = column(1);
+    let u = unit(x, [1., 0., 0.]);
+    let projected_y = std::array::from_fn(|i| y[i] - u[i] * dot(u, y));
+    let v = unit(projected_y, orthogonal_unit(u));
+    let n = unit(cross(u, v), [0., 0., 1.]);
+    ModelNodePose {
+        origin: [matrix[3][0], matrix[3][1], matrix[3][2]],
+        u,
+        v,
+        n,
     }
 }
 

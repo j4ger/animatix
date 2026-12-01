@@ -23,6 +23,15 @@ use wgpu::{CommandEncoder, Device, Queue, TextureFormat, TextureView};
 /// `TEXTURE_BINDING` usage.
 pub type ExternalTextures = HashMap<u64, TextureView>;
 
+/// GPU image for one spatial scene. `active_extent` excludes attachment
+/// padding; untiled views keep the 2× source, while tiled views resolve back
+/// to the requested spatial raster grid before composition.
+#[derive(Clone)]
+pub(crate) struct SpatialRaster {
+    pub(crate) view: TextureView,
+    pub(crate) active_extent: [u32; 2],
+}
+
 const MAX_CACHED_IMAGE_BYTES: usize = 128 * 1024 * 1024;
 const MAX_CACHED_IMAGE_COUNT: usize = 256;
 
@@ -35,7 +44,7 @@ pub struct RasterGpu {
     image_views: ImageViewCache,
     spatial: Option<SpatialGpu>,
     previous_layer: Option<Arc<SpatialLayer>>,
-    still_layer: Option<(Arc<SpatialLayer>, TextureView)>,
+    still_layer: Option<(Arc<SpatialLayer>, SpatialRaster)>,
     faces: VecDeque<(FaceArtwork, TextureView)>,
 }
 
@@ -178,14 +187,24 @@ impl RasterGpu {
                     {
                         id -= 1;
                     }
-                    let view = self.spatial_view(layer, encoder, slot)?;
-                    let [width, height] = layer.size.map(|n| (n * 2) as u16);
-                    if u32::from(width) != view.texture().width()
-                        || u32::from(height) != view.texture().height()
+                    let spatial = self.spatial_view(layer, encoder, slot)?;
+                    let [width, height] = spatial.active_extent;
+                    if width != spatial.view.texture().width()
+                        || height != spatial.view.texture().height()
                     {
+                        let width = u16::try_from(width).map_err(|_| {
+                            RenderError::FrameRender(format!(
+                                "spatial layer width {width} exceeds Vello GPU's u16 texture limit"
+                            ))
+                        })?;
+                        let height = u16::try_from(height).map_err(|_| {
+                            RenderError::FrameRender(format!(
+                                "spatial layer height {height} exceeds Vello GPU's u16 texture limit"
+                            ))
+                        })?;
                         spatial_regions.push((id, RectU16::new(0, 0, width, height)));
                     }
-                    spatial_textures.insert(id, view);
+                    spatial_textures.insert(id, spatial.view);
                     resolved.push(Draw::Texture {
                         id,
                         rect: layer.bounds,
@@ -267,10 +286,10 @@ impl RasterGpu {
         layer: &Arc<SpatialLayer>,
         encoder: &mut CommandEncoder,
         slot: usize,
-    ) -> Result<TextureView, RenderError> {
-        let max = self.device.limits().max_texture_dimension_2d.min(2048);
+    ) -> Result<SpatialRaster, RenderError> {
+        let max = self.device.limits().max_texture_dimension_2d.min(u32::from(u16::MAX));
         if layer.patches.is_empty()
-            || layer.size.iter().any(|&n| n == 0 || n > max / 2)
+            || layer.size.iter().any(|&n| n == 0 || n > max)
             || layer.bounds.is_zero_area()
         {
             return Err(RenderError::FrameRender("invalid spatial layer extent".into()));
@@ -329,12 +348,28 @@ impl RasterGpu {
             // Store an independently submitted texture. Dropping a caller's
             // unsubmitted encoder cannot invalidate a later cache hit.
             let mut ready = self.device.create_command_encoder(&Default::default());
-            let view = spatial.encode(&self.device, &mut ready, layer, &views, usize::MAX);
+            let extent = layer.size.map(|n| n * 2);
+            let tiled = layer.size.iter().any(|&n| n > spatial::MAX_UNTILED_EXTENT)
+                || extent.iter().any(|&n| n > max);
+            let (view, active_extent) =
+                spatial.encode(&self.device, &mut ready, layer, &views, usize::MAX, tiled);
             self.queue.submit([ready.finish()]);
-            self.still_layer = Some((layer.clone(), view.clone()));
-            Ok(view)
+            let raster = SpatialRaster {
+                view,
+                active_extent,
+            };
+            self.still_layer = Some((layer.clone(), raster.clone()));
+            Ok(raster)
         } else {
-            Ok(spatial.encode(&self.device, encoder, layer, &views, slot))
+            let extent = layer.size.map(|n| n * 2);
+            let tiled = layer.size.iter().any(|&n| n > spatial::MAX_UNTILED_EXTENT)
+                || extent.iter().any(|&n| n > max);
+            let (view, active_extent) =
+                spatial.encode(&self.device, encoder, layer, &views, slot, tiled);
+            Ok(SpatialRaster {
+                view,
+                active_extent,
+            })
         }
     }
 

@@ -56,25 +56,7 @@ impl Timeline {
         if cut == Cut::Drop {
             return;
         }
-        if cut == Cut::Intersects {
-            items.patches = None;
-        }
-        if color[3] > 0.
-            && let Some(patches) = &mut items.patches
-        {
-            // These shapes share depth through the reference raster.
-            if color[3] != 1.
-                || g.kind == Kind::Cylinder
-                || g.mesh.as_deref().is_some_and(mesh_needs_reference)
-            {
-                items.patches = None;
-            } else if matches!(g.kind, Kind::Box | Kind::Sphere) {
-                patches::collect(patches, id, sample, g, pose, cam, world, items.light, color);
-                if patches.len() > patches::MAX_PATCHES {
-                    items.patches = None;
-                }
-            }
-        }
+        configure_gpu_solid_patches(items, id, sample, g, pose, cam, world, color, cuts, cut);
         let start = items.solids.len();
         let mut bounds: Option<Rect> = None;
         let gpu_mesh = items.patches.is_some() && color[3] > 0.;
@@ -109,7 +91,7 @@ impl Timeline {
             }
             bounds = Some(bounds.map_or(piece_bounds, |b| b.union(piece_bounds)));
             if color[3] > 0. {
-                if piece_cut == Cut::Intersects {
+                if piece_cut == Cut::Intersects && stroke {
                     items.patches = None;
                 } else if stroke
                     && let Some(patches) = &mut items.patches
@@ -149,7 +131,17 @@ impl Timeline {
             );
         } else if let Some(instance) = &g.mesh {
             if gpu_mesh {
-                bounds = submit_imported_mesh(instance, id, cam, pose, world, color, g.flat, items);
+                bounds = submit_imported_mesh(
+                    instance,
+                    id,
+                    cam,
+                    pose,
+                    world,
+                    color,
+                    g.flat,
+                    cuts.filter(|_| cut == Cut::Intersects).cloned(),
+                    items,
+                );
             } else {
                 collect_imported_mesh(
                     instance,
@@ -174,6 +166,7 @@ impl Timeline {
                         id,
                         scale: 1.,
                         texture: None,
+                        sections: None,
                     }
                     .submit(items, cam, world),
                 );
@@ -305,6 +298,56 @@ impl Timeline {
         let mut diagnostics = self.eval_caches.runtime_diagnostics.borrow_mut();
         if !diagnostics.contains(&diagnostic) {
             diagnostics.push(diagnostic);
+        }
+    }
+}
+
+fn configure_gpu_solid_patches(
+    items: &mut Contents,
+    id: EntityId,
+    sample: ModelSample,
+    geometry: &ProjectedGeometry,
+    pose: Pose,
+    camera: Camera,
+    world: Affine,
+    color: [f32; 4],
+    cuts: Option<&Arc<[SectionPlane]>>,
+    cut: Cut,
+) {
+    let sectioned_gpu_supported = cut != Cut::Intersects
+        || (geometry.kind == Kind::Box || geometry.mesh.is_some())
+            && cuts.is_some_and(|planes| {
+                let scale = geometry.mesh.as_ref().map_or(1., |instance| instance.scale);
+                sections::gpu_clip_planes(Some(planes.as_ref()), pose, scale).is_some()
+            });
+    if !sectioned_gpu_supported {
+        items.patches = None;
+    }
+    if color[3] > 0.
+        && let Some(patches) = &mut items.patches
+    {
+        // These shapes share depth through the reference raster.
+        if color[3] != 1.
+            || geometry.kind == Kind::Cylinder
+            || geometry.mesh.as_deref().is_some_and(mesh_needs_reference)
+        {
+            items.patches = None;
+        } else if matches!(geometry.kind, Kind::Box | Kind::Sphere) {
+            patches::collect(
+                patches,
+                id,
+                sample,
+                geometry,
+                pose,
+                camera,
+                world,
+                items.light,
+                color,
+                cuts.filter(|_| cut == Cut::Intersects).map(|planes| planes.as_ref()),
+            );
+            if patches.len() > patches::MAX_PATCHES {
+                items.patches = None;
+            }
         }
     }
 }
@@ -451,7 +494,7 @@ fn arrow_head(
 }
 
 fn mesh_needs_reference(instance: &MeshInstance) -> bool {
-    instance.asset.parts.iter().any(|part| {
+    instance.draw_parts().any(|(part, _)| {
         instance.replacement.as_ref().or(part.texture.as_ref()).is_some_and(|texture| {
             // Guaranteed by the WebGL2 downlevel limits.
             texture.image.width.max(texture.image.height) > 2048
@@ -474,22 +517,22 @@ fn submit_imported_mesh(
     world: Affine,
     color: [f32; 4],
     flat: bool,
+    sections: Option<Arc<[SectionPlane]>>,
     items: &mut Contents,
 ) -> Option<Rect> {
     instance
-        .asset
-        .parts
-        .iter()
-        .map(|part| {
+        .draw_parts()
+        .map(|(part, mesh)| {
             DeferredMesh {
-                mesh: part.mesh.clone(),
-                pose,
+                mesh: mesh.clone(),
+                pose: part_pose(instance, part, pose),
                 color: mesh_tint(color, part.color),
                 flat,
                 order: items.serial,
                 id,
                 scale: instance.scale,
                 texture: instance.replacement.as_ref().or(part.texture.as_ref()).cloned(),
+                sections: sections.clone(),
             }
             .submit(items, camera, world)
         })
@@ -506,15 +549,34 @@ fn collect_imported_mesh(
     light: V3,
     add_geometry: &mut impl FnMut((Geometry, Rect), SolidPaint),
 ) {
-    for part in &instance.asset.parts {
+    for (part, mesh) in instance.draw_parts() {
         let tint = mesh_tint(color, part.color);
         let texture = instance.replacement.as_ref().or(part.texture.as_ref());
-        collect_mesh(&part.mesh, camera, pose, world, instance.scale, &mut |piece, triangle| {
-            let paint =
-                mesh_paint(tint, flat, light, camera, &piece.0, &part.mesh, texture, triangle);
+        let pose = part_pose(instance, part, pose);
+        collect_mesh(mesh, camera, pose, world, instance.scale, &mut |piece, triangle| {
+            let paint = mesh_paint(tint, flat, light, camera, &piece.0, mesh, texture, triangle);
             add_geometry(piece, paint);
         });
     }
+}
+
+fn part_pose(
+    instance: &MeshInstance,
+    part: &crate::timeline::model_asset::ModelPart,
+    pose: Pose,
+) -> Pose {
+    if instance.node.is_some() {
+        return pose;
+    }
+    let Some(node) = part.node_pose else {
+        return pose;
+    };
+    pose.compose(Pose {
+        o: node.origin.map(|value| value * instance.scale),
+        u: node.u,
+        v: node.v,
+        n: node.n,
+    })
 }
 
 fn mesh_paint(
@@ -569,6 +631,7 @@ pub(super) struct DeferredMesh {
     id: EntityId,
     scale: f64,
     texture: Option<SpatialTexture>,
+    sections: Option<Arc<[SectionPlane]>>,
 }
 
 impl DeferredMesh {
@@ -583,6 +646,7 @@ impl DeferredMesh {
             (!self.flat).then_some(items.light),
             self.scale,
             self.texture.clone(),
+            self.sections.as_deref(),
         );
         items.patches.as_mut().expect("GPU mesh requires a patch list").push(patch);
         items.deferred_meshes.push(self);
@@ -612,7 +676,7 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
                 Solid {
                     id: m.id,
                     bounds,
-                    sections: None,
+                    sections: m.sections.clone(),
                     paint,
                     geometry,
                 },

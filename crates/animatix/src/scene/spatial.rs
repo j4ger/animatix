@@ -92,6 +92,14 @@ pub struct SpatialPatch {
     pub color: [f32; 4],
     /// Geometry and shading used by this draw.
     pub shape: SpatialShape,
+    /// Section half-spaces `dot(normal, point) + offset >= 0` in this
+    /// patch's actor-local model coordinates. Mesh vertex positions use their
+    /// source model coordinates; quad patches use `clip_positions`.
+    pub section_planes: Vec<[f64; 4]>,
+    /// Actor-local model coordinates for the four projected quad corners.
+    /// Used to test section half-spaces without depending on the view or
+    /// raster viewport. Mesh patches test their source vertices directly.
+    pub clip_positions: [[f64; 3]; 4],
     /// Mounted paint composited over the face color.
     pub artwork: Option<FaceArtwork>,
 }

@@ -776,6 +776,7 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `Cylinder` | Model | `@top`, `@bottom` → Surface |
 | `Tube` | Model | No child slots in Model |
 | `Anchor` | Canvas, Model, Surface | No child slots |
+| `Mesh3D` | Model | Default → Model |
 <!-- generated-spatial-table:end -->
 
 ## Space3D
@@ -818,6 +819,38 @@ GLB imports the default scene's static triangle primitives, preserving node tran
 and converting +Y up to +Z up. Both formats retain the model origin. Set a positive
 `unit_scale` to convert units, then animate `xyz` and `rotate_deg` to place the mesh.
 Mesh3D shares depth with other actors in the space.
+
+To animate a GLB part on the ordinary timeline, declare another Mesh3D actor with
+`node:"Rotor"`, using its exact case-sensitive GLB node name. The selected node keeps
+its GLB rest transform and pivot; its `xyz` and `rotate_deg` keyframes apply in that
+node's local frame. A selected Mesh3D draws only that node's primitives, so a
+`texture:"finish.png"` replacement affects that part alone. The node must have a mesh
+and a unique name in the GLB; duplicate names are diagnosed, and node-path selection
+is not supported. Empty transform nodes cannot be selected. Ancestor transforms are
+included in the selected node's rest pose. Mesh3D child actors inherit that pose, so
+an `Anchor` child can expose a point for a canvas annotation. Put independently
+selected nodes beside one another inside a `Group` (or under identity Group wrappers):
+the GLB ancestor transforms are already included in each node's rest pose, so nesting
+one selected part under another applies both poses. Child `Anchor.xyz` values use
+the node's local axes and model-space units after `unit_scale`. Multiply source-unit
+coordinates by that scale when matching a point in the imported geometry.
+
+```amx
+#0s
+  rig: Space3D, at:(320,200), view:"iso" {
+    assembly: Group {
+      body: Mesh3D, source:"valve.glb", node:"Housing"
+      handle: Mesh3D, source:"valve.glb", node:"Handle" {
+        tip: Anchor, xyz:(0,24,0)
+      }
+    }
+  }
+#1s
+  handle.rotate_deg = (0,90,0) [1s]
+```
+
+An unselected Mesh3D still imports and draws the whole GLB as one static actor.
+STL imports remain single meshes and do not accept `node`.
 
 STL uses `color`. Opaque GLB materials use their base color and embedded PNG or
 JPEG textures. Set `texture:"finish.png"` to replace the base-color image on a
