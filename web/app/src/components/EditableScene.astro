@@ -85,6 +85,7 @@ const poster = url(posterPath);
     <SourceEditor id={workspace ? 'source-code' : `${sourcePanel}-code`} describedBy={sourceStatus} {source}/>
     <div class="source-footer">
       <p id={sourceStatus} class="source-status" role="status"></p>
+      <slot name="source-actions"/>
       <button class="reset-source" type="button" aria-label={t('web-reset-source')} disabled>{labels.reset}</button>
     </div>
     <details id={workspace ? 'diagnostics' : undefined} class="source-diagnostics" data-inline={!workspace || undefined}>

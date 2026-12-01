@@ -32,8 +32,8 @@ let speaker_level = 1
   shot.seat.view.phones.scale = 1.19 [1.4s, ease:ease_in_out]
 #8s
 #cue:speaker
-  caption.text = "Both pressures add at the ear."
+  caption.text = "Peaks meet troughs. The wave at your ear shrinks."
 #12s
-  caption.text = if speaker_level == 1 { "The train keeps moving. This tone cancels." } else { "A weaker speaker leaves some rumble." }
+  caption.text = if speaker_level == 1 { "The train keeps moving. This tone cancels." } else { "Unequal waves leave some rumble." }
 #16s
 #cue:ear

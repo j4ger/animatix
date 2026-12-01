@@ -18,7 +18,11 @@ const title = choose(language, 'Change one line', '改一行，看看会怎样')
     </li>)}
   </ul>
   <div hidden data-mini-editor>
-    <template><EditableScene id={entries[0].id} {title} workspace download/></template>
+    <template>
+      <EditableScene id={entries[0].id} {title} workspace download>
+        <button slot="source-actions" type="button" data-replay-edit hidden>{choose(language, 'Replay edit', '重播修改后的动画')}</button>
+      </EditableScene>
+    </template>
   </div>
 </section>
 <script>

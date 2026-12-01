@@ -38,4 +38,4 @@ config { canvas_size:(800,450), duration:18 }
   study.prints.circle_print.opacity = 1 [0.35s]
   study.outline.square.opacity = 0 [0.2s]
   study.solid.view = perspective [1.6s, ease:ease_in_out]
-  study.caption.text = "Three outlines. One solid."
+  study.caption.text = "Three views. One solid."

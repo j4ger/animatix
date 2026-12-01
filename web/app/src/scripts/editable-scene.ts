@@ -48,6 +48,7 @@ function bindEditableScene(sample: HTMLElement) {
   const editor = panel.querySelector('textarea')!;
   const guide = panel.querySelector<HTMLElement>('.source-guide')!;
   const highlight = bindSourceEditor(editor, () => loadPlayerModule(shell.dataset.module!), updateKeyframes);
+  const replayEdit = panel.querySelector<HTMLButtonElement>('[data-replay-edit]');
   const reset = panel.querySelector<HTMLButtonElement>('.reset-source')!;
   const status = panel.querySelector<HTMLElement>('.source-status')!;
   const preset = sample.querySelector<HTMLSelectElement>('[data-scene-preset]');
@@ -281,6 +282,7 @@ function bindEditableScene(sample: HTMLElement) {
   function updateControls() {
     controls.disabled = busy || reading;
     slider.disabled = busy || reading || !player;
+    if (replayEdit) replayEdit.hidden = busy || reading || !player || editor.value !== compiled || compiled === canonical;
     reset.disabled = reading || !id || (editor.value === original && compiled === original);
     editor.readOnly = reading || !id;
     sample.toggleAttribute('data-scene-busy', busy || reading);
@@ -661,6 +663,11 @@ function bindEditableScene(sample: HTMLElement) {
     else setPanel(false);
   });
   slider.addEventListener('change', revealCurrentCell);
+  replayEdit?.addEventListener('click', () => {
+    signalInteraction();
+    seek(0);
+    play();
+  });
   reset.addEventListener('click', () => {
     if (workspace && hasUnsaved() && !confirm(t('web-client-editor-confirm-reset'))) return;
     cancelQueuedBuild();

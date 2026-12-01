@@ -12,6 +12,7 @@ let ink = hex_color("eff5e6")
 #0s
   scene.background_color = hex_color("152f38")
   title: Text, at:(38,51), text_anchor:"left", text:"Light from the Sun", font_size:36, font_weight:700, color:ink
+  sun: Text, at:(142,85), text:"Sun", font_size:18, color:light
   axis: Line, from:(142,100), to:(142,307), stroke:hex_color("56737a"), stroke_width:2
   for au,i in orbit_au {
     let width = 324 * au / longest

@@ -93,7 +93,7 @@ pub component ExposurePrint(start_angle: Num, speed: Num, source_center: Vec2, p
     self.in_flight.frozen.rotor.rotation = shot_angle(shot)
     self.in_flight.at = source_center + (print_center - source_center) * travel
     self.in_flight.scale = closeup_scale + (print_scale - closeup_scale) * travel
-    self.in_flight.opacity = if age < 0 || delivered { 0 } else { 0.56 + 0.44 * blend }
+    self.in_flight.opacity = if age < 0 || delivered { 0 } else { 0.32 + 0.68 * blend }
     self.in_flight.frozen.rotor.valve.opacity = 1 - travel * (1 - valve)
 
     self.current.saved.rotor.rotation = shot_angle(if delivered { shot } else { max(0, shot - 1) })

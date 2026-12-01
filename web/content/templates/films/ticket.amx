@@ -57,7 +57,7 @@ pub component PaperTicket {
     }
     scan: Line, from:(-110,-108), to:(110,-108), stroke:green, stroke_width:3, opacity:0
   }
-  pub fn read_code() {
+  pub fn scan_sweep() {
     return #{
       self.body.scan.at = (0,0)
       self.body.scan.opacity = 1 [100ms]
@@ -69,6 +69,19 @@ pub component PaperTicket {
 }
 
 pub component CodeNotes {
+  // Recorded decoder results for this symbol at the two tested tear positions.
+  pub fn report_scan(tear: Vec2) {
+    let scan = if tear == small_tear {
+      {"ADMIT ONE", "The reader recovered the text."}
+    } else {
+      if tear == large_tear { {"NO READ", "Too much of this code is gone."} }
+      else { {"Untested tear.", "Try scanning the ticket."} }
+    }
+    return #{
+      self.result.text = scan[0]
+      self.detail.text = scan[1]
+    }
+  }
   kicker: Text, at:(0,-110), text_anchor:"left", text:"TICKET READER", font_size:16, letter_spacing:2, color:vermilion
   result: Text, at:(0,-56), text_anchor:"left", text:"One torn ticket.", font_size:34, font_weight:700, color:black
   detail: Text, at:(0,-9), text_anchor:"left", text:"Will it still scan?", font_size:21, color:black

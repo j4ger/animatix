@@ -53,6 +53,28 @@ async function cueJourney(cdp, record) {
   record({kind:'cue-changes',changes});
 }
 
+async function replayEditedRoute(cdp) {
+  const source = await cdp.evaluate("document.querySelector('#source-code').value");
+  const changeSource = value => cdp.evaluate(`(() => {
+    const editor = document.querySelector('#source-code');
+    editor.value = ${JSON.stringify(value)};
+    editor.dispatchEvent(new Event('input', {bubbles:true}));
+  })()`);
+  await changeSource(source.replace('[2s,', '[8s,'));
+  await until('route includes the entire edited draw', () => cdp.evaluate(`
+    document.querySelector('amx-player').duration === 8.4 && !document.querySelector('[data-replay-edit]').hidden
+  `));
+  await cdp.evaluate("document.querySelector('[data-replay-edit]').click()");
+  await until('edited route plays from the start', () => cdp.evaluate(`
+    document.querySelector('.sample-play').hasAttribute('data-playing') &&
+    document.querySelector('amx-player').time > 0 && document.querySelector('amx-player').time < 2
+  `));
+  await changeSource(source);
+  await until('restoring the route clears the replay action', () => cdp.evaluate(`
+    document.querySelector('amx-player').duration < 8 && document.querySelector('[data-replay-edit]').hidden
+  `));
+}
+
 export async function journey(cdp, contract, capture, record, checkErrors) {
   const diagnose = async label => {
     if(process.env.SMOKE_DIAGNOSTICS==='1') await cdp.evaluate(`window.__smokeDiagnostics?.sample(${JSON.stringify(label)})`);
@@ -91,7 +113,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     await until('wheel recording plays', () => cdp.evaluate("document.querySelector('[data-hero-film]').currentTime > 0.1"));
     await cdp.evaluate(`(() => {
       document.querySelector('[data-hero-film]').pause();
-      document.querySelector('[data-mini="rolling-counter"]').click();
+      document.querySelector('[data-mini="trace-a-route"]').click();
     })()`);
     await until('shared sketch editor opens', () => cdp.evaluate("!document.querySelector('[data-mini-editor]').hidden && !!document.querySelector('amx-player')"));
   }
@@ -117,6 +139,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
       await checkErrors();
       return cdp.evaluate(`__smoke.ready.has(${players}[${index}])`);
     });
+    if (contract.action === 'preview') await replayEditedRoute(cdp);
     if (contract.action === 'load') await playReadyScene(cdp, contract);
     if (contract.name === 'cues') await cueJourney(cdp, record);
     if (contract.action === 'edit') {

@@ -30,23 +30,26 @@ component ProofPrint(label: Str, silhouette: Str) {
   if silhouette == "square" {
     mark: Rect, size:(54,54), color:charcoal
   }
-  name: Text, at:(0,39), text:label, font_size:12, font_weight:650, color:charcoal
+  name: Text, at:(0,39), text:label, font_size:17, font_weight:650, color:charcoal
 }
 
 pub component ProjectionStudy {
+  let center = (400,249)
+  let model_scale = 1.2
+  let half = radius * model_scale
   prints: Row, at:(400,225), scale:1.48, gap:16 {
     circle_print: ProofPrint, label:"TOP", silhouette:"round"
     triangle_print: ProofPrint, label:"END", silhouette:"pointed"
     square_print: ProofPrint, label:"SIDE", silhouette:"square"
   }
-  solid: Space3D, at:(400,249), scale:1.2, view:perspective, opacity:0, light_dir:(-0.4,-0.7,1) {
+  solid: Space3D, at:center, scale:model_scale, view:perspective, opacity:0, light_dir:(-0.4,-0.7,1) {
     part: RoofCut
   }
-  outline: Group, at:(400,249) {
-    circle: Ellipse, size:(197,197), fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0
+  outline: Group, at:center {
+    circle: Ellipse, size:(2*half,2*half), fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0
     triangle: Path, fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0,
-      commands:{move_to(0,-98.4),line_to(98.4,98.4),line_to(-98.4,98.4),close()}
-    square: Rect, size:(197,197), fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0
+      commands:{move_to(0,-half),line_to(half,half),line_to(-half,half),close()}
+    square: Rect, size:(2*half,2*half), fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0
   }
   caption: Text, at:(400,400), text:"Could these be the same object?", font_size:25, font_weight:600, color:charcoal
 }

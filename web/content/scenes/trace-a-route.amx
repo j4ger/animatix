@@ -1,4 +1,4 @@
-config { canvas_size:(640,360), duration:4 }
+config { canvas_size:(640,360) }
 
 #0s
   scene.background_color = hex_color("f1e8d0")
