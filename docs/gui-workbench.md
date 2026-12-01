@@ -78,7 +78,8 @@ name. Click the graph icon on a keyed property row to show the read-only curve
 directly underneath that row; click again to close it. Vector and color tracks
 offer a channel selector beside the graph. The graph shares the Timeline time
 scale and playhead, and clicking or dragging it seeks the preview. It shows
-compiled keyframe interpolation, not subsequent expression or layout effects.
+the compiler's sampled track values, including the easing and interpolation of
+the selected property. Subsequent expression and layout effects are not plotted.
 Edit the source to change the animation. For standalone curve comparison,
 use **Toggle Curve Comparison** in the command palette to open or close the
 optional **Curves** tab.

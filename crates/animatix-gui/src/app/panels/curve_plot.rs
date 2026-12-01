@@ -1,9 +1,9 @@
 //! Read-only F-curve sampling, mapping and painting for curve review.
 
 use animatix::timeline::{
-    EntityId, PROPERTY_REGISTRY, Timeline, ValueType, allowed_property_indices,
+    EntityId, PROPERTY_REGISTRY, PropertySchema, PropertyValue, Timeline, ValueType,
+    allowed_property_indices,
 };
-use animatix_syntax::easing::Easing;
 use egui::{Color32, Painter, Pos2, Rect, Stroke};
 use eparts::Theme;
 
@@ -11,7 +11,7 @@ use crate::app::design_tokens::semantic::{canvas, curve};
 use crate::app::design_tokens::spatial::STROKE_WIDTH;
 
 /// Number of polyline segments used to approximate one eased keyframe span.
-const SEGMENTS_PER_SPAN: usize = 20;
+const SEGMENTS_PER_SPAN: u64 = 20;
 
 /// One read-only sampled channel of one animated property.
 #[derive(Debug, Clone)]
@@ -25,142 +25,118 @@ pub(crate) struct CurveChannel {
     pub color: Color32,
     /// Sampled keyframes as `(time_s, value)`.
     pub points: Vec<(f64, f32)>,
-    /// Easing for the segment ending at the matching point index.
-    pub segment_easing: Vec<Easing>,
+    entity: EntityId,
+    property: &'static PropertySchema,
+    component: usize,
 }
 
-/// Sample channels with at least two keyframes through the World field bundle,
-/// including shape-tier properties.
+pub(crate) struct CurveTrace<'a> {
+    pub channel: &'a CurveChannel,
+    pub samples: Vec<(f64, f32)>,
+}
+
+impl CurveChannel {
+    /// Sample only plotted channels, using the engine's track reads between
+    /// keyframes rather than reconstructing interpolation from the endpoints.
+    pub(crate) fn trace(&self, timeline: &Timeline) -> CurveTrace<'_> {
+        let mut samples = Vec::new();
+        if let Some(first) = self.points.first() {
+            samples.push(*first);
+        }
+        for pair in self.points.windows(2) {
+            let start = animatix::time::sample_tick_millis(pair[0].0);
+            let end = animatix::time::sample_tick_millis(pair[1].0);
+            let span = end.saturating_sub(start);
+            let segments = span.min(SEGMENTS_PER_SPAN);
+            for step in 1..segments {
+                let time_ms = start + span.saturating_mul(step) / segments;
+                let value = timeline.world().read_property_value_or_default(
+                    self.entity,
+                    self.property,
+                    time_ms,
+                );
+                if let Some(value) = channel_value(&value, self.component) {
+                    samples.push((time_ms as f64 / 1000.0, value));
+                }
+            }
+            samples.push(pair[1]);
+        }
+        CurveTrace {
+            channel: self,
+            samples,
+        }
+    }
+}
+
+fn channel_value(value: &PropertyValue, component: usize) -> Option<f32> {
+    match value {
+        PropertyValue::F32(v) if component == 0 => Some(*v),
+        PropertyValue::Vec2(v) => v.get(component).copied(),
+        PropertyValue::Vec3(v) => v.get(component).copied(),
+        PropertyValue::Vec4(v) | PropertyValue::Color(v) => v.get(component).copied(),
+        _ => None,
+    }
+}
+
+/// Collect exact keyframe values for graphable properties of one actor.
 pub(crate) fn collect_curves(
     timeline: &Timeline,
     actor: &str,
     id: EntityId,
     theme: Theme,
 ) -> Vec<CurveChannel> {
-    let mut curves: Vec<CurveChannel> = Vec::new();
-
-    let caps = timeline.world().caps(id);
-    let actor_type = timeline.world().actor_type(id);
+    let world = timeline.world();
+    let mut curves = Vec::new();
+    let caps = world.caps(id);
+    let actor_type = world.actor_type(id);
     for &idx in &allowed_property_indices(&caps, actor_type) {
         let schema = &PROPERTY_REGISTRY[idx];
-        let kf_times = timeline.world().list_keyframes(id, schema.name);
-        if kf_times.len() < 2 {
+        let times = world.list_keyframes(id, schema.name);
+        if times.len() < 2 {
             continue;
         }
-
         let value_type = if actor_type == "Space3D" && schema.name == "view" {
             ValueType::Vec2
         } else {
-            timeline.world().property_value_type(id, schema)
+            world.property_value_type(id, schema)
         };
-        let mut push = |label: String, color: Color32, _channel: usize, points: Vec<(f64, f32)>| {
-            if points.len() < 2 {
-                return;
+        let suffixes: &[&str] = match value_type {
+            ValueType::F32 => &[""],
+            ValueType::Vec2 => &["X", "Y"],
+            ValueType::Vec3 => &["X", "Y", "Z"],
+            ValueType::Vec4 | ValueType::Color => &["R", "G", "B", "A"],
+            _ => continue,
+        };
+        let mut channels: [Vec<_>; 4] = Default::default();
+        for time_ms in times {
+            let value = world.read_property_value_or_default(id, schema, time_ms);
+            for (component, points) in channels.iter_mut().take(suffixes.len()).enumerate() {
+                if let Some(v) = channel_value(&value, component) {
+                    points.push((time_ms as f64 / 1000.0, v));
+                }
             }
-            let segment_easing = kf_times
-                .iter()
-                .map(|time_ms| {
-                    timeline
-                        .world()
-                        .keyframe_easing_for(id, schema.name, *time_ms)
-                        .unwrap_or(Easing::Linear)
-                })
-                .collect();
+        }
+        for (component, (suffix, points)) in suffixes.iter().zip(channels).enumerate() {
+            if points.len() < 2 {
+                continue;
+            }
+            let label = if suffix.is_empty() {
+                schema.name.to_owned()
+            } else {
+                format!("{}.{suffix}", schema.name)
+            };
             curves.push(CurveChannel {
                 base_label: label.clone(),
                 label,
-                actor: actor.to_string(),
-                color,
+                actor: actor.to_owned(),
+                color: channel_color(theme, value_type, component),
                 points,
-                segment_easing,
+                entity: id,
+                property: schema,
+                component,
             });
-        };
-
-        match value_type {
-            ValueType::F32 => {
-                let mut points = Vec::new();
-                for time_ms in &kf_times {
-                    if let animatix::timeline::PropertyValue::F32(v) =
-                        timeline.world().read_property_value_or_default(id, schema, *time_ms)
-                    {
-                        points.push((*time_ms as f64 / 1000.0, v));
-                    }
-                }
-                push(schema.name.to_string(), channel_color(theme, value_type, 0), 0, points);
-            },
-            ValueType::Vec3 => {
-                let mut channels = [Vec::new(), Vec::new(), Vec::new()];
-                for t in &kf_times {
-                    if let animatix::timeline::PropertyValue::Vec3(v) =
-                        timeline.world().read_property_value_or_default(id, schema, *t)
-                    {
-                        for (c, value) in channels.iter_mut().zip(v) {
-                            c.push((*t as f64 / 1000., value));
-                        }
-                    }
-                }
-                for (i, (name, channel)) in ["X", "Y", "Z"].into_iter().zip(channels).enumerate() {
-                    push(
-                        format!("{}.{}", schema.name, name),
-                        channel_color(theme, value_type, i),
-                        i,
-                        channel,
-                    );
-                }
-            },
-            ValueType::Vec2 => {
-                let mut x_points = Vec::new();
-                let mut y_points = Vec::new();
-                for time_ms in &kf_times {
-                    if let animatix::timeline::PropertyValue::Vec2(v) =
-                        timeline.world().read_property_value_or_default(id, schema, *time_ms)
-                    {
-                        x_points.push((*time_ms as f64 / 1000.0, v[0]));
-                        y_points.push((*time_ms as f64 / 1000.0, v[1]));
-                    }
-                }
-                push(
-                    format!("{}.X", schema.name),
-                    channel_color(theme, value_type, 0),
-                    0,
-                    x_points,
-                );
-                push(
-                    format!("{}.Y", schema.name),
-                    channel_color(theme, value_type, 1),
-                    1,
-                    y_points,
-                );
-            },
-            ValueType::Vec4 | ValueType::Color => {
-                let mut ch: [Vec<(f64, f32)>; 4] = Default::default();
-                for time_ms in &kf_times {
-                    let value =
-                        match timeline.world().read_property_value_or_default(id, schema, *time_ms)
-                        {
-                            animatix::timeline::PropertyValue::Vec4(v) => Some(v),
-                            animatix::timeline::PropertyValue::Color(v) => Some(v),
-                            _ => None,
-                        };
-                    if let Some(v) = value {
-                        for (i, slot) in ch.iter_mut().enumerate() {
-                            slot.push((*time_ms as f64 / 1000.0, v[i]));
-                        }
-                    }
-                }
-                for (i, suffix) in ["R", "G", "B", "A"].iter().enumerate() {
-                    push(
-                        format!("{}.{}", schema.name, suffix),
-                        channel_color(theme, value_type, i),
-                        i,
-                        std::mem::take(&mut ch[i]),
-                    );
-                }
-            },
-            _ => {},
         }
     }
-
     curves
 }
 
@@ -372,14 +348,12 @@ fn pad_range(min_val: f32, max_val: f32) -> (f32, f32) {
     }
 }
 
-pub(crate) fn value_window(curves: &[&CurveChannel]) -> (f32, f32) {
+pub(crate) fn value_window<'a>(samples: impl IntoIterator<Item = &'a (f64, f32)>) -> (f32, f32) {
     let mut min_val = f32::INFINITY;
     let mut max_val = f32::NEG_INFINITY;
-    for curve in curves {
-        for (_, v) in &curve.points {
-            min_val = min_val.min(*v);
-            max_val = max_val.max(*v);
-        }
+    for (_, v) in samples {
+        min_val = min_val.min(*v);
+        max_val = max_val.max(*v);
     }
     pad_range(min_val, max_val)
 }
@@ -424,23 +398,19 @@ pub(crate) fn draw_value_grid(painter: &Painter, axis: &Axis, theme: Theme) {
 pub(crate) fn draw_curve(
     painter: &Painter,
     axis: &Axis,
-    curve: &CurveChannel,
+    trace: &CurveTrace<'_>,
     current_time_s: f64,
     theme: Theme,
 ) {
-    for i in 0..curve.points.len().saturating_sub(1) {
-        let (t0, v0) = curve.points[i];
-        let (t1, v1) = curve.points[i + 1];
-        let easing = curve.segment_easing.get(i + 1).copied().unwrap_or(Easing::Linear);
-
-        let mut prev = axis.point(t0, v0);
-        for s in 1..=SEGMENTS_PER_SPAN {
-            let progress = s as f32 / SEGMENTS_PER_SPAN as f32;
-            let (time_s, val) = sample_span((t0, v0), (t1, v1), easing, progress);
-            let curr = axis.point(time_s, val);
-            painter.line_segment([prev, curr], Stroke::new(2.0, curve.color));
-            prev = curr;
-        }
+    let curve = trace.channel;
+    for span in trace.samples.windows(2) {
+        painter.line_segment(
+            [
+                axis.point(span[0].0, span[0].1),
+                axis.point(span[1].0, span[1].1),
+            ],
+            Stroke::new(2.0, curve.color),
+        );
     }
 
     for (time_s, val) in &curve.points {
@@ -459,11 +429,6 @@ pub(crate) fn draw_curve(
             );
         }
     }
-}
-
-fn sample_span(a: (f64, f32), b: (f64, f32), easing: Easing, progress: f32) -> (f64, f32) {
-    let eased = animatix_syntax::easing::apply_easing(progress, easing);
-    (a.0 + (b.0 - a.0) * f64::from(progress), a.1 + (b.1 - a.1) * eased)
 }
 
 /// Shared test fixture: two `Rect`s animating the same property.
@@ -496,11 +461,54 @@ mod tests {
     }
 
     #[test]
-    fn eased_values_do_not_distort_the_time_axis() {
-        let easing = Easing::EaseIn;
-        let (time, value) = sample_span((2.0, 50.0), (4.0, 150.0), easing, 0.5);
-        assert_eq!(time, 3.0);
-        assert!(value < 100.0, "expected ease-in below linear midpoint: {value}");
+    fn curve_samples_use_compiled_track_values_without_moving_the_time_axis() {
+        let source = r#"
+#0s
+r: Rect, rotation: 0, at: (100, 100)
+r.rotation = 1.047197551 [1s, ease: spring(2, 9)]
+r.at = (200, 300) [1s, ease: spring(2, 9)]
+
+#1.25s
+r.rotation = 2.094395102 [1s, ease: linear]
+"#;
+        let (ast, errors) = animatix_syntax::parser::parse_source(source);
+        assert!(errors.is_empty(), "{errors:?}");
+        let timeline = Timeline::build(&ast.unwrap());
+        let id = timeline.get_entity_id("r").unwrap();
+        let curves = collect_curves(&timeline, "r", id, Theme::default());
+        for (label, expected) in [
+            ("rotation", std::f32::consts::FRAC_PI_3),
+            ("position.Y", 300.0),
+        ] {
+            let channel = curves.iter().find(|c| c.label == label).unwrap();
+            let trace = channel.trace(&timeline);
+            assert_eq!(trace.samples.iter().find(|(t, _)| *t == 0.35), Some(&(0.35, expected)));
+            assert!(trace.samples.iter().find(|(t, _)| *t == 0.70).unwrap().1 < expected);
+            for point in &channel.points {
+                assert!(trace.samples.contains(point));
+            }
+        }
+    }
+
+    #[test]
+    fn curve_range_includes_real_spatial_overshoot() {
+        let source = r#"
+#0s
+space: Space3D, at: (320, 180) {
+    ball: Sphere, xyz: (0, 0, 0), radius: 20
+}
+ball.xyz = (0, 0, 60) [1s, ease: spring(2, 9)]
+"#;
+        let (ast, errors) = animatix_syntax::parser::parse_source(source);
+        assert!(errors.is_empty(), "{errors:?}");
+        let timeline = Timeline::build(&ast.unwrap());
+        let id = timeline.get_entity_id("ball").unwrap();
+        let curves = collect_curves(&timeline, "ball", id, Theme::default());
+        let z = curves.iter().find(|channel| channel.label == "xyz.Z").unwrap();
+        let trace = z.trace(&timeline);
+        let crest = trace.samples.iter().find(|(t, _)| *t == 0.35).unwrap().1;
+        assert!((crest - 89.79).abs() < 0.01, "crest={crest}");
+        assert!(value_window(&trace.samples).1 >= crest);
     }
 
     #[test]

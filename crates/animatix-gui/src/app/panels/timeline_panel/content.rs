@@ -434,8 +434,8 @@ impl TimelineRowCtx<'_> {
                     .find(|c| c.base_label == active)
                     .or_else(|| options.first().copied())
             {
-                current_y +=
-                    self.draw_curve_row(ui, prop_top, prop_bot, prop_name, channel, &options);
+                current_y += self
+                    .draw_curve_row(ui, timeline, prop_top, prop_bot, prop_name, channel, &options);
             }
         }
 
@@ -445,6 +445,7 @@ impl TimelineRowCtx<'_> {
     fn draw_curve_row(
         &mut self,
         ui: &mut egui::Ui,
+        timeline: &Timeline,
         prop_top: f32,
         prop_bot: f32,
         property: &str,
@@ -460,7 +461,7 @@ impl TimelineRowCtx<'_> {
             ui,
             rect,
             self.coords,
-            channel,
+            &channel.trace(timeline),
             self.scene_offset,
             self.preview,
             self.commands,

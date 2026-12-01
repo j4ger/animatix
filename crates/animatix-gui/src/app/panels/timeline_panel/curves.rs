@@ -6,7 +6,7 @@ use super::TimelineCoords;
 use crate::app::PreviewPaneState;
 use crate::app::commands::{ActionQueue, Command};
 use crate::app::design_tokens::{spatial::STROKE_WIDTH, typography::TextRole};
-use crate::app::panels::curve_plot::{self, Axis, CurveChannel};
+use crate::app::panels::curve_plot::{self, Axis, CurveChannel, CurveTrace};
 
 pub(super) fn lane_height(available: f32) -> f32 {
     // Keep the narration and curve on screen together in the default split.
@@ -154,7 +154,7 @@ pub(super) fn lane(
     ui: &mut egui::Ui,
     rect: Rect,
     coords: &TimelineCoords,
-    channel: &CurveChannel,
+    trace: &CurveTrace<'_>,
     scene_offset: f64,
     preview: &PreviewPaneState,
     commands: &mut ActionQueue,
@@ -163,6 +163,7 @@ pub(super) fn lane(
     if !ui.is_rect_visible(rect) {
         return;
     }
+    let channel = trace.channel;
     let theme = eparts::theme(ui);
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, theme.palette.surface.base);
@@ -187,7 +188,7 @@ pub(super) fn lane(
         return;
     }
     let plot = lane.shrink2(Vec2::new(0.0, 10.0));
-    let axis = curve_axis(plot, coords, channel, scene_offset);
+    let axis = curve_axis(plot, coords, &trace.samples, scene_offset);
     let paint = painter.with_clip_rect(lane.intersect(ui.clip_rect()));
     curve_plot::draw_grid_lines(&paint, &axis);
     if has_value_labels {
@@ -207,7 +208,7 @@ pub(super) fn lane(
     curve_plot::draw_curve(
         &paint,
         &axis,
-        channel,
+        trace,
         animatix::time::scene_local_seconds(preview.playback.current_time_s(), scene_offset),
         theme,
     );
@@ -235,10 +236,10 @@ pub(super) fn lane(
 fn curve_axis(
     plot: Rect,
     coords: &TimelineCoords,
-    channel: &CurveChannel,
+    samples: &[(f64, f32)],
     scene_offset: f64,
 ) -> Axis {
-    let (min, max) = curve_plot::value_window(&[channel]);
+    let (min, max) = curve_plot::value_window(samples);
     Axis::new(plot, coords.visible_s, min, max)
         .with_time_window(coords.scroll_s - scene_offset, coords.visible_s)
 }
@@ -345,7 +346,16 @@ mod tests {
                     ..RawInput::default()
                 },
                 |ui| {
-                    lane(ui, rect, &coords, &channel, 8.0, &preview, &mut commands, false);
+                    lane(
+                        ui,
+                        rect,
+                        &coords,
+                        &channel.trace(&timeline),
+                        8.0,
+                        &preview,
+                        &mut commands,
+                        false,
+                    );
                     use super::super::keyframes::{KeyframeRenderCtx, render_property_keyframes};
                     let mut kf = KeyframeRenderCtx {
                         coords: &coords,
@@ -405,7 +415,18 @@ mod tests {
                     screen_rect: Some(rect.expand(100.0)),
                     ..RawInput::default()
                 },
-                |ui| lane(ui, rect, &coords, &channel, 8.0, &preview, &mut commands, false),
+                |ui| {
+                    lane(
+                        ui,
+                        rect,
+                        &coords,
+                        &channel.trace(&timeline),
+                        8.0,
+                        &preview,
+                        &mut commands,
+                        false,
+                    )
+                },
             );
             output.textures_delta.clear();
         }
@@ -431,7 +452,7 @@ mod tests {
         let axis = curve_axis(
             Rect::from_min_size(pos2(120.0, 0.0), Vec2::new(400.0, 80.0)),
             &coords,
-            &curve,
+            &curve.trace(&timeline).samples,
             8.0,
         );
         assert!(

@@ -81,7 +81,8 @@ pub(crate) fn curves_panel_ui(ctx: &mut CurvesContext<'_>, ui: &mut egui::Ui) {
         return;
     }
     let duration = ctx.scene_duration_s.max(0.1);
-    let (min, max) = curve_plot::value_window(&visible);
+    let traces: Vec<_> = visible.iter().map(|curve| curve.trace(timeline)).collect();
+    let (min, max) = curve_plot::value_window(traces.iter().flat_map(|trace| &trace.samples));
     let axis = Axis::new(plot, duration, min, max);
     draw_ruler(&painter, ruler, &axis, duration, theme);
     let ruler_response =
@@ -98,8 +99,9 @@ pub(crate) fn curves_panel_ui(ctx: &mut CurvesContext<'_>, ui: &mut egui::Ui) {
     let painter = painter.with_clip_rect(plot.intersect(ui.clip_rect()));
     curve_plot::draw_value_grid(&painter, &axis, theme);
     let current = ctx.preview.playback.current_time_s() - ctx.scene_offset_s;
-    for curve in visible {
-        curve_plot::draw_curve(&painter, &axis, curve, current, theme);
+    for trace in &traces {
+        let curve = trace.channel;
+        curve_plot::draw_curve(&painter, &axis, trace, current, theme);
         for (index, (time, value)) in curve.points.iter().enumerate() {
             let position = axis.point(*time, *value);
             painter.circle_filled(position, 3.0, curve.color);
