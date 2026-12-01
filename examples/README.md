@@ -18,6 +18,27 @@ the same component method playing on an actor and on particles of different
 ages. Open the single AMX file to edit both the leaf and the emitter.
 [Watch the four-second comparison](../docs/assets/particle-lifecycle.mp4).
 
+## The universe in 615 cuts
+
+Follow a point inside a leaf’s carbon atom as its surrounding box shrinks from
+the size of the observable universe to the Planck scale. Each cut halves one
+side of the box. After three cuts all three edges are half as long. The amber
+dot marks the retained corner and the upper readout tracks the longest edge.
+[Watch the 8:45 film](../docs/assets/universe-in-halves.mp4) ·
+[Playground](https://amx.j4ger.dev/playground/?scene=universe-in-halves) ·
+[AMX source](../web/content/scenes/universe-in-halves.amx)
+
+The 32 chapter starts follow Quantum Slice’s
+[Cutting the Universe in Half Until the Planck Length](https://www.youtube.com/watch?v=eKRdjG4Cwoc).
+This silent interpretation uses original diagrams and motion. Intermediate cut
+counts pace the illustrations to the relevant scale. The 615th cut leaves a
+cube about 1.71 × 10⁻³⁵ m across, close to the Planck length of 1.62 × 10⁻³⁵ m.
+
+```sh
+animatix timeline web/content/scenes/universe-in-halves.amx
+animatix image web/content/scenes/universe-in-halves.amx --time 272 -o leaf.png
+```
+
 ## Home films
 
 Each entry schedules the shots. Its imported component owns the geometry and

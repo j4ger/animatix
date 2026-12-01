@@ -1,0 +1,137 @@
+let bark = hex_color("b48e58")
+let pine = hex_color("52866f")
+let fern = hex_color("98c380")
+let lime = hex_color("cdd591")
+let dark_leaf = hex_color("315f56")
+let copper = hex_color("d99463")
+
+component Tree {
+  trunk: Path, color:bark, commands:{move_to(-6,54),line_to(-3,-3),line_to(-29,-27),line_to(-22,-28),line_to(0,-11),line_to(19,-38),line_to(25,-39),line_to(5,-2),line_to(7,55),close()}
+  for i in range(0,34) {
+    let a = i*2.39996
+    let r = 3.8*sqrt(i)
+    let x = r*cos(a)*1.75
+    let y = -28+r*sin(a)
+    let d = 24+7*sin(i*8)
+    crown[i]: Ellipse, at:(x,y), size:(d,d*0.89), color:lerp_color(pine,fern,(1-sin(a))/2)
+  }
+}
+
+component Leaf {
+  blade: Path, color:pine, commands:{move_to(-78,41),curve_to(-64,-26,-5,-49,81,-44),curve_to(59,17,14,51,-78,41),close()}
+  lit: Path, color:fern, commands:{move_to(-77,40),curve_to(-65,-21,-8,-47,80,-44),quad_to(8,6,-77,40),close()}
+  rib: Path, fill_opacity:0, stroke:lime, stroke_width:2.5,
+    commands:{move_to(-94,49),quad_to(-4,8,80,-44)}
+  for i in range(0,7) {
+    let p = (-61+i*18,33-i*9.5)
+    let breadth = sin((i+1)*pi/8)
+    upper[i]: Line, from:p, to:p+(10,-36*breadth), stroke:pine, stroke_width:1.6
+    lower[i]: Line, from:p, to:p+(32*breadth,9*breadth), stroke:lime, stroke_width:1.1
+  }
+}
+
+component Grana {
+  link: Path, fill_opacity:0, stroke:fern, stroke_width:2.8,
+    commands:{move_to(-85,13),quad_to(-52,4,-37,12),quad_to(-10,25,9,4),quad_to(38,-9,59,5),line_to(83,1)}
+  for i in range(0,4) {
+    for j in range(0,5) {
+      let n = i*5+j
+      disk[n]: Ellipse, at:(-65+i*42,9+8*sin(i*3)-j*4.3), size:(38,10),
+        color:pine, stroke:lime, stroke_width:1.3
+    }
+  }
+}
+
+component CellWalls {
+  for row in range(0,6) {
+    for col in range(0,5) {
+      let cell_index = row*5+col
+      let px = (col-2)*53+(row%2)*18 + 2*sin(cell_index)
+      let py = (row-2)*37
+      wall[cell_index]: Polygon, at:(px,py), points:{(-26,-13),(-17,-21),(18,-18),(28,-7),(24,13),(13,20),(-19,16)},
+        color:dark_leaf, stroke:fern, stroke_width:2
+      chloroplast[cell_index]: Ellipse, at:(px-12,py-7), size:(12,5), color:lime, rotation:-0.4
+    }
+  }
+}
+
+component LandInk(chapter: Num) {
+  if chapter == 13 || chapter == 14 {
+    far: Polygon, color:dark_leaf, points:{(-124,11),(-81,-27),(-64,-15),(-25,-65),(-10,-50),(11,-74),(65,-21),(96,-46),(124,-21),(124,122),(-124,122)}
+    near: Polygon, color:pine, points:{(-121,15),(-79,-11),(-52,9),(-6,-35),(14,-21),(38,-46),(67,-6),(123,-30),(124,122),(-123,122)}
+    if chapter == 13 {
+      base: Polygon, color:copper, points:{(-124,17),(-70,28),(-17,17),(41,23),(124,14),(124,123),(-124,123)}
+      for i in range(0,4) {
+        seam[i]: Path, at:(0,12+i*17), fill_opacity:0, stroke:bark, stroke_width:4,
+          commands:{move_to(-128,22),quad_to(-81,33,-31,20),quad_to(10,8,54,17),quad_to(87,26,125,10)}
+      }
+    }
+    if chapter == 14 {
+      snow: Polygon, color:lime, points:{(-37,-50),(-25,-65),(-10,-50),(-20,-54),(-26,-51),(-29,-55)}
+      ridge: Path, fill_opacity:0, stroke:fern, stroke_width:2.1,
+        commands:{move_to(-97,52),quad_to(-53,25,-20,42),quad_to(19,62,66,34),line_to(122,25)}
+    }
+  }
+  if chapter == 15 {
+    // Aerial canopy. Individual crowns overlap on the slope, with their lit
+    // edges all facing the same way. One tree fills the next field of view.
+    for i in range(0,82) {
+      let row = floor(i/9)
+      let x = (i%9-4)*29 + 10*sin(7*i)
+      let y = (row-4)*27 + 8*cos(5*i)
+      let diameter = 27 + 8*sin(i*2.4)
+      shadow[i]: Ellipse, at:(x+2,y+3), size:(diameter+4,diameter*0.88), color:dark_leaf
+      crown[i]: Ellipse, at:(x,y), size:(diameter,diameter*0.82), color:lerp_color(pine,fern,0.5+0.2*cos(i))
+      rim[i]: Path, at:(x-1,y-2), commands:{move_to(-8,0),quad_to(-7,-7,1,-7),quad_to(5,-9,9,-3)},
+        fill_opacity:0, stroke:fern, stroke_width:1.5
+    }
+  }
+  if chapter == 16 { oak: Group, at:(0,6), scale:1.85 { form: Tree } }
+  if chapter == 17 {
+    branch: Path, stroke:bark, stroke_width:8, fill_opacity:0,
+      commands:{move_to(-91,100),quad_to(-35,4,82,-88)}
+    for i in range(0,9) {
+      let x = -70+i*16
+      let y = 72-i*15
+      let tilt = if i%2==0 { -1.65 } else { 0.16 }
+      blade[i]: Path, at:(x,y), rotation:tilt, color:if i%2==0 { pine } else { fern },
+        commands:{move_to(0,0),quad_to(9,-25,44,-18),quad_to(33,4,0,0),close()}
+      rib[i]: Line, from:(x,y), to:(x+36*cos(tilt)-(-15)*sin(tilt),y+36*sin(tilt)-15*cos(tilt)),
+        stroke:lime, stroke_width:1.1
+    }
+  }
+  if chapter == 18 { leaf: Group, scale:1.2 { ink: Leaf } }
+  if chapter == 19 { veins: Group, at:(-10,3), scale:3.2 { ink: Leaf } }
+  if chapter == 20 || chapter == 21 {
+    tissue: Group, scale:if chapter == 20 { 0.9 } else { 1.55 } { cells: CellWalls }
+    if chapter == 21 {
+      plastid: Ellipse, at:(8,12), size:(145,78), color:pine, stroke:lime, stroke_width:3
+      thylakoids: Group, at:(8,12), scale:0.66 { stacks: Grana }
+    }
+  }
+  if chapter == 22 { thylakoids: Group, scale:1.35 { stacks: Grana } }
+  if chapter == 23 {
+    // Schematic macrocycle and phytol tail. Mg marks the coordinated metal.
+    for i in range(0,4) {
+      let a = pi*i/2+pi/4
+      let p = (-15+37*cos(a),-12+37*sin(a))
+      ring[i]: Polygon, at:p, rotation:a-pi/2, color:dark_leaf, stroke:lime, stroke_width:2,
+        points:{(0,-21),(20,-5),(14,17),(-13,17),(-21,-5)}
+      bond[i]: Line, from:p, to:(-15,-12), stroke:fern, stroke_width:1.4
+    }
+    metal: Ellipse, at:(-15,-12), size:(27,27), color:lime
+    mg: Text, at:(-15,-12), text:"Mg", font_size:13, font_weight:700, color:dark_leaf
+    tail: Path, stroke:fern, stroke_width:3, fill_opacity:0,
+      commands:{move_to(25,19),line_to(42,33),line_to(56,25),line_to(69,43),line_to(80,38),line_to(91,55),line_to(103,48)}
+  }
+}
+
+pub component LandView(chapter: Num, span: Num) {
+  field: Mask, clip:window {
+    window: Ellipse, size:(230,230)
+    illustration: LandInk, chapter:chapter
+  }
+  always {
+    self.field.illustration.scale = 1 + 0.12*ease_in_out(linear_progress(t,0,span))
+  }
+}

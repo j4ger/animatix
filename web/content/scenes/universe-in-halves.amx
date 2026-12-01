@@ -1,0 +1,296 @@
+// An original chapter-timed interpretation of Quantum Slice’s universe-halving film.
+// first and last specify completed cuts at each chapter boundary. The clock runs
+// continuously across edits and holds the final cube after cut 615.
+import "universe-in-halves/slice.amx"
+import "universe-in-halves/sky.amx"
+import "universe-in-halves/life.amx"
+import "universe-in-halves/quantum.amx"
+
+config { canvas_size:(800,450) }
+
+# Observer
+config { duration:12 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:0, last:12, span:12, lead:2, material:hex_color("6f9cae"),
+    heading:"The observable universe", note:"Start with 93 billion light-years. Keep the half containing one carbon atom."
+  subject: SkyView, at:(597,185), chapter:0, span:12
+play Web [cut, 0s]
+
+# Web
+config { duration:11 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:12, last:24, span:11, material:hex_color("6c9ca7"),
+    heading:"The cosmic web", note:"Galaxies gather along filaments around immense, nearly empty regions."
+  subject: SkyView, at:(597,185), chapter:1, span:11
+play Supercluster [cut, 0s]
+
+# Supercluster
+config { duration:16 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:24, last:39, span:16, material:hex_color("6e9d9e"),
+    heading:"Our supercluster", note:"One branch of the web contains the galaxies in our supercluster."
+  subject: SkyView, at:(597,185), chapter:2, span:16
+play LocalGroup [cut, 0s]
+
+# LocalGroup
+config { duration:16 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:39, last:57, span:16, material:hex_color("6b9fa8"),
+    heading:"The Local Group", note:"The Milky Way and Andromeda share a small group of galaxies."
+  subject: SkyView, at:(597,185), chapter:3, span:16
+play MilkyWay [cut, 0s]
+
+# MilkyWay
+config { duration:15 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:57, last:66, span:15, material:hex_color("7ea4bb"),
+    heading:"The Milky Way", note:"The Sun lies inside this spiral galaxy, well away from its bright center."
+  subject: SkyView, at:(597,185), chapter:4, span:15
+play Arm [cut, 0s]
+
+# Arm
+config { duration:16 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:66, last:90, span:16, material:hex_color("78a5ad"),
+    heading:"Our spiral arm", note:"Follow one section of the stellar disk toward the Sun."
+  subject: SkyView, at:(597,185), chapter:5, span:16
+play Neighbors [cut, 0s]
+
+# Neighbors
+config { duration:14 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:90, last:110, span:14, material:hex_color("7caeb2"),
+    heading:"Neighboring stars", note:"The Sun is one star among neighbors separated by light-years."
+  subject: SkyView, at:(597,185), chapter:6, span:14
+play Oort [cut, 0s]
+
+# Oort
+config { duration:16 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:110, last:117, span:16, material:hex_color("83b9b8"),
+    heading:"The Oort cloud", note:"A distant reservoir of icy bodies is thought to surround the Sun."
+  subject: SkyView, at:(597,185), chapter:7, span:16
+play Interstellar [cut, 0s]
+
+# Interstellar
+config { duration:16 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:117, last:138, span:16, material:hex_color("72a7ad"),
+    heading:"Interstellar space", note:"Between the distant cloud and the planets lie vast stretches of space."
+  subject: SkyView, at:(597,185), chapter:8, span:16
+play Solar [cut, 0s]
+
+# Solar
+config { duration:22 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:138, last:168, span:22, material:hex_color("83a8ac"),
+    heading:"The solar system", note:"The outer orbits give way to the inner planets as the box shrinks."
+  subject: SkyView, at:(597,185), chapter:9, span:22
+play Dot [cut, 0s]
+
+# Dot
+config { duration:12 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:168, last:180, span:12, material:hex_color("859eb2"),
+    heading:"A pale blue dot", note:"From far away, all of Earth fits inside a point of light."
+  subject: SkyView, at:(597,185), chapter:10, span:12
+play Lunar [cut, 0s]
+
+# Lunar
+config { duration:19 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:180, last:198, span:19, material:hex_color("80a2ae"),
+    heading:"The Moon’s orbit", note:"The Moon circles Earth at an average distance of about 384,000 km."
+  subject: SkyView, at:(597,185), chapter:11, span:19
+play Earth [cut, 0s]
+
+# Earth
+config { duration:19 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:198, last:219, span:19, material:hex_color("79ada8"),
+    heading:"Planet Earth", note:"The selected atom is on land, in a leaf near Earth’s surface."
+  subject: SkyView, at:(597,185), chapter:12, span:19
+play Crust [cut, 0s]
+
+# Crust
+config { duration:13 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:219, last:228, span:13, material:hex_color("b18e76"),
+    heading:"The crust", note:"The crust forms the thin outer shell beneath the landscape."
+  subject: LandView, at:(597,185), chapter:13, span:13
+play Mountains [cut, 0s]
+
+# Mountains
+config { duration:14 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:228, last:239, span:14, material:hex_color("92a886"),
+    heading:"The mountains", note:"Mountain ridges fill the shrinking field of view."
+  subject: LandView, at:(597,185), chapter:14, span:14
+play Forest [cut, 0s]
+
+# Forest
+config { duration:15 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:239, last:254, span:15, material:hex_color("7ca57d"),
+    heading:"A forest", note:"The mountain slope resolves into individual tree crowns."
+  subject: LandView, at:(597,185), chapter:15, span:15
+play Tree [cut, 0s]
+
+# Tree
+config { duration:11 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:254, last:264, span:11, material:hex_color("7fa97a"),
+    heading:"One tree", note:"The chosen atom is in the canopy of this tree."
+  subject: LandView, at:(597,185), chapter:16, span:11
+play Crown [cut, 0s]
+
+# Crown
+config { duration:14 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:264, last:279, span:14, material:hex_color("83ac76"),
+    heading:"Inside the crown", note:"Follow a single branch out to its leaves."
+  subject: LandView, at:(597,185), chapter:17, span:14
+play Leaf [cut, 0s]
+
+# Leaf
+config { duration:13 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:279, last:295, span:13, material:hex_color("83ac76"),
+    heading:"One leaf", note:"Inside this leaf, chlorophyll absorbs light for photosynthesis."
+  subject: LandView, at:(597,185), chapter:18, span:13
+play Veins [cut, 0s]
+
+# Veins
+config { duration:16 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:295, last:308, span:16, material:hex_color("96af75"),
+    heading:"Leaf veins", note:"Branching veins carry water and sugars through the leaf."
+  subject: LandView, at:(597,185), chapter:19, span:16
+play Halfway [cut, 0s]
+
+# Halfway
+config { duration:10 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:308, last:312, span:10, material:hex_color("9bb574"),
+    heading:"Halfway through the cuts", note:"At cut 308, the retained piece is already smaller than a millimeter."
+  subject: LandView, at:(597,185), chapter:20, span:10
+play Cell [cut, 0s]
+
+# Cell
+config { duration:24 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:312, last:333, span:24, material:hex_color("91a97b"),
+    heading:"A cell and its chloroplast", note:"A chloroplast inside a leaf cell contains the membranes we follow next."
+  subject: LandView, at:(597,185), chapter:21, span:24
+play Thylakoids [cut, 0s]
+
+# Thylakoids
+config { duration:16 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:333, last:354, span:16, material:hex_color("8fa971"),
+    heading:"Thylakoid membranes", note:"Flattened membrane sacs form stacks inside the chloroplast."
+  subject: LandView, at:(597,185), chapter:22, span:16
+play Chlorophyll [cut, 0s]
+
+# Chlorophyll
+config { duration:14 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:354, last:367, span:14, material:hex_color("a4ad78"),
+    heading:"Chlorophyll", note:"A light-absorbing ring surrounds magnesium and carries a long tail."
+  subject: LandView, at:(597,185), chapter:23, span:14
+play Carbon [cut, 0s]
+
+# Carbon
+config { duration:15 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:367, last:386, span:15, material:hex_color("a69bb9"),
+    heading:"One carbon atom", note:"The dots sketch an electron probability cloud around the nucleus."
+  subject: QuantumView, at:(597,185), chapter:24, span:15
+play Empty [cut, 0s]
+
+# Empty
+config { duration:19 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:386, last:411, span:19, material:hex_color("9b92ae"),
+    heading:"Almost empty space", note:"The carbon nucleus occupies a tiny fraction of the atom’s volume."
+  subject: QuantumView, at:(597,185), chapter:25, span:19
+play Nucleus [cut, 0s]
+
+# Nucleus
+config { duration:10 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:411, last:416, span:10, material:hex_color("af90a8"),
+    heading:"The nucleus", note:"In carbon-12, six protons and six neutrons form the nucleus."
+  subject: QuantumView, at:(597,185), chapter:26, span:10
+play Proton [cut, 0s]
+
+# Proton
+config { duration:11 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:416, last:448, span:11, material:hex_color("ab8fa9"),
+    heading:"One proton", note:"Two up quarks and one down quark are the proton’s valence quarks."
+  subject: QuantumView, at:(597,185), chapter:27, span:11
+play Quark [cut, 0s]
+
+# Quark
+config { duration:28 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:448, last:477, span:28, material:hex_color("a19ab8"),
+    heading:"A quark", note:"Scattering experiments have found no internal structure in a quark."
+  subject: QuantumView, at:(597,185), chapter:28, span:28
+play Unknown [cut, 0s]
+
+# Unknown
+config { duration:40 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:477, last:557, span:40, material:hex_color("8d93ad"),
+    heading:"Beyond measured structure", note:"The box can keep shrinking on paper. Its interior is unknown."
+  subject: QuantumView, at:(597,185), chapter:29, span:40
+play Strings [cut, 0s]
+
+# Strings
+config { duration:19 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:557, last:591, span:19, material:hex_color("a098b7"),
+    heading:"Strings and quantum foam?", note:"These loops illustrate a hypothesis. Experiments have yet to resolve this scale."
+  subject: QuantumView, at:(597,185), chapter:30, span:19
+play Planck [cut, 0s]
+
+# Planck
+config { duration:19 }
+#0s
+  scene.background_color = night
+  study: SliceStudy, first:591, last:615, span:19, rest:6, material:hex_color("a193ae"),
+    heading:"Near the Planck length", note:"Our last cuts approach the scale where quantum gravity becomes important."
+  subject: QuantumView, at:(597,185), chapter:31, span:19
