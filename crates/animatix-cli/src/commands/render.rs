@@ -315,8 +315,9 @@ fn resolve_preset(
         .transpose()
 }
 
+pub(crate) const DEFAULT_HOLD_SECONDS: f64 = 1.0;
+
 /// Resolves export duration for a `BuildTarget` (single or multi-scene).
-#[cfg(feature = "video")]
 pub(super) fn resolve_duration(
     duration: Option<f64>,
     target: &BuildTarget,

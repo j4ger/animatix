@@ -65,6 +65,120 @@ fn still_image_keeps_the_same_boundary_as_storyboard() {
 }
 
 #[test]
+fn cut_sheet_shows_the_rendered_boundary_and_both_chapter_midpoints() {
+    if animatix_render::offscreen::OffscreenRenderer::new().is_err() {
+        assert!(std::env::var_os("ANIMATIX_REQUIRE_GPU").is_none(), "GPU required");
+        return;
+    }
+    let (directory, input) = common::temp_project(
+        "cut-sheet",
+        concat!(
+            "config { canvas_size: (64,64) }\n",
+            "# Red\nconfig { duration: 0.83 }\n#0s\nscene.background_color = red\n",
+            "mark: Rect, at: (12,20), size: (8,8), color: yellow\n",
+            "play Blue [fade, 200ms]\n",
+            "# Blue\nconfig { duration: 0.9 }\n#0s\nscene.background_color = blue\n",
+        ),
+    );
+    let output = directory.path().join("frames.png");
+    let run = |args: &[&str]| {
+        let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
+            .args(args)
+            .arg(&input)
+            .arg("-o")
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        image::open(&output).unwrap().to_rgba8()
+    };
+    let sheet = run(&[
+        "storyboard",
+        "--cuts",
+        "--hold",
+        "0",
+        "--fps",
+        "10",
+        "--tile-width",
+        "120",
+        "--tile-height",
+        "64",
+    ]);
+    assert_eq!(sheet.dimensions(), (272, 248));
+    let samples = [
+        (72, 88, "0.6"),
+        (200, 88, "0.7"),
+        (72, 204, "0.3"),
+        (200, 204, "1.1"),
+    ];
+    for (x, y, time) in samples {
+        let still = run(&["image", "--time", time]);
+        // A 64px square canvas fits the 120x64 tile between two 28px side bars.
+        for sy in 1..63 {
+            for sx in 0..64 {
+                assert_eq!(
+                    sheet.get_pixel(x - 32 + sx, y - 32 + sy),
+                    still.get_pixel(sx, sy),
+                    "sample at {time}s ({sx},{sy})"
+                );
+            }
+        }
+        assert_eq!(sheet.get_pixel(x - 33, y).0, [24, 24, 27, 255]);
+        assert_eq!(sheet.get_pixel(x + 32, y).0, [24, 24, 27, 255]);
+    }
+    assert_ne!(sheet.get_pixel(52, 76), sheet.get_pixel(72, 88), "off-center mark");
+    assert_ne!(sheet.get_pixel(72, 88), sheet.get_pixel(200, 88));
+    assert_ne!(sheet.get_pixel(200, 88), sheet.get_pixel(200, 204));
+}
+
+#[test]
+fn default_cut_review_includes_a_subframe_terminal_chapter_visible_during_the_hold() {
+    if animatix_render::offscreen::OffscreenRenderer::new().is_err() {
+        assert!(std::env::var_os("ANIMATIX_REQUIRE_GPU").is_none(), "GPU required");
+        return;
+    }
+    let (dir, input) = common::temp_project(
+        "cut-hold",
+        concat!(
+            "config { canvas_size: (64,64) }\n",
+            "# Lead\nconfig { duration: 0.14 }\n#0s\nscene.background_color = red\n",
+            "# End\nconfig { duration: 0.01 }\n#0s\nscene.background_color = blue\n",
+        ),
+    );
+    let output = dir.path().join("cuts.png");
+    let run = |extra: &[&str]| {
+        let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
+            .args([
+                "storyboard",
+                "--cuts",
+                "--fps",
+                "10",
+                "--tile-width",
+                "120",
+                "--tile-height",
+                "64",
+            ])
+            .args(extra)
+            .arg(&input)
+            .arg("-o")
+            .arg(&output)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        image::open(&output).unwrap().to_rgba8()
+    };
+    // The last authored frame is f1 at 0.1s. The first sampled blue frame is f2 in the hold.
+    let held = run(&[]);
+    assert_eq!(held.dimensions(), (272, 248));
+    let before = held.get_pixel(72, 88);
+    let after = held.get_pixel(200, 88);
+    assert!(before[0] > before[2] && after[2] > after[0]);
+    let unheld = run(&["--hold", "0"]);
+    assert_eq!(unheld.dimensions(), (144, 132));
+    assert_eq!(unheld.get_pixel(72, 88), before);
+}
+
+#[test]
 fn an_explicit_review_preserves_sub_millisecond_samples_and_local_state() {
     let source = r#"
 config { canvas_size: (64,64) }

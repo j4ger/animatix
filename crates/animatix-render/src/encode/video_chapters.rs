@@ -150,6 +150,7 @@ mod tests {
         assert_eq!(frame_at_or_after(0.281, 25.0), 8);
     }
 
+    #[cfg(feature = "video")]
     #[test]
     fn concatenating_chapter_frames_matches_the_full_render_with_transitions() {
         use animatix::timeline::DebugRenderOptions;

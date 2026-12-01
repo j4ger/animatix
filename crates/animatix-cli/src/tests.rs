@@ -277,6 +277,34 @@ fn positioned_diagnostics_are_left_alone() {
 }
 
 #[test]
+fn storyboard_cut_review_accepts_a_delivery_fps_and_rejects_ambiguous_sampling() {
+    use clap::Parser;
+    let parse = |options: &[&str]| {
+        crate::Args::try_parse_from(
+            ["animatix", "storyboard", "film.amx"]
+                .into_iter()
+                .chain(options.iter().copied()),
+        )
+    };
+    assert!(parse(&["--cuts"]).is_ok());
+    assert!(parse(&["--cuts", "--fps", "24", "--hold", "0"]).is_ok());
+    for options in [
+        &["--fps", "24"][..],
+        &["--cuts", "--fps", "0"],
+        &["--hold", "0"],
+        &["--cuts", "--hold", "-1"],
+        &["--cuts", "--hold", "NaN"],
+        &["--cuts", "--times", "1.5"],
+        &["--cuts", "--transition-from", "Intro"],
+        &["--cuts", "--compare", "before.amx"],
+        &["--cuts", "--cols", "1"],
+        &["--cuts", "--max-frames", "2"],
+    ] {
+        assert!(parse(options).is_err(), "{options:?}");
+    }
+}
+
+#[test]
 fn auto_storyboard_times_sample_start_cues_and_rest() {
     let source = r#"
 #0s

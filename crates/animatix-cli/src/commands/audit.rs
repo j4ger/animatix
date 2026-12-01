@@ -134,7 +134,7 @@ pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
         let sample_times = report.sample_times_s.clone();
         match crate::commands::storyboard::render_storyboard(
             &input,
-            None,
+            crate::commands::storyboard::Sampling::Auto,
             &set,
             None,
             None,
@@ -142,7 +142,6 @@ pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
             1536,
             0.005,
             false,
-            None, // auto-detect
             sample_times.len().max(2),
             false,
             Some(path.clone()),

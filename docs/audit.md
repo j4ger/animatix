@@ -62,7 +62,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | `check` / `lint` | 解析/构建诊断与静态 lint | - |
 | `measure` | 纯事实 JSON | `--display-width`，`kind: "measure"` |
 | `audit` | 事实 + 缺陷 + 有界 anchors | `--policy`, `--anchors`, `--candidates`, `--evidence`, `--delta`, `--budget`, `--fail-on` |
-| `storyboard` | 节拍感知 contact sheet | `--cols`, `--times`, `--max-frames`, `--compare`, `--scene`, `--transition-from` |
+| `storyboard` | 节拍感知 contact sheet | `--cols`, `--times`, `--max-frames`, `--compare`, `--scene`, `--transition-from`, `--cuts`, `--fps`, `--hold` |
 | `image --time <t>` | 单帧预览 (Remotion still) | - |
 | `baseline` | PNG 回归防护 | `--update`, `--threshold` |
 
@@ -145,6 +145,8 @@ badge: Rect, size: (40, 40)
 每个对象取边界高度最小的采样点。提供 `--evidence` 并成功渲染后，
 `evidence.display_frame_path` 指向实际缩放后的全帧。
 多行文字和复杂公式的整体边界可能比个别字形高。
+
+完整检查章节剪切时，运行 `animatix storyboard film.amx --cuts --fps 24 -o cuts.png`，将帧率设为交付视频的帧率（默认 30）。与视频导出一致，接触表默认在片尾停留一秒。用 `--hold` 指定交付时长中的片尾停留秒数，或用 `--hold 0` 在编排时长处结束。每行左侧是上一章的末帧，右侧是下一章的首帧，包括当时的实际转场混合。下方按播放顺序列出各章的中间帧。每个图块按原画布比例缩放，必要时留边。标题给出章名、全局时间和从零开始的帧号。在该帧率下没有输出帧的章节会跳过。
 
 检查跨幕重影时，运行 `animatix storyboard film.amx --transition-from Intro -o handoff.png`，将 `Intro` 换成出场的幕名。三格依次显示重叠前、中点和结束时的实际合成画面。零时长切换只取前后两格。用 `--times` 可以另外检查文字交接、运动经过刻度等具体时刻。
 

@@ -9,7 +9,7 @@ pub mod image;
 pub mod storyboard;
 #[cfg(feature = "video")]
 pub mod video;
-#[cfg(feature = "video")]
+#[cfg(any(feature = "video", feature = "raster-encode"))]
 mod video_chapters;
 
 #[cfg(feature = "video")]
@@ -37,7 +37,7 @@ pub use image::{
 #[cfg(feature = "raster-encode")]
 pub use storyboard::{
     StoryboardSettings, render_storyboard_comparison, render_storyboard_composition,
-    render_storyboard_timeline,
+    render_storyboard_cuts, render_storyboard_timeline,
 };
 
 #[cfg(feature = "video")]

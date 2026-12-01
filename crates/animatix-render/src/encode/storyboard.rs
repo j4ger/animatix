@@ -4,8 +4,11 @@ use animatix::composition::{BuildTarget, Composition};
 use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
 use tracing::info;
 
+mod cuts;
+pub use cuts::render_storyboard_cuts;
+
 use super::ExportError;
-use crate::offscreen::OffscreenRenderer;
+use crate::offscreen::{OffscreenRenderer, RenderedFrame};
 
 /// 5x7 ASCII bitmap font (32–126), one column per byte with the low bit at the top.
 #[rustfmt::skip]
@@ -111,13 +114,14 @@ const FONT_5X7: [[u8; 5]; 95] = [
 fn draw_text_5x7(
     img: &mut image::RgbaImage,
     text: &str,
+    width: u32,
     mut x: u32,
     y: u32,
     scale: u32,
     color: [u8; 4],
 ) {
     let (img_w, img_h) = img.dimensions();
-    for ch in text.chars() {
+    for ch in text.chars().take((width / (6 * scale)) as usize) {
         let code = ch as u32;
         if (32..=126).contains(&code) {
             let glyph = FONT_5X7[(code - 32) as usize];
@@ -300,7 +304,19 @@ pub fn render_storyboard_composition(
 
     let duration_s = composition.global_duration_s;
     let panels = build_panel_metadata(&settings.times, duration_s);
+    render_composition_panels(composition, settings, &panels, output_file, debug_options, |frame| {
+        normalize_frame_to_tile(frame, settings.tile_width, settings.tile_height)
+    })
+}
 
+fn render_composition_panels(
+    composition: &Composition,
+    settings: &StoryboardSettings,
+    panels: &[PanelMeta],
+    output_file: &std::path::Path,
+    debug_options: DebugRenderOptions,
+    resize: impl Fn(RenderedFrame) -> Result<RenderedFrame, ExportError>,
+) -> Result<usize, ExportError> {
     let mut renderer = OffscreenRenderer::new().map_err(ExportError::RendererCreation)?;
     let rw = settings.render_width.unwrap_or(settings.tile_width);
     let rh = settings.render_height.unwrap_or(settings.tile_height);
@@ -320,11 +336,10 @@ pub fn render_storyboard_composition(
             idx,
         )?;
 
-        let tile_frame = normalize_frame_to_tile(frame, settings.tile_width, settings.tile_height)?;
-        rendered_frames.push(tile_frame);
+        rendered_frames.push(resize(frame)?);
     }
 
-    assemble_and_save_grid(settings, &panels, &rendered_frames, output_file)?;
+    assemble_and_save_grid(settings, panels, &rendered_frames, output_file)?;
     info!("Storyboard saved to {} ({} frames)", output_file.display(), panels.len());
     Ok(panels.len())
 }
@@ -431,14 +446,14 @@ pub fn render_storyboard_comparison(
                 time_s,
                 label: format!("{label} {:.2}s", time_s),
             });
-            frames.push(fit_comparison_frame(frame, &settings)?);
+            frames.push(fit_frame_to_tile(frame, &settings)?);
         }
     }
     assemble_and_save_grid(&settings, &panels, &frames, output_file)?;
     Ok(panels.len())
 }
 
-fn fit_comparison_frame(
+fn fit_frame_to_tile(
     frame: crate::offscreen::RenderedFrame,
     settings: &StoryboardSettings,
 ) -> Result<crate::offscreen::RenderedFrame, ExportError> {
@@ -527,9 +542,24 @@ fn assemble_and_save_grid(
             }
         }
 
-        // Scale 2 makes 10x14 px glyphs, centered in the 24px header.
-        let text_y = y0 + (hdr_h.saturating_sub(14)) / 2;
-        draw_text_5x7(&mut canvas, &panel.label, x0 + 8, text_y, 2, [244, 244, 245, 255]);
+        let line_count = panel.label.lines().count().max(1) as u32;
+        let line_height = hdr_h / line_count;
+        // Bound chapter names to their own panel. Keep the original one-line headers
+        // at their existing scale and position for ordinary and comparison sheets.
+        let width = if line_count > 1 {
+            tile_w.saturating_sub(16)
+        } else {
+            u32::MAX
+        };
+        for (line, text) in panel.label.lines().enumerate() {
+            let scale = if text.chars().count() <= (width / 12) as usize {
+                2
+            } else {
+                1
+            };
+            let y = y0 + line as u32 * line_height + line_height.saturating_sub(7 * scale) / 2;
+            draw_text_5x7(&mut canvas, text, width, x0 + 8, y, scale, [244, 244, 245, 255]);
+        }
 
         let tile_y = y0 + hdr_h;
         for ty in 0..tile_h {

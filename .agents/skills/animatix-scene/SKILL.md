@@ -44,6 +44,8 @@ For a material-led scene, use the [visual review methods](../../../docs/visual-r
 
 Consult [geometry and clearance](references/geometry-and-clearance.md) for attachments, moving ports or overlaps, [layout and data](references/layout-data-qa.md) for charts, readouts or states identified by color, and [typed colors](references/colors.md) for color syntax. [Engine essentials](references/engine-essentials.md) covers opening visibility, timing and optional imagery.
 
+When changing scale, mark the subject while the audience can still see its surroundings. Carry that same mark into the closer view. For a multi-scene edit, `animatix storyboard FILE --cuts --fps N` puts the adjacent playback frames at each cut side by side. Use the delivery frame rate and check that the selected subject stays recognizable across the cut.
+
 ## Verify, then iterate
 
 Check build, size, and duration; render the opening, the informative interior of a move, and the held result at delivery size. Verify the actual paint, including the cue that carries the claim, the unchanged reference, and any risky pass. Watch playback when available. Ask what a fresh viewer can infer before reading the intended answer.

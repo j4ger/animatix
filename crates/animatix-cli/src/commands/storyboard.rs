@@ -15,18 +15,24 @@ use crate::frame_source::{
     DEFAULT_TOLERANCE, FrameView, frame_ink_fraction, render_frame_observable,
 };
 
+pub enum Sampling<'a> {
+    Auto,
+    Times(Vec<f64>),
+    Handoff(&'a str),
+    Cuts { fps: u32, hold: f64 },
+}
+
 pub fn run(
     input: &Path,
     set: &[(String, String)],
     compare: Option<(&Path, Option<&str>)>,
-    transition_from: Option<&str>,
+    sampling: Sampling<'_>,
     cols: Option<usize>,
     tile_width: Option<u32>,
     tile_height: Option<u32>,
     max_width: u32,
     min_ink: f64,
     fast: bool,
-    times: Option<Vec<f64>>,
     max_frames: usize,
     debug_bounds: bool,
     output: Option<PathBuf>,
@@ -43,7 +49,10 @@ pub fn run(
             max_width,
             min_ink,
             fast,
-            times,
+            match sampling {
+                Sampling::Times(times) => Some(times),
+                _ => None, // clap only permits automatic or explicit times with --compare.
+            },
             max_frames,
             debug_bounds,
             output,
@@ -52,7 +61,7 @@ pub fn run(
     } else {
         render_storyboard(
             input,
-            transition_from,
+            sampling,
             set,
             cols,
             tile_width,
@@ -60,7 +69,6 @@ pub fn run(
             max_width,
             min_ink,
             fast,
-            times,
             max_frames,
             debug_bounds,
             output,
@@ -82,7 +90,7 @@ pub fn run(
 #[allow(clippy::too_many_arguments)] // mirrors the CLI surface above
 pub(crate) fn render_storyboard(
     input: &Path,
-    transition_from: Option<&str>,
+    sampling: Sampling<'_>,
     set: &[(String, String)],
     cols: Option<usize>,
     tile_width: Option<u32>,
@@ -90,7 +98,6 @@ pub(crate) fn render_storyboard(
     max_width: u32,
     min_ink: f64,
     fast: bool,
-    times: Option<Vec<f64>>,
     max_frames: usize,
     debug_bounds: bool,
     output: Option<PathBuf>,
@@ -111,6 +118,11 @@ pub(crate) fn render_storyboard(
 
     // Bound the contact sheet width using the exporter's maximum of four
     // columns when the count is unspecified.
+    let cols = if matches!(sampling, Sampling::Cuts { .. }) {
+        Some(2)
+    } else {
+        cols
+    };
     let effective_cols = cols.unwrap_or(4).max(1) as u32;
     let margin = 12_u32;
     let gutter = 8_u32;
@@ -129,10 +141,15 @@ pub(crate) fn render_storyboard(
     let stem = input.file_stem().and_then(|s| s.to_str()).unwrap_or("storyboard");
     let output_file = output.unwrap_or_else(|| PathBuf::from(format!("{}_storyboard.png", stem)));
 
-    let sample_times = match (transition_from, times) {
-        (Some(from), _) => handoff::sample_times(&target, from)?,
-        (_, Some(ts)) => ts,
-        _ => select_storyboard_times(&target, max_frames, min_ink, fast),
+    let (sample_times, cut_clock) = match sampling {
+        Sampling::Handoff(from) => (handoff::sample_times(&target, from)?, None),
+        Sampling::Times(times) => (times, None),
+        Sampling::Auto => (select_storyboard_times(&target, max_frames, min_ink, fast), None),
+        Sampling::Cuts { fps, hold } => {
+            let authored_end = (hold == 0.0).then(|| target.duration_s());
+            let end = super::render::resolve_duration(authored_end, &target, hold, 0.5);
+            (Vec::new(), Some((fps, end)))
+        },
     };
 
     let settings = export::StoryboardSettings {
@@ -153,14 +170,20 @@ pub(crate) fn render_storyboard(
         ..Default::default()
     };
 
-    let result = match &target {
-        BuildTarget::SingleScene(timeline) => export::render_storyboard_timeline(
+    let result = match (&target, cut_clock) {
+        (BuildTarget::MultiScene(comp), Some((fps, end))) => {
+            export::render_storyboard_cuts(comp, fps, end, &settings, &output_file, debug_options)
+        },
+        (BuildTarget::SingleScene(_), Some(_)) => {
+            return Err("--cuts requires a composition with named scenes".into());
+        },
+        (BuildTarget::SingleScene(timeline), None) => export::render_storyboard_timeline(
             timeline.clone(),
             &settings,
             &output_file,
             debug_options,
         ),
-        BuildTarget::MultiScene(comp) => {
+        (BuildTarget::MultiScene(comp), None) => {
             export::render_storyboard_composition(comp, &settings, &output_file, debug_options)
         },
     };

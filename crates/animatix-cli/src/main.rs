@@ -115,7 +115,7 @@ struct VideoArgs {
 
     /// Seconds to hold the last frame after the last animation ends. Applied only when
     /// --duration is omitted.
-    #[arg(long, default_value_t = 1.0)]
+    #[arg(long, default_value_t = commands::render::DEFAULT_HOLD_SECONDS)]
     hold: f64,
 
     /// Output filename
@@ -261,6 +261,16 @@ enum Commands {
         /// Show the handoff leaving this named scene, including the middle of a timed overlap
         #[arg(long, conflicts_with_all = ["compare", "times"])]
         transition_from: Option<String>,
+        /// Review every chapter cut as adjacent output frames, followed by each chapter's midpoint
+        #[arg(long, conflicts_with_all = ["compare", "times", "transition_from", "cols", "max_frames", "fast", "min_ink"])]
+        cuts: bool,
+        /// Frame rate for --cuts
+        #[arg(long, requires = "cuts", default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..))]
+        fps: u32,
+        /// Final hold in seconds for --cuts. Use 0 to end at the authored duration.
+        #[arg(long, requires = "cuts", default_value_t = commands::render::DEFAULT_HOLD_SECONDS,
+            value_parser = commands::check::parse_sample_time)]
+        hold: f64,
         /// Number of columns in the grid (default: auto, up to 4)
         #[arg(short = 'c', long)]
         cols: Option<usize>,
@@ -656,6 +666,9 @@ fn dispatch(command: Commands, extensions: &CliExtensions) {
             compare,
             scene,
             transition_from,
+            cuts,
+            fps,
+            hold,
             cols,
             tile_width,
             tile_height,
@@ -671,14 +684,21 @@ fn dispatch(command: Commands, extensions: &CliExtensions) {
                 &input,
                 &set.overrides(),
                 compare.as_deref().map(|path| (path, scene.as_deref())),
-                transition_from.as_deref(),
+                if cuts {
+                    commands::storyboard::Sampling::Cuts { fps, hold }
+                } else if let Some(from) = &transition_from {
+                    commands::storyboard::Sampling::Handoff(from)
+                } else if let Some(times) = times {
+                    commands::storyboard::Sampling::Times(times)
+                } else {
+                    commands::storyboard::Sampling::Auto
+                },
                 cols,
                 tile_width,
                 tile_height,
                 max_width,
                 min_ink,
                 fast,
-                times,
                 max_frames,
                 debug_bounds,
                 output,
