@@ -30,7 +30,6 @@ const title = choose(language, 'Change one line', '改一行，看看会怎样')
     const panel = root.querySelector<HTMLElement>('[data-mini-editor]')!;
     const template = panel.querySelector('template')!;
     let editor: ReturnType<typeof editableScene> | undefined;
-    let request = 0;
     root.addEventListener('click', async (event) => {
       const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-mini]');
       if (!link || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -40,9 +39,8 @@ const title = choose(language, 'Change one line', '改一行，看看会怎样')
         editor = editableScene(panel.querySelector<HTMLElement>('[data-sample]')!);
       }
       const sample = panel.querySelector<HTMLElement>('[data-sample]')!;
-      if (sample.hasAttribute('data-scene-busy')) return;
+      if (!panel.hidden && sample.hasAttribute('data-scene-busy')) return;
       if (editor.hasUnsaved() && !confirm(clientUi()('web-client-playground-confirm-replace'))) return;
-      const token = ++request;
       const id = link.dataset.mini!;
       const path = link.dataset.source!;
       const title = link.textContent!.trim();
@@ -50,7 +48,6 @@ const title = choose(language, 'Change one line', '改一行，看看会怎样')
       editor.setReading(true);
       try {
         const source = await fetchSource(path);
-        if (token !== request) return;
         editor.replaceScene({id, path, title, canonical:source, source});
         const tokenToEdit = link.dataset.edit!;
         const lines = source.split('\n');
@@ -58,7 +55,7 @@ const title = choose(language, 'Change one line', '改一行，看看会怎样')
         if (line >= 0) editor.selectLine(line + 1, lines[line].indexOf(tokenToEdit), tokenToEdit.length);
         sample.scrollIntoView({block:'start'});
       } catch (error) {
-        if (token === request) editor.sourceError(error);
+        editor.sourceError(error);
       }
     });
   }
