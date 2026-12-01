@@ -454,3 +454,42 @@ fn frame_navigation_lands_on_the_export_grid_in_both_directions() {
     playback.frame_step_backward(25.0);
     assert_eq!(playback.current_time_s(), 1.88);
 }
+
+#[test]
+fn composition_keyframe_commands_keep_adjacent_millisecond_cues() {
+    use crate::app::{commands::Command, document::timeline_keyframe_times_s};
+
+    for (start, first, second, last) in [(2, 3.0, 3.001, 3.1), (3, 4.0, 4.001, 4.1)] {
+        let source = format!(
+            "config {{ canvas_size: (480, 270) }}\n\
+             # First\nconfig {{ duration: {start} }}\n#0s\nlead: Rect\n\
+             #{start}s\nlet phase = 1\n\
+             # Second\nconfig {{ duration: 2 }}\n#0s\nbase: Rect\nlet phase = 0\n\
+             #1s\nlet phase = 1\n#1001ms\nlet phase = 2\n#1100ms\nlet phase = 3\n",
+        );
+        let dir = crate::app::test_support::TestTempDir::new("adjacent-composition-keyframes");
+        let path = dir.path().join("cues.amx");
+        std::fs::write(&path, source).unwrap();
+        let mut shell = GuiShell::load(path, false);
+        let composition = shell.document_store.source.document.composition.as_ref().unwrap();
+        let boundary = f64::from(start);
+        assert!(composition.scenes["First"].timeline.keyframe_times_s().contains(&boundary));
+        assert!(composition.scenes["Second"].timeline.keyframe_times_s().contains(&0.0));
+        // Two scenes share the exact cut time, but the two later cues are distinct.
+        let times = timeline_keyframe_times_s(None, Some(composition), None);
+        assert_eq!(times.iter().filter(|&&t| t == boundary).count(), 1, "{times:?}");
+        shell.preview_store.preview.playback.scrub_to(boundary);
+
+        for (command, expected) in [
+            (Command::NextKeyframe, first),
+            (Command::NextKeyframe, second),
+            (Command::NextKeyframe, last),
+            (Command::PrevKeyframe, second),
+            (Command::PrevKeyframe, first),
+            (Command::PrevKeyframe, boundary),
+        ] {
+            shell.handle_command(command);
+            assert_eq!(shell.preview_store.preview.playback.current_time_s(), expected);
+        }
+    }
+}

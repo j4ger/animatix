@@ -55,7 +55,7 @@ rust-version = "1.95"
 # same Phosphor codepoints, so no widget code changes. Switch back to upstream
 # `egui-phosphor` as soon as it ships an egui-0.37 release.
 egui            = { version = "0.37.0" }
-eframe          = { version = "0.37.0", default-features = false, features = ["default_fonts", "wgpu", "x11", "wayland"] }
+eframe          = { version = "0.37.0", default-features = false, features = ["clipboard", "default_fonts", "wgpu", "x11", "wayland"] }
 egui-phosphor   = { package = "egui-pop-phosphor", version = "0.15.0", default-features = false, features = ["regular"] }
 egui_tiles      = { version = "0.18.0", features = ["serde"] }
 

@@ -355,7 +355,7 @@ impl HasDuration for VariableTrack {
 }
 
 /// Collect all keyframe times (in seconds) across all property tracks of an
-/// entity, using the property registry to discover all possible fields.
+/// entity, including discrete Snapshot exposures.
 /// Used by the GUI to show keyframe markers on the mini timeline and time lens.
 pub fn collect_all_keyframe_times(
     id: EntityId,
@@ -385,6 +385,10 @@ pub fn collect_all_keyframe_times(
         for track in [&shape.from_anchor, &shape.to_anchor].into_iter().flatten() {
             times.extend(track.keyframes().keys().copied());
         }
+    }
+
+    if let Some(photo) = world.snapshots.get(id) {
+        times.extend(photo.times.iter().copied());
     }
 
     times.into_iter().map(|ms| ms as f64 / 1000.0).collect()

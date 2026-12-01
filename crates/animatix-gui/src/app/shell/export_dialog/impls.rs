@@ -30,7 +30,7 @@ impl Default for ExportDialogState {
 
 impl GuiShell {
     pub(crate) fn export_dialog_ui(&mut self, ui: &mut egui::Ui) {
-        use eparts::tokens::motion::{MODAL, MODAL_EXIT, PANEL};
+        use eparts::tokens::motion::{MODAL, MODAL_EXIT};
         use eparts::widget::anim::animate_toward_eased;
 
         let ctx = ui.ctx().clone();
@@ -46,19 +46,28 @@ impl GuiShell {
             return;
         }
         let running = matches!(self.export_store.export_status, ExportStatus::Running);
+        let show_job = self.export_store.export_start_time.is_some()
+            && !matches!(
+                self.export_store.export_status,
+                ExportStatus::Idle | ExportStatus::ConfirmDraft(_)
+            );
         let confirming = matches!(self.export_store.export_status, ExportStatus::ConfirmDraft(_));
         let screen = ctx.content_rect();
         let theme = eparts::theme(ui);
         let sp = eparts::spatial(ui);
-        let width = (screen.width() * 0.48)
-            .clamp(380.0, 560.0)
-            .min((screen.width() - sp.space_6).max(1.0));
+        let width = if show_job {
+            356.0
+        } else {
+            (screen.width() * 0.48).clamp(380.0, 560.0)
+        };
+        let width = width.min((screen.width() - sp.space_6).max(1.0));
         let form_height = (screen.height() * 0.60).clamp(410.0, 580.0);
-        let progress_height = (screen.height() * 0.32).clamp(240.0, 280.0);
-        let compact =
-            animate_toward_eased(&ctx, id.with("running"), u8::from(running) as f32, PANEL);
-        let height = egui::lerp(form_height..=progress_height, compact)
-            .min((screen.height() - sp.space_6).max(1.0));
+        let height = if show_job {
+            self.export_job_height(ui)
+        } else {
+            form_height
+        };
+        let height = height.min((screen.height() - sp.space_6).max(1.0));
         let mut shadow = theme.elevation.overlay;
         shadow.color = shadow.color.gamma_multiply(progress);
         let frame = egui::Frame::new()
@@ -85,8 +94,8 @@ impl GuiShell {
                 ui.set_min_size(size);
                 let rect = egui::Rect::from_min_size(ui.min_rect().min, size);
                 ui.set_clip_rect(ui.clip_rect().intersect(rect));
-                if running {
-                    self.render_export_progress_overlay(ui, rect);
+                if show_job {
+                    self.render_export_job(ui, rect);
                 } else {
                     self.export_form(ui, rect);
                 }

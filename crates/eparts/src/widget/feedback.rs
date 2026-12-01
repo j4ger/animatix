@@ -14,6 +14,7 @@ use crate::tokens::typography::TextRole;
 #[derive(Clone, Debug, Default)]
 pub struct ProgressBar {
     fraction: f32,
+    bar_height: Option<f32>,
     text: Option<String>,
     show_percentage: bool,
 }
@@ -25,6 +26,12 @@ impl ProgressBar {
             fraction: fraction.clamp(0.0, 1.0),
             ..Self::default()
         }
+    }
+
+    /// Override the default track height for an unlabeled, compact bar.
+    pub fn height(mut self, height: f32) -> Self {
+        self.bar_height = Some(height.max(1.0));
+        self
     }
 
     /// Set an optional text label displayed in the center.
@@ -45,17 +52,19 @@ impl Widget for ProgressBar {
         let t = theme(ui);
         let s = spatial(ui);
         let width = ui.available_width();
-        let height = s.component.progress_bar_height;
+        let height = self.bar_height.unwrap_or(s.component.progress_bar_height);
         let size = Vec2::new(width, height);
         let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-        let radius = RADIUS_M as u8;
+        let radius = RADIUS_M.min(height * 0.5) as u8;
 
         ui.painter().rect_filled(rect, radius, t.components.progress.track);
 
         let fill_width = (rect.width() * self.fraction).clamp(0.0, rect.width());
         let fill_rect =
             Rect::from_min_size(rect.min, Vec2::new(fill_width, rect.height())).intersect(rect);
-        ui.painter().rect_filled(fill_rect, radius, t.components.progress.fill);
+        if fill_width > 0.0 {
+            ui.painter().rect_filled(fill_rect, radius, t.components.progress.fill);
+        }
 
         let label = if self.show_percentage {
             Some(format!("{:.0}%", self.fraction * 100.0))

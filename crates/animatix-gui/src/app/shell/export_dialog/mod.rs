@@ -58,6 +58,7 @@ pub(crate) enum ExportStatus {
     ConfirmDraft(Vec<narration::AffectedParagraph>),
     Idle,
     Running,
+    Cancelled,
     Complete { path: PathBuf },
     Failed(StatusText),
 }

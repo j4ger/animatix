@@ -54,7 +54,7 @@ impl ExportStore {
                         self.export_status = ExportStatus::Complete { path };
                     },
                     Ok((Err(animatix_render::encode::ExportError::Cancelled), _)) => {
-                        self.export_status = ExportStatus::Idle;
+                        self.export_status = ExportStatus::Cancelled;
                     },
                     Ok((Err(e), _)) => {
                         self.export_status = ExportStatus::Failed(export_error(e));
@@ -190,6 +190,21 @@ mod tests {
             store.export_status,
             ExportStatus::Complete { path } if path.as_path() == std::path::Path::new("out.png")
         ));
+        assert!(store.export_thread.is_none());
+    }
+    #[test]
+    fn poll_export_status_distinguishes_cancellation_from_completion() {
+        let worker = std::thread::spawn(|| {
+            (Err(animatix_render::encode::ExportError::Cancelled), PathBuf::from("out.png"))
+        });
+        while !worker.is_finished() {
+            std::thread::yield_now();
+        }
+        let mut store = ExportStore::new();
+        store.export_status = ExportStatus::Running;
+        store.export_thread = Some(worker);
+        store.poll_export_status();
+        assert!(matches!(store.export_status, ExportStatus::Cancelled));
         assert!(store.export_thread.is_none());
     }
 }

@@ -40,7 +40,8 @@ pub fn timeline_keyframe_times_s(
             }
         }
         all_keyframes.sort_by(|a, b| a.total_cmp(b));
-        all_keyframes.dedup_by(|a, b| (*a - *b).abs() < 0.001);
+        // Distinct authored millisecond ticks may compare less than 1 ms apart.
+        all_keyframes.dedup_by(|a, b| *a == *b);
         all_keyframes
     } else {
         Vec::new()

@@ -38,7 +38,7 @@ impl GuiShell {
         let theme = eparts::theme(ui);
         let sp = crate::app::design_tokens::spatial::spatial(ui);
         match &self.export_store.export_status {
-            ExportStatus::Idle | ExportStatus::ConfirmDraft(_) => {},
+            ExportStatus::Idle | ExportStatus::Cancelled | ExportStatus::ConfirmDraft(_) => {},
             ExportStatus::Complete { path } => {
                 let path_str = path.display().to_string();
                 let label = truncate_middle(&path_str, 15, 15);

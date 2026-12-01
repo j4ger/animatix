@@ -92,7 +92,8 @@ impl Widget for Spinner {
         let segments = 32;
 
         let center = rect.center();
-        let radius = size / 2.0;
+        let stroke_width = (size * 0.12).clamp(1.0, 4.0);
+        let radius = (size - stroke_width) / 2.0;
         let mut points: Vec<Pos2> = Vec::with_capacity(segments + 1);
         for i in 0..=segments {
             let t = i as f32 / segments as f32;
@@ -100,7 +101,6 @@ impl Widget for Spinner {
             points.push(center + egui::Vec2::new(angle.cos(), angle.sin()) * radius);
         }
 
-        let stroke_width = (size * 0.12).clamp(1.0, 4.0);
         ui.painter_at(rect)
             .add(Shape::line(points, egui::Stroke::new(stroke_width, color)));
 
