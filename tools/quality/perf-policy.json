@@ -23,7 +23,7 @@
     },
     {
       "role": "action",
-      "pattern": "^(analyzer_update__.*|build_reactive_timeline|code_compile__.*|full_pipeline__.*|stage__rebuild|text_rebuild__.*)$",
+      "pattern": "^(analyzer_spatial_completion__(prefix|receiver)|analyzer_update__.*|build_reactive_timeline|code_compile__.*|full_pipeline__.*|stage__rebuild|text_rebuild__.*)$",
       "reason": "One complete edit/update/build action; 100 µs is a provisional 1% share of the documented 10 ms small-scene edit/rebuild target."
     },
     {
@@ -34,7 +34,7 @@
     },
     {
       "role": "frame",
-      "pattern": "^(demo_frame__.*|evaluate_[0-9]+_actors(_no_cache)?|full_[0-9]+|many_actors_evaluate_no_cache|mixed_50visible_50offscreen|modifier_evaluate_at_.*|offscreen_100_actors|reactive_cached_frame|sample_all_tracks|static_[0-9]+_actors(_hit_regions|_scene_only|_with_items)?|timeline_evaluate_.*|visible_100_actors|stage__(build_frame_env|eval_total|modifier_exec|sample))$",
+      "pattern": "^(demo_frame__.*|evaluate_[0-9]+_actors(_no_cache)?|filtered_frame_env__60_fixed_reads|full_[0-9]+|many_actors_evaluate_no_cache|mixed_50visible_50offscreen|modifier_evaluate_at_.*|offscreen_100_actors|reactive_cached_frame|sample_all_tracks|static_[0-9]+_actors(_hit_regions|_scene_only|_with_items)?|timeline_evaluate_.*|visible_100_actors|stage__(build_frame_env|eval_total|modifier_exec|sample))$",
       "reason": "One frame or one direct frame-path stage; 167 µs is a provisional 1% share of the documented 16.7 ms frame budget."
     },
     {

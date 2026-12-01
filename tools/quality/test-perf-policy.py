@@ -56,6 +56,13 @@ class PerfPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             policy_module.role_for(self.policy, "geometry_rect_count_v1__static_repeated_time__17")
 
+    def test_editor_completions_and_frame_environment_have_workload_budgets(self):
+        for query in ("prefix", "receiver"):
+            rule = policy_module.role_for(self.policy, f"analyzer_spatial_completion__{query}")
+            self.assertEqual(rule["role"], "action")
+        rule = policy_module.role_for(self.policy, "filtered_frame_env__60_fixed_reads")
+        self.assertEqual(rule["role"], "frame")
+
     def test_small_diagnostics_change_is_informational(self):
         base = self.estimate("b.json", 560, 559, 561)
         current = self.estimate("c.json", 617, 616, 618)
