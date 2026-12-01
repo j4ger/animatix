@@ -133,7 +133,16 @@ fn property_reference_matches_descriptors() {
     assert!(aliases.len() == DOC_ALIASES.len(), "DOC_ALIASES contains a duplicate entry");
 
     let mut documented = BTreeSet::new();
-    let mut box_size = None;
+    let per_actor_types = [
+        ("size", "`Box3D`", ("`Vec3`", "`Vec3`"), ("`Vec2`", "`Vec2`")),
+        (
+            "source",
+            "`Snapshot`",
+            ("`Actor(Actor)`", "`BuildTimeOnly`"),
+            ("`Str`", "`String`"),
+        ),
+    ];
+    let mut actor_rows = BTreeSet::new();
     for DocRow {
         name,
         authored_type,
@@ -142,19 +151,21 @@ fn property_reference_matches_descriptors() {
         line,
     } in names
     {
-        if name == "size" {
-            if actors == "`Box3D`" {
-                assert_eq!((authored_type, runtime_kind), ("`Vec3`", "`Vec3`"));
+        if let Some(&(_, actor, specialized, default)) =
+            per_actor_types.iter().find(|row| row.0 == name)
+        {
+            if actors == actor {
+                assert_eq!((authored_type, runtime_kind), specialized);
                 assert!(
-                    box_size.replace(line).is_none(),
-                    "duplicate Box3D size row at line {line}"
+                    actor_rows.insert((name, actor)),
+                    "duplicate {actor}.{name} at line {line}"
                 );
                 continue;
             }
-            assert_eq!((authored_type, runtime_kind), ("`Vec2`", "`Vec2`"));
+            assert_eq!((authored_type, runtime_kind), default);
             assert!(
-                !actors.split(',').any(|actor| actor.trim() == "`Box3D`"),
-                "canvas size row at line {line} also lists Box3D"
+                !actors.split(',').any(|listed| listed.trim() == actor),
+                "default {name} row at line {line} also lists {actor}"
             );
         }
         if !documented.insert(name) {
@@ -167,7 +178,9 @@ fn property_reference_matches_descriptors() {
         );
     }
 
-    assert!(box_size.is_some(), "docs/properties.md is missing the Box3D size row");
+    for (name, actor, _, _) in per_actor_types {
+        assert!(actor_rows.contains(&(name, actor)), "missing {actor}.{name} documentation");
+    }
     let missing: Vec<&str> = descriptors.difference(&documented).copied().collect();
     assert!(
         missing.is_empty(),
