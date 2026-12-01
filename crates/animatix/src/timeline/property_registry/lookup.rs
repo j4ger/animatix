@@ -396,11 +396,8 @@ mod tests {
 
     /// Descriptors the runtime deliberately does not bind.
     ///
-    /// Empty: every built-in property has a binding. The list stays as the gate
-    /// — a new descriptor without a binding fails
-    /// `unbound_descriptors_are_pinned`, so accepting a property the runtime
-    /// cannot store has to be deliberate.
-    const UNBOUND_DESCRIPTORS: &[&str] = &[];
+    /// Mesh3D loads and stores these two declaration properties with its model.
+    const UNBOUND_DESCRIPTORS: &[&str] = &["texture", "unit_scale"];
 
     #[test]
     fn unbound_descriptors_are_pinned() {

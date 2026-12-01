@@ -240,6 +240,7 @@ pub fn handle_step_previous(
 
 pub fn handle_toggle_presentation_mode(preview_store: &mut PreviewStore) -> Vec<Effect> {
     preview_store.preview.playback.toggle_presentation_mode();
+    preview_store.preview_dirty = true;
     if preview_store.preview.playback.presentation_mode {
         preview_store.preview.fit_zoom_requested = true;
     }

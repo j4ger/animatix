@@ -810,6 +810,25 @@ Use `stem.faces.top.center` for the projected center of a cap.
 
 A 2D drawing surface mounted in model space. `mount` selects top, bottom, front, back, left, right, or camera. Declarations inside the surface use their usual 2D coordinates. Use `mount:"camera"` for a readable label that follows a model-space anchor and participates in depth testing. Its orientation comes from the camera. [Coordinates and face directions](spec.md#orthographic-model-spaces) · [Playable instrument demo](assets/space3d-orbit.mp4)
 
+## Mesh3D
+
+Use `source:"part.stl"` or `source:"part.glb"` inside a Space3D or model-space Group.
+Relative paths resolve from the declaring file. STL uses Animatix's +Z-up convention.
+GLB imports the default scene's static triangle primitives, preserving node transforms
+and converting +Y up to +Z up. Both formats retain the model origin. Set a positive
+`unit_scale` to convert units, then animate `xyz` and `rotate_deg` to place the mesh.
+Mesh3D shares depth with other actors in the space.
+
+STL uses `color`. Opaque GLB materials use their base color and embedded PNG or
+JPEG textures. Set `texture:"finish.png"` to replace the base-color image on a
+GLB with UVs on every primitive. The actor's `color` tints the result and
+`shade` selects `"matte"` or `"flat"`. The mesh uses face lighting.
+Web playback and the desktop presentation mode use the GPU depth layer for
+supported spaces, reusing mesh and texture uploads during camera animation.
+Picking, authored blending, and spaces outside the GPU raster or texture
+limits use the reference raster. Geometry and texture references are fixed at declaration.
+[Three-way comparison scene](../examples/spatial/mesh-import.amx)
+
 ## Model-space strokes
 
 Inside Space3D or a model-space Group, Line and Arrow use Vec3 `from` and `to` coordinates. PlotCurve samples a Vec3-valued parametric closure. Use `stroke_progress` to reveal any of them by model length, including when the view is moving. Set `hidden_stroke` to a color in depth order to draw occluded portions as dashes. [Hidden-line example](../examples/spatial/hidden-line.amx) · [Syntax and sampling properties](spec.md#orthographic-model-spaces)

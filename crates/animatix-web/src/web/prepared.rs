@@ -151,6 +151,14 @@ impl WasmPreparedProgram {
             match requirement.kind.as_str() {
                 "svg" => insert_svg(&mut cache, &id, &payload)?,
                 "image" => insert_image(&mut cache, &id, &payload)?,
+                "model" => {
+                    let bytes = payload
+                        .dyn_ref::<Uint8Array>()
+                        .ok_or_else(|| JsError::new("model payload must be Uint8Array"))?;
+                    cache
+                        .insert_model_bytes(&id, &bytes.to_vec())
+                        .map_err(|error| JsError::new(&format!("{id}: {error}")))?;
+                },
                 "video" => {
                     let video = super::video::BrowserVideoFrames::new(&id, payload)?;
                     cache.insert_video(&id, video.clone());

@@ -185,6 +185,7 @@ impl SweepBasis {
                 bounds: [[0.; 3]; 2],
                 buffer_origin: self.points[0],
                 prefix: None,
+                uv: None,
             }));
         }
         if self.full.is_none() && (reused || progress >= 1.) {
@@ -388,6 +389,7 @@ fn build_mesh(
         bounds,
         buffer_origin: start,
         prefix,
+        uv: None,
     }
 }
 

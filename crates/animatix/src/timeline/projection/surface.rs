@@ -240,6 +240,7 @@ impl SurfacePlot {
             bounds,
             vertices,
             triangles,
+            uv: None,
         })
     }
 }

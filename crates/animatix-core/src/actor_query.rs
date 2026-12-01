@@ -226,6 +226,7 @@ impl<'a> Actor<'a> {
         }
         let supported = match access {
             Access::Declare => !matches!((self.ty, property.name), ("Stack", "gap")),
+            Access::KeyframeWrite if (self.ty, property.name) == ("Mesh3D", "source") => false,
             Access::KeyframeWrite => {
                 property.flags.contains(PropertyFlags::ASSIGNABLE)
                     || matches!((self.ty, property.name), ("Cylinder", "height"))

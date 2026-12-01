@@ -230,6 +230,11 @@ existing prefix remains valid and can still supply the background. In live
 presentation, the final spatial composite can target a 1:1 RGBA8/BGRA8
 surface directly.
 
+Stable ordinary draws after a spatial layer can share a transparent foreground
+texture. The renderer composites it at its original position in the draw order.
+Runs of filled paths use a crop in device pixels. The renderer checks the
+evaluated paints, raster transform and target size before reusing the texture.
+
 Transient spatial color and depth attachments round their capacity to a
 64-texel grid. The pass draws into the requested viewport, and compositors
 sample that exact region. Small changes in the projected extent can share

@@ -1,5 +1,5 @@
-//! Reuse a stable leading run of ordinary vector paints. Compare evaluated
-//! draws so edits, animation, random seeks and new documents change the key.
+//! Reuse stable vector paints around spatial draws. Compare evaluated draws
+//! so edits, animation, random seeks and new documents change the key.
 use super::*;
 use kurbo::Shape;
 
@@ -32,7 +32,150 @@ impl RetainedPrefix {
     }
 }
 
+#[derive(Default)]
+pub(super) struct RetainedForeground {
+    previous: Vec<Draw>,
+    cached: Option<ForegroundRaster>,
+}
+
+struct ForegroundRaster {
+    raster: Affine,
+    extent: (u32, u32),
+    bounds: PixelRect,
+    view: wgpu::TextureView,
+}
+
+const MAX_RETAINED_PIXELS: u64 = 4 * 1024 * 1024;
+
+fn foreground_start(draws: &[Draw], extent: (u32, u32)) -> Option<usize> {
+    if u64::from(extent.0) * u64::from(extent.1) > MAX_RETAINED_PIXELS {
+        return None;
+    }
+    let mut elements = 0;
+    let mut count = 0;
+    for draw in draws.iter().rev() {
+        elements += match draw {
+            Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
+            Draw::Glyphs { glyphs, .. } => glyphs.len(),
+            _ => break,
+        };
+        count += 1;
+        if elements > 8192 || count > 256 {
+            return None;
+        }
+    }
+    let start = draws.len() - count;
+    // A tiny foreground is cheaper to encode alongside the moving content.
+    (count >= 8
+        && draws[..start].iter().any(|draw| matches!(draw, Draw::Spatial { .. }))
+        && !draws[..start].iter().any(|draw| matches!(draw, Draw::Texture { .. })))
+    .then_some(start)
+}
+
+fn foreground_bounds(
+    draws: &[Draw],
+    raster: Affine,
+    destination: &wgpu::TextureView,
+) -> Option<PixelRect> {
+    let mut bounds: Option<Rect> = None;
+    for draw in draws {
+        // Fill outlines have exact path bounds. Let Vello handle stroke and
+        // glyph extents with its original viewport when caching those runs.
+        let Draw::Fill {
+            path, transform, ..
+        } = draw
+        else {
+            return Some(PixelRect::full(destination));
+        };
+        let rect = (raster * *transform).transform_rect_bbox(path.bounding_box());
+        if !rect.is_finite() {
+            return None;
+        }
+        bounds = Some(bounds.map_or(rect, |bounds| bounds.union(rect)));
+    }
+    PixelRect::clipped(bounds?.inflate(1., 1.), destination)
+}
+
 impl FrameGpu {
+    fn retain_foreground(
+        &mut self,
+        draws: &[Draw],
+        destination: &wgpu::TextureView,
+        raster: Affine,
+    ) -> Result<Option<(usize, PixelRect, wgpu::TextureView)>, String> {
+        let extent = dimensions(destination);
+        let Some(start) = foreground_start(draws, extent).filter(|_| raster.inverse().is_finite())
+        else {
+            self.foreground = Default::default();
+            return Ok(None);
+        };
+        let tail = &draws[start..];
+        if self.foreground.previous != tail {
+            self.foreground.previous = tail.to_vec();
+            self.foreground.cached = None;
+            return Ok(None);
+        }
+        if let Some(cache) = &self.foreground.cached
+            && cache.raster == raster
+            && cache.extent == extent
+        {
+            return Ok(Some((start, cache.bounds, cache.view.clone())));
+        }
+        let Some(bounds) = foreground_bounds(tail, raster, destination) else {
+            self.foreground.cached = None;
+            return Ok(None);
+        };
+        let view = target(&self.device, bounds.width, bounds.height);
+        let offset = Affine::translate((-f64::from(bounds.x), -f64::from(bounds.y)));
+        self.raster
+            .render_draws(
+                tail,
+                &view,
+                offset * raster,
+                None,
+                TargetInit::Clear(ClearSettings::Viewport {
+                    color: peniko::Color::TRANSPARENT,
+                }),
+            )
+            .map_err(|error| error.to_string())?;
+        self.foreground.cached = Some(ForegroundRaster {
+            raster,
+            extent,
+            bounds,
+            view: view.clone(),
+        });
+        Ok(Some((start, bounds, view)))
+    }
+
+    fn encode_with_foreground(
+        &mut self,
+        draws: &[Draw],
+        start: usize,
+        foreground: Option<(usize, PixelRect, wgpu::TextureView)>,
+        destination: &wgpu::TextureView,
+        raster: Affine,
+        init: TargetInit<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<bool, String> {
+        let result = if let Some((end, bounds, view)) = foreground {
+            const FOREGROUND: u64 = u64::MAX >> 1;
+            let mut resolved = draws[start..end].to_vec();
+            resolved.push(Draw::Texture {
+                id: FOREGROUND,
+                rect: bounds.rect(),
+                opacity: 1.,
+                transform: raster.inverse(),
+            });
+            let textures = ExternalTextures::from([(FOREGROUND, view)]);
+            self.raster
+                .encode_draws(&resolved, destination, raster, Some(&textures), init, encoder)
+        } else {
+            self.raster
+                .encode_draws(&draws[start..], destination, raster, None, init, encoder)
+        };
+        result.map(|_| false).map_err(|error| error.to_string())
+    }
+
     pub(super) fn encode_plain(
         &mut self,
         draws: &[Draw],
@@ -57,7 +200,7 @@ impl FrameGpu {
         };
         let needs_backdrop = |draw: &Draw| matches!(draw,Draw::Push{blend:Some(mode),..} if *mode!=peniko::BlendMode::default());
         let eligible = wide
-            && u64::from(w) * u64::from(h) <= 4 * 1024 * 1024
+            && u64::from(w) * u64::from(h) <= MAX_RETAINED_PIXELS
             && !draws.iter().any(needs_backdrop);
         let common = if eligible {
             self.retained.common(draws)
@@ -68,6 +211,7 @@ impl FrameGpu {
         let direct = eligible
             && self.retained.previous.len() + 1 == draws.len()
             && matches!(draws.last(), Some(Draw::Spatial { .. }));
+        let foreground = self.retain_foreground(draws, destination, raster)?;
         // A still-valid background stays cached when the foreground stops
         // moving. Growing the prefix would repaint the whole background for
         // the sake of a few additional draws.
@@ -86,11 +230,15 @@ impl FrameGpu {
         };
         if count == 0 {
             self.retained.cached = None;
-            return self
-                .raster
-                .encode_draws(draws, destination, raster, None, clear, encoder)
-                .map(|_| false)
-                .map_err(|e| e.to_string());
+            return self.encode_with_foreground(
+                draws,
+                0,
+                foreground,
+                destination,
+                raster,
+                clear,
+                encoder,
+            );
         }
         let base = if let Some((_, _, _, view)) = reuse {
             view.clone()
@@ -160,9 +308,15 @@ impl FrameGpu {
         }
         encode_copy(encoder, &base, PixelRect::full(&base), destination);
         if !suffix.is_empty() {
-            self.raster
-                .encode_draws(suffix, destination, raster, None, TargetInit::SrcOver, encoder)
-                .map_err(|e| e.to_string())?;
+            return self.encode_with_foreground(
+                draws,
+                count,
+                foreground,
+                destination,
+                raster,
+                TargetInit::SrcOver,
+                encoder,
+            );
         }
         Ok(false)
     }

@@ -443,6 +443,12 @@ pub static BUILT_INS: &[BuiltIn] = &[
         None,
     ),
     BuiltIn::new(
+        &animatix_core::builtins::catalog::MESH3D,
+        &SpatialPrimitive("Mesh3D"),
+        builtin::container::evaluate_container,
+        None,
+    ),
+    BuiltIn::new(
         &animatix_core::builtins::catalog::CYLINDER,
         &SpatialPrimitive("Cylinder"),
         builtin::container::evaluate_container,

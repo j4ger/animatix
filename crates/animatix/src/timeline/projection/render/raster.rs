@@ -1,5 +1,6 @@
 use super::geometry::HitFace;
 use super::*;
+use crate::scene::SpatialTexture;
 // Bound per-pixel work to objects that touch the same screen tile. Orthographic
 // depth can still change at every sample within a tile.
 const TILE_SIZE: usize = 16;
@@ -176,6 +177,11 @@ pub(super) enum SolidPaint {
         color: [f32; 4],
         light: V3,
     },
+    Textured {
+        color: [f32; 4],
+        uv: [[f32; 2]; 3],
+        texture: SpatialTexture,
+    },
 }
 impl SolidPaint {
     pub(super) fn new(
@@ -208,6 +214,22 @@ impl SolidPaint {
             unreachable!("unlit solids have a constant paint")
         }
     }
+    pub(super) fn textured(
+        mut color: [f32; 4],
+        flat: bool,
+        geometry: &Geometry,
+        light: V3,
+        uv: [[f32; 2]; 3],
+        texture: SpatialTexture,
+    ) -> Self {
+        if !flat && let Geometry::Triangle { normal, .. } = geometry {
+            let shade = diffuse(dot(*normal, light));
+            for channel in &mut color[..3] {
+                *channel *= shade;
+            }
+        }
+        Self::Textured { color, uv, texture }
+    }
     pub(super) fn rgba(&self, face: HitFace) -> [u8; 4] {
         match (self, face) {
             (Self::Constant(rgba), _) => *rgba,
@@ -220,6 +242,15 @@ impl SolidPaint {
             },
             (Self::Lit { color, light }, HitFace::Section(normal)) => {
                 paint_rgba(*color, diffuse(dot(normal, *light)))
+            },
+            (Self::Textured { color, uv, texture }, HitFace::Triangle([a, b])) => {
+                let uv = std::array::from_fn(|i| {
+                    (1. - a - b) * f64::from(uv[0][i])
+                        + a * f64::from(uv[1][i])
+                        + b * f64::from(uv[2][i])
+                });
+                let [r, g, b] = texture.rgb(uv);
+                paint_rgba([color[0] * r, color[1] * g, color[2] * b, color[3]], 1.)
             },
             _ => unreachable!("solid paint and geometry must agree"),
         }

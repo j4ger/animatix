@@ -535,6 +535,7 @@ impl Timeline {
                     | Kind::Arrow
                     | Kind::HeightField
                     | Kind::Tube
+                    | Kind::Mesh
             )
             && local_opacity > 0.
             && local_opacity < 1.
@@ -569,6 +570,7 @@ impl Timeline {
             | Kind::Arrow
             | Kind::Tube
             | Kind::HeightField
+            | Kind::Mesh
                 if draws_self && !omit =>
             {
                 self.collect_solid(
@@ -600,7 +602,8 @@ impl Timeline {
             | Kind::Line
             | Kind::Arrow
             | Kind::Tube
-            | Kind::HeightField => {},
+            | Kind::HeightField
+            | Kind::Mesh => {},
             Kind::Space => return,
         }
         for &child in &self.world.hierarchy(id).children {

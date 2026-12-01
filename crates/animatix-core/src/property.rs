@@ -283,7 +283,7 @@ declare_property_descriptors! {
     "size" => (Applicable::ExceptTextLikeExceptActors(POSITION_ONLY_ACTORS), Vec2); F::ALL.union(F::SPATIAL).union(F::PATH_AFFECTING),
     // Solo hides unrelated subtrees in preview and export.
     "solo" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Bool); F::ASSIGNABLE,
-    "source" => (Applicable::Actors(&["Audio", "Captions", "Video"]), String); F::ASSIGNABLE,
+    "source" => (Applicable::Actors(&["Audio", "Captions", "Video", "Mesh3D"]), String); F::ASSIGNABLE,
     "standoff" => (Applicable::Callout, F32); F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
     "stroke" => (Applicable::AllStrokePaths, Vec4, Color); F::ASSIGNABLE_AI,
     "stroke_progress" => (Applicable::Any(&[Applicable::AllStrokePaths, Applicable::Actors(&["Tube"])]), F32); F::ASSIGNABLE_AI,
@@ -453,12 +453,12 @@ declare_property_descriptors! {
     "particle_exit" => (Applicable::Actors(&["Emitter"]), String),
     "elevation" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), F32); F::ASSIGNABLE_AI.union(F::SPATIAL),
     "contact_shadow" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic),
-    "xyz" => (Applicable::Actors(&["Group", "Anchor", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube"]), Generic, Vec3); F::SPATIAL_AI,
-    "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube"]), Generic, Vec3); F::SPATIAL_AI,
+    "xyz" => (Applicable::Actors(&["Group", "Anchor", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), Generic, Vec3); F::SPATIAL_AI,
+    "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), Generic, Vec3); F::SPATIAL_AI,
     "view" => (Applicable::Actors(&["Space3D"]), Generic); F::SPATIAL_AI,
     "mount" => (Applicable::Actors(&["Plane"]), String); F::INJECTABLE,
     "radius" => (Applicable::Actors(&["Sphere", "Ellipse", "Cylinder", "Tube"]), F32); F::SPATIAL_AI,
-    "shade" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube"]), String); F::INJECTABLE,
+    "shade" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), String); F::INJECTABLE,
     "order" => (Applicable::Actors(&["Space3D"]), String); F::INJECTABLE,
     "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3); F::INJECTABLE,
     "double_sided" => (Applicable::Actors(&["Plane"]), Bool); F::INJECTABLE,
@@ -466,6 +466,9 @@ declare_property_descriptors! {
     "hidden_stroke" => (Applicable::Actors(&["Line", "Arrow", "PlotCurve"]), Vec4, Color); F::ASSIGNABLE_AI,
     "section_normal" => (Applicable::Actors(&["Space3D", "Group"]), Generic, Vec3); F::INJECTABLE,
     "section_offset" => (Applicable::Actors(&["Space3D", "Group"]), F32); F::SPATIAL_AI,
+
+    "texture" => (Applicable::Actors(&["Mesh3D"]), String),
+    "unit_scale" => (Applicable::Actors(&["Mesh3D"]), F32),
 }
 
 /// The descriptor for `name`, when it is a built-in property.

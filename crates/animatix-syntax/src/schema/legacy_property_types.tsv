@@ -215,3 +215,5 @@
 212	hidden_stroke	Color
 213	section_normal	Vec3
 214	section_offset	Num
+215	texture	Str
+216	unit_scale	Num

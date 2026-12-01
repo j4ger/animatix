@@ -8,7 +8,7 @@ use spatial::SpatialGpu;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-use animatix::scene::{Draw, FaceArtwork, Scene, SpatialLayer};
+use animatix::scene::{Draw, FaceArtwork, Scene, SpatialLayer, SpatialShape};
 use animatix_core::error::RenderError;
 use glifo::Glyph as GpuGlyph;
 use kurbo::Affine;
@@ -284,7 +284,13 @@ impl RasterGpu {
         self.previous_layer = Some(layer.clone());
         let mut views = Vec::with_capacity(layer.patches.len());
         for patch in &layer.patches {
-            let view = if let Some(art) = &patch.artwork {
+            let view = if let SpatialShape::Mesh {
+                texture: Some(texture),
+                ..
+            } = &patch.shape
+            {
+                Some(self.image_views.upload(&self.device, &self.queue, &texture.image, true)?)
+            } else if let Some(art) = &patch.artwork {
                 if let Some((_, view)) = self.faces.iter().find(|(key, _)| key == art) {
                     Some(view.clone())
                 } else {
@@ -551,14 +557,7 @@ fn bind_image(
     image_views: &mut ImageViewCache,
 ) -> Result<Image, RenderError> {
     let id = brush.image.data.id() | (1u64 << 63);
-    let view = if let Some(view) = image_views.get(id) {
-        view
-    } else {
-        let view = upload_image(device, queue, brush)?;
-        let bytes = image_byte_len(brush)?;
-        image_views.insert(id, view.clone(), bytes);
-        view
-    };
+    let view = image_views.upload(device, queue, &brush.image, false)?;
     let texture_id = TextureId(id);
     bindings.insert(texture_id, view);
     Ok(Image {
@@ -570,9 +569,9 @@ fn bind_image(
 fn upload_image(
     device: &Device,
     queue: &Queue,
-    brush: &peniko::ImageBrush,
+    image: &peniko::ImageData,
+    opaque: bool,
 ) -> Result<TextureView, RenderError> {
-    let image = &brush.image;
     let max_dimension = device.limits().max_texture_dimension_2d.min(u32::from(u16::MAX));
     if image.width == 0 || image.height == 0 || image.width.max(image.height) > max_dimension {
         return Err(RenderError::FrameRender(format!(
@@ -580,7 +579,7 @@ fn upload_image(
             image.width, image.height
         )));
     }
-    let mut bytes = image.data.data().to_vec();
+    let mut bytes = std::borrow::Cow::Borrowed(image.data.data());
     if image.format != ImageFormat::Rgba8 && image.format != ImageFormat::Bgra8 {
         return Err(RenderError::FrameRender(format!(
             "Vello GPU image upload does not support {:?}",
@@ -592,12 +591,13 @@ fn upload_image(
             "image data byte count does not match its dimensions".into(),
         ));
     }
-    if image.format == ImageFormat::Bgra8 || image.alpha_type == ImageAlphaType::Alpha {
-        for pixel in bytes.as_chunks_mut::<4>().0 {
+    let premultiply = !opaque && image.alpha_type == ImageAlphaType::Alpha;
+    if image.format == ImageFormat::Bgra8 || premultiply {
+        for pixel in bytes.to_mut().as_chunks_mut::<4>().0 {
             if image.format == ImageFormat::Bgra8 {
                 pixel.swap(0, 2);
             }
-            if image.alpha_type == ImageAlphaType::Alpha {
+            if premultiply {
                 let alpha = u16::from(pixel[3]);
                 for channel in &mut pixel[..3] {
                     *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
@@ -653,17 +653,9 @@ fn validate_draws(draws: &[Draw]) -> Result<(), RenderError> {
     Ok(())
 }
 
-fn image_byte_len(brush: &peniko::ImageBrush) -> Result<usize, RenderError> {
-    brush
-        .image
-        .format
-        .size_in_bytes(brush.image.width, brush.image.height)
-        .ok_or_else(|| RenderError::FrameRender("image byte size overflows address space".into()))
-}
-
 #[derive(Default)]
 struct ImageViewCache {
-    entries: HashMap<u64, ImageViewEntry>,
+    entries: HashMap<(u64, bool), ImageViewEntry>,
     bytes: usize,
     clock: u64,
 }
@@ -675,14 +667,30 @@ struct ImageViewEntry {
 }
 
 impl ImageViewCache {
-    fn get(&mut self, id: u64) -> Option<TextureView> {
+    fn upload(
+        &mut self,
+        device: &Device,
+        queue: &Queue,
+        image: &peniko::ImageData,
+        opaque: bool,
+    ) -> Result<TextureView, RenderError> {
+        let id = (image.data.id(), opaque);
+        if let Some(view) = self.get(id) {
+            return Ok(view);
+        }
+        let view = upload_image(device, queue, image, opaque)?;
+        self.insert(id, view.clone(), image.data.data().len());
+        Ok(view)
+    }
+
+    fn get(&mut self, id: (u64, bool)) -> Option<TextureView> {
         self.clock = self.clock.wrapping_add(1);
         let entry = self.entries.get_mut(&id)?;
         entry.last_used = self.clock;
         Some(entry.view.clone())
     }
 
-    fn insert(&mut self, id: u64, view: TextureView, bytes: usize) {
+    fn insert(&mut self, id: (u64, bool), view: TextureView, bytes: usize) {
         if bytes > MAX_CACHED_IMAGE_BYTES {
             // The current render bindings keep this view alive through the
             // submission; don't pin an oversized image across source reloads.

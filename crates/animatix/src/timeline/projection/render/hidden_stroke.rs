@@ -91,7 +91,9 @@ fn is_opaque_occluder(geometry: &Geometry) -> bool {
 fn is_fully_opaque(paint: &SolidPaint) -> bool {
     match paint {
         SolidPaint::Constant(color) => color[3] == u8::MAX,
-        SolidPaint::BoxFaces { color, .. } | SolidPaint::Lit { color, .. } => color[3] >= 1.0,
+        SolidPaint::BoxFaces { color, .. }
+        | SolidPaint::Lit { color, .. }
+        | SolidPaint::Textured { color, .. } => color[3] >= 1.0,
     }
 }
 

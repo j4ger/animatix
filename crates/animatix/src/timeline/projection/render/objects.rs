@@ -1,11 +1,13 @@
 //! Collect depth geometry once per actor and camera sample.
-use super::super::{ModelSample, ProjectedGeometry};
+use super::super::{ModelSample, ProjectedGeometry, model::MeshInstance};
 use super::*;
 use crate::primitives::{
     sample_shape_style,
     styling::{override_color, sample_stroke_progress},
 };
+use crate::scene::{SpatialMesh, SpatialTexture};
 use crate::timeline::Value;
+use std::sync::Arc;
 
 impl Timeline {
     pub(super) fn collect_solid(
@@ -46,6 +48,8 @@ impl Timeline {
                 return;
             }
             sections::classify_mesh(cut_planes, pose, mesh.bounds)
+        } else if let Some((instance, planes)) = g.mesh.as_deref().zip(cut_planes) {
+            sections::classify_mesh(Some(planes), pose, instance.scaled_bounds())
         } else {
             classify_analytic(cut_planes, g.kind, sample, pose)
         };
@@ -58,8 +62,11 @@ impl Timeline {
         if color[3] > 0.
             && let Some(patches) = &mut items.patches
         {
-            // Use the common reference raster when a cylinder needs to share depth.
-            if color[3] != 1. || g.kind == Kind::Cylinder {
+            // These shapes share depth through the reference raster.
+            if color[3] != 1.
+                || g.kind == Kind::Cylinder
+                || g.mesh.as_deref().is_some_and(mesh_needs_reference)
+            {
                 items.patches = None;
             } else if matches!(g.kind, Kind::Box | Kind::Sphere) {
                 patches::collect(patches, id, sample, g, pose, cam, world, items.light, color);
@@ -72,7 +79,9 @@ impl Timeline {
         let mut bounds: Option<Rect> = None;
         let gpu_mesh = items.patches.is_some() && color[3] > 0.;
         let mut hidden_phase = 0.0;
-        let mut add_geometry = |(geometry, piece_bounds): (Geometry, Rect)| {
+        let light = items.light;
+        let mut add_geometry = |(geometry, piece_bounds): (Geometry, Rect),
+                                paint: Option<SolidPaint>| {
             if !piece_bounds.is_finite() || piece_bounds.is_zero_area() {
                 return;
             }
@@ -116,74 +125,65 @@ impl Timeline {
                     Solid {
                         id,
                         bounds: piece_bounds,
-                        sections: if piece_cut == Cut::Intersects {
-                            cuts.cloned()
-                        } else {
-                            None
-                        },
-                        paint: SolidPaint::new(
-                            color,
-                            stroke || g.flat,
-                            &geometry,
-                            items.light,
-                            cam,
-                        ),
+                        sections: cuts.filter(|_| piece_cut == Cut::Intersects).cloned(),
+                        paint: paint.unwrap_or_else(|| {
+                            SolidPaint::new(color, stroke || g.flat, &geometry, light, cam)
+                        }),
                         geometry,
                     },
                 ));
             }
         };
         if let Some(path) = &g.path {
-            match path.segments(t, env, overrides) {
-                Ok(segments) => {
-                    let progress = sample_stroke_progress(tracks, t, overrides);
-                    let style = sample_shape_style(tracks, self.world.caps(id), t, overrides);
-                    let width = f64::from(style.stroke_width);
-                    let arrow = (g.kind == Kind::Arrow).then(|| {
-                        overrides
-                            .and_then(|p| match p.get("head_size") {
-                                Some(Value::Num(n)) if n.is_finite() => Some(*n),
-                                _ => None,
-                            })
-                            .unwrap_or_else(|| {
-                                f64::from(self.world.shape_or_default(id).head_size.get(t, 10.))
-                            })
-                            .max(1.)
-                    });
-                    collect_strokes(
-                        &segments,
-                        progress,
-                        width,
-                        arrow,
-                        cam,
-                        pose,
-                        world,
-                        &mut add_geometry,
-                    );
-                },
-                Err(message) => self.report_model_geometry(id, t, message),
+            self.collect_model_path(
+                id,
+                g.kind,
+                path,
+                t,
+                env,
+                overrides,
+                cam,
+                pose,
+                world,
+                &mut |piece| add_geometry(piece, None),
+            );
+        } else if let Some(instance) = &g.mesh {
+            if gpu_mesh {
+                bounds = submit_imported_mesh(instance, id, cam, pose, world, color, g.flat, items);
+            } else {
+                collect_imported_mesh(
+                    instance,
+                    cam,
+                    pose,
+                    world,
+                    color,
+                    g.flat,
+                    light,
+                    &mut |piece, paint| add_geometry(piece, Some(paint)),
+                );
             }
         } else if let Some(mesh) = mesh {
             if gpu_mesh {
-                bounds = Some(defer_mesh(id, mesh, color, g.flat, pose, cam, world, items));
+                bounds = Some(
+                    DeferredMesh {
+                        mesh,
+                        pose,
+                        color,
+                        flat: g.flat,
+                        order: items.serial,
+                        id,
+                        scale: 1.,
+                        texture: None,
+                    }
+                    .submit(items, cam, world),
+                );
             } else {
-                collect_mesh(&mesh.vertices, &mesh.triangles, cam, pose, world, &mut add_geometry);
+                collect_mesh(&mesh, cam, pose, world, 1., &mut |piece, _| {
+                    add_geometry(piece, None)
+                });
             }
-        } else if g.kind == Kind::Cylinder {
-            add_geometry(Geometry::cylinder(
-                pose,
-                f64::from(sample.radius),
-                f64::from(sample.height) * 0.5,
-                cam,
-                world,
-            ));
-        } else if matches!(g.kind, Kind::Box | Kind::Sphere) {
-            let half = if g.kind == Kind::Box {
-                sample.dimensions.map(|v| f64::from(v) / 2.)
-            } else {
-                [f64::from(sample.radius); 3]
-            };
-            add_geometry(Geometry::box_or_sphere(g.kind, pose, half, cam, world));
+        } else if let Some(piece) = analytic_geometry(g.kind, sample, pose, cam, world) {
+            add_geometry(piece, None);
         }
         if let Some(bounds) = bounds {
             let [cx, cy] = cam.xy(pose.o);
@@ -205,6 +205,42 @@ impl Timeline {
             if start < end && items.authored {
                 items.paint.push(Paint::Solid { start, end, bounds });
             }
+        }
+    }
+
+    fn collect_model_path(
+        &self,
+        id: EntityId,
+        kind: Kind,
+        path: &super::super::plot::ModelPath,
+        t: u64,
+        env: &super::super::Environment,
+        overrides: Option<&HashMap<String, Value>>,
+        cam: Camera,
+        pose: Pose,
+        world: Affine,
+        add_geometry: &mut impl FnMut((Geometry, Rect)),
+    ) {
+        let tracks = self.world.style(id);
+        match path.segments(t, env, overrides) {
+            Ok(segments) => {
+                let progress = sample_stroke_progress(tracks, t, overrides);
+                let style = sample_shape_style(tracks, self.world.caps(id), t, overrides);
+                let width = f64::from(style.stroke_width);
+                let arrow = (kind == Kind::Arrow).then(|| {
+                    overrides
+                        .and_then(|p| match p.get("head_size") {
+                            Some(Value::Num(n)) if n.is_finite() => Some(*n),
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| {
+                            f64::from(self.world.shape_or_default(id).head_size.get(t, 10.))
+                        })
+                        .max(1.)
+                });
+                collect_strokes(&segments, progress, width, arrow, cam, pose, world, add_geometry);
+            },
+            Err(message) => self.report_model_geometry(id, t, message),
         }
     }
 
@@ -288,6 +324,33 @@ fn sample_mesh(
         Some(tube.mesh(time, env, overrides, f64::from(radius), progress))
     } else {
         None
+    }
+}
+
+fn analytic_geometry(
+    kind: Kind,
+    sample: ModelSample,
+    pose: Pose,
+    cam: Camera,
+    world: Affine,
+) -> Option<(Geometry, Rect)> {
+    match kind {
+        Kind::Cylinder => Some(Geometry::cylinder(
+            pose,
+            f64::from(sample.radius),
+            f64::from(sample.height) * 0.5,
+            cam,
+            world,
+        )),
+        Kind::Box | Kind::Sphere => {
+            let half = if kind == Kind::Box {
+                sample.dimensions.map(|v| f64::from(v) / 2.)
+            } else {
+                [f64::from(sample.radius); 3]
+            };
+            Some(Geometry::box_or_sphere(kind, pose, half, cam, world))
+        },
+        _ => None,
     }
 }
 
@@ -387,19 +450,104 @@ fn arrow_head(
     Some((base, Geometry::triangle([tip, left, right], [0.; 3], world)?))
 }
 
-fn collect_mesh(
-    vertices: &[V3],
-    triangles: &[[usize; 3]],
+fn mesh_needs_reference(instance: &MeshInstance) -> bool {
+    instance.asset.parts.iter().any(|part| {
+        instance.replacement.as_ref().or(part.texture.as_ref()).is_some_and(|texture| {
+            // Guaranteed by the WebGL2 downlevel limits.
+            texture.image.width.max(texture.image.height) > 2048
+        })
+    })
+}
+
+fn mesh_tint(mut color: [f32; 4], factors: [f32; 3]) -> [f32; 4] {
+    for (channel, factor) in color[..3].iter_mut().zip(factors) {
+        *channel *= factor;
+    }
+    color
+}
+
+fn submit_imported_mesh(
+    instance: &MeshInstance,
+    id: EntityId,
     camera: Camera,
     pose: Pose,
     world: Affine,
-    add_geometry: &mut impl FnMut((Geometry, Rect)),
+    color: [f32; 4],
+    flat: bool,
+    items: &mut Contents,
+) -> Option<Rect> {
+    instance
+        .asset
+        .parts
+        .iter()
+        .map(|part| {
+            DeferredMesh {
+                mesh: part.mesh.clone(),
+                pose,
+                color: mesh_tint(color, part.color),
+                flat,
+                order: items.serial,
+                id,
+                scale: instance.scale,
+                texture: instance.replacement.as_ref().or(part.texture.as_ref()).cloned(),
+            }
+            .submit(items, camera, world)
+        })
+        .reduce(|a, b| a.union(b))
+}
+
+fn collect_imported_mesh(
+    instance: &MeshInstance,
+    camera: Camera,
+    pose: Pose,
+    world: Affine,
+    color: [f32; 4],
+    flat: bool,
+    light: V3,
+    add_geometry: &mut impl FnMut((Geometry, Rect), SolidPaint),
 ) {
+    for part in &instance.asset.parts {
+        let tint = mesh_tint(color, part.color);
+        let texture = instance.replacement.as_ref().or(part.texture.as_ref());
+        collect_mesh(&part.mesh, camera, pose, world, instance.scale, &mut |piece, triangle| {
+            let paint =
+                mesh_paint(tint, flat, light, camera, &piece.0, &part.mesh, texture, triangle);
+            add_geometry(piece, paint);
+        });
+    }
+}
+
+fn mesh_paint(
+    tint: [f32; 4],
+    flat: bool,
+    light: V3,
+    camera: Camera,
+    geometry: &Geometry,
+    mesh: &SpatialMesh,
+    texture: Option<&SpatialTexture>,
+    triangle: [usize; 3],
+) -> SolidPaint {
+    if let Some((texture, uv)) = texture.zip(mesh.uv.as_ref()) {
+        SolidPaint::textured(tint, flat, geometry, light, triangle.map(|i| uv[i]), texture.clone())
+    } else {
+        SolidPaint::new(tint, flat, geometry, light, camera)
+    }
+}
+
+fn collect_mesh(
+    mesh: &SpatialMesh,
+    camera: Camera,
+    pose: Pose,
+    world: Affine,
+    scale: f64,
+    add_geometry: &mut impl FnMut((Geometry, Rect), [usize; 3]),
+) {
+    let vertices = &mesh.vertices;
     let projected: Vec<_> = vertices
         .iter()
-        .map(|&p| Vertex::new(camera, add(pose.o, pose.vector(p))))
+        .map(|&p| Vertex::new(camera, add(pose.o, pose.vector(mul(p, scale)))))
         .collect();
-    for &[a, b, c] in triangles {
+    for &[a, b, c] in &mesh.triangles {
         let normal =
             pose.vector(unit(cross(sub(vertices[b], vertices[a]), sub(vertices[c], vertices[a]))));
         // Keep the signed top normal on both faces, so orbiting below the
@@ -407,46 +555,39 @@ fn collect_mesh(
         if let Some(piece) =
             Geometry::triangle([projected[a], projected[b], projected[c]], normal, world)
         {
-            add_geometry(piece);
+            add_geometry(piece, [a, b, c]);
         }
     }
 }
 
-fn defer_mesh(
-    id: EntityId,
-    mesh: std::sync::Arc<crate::scene::SpatialMesh>,
-    color: [f32; 4],
-    flat: bool,
-    pose: Pose,
-    camera: Camera,
-    world: Affine,
-    items: &mut Contents,
-) -> Rect {
-    let (patch, area) =
-        patches::mesh(id, mesh.clone(), pose, camera, world, color, (!flat).then_some(items.light));
-    items
-        .patches
-        .as_mut()
-        .expect("GPU mesh collection requires a patch list")
-        .push(patch);
-    items.deferred_meshes.push(DeferredMesh {
-        mesh,
-        pose,
-        color,
-        flat,
-        order: items.serial,
-        id,
-    });
-    area
-}
-
 pub(super) struct DeferredMesh {
-    mesh: std::sync::Arc<crate::scene::SpatialMesh>,
+    mesh: Arc<SpatialMesh>,
     pose: Pose,
     color: [f32; 4],
     flat: bool,
     order: usize,
     id: EntityId,
+    scale: f64,
+    texture: Option<SpatialTexture>,
+}
+
+impl DeferredMesh {
+    fn submit(self, items: &mut Contents, camera: Camera, world: Affine) -> Rect {
+        let (patch, bounds) = patches::mesh(
+            self.id,
+            self.mesh.clone(),
+            self.pose,
+            camera,
+            world,
+            self.color,
+            (!self.flat).then_some(items.light),
+            self.scale,
+            self.texture.clone(),
+        );
+        items.patches.as_mut().expect("GPU mesh requires a patch list").push(patch);
+        items.deferred_meshes.push(self);
+        bounds
+    }
 }
 
 // A later actor or the layer size limit may require the reference raster.
@@ -455,11 +596,17 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
         return;
     }
     for m in items.deferred_meshes.drain(..) {
-        collect_mesh(&m.mesh.vertices, &m.mesh.triangles, cam, m.pose, world, &mut |(
-            geometry,
-            bounds,
-        )| {
-            let paint = SolidPaint::new(m.color, m.flat, &geometry, items.light, cam);
+        collect_mesh(&m.mesh, cam, m.pose, world, m.scale, &mut |(geometry, bounds), triangle| {
+            let paint = mesh_paint(
+                m.color,
+                m.flat,
+                items.light,
+                cam,
+                &geometry,
+                &m.mesh,
+                m.texture.as_ref(),
+                triangle,
+            );
             items.solids.push((
                 m.order,
                 Solid {

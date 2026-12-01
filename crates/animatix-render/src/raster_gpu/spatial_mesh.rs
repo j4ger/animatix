@@ -32,9 +32,9 @@ pub(super) fn pack_triangles(
     start: usize,
     origin: [f64; 3],
 ) -> wgpu::Buffer {
-    let mut vertices = Vec::with_capacity((mesh.triangles.len() - start) * 18);
-    for &[a, b, c] in &mesh.triangles[start..] {
-        let [a, b, c] = [a, b, c].map(|i| mesh.vertices[i]);
+    let mut vertices = Vec::with_capacity((mesh.triangles.len() - start) * 24);
+    for &triangle in &mesh.triangles[start..] {
+        let [a, b, c] = triangle.map(|i| mesh.vertices[i]);
         let ab = std::array::from_fn::<_, 3, _>(|i| b[i] - a[i]);
         let ac = std::array::from_fn::<_, 3, _>(|i| c[i] - a[i]);
         let n = [
@@ -43,9 +43,10 @@ pub(super) fn pack_triangles(
             ab[0] * ac[1] - ab[1] * ac[0],
         ];
         let norm = n[0].hypot(n[1]).hypot(n[2]).max(1e-30);
-        for p in [a, b, c] {
+        for (index, p) in triangle.into_iter().zip([a, b, c]) {
             vertices.extend([0, 1, 2].map(|i| (p[i] - origin[i]) as f32));
             vertices.extend(n.map(|v| (v / norm) as f32));
+            vertices.extend(mesh.uv.as_ref().map_or([0.; 2], |uv| uv[index]));
         }
     }
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {

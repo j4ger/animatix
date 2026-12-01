@@ -51,6 +51,7 @@ pub struct FrameGpu {
     effects: EffectsGpu,
     compositor: Compositor,
     retained: retained::RetainedPrefix,
+    foreground: retained::RetainedForeground,
     output: Option<wgpu::TextureView>,
     scratch: Vec<wgpu::TextureView>,
     used: usize,
@@ -125,6 +126,7 @@ impl FrameGpu {
             effects: EffectsGpu::new(device.clone(), queue.clone()),
             compositor: Compositor::new(device),
             retained: Default::default(),
+            foreground: Default::default(),
             output: None,
             scratch: Vec::new(),
             used: 0,
@@ -716,7 +718,10 @@ impl PixelRect {
     }
 
     fn rasterized(region: EffectRegion, raster: Affine, view: &wgpu::TextureView) -> Option<Self> {
-        let rect = raster_bounds(region, raster);
+        Self::clipped(raster_bounds(region, raster), view)
+    }
+
+    fn clipped(rect: Rect, view: &wgpu::TextureView) -> Option<Self> {
         let (width, height) = dimensions(view);
         let x = rect.x0.floor().clamp(0.0, f64::from(width)) as u32;
         let y = rect.y0.floor().clamp(0.0, f64::from(height)) as u32;

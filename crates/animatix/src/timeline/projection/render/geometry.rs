@@ -224,7 +224,7 @@ impl Geometry {
                 let b = u.cross(d) * inv_area;
                 // A small tolerance lets adjacent triangles meet without cracks.
                 (a >= -1e-9 && b >= -1e-9 && a + b <= 1. + 1e-9)
-                    .then_some((origin.depth + a * du + b * dv, HitFace::Unlit))
+                    .then_some((origin.depth + a * du + b * dv, HitFace::Triangle([a, b])))
             },
         }
     }
@@ -335,6 +335,7 @@ pub(super) enum HitFace {
     Normal(V3),
     Section(V3),
     Unlit,
+    Triangle([f64; 2]),
 }
 
 #[derive(Clone, PartialEq)]

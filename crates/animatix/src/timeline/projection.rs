@@ -6,11 +6,13 @@ use super::{
 use crate::ast::{Expr, Property};
 use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
 use std::borrow::Cow;
+mod assignment;
 mod authoring;
 pub(super) use authoring::{face_size, face_slots, register};
 mod contact;
 mod materials;
 mod math;
+mod model;
 mod plot;
 mod render;
 pub(super) use render::SpatialRasterCache;
@@ -36,6 +38,7 @@ enum Kind {
     Cylinder,
     Tube,
     Anchor,
+    Mesh,
 }
 
 impl Kind {
@@ -68,6 +71,8 @@ pub(crate) struct ProjectedGeometry {
     tube: Option<Box<tube::Tube>>,
     #[cfg_attr(feature = "serde", serde(default))]
     height: Option<Box<PropertyTrack<f32>>>,
+    #[cfg_attr(feature = "serde", serde(skip))]
+    mesh: Option<Box<model::MeshInstance>>,
 }
 
 #[derive(Clone, Debug)]
@@ -147,6 +152,7 @@ pub(super) fn ordinary_props<'a>(
                     !(spatial_key(&p.name)
                         || plot == SpatialRole::Box && p.name == "size"
                         || plot == SpatialRole::Cylinder && p.name == "height"
+                        || plot == SpatialRole::Mesh && model::declaration_property(&p.name)
                         || plot::model_path_property(plot, &p.name)
                         || plot == SpatialRole::HeightField
                             && matches!(
@@ -410,7 +416,12 @@ impl ProjectedGeometry {
             },
             (
                 "shade",
-                Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube,
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
             ) => Value::Str((if self.flat { "flat" } else { "matte" }).into()),
             ("double_sided", Kind::Plane) => Value::Bool(self.double_sided),
             ("mount", Kind::Plane) => Value::Str(self.mount.clone()),
@@ -451,6 +462,7 @@ impl ProjectedGeometry {
             dimensions: track([1.; 3]),
             radius: track(1.),
             height: (kind == Kind::Cylinder).then(|| Box::new(track(1.))),
+            mesh: None,
             view: track(ISO),
             mount: "top".into(),
             double_sided: true,
@@ -514,7 +526,12 @@ impl ProjectedGeometry {
             ("shade", Value::Str(s))
                 if matches!(
                     self.kind,
-                    Kind::Sphere | Kind::Box | Kind::Cylinder | Kind::HeightField | Kind::Tube
+                    Kind::Sphere
+                        | Kind::Box
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
                 ) && matches!(s.as_str(), "flat" | "matte") =>
             {
                 self.flat = s == "flat"
@@ -593,7 +610,7 @@ impl Timeline {
             .unwrap_or_default()
     }
     pub(super) fn spatial_declaration(
-        &self,
+        &mut self,
         label: &str,
         ty: &str,
         props: &[Property],
@@ -644,6 +661,7 @@ impl Timeline {
             (Domain::Model, SpatialRole::Curve) => Kind::Curve,
             (Domain::Model, SpatialRole::Tube) => Kind::Tube,
             (Domain::Model, SpatialRole::HeightField) => Kind::HeightField,
+            (Domain::Model, SpatialRole::Mesh) => Kind::Mesh,
             _ => {
                 for p in props.iter().filter(|p| spatial_key(&p.name) && p.name != "radius") {
                     diag.push(error(label, format!("{} requires a model-space actor", p.name)));
@@ -727,94 +745,10 @@ impl Timeline {
                 }
             }
         }
+        if kind == Kind::Mesh {
+            self.declare_mesh(&mut g, label, props, &env, diag);
+        }
         Some(g)
-    }
-    pub(super) fn write_spatial_assignment(
-        &mut self,
-        id: EntityId,
-        n: &str,
-        expr: &Expr,
-        env: &Environment,
-        start: u64,
-        end: u64,
-        e: Easing,
-        blend: super::plot::FuncBlendMode,
-        subject: &str,
-        span: Option<crate::ast::Span>,
-        diag: &mut Vec<Diagnostic>,
-    ) -> bool {
-        let issue = |message| error(subject, message).with_ast_span(span);
-        let Some(g) = self.world.geometry_mut(id).projection.as_deref_mut() else {
-            if spatial_key(n) && n != "radius" {
-                diag.push(issue(format!("{n} requires a spatial actor")));
-                return true;
-            }
-            return false;
-        };
-        if !g.is_space()
-            && let Some(message) = animatix_core::spatial::Domain::Model.property_error(n)
-        {
-            diag.push(issue(message.to_owned()));
-            return true;
-        }
-        if n == "func"
-            && (g.path.is_some() || g.surface.is_some() || g.tube.is_some())
-            && matches!(blend, super::plot::FuncBlendMode::Opacity)
-        {
-            diag.push(issue("Model functions support blend: output".into()));
-            return true;
-        }
-        if let Some(path) = &mut g.path
-            && path.owns(n)
-        {
-            let result = super::evaluate_expr(expr, env)
-                .map_err(|e| e.to_string())
-                .and_then(|v| path.assign(n, v, start, end, e));
-            if let Err(message) = result {
-                diag.push(issue(message));
-            }
-            return true;
-        }
-        if let Some(surface) = &mut g.surface
-            && matches!(n, "func" | "x_domain" | "y_domain" | "resolution")
-        {
-            let result = super::evaluate_expr(expr, env)
-                .map_err(|e| e.to_string())
-                .and_then(|value| surface.assign(n, value, start, end, e));
-            if let Err(message) = result {
-                diag.push(issue(message));
-            }
-            return true;
-        }
-        if let Some(tube) = &mut g.tube
-            && tube.owns(n)
-        {
-            let result = super::evaluate_expr(expr, env)
-                .map_err(|e| e.to_string())
-                .and_then(|value| tube.assign(n, value, start, end, e));
-            if let Err(message) = result {
-                diag.push(issue(message));
-            }
-            return true;
-        }
-        if !spatial_key(n) && !owns_dimension(g.kind, n) {
-            return false;
-        }
-        let result = super::evaluate_expr(expr, env).map_err(|e| e.to_string()).and_then(|v| {
-            if matches!(
-                n,
-                "order" | "mount" | "double_sided" | "shade" | "light_dir" | "section_normal"
-            ) {
-                return Err(format!("{n} is a declaration property"));
-            }
-            g.set(n, v, start, end, e)
-        });
-        if let Err(e) = result {
-            diag.push(issue(e));
-        } else if matches!((g.kind, n), (Kind::Box, "size") | (Kind::Cylinder, "radius")) {
-            self.resize_solid_faces(id, start, end, e, diag);
-        }
-        true
     }
     fn model_sample(
         &self,

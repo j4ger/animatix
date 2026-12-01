@@ -368,7 +368,7 @@ impl AnimatixApp {
                 };
             let debug = animatix::timeline::DebugRenderOptions {
                 draw_bounds: self.shell.ui_store.view.debug_bounds,
-                compute_hit_regions: true,
+                compute_hit_regions: !self.shell.preview_store.preview.playback.presentation_mode,
                 spatial_hits: if defer_spatial_hits {
                     SpatialHitMode::Bounds
                 } else {

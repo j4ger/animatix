@@ -7,6 +7,55 @@ use animatix::timeline::BuildQuality;
 
 use super::*;
 
+#[cfg(feature = "image-decode")]
+#[test]
+fn mesh_scene_prepares_and_builds_with_fetched_assets() {
+    use animatix::timeline::assets::AssetCache;
+
+    let source = r#"
+        #0s
+        space: Space3D {
+            fruit: Mesh3D, source:"avocado.glb", texture:"contours.png", unit_scale:500
+        }
+    "#;
+    let prepared = super::prepare_document(source, &[], &[], Some("https://example.com/demo.amx"));
+    assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
+    let assets: Vec<_> = prepared
+        .analysis
+        .assets
+        .iter()
+        .map(|asset| (asset.kind.as_str(), asset.url.as_str()))
+        .collect();
+    assert_eq!(
+        assets,
+        [
+            ("model", "https://example.com/avocado.glb"),
+            ("image", "https://example.com/contours.png"),
+        ]
+    );
+
+    let mut cache = AssetCache::new();
+    cache
+        .insert_model_bytes(
+            assets[0].1,
+            include_bytes!("../../../../examples/spatial/mesh-assets/avocado.glb"),
+        )
+        .unwrap();
+    cache
+        .insert_image_bytes(
+            assets[1].1,
+            include_bytes!("../../../../examples/spatial/mesh-assets/contours.png"),
+        )
+        .unwrap();
+    let built = super::build_prepared(
+        &prepared,
+        Arc::new(FontContext::new()),
+        BuildQuality::Draft,
+        Some(Arc::new(cache)),
+    );
+    assert!(built.result.ok, "{:?}", built.result.diagnostics);
+}
+
 /// A web build that pre-seeds the asset cache must satisfy an `Image`
 /// actor's build-time load from memory: the sandbox has no filesystem, so
 /// without the pre-seed this same scene fails with `MediaLoadFailure`.

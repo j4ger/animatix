@@ -15,6 +15,8 @@ pub struct SpatialMesh {
     pub buffer_origin: [f64; 3],
     /// An unchanged prefix of the triangle stream that a renderer can retain.
     pub prefix: Option<SpatialMeshPrefix>,
+    /// Optional base-color texture coordinates, aligned with the vertices.
+    pub uv: Option<Vec<[f32; 2]>>,
 }
 
 impl PartialEq for SpatialMesh {
@@ -23,6 +25,7 @@ impl PartialEq for SpatialMesh {
             && self.buffer_origin == other.buffer_origin
             && self.triangles == other.triangles
             && self.vertices == other.vertices
+            && self.uv == other.uv
     }
 }
 
@@ -33,6 +36,15 @@ pub struct SpatialMeshPrefix {
     pub data: std::sync::Arc<SpatialMesh>,
     /// Number of leading triangles to draw from the stable mesh.
     pub triangle_count: usize,
+}
+
+/// An opaque mesh base-color image and its UV address modes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpatialTexture {
+    /// Source RGBA image. The mesh samples only the RGB channels.
+    pub image: peniko::ImageData,
+    /// Horizontal and vertical texture addressing.
+    pub wrap: [peniko::Extend; 2],
 }
 
 /// Shape-specific inputs for a spatial draw.
@@ -59,12 +71,14 @@ pub enum SpatialShape {
     },
     /// Model-space geometry, affine rows mapping to canvas X, Y and camera depth.
     Mesh {
-        /// Shared immutable samples.
-        data: std::sync::Arc<SpatialMesh>,
         /// Affine transform into canvas coordinates and camera depth.
         rows: [[f64; 4]; 3],
         /// Unit lighting direction in the shape’s coordinate system.
         light: Option<[f32; 3]>,
+        /// Base-color image for the mesh's UVs, if supplied.
+        texture: Option<SpatialTexture>,
+        /// Shared immutable samples.
+        data: std::sync::Arc<SpatialMesh>,
     },
 }
 
