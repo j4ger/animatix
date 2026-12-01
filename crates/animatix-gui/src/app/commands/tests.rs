@@ -197,7 +197,7 @@ outro: Text, text: "Outro"
         use crate::app::test_support::TestTempDir;
         use std::time::{Duration, Instant};
 
-        let directory = TestTempDir::new("diagnostic-navigation");
+        let directory = TestTempDir::new("jump-to-declaration");
         let imported = directory.path().join("parts.amx");
         std::fs::write(&imported, "#0s\nrow: Group {\n  disk: Rect\n}\n").unwrap();
         let mut shell = shell();
