@@ -17,11 +17,10 @@ pub let header_rule_start = (40, 82)
 pub let header_rule_end = (760, 82)
 
 pub component OpeningTitles(headline: Str, question: Str) {
-  let margin = (38, 58)
-  title: Text, at: margin, text: headline, text_anchor: "left",
-    font_size: 39, font_weight: 700, color: ink
-  subtitle: Text, at: margin + (3, 45), text: question, text_anchor: "left",
-    font_size: 21, color: teal
+  titles: Col, at: (338, 75), size: (600, 110), align: "start", gap: 16 {
+    title: Text, text: headline, font_size: 39, font_weight: 700, color: ink
+    subtitle: Text, text: question, font_size: 21, color: teal
+  }
 }
 
 // The paper backing is visible over the landscape during the push-in.
@@ -32,14 +31,15 @@ pub component SideNotes(eyebrow: Str, primary: Str, footer: Str,
     opacity: if paper_backing { 1 } else { 0 }
   rule: Line, from: column_origin + (0, 28), to: column_origin + (300, 28),
     stroke: ochre, stroke_width: 1.5
-  copy: Group, at: column_origin {
+  lead: Group, at: column_origin {
     tag: Text, at: (0, 0), text: eyebrow, text_anchor: "left", font_size: 19, color: teal
     heading: Text, at: (-4, 86), text: headline, text_anchor: "left",
       font_size: 43, font_weight: 700, color: ink
     body: Text, at: (0, 156), text: primary, text_anchor: "left", font_size: 23, color: ink
     follow: Text, at: (0, 197), text: secondary, text_anchor: "left", font_size: 21, color: ink
-    foot: Text, at: (0, 284), text: footer, text_anchor: "left", font_size: 17, color: teal
   }
+  foot: Text, at: column_origin + (0, 284), text: footer, text_anchor: "left",
+    font_size: 17, color: teal
 }
 
 pub component WheelIndex {
@@ -53,8 +53,9 @@ pub component ExposurePage(heading_text: Str, rate_text: Str, photo_label: Str, 
   rate: Text, at: header_rule_end + (-15, -33), text: rate_text, text_anchor: "right",
     font_size: 18, color: teal
   rule: Line, from: header_rule_start, to: header_rule_end, stroke: ochre, stroke_width: 1.4
-  mat: Rect, at: photo_center, size: (216, 216), color: hex_color("f4ead6"),
-    stroke: ochre, stroke_width: 1.2, opacity: 0
-  label: Text, at: photo_center + (0, 128), text: photo_label, font_size: 18, color: teal, opacity: 0
+  photo: Group, at: photo_center, opacity: 0 {
+    mat: Rect, size: (216, 216), color: hex_color("f4ead6"), stroke: ochre, stroke_width: 1.2
+    label: Text, at: (0, 128), text: photo_label, font_size: 18, color: teal
+  }
   caption: Text, at: (40, 429), text: caption_text, text_anchor: "left", font_size: 21, color: ink, opacity: 0
 }

@@ -36,23 +36,38 @@ pub component FrameRateGauge(target_fps: Num, unit_text: Str) {
 }
 
 pub let tread_spacing = 56
-pub fn tread_offset(angle: Num, spoke_pitch: Num) -> Vec2 {
+fn tread_offset(angle: Num, spoke_pitch: Num) -> Vec2 {
   (tread_spacing * fract(angle / spoke_pitch), 0)
 }
 
-pub component TreadStrip {
-  bed: Rect, at: (145, 0), size: (290, 28), color: mist
-  marks: Group {
-    for i in range(0, 7) {
-      mark[i]: Path, at: (i * tread_spacing - 26, 0), color: blade,
-        commands: {
-          move_to(-4, -14), line_to(4, -14), line_to(9, 14), line_to(2, 14), close()
-        }
+component TreadStrip {
+  let extent = (290, 28)
+  track: Mask, at: (145, 0), size: extent {
+    bed: Rect, size: extent, color: mist
+    marks: Group {
+      for i in range(0, 7) {
+        mark[i]: Path, at: (i * tread_spacing - 171, 0), color: blade,
+          commands: {move_to(-4, -14), line_to(4, -14), line_to(9, 14), line_to(2, 14), close()}
+      }
     }
   }
-  mask_l: Rect, at: (-18, 0), size: (36, 30), color: paper
-  mask_r: Rect, at: (350, 0), size: (120, 30), color: paper
   index: Path, at: (145, 16), color: teal, commands: {move_to(0, 0), line_to(5, 8), line_to(-5, 8), close()}
+}
+
+// The wheel and the strip show the same held exposure.
+pub component SampledWheel(start_time: Num, target_fps: Num) {
+  closeup: Group, at: closeup_center, scale: closeup_scale { wheel: Wheel }
+  band: Group, at: tread_origin, opacity: 0 { strip: TreadStrip }
+  always {
+    let angle = angle_at(start_time + last_exposure(t, target_fps))
+    self.closeup.wheel.rotor.rotation = deg_to_rad(angle)
+    self.band.strip.track.marks.at = tread_offset(angle, pitch)
+  }
+}
+
+// Resume from the last held exposure, easing into continuous slow motion.
+pub fn resume_angle(start_angle: Num, elapsed: Num, speed: Num, last_step: Num) -> Num {
+  slow_angle(start_angle, elapsed, speed) - last_step * (1 - clamp(elapsed / 0.5, 0, 1)) ^ 3
 }
 
 // Keep the live wheel, captions, and camera movement under scene control.

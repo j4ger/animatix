@@ -35,8 +35,7 @@ config { duration: 7 }
   bike.rider.chassis.opacity = 0 [0.5s]
 
 #6.55s
-  fade_out(targets: {card.copy.tag, card.copy.heading, card.copy.body, card.copy.follow},
-    duration: 0.45s, ease: ease_in_out)
+  fade_out(target: card.lead, duration: 0.45s, ease: ease_in_out)
 
 #7s
 play Shutter [cut, 0s]
@@ -46,35 +45,33 @@ play Shutter [cut, 0s]
 config { duration: 12 }
 #0s
   scene.background_color = paper
-  front: Group, at: closeup_center, scale: closeup_scale { wheel: Wheel }
+  sample: SampledWheel, start_time: 7, target_fps: fps
   notes: SideNotes, eyebrow: copy.camera, primary: copy.frameGap, footer: units.wheelSpeed(rpm: rpm)
   gauge: FrameRateGauge, at: column_origin, target_fps: fps, unit_text: units.fps
   pointer: WheelIndex, opacity: 0
-  band: Group, at: tread_origin, opacity: 0 { strip: TreadStrip }
 
-  fade_in(targets: {notes.copy.tag, gauge.readout, notes.copy.body, gauge.meter},
+  fade_in(targets: {notes.lead.tag, gauge.readout, notes.lead.body, gauge.meter},
     duration: 0.48s, ease: ease_in_out)
   pointer.opacity = 1 [0.4s]
-  always {
-    let angle = angle_at(7 + last_exposure(t, fps))
-    front.wheel.rotor.rotation = deg_to_rad(angle)
-    band.strip.marks.at = tread_offset(angle, pitch)
-  }
 
 #5.7s
-  fade_out(targets: {notes.copy.body, notes.copy.foot, gauge.meter}, duration: 0.3s, ease: ease_in_out)
+  fade_out(targets: {notes.lead.body, notes.foot, gauge.meter}, duration: 0.3s, ease: ease_in_out)
 
 #6s
-  notes.copy.body.text = copy.valveRight
-  notes.copy.follow.text = if apparent < 0 { copy.spokesLeft } else { if apparent > 0 { copy.spokesRight } else { copy.spokesStill } }
-  notes.copy.foot.text = copy["tread-strip"]
-  notes.copy.body.opacity = 1 [0.35s, ease: ease_in_out]
-  notes.copy.foot.opacity = 1 [0.35s, ease: ease_in_out]
-  fade_in(target: notes.copy.follow, duration: 0.35s, ease: ease_in_out)
-  band.opacity = 1 [0.3s]
+  notes.lead.body.text = copy.valveRight
+  notes.lead.follow.text = if apparent < 0 {
+    copy.spokesLeft
+  } else {
+    if apparent > 0 { copy.spokesRight } else { copy.spokesStill }
+  }
+  notes.foot.text = copy["tread-strip"]
+  notes.lead.body.opacity = 1 [0.35s, ease: ease_in_out]
+  notes.foot.opacity = 1 [0.35s, ease: ease_in_out]
+  fade_in(target: notes.lead.follow, duration: 0.35s, ease: ease_in_out)
+  sample.band.opacity = 1 [0.3s]
 
 #11.38s
-  fade_out(targets: {notes.copy, gauge.readout, band, pointer}, duration: 0.58s, ease: ease_in_out)
+  fade_out(targets: {notes.lead, notes.foot, gauge.readout, sample.band, pointer}, duration: 0.58s, ease: ease_in_out)
   notes.rule.from = header_rule_start [0.62s, ease: ease_in_out]
   notes.rule.to = header_rule_end [0.62s, ease: ease_in_out]
 
@@ -98,18 +95,17 @@ let start_angle = angle_at(19) % 360
     source_center: study_center, print_center: photo_center, first_shot: 0.75, fade_valve_at: 3.45
   fade_in(targets: {page.heading, page.rate}, duration: 0.48s, ease: ease_in_out)
   always {
-    let gap = 1 - clamp(t / 0.5, 0, 1)
-    real.physical.rotor.rotation = deg_to_rad(slow_angle(start_angle, t, slow_speed) - step_angle * gap * gap * gap)
+    real.physical.rotor.rotation = deg_to_rad(resume_angle(start_angle, t, slow_speed, step_angle))
   }
 
 #0.1s
-  fade_in(targets: {page.mat, page.label}, duration: 0.52s, ease: ease_in_out)
+  page.photo.opacity = 1 [0.52s, ease: ease_in_out]
 
 #0.24s
   fade_in(target: page.caption, duration: 0.46s, ease: ease_in_out)
 
 #2.48s
-  page.label.text = copy.history
+  page.photo.label.text = copy.history
 
 #3.45s
   page.caption.text = copy.fadingValve
