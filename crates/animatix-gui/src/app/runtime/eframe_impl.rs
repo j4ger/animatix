@@ -12,7 +12,7 @@ impl eframe::App for AnimatixApp {
         if self.shell.ui_store.view.welcome_open {
             clear_app_state();
         } else {
-            self.shell.clear_owned_recovery_on_exit();
+            self.shell.clear_owned_recovery_if_clean();
             save_app_state(&self.shell.document_store.source.document.file_path);
         }
     }

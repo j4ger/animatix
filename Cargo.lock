@@ -225,6 +225,7 @@ dependencies = [
  "rfd",
  "rodio",
  "ron",
+ "same-file",
  "serde",
  "serde_json",
  "sha2",

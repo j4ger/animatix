@@ -194,6 +194,7 @@ fn apply_loaded_document(
     reveal_workspace_file(workspace_store, &path, false);
     document_store.source.source_epoch = SourceEpoch::initial();
     document_store.source.document = document;
+    document_store.source.mark_saved();
     ui_store.selection = crate::app::stores::ui_store::SelectionStore::new();
     document_store.source.editor.set_document(
         &document_store.source.document.file_path,
@@ -419,7 +420,7 @@ pub fn handle_reload(
     match std::fs::read_to_string(&path) {
         Ok(text) => {
             document_store.replace_text(text);
-            document_store.source.document.is_dirty = false;
+            document_store.source.mark_saved();
             // A deliberate reload from disk supersedes any recovery copy.
             crate::app::document::clear_recovery(&path);
             preview_store.pending_rebuild_at = Some(

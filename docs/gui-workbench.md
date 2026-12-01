@@ -39,7 +39,8 @@ The editor uses one source-text buffer. Keyframe headers, comments and blank
 lines are directly editable alongside the rest of the file. The old notebook
 cells, structural cell actions and semantic AST-edit API have been retired.
 Syntax highlighting, completion, find/replace, explicit formatting, diagnostics
-and source navigation remain available.
+and source navigation remain available. Undoing back to the saved text clears
+the unsaved-changes indicator and retires that session’s recovery draft.
 
 ## Writing and reviewing narrated scenes
 

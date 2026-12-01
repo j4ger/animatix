@@ -51,6 +51,7 @@ impl GuiShell {
                             ),
                         );
                     } else {
+                        self.document_store.source.mark_saved();
                         self.document_store.source.source_epoch =
                             self.document_store.source.epoch().next();
                         self.document_store.source.editor.set_document(

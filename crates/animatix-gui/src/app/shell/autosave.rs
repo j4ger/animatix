@@ -1,6 +1,6 @@
 //! Crash recovery writes unsaved edits atomically to a sibling `<path>.autosave`
-//! via [`crate::app::document::write_recovery`]. A successful save or clean
-//! exit removes a recovery copy written by this session.
+//! via [`crate::app::document::write_recovery`]. Returning to the saved text
+//! retires the draft owned by the current session.
 
 use std::time::{Duration, Instant};
 
@@ -54,27 +54,25 @@ impl GuiShell {
         let source_path = self.document_store.source.file_path().to_path_buf();
         self.ui_store.view.autosave.track_source(&source_path);
 
-        if !self.ui_store.view.autosave.enabled {
-            return;
-        }
         if !self.document_store.source.is_dirty() {
+            self.clear_owned_recovery_if_clean();
             // Reset so the next edit is snapshotted immediately.
             self.ui_store.view.autosave.last_write = None;
             return;
         }
-        if !self.ui_store.view.autosave.is_due(now) {
+        if !self.ui_store.view.autosave.enabled || !self.ui_store.view.autosave.is_due(now) {
             return;
         }
 
         let text = self.document_store.source.editor.text().to_string();
         match write_recovery(&source_path, &text) {
-            Ok(()) => {
+            Ok(draft) => {
                 tracing::debug!(
                     "Autosaved {} bytes to recovery file for {}",
                     text.len(),
                     source_path.display()
                 );
-                self.ui_store.view.autosave.written_recovery_text = Some(text);
+                self.ui_store.view.autosave.written_recovery = draft;
             },
             Err(err) => {
                 tracing::warn!("Autosave failed for {}: {}", source_path.display(), err);
@@ -84,9 +82,9 @@ impl GuiShell {
         self.ui_store.view.autosave.note_write(now);
     }
 
-    /// A clean close may discard our own draft (e.g. after undoing back to the
-    /// saved version), but not a draft that another window wrote or replaced.
-    pub(crate) fn clear_owned_recovery_on_exit(&self) {
+    /// Retire our draft when the document is clean, without removing a sidecar
+    /// another window replaced.
+    pub(crate) fn clear_owned_recovery_if_clean(&mut self) {
         if self.document_store.source.is_dirty()
             || self.ui_store.view.welcome_open
             || self.ui_store.recovery_prompt.is_open
@@ -95,10 +93,10 @@ impl GuiShell {
         }
 
         let path = self.document_store.source.file_path();
-        let autosave = &self.ui_store.view.autosave;
+        let autosave = &mut self.ui_store.view.autosave;
         if autosave.last_source_path.as_deref() == Some(path)
-            && let Some(written) = &autosave.written_recovery_text
-            && std::fs::read_to_string(recovery_path(path)).is_ok_and(|latest| &latest == written)
+            && let Some(written) = autosave.written_recovery.take()
+            && written.is_current(&recovery_path(path))
         {
             clear_recovery(path);
         }
@@ -277,43 +275,49 @@ mod tests {
         let dir = TestTempDir::new("external-recovery-after-open");
         let source = dir.path().join("scene.amx");
         std::fs::write(&source, "#0s\nbox: Rect\n").unwrap();
-        let shell = GuiShell::load(source.clone(), false);
+        let mut shell = GuiShell::load(source.clone(), false);
         assert!(!shell.recovery_prompt_pending());
 
         let other_text = "#0s\nother: Ellipse\n";
         write_recovery(&source, other_text).unwrap();
-        shell.clear_owned_recovery_on_exit();
+        shell.clear_owned_recovery_if_clean();
 
         assert_eq!(std::fs::read_to_string(recovery_path(&source)).unwrap(), other_text);
     }
 
     #[test]
-    fn clean_exit_only_removes_an_unchanged_session_draft() {
-        for replace_sidecar in [false, true] {
+    fn undo_retires_only_the_unchanged_session_draft_before_exit() {
+        let draft = "#0s\nchanged: Ellipse\n";
+        let external = "#0s\nother: Line\n";
+        for replacement in [None, Some(draft), Some(external)] {
             let dir = TestTempDir::new("owned-recovery-after-undo");
             let source = dir.path().join("scene.amx");
             let saved = "#0s\noriginal: Rect\n";
-            let draft = "#0s\nchanged: Ellipse\n";
-            let external = "#0s\nother: Line\n";
             std::fs::write(&source, saved).unwrap();
             let mut shell = GuiShell::load(source.clone(), false);
             shell.ui_store.view.autosave.enabled = true;
             shell.document_store.replace_text(draft.into());
-            shell.autosave_tick(Instant::now());
+            let now = Instant::now();
+            shell.autosave_tick(now);
             let sidecar = recovery_path(&source);
             assert_eq!(std::fs::read_to_string(&sidecar).unwrap(), draft);
 
-            if replace_sidecar {
-                write_recovery(&source, external).unwrap();
+            if let Some(text) = replacement {
+                write_recovery(&source, text).unwrap();
             }
             shell.document_store.replace_text(saved.into());
-            shell.document_store.source.mark_saved();
-            shell.clear_owned_recovery_on_exit();
+            assert!(!shell.document_store.source.is_dirty());
+            shell.autosave_tick(now);
 
-            if replace_sidecar {
-                assert_eq!(std::fs::read_to_string(&sidecar).unwrap(), external);
+            if let Some(text) = replacement {
+                assert_eq!(std::fs::read_to_string(&sidecar).unwrap(), text);
             } else {
                 assert!(!sidecar.exists());
+                assert_eq!(std::fs::read_to_string(&source).unwrap(), saved);
+
+                shell.document_store.replace_text(draft.into());
+                shell.autosave_tick(now);
+                assert_eq!(std::fs::read_to_string(&sidecar).unwrap(), draft);
             }
         }
     }
