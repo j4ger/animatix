@@ -31,6 +31,7 @@
       "elevation",
       "xyz",
       "rotate_deg",
+      "unit_scale",
       "view",
       "mount",
       "double_sided",
@@ -215,6 +216,7 @@
     "properties": [
       "url",
       "source",
+      "texture",
       "volume",
       "transcript",
       "in_point",

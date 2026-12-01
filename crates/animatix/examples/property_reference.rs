@@ -10,6 +10,7 @@ use std::io;
 use std::path::PathBuf;
 
 use animatix::timeline::property_registry::{PROPERTY_REGISTRY, PropertyFlags, ValueType};
+use animatix_core::property::PROPERTY_DESCRIPTORS;
 use animatix_syntax::schema::{PropertySpec, property_specs};
 use serde_json::Value;
 
@@ -220,10 +221,10 @@ fn validate_group_coverage(
             if !seen.insert(name.as_str()) {
                 return Err(invalid(format!("property `{name}` appears in more than one group")));
             }
-            if !specs.contains_key(name.as_str()) {
+            let Some(spec) = specs.get(name.as_str()) else {
                 return Err(invalid(format!("unknown property `{name}` in group `{}`", group.id)));
-            }
-            if !runtime.contains_key(name.as_str()) {
+            };
+            if !runtime.contains_key(name.as_str()) && !declaration_only(spec) {
                 return Err(invalid(format!("property `{name}` has no runtime binding")));
             }
         }
@@ -232,14 +233,16 @@ fn validate_group_coverage(
         let missing: Vec<_> = specs.keys().filter(|name| !seen.contains(**name)).copied().collect();
         return Err(invalid(format!("property groups omit descriptors: {missing:?}")));
     }
-    if runtime.len() != specs.len() {
-        return Err(invalid(format!(
-            "property specs and runtime bindings differ in size ({} vs {})",
-            specs.len(),
-            runtime.len()
-        )));
+    if let Some(name) = runtime.keys().find(|name| !specs.contains_key(*name)) {
+        return Err(invalid(format!("runtime property `{name}` has no descriptor")));
     }
     Ok(())
+}
+
+// The engine separately pins the exact list of intentionally unbound descriptors.
+// A property with any runtime flags must still have an entry in the registry.
+fn declaration_only(spec: &PropertySpec) -> bool {
+    PROPERTY_DESCRIPTORS[spec.id.0 as usize].flags == PropertyFlags::empty()
 }
 
 fn render_tables(
@@ -291,9 +294,24 @@ fn render_group_table(
         let spec = specs
             .get(name.as_str())
             .ok_or_else(|| invalid(format!("missing property spec `{name}`")))?;
-        let schema = runtime
-            .get(name.as_str())
-            .ok_or_else(|| invalid(format!("missing runtime schema `{name}`")))?;
+        let Some(schema) = runtime.get(name.as_str()) else {
+            if !declaration_only(spec) {
+                return Err(invalid(format!("missing runtime schema `{name}`")));
+            }
+            let actors = spec
+                .actor_types
+                .iter()
+                .map(|actor| markdown_code(actor))
+                .collect::<Vec<_>>()
+                .join(", ");
+            rows.push(format!(
+                "| {} | {} | `BuildTimeOnly` | — | — | {} |",
+                markdown_code(name),
+                markdown_code(&spec.ty.to_string()),
+                actors
+            ));
+            continue;
+        };
         let animated = flag_cell(schema.flags.contains(PropertyFlags::ANIMATED));
         let assignable = flag_cell(schema.flags.contains(PropertyFlags::ASSIGNABLE));
         let default_kinds = (spec.ty.to_string(), format_runtime_kind(schema.value_type));
@@ -419,6 +437,29 @@ mod tests {
         assert!(!canvas.contains("`Box3D`"));
         assert_eq!(rows.next(), Some("| `size` | `Vec3` | `Vec3` | ✓ | ✓ | `Box3D` |"));
         assert!(rows.next().is_none());
+    }
+
+    #[test]
+    fn documents_mesh_declaration_properties_without_runtime_bindings() {
+        let (spec_rows, mut runtime) = inputs();
+        let specs = index_specs(&spec_rows).unwrap();
+        let group = Group {
+            id: "mesh-assets".into(),
+            properties: vec!["texture".into(), "unit_scale".into()],
+        };
+        let table = render_group_table(&group, &specs, &runtime).unwrap();
+        assert!(table.contains("| `texture` | `Str` | `BuildTimeOnly` | — | — | `Mesh3D` |"));
+        assert!(table.contains("| `unit_scale` | `Num` | `BuildTimeOnly` | — | — | `Mesh3D` |"));
+
+        runtime.remove("legend");
+        let group = Group {
+            id: "legend".into(),
+            properties: vec!["legend".into()],
+        };
+        assert!(
+            message(validate_group_coverage(&[group], &specs, &runtime))
+                .contains("property `legend` has no runtime binding")
+        );
     }
 
     #[test]

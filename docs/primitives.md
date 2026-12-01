@@ -776,6 +776,7 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 | `Cylinder` | Model | `@top`, `@bottom` → Surface |
 | `Tube` | Model | No child slots in Model |
 | `Anchor` | Canvas, Model, Surface | No child slots |
+| `Mesh3D` | Model | No child slots in Model |
 <!-- generated-spatial-table:end -->
 
 ## Space3D
