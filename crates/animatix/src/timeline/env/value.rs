@@ -68,6 +68,8 @@ pub enum Value {
         native:
             Option<Arc<dyn Fn(&[Value], &Environment) -> Result<Value, EvalError> + Send + Sync>>,
     },
+    /// A document-local Fluent message namespace.
+    FluentResources(Arc<crate::timeline::FluentResources>),
     /// User-defined closure (parameter names, compiled body, captured environment).
     Closure(Vec<String>, Box<CompiledExpr>, CapturedEnv),
     /// A reference to an actor property slot (e.g. produced by
@@ -155,6 +157,7 @@ impl fmt::Debug for Value {
             Value::Object(name, fields) => write!(f, "{}({:?})", name, fields),
             Value::NativeFn(_) => write!(f, "<NativeFn>"),
             Value::RegisteredFn { name, .. } => write!(f, "<Callable({name})>"),
+            Value::FluentResources(_) => write!(f, "<FluentResources>"),
             Value::Closure(args, _, _) => write!(f, "<Closure({:?})>", args),
             Value::UserFn { name, .. } => write!(f, "<UserFn({name})>"),
         }

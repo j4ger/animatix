@@ -766,6 +766,7 @@ pub fn value_to_expr(value: &crate::timeline::Value) -> Option<Expr> {
         Value::NativeFn(_)
         | Value::RegisteredFn { .. }
         | Value::Closure(..)
+        | Value::FluentResources(_)
         | Value::UserFn { .. }
         | Value::ActorRef(_)
         | Value::TimelinePlan(_) => None,

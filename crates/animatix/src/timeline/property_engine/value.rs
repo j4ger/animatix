@@ -309,6 +309,7 @@ pub(super) fn property_value_from_value(value: Value) -> Option<PropertyValue> {
         | Value::NativeFn(_)
         | Value::RegisteredFn { .. }
         | Value::Closure(_, _, _)
+        | Value::FluentResources(_)
         | Value::UserFn { .. }
         | Value::ActorRef(_)
         | Value::TimelinePlan(_)

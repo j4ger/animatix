@@ -6,7 +6,8 @@ import "wagon-wheel/camera.amx"
 config { canvas_size: (800, 450) }
 pub let step_angle = rpm * 6 / fps
 pub let apparent = step_angle - pitch * round(step_angle / pitch)
-pub let rpm_label = format("Wheel speed · {:.0} rpm", rpm)
+copy: FluentResources, source: "wheel.ftl"
+units: FluentResources, source: "units.ftl"
 
 // Follow the rider, then zoom in on the orange valve.
 # Ride
@@ -15,10 +16,10 @@ config { duration: 7 }
   scene.background_color = paper
   landscape: Roadside
   bike: Group, at: ride_start, scale: ride_scale { rider: Bicycle }
-  intro: OpeningTitles, headline: "The bike rolls forward.", question: "Why does its wheel seem to spin backward?"
-  card: SideNotes, eyebrow: "Front wheel", headline: "Follow the dot",
-    primary: "The dot marks the tire valve.", secondary: "It circles the rim clockwise.",
-    footer: rpm_label, paper_backing: true, opacity: 0
+  intro: OpeningTitles, headline: copy.openingTitle, question: copy.openingQuestion
+  card: SideNotes, eyebrow: copy.closeUp, headline: copy.followDot,
+    primary: copy.valve, secondary: copy.clockwise,
+    footer: units.wheelSpeed(rpm: rpm), paper_backing: true, opacity: 0
   bike.at = ride_end [3s, ease: linear]
 
 #3s
@@ -46,8 +47,8 @@ config { duration: 12 }
 #0s
   scene.background_color = paper
   front: Group, at: closeup_center, scale: closeup_scale { wheel: Wheel }
-  notes: SideNotes, eyebrow: "Camera · constant wheel speed", primary: "Frames grow farther apart.", footer: rpm_label
-  gauge: FrameRateGauge, at: column_origin, target_fps: fps
+  notes: SideNotes, eyebrow: copy.camera, primary: copy.frameGap, footer: units.wheelSpeed(rpm: rpm)
+  gauge: FrameRateGauge, at: column_origin, target_fps: fps, unit_text: units.fps
   pointer: WheelIndex, opacity: 0
   band: Group, at: tread_origin, opacity: 0 { strip: TreadStrip }
 
@@ -64,9 +65,9 @@ config { duration: 12 }
   fade_out(targets: {notes.copy.body, notes.copy.foot, gauge.meter}, duration: 0.3s, ease: ease_in_out)
 
 #6s
-  notes.copy.body.text = "At the top, it moves right."
-  notes.copy.follow.text = if apparent < 0 { "The spokes seem to move left." } else { if apparent > 0 { "The spokes seem to move right." } else { "The spokes seem to stand still." } }
-  notes.copy.foot.text = "Pattern at the top of the wheel"
+  notes.copy.body.text = copy.valveRight
+  notes.copy.follow.text = if apparent < 0 { copy.spokesLeft } else { if apparent > 0 { copy.spokesRight } else { copy.spokesStill } }
+  notes.copy.foot.text = copy["tread-strip"]
   notes.copy.body.opacity = 1 [0.35s, ease: ease_in_out]
   notes.copy.foot.opacity = 1 [0.35s, ease: ease_in_out]
   fade_in(target: notes.copy.follow, duration: 0.35s, ease: ease_in_out)
@@ -88,9 +89,9 @@ let start_angle = angle_at(19) % 360
 
 #0s
   scene.background_color = paper
-  page: ExposurePage, heading_text: "Between exposures",
-    rate_text: format("{:.0} fps · {:.0}× slower", fps, slowdown),
-    photo_label: "Camera frame", caption_text: "Each exposure leaves a snapshot on the right."
+  page: ExposurePage, heading_text: copy.exposureTitle,
+    rate_text: units.exposureRate(fps: fps, slowdown: slowdown),
+    photo_label: copy.cameraFrame, caption_text: copy.snapshot
   real: Group, at: closeup_center, scale: closeup_scale { physical: Wheel }
   real.at = study_center [0.5s, ease: ease_in_out]
   print: ExposurePrint, start_angle: start_angle, speed: slow_speed,
@@ -108,17 +109,20 @@ let start_angle = angle_at(19) % 360
   fade_in(target: page.caption, duration: 0.46s, ease: ease_in_out)
 
 #2.48s
-  page.label.text = "Dark = current · light = previous"
+  page.label.text = copy.history
 
 #3.45s
-  page.caption.text = "The dot fades from the photos. The wheel keeps turning clockwise."
+  page.caption.text = copy.fadingValve
 
 #6.65s
-  let motion = if apparent < 0 {
-    format("a {:.0}° step back", abs(apparent))
+  page.caption.text = if apparent < 0 {
+    copy.stepBack(pitch: round(pitch), turn: round(step_angle), apparent: round(abs(apparent)))
   } else {
-    if apparent > 0 { format("a {:.0}° step forward", apparent) } else { "no motion" }
+    if apparent > 0 {
+      copy.stepForward(pitch: round(pitch), turn: round(step_angle), apparent: round(apparent))
+    } else {
+      copy.still(pitch: round(pitch), turn: round(step_angle))
+    }
   }
-  page.caption.text = format("Spokes are {:.0}° apart. A {:.0}° forward turn looks like {}.", pitch, step_angle, motion)
 
 #10s

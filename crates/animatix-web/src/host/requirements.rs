@@ -41,8 +41,10 @@ pub(super) fn collect(
     analysis: &mut AnalysisDto,
 ) {
     let statements = &expanded.statements;
+    let locale_overrides: Vec<_>;
     let vars = if statements.iter().any(|stmt| matches!(stmt, Stmt::Scene { .. })) {
-        &[][..]
+        locale_overrides = vars.iter().filter(|(name, _)| name == "locale").cloned().collect();
+        &locale_overrides[..]
     } else {
         vars
     };
@@ -327,6 +329,9 @@ impl Requirements<'_> {
                 .diagnostics
                 .extend(diagnostics.iter().map(crate::dto::DiagnosticDto::from_diagnostic));
             self.env = env;
+            if let Some(locale) = saved.get("locale") {
+                self.env.set_host_global("locale", locale);
+            }
             for statement in &expanded.statements {
                 self.visit_stmt(statement);
             }
@@ -457,6 +462,22 @@ impl Requirements<'_> {
     }
 
     fn actor(&mut self, ty: &str, label: &str, props: &[Property]) {
+        if ty == "FluentResources" {
+            match animatix::timeline::FluentResourcePaths::resolve(props, &self.env) {
+                Ok(paths) => {
+                    if paths.source != paths.fallback {
+                        self.asset("source-text", &Expr::Str(paths.source), label);
+                    }
+                    self.asset("source-text", &Expr::Str(paths.fallback), label);
+                },
+                Err(error) => self.analysis.diagnostics.push(error_diagnostic(
+                    "messages-resource",
+                    &error.to_string(),
+                    Some(label),
+                )),
+            }
+            return;
+        }
         self.actors.insert(label.to_string(), ty.to_string());
         self.env
             .set(label, Value::ActorRef(animatix::timeline::ActorRef::caller(label)));

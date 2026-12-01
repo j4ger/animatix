@@ -51,8 +51,8 @@ impl SceneCollection {
 }
 
 impl Composition {
-    /// Build scenes with one shared font context. Composition ignores `--set`
-    /// rather than applying it selectively; [`BuildTarget::build_with_options`] warns.
+    /// Build scenes with one shared font context and a document-wide locale.
+    /// Other build-time overrides remain single-scene only.
     pub(crate) fn build_with_options(
         statements: &[Stmt],
         namespaces: &std::collections::HashMap<String, Namespace>,
@@ -65,8 +65,10 @@ impl Composition {
                 })),
                 ..options
             };
+        let locale: Vec<_> =
+            options.defines.iter().filter(|(name, _)| name == "locale").cloned().collect();
         let scene_options = BuildOptions {
-            defines: &[],
+            defines: &locale,
             ..options
         };
 
@@ -395,6 +397,9 @@ fn collect_scenes(
                         | Stmt::FnDecl { .. }
                         | Stmt::ComponentDef(..)
                         | Stmt::Comment(..) => {
+                            state.shared_prelude.push(other.clone());
+                        },
+                        Stmt::ActorDecl { ty, .. } if ty == "FluentResources" => {
                             state.shared_prelude.push(other.clone());
                         },
                         Stmt::Config { settings, .. } => {

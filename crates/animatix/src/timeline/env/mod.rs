@@ -21,6 +21,8 @@ pub enum EvalError {
     UndefinedVariable(String),
     /// Value type does not match the expected type for an operation.
     TypeMismatch(String),
+    /// A Fluent message could not be loaded or evaluated.
+    Message(String),
     /// A string was used where a color value is required.
     StringInColor,
     /// A numeric color-constructor channel is outside the normalized range.

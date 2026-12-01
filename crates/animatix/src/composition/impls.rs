@@ -198,9 +198,9 @@ impl BuildTarget {
 
         let has_scenes = statements.iter().any(|s| matches!(s, Stmt::Scene { .. }));
         let mut report = if has_scenes {
-            if !options.defines.is_empty() {
+            if options.defines.iter().any(|(name, _)| name != "locale") {
                 tracing::warn!(
-                    "--set overrides are not applied to a multi-scene program; the composition builds each scene from its own source"
+                    "Only the locale override is applied to a multi-scene program; the composition builds each scene from its own source"
                 );
             }
             let report = Composition::build_with_options(statements, namespaces, options);

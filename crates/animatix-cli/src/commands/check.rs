@@ -43,37 +43,41 @@ pub fn run(
     };
     let mut module_graph = ModuleGraph::new();
     let mut ctx = animatix::extension_context::ExtensionContext::new();
-    let (expanded, namespaces, function_context, type_diagnostics, disposers) = match module_graph
-        .load_program_with_source(std::path::Path::new(&file_label), Some(&source))
-    {
-        Ok(mut program) => {
-            let disposers = match extensions.install_into(&mut ctx) {
-                Ok(disposers) => disposers,
-                Err(e) => {
-                    error!("Plugin install failed: {e}");
-                    std::process::exit(1);
-                },
-            };
-            let diagnostics = program.typecheck_with_callables(ctx.callable_descriptors());
-            let expanded = match program.expand_components() {
-                Ok(expanded) => expanded,
-                Err(error) => {
-                    let mut diagnostics = diagnostics;
-                    diagnostics.extend(error.diagnostics);
-                    emit_check_report(&file_label, &source, diagnostics, Vec::new(), format);
-                    return;
-                },
-            };
-            (expanded, program.namespaces, program.function_context, diagnostics, disposers)
-        },
-        Err(e) => {
-            // Honor --format on stdout. Skip the analyzer: it would reparse
-            // the same source and duplicate the errors.
-            let parse_diagnostics = module_error_diagnostics(&e, &source);
-            emit_check_report(&file_label, &source, parse_diagnostics, Vec::new(), format);
-            std::process::exit(1);
-        },
-    };
+    let (expanded, namespaces, function_context, type_diagnostics, disposers) =
+        match animatix::resource_paths::load(
+            &mut module_graph,
+            std::path::Path::new(&file_label),
+            Some(&source),
+            None,
+        ) {
+            Ok((mut raw, program)) => {
+                let disposers = match extensions.install_into(&mut ctx) {
+                    Ok(disposers) => disposers,
+                    Err(e) => {
+                        error!("Plugin install failed: {e}");
+                        std::process::exit(1);
+                    },
+                };
+                let diagnostics = raw.typecheck_with_callables(ctx.callable_descriptors());
+                let expanded = match program.expand_components() {
+                    Ok(expanded) => expanded,
+                    Err(error) => {
+                        let mut diagnostics = diagnostics;
+                        diagnostics.extend(error.diagnostics);
+                        emit_check_report(&file_label, &source, diagnostics, Vec::new(), format);
+                        return;
+                    },
+                };
+                (expanded, program.namespaces, program.function_context, diagnostics, disposers)
+            },
+            Err(e) => {
+                // Honor --format on stdout. Skip the analyzer: it would reparse
+                // the same source and duplicate the errors.
+                let parse_diagnostics = module_error_diagnostics(&e, &source);
+                emit_check_report(&file_label, &source, parse_diagnostics, Vec::new(), format);
+                std::process::exit(1);
+            },
+        };
     if type_diagnostics.iter().any(Diagnostic::is_error) {
         emit_check_report(&file_label, &source, type_diagnostics, Vec::new(), format);
         return;

@@ -26,6 +26,16 @@ The [shot positions and caption layouts](optics/wagon-wheel/layout.amx),
 [wheel geometry](optics/wagon-wheel/wheel.amx), [bicycle and rider](optics/wagon-wheel/ride.amx),
 and [camera and prints](optics/wagon-wheel/camera.amx) live beside it.
 
+The film uses Fluent catalogs for English and Simplified Chinese. English is the
+default. Use `--locale zh-Hans` to check or render the Chinese version.
+
+```sh
+animatix check examples/optics/wagon-wheel.amx --locale zh-Hans
+animatix image examples/optics/wagon-wheel.amx --locale zh-Hans --time 27 -o wheel-zh.png
+```
+
+Edit the copy in [the Fluent catalogs](optics/locales/).
+
 ## 3D plotting
 
 - **A circle, rising.** A shared parameter drives a 3D helix and its top view. A solid column hides parts of the helix during the orbit, and the Z label faces the camera. [AMX source](../web/content/scenes/spatial-plot.amx) · [Video](../docs/assets/spatial-plot.mp4)

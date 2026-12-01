@@ -37,6 +37,19 @@ impl SymbolTable {
             ..Default::default()
         };
 
+        // FluentResources declarations use resource syntax without creating a drawable primitive.
+        table.types.insert("FluentResources".into());
+        let message_properties = ["source", "default_locale"];
+        table.properties.insert(
+            "FluentResources".into(),
+            message_properties.iter().map(|name| (*name).to_owned()).collect(),
+        );
+        for name in message_properties {
+            table
+                .property_types
+                .insert(("FluentResources".into(), name.into()), typing::Type::Str);
+        }
+
         // Effects are declared like actors but are not primitives; register their
         // type names and declared parameters so property diagnostics and
         // completion treat `soft: Blur, radius: 10` as valid.

@@ -9,6 +9,7 @@ impl fmt::Display for EvalError {
         match self {
             EvalError::UndefinedVariable(v) => write!(f, "Undefined variable: {}", v),
             EvalError::TypeMismatch(e) => write!(f, "Type mismatch: {}", e),
+            EvalError::Message(message) => f.write_str(message),
             EvalError::StringInColor => {
                 write!(f, "Expected a color value, got Str. Use hex_color(...) for fixed colors.")
             },

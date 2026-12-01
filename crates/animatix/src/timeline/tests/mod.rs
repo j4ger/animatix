@@ -59,6 +59,8 @@ mod mask;
 #[cfg(test)]
 mod media;
 #[cfg(test)]
+mod messages;
+#[cfg(test)]
 mod plot_transitions;
 mod scene_eval;
 #[cfg(test)]

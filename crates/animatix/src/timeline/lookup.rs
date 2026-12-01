@@ -182,7 +182,7 @@ pub(crate) fn evaluate_expr_with_lookup_diagnostic(
             push_unknown_lookup_path_diagnostic(diagnostics, subject, &lookup_key, suggestion);
             None
         },
-        Err(error @ EvalError::ColorChannelOutOfRange { .. }) => {
+        Err(error @ (EvalError::Message(_) | EvalError::ColorChannelOutOfRange { .. })) => {
             diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::TypeMismatch,

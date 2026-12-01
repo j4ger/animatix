@@ -19,10 +19,10 @@ pub fn slow_angle(start: Num, elapsed: Num, speed: Num) -> Num {
   start + speed * elapsed
 }
 
-pub component FrameRateGauge(target_fps: Num) {
+pub component FrameRateGauge(target_fps: Num, unit_text: Str) {
   readout: Group {
     reading: Counter, at: (35, 85), value: 4*target_fps, decimals: 0, font_size: 58, font_weight: 700, color: ink
-    unit: Text, at: (82, 89), text_anchor: "left", text: "fps", font_size: 30, color: ink
+    unit: Text, at: (82, 89), text_anchor: "left", text: unit_text, font_size: 30, color: ink
   }
   meter: Group {
     rail: Line, from: (1, 234), to: (284, 234), stroke: mist, stroke_width: 3

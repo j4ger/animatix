@@ -39,6 +39,7 @@ serde = ["dep:serde", "animatix-syntax/serde", "animatix-core/serde", "kurbo/ser
 plugin-loading = ["dep:animatix-plugin-api", "dep:libloading"]
 
 [dependencies]
+animatix-i18n = { path = "../animatix-i18n", default-features = false }
 animatix-core = { path = "../animatix-core" }
 # default-features = false: rich text is opt-in via the engine's own
 # `rich-text` feature (slim playback builds compile without the Typst stack).

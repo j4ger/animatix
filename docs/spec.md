@@ -2052,6 +2052,52 @@ The target resolves to `bars__{i}` at frame time and requires the matching
 for-loop-generated actor set. Non-integer or out-of-range indices warn and are
 skipped. Timeline callables remain build-time only.
 
+### Localized messages
+
+A `FluentResources` declaration loads a Fluent (`.ftl`) catalog. Declare it at the
+top level, before the scene declarations in a composition. Each declaration
+has its own name and message keys. Message values are read-only strings.
+
+```amx
+copy: FluentResources, source: "wheel.ftl", default_locale: "en"
+units: FluentResources, source: "units.ftl"
+
+#0s
+  title: Text, text: copy.followDot
+  label: Text, text: copy["previous-frame"]
+  speed: Text, text: units.wheelSpeed(rpm: 66)
+```
+
+```ftl
+wheelSpeed = Wheel speed · { $rpm } rpm
+```
+
+Use dot access for identifier keys and bracket access for keys with hyphens.
+A Fluent attribute uses the full key, for example `copy["frame-label.hint"]`.
+Call a message with named string or numeric arguments to fill Fluent variables.
+Both `units.wheelSpeed(rpm: 66)` and `units["wheel-speed"](rpm: 66)` are valid
+when their respective keys exist. Keep each translated sentence together in its
+catalog so the translator can reorder the arguments.
+
+Place the catalogs in a `locales` directory beside the declaring AMX file, with
+one subdirectory per language. With `source: "wheel.ftl"`, a build for
+`zh-Hans` reads `locales/zh-Hans/wheel.ftl` and falls back to
+`locales/en/wheel.ftl`. A source such as `"optics/wheel.ftl"` keeps that
+subdirectory inside each language directory. The default locale is `en`
+unless the declaration specifies `default_locale`. Supply a catalog at both
+the selected and the default paths. The build reports missing files, invalid
+Fluent, unknown keys, and unresolved variables. When the selected catalog is
+missing an entry from the default catalog, the build warns and uses the default
+entry.
+
+CLI commands such as `check` and `image` accept `--locale zh-Hans`. The
+same locale applies to every scene, including scenes played from imported files.
+Commands that accept build variables can also use `--set 'locale="zh-Hans"'`.
+On the web player use `data-vars='{"locale":"zh-Hans"}'` or
+`player.setVars({ locale: "zh-Hans" })`. Serve the catalogs alongside the AMX files
+so the player can fetch them and prepare the translated glyphs. Locale selection
+is a build input and switching languages rebuilds the document.
+
 ---
 
 ## 11. Imports, Modules & Namespaces

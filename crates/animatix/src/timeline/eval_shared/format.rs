@@ -51,6 +51,7 @@ pub(super) fn format_value(arg: &Value, spec: FormatSpec) -> String {
         Value::NativeFn(_) => "<NativeFn>".to_string(),
         Value::RegisteredFn { name, .. } => format!("<Callable({name})>"),
         Value::Closure(_, _, _) => "<Closure>".to_string(),
+        Value::FluentResources(_) => "<FluentResources>".into(),
         Value::UserFn { name, .. } => format!("<UserFn({})>", name),
         Value::Duration(seconds) => match spec {
             FormatSpec::Fixed { precision } => format!("{:.*}s", precision, seconds),
