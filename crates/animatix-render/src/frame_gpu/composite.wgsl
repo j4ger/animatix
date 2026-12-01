@@ -27,6 +27,28 @@ fn straight(color: vec4f) -> vec4f {
     return vec4f(color.rgb / color.a, color.a);
 }
 
+fn sample_region(uv: vec2f) -> vec4f {
+    let extent = params.settings.zw;
+    let texel = clamp(uv * extent, vec2f(0.5), extent - 0.5);
+    return textureSampleLevel(source_texture, linear_sampler,
+        texel / vec2f(textureDimensions(source_texture)), 0.0);
+}
+
+@fragment
+fn fs_layer(vertex: Vertex) -> @location(0) vec4f {
+    let point = vertex.position.xy;
+    let offset = point - params.source.xy;
+    if params.settings.x > 0.0 {
+        // Cached 2D rasters occupy a 1:1 pixel rectangle.
+        return textureLoad(source_texture, vec2i(offset), 0);
+    }
+    let uv = offset / params.source.zw;
+    // Scissors cover whole pixels; retain fractional edge coverage in the shader.
+    let covered = max(vec2f(0.0),
+        min(point + 0.5, params.clip.zw) - max(point - 0.5, params.clip.xy));
+    return sample_region(uv) * (covered.x * covered.y);
+}
+
 @fragment
 fn fs(vertex: Vertex) -> @location(0) vec4f {
     let base = textureSampleLevel(base_texture, linear_sampler, vertex.uv, 0.0);
@@ -44,10 +66,7 @@ fn fs(vertex: Vertex) -> @location(0) vec4f {
     let uv = (point - params.source.xy) / params.source.zw;
     // A spatial pass may occupy a viewport within a larger attachment.
     if mode == 4u {
-        let extent = params.settings.zw;
-        let texel = clamp(uv * extent, vec2f(0.5), extent - 0.5);
-        let foreground = textureSampleLevel(source_texture, linear_sampler,
-            texel / vec2f(textureDimensions(source_texture)), 0.0);
+        let foreground = sample_region(uv);
         return foreground + base * (1.0 - foreground.a);
     }
     let half_size = (params.clip.zw - params.clip.xy) * 0.5;

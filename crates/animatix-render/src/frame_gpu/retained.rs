@@ -1,7 +1,10 @@
 //! Reuse stable vector paints around spatial draws. Compare evaluated draws
 //! so edits, animation, random seeks and new documents change the key.
 use super::*;
+use animatix::scene::SpatialLayer;
+use composite::CompositeLayer;
 use kurbo::Shape;
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(super) struct RetainedPrefix {
@@ -46,6 +49,31 @@ struct ForegroundRaster {
 }
 
 const MAX_RETAINED_PIXELS: u64 = 4 * 1024 * 1024;
+
+struct SpatialDraw<'a> {
+    layer: &'a Arc<SpatialLayer>,
+    rect: Rect,
+}
+
+fn spatial_run(draws: &[Draw], raster: Affine) -> Option<Vec<SpatialDraw<'_>>> {
+    // Keep the run within the renderer's reusable spatial attachments.
+    if !(2..=4).contains(&draws.len()) {
+        return None;
+    }
+    draws
+        .iter()
+        .map(|draw| {
+            let Draw::Spatial { layer, transform } = draw else {
+                return None;
+            };
+            let placement = raster * *transform;
+            let [a, b, c, d, _, _] = placement.as_coeffs();
+            let rect = placement.transform_rect_bbox(layer.bounds);
+            (a > 0. && d > 0. && b == 0. && c == 0. && rect.is_finite() && !rect.is_zero_area())
+                .then_some(SpatialDraw { layer, rect })
+        })
+        .collect()
+}
 
 fn foreground_start(draws: &[Draw], extent: (u32, u32)) -> Option<usize> {
     if u64::from(extent.0) * u64::from(extent.1) > MAX_RETAINED_PIXELS {
@@ -212,6 +240,13 @@ impl FrameGpu {
             && self.retained.previous.len() + 1 == draws.len()
             && matches!(draws.last(), Some(Draw::Spatial { .. }));
         let foreground = self.retain_foreground(draws, destination, raster)?;
+        let prefix = self.retained.previous.len();
+        let end = foreground.as_ref().map_or(draws.len(), |(start, ..)| *start);
+        let spatial = if eligible {
+            draws.get(prefix..end).and_then(|run| spatial_run(run, raster))
+        } else {
+            None
+        };
         // A still-valid background stays cached when the foreground stops
         // moving. Growing the prefix would repaint the whole background for
         // the sake of a few additional draws.
@@ -223,8 +258,8 @@ impl FrameGpu {
         });
         let count = if let Some((count, ..)) = reuse {
             *count
-        } else if direct && common == 0 {
-            draws.len() - 1
+        } else if common == 0 && (direct || spatial.is_some()) {
+            prefix
         } else {
             common
         };
@@ -252,6 +287,13 @@ impl FrameGpu {
             view
         };
         let suffix = &draws[count..];
+        if let Some(spatial) = spatial
+            && count == prefix
+        {
+            let (target, format) = surface.unwrap_or((destination, FORMAT));
+            self.encode_spatial_run(base, &spatial, foreground, target, format, encoder)?;
+            return Ok(surface.is_some());
+        }
         if direct && let Some((Draw::Spatial { layer, transform }, changing)) = suffix.split_last()
         {
             let placement = raster * *transform;
@@ -319,5 +361,43 @@ impl FrameGpu {
             );
         }
         Ok(false)
+    }
+
+    fn encode_spatial_run(
+        &mut self,
+        base: wgpu::TextureView,
+        spatial: &[SpatialDraw<'_>],
+        foreground: Option<(usize, PixelRect, wgpu::TextureView)>,
+        target: &wgpu::TextureView,
+        format: wgpu::TextureFormat,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<(), String> {
+        let (w, h) = dimensions(&base);
+        let mut layers = Vec::with_capacity(spatial.len() + 2);
+        layers.push(CompositeLayer {
+            rect: PixelRect::full(&base).rect(),
+            view: base,
+            extent: [w, h],
+        });
+        for (slot, draw) in spatial.iter().enumerate() {
+            let view = self
+                .raster
+                .spatial_view(draw.layer, encoder, slot)
+                .map_err(|error| error.to_string())?;
+            layers.push(CompositeLayer {
+                view,
+                rect: draw.rect,
+                extent: draw.layer.size.map(|n| n * 2),
+            });
+        }
+        if let Some((_, bounds, view)) = foreground {
+            layers.push(CompositeLayer {
+                view,
+                rect: bounds.rect(),
+                extent: [bounds.width, bounds.height],
+            });
+        }
+        self.compositor.encode_layers(&self.device, encoder, &layers, target, format);
+        Ok(())
     }
 }
