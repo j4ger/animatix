@@ -28,6 +28,8 @@ and its referenced files define scene playback and export. The companion
 4. Edit code, then review the rebuilt result. The footer distinguishes current,
    rebuilding, failed, and out-of-date previews. A failed build preserves the
    last successful image. Click the diagnostics button to see build messages.
+   After replacing a referenced image, SVG, or model on disk, use **Rebuild**
+   from the command palette to refresh the preview without editing the source.
 5. Use **Export** to render a still or motion file. For stills in a composition,
    **Current** uses the playhead time relative to the selected scope. **Active
    Scene** renders that scene on its own clock; **Whole Composition** uses the

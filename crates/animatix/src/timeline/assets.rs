@@ -10,10 +10,27 @@ use crate::renderer::types::VelloPath;
 use crate::timeline::image::SceneImage;
 
 /// File metadata captured when a decoded asset is cached.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct AssetFileMetadata {
     len: u64,
     modified: Option<SystemTime>,
+    #[cfg(unix)]
+    identity: (u64, u64, i64, i64),
+}
+
+impl AssetFileMetadata {
+    fn for_path(path: &str) -> Option<Self> {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        let metadata = std::fs::metadata(path).ok()?;
+        Some(Self {
+            len: metadata.len(),
+            modified: metadata.modified().ok(),
+            // A sync tool can preserve size and mtime when replacing a file.
+            #[cfg(unix)]
+            identity: (metadata.dev(), metadata.ino(), metadata.ctime(), metadata.ctime_nsec()),
+        })
+    }
 }
 
 /// Centralized cache for loaded assets and the actors that reference them.
@@ -420,23 +437,12 @@ impl AssetCache {
         let Some(recorded) = self.metadata.get(path) else {
             return false;
         };
-        match std::fs::metadata(path) {
-            Ok(metadata) => {
-                metadata.len() == recorded.len && metadata.modified().ok() == recorded.modified
-            },
-            Err(_) => false,
-        }
+        AssetFileMetadata::for_path(path).as_ref() == Some(recorded)
     }
 
     fn record_file_metadata(&mut self, path: &str) {
-        if let Ok(metadata) = std::fs::metadata(path) {
-            self.metadata.insert(
-                path.to_string(),
-                AssetFileMetadata {
-                    len: metadata.len(),
-                    modified: metadata.modified().ok(),
-                },
-            );
+        if let Some(metadata) = AssetFileMetadata::for_path(path) {
+            self.metadata.insert(path.to_owned(), metadata);
         }
     }
 
@@ -568,6 +574,78 @@ mod tests {
         cache.load_svg_for(&changed_str, "changed_actor").expect("reload changed svg");
         assert_eq!(cache.svg_paths().count(), 2);
         assert_eq!(cache.asset_usage().count(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn invalidate_changed_assets_detects_replacement_with_the_same_length_and_mtime() {
+        let temp_dir = TestTempDir::new("asset-cache-same-metadata");
+        let path = write_test_svg(&temp_dir, "cached.svg", 10);
+        let kept = write_test_svg(&temp_dir, "kept.svg", 20);
+        let path_str = path.to_string_lossy();
+        let mut cache = AssetCache::new();
+        cache.load_svg_for(&path_str, "icon").unwrap();
+        cache.load_svg_for(&kept.to_string_lossy(), "other").unwrap();
+
+        let before = std::fs::metadata(&path).unwrap();
+        let incoming = write_test_svg(&temp_dir, "replacement.svg", 30);
+        std::fs::File::open(&incoming)
+            .unwrap()
+            .set_modified(before.modified().unwrap())
+            .unwrap();
+        std::fs::rename(&incoming, &path).unwrap();
+        let after = std::fs::metadata(&path).unwrap();
+        assert_eq!(before.len(), after.len());
+        assert_eq!(before.modified().unwrap(), after.modified().unwrap());
+
+        cache.invalidate_changed_assets();
+        assert!(cache.svg_paths().all(|(name, _)| name != path_str.as_ref()));
+        assert_eq!(cache.assets_for("other").count(), 1);
+        cache.load_svg_for(&path_str, "icon").unwrap();
+        assert_eq!(cache.assets_for("icon").count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn invalidate_changed_assets_reloads_glb_rewritten_in_place() {
+        const GLB: &[u8] =
+            include_bytes!("../../../../examples/spatial/mesh-assets/valve-assembly.glb");
+        let temp_dir = TestTempDir::new("asset-cache-glb-rewrite");
+        let path = temp_dir.path().join("model.glb");
+        std::fs::write(&path, GLB).unwrap();
+        let path_str = path.to_string_lossy();
+        let mut cache = AssetCache::new();
+        let first = cache.load_model_for(&path_str, "model").unwrap();
+        let inlet_x = |model: &ModelAsset| {
+            model
+                .parts
+                .iter()
+                .find(|part| part.node_name.as_deref() == Some("Inlet"))
+                .unwrap()
+                .node_pose
+                .unwrap()
+                .origin[0]
+        };
+        let mut new = GLB.to_vec();
+        let needle = b"[-1.17,0,0]";
+        let start = new.windows(needle.len()).position(|bytes| bytes == needle).unwrap();
+        new[start..start + needle.len()].copy_from_slice(b"[-1.67,0,0]");
+
+        let before = std::fs::metadata(&path).unwrap();
+        // Separate the writes on filesystems with millisecond timestamp precision.
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::fs::write(&path, new).unwrap();
+        std::fs::File::open(&path)
+            .unwrap()
+            .set_modified(before.modified().unwrap())
+            .unwrap();
+        let after = std::fs::metadata(&path).unwrap();
+        assert_eq!(before.len(), after.len());
+        assert_eq!(before.modified().unwrap(), after.modified().unwrap());
+
+        cache.invalidate_changed_assets();
+        let second = cache.load_model_for(&path_str, "model").unwrap();
+        assert!((inlet_x(&first) - inlet_x(&second) - 0.5).abs() < 1e-6);
     }
 
     #[test]
