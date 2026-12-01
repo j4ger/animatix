@@ -393,7 +393,7 @@ fn collect_plan_start_fences(
         return; // Mounting reports the overflow; this pass only finds optional baselines.
     };
     let mut plan_env = env.clone();
-    for (name, value) in &plan.captures().0 {
+    for (name, value) in plan.captures().0.iter() {
         plan_env.set(name, value.clone());
     }
     plan_env.set_function_context(plan.function_context().cloned());

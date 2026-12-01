@@ -46,7 +46,7 @@ animatix-text = { path = "../animatix-text", default-features = false }
 animatix-plugin-api = { path = "../animatix-plugin-api", optional = true }
 animatix-syntax = { path = "../animatix-syntax" }
 libloading = { version = "0.8", optional = true }
-serde = { workspace = true, optional = true }
+serde = { workspace = true, optional = true, features = ["rc"] }
 fastrand = "2.4"
 image = { workspace = true, features = ["png", "gif", "jpeg", "webp"], optional = true }
 kurbo = { workspace = true }

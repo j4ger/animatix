@@ -417,7 +417,7 @@ impl TimelinePlan {
         Self {
             id,
             ops: Arc::from([PlanOp::Statements(Arc::from(body))]),
-            captures: CapturedEnv(captures),
+            captures: CapturedEnv(captures.into()),
             local_roots: Arc::from(local_roots),
             source_id: env.source_path().map(|path| Arc::new(path.to_path_buf())),
             function_context: env.function_context.clone(),

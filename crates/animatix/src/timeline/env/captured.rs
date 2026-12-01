@@ -1,6 +1,8 @@
 //! `CapturedEnv`: lexical-scope capture and merge into a render-time environment.
 
 use super::{CapturedEnv, Environment};
+use std::collections::HashMap;
+use std::sync::Arc;
 
 impl CapturedEnv {
     /// Create a `CapturedEnv` from the environment's override layer.
@@ -9,19 +11,16 @@ impl CapturedEnv {
     /// `push_let_scope`). Stdlib base values are NOT captured; invocation
     /// re-provides the caller's base.
     pub fn snapshot(env: &Environment) -> Self {
-        let mut captured = env.overrides.clone();
-        {
-            let scopes = env.let_scopes.borrow();
-            for scope in scopes.iter() {
-                // Later (innermost) scopes must win: merge under.
-                for (k, v) in scope {
-                    captured.insert(k.clone(), v.clone());
-                }
-            }
+        let mut captured: HashMap<_, _> = env
+            .overrides
+            .iter()
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        for scope in env.let_scopes.borrow().iter() {
+            // Inner let bindings shadow outer bindings and the override layer.
+            captured.extend(scope.iter().cloned());
         }
-        // `CapturedEnv` keeps the std `HashMap` flavor (public API); the
-        // conversion rehashes once per closure creation, off the frame path.
-        CapturedEnv(captured.into_iter().collect())
+        CapturedEnv(Arc::new(captured))
     }
 
     /// Merge this captured environment into a mutable environment at render
@@ -35,7 +34,7 @@ impl CapturedEnv {
     /// In debug builds, call sites that evaluate closures assert this invariant
     /// (see `evaluate_call` in `utils.rs`).
     pub fn merge_into(&self, env: &mut Environment) {
-        for (k, v) in &self.0 {
+        for (k, v) in self.0.iter() {
             env.set(k, v.clone());
         }
     }
@@ -51,7 +50,7 @@ impl CapturedEnv {
     /// merge runs once per sample point.
     pub fn merge_missing_into(&self, env: &mut Environment) -> Vec<String> {
         let mut inserted = Vec::new();
-        for (k, v) in &self.0 {
+        for (k, v) in self.0.iter() {
             if env.get_ref(k).is_none() {
                 env.set(k, v.clone());
                 inserted.push(k.clone());

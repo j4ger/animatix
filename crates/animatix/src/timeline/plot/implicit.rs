@@ -425,7 +425,7 @@ mod tests {
     fn test_fast_implicit_evaluator_with_captures_and_caching() {
         let env = Environment::new();
         let mut captures = CapturedEnv::default();
-        captures.0.insert("r".to_string(), Value::Num(2.0));
+        std::sync::Arc::make_mut(&mut captures.0).insert("r".to_string(), Value::Num(2.0));
 
         let src = make_radius_src(captures);
         let caches = EvalCaches::default();

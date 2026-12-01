@@ -338,7 +338,7 @@ fn test_evaluate_closure_captures_variable_at_creation_time() {
             BinaryOp::Add,
             Box::new(Expr::Ident("y".to_string())),
         )),
-        CapturedEnv(HashMap::from([("y".to_string(), Value::Num(3.0))])),
+        CapturedEnv(HashMap::from([("y".to_string(), Value::Num(3.0))]).into()),
     );
     env.set("f", closure);
     // y is changed in the environment after closure creation,

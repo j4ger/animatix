@@ -1,178 +1,99 @@
-//! Freeze actor handles inside plot captures after the build environment is
-//! bound to the completed World.
-
-use std::collections::HashMap;
+//! Freeze actor handles inside plot and variable captures after the build
+//! environment is bound to the completed World.
 
 use crate::timeline::Timeline;
-use crate::timeline::env::{
-    CapturedEnv, Environment, Value, rebind_actor_value, rebind_captured_env,
-};
+use crate::timeline::env::{ActorCaptureRebinder, Value};
 use crate::timeline::plan_value::ActorRef;
 use crate::timeline::plot::FuncSource;
 
-/// Rebind actor references captured by procedural plots and function
-/// transitions to the canonical handles already frozen into the environment.
-///
-/// This runs once during build finalization. It deliberately does not resolve
-/// actor names from the frame path; frame sampling receives the bound handles
-/// stored in these captures.
+/// Resolve against the completed environment before applying any writes. Only
+/// changed tracks/payloads are touched, so the frame cache is invalidated once.
 pub(super) fn rebind_plot_actor_captures(timeline: &mut Timeline) {
-    let mut bindings = HashMap::new();
-    let mut affected_plots = Vec::new();
-    let mut affected_variables = Vec::new();
-    {
-        let world = timeline.world();
-        for (_, id) in world.tracks.iter() {
-            let Some(payload) = world.plot_payload(id) else {
-                continue;
-            };
-            let mut changed = false;
-            if let Some(plot) = &payload.procedural_plot {
-                changed |= collect_env_bindings(&plot.extra_captures, &timeline.env, &mut bindings);
-            }
-            for transition in &payload.func_transitions {
-                changed |= collect_source_bindings(&transition.from, &timeline.env, &mut bindings);
-                changed |= collect_source_bindings(&transition.to, &timeline.env, &mut bindings);
-            }
-            if changed {
-                affected_plots.push(id);
+    let mut rebinder = ActorCaptureRebinder::new(|label| match timeline.env.get_ref(label) {
+        Some(Value::ActorRef(bound)) => Some(bound.clone()),
+        _ => None,
+    });
+    let mut plots = Vec::new();
+    let mut transitions = Vec::new();
+    let mut variables = Vec::new();
+    let world = timeline.world();
+    for (_, id) in world.tracks.iter() {
+        let Some(payload) = world.plot_payload(id) else {
+            continue;
+        };
+        if let Some(plot) = &payload.procedural_plot
+            && let Some(updated) = rebinder.captures(&plot.extra_captures)
+        {
+            plots.push((id, updated));
+        }
+        for (index, transition) in payload.func_transitions.iter().enumerate() {
+            let from = rebind_source(&transition.from, &mut rebinder);
+            let to = rebind_source(&transition.to, &mut rebinder);
+            if from.is_some() || to.is_some() {
+                transitions.push((id, index, from, to));
             }
         }
-        for (name, track) in &timeline.variable_tracks {
-            for (&time_ms, value) in &track.keyframes {
-                if collect_value_bindings(value, &timeline.env, &mut bindings) {
-                    affected_variables.push((name.clone(), time_ms));
+    }
+    for (name, track) in &timeline.variable_tracks {
+        for (&time_ms, value) in &track.keyframes {
+            if let Some(updated) = rebinder.value(value) {
+                variables.push((name.clone(), time_ms, updated));
+            }
+        }
+    }
+
+    if !plots.is_empty() || !transitions.is_empty() {
+        let world = timeline.world_mut();
+        for (id, updated) in plots {
+            if let Some(plot) = world.plot_payload_mut(id).and_then(|p| p.procedural_plot.as_mut())
+            {
+                plot.extra_captures = updated;
+            }
+        }
+        for (id, index, from, to) in transitions {
+            if let Some(payload) = world.plot_payload_mut(id) {
+                let transition = &mut payload.func_transitions[index];
+                if let Some(source) = from {
+                    transition.from = source;
+                }
+                if let Some(source) = to {
+                    transition.to = source;
                 }
             }
         }
+    } else if !variables.is_empty() {
+        timeline.invalidate_frame_cache();
     }
-
-    if affected_plots.is_empty() && affected_variables.is_empty() {
-        return;
-    }
-
-    let plot_write_invalidates = !affected_plots.is_empty();
-    if plot_write_invalidates {
-        // One write access invalidates the frame cache once for all plot payloads.
-        let world = timeline.world_mut();
-        for id in affected_plots {
-            let Some(payload) = world.plot_payload_mut(id) else {
-                continue;
-            };
-            if let Some(plot) = &mut payload.procedural_plot {
-                rebind_env(&mut plot.extra_captures, &bindings);
-            }
-            for transition in &mut payload.func_transitions {
-                rebind_source(&mut transition.from, &bindings);
-                rebind_source(&mut transition.to, &bindings);
-            }
-        }
-    }
-
-    if !affected_variables.is_empty() {
-        // Variable tracks are not World components, so invalidate explicitly
-        // only when the plot payload write above did not already do so.
-        if !plot_write_invalidates {
-            timeline.invalidate_frame_cache();
-        }
-        for (name, time_ms) in affected_variables {
-            let Some(value) = timeline
-                .variable_tracks
-                .get_mut(&name)
-                .and_then(|track| track.keyframes.get_mut(&time_ms))
-            else {
-                continue;
-            };
-            rebind_value(value, &bindings);
+    for (name, time_ms, updated) in variables {
+        if let Some(track) = timeline.variable_tracks.get_mut(&name) {
+            track.keyframes.insert(time_ms, updated);
         }
     }
 }
 
-fn collect_source_bindings(
+fn rebind_source(
     source: &FuncSource,
-    env: &Environment,
-    bindings: &mut HashMap<String, ActorRef>,
-) -> bool {
+    rebinder: &mut ActorCaptureRebinder<impl Fn(&str) -> Option<ActorRef>>,
+) -> Option<FuncSource> {
     match source {
-        FuncSource::Compiled(_, _, captures) => collect_env_bindings(captures, env, bindings),
-        FuncSource::Blend { from, to, .. } => {
-            let from_changed = collect_source_bindings(from, env, bindings);
-            let to_changed = collect_source_bindings(to, env, bindings);
-            from_changed || to_changed
-        },
-    }
-}
-
-fn collect_env_bindings(
-    captures: &CapturedEnv,
-    env: &Environment,
-    bindings: &mut HashMap<String, ActorRef>,
-) -> bool {
-    let mut found = false;
-    for value in captures.0.values() {
-        found |= collect_value_bindings(value, env, bindings);
-    }
-    found
-}
-
-fn collect_value_bindings(
-    value: &Value,
-    env: &Environment,
-    bindings: &mut HashMap<String, ActorRef>,
-) -> bool {
-    match value {
-        Value::ActorRef(actor) => {
-            if bindings.contains_key(actor.label()) {
-                return true;
+        FuncSource::Compiled(args, body, captures) => rebinder
+            .captures(captures)
+            .map(|updated| FuncSource::Compiled(args.clone(), body.clone(), updated)),
+        FuncSource::Blend {
+            from,
+            to,
+            frozen_progress,
+        } => {
+            let new_from = rebind_source(from, rebinder);
+            let new_to = rebind_source(to, rebinder);
+            if new_from.is_none() && new_to.is_none() {
+                return None;
             }
-            let Some(Value::ActorRef(bound)) = env.get(actor.label()) else {
-                return false;
-            };
-            bindings.insert(actor.label().to_owned(), bound);
-            true
-        },
-        Value::List(items) => {
-            let mut found = false;
-            for item in items.iter() {
-                found |= collect_value_bindings(item, env, bindings);
-            }
-            found
-        },
-        Value::Object(_, fields) => {
-            let mut found = false;
-            for value in fields.values() {
-                found |= collect_value_bindings(value, env, bindings);
-            }
-            found
-        },
-        Value::Closure(_, _, captures) => collect_env_bindings(captures, env, bindings),
-        _ => false,
-    }
-}
-
-fn rebind_source(source: &mut FuncSource, bindings: &HashMap<String, ActorRef>) -> bool {
-    match source {
-        FuncSource::Compiled(_, _, captures) => rebind_env(captures, bindings),
-        FuncSource::Blend { from, to, .. } => {
-            let from_changed = rebind_source(from, bindings);
-            let to_changed = rebind_source(to, bindings);
-            from_changed || to_changed
+            Some(FuncSource::Blend {
+                from: new_from.map(Box::new).unwrap_or_else(|| from.clone()),
+                to: new_to.map(Box::new).unwrap_or_else(|| to.clone()),
+                frozen_progress: *frozen_progress,
+            })
         },
     }
-}
-
-fn rebind_env(captures: &mut CapturedEnv, bindings: &HashMap<String, ActorRef>) -> bool {
-    let Some(updated) = rebind_captured_env(captures, bindings) else {
-        return false;
-    };
-    *captures = updated;
-    true
-}
-
-fn rebind_value(value: &mut Value, bindings: &HashMap<String, ActorRef>) -> bool {
-    let Some(updated) = rebind_actor_value(value, bindings) else {
-        return false;
-    };
-    *value = updated;
-    true
 }

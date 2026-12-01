@@ -379,7 +379,9 @@ mod tests {
                     BinaryOp::Mul,
                     Box::new(CompiledExpr::LoadEnv("scale".into())),
                 )),
-                CapturedEnv([("scale".into(), Value::Num(scale))].into()),
+                CapturedEnv(
+                    std::collections::HashMap::from([("scale".into(), Value::Num(scale))]).into(),
+                ),
             )
         };
         let mut env = Environment::new();

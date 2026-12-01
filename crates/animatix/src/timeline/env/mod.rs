@@ -52,6 +52,8 @@ pub enum EvalError {
 }
 
 /// Captured variable environment snapshot taken at closure creation time.
+/// Closures can capture earlier closures. Sharing each immutable map keeps
+/// environment and variable-track clones from recursively copying that graph.
 ///
 /// # Capture semantics
 ///
@@ -71,7 +73,7 @@ pub enum EvalError {
 /// verify this invariant at runtime (non-release builds).
 #[derive(Clone, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-pub struct CapturedEnv(pub HashMap<String, Value>);
+pub struct CapturedEnv(pub Arc<HashMap<String, Value>>);
 
 mod actor_bindings;
 mod actor_capture_value;
@@ -82,7 +84,7 @@ mod loop_scope;
 mod object_path;
 mod value;
 
-pub(crate) use actor_capture_value::{rebind_actor_value, rebind_captured_env};
+pub(crate) use actor_capture_value::ActorCaptureRebinder;
 pub use environment::Environment;
 pub(crate) use loop_scope::LoopScope;
 pub(crate) use value::ComponentMethodScope;
