@@ -1,0 +1,60 @@
+import "wheel.amx"
+
+// Staging for the 800 × 450 film. The front hub is the camera's tracking point.
+pub let ride_start = (517, 310.5)
+pub let ride_end = ride_start + (90, 0)
+pub let ride_scale = 1.19
+pub let closeup_center = (235, 270)
+pub let closeup_scale = 2.94
+pub let study_center = closeup_center + (0, -15)
+pub let photo_center = study_center + (380, 0)
+pub let print_scale = 1.67
+
+// Both close-up scenes use the same text column and divider.
+pub let column_origin = (449, 78)
+pub let tread_origin = column_origin + (5, 236)
+pub let header_rule_start = (40, 82)
+pub let header_rule_end = (760, 82)
+
+pub component OpeningTitles(headline: Str, question: Str) {
+  let margin = (38, 58)
+  title: Text, at: margin, text: headline, text_anchor: "left",
+    font_size: 39, font_weight: 700, color: ink
+  subtitle: Text, at: margin + (3, 45), text: question, text_anchor: "left",
+    font_size: 21, color: teal
+}
+
+// The paper backing is visible over the landscape during the push-in.
+// Text positions are offsets from the same origin as the counter and meter.
+pub component SideNotes(eyebrow: Str, primary: Str, footer: Str,
+                        headline: Str = "", secondary: Str = "", paper_backing: Bool = false) {
+  backing: Rect, at: column_origin + (164, 147), size: (374, 450), color: paper,
+    opacity: if paper_backing { 1 } else { 0 }
+  rule: Line, from: column_origin + (0, 28), to: column_origin + (300, 28),
+    stroke: ochre, stroke_width: 1.5
+  copy: Group, at: column_origin {
+    tag: Text, at: (0, 0), text: eyebrow, text_anchor: "left", font_size: 19, color: teal
+    heading: Text, at: (-4, 86), text: headline, text_anchor: "left",
+      font_size: 43, font_weight: 700, color: ink
+    body: Text, at: (0, 156), text: primary, text_anchor: "left", font_size: 23, color: ink
+    follow: Text, at: (0, 197), text: secondary, text_anchor: "left", font_size: 21, color: ink
+    foot: Text, at: (0, 284), text: footer, text_anchor: "left", font_size: 17, color: teal
+  }
+}
+
+pub component WheelIndex {
+  pointer: Path, at: closeup_center + (0, -162), color: teal,
+    commands: {move_to(-6, -10), line_to(6, -10), line_to(0, 0), close()}
+}
+
+pub component ExposurePage(heading_text: Str, rate_text: Str, photo_label: Str, caption_text: Str) {
+  heading: Text, at: header_rule_start + (0, -33), text: heading_text, text_anchor: "left",
+    font_size: 32, font_weight: 700, color: ink
+  rate: Text, at: header_rule_end + (-15, -33), text: rate_text, text_anchor: "right",
+    font_size: 18, color: teal
+  rule: Line, from: header_rule_start, to: header_rule_end, stroke: ochre, stroke_width: 1.4
+  mat: Rect, at: photo_center, size: (216, 216), color: hex_color("f4ead6"),
+    stroke: ochre, stroke_width: 1.2, opacity: 0
+  label: Text, at: photo_center + (0, 128), text: photo_label, font_size: 18, color: teal, opacity: 0
+  caption: Text, at: (40, 429), text: caption_text, text_anchor: "left", font_size: 21, color: ink, opacity: 0
+}
