@@ -1,0 +1,33 @@
+import "../templates/films/ticket.amx"
+
+config { canvas_size:(800,450), duration:17 }
+
+#0s
+  scene.background_color = desk
+  ticket: PaperTicket, at:(227,225)
+  reader: CodeNotes, at:(438,225)
+#0.6s
+  ticket.body.rip.at = small_tear [0.75s, ease:ease_out]
+#1.7s
+  ticket.read_code()
+#2.8s
+  reader.result.text = "ADMIT ONE"
+  reader.detail.text = "The reader recovered the text."
+#5s
+  reader.result.text = "Six bytes damaged."
+  reader.detail.text = "Each slash marks an error."
+  reader.bytes.opacity = 1 [0.5s]
+#7.4s
+  reader.result.text = "Six bytes repaired."
+  reader.detail.text = "The check bytes restore the data."
+  reader.bytes.damage.opacity = 0 [0.65s]
+#10s
+  reader.result.text = "A deeper tear."
+  reader.detail.text = "Try the same ticket again."
+  reader.bytes.opacity = 0 [0.35s]
+  ticket.body.rip.at = large_tear [1.15s, ease:ease_in_out]
+#12s
+  ticket.read_code()
+#13.2s
+  reader.result.text = "NO READ"
+  reader.detail.text = "Too much of this code is gone."

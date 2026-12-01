@@ -1,0 +1,72 @@
+import "../layout.amx"
+
+pub let dusk = hex_color("182a37")
+let glass = hex_color("e3ad82")
+let amber = hex_color("ffc27a")
+let mint = hex_color("9de8bd")
+let ice = hex_color("81c5e1")
+let foam = hex_color("17242d")
+
+component Headset {
+  crown: Path, fill_opacity:0, stroke:foam, stroke_width:19,
+    commands:{move_to(-83,20),quad_to(-99,-105,0,-111),quad_to(99,-105,83,20)}
+  piping: Path, fill_opacity:0, stroke:ice, stroke_width:3,
+    commands:{move_to(-86,-11),quad_to(-87,-101,0,-105),quad_to(85,-101,87,-11)}
+  for x,i in {-77,77} {
+    yoke[i]: Rect, at:(x,4), size:(14,58), corner_radius:6, color:ice
+    pad[i]: Rect, at:(x,43), size:(48,93), corner_radius:22, color:foam
+    seam[i]: Rect, at:(x,43), size:(33,80), corner_radius:16, fill_opacity:0, stroke:ice, stroke_width:2
+  }
+  mic: Ellipse, at:(77,42), size:(13,13), color:mint
+}
+
+pub component WindowSeat {
+  frame: Rect, size:(414,274), corner_radius:20, color:hex_color("42616a")
+  view: Mask, size:(394,254) {
+    sky: Rect, size:(394,254), fill_gradient:linear(90,{hex_color("a5cace"),glass})
+    sun: Ellipse, at:(95,-59), size:(62,62), color:hex_color("ffdc9c")
+    hillside: Group {
+      for i in range(0,4) {
+        hill[i]: Path, at:(i*180-270,0), color:hex_color("738d89"),
+          commands:{move_to(-95,64),line_to(-41,-15),quad_to(-31,-27,-16,-9),line_to(28,24),line_to(54,2),line_to(96,47),line_to(96,129),line_to(-95,129),close()}
+      }
+    }
+    track: Rect, at:(0,94), size:(394,66), color:hex_color("526d69")
+    poles: Group {
+      for i in range(0,5) {
+        post[i]: Line, from:(i*116-238,60), to:(i*116-238,128), stroke:dusk, stroke_width:5
+      }
+    }
+    wire: Line, from:(-200,69), to:(200,69), stroke:dusk, stroke_width:3
+    phones: Headset
+  }
+  always {
+    self.view.hillside.at = (-fract(t/12)*180,0)
+    self.view.poles.at = (-fract(t/2)*116,0)
+  }
+}
+
+pub component PressureScope(level: Num) {
+  let phase = 0
+  let gain = 0
+  let wave = (x) => sin(x - phase)
+  let extent = (340,108)
+  let domain = (0,4*pi)
+  let span = (-1.25,1.25)
+  sources: Text, at:(-170,-127), text_anchor:"left", text:"Train rumble", font_size:20, color:amber
+  driver: Text, at:(4,-127), text_anchor:"left", text:"+ speaker", font_size:20, color:ice, opacity:0
+  input: SignalLane, at:(0,-55), extent:extent, domain:domain, span:span {
+    @graph {
+      noise: PlotCurve, func:(x)=>wave(x), stroke:amber, stroke_width:4
+      anti: PlotCurve, func:(x)=>-gain*wave(x), stroke:ice, stroke_width:4, opacity:0
+    }
+  }
+  ear: Text, at:(-170,28), text_anchor:"left", text:"At your ear", font_size:20, color:mint
+  output: SignalLane, at:(0,95), extent:extent, domain:domain, span:span {
+    @graph { heard: PlotCurve, func:(x)=>(1-gain)*wave(x), stroke:mint, stroke_width:4 }
+  }
+  always {
+    phase = 1.4*t
+    gain = level*smoothstep(5,12,t)
+  }
+}

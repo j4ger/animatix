@@ -1,0 +1,25 @@
+import "../templates/films/cylinder.amx"
+
+config { canvas_size:(800,450), duration:16 }
+
+#0s
+  scene.background_color = bench
+  press: CylinderBench
+#0.8s
+  press.move_to_depth(depth:stroke_mm, travel:1.25s)
+#2.8s
+  press.move_to_depth(depth:0, travel:1.25s)
+#4.5s
+  press.caption.text = "Cut the housing open."
+  press.drawing.slider.disk_face.opacity = 1 [1.8s]
+  press.model.section_offset = open_cut [1.8s, ease:ease_in_out]
+#7s
+  press.caption.text = "The piston is fixed to the rod."
+  press.move_to_depth(depth:stroke_mm, travel:1.8s)
+#10s
+  press.move_to_depth(depth:0, travel:1.4s)
+  press.drawing.original.opacity = 1 [0.6s]
+  press.drawing.gauge.opacity = 1 [0.6s]
+#12.5s
+  press.caption.text = "Both travel the same 42 mm."
+  press.move_to_depth(depth:stroke_mm, travel:1.5s)

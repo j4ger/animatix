@@ -1,0 +1,50 @@
+// A roof cut into a cylinder. Each height stays between -radius and +radius.
+let radius = 82
+let roof = (x) => radius - 2 * abs(x)
+let copper = hex_color("cb583e")
+let top = hex_color("ef9366")
+pub let charcoal = hex_color("233033")
+pub let studio = hex_color("f4efdf")
+pub let perspective = ortho(azimuth_deg:36, pitch_deg:25)
+pub let overhead = ortho(azimuth_deg:0, pitch_deg:90)
+pub let end_on = ortho(azimuth_deg:0, pitch_deg:0)
+pub let side_on = ortho(azimuth_deg:90, pitch_deg:0)
+
+component RoofCut {
+  wall: SurfacePlot, func:(angle,h) => (radius*cos(angle), radius*sin(angle), lerp(-radius, roof(radius*cos(angle)), h)),
+    x_domain:(0,tau), y_domain:(0,1), resolution:33, color:copper
+  cap: SurfacePlot, func:(angle,r) => (r*cos(angle), r*sin(angle), roof(r*cos(angle))),
+    x_domain:(0,tau), y_domain:(0,radius), resolution:33, color:top
+}
+
+component ProofPrint(label: Str, silhouette: Str) {
+  board: Rect, size:(136,100), color:hex_color("e6e1d2")
+  if silhouette == "round" {
+    mark: Ellipse, size:(54,54), color:charcoal
+  }
+  if silhouette == "pointed" {
+    mark: Path, color:charcoal, commands:{move_to(0,-27),line_to(27,27),line_to(-27,27),close()}
+  }
+  if silhouette == "square" {
+    mark: Rect, size:(54,54), color:charcoal
+  }
+  name: Text, at:(0,39), text:label, font_size:12, font_weight:650, color:charcoal
+}
+
+pub component ProjectionStudy {
+  prints: Row, at:(400,225), scale:1.48, gap:16 {
+    circle_print: ProofPrint, label:"TOP", silhouette:"round"
+    triangle_print: ProofPrint, label:"END", silhouette:"pointed"
+    square_print: ProofPrint, label:"SIDE", silhouette:"square"
+  }
+  solid: Space3D, at:(400,249), scale:1.2, view:perspective, opacity:0, light_dir:(-0.4,-0.7,1) {
+    part: RoofCut
+  }
+  outline: Group, at:(400,249) {
+    circle: Ellipse, size:(197,197), fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0
+    triangle: Path, fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0,
+      commands:{move_to(0,-98.4),line_to(98.4,98.4),line_to(-98.4,98.4),close()}
+    square: Rect, size:(197,197), fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0
+  }
+  caption: Text, at:(400,400), text:"Could these be the same object?", font_size:25, font_weight:600, color:charcoal
+}

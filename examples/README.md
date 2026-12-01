@@ -61,3 +61,15 @@ Open the scenes with the native CLI or workbench. Each uses `Cylinder` inside a 
 ## Expressions
 
 - [Read a property, call a method](expressions/read-and-call.amx): trim and split a label, read the resulting list’s count, and use it to draw a row of dots.
+
+## Home films
+
+Each entry schedules the shots. Its imported component owns the geometry and
+keeps the reference drawing or readout attached to the subject.
+
+| Film | What to look for | Component |
+|---|---|---|
+| [Three shadows](../web/content/scenes/three-shadows.amx) | A cylinder with a ridge projects to a circle, triangle and square. The camera moves around one surface. | [Model and prints](../web/content/templates/films/projections.amx) |
+| [Torn ticket](../web/content/scenes/torn-ticket.amx) | The same version 1-H QR code survives the first tear and fails on the second. Slashes identify the six codewords affected by the first tear. | [Ticket and reader](../web/content/templates/films/ticket.amx) |
+| [Quiet carriage](../web/content/scenes/quiet-carriage.amx) | Watch one low-frequency tone at the ear as the moving carriage remains noisy. Try `--set speaker_level=0.5` for a residual tone. | [Window and pressure plots](../web/content/templates/films/carriage.amx) |
+| [Piston stroke](../web/content/scenes/piston-stroke.amx) | A section opens the housing. The side elevation preserves the start position so the two displacements can be compared. | [Housing, piston and elevation](../web/content/templates/films/cylinder.amx) |
