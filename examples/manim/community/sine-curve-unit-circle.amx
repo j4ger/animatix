@@ -1,0 +1,44 @@
+// Adapted from SineCurveUnitCircle by heejin_park, Manim Community gallery.
+// https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/docs/source/examples.rst#L762
+// Upstream MIT notices are in LICENSE and LICENSE.community.
+config { canvas_size: (960, 540), duration: 9.5 }
+
+let unit = 67.5
+let center = (480, 270)
+let canvas = (x, y) => center + (x * unit, -y * unit)
+let origin = canvas(-4, 0)
+let white_ink = hex_color("ffffff")
+let period = 4
+let elapsed = 0
+let wave_x = (time) => -3 + 4 * time / period
+let wave_y = (time) => sin(2 * pi * time / period)
+
+#0s
+  scene.background_color = hex_color("000000")
+  axis_x: Line, from: canvas(-6, 0), to: canvas(6, 0), stroke: white_ink, stroke_width: 2.7
+  axis_y: Line, from: canvas(-4, -2), to: canvas(-4, 2), stroke: white_ink, stroke_width: 2.7
+  for formula, i in {"$pi$", "$2 pi$", "$3 pi$", "$4 pi$"} {
+    label[i]: Typst, text: formula, at: canvas(-1 + 2 * i, if i == 0 { -0.36 } else { -0.43 }), font_size: 33, color: white_ink
+  }
+  orbit: Ellipse, at: origin, size: (2 * unit, 2 * unit), fill_opacity: 0,
+    stroke: hex_color("fc6255"), stroke_width: 2.7
+  dot: Ellipse, at: canvas(-3, 0), size: (0.16 * unit, 0.16 * unit), color: hex_color("f7d96f")
+  radius_line: Line, from: origin, to: canvas(-3, 0), stroke: hex_color("58c4dd"), stroke_width: 2.7
+  projection: Line, from: canvas(-3, 0), to: canvas(-3, 0), stroke: hex_color("fff1b6"), stroke_width: 1.35
+
+  // A parametric prefix keeps the trace endpoint level with the orbiting dot.
+  plot: Graph, at: center, size: (12 * unit, 4 * unit), x_domain: (-6, 6), y_domain: (-2, 2),
+    padding: 0, grid: false, ticks: false, tick_labels: "none", stroke: hex_color("00000000") {
+    wave: PlotCurve, kind: "parametric", t_domain: (0, 1),
+      func: (u) => (wave_x(u * elapsed), wave_y(u * elapsed)),
+      stroke: hex_color("f4d345"), stroke_width: 2.7, tolerance: 0.15
+  }
+  always {
+    elapsed = min(t, 8.5)
+    let angle = 2 * pi * elapsed / period
+    let point = canvas(-4 + cos(angle), wave_y(elapsed))
+    dot.at = point
+    radius_line.to = point
+    projection.from = point
+    projection.to = canvas(wave_x(elapsed), wave_y(elapsed))
+  }

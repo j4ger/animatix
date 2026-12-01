@@ -1,0 +1,72 @@
+// ManimGL GraphExample · 3Blue1Brown LLC · MIT (see LICENSE).
+// Split the plot at x = 3 so the step has no vertical connecting stroke.
+config { style: "math-explainer", canvas_size: (960, 540), duration: 18 }
+
+let blue_ink = hex_color("58C4DD")
+let yellow_ink = hex_color("FFFF00")
+let green_ink = hex_color("83C167")
+let red_ink = hex_color("FC6255")
+let sine = (x) => (x, 2 * sin(x))
+let relu = (x) => (x, max(x, 0))
+let parabola = (x) => x * x / 4
+
+#0s
+  background: Rect, anchor: scene.center, size: (scene_width, scene_height), color: hex_color("333333")
+  axes: Graph, at: (480, 269), size: (882, 405), padding: 0,
+    x_domain: (-3, 10), y_domain: (-1, 8), grid: false, ticks: true,
+    x_ticks: {-3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+    y_ticks: {-1, 1, 2, 3, 4, 5, 6, 7, 8}, tick_labels: "both",
+    stroke: hex_color("ABABAB"), opacity: 0 {
+    wave: PlotCurve, kind: "parametric", t_domain: (-3, 10), func: sine,
+      stroke: blue_ink, stroke_width: 3.5, stroke_progress: 0
+    // Cross-fade matched samples on separate inks while their functions morph.
+    relu_low: PlotCurve, kind: "parametric", t_domain: (-3, 3), func: sine,
+      stroke: yellow_ink, stroke_width: 3.5, opacity: 0
+    relu_high: PlotCurve, kind: "parametric", t_domain: (3, 10), func: sine,
+      stroke: yellow_ink, stroke_width: 3.5, opacity: 0
+    step_low: PlotCurve, kind: "parametric", t_domain: (-3, 3), func: relu,
+      stroke: green_ink, stroke_width: 3.5, opacity: 0
+    step_high: PlotCurve, kind: "parametric", t_domain: (3, 10), func: relu,
+      stroke: green_ink, stroke_width: 3.5, opacity: 0
+    bowl: PlotCurve, kind: "parametric", t_domain: (-3, sqrt(38)),
+      func: (x) => (x, parabola(x)), stroke: blue_ink, stroke_width: 3.5, stroke_progress: 0
+  }
+  sine_name: Math, text: "2 sin(x)", at: (848, 315), font_size: 27, color: blue_ink, opacity: 0
+  relu_name: Text, text: "ReLU", at: (751, 43), font_size: 25, color: yellow_ink, opacity: 0
+  step_name: Text, text: "Step", at: (540, 300), font_size: 25, color: green_ink, opacity: 0
+  dot: Ellipse, size: (13, 13), color: red_ink, opacity: 0
+
+  always {
+    let x = 2 + 2 * ease_in_out(linear_progress(t, 11, 14)) - 6 * ease_in_out(linear_progress(t, 14, 17))
+    dot.at = axes.map(x, parabola(x), space: "scene")
+  }
+  fade_in(target: axes, duration: 1s)
+
+#1s
+  axes.wave.stroke_progress = 1 [1s, ease: linear]
+  fade_in(target: sine_name, duration: 1s)
+
+#4s
+  axes.wave.func = relu [1s, ease: ease_in_out]
+  axes.relu_low.func = relu [1s, ease: ease_in_out]
+  axes.relu_high.func = relu [1s, ease: ease_in_out]
+  fade_out(targets: {axes.wave, sine_name}, duration: 1s)
+  fade_in(targets: {axes.relu_low, axes.relu_high, relu_name}, duration: 1s)
+
+#6s
+  axes.relu_low.func = (x) => (x, 1) [1s, ease: ease_in_out]
+  axes.step_low.func = (x) => (x, 1) [1s, ease: ease_in_out]
+  axes.relu_high.func = (x) => (x, 2) [1s, ease: ease_in_out]
+  axes.step_high.func = (x) => (x, 2) [1s, ease: ease_in_out]
+  fade_out(targets: {axes.relu_low, axes.relu_high, relu_name}, duration: 1s)
+  fade_in(targets: {axes.step_low, axes.step_high}, duration: 1s)
+
+#6.7s
+  fade_in(target: step_name, duration: 300ms)
+
+#8s
+  fade_out(targets: {axes.step_low, axes.step_high, step_name}, duration: 0.6s)
+  axes.bowl.stroke_progress = 1 [1s, ease: ease_out]
+
+#10s
+  fade_in(target: dot, duration: 1s)

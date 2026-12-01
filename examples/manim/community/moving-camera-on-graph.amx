@@ -1,0 +1,75 @@
+// https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/manim/scene/moving_camera_scene.py#L48-L63
+// Adapted from Manim Community's MovingCameraOnGraph. The two marked
+// endpoints and the sine curve stay in one coordinate system for the whole shot.
+config { canvas_size: (960, 540), duration: 12 }
+
+let paper = hex_color("102729")
+let ink = hex_color("edf3e9")
+let axis = hex_color("6e9290")
+let wave = hex_color("94dfcb")
+let marker = hex_color("ffc382")
+
+let graph_width = 830
+let graph_y = 282
+let end_x = 3 * pi
+let margin = 0.6
+let px_per_radian = graph_width / (end_x + 2 * margin)
+let plot_size = (graph_width, 2.3 * px_per_radian)
+let x_on_screen = (x) => scene_width / 2 + (x - end_x / 2) * px_per_radian
+let left_dot = (x_on_screen(0), graph_y)
+let right_dot = (x_on_screen(end_x), graph_y)
+let magnification = 2
+let pan_x = (scene_width / 2 - left_dot[0]) * magnification
+let pan_y = (scene_height / 2 - graph_y) * magnification
+
+#0s
+  scene.background_color = paper
+  plane: Graph, at: (scene_width / 2, graph_y), size: plot_size,
+    x_domain: (-margin, end_x + margin), y_domain: (-1.15, 1.15), padding: 0,
+    stroke: axis, ticks: true, grid: false, tick_labels: "none",
+    x_ticks: {0, pi, 2 * pi, end_x}, y_ticks: {-1, 1} {
+    // Give the curve the graph's bounds so it remains visible as the camera pans.
+    trace: PlotCurve, size: plot_size, kind: "parametric", t_domain: (0, end_x),
+      func: (u) => (u, sin(u)), tolerance: 0.15, stroke: wave, stroke_width: 3
+  }
+
+  zero: Text, at: (x_on_screen(0) - 18, graph_y + 19), text: "0", font_size: 18, color: ink
+  one_pi: Text, at: (x_on_screen(pi) - 16, graph_y + 19), text: "π", font_size: 18, color: ink
+  two_pi: Text, at: (x_on_screen(2 * pi) + 18, graph_y + 19), text: "2π", font_size: 18, color: ink
+  three_pi: Text, at: (x_on_screen(end_x) + 12, graph_y + 24), text: "3π", font_size: 18, color: ink
+
+  start_dot: Ellipse, at: left_dot, size: (9, 9), color: marker
+  end_dot: Ellipse, at: right_dot, size: (9, 9), color: marker
+  start_ring: Ellipse, at: left_dot, size: (22, 22), fill_opacity: 0, stroke: marker, stroke_width: 1.5, opacity: 0
+  end_ring: Ellipse, at: right_dot, size: (22, 22), fill_opacity: 0, stroke: marker, stroke_width: 1.5, opacity: 0
+
+  title: Text, at: (480, 58), text: "Two zeros of the sine curve", font_size: 34, color: ink, camera_follow: false
+  rising: Text, at: (480, 480), text: "At 0, the curve rises.", font_size: 22, color: marker, camera_follow: false, opacity: 0
+  falling: Text, at: (480, 480), text: "At 3π, the curve falls.", font_size: 22, color: marker, camera_follow: false, opacity: 0
+
+#0.7s
+  fade_in(target: start_ring, duration: 0.35s)
+
+#1.45s
+  camera.zoom = magnification [1.4s, ease: ease_in_out]
+  camera.at = (pan_x, pan_y) [1.4s, ease: ease_in_out]
+
+#2.9s
+  fade_in(target: rising, duration: 0.3s)
+
+#4.15s
+  fade_out(target: rising, duration: 0.3s)
+
+#4.5s
+  camera.at = (-pan_x, pan_y) [3s, ease: ease_in_out]
+  fade_in(target: end_ring, duration: 0.3s)
+
+#7.5s
+  fade_in(target: falling, duration: 0.3s)
+
+#9s
+  fade_out(target: falling, duration: 0.3s)
+
+#9.35s
+  camera.zoom = 1 [1.6s, ease: ease_in_out]
+  camera.at = (0, 0) [1.6s, ease: ease_in_out]

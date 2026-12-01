@@ -18,6 +18,10 @@ the same component method playing on an actor and on particles of different
 ages. Open the single AMX file to edit both the leaf and the emitter.
 [Watch the four-second comparison](../docs/assets/particle-lifecycle.mp4).
 
+[Six Manim examples in AMX](manim/README.md) pair scenes from Manim Community
+and 3Blue1Brown's ManimGL with frames from both renderers. They cover curve
+deformation, a following camera, rotation about three axes, and live equations.
+
 ## Home films
 
 Each entry schedules the shots. Its imported component owns the geometry and
