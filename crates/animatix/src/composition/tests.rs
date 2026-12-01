@@ -108,6 +108,40 @@ fn blend_in_window(comp: &Composition, intro_dur: f64) -> TransitionBlend {
 // Scene graph
 
 #[test]
+fn named_scenes_keep_lets_from_flattened_imports() {
+    let dir = TestTempDir::new("scene_component_prelude");
+    let entry = dir.path().join("main.amx");
+    std::fs::write(
+        dir.path().join("dots.amx"),
+        r#"let count = 2
+pub component Dots {
+    for i in range(0, count) {
+        let offset = count + i
+        dot[i]: Ellipse, at:(offset, 12)
+    }
+}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        &entry,
+        "import \"dots.amx\"\n# First\n#0s\npair: Dots\nplay Second [cut, 0s]\n# Second\n#0s\nagain: Dots\n",
+    )
+    .unwrap();
+    let program = ModuleGraph::new().load_program(&entry).unwrap();
+    let expanded = program.expand_components().unwrap();
+    let report = Composition::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        crate::timeline::BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert_no_errors(&report);
+    assert_track(scene(&report.output, "First"), "pair.dot__1");
+    assert_track(scene(&report.output, "Second"), "again.dot__1");
+}
+
+#[test]
 fn test_no_scenes_returns_empty_composition() {
     let report = build_composition("#0s\ntitle: Text, text: \"Hello\"\n");
     assert!(!report.output.has_scenes());

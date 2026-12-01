@@ -3423,7 +3423,7 @@ title: Text, text: "Welcome"
 
 ### Shared Prelude
 
-Top-level statements before the first scene (imports, `pub let`, file-level `config`) are shared across all scenes:
+File-level imports, `let` bindings and `config` before the first scene are shared across named scenes. An unaliased import contributes its declarations in source order. Use `pub let` when the value should also be visible through a module alias.
 
 ```animatix
 import "./theme.amx" as theme
@@ -3467,7 +3467,7 @@ graph: Rect, size: (200, 200)
 play effects::WipeTransition [wipe_right, 500ms]
 ```
 
-Cross-file scenes are referenced as `alias::SceneName` in `play` statements. Each imported scene retains its own file's prelude (shared components, `pub let` values, config) for timeline compilation.
+Cross-file scenes are referenced as `alias::SceneName` in `play` statements. Each imported scene retains its own file's prelude (shared components, `let` values, config) for timeline compilation.
 
 - Non-aliased imports (`import "file.amx"`) still flatten their scenes into the current file (backward compatible).
 - Scene-scoped config keys (`colorscheme`, `duration`) in the imported file apply to its scenes.

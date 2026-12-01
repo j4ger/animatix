@@ -393,7 +393,7 @@ fn collect_scenes(
                     match other {
                         Stmt::Import { .. }
                         | Stmt::TypeAlias { .. }
-                        | Stmt::LetDecl { is_pub: true, .. }
+                        | Stmt::LetDecl { .. }
                         | Stmt::FnDecl { .. }
                         | Stmt::ComponentDef(..)
                         | Stmt::Comment(..) => {
