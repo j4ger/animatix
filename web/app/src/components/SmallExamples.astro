@@ -1,0 +1,66 @@
+---
+import EditableScene from './EditableScene.astro';
+import {pageUrl, sceneUrl, url} from '../lib/content';
+import {smallExamples} from '../lib/home-films';
+import {choose, pageLanguage} from '../lib/language';
+const language = pageLanguage(Astro.currentLocale);
+const entries = smallExamples(language);
+const title = choose(language, 'Change one line', '改一行，看看会怎样');
+---
+<section class="project-section" aria-labelledby="small-heading" data-small-examples>
+  <h2 id="small-heading">{title}</h2>
+  <ul class="small-examples">
+    {entries.map(({id, title, edit}) => <li>
+      <a href={pageUrl(language, `playground/?scene=${id}`)} data-mini={id} data-edit={edit} data-source={sceneUrl(id)}>
+        <img src={url(`content/posters/mini-${id}.webp`)} width="320" height="180" loading="lazy" alt=""/>
+        <span>{title}</span>
+      </a>
+    </li>)}
+  </ul>
+  <div hidden data-mini-editor>
+    <template>
+      <EditableScene id={entries[0].id} {title} workspace download>
+        <button slot="source-actions" type="button" data-replay-edit hidden>{choose(language, 'Replay edit', '重播修改后的动画')}</button>
+      </EditableScene>
+    </template>
+  </div>
+</section>
+<script>
+  import {editableScene} from '../scripts/editable-scene';
+  import {clientUi} from '../lib/client-ui';
+  import {fetchSource} from '../lib/requests';
+  const root = document.querySelector<HTMLElement>('[data-small-examples]');
+  if (root) {
+    const panel = root.querySelector<HTMLElement>('[data-mini-editor]')!;
+    const template = panel.querySelector('template')!;
+    let editor: ReturnType<typeof editableScene> | undefined;
+    root.addEventListener('click', async (event) => {
+      const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-mini]');
+      if (!link || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      if (!editor) {
+        panel.append(template.content.cloneNode(true));
+        editor = editableScene(panel.querySelector<HTMLElement>('[data-sample]')!);
+      }
+      const sample = panel.querySelector<HTMLElement>('[data-sample]')!;
+      if (!panel.hidden && sample.hasAttribute('data-scene-busy')) return;
+      if (editor.hasUnsaved() && !confirm(clientUi()('web-client-playground-confirm-replace'))) return;
+      const id = link.dataset.mini!;
+      const path = link.dataset.source!;
+      const title = link.textContent!.trim();
+      panel.hidden = false;
+      editor.setReading(true);
+      try {
+        const source = await fetchSource(path);
+        editor.replaceScene({id, path, title, canonical:source, source});
+        const tokenToEdit = link.dataset.edit!;
+        const lines = source.split('\n');
+        const line = lines.findIndex(text => text.includes(tokenToEdit));
+        if (line >= 0) editor.selectLine(line + 1, lines[line].indexOf(tokenToEdit), tokenToEdit.length);
+        sample.scrollIntoView({block:'start'});
+      } catch (error) {
+        editor.sourceError(error);
+      }
+    });
+  }
+</script>

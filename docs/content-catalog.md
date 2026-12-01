@@ -5,11 +5,21 @@ homepage, showcase, lessons, techniques and Playground use this source tree.
 The [repository index](../examples/README.md) opens the same files with native
 tools. Compose each entry around one teaching goal or a complete explanation.
 
-The [Playground catalog](../web/app/src/lib/scene-catalog.ts) derives choices
-from the page metadata and includes the two rhythm studies. The site build
-checks that both languages list every public entry exactly once and that the
-URLs resolve at the root and at the project subpath. Public resources must be
-inside `web/content/` so their relative paths work in the assembled site.
+The [homepage selection](../web/app/src/lib/home-films.ts) lists five films and
+six editable sketches. The wheel uses one AMX entry with English and Simplified
+Chinese Fluent resources. Its four companion films import their illustrations
+from [the film templates](../web/content/templates/films/). The
+[preview manifest](../web/content/preview-manifest.json) records the exports for
+both wheel languages and the other films.
+
+The [Playground catalog](../web/app/src/lib/scene-catalog.ts) also includes the
+Showcase works, Learn lessons, techniques and standalone studies. Quickstart
+uses insertion sort. The noise-cancellation journey uses the same source as
+the carriage film. Learn and the homepage share the anchoring sketch.
+The site build checks that each language offers every public entry exactly
+once at the root and at the project subpath. Keep imported modules and
+localization resources inside `web/content/` so both web and native tools
+can resolve paths from the same entry.
 
 Put regression inputs near their assertions and keep benchmark inputs under
 the owning workload. Preserve a benchmark's scene, assets, and IDs across

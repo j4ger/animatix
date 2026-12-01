@@ -53,6 +53,28 @@ async function cueJourney(cdp, record) {
   record({kind:'cue-changes',changes});
 }
 
+async function replayEditedRoute(cdp) {
+  const source = await cdp.evaluate("document.querySelector('#source-code').value");
+  const changeSource = value => cdp.evaluate(`(() => {
+    const editor = document.querySelector('#source-code');
+    editor.value = ${JSON.stringify(value)};
+    editor.dispatchEvent(new Event('input', {bubbles:true}));
+  })()`);
+  await changeSource(source.replace('[2s,', '[8s,'));
+  await until('route includes the entire edited draw', () => cdp.evaluate(`
+    document.querySelector('amx-player').duration === 8.4 && !document.querySelector('[data-replay-edit]').hidden
+  `));
+  await cdp.evaluate("document.querySelector('[data-replay-edit]').click()");
+  await until('edited route plays from the start', () => cdp.evaluate(`
+    document.querySelector('.sample-play').hasAttribute('data-playing') &&
+    document.querySelector('amx-player').time > 0 && document.querySelector('amx-player').time < 2
+  `));
+  await changeSource(source);
+  await until('restoring the route clears the replay action', () => cdp.evaluate(`
+    document.querySelector('amx-player').duration < 8 && document.querySelector('[data-replay-edit]').hidden
+  `));
+}
+
 export async function journey(cdp, contract, capture, record, checkErrors) {
   const diagnose = async label => {
     if(process.env.SMOKE_DIAGNOSTICS==='1') await cdp.evaluate(`window.__smokeDiagnostics?.sample(${JSON.stringify(label)})`);
@@ -80,6 +102,21 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     return;
   }
   record({kind:'action',action:contract.action,pageTimeMs:await cdp.evaluate('performance.now()')});
+  if (contract.action === 'preview') {
+    const cold = await cdp.evaluate(`({
+      players: document.querySelectorAll('amx-player').length,
+      films: document.querySelectorAll('.examples-gallery a').length,
+      sketches: document.querySelectorAll('[data-mini]').length,
+    })`);
+    if (cold.players || cold.films !== 4 || cold.sketches !== 6) throw Error('Invalid film gallery');
+    await cdp.evaluate("document.querySelector('[data-hero-film]').play()");
+    await until('wheel recording plays', () => cdp.evaluate("document.querySelector('[data-hero-film]').currentTime > 0.1"));
+    await cdp.evaluate(`(() => {
+      document.querySelector('[data-hero-film]').pause();
+      document.querySelector('[data-mini="trace-a-route"]').click();
+    })()`);
+    await until('shared sketch editor opens', () => cdp.evaluate("!document.querySelector('[data-mini-editor]').hidden && !!document.querySelector('amx-player')"));
+  }
   if (contract.action === 'edit-without-graphics') {
     await offlinePlaygroundJourney(cdp, record);
     return;
@@ -102,6 +139,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
       await checkErrors();
       return cdp.evaluate(`__smoke.ready.has(${players}[${index}])`);
     });
+    if (contract.action === 'preview') await replayEditedRoute(cdp);
     if (contract.action === 'load') await playReadyScene(cdp, contract);
     if (contract.name === 'cues') await cueJourney(cdp, record);
     if (contract.action === 'edit') {
@@ -160,21 +198,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
       record({kind:'paint',index,time,pageTimeMs:await cdp.evaluate('performance.now()'),...info,stats});
     }
   }
-  if (contract.action === 'preview') {
-    await cdp.evaluate(`(async () => {
-      const toggle = document.querySelector('#insertion-sort .inspect');
-      toggle.scrollIntoView({block: 'center', behavior: 'instant'});
-      const before = toggle.getBoundingClientRect().top;
-      for (const expanded of ['true', 'false']) {
-        toggle.click();
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const offset = toggle.getBoundingClientRect().top - before;
-        if (toggle.getAttribute('aria-expanded') !== expanded || Math.abs(offset) > 2) {
-          throw Error('Source toggle moved vertically by ' + offset + 'px (expanded: ' + expanded + ')');
-        }
-      }
-    })()`);
-  }
+
   for (const module of contract.modules || []) {
     const count = await cdp.evaluate(`performance.getEntriesByType('resource').filter(entry=>new URL(entry.name).pathname.endsWith('/dev/smoke/imports/${module}')).length`);
     if (count !== 1) throw new Error(`Expected exactly one on-demand fetch for ${module}, got ${count}`);
@@ -651,6 +675,6 @@ async function scrollStory(cdp, progress, seconds) {
 }
 
 function containsPortableLayout(source, draft) {
-  const sceneBody = draft.split('import "../templates/layout.amx"\n')[1];
-  return !!sceneBody && source.endsWith(sceneBody) && source.includes('pub component SceneCaption');
+  const sceneBody = draft.split(/^import "\.\.\/templates\/(?:layout|films\/carriage)\.amx"\n/m)[1];
+  return !!sceneBody && source.endsWith(sceneBody) && source.includes('pub component SceneCaption') && !/^import /m.test(source);
 }

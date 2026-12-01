@@ -13,16 +13,46 @@ use 1280×720 stages and semantic colorscheme values.
 | Reusable layout | First uses |
 |---|---|
 | `Backdrop`, `ChapterHeader`, and `SceneCaption` | Focus, anchoring, reveal, and stagger compose the same quiet backdrop, heading, and takeaway treatment. |
-| `SequenceTile` and `Counter` | Homepage insertion and stable sort share tile geometry. Stable sort and the shear showcase use the native counter with the metric role. |
-| `SignalLane` and `SignalKey` | Wave addition and train-noise cancellation share graph and legend defaults. Each source keeps its own signal formula and scale. |
+| `SequenceTile` and `Counter` | Quickstart insertion and stable sort share tile geometry. Stable sort and the shear showcase use the native counter with the metric role. |
+| `SignalLane` | The wave-addition showcase stacks both inputs and their sum on the same scale. The carriage film draws its pressure plots in its own film template. |
 | `Panel` and `CaptionPlate` | The maintenance notice and native starters use layout-backed panels. The shear diagram frames its live readout, and the anchoring and reveal lessons attach plates to labels. |
 | `Row`, `Grid`, `tabulate`, and `stagger_each` | The stagger technique and metric starter generate their cast from one collection. Containers own the spacing, and the same generated actor references drive the entrance. |
-| `Backdrop` and `FocusWash` | The two sorting scenes and train-noise film use stationary backdrops. The shear example lets one wash follow the authored shear value. Native starters use the static backdrop and the metric brief adds a wash behind the cards. |
+| `Backdrop` and `FocusWash` | The sorting scenes use stationary backdrops. The shear example lets one wash follow the authored shear value. Native starters use the static backdrop and the metric brief adds a wash behind the cards. |
 
 Six introductory syntax lessons use the style and colorscheme directly so
-their source continues to show the construct being taught. The homepage's two
+their source continues to show the construct being taught. The two
 single-purpose rhythm sketches keep their authored geometry, controls, and
 typography.
+
+## Homepage films and sketches
+
+The hero plays a silent 29-second wheel recording at 48 fps. Visitors who
+prefer reduced motion get its poster and a play button. Both the recording
+and the poster follow the page language for this film. The final two exposures stay
+on the mat while arrows trace the actual spoke and the nearest apparent match. Four static covers
+lead to the other films. Each detail page offers playback and the AMX project.
+The six small sketches share one editor, opened by selecting a cover.
+After a successful edit, use **Replay edit** beside the source to watch from the start.
+Try moving the ripple origin to a corner or extending the route draw to eight seconds.
+Both timelines include the complete motion. The counter keeps its fps suffix attached
+when a new target adds a digit.
+In `sunlight-travel.amx`, change Earth’s orbit from 1.000 to 0.500 AU.
+The ray ends at half the distance, and Earth and its readout turn gold before Venus.
+The one-way light time drops from 8.3 to 4.2 minutes. The sketch uses approximate orbital semimajor axes
+and 499 light-seconds per AU. [JPL planetary elements](https://ssd.jpl.nasa.gov/planets/approx_pos.html)
+
+| Film | Runtime | Visual acceptance |
+|---|---:|---|
+| Three views | 18 s | A narrow contact shadow appears as each card lifts and retreats as the three cards settle into the header. Each camera turn settles before the caption and matching outline arrive. |
+| Torn ticket | 17 s | Decode the exported frames at 0, 3.3 and 13.5 s. The first two give `ADMIT ONE`; the last gives no result with ZXing. Between scans, six erased dark modules move into their affected codeword slots. The check bytes light up and the damaged markers clear before the reader reports repair. On both sweeps the green light follows the paper up to the torn edge. Set `second_tear` to `small_tear` to repeat the successful scan. Other positions display “Untested tear.” |
+| Quiet carriage | 16 s | A passing reflection crosses the window at the opening and returns after cancellation. During the comparison the glass stays clear. Follow the marked ear cup to the output trace. With `speaker_level = 0.5`, half the original amplitude remains. |
+| Piston stroke | 16 s | On the final stroke, compare the original extension with the piston at rest before reading the gauge. Set `stroke_mm` to 21 in the entry. Both views show half the original 42 mm stroke, and the gauge and caption read 21 mm. |
+
+The public AMX files live in `scenes/`. Each of the four entries imports its
+illustration from `templates/films/`; the wheel has its own modules and Fluent
+catalogs beside its entry. The other four recordings use the authored English
+captions at 24 fps. The homepage posters come from the same native frame
+sequences used to encode the recordings.
 
 ## Works
 
@@ -58,7 +88,7 @@ A enters at 0.2 s, B at 2.5 s. Single-point addition appears at 5.5 s; the compl
 
 The original announcement is visible from the first frame. At 4 s it moves left. At 4.4 s the second panel fades in its surface and first field. The time window and available features follow at 8 and 12 s. Both panels hold through 20 s. `Panel` owns the surface and the layout of each column. The three generated fields reuse the strings in the original announcement.
 
-## Hero and lessons
+## Introductory lessons
 
 | Source | Duration | Single purpose |
 |---|---:|---|
@@ -79,7 +109,7 @@ A Showcase work offers its recording of the authored defaults after a live
 playback failure.
 
 `preview-manifest.json` binds each work to its source, poster and optional
-recording. All five recordings are silent H.264/yuv420p, 1280×720 at 24 fps,
+recording. The five Showcase recordings are silent H.264/yuv420p, 1280×720 at 24 fps,
 with MP4 fast-start and verified frame counts. The manifest carries each
 duration, poster timestamp and artifact hash. The manifest also hashes the shared layout dependency.
 
@@ -87,7 +117,7 @@ The delivered recordings use the scenes' authored canvas sizes. New exports can 
 
 ## Earlier acceptance record
 
-The unchanged hero and six lessons previously passed native CLI check and actually viewed storyboards. Hero 0/7 s full-resolution PNGs were pixel-identical. Lesson samples: first-move 0/0.5/1.25/2/3; compose 0/1/1.5/3/4; repeat 0/1/2/3/5; values 0/1.5/3/4.5/6; timing 0/1.5/2.5/3.5/6; finish 0/1/1.5/2.5/5.
+The earlier insertion-sort homepage and six lessons previously passed native CLI check and actually viewed storyboards. Hero 0/7 s full-resolution PNGs were pixel-identical. Lesson samples: first-move 0/0.5/1.25/2/3; compose 0/1/1.5/3/4; repeat 0/1/2/3/5; values 0/1.5/3/4.5/6; timing 0/1.5/2.5/3.5/6; finish 0/1/1.5/2.5/5.
 
 The three refined works passed native CLI check, including One Rule preset 1 and Waves initial phases 90°/180° (unused-label hints only). The final Waves annotation renders negative additions with parentheses.
 

@@ -36,6 +36,26 @@ marks and small type sharp. Over a busy background, start with a stable
 contrast treatment such as a caption plate. The [effects guide](../docs/effects.md)
 describes optional fixed grain for backgrounds.
 
+For a flat card moving across the canvas, the [paper module](content/templates/paper.amx)
+provides `EdgeShadow`. Place it behind the face, centered on the lower edge,
+and start it at zero opacity. Its `depth` sets the extent of the gradient band
+from top to bottom. Schedule `lift_edge` alongside the move. The `distance`
+sets how far the band emerges, and the `duration` covers both lift and landing.
+The action restores the starting position and hides the band when it ends.
+
+```amx
+import "../templates/paper.amx"
+
+#0s
+  card: Group, at:(120,140) {
+    edge: EdgeShadow, at:(0,40), width:140, opacity:0
+    board: Rect, size:(140,80), color:hex_color("e6e1d2")
+  }
+#1s
+  card.at = (320,90) [900ms, ease:ease_in_out]
+  lift_edge(card.edge, duration:900ms)
+```
+
 Frame-time readouts can update text inside `always`; review them in both playback
 and an offline storyboard.
 

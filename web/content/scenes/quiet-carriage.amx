@@ -1,56 +1,39 @@
-// One low train tone plus the headphones' opposing pressure wave.
-import "../templates/layout.amx"
+import "../templates/films/carriage.amx"
 
-config { style: "editorial", colorscheme: "editorial-dark", canvas_size: (960, 560), duration: 16 }
-
+config { canvas_size:(960,560), duration:16 }
 let speaker_level = 1
-let phase = 0
-let gain = 0
-let wave = (x, angle) => sin(x - angle)
-let plot_size = (content_width(), scene_height * 0.26)
-let domain = (0, 15)
-let pressure = (-1.2, 1.2)
 
 #0s
 #cue:train
-  backdrop: Backdrop, center: (0.76, 0.2), strength: 1
-  signals: Col, anchor: scene.center, offset: (0, -36), gap: 10, align: "start" {
-    legend: Row, gap: 32, align: "center" {
-      train: SignalKey, label: "Train rumble", ink: accent.warning
-      headphones: SignalKey, label: "Headphones", ink: accent.info, opacity: 0
-    }
-    outside: SignalLane, extent: plot_size, domain: domain, span: pressure {
-      @graph {
-        rumble: PlotCurve, func: (x) => wave(x, phase), stroke: accent.warning, role: focus
-        opposing: PlotCurve, func: (x) => -gain * wave(x, phase), stroke: accent.info, role: focus, opacity: 0
-      }
-    }
-    result: SignalKey, label: "At your ear", ink: accent.success
-    inside: SignalLane, extent: plot_size, domain: domain, span: pressure {
-      @graph {
-        heard: PlotCurve, func: (x) => (1 - gain) * wave(x, phase), stroke: accent.success, role: focus
-      }
-    }
+  scene.background_color = dusk
+  shot: Group, at:(480,248), scale:1.42 {
+    seat: WindowSeat
   }
-  caption: SceneCaption, text: "A low rumble reaches your ear."
-
+  signal: PressureScope, at:(711,244), level:speaker_level, opacity:0
+  trace: Line, stroke:mint, stroke_width:2, stroke_progress:0
   always {
-    phase = 0.85 * t
-    gain = speaker_level * smoothstep(4, 12, t)
+    trace.from = shot.seat.view.phones.pickup.mic.center
+    trace.to = signal.ear_port.center
   }
-
-#4s
-  caption.caption.text = "The speaker pushes when the rumble pulls."
-  fade_in(targets: {signals.outside.graph.opposing, signals.legend.headphones}, duration: 500ms)
-
+  caption: Text, at:(480,502), text:"A low note follows the train.", font_size:30,
+    font_weight:650, color:hex_color("fff2d9")
+#1.1s
+  shot.seat.view.phones.pickup.ring.opacity = 1 [0.45s]
+#2.2s
+  shot.at = (243,248) [1.3s, ease:ease_in_out]
+  shot.scale = 1 [1.3s, ease:ease_in_out]
+#3.5s
+  trace.stroke_progress = 1 [0.65s, ease:ease_out]
+  signal.opacity = 1 [0.9s]
+#4.8s
+  caption.text = "The speaker pushes when the rumble pulls."
+  signal.input.graph.anti.opacity = 1 [0.5s]
+  signal.driver.opacity = 1 [0.5s]
+  shot.seat.view.phones.scale = 1.19 [1.4s, ease:ease_in_out]
 #8s
 #cue:speaker
-
-#10s
-  caption.caption.text = "The two pressures add at your ear."
-
+  caption.text = "Peaks meet troughs. The wave at your ear shrinks."
 #12s
-  caption.caption.text = if speaker_level == 1 { "Equal and opposite, this tone cancels." } else { "A mismatch leaves some rumble." }
-
+  caption.text = if speaker_level == 1 { "The train keeps moving. This tone cancels." } else { "Unequal waves leave some rumble." }
 #16s
 #cue:ear

@@ -6,7 +6,7 @@ import {insertionSteps, sourceCues} from '../src/lib/insertion-steps.ts';
 
 const source = readFileSync(new URL('../../content/scenes/insertion-sort.amx', import.meta.url), 'utf8');
 
-test('the homepage poster fills the authored insertion sort frame', () => {
+test('the insertion sort poster fills the authored insertion sort frame', () => {
   const poster = readFileSync(new URL('../../content/posters/insertion-sort.png', import.meta.url));
   const {width, height, pixels} = inspectPng(poster);
   const [, sceneWidth, sceneHeight] = source.match(/canvas_size:\s*\((\d+),\s*(\d+)\)/);

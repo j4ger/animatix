@@ -1,0 +1,127 @@
+import "wagon-wheel/wheel.amx"
+import "wagon-wheel/ride.amx"
+import "wagon-wheel/layout.amx"
+import "wagon-wheel/camera.amx"
+
+config { canvas_size: (800, 450) }
+pub let step_angle = rpm * 6 / fps
+pub let apparent = step_angle - pitch * round(step_angle / pitch)
+copy: FluentResources, source: "wheel.ftl"
+units: FluentResources, source: "units.ftl"
+
+// Follow the rider, then zoom in on the orange valve.
+# Ride
+config { duration: 7 }
+#0s
+  scene.background_color = paper
+  landscape: Roadside
+  bike: Group, at: ride_start, scale: ride_scale { rider: Bicycle }
+  intro: OpeningTitles, headline: copy.openingTitle, question: copy.openingQuestion
+  card: SideNotes, eyebrow: copy.closeUp, headline: copy.followDot,
+    primary: copy.valve, secondary: copy.clockwise,
+    footer: units.wheelSpeed(rpm: rpm), paper_backing: true, opacity: 0
+  bike.at = ride_end [3s, ease: linear]
+
+#3s
+  intro.opacity = 0 [0.5s]
+  landscape.opacity = 0 [2s, ease: ease_in_out]
+  bike.at = closeup_center [2s, ease: ease_in_out]
+  bike.scale = closeup_scale [2s, ease: ease_in_out]
+
+#4.65s
+  card.opacity = 1 [0.5s]
+
+#6.5s
+  bike.rider.chassis.opacity = 0 [0.5s]
+
+#6.55s
+  fade_out(target: card.lead, duration: 0.45s, ease: ease_in_out)
+
+#7s
+play Shutter [cut, 0s]
+
+// Hold the wheel speed steady and lower the camera frame rate.
+# Shutter
+config { duration: 12 }
+#0s
+  scene.background_color = paper
+  sample: SampledWheel, start_time: 7, target_fps: fps
+  notes: SideNotes, eyebrow: copy.camera, primary: copy.frameGap, footer: units.wheelSpeed(rpm: rpm)
+  gauge: FrameRateGauge, at: column_origin, target_fps: fps, unit_text: units.fps
+  pointer: WheelIndex, opacity: 0
+
+  fade_in(targets: {notes.lead.tag, gauge.readout, notes.lead.body, gauge.meter},
+    duration: 0.48s, ease: ease_in_out)
+  pointer.opacity = 1 [0.4s]
+
+#5.7s
+  fade_out(targets: {notes.lead.body, notes.foot, gauge.meter}, duration: 0.3s, ease: ease_in_out)
+
+#6s
+  notes.lead.body.text = copy.valveRight
+  notes.lead.follow.text = if apparent < 0 {
+    copy.spokesLeft
+  } else {
+    if apparent > 0 { copy.spokesRight } else { copy.spokesStill }
+  }
+  notes.foot.text = copy["tread-strip"]
+  notes.lead.body.opacity = 1 [0.35s, ease: ease_in_out]
+  notes.foot.opacity = 1 [0.35s, ease: ease_in_out]
+  fade_in(target: notes.lead.follow, duration: 0.35s, ease: ease_in_out)
+  sample.band.opacity = 1 [0.3s]
+
+#11.38s
+  fade_out(targets: {notes.lead, notes.foot, gauge.readout, sample.band, pointer}, duration: 0.58s, ease: ease_in_out)
+  notes.rule.from = header_rule_start [0.62s, ease: ease_in_out]
+  notes.rule.to = header_rule_end [0.62s, ease: ease_in_out]
+
+#12s
+play Exposure [cut, 0s]
+
+// Slow the wheel and compare consecutive exposures side by side.
+# Exposure
+config { duration: 10 }
+let slow_speed = rpm * 6 / slowdown
+let start_angle = angle_at(19) % 360
+
+#0s
+  scene.background_color = paper
+  page: ExposurePage, heading_text: copy.exposureTitle,
+    rate_text: units.exposureRate(fps: fps, slowdown: slowdown),
+    photo_label: copy.cameraFrame, caption_text: copy.snapshot
+  real: Group, at: closeup_center, scale: closeup_scale { physical: Wheel }
+  real.at = study_center [0.5s, ease: ease_in_out]
+  print: ExposurePrint, start_angle: start_angle, speed: slow_speed,
+    source_center: study_center, print_center: photo_center, first_shot: 0.75, fade_valve_at: 3.45,
+    compare_at: 6.65, nearest_step: apparent
+  fade_in(targets: {page.heading, page.rate}, duration: 0.48s, ease: ease_in_out)
+  always {
+    real.physical.rotor.rotation = deg_to_rad(resume_angle(start_angle, t, slow_speed, step_angle))
+  }
+
+#0.1s
+  page.photo.opacity = 1 [0.52s, ease: ease_in_out]
+
+#0.24s
+  fade_in(target: page.caption, duration: 0.46s, ease: ease_in_out)
+
+#1.4s
+  page.photo.label.text = copy.history
+
+#3.45s
+  page.caption.text = copy.fadingValve
+
+#6.65s
+  print.comparison.opacity = 1 [0.35s]
+  page.photo.label.text = copy.comparison
+  page.caption.text = if apparent < 0 {
+    copy.stepBack(pitch: round(pitch), turn: round(step_angle), apparent: round(abs(apparent)))
+  } else {
+    if apparent > 0 {
+      copy.stepForward(pitch: round(pitch), turn: round(step_angle), apparent: round(apparent))
+    } else {
+      copy.still(pitch: round(pitch), turn: round(step_angle))
+    }
+  }
+
+#10s

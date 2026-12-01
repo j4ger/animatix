@@ -111,6 +111,9 @@ mod serde_impl {
                 Value::TimelinePlan(_) => {
                     return Err("timeline plans cannot be serialized as runtime values".into());
                 },
+                Value::FluentResources(_) => {
+                    return Err("FluentResources cannot be serialized as a runtime value".into());
+                },
                 Value::UserFn { name, .. } => {
                     return Err(format!("source function '{name}' cannot be serialized"));
                 },

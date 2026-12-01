@@ -143,6 +143,7 @@ pub(crate) use assignments::recompile_text_at_assignment;
 pub use build::{bind_input_loop, install_input_methods, prepare_input_environment};
 pub use builtins::load_standard_library;
 use colorscheme::{BuiltInColorscheme, ResolvedColorscheme};
+mod messages;
 pub use env::{CapturedEnv, Environment, EvalError, Value};
 #[cfg(feature = "image-decode")]
 pub use image::load_image;
@@ -157,6 +158,7 @@ pub(crate) use lookup::{
     evaluate_expr_with_lookup_diagnostic as lookup_evaluate_expr_with_lookup_diagnostic,
     parse_numeric_vec2_with_lookup_diagnostic as lookup_parse_numeric_vec2_with_lookup_diagnostic,
 };
+pub use messages::{FluentResourcePaths, FluentResources};
 pub use morph::{
     MorphOptions, MorphStrategy, evaluate_paths_with_options, interpolate_text_paths,
     interpolate_vello_paths,

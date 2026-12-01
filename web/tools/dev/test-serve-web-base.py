@@ -44,8 +44,8 @@ class BasePathTests(unittest.TestCase):
 
     def test_probe_imports_resolve_inside_the_served_tree(self):
         server.SERVE_BASE = '/animatix'
-        path = self.handler.translate_path('/animatix/dev/lib/stage.amx')
-        self.assertEqual(path, str(Path(self.tmp.name, 'dev/lib/stage.amx')))
+        path = self.handler.translate_path('/animatix/dev/lib/theme.amx')
+        self.assertEqual(path, str(Path(self.tmp.name, 'dev/lib/theme.amx')))
 
     def test_nix_store_script_finds_checker_from_served_checkout(self):
         repo = Path(self.tmp.name)

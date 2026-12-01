@@ -38,7 +38,7 @@ accent.size = (640, 3) [800ms, ease: ease_out]
 
 ## Examples
 
-[Open the online examples](https://amx.j4ger.dev/#examples) or [browse the AMX files](web/content/scenes/).
+Watch a bicycle wheel appear to reverse as the camera slows, then open the AMX to follow the rider, shutter and two exposures. The homepage also has four companion films and six sketches you can change and replay. [Watch the films](https://amx.j4ger.dev/) · [Browse the example sources](examples/README.md#home-films)
 
 Use `Space3D` to animate an orthographic view of a model. The signal lamp example combines solid geometry with editable 2D artwork on its faces. [Watch the demo](docs/assets/space3d-orbit.mp4) · [Read the AMX source](web/content/scenes/space3d.amx)
 

@@ -9,6 +9,7 @@ default = ["gui"]
 gui = []
 
 [dependencies]
+fluent-syntax = "0.12"
 animatix-syntax = { path = "../animatix-syntax" }
 fluent-bundle = "0.16"
 unic-langid = "0.9"

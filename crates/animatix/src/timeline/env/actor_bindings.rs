@@ -138,15 +138,14 @@ fn resolve_actor_symbols(symbols: &ActorSymbols) -> ActorRefs {
 }
 
 fn install_actor_bindings(env: &mut Environment, bindings: &ActorRefs) {
-    let existing = env
+    let mut rebinder = ActorCaptureRebinder::new(|label| bindings.get(label).cloned());
+    let rebound = env
         .overrides
         .iter()
-        .map(|(name, value)| (name.clone(), value.clone()))
+        .filter_map(|(name, value)| rebinder.value(value).map(|updated| (name.clone(), updated)))
         .collect::<Vec<_>>();
-    for (name, value) in existing {
-        if let Some(rebound) = rebind_actor_value(&value, bindings) {
-            env.set_owned(name, rebound);
-        }
+    for (name, value) in rebound {
+        env.set_owned(name, value);
     }
     for (label, reference) in bindings {
         if matches!(env.get(label), None | Some(Value::ActorRef(_))) {
@@ -165,6 +164,7 @@ fn rebind_method_tables(env: &mut Environment, symbols: &ActorSymbols, bindings:
                 .and_then(|table_id| bindings.get(label).cloned().map(|bound| (table_id, bound)))
         })
         .collect::<Vec<_>>();
+    let mut rebinder = ActorCaptureRebinder::new(|label| bindings.get(label).cloned());
     for (table_id, actor) in method_bindings {
         let table_index = table_id.get() as usize;
         let Some(methods) = env.component_method_tables.get(table_index).cloned() else {
@@ -182,7 +182,7 @@ fn rebind_method_tables(env: &mut Environment, symbols: &ActorSymbols, bindings:
         let mut bound_scope = scope.as_ref().clone();
         bound_scope.bound_actor = Some(actor);
         bound_scope.captured_values =
-            Arc::new(bind_captured_values(&bound_scope.captured_values, bindings));
+            Arc::new(bind_captured_values(&bound_scope.captured_values, &mut rebinder));
         let bound_scope = Arc::new(bound_scope);
         let rebound = methods
             .iter()
@@ -194,7 +194,9 @@ fn rebind_method_tables(env: &mut Environment, symbols: &ActorSymbols, bindings:
 
 fn bind_captured_values(
     captures: &HashMap<String, HashMap<String, Value>>,
-    bindings: &ActorRefs,
+    rebinder: &mut ActorCaptureRebinder<
+        impl Fn(&str) -> Option<crate::timeline::plan_value::ActorRef>,
+    >,
 ) -> HashMap<String, HashMap<String, Value>> {
     captures
         .iter()
@@ -202,10 +204,7 @@ fn bind_captured_values(
             let values = values
                 .iter()
                 .map(|(name, value)| {
-                    (
-                        name.clone(),
-                        rebind_actor_value(value, bindings).unwrap_or_else(|| value.clone()),
-                    )
+                    (name.clone(), rebinder.value(value).unwrap_or_else(|| value.clone()))
                 })
                 .collect();
             (method.clone(), values)

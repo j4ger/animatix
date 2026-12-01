@@ -1,0 +1,105 @@
+pub let desk = hex_color("e6dccb")
+let stock = hex_color("fff9e9")
+let black = hex_color("1e2420")
+let vermilion = hex_color("b63722")
+let green = hex_color("1e7151")
+
+// Version 1-H, alphanumeric ADMIT ONE. Bit zero is the leftmost module.
+component TicketCode {
+  let rows = {2087039,1067329,1530205,1525597,1529181,1066305,2086271,
+              7680,1031140,1723931,117871,403592,245751,534784,
+              809855,187713,1492061,513629,1651549,1258049,1821311}
+  for bits,y in rows {
+    for x in range(0,21) {
+      if floor(bits / (2^x)) % 2 == 1 {
+        cell[y*21+x]: Rect, at:((x-10)*10,(y-10)*10), size:(10,10), color:black
+      }
+    }
+  }
+}
+
+pub let ticket_center = (227,225)
+pub let reader_center = (438,225)
+let grid_origin = (0,48)
+let byte_slot = (b) => (5+(b%13)*18,28+floor(b/13)*17)
+
+// One erased dark module per affected codeword, in QR column/row coordinates.
+let lost_cells = {(20,20),(19,14),(18,16),(17,19),(15,17),(14,20)}
+let damaged_bytes = {0,1,4,5,6,11}
+
+pub component ErasedBytes {
+  for b,i in damaged_bytes {
+    let module_center = ticket_center + (lost_cells[i]-(10,10))*10
+    mark[i]: Rect, at:module_center, size:(10,10), color:vermilion, stroke:stock, stroke_width:1
+  }
+  pub fn gather() {
+    return #{
+      for b,i in damaged_bytes {
+        self.mark[i].at = reader_center + grid_origin + byte_slot(b) [1.2s, ease:ease_in_out]
+      }
+    }
+  }
+}
+
+pub let small_tear = (61,61)
+pub let large_tear = (0,0)
+pub component PaperTicket {
+  body: Mask, size:(308,362) {
+    paper: Rect, size:(308,362), color:stock
+    rail: Rect, at:(0,-154), size:(308,54), color:vermilion
+    venue: Text, at:(0,-153), text:"NIGHT SCREENING", font_size:23, font_weight:750, letter_spacing:2, color:stock
+    qr: TicketCode
+    serial: Text, at:(-130,153), text_anchor:"left", text:"SEAT  08   /   ROW  C", font_size:13, letter_spacing:1.4, color:black
+    // The torn edge covers the scanner light wherever the paper is missing.
+    scan: Group, opacity:0 {
+      afterglow: Rect, at:(0,-10), size:(220,20),
+        fill_gradient:linear(180,{hex_color("46ac9500"),hex_color("46ac9566")})
+      beam: Line, from:(-110,0), to:(110,0), stroke:hex_color("26866e"), stroke_width:2.5
+    }
+    rip: Path, at:(180,180), color:desk, commands:{
+      move_to(-240,240),line_to(-70,70),line_to(-62,68),line_to(-45,44),line_to(-37,45),
+      line_to(-8,6),line_to(3,7),line_to(22,-24),line_to(33,-25),line_to(57,-59),
+      line_to(65,-60),line_to(240,-240),line_to(440,-240),line_to(440,440),line_to(-240,440),close()
+    }
+  }
+  pub fn scan_sweep() {
+    return #{
+      self.body.scan.at = (0,-108)
+      self.body.scan.opacity = 1 [100ms]
+      self.body.scan.at = (0,108) [0.8s, ease:ease_in_out]
+      #0.8s
+      self.body.scan.opacity = 0 [150ms]
+    }
+  }
+}
+
+pub component CodeNotes {
+  // Recorded decoder results for this symbol at the two tested tear positions.
+  pub fn report_scan(tear: Vec2) {
+    let scan = if tear == small_tear {
+      {"ADMIT ONE", "The reader recovered the text."}
+    } else {
+      if tear == large_tear { {"NO READ", "Too much of this code is gone."} }
+      else { {"Untested tear.", "Try scanning the ticket."} }
+    }
+    return #{
+      self.result.text = scan[0]
+      self.detail.text = scan[1]
+    }
+  }
+  kicker: Text, at:(0,-110), text_anchor:"left", text:"TICKET READER", font_size:16, letter_spacing:2, color:vermilion
+  result: Text, at:(0,-56), text_anchor:"left", text:"One torn ticket.", font_size:34, font_weight:700, color:black
+  detail: Text, at:(0,-9), text_anchor:"left", text:"Will it still scan?", font_size:21, color:black
+  bytes: Group, at:grid_origin, opacity:0 {
+    legend: Text, text_anchor:"left", text:"9 data  +  17 check bytes", font_size:17, color:black
+    checks: Group, opacity:0 {
+      for i in range(9,26) {
+        border[i]: Rect, at:byte_slot(i), size:(16,14), fill_opacity:0, stroke:green, stroke_width:1.5
+      }
+    }
+    for i in range(0,26) {
+      byte[i]: Rect, at:byte_slot(i), size:(14,12),
+        color:if i < 9 { black } else { green }
+    }
+  }
+}

@@ -34,6 +34,20 @@ impl Timeline {
             ));
             return;
         }
+        if let Some(label) = target[0].as_static_str()
+            && matches!(self.env.get(label), Some(Value::FluentResources(_)))
+        {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidAssignmentTarget,
+                    DiagnosticPhase::Build,
+                    format!("FluentResources '{label}' is read-only"),
+                )
+                .with_ast_span(span)
+                .with_subject(label),
+            );
+            return;
+        }
         // Resolve the target, timing and the special-case dispatch
         // (effect/scene, variable/camera) that must precede track resolution.
         let Some(plan) = self.prepare_assignment(

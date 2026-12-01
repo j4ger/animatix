@@ -1286,3 +1286,52 @@ fn web_resource_origins_match_native_component_resolution() {
     assert_eq!(labels("icon.png"), ["direct", "first", "forwarded", "second"]);
     assert_eq!(labels("parts/icon.png"), ["defaulted", "internal"]);
 }
+
+#[test]
+fn messages_fetch_both_catalogs_for_a_localized_composition() {
+    use animatix::timeline::assets::AssetCache;
+
+    let source = r#"
+copy: FluentResources, source: "labels/wheel.ftl"
+# Intro
+config {duration: 1}
+#0s
+headline: Text, text: copy.heading
+#1s
+play End [cut, 0s]
+# End
+config {duration: 1}
+#0s
+caption: Text, text: copy.result(count: 2)
+"#;
+    let vars = [("locale".into(), r#""zh-Hans""#.into())];
+    let prepared = prepare_document(source, &[], &vars, Some("https://host.test/demo/main.amx"));
+    assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
+    let sources = [
+        (
+            "https://host.test/demo/locales/zh-Hans/labels/wheel.ftl".to_string(),
+            "heading = 车轮\nresult = { $count } 帧".to_string(),
+        ),
+        (
+            "https://host.test/demo/locales/en/labels/wheel.ftl".to_string(),
+            "heading = Wheel\nresult = { $count } frames".to_string(),
+        ),
+    ];
+    let prepared = prepared.with_transcript_sources(&sources).unwrap();
+    assert!(prepared.analysis.fonts.text.contains("车轮"));
+    let mut cache = AssetCache::new();
+    for (id, source) in sources {
+        cache.insert_text_source(&id, source);
+    }
+    let built = build_prepared(
+        &prepared,
+        Arc::new(FontContext::new()),
+        BuildQuality::Production,
+        Some(Arc::new(cache)),
+    );
+    assert!(
+        built.result.diagnostics.iter().all(|d| d.severity != "error"),
+        "{:?}",
+        built.result.diagnostics
+    );
+}

@@ -55,7 +55,7 @@
       // Throughput drains a batch of ticks. Queue-depth-one latency drains each
       // tick separately, and CPU submission time is recorded independently.
       //
-      //   ?scene=<url>     scene to load        (default ../demos/transformer/scenes/attention.amx)
+      //   ?scene=<url>     scene to load        (default ../tools/fixtures/web-runtime-perf/basic.amx)
       //   ?backend=<mode>  webgpu, webgl2, or auto (default webgpu)
       //   ?base=<dir>      SDK directory for an A/B (default ../runtime)
       //   ?players=<n>     embeds on the page   (default 1)
@@ -71,7 +71,7 @@
       };
       window.addEventListener("error", (e) => showError(e.message ?? e.error));
       window.addEventListener("unhandledrejection", (e) => showError(e.reason?.stack ?? e.reason));
-      const scene = params.get("scene") ?? "../demos/transformer/scenes/attention.amx";
+      const scene = params.get("scene") ?? "../tools/fixtures/web-runtime-perf/basic.amx";
       const base = new URL(`${params.get("base") ?? "../runtime"}/`, document.baseURI);
       const requestedBackend = params.get("backend") ?? "webgpu";
       const count = Math.max(1, Math.min(8, Math.trunc(Number(params.get("players") ?? 1)) || 1));

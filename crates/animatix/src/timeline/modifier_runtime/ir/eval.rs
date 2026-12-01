@@ -48,6 +48,7 @@ pub(crate) fn evaluate_with_geometry(
         CompiledExpr::Field(base, field) => {
             let base = evaluate_with_geometry(base, env, geometry)?;
             match base {
+                Value::FluentResources(messages) => messages.format(field, &[]),
                 Value::ActorRef(actor) => {
                     if let Some(point) = ActorPoint::named(field)
                         && let Some(position) = geometry.and_then(|g| g.actor_point(&actor, point))
@@ -120,6 +121,12 @@ pub(crate) fn evaluate_with_geometry(
             eval_call_builtin(builtin.clone(), args, env, geometry)
         },
         CompiledExpr::CallNamed(name, args) => {
+            if let Some((root, key)) = name.split_once('.')
+                && let Some(Value::FluentResources(messages)) = env.get(root)
+            {
+                let arguments = evaluate_named_call_arguments("<message>", args, env, geometry)?;
+                return messages.format(key, &arguments);
+            }
             if let Some(result) = super::numeric_closure::try_named_call(env, name, args, geometry)
             {
                 return result;
@@ -132,7 +139,17 @@ pub(crate) fn evaluate_with_geometry(
             evaluate_member_call(receiver, name, args, env, geometry)
         },
         CompiledExpr::CallValue(callee, args) => {
-            let callee = evaluate_with_geometry(callee, env, geometry)?;
+            let callee = if let CompiledExpr::Index(container, index) = callee.as_ref() {
+                let (container, index) = evaluate_index_operands(container, index, env, geometry)?;
+                if let (Value::FluentResources(messages), Value::Str(key)) = (&container, &index) {
+                    let arguments =
+                        evaluate_named_call_arguments("<message>", args, env, geometry)?;
+                    return messages.format(key, &arguments);
+                }
+                index_value(container, index, env)?
+            } else {
+                evaluate_with_geometry(callee, env, geometry)?
+            };
             let arg_values = evaluate_value_call_arguments(&callee, args, env, geometry)?;
             crate::timeline::utils::call_with_points(callee, arg_values, "<call>", env, geometry)
         },
@@ -213,6 +230,10 @@ fn load_env(name: &str, env: &Environment) -> Result<Value, EvalError> {
             .ok_or_else(|| EvalError::UndefinedVariable(name.to_owned()))
     } else if let Some(value) = env.get_path(name) {
         Ok(wrap_registered_callable(name, value, env))
+    } else if let Some((root, key)) = name.split_once('.')
+        && let Some(Value::FluentResources(messages)) = env.get(root)
+    {
+        messages.format(key, &[])
     } else if let Some((root, suffix)) = name.split_once('.')
         && let Some(Value::ActorRef(actor)) = env.get_path(root)
     {
@@ -254,6 +275,9 @@ fn eval_actor_point(
         && let Some(position) = geometry.actor_point(&reference, anchor)
     {
         return Ok(Value::Vec2([position.x, position.y]));
+    }
+    if let Some(Value::FluentResources(messages)) = env.get(actor) {
+        return messages.format(anchor.as_str(), &[]);
     }
     let name = format!("{actor}.{}", anchor.as_str());
     if let Some(value) = env.get_path(&name) {
@@ -360,6 +384,10 @@ fn evaluate_member_call(
     env: &Environment,
     geometry: Option<GeometryLookup<'_>>,
 ) -> Result<Value, EvalError> {
+    if let Value::FluentResources(messages) = &receiver {
+        let arguments = evaluate_named_call_arguments("<message>", arguments, env, geometry)?;
+        return messages.format(name, &arguments);
+    }
     if let Value::ActorRef(actor) = &receiver {
         if let Some(method) = env.component_method_for_actor(actor, name) {
             if !component_method_is_visible(&method, name, env) {
@@ -723,6 +751,16 @@ fn eval_index(
     env: &Environment,
     geometry: Option<GeometryLookup<'_>>,
 ) -> Result<Value, EvalError> {
+    let (container, index) = evaluate_index_operands(container, index, env, geometry)?;
+    index_value(container, index, env)
+}
+
+fn evaluate_index_operands(
+    container: &CompiledExpr,
+    index: &CompiledExpr,
+    env: &Environment,
+    geometry: Option<GeometryLookup<'_>>,
+) -> Result<(Value, Value), EvalError> {
     let index_val = evaluate_with_geometry(index, env, geometry)?;
     let container_val = match container {
         CompiledExpr::LoadEnv(name) if env.get_path(name).is_none() => {
@@ -730,6 +768,17 @@ fn eval_index(
         },
         _ => evaluate_with_geometry(container, env, geometry)?,
     };
+    Ok((container_val, index_val))
+}
+
+fn index_value(
+    container_val: Value,
+    index_val: Value,
+    env: &Environment,
+) -> Result<Value, EvalError> {
+    if let (Value::FluentResources(messages), Value::Str(key)) = (&container_val, &index_val) {
+        return messages.format(key, &[]);
+    }
     let raw_index = match index_val {
         Value::Num(value) => value,
         other => {

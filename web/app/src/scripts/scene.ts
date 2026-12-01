@@ -98,6 +98,9 @@ async function createPlayer(shell: HTMLElement): Promise<Player> {
     player.setAttribute('src', shell.dataset.source!);
     player.setAttribute('title', shell.dataset.title || t('web-client-player-preview'));
     player.lang = document.documentElement.lang;
+    if (shell.dataset.source?.endsWith('/wagon-wheel.amx') && player.lang === 'zh-Hans') {
+      player.setAttribute('data-vars', JSON.stringify({locale: player.lang}));
+    }
     player.setAttribute('aspect', shell.dataset.aspect!);
     for (const flag of ['sealed', 'no-veil', 'eager']) player.setAttribute(flag, '');
     player.setAttribute('data-editor-diagnostics', '');

@@ -96,37 +96,99 @@ fn format_with_fallback(
     key: &str,
     args: Option<&FluentArgs<'_>>,
 ) -> Option<String> {
-    let (id, attribute) = match key.split_once('.') {
-        Some((id, attribute)) => (id, Some(attribute)),
-        None => (key, None),
-    };
-    let format = |bundle: &Bundle| {
-        let message = bundle.get_message(id)?;
-        let pattern = match attribute {
-            Some(attribute) => message.get_attribute(attribute)?.value(),
-            None => message.value()?,
-        };
-        let mut errors = Vec::new();
-        let result = bundle.format_pattern(pattern, args, &mut errors);
-        errors.is_empty().then(|| result.into_owned())
-    };
-    format(primary).or_else(|| {
-        if std::ptr::eq(primary, english) {
-            None
-        } else {
-            format(english)
-        }
+    format_pattern(primary, key, args).and_then(Result::ok).or_else(|| {
+        (!std::ptr::eq(primary, english))
+            .then(|| format_pattern(english, key, args).and_then(Result::ok))
+            .flatten()
     })
 }
 
+fn pattern<'a>(bundle: &'a Bundle, key: &str) -> Option<&'a fluent_syntax::ast::Pattern<&'a str>> {
+    let (id, attribute) = key.split_once('.').map_or((key, None), |(id, attr)| (id, Some(attr)));
+    let message = bundle.get_message(id)?;
+    match attribute {
+        Some(attribute) => Some(message.get_attribute(attribute)?.value()),
+        None => message.value(),
+    }
+}
+
+fn format_pattern(
+    bundle: &Bundle,
+    key: &str,
+    args: Option<&FluentArgs<'_>>,
+) -> Option<Result<String, String>> {
+    let pattern = pattern(bundle, key)?;
+    let mut errors = Vec::new();
+    let result = bundle.format_pattern(pattern, args, &mut errors);
+    Some(if errors.is_empty() {
+        Ok(result.into_owned())
+    } else {
+        Err(format!("{errors:?}"))
+    })
+}
+
+/// Validate and canonicalize a project language tag before using it in resource paths.
+pub fn normalize_locale(locale: &str) -> Result<String, String> {
+    locale
+        .parse::<LanguageIdentifier>()
+        .map(|locale| locale.to_string())
+        .map_err(|error| format!("invalid locale '{locale}': {error}"))
+}
+
+/// A Fluent catalog loaded from a project file or an embedded interface resource.
+pub struct Catalog {
+    bundle: Bundle,
+    keys: Vec<String>,
+}
+
+impl Catalog {
+    /// Parse a catalog and reject malformed or duplicate Fluent entries.
+    pub fn load(locale: &str, source: &str) -> Result<Self, String> {
+        let locale: LanguageIdentifier =
+            locale.parse().map_err(|error| format!("invalid locale: {error}"))?;
+        let mut bundle = Bundle::new_concurrent(vec![locale]);
+        bundle.set_use_isolating(false);
+        let resource = FluentResource::try_new(source.to_owned())
+            .map_err(|(_, errors)| format!("invalid Fluent source: {errors:?}"))?;
+        let mut keys = Vec::new();
+        for entry in resource.entries() {
+            if let fluent_syntax::ast::Entry::Message(message) = entry {
+                if message.value.is_some() {
+                    keys.push(message.id.name.to_owned());
+                }
+                for attribute in &message.attributes {
+                    keys.push(format!("{}.{}", message.id.name, attribute.id.name));
+                }
+            }
+        }
+        bundle
+            .add_resource(resource)
+            .map_err(|errors| format!("invalid Fluent catalog: {errors:?}"))?;
+        Ok(Self { bundle, keys })
+    }
+
+    /// Message values and attributes, identified by their original Fluent keys.
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.keys.iter().map(String::as_str)
+    }
+
+    /// Whether the exact message value or attribute exists in this catalog.
+    pub fn contains(&self, key: &str) -> bool {
+        pattern(&self.bundle, key).is_some()
+    }
+
+    /// Format one pattern, distinguishing an absent key from a format error.
+    pub fn format(
+        &self,
+        key: &str,
+        args: Option<&FluentArgs<'_>>,
+    ) -> Option<Result<String, String>> {
+        format_pattern(&self.bundle, key, args)
+    }
+}
+
 fn load(locale: &str, source: &str) -> Bundle {
-    let locale: LanguageIdentifier = locale.parse().expect("valid embedded locale");
-    let mut bundle = Bundle::new_concurrent(vec![locale]);
-    bundle.set_use_isolating(false);
-    let resource =
-        FluentResource::try_new(source.to_owned()).expect("valid embedded Fluent catalog");
-    bundle.add_resource(resource).expect("unique Fluent keys");
-    bundle
+    Catalog::load(locale, source).expect("valid embedded Fluent catalog").bundle
 }
 
 #[cfg(test)]

@@ -6,8 +6,9 @@ import {clientUi} from '../lib/client-ui';
 import {bindTimeline} from '../lib/timeline';
 import {bindSourceEditor, type SourceKeyframe} from '../lib/source-highlight';
 import {numericDefault, withOverride} from '../lib/overrides';
-import {downloadFilename, externalDownloadFiles, withSharedLayout} from '../lib/portable-source';
+import {downloadFilename, externalDownloadFiles, withFilmLayout} from '../lib/portable-source';
 import {projectFiles, ProjectDownloadError, relocatedProjectEntry} from '../lib/project-download';
+import carriage from '../../../content/templates/films/carriage.amx?raw';
 import sharedLayout from '../../../content/templates/layout.amx?raw';
 
 const t = clientUi();
@@ -47,6 +48,7 @@ function bindEditableScene(sample: HTMLElement) {
   const editor = panel.querySelector('textarea')!;
   const guide = panel.querySelector<HTMLElement>('.source-guide')!;
   const highlight = bindSourceEditor(editor, () => loadPlayerModule(shell.dataset.module!), updateKeyframes);
+  const replayEdit = panel.querySelector<HTMLButtonElement>('[data-replay-edit]');
   const reset = panel.querySelector<HTMLButtonElement>('.reset-source')!;
   const status = panel.querySelector<HTMLElement>('.source-status')!;
   const preset = sample.querySelector<HTMLSelectElement>('[data-scene-preset]');
@@ -149,7 +151,7 @@ function bindEditableScene(sample: HTMLElement) {
     }
     // Keep older embedded tutorials' standalone layout behavior. In the
     // Playground the source action promises exactly the visible draft.
-    const portable = workspace ? source : withSharedLayout(source, sharedLayout);
+    const portable = workspace ? source : withFilmLayout(source, sharedLayout, carriage);
     const edited = workspace && source !== canonical;
     if (workspace || portable !== canonical) downloadUrl = URL.createObjectURL(new Blob([portable], {type: 'text/plain'}));
     download.href = downloadUrl ?? path;
@@ -280,6 +282,7 @@ function bindEditableScene(sample: HTMLElement) {
   function updateControls() {
     controls.disabled = busy || reading;
     slider.disabled = busy || reading || !player;
+    if (replayEdit) replayEdit.hidden = busy || reading || !player || editor.value !== compiled || compiled === canonical;
     reset.disabled = reading || !id || (editor.value === original && compiled === original);
     editor.readOnly = reading || !id;
     sample.toggleAttribute('data-scene-busy', busy || reading);
@@ -660,6 +663,11 @@ function bindEditableScene(sample: HTMLElement) {
     else setPanel(false);
   });
   slider.addEventListener('change', revealCurrentCell);
+  replayEdit?.addEventListener('click', () => {
+    signalInteraction();
+    seek(0);
+    play();
+  });
   reset.addEventListener('click', () => {
     if (workspace && hasUnsaved() && !confirm(t('web-client-editor-confirm-reset'))) return;
     cancelQueuedBuild();

@@ -255,6 +255,17 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
         span: Option<Span>,
     ) {
+        if ty == "FluentResources" {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    "Declare FluentResources at the top level".to_owned(),
+                )
+                .with_subject(label),
+            );
+            return;
+        }
         // Reserve `__` for engine labels; anonymous `__anon_*` actors must pass.
         if label.starts_with("__") && !is_anonymous {
             diagnostics.push(Diagnostic::error(

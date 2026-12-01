@@ -1066,3 +1066,28 @@ fn invalid_nonfinite_filter_bounds_do_not_select_full_scene() {
         );
     }
 }
+
+#[test]
+fn successive_closures_share_prior_snapshots_and_keep_creation_time_values() {
+    use std::sync::Arc;
+
+    let mut source = String::from("#0s\nlet offset = 2\nlet first = (x) => x + offset\n");
+    for i in 0..8 {
+        source.push_str(&format!("let f{i} = (x) => first(x)\n"));
+    }
+    source.push_str("#0.5s\nlet offset = 9\nresult: Text, text:format(\"{} / {}\",f7(3),offset)\n");
+    let timeline = build_timeline(&source);
+    assert_eq!(text_at(&timeline, "result", 500), "5 / 9");
+
+    let capture = |name: &str| match timeline.env_base.get(name).expect("bound closure") {
+        Value::Closure(_, _, snapshot) => snapshot,
+        value => panic!("expected closure, found {value:?}"),
+    };
+    for i in 0..8 {
+        let first = capture(&format!("f{i}")).0.get("first").unwrap();
+        let Value::Closure(_, _, nested) = first else {
+            panic!("expected captured closure")
+        };
+        assert!(Arc::ptr_eq(&capture("first").0, &nested.0));
+    }
+}

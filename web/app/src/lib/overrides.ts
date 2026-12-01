@@ -9,6 +9,7 @@ const parameterNames = Object.values(sceneParameters).flatMap(Object.keys);
 export const parameterQueryNames = [...parameterNames, 'preset'];
 
 export function canonicalSceneId(id: string) {
+  if (id === 'label-spacing') return 'compose';
   return id === 'one-rule-many-forms' ? 'ripple-and-cascade' : id;
 }
 

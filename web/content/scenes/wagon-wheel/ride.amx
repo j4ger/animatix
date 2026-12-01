@@ -1,0 +1,109 @@
+import "wheel.amx"
+
+fn foot_at(s: Num) -> Vec2 { (-87, -2)+polar(13, 210*s) }
+
+// Each leg follows the same crank, half a revolution apart.
+component PedalingLeg(far_side: Bool = false) {
+  thigh: Line, from: (-114, -76), stroke: if far_side { hex_color("405958") } else { ink },
+    stroke_width: if far_side { 11 } else { 15 }
+  calf: Line, stroke: if far_side { hex_color("98735d") } else { skin },
+    stroke_width: if far_side { 7 } else { 8 }
+  shoe: Line, stroke: ink, stroke_width: if far_side { 4 } else { 5 }
+  always {
+    let s = t + (if far_side { 6/7 } else { 0 })
+    let pedal_pos = foot_at(s)
+    let knee = (-80+8*sin(deg_to_rad(210*s)), -30-9*cos(deg_to_rad(210*s)))
+    self.thigh.to = knee
+    self.calf.from = knee
+    self.calf.to = pedal_pos
+    self.shoe.from = pedal_pos+(-4, 0)
+    self.shoe.to = pedal_pos+(8, 0)
+  }
+}
+
+pub component Bicycle {
+  chassis: Group {
+    back: Wheel, at: (-161, 0)
+    far_leg: PedalingLeg, far_side: true
+    stays: Path, fill_opacity: 0, stroke: teal, stroke_width: 4,
+      commands: {
+        move_to(-161, 0), line_to(-87, -2), line_to(-113, -59), close()
+      }
+    main_frame: Path, fill_opacity: 0, stroke: teal, stroke_width: 6,
+      commands: {
+        move_to(-113, -59), line_to(-28, -66), line_to(-87, -2), close()
+      }
+    fork: Path, fill_opacity: 0, stroke: ink, stroke_width: 4,
+      commands: {
+        move_to(0, 0), line_to(-8, -6), line_to(-29, -67), line_to(-33, -79),
+        line_to(-13, -81)
+      }
+    bars: Path, fill_opacity: 0, stroke: ink, stroke_width: 4,
+      commands: {
+        move_to(-22, -81), line_to(-11, -81), quad_to(-2, -80, -9, -74),
+        line_to(-14, -72)
+      }
+    post: Line, from: (-113, -59), to: (-119, -76), stroke: ink, stroke_width: 4
+    seat: Line, from: (-130, -77), to: (-106, -77), stroke: ink, stroke_width: 6
+    crank: Ellipse, at: (-87, -2), size: (17, 17), color: ink
+    arm: Line, from: (-87, -2), to: (-82, 10), stroke: ochre, stroke_width: 3
+    near_leg: PedalingLeg
+    jacket: Path, color: teal,
+      commands: {
+        move_to(-125, -78), quad_to(-120, -101, -89, -122),
+        quad_to(-82, -128, -72, -119), line_to(-68, -108), line_to(-94, -89),
+        line_to(-108, -72), close()
+      }
+    neck: Line, from: (-78, -119), to: (-72, -130), stroke: skin, stroke_width: 8
+    face: Ellipse, at: (-68, -132), size: (19, 23), color: skin
+    helmet: Path, color: ink,
+      commands: {
+        move_to(-80, -133), quad_to(-83, -149, -67, -147),
+        quad_to(-57, -147, -54, -138), line_to(-51, -136), line_to(-68, -136),
+        line_to(-76, -132), close()
+      }
+    sleeve: Line, from: (-77, -115), to: (-64, -99), stroke: teal, stroke_width: 13
+    forearm: Path, fill_opacity: 0, stroke: skin, stroke_width: 6,
+      commands: {
+        move_to(-63, -99), line_to(-53, -85), line_to(-15, -81)
+      }
+  }
+  front: Wheel
+  self.chassis.back.rotor.valve.cap.opacity = 0
+  always {
+    let angle = deg_to_rad(angle_at(t))
+    self.front.rotor.rotation = angle
+    self.chassis.back.rotor.rotation = angle
+    self.chassis.arm.to = foot_at(t)
+  }
+}
+
+pub component Roadside {
+  disk: Ellipse, at: (671, 96), size: (119, 119), color: hex_color("efc577")
+  far: Path, color: mist,
+    commands: {
+      move_to(-50, 242), quad_to(114, 164, 201, 198), quad_to(281, 213, 362, 160),
+      quad_to(415, 131, 461, 164), quad_to(507, 194, 578, 143),
+      quad_to(681, 71, 759, 117), line_to(880, 177), line_to(880, 400),
+      line_to(-50, 400), close()
+    }
+  near: Path, color: hex_color("97b4a3"),
+    commands: {
+      move_to(-35, 305), quad_to(63, 239, 151, 256), quad_to(209, 269, 302, 237),
+      quad_to(395, 203, 483, 232), quad_to(549, 258, 643, 217),
+      quad_to(729, 175, 847, 214), line_to(847, 400), line_to(-35, 400), close()
+    }
+  bank: Path, color: mist,
+    commands: {
+      move_to(0, 328), quad_to(167, 280, 322, 305), quad_to(522, 329, 673, 284),
+      quad_to(743, 265, 800, 275), line_to(800, 390), line_to(0, 390), close()
+    }
+  road: Rect, at: (400, 414), size: (840, 84), color: hex_color("e3d2ad")
+  seam: Line, from: (0, 373), to: (800, 373), stroke: ochre, stroke_width: 2
+  verges: Group {
+    for i in range(0, 11) {
+      dash[i]: Line, from: (i*110, 400), to: (i*110+32, 400), stroke: paper, stroke_width: 3
+    }
+  }
+  always { self.verges.at = (-110 * fract(t * 3.47), 0) }
+}

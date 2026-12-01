@@ -1,0 +1,36 @@
+import "../templates/films/cylinder.amx"
+
+config { canvas_size:(800,450), duration:16 }
+let stroke_mm = 42
+
+#0s
+  scene.background_color = bench
+  press: CylinderBench, travel_mm:stroke_mm
+
+fn move_to_depth(depth: Num, travel: Duration) {
+  return fit_duration(animation: #{
+    press.model.moving.xyz = (0,0,-depth) [1s, ease:ease_in_out]
+    press.drawing.slider.at = (0,depth) [1s, ease:ease_in_out]
+  }, duration:travel)
+}
+
+#0.8s
+  move_to_depth(depth:stroke_mm, travel:1.25s)
+#2.8s
+  move_to_depth(depth:0, travel:1.25s)
+#4.5s
+  press.caption.text = "Cut the housing open."
+  press.drawing.slider.disk_face.opacity = 1 [1.8s]
+  press.model.section_offset = open_cut [1.8s, ease:ease_in_out]
+#7s
+  press.caption.text = "The piston is fixed to the rod."
+  move_to_depth(depth:stroke_mm, travel:1.8s)
+#10s
+  move_to_depth(depth:0, travel:1.4s)
+#11.4s
+  press.drawing.original.opacity = 1 [0.4s]
+#12.5s
+  move_to_depth(depth:stroke_mm, travel:1.5s)
+#14s
+  press.drawing.gauge.opacity = 1 [0.3s]
+  press.caption.text = format("Both travel the same {} mm.",stroke_mm)

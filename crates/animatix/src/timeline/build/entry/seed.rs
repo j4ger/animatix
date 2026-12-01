@@ -166,6 +166,7 @@ pub(super) fn seed_environment(
     }
 
     seed_cli_defines(timeline, options, diagnostics);
+    crate::timeline::messages::seed(timeline, ast, diagnostics);
 
     // Pre-scan transcripts for speech keys. Actor declarations later attach the
     // components using their resolved labels.
@@ -184,7 +185,7 @@ pub(super) fn seed_environment(
         );
     }
 
-    let ast = super::speech::lower_speech_keyframes(
+    let mut ast = super::speech::lower_speech_keyframes(
         ast,
         &transcripts,
         timeline.build_quality,
@@ -192,6 +193,7 @@ pub(super) fn seed_environment(
         diagnostics,
     );
 
+    ast.retain(|stmt| !matches!(stmt, Stmt::ActorDecl { ty, .. } if ty == "FluentResources"));
     SeededBuild { ast }
 }
 

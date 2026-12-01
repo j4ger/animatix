@@ -1,0 +1,41 @@
+import "../templates/films/ticket.amx"
+
+config { canvas_size:(800,450), duration:17 }
+let second_tear = large_tear
+
+#0s
+  scene.background_color = desk
+  ticket: PaperTicket, at:ticket_center
+  reader: CodeNotes, at:reader_center
+// The reader captions report measured scans of these two tear presets.
+#0.6s
+  ticket.body.rip.at = small_tear [0.75s, ease:ease_out]
+#1.7s
+  ticket.scan_sweep()
+#2.8s
+  reader.report_scan(small_tear)
+#5s
+  reader.result.text = "Six bytes damaged."
+  reader.detail.text = "Follow one lost bit from each byte."
+  loss: ErasedBytes, opacity:0
+  loss.opacity = 1 [0.35s]
+#6s
+  loss.gather()
+  reader.bytes.opacity = 1 [0.5s]
+#7.6s
+  reader.detail.text = "The check bytes restore the data."
+  reader.bytes.checks.opacity = 1 [0.22s]
+#8s
+  loss.opacity = 0 [0.45s]
+#8.45s
+  reader.result.text = "Six bytes repaired."
+  reader.bytes.checks.opacity = 0 [0.3s]
+#10s
+  reader.result.text = "A second scan."
+  reader.detail.text = "Try the same ticket again."
+  reader.bytes.opacity = 0 [0.35s]
+  ticket.body.rip.at = second_tear [1.15s, ease:ease_in_out]
+#12s
+  ticket.scan_sweep()
+#13.2s
+  reader.report_scan(second_tear)

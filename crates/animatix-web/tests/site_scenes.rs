@@ -18,7 +18,7 @@ use animatix::renderer::text::FontContext;
 use animatix::timeline::BuildQuality;
 use animatix::timeline::assets::AssetCache;
 use animatix_web::asset_urls::collect_asset_urls_from_source;
-use animatix_web::host::{BuiltDocument, build_document_with_modules};
+use animatix_web::host::{BuiltDocument, build_prepared, prepare_document};
 
 /// One source the player has in hand, with the directory its urls and imports
 /// resolve against — the equivalent of `new URL(key, sourceUrl)`.
@@ -126,12 +126,29 @@ fn build_scene(scene: &Path, published: Option<&Path>) -> Result<BuiltDocument, 
             return Err(unfetchable);
         }
 
-        let built = build_document_with_modules(
+        let prepared = prepare_document(
             &source,
             &modules
                 .iter()
                 .map(|m| (PathBuf::from(&m.key), m.text.clone()))
                 .collect::<Vec<_>>(),
+            &[],
+            None,
+        );
+        let mut text_sources = Vec::new();
+        for asset in &prepared.analysis.assets {
+            if matches!(asset.kind.as_str(), "text" | "source-text") {
+                let path = resolve(&scene_dir, &asset.id);
+                let bytes =
+                    read_resource(&path, published).map_err(|e| vec![format!("{path:?}: {e}")])?;
+                let text = String::from_utf8(bytes).map_err(|e| vec![format!("{path:?}: {e}")])?;
+                cache.insert_text_source(&asset.id, text.clone());
+                text_sources.push((asset.id.clone(), text));
+            }
+        }
+        let prepared = prepared.with_transcript_sources(&text_sources).map_err(|e| vec![e])?;
+        let built = build_prepared(
+            &prepared,
             Arc::new(FontContext::new()),
             BuildQuality::Draft,
             Some(Arc::new(cache)),

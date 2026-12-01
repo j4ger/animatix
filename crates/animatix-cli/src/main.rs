@@ -33,6 +33,20 @@ struct SetArgs {
     /// `let` is a default and the command line wins.
     #[arg(long = "set", value_parser = parse_set_pair)]
     set: Vec<(String, String)>,
+
+    /// Select the document language for FluentResources.
+    #[arg(long, value_name = "LANGUAGE")]
+    locale: Option<String>,
+}
+
+impl SetArgs {
+    fn overrides(self) -> Vec<(String, String)> {
+        let mut overrides = self.set;
+        if let Some(locale) = self.locale {
+            overrides.push(("locale".into(), format!("{locale:?}")));
+        }
+        overrides
+    }
 }
 
 #[derive(clap::Args, Debug)]
@@ -495,7 +509,7 @@ fn dispatch_video(args: VideoArgs, extensions: &CliExtensions) {
             h264_preset: args.preset,
         },
         args.export_preset.as_deref(),
-        &args.set.set,
+        &args.set.overrides(),
         extensions,
     );
 }
@@ -516,7 +530,7 @@ fn dispatch_image(args: ImageArgs, extensions: &CliExtensions) {
         args.output,
         args.debug_bounds,
         args.grayscale,
-        &args.set.set,
+        &args.set.overrides(),
         extensions,
     );
 }
@@ -551,7 +565,7 @@ fn dispatch(command: Commands, extensions: &CliExtensions) {
         } => {
             exit_on_error(commands::subtitles::run(
                 &input,
-                &set.set,
+                &set.overrides(),
                 track.as_deref(),
                 &output,
                 extensions,
@@ -631,7 +645,7 @@ fn dispatch(command: Commands, extensions: &CliExtensions) {
                 debug_bounds,
                 threads,
                 export_preset.as_deref(),
-                &set.set,
+                &set.overrides(),
                 extensions,
             );
         },
@@ -655,7 +669,7 @@ fn dispatch(command: Commands, extensions: &CliExtensions) {
         } => {
             commands::storyboard::run(
                 &input,
-                &set.set,
+                &set.overrides(),
                 compare.as_deref().map(|path| (path, scene.as_deref())),
                 transition_from.as_deref(),
                 cols,
@@ -684,7 +698,7 @@ fn dispatch(command: Commands, extensions: &CliExtensions) {
             } else {
                 &sample_times
             });
-            commands::check::run(&file, times, &format, &set.set, extensions);
+            commands::check::run(&file, times, &format, &set.overrides(), extensions);
         },
 
         Commands::Audit { args } => commands::audit::run(args, extensions),

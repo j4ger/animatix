@@ -41,6 +41,7 @@
 }
 .source-panel { min-width: 0; border-left: 1px solid var(--line); border-radius: 0 0 10px 0; background: var(--panel); }
 .source-footer { display: flex; align-items: center; gap: 12px; min-height: 44px; padding-inline: 12px; border-top: 1px solid var(--line); }
+.source-footer [data-replay-edit] { border: 0; background: transparent; color: var(--accent); font-weight: 600; min-height: 38px; }
 .reset-source { margin-inline-start: auto; min-height: 38px; padding-inline: 4px; border: 0; background: transparent; color: var(--muted); font-size: .8rem; white-space: nowrap; }
 .reset-source:not(:disabled):hover { color: var(--accent); }
 .source-wrap { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; font-variant-ligatures: none; font-kerning: none; }

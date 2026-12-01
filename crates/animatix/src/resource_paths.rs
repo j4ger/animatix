@@ -68,6 +68,8 @@ pub enum ResourceKind {
     Audio,
     /// Narration or caption source, relative to its declaration.
     Transcript,
+    /// A Fluent catalog, relative to its declaration.
+    FluentResources,
     /// Code, diff, or Typst text file relative to the project entry.
     SourceText,
     /// List of project-entry-relative font files.
@@ -87,6 +89,7 @@ pub fn resource_kind(actor: Option<&str>, property: &str) -> Option<ResourceKind
         (Some("Mesh3D"), "texture") => Image,
         (Some("Audio"), "source") => Audio,
         (Some("Audio" | "Captions"), "transcript") => Transcript,
+        (Some("FluentResources"), "source") => FluentResources,
         (Some("Code" | "Typst"), "text_file") | (Some("Code"), "diff_file") => SourceText,
         (Some("Typst"), "typst_modules") => TypstModules,
         (None, "font_files") => FontList,
@@ -129,7 +132,8 @@ impl Origin {
                     | ResourceKind::Video
                     | ResourceKind::Model
                     | ResourceKind::Audio
-                    | ResourceKind::Transcript,
+                    | ResourceKind::Transcript
+                    | ResourceKind::FluentResources,
                 ) => self.path(value),
                 Some(ResourceKind::SourceText) if self.web => {
                     Expr::call(PROJECT_PATH, vec![self.project.clone(), value])
@@ -197,6 +201,20 @@ impl AstFolder for Origin {
             self.declaration(ty, props);
         }
         item
+    }
+}
+
+/// Recover the declaring file for a bound path whose relative value must
+/// first be expanded by the resource consumer.
+pub(crate) fn path_origin(expr: &Expr) -> (Option<(&str, bool)>, &Expr) {
+    if let Expr::Call(callee, args) = expr
+        && matches!(callee.as_ref(), Expr::Ident(name) if name == PATH)
+        && let [base, web, source] = args.as_slice()
+        && let (Expr::Str(base), Expr::Bool(web)) = (&base.value, &web.value)
+    {
+        (Some((base, *web)), &source.value)
+    } else {
+        (None, expr)
     }
 }
 

@@ -423,6 +423,7 @@ pub(super) fn validate_plot_func(
                                 Value::NativeFn(_) | Value::RegisteredFn { .. } =>
                                     "function".to_string(),
                                 Value::Closure(_, _, _) => "closure".to_string(),
+                                Value::FluentResources(_) => "FluentResources".to_owned(),
                                 Value::UserFn { name, .. } => format!("user function {name}"),
                                 Value::Object(name, _) => name.clone(),
                                 Value::Bool(_) => "bool".to_string(),

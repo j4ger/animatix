@@ -1,0 +1,16 @@
+config { canvas_size:(640,360) }
+let course = {
+  move_to(-200,50),line_to(-110,50),quad_to(-95,50,-85,35),
+  line_to(-33,-37),quad_to(-24,-50,-10,-50),line_to(200,-50)
+}
+
+#0s
+  scene.background_color = hex_color("f1e8d0")
+  map: Group, anchor:scene.center {
+    guide: Path, commands:course, fill_opacity:0, stroke:hex_color("c9baa2"), stroke_width:3
+    route: Path, commands:course, fill_opacity:0, stroke:hex_color("ad482a"), stroke_width:12, stroke_progress:0
+    start: Ellipse, at:(-200,50), size:(24,24), color:hex_color("293e3b")
+    end: Ellipse, at:(200,-50), size:(24,24), color:hex_color("293e3b")
+  }
+#0.4s
+  map.route.stroke_progress = 1 [2s, ease:ease_in_out]
