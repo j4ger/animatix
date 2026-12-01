@@ -1,0 +1,17 @@
+// Center behind the lower edge of a face and start the instance at opacity:0.
+pub component EdgeShadow(width: Num, depth: Num = 9, tint: Color = hex_color("41382d4a")) {
+  strip: Rect, at:(0,-depth/2-1), size:(width,depth), corner_radius:depth/3, legend:false,
+    fill_gradient:linear(180,{tint,rgba(tint[0],tint[1],tint[2],0)})
+}
+
+// Reveal the strip below the face, then slide it back under the same edge.
+pub fn lift_edge(edge: Actor, distance: Num = 9, duration: Duration = 1s) {
+  return fit_duration(animation: #{
+    edge.opacity = 1
+    shift(target:edge, by:(0,distance), duration:0.4s, ease:ease_out)
+    #0.4s
+    shift(target:edge, by:(0,-distance), duration:0.6s, ease:ease_in_out)
+    #1s
+    edge.opacity = 0
+  }, duration:duration)
+}

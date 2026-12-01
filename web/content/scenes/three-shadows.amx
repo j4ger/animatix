@@ -18,8 +18,7 @@ fn explain_after_turn(outline: Actor, caption: Str) {
 }
 
 #2s
-  study.prints.scale = 1 [0.9s, ease:ease_in_out]
-  study.prints.at = (400,60) [0.9s, ease:ease_in_out]
+  study.file_prints(duration:0.9s)
 #2.85s
   study.solid.opacity = 1 [0.7s]
   study.caption.text = "One cylinder, cut to a ridge."

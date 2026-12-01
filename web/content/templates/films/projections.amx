@@ -1,3 +1,5 @@
+import "../paper.amx"
+
 // A roof cut into a cylinder. Each height stays between -radius and +radius.
 let radius = 82
 let roof = (x) => radius - 2 * abs(x)
@@ -20,7 +22,9 @@ component RoofCut {
 }
 
 component ProofPrint(label: Str, silhouette: Str) {
-  board: Rect, size:(136,100), color:hex_color("e6e1d2")
+  let extent = (136,100)
+  edge: EdgeShadow, at:(0,extent[1]/2), width:extent[0], opacity:0
+  board: Rect, size:extent, color:hex_color("e6e1d2")
   if silhouette == "round" {
     mark: Ellipse, size:(54,54), color:charcoal
   }
@@ -41,6 +45,16 @@ pub component ProjectionStudy {
     circle_print: ProofPrint, label:"TOP", silhouette:"round"
     triangle_print: ProofPrint, label:"END", silhouette:"pointed"
     square_print: ProofPrint, label:"SIDE", silhouette:"square"
+  }
+  pub fn file_prints(duration: Duration) {
+    return fit_duration(animation: #{
+      self.prints.scale = 1 [1s, ease:ease_in_out]
+      self.prints.at = (400,60) [1s, ease:ease_in_out]
+      for edge in {self.prints.circle_print.edge, self.prints.triangle_print.edge,
+                   self.prints.square_print.edge} {
+        lift_edge(edge)
+      }
+    }, duration:duration)
   }
   solid: Space3D, at:center, scale:model_scale, view:perspective, opacity:0, light_dir:(-0.4,-0.7,1) {
     part: RoofCut

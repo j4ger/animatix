@@ -214,7 +214,7 @@
     "templates/layout.amx": "c06bf546fbbeebb93326c4112e0c08a16ab1911852ef58f8675f7d5944c6c700",
     "templates/films/carriage.amx": "41d337cfc303b91babb26451200ab1865365884979a76910cd69d00c0c841670",
     "templates/films/cylinder.amx": "5b5d4f8ae6d3e1d03bcd273f57936c9e684295fbdfd19fb74c2a77e074db93d2",
-    "templates/films/projections.amx": "ee15c64c81d898778d51f5a56ed6803d3fff481702db47d9042c1cd0850f6da2",
+    "templates/films/projections.amx": "1806275f526979be81dd18cf90f42a995011a3af80191e7e341e7534ea31711b",
     "templates/films/ticket.amx": "94bed37d13e8a45343520193e1127c170184f3de2c14abffe03889ff7d6b6c9f",
     "scenes/wagon-wheel/camera.amx": "73ee76dbd67ab0e79cbbb6753ec7126977487d4686e9dddb09f8cc0631cb4124",
     "scenes/wagon-wheel/layout.amx": "02602de5bcbf98ddff0e994a532e616aec45b0f1073feb5c3b21b08c417c60c3",
@@ -223,7 +223,8 @@
     "scenes/locales/en/units.ftl": "fcb1c75acf044db62e391a295154157f4d32492bff7772a5d333c327dd329699",
     "scenes/locales/en/wheel.ftl": "8f0031af72b8704dfbcde92777a772aeb9324fd670f193bc6f2ecbd41d564959",
     "scenes/locales/zh-Hans/units.ftl": "bb85f1a6587ce30cb4385e342e2ee0b9859b1b3af5ee05b4ec96df42a65105e9",
-    "scenes/locales/zh-Hans/wheel.ftl": "6a0712fc49a5815cdb5c5275d132ce8e23728ffd682a540bc6249d27ba109309"
+    "scenes/locales/zh-Hans/wheel.ftl": "6a0712fc49a5815cdb5c5275d132ce8e23728ffd682a540bc6249d27ba109309",
+    "templates/paper.amx": "0b8d5fe17490576740f1bae4bc640789edd55c87ba7a3b013fd7121fe4e20ced"
   },
   "films": [
     {
@@ -259,11 +260,11 @@
     {
       "id": "three-shadows",
       "source": "scenes/three-shadows.amx",
-      "source_sha256": "b66784880fba5d8d8af985755a837ccb110a3c8ea351fcecc09a310c612ae284",
+      "source_sha256": "2b5d6cd734f246e86893036551b1a622e669599fb15034ed35aa16f90f8d8fbe",
       "poster": "posters/three-shadows.webp",
       "poster_sha256": "9db89140b7021cdb33a8c3b71d0c4ac9a2e5f48a6a9fa5f1e79fbaa00fc03821",
       "recording": "previews/three-shadows.mp4",
-      "recording_sha256": "d10fdf62416f45337a0a5b4d8d98a8e0b6e3cd84dc0738f98d5308b9b4571748",
+      "recording_sha256": "bf357f01736c26d8c6d98593c78ed2acdbb425e58ebf52f9dace35fde8c9892a",
       "duration_seconds": 18,
       "poster_time_seconds": 3.7916666666666665,
       "width": 800,
