@@ -1,5 +1,7 @@
 //! Single-frame export of timelines or compositions via the `image` crate.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use animatix::composition::Composition;
 use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
 use tracing::info;
@@ -64,11 +66,7 @@ pub fn render_image_timeline_with_options_and_grayscale(
     options: ExportOptions<'_>,
     grayscale: bool,
 ) -> Result<(), ExportError> {
-    // Check cancellation before any GPU work, even for a single frame.
-    let ExportOptions { cancel, .. } = options;
-    if cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
-        return Err(ExportError::Cancelled);
-    }
+    check_cancelled(options.cancel)?;
     let mut renderer = OffscreenRenderer::new_strict().map_err(ExportError::RendererCreation)?;
     let frame = renderer
         .render_canvas(&timeline, time, SceneDimensions { width, height }, debug_options)
@@ -76,7 +74,14 @@ pub fn render_image_timeline_with_options_and_grayscale(
             frame: 0,
             message: e,
         })?;
-    save_rendered_image(frame.width, frame.height, &frame.rgba, output_file, grayscale)?;
+    save_rendered_image(
+        frame.width,
+        frame.height,
+        &frame.rgba,
+        output_file,
+        grayscale,
+        options.cancel,
+    )?;
     // Headless clients need frame diagnostics on stderr (e.g. plot errors or filter fallbacks).
     for diagnostic in timeline.runtime_diagnostics() {
         let location = diagnostic
@@ -117,6 +122,28 @@ pub fn render_image_composition_with_grayscale(
     output_file: &std::path::Path,
     grayscale: bool,
 ) -> Result<(), ExportError> {
+    render_image_composition_with_options_and_grayscale(
+        composition,
+        width,
+        height,
+        time,
+        output_file,
+        ExportOptions::default(),
+        grayscale,
+    )
+}
+
+/// Render and encode a composition still with optional cancellation.
+pub fn render_image_composition_with_options_and_grayscale(
+    composition: &Composition,
+    width: u32,
+    height: u32,
+    time: f64,
+    output_file: &std::path::Path,
+    options: ExportOptions<'_>,
+    grayscale: bool,
+) -> Result<(), ExportError> {
+    check_cancelled(options.cancel)?;
     if !composition.has_scenes() {
         return Err(ExportError::FrameRender {
             frame: 0,
@@ -174,7 +201,21 @@ pub fn render_image_composition_with_grayscale(
                 })?
         };
 
-    save_rendered_image(frame.width, frame.height, &frame.rgba, output_file, grayscale)
+    save_rendered_image(
+        frame.width,
+        frame.height,
+        &frame.rgba,
+        output_file,
+        grayscale,
+        options.cancel,
+    )
+}
+
+fn check_cancelled(cancel: Option<&AtomicBool>) -> Result<(), ExportError> {
+    if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        return Err(ExportError::Cancelled);
+    }
+    Ok(())
 }
 
 fn save_rendered_image(
@@ -183,7 +224,9 @@ fn save_rendered_image(
     rgba: &[u8],
     output_file: &std::path::Path,
     grayscale: bool,
+    cancel: Option<&AtomicBool>,
 ) -> Result<(), ExportError> {
+    check_cancelled(cancel)?;
     let format = image::ImageFormat::from_path(output_file).map_err(|_| {
         ExportError::ImageEncode(format!(
             "Choose a raster filename such as frame.png or frame.webp for '{}'.",
@@ -191,9 +234,85 @@ fn save_rendered_image(
         ))
     })?;
     let img = image_for_output(width, height, rgba, grayscale)?;
-    img.save_with_format(output_file, format)
-        .map_err(|e| ExportError::ImageEncode(e.to_string()))?;
+    let save_directly = || {
+        img.save_with_format(output_file, format)
+            .map_err(|e| ExportError::ImageEncode(e.to_string()))
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    match cancel {
+        Some(cancel) => write_still(output_file, Some(cancel), |writer| {
+            img.write_to(writer, format)
+                .map_err(|e| ExportError::ImageEncode(e.to_string()))
+        }),
+        None => save_directly(),
+    }?;
+    #[cfg(target_arch = "wasm32")]
+    save_directly()?;
     info!("Image saved to {}", output_file.display());
+    Ok(())
+}
+
+/// Keep the destination untouched until encoding succeeds and cancellation
+/// has been checked again. The temporary file lives on the same filesystem.
+#[cfg(not(target_arch = "wasm32"))]
+fn write_still(
+    destination: &std::path::Path,
+    cancel: Option<&AtomicBool>,
+    encode: impl FnOnce(&mut std::io::BufWriter<&mut std::fs::File>) -> Result<(), ExportError>,
+) -> Result<(), ExportError> {
+    use std::io::Write;
+    check_cancelled(cancel)?;
+    // Match ordinary file writes when the output is an existing symlink.
+    let linked_destination = match std::fs::symlink_metadata(destination) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            Some(std::fs::canonicalize(destination)?)
+        },
+        _ => None,
+    };
+    let destination = linked_destination.as_deref().unwrap_or(destination);
+    let parent = destination
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let mut staging = tempfile::Builder::new();
+    staging.prefix(".animatix-still-");
+    #[cfg(unix)]
+    let prior_permissions = {
+        use std::os::unix::fs::PermissionsExt;
+
+        match std::fs::metadata(destination) {
+            Ok(metadata) if metadata.is_file() => {
+                // Verify the existing output is writable without truncating it.
+                std::fs::OpenOptions::new().write(true).open(destination)?;
+                Some(std::fs::Permissions::from_mode(metadata.permissions().mode() & 0o777))
+            },
+            Ok(_) => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "still export destination is not a regular file",
+                )
+                .into());
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                // Match an ordinary output file's mode after the process umask.
+                staging.permissions(std::fs::Permissions::from_mode(0o666));
+                None
+            },
+            Err(error) => return Err(error.into()),
+        }
+    };
+    let mut temporary = staging.tempfile_in(parent)?;
+    {
+        let mut writer = std::io::BufWriter::new(temporary.as_file_mut());
+        encode(&mut writer)?;
+        writer.flush()?;
+    }
+    #[cfg(unix)]
+    if let Some(permissions) = prior_permissions {
+        temporary.as_file().set_permissions(permissions)?;
+    }
+    check_cancelled(cancel)?;
+    temporary.persist(destination).map_err(|err| err.error)?;
     Ok(())
 }
 
@@ -264,9 +383,83 @@ mod tests {
     fn vector_output_names_report_the_available_raster_formats() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("frame.svg");
-        let err = save_rendered_image(1, 1, &[255; 4], &path, false).unwrap_err();
+        let err = save_rendered_image(1, 1, &[255; 4], &path, false, None).unwrap_err();
         assert!(err.to_string().contains("frame.png or frame.webp"));
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn still_cancelled_after_encoding_never_publishes_or_leaves_a_temporary_file() {
+        let root = tempfile::tempdir().unwrap();
+        let existing = root.path().join("existing.png");
+        let missing = root.path().join("new.webp");
+        let original = image::RgbaImage::from_pixel(1, 1, image::Rgba([12, 67, 89, 255]));
+        original.save(&existing).unwrap();
+        let bytes = std::fs::read(&existing).unwrap();
+        let next = image::RgbaImage::from_pixel(1, 1, image::Rgba([90, 24, 21, 255]));
+
+        for path in [&existing, &missing] {
+            let cancel = AtomicBool::new(false);
+            let err = write_still(path, Some(&cancel), |writer| {
+                next.write_to(writer, image::ImageFormat::from_path(path).unwrap()).unwrap();
+                cancel.store(true, Ordering::Relaxed);
+                Ok(())
+            })
+            .unwrap_err();
+            assert!(matches!(err, ExportError::Cancelled));
+        }
+
+        assert_eq!(std::fs::read(&existing).unwrap(), bytes);
+        assert!(!missing.exists());
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn completed_still_atomically_replaces_existing_output() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("frame.png");
+        save_rendered_image(1, 1, &[222, 125, 87, 255], &path, false, None).unwrap();
+        let cancel = AtomicBool::new(false);
+        save_rendered_image(1, 1, &[15, 35, 255, 255], &path, false, Some(&cancel)).unwrap();
+        assert_eq!(image::open(&path).unwrap().to_rgba8().get_pixel(0, 0).0, [15, 35, 255, 255]);
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn staged_still_keeps_existing_and_new_file_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let existing = root.path().join("existing.png");
+        let missing = root.path().join("new.png");
+        let ordinary = root.path().join("ordinary");
+        std::fs::write(&existing, b"old").unwrap();
+        std::fs::set_permissions(&existing, std::fs::Permissions::from_mode(0o640)).unwrap();
+        std::fs::write(&ordinary, b"default").unwrap();
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let cancel = AtomicBool::new(false);
+        for path in [&existing, &missing] {
+            save_rendered_image(1, 1, &[0; 4], path, false, Some(&cancel)).unwrap();
+        }
+        assert_eq!(mode(&existing), 0o640);
+        assert_eq!(mode(&missing), mode(&ordinary));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn staged_still_writes_through_an_existing_output_symlink() {
+        use std::os::unix::fs::symlink;
+
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path().join("actual.png");
+        let output = root.path().join("linked.png");
+        std::fs::write(&target, b"old").unwrap();
+        symlink("actual.png", &output).unwrap();
+        let cancel = AtomicBool::new(false);
+        save_rendered_image(1, 1, &[15, 35, 255, 255], &output, false, Some(&cancel)).unwrap();
+        assert_eq!(std::fs::read_link(output).unwrap(), std::path::Path::new("actual.png"));
+        assert_eq!(image::open(target).unwrap().to_rgba8().get_pixel(0, 0).0, [15, 35, 255, 255]);
     }
 
     #[test]
@@ -276,7 +469,7 @@ mod tests {
 
         for extension in ["png", "webp"] {
             let output = root.path().join(format!("frame.{extension}"));
-            save_rendered_image(2, 1, &source, &output, true).unwrap();
+            save_rendered_image(2, 1, &source, &output, true, None).unwrap();
             let decoded = image::open(&output).unwrap().to_rgba8();
             assert_eq!(decoded.get_pixel(0, 0).0, [76, 76, 76, 0]);
             let pixel = decoded.get_pixel(1, 0).0;

@@ -119,6 +119,12 @@ waveform displays do not move media or change export values. Output-device absen
 is not proof of audible playback; device/synchronization acceptance remains a
 separate platform check.
 
+## Export
+
+Cancelling a PNG or WebP export during rendering or encoding preserves any
+existing destination file. Studio writes a new file only after completing
+the export; the current render may take a moment to stop.
+
 ## Deliberate limits
 
 The workbench remains source-first, with read-only inspection and timing review.

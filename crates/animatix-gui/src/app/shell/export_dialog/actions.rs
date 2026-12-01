@@ -289,31 +289,36 @@ impl GuiShell {
             let progress_ref = Some(progress.as_ref());
             let cancel_ref = Some(cancel.as_ref());
             let result: Result<(), animatix_render::encode::ExportError> = match state.format {
-                ExportFormat::Image | ExportFormat::WebP => match &cloned_target {
-                    ExportTargetOwned::Composition(comp) => {
-                        animatix_render::encode::render_image_composition(
-                            comp,
-                            state.width,
-                            state.height,
-                            state.time_s,
-                            &output_path,
-                        )
-                    },
-                    ExportTargetOwned::Timeline(timeline) => {
-                        animatix_render::encode::render_image_timeline_with_options(
-                            timeline.as_ref().clone(),
-                            state.width,
-                            state.height,
-                            state.time_s,
-                            &output_path,
-                            debug,
-                            animatix_render::encode::ExportOptions {
-                                progress: progress_ref,
-                                cancel: cancel_ref,
-                                ..Default::default()
-                            },
-                        )
-                    },
+                ExportFormat::Image | ExportFormat::WebP => {
+                    let options = animatix_render::encode::ExportOptions {
+                        progress: progress_ref,
+                        cancel: cancel_ref,
+                        ..Default::default()
+                    };
+                    match &cloned_target {
+                        ExportTargetOwned::Composition(comp) => {
+                            animatix_render::encode::render_image_composition_with_options_and_grayscale(
+                                comp,
+                                state.width,
+                                state.height,
+                                state.time_s,
+                                &output_path,
+                                options,
+                                false,
+                            )
+                        },
+                        ExportTargetOwned::Timeline(timeline) => {
+                            animatix_render::encode::render_image_timeline_with_options(
+                                timeline.as_ref().clone(),
+                                state.width,
+                                state.height,
+                                state.time_s,
+                                &output_path,
+                                debug,
+                                options,
+                            )
+                        },
+                    }
                 },
                 #[cfg(feature = "video")]
                 ExportFormat::Video

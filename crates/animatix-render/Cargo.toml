@@ -9,7 +9,7 @@ default = ["raster-encode"]
 video = ["dep:rsmpeg", "dep:tempfile"]
 # Single-frame PNG/WebP raster export. Off in the slim web profile (no
 # export path is reachable there).
-raster-encode = ["dep:image"]
+raster-encode = ["dep:image", "dep:tempfile"]
 
 [dependencies]
 # default-features = false so a wasm build of this crate does not force
@@ -30,14 +30,13 @@ tracing = { workspace = true }
 wgpu = { workspace = true, features = ["std", "parking_lot", "wgsl"] }
 rsmpeg = { version = "0.18.0", default-features = false, features = ["ffmpeg8", "link_system_ffmpeg"], optional = true }
 
-tempfile = { version = "3", optional = true }
-
 [dev-dependencies]
 animatix = { path = "../animatix", features = ["image-decode"] }
 naga = { version = "30.0.1", features = ["wgsl-in", "glsl-out"] }
 tempfile = "3"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tempfile = { version = "3", optional = true }
 wgpu = { workspace = true, features = ["vulkan"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
