@@ -11,6 +11,12 @@ struct Params {
 @group(0) @binding(1) var base_color: texture_2d<f32>;
 @group(0) @binding(2) var base_sampler: sampler;
 
+struct Crop {
+    x: vec4f,
+    y: vec4f,
+}
+@group(0) @binding(3) var<uniform> crop: Crop;
+
 struct Vertex {
     @builtin(position) position: vec4f,
     @location(0) @interpolate(flat) color: vec4f,
@@ -35,6 +41,11 @@ struct Vertex {
             dot(params.sections[3], p)));
 }
 @fragment fn fs(v: Vertex) -> @location(0) vec4f {
+    if crop.x.w != 0.0 {
+        let pixel = vec3f(v.position.xy, 1.0);
+        let local = vec2f(dot(crop.x.xyz, pixel), dot(crop.y.xyz, pixel));
+        if any(local < vec2f(0.0)) || any(local >= vec2f(1.0)) { discard; }
+    }
     if any(v.section_distance < vec4f(-1e-5)) {
         discard;
     }

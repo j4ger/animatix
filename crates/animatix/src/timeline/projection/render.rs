@@ -266,7 +266,7 @@ impl Timeline {
         // the same samples as in the reference path. Until that pass can be
         // split from the GPU layer, use the hybrid path for solid-only ink.
         if (items.hidden_strokes.is_empty() || items.planes.is_empty())
-            && let Some(layer) = patches::layer(items, bounds, scale)
+            && let Some(layer) = patches::layer(items, bounds, scale, self.spatial_quality())
         {
             out.scene.spatial_layer(layer);
             if !items.hidden_strokes.is_empty() {

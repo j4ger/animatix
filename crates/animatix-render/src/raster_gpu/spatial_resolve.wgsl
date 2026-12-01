@@ -1,7 +1,7 @@
 struct Tile {
-    // Destination origin and extent in the layer's full-density raster grid.
+    // Destination origin in the layer's output grid.
     origin: vec2f,
-    extent: vec2f,
+    padding: vec2f,
 }
 
 @group(0) @binding(0) var source_texture: texture_2d<f32>;
@@ -20,16 +20,5 @@ fn vs(@builtin(vertex_index) index: u32) -> Vertex {
 
 @fragment
 fn fs(vertex: Vertex) -> @location(0) vec4f {
-    // The tile is rasterized at 2× in both axes. Sampling at each output
-    // pixel's centre with linear filtering averages the four subpixel samples.
-    let local = vertex.position.xy - tile.origin;
-    let texel = local * 2.0;
-    let extent = tile.extent * 2.0;
-    let clamped = clamp(texel, vec2f(0.5), extent - vec2f(0.5));
-    return textureSampleLevel(
-        source_texture,
-        linear_sampler,
-        clamped / vec2f(textureDimensions(source_texture)),
-        0.0,
-    );
+    return sample_spatial_pixel(source_texture, linear_sampler, vertex.position.xy - tile.origin);
 }

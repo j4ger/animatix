@@ -31,7 +31,13 @@ impl Compositor {
         Self {
             shader: device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Animatix Vello GPU composite"),
-                source: wgpu::ShaderSource::Wgsl(include_str!("composite.wgsl").into()),
+                source: wgpu::ShaderSource::Wgsl(
+                    concat!(
+                        include_str!("../raster_gpu/spatial_sample.wgsl"),
+                        include_str!("composite.wgsl")
+                    )
+                    .into(),
+                ),
             }),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 mag_filter: wgpu::FilterMode::Linear,
@@ -51,6 +57,7 @@ impl Compositor {
         layers: &[CompositeLayer],
         destination: &wgpu::TextureView,
         format: wgpu::TextureFormat,
+        clear: wgpu::Color,
     ) {
         let pipeline = self.layer_pipelines.entry(format).or_insert_with(|| {
             pipeline(
@@ -62,17 +69,22 @@ impl Compositor {
             )
         });
         let layout = pipeline.get_bind_group_layout(0);
-        let mut pass = begin_pass(encoder, destination);
+        let mut pass = begin_pass(encoder, destination, clear);
         pass.set_pipeline(pipeline);
         for layer in layers {
             let rect = layer.rect;
             let Some(scissor) = PixelRect::clipped(rect, destination) else {
                 continue;
             };
-            let aligned = rect.x0.fract() == 0.
-                && rect.y0.fract() == 0.
-                && rect.width() == f64::from(layer.extent[0])
-                && rect.height() == f64::from(layer.extent[1]);
+            let aligned = rect.x0.fract() == 0. && rect.y0.fract() == 0.;
+            let [width, height] = layer.extent.map(f64::from);
+            let sampling = if aligned && rect.width() == width && rect.height() == height {
+                1.
+            } else if aligned && rect.width() * 2. == width && rect.height() * 2. == height {
+                2.
+            } else {
+                0.
+            };
             let params = Parameters {
                 clip: [
                     rect.x0 as f32,
@@ -86,12 +98,7 @@ impl Compositor {
                     rect.width() as f32,
                     rect.height() as f32,
                 ],
-                settings: [
-                    f32::from(aligned),
-                    0.,
-                    layer.extent[0] as f32,
-                    layer.extent[1] as f32,
-                ],
+                settings: [sampling, 0., layer.extent[0] as f32, layer.extent[1] as f32],
             };
             let uniform = uniform(device, &params);
             let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -156,7 +163,7 @@ impl Compositor {
                 },
             ],
         });
-        let mut pass = begin_pass(encoder, destination);
+        let mut pass = begin_pass(encoder, destination, wgpu::Color::TRANSPARENT);
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &bindings, &[]);
         pass.draw(0..3, 0..1);
@@ -208,6 +215,7 @@ fn uniform(device: &wgpu::Device, params: &Parameters) -> wgpu::Buffer {
 fn begin_pass<'a>(
     encoder: &'a mut wgpu::CommandEncoder,
     destination: &wgpu::TextureView,
+    clear: wgpu::Color,
 ) -> wgpu::RenderPass<'a> {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("Animatix Vello GPU composite"),
@@ -216,7 +224,7 @@ fn begin_pass<'a>(
             resolve_target: None,
             depth_slice: None,
             ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                load: wgpu::LoadOp::Clear(clear),
                 store: wgpu::StoreOp::Store,
             },
         })],

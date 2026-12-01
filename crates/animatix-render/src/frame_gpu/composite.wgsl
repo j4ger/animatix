@@ -38,9 +38,14 @@ fn sample_region(uv: vec2f) -> vec4f {
 fn fs_layer(vertex: Vertex) -> @location(0) vec4f {
     let point = vertex.position.xy;
     let offset = point - params.source.xy;
-    if params.settings.x > 0.0 {
-        // Cached 2D rasters occupy a 1:1 pixel rectangle.
+    if params.settings.x == 1.0 {
+        // The raster occupies a 1:1 pixel rectangle.
         return textureLoad(source_texture, vec2i(offset), 0);
+    }
+    if params.settings.x == 2.0 {
+        let color = sample_spatial_pixel(source_texture, linear_sampler, offset);
+        // Match storing the resolve in an RGBA8 attachment before blending.
+        return round(color * 255.0) / 255.0;
     }
     let uv = offset / params.source.zw;
     // Scissors cover whole pixels; retain fractional edge coverage in the shader.
@@ -64,11 +69,6 @@ fn fs(vertex: Vertex) -> @location(0) vec4f {
         return base;
     }
     let uv = (point - params.source.xy) / params.source.zw;
-    // A spatial pass may occupy a viewport within a larger attachment.
-    if mode == 4u {
-        let foreground = sample_region(uv);
-        return foreground + base * (1.0 - foreground.a);
-    }
     let half_size = (params.clip.zw - params.clip.xy) * 0.5;
     let corner = min(params.settings.z, min(half_size.x, half_size.y));
     let q = abs(point - (params.clip.xy + half_size)) - half_size + corner;

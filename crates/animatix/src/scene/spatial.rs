@@ -122,6 +122,8 @@ pub struct SpatialLayer {
     pub bounds: Rect,
     /// Requested pixel dimensions before geometry supersampling.
     pub size: [u32; 2],
+    /// Explicit sampling-density multiplier relative to the destination raster.
+    pub quality: f64,
     /// Primitives in author order for equal depth.
     pub patches: Vec<SpatialPatch>,
 }

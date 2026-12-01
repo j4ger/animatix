@@ -381,7 +381,12 @@ pub(super) fn mount(
     true
 }
 
-pub(super) fn layer(items: &Contents, bounds: Rect, scale: f64) -> Option<SpatialLayer> {
+pub(super) fn layer(
+    items: &Contents,
+    bounds: Rect,
+    scale: f64,
+    quality: f64,
+) -> Option<SpatialLayer> {
     let patches = items.patches.as_ref()?;
     if patches.is_empty() || patches.len() > MAX_PATCHES {
         return None;
@@ -409,6 +414,7 @@ pub(super) fn layer(items: &Contents, bounds: Rect, scale: f64) -> Option<Spatia
     Some(SpatialLayer {
         bounds: Affine::scale(1. / scale).transform_rect_bbox(physical),
         size,
+        quality,
         patches: super::plane_order::ordered(patches.iter().map(|p| &p.ink))?,
     })
 }

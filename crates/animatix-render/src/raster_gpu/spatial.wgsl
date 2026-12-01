@@ -8,6 +8,12 @@ struct Vertex {
 }
 @group(0) @binding(0) var face: texture_2d<f32>;
 @group(0) @binding(1) var face_sampler: sampler;
+
+struct Crop {
+    x: vec4f,
+    y: vec4f,
+}
+@group(0) @binding(2) var<uniform> crop: Crop;
 @vertex fn vs(@builtin(vertex_index) vertex: u32,
               @location(0) tl: vec3f, @location(1) tr: vec3f,
               @location(2) bl: vec3f, @location(3) br: vec3f,
@@ -30,6 +36,11 @@ struct Vertex {
 }
 struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
 @fragment fn fs(v: Vertex) -> Fragment {
+    if crop.x.w != 0.0 {
+        let pixel = vec3f(v.position.xy, 1.0);
+        let local = vec2f(dot(crop.x.xyz, pixel), dot(crop.y.xyz, pixel));
+        if any(local < vec2f(0.0)) || any(local >= vec2f(1.0)) { discard; }
+    }
     if any(v.section_distance < vec4f(-1e-5)) { discard; }
     var depth = v.position.z;
     var color = v.color;

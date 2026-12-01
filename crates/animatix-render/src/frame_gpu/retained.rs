@@ -52,12 +52,12 @@ const MAX_RETAINED_PIXELS: u64 = 4 * 1024 * 1024;
 
 struct SpatialDraw<'a> {
     layer: &'a Arc<SpatialLayer>,
-    rect: Rect,
+    placement: Affine,
 }
 
 fn spatial_run(draws: &[Draw], raster: Affine) -> Option<Vec<SpatialDraw<'_>>> {
     // Keep the run within the renderer's reusable spatial attachments.
-    if !(2..=4).contains(&draws.len()) {
+    if !(1..=4).contains(&draws.len()) {
         return None;
     }
     draws
@@ -66,13 +66,57 @@ fn spatial_run(draws: &[Draw], raster: Affine) -> Option<Vec<SpatialDraw<'_>>> {
             let Draw::Spatial { layer, transform } = draw else {
                 return None;
             };
-            let placement = raster * *transform;
-            let [a, b, c, d, _, _] = placement.as_coeffs();
-            let rect = placement.transform_rect_bbox(layer.bounds);
-            (a > 0. && d > 0. && b == 0. && c == 0. && rect.is_finite() && !rect.is_zero_area())
-                .then_some(SpatialDraw { layer, rect })
+            Some(SpatialDraw {
+                layer,
+                placement: raster * *transform,
+            })
         })
         .collect()
+}
+
+fn solid_backdrop(draw: &Draw, raster: Affine, viewport: Rect) -> Option<wgpu::Color> {
+    let Draw::Fill {
+        path,
+        transform,
+        brush: peniko::Brush::Solid(color),
+        ..
+    } = draw
+    else {
+        return None;
+    };
+    let [r, g, b, a] = color.components.map(f64::from);
+    let placement = raster * *transform;
+    let [_, xy, yx, ..] = placement.as_coeffs();
+    if a != 1.
+        || ![r, g, b].iter().all(|channel| (0. ..=1.).contains(channel))
+        || !placement.is_finite()
+        || xy != 0.
+        || yx != 0.
+    {
+        return None;
+    }
+    let rect = path.bounding_box();
+    let bounds = placement.transform_rect_bbox(rect);
+    (bounds.intersect(viewport) == viewport
+        && path.elements().iter().copied().eq(rect.path_elements(0.)))
+    .then_some(wgpu::Color { r, g, b, a })
+}
+
+fn solid_spatial_run<'a>(
+    draws: &'a [Draw],
+    raster: Affine,
+    viewport: Rect,
+) -> Option<(wgpu::Color, Vec<SpatialDraw<'a>>)> {
+    let prefix = draws
+        .iter()
+        .take_while(|draw| {
+            matches!(draw, Draw::Fill { .. } | Draw::Stroke { .. } | Draw::Glyphs { .. })
+        })
+        .count();
+    let (prefix, spatial) = draws.split_at(prefix);
+    // The last opaque fill covers every preceding vector paint.
+    let clear = solid_backdrop(prefix.last()?, raster, viewport)?;
+    Some((clear, spatial_run(spatial, raster)?))
 }
 
 fn foreground_start(draws: &[Draw], extent: (u32, u32)) -> Option<usize> {
@@ -226,10 +270,18 @@ impl FrameGpu {
         } else {
             false
         };
+        let fits_retained = u64::from(w) * u64::from(h) <= MAX_RETAINED_PIXELS;
+        if !fits_retained
+            && let Some((surface, format)) = surface
+            && let Some((clear, spatial)) = solid_spatial_run(draws, raster, viewport)
+        {
+            let layers = self.prepare_spatial_run(&spatial, surface, encoder)?;
+            self.compositor
+                .encode_layers(&self.device, encoder, &layers, surface, format, clear);
+            return Ok(true);
+        }
         let needs_backdrop = |draw: &Draw| matches!(draw,Draw::Push{blend:Some(mode),..} if *mode!=peniko::BlendMode::default());
-        let eligible = wide
-            && u64::from(w) * u64::from(h) <= MAX_RETAINED_PIXELS
-            && !draws.iter().any(needs_backdrop);
+        let eligible = wide && fits_retained && !draws.iter().any(needs_backdrop);
         let common = if eligible {
             self.retained.common(draws)
         } else {
@@ -291,62 +343,32 @@ impl FrameGpu {
             && count == prefix
         {
             let (target, format) = surface.unwrap_or((destination, FORMAT));
-            self.encode_spatial_run(base, &spatial, foreground, target, format, encoder)?;
+            let layers = self.prepare_spatial_run(&spatial, target, encoder)?;
+            self.encode_spatial_run(base, layers, foreground, target, format, encoder);
             return Ok(surface.is_some());
         }
         if direct && let Some((Draw::Spatial { layer, transform }, changing)) = suffix.split_last()
         {
-            let placement = raster * *transform;
-            let [a, b, c, d, _, _] = placement.as_coeffs();
-            if a > 0. && d > 0. && b == 0. && c == 0. {
-                let foreground =
-                    self.raster.spatial_view(layer, encoder, 0).map_err(|e| e.to_string())?;
-                // A changing vector foreground may follow the reusable backdrop.
-                // Preserve painter order without rebuilding the static prefix.
-                let base = if changing.is_empty() {
-                    base
-                } else {
-                    let view = self.scratch(w, h);
-                    encode_copy(encoder, &base, PixelRect::full(&base), &view);
-                    self.raster
-                        .encode_draws(changing, &view, raster, None, TargetInit::SrcOver, encoder)
-                        .map_err(|e| e.to_string())?;
-                    view
-                };
-                let rect = placement.transform_rect_bbox(layer.bounds);
-                let [width, height] = foreground.active_extent;
-                let settings = if dimensions(&foreground.view) == (width, height) {
-                    [3., 1., 0., 0.]
-                } else {
-                    // A packed spatial pass samples only the rendered viewport.
-                    [4., 1., width as f32, height as f32]
-                };
-                let (target, format) = surface.unwrap_or((destination, FORMAT));
-                self.compositor.encode(
-                    &self.device,
-                    encoder,
-                    &base,
-                    &foreground.view,
-                    target,
-                    format,
-                    Parameters {
-                        clip: [
-                            rect.x0 as f32,
-                            rect.y0 as f32,
-                            rect.x1 as f32,
-                            rect.y1 as f32,
-                        ],
-                        source: [
-                            rect.x0 as f32,
-                            rect.y0 as f32,
-                            rect.width() as f32,
-                            rect.height() as f32,
-                        ],
-                        settings,
-                    },
-                );
-                return Ok(surface.is_some());
-            }
+            let (target, format) = surface.unwrap_or((destination, FORMAT));
+            let draw = SpatialDraw {
+                layer,
+                placement: raster * *transform,
+            };
+            // Mounted face artwork can submit Vello work. Resolve it before
+            // encoding the changing vector paints that use the same renderer.
+            let layers = self.prepare_spatial_run(&[draw], target, encoder)?;
+            let base = if changing.is_empty() {
+                base
+            } else {
+                let view = self.scratch(w, h);
+                encode_copy(encoder, &base, PixelRect::full(&base), &view);
+                self.raster
+                    .encode_draws(changing, &view, raster, None, TargetInit::SrcOver, encoder)
+                    .map_err(|e| e.to_string())?;
+                view
+            };
+            self.encode_spatial_run(base, layers, None, target, format, encoder);
+            return Ok(surface.is_some());
         }
         encode_copy(encoder, &base, PixelRect::full(&base), destination);
         if !suffix.is_empty() {
@@ -363,33 +385,48 @@ impl FrameGpu {
         Ok(false)
     }
 
+    fn prepare_spatial_run(
+        &mut self,
+        spatial: &[SpatialDraw<'_>],
+        target: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<Vec<CompositeLayer>, String> {
+        let mut layers = Vec::with_capacity(spatial.len() + 2);
+        for (slot, draw) in spatial.iter().enumerate() {
+            let Some(spatial) = self
+                .raster
+                .spatial_view(draw.layer, draw.placement, target, encoder, slot, true)
+                .map_err(|error| error.to_string())?
+            else {
+                continue;
+            };
+            layers.push(CompositeLayer {
+                view: spatial.view,
+                rect: spatial.rect,
+                extent: spatial.active_extent,
+            });
+        }
+        Ok(layers)
+    }
+
     fn encode_spatial_run(
         &mut self,
         base: wgpu::TextureView,
-        spatial: &[SpatialDraw<'_>],
+        mut layers: Vec<CompositeLayer>,
         foreground: Option<(usize, PixelRect, wgpu::TextureView)>,
         target: &wgpu::TextureView,
         format: wgpu::TextureFormat,
         encoder: &mut wgpu::CommandEncoder,
-    ) -> Result<(), String> {
+    ) {
         let (w, h) = dimensions(&base);
-        let mut layers = Vec::with_capacity(spatial.len() + 2);
-        layers.push(CompositeLayer {
-            rect: PixelRect::full(&base).rect(),
-            view: base,
-            extent: [w, h],
-        });
-        for (slot, draw) in spatial.iter().enumerate() {
-            let spatial = self
-                .raster
-                .spatial_view(draw.layer, encoder, slot)
-                .map_err(|error| error.to_string())?;
-            layers.push(CompositeLayer {
-                view: spatial.view,
-                rect: draw.rect,
-                extent: spatial.active_extent,
-            });
-        }
+        layers.insert(
+            0,
+            CompositeLayer {
+                rect: PixelRect::full(&base).rect(),
+                view: base,
+                extent: [w, h],
+            },
+        );
         if let Some((_, bounds, view)) = foreground {
             layers.push(CompositeLayer {
                 view,
@@ -397,7 +434,13 @@ impl FrameGpu {
                 extent: [bounds.width, bounds.height],
             });
         }
-        self.compositor.encode_layers(&self.device, encoder, &layers, target, format);
-        Ok(())
+        self.compositor.encode_layers(
+            &self.device,
+            encoder,
+            &layers,
+            target,
+            format,
+            wgpu::Color::TRANSPARENT,
+        );
     }
 }
