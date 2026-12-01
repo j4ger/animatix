@@ -250,7 +250,8 @@ impl GlbDecoder<'_> {
         } else {
             (0..positions.len()).collect()
         };
-        if !indices.len().is_multiple_of(3) {
+        let (triangles, remainder) = indices.as_chunks_mut::<3>();
+        if !remainder.is_empty() {
             return Err("GLB triangle indices must come in triples".into());
         }
         let x = matrix[0];
@@ -260,7 +261,7 @@ impl GlbDecoder<'_> {
             + x[1] * (y[2] * z[0] - y[0] * z[2])
             + x[2] * (y[0] * z[1] - y[1] * z[0]);
         if determinant < 0. {
-            for triangle in indices.chunks_exact_mut(3) {
+            for triangle in &mut *triangles {
                 triangle.swap(1, 2);
             }
         }
@@ -273,7 +274,7 @@ impl GlbDecoder<'_> {
         }
         let mesh = checked_mesh(
             positions.map(|vertex| point(matrix, vertex)).collect(),
-            indices.chunks_exact(3).map(|i| [i[0], i[1], i[2]]).collect(),
+            triangles.to_vec(),
             uv,
             self.remaining_triangles,
         )?;
