@@ -37,6 +37,7 @@ impl AstFolder for ImportStripper {
     fn fold_inline_item(&mut self, mut item: InlineItem) -> InlineItem {
         if !self.preserve_keyframe_spans
             && let InlineItem::Labeled { span, .. } = &mut item
+            && span.is_some_and(|s| s.file.is_none())
         {
             *span = None;
         }
@@ -90,8 +91,8 @@ pub(super) fn strip_imports(stmt: &Stmt) -> Option<Stmt> {
 }
 
 /// Strip imports from an entry file while retaining its keyframe and inline label locations.
-/// Imported statements are kept spanless when flattened because their source
-/// coordinates belong to a different file.
+/// Flattened inline actors keep their own module-tagged spans. File-local keyframe
+/// anchors from imports are omitted from the editable entry document.
 pub(super) fn strip_imports_preserving_keyframe_spans(stmt: &Stmt) -> Option<Stmt> {
     strip_imports_with_keyframe_spans(stmt, true)
 }

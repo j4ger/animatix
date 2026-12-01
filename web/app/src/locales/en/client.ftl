@@ -13,6 +13,7 @@ web-client-diagnostic-hint = Hint
 web-client-diagnostic-parse = Parse
 web-client-diagnostic-build = Build
 web-client-diagnostic-render = Render
+web-client-previous-declaration = Previous declaration
 web-client-diagnostic-line-col = Line { $line }:{ $column }
 web-client-diagnostic-count-error =
     { $count ->

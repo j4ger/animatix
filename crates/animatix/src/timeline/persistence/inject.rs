@@ -180,10 +180,17 @@ fn restore_carried_entity(
 
     // Restore legend participation after spawn clears the component. Otherwise
     // carried actors vanish from the destination legend; its entries are rebuilt.
-    if let Some(source_id) = source_timeline.world.get_id(label)
-        && let Some(legend) = source_timeline.world.legend(source_id)
-    {
-        world.ensure_legend(id).clone_from(legend);
+    if let Some(source_id) = source_timeline.world.get_id(label) {
+        if let Some(legend) = source_timeline.world.legend(source_id) {
+            world.ensure_legend(id).clone_from(legend);
+        }
+        if let Some(span) = source_timeline.world.decl_span(source_id) {
+            world.set_decl_span(id, *span);
+        }
+        world
+            .hierarchy_mut(id)
+            .reparented_at
+            .clone_from(&source_timeline.world.hierarchy(source_id).reparented_at);
     }
 
     // Restore meta flags after the spawn reset them.

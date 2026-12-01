@@ -34,6 +34,10 @@ pub fn editor_diagnostics(source: &str, modules: &[(PathBuf, String)]) -> Vec<Di
                     "build"
                 },
                 file: None,
+                end_line: Some(diagnostic.end_line + 1),
+                end_column: Some(diagnostic.end_col + 1),
+                scene: None,
+                previous_declaration: None,
                 code: code.into(),
                 message: diagnostic.message,
                 localized: Vec::new(),

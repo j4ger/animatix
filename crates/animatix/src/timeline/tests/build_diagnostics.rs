@@ -662,6 +662,22 @@ b: Filter, at: (240, 90) {
     );
 }
 
+#[test]
+fn repeated_reparents_point_to_the_previous_parent_and_preserve_the_original_declaration() {
+    let report = support::build(
+        "#0s\na: Group { disk: Rect }\nb: Group { disk: Rect }\nc: Group { disk: Rect }",
+    );
+    let sites: Vec<_> = report
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == crate::diagnostics::DiagnosticCode::DuplicateLabel)
+        .map(|d| (d.previous_declaration.as_ref().unwrap().line.unwrap(), d.location.line.unwrap()))
+        .collect();
+    assert_eq!(sites, [(2, 3), (3, 4)]);
+    let world = report.output.world();
+    assert_eq!(world.decl_span(world.get_id("disk").unwrap()).unwrap().start_line, 2);
+}
+
 /// Layout-managed children specifying an `offset` must emit an IgnoredOffset
 /// warning identifying the child, container, and property.
 #[test]

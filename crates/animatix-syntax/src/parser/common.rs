@@ -24,14 +24,19 @@ pub(crate) type ModifiersParser<'src> =
 pub(crate) type InlineItemsParser<'src> =
     Boxed<'src, 'src, StrInput<'src>, Vec<InlineItem>, ParserExtra<'src>>;
 pub(crate) type StmtParser<'src> = Boxed<'src, 'src, StrInput<'src>, Stmt, ParserExtra<'src>>;
-pub(crate) type SourceIndex<'src> = Option<std::sync::Arc<crate::token::LineIndex<'src>>>;
+pub(crate) type SourceIndex<'src> =
+    Option<std::sync::Arc<(crate::token::LineIndex<'src>, Option<crate::module::FileId>)>>;
 
 /// Convert a parser byte range through the source's precomputed line index.
 pub(crate) fn source_span(index: &SourceIndex<'_>, bytes: ByteSpan) -> Option<Span> {
     index.as_ref().map(|index| {
+        let (index, file) = index.as_ref();
         let (start_line, start_col) = index.byte_to_line_col(bytes.start);
         let (end_line, end_col) = index.byte_to_line_col(bytes.end);
-        Span::new(start_line + 1, start_col + 1, end_line + 1, end_col + 1)
+        Span {
+            file: *file,
+            ..Span::new(start_line + 1, start_col + 1, end_line + 1, end_col + 1)
+        }
     })
 }
 

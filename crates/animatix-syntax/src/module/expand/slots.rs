@@ -73,6 +73,7 @@ pub(super) fn resolve_slots(
                 props,
                 modifiers,
                 children,
+                span,
                 ..
             } => {
                 if has_slot_marker(children) {
@@ -104,7 +105,7 @@ pub(super) fn resolve_slots(
                         props: props.clone(),
                         modifiers: modifiers.clone(),
                         children: replacement,
-                        span: None,
+                        span: *span,
                     }
                 } else {
                     // Slots may sit deeper inside nested containers (e.g. a

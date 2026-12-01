@@ -12,22 +12,27 @@ impl EditorBuffer {
         let ready = self.analyzer.get().map(|analyzer| analyzer.diagnostics()).unwrap_or_default();
         let line_index = animatix_syntax::token::LineIndex::new(&self.text);
         let mut ranges = Vec::with_capacity(diagnostics.len() + ready.len());
-        for diagnostic in diagnostics {
-            let Some(line) = diagnostic.location.line else {
+        for (location, severity) in diagnostics.iter().flat_map(|diagnostic| {
+            std::iter::once(&diagnostic.location)
+                .chain(diagnostic.previous_declaration.as_deref())
+                .map(move |location| (location, diagnostic.severity))
+        }) {
+            if location.path.as_deref().is_some_and(|path| path != self.document_path()) {
+                continue;
+            }
+            let Some(line) = location.line else {
                 continue;
             };
-            let start =
-                diagnostic.location.span.as_ref().map(|span| span.start).unwrap_or_else(|| {
-                    line_index.line_col_to_byte(
-                        line.saturating_sub(1),
-                        diagnostic.location.column.unwrap_or(1).saturating_sub(1),
-                    )
-                });
-            let end = diagnostic.location.span.as_ref().map(|span| span.end).unwrap_or_else(|| {
-                let end_line = diagnostic.location.end_line.unwrap_or(line);
-                let start_col = diagnostic.location.column.unwrap_or(1);
-                let end_col = diagnostic
-                    .location
+            let start = location.span.as_ref().map(|span| span.start).unwrap_or_else(|| {
+                line_index.line_col_to_byte(
+                    line.saturating_sub(1),
+                    location.column.unwrap_or(1).saturating_sub(1),
+                )
+            });
+            let end = location.span.as_ref().map(|span| span.end).unwrap_or_else(|| {
+                let end_line = location.end_line.unwrap_or(line);
+                let start_col = location.column.unwrap_or(1);
+                let end_col = location
                     .end_col
                     .unwrap_or_else(|| {
                         if end_line == line {
@@ -43,7 +48,7 @@ impl EditorBuffer {
                 ranges.push(HighlightDiagnostic {
                     start,
                     end,
-                    severity: syntax_severity(diagnostic.severity),
+                    severity: syntax_severity(severity),
                 });
             }
         }

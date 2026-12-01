@@ -155,6 +155,7 @@ gui-action-show-source = Show source
 gui-action-switch = Switch
 gui-assets-current-build = Assets from the current build
 gui-curves-seek-help = Scene-local seconds · drag to seek preview. Curves are read-only.
+gui-diagnostic-previous-declaration = Previous declaration at { $location }
 gui-diagnostic-all-clear = No diagnostics — all clear
 gui-editor-first-error = Click to jump to first error
 gui-editor-first-warning = Click to jump to first warning

@@ -5,6 +5,9 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Span {
+    /// Owning source in a live module graph. Standalone and serialized spans are file-local.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub file: Option<crate::module::FileId>,
     /// Start line number (1-indexed).
     pub start_line: usize,
     /// Start column number (1-indexed).
@@ -33,11 +36,22 @@ impl Span {
     /// Create a new span with the given line and column bounds.
     pub fn new(start_line: usize, start_col: usize, end_line: usize, end_col: usize) -> Self {
         Self {
+            file: None,
             start_line,
             start_col,
             end_line,
             end_col,
         }
+    }
+
+    /// Match a range from a separate file-local parse (such as an open editor).
+    /// When both spans belong to the module graph their files must also match.
+    pub fn matches_source_range(self, other: Self) -> bool {
+        self.start_line == other.start_line
+            && self.start_col == other.start_col
+            && self.end_line == other.end_line
+            && self.end_col == other.end_col
+            && !matches!((self.file, other.file), (Some(a), Some(b)) if a != b)
     }
 
     /// Convert a `ByteSpan` to a `Span` given the source text.
@@ -79,6 +93,7 @@ impl Span {
         }
 
         Self {
+            file: None,
             start_line,
             start_col,
             end_line,

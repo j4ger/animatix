@@ -970,7 +970,7 @@ pub(crate) fn context_from_ast_at(
     let context = crate::module::FunctionContext {
         visible: Arc::new(functions),
         modules: Arc::new(std::collections::HashMap::from([(path.clone(), module)])),
-        scene_paths: Arc::new(std::collections::HashMap::new()),
+        ..Default::default()
     };
     (Arc::new(context), path)
 }

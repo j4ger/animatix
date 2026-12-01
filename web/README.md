@@ -92,6 +92,12 @@ initial load or a successful edit, `player.buildDiagnostics` is a detached
 copy of that document's diagnostics. A failed build rejects with
 `.diagnostics` attached and retains the last successful preview.
 
+Build diagnostics from a named scene include its `scene` name. When an actor
+label moves to another parent, the primary range points to the new declaration
+and `previous_declaration` locates the earlier one. Each range uses its own
+one-based line and character column, an exclusive end, and a `file` path for
+an imported module. An omitted path refers to the editable entry document.
+
 The Playground and inline editors combine compiler diagnostics with the
 same static analysis used by Studio. A malformed line can still yield
 diagnostics farther down the draft. Static feedback does not decide whether

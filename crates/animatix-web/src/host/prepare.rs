@@ -219,6 +219,10 @@ fn module_error(error: ModuleError, analysis: &mut AnalysisDto) -> Box<AnalysisD
 
 pub(super) fn error_diagnostic(code: &str, message: &str, subject: Option<&str>) -> DiagnosticDto {
     DiagnosticDto {
+        end_line: None,
+        end_column: None,
+        scene: None,
+        previous_declaration: None,
         localized: Vec::new(),
         severity: "error".to_string(),
         phase: "build",

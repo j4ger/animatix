@@ -15,6 +15,7 @@ test('diagnostics prioritize errors, then retain source order within each severi
 
 test('only document locations in the open source can be used as editor jump targets', () => {
   assert.equal(sourceProblemLine(4, problem('warning', 4)), 4);
+  assert.equal(sourceProblemLine(4, problem('warning', 4, {scene: 'chapter'})), 4);
   assert.equal(sourceProblemLine(4, problem('warning', 1, {file: 'module.amx'})), undefined);
   assert.equal(sourceProblemLine(4, {...problem('warning', 1), scene: 'second'}), undefined);
   for (const line of [0, 1.5, 5, null]) {

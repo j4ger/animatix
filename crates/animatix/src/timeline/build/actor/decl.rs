@@ -18,60 +18,62 @@ impl Timeline {
     /// cross-parent reuse silently moves the shared entity and leaves the old
     /// scope without that child.
     fn warn_duplicate_label_parent(
-        &self,
+        &mut self,
         label: &str,
         parent_label: Option<&str>,
         diagnostics: &mut Vec<Diagnostic>,
         decl_span: Option<crate::ast::Span>,
     ) {
-        let Some(existing_id) = self.world.get_id(label) else {
+        // A declaration without a parent leaves an existing actor where it is.
+        let (Some(existing_id), Some(parent)) = (self.world.get_id(label), parent_label) else {
             return;
         };
-        let old_parent = self
+        let previous = self.world.hierarchy(existing_id).parent.and_then(|id| self.world.label(id));
+        if previous == Some(parent) {
+            return;
+        }
+        let message = match previous {
+            Some(previous) => format!(
+                "Actor label '{label}' is already declared under '{previous}'; reusing it under \
+                 '{parent}' re-parents it and leaves the old scope without that child"
+            ),
+            None => format!(
+                "Actor label '{label}' is already declared at scene root; reusing it inside \
+                 '{parent}' re-parents the shared actor"
+            ),
+        };
+        let mut warning =
+            Diagnostic::warning(DiagnosticCode::DuplicateLabel, DiagnosticPhase::Build, message)
+                .with_presentation(DiagnosticPresentation::DuplicateLabelParent {
+                    previous: previous.map(str::to_owned),
+                    parent: parent.to_owned(),
+                });
+        let locate = |span: crate::ast::Span| {
+            let path = span.file.and_then(|file| {
+                self.env.function_context.as_ref()?.source_files.get(&file).cloned()
+            });
+            animatix_syntax::diagnostics::DiagnosticLocation {
+                path,
+                line: Some(span.start_line),
+                column: Some(span.start_col),
+                end_line: Some(span.end_line),
+                end_col: Some(span.end_col),
+                ..Default::default()
+            }
+        };
+        if let Some(span) = decl_span {
+            warning.location = locate(span);
+        }
+        warning.previous_declaration = self
             .world
             .hierarchy(existing_id)
-            .parent
-            .and_then(|parent_id| self.world.label(parent_id));
-        match (old_parent, parent_label) {
-            (Some(old_parent), Some(new_parent)) if old_parent != new_parent => {
-                diagnostics.push(
-                    Diagnostic::warning(
-                        DiagnosticCode::DuplicateLabel,
-                        DiagnosticPhase::Build,
-                        format!(
-                            "Actor label '{label}' is already declared under '{old_parent}'; \
-                             reusing it under '{new_parent}' re-parents it and leaves the old \
-                             scope without that child"
-                        ),
-                    )
-                    .with_subject(label)
-                    .with_presentation(DiagnosticPresentation::DuplicateLabelParent {
-                        previous: Some(old_parent.to_owned()),
-                        parent: new_parent.to_owned(),
-                    })
-                    .with_ast_span(decl_span),
-                );
-            },
-            (None, Some(new_parent)) => {
-                diagnostics.push(
-                    Diagnostic::warning(
-                        DiagnosticCode::DuplicateLabel,
-                        DiagnosticPhase::Build,
-                        format!(
-                            "Actor label '{label}' is already declared at scene root; reusing \
-                             it inside '{new_parent}' re-parents the shared actor"
-                        ),
-                    )
-                    .with_subject(label)
-                    .with_presentation(DiagnosticPresentation::DuplicateLabelParent {
-                        previous: None,
-                        parent: new_parent.to_owned(),
-                    })
-                    .with_ast_span(decl_span),
-                );
-            },
-            _ => {}, // Same-parent or un-parented redeclarations do not emit reparenting warnings.
-        }
+            .reparented_at
+            .clone()
+            .or_else(|| self.world.decl_span(existing_id).copied().map(locate).map(Box::new))
+            .filter(|location| location.line.is_some());
+        self.world.hierarchy_mut(existing_id).reparented_at =
+            Some(Box::new(warning.location.clone()));
+        diagnostics.push(warning.with_subject(label));
     }
 
     pub(crate) fn process_actor_decl(

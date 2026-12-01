@@ -21,7 +21,10 @@ pub(crate) fn span_diagnostic(
         code,
         message,
         presentation: None,
+        scene: None,
+        previous_declaration: None,
         location: DiagnosticLocation {
+            source_file: None,
             line: Some(line),
             column: Some(col),
             end_line: Some(line),

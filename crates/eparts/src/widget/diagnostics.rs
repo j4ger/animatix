@@ -7,8 +7,10 @@ use crate::tokens::theme::{Theme, theme};
 use crate::tokens::typography::TextRole;
 
 /// Where to place the cursor after clicking a diagnostic.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct DiagnosticTarget {
+    /// File owning this location, if known.
+    pub path: Option<std::path::PathBuf>,
     /// 0-indexed source line.
     pub line: usize,
     /// 0-indexed source column.
@@ -28,6 +30,14 @@ pub trait DiagnosticEntry {
     /// 1-based source column, or `None` if unknown (defaults to 0 on click).
     /// The widget converts this to the 0-based `DiagnosticTarget` internally.
     fn column(&self) -> Option<usize>;
+    /// Source file to open before navigating, if supplied.
+    fn path(&self) -> Option<&std::path::Path> {
+        None
+    }
+    /// Optional related location with a display label and navigation target.
+    fn related_location(&self) -> Option<(&str, DiagnosticTarget)> {
+        None
+    }
     /// Optional human-readable phase label (e.g. "parse", "build").
     /// Defaults to `None`.
     fn phase_label(&self) -> Option<&str> {
@@ -153,6 +163,11 @@ pub fn diagnostics_list_with_labels<T: DiagnosticEntry>(
                 if let Some(target) = diagnostic_row(ui, d, i == diagnostics.len() - 1, &t, s) {
                     clicked_target = Some(target);
                 }
+                if let Some((text, target)) = d.related_location()
+                    && ui.link(text).clicked()
+                {
+                    clicked_target = Some(target);
+                }
             }
         });
     });
@@ -252,7 +267,11 @@ fn diagnostic_row<T: DiagnosticEntry>(
     if response.clicked() {
         let line = diagnostic.line()?.saturating_sub(1);
         let column = diagnostic.column().map(|c| c.saturating_sub(1)).unwrap_or(0);
-        Some(DiagnosticTarget { line, column })
+        Some(DiagnosticTarget {
+            path: diagnostic.path().map(std::path::Path::to_owned),
+            line,
+            column,
+        })
     } else {
         None
     }

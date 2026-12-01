@@ -7,7 +7,14 @@ use crate::app::i18n::{self, StatusText};
 impl GuiShell {
     pub(crate) fn handle_command(&mut self, command: Command) -> Vec<Effect> {
         match command {
-            Command::OpenFile(path) => self.command_open_file(path),
+            Command::OpenFile(path) => self.command_open_file(path, None),
+            Command::OpenFileAt(path, line, column) => {
+                if path == self.document_store.source.file_path() {
+                    self.command_scroll_to_line(line, column)
+                } else {
+                    self.command_open_file(path, Some((line, column)))
+                }
+            },
             Command::Save => self.command_save(),
             Command::Reload => self.command_reload(),
             Command::ReloadPlugins => self.command_reload_plugins(),
@@ -65,18 +72,26 @@ impl GuiShell {
     }
 
     /// Open a document after resolving any unsaved source changes.
-    fn command_open_file(&mut self, path: PathBuf) -> Vec<Effect> {
+    fn command_open_file(
+        &mut self,
+        path: PathBuf,
+        position: Option<(usize, usize)>,
+    ) -> Vec<Effect> {
         if self.document_store.source.is_dirty() {
             self.ui_store.unsaved_changes.open(
                 StatusText::message("gui-unsaved-open", [("path", path.display().to_string())]),
-                Command::OpenFile(path).into(),
+                match position {
+                    Some((line, column)) => Command::OpenFileAt(path, line, column),
+                    None => Command::OpenFile(path),
+                }
+                .into(),
             );
             return vec![];
         }
         match file::submit_open_file(&mut self.load_worker, &mut self.plugin_manager, path.clone())
         {
             Ok(token) => {
-                self.pending_open = Some(token);
+                self.pending_open = Some((token, position));
                 // Abandon the old document's in-flight rebuild before installing the new snapshot.
                 self.preview_store.pending_rebuild_at = None;
                 self.preview_store.quiet_rebuild = None;

@@ -1,8 +1,8 @@
 use super::helpers::*;
 use super::*;
 
-fn parse_module(path: &Path, source: &str) -> Result<Vec<Stmt>, ModuleError> {
-    let parsed = parse_source_complete(source);
+fn parse_module(path: &Path, source: &str, file: FileId) -> Result<Vec<Stmt>, ModuleError> {
+    let parsed = crate::parser::parse_impl(source, Some(file));
     let mut errors = parsed.errors;
     for issue in parsed.token_issues {
         let (line, column) = crate::token::byte_to_line_col(source, issue.span.start);
@@ -39,7 +39,7 @@ impl ModuleGraph {
     pub fn new() -> Self {
         ModuleGraph {
             files: HashMap::new(),
-            next_id: 0,
+            source_ids: HashMap::new(),
             paths: HashMap::new(),
             sources: source_map::SourceMap::new(),
             source_access: SourceAccess::DiskAndSources,
@@ -180,9 +180,9 @@ impl ModuleGraph {
             .get(&key)
             .map(str::to_owned)
             .ok_or_else(|| ModuleError::FileNotFound(key.clone()))?;
-        let statements = parse_module(&key, &source)?;
+        let id = self.source_id(&key);
+        let statements = parse_module(&key, &source, id)?;
         let imports = collect_imports(&statements);
-        let id = self.alloc_id();
         let symbols = crate::symbol_table::SymbolTable::build(&statements);
         self.paths.insert(key.clone(), id);
         self.files.insert(
@@ -257,10 +257,9 @@ impl ModuleGraph {
         self.path_key(path).ok().and_then(|key| self.paths.get(&key).copied())
     }
 
-    fn alloc_id(&mut self) -> FileId {
-        let id = FileId::new(self.next_id);
-        self.next_id += 1;
-        id
+    fn source_id(&mut self, path: &Path) -> FileId {
+        let next = FileId::new(self.source_ids.len() as u32);
+        *self.source_ids.entry(path.to_owned()).or_insert(next)
     }
 
     fn resolve_path(base_file: &Path, import_path: &str) -> PathBuf {
@@ -297,13 +296,11 @@ impl ModuleGraph {
             fs::read_to_string(&key).map_err(|_| ModuleError::FileNotFound(key.clone()))?
         };
 
-        let statements = parse_module(&key, &source)?;
-
-        // Convert byte spans captured during parsing into line/col spans.
+        let id = self.source_id(&key);
+        let statements = parse_module(&key, &source, id)?;
 
         let imports = collect_imports(&statements);
 
-        let id = self.alloc_id();
         self.paths.insert(key.clone(), id);
 
         let mut all_import_ids = Vec::new();
@@ -512,6 +509,12 @@ impl ModuleGraph {
             statements,
             components,
             function_context: FunctionContext {
+                source_files: std::sync::Arc::new(
+                    function_modules
+                        .keys()
+                        .filter_map(|path| self.paths.get(path).map(|id| (*id, path.clone())))
+                        .collect(),
+                ),
                 visible: std::sync::Arc::new(module_fns.clone()),
                 modules: std::sync::Arc::new(function_modules),
                 scene_paths: std::sync::Arc::new(scene_paths),

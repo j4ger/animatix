@@ -15,6 +15,10 @@ use super::super::entity::EntityId;
 pub struct SceneHierarchyComponent {
     /// Parent entity, or `None` for a root.
     pub parent: Option<EntityId>,
+    /// Declaration that most recently moved this actor. Kept separately from its
+    /// original declaration for chained reparent diagnostics during a build.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) reparented_at: Option<Box<animatix_syntax::diagnostics::DiagnosticLocation>>,
     /// Children in authored/insertion order.
     pub children: Vec<EntityId>,
 }

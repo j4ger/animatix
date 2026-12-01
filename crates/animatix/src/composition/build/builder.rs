@@ -355,12 +355,9 @@ fn collect_scenes(
                 }
                 let build_report =
                     Timeline::build_with_options(&merged_body, namespaces, scene_options);
-                state.diagnostics.extend(
-                    build_report
-                        .diagnostics
-                        .into_iter()
-                        .map(|d| d.with_subject(format!("scene '{}'", name))),
-                );
+                state
+                    .diagnostics
+                    .extend(build_report.diagnostics.into_iter().map(|d| d.with_scene(name)));
                 let mut timeline = build_report.output;
                 let play_target =
                     Composition::extract_play_stmt(body, name, &timeline, &mut state.diagnostics);
@@ -519,12 +516,9 @@ fn collect_cross_file_scenes(
             }
             state.scene_sources.insert(target.clone(), scene_data.definition_path.clone());
             let build_report = Timeline::build_with_options(&merged, namespaces, scene_options);
-            state.diagnostics.extend(
-                build_report
-                    .diagnostics
-                    .into_iter()
-                    .map(|d| d.with_subject(format!("scene '{}'", target))),
-            );
+            state
+                .diagnostics
+                .extend(build_report.diagnostics.into_iter().map(|d| d.with_scene(&target)));
             let timeline = build_report.output;
             // Imported file-level duration lives in that file’s prelude.
             let explicit_duration_s = Composition::extract_duration_from_config(&scene_data.config)

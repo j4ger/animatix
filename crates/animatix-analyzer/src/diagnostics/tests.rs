@@ -39,6 +39,8 @@ fn span_takes_precedence_over_stale_line_columns() {
         code: DiagnosticCode::UndefinedLabel,
         message: "Undefined label: nope".to_string(),
         presentation: None,
+        scene: None,
+        previous_declaration: None,
         location: animatix_syntax::diagnostics::DiagnosticLocation {
             line: Some(1),
             column: Some(1),

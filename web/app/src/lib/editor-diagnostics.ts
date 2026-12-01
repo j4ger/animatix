@@ -1,4 +1,4 @@
-import {diagnosticSelection, type PlayerDiagnostic} from './errors.ts';
+import {diagnosticSelection, type PlayerDiagnostic, type SourceLocation} from './errors.ts';
 import type {Translate} from './fluent';
 
 type Severity = NonNullable<PlayerDiagnostic['severity']>;
@@ -52,29 +52,41 @@ export function bindEditorDiagnostics(
         (diagnostic.code === 'parse-error' ? 'parse' : 'build');
       const meta = document.createElement('span');
       meta.className = 'diagnostic-meta';
-      const location = diagnostic.line
-        ? t(diagnostic.column ? 'web-client-diagnostic-line-col' : 'web-client-line',
-          {line: diagnostic.line, column: diagnostic.column ?? 1})
+      const describe = (location: SourceLocation) => location.line
+        ? t(location.column ? 'web-client-diagnostic-line-col' : 'web-client-line',
+          {line: location.line, column: location.column ?? 1})
         : '';
       meta.textContent = [
         t(`web-client-diagnostic-${level}`),
         t(`web-client-diagnostic-${category}`),
-        scene, diagnostic.file, location,
+        scene ?? diagnostic.scene, diagnostic.file, describe(diagnostic),
       ].filter(Boolean).join(' · ');
       const message = document.createElement('span');
       message.className = 'diagnostic-message';
       message.textContent = diagnostic.localized?.find(entry => entry.locale === document.documentElement.lang)?.message
         ?? diagnostic.message ?? diagnostic.code ?? '';
       row.append(meta, message);
-      if (row instanceof HTMLButtonElement && line) {
-        row.type = 'button';
-        row.addEventListener('click', () => {
+      const bindLocation = (node: HTMLElement, location: PlayerDiagnostic, sourceLine?: number) => {
+        if (!(node instanceof HTMLButtonElement) || !sourceLine) return;
+        node.type = 'button';
+        node.addEventListener('click', () => {
           if (readSource() !== source) return;
-          const range = diagnosticSelection(source, diagnostic);
-          selectLine(line, range?.from, range?.length);
+          const range = diagnosticSelection(source, location);
+          selectLine(sourceLine, range?.from, range?.length);
         });
-      }
+      };
+      bindLocation(row, diagnostic, line);
       item.append(row);
+      const previous = diagnostic.previous_declaration;
+      if (previous) {
+        const previousLine = sourceProblemLine(lineCount, {diagnostic: previous, scene});
+        const link = document.createElement(previousLine ? 'button' : 'div');
+        link.className = 'diagnostic diagnostic-meta';
+        link.textContent = [t('web-client-previous-declaration'), previous.file, describe(previous)]
+          .filter(Boolean).join(' · ');
+        bindLocation(link, previous, previousLine);
+        item.append(link);
+      }
       return item;
     });
     summary.textContent = severityOrder.flatMap(level => {

@@ -32,7 +32,7 @@ use crate::ast::{
     ComponentDef, Expr, InlineItem, MatchPattern, ParamDef, Property, Stmt, TargetSegment,
     TypeAnnotation,
 };
-use crate::parser::{ParseError, parse_source_complete};
+use crate::parser::ParseError;
 
 mod file_id;
 mod graph;

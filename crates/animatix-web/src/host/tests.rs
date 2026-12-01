@@ -427,6 +427,52 @@ fn build_warning_preserves_the_authored_inline_label_location() {
 }
 
 #[test]
+fn reparent_warning_keeps_each_declarations_module_after_slot_expansion() {
+    // The first declaration belongs to the template; its conflicting sibling
+    // comes from the caller's slot fill. Both expand to galaxy.disk.
+    let library = "pub component Galaxy() {\n  left: Group {\n    disk: Rect\n  }\n  right: Group { @slot }\n}\n";
+    let source = "import \"parts.amx\"\n# Local\n#0s\ngalaxy: Galaxy {\n  @right {\n    disk: Rect\n  }\n}\n";
+    let modules = [(PathBuf::from("parts.amx"), library.to_owned())];
+    let doc = build_document_with_modules(
+        source,
+        &modules,
+        Arc::new(FontContext::new()),
+        BuildQuality::Draft,
+        None,
+    );
+    assert!(doc.result.ok, "{:?}", doc.result.diagnostics);
+    let warnings: Vec<_> =
+        doc.result.diagnostics.iter().filter(|d| d.code == "duplicate-label").collect();
+    assert_eq!(warnings.len(), 1, "{:?}", doc.result.diagnostics);
+    let warning = warnings[0];
+    assert_eq!(warning.subject.as_deref(), Some("galaxy.disk"));
+    assert_eq!(warning.scene.as_deref(), Some("Local"));
+    assert_eq!(
+        (warning.file.as_deref(), warning.line, warning.column, warning.end_column),
+        (None, Some(6), Some(5), Some(9))
+    );
+    let previous = warning.previous_declaration.as_ref().unwrap();
+    assert_eq!(
+        (previous.file.as_deref(), previous.line, previous.column, previous.end_column),
+        (Some("parts.amx"), Some(3), Some(5), Some(9))
+    );
+    assert!(
+        warning
+            .localized
+            .iter()
+            .any(|m| m.locale == "zh-Hans" && m.message.contains("galaxy.disk"))
+    );
+}
+
+#[test]
+fn reparent_only_warns_on_actual_parent_changes() {
+    let source = "component Galaxy() { disk: Rect }\n# One\n#0s\nleft: Galaxy\nright: Galaxy\n#1s\nleft: Galaxy\nleft.disk.opacity = 1\n#2s\nplay Two\n# Two\n#0s\nleft: Galaxy\n";
+    let built = build_document(source, Arc::new(FontContext::new()), BuildQuality::Draft);
+    assert!(built.result.ok, "{:?}", built.result.diagnostics);
+    assert!(built.result.diagnostics.iter().all(|d| d.code != "duplicate-label"));
+}
+
+#[test]
 fn load_result_exposes_step_pause_points_and_markers() {
     let source = r#"
 #0s

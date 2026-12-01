@@ -186,10 +186,7 @@ fn inject_carried_state(
         };
 
         // Use only the carry-aware diagnostics for the rebuilt scene.
-        let scene_subject = format!("scene '{}'", scene_name);
-        state
-            .diagnostics
-            .retain(|d| d.location.subject.as_deref() != Some(scene_subject.as_str()));
+        state.diagnostics.retain(|d| d.scene.as_deref() != Some(&scene_name));
 
         let source = state.scene_sources.get(&scene_name).cloned();
         let mut scoped_options = super::builder::source_options(options, source.as_deref());
@@ -209,12 +206,9 @@ fn inject_carried_state(
         };
         let build_report = Timeline::build_with_options(&merged_body, namespaces, scene_options);
 
-        state.diagnostics.extend(
-            build_report
-                .diagnostics
-                .into_iter()
-                .map(|d| d.with_subject(format!("scene '{}'", scene_name))),
-        );
+        state
+            .diagnostics
+            .extend(build_report.diagnostics.into_iter().map(|d| d.with_scene(&scene_name)));
 
         let new_timeline = build_report.output;
         let inferred = new_timeline.duration_seconds();

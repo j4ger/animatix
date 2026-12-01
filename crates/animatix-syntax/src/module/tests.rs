@@ -91,6 +91,38 @@ fn loaded_entry_keyframes_keep_source_spans_but_imported_spans_do_not_leak() {
 }
 
 #[test]
+fn editor_overrides_reuse_module_ids_but_keep_same_coordinates_in_distinct_files_separate() {
+    let entry = PathBuf::from("/project/main.amx");
+    let library = PathBuf::from("/project/lib.amx");
+    let mut graph = ModuleGraph::new().with_source_access(SourceAccess::SourcesOnly);
+    graph.upsert_source(library.clone(), "disk: Rect\n");
+    let source = "disk: Rect\nimport \"lib.amx\"\n";
+    let loaded = graph.load_program_with_source(&entry, Some(source)).unwrap();
+    let repeated = graph.load_program_with_source(&entry, Some(source)).unwrap();
+    assert_eq!(
+        loaded.statements, repeated.statements,
+        "an unchanged source must hit the expansion cache"
+    );
+    let spans: Vec<_> = repeated
+        .statements
+        .iter()
+        .filter_map(|stmt| match stmt {
+            Stmt::ActorDecl { span, .. } => *span,
+            _ => None,
+        })
+        .collect();
+    assert_eq!(spans.len(), 2);
+    assert!(!spans[0].matches_source_range(spans[1]));
+    let paths = &repeated.function_context.source_files;
+    assert_eq!(paths[&spans[0].file.unwrap()], library);
+    assert_eq!(paths[&spans[1].file.unwrap()], entry);
+    assert!(spans[0].matches_source_range(crate::ast::Span {
+        file: None,
+        ..spans[1]
+    }));
+}
+
+#[test]
 fn imported_scene_expansion_uses_its_private_component_scope() {
     let main_path = PathBuf::from("/virtual/main.amx");
     let lib_path = PathBuf::from("/virtual/lib.amx");

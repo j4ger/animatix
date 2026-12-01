@@ -111,7 +111,8 @@ fn expand_inline_items(
                         components,
                         ctx,
                     );
-                    let instance_stmts = carry_instance_array_index(instance_stmts, array_index);
+                    let instance_stmts =
+                        carry_instance_declaration(instance_stmts, array_index, *span);
                     merge_registry(registry, instance_registry);
                     for stmt in instance_stmts {
                         match stmt_to_inline_item(&stmt) {
@@ -212,18 +213,18 @@ fn expand_inline_items(
     (result, hoisted)
 }
 
-/// Keep the index expression on the expanded root until build binds loop variables.
-pub(super) fn carry_instance_array_index(
+/// The wrapper represents the caller's declaration, including its source and deferred index.
+pub(super) fn carry_instance_declaration(
     mut statements: Vec<Stmt>,
-    array_index: &Option<Expr>,
+    index: &Option<Expr>,
+    source: Option<crate::ast::Span>,
 ) -> Vec<Stmt> {
-    let Some(index) = array_index else {
-        return statements;
-    };
-    if let Some(Stmt::ActorDecl { array_index, .. }) =
-        statements.iter_mut().find(|stmt| matches!(stmt, Stmt::ActorDecl { .. }))
+    if let Some(Stmt::ActorDecl {
+        array_index, span, ..
+    }) = statements.first_mut()
     {
-        *array_index = Some(index.clone());
+        *array_index = index.clone();
+        *span = source;
     }
     statements
 }

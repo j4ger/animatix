@@ -11,20 +11,14 @@ pub fn format_diagnostic(diagnostic: &Diagnostic) -> String {
     ));
 
     // Location line
-    let location = match (
-        diagnostic.location.path.as_ref(),
-        diagnostic.location.line,
-        diagnostic.location.column,
-    ) {
-        (Some(path), Some(line), Some(col)) => {
-            format!(" --> {}:{}:{}", path.display(), line, col)
-        },
-        (Some(path), None, None) => format!(" --> {}", path.display()),
-        (None, Some(line), Some(col)) => format!(" --> {}:{}", line, col),
-        _ => String::new(),
-    };
-    if !location.is_empty() {
-        lines.push(location);
+    if let Some(location) = display_position(&diagnostic.location) {
+        lines.push(format!(" --> {location}"));
+    }
+    if let Some(previous) = diagnostic.previous_declaration.as_deref().and_then(display_position) {
+        lines.push(format!("  previous declaration: {previous}"));
+    }
+    if let Some(scene) = &diagnostic.scene {
+        lines.push(format!("  scene: {scene}"));
     }
 
     // Subject line
@@ -33,6 +27,15 @@ pub fn format_diagnostic(diagnostic: &Diagnostic) -> String {
     }
 
     lines.join("\n")
+}
+
+fn display_position(location: &DiagnosticLocation) -> Option<String> {
+    match (&location.path, location.line, location.column) {
+        (Some(path), Some(line), Some(col)) => Some(format!("{}:{line}:{col}", path.display())),
+        (Some(path), None, None) => Some(path.display().to_string()),
+        (None, Some(line), Some(col)) => Some(format!("{line}:{col}")),
+        _ => None,
+    }
 }
 
 /// Formats a diagnostic with a source snippet when a byte span is available.

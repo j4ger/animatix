@@ -193,6 +193,26 @@ outro: Text, text: "Outro"
     }
 
     #[test]
+    fn imported_diagnostic_jump_waits_for_the_matching_file_load() {
+        use crate::app::test_support::TestTempDir;
+        use std::time::{Duration, Instant};
+
+        let directory = TestTempDir::new("diagnostic-navigation");
+        let imported = directory.path().join("parts.amx");
+        std::fs::write(&imported, "#0s\nrow: Group {\n  disk: Rect\n}\n").unwrap();
+        let mut shell = shell();
+        shell.handle_action(Command::OpenFileAt(imported.clone(), 2, 2).into());
+        assert!(shell.pending_open.is_some());
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while shell.pending_open.is_some() && Instant::now() < deadline {
+            shell.prepare_frame();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(shell.document_store.source.file_path(), imported);
+        assert_eq!(shell.document_store.source.editor.highlighted_line, Some(2));
+    }
+
+    #[test]
     fn mode_and_settings_routes_leave_document_transport_and_selection_in_place() {
         use crate::app::LayoutPreset;
         let mut shell = shell();

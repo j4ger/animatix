@@ -13,6 +13,7 @@ web-client-diagnostic-hint = 提示
 web-client-diagnostic-parse = 解析
 web-client-diagnostic-build = 构建
 web-client-diagnostic-render = 渲染
+web-client-previous-declaration = 先前的声明
 web-client-diagnostic-line-col = 第 { $line } 行，第 { $column } 列
 web-client-diagnostic-count-error = { $count } 个错误
 web-client-diagnostic-count-warning = { $count } 个警告

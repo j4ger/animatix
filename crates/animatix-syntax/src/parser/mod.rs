@@ -82,4 +82,5 @@ pub use api::{
     parse_type_annotation, parser, strip_snippet_tabstops,
 };
 pub use entry::ParsedSource;
+pub(crate) use entry::parse_impl;
 pub use error::ParseError;

@@ -1,13 +1,20 @@
 import {isGraphicsBackendError} from '../../../embed/src/player/errors.js';
 import type {Translate} from './fluent';
 
-export interface PlayerDiagnostic {
-  severity?: 'error' | 'warning' | 'info' | 'hint';
-  phase?: 'parse' | 'build' | 'render';
+export interface SourceLocation {
   file?: string | null;
   line?: number | null;
   column?: number | null;
   span?: readonly [number, number] | null;
+  end_line?: number | null;
+  end_column?: number | null;
+}
+
+export interface PlayerDiagnostic extends SourceLocation {
+  severity?: 'error' | 'warning' | 'info' | 'hint';
+  phase?: 'parse' | 'build' | 'render';
+  scene?: string | null;
+  previous_declaration?: SourceLocation;
   message?: string;
   localized?: readonly {locale: string; message: string}[];
   code?: string;
@@ -35,6 +42,13 @@ export function diagnosticSelection(source: string, diagnostic: PlayerDiagnostic
     const text = lines[diagnostic.line - 1] ?? '';
     const line = [...text];
     const from = line.slice(0, diagnostic.column - 1).join('').length;
+    if (diagnostic.end_line && diagnostic.end_column && diagnostic.end_line >= diagnostic.line) {
+      const endLine = lines[diagnostic.end_line - 1] ?? '';
+      const withinLastLine = [...endLine].slice(0, diagnostic.end_column - 1).join('').length;
+      const preceding = lines.slice(diagnostic.line - 1, diagnostic.end_line - 1)
+        .reduce((n, part) => n + part.length + 1, 0);
+      return {from, length: Math.max(0, preceding + withinLastLine - from)};
+    }
     const subject = diagnostic.subject;
     const length = subject && text.startsWith(subject, from)
       ? subject.length : line[diagnostic.column - 1]?.length ?? 0;

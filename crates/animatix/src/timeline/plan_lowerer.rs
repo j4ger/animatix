@@ -102,10 +102,9 @@ impl Timeline {
     /// Look up a marker time retained during the build walk.
     /// Resolve a marker from the build's recorded source spans, in milliseconds.
     pub fn marker_time(&self, span: Span) -> Option<f64> {
-        self.resolved_markers
-            .iter()
-            .rev()
-            .find_map(|(candidate, time_ms)| (*candidate == span).then_some(*time_ms))
+        self.resolved_markers.iter().rev().find_map(|(candidate, time_ms)| {
+            candidate.matches_source_range(span).then_some(*time_ms)
+        })
     }
 
     /// Mount one plan value at a concrete scene time. Local actor references

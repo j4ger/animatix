@@ -2,8 +2,10 @@ use super::format::severity_summary;
 use super::*;
 
 /// Source location associated with a diagnostic.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct DiagnosticLocation {
+    /// Module identity of an AST-backed location, resolved to a path by the build.
+    pub source_file: Option<crate::module::FileId>,
     /// Path to the source file, if known.
     pub path: Option<PathBuf>,
     /// Subject (e.g. identifier) the diagnostic refers to, if any.
@@ -38,6 +40,10 @@ pub struct Diagnostic {
     pub message: String,
     /// Optional localized presentation of the same issue.
     pub presentation: Option<DiagnosticPresentation>,
+    /// Scene whose build emitted this diagnostic, when part of a composition.
+    pub scene: Option<String>,
+    /// Declaration of the same actor under the previous parent, when available.
+    pub previous_declaration: Option<Box<DiagnosticLocation>>,
     /// Source location associated with the diagnostic.
     pub location: DiagnosticLocation,
 }
@@ -55,6 +61,8 @@ impl Diagnostic {
             code,
             message: message.into(),
             presentation: None,
+            previous_declaration: None,
+            scene: None,
             location: DiagnosticLocation::default(),
         }
     }
@@ -67,6 +75,8 @@ impl Diagnostic {
             code,
             message: message.into(),
             presentation: None,
+            previous_declaration: None,
+            scene: None,
             location: DiagnosticLocation::default(),
         }
     }
@@ -80,6 +90,12 @@ impl Diagnostic {
     /// Attaches a source file path to the diagnostic.
     pub fn with_path(mut self, path: impl Into<PathBuf>) -> Self {
         self.location.path = Some(path.into());
+        self
+    }
+
+    /// Identify the scene while retaining the declaration or property as the subject.
+    pub fn with_scene(mut self, scene: &str) -> Self {
+        self.scene = Some(scene.to_owned());
         self
     }
 
@@ -100,6 +116,7 @@ impl Diagnostic {
     /// Attach source location from an AST span (line/col, no byte offsets).
     pub fn with_ast_span(mut self, span: Option<crate::ast::Span>) -> Self {
         if let Some(s) = span {
+            self.location.source_file = s.file;
             self.location.line = Some(s.start_line);
             self.location.column = Some(s.start_col);
         }
@@ -150,7 +167,15 @@ impl<T> BuildReport<T> {
         // (code, message, subject) combination.
         let mut seen = std::collections::HashSet::new();
         diagnostics.retain(|d| {
-            let key = (d.code, d.message.clone(), d.location.subject.clone());
+            let declarations = (d.code == DiagnosticCode::DuplicateLabel)
+                .then(|| (d.location.clone(), d.previous_declaration.clone()));
+            let key = (
+                d.code,
+                d.message.clone(),
+                d.location.subject.clone(),
+                d.scene.clone(),
+                declarations,
+            );
             seen.insert(key)
         });
         Self {

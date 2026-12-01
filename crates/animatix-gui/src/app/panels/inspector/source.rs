@@ -13,7 +13,11 @@ pub(super) fn direct_declaration(
     let mut found = Vec::new();
     collect(statements, scene, label, actor_type, &mut found);
     match found.as_slice() {
-        [Some(span)] if runtime_span == Some(span) && span.start_line > 0 && span.start_col > 0 => {
+        [Some(span)]
+            if runtime_span.is_some_and(|runtime| runtime.matches_source_range(*span))
+                && span.start_line > 0
+                && span.start_col > 0 =>
+        {
             Some(*span)
         },
         _ => None,

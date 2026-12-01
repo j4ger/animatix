@@ -66,6 +66,15 @@ impl Timeline {
         // Construction uses the same cache-invalidating mutation paths as
         // edits, but a newly built document starts its edit history at zero.
         timeline.eval_caches.content_epoch.set(0);
+        if let Some(context) = &timeline.env.function_context {
+            for diagnostic in &mut diagnostics {
+                if diagnostic.location.path.is_none()
+                    && let Some(file) = diagnostic.location.source_file
+                {
+                    diagnostic.location.path = context.source_files.get(&file).cloned();
+                }
+            }
+        }
         BuildReport::new(timeline, diagnostics)
     }
 }

@@ -1,4 +1,8 @@
 use std::borrow::Cow;
+use std::path::Path;
+
+use crate::app::commands::Command;
+use animatix_syntax::diagnostics::DiagnosticLocation;
 
 use animatix_i18n::FluentArgs;
 pub(crate) use animatix_i18n::diagnostics::diagnostic_message;
@@ -12,6 +16,7 @@ struct AnimDiagnostic<'a> {
     diagnostic: &'a Diagnostic,
     message: Cow<'a, str>,
     phase: String,
+    previous_label: Option<String>,
 }
 
 impl DiagnosticEntry for AnimDiagnostic<'_> {
@@ -31,6 +36,15 @@ impl DiagnosticEntry for AnimDiagnostic<'_> {
         self.diagnostic.location.column
     }
 
+    fn path(&self) -> Option<&Path> {
+        self.diagnostic.location.path.as_deref()
+    }
+
+    fn related_location(&self) -> Option<(&str, DiagnosticTarget)> {
+        let location = self.diagnostic.previous_declaration.as_ref()?;
+        Some((self.previous_label.as_deref()?, target_for(location)?))
+    }
+
     fn phase_label(&self) -> Option<&str> {
         Some(&self.phase)
     }
@@ -42,6 +56,34 @@ impl DiagnosticEntry for AnimDiagnostic<'_> {
             DiagnosticPhase::Render => diag::PHASE_COMPILE,
         })
     }
+}
+
+fn target_for(location: &DiagnosticLocation) -> Option<DiagnosticTarget> {
+    Some(DiagnosticTarget {
+        path: location.path.clone(),
+        line: location.line?.saturating_sub(1),
+        column: location.column.unwrap_or(1).saturating_sub(1),
+    })
+}
+
+pub(crate) fn navigation_command(target: DiagnosticTarget) -> Command {
+    match target.path {
+        Some(path) => Command::OpenFileAt(path, target.line, target.column),
+        None => Command::ScrollToLine(target.line, target.column),
+    }
+}
+
+pub(crate) fn diagnostic_command(location: &DiagnosticLocation) -> Option<Command> {
+    target_for(location).map(navigation_command)
+}
+
+fn position_label(location: &DiagnosticLocation) -> Option<String> {
+    let line = location.line?;
+    let column = location.column.unwrap_or(1);
+    Some(match &location.path {
+        Some(path) => format!("{}:{line}:{column}", path.display()),
+        None => format!("{line}:{column}"),
+    })
 }
 
 pub(crate) fn diagnostic_counts(ui: &egui::Ui, errors: usize, warnings: usize) -> String {
@@ -68,7 +110,23 @@ pub(crate) fn diagnostics_list(
         .iter()
         .map(|diagnostic| AnimDiagnostic {
             diagnostic,
-            message: diagnostic_message(language, diagnostic),
+            message: {
+                let message = diagnostic_message(language, diagnostic);
+                if diagnostic.previous_declaration.is_some()
+                    && let Some(location) = position_label(&diagnostic.location)
+                {
+                    Cow::Owned(format!("{message}\n{location}"))
+                } else {
+                    message
+                }
+            },
+            previous_label: diagnostic
+                .previous_declaration
+                .as_deref()
+                .and_then(position_label)
+                .map(|location| {
+                    with_arg(language, "gui-diagnostic-previous-declaration", "location", location)
+                }),
             phase: text_for(
                 language,
                 match diagnostic.phase {

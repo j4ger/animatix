@@ -1,5 +1,5 @@
 use animatix_syntax::diagnostics::{
-    Diagnostic, DiagnosticCode, DiagnosticPhase, format_diagnostic_with_source,
+    Diagnostic, DiagnosticCode, DiagnosticPhase, format_diagnostic, format_diagnostic_with_source,
 };
 use clap::ValueEnum;
 
@@ -74,7 +74,17 @@ pub fn emit_check_report(
                 println!("{file_label}: OK (no diagnostics)");
             } else {
                 for diag in &diagnostics {
-                    println!("{}", format_diagnostic_with_source(diag, source));
+                    let formatted = if diag
+                        .location
+                        .path
+                        .as_deref()
+                        .is_some_and(|path| path != std::path::Path::new(file_label))
+                    {
+                        format_diagnostic(diag)
+                    } else {
+                        format_diagnostic_with_source(diag, source)
+                    };
+                    println!("{formatted}");
                 }
                 let (shown, folded) = fold_hints(&semantic);
                 for diag in shown {
@@ -149,7 +159,7 @@ pub fn backticked_label(message: &str) -> Option<String> {
 
 /// Shared diagnostic JSON schema; `phase` distinguishes build and analyzer.
 pub fn diagnostic_to_json(d: &Diagnostic) -> serde_json::Value {
-    serde_json::json!({
+    let mut value = serde_json::json!({
         "line": d.location.line,
         "col": d.location.column,
         "end_line": d.location.end_line,
@@ -158,7 +168,23 @@ pub fn diagnostic_to_json(d: &Diagnostic) -> serde_json::Value {
         "code": d.code.to_string(),
         "severity": d.severity.to_string(),
         "phase": d.phase.to_string(),
-    })
+    });
+    if let Some(path) = &d.location.path {
+        value["file"] = serde_json::json!(path);
+    }
+    if let Some(scene) = &d.scene {
+        value["scene"] = serde_json::json!(scene);
+    }
+    if let Some(previous) = &d.previous_declaration {
+        value["previous_declaration"] = serde_json::json!({
+            "file": previous.path,
+            "line": previous.line,
+            "col": previous.column,
+            "end_line": previous.end_line,
+            "end_col": previous.end_col,
+        });
+    }
+    value
 }
 
 /// Semantic diagnostics use the same keys as [`diagnostic_to_json`].

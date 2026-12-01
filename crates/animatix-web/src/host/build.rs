@@ -121,7 +121,8 @@ pub fn build_prepared(
         diagnostics.push(DiagnosticDto {
             localized: Vec::new(), severity: "warning".to_string(), phase: "build", file: None, code: "vars-not-applied".to_string(),
             message: "Build-time variable overrides reach a single-scene document only; this composition keeps each scene's own defaults.".to_string(),
-            subject: None, line: None, column: None, span: None,
+            subject: None, line: None, column: None, end_line: None, end_column: None, scene: None,
+            previous_declaration: None, span: None,
         });
     }
     let (duration_s, width, height) = document_extent(&target);

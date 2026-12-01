@@ -52,6 +52,15 @@ test("draft diagnostics add recovery issues without obscuring compiler locations
   assert.deepEqual(mergeSourceDiagnostics([primary], [duplicate, downstream, separate]), [primary, downstream, separate]);
 });
 
+test("collisions preserve scene and previous declaration when multiple instances share a source range", () => {
+  const base = {phase: "build", code: "duplicate-label", file: "parts.amx", line: 9, column: 3, subject: "galaxy.disk"};
+  const first = {...base, scene: "First", previous_declaration: {file: "left.amx", line: 2, column: 1}};
+  const second = {...first, scene: "Second"};
+  const otherParent = {...first, previous_declaration: {file: "right.amx", line: 2, column: 1}};
+  assert.deepEqual(mergeSourceDiagnostics([first, second, otherParent, {...first}], [base]),
+    [first, second, otherParent]);
+});
+
 test("standalone player labels and graphics failure explanation use the embed language", async () => {
   const { playerLabels } = await import("../embed/src/player/labels.js");
   const zh = playerLabels("zh-Hans");

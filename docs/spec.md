@@ -674,7 +674,12 @@ circle: Ellipse, at: (100, 100) [2s]
 > analyzer also flags same-scope duplicates, and `// lint-disable:
 > duplicate-label` suppresses the analyzer form). Reusing a label under another
 > container re-parents the shared entity and leaves the old scope without that
-> child. Scenes are separate namespaces: the same label may appear in different
+> child. The build warning points to the declaration that moves the actor and
+> the declaration under its previous parent, including file and range when known.
+> For a component instance, the generated Group points to the instance label.
+> Studio can open either declaration in its source file. The web editor can
+> select either location in the editable file and shows
+> the module path for imported declarations. Scenes are separate namespaces: the same label may appear in different
 > scenes.
 
 > **Unused declarations.** A `let` binding nothing reads is a **warning**. An

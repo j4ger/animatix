@@ -25,7 +25,8 @@ pub enum SourceAccess {
 #[derive(Clone, Debug)]
 pub struct ModuleGraph {
     pub(super) files: HashMap<FileId, ParsedModule>,
-    pub(super) next_id: u32,
+    /// Stable identities across cache invalidation and temporary editor source overrides.
+    pub(super) source_ids: HashMap<PathBuf, FileId>,
     pub(super) paths: HashMap<PathBuf, FileId>,
     /// In-memory source overrides and normalized path identity.
     pub(super) sources: super::source_map::SourceMap,
@@ -106,6 +107,8 @@ pub struct FunctionModule {
 /// Lexical source data required by normal function evaluation.
 #[derive(Clone, Debug, Default)]
 pub struct FunctionContext {
+    /// Source paths for spans retained when flattening modules and expanding components.
+    pub source_files: Arc<HashMap<FileId, PathBuf>>,
     /// Function bindings visible to the entry program after unaliased imports.
     pub visible: Arc<HashMap<String, FnTemplate>>,
     /// Per-source-module lexical scopes, keyed by canonical source path.

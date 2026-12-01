@@ -25,6 +25,8 @@ pub enum Effect {
 #[derive(Debug, Clone)]
 pub enum Command {
     OpenFile(PathBuf),
+    /// Open a source file and focus the zero-based line and character column.
+    OpenFileAt(PathBuf, usize, usize),
     Save,
     Reload,
     ReloadPlugins,

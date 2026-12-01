@@ -183,7 +183,7 @@ struct GuiShell {
     narration_takes: narration_takes::NarrationTakes,
     rebuild_worker: RebuildWorker,
     load_worker: LoadWorker,
-    pending_open: Option<LoadToken>,
+    pending_open: Option<(LoadToken, Option<(usize, usize)>)>,
     plugin_manager: DocumentPluginManager,
     external_commands: CommandQueue,
     shortcut_registry: ShortcutRegistry,

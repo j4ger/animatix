@@ -160,7 +160,7 @@ impl GuiShell {
         let errors = diagnostics.iter().filter(|d| d.is_error()).count();
         let warnings = diagnostics.len() - errors;
         let mut close = false;
-        let mut scroll_to: Option<(usize, usize)> = None;
+        let mut scroll_to = None;
 
         let overlay = egui::Area::new(egui::Id::unique("diagnostics_peek"))
             .order(egui::Order::Foreground)
@@ -243,7 +243,9 @@ impl GuiShell {
                                     &mut close,
                                 )
                             {
-                                scroll_to = Some((target.line, target.column));
+                                scroll_to = Some(
+                                    crate::app::components::diagnostics::navigation_command(target),
+                                );
                                 close = true;
                             }
                         });
@@ -251,10 +253,8 @@ impl GuiShell {
             })
             .response;
 
-        if let Some((line, column)) = scroll_to {
-            self.ui_store
-                .pending_actions
-                .push_back(Command::ScrollToLine(line, column).into());
+        if let Some(command) = scroll_to {
+            self.ui_store.pending_actions.push_back(command.into());
         }
 
         let escape = ui.ctx().input(|i| i.key_pressed(egui::Key::Escape));

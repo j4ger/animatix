@@ -77,10 +77,12 @@ impl GuiShell {
         }
 
         for response in self.load_worker.poll() {
-            if self.pending_open != Some(response.token) {
+            let Some((_, position)) =
+                self.pending_open.take_if(|(token, _)| *token == response.token)
+            else {
                 continue;
-            }
-            self.pending_open = None;
+            };
+            let opened_path = response.path.clone();
             let effects = crate::app::handlers::file::handle_open_file_response(
                 &mut self.document_store,
                 &mut self.workspace_store,
@@ -90,6 +92,11 @@ impl GuiShell {
                 response,
             );
             self.apply_effects(effects);
+            if let Some((line, column)) = position
+                && self.document_store.source.file_path() == opened_path
+            {
+                self.handle_command(Command::ScrollToLine(line, column));
+            }
             // Offer recovery before autosave can overwrite the sidecar.
             self.detect_recovery_prompt();
         }
@@ -292,7 +299,7 @@ impl GuiShell {
                     ) {
                         self.ui_store
                             .pending_actions
-                            .push_back(Command::ScrollToLine(target.line, target.column).into());
+                            .push_back(components::diagnostics::navigation_command(target).into());
                     }
                 }
             });

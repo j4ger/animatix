@@ -38,6 +38,9 @@ impl Command {
     /// Display label only. Undo and redo restore snapshots without rerunning the command.
     pub fn label(&self) -> String {
         match self {
+            Self::OpenFileAt(path, line, column) => {
+                format!("Open {}:{}:{}", path.display(), line + 1, column + 1)
+            },
             Self::OpenFile(path) => format!("Open {}", path.display()),
             Self::Save => "Save".to_string(),
             Self::Reload => "Reload".to_string(),

@@ -498,7 +498,7 @@ impl<'a> StmtExpander<'a> {
                     *diagnostic = diagnostic.clone().with_ast_span(span);
                 }
             }
-            let instance_stmts = carry_instance_array_index(instance_stmts, array_index);
+            let instance_stmts = carry_instance_declaration(instance_stmts, array_index, span);
             merge_registry(self.registry, instance_registry);
             self.output.extend(instance_stmts);
         } else {

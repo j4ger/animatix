@@ -155,6 +155,7 @@ gui-action-show-source = 显示源码
 gui-action-switch = 切换
 gui-assets-current-build = 当前构建使用的资源
 gui-curves-seek-help = 以场景内秒数为单位 · 拖动可在预览中定位。曲线为只读。
+gui-diagnostic-previous-declaration = 先前的声明位于 { $location }
 gui-diagnostic-all-clear = 没有诊断信息
 gui-editor-first-error = 点击跳到第一个错误
 gui-editor-first-warning = 点击跳到第一个警告

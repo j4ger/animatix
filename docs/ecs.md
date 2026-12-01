@@ -162,7 +162,7 @@ Rules:
 | Component | Data | Presence |
 |---|---|---|
 | `EntityMeta` | id, label, actor_type, first_seen_ms, visible, locked, camera_follow, parallax, hidden_by_default | optional (reads fall back to `EntityMeta::DEFAULT`) |
-| `decl_span` | `animatix_syntax::ast::Span` of the actor declaration (absent when the parser had none) | optional |
+| `decl_span` | Original `animatix_syntax::ast::Span` of the actor declaration (absent when the parser had none). A subsequent reparent keeps its own diagnostic location on the hierarchy component | optional |
 | `ActorCaps` | category, child_processing, shape, text, flags | every entity (`RequiredStore<ActorCaps>`) |
 | `BehaviorId` | Enabled `BUILT_INS` row indices; extensions are assigned after the built-in rows | every entity (`RequiredStore<BehaviorId>`) |
 | `SceneHierarchyComponent` | `parent: Option<EntityId>`, `children: Vec<EntityId>` | every entity (`RequiredStore<SceneHierarchyComponent>`) |

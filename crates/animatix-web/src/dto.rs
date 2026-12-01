@@ -1,7 +1,9 @@
 //! Serializable diagnostic shape crossing the wasm boundary to the JS shell.
 
 use animatix_i18n::{Language, diagnostics::diagnostic_message};
-use animatix_syntax::diagnostics::{Diagnostic, DiagnosticPhase, DiagnosticSeverity};
+use animatix_syntax::diagnostics::{
+    Diagnostic, DiagnosticLocation, DiagnosticPhase, DiagnosticSeverity,
+};
 use serde::Serialize;
 
 /// A flattened, JSON-friendly diagnostic for the web editor.
@@ -20,14 +22,44 @@ pub struct DiagnosticDto {
     /// Display texts from the same Fluent catalog as Studio.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub localized: Vec<LocalizedDiagnostic>,
+    /// Named composition scene that produced this diagnostic.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene: Option<String>,
     /// Subject the diagnostic refers to, when known.
     pub subject: Option<String>,
     /// 1-based source line, when known.
     pub line: Option<usize>,
     /// 1-based source column (character offset), when known.
     pub column: Option<usize>,
+    /// End of the authored range, exclusive, in one-based character coordinates.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_line: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_column: Option<usize>,
+    /// Actor declaration that established the previous parent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub previous_declaration: Option<DeclarationLocationDto>,
     /// Byte-offset range into the source text, when known.
     pub span: Option<[usize; 2]>,
+}
+
+/// Original source range for a related actor declaration.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct DeclarationLocationDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    pub line: Option<usize>,
+    pub column: Option<usize>,
+    pub end_line: Option<usize>,
+    pub end_column: Option<usize>,
+}
+
+fn module_file(location: &DiagnosticLocation) -> Option<String> {
+    location
+        .path
+        .as_deref()
+        .filter(|path| *path != std::path::Path::new(crate::host::ENTRY_PATH))
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
 /// One available translation of a canonical diagnostic.
@@ -52,12 +84,6 @@ impl DiagnosticDto {
             DiagnosticPhase::Build => "build",
             DiagnosticPhase::Render => "render",
         };
-        let file = d
-            .location
-            .path
-            .as_deref()
-            .filter(|path| *path != std::path::Path::new(crate::host::ENTRY_PATH))
-            .map(|path| path.to_string_lossy().into_owned());
         let localized = Language::ALL
             .into_iter()
             .filter_map(|language| {
@@ -72,12 +98,24 @@ impl DiagnosticDto {
             localized,
             severity: severity.to_string(),
             phase,
-            file,
+            file: module_file(&d.location),
             code: d.code.to_string(),
             message: d.message.clone(),
+            scene: d.scene.clone(),
             subject: d.location.subject.clone(),
             line: d.location.line,
             column: d.location.column,
+            end_line: d.location.end_line,
+            end_column: d.location.end_col,
+            previous_declaration: d.previous_declaration.as_deref().map(|previous| {
+                DeclarationLocationDto {
+                    file: module_file(previous),
+                    line: previous.line,
+                    column: previous.column,
+                    end_line: previous.end_line,
+                    end_column: previous.end_col,
+                }
+            }),
             span: d.location.span.as_ref().map(|r| [r.start, r.end]),
         }
     }

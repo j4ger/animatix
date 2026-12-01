@@ -182,7 +182,8 @@ fn append_cue_markers(
                 _ => continue,
             };
             for name in &group.names {
-                if timeline.named_cue_span(name) != Some(*span) {
+                if !timeline.named_cue_span(name).is_some_and(|cue| cue.matches_source_range(*span))
+                {
                     continue;
                 }
                 // A group span covers the body too; find the cue header in this file.

@@ -34,13 +34,13 @@ pub struct ParsedSource {
     pub token_issues: Vec<crate::token::TokenIssue>,
 }
 
-pub(super) fn parse_impl(source: &str) -> ParsedSource {
+pub(crate) fn parse_impl(source: &str, file: Option<crate::module::FileId>) -> ParsedSource {
     let warnings = Rc::new(RefCell::new(Vec::new()));
     let (tokens, token_issues) = crate::token::tokenize_with_issues(source);
     let spanned = token_parser::spanned_with_source(source, &tokens);
     let input = token_parser::as_input(&spanned);
     let ((ast, errors), occurrences, headers) = crate::occurrence::with_occurrences(|| {
-        super::api::parser_with_source(source, Rc::clone(&warnings))
+        super::api::parser_with_source(source, file, Rc::clone(&warnings))
             .parse(input)
             .into_output_errors()
     });

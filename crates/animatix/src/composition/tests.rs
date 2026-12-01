@@ -94,6 +94,26 @@ fn build_cross_file(
     )
 }
 
+#[test]
+fn reparent_of_a_carried_actor_reports_its_prior_scene_declaration() {
+    let (dir, report) = build_cross_file(
+        "carry-reparent",
+        "# Later\n#0s\nholder: Group {\n  title: Text\n}\n",
+        "#1s\npersist(target: title)\nplay scenes::Later",
+    );
+    assert_no_errors(&report);
+    let warning = report
+        .diagnostics
+        .iter()
+        .find(|d| d.code == DiagnosticCode::DuplicateLabel)
+        .unwrap();
+    assert_eq!(warning.location.path.as_ref().unwrap(), &dir.path().join("scenes.amx"));
+    assert_eq!(warning.location.line, Some(4));
+    let previous = warning.previous_declaration.as_ref().unwrap();
+    assert_eq!(previous.path.as_ref().unwrap(), &dir.path().join("main.amx"));
+    assert_eq!(previous.line, Some(5));
+}
+
 /// The 500 ms window before `intro_dur` is where a `play` transition overlaps
 /// backwards into the outgoing scene.
 fn blend_in_window(comp: &Composition, intro_dur: f64) -> TransitionBlend {
