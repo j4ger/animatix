@@ -7,7 +7,7 @@ use animatix_syntax::diagnostics::DiagnosticLocation;
 use animatix_i18n::FluentArgs;
 pub(crate) use animatix_i18n::diagnostics::diagnostic_message;
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticPhase};
-use eparts::widget::diagnostics::{DiagnosticEntry, DiagnosticTarget};
+use eparts::widget::diagnostics::{DiagnosticEntry, DiagnosticSourceTarget, DiagnosticTarget};
 
 use crate::app::design_tokens::semantic::diagnostic as diag;
 use crate::app::i18n::{current_language, format, text, text_for, with_arg};
@@ -40,7 +40,7 @@ impl DiagnosticEntry for AnimDiagnostic<'_> {
         self.diagnostic.location.path.as_deref()
     }
 
-    fn related_location(&self) -> Option<(&str, DiagnosticTarget)> {
+    fn related_location(&self) -> Option<(&str, DiagnosticSourceTarget)> {
         let location = self.diagnostic.previous_declaration.as_ref()?;
         Some((self.previous_label.as_deref()?, target_for(location)?))
     }
@@ -58,18 +58,21 @@ impl DiagnosticEntry for AnimDiagnostic<'_> {
     }
 }
 
-fn target_for(location: &DiagnosticLocation) -> Option<DiagnosticTarget> {
-    Some(DiagnosticTarget {
+fn target_for(location: &DiagnosticLocation) -> Option<DiagnosticSourceTarget> {
+    Some(DiagnosticSourceTarget {
         path: location.path.clone(),
-        line: location.line?.saturating_sub(1),
-        column: location.column.unwrap_or(1).saturating_sub(1),
+        position: DiagnosticTarget {
+            line: location.line?.saturating_sub(1),
+            column: location.column.unwrap_or(1).saturating_sub(1),
+        },
     })
 }
 
-pub(crate) fn navigation_command(target: DiagnosticTarget) -> Command {
+pub(crate) fn navigation_command(target: DiagnosticSourceTarget) -> Command {
+    let DiagnosticTarget { line, column } = target.position;
     match target.path {
-        Some(path) => Command::OpenFileAt(path, target.line, target.column),
-        None => Command::ScrollToLine(target.line, target.column),
+        Some(path) => Command::OpenFileAt(path, line, column),
+        None => Command::ScrollToLine(line, column),
     }
 }
 
@@ -104,7 +107,7 @@ pub(crate) fn diagnostics_list(
     ui: &mut egui::Ui,
     diagnostics: &[Diagnostic],
     visible: &mut bool,
-) -> Option<DiagnosticTarget> {
+) -> Option<DiagnosticSourceTarget> {
     let language = current_language(ui.ctx());
     let wrapped: Vec<_> = diagnostics
         .iter()
@@ -139,7 +142,9 @@ pub(crate) fn diagnostics_list(
         .collect();
     let title = text(ui, "gui-diagnostics-title");
     let close = text(ui, "gui-diagnostics-close");
-    eparts::widget::diagnostics::diagnostics_list_with_labels(ui, &wrapped, visible, &title, &close)
+    eparts::widget::diagnostics::diagnostics_list_with_sources(
+        ui, &wrapped, visible, &title, &close,
+    )
 }
 
 #[cfg(test)]

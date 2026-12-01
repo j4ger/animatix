@@ -7,14 +7,21 @@ use crate::tokens::theme::{Theme, theme};
 use crate::tokens::typography::TextRole;
 
 /// Where to place the cursor after clicking a diagnostic.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct DiagnosticTarget {
-    /// File owning this location, if known.
-    pub path: Option<std::path::PathBuf>,
     /// 0-indexed source line.
     pub line: usize,
     /// 0-indexed source column.
     pub column: usize,
+}
+
+/// A cursor position together with the source file to open, when known.
+#[derive(Clone, Debug)]
+pub struct DiagnosticSourceTarget {
+    /// Source file containing the diagnostic. An absent path refers to the open document.
+    pub path: Option<std::path::PathBuf>,
+    /// Zero-based position within that document.
+    pub position: DiagnosticTarget,
 }
 
 /// Trait abstracting over a diagnostic entry so the widget is decoupled
@@ -35,7 +42,7 @@ pub trait DiagnosticEntry {
         None
     }
     /// Optional related location with a display label and navigation target.
-    fn related_location(&self) -> Option<(&str, DiagnosticTarget)> {
+    fn related_location(&self) -> Option<(&str, DiagnosticSourceTarget)> {
         None
     }
     /// Optional human-readable phase label (e.g. "parse", "build").
@@ -75,11 +82,24 @@ pub fn diagnostics_list_with_labels<T: DiagnosticEntry>(
     title: &str,
     close: &str,
 ) -> Option<DiagnosticTarget> {
+    diagnostics_list_with_sources(ui, diagnostics, visible, title, close)
+        .map(|target| target.position)
+}
+
+/// Render the labeled card and return the file and cursor position for either
+/// the primary diagnostic or its related location.
+pub fn diagnostics_list_with_sources<T: DiagnosticEntry>(
+    ui: &mut egui::Ui,
+    diagnostics: &[T],
+    visible: &mut bool,
+    title: &str,
+    close: &str,
+) -> Option<DiagnosticSourceTarget> {
     if diagnostics.is_empty() {
         return None;
     }
 
-    let mut clicked_target: Option<DiagnosticTarget> = None;
+    let mut clicked_target = None;
     let t = theme(ui);
     let s = spatial(ui);
 
@@ -181,7 +201,7 @@ fn diagnostic_row<T: DiagnosticEntry>(
     is_last: bool,
     t: &Theme,
     s: crate::tokens::spatial::Spatial,
-) -> Option<DiagnosticTarget> {
+) -> Option<DiagnosticSourceTarget> {
     let available = ui.available_width();
     let accent_color = if diagnostic.is_error() {
         t.palette.status.error
@@ -267,12 +287,45 @@ fn diagnostic_row<T: DiagnosticEntry>(
     if response.clicked() {
         let line = diagnostic.line()?.saturating_sub(1);
         let column = diagnostic.column().map(|c| c.saturating_sub(1)).unwrap_or(0);
-        Some(DiagnosticTarget {
+        Some(DiagnosticSourceTarget {
             path: diagnostic.path().map(std::path::Path::to_owned),
-            line,
-            column,
+            position: DiagnosticTarget { line, column },
         })
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Entry;
+
+    impl DiagnosticEntry for Entry {
+        fn is_error(&self) -> bool {
+            false
+        }
+        fn message(&self) -> &str {
+            "warning"
+        }
+        fn line(&self) -> Option<usize> {
+            Some(2)
+        }
+        fn column(&self) -> Option<usize> {
+            Some(3)
+        }
+    }
+
+    #[test]
+    fn single_document_widgets_keep_their_copyable_cursor_target() {
+        let target = DiagnosticTarget { line: 1, column: 2 };
+        let copy = target;
+        assert_eq!((copy.line, target.column), (1, 2));
+        assert!(Entry.path().is_none() && Entry.related_location().is_none());
+        let _: fn(&mut egui::Ui, &[Entry], &mut bool) -> Option<DiagnosticTarget> =
+            diagnostics_list;
+        let _: fn(&mut egui::Ui, &[Entry], &mut bool, &str, &str) -> Option<DiagnosticTarget> =
+            diagnostics_list_with_labels;
     }
 }
