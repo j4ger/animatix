@@ -46,6 +46,142 @@ fn is_red(frame: &RenderedFrame, x: usize, y: usize) -> bool {
 }
 
 #[test]
+fn imported_glb_preserves_nearest_and_linear_in_both_depth_modes() {
+    use animatix::scene::Draw;
+    use animatix::timeline::{BuildOptions, SpatialDepthMode, assets::AssetCache};
+    use std::sync::Arc;
+
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let mut assets = AssetCache::new();
+    assets
+        .insert_model_bytes(
+            "dual-filter.glb",
+            include_bytes!("../../tests/fixtures/dual-filter.glb"),
+        )
+        .unwrap();
+    let report = Timeline::build_with_options(
+        &common::parse(
+            r#"
+config { canvas_size:(480,260) }
+#0s
+stage: Space3D, at:(240,130), view:"front" {
+    sample: Mesh3D, source:"dual-filter.glb", unit_scale:98, shade:"flat"
+}
+"#,
+        ),
+        &Default::default(),
+        BuildOptions::default().with_asset_cache(Arc::new(assets)),
+    );
+    assert!(!report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
+    let dims = SceneDimensions {
+        width: 480,
+        height: 260,
+    };
+    for spatial_depth in [SpatialDepthMode::Gpu, SpatialDepthMode::Reference] {
+        let (pixels, program) = renderer
+            .render_timeline_observable(
+                &report.output,
+                0.,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            program.scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })),
+            spatial_depth == SpatialDepthMode::Gpu,
+        );
+        assert_eq!(px(&pixels, 98, 130), [255, 0, 0, 255]);
+        assert_eq!(px(&pixels, 147, 130), [0, 0, 255, 255]);
+        for x in [333, 382] {
+            let [r, g, b, a] = px(&pixels, x, 130);
+            assert!(
+                r > 40 && b > 40 && g == 0 && a == 255,
+                "{spatial_depth:?}: {r}, {g}, {b}, {a}"
+            );
+        }
+    }
+}
+
+#[test]
+fn imported_glb_selects_distinct_min_and_mag_filters_in_both_depth_modes() {
+    use animatix::scene::Draw;
+    use animatix::timeline::{BuildOptions, SpatialDepthMode, assets::AssetCache};
+    use std::sync::Arc;
+
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let mut assets = AssetCache::new();
+    assets
+        .insert_model_bytes(
+            "mixed-filter.glb",
+            include_bytes!("../../tests/fixtures/mixed-filter.glb"),
+        )
+        .unwrap();
+    let report = Timeline::build_with_options(
+        &common::parse(
+            r#"
+config { canvas_size:(1200,420) }
+#0s
+stage: Space3D, at:(600,210), view:"front" {
+    sample: Mesh3D, source:"mixed-filter.glb", unit_scale:100, shade:"flat"
+}
+"#,
+        ),
+        &Default::default(),
+        BuildOptions::default().with_asset_cache(Arc::new(assets)),
+    );
+    assert!(!report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
+    // The same mesh covers 400 subpixels at 1x and 700 at 1.75x. The fixed
+    // 512-texel texture therefore crosses the threshold solely through output scaling.
+    for (width, height, half_spacing, minified) in [
+        (1200usize, 420usize, 120, true),
+        (2100, 735, 210, false),
+        (1200, 420, 120, true),
+    ] {
+        let dims = SceneDimensions {
+            width: width as u32,
+            height: height as u32,
+        };
+        for spatial_depth in [SpatialDepthMode::Gpu, SpatialDepthMode::Reference] {
+            let (pixels, program) = renderer
+                .render_canvas_observable(
+                    &report.output,
+                    0.,
+                    dims,
+                    DebugRenderOptions {
+                        spatial_depth,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            assert_eq!(
+                program.scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })),
+                spatial_depth == SpatialDepthMode::Gpu,
+            );
+            // Both quads use the same stripes and magnification filter. Their
+            // left/right colors only diverge when the left uses nearest minification.
+            let center = width / 2;
+            let y = height / 2;
+            let difference: u32 = (center - 50..center + 50)
+                .map(|x| {
+                    let left = px(&pixels, x - half_spacing, y);
+                    let right = px(&pixels, x + half_spacing, y);
+                    u32::from(left[0].abs_diff(right[0]))
+                })
+                .sum();
+            let bounds = if minified { 800..25_501 } else { 0..200 };
+            assert!(bounds.contains(&difference), "{spatial_depth:?}, width {width}: {difference}");
+        }
+    }
+}
+
+#[test]
 fn imported_mesh_renders_textures_and_depth_on_the_gpu() {
     use animatix::scene::{Draw, SpatialShape};
     use animatix::timeline::{BuildOptions, SpatialDepthMode, assets::AssetCache};

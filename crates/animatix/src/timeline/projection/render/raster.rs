@@ -1,6 +1,6 @@
 use super::geometry::HitFace;
 use super::*;
-use crate::scene::SpatialTexture;
+use crate::scene::{SpatialTexture, SpatialTextureFilter};
 // Bound per-pixel work to objects that touch the same screen tile. Orthographic
 // depth can still change at every sample within a tile.
 const TILE_SIZE: usize = 16;
@@ -181,6 +181,7 @@ pub(super) enum SolidPaint {
         color: [f32; 4],
         uv: [[f32; 2]; 3],
         texture: SpatialTexture,
+        filter: SpatialTextureFilter,
     },
 }
 impl SolidPaint {
@@ -221,6 +222,7 @@ impl SolidPaint {
         light: V3,
         uv: [[f32; 2]; 3],
         texture: SpatialTexture,
+        raster: Affine,
     ) -> Self {
         if !flat && let Geometry::Triangle { normal, .. } = geometry {
             let shade = diffuse(dot(*normal, light));
@@ -228,7 +230,19 @@ impl SolidPaint {
                 *channel *= shade;
             }
         }
-        Self::Textured { color, uv, texture }
+        // Each triangle has affine UVs, so the filter is constant across its samples.
+        let [min, mag] = texture.filter;
+        let filter = if min != mag && texel_footprint(geometry, uv, &texture, raster) > 1. {
+            min
+        } else {
+            mag
+        };
+        Self::Textured {
+            color,
+            uv,
+            texture,
+            filter,
+        }
     }
     pub(super) fn rgba(&self, face: HitFace) -> [u8; 4] {
         match (self, face) {
@@ -243,19 +257,54 @@ impl SolidPaint {
             (Self::Lit { color, light }, HitFace::Section(normal)) => {
                 paint_rgba(*color, diffuse(dot(normal, *light)))
             },
-            (Self::Textured { color, uv, texture }, HitFace::Triangle([a, b])) => {
+            (
+                Self::Textured {
+                    color,
+                    uv,
+                    texture,
+                    filter,
+                },
+                HitFace::Triangle([a, b]),
+            ) => {
                 let uv = std::array::from_fn(|i| {
                     (1. - a - b) * f64::from(uv[0][i])
                         + a * f64::from(uv[1][i])
                         + b * f64::from(uv[2][i])
                 });
-                let [r, g, b] = texture.rgb(uv);
+                let [r, g, b] = match filter {
+                    SpatialTextureFilter::Nearest => texture.rgb_nearest(uv),
+                    SpatialTextureFilter::Linear => texture.rgb_linear(uv),
+                };
                 paint_rgba([color[0] * r, color[1] * g, color[2] * b, color[3]], 1.)
             },
             _ => unreachable!("solid paint and geometry must agree"),
         }
     }
 }
+fn texel_footprint(
+    geometry: &Geometry,
+    uv: [[f32; 2]; 3],
+    texture: &SpatialTexture,
+    raster: Affine,
+) -> f64 {
+    let Geometry::Triangle { u, v, .. } = geometry else {
+        return 0.;
+    };
+    let [a, b, c, d, _, _] = raster.as_coeffs();
+    let to_canvas = |p: kurbo::Vec2| kurbo::Vec2::new(a * p.x + c * p.y, b * p.x + d * p.y);
+    let u = to_canvas(*u);
+    let v = to_canvas(*v);
+    let area = u.cross(v).abs();
+    let gradient = |i: usize, size: u32| {
+        let delta_u = (f64::from(uv[1][i]) - f64::from(uv[0][i])) * f64::from(size);
+        let delta_v = (f64::from(uv[2][i]) - f64::from(uv[0][i])) * f64::from(size);
+        [delta_u * v.y - delta_v * u.y, delta_v * u.x - delta_u * v.x]
+    };
+    let [tx, ty] = gradient(0, texture.image.width);
+    let [sx, sy] = gradient(1, texture.image.height);
+    tx.hypot(sx).max(ty.hypot(sy)) / area
+}
+
 fn paint_rgba(color: [f32; 4], shade: f32) -> [u8; 4] {
     std::array::from_fn(|i| {
         (color[i] * if i == 3 { 1. } else { shade } * 255.).clamp(0., 255.) as u8

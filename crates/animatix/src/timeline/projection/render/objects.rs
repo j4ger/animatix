@@ -62,6 +62,7 @@ impl Timeline {
         let gpu_mesh = items.patches.is_some() && color[3] > 0.;
         let mut hidden_phase = 0.0;
         let light = items.light;
+        let raster_scale = items.raster_scale;
         let mut add_geometry = |(geometry, piece_bounds): (Geometry, Rect),
                                 paint: Option<SolidPaint>| {
             if !piece_bounds.is_finite() || piece_bounds.is_zero_area() {
@@ -151,6 +152,7 @@ impl Timeline {
                     color,
                     g.flat,
                     light,
+                    raster_scale,
                     &mut |piece, paint| add_geometry(piece, Some(paint)),
                 );
             }
@@ -547,14 +549,17 @@ fn collect_imported_mesh(
     color: [f32; 4],
     flat: bool,
     light: V3,
+    raster_scale: f64,
     add_geometry: &mut impl FnMut((Geometry, Rect), SolidPaint),
 ) {
+    let raster = Affine::scale(2. * raster_scale) * world;
     for (part, mesh) in instance.draw_parts() {
         let tint = mesh_tint(color, part.color);
         let texture = instance.replacement.as_ref().or(part.texture.as_ref());
         let pose = part_pose(instance, part, pose);
         collect_mesh(mesh, camera, pose, world, instance.scale, &mut |piece, triangle| {
-            let paint = mesh_paint(tint, flat, light, camera, &piece.0, mesh, texture, triangle);
+            let paint =
+                mesh_paint(tint, flat, light, camera, &piece.0, mesh, texture, triangle, raster);
             add_geometry(piece, paint);
         });
     }
@@ -588,9 +593,18 @@ fn mesh_paint(
     mesh: &SpatialMesh,
     texture: Option<&SpatialTexture>,
     triangle: [usize; 3],
+    raster: Affine,
 ) -> SolidPaint {
     if let Some((texture, uv)) = texture.zip(mesh.uv.as_ref()) {
-        SolidPaint::textured(tint, flat, geometry, light, triangle.map(|i| uv[i]), texture.clone())
+        SolidPaint::textured(
+            tint,
+            flat,
+            geometry,
+            light,
+            triangle.map(|i| uv[i]),
+            texture.clone(),
+            raster,
+        )
     } else {
         SolidPaint::new(tint, flat, geometry, light, camera)
     }
@@ -659,6 +673,7 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
     if items.deferred_meshes.is_empty() {
         return;
     }
+    let raster = Affine::scale(2. * items.raster_scale) * world;
     for m in items.deferred_meshes.drain(..) {
         collect_mesh(&m.mesh, cam, m.pose, world, m.scale, &mut |(geometry, bounds), triangle| {
             let paint = mesh_paint(
@@ -670,6 +685,7 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
                 &m.mesh,
                 m.texture.as_ref(),
                 triangle,
+                raster,
             );
             items.solids.push((
                 m.order,

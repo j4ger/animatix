@@ -38,13 +38,25 @@ pub struct SpatialMeshPrefix {
     pub triangle_count: usize,
 }
 
-/// An opaque mesh base-color image and its UV address modes.
+/// Sampling within the base level of a mesh texture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SpatialTextureFilter {
+    /// Sample a single texel.
+    Nearest,
+    /// Blend adjacent texels.
+    #[default]
+    Linear,
+}
+
+/// An opaque mesh base-color image and its UV sampler.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpatialTexture {
     /// Source RGBA image. The mesh samples only the RGB channels.
     pub image: peniko::ImageData,
     /// Horizontal and vertical texture addressing.
     pub wrap: [peniko::Extend; 2],
+    /// Minification and magnification filters, respectively.
+    pub filter: [SpatialTextureFilter; 2],
 }
 
 /// Shape-specific inputs for a spatial draw.

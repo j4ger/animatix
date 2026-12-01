@@ -41,6 +41,13 @@ struct Vertex {
             dot(params.sections[3], p)));
 }
 @fragment fn fs(v: Vertex) -> @location(0) vec4f {
+    // Measure the footprint on the actual raster grid before any lane is discarded.
+    var dx = vec2f(0.);
+    var dy = vec2f(0.);
+    if params.material.y > 0. {
+        dx = dpdx(v.uv);
+        dy = dpdy(v.uv);
+    }
     if crop.x.w != 0.0 {
         let pixel = vec3f(v.position.xy, 1.0);
         let local = vec2f(dot(crop.x.xyz, pixel), dot(crop.y.xyz, pixel));
@@ -50,7 +57,13 @@ struct Vertex {
         discard;
     }
     if params.material.x > 0. {
-        let rgb = v.color.rgb * textureSampleLevel(base_color, base_sampler, v.uv, 0.).rgb;
+        var texel: vec3f;
+        if params.material.y > 0. {
+            texel = textureSampleGrad(base_color, base_sampler, v.uv, dx, dy).rgb;
+        } else {
+            texel = textureSampleLevel(base_color, base_sampler, v.uv, 0.).rgb;
+        }
+        let rgb = v.color.rgb * texel;
         return vec4f(floor(clamp(rgb, vec3f(0.), vec3f(1.)) * 255.) / 255., v.color.a);
     }
     if params.light.w > 0. {

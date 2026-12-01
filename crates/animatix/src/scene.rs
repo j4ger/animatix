@@ -10,7 +10,7 @@ use kurbo::{Affine, BezPath, Rect, RoundedRect, Shape};
 pub use peniko::{BlendMode, Brush, Color, Fill, FontData, ImageBrush};
 pub use spatial::{
     FaceArtwork, SpatialLayer, SpatialMesh, SpatialMeshPrefix, SpatialPatch, SpatialShape,
-    SpatialTexture,
+    SpatialTexture, SpatialTextureFilter,
 };
 
 use crate::timeline::effects::{EffectChain, EffectRegion, PendingBackdrop};

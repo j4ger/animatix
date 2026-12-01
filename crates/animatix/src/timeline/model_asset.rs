@@ -2,11 +2,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gltf::texture::WrappingMode;
+use gltf::texture::{MagFilter, MinFilter, WrappingMode};
 use peniko::Extend;
 
 use super::image::SceneImage;
-use crate::scene::{SpatialMesh, SpatialTexture};
+use crate::scene::{SpatialMesh, SpatialTexture, SpatialTextureFilter};
 
 pub(super) const MAX_MODEL_BYTES: usize = 32 * 1024 * 1024;
 const MAX_TRIANGLES: usize = 100_000;
@@ -58,35 +58,38 @@ impl SpatialTexture {
         Self {
             image: image.data,
             wrap: [Extend::Pad; 2],
+            filter: [SpatialTextureFilter::Linear; 2],
         }
     }
 
-    pub(crate) fn rgb(&self, uv: [f64; 2]) -> [f32; 3] {
-        let mut axes =
-            uv.into_iter().zip(self.wrap).zip([self.image.width, self.image.height]).map(
-                |((coordinate, mode), size)| {
-                    let size = i64::from(size);
-                    let pixel = coordinate * size as f64 - 0.5;
-                    let start = pixel.floor() as i64;
-                    let wrap = |i: i64| match mode {
-                        Extend::Pad => i.clamp(0, size - 1),
-                        Extend::Repeat => i.rem_euclid(size),
-                        Extend::Reflect => {
-                            let index = i.rem_euclid(size * 2);
-                            index.min(size * 2 - 1 - index)
-                        },
-                    };
-                    (
-                        wrap(start) as usize,
-                        wrap(start.saturating_add(1)) as usize,
-                        (pixel - pixel.floor()) as f32,
-                    )
-                },
-            );
-        let (x0, x1, fx) = axes.next().unwrap();
-        let (y0, y1, fy) = axes.next().unwrap();
+    pub(crate) fn rgb_nearest(&self, uv: [f64; 2]) -> [f32; 3] {
+        let dimensions = [self.image.width, self.image.height];
+        let [x, y] = std::array::from_fn(|i| {
+            let size = i64::from(dimensions[i]);
+            texel(self.wrap[i], size, (uv[i] * size as f64).floor() as i64)
+        });
+        let sample = (y * self.image.width as usize + x) * 4;
+        let pixels = self.image.data.data();
+        std::array::from_fn(|i| f32::from(pixels[sample + i]) / 255.)
+    }
+
+    pub(crate) fn rgb_linear(&self, uv: [f64; 2]) -> [f32; 3] {
+        let dimensions = [self.image.width, self.image.height];
         let pixels = self.image.data.data();
         let index = |x, y| (y * self.image.width as usize + x) * 4;
+        let mut axes =
+            uv.into_iter().zip(self.wrap).zip(dimensions).map(|((coordinate, mode), size)| {
+                let size = i64::from(size);
+                let pixel = coordinate * size as f64 - 0.5;
+                let start = pixel.floor() as i64;
+                (
+                    texel(mode, size, start),
+                    texel(mode, size, start.saturating_add(1)),
+                    (pixel - pixel.floor()) as f32,
+                )
+            });
+        let (x0, x1, fx) = axes.next().unwrap();
+        let (y0, y1, fy) = axes.next().unwrap();
         let [a, b, c, d] = [index(x0, y0), index(x1, y0), index(x0, y1), index(x1, y1)];
         std::array::from_fn(|i| {
             let top = f32::from(pixels[a + i]) * (1. - fx) + f32::from(pixels[b + i]) * fx;
@@ -94,6 +97,36 @@ impl SpatialTexture {
             (top * (1. - fy) + bottom * fy) / 255.
         })
     }
+}
+
+fn texel(mode: Extend, size: i64, i: i64) -> usize {
+    (match mode {
+        Extend::Pad => i.clamp(0, size - 1),
+        Extend::Repeat => i.rem_euclid(size),
+        Extend::Reflect => {
+            let index = i.rem_euclid(size * 2);
+            index.min(size * 2 - 1 - index)
+        },
+    }) as usize
+}
+
+fn texture_filters(min: Option<MinFilter>, mag: Option<MagFilter>) -> [SpatialTextureFilter; 2] {
+    use SpatialTextureFilter::{Linear, Nearest};
+    [
+        match min {
+            Some(
+                MinFilter::Nearest
+                | MinFilter::NearestMipmapNearest
+                | MinFilter::NearestMipmapLinear,
+            ) => Nearest,
+            _ => Linear,
+        },
+        if mag == Some(MagFilter::Nearest) {
+            Nearest
+        } else {
+            Linear
+        },
+    ]
 }
 
 impl ModelAsset {
@@ -322,9 +355,9 @@ impl GlbDecoder<'_> {
         let world_vertices =
             positions.into_iter().map(|vertex| point(matrix, vertex)).collect::<Vec<_>>();
         for vertex in &world_vertices {
-            for axis in 0..3 {
-                self.bounds[0][axis] = self.bounds[0][axis].min(vertex[axis]);
-                self.bounds[1][axis] = self.bounds[1][axis].max(vertex[axis]);
+            for (axis, value) in vertex.iter().copied().enumerate() {
+                self.bounds[0][axis] = self.bounds[0][axis].min(value);
+                self.bounds[1][axis] = self.bounds[1][axis].max(value);
             }
         }
         let mesh = checked_mesh(
@@ -384,6 +417,7 @@ impl GlbDecoder<'_> {
         let sampler = texture.sampler();
         let texture_data = SpatialTexture {
             image: decode_texture(bytes)?,
+            filter: texture_filters(sampler.min_filter(), sampler.mag_filter()),
             wrap: [sampler.wrap_s(), sampler.wrap_t()].map(|mode| match mode {
                 WrappingMode::ClampToEdge => Extend::Pad,
                 WrappingMode::Repeat => Extend::Repeat,

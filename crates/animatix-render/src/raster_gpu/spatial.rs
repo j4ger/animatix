@@ -4,7 +4,7 @@ mod mesh;
 #[path = "spatial_pipeline.rs"]
 mod setup;
 use super::spatial_grid::SpatialGrid;
-use animatix::scene::{SpatialLayer, SpatialShape};
+use animatix::scene::{SpatialLayer, SpatialShape, SpatialTexture, SpatialTextureFilter};
 use kurbo::Point;
 use std::ops::Range;
 use wgpu::{Device, TextureView, util::DeviceExt};
@@ -58,7 +58,7 @@ pub(super) struct SpatialGpu {
     no_crop: wgpu::Buffer,
     blank_view: TextureView,
     sampler: wgpu::Sampler,
-    mesh_samplers: [Option<wgpu::Sampler>; 9],
+    mesh_samplers: [Option<wgpu::Sampler>; 36],
     resolve: Option<wgpu::RenderPipeline>,
 
     slots: [Option<(TextureView, TextureView)>; 4],
@@ -136,7 +136,7 @@ impl SpatialGpu {
             no_crop,
             blank_view,
             sampler,
-            mesh_samplers: Default::default(),
+            mesh_samplers: std::array::from_fn(|_| None),
             resolve: None,
         }
     }
@@ -420,30 +420,19 @@ impl SpatialGpu {
                     uniform[16..19].copy_from_slice(&light.unwrap_or_default());
                     uniform[19] = f32::from(light.is_some());
                     uniform[20] = f32::from(texture.is_some());
-                    for (index, plane) in
-                        patch.section_planes.iter().take(SECTION_PLANES).enumerate()
-                    {
-                        let base = 24 + index * 4;
-                        let shift = plane[0] * model_origin[0]
-                            + plane[1] * model_origin[1]
-                            + plane[2] * model_origin[2];
-                        uniform[base..base + 4].copy_from_slice(&[
-                            plane[0] as f32,
-                            plane[1] as f32,
-                            plane[2] as f32,
-                            (plane[3] + shift) as f32,
-                        ]);
-                    }
-                    for index in patch.section_planes.len().min(SECTION_PLANES)..SECTION_PLANES {
-                        uniform[24 + index * 4 + 3] = 1.;
-                    }
+                    uniform[21] = f32::from(
+                        texture
+                            .as_ref()
+                            .is_some_and(|texture| texture.filter[0] != texture.filter[1]),
+                    );
+                    mesh_section_planes(&mut uniform[24..], &patch.section_planes, model_origin);
                     let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Spatial mesh view"),
                         contents: bytemuck::cast_slice(&uniform),
                         usage: wgpu::BufferUsages::UNIFORM,
                     });
                     let sampler = texture.as_ref().map_or(&self.sampler, |texture| {
-                        mesh_sampler(device, &mut self.mesh_samplers, texture.wrap)
+                        mesh_sampler(device, &mut self.mesh_samplers, texture)
                     });
                     let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                         label: Some("Spatial mesh view"),
@@ -592,23 +581,41 @@ fn resolve_pipeline(device: &Device) -> wgpu::RenderPipeline {
     })
 }
 
+fn mesh_section_planes(planes: &mut [f32], sections: &[[f64; 4]], origin: [f64; 3]) {
+    for (index, plane) in planes.chunks_exact_mut(4).enumerate() {
+        if let Some([a, b, c, d]) = sections.get(index).copied() {
+            let shift = a * origin[0] + b * origin[1] + c * origin[2];
+            plane.copy_from_slice(&[a as f32, b as f32, c as f32, (d + shift) as f32]);
+        } else {
+            plane[3] = 1.;
+        }
+    }
+}
+
 fn mesh_sampler<'a>(
     device: &Device,
-    samplers: &'a mut [Option<wgpu::Sampler>; 9],
-    wrap: [peniko::Extend; 2],
+    samplers: &'a mut [Option<wgpu::Sampler>; 36],
+    texture: &SpatialTexture,
 ) -> &'a wgpu::Sampler {
     use wgpu::AddressMode;
-    let [u, v] = wrap.map(|mode| match mode {
+    let [u, v] = texture.wrap.map(|mode| match mode {
         peniko::Extend::Pad => AddressMode::ClampToEdge,
         peniko::Extend::Repeat => AddressMode::Repeat,
         peniko::Extend::Reflect => AddressMode::MirrorRepeat,
     });
-    samplers[wrap[0] as usize * 3 + wrap[1] as usize].get_or_insert_with(|| {
+    let [min_filter, mag_filter] = texture.filter.map(|filter| match filter {
+        SpatialTextureFilter::Linear => wgpu::FilterMode::Linear,
+        SpatialTextureFilter::Nearest => wgpu::FilterMode::Nearest,
+    });
+    let [x, y] = texture.wrap.map(|mode| mode as usize);
+    let nearest = |filter| usize::from(filter == wgpu::FilterMode::Nearest);
+    let index = (x * 3 + y) * 4 + nearest(min_filter) * 2 + nearest(mag_filter);
+    samplers[index].get_or_insert_with(|| {
         device.create_sampler(&wgpu::SamplerDescriptor {
             address_mode_u: u,
             address_mode_v: v,
-            min_filter: wgpu::FilterMode::Linear,
-            mag_filter: wgpu::FilterMode::Linear,
+            min_filter,
+            mag_filter,
             ..Default::default()
         })
     })

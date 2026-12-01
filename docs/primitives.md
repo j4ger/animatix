@@ -853,8 +853,10 @@ An unselected Mesh3D still imports and draws the whole GLB as one static actor.
 STL imports remain single meshes and do not accept `node`.
 
 STL uses `color`. Opaque GLB materials use their base color and embedded PNG or
-JPEG textures. Set `texture:"finish.png"` to replace the base-color image on a
-GLB with UVs on every primitive. The actor's `color` tints the result and
+JPEG textures. The base mip level honors the model's nearest or linear sampler
+filters; mipmap chains are not generated. Set `texture:"finish.png"` to replace
+the base-color image on a GLB with UVs on every primitive. The actor's `color`
+tints the result and
 `shade` selects `"matte"` or `"flat"`. The mesh uses face lighting.
 Web playback and the desktop presentation mode use the GPU depth layer for
 supported spaces, reusing mesh and texture uploads during camera animation.

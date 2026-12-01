@@ -139,6 +139,7 @@ struct Contents {
     serial: usize,
     authored: bool,
     light: V3,
+    raster_scale: f64,
     paint: Vec<Paint>,
 }
 
@@ -177,6 +178,14 @@ impl Timeline {
             SpatialDepthMode::Gpu => true,
             SpatialDepthMode::Reference => false,
         };
+        let hit_only = matches!(hits, Some(SpatialHitMode::Pixel(_) | SpatialHitMode::Coverage));
+        let scale = if hit_only {
+            1.
+        } else if pick {
+            self.raster_scale()
+        } else {
+            self.spatial_raster_scale()
+        };
         let mut items = Contents {
             patches: (gpu_spatial && !settings.authored && !pick).then(Vec::new),
             deferred_meshes: vec![],
@@ -187,6 +196,7 @@ impl Timeline {
             serial: 0,
             authored: settings.authored,
             light: settings.light,
+            raster_scale: scale,
             paint: vec![],
         };
         let root_sections = section_planes(settings, root_sample, Pose::ID, camera, None);
@@ -216,7 +226,6 @@ impl Timeline {
             let (x, y) = (f64::from(x), f64::from(y));
             bounds = bounds.intersect(Rect::new(x, y, x + 1., y + 1.));
         }
-        let hit_only = matches!(hits, Some(SpatialHitMode::Pixel(_) | SpatialHitMode::Coverage));
         if bounds.width() <= 0. || bounds.height() <= 0. {
             return;
         }
@@ -255,13 +264,7 @@ impl Timeline {
             out.scene.append(&items.planes[0].1.scene, None);
             return;
         }
-        let scale = if hit_only {
-            1.
-        } else if pick {
-            self.raster_scale()
-        } else {
-            self.spatial_raster_scale()
-        };
+        let scale = items.raster_scale;
         // Mounted vector artwork must stay in front of the hidden dashes at
         // the same samples as in the reference path. Until that pass can be
         // split from the GPU layer, use the hybrid path for solid-only ink.
