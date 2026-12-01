@@ -217,6 +217,7 @@
       "url",
       "source",
       "texture",
+      "node",
       "volume",
       "transcript",
       "in_point",

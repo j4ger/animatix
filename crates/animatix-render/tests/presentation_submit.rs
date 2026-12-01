@@ -632,8 +632,8 @@ block.size = (34,20,8) [1s]
 }
 
 #[test]
-fn retained_foreground_matches_full_raster_across_spatial_animation_and_edits() {
-    use animatix::timeline::Timeline;
+fn directly_composited_spatial_layers_match_full_raster_across_animation_and_edits() {
+    use animatix::{scene::Draw, timeline::Timeline};
     use animatix_render::raster_gpu::RasterGpu;
 
     let Some((device, queue, _)) = headless_device() else {
@@ -645,7 +645,7 @@ bg: Rect, at:(64,48), size:(128,96), color:hex_color("203040")
 left_view: Space3D, at:(38,48), view:"top" {
     left_box: Box3D, size:(36,25,10), shade:"flat", color:hex_color("d24129")
 }
-right_view: Space3D, at:(85,43), view:"iso" {
+right_view: Space3D, at:(56,43), view:"iso" {
     right_box: Box3D, size:(36,25,10), shade:"flat", color:hex_color("19b3d9")
 }
 #1s
@@ -665,24 +665,32 @@ right_view.view = "top" [1s]
     let mut renderer = FrameGpu::new(&device, &queue);
     let mut reference = RasterGpu::new(&device, &queue);
 
-    for (size, raster) in [
-        ([128, 96], Affine::IDENTITY),
-        ([192, 144], Affine::translate((-3.25, 1.75)) * Affine::scale(1.5)),
+    for (size, raster, format) in [
+        ([128, 96], Affine::IDENTITY, TextureFormat::Rgba8Unorm),
+        (
+            [192, 144],
+            Affine::translate((-3.25, 1.75)) * Affine::scale(1.5),
+            TextureFormat::Bgra8Unorm,
+        ),
     ] {
         let intermediate = render_target(&device, size, "retained foreground intermediate");
         let expected = render_target(&device, size, "uncached foreground reference");
-        let surface =
-            surface_target(&device, size, TextureFormat::Rgba8Unorm, "foreground surface");
+        let surface = surface_target(&device, size, format, "foreground surface");
         timeline.set_raster_scale(raster.as_coeffs()[0]);
-        for (time, alternate) in [
-            (1.0, false),
-            (1.5, false),
-            (2.0, false),
-            (1.5, true),
-            (2.0, true),
-            (1.0, false),
+        for (time, alternate, direct) in [
+            // The second target resizes a foreground whose commands are already stable.
+            (1.0, false, format == TextureFormat::Bgra8Unorm),
+            (1.5, false, true),
+            (2.0, false, true),
+            (1.5, true, false),
+            (2.0, true, true),
+            (1.0, false, false),
         ] {
             let mut scene = timeline.evaluate(time, logical);
+            assert_eq!(
+                scene.draws().iter().filter(|draw| matches!(draw, Draw::Spatial { .. })).count(),
+                2,
+            );
             // The cropped run includes out-of-bounds coverage and overlapping
             // translucent marks. A changed color exercises the texture key.
             for index in 0..10 {
@@ -707,19 +715,178 @@ right_view.view = "top" [1s]
                     }),
                 )
                 .unwrap();
+            clear_surface(&device, &queue, &intermediate, [1., 0., 1., 1.]);
             renderer
                 .present_frame(&scene, &intermediate.view, &surface.view, raster, surface.format)
                 .unwrap();
             let actual = readback(&device, &queue, &surface);
-            let expected_pixels = readback(&device, &queue, &expected);
+            let mut expected_pixels = readback(&device, &queue, &expected);
+            if format == TextureFormat::Bgra8Unorm {
+                for pixel in expected_pixels.chunks_exact_mut(4) {
+                    pixel.swap(0, 2);
+                }
+            }
             let max_delta =
                 actual.iter().zip(&expected_pixels).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
             assert!(
                 max_delta <= 2,
                 "{size:?} at {time}s, alternate={alternate}, max difference {max_delta}"
             );
+            let unchanged = readback(&device, &queue, &intermediate)
+                .chunks_exact(4)
+                .all(|pixel| pixel == [255, 0, 255, 255]);
+            assert_eq!(unchanged, direct, "{format:?}, {time}s, alternate={alternate}");
         }
     }
+}
+
+#[test]
+fn spatial_sampling_keeps_destination_subpixels_across_transforms_and_tiles() {
+    use animatix::timeline::Timeline;
+    use animatix_render::raster_gpu::RasterGpu;
+
+    let Some((device, queue, _)) = headless_device() else {
+        return skip_if_no_gpu();
+    };
+    let mut presenter = FrameGpu::new(&device, &queue);
+    let mut reference = RasterGpu::new(&device, &queue);
+
+    for (width, block_width) in [(128, 80), (1344, 1270)] {
+        let source = format!(
+            r#"
+#0s
+bg: Rect, at:({},32), size:({width},64), color:hex_color("000000")
+space: Space3D, at:({},32), view:"front" {{
+    block: Box3D, size:({block_width},32,8), shade:"flat", color:hex_color("ff0000")
+}}
+"#,
+            width / 2,
+            12 + block_width / 2
+        );
+        let (ast, errors) = animatix_syntax::parser::parse_source(&source);
+        assert!(errors.is_empty(), "{errors:?}");
+        let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
+        assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+        let timeline = report.output;
+        timeline.set_gpu_spatial(true);
+        let scene = timeline.evaluate(0., SceneDimensions { width, height: 64 });
+        let (intermediate, expected, surface) = (
+            render_target(&device, [width, 64], "spatial intermediate"),
+            render_target(&device, [width, 64], "spatial reference"),
+            surface_target(&device, [width, 64], TextureFormat::Rgba8Unorm, "spatial surface"),
+        );
+        for (dx, left) in [
+            (0.375, 128),
+            (0.375, 128),
+            (0.125, 255),
+            (0.625, 128),
+            (0.875, 0),
+            (0.375, 128),
+        ] {
+            let raster = Affine::translate((dx, 0.3125));
+            clear_surface(&device, &queue, &intermediate, [1., 0., 1., 1.]);
+            presenter
+                .present_frame(&scene, &intermediate.view, &surface.view, raster, surface.format)
+                .unwrap();
+            assert_eq!(
+                rgba_pixel(&readback(&device, &queue, &intermediate), &intermediate, 0, 0),
+                [255, 0, 255, 255]
+            );
+            reference.render_scene(&scene, &expected.view, raster, None).unwrap();
+            let actual = readback(&device, &queue, &surface);
+            let expected_bytes = readback(&device, &queue, &expected);
+            // The translated background only partially covers the first row
+            // and column. Compare interior pixels where both paths have the
+            // same opaque backdrop.
+            let row_bytes = width as usize * 4;
+            let inner_delta = actual
+                .chunks_exact(row_bytes)
+                .skip(1)
+                .zip(expected_bytes.chunks_exact(row_bytes).skip(1))
+                .flat_map(|(a, b)| a[4..].iter().zip(&b[4..]))
+                .map(|(a, b)| a.abs_diff(*b))
+                .max()
+                .unwrap();
+            assert!(inner_delta <= 1, "width {width}, dx {dx}: {inner_delta}");
+            let pixel = |x| rgba_pixel(&actual, &surface, x, 32);
+            assert_color(pixel(12), [left, 0, 0, 255], "left edge coverage");
+            assert_eq!(pixel(13), [255, 0, 0, 255]);
+            assert_color(pixel(12 + block_width), [255 - left, 0, 0, 255], "right edge coverage");
+            if width > 1024 {
+                for x in 1033..=1038 {
+                    assert_eq!(pixel(x), [255, 0, 0, 255], "tile edge at x={x}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn large_presentations_clear_a_solid_backdrop_and_composite_spatial_runs() {
+    use animatix::timeline::Timeline;
+    use animatix_render::raster_gpu::RasterGpu;
+
+    let Some((device, queue, _)) = headless_device() else {
+        return skip_if_no_gpu();
+    };
+    let source = r#"
+#0s
+bg: Rect, at:(1024,1036), size:(2050,2074), color:hex_color("151f31")
+wide: Space3D, at:(860,1036), view:"front" {
+    red: Box3D, size:(1680,32,8), shade:"flat", color:hex_color("ff0000")
+}
+narrow: Space3D, at:(1024,1036), view:"front" {
+    blue: Box3D, size:(28,24,8), shade:"flat", color:hex_color("0000ff")
+}
+"#;
+    let (ast, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
+    assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+    let timeline = report.output;
+    timeline.set_gpu_spatial(true);
+    let size = [2048, 2072];
+    let scene = timeline.evaluate(
+        0.,
+        SceneDimensions {
+            width: size[0],
+            height: size[1],
+        },
+    );
+    let intermediate = render_target(&device, size, "large intermediate");
+    let expected = render_target(&device, size, "large reference");
+    let surface = surface_target(&device, size, TextureFormat::Bgra8Unorm, "large surface");
+    let raster = Affine::translate((0.375, 0.3125));
+    clear_surface(&device, &queue, &intermediate, [1., 0., 1., 1.]);
+    FrameGpu::new(&device, &queue)
+        .present_frame(&scene, &intermediate.view, &surface.view, raster, surface.format)
+        .unwrap();
+    let backdrop = readback(&device, &queue, &intermediate);
+    let actual = readback(&device, &queue, &surface);
+    assert_eq!(rgba_pixel(&backdrop, &intermediate, 1024, 1036), [255, 0, 255, 255]);
+    assert_eq!(rgba_pixel(&actual, &surface, 10, 10), [21, 31, 49, 255]);
+    assert_eq!(rgba_pixel(&actual, &surface, 1024, 1036), [0, 0, 255, 255]);
+    assert_eq!(rgba_pixel(&actual, &surface, 1040, 1036), [255, 0, 0, 255]);
+    RasterGpu::new(&device, &queue)
+        .render_draws(
+            scene.draws(),
+            &expected.view,
+            raster,
+            None,
+            vello_gpu::TargetInit::Clear(vello_gpu::ClearSettings::Viewport {
+                color: Color::BLACK,
+            }),
+        )
+        .unwrap();
+    let expected = readback(&device, &queue, &expected);
+    let max_delta = actual
+        .chunks_exact(4)
+        .zip(expected.chunks_exact(4))
+        .flat_map(|(bgra, rgba)| [bgra[2], bgra[1], bgra[0], bgra[3]].into_iter().zip(rgba))
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    assert!(max_delta <= 1, "large composite maximum channel delta {max_delta}");
 }
 
 fn brightness_chain(brightness: f32) -> EffectChain {

@@ -1,15 +1,41 @@
-//! Opaque orthographic geometry. The supersampled color attachment stays on
-//! the device; sampling it linearly resolves the four subpixel centers.
+//! Rasterize opaque orthographic geometry in destination-aligned 2× tiles.
 #[path = "spatial_mesh.rs"]
 mod mesh;
 #[path = "spatial_pipeline.rs"]
 mod setup;
+use super::spatial_grid::SpatialGrid;
 use animatix::scene::{SpatialLayer, SpatialShape};
+use kurbo::Point;
 use std::ops::Range;
 use wgpu::{Device, TextureView, util::DeviceExt};
 
-const QUAD_WORDS: usize = 24;
+const QUAD_WORDS: usize = 52;
+const SECTION_PLANES: usize = 4;
 const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
+const TILE_EXTENT: u32 = 1024;
+const NO_CROP: [f32; 8] = [0.; 8];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RasterTile {
+    origin: [u32; 2],
+    size: [u32; 2],
+}
+
+fn raster_tiles(size: [u32; 2], max_extent: u32) -> Vec<RasterTile> {
+    if size.contains(&0) || max_extent == 0 {
+        return Vec::new();
+    }
+    let mut tiles = Vec::new();
+    for y in (0..size[1]).step_by(max_extent as usize) {
+        for x in (0..size[0]).step_by(max_extent as usize) {
+            tiles.push(RasterTile {
+                origin: [x, y],
+                size: [max_extent.min(size[0] - x), max_extent.min(size[1] - y)],
+            });
+        }
+    }
+    tiles
+}
 
 enum Batch {
     Quads {
@@ -29,9 +55,11 @@ pub(super) struct SpatialGpu {
     mesh: wgpu::RenderPipeline,
     geometry: mesh::MeshCache,
     blank: wgpu::BindGroup,
+    no_crop: wgpu::Buffer,
     blank_view: TextureView,
     sampler: wgpu::Sampler,
     mesh_samplers: [Option<wgpu::Sampler>; 9],
+    resolve: Option<wgpu::RenderPipeline>,
 
     slots: [Option<(TextureView, TextureView)>; 4],
 }
@@ -66,7 +94,7 @@ fn attachment(device: &Device, width: u32, height: u32, depth: bool) -> TextureV
 
 impl SpatialGpu {
     pub(super) fn new(device: &Device) -> Self {
-        const QUAD: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x3,3=>Float32x3,4=>Float32x4,5=>Float32x4,6=>Float32x4];
+        const QUAD: [wgpu::VertexAttribute; 15] = wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x3,3=>Float32x3,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x3,8=>Float32x3,9=>Float32x3,10=>Float32x3,11=>Float32x4,12=>Float32x4,13=>Float32x4,14=>Float32x4];
         const MESH: [wgpu::VertexAttribute; 3] =
             wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2];
         let quads = [None, Some(false), Some(true)].map(|mode| {
@@ -97,19 +125,23 @@ impl SpatialGpu {
             ..Default::default()
         });
         let blank_view = attachment(device, 1, 1, false);
-        let blank = material(device, &quads[0], &sampler, &blank_view);
+        let no_crop = crop_buffer(device, &NO_CROP);
+        let blank = material(device, &quads[0], &sampler, &blank_view, &no_crop);
         Self {
             quads,
             mesh,
             geometry: Default::default(),
             slots: Default::default(),
             blank,
+            no_crop,
             blank_view,
             sampler,
             mesh_samplers: Default::default(),
+            resolve: None,
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn encode(
         &mut self,
         device: &Device,
@@ -117,10 +149,59 @@ impl SpatialGpu {
         layer: &SpatialLayer,
         faces: &[Option<TextureView>],
         slot: usize,
-    ) -> TextureView {
-        let [width, height] = layer.size.map(|n| n * 2);
-        let (color, depth) = self.attachments(device, [width, height], slot);
-        let (buffer, batches) = self.batches(device, layer, faces);
+        grid: SpatialGrid,
+        fuse_resolve: bool,
+    ) -> (TextureView, [u32; 2]) {
+        let [width, height] = grid.size();
+        let max_tile = TILE_EXTENT.min(device.limits().max_texture_dimension_2d / 2);
+        let single = width <= max_tile && height <= max_tile;
+        let output = if fuse_resolve && single {
+            None
+        } else {
+            self.resolve.get_or_insert_with(|| resolve_pipeline(device));
+            Some(attachment(device, width, height, false))
+        };
+        let scratch_extent = [max_tile.min(width), max_tile.min(height)].map(|n| n * 2);
+        let (color, depth) = self.attachments(device, scratch_extent, slot);
+        for (index, tile) in raster_tiles(grid.size(), max_tile).into_iter().enumerate() {
+            let extent = tile.size.map(|n| n * 2);
+            let crop = grid.crop(layer.bounds, tile.origin, tile.size);
+            let crop_uniform = crop.map(|rows| crop_buffer(device, &rows));
+            let (buffer, batches) =
+                self.batches(device, layer, faces, grid, tile, crop_uniform.as_ref());
+            let blank = crop_uniform.as_ref().map(|crop| {
+                material(device, &self.quads[0], &self.sampler, &self.blank_view, crop)
+            });
+            self.draw_batches(
+                encoder,
+                &color,
+                &depth,
+                extent,
+                buffer,
+                &batches,
+                blank.as_ref().unwrap_or(&self.blank),
+            );
+            if let Some(output) = &output {
+                self.resolve_tile(device, encoder, &color, output, tile, grid.size(), index == 0);
+            }
+        }
+        match output {
+            Some(output) => (output, grid.size()),
+            None => (color, scratch_extent),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_batches(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        color: &TextureView,
+        depth: &TextureView,
+        extent: [u32; 2],
+        buffer: Option<wgpu::Buffer>,
+        batches: &[Batch],
+        blank: &wgpu::BindGroup,
+    ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Animatix spatial depth"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -142,9 +223,9 @@ impl SpatialGpu {
             }),
             ..Default::default()
         });
-        pass.set_viewport(0., 0., width as f32, height as f32, 0., 1.);
-        pass.set_scissor_rect(0, 0, width, height);
-        for batch in &batches {
+        pass.set_viewport(0., 0., extent[0] as f32, extent[1] as f32, 0., 1.);
+        pass.set_scissor_rect(0, 0, extent[0], extent[1]);
+        for batch in batches {
             match batch {
                 Batch::Quads {
                     range,
@@ -154,7 +235,7 @@ impl SpatialGpu {
                     pass.set_pipeline(&self.quads[*kind]);
                     let offset = u64::from(range.start) * QUAD_BYTES;
                     pass.set_vertex_buffer(0, buffer.as_ref().unwrap().slice(offset..));
-                    pass.set_bind_group(0, material.as_ref().unwrap_or(&self.blank), &[]);
+                    pass.set_bind_group(0, material.as_ref().unwrap_or(blank), &[]);
                     pass.draw(0..6, 0..range.end - range.start);
                 },
                 Batch::Mesh {
@@ -170,7 +251,66 @@ impl SpatialGpu {
             }
         }
         drop(pass);
-        color
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_tile(
+        &self,
+        device: &Device,
+        encoder: &mut wgpu::CommandEncoder,
+        source: &TextureView,
+        destination: &TextureView,
+        tile: RasterTile,
+        output_extent: [u32; 2],
+        clear: bool,
+    ) {
+        let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Animatix spatial tile resolve parameters"),
+            contents: bytemuck::cast_slice(&[tile.origin[0] as f32, tile.origin[1] as f32, 0., 0.]),
+            usage: wgpu::BufferUsages::UNIFORM,
+        });
+        let pipeline = self.resolve.as_ref().expect("created before tile resolve");
+        let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Animatix spatial tile resolve"),
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(source),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: uniform.as_entire_binding(),
+                },
+            ],
+        });
+        let load = if clear {
+            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+        } else {
+            wgpu::LoadOp::Load
+        };
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Animatix spatial tile resolve"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: destination,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_viewport(0., 0., output_extent[0] as f32, output_extent[1] as f32, 0., 1.);
+        pass.set_scissor_rect(tile.origin[0], tile.origin[1], tile.size[0], tile.size[1]);
+        pass.set_bind_group(0, &bindings, &[]);
+        pass.draw(0..3, 0..1);
     }
     fn attachments(
         &mut self,
@@ -220,6 +360,9 @@ impl SpatialGpu {
         device: &Device,
         layer: &SpatialLayer,
         faces: &[Option<TextureView>],
+        grid: SpatialGrid,
+        tile: RasterTile,
+        crop: Option<&wgpu::Buffer>,
     ) -> (Option<wgpu::Buffer>, Vec<Batch>) {
         let mut near = f64::NEG_INFINITY;
         let mut far = f64::INFINITY;
@@ -235,11 +378,9 @@ impl SpatialGpu {
             }
         }
         let scale = 0.9 / (near - far).max(1e-9);
-        let bounds = layer.bounds;
-        let scales = [2. / bounds.width(), -2. / bounds.height(), -scale];
-        let origin = [bounds.x0, bounds.y0, near];
-        let clip_offset = [-1., 1., 0.05];
-        let clip = |axis: usize, v: f64| (v - origin[axis]) * scales[axis] + clip_offset[axis];
+        let projection = grid.clip(tile.origin, tile.size);
+        let clip_z = |z: f64| (near - z) * scale + 0.05;
+        let crop = crop.unwrap_or(&self.no_crop);
         let mut vertices = Vec::new();
         let mut batches = Vec::new();
         for (patch, view) in layer.patches.iter().zip(faces) {
@@ -260,20 +401,42 @@ impl SpatialGpu {
                     });
                     let model_origin =
                         prefix.map_or(data.buffer_origin, |prefix| prefix.data.buffer_origin);
-                    let mut uniform = [0.; 24];
-                    for i in 0..3 {
-                        let mut row = rows[i].map(|v| v * scales[i]);
-                        // Place f32 vertices near their model origin. A sweep
-                        // shares that origin across all reveal positions.
-                        let at_origin =
-                            rows[i][3] + (0..3).map(|j| rows[i][j] * model_origin[j]).sum::<f64>();
-                        row[3] = clip(i, at_origin);
-                        uniform[4 * i..4 * i + 4].copy_from_slice(&row.map(|v| v as f32));
+                    let mut uniform = [0.; 24 + 4 * SECTION_PLANES];
+                    // Mesh reveals share the full mesh's origin before f32 conversion.
+                    let at_origin = |i: usize| {
+                        rows[i][3] + (0..3).map(|j| rows[i][j] * model_origin[j]).sum::<f64>()
+                    };
+                    let [a, b, c, d, ..] = projection.as_coeffs();
+                    for j in 0..3 {
+                        uniform[j] = (a * rows[0][j] + c * rows[1][j]) as f32;
+                        uniform[4 + j] = (b * rows[0][j] + d * rows[1][j]) as f32;
+                        uniform[8 + j] = (-scale * rows[2][j]) as f32;
                     }
+                    let xy = projection * Point::new(at_origin(0), at_origin(1));
+                    uniform[3] = xy.x as f32;
+                    uniform[7] = xy.y as f32;
+                    uniform[11] = clip_z(at_origin(2)) as f32;
                     uniform[12..16].copy_from_slice(&patch.color);
                     uniform[16..19].copy_from_slice(&light.unwrap_or_default());
                     uniform[19] = f32::from(light.is_some());
                     uniform[20] = f32::from(texture.is_some());
+                    for (index, plane) in
+                        patch.section_planes.iter().take(SECTION_PLANES).enumerate()
+                    {
+                        let base = 24 + index * 4;
+                        let shift = plane[0] * model_origin[0]
+                            + plane[1] * model_origin[1]
+                            + plane[2] * model_origin[2];
+                        uniform[base..base + 4].copy_from_slice(&[
+                            plane[0] as f32,
+                            plane[1] as f32,
+                            plane[2] as f32,
+                            (plane[3] + shift) as f32,
+                        ]);
+                    }
+                    for index in patch.section_planes.len().min(SECTION_PLANES)..SECTION_PLANES {
+                        uniform[24 + index * 4 + 3] = 1.;
+                    }
                     let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Spatial mesh view"),
                         contents: bytemuck::cast_slice(&uniform),
@@ -299,6 +462,10 @@ impl SpatialGpu {
                             wgpu::BindGroupEntry {
                                 binding: 2,
                                 resource: wgpu::BindingResource::Sampler(sampler),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 3,
+                                resource: crop.as_entire_binding(),
                             },
                         ],
                     });
@@ -333,19 +500,32 @@ impl SpatialGpu {
                 SpatialShape::Stroke { span } => {
                     params[1] = *span;
                     for i in 0..2 {
-                        params[2 + i] = clip(2, patch.corners[i][2]) as f32;
+                        params[2 + i] = clip_z(patch.corners[i][2]) as f32;
                     }
                 },
                 SpatialShape::Face => {},
             }
             let start = (vertices.len() / QUAD_WORDS) as u32;
             for point in patch.corners {
-                vertices.extend([0, 1, 2].map(|axis| clip(axis, point[axis]) as f32));
+                let xy = projection * Point::new(point[0], point[1]);
+                vertices.extend([xy.x as f32, xy.y as f32, clip_z(point[2]) as f32]);
             }
             vertices.extend(patch.color);
             vertices.extend(light.unwrap_or_default());
             vertices.push(f32::from(light.is_some()));
             vertices.extend(params);
+            for position in patch.clip_positions {
+                vertices.extend(position.map(|value| value as f32));
+            }
+            for index in 0..SECTION_PLANES {
+                let plane = patch.section_planes.get(index).copied().unwrap_or([0., 0., 0., 1.]);
+                vertices.extend([
+                    plane[0] as f32,
+                    plane[1] as f32,
+                    plane[2] as f32,
+                    plane[3] as f32,
+                ]);
+            }
             if view.is_none()
                 && kind == 0
                 && let Some(Batch::Quads {
@@ -356,8 +536,9 @@ impl SpatialGpu {
             {
                 range.end += 1;
             } else {
-                let material =
-                    view.as_ref().map(|v| material(device, &self.quads[kind], &self.sampler, v));
+                let material = view
+                    .as_ref()
+                    .map(|v| material(device, &self.quads[kind], &self.sampler, v, crop));
                 batches.push(Batch::Quads {
                     range: start..start + 1,
                     kind,
@@ -374,6 +555,41 @@ impl SpatialGpu {
         });
         (buffer, batches)
     }
+}
+
+fn resolve_pipeline(device: &Device) -> wgpu::RenderPipeline {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Animatix spatial tile resolve"),
+        source: wgpu::ShaderSource::Wgsl(
+            concat!(include_str!("spatial_sample.wgsl"), include_str!("spatial_resolve.wgsl"))
+                .into(),
+        ),
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("Animatix spatial tile resolve"),
+        layout: None,
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fs"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
 }
 
 fn mesh_sampler<'a>(
@@ -398,11 +614,20 @@ fn mesh_sampler<'a>(
     })
 }
 
+fn crop_buffer(device: &Device, rows: &[f32; 8]) -> wgpu::Buffer {
+    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("Spatial viewport clip"),
+        contents: bytemuck::cast_slice(rows),
+        usage: wgpu::BufferUsages::UNIFORM,
+    })
+}
+
 fn material(
     device: &Device,
     pipeline: &wgpu::RenderPipeline,
     sampler: &wgpu::Sampler,
     view: &TextureView,
+    crop: &wgpu::Buffer,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("Spatial artwork"),
@@ -416,6 +641,75 @@ fn material(
                 binding: 1,
                 resource: wgpu::BindingResource::Sampler(sampler),
             },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: crop.as_entire_binding(),
+            },
         ],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kurbo::Rect;
+
+    #[test]
+    fn tiles_partition_odd_spatial_extents_without_gaps_or_overlap() {
+        let size = [2051, 1033];
+        let tiles = raster_tiles(size, 1024);
+        assert_eq!(tiles.len(), 6);
+        assert_eq!(
+            tiles.iter().map(|tile| tile.size[0] * tile.size[1]).sum::<u32>(),
+            size[0] * size[1]
+        );
+        for tile in &tiles {
+            assert!(tile.size[0] > 0 && tile.size[1] > 0);
+            assert!(tile.origin[0] + tile.size[0] <= size[0]);
+            assert!(tile.origin[1] + tile.size[1] <= size[1]);
+        }
+        for (index, a) in tiles.iter().enumerate() {
+            for b in &tiles[index + 1..] {
+                let overlaps_x =
+                    a.origin[0] < b.origin[0] + b.size[0] && b.origin[0] < a.origin[0] + a.size[0];
+                let overlaps_y =
+                    a.origin[1] < b.origin[1] + b.size[1] && b.origin[1] < a.origin[1] + a.size[1];
+                assert!(!(overlaps_x && overlaps_y), "overlapping tiles: {a:?}, {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn tile_projection_keeps_global_sample_positions_at_shared_edges() {
+        use kurbo::Affine;
+        let bounds = Rect::new(-13.25, 4.75, 2037.25, 1037.75);
+        let placement = Affine::translate((13.625, -4.4375));
+        let grid = SpatialGrid::new(bounds, placement, [3000, 2000], 1.).unwrap();
+        assert_eq!(grid.size(), [2051, 1034]);
+        for tile in raster_tiles(grid.size(), 1024) {
+            let projection = grid.clip(tile.origin, tile.size);
+            for x in [0.25, f64::from(tile.size[0]) - 0.25] {
+                for y in [0.75, f64::from(tile.size[1]) - 0.75] {
+                    let pixel =
+                        Point::new(x + f64::from(tile.origin[0]), y + f64::from(tile.origin[1]));
+                    let clip = projection * (placement.inverse() * pixel);
+                    assert!(((clip.x + 1.) * f64::from(tile.size[0]) / 2. - x).abs() < 1e-9);
+                    assert!(((1. - clip.y) * f64::from(tile.size[1]) / 2. - y).abs() < 1e-9);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tile_resolve_samples_the_two_by_two_pixel_centres() {
+        let source_texel =
+            |tile_origin: f64, output_pixel_center: f64| (output_pixel_center - tile_origin) * 2.;
+        assert_eq!(source_texel(0., 0.5), 1.);
+        assert_eq!(source_texel(0., 1023.5), 2047.);
+        assert_eq!(source_texel(1024., 1024.5), 1.);
+        // Texture sampling subtracts half a texel, so coordinates 1 and
+        // 2047 average the two interior subpixels of the output pixel.
+        assert_eq!(source_texel(0., 0.5) - 0.5, 0.5);
+        assert_eq!(source_texel(1024., 1024.5) - 0.5, 0.5);
+    }
 }

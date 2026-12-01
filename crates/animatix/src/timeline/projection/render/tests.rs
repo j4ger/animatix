@@ -148,6 +148,148 @@ fn imported_mesh_samples_uvs_and_shares_depth() {
     assert!((16..48).any(|x| color(&scene, x, 30)[3] == 255));
 }
 
+#[cfg(feature = "image-decode")]
+#[test]
+fn named_glb_parts_keep_hierarchy_anchor_pose_and_rewind() {
+    use crate::{
+        scene::SpatialShape,
+        timeline::{BuildOptions, assets::AssetCache},
+    };
+
+    let mut assets = AssetCache::new();
+    assets
+        .insert_model_bytes(
+            "valve.glb",
+            include_bytes!("../../../../../../examples/spatial/mesh-assets/valve-assembly.glb"),
+        )
+        .unwrap();
+    assets
+        .insert_image_bytes(
+            "finish.png",
+            include_bytes!("../../../../../../examples/spatial/mesh-assets/contours.png"),
+        )
+        .unwrap();
+    let source = r#"
+        config { duration:4 }
+        #0s
+        space: Space3D, at:(120,90), view:"iso" {
+          assembly: Group, xyz:(12,-8,4), rotate_deg:(0,0,25) {
+            housing: Mesh3D, source:"valve.glb", node:"Housing", unit_scale:100
+            inlet: Mesh3D, source:"valve.glb", node:"Inlet", unit_scale:100
+            outlet: Mesh3D, source:"valve.glb", node:"Outlet", unit_scale:100
+            handle: Mesh3D, source:"valve.glb", node:"Handle", texture:"finish.png", unit_scale:100 {
+              tip: Anchor, xyz:(67,112,0)
+            }
+          }
+        }
+        #1s
+        handle.xyz = (0,22,0) [1s, ease:linear]
+        handle.rotate_deg = (0,90,0) [1s, ease:linear]
+        #2.5s
+        handle.xyz = (0,0,0) [1s, ease:linear]
+        handle.rotate_deg = (0,0,0) [1s, ease:linear]
+    "#;
+    let (ast, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = Timeline::build_with_options(
+        &ast.unwrap(),
+        &Default::default(),
+        BuildOptions::default().with_asset_cache(std::sync::Arc::new(assets)),
+    );
+    assert!(
+        !report.diagnostics.iter().any(|diagnostic| diagnostic.is_error()),
+        "{:?}",
+        report.diagnostics
+    );
+    let timeline = report.output;
+
+    let id = |path: &[&str]| {
+        let label = timeline.world.resolve_path(path).expect("actor path resolves");
+        timeline.world.get_id(&label).expect("actor exists")
+    };
+    let (space_id, assembly_id, handle_id, tip_id) = (
+        id(&["space"]),
+        id(&["space", "assembly"]),
+        id(&["space", "assembly", "handle"]),
+        id(&["space", "assembly", "handle", "tip"]),
+    );
+    assert_eq!(timeline.world.hierarchy(assembly_id).parent, Some(space_id));
+    assert_eq!(timeline.world.hierarchy(handle_id).parent, Some(assembly_id));
+    assert_eq!(timeline.world.hierarchy(tip_id).parent, Some(handle_id));
+    let selected = timeline.world.geometry(handle_id).projection.as_ref().unwrap();
+    let mesh = selected.mesh.as_deref().expect("selected node mesh");
+    assert_eq!(mesh.node.as_deref(), Some("Handle"));
+    assert_eq!(mesh.draw_parts().count(), 1);
+    assert!(mesh.replacement.is_some());
+    assert!(
+        timeline
+            .world
+            .geometry(id(&["space", "assembly", "housing"]))
+            .projection
+            .as_ref()
+            .unwrap()
+            .mesh
+            .as_deref()
+            .unwrap()
+            .replacement
+            .is_none(),
+        "the replacement image must stay on the selected handle"
+    );
+
+    let anchor_at = |time: f64| {
+        timeline
+            .model_pose_at(tip_id, (time * 1000.) as u64, None)
+            .expect("anchor pose")
+            .1
+            .o
+    };
+    let start = anchor_at(0.);
+    let turned = anchor_at(2.);
+    let returned = anchor_at(3.5);
+    let angle = 25_f64.to_radians();
+    // The handle's glTF-local Y points up after import. The Group rotates
+    // the local X offset in the model XY plane and translates all three axes.
+    let expected = [12. + 67. * angle.cos(), -8. + 67. * angle.sin(), 143.];
+    assert!(
+        start.iter().zip(expected).all(|(a, b)| (*a - b).abs() < 1e-3),
+        "rest anchor {start:?} differs from {expected:?}"
+    );
+    assert_ne!(turned, start, "part motion must move the attached anchor");
+    assert!(
+        returned.iter().zip(start).all(|(a, b)| (*a - b).abs() < 1e-3),
+        "reassembly must restore the same anchor point"
+    );
+    assert_eq!(anchor_at(0.), start, "rewinding must restore the exact pose");
+
+    timeline.set_gpu_spatial(true);
+    let scene = timeline.evaluate(
+        0.,
+        SceneDimensions {
+            width: 240,
+            height: 180,
+        },
+    );
+    let textured_meshes = scene
+        .draws()
+        .iter()
+        .filter_map(|draw| match draw {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .flat_map(|layer| &layer.patches)
+        .filter(|patch| {
+            matches!(
+                &patch.shape,
+                SpatialShape::Mesh {
+                    texture: Some(_),
+                    ..
+                }
+            )
+        })
+        .count();
+    assert_eq!(textured_meshes, 1, "only the selected GLB node is textured");
+}
+
 #[test]
 fn sphere_surface_crosses_box_face_in_both_declaration_orders() {
     for (a, b) in [(RED, BLUE), (BLUE, RED)] {

@@ -61,7 +61,7 @@ tracing = { workspace = true }
 url = "2.5"
 unicode-general-category = "1.1.0"
 unicode-segmentation = "1.13.2"
-gltf = { version = "1.4.1", default-features = false, features = ["utils"] }
+gltf = { version = "1.4.1", default-features = false, features = ["names", "utils"] }
 stl_io = "0.8"
 
 [dev-dependencies]

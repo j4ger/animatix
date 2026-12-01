@@ -220,27 +220,32 @@ font allocation is live, so unchanged labels compare equal.
 
 The frame renderer retains a leading run of evaluated 2D paints when it
 covers a substantial area and draws match across frames. The key includes
-the raster transform, target size and clear color. An axis-aligned spatial
-layer following that run can composite its cropped GPU texture directly.
+the raster transform, target size and clear color. Consecutive spatial layers
+following that run can composite their cropped GPU textures directly.
 When a moving 2D mark sits between the stable paints and a final spatial
 layer, the renderer copies the stable background into a reusable target,
 adds the changed vector suffix there, then composites the spatial layer.
 This preserves their original paint order. If more paints become stable, an
 existing prefix remains valid and can still supply the background. In live
 presentation, the final spatial composite can target a 1:1 RGBA8/BGRA8
-surface directly.
+surface directly. Above the retention limit, consecutive spatial draws over
+an opaque rectangle covering the viewport can use the surface's clear color
+for their backdrop.
 
 Stable ordinary draws after a spatial layer can share a transparent foreground
 texture. The renderer composites it at its original position in the draw order.
 Runs of filled paths use a crop in device pixels. The renderer checks the
 evaluated paints, raster transform and target size before reusing the texture.
 
-Transient spatial color and depth attachments round their capacity to a
-64-texel grid. The pass draws into the requested viewport, and compositors
-sample that exact region. Small changes in the projected extent can share
-attachments within the same capacity bucket.
+The GPU applies the spatial draw's placement before rasterizing its geometry
+on the destination pixel grid. Each pixel resolves the same four subpixel
+samples, including at tile boundaries and during fractional motion. A small
+layer can combine resolve and blending in the direct compositor. Larger
+layers resolve their tiles into one destination-density texture. The renderer
+reuses transient color and depth attachments rounded to a 64-texel capacity
+and samples only their active regions.
 
-Web playback can reduce the local depth sampling density independently of the
+Web playback can explicitly reduce spatial sampling density independently of the
 canvas raster. Diagnostics and editing hit regions use the full target density.
 See the [model geometry and backend measurements](space3d-design.md).
 

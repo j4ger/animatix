@@ -7,6 +7,7 @@ use crate::scene::{
 };
 
 pub(super) const MAX_PATCHES: usize = 4096;
+const MAX_SPATIAL_LAYER_EXTENT: u32 = 4096;
 
 pub(super) struct Patch {
     owner: EntityId,
@@ -38,12 +39,14 @@ pub(super) fn collect(
     world: Affine,
     light: V3,
     color: [f32; 4],
+    sections: Option<&[SectionPlane]>,
 ) {
+    let clip_planes = sections::gpu_clip_planes(sections, pose, 1.).unwrap_or_default();
     if g.kind == Kind::Sphere {
         let [x, y] = camera.xy(pose.o);
         let radius = f64::from(sample.radius);
         let rect = Rect::new(x - radius, y - radius, x + radius, y + radius);
-        patches.push(Patch {
+        let mut patch = Patch {
             owner,
             face: "",
             transform: world,
@@ -56,9 +59,13 @@ pub(super) fn collect(
                         [camera.right, camera.down, camera.eye].map(|axis| dot(axis, light) as f32)
                     }),
                 },
+                section_planes: Vec::new(),
+                clip_positions: [[0.; 3]; 4],
                 artwork: None,
             },
-        });
+        };
+        patch.ink.section_planes = clip_planes;
+        patches.push(patch);
         return;
     }
     let dims = sample.dimensions.map(f64::from);
@@ -87,7 +94,14 @@ pub(super) fn collect(
                 (color[i] * shade * 255.).floor() / 255.
             }
         });
-        patches.push(Patch {
+        let clip_positions = [
+            (-w * 0.5, -h * 0.5),
+            (w * 0.5, -h * 0.5),
+            (-w * 0.5, h * 0.5),
+            (w * 0.5, h * 0.5),
+        ]
+        .map(|(x, y)| add(local.o, add(mul(local.u, x), mul(local.v, y))));
+        let mut patch = Patch {
             owner,
             face,
             transform,
@@ -99,9 +113,196 @@ pub(super) fn collect(
                 ),
                 color,
                 shape: SpatialShape::Face,
+                section_planes: Vec::new(),
+                clip_positions: [[0.; 3]; 4],
                 artwork: None,
             },
-        });
+        };
+        patch.ink.section_planes = clip_planes.clone();
+        patch.ink.clip_positions = clip_positions;
+        patches.push(patch);
+    }
+    if let Some(sections) = sections.filter(|planes| !planes.is_empty())
+        && let Some(cap) = box_cap_mesh(
+            dims,
+            &clip_planes,
+            [pose.u, pose.v, pose.n].map(|axis| dot(axis, camera.eye)),
+        )
+    {
+        let (mut patch, _) = mesh(
+            owner,
+            std::sync::Arc::new(cap),
+            pose,
+            camera,
+            world,
+            color,
+            (!g.flat).then_some(light),
+            1.,
+            None,
+            Some(sections),
+        );
+        patch.face = "";
+        patches.push(patch);
+    }
+}
+
+fn box_cap_mesh(dims: [f64; 3], planes: &[[f64; 4]], camera_eye: [f64; 3]) -> Option<SpatialMesh> {
+    let mut vertices = Vec::new();
+    let mut triangles = Vec::new();
+    for plane in planes {
+        let half = dims.map(|length| length * 0.5);
+        let span = dot(plane[..3].try_into().unwrap(), half.map(f64::abs));
+        let lower = plane[3] - span;
+        let upper = plane[3] + span;
+        // A plane tangent to the retained side leaves the full solid. When
+        // only a camera-facing outer face remains, keep its authored normal;
+        // the reference ray path selects the section normal only from behind.
+        if lower >= -1e-7 || (upper <= 1e-7 && dot(plane[..3].try_into().unwrap(), camera_eye) > 0.)
+        {
+            continue;
+        }
+        let mut polygon = box_plane_polygon(dims, *plane);
+        clip_cap_polygon(&mut polygon, planes);
+        if polygon.len() < 3 {
+            continue;
+        }
+        let outward = [-plane[0], -plane[1], -plane[2]];
+        for i in 1..polygon.len() - 1 {
+            let mut triangle = [polygon[0], polygon[i], polygon[i + 1]];
+            if dot(cross(sub(triangle[1], triangle[0]), sub(triangle[2], triangle[0])), outward)
+                < 0.
+            {
+                triangle.swap(1, 2);
+            }
+            let start = vertices.len();
+            vertices.extend(triangle);
+            triangles.push([start, start + 1, start + 2]);
+        }
+    }
+    if triangles.is_empty() {
+        return None;
+    }
+    let ranges: [[f64; 2]; 3] = std::array::from_fn(|axis| {
+        let mut range = [f64::INFINITY, f64::NEG_INFINITY];
+        for point in &vertices {
+            range[0] = range[0].min(point[axis]);
+            range[1] = range[1].max(point[axis]);
+        }
+        range
+    });
+    let bounds = [
+        std::array::from_fn(|axis| ranges[axis][0]),
+        std::array::from_fn(|axis| ranges[axis][1]),
+    ];
+    let buffer_origin = std::array::from_fn(|axis| (bounds[0][axis] + bounds[1][axis]) * 0.5);
+    Some(SpatialMesh {
+        vertices,
+        triangles,
+        bounds,
+        buffer_origin,
+        prefix: None,
+        uv: None,
+    })
+}
+
+fn box_plane_polygon(dims: [f64; 3], plane: [f64; 4]) -> Vec<[f64; 3]> {
+    const EDGES: [[usize; 2]; 12] = [
+        [0, 1],
+        [0, 2],
+        [0, 4],
+        [1, 3],
+        [1, 5],
+        [2, 3],
+        [2, 6],
+        [3, 7],
+        [4, 5],
+        [4, 6],
+        [5, 7],
+        [6, 7],
+    ];
+    let half = dims.map(|length| length * 0.5);
+    let corners = std::array::from_fn::<_, 8, _>(|i| {
+        [0, 1, 2].map(|axis| {
+            if i & (1 << axis) == 0 {
+                -half[axis]
+            } else {
+                half[axis]
+            }
+        })
+    });
+    let normal = [plane[0], plane[1], plane[2]];
+    let distance = |point: [f64; 3]| dot(normal, point) + plane[3];
+    let mut polygon = Vec::with_capacity(6);
+    let mut push_unique = |point: [f64; 3]| {
+        if !polygon
+            .iter()
+            .any(|prior: &[f64; 3]| (0..3).all(|axis| (prior[axis] - point[axis]).abs() <= 1e-8))
+        {
+            polygon.push(point);
+        }
+    };
+    for [a, b] in EDGES {
+        let (pa, pb) = (corners[a], corners[b]);
+        let (da, db) = (distance(pa), distance(pb));
+        if da.abs() <= 1e-9 {
+            push_unique(pa);
+        }
+        if db.abs() <= 1e-9 {
+            push_unique(pb);
+        }
+        if (da < 0.) != (db < 0.) {
+            let t = da / (da - db);
+            push_unique(std::array::from_fn(|axis| pa[axis] + (pb[axis] - pa[axis]) * t));
+        }
+    }
+    if polygon.len() < 3 {
+        return polygon;
+    }
+    let center = polygon.iter().fold([0.; 3], |sum, point| add(sum, *point));
+    let center = mul(center, 1. / polygon.len() as f64);
+    let outward = [-normal[0], -normal[1], -normal[2]];
+    let reference = if outward[0].abs() < 0.8 {
+        [1., 0., 0.]
+    } else {
+        [0., 1., 0.]
+    };
+    let axis_u = unit(cross(reference, outward));
+    let axis_v = cross(outward, axis_u);
+    polygon.sort_by(|a, b| {
+        let da = sub(*a, center);
+        let db = sub(*b, center);
+        dot(da, axis_v)
+            .atan2(dot(da, axis_u))
+            .total_cmp(&dot(db, axis_v).atan2(dot(db, axis_u)))
+    });
+    polygon
+}
+
+fn clip_cap_polygon(polygon: &mut Vec<[f64; 3]>, planes: &[[f64; 4]]) {
+    const EPSILON: f64 = 1e-5;
+    for plane in planes {
+        let normal = [plane[0], plane[1], plane[2]];
+        let distance = |point: [f64; 3]| dot(normal, point) + plane[3] + EPSILON;
+        let Some(mut previous) = polygon.last().copied() else {
+            return;
+        };
+        let mut previous_distance = distance(previous);
+        let mut clipped = Vec::with_capacity(polygon.len() + 1);
+        for &next in polygon.iter() {
+            let next_distance = distance(next);
+            if (previous_distance >= 0.) != (next_distance >= 0.) {
+                let t = (previous_distance / (previous_distance - next_distance)).clamp(0., 1.);
+                clipped.push(std::array::from_fn(|axis| {
+                    previous[axis] + (next[axis] - previous[axis]) * t
+                }));
+            }
+            if next_distance >= 0. {
+                clipped.push(next);
+            }
+            previous = next;
+            previous_distance = next_distance;
+        }
+        *polygon = clipped;
     }
 }
 
@@ -180,22 +381,40 @@ pub(super) fn mount(
     true
 }
 
-pub(super) fn layer(items: &Contents, bounds: Rect, scale: f64) -> Option<SpatialLayer> {
+pub(super) fn layer(
+    items: &Contents,
+    bounds: Rect,
+    scale: f64,
+    quality: f64,
+) -> Option<SpatialLayer> {
     let patches = items.patches.as_ref()?;
     if patches.is_empty() || patches.len() > MAX_PATCHES {
         return None;
     }
     let physical = Affine::scale(scale).transform_rect_bbox(bounds).expand();
     let size = [physical.width() as u32, physical.height() as u32];
-    if size.contains(&0) || size.iter().any(|&v| v > 1024) {
+    if size.contains(&0) || size.iter().any(|&v| v > MAX_SPATIAL_LAYER_EXTENT) {
         return None;
     }
     if patches.iter().any(|p| !p.ink.corners.iter().flatten().all(|x| x.is_finite())) {
         return None;
     }
+    if patches.iter().any(|patch| {
+        patch.ink.section_planes.len() > sections::MAX_GPU_SECTION_PLANES
+            || patch
+                .ink
+                .section_planes
+                .iter()
+                .flatten()
+                .any(|value| !value.is_finite() || !(*value as f32).is_finite())
+            || patch.ink.clip_positions.iter().flatten().any(|value| !value.is_finite())
+    }) {
+        return None;
+    }
     Some(SpatialLayer {
         bounds: Affine::scale(1. / scale).transform_rect_bbox(physical),
         size,
+        quality,
         patches: super::plane_order::ordered(patches.iter().map(|p| &p.ink))?,
     })
 }
@@ -214,6 +433,8 @@ fn primitive(
             corners,
             color,
             shape,
+            section_planes: Vec::new(),
+            clip_positions: [[0.; 3]; 4],
             artwork: None,
         },
     }
@@ -294,6 +515,7 @@ pub(super) fn mesh(
     light: Option<V3>,
     scale: f64,
     texture: Option<SpatialTexture>,
+    sections: Option<&[SectionPlane]>,
 ) -> (Patch, Rect) {
     let [a, b, c, d, tx, ty] = world.as_coeffs();
     let row = |axis: V3, t: f64| {
@@ -322,18 +544,18 @@ pub(super) fn mesh(
     });
     let [(x0, x1), (y0, y1), (z0, z1)] = ranges;
     let light = light.map(|l| [pose.u, pose.v, pose.n].map(|axis| dot(l, axis) as f32));
-    (
-        primitive(
-            owner,
-            [[x0, y0, z0], [x1, y0, z1], [x0, y1, z0], [x1, y1, z1]],
-            color,
-            SpatialShape::Mesh {
-                rows,
-                light,
-                texture,
-                data,
-            },
-        ),
-        Rect::new(x0, y0, x1, y1),
-    )
+    let mut patch = primitive(
+        owner,
+        [[x0, y0, z0], [x1, y0, z1], [x0, y1, z0], [x1, y1, z1]],
+        color,
+        SpatialShape::Mesh {
+            rows,
+            light,
+            texture,
+            data,
+        },
+    );
+    patch.ink.section_planes =
+        sections::gpu_clip_planes(sections, pose, scale).unwrap_or_else(|| vec![[f64::NAN; 4]]);
+    (patch, Rect::new(x0, y0, x1, y1))
 }

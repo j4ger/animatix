@@ -469,6 +469,8 @@ declare_property_descriptors! {
 
     "texture" => (Applicable::Actors(&["Mesh3D"]), String),
     "unit_scale" => (Applicable::Actors(&["Mesh3D"]), F32),
+    // Optional exact GLB node selector stored with the imported Mesh3D asset.
+    "node" => (Applicable::Actors(&["Mesh3D"]), String),
 }
 
 /// The descriptor for `name`, when it is a built-in property.

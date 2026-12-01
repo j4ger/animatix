@@ -5,15 +5,23 @@ struct Params {
     color: vec4f,
     light: vec4f,
     material: vec4f,
+    sections: array<vec4f, 4>,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var base_color: texture_2d<f32>;
 @group(0) @binding(2) var base_sampler: sampler;
 
+struct Crop {
+    x: vec4f,
+    y: vec4f,
+}
+@group(0) @binding(3) var<uniform> crop: Crop;
+
 struct Vertex {
     @builtin(position) position: vec4f,
     @location(0) @interpolate(flat) color: vec4f,
     @location(1) uv: vec2f,
+    @location(2) section_distance: vec4f,
 }
 @vertex fn vs(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> Vertex {
     let p = vec4f(pos, 1.);
@@ -22,9 +30,25 @@ struct Vertex {
         let shade = pow(.4 + .6 * max(0., dot(normal, params.light.xyz)), 1. / 2.2);
         color = vec4f(color.rgb * shade, color.a);
     }
-    return Vertex(vec4f(dot(params.x, p), dot(params.y, p), dot(params.z, p), 1.), color, uv);
+    return Vertex(
+        vec4f(dot(params.x, p), dot(params.y, p), dot(params.z, p), 1.),
+        color,
+        uv,
+        vec4f(
+            dot(params.sections[0], p),
+            dot(params.sections[1], p),
+            dot(params.sections[2], p),
+            dot(params.sections[3], p)));
 }
 @fragment fn fs(v: Vertex) -> @location(0) vec4f {
+    if crop.x.w != 0.0 {
+        let pixel = vec3f(v.position.xy, 1.0);
+        let local = vec2f(dot(crop.x.xyz, pixel), dot(crop.y.xyz, pixel));
+        if any(local < vec2f(0.0)) || any(local >= vec2f(1.0)) { discard; }
+    }
+    if any(v.section_distance < vec4f(-1e-5)) {
+        discard;
+    }
     if params.material.x > 0. {
         let rgb = v.color.rgb * textureSampleLevel(base_color, base_sampler, v.uv, 0.).rgb;
         return vec4f(floor(clamp(rgb, vec3f(0.), vec3f(1.)) * 255.) / 255., v.color.a);

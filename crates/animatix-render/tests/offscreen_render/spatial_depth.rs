@@ -121,6 +121,112 @@ stage: Space3D, at:(32,32), view:"top" {
     assert_eq!(masks[0], masks[1]);
 }
 
+#[test]
+fn large_spatial_tiles_preserve_full_resolution_compositing() {
+    use animatix::scene::Draw;
+    use animatix::timeline::SpatialDepthMode;
+    use kurbo::{Affine, Point};
+
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let output = SceneDimensions {
+        width: 3840,
+        height: 192,
+    };
+    let clipped_rotated = build_checked(
+        r#"
+config { canvas_size:(1920,96) }
+#0s
+window: Mask, size:(1600,80), at:(960,48), clip:window_shape {
+  window_shape: Rect, size:(1400,68)
+  rear: Space3D, at:(0,0), view:"front" {
+    rear_block: Box3D, size:(1800,62,8), shade:"flat", color:hex_color("dd493d")
+  }
+  front: Space3D, at:(0,0), rotation:8, view:"front" {
+    front_block: Box3D, size:(1000,50,8), xyz:(0,0,1), shade:"flat", color:hex_color("276eea")
+  }
+}
+"#,
+    );
+    let (gpu, program) = renderer
+        .render_canvas_observable(&clipped_rotated, 0., output, DebugRenderOptions::default())
+        .expect("tiled clipped/rotated frame");
+    let spatial = program
+        .scene
+        .draws()
+        .iter()
+        .find_map(|draw| match draw {
+            Draw::Spatial { layer, transform } if layer.size[0] > 1024 => Some((layer, *transform)),
+            _ => None,
+        })
+        .expect("4K-width view should retain a GPU spatial layer");
+    assert!(spatial.0.size[0] <= 4096);
+    let tile_x =
+        spatial.0.bounds.x0 + spatial.0.bounds.width() * 1024. / f64::from(spatial.0.size[0]);
+    let local = Point::new(tile_x, spatial.0.bounds.center().y);
+    let target_point = Affine::scale(2.) * spatial.1 * local;
+    let seam_x = target_point.x.round() as u32;
+    let seam_y = target_point.y.round() as u32;
+    let reference = DebugRenderOptions {
+        spatial_depth: SpatialDepthMode::Reference,
+        ..Default::default()
+    };
+    let cpu = renderer
+        .render_canvas_observable(&clipped_rotated, 0., output, reference)
+        .expect("clipped/rotated reference frame")
+        .0;
+    for x in seam_x.saturating_sub(2)..=(seam_x + 2).min(output.width - 1) {
+        let offset = ((seam_y * output.width + x) * 4) as usize;
+        let error: u32 = gpu.rgba[offset..offset + 3]
+            .iter()
+            .zip(&cpu.rgba[offset..offset + 3])
+            .map(|(a, b)| u32::from(a.abs_diff(*b)))
+            .sum();
+        assert!(error <= 24, "tile edge at ({x},{seam_y}) differs by {error}");
+    }
+
+    let overlapping = build_checked(
+        r#"
+config { canvas_size:(1920,96) }
+#0s
+background: Rect, size:(1920,96), at:(960,48), color:hex_color("111923")
+rear: Space3D, at:(960,48), view:"front" {
+  rear_block: Box3D, size:(1800,72,8), shade:"flat", color:hex_color("dd493d")
+}
+front: Space3D, at:(960,48), view:"front" {
+  front_block: Box3D, size:(900,56,8), xyz:(0,0,1), shade:"flat", color:hex_color("276eea")
+}
+"#,
+    );
+    let (gpu, program) = renderer
+        .render_canvas_observable(&overlapping, 0., output, DebugRenderOptions::default())
+        .expect("overlapping tiled layers");
+    assert_eq!(
+        program
+            .scene
+            .draws()
+            .iter()
+            .filter(|draw| matches!(draw, Draw::Spatial { .. }))
+            .count(),
+        2,
+        "the multi-layer path should receive both GPU spatial layers"
+    );
+    let cpu = renderer
+        .render_canvas_observable(&overlapping, 0., output, reference)
+        .expect("overlapping reference layers")
+        .0;
+    for x in [2046, 2047, 2048, 2049, 2050] {
+        let offset = ((96 * output.width + x) * 4) as usize;
+        let error: u32 = gpu.rgba[offset..offset + 3]
+            .iter()
+            .zip(&cpu.rgba[offset..offset + 3])
+            .map(|(a, b)| u32::from(a.abs_diff(*b)))
+            .sum();
+        assert!(error <= 24, "overlapping tile edge at x={x} differs by {error}");
+    }
+}
+
 #[cfg(feature = "video")]
 #[test]
 #[ignore = "manual video throughput measurement"]

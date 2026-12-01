@@ -465,9 +465,9 @@ pub static MESH3D: PrimitiveInfo = PrimitiveInfo::new(
     "Mesh 3D",
     icon_glyphs::FOLDER,
     ActorCategory::Shape,
-    caps!(has_visual_content),
+    caps!(is_container, has_visual_content),
 )
-.with_doc("A static STL or GLB model placed inside Space3D.")
+.with_doc("A static STL or GLB model, or a named GLB mesh node, placed inside Space3D.")
 .with_stub("source: \"model.glb\"")
 .with_spatial(SpatialRole::Mesh)
 .requires(FeatureMask::IMAGE_DECODE);

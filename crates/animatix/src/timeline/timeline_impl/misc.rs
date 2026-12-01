@@ -47,7 +47,11 @@ impl Timeline {
     }
 
     pub(in crate::timeline) fn spatial_raster_scale(&self) -> f64 {
-        self.raster_scale() * self.eval_caches.spatial_quality.get().unwrap_or(1.)
+        self.raster_scale() * self.spatial_quality()
+    }
+
+    pub(in crate::timeline) fn spatial_quality(&self) -> f64 {
+        self.eval_caches.spatial_quality.get().unwrap_or(1.)
     }
 
     /// Whether the timeline contains any orthographic model spaces.

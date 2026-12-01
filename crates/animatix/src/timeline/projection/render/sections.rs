@@ -2,6 +2,7 @@
 use super::*;
 
 const EPSILON: f64 = 1e-7;
+pub(super) const MAX_GPU_SECTION_PLANES: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct SectionPlane {
@@ -36,6 +37,33 @@ impl SectionPlane {
     pub(super) fn keeps(self, point: Point, depth: f64) -> bool {
         self.screen_distance(point) + self.projected_normal[2] * depth >= -EPSILON
     }
+}
+
+/// Convert the view-independent section planes into the coordinates used by
+/// one solid's source vertices. The fixed WebGL2 shader handles four planes;
+/// callers leave the GPU path when a deeper intersection stack is required.
+pub(super) fn gpu_clip_planes(
+    sections: Option<&[SectionPlane]>,
+    pose: Pose,
+    scale: f64,
+) -> Option<Vec<[f64; 4]>> {
+    let sections = sections.unwrap_or_default();
+    if sections.len() > MAX_GPU_SECTION_PLANES {
+        return None;
+    }
+    let planes: Vec<_> = sections
+        .iter()
+        .map(|plane| {
+            let normal = [pose.u, pose.v, pose.n].map(|axis| dot(plane.normal, axis) * scale);
+            let constant = dot(plane.normal, pose.o) - plane.offset;
+            [normal[0], normal[1], normal[2], constant]
+        })
+        .collect();
+    planes
+        .iter()
+        .flatten()
+        .all(|value| value.is_finite() && (*value as f32).is_finite())
+        .then_some(planes)
 }
 
 pub(super) fn section_planes(

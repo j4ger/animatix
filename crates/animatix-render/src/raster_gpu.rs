@@ -4,24 +4,42 @@
 //! Vello GPU recycles buffers and intermediates across calls.
 
 mod spatial;
+mod spatial_grid;
 use spatial::SpatialGpu;
+use spatial_grid::SpatialGrid;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use animatix::scene::{Draw, FaceArtwork, Scene, SpatialLayer, SpatialShape};
 use animatix_core::error::RenderError;
 use glifo::Glyph as GpuGlyph;
-use kurbo::Affine;
+use kurbo::{Affine, Rect};
 use peniko::{Brush, Compose, ImageAlphaType, ImageFormat};
 use vello_gpu::{
-    ClearSettings, Image, ImageSource, RectU16, RenderOptions, RenderTarget, RenderTargetConfig,
-    Resources, Scene as GpuScene, TargetInit, TextureBindings, TextureId, TextureRegion,
+    ClearSettings, Image, ImageSource, RenderOptions, RenderTarget, RenderTargetConfig, Resources,
+    Scene as GpuScene, TargetInit, TextureBindings, TextureId, TextureRegion,
 };
 use wgpu::{CommandEncoder, Device, Queue, TextureFormat, TextureView};
 
 /// `Draw::Texture` IDs map to filterable RGBA8 non-array 2D views with
 /// `TEXTURE_BINDING` usage.
 pub type ExternalTextures = HashMap<u64, TextureView>;
+
+/// Image on the destination grid. The direct compositor may resolve a 2×
+/// source in its blend pass. The active extent excludes attachment padding.
+#[derive(Clone)]
+pub(crate) struct SpatialRaster {
+    pub(crate) view: TextureView,
+    pub(crate) active_extent: [u32; 2],
+    pub(crate) rect: Rect,
+}
+
+#[derive(PartialEq)]
+struct SpatialKey {
+    grid: SpatialGrid,
+    fuse_resolve: bool,
+    layer: Arc<SpatialLayer>,
+}
 
 const MAX_CACHED_IMAGE_BYTES: usize = 128 * 1024 * 1024;
 const MAX_CACHED_IMAGE_COUNT: usize = 256;
@@ -34,8 +52,8 @@ pub struct RasterGpu {
     resources: Resources,
     image_views: ImageViewCache,
     spatial: Option<SpatialGpu>,
-    previous_layer: Option<Arc<SpatialLayer>>,
-    still_layer: Option<(Arc<SpatialLayer>, TextureView)>,
+    previous_layer: Option<SpatialKey>,
+    still_layer: Option<(SpatialKey, SpatialRaster)>,
     faces: VecDeque<(FaceArtwork, TextureView)>,
 }
 
@@ -164,7 +182,7 @@ impl RasterGpu {
 
         let mut resolved = Vec::new();
         let mut spatial_textures;
-        let mut spatial_regions = Vec::new();
+        let mut spatial_ids = Vec::new();
         let (draws, external) = if draws.iter().any(|d| matches!(d, Draw::Spatial { .. })) {
             spatial_textures = external.cloned().unwrap_or_default();
             let mut id = (1u64 << 63) - 1;
@@ -178,19 +196,19 @@ impl RasterGpu {
                     {
                         id -= 1;
                     }
-                    let view = self.spatial_view(layer, encoder, slot)?;
-                    let [width, height] = layer.size.map(|n| (n * 2) as u16);
-                    if u32::from(width) != view.texture().width()
-                        || u32::from(height) != view.texture().height()
-                    {
-                        spatial_regions.push((id, RectU16::new(0, 0, width, height)));
-                    }
-                    spatial_textures.insert(id, view);
+                    let Some(spatial) =
+                        self.spatial_view(layer, raster * *transform, dst, encoder, slot, false)?
+                    else {
+                        continue;
+                    };
+                    // Spatial textures have already been rasterized in destination space.
+                    spatial_ids.push(id);
+                    spatial_textures.insert(id, spatial.view);
                     resolved.push(Draw::Texture {
                         id,
-                        rect: layer.bounds,
+                        rect: spatial.rect,
                         opacity: 1.,
-                        transform: *transform,
+                        transform: Affine::IDENTITY,
                     });
                     slot += 1;
                     id -= 1;
@@ -240,7 +258,7 @@ impl RasterGpu {
             draws,
             raster,
             external,
-            &spatial_regions,
+            &spatial_ids,
             &mut bindings,
             &mut self.image_views,
         )?;
@@ -265,23 +283,45 @@ impl RasterGpu {
     pub(crate) fn spatial_view(
         &mut self,
         layer: &Arc<SpatialLayer>,
+        placement: Affine,
+        target: &TextureView,
         encoder: &mut CommandEncoder,
         slot: usize,
-    ) -> Result<TextureView, RenderError> {
-        let max = self.device.limits().max_texture_dimension_2d.min(2048);
+        fuse_resolve: bool,
+    ) -> Result<Option<SpatialRaster>, RenderError> {
+        let max = self.device.limits().max_texture_dimension_2d.min(u32::from(u16::MAX));
         if layer.patches.is_empty()
-            || layer.size.iter().any(|&n| n == 0 || n > max / 2)
+            || layer.size.contains(&0)
+            || !layer.bounds.is_finite()
             || layer.bounds.is_zero_area()
+            || !(layer.quality > 0. && layer.quality <= 1.)
         {
             return Err(RenderError::FrameRender("invalid spatial layer extent".into()));
         }
-        if let Some((prior, view)) = &self.still_layer
-            && prior == layer
-        {
-            return Ok(view.clone());
+        let texture = target.texture();
+        let Some(grid) = SpatialGrid::new(
+            layer.bounds,
+            placement,
+            [texture.width(), texture.height()],
+            layer.quality,
+        ) else {
+            return Ok(None);
+        };
+        if grid.size().into_iter().any(|n| n > max) {
+            return Err(RenderError::FrameRender("spatial grid exceeds device limits".into()));
         }
-        let repeated = self.previous_layer.as_ref() == Some(layer);
-        self.previous_layer = Some(layer.clone());
+        let fuse_resolve = fuse_resolve && layer.quality == 1.;
+        let key = SpatialKey {
+            layer: layer.clone(),
+            grid,
+            fuse_resolve,
+        };
+        if let Some((prior, view)) = &self.still_layer
+            && prior == &key
+        {
+            return Ok(Some(view.clone()));
+        }
+        let repeated = self.previous_layer.as_ref() == Some(&key);
         let mut views = Vec::with_capacity(layer.patches.len());
         for patch in &layer.patches {
             let view = if let SpatialShape::Mesh {
@@ -325,17 +365,29 @@ impl RasterGpu {
             views.push(view);
         }
         let spatial = self.spatial.get_or_insert_with(|| SpatialGpu::new(&self.device));
-        if repeated {
-            // Store an independently submitted texture. Dropping a caller's
-            // unsubmitted encoder cannot invalidate a later cache hit.
-            let mut ready = self.device.create_command_encoder(&Default::default());
-            let view = spatial.encode(&self.device, &mut ready, layer, &views, usize::MAX);
+        let mut ready = repeated.then(|| self.device.create_command_encoder(&Default::default()));
+        let (view, active_extent) = spatial.encode(
+            &self.device,
+            ready.as_mut().unwrap_or(encoder),
+            layer,
+            &views,
+            if repeated { usize::MAX } else { slot },
+            grid,
+            fuse_resolve,
+        );
+        let result = SpatialRaster {
+            view,
+            active_extent,
+            rect: grid.rect(),
+        };
+        if let Some(ready) = ready {
+            // A cache entry must survive a caller dropping its unsubmitted encoder.
             self.queue.submit([ready.finish()]);
-            self.still_layer = Some((layer.clone(), view.clone()));
-            Ok(view)
+            self.still_layer = Some((key, result.clone()));
         } else {
-            Ok(spatial.encode(&self.device, encoder, layer, &views, slot))
+            self.previous_layer = Some(key);
         }
+        Ok(Some(result))
     }
 
     /// Clear cached decoded-image textures while retaining glyph and pipeline
@@ -373,7 +425,7 @@ fn encode_draws_to_scene(
     draws: &[Draw],
     raster: Affine,
     external: Option<&ExternalTextures>,
-    spatial_regions: &[(u64, RectU16)],
+    spatial_ids: &[u64],
     bindings: &mut TextureBindings,
     image_views: &mut ImageViewCache,
 ) -> Result<(), RenderError> {
@@ -485,33 +537,31 @@ fn encode_draws_to_scene(
                         "missing external texture binding for scene texture {id}"
                     ))
                 })?;
-                let region = spatial_regions
-                    .iter()
-                    .find(|(texture, _)| texture == id)
-                    .map(|(_, rect)| *rect);
-                let (width, height) = region.map_or_else(
-                    || (view.texture().width(), view.texture().height()),
-                    |rect| (u32::from(rect.width()), u32::from(rect.height())),
-                );
-                let (width, height) = (f64::from(width), f64::from(height));
+                let spatial = spatial_ids.contains(id);
+                let width = f64::from(view.texture().width());
+                let height = f64::from(view.texture().height());
                 if width <= 0.0 || height <= 0.0 {
                     return Err(RenderError::FrameRender(format!(
                         "external texture {id} has an empty extent"
                     )));
                 }
-                scene.set_transform(raster * *transform);
+                scene.set_transform(if spatial {
+                    Affine::IDENTITY
+                } else {
+                    raster * *transform
+                });
                 scene.set_fill_rule(peniko::Fill::NonZero);
                 scene.set_paint_transform(
                     Affine::translate((rect.x0, rect.y0))
                         * Affine::scale_non_uniform(rect.width() / width, rect.height() / height),
                 );
+                let mut sampler = peniko::ImageSampler::new().with_alpha(*opacity);
+                if spatial && width == rect.width() && height == rect.height() {
+                    sampler = sampler.with_quality(peniko::ImageQuality::Low);
+                }
                 scene.set_paint(Image {
-                    image: ImageSource::external_texture(
-                        TextureId(*id),
-                        region.map_or(TextureRegion::Full, TextureRegion::Rect),
-                        true,
-                    ),
-                    sampler: peniko::ImageSampler::new().with_alpha(*opacity),
+                    image: ImageSource::external_texture(TextureId(*id), TextureRegion::Full, true),
+                    sampler,
                 });
                 scene.fill_rect(rect);
             },

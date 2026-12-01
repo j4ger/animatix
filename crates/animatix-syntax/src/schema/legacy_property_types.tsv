@@ -217,3 +217,4 @@
 214	section_offset	Num
 215	texture	Str
 216	unit_scale	Num
+217	node	Str

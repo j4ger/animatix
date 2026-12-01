@@ -425,9 +425,10 @@ impl<'s> Placement<'s> {
                 && matches!(property, "x_domain" | "y_domain" | "resolution")
             {
                 Some("SurfacePlot sampling domains and resolution are fixed at declaration")
-            } else if info.ty == "Mesh3D" && matches!(property, "source" | "texture" | "unit_scale")
+            } else if info.ty == "Mesh3D"
+                && matches!(property, "source" | "texture" | "unit_scale" | "node")
             {
-                Some("Mesh3D source, texture and unit_scale are fixed at declaration")
+                Some("Mesh3D source, texture, node and unit_scale are fixed at declaration")
             } else {
                 value_error(&info.ty, Some(info.domain), property, value, info.depth_order)
             }

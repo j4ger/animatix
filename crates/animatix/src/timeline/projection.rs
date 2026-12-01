@@ -188,7 +188,20 @@ impl ModelSample {
     }
 
     fn local_pose(&self, g: &ProjectedGeometry, owner: Option<[f32; 3]>) -> Pose {
-        let mut pose = Pose::rigid(self.xyz, self.angles);
+        let authored = Pose::rigid(self.xyz, self.angles);
+        let mut pose = if let Some(mesh) = g.mesh.as_deref()
+            && let Some(node) = mesh.node_pose
+        {
+            Pose {
+                o: node.origin.map(|value| value * mesh.scale),
+                u: node.u,
+                v: node.v,
+                n: node.n,
+            }
+            .compose(authored)
+        } else {
+            authored
+        };
         if g.kind == Kind::Plane && g.mount != "camera" {
             let face = Pose::face(&g.mount).expect("validated plane mount");
             if let Some(dim) = owner {

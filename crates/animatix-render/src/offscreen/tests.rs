@@ -141,6 +141,112 @@ cylinder.opacity = 1
 }
 
 #[test]
+fn sectioned_mesh_and_box_cap_stay_on_gpu_and_match_reference_across_orbit() {
+    use animatix::scene::{Draw, SpatialShape};
+    use animatix::timeline::{BuildOptions, SpatialDepthMode, assets::AssetCache};
+    use std::sync::Arc;
+
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let mut assets = AssetCache::new();
+    assets
+        .insert_model_bytes(
+            "avocado.glb",
+            include_bytes!("../../../../examples/spatial/mesh-assets/avocado.glb"),
+        )
+        .unwrap();
+    assets
+        .insert_image_bytes(
+            "contours.png",
+            include_bytes!("../../../../examples/spatial/mesh-assets/contours.png"),
+        )
+        .unwrap();
+    let source = r#"
+config { canvas_size:(240,180) }
+#0s
+stage: Space3D, at:(120,90), view:ortho(azimuth_deg:270,pitch_deg:0),
+    light_dir:(0.3,-1,0.9), section_normal:(1,0,0), section_offset:0 {
+    base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:hex_color("374d5a")
+    model: Mesh3D, source:"avocado.glb", texture:"contours.png", unit_scale:2900
+}
+#1s
+stage.view = ortho(azimuth_deg:159,pitch_deg:12) [0.8s, ease:ease_in_out]
+"#;
+    let report = Timeline::build_with_options(
+        &common::parse(source),
+        &Default::default(),
+        BuildOptions::default().with_asset_cache(Arc::new(assets)),
+    );
+    assert!(!report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
+    let timeline = report.output;
+    let dims = SceneDimensions {
+        width: 240,
+        height: 180,
+    };
+    for time in [0., 1.35, 1.8, 0.] {
+        let (reference, reference_program) = renderer
+            .render_timeline_observable(
+                &timeline,
+                time,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth: SpatialDepthMode::Reference,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(
+            !reference_program
+                .scene
+                .draws()
+                .iter()
+                .any(|draw| { matches!(draw, Draw::Spatial { .. }) })
+        );
+
+        let (fast, program) = renderer
+            .render_timeline_observable(&timeline, time, dims, DebugRenderOptions::default())
+            .unwrap();
+        let layer = program.scene.draws().iter().find_map(|draw| match draw {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        });
+        let patches = layer.expect("sectioned opaque geometry should use the GPU layer");
+        assert!(patches.patches.iter().any(|patch| {
+            !patch.section_planes.is_empty() && matches!(&patch.shape, SpatialShape::Face)
+        }));
+        assert!(patches.patches.iter().any(|patch| {
+            !patch.section_planes.is_empty()
+                && matches!(
+                    &patch.shape,
+                    SpatialShape::Mesh {
+                        texture: Some(_),
+                        ..
+                    }
+                )
+        }));
+        assert!(
+            patches.patches.iter().any(|patch| {
+                !patch.section_planes.is_empty()
+                    && matches!(&patch.shape, SpatialShape::Mesh { texture: None, .. })
+            }),
+            "the intersected box should contribute a GPU cap mesh"
+        );
+
+        let different = fast
+            .rgba
+            .chunks_exact(4)
+            .zip(reference.rgba.chunks_exact(4))
+            .filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 5))
+            .count();
+        assert!(
+            different < (dims.width * dims.height / 80) as usize,
+            "{different} pixels differ at {time}s"
+        );
+    }
+}
+
+#[test]
 fn canvas_export_scales_edge_content_and_letterboxes_transitions() {
     let Some(mut renderer) = new_renderer() else {
         return;

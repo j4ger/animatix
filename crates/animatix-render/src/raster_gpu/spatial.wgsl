@@ -4,21 +4,44 @@ struct Vertex {
     @location(1) color: vec4f,
     @location(2) light: vec4f,
     @location(3) params: vec4f,
+    @location(4) section_distance: vec4f,
 }
 @group(0) @binding(0) var face: texture_2d<f32>;
 @group(0) @binding(1) var face_sampler: sampler;
+
+struct Crop {
+    x: vec4f,
+    y: vec4f,
+}
+@group(0) @binding(2) var<uniform> crop: Crop;
 @vertex fn vs(@builtin(vertex_index) vertex: u32,
               @location(0) tl: vec3f, @location(1) tr: vec3f,
               @location(2) bl: vec3f, @location(3) br: vec3f,
               @location(4) color: vec4f, @location(5) light: vec4f,
-              @location(6) params: vec4f) -> Vertex {
+              @location(6) params: vec4f,
+              @location(7) clip_tl: vec3f, @location(8) clip_tr: vec3f,
+              @location(9) clip_bl: vec3f, @location(10) clip_br: vec3f,
+              @location(11) section0: vec4f, @location(12) section1: vec4f,
+              @location(13) section2: vec4f, @location(14) section3: vec4f) -> Vertex {
     let corner = array<u32, 6>(0u, 1u, 2u, 2u, 1u, 3u)[vertex];
     let position = array<vec3f, 4>(tl, tr, bl, br)[corner];
+    let clip_position = array<vec3f, 4>(clip_tl, clip_tr, clip_bl, clip_br)[corner];
+    let section_distance = vec4f(
+        dot(section0.xyz, clip_position) + section0.w,
+        dot(section1.xyz, clip_position) + section1.w,
+        dot(section2.xyz, clip_position) + section2.w,
+        dot(section3.xyz, clip_position) + section3.w);
     let uv = vec2f(f32(corner % 2u), f32(corner / 2u));
-    return Vertex(vec4f(position, 1.), uv, color, light, params);
+    return Vertex(vec4f(position, 1.), uv, color, light, params, section_distance);
 }
 struct Fragment { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 }
 @fragment fn fs(v: Vertex) -> Fragment {
+    if crop.x.w != 0.0 {
+        let pixel = vec3f(v.position.xy, 1.0);
+        let local = vec2f(dot(crop.x.xyz, pixel), dot(crop.y.xyz, pixel));
+        if any(local < vec2f(0.0)) || any(local >= vec2f(1.0)) { discard; }
+    }
+    if any(v.section_distance < vec4f(-1e-5)) { discard; }
     var depth = v.position.z;
     var color = v.color;
     if v.params.x > 0. {

@@ -360,6 +360,7 @@ not author-facing; they are listed here because they are descriptor rows.
 | `url` | `Str` | `String` | — | ✓ | `Image`, `Svg` |
 | `source` | `Str` | `String` | — | ✓ | `Audio`, `Captions`, `Video`, `Mesh3D` |
 | `texture` | `Str` | `BuildTimeOnly` | — | — | `Mesh3D` |
+| `node` | `Str` | `BuildTimeOnly` | — | — | `Mesh3D` |
 | `volume` | `Num` | `F32` | ✓ | ✓ | `Audio`, `Video` |
 | `transcript` | `Str` | `String` | — | ✓ | `Audio`, `Captions` |
 | `in_point` | `Duration` | `F32` | — | — | `Video` |
@@ -369,7 +370,7 @@ not author-facing; they are listed here because they are descriptor rows.
 | `end_behavior` | `Str` | `String` | — | — | `Video` |
 <!-- generated-property-table:media:end -->
 
-For [`Mesh3D`](primitives.md#mesh3d), `source`, `texture`, and `unit_scale`
+For [`Mesh3D`](primitives.md#mesh3d), `source`, `texture`, `node`, and `unit_scale`
 are fixed at declaration. The shared `source` row also covers media actors
 that support assignment.
 

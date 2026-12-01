@@ -102,6 +102,8 @@ fn render_spatial_table(doc: &str) -> Result<String, Box<dyn Error>> {
             format!("Default → {}", domain_name(domain))
         } else if role == SpatialRole::Group {
             "Default → inherits placement".into()
+        } else if role == SpatialRole::Mesh {
+            "Default → Model".into()
         } else if role.no_children() {
             "No child slots".into()
         } else if role.leaf_in_model() {
