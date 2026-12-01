@@ -23,5 +23,10 @@ let ink = hex_color("eff5e6")
       planet: Ellipse, at:(width,0), size:(11,11), color:ink
       time: Text, at:(width+15,0), text_anchor:"left", text:format("{:.1} min",au*minutes_per_au), font_size:20, color:light
     }
-    always { row[i].ray.stroke_progress = if au > 0 { min(1,light_front(t)/au) } else { 0 } }
+    always {
+      let reached = light_front(t) >= au
+      row[i].ray.stroke_progress = if au > 0 { min(1,light_front(t)/au) } else { 0 }
+      row[i].planet.color = if reached { light } else { ink }
+      row[i].time.color = if reached { light } else { hex_color("9fb6b8") }
+    }
   }

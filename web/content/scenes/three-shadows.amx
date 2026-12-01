@@ -5,34 +5,41 @@ config { canvas_size:(800,450), duration:18 }
 #0s
   scene.background_color = studio
   study: ProjectionStudy
+
+fn explain_after_turn(outline: Actor, caption: Str) {
+  return #{
+    study.caption.opacity = 0 [0.2s]
+    #1.6s
+    study.caption.text = caption
+    study.caption.opacity = 1 [0.22s]
+    #1.95s
+    outline.opacity = 1 [0.3s]
+  }
+}
+
 #2s
-  study.prints.scale = 1 [1.2s, ease:ease_in_out]
-  study.prints.at = (400,60) [1.2s, ease:ease_in_out]
-  study.solid.opacity = 1 [1s]
+  study.prints.scale = 1 [0.9s, ease:ease_in_out]
+  study.prints.at = (400,60) [0.9s, ease:ease_in_out]
+#2.85s
+  study.solid.opacity = 1 [0.7s]
   study.caption.text = "One cylinder, cut to a ridge."
 #4s
   study.prints.triangle_print.opacity = 0.32 [0.35s]
   study.prints.square_print.opacity = 0.32 [0.35s]
   study.solid.view = overhead [1.6s, ease:ease_in_out]
-  study.caption.text = "From above, the rim stays round."
-#5.7s
-  study.outline.circle.opacity = 1 [0.3s]
+  explain_after_turn(study.outline.circle, "From above, the rim stays round.")
 #7.5s
   study.prints.circle_print.opacity = 0.32 [0.35s]
   study.prints.triangle_print.opacity = 1 [0.35s]
   study.outline.circle.opacity = 0 [0.2s]
   study.solid.view = end_on [1.6s, ease:ease_in_out]
-  study.caption.text = "End on, the two slopes meet."
-#9.2s
-  study.outline.triangle.opacity = 1 [0.3s]
+  explain_after_turn(study.outline.triangle, "End on, the two slopes meet.")
 #11s
   study.prints.triangle_print.opacity = 0.32 [0.35s]
   study.prints.square_print.opacity = 1 [0.35s]
   study.outline.triangle.opacity = 0 [0.2s]
   study.solid.view = side_on [1.6s, ease:ease_in_out]
-  study.caption.text = "From the side, height equals width."
-#12.7s
-  study.outline.square.opacity = 1 [0.3s]
+  explain_after_turn(study.outline.square, "From the side, height equals width.")
 #14.5s
   study.prints.triangle_print.opacity = 1 [0.35s]
   study.prints.circle_print.opacity = 1 [0.35s]

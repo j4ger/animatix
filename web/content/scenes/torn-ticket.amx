@@ -22,10 +22,14 @@ let second_tear = large_tear
 #6s
   loss.gather()
   reader.bytes.opacity = 1 [0.5s]
-#8s
-  reader.result.text = "Six bytes repaired."
+#7.6s
   reader.detail.text = "The check bytes restore the data."
-  loss.opacity = 0 [0.65s]
+  reader.bytes.checks.opacity = 1 [0.22s]
+#8s
+  loss.opacity = 0 [0.45s]
+#8.45s
+  reader.result.text = "Six bytes repaired."
+  reader.bytes.checks.opacity = 0 [0.3s]
 #10s
   reader.result.text = "A second scan."
   reader.detail.text = "Try the same ticket again."

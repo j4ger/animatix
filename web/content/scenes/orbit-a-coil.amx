@@ -7,5 +7,8 @@ let helix = (u) => (83*cos(u),83*sin(u),15*u-70)
   coil: Space3D, anchor:scene.center, view:ortho(azimuth_deg:0,pitch_deg:0) {
     wire: Tube, func:helix, t_domain:(0,3*tau/2), radius:5, color:hex_color("f9b980")
   }
+  angle: Text, at:(320,306), text:format("View elevation  {}°",pitch), font_size:22, color:hex_color("c4d2df"), opacity:0
 #0.7s
   coil.view = ortho(azimuth_deg:0,pitch_deg:pitch) [2.4s, ease:ease_in_out]
+#3.1s
+  angle.opacity = 1 [0.3s]

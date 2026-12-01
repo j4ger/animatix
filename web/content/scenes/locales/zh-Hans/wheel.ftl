@@ -19,3 +19,4 @@ fadingValve = 照片里的橙点渐渐淡去，车轮仍在向前转。
 stepBack = 辐条相隔 { $pitch }°。每帧向前 { $turn }°，花纹看似后退 { $apparent }°。
 stepForward = 辐条相隔 { $pitch }°。每帧向前 { $turn }°，花纹看似前进 { $apparent }°。
 still = 辐条相隔 { $pitch }°。每帧向前 { $turn }°，花纹看似静止。
+comparison = 橙色为真实转动，青色为视觉效果

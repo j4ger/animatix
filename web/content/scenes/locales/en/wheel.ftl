@@ -19,3 +19,4 @@ fadingValve = The dot fades from the photos. The wheel keeps turning clockwise.
 stepBack = Spokes are { $pitch }° apart. A { $turn }° forward turn looks like a { $apparent }° step back.
 stepForward = Spokes are { $pitch }° apart. A { $turn }° forward turn looks like a { $apparent }° step forward.
 still = Spokes are { $pitch }° apart. A { $turn }° forward turn looks like no motion.
+comparison = Orange = actual · teal = apparent

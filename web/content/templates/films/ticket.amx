@@ -87,6 +87,11 @@ pub component CodeNotes {
   detail: Text, at:(0,-9), text_anchor:"left", text:"Will it still scan?", font_size:21, color:black
   bytes: Group, at:grid_origin, opacity:0 {
     legend: Text, text_anchor:"left", text:"9 data  +  17 check bytes", font_size:17, color:black
+    checks: Group, opacity:0 {
+      for i in range(9,26) {
+        border[i]: Rect, at:byte_slot(i), size:(16,14), fill_opacity:0, stroke:green, stroke_width:1.5
+      }
+    }
     for i in range(0,26) {
       byte[i]: Rect, at:byte_slot(i), size:(14,12),
         color:if i < 9 { black } else { green }

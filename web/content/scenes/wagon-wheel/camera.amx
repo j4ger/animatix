@@ -70,20 +70,35 @@ pub fn resume_angle(start_angle: Num, elapsed: Num, speed: Num, last_step: Num) 
   slow_angle(start_angle, elapsed, speed) - last_step * (1 - clamp(elapsed / 0.5, 0, 1)) ^ 3
 }
 
+// Both arrows begin on the same spoke in the older print.
+component SpokeComparison(old_angle: Num, turn: Num, nearest: Num) {
+  let top = old_angle - pitch * round(old_angle / pitch)
+  let mark = (delta) => polar(94, top + delta)
+  guide: Line, from:polar(70,top), to:mark(0), stroke:ochre, stroke_width:2
+  forward: Arrow, from:mark(0), to:mark(turn), stroke:signal, stroke_width:3, head_size:7
+  if abs(nearest) > 0.1 {
+    adjacent: Arrow, from:mark(0), to:mark(nearest), stroke:teal, stroke_width:3, head_size:6
+  }
+  origin: Ellipse, at:mark(0), size:(5,5), color:ink
+}
+
 // Keep the live wheel, captions, and camera movement under scene control.
 // The print owns the frozen copy in flight, the current print, and its predecessor.
 pub component ExposurePrint(start_angle: Num, speed: Num, source_center: Vec2, print_center: Vec2,
-                            first_shot: Num, fade_valve_at: Num) {
+                            first_shot: Num, fade_valve_at: Num, compare_at: Num, nearest_step: Num) {
   let interval = slowdown / fps
   let flight = 0.48
   let dissolve = 0.17
   let shot_angle = (i) => deg_to_rad(slow_angle(start_angle, first_shot + i * interval, speed))
 
+  let last_shot = max(1, floor((compare_at-first_shot-flight-dissolve)/interval))
   current: Group, at: print_center, scale: print_scale, opacity: 0 { saved: Wheel }
   in_flight: Group, at: source_center, scale: closeup_scale, opacity: 0 { frozen: Wheel }
   previous_print: Group, at: print_center, scale: print_scale, opacity: 0 { spokes_only: Spokes }
+  comparison: SpokeComparison, at:print_center, opacity:0, nearest:nearest_step,
+    old_angle:rad_to_deg(shot_angle(last_shot-1)), turn:speed*interval
   always {
-    let shot = clamp(floor((t - first_shot + 0.0001) / interval), 0, 6)
+    let shot = clamp(floor((t - first_shot + 0.0001) / interval), 0, last_shot)
     let age = t - first_shot - shot * interval
     let travel = smoothstep(0, flight, age)
     let blend = clamp((age - flight) / dissolve, 0, 1)
@@ -102,7 +117,7 @@ pub component ExposurePrint(start_angle: Num, speed: Num, source_center: Vec2, p
 
     // Keep the preceding spoke pattern once the next exposure reaches the mat.
     let previous = floor((t - first_shot - flight + 0.0001) / interval) - 1
-    self.previous_print.rotation = shot_angle(clamp(previous, 0, 5))
+    self.previous_print.rotation = shot_angle(clamp(previous, 0, last_shot-1))
     self.previous_print.opacity = if previous < 0 { 0 } else { 0.34 }
   }
 }

@@ -28,7 +28,8 @@ typography.
 
 The hero plays a silent 29-second wheel recording at 48 fps. Visitors who
 prefer reduced motion get its poster and a play button. Both the recording
-and the poster follow the page language for this film. Four static covers
+and the poster follow the page language for this film. The final two exposures stay
+on the mat while arrows trace the actual spoke and the nearest apparent match. Four static covers
 lead to the other films. Each detail page offers playback and the AMX project.
 The six small sketches share one editor, opened by selecting a cover.
 After a successful edit, use **Replay edit** beside the source to watch from the start.
@@ -36,16 +37,16 @@ Try moving the ripple origin to a corner or extending the route draw to eight se
 Both timelines include the complete motion. The counter keeps its fps suffix attached
 when a new target adds a digit.
 In `sunlight-travel.amx`, change Earth’s orbit from 1.000 to 0.500 AU.
-The ray ends at half the distance and its one-way light time drops from
-8.3 to 4.2 minutes. The sketch uses approximate orbital semimajor axes
+The ray ends at half the distance, and Earth and its readout turn gold before Venus.
+The one-way light time drops from 8.3 to 4.2 minutes. The sketch uses approximate orbital semimajor axes
 and 499 light-seconds per AU. [JPL planetary elements](https://ssd.jpl.nasa.gov/planets/approx_pos.html)
 
 | Film | Runtime | Visual acceptance |
 |---|---:|---|
-| Three views | 18 s | During each camera move, only the matching print stays at full contrast. Before the outline appears, the solid already projects to the indicated shape. |
-| Torn ticket | 17 s | Decode the exported frames at 0, 3.3 and 13.5 s. The first two give `ADMIT ONE`; the last gives no result with ZXing. Between scans, six erased dark modules move into their affected codeword slots. The scan sweep illustrates measured outcomes for this symbol. Set `second_tear` to `small_tear` to repeat the successful scan. Other positions display “Untested tear.” |
-| Quiet carriage | 16 s | Follow the marked ear cup to the output trace and compare it with the two inputs. With `speaker_level = 0.5`, half the original amplitude remains. |
-| Piston stroke | 16 s | The reference outline stays at the original extension. Set `stroke_mm` to 21 in the entry. Both views show half the original 42 mm stroke, and the gauge and caption read 21 mm. |
+| Three views | 18 s | The cards clear the solid before it appears. Each camera turn settles before the caption and matching outline arrive. |
+| Torn ticket | 17 s | Decode the exported frames at 0, 3.3 and 13.5 s. The first two give `ADMIT ONE`; the last gives no result with ZXing. Between scans, six erased dark modules move into their affected codeword slots. The check bytes light up and the damaged markers clear before the reader reports repair. The scan sweep illustrates measured outcomes for this symbol. Set `second_tear` to `small_tear` to repeat the successful scan. Other positions display “Untested tear.” |
+| Quiet carriage | 16 s | A passing reflection crosses the window at the opening and returns after cancellation. During the comparison the glass stays clear. Follow the marked ear cup to the output trace. With `speaker_level = 0.5`, half the original amplitude remains. |
+| Piston stroke | 16 s | On the final stroke, compare the original extension with the piston at rest before reading the gauge. Set `stroke_mm` to 21 in the entry. Both views show half the original 42 mm stroke, and the gauge and caption read 21 mm. |
 
 The public AMX files live in `scenes/`. Each of the four entries imports its
 illustration from `templates/films/`; the wheel has its own modules and Fluent

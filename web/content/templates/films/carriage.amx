@@ -41,9 +41,16 @@ pub component WindowSeat {
       }
     }
     wire: Line, from:(-200,69), to:(200,69), stroke:dusk, stroke_width:3
+    reflection: Group {
+      streak: Line, from:(18,-140), to:(-58,140), stroke:hex_color("fff2d9"), stroke_width:23, opacity:0.19
+      rim: Line, from:(39,-140), to:(-37,140), stroke:hex_color("fff2d9"), stroke_width:3, opacity:0.27
+    }
     phones: Headset
   }
   always {
+    // Two passing lights bracket the comparison. The glass stays clear during the wave readout.
+    let pass = if t < 12 { linear_progress(t,0.15,1.65) } else { linear_progress(t,12.35,13.75) }
+    self.view.reflection.at = (lerp(262,-250,pass),0)
     self.view.hillside.at = (-fract(t/12)*180,0)
     self.view.poles.at = (-fract(t/2)*116,0)
   }
