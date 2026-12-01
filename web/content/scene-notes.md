@@ -20,9 +20,30 @@ use 1280×720 stages and semantic colorscheme values.
 | `Backdrop` and `FocusWash` | The two sorting scenes and train-noise film use stationary backdrops. The shear example lets one wash follow the authored shear value. Native starters use the static backdrop and the metric brief adds a wash behind the cards. |
 
 Six introductory syntax lessons use the style and colorscheme directly so
-their source continues to show the construct being taught. The homepage's two
+their source continues to show the construct being taught. The two
 single-purpose rhythm sketches keep their authored geometry, controls, and
 typography.
+
+## Homepage films and sketches
+
+The hero plays a silent 29-second wheel recording at 48 fps. Visitors who
+prefer reduced motion get its poster and a play button. Both the recording
+and the poster follow the page language for this film. Four static covers
+lead to the other films. Each detail page offers playback and the AMX project.
+The six small sketches share one editor, opened by selecting a cover.
+
+| Film | Runtime | Visual acceptance |
+|---|---:|---|
+| Three shadows | 18 s | Pause after each camera move. Before the outline appears, the solid already projects to the indicated shape. |
+| Torn ticket | 17 s | Decode the exported frames at 0, 3.3 and 13.5 s. The first two give `ADMIT ONE`; the last gives no result with ZXing. These outcomes apply to this symbol and damage pattern. |
+| Quiet carriage | 16 s | Compare the two inputs with the result at the ear. With `speaker_level = 0.5`, half the original amplitude remains. |
+| Piston stroke | 16 s | The reference outline stays at the original extension. The side elevation shows the piston and rod travelling 42 mm together. |
+
+The public AMX files live in `scenes/`. Each of the four entries imports its
+illustration from `templates/films/`; the wheel has its own modules and Fluent
+catalogs beside its entry. The other four recordings use the authored English
+captions at 24 fps. The homepage posters come from the same native frame
+sequences used to encode the recordings.
 
 ## Works
 
@@ -58,7 +79,7 @@ A enters at 0.2 s, B at 2.5 s. Single-point addition appears at 5.5 s; the compl
 
 The original announcement is visible from the first frame. At 4 s it moves left. At 4.4 s the second panel fades in its surface and first field. The time window and available features follow at 8 and 12 s. Both panels hold through 20 s. `Panel` owns the surface and the layout of each column. The three generated fields reuse the strings in the original announcement.
 
-## Hero and lessons
+## Introductory lessons
 
 | Source | Duration | Single purpose |
 |---|---:|---|

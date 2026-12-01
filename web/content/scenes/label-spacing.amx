@@ -1,0 +1,13 @@
+config { canvas_size:(640,360), duration:3 }
+let spacing = 26
+
+#0s
+  scene.background_color = hex_color("253143")
+  labels: Row, anchor:scene.center, gap:spacing, align:"center" {
+    for word,i in {"Bus","Metro","Ferry"} {
+      label[i]: Text, text:word, font_size:40, font_weight:650, color:hex_color("ffdcaa")
+    }
+  }
+#0.3s
+  labels.opacity = 0.35
+  labels.opacity = 1 [0.8s]

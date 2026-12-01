@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
+import {homeFilms, smallExamples} from '../src/lib/home-films.ts';
 import {techniques} from '../src/lib/techniques.ts';
 const src = path=>new URL(path,import.meta.url);
 test('all techniques have unique canonical source and a teaching intent',()=>{
@@ -19,4 +20,23 @@ test('each curated work has a provenance-bound recording',()=>{
  const manifest=JSON.parse(readFileSync(src('../../content/preview-manifest.json'),'utf8'));
  assert.deepEqual(manifest.works.map(w=>w.id).sort(),ids.sort());
  for(const w of manifest.works){assert.equal(w.width,1280);assert.equal(w.height,720);assert.equal(w.fps,'24/1');}
+});
+
+test('the home offers both wheel languages, four films and six editable sketches', () => {
+  const manifest = JSON.parse(readFileSync(src('../../content/preview-manifest.json'), 'utf8'));
+  const ids = homeFilms('en').map(film => film.id);
+  assert.deepEqual(homeFilms('zh').map(film => film.id), ids);
+  assert.equal(new Set(ids).size, 5);
+  assert.deepEqual(manifest.films.map(film => film.id).sort(), [...ids, 'wagon-wheel-zh-Hans'].sort());
+  for (const film of manifest.films) {
+    assert.equal(film.fps, film.id.startsWith('wagon-wheel') ? '48/1' : '24/1');
+    assert.ok(film.duration_seconds > film.poster_time_seconds);
+  }
+  const sketches = smallExamples('en');
+  assert.equal(new Set(sketches.map(example => example.id)).size, 6);
+  for (const {id, edit} of sketches) {
+    const source = readFileSync(src(`../../content/scenes/${id}.amx`), 'utf8');
+    assert.ok(source.includes(edit), id + ' has an editable value');
+    assert.ok(existsSync(src(`../../content/posters/mini-${id}.webp`)));
+  }
 });

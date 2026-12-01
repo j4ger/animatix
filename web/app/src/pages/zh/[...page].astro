@@ -1,4 +1,6 @@
 ---
+import Film from '../films/[id].astro';
+import {homeFilms} from '../../lib/home-films';
 import Home from '../index.astro';
 import Docs from '../docs/index.astro';
 import Quickstart from '../docs/quickstart.astro';
@@ -21,6 +23,7 @@ export function getStaticPaths() {
   ] as const;
   return [
     ...pages.map(([page, kind]) => ({params: {page}, props: {kind}})),
+    ...homeFilms('zh').slice(1).map(({id}) => ({params:{page:'films/' + id}, props:{kind:'film' as const, id}})),
     ...works.map(work => ({params: {page: 'showcase/' + work.id}, props: {kind: 'work' as const, work}})),
     ...lessons.map((lesson, i) => ({params: {page: 'learn/' + lesson.id}, props: {kind: 'lesson' as const, lesson, i}})),
     ...techniques.map(technique => ({params: {page: 'learn/techniques/' + technique.id}, props: {kind: 'technique' as const, technique}})),
@@ -28,6 +31,7 @@ export function getStaticPaths() {
 }
 const entry = Astro.props;
 ---
+{entry.kind === 'film' && <Film id={entry.id}/>}
 {entry.kind === 'home' && <Home/>}
 {entry.kind === 'docs' && <Docs/>}
 {entry.kind === 'quickstart' && <Quickstart/>}

@@ -11,6 +11,8 @@ pub let end_on = ortho(azimuth_deg:0, pitch_deg:0)
 pub let side_on = ortho(azimuth_deg:90, pitch_deg:0)
 
 component RoofCut {
+  sole: SurfacePlot, func:(angle,r) => (r*cos(angle),r*sin(angle),-radius),
+    x_domain:(0,tau), y_domain:(0,radius), resolution:33, color:copper
   wall: SurfacePlot, func:(angle,h) => (radius*cos(angle), radius*sin(angle), lerp(-radius, roof(radius*cos(angle)), h)),
     x_domain:(0,tau), y_domain:(0,1), resolution:33, color:copper
   cap: SurfacePlot, func:(angle,r) => (r*cos(angle), r*sin(angle), roof(r*cos(angle))),

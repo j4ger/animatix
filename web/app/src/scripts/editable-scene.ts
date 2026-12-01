@@ -6,8 +6,9 @@ import {clientUi} from '../lib/client-ui';
 import {bindTimeline} from '../lib/timeline';
 import {bindSourceEditor, type SourceKeyframe} from '../lib/source-highlight';
 import {numericDefault, withOverride} from '../lib/overrides';
-import {downloadFilename, externalDownloadFiles, withSharedLayout} from '../lib/portable-source';
+import {downloadFilename, externalDownloadFiles, withFilmLayout} from '../lib/portable-source';
 import {projectFiles, ProjectDownloadError, relocatedProjectEntry} from '../lib/project-download';
+import carriage from '../../../content/templates/films/carriage.amx?raw';
 import sharedLayout from '../../../content/templates/layout.amx?raw';
 
 const t = clientUi();
@@ -149,7 +150,7 @@ function bindEditableScene(sample: HTMLElement) {
     }
     // Keep older embedded tutorials' standalone layout behavior. In the
     // Playground the source action promises exactly the visible draft.
-    const portable = workspace ? source : withSharedLayout(source, sharedLayout);
+    const portable = workspace ? source : withFilmLayout(source, sharedLayout, carriage);
     const edited = workspace && source !== canonical;
     if (workspace || portable !== canonical) downloadUrl = URL.createObjectURL(new Blob([portable], {type: 'text/plain'}));
     download.href = downloadUrl ?? path;

@@ -1,15 +1,17 @@
 ---
 import Page from '../layouts/Page.astro';
-import EditableScene from '../components/EditableScene.astro';
-import {insertionId} from '../lib/insertion-steps';
+import FilmPlayer from '../components/FilmPlayer.astro';
+import SmallExamples from '../components/SmallExamples.astro';
+import {homeFilms} from '../lib/home-films';
+import {pageUrl} from '../lib/content';
 import FeaturedExamples from '../components/FeaturedExamples.astro';
 import InstallPanel from '../components/InstallPanel.astro';
-import {pageLanguage} from '../lib/language';
-import {sceneSource} from '../lib/scene-source';
+import {choose, pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 
 const language = pageLanguage(Astro.currentLocale);
 const {t, examples} = ui(language);
+const [hero] = homeFilms(language);
 ---
 <Page home>
   <section class="project-hero" aria-labelledby="product-title">
@@ -23,13 +25,17 @@ const {t, examples} = ui(language);
         <span>{t('web-script-what-happens-at-each-key-moment')}</span>
         <span>{t('web-set-the-duration-and-easing-animatix-fills-in-the-frames')}</span>
       </p>
+      <a class="text-link hero-source" href={pageUrl(language, `playground/?scene=${hero.id}`)}>{choose(language, 'Open the AMX', '打开 AMX')} →</a>
     </div>
-    <EditableScene id={insertionId} source={sceneSource(insertionId)} title={t('web-insertion-sort')} autoplay
-      posterAlt={t('web-home-insertion-poster')}/>
+    <figure class="feature-film">
+      <FilmPlayer id={hero.id} title={hero.title} hero/>
+      <figcaption>{hero.title}</figcaption>
+    </figure>
   </section>
   <section id="examples" class="project-section" aria-labelledby="examples-title">
     <h2 id="examples-title">{examples}</h2>
     <FeaturedExamples/>
   </section>
+  <SmallExamples/>
   <InstallPanel/>
 </Page>

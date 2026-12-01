@@ -1,11 +1,13 @@
 config { canvas_size: (960, 600), duration: 1.72 }
 
+let origin = (3.5, 2.5)
+
 #0s
   scene.background_color = hex_color("191816")
   for row in range(0, 6) {
     for col in range(0, 8) {
       let i = row * 8 + col
-      let delay = hypot(col - 3.5, row - 2.5) * 220ms
+      let delay = hypot(col - origin[0], row - origin[1]) * 220ms
       tile[i]: Rect, at: (95 + 110 * col, 74 + 90 * row), size: (62, 43), corner_radius: 4, color: hex_color("fb794e")
       pulse(target: tile[i], delay: delay, duration: 500ms, intensity: 0.48)
     }

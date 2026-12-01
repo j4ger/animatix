@@ -5,6 +5,14 @@ export function withSharedLayout(source: string, layout: string): string {
   return source.replace(sharedLayoutImport, () => layout.trimEnd());
 }
 
+// The journey's single-file download includes its illustration and its layout import.
+export function withFilmLayout(source: string, layout: string, carriage: string): string {
+  const filmImport = /^import "\.\.\/templates\/films\/carriage\.amx"(?=\r?$)/m;
+  const layoutImport = /^import "\.\.\/layout\.amx"(?=\r?$)/m;
+  return withSharedLayout(source, layout).replace(filmImport, () =>
+    carriage.trimEnd().replace(layoutImport, () => layout.trimEnd()));
+}
+
 export type SourceDependencies = {modules: readonly string[]; assets: readonly string[]};
 
 export function downloadFilename(id: string, edited: boolean) {

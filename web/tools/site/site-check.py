@@ -53,11 +53,12 @@ def main():
                     or hashlib.sha256(module.read_bytes()).hexdigest() != digest):
                 errors.append(f"stale or missing preview source module: {name}")
         ids = set()
-        for work in works + previews.get('stills', []):
+        recordings = works + previews.get('films', [])
+        for work in recordings + previews.get('stills', []):
             if work['id'] in ids:
                 errors.append(f"duplicate preview id: {work['id']}")
             ids.add(work['id'])
-            roles = ('source', 'poster', 'recording') if work in works else ('source', 'poster')
+            roles = ('source', 'poster', 'recording') if work in recordings else ('source', 'poster')
             for role in roles:
                 path = (content / work[role]).resolve()
                 if not path.is_relative_to(content.resolve()):

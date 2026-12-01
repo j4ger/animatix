@@ -80,6 +80,21 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     return;
   }
   record({kind:'action',action:contract.action,pageTimeMs:await cdp.evaluate('performance.now()')});
+  if (contract.action === 'preview') {
+    const cold = await cdp.evaluate(`({
+      players: document.querySelectorAll('amx-player').length,
+      films: document.querySelectorAll('.examples-gallery a').length,
+      sketches: document.querySelectorAll('[data-mini]').length,
+    })`);
+    if (cold.players || cold.films !== 4 || cold.sketches !== 6) throw Error('Invalid film gallery');
+    await cdp.evaluate("document.querySelector('[data-hero-film]').play()");
+    await until('wheel recording plays', () => cdp.evaluate("document.querySelector('[data-hero-film]').currentTime > 0.1"));
+    await cdp.evaluate(`(() => {
+      document.querySelector('[data-hero-film]').pause();
+      document.querySelector('[data-mini="rolling-counter"]').click();
+    })()`);
+    await until('shared sketch editor opens', () => cdp.evaluate("!document.querySelector('[data-mini-editor]').hidden && !!document.querySelector('amx-player')"));
+  }
   if (contract.action === 'edit-without-graphics') {
     await offlinePlaygroundJourney(cdp, record);
     return;
@@ -160,21 +175,7 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
       record({kind:'paint',index,time,pageTimeMs:await cdp.evaluate('performance.now()'),...info,stats});
     }
   }
-  if (contract.action === 'preview') {
-    await cdp.evaluate(`(async () => {
-      const toggle = document.querySelector('#insertion-sort .inspect');
-      toggle.scrollIntoView({block: 'center', behavior: 'instant'});
-      const before = toggle.getBoundingClientRect().top;
-      for (const expanded of ['true', 'false']) {
-        toggle.click();
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const offset = toggle.getBoundingClientRect().top - before;
-        if (toggle.getAttribute('aria-expanded') !== expanded || Math.abs(offset) > 2) {
-          throw Error('Source toggle moved vertically by ' + offset + 'px (expanded: ' + expanded + ')');
-        }
-      }
-    })()`);
-  }
+
   for (const module of contract.modules || []) {
     const count = await cdp.evaluate(`performance.getEntriesByType('resource').filter(entry=>new URL(entry.name).pathname.endsWith('/dev/smoke/imports/${module}')).length`);
     if (count !== 1) throw new Error(`Expected exactly one on-demand fetch for ${module}, got ${count}`);
@@ -651,6 +652,6 @@ async function scrollStory(cdp, progress, seconds) {
 }
 
 function containsPortableLayout(source, draft) {
-  const sceneBody = draft.split('import "../templates/layout.amx"\n')[1];
-  return !!sceneBody && source.endsWith(sceneBody) && source.includes('pub component SceneCaption');
+  const sceneBody = draft.split(/^import "\.\.\/templates\/(?:layout|films\/carriage)\.amx"\n/m)[1];
+  return !!sceneBody && source.endsWith(sceneBody) && source.includes('pub component SceneCaption') && !/^import /m.test(source);
 }

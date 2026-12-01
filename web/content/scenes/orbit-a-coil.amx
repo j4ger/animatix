@@ -1,0 +1,11 @@
+config { canvas_size:(640,360), duration:5 }
+let pitch = 90
+let helix = (u) => (83*cos(u),83*sin(u),15*u-70)
+
+#0s
+  scene.background_color = hex_color("202c39")
+  coil: Space3D, anchor:scene.center, view:ortho(azimuth_deg:0,pitch_deg:0) {
+    wire: Tube, func:helix, t_domain:(0,3*tau/2), radius:5, color:hex_color("f9b980")
+  }
+#0.7s
+  coil.view = ortho(azimuth_deg:0,pitch_deg:pitch) [2.4s, ease:ease_in_out]

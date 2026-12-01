@@ -1,0 +1,10 @@
+config { canvas_size:(640,360), duration:4 }
+let target_fps = 12
+
+#0s
+  scene.background_color = hex_color("f7edd8")
+  reading: Counter, at:(280,182), value:48, decimals:0, font_size:110,
+    font_weight:700, color:hex_color("184746")
+  unit: Text, at:(365,195), text:"fps", font_size:40, color:hex_color("a64e21")
+#0.6s
+  reading.value = target_fps [2.6s, ease:ease_in_out]
