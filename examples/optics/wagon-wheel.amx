@@ -1,0 +1,320 @@
+config { canvas_size:(800,450) }
+component Wheel {
+  let paper = hex_color("faf2df")
+  let ink = hex_color("183a40")
+  let blade = hex_color("194f54")
+  let ochre = hex_color("c19455")
+  let signal = hex_color("f05c21")
+  let to_radians = (degrees) => degrees * pi / 180
+  let polar = (radius,azimuth) => (radius*sin(to_radians(azimuth)), -radius*cos(to_radians(azimuth)))
+  let pitch = 45
+  rotor: Group {
+    tire: Ellipse, size: (100,100), fill_opacity: 0, stroke: ink, stroke_width: 5
+    rim: Ellipse, size: (93,93), fill_opacity: 0, stroke: ochre, stroke_width: 1.6
+    for i in range(0,8) {
+      spoke[i]: Line, from:polar(3,i*pitch), to:polar(46,i*pitch), stroke:blade, stroke_width:2.6
+      paddle[i]: Line, from:polar(32,i*pitch), to:polar(46,i*pitch), stroke:blade, stroke_width:5.4
+    }
+    stem: Line, from:(0,-46), to:(0,-39), stroke:ink, stroke_width:2
+    cap: Ellipse, at:(0,-42), size:(6.8,6.8), color:signal, stroke:paper, stroke_width:1
+    hub: Ellipse, size: (8,8), color: ink
+  }
+}
+
+# Ride
+config { duration:7 }
+let paper = hex_color("faf2df")
+let ink = hex_color("183a40")
+let teal = hex_color("237977")
+let blade = hex_color("194f54")
+let mist = hex_color("b8ccc0")
+let sun = hex_color("efc577")
+let ochre = hex_color("c19455")
+let signal = hex_color("f05c21")
+let skin = hex_color("bc8062")
+let to_radians = (degrees) => degrees * pi / 180
+let polar = (radius,azimuth) => (radius*sin(to_radians(azimuth)), -radius*cos(to_radians(azimuth)))
+let pedal = (s) => (-87,-2) + polar(13,210*s)
+let knee = (s) => (-80+8*sin(to_radians(210*s)), -30-9*cos(to_radians(210*s)))
+
+#0s
+  scene.background_color = paper
+  landscape: Group {
+    disk: Ellipse, at:(671,96), size:(119,119), color:sun
+    far: Path, color:mist, commands:{move_to(-50,242),quad_to(114,164,201,198),quad_to(281,213,362,160),quad_to(415,131,461,164),quad_to(507,194,578,143),quad_to(681,71,759,117),line_to(880,177),line_to(880,400),line_to(-50,400),close()}
+    near: Path, color:hex_color("97b4a3"), commands:{move_to(-35,305),quad_to(63,239,151,256),quad_to(209,269,302,237),quad_to(395,203,483,232),quad_to(549,258,643,217),quad_to(729,175,847,214),line_to(847,400),line_to(-35,400),close()}
+    bank: Path, color:mist, commands:{move_to(0,328),quad_to(167,280,322,305),quad_to(522,329,673,284),quad_to(743,265,800,275),line_to(800,390),line_to(0,390),close()}
+    road: Rect, at:(400,414), size:(840,84), color:hex_color("e3d2ad")
+    seam: Line, from:(0,373), to:(800,373), stroke:ochre, stroke_width:2
+    verges: Group {
+      for i in range(0,11) {
+        dash[i]: Line, from:(i*110,400), to:(i*110+32,400), stroke:paper, stroke_width:3
+      }
+    }
+  }
+  bike: Group, at:(517,310.5), scale:1.19 {
+    chassis: Group {
+      back: Wheel, at:(-161,0)
+      far_thigh: Line, from:(-114,-76), to:(-83,-32), stroke:hex_color("405958"), stroke_width:11
+      far_calf: Line, from:(-83,-32), to:(-85,10), stroke:hex_color("98735d"), stroke_width:7
+      far_shoe: Line, from:(-89,10), to:(-77,10), stroke:ink, stroke_width:4
+      stays: Path, fill_opacity:0, stroke:teal, stroke_width:4, commands:{move_to(-161,0),line_to(-87,-2),line_to(-113,-59),close()}
+      main_frame: Path, fill_opacity:0, stroke:teal, stroke_width:6, commands:{move_to(-113,-59),line_to(-28,-66),line_to(-87,-2),close()}
+      fork: Path, fill_opacity:0, stroke:ink, stroke_width:4, commands:{move_to(0,0),line_to(-8,-6),line_to(-29,-67),line_to(-33,-79),line_to(-13,-81)}
+      bars: Path, fill_opacity:0, stroke:ink, stroke_width:4, commands:{move_to(-22,-81),line_to(-11,-81),quad_to(-2,-80,-9,-74),line_to(-14,-72)}
+      post: Line, from:(-113,-59), to:(-119,-76), stroke:ink, stroke_width:4
+      seat: Line, from:(-130,-77), to:(-106,-77), stroke:ink, stroke_width:6
+      crank: Ellipse, at:(-87,-2), size:(17,17), color:ink
+      arm: Line, from:(-87,-2), to:(-82,10), stroke:ochre, stroke_width:3
+      thigh: Line, from:(-114,-76), to:(-83,-32), stroke:ink, stroke_width:15
+      calf: Line, from:(-83,-32), to:(-85,10), stroke:skin, stroke_width:8
+      shoe: Line, from:(-89,10), to:(-77,10), stroke:ink, stroke_width:5
+      jacket: Path, color:teal, commands:{move_to(-125,-78),quad_to(-120,-101,-89,-122),quad_to(-82,-128,-72,-119),line_to(-68,-108),line_to(-94,-89),line_to(-108,-72),close()}
+      neck: Line, from:(-78,-119), to:(-72,-130), stroke:skin, stroke_width:8
+      face: Ellipse, at:(-68,-132), size:(19,23), color:skin
+      helmet: Path, color:ink, commands:{move_to(-80,-133),quad_to(-83,-149,-67,-147),quad_to(-57,-147,-54,-138),line_to(-51,-136),line_to(-68,-136),line_to(-76,-132),close()}
+      sleeve: Line, from:(-77,-115), to:(-64,-99), stroke:teal, stroke_width:13
+      forearm: Path, fill_opacity:0, stroke:skin, stroke_width:6, commands:{move_to(-63,-99),line_to(-53,-85),line_to(-15,-81)}
+    }
+    front: Wheel
+  }
+  bike.chassis.back.rotor.cap.opacity = 0
+  intro: Group {
+    title: Text, at:(38,58), text_anchor:"left", text:"车明明在向前", font_size:39, font_weight:700, color:ink
+    sub: Text, at:(41,103), text_anchor:"left", text:"为什么前轮看起来会倒转？", font_size:21, color:teal
+  }
+  card: Group, opacity:0 {
+    field: Rect, at:(613,225), size:(374,450), color:paper
+    line: Line, from:(449,106), to:(749,106), stroke:ochre, stroke_width:1.5
+    tag: Text, at:(449,78), text_anchor:"left", text:"前轮特写", font_size:19, color:teal
+    head: Text, at:(445,164), text_anchor:"left", text:"盯住橙点", font_size:43, font_weight:700, color:ink
+    valve_note: Text, at:(449,234), text_anchor:"left", text:"这是轮圈上的气门。", font_size:23, color:ink
+    turn_note: Text, at:(449,275), text_anchor:"left", text:"它正顺时针绕着轴心转。", font_size:21, color:ink
+    foot: Text, at:(449,362), text_anchor:"left", text:"车轮转速  ·  66 转 / 分", font_size:17, color:teal
+  }
+  always {
+    landscape.verges.at = (-110*((t*3.47)-floor(t*3.47)),0)
+    bike.front.rotor.rotation = to_radians(144+396*t)
+    bike.chassis.back.rotor.rotation = to_radians(144+396*t)
+    bike.chassis.far_thigh.to = knee(t+6/7)
+    bike.chassis.far_calf.from = knee(t+6/7)
+    bike.chassis.far_calf.to = pedal(t+6/7)
+    bike.chassis.far_shoe.from = pedal(t+6/7)+(-4,0)
+    bike.chassis.far_shoe.to = pedal(t+6/7)+(8,0)
+    bike.chassis.arm.to = pedal(t)
+    bike.chassis.thigh.to = knee(t)
+    bike.chassis.calf.from = knee(t)
+    bike.chassis.calf.to = pedal(t)
+    bike.chassis.shoe.from = pedal(t)+(-4,0)
+    bike.chassis.shoe.to = pedal(t)+(8,0)
+  }
+  bike.at = (607,310.5) [3s, ease:linear]
+#3s
+  intro.opacity = 0 [0.5s]
+  landscape.opacity = 0 [2s, ease:ease_in_out]
+  bike.at = (235,270) [2s, ease:ease_in_out]
+  bike.scale = 2.94 [2s, ease:ease_in_out]
+#4.65s
+  card.opacity = 1 [0.5s]
+#6.5s
+  bike.chassis.opacity = 0 [0.5s]
+
+#6.55s
+  card.tag.opacity = 0 [0.45s, ease:ease_in_out]
+  card.head.opacity = 0 [0.45s, ease:ease_in_out]
+  card.valve_note.opacity = 0 [0.45s, ease:ease_in_out]
+  card.turn_note.opacity = 0 [0.45s, ease:ease_in_out]
+
+#7s
+play Shutter [cut, 0s]
+
+# Shutter
+config { duration:12 }
+let paper = hex_color("faf2df")
+let ink = hex_color("183a40")
+let teal = hex_color("237977")
+let blade = hex_color("194f54")
+let mist = hex_color("b8ccc0")
+let ochre = hex_color("c19455")
+let signal = hex_color("f05c21")
+let to_radians = (degrees) => degrees * pi / 180
+let polar = (radius,azimuth) => (radius*sin(to_radians(azimuth)), -radius*cos(to_radians(azimuth)))
+// Integrate the easing curve, then invert its exposure count to get a held frame.
+let u = (s) => clamp(s/6,0,1)
+let hz = (s) => 48/((1+u(s))*(1+u(s)))
+let k = (s) => floor(288*u(s)/(1+u(s))+0.0001)
+let event_time = (n) => 6*n/(288-n)
+let sample = (s) => if s < 6 { event_time(k(s+0.0005)) } else {6+floor((s-6+0.0008)*12)/12}
+let theta = (s) => 144+396*(7+sample(s))
+let fraction = (n) => n-floor(n)
+#0s
+  scene.background_color = paper
+  front: Group, at:(235,270), scale:2.94 { wheel: Wheel }
+  tag: Text, at:(449,78), text_anchor:"left", text:"模拟相机  ·  车速不变", font_size:19, color:teal
+  line: Line, from:(449,106), to:(749,106), stroke:ochre, stroke_width:1.5
+  reading: Counter, at:(484,163), value:48, decimals:0, font_size:58, font_weight:700, color:ink
+  unit: Text, at:(531,167), text_anchor:"left", text:"帧 / 秒", font_size:30, color:ink
+  camera_note: Text, at:(449,234), text_anchor:"left", text:"曝光间隔逐渐拉长。", font_size:23, color:ink
+  pattern_note: Text, at:(449,275), text_anchor:"left", text:"", font_size:21, color:ink
+  foot: Text, at:(449,362), text_anchor:"left", text:"车轮转速  ·  66 转 / 分", font_size:17, color:teal
+  meter: Group {
+    rail: Line, from:(450,312), to:(733,312), stroke:mist, stroke_width:3
+    dot: Ellipse, at:(450,312), size:(11,11), color:teal
+  }
+  pinmark: Path, at:(235,108), color:teal, opacity:0, commands:{move_to(-6,-10),line_to(6,-10),line_to(0,0),close()}
+  tag.opacity = 0
+  reading.opacity = 0
+  unit.opacity = 0
+  camera_note.opacity = 0
+  meter.opacity = 0
+  tag.opacity = 1 [0.48s, ease:ease_in_out]
+  reading.opacity = 1 [0.48s, ease:ease_in_out]
+  unit.opacity = 1 [0.48s, ease:ease_in_out]
+  camera_note.opacity = 1 [0.48s, ease:ease_in_out]
+  meter.opacity = 1 [0.48s, ease:ease_in_out]
+  pinmark.opacity = 1 [0.4s]
+  always {
+    front.wheel.rotor.rotation = to_radians(theta(t))
+    reading.value = hz(t)
+    meter.dot.at = (450+283*(48-hz(t))/36,312)
+  }
+#5.7s
+  camera_note.opacity = 0 [0.3s, ease:ease_in_out]
+  foot.opacity = 0 [0.3s, ease:ease_in_out]
+  meter.opacity = 0 [0.3s, ease:ease_in_out]
+#6s
+  pattern_note.opacity = 0
+  camera_note.opacity = 1 [0.35s, ease:ease_in_out]
+  foot.opacity = 1 [0.35s, ease:ease_in_out]
+  pattern_note.opacity = 1 [0.35s, ease:ease_in_out]
+
+  camera_note.text = "橙色气门向右经过轮顶。"
+  pattern_note.text = "花纹却像在往回转。"
+  foot.text = "轮顶展开"
+  band: Group, at:(454,314), opacity:0 {
+    bed: Rect, at:(145,0), size:(290,28), color:mist
+    marks: Group {
+      for i in range(0,7) {
+        mark[i]: Path, at:(i*56-26,0), color:blade, commands:{move_to(-4,-14),line_to(4,-14),line_to(9,14),line_to(2,14),close()}
+      }
+    }
+    mask_l: Rect, at:(-18,0), size:(36,30), color:paper
+    mask_r: Rect, at:(350,0), size:(120,30), color:paper
+    index: Path, at:(145,16), color:teal, commands:{move_to(0,0),line_to(5,8),line_to(-5,8),close()}
+  }
+  band.opacity = 1 [0.3s]
+  always { band.marks.at = (56*fraction(theta(t)/45),0) }
+// A single path carries each set of eight identical strokes in the filmstrip.
+let rays = (inner,outer) => tabulate(16,(j) => {
+  let i = floor(j/2)
+  let first = j == 2*i
+  let p = polar(if first { inner } else { outer },i*pitch)
+  if first { move_to(p[0],p[1]) } else { line_to(p[0],p[1]) }
+})
+component Dial {
+  rotor: Group {
+    tire: Ellipse, size:(74,74), fill_opacity:0, stroke:ink, stroke_width:3.8
+    rim: Ellipse, size:(68,68), fill_opacity:0, stroke:ochre, stroke_width:1.2
+    spokes: Path, commands:rays(2,34), fill_opacity:0, stroke:blade, stroke_width:1.9
+    ends: Path, commands:rays(24,34), fill_opacity:0, stroke:blade, stroke_width:4
+    hub: Ellipse, size:(6,6), color:ink
+    stem: Line, from:(0,-34), to:(0,-28), stroke:ink, stroke_width:1.5
+    cap: Ellipse, at:(0,-31), size:(6.4,6.4), color:signal, stroke:paper, stroke_width:0.8
+  }
+}
+
+#11.38s
+  tag.opacity = 0 [0.58s, ease:ease_in_out]
+  reading.opacity = 0 [0.58s, ease:ease_in_out]
+  unit.opacity = 0 [0.58s, ease:ease_in_out]
+  camera_note.opacity = 0 [0.58s, ease:ease_in_out]
+  pattern_note.opacity = 0 [0.58s, ease:ease_in_out]
+  foot.opacity = 0 [0.58s, ease:ease_in_out]
+  band.opacity = 0 [0.58s, ease:ease_in_out]
+  pinmark.opacity = 0 [0.58s, ease:ease_in_out]
+  line.from = (40,82) [0.62s, ease:ease_in_out]
+  line.to = (760,82) [0.62s, ease:ease_in_out]
+#12s
+play Exposure [cut, 0s]
+
+# Exposure
+config { duration:10 }
+let paper = hex_color("faf2df")
+let ink = hex_color("183a40")
+let teal = hex_color("237977")
+let ochre = hex_color("c19455")
+let to_radians = (degrees) => degrees * pi / 180
+// At 19 s the valve is at 108°. A 1/12 s exposure interval becomes 1.25 s here.
+let origin = (235,255)
+let print_pos = (615,255)
+let slow = (s) => 108+26.4*s
+// Resume at the displayed 75° exposure, then ease into the slow-motion clock.
+let exposure_gap = (s) => 1-clamp(s/0.5,0,1)
+let live_angle = (s) => slow(s)-33*exposure_gap(s)*exposure_gap(s)*exposure_gap(s)
+let shot = (i) => slow(0.75+1.25*i)
+let shot_id = (s) => clamp(floor((s-0.75+0.0001)/1.25),0,6)
+let age = (s) => s-0.75-1.25*shot_id(s)
+let travel = (v) => clamp(v/0.48,0,1)
+let ease = (x) => x*x*(3-2*x)
+let mix = (v) => clamp((v-0.48)/0.17,0,1)
+let marker = (s) => 1-clamp((s-3.45)/0.5,0,1)
+#0s
+  scene.background_color = paper
+  heading: Text, at:(40,49), text_anchor:"left", text:"两次快门之间", font_size:32, font_weight:700, color:ink
+  rate: Text, at:(745,49), text_anchor:"right", text:"12 帧 / 秒  ·  慢放 15 倍", font_size:18, color:teal
+  rule: Line, from:(40,82), to:(760,82), stroke:ochre, stroke_width:1.4
+  real: Group, at:(235,270), scale:2.94 { physical: Wheel }
+  real.at = origin [0.5s, ease:ease_in_out]
+  mat: Rect, at:print_pos, size:(216,216), color:hex_color("f4ead6"), stroke:ochre, stroke_width:1.2
+  label: Text, at:(615,383), text:"相机拍到的画面", font_size:18, color:teal
+  photo: Group, at:print_pos, scale:1.67, opacity:0 { saved: Wheel }
+  transfer: Group, at:origin, scale:2.94, opacity:0 { frozen: Wheel }
+  // The rim and hub coincide in both exposures. Retain the previous spoke pattern.
+  history: Group, at:print_pos, scale:1.67, opacity:0 { impression: Wheel }
+  history.impression.rotor.tire.opacity = 0
+  history.impression.rotor.rim.opacity = 0
+  history.impression.rotor.hub.opacity = 0
+  history.impression.rotor.cap.opacity = 0
+  history.impression.rotor.stem.opacity = 0
+  note: Text, at:(40,429), text_anchor:"left", text:"每次曝光，把这一刻的车轮留在右边。", font_size:21, color:ink
+  heading.opacity = 0
+  rate.opacity = 0
+  heading.opacity = 1 [0.48s, ease:ease_in_out]
+  rate.opacity = 1 [0.48s, ease:ease_in_out]
+  mat.opacity = 0
+  label.opacity = 0
+  note.opacity = 0
+  always {
+    let n = shot_id(t)
+    let dt = age(t)
+    let move = ease(travel(dt))
+    let blend = mix(dt)
+    let mark = marker(t)
+    real.physical.rotor.rotation = to_radians(live_angle(t))
+    transfer.frozen.rotor.rotation = to_radians(shot(n))
+    transfer.at = (235+380*move,255)
+    transfer.scale = 2.94-1.27*move
+    transfer.opacity = if dt < 0 || dt >= 0.65 { 0 } else { 0.56+0.44*blend }
+    transfer.frozen.rotor.cap.opacity = 1-move*(1-mark)
+    transfer.frozen.rotor.stem.opacity = 1-move*(1-mark)
+    photo.saved.rotor.rotation = to_radians(shot(if dt < 0.65 { max(0,n-1) } else { n }))
+    photo.opacity = if dt >= 0.65 { 1 } else { if n == 0 { 0 } else { 1-blend } }
+    photo.saved.rotor.cap.opacity = mark
+    photo.saved.rotor.stem.opacity = mark
+  }
+#0.1s
+  mat.opacity = 1 [0.52s, ease:ease_in_out]
+  label.opacity = 1 [0.52s, ease:ease_in_out]
+#0.24s
+  note.opacity = 1 [0.46s, ease:ease_in_out]
+#2.48s
+  label.text = "深色为本帧，浅色为上一帧"
+  history.opacity = 0.34
+  for i in range(0,6) [step:1.25s] {
+    history.impression.rotor.rotation = to_radians(shot(i))
+  }
+#3.45s
+  note.text = "照片里的橙点渐渐淡去，车轮仍在向前转。"
+#6.65s
+  note.text = "辐条相隔 45°。每帧向前 33°，花纹看似后退 12°。"
+#10s
