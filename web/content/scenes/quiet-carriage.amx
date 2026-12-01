@@ -10,12 +10,21 @@ let speaker_level = 1
     seat: WindowSeat
   }
   signal: PressureScope, at:(711,244), level:speaker_level, opacity:0
+  trace: Line, stroke:mint, stroke_width:2, stroke_progress:0
+  always {
+    trace.from = shot.seat.view.phones.pickup.mic.center
+    trace.to = signal.ear_port.center
+  }
   caption: Text, at:(480,502), text:"A low note follows the train.", font_size:30,
     font_weight:650, color:hex_color("fff2d9")
+#1.1s
+  shot.seat.view.phones.pickup.ring.opacity = 1 [0.45s]
 #2.2s
   shot.at = (243,248) [1.3s, ease:ease_in_out]
   shot.scale = 1 [1.3s, ease:ease_in_out]
-  signal.opacity = 1 [1.2s]
+#3.5s
+  trace.stroke_progress = 1 [0.65s, ease:ease_out]
+  signal.opacity = 1 [0.9s]
 #4.8s
   caption.text = "The speaker pushes when the rumble pulls."
   signal.input.graph.anti.opacity = 1 [0.5s]

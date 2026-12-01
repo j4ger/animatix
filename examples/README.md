@@ -70,6 +70,6 @@ keeps the reference drawing or readout attached to the subject.
 | Film | What to look for | Component |
 |---|---|---|
 | [Three shadows](../web/content/scenes/three-shadows.amx) | A cylinder with a ridge projects to a circle, triangle and square. The camera moves around one surface. | [Model and prints](../web/content/templates/films/projections.amx) |
-| [Torn ticket](../web/content/scenes/torn-ticket.amx) | The same version 1-H QR code survives the first tear and fails on the second. Slashes identify the six codewords affected by the first tear. | [Ticket and reader](../web/content/templates/films/ticket.amx) |
+| [Torn ticket](../web/content/scenes/torn-ticket.amx) | The same version 1-H QR code survives the first tear and fails on the second. Six missing modules travel from the first tear to the codewords they belong to. | [Ticket and reader](../web/content/templates/films/ticket.amx) |
 | [Quiet carriage](../web/content/scenes/quiet-carriage.amx) | Watch one low-frequency tone at the ear as the moving carriage remains noisy. Try `--set speaker_level=0.5` for a residual tone. | [Window and pressure plots](../web/content/templates/films/carriage.amx) |
-| [Piston stroke](../web/content/scenes/piston-stroke.amx) | A section opens the housing. The side elevation preserves the start position so the two displacements can be compared. | [Housing, piston and elevation](../web/content/templates/films/cylinder.amx) |
+| [Piston stroke](../web/content/scenes/piston-stroke.amx) | A section opens the housing. The entry’s `move_to_depth` applies one stroke to the 3D rod and its side elevation. | [Housing, piston and elevation](../web/content/templates/films/cylinder.amx) |

@@ -4,8 +4,8 @@ config { canvas_size:(800,450), duration:17 }
 
 #0s
   scene.background_color = desk
-  ticket: PaperTicket, at:(227,225)
-  reader: CodeNotes, at:(438,225)
+  ticket: PaperTicket, at:ticket_center
+  reader: CodeNotes, at:reader_center
 #0.6s
   ticket.body.rip.at = small_tear [0.75s, ease:ease_out]
 #1.7s
@@ -15,12 +15,16 @@ config { canvas_size:(800,450), duration:17 }
   reader.detail.text = "The reader recovered the text."
 #5s
   reader.result.text = "Six bytes damaged."
-  reader.detail.text = "Each slash marks an error."
+  reader.detail.text = "Follow one lost bit from each byte."
+  loss: ErasedBytes, opacity:0
+  loss.opacity = 1 [0.35s]
+#6s
+  loss.gather()
   reader.bytes.opacity = 1 [0.5s]
-#7.4s
+#8s
   reader.result.text = "Six bytes repaired."
   reader.detail.text = "The check bytes restore the data."
-  reader.bytes.damage.opacity = 0 [0.65s]
+  loss.opacity = 0 [0.65s]
 #10s
   reader.result.text = "A deeper tear."
   reader.detail.text = "Try the same ticket again."

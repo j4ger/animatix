@@ -18,6 +18,29 @@ component TicketCode {
   }
 }
 
+pub let ticket_center = (227,225)
+pub let reader_center = (438,225)
+let grid_origin = (0,48)
+let byte_slot = (b) => (5+(b%13)*18,28+floor(b/13)*17)
+
+// One erased dark module per affected codeword, in QR column/row coordinates.
+let lost_cells = {(20,20),(19,14),(18,16),(17,19),(15,17),(14,20)}
+let damaged_bytes = {0,1,4,5,6,11}
+
+pub component ErasedBytes {
+  for b,i in damaged_bytes {
+    let module_center = ticket_center + (lost_cells[i]-(10,10))*10
+    mark[i]: Rect, at:module_center, size:(10,10), color:vermilion, stroke:stock, stroke_width:1
+  }
+  pub fn gather() {
+    return #{
+      for b,i in damaged_bytes {
+        self.mark[i].at = reader_center + grid_origin + byte_slot(b) [1.2s, ease:ease_in_out]
+      }
+    }
+  }
+}
+
 pub let small_tear = (61,61)
 pub let large_tear = (0,0)
 pub component PaperTicket {
@@ -49,18 +72,11 @@ pub component CodeNotes {
   kicker: Text, at:(0,-110), text_anchor:"left", text:"TICKET READER", font_size:16, letter_spacing:2, color:vermilion
   result: Text, at:(0,-56), text_anchor:"left", text:"One torn ticket.", font_size:34, font_weight:700, color:black
   detail: Text, at:(0,-9), text_anchor:"left", text:"Will it still scan?", font_size:21, color:black
-  bytes: Group, at:(0,48), opacity:0 {
+  bytes: Group, at:grid_origin, opacity:0 {
     legend: Text, text_anchor:"left", text:"9 data  +  17 check bytes", font_size:17, color:black
     for i in range(0,26) {
-      byte[i]: Rect, at:(5+(i%13)*18,28+floor(i/13)*17), size:(14,12),
+      byte[i]: Rect, at:byte_slot(i), size:(14,12),
         color:if i < 9 { black } else { green }
-    }
-    damage: Group {
-      // The six codewords changed by the small tear, measured at module centers.
-      for b,i in {0,1,4,5,6,11} {
-        scratch[i]: Line, from:((b%13)*18,32+floor(b/13)*17), to:(10+(b%13)*18,24+floor(b/13)*17),
-          stroke:stock, stroke_width:3
-      }
     }
   }
 }

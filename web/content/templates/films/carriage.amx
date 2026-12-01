@@ -3,7 +3,7 @@ import "../layout.amx"
 pub let dusk = hex_color("182a37")
 let glass = hex_color("e3ad82")
 let amber = hex_color("ffc27a")
-let mint = hex_color("9de8bd")
+pub let mint = hex_color("9de8bd")
 let ice = hex_color("81c5e1")
 let foam = hex_color("17242d")
 
@@ -17,7 +17,10 @@ component Headset {
     pad[i]: Rect, at:(x,43), size:(48,93), corner_radius:22, color:foam
     seam[i]: Rect, at:(x,43), size:(33,80), corner_radius:16, fill_opacity:0, stroke:ice, stroke_width:2
   }
-  mic: Ellipse, at:(77,42), size:(13,13), color:mint
+  pickup: Group, at:(77,42) {
+    mic: Ellipse, size:(13,13), color:mint
+    ring: Ellipse, size:(32,32), fill_opacity:0, stroke:mint, stroke_width:3, opacity:0
+  }
 }
 
 pub component WindowSeat {
@@ -61,6 +64,7 @@ pub component PressureScope(level: Num) {
       anti: PlotCurve, func:(x)=>-gain*wave(x), stroke:ice, stroke_width:4, opacity:0
     }
   }
+  ear_port: Anchor, at:(-187,28)
   ear: Text, at:(-170,28), text_anchor:"left", text:"At your ear", font_size:20, color:mint
   output: SignalLane, at:(0,95), extent:extent, domain:domain, span:span {
     @graph { heard: PlotCurve, func:(x)=>(1-gain)*wave(x), stroke:mint, stroke_width:4 }

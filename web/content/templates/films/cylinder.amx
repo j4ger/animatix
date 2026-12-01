@@ -1,11 +1,10 @@
 pub let bench = hex_color("14292e")
 let steel = hex_color("89a5ab")
-let shell = hex_color("38616a")
-let brass = hex_color("f7af55")
+let shell = hex_color("53828a")
+let brass = hex_color("ffbd65")
 let ivory = hex_color("f8edd0")
 pub let open_cut = 0
 pub let shut_cut = -60
-pub let stroke_mm = 42
 
 component RodAssembly {
   head: Cylinder, xyz:(0,0,-8), radius:35, height:15, color:brass
@@ -28,13 +27,7 @@ component Housing {
   }
 }
 
-pub component CylinderBench {
-  pub fn move_to_depth(depth: Num, travel: Duration) {
-    return fit_duration(animation: #{
-      self.model.moving.xyz = (0,0,-depth) [1s, ease:ease_in_out]
-      self.drawing.slider.at = (0,depth) [1s, ease:ease_in_out]
-    }, duration:travel)
-  }
+pub component CylinderBench(travel_mm: Num) {
   model: Space3D, at:(284,225), scale:1.53, view:ortho(azimuth_deg:-56,pitch_deg:12),
     light_dir:(-0.6,-0.5,1), section_normal:(1,0,0), section_offset:shut_cut {
     casing: Housing
@@ -53,11 +46,11 @@ pub component CylinderBench {
       disk_face: Rect, at:(0,9), size:(72,13), color:brass, opacity:0
     }
     gauge: Group, at:(68,9), opacity:0 {
-      for h,i in {0,stroke_mm} {
+      for h,i in {0,travel_mm} {
         tick[i]: Line, from:(-8,h), to:(8,h), stroke:brass, stroke_width:2
       }
-      span: Line, from:(0,0), to:(0,stroke_mm), stroke:brass, stroke_width:2
-      label: Text, at:(16,20), text_anchor:"left", text:"42 mm", font_size:18, color:ivory
+      span: Line, from:(0,0), to:(0,travel_mm), stroke:brass, stroke_width:2
+      label: Text, at:(16,travel_mm/2), text_anchor:"left", text:format("{} mm",travel_mm), font_size:18, color:ivory
     }
   }
   caption: Text, at:(400,408), text:"Push the rod. What moves inside?", font_size:25, font_weight:600, color:ivory

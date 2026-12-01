@@ -31,13 +31,17 @@ prefer reduced motion get its poster and a play button. Both the recording
 and the poster follow the page language for this film. Four static covers
 lead to the other films. Each detail page offers playback and the AMX project.
 The six small sketches share one editor, opened by selecting a cover.
+In `sunlight-travel.amx`, change Earth’s orbit from 1.000 to 0.500 AU.
+The ray ends at half the distance and its one-way light time drops from
+8.3 to 4.2 minutes. The sketch uses approximate orbital semimajor axes
+and 499 light-seconds per AU. [JPL planetary elements](https://ssd.jpl.nasa.gov/planets/approx_pos.html)
 
 | Film | Runtime | Visual acceptance |
 |---|---:|---|
-| Three shadows | 18 s | Pause after each camera move. Before the outline appears, the solid already projects to the indicated shape. |
-| Torn ticket | 17 s | Decode the exported frames at 0, 3.3 and 13.5 s. The first two give `ADMIT ONE`; the last gives no result with ZXing. These outcomes apply to this symbol and damage pattern. |
-| Quiet carriage | 16 s | Compare the two inputs with the result at the ear. With `speaker_level = 0.5`, half the original amplitude remains. |
-| Piston stroke | 16 s | The reference outline stays at the original extension. The side elevation shows the piston and rod travelling 42 mm together. |
+| Three shadows | 18 s | During each camera move, only the matching print stays at full contrast. Before the outline appears, the solid already projects to the indicated shape. |
+| Torn ticket | 17 s | Decode the exported frames at 0, 3.3 and 13.5 s. The first two give `ADMIT ONE`; the last gives no result with ZXing. Between scans, six erased dark modules move into their affected codeword slots. These outcomes apply to this symbol and damage pattern. |
+| Quiet carriage | 16 s | Follow the marked ear cup to the output trace and compare it with the two inputs. With `speaker_level = 0.5`, half the original amplitude remains. |
+| Piston stroke | 16 s | The reference outline stays at the original extension. Set `stroke_mm` to 21 in the entry. Both views show half the original 42 mm stroke, and the gauge and caption read 21 mm. |
 
 The public AMX files live in `scenes/`. Each of the four entries imports its
 illustration from `templates/films/`; the wheel has its own modules and Fluent

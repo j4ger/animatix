@@ -17,7 +17,7 @@ export function smallExamples(language: Language) {
     {id: 'first-beat', edit: '(3.5, 2.5)', title: title('Move the ripple’s origin', '移动波纹的起点')},
     {id: 'rolling-counter', edit: '12', title: title('Roll the counter to 12', '让数字滚到 12')},
     {id: 'technique-labels', edit: '(260, 60)', title: title('Move a label with its subject', '让标签跟着物体走')},
-    {id: 'label-spacing', edit: '26', title: title('Change the space between labels', '调整标签间距')},
+    {id: 'sunlight-travel', edit: '1.000', title: title('Change Earth’s distance from the Sun', '改变地球与太阳的距离')},
     {id: 'orbit-a-coil', edit: '90', title: title('Turn a coil into a circle', '把螺旋转成一个圆')},
     {id: 'trace-a-route', edit: '2s', title: title('Set the pace of a route', '改变路线的描绘速度')},
   ];
