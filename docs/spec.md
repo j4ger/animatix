@@ -2075,8 +2075,8 @@ wheelSpeed = Wheel speed · { $rpm } rpm
 Use dot access for identifier keys and bracket access for keys with hyphens.
 A Fluent attribute uses the full key, for example `copy["frame-label.hint"]`.
 Call a message with named string or numeric arguments to fill Fluent variables.
-Both `units.wheelSpeed(rpm: 66)` and `units["wheel-speed"](rpm: 66)` are valid
-when their respective keys exist. Keep each translated sentence together in its
+A bracket lookup such as `units["wheel-speed"]` accepts the same named
+arguments as the dot lookup in the example. Keep each translated sentence together in its
 catalog so the translator can reorder the arguments.
 
 Place the catalogs in a `locales` directory beside the declaring AMX file, with
