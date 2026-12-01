@@ -28,6 +28,10 @@ and its referenced files define scene playback and export. The companion
 4. Edit code, then review the rebuilt result. The footer distinguishes current,
    rebuilding, failed, and out-of-date previews. A failed build preserves the
    last successful image. Click the diagnostics button to see build messages.
+5. Use **Export** to render a still or motion file. For stills in a composition,
+   **Current** uses the playhead time relative to the selected scope. **Active
+   Scene** renders that scene on its own clock; **Whole Composition** uses the
+   full timeline and includes transitions.
 
 The editor uses one source-text buffer. Keyframe headers, comments and blank
 lines are directly editable alongside the rest of the file. The old notebook

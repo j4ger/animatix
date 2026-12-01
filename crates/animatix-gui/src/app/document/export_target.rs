@@ -25,6 +25,7 @@ pub enum ExportScope {
 pub enum ExportTargetRef<'a> {
     Timeline {
         timeline: &'a Timeline,
+        start_s: f64,
         duration_s: f64,
         dimensions: SceneDimensions,
     },
@@ -36,6 +37,17 @@ pub enum ExportTargetRef<'a> {
 }
 
 impl<'a> ExportTargetRef<'a> {
+    /// Convert the preview playhead to the time axis used by this export.
+    pub fn time_at_playhead(&self, playhead_s: f64) -> f64 {
+        let time_s = match self {
+            Self::Timeline { start_s, .. } => {
+                animatix::time::scene_local_seconds(playhead_s, *start_s)
+            },
+            Self::Composition { .. } => playhead_s,
+        };
+        time_s.clamp(0.0, self.duration_s())
+    }
+
     pub fn duration_s(&self) -> f64 {
         match self {
             ExportTargetRef::Timeline { duration_s, .. } => *duration_s,

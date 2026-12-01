@@ -7,15 +7,11 @@ impl GuiShell {
 
         let format = self.export_store.export_state.format;
         let scene_dims = self.document_store.source.document.scene_dimensions;
-        let scope = if self.document_store.source.document.is_composition() {
-            ExportScope::WholeComposition
-        } else {
-            ExportScope::ActiveScene
-        };
-        let timeline_duration =
-            self.document_store.source.document.export_target(scope).map(|t| t.duration_s());
-        let max_time = self.preview_store.preview.playback.duration_s;
-        let current_time = self.preview_store.preview.playback.current_time_s();
+        let scope = self.export_store.export_state.export_scope.clone();
+        let target = self.document_store.source.document.export_target(scope);
+        let timeline_duration = target.map(|target| target.duration_s());
+        let playhead = self.preview_store.preview.playback.current_time_s();
+        let current_time = target.map_or(0.0, |target| target.time_at_playhead(playhead));
 
         // Scope mutable borrows so we can call &self methods afterward.
         {
@@ -31,7 +27,6 @@ impl GuiShell {
                 sp,
                 format,
                 timeline_duration,
-                max_time,
                 current_time,
                 state,
             );
@@ -42,7 +37,7 @@ impl GuiShell {
             Self::export_output_row(ui, state);
         }
 
-        // Export scope selector (for compositions)
+        // The selected scope determines the time axis and duration.
         if self.document_store.source.document.is_composition() {
             ui.horizontal(|ui| {
                 ui.label(crate::app::i18n::text(ui, "gui-export-scope"));
@@ -64,7 +59,6 @@ impl GuiShell {
                     .clicked();
                 if changed {
                     self.export_store.export_state.export_scope = scope;
-                    self.update_default_export_filename();
                 }
             });
             ui.add_space(sp.base.space_2);
@@ -204,7 +198,6 @@ impl GuiShell {
         sp: crate::app::design_tokens::spatial::Spatial,
         format: ExportFormat,
         timeline_duration: Option<f64>,
-        max_time: f64,
         current_time: f64,
         state: &mut ExportDialogState,
     ) {
@@ -212,7 +205,8 @@ impl GuiShell {
         match format {
             ExportFormat::Image | ExportFormat::WebP => {
                 Self::settings_row(ui, "gui-export-time", |ui| {
-                    let mut t = state.time_s;
+                    let max_time = timeline_duration.unwrap_or(0.0);
+                    let mut t = state.time_s.clamp(0.0, max_time);
                     NumberField::new(&mut t)
                         .speed(0.1)
                         .range(0.0..=max_time)

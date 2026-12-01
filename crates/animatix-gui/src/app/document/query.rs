@@ -84,8 +84,15 @@ impl DocumentSession {
         match scope {
             ExportScope::ActiveScene | ExportScope::Scene(_) => {
                 let tr = self.active_timeline_ref()?;
+                let start_s = tr
+                    .composition
+                    .zip(tr.scene_name)
+                    .and_then(|(composition, name)| composition.scene_start_times.get(name))
+                    .copied()
+                    .unwrap_or(0.0);
                 Some(ExportTargetRef::Timeline {
                     timeline: tr.timeline,
+                    start_s,
                     duration_s: tr.duration_s,
                     dimensions: tr.dimensions,
                 })

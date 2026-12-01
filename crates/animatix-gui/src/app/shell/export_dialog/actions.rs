@@ -214,7 +214,10 @@ impl GuiShell {
         };
 
         let effective_duration_s = target.duration_s();
-        let state = self.export_store.export_state.clone();
+        let mut state = self.export_store.export_state.clone();
+        if matches!(state.format, ExportFormat::Image | ExportFormat::WebP) {
+            state.time_s = state.time_s.clamp(0.0, effective_duration_s);
+        }
         let output_path = if state.output_path.is_empty() {
             self.suggest_export_filename()
         } else {

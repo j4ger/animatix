@@ -224,3 +224,37 @@ fn draft_confirmation_cannot_bypass_an_unresolved_time_binding() {
         if error.canonical().contains("Resolve the narration binding")));
     assert!(shell.export_store.export_thread.is_none());
 }
+
+#[test]
+fn export_current_time_uses_the_selected_scope_and_preserves_exact_cues() {
+    use crate::app::test_support::document_store_loaded;
+
+    let (_dir, store) = document_store_loaded(
+        "config { canvas_size: (480, 270) }
+         # First
+config { duration: 4.115 }
+#0s
+box: Rect
+#4.115s
+play Second
+         # Second
+config { duration: 3 }
+#0s
+box: Rect
+",
+    );
+    let mut document = store.source.document;
+    document.active_scene = Some("Second".into());
+
+    let active = document.export_target(ExportScope::ActiveScene).unwrap();
+    let whole = document.export_target(ExportScope::WholeComposition).unwrap();
+    let cue = 5.138_f64;
+    assert_eq!(active.duration_s(), 3.0);
+    assert_eq!(whole.duration_s(), 7.115);
+    assert_eq!(active.time_at_playhead(4.115), 0.0);
+    assert!(active.time_at_playhead(cue.next_down()) < 1.023);
+    assert_eq!(active.time_at_playhead(cue), 1.023);
+    assert_eq!(whole.time_at_playhead(cue), cue);
+    assert_eq!(active.time_at_playhead(7.115), 3.0);
+    assert_eq!(active.time_at_playhead(1.0), 0.0);
+}
