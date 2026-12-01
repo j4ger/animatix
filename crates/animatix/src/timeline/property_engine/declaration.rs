@@ -269,11 +269,9 @@ fn write_tagged_callout_place(
     };
     let callout_track = &mut geometry.callout_place;
     if has_duration {
-        let start =
-            callout_track.get(t_start_ms, crate::timeline::animation_track::CalloutPlace::Right);
         callout_track
             .ensure(crate::timeline::animation_track::CalloutPlace::Right)
-            .add_keyframe(t_start_ms, start, Easing::Linear);
+            .seed_keyframe(t_start_ms);
     } else if has_delay {
         preserve_instant_delayed_value(callout_track, t_start_ms);
     }
@@ -537,10 +535,7 @@ fn write_track<T: Clone + crate::timeline::property_track::Interpolate + Default
     has_delay: bool,
 ) {
     if has_duration {
-        let start_val = field.get(t_start_ms, default.clone());
-        field
-            .ensure(default.clone())
-            .add_keyframe(t_start_ms, start_val, Easing::Linear);
+        field.ensure(default.clone()).seed_keyframe(t_start_ms);
     } else if has_delay {
         // The fence helper uses Rust's `T::default()` for a missing track,
         // which is not necessarily this property's semantic default (scale
@@ -712,10 +707,7 @@ pub(crate) fn write_tagged(
     has_delay: bool,
 ) {
     if has_duration {
-        let start_val = field.get(t_start_ms, default.clone());
-        field
-            .ensure(default.clone())
-            .add_keyframe(t_start_ms, start_val, Easing::Linear);
+        field.ensure(default.clone()).seed_keyframe(t_start_ms);
     } else if has_delay && t_start_ms > 0 {
         if field.is_none() {
             *field = Some(PropertyTrack::new(default.clone()));

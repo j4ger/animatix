@@ -38,13 +38,12 @@ pub fn write_property_plan_slot_on(
     } else {
         t_start_ms.saturating_sub(1)
     };
-    if seed_ms > 0 {
-        // `sample` reads what the slot holds *before* the target below is
-        // written, so re-seeding a stamp that already carries a keyframe writes
-        // that same value again rather than clobbering it.
-        if let Some(start) = slot.track.sample(seed_ms) {
-            slot.track.add_keyframe(seed_ms, start);
-        }
+    // An existing seed is the preceding segment's endpoint, including its easing.
+    if seed_ms > 0
+        && !slot.track.has_keyframe_at(seed_ms)
+        && let Some(start) = slot.track.sample(seed_ms)
+    {
+        slot.track.add_keyframe(seed_ms, start);
     }
     slot.track.add_keyframe_eased(t_end_ms, value, easing).is_some()
 }

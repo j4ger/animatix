@@ -124,8 +124,7 @@ impl Timeline {
                     return true;
                 };
                 if duration_ms > 0.0 {
-                    let start_val = self.background_color.evaluate(t_start_ms);
-                    self.background_color.add_keyframe(t_start_ms, start_val, Easing::Linear);
+                    self.background_color.seed_keyframe(t_start_ms);
                 } else if instant_delayed
                     && t_start_ms > 0
                     && !self.background_color.keyframes.contains_key(&(t_start_ms - 1))

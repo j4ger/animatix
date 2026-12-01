@@ -248,3 +248,71 @@ move(target: b, to: (400, 200), duration: 1s, ease: spring(15, 20))
         "Y velocity discontinuity: {step_before:?} vs {step_after:?}"
     );
 }
+
+#[test]
+fn adjacent_motion_calls_keep_the_incoming_easing_at_their_shared_endpoint() {
+    let source = r#"
+#0s
+turn: Rect
+grow: Rect
+moveable: Rect
+shiftable: Rect
+rotate(target: turn, by: deg(60), duration: 1s, ease: spring(2, 9))
+scale(target: grow, by: 2, duration: 1s, ease: spring(2, 9))
+move(target: moveable, to: (100, 0), duration: 1s, ease: spring(2, 9))
+shift(target: shiftable, by: (100, 0), duration: 1s, ease: spring(2, 9))
+#1s
+rotate(target: turn, by: deg(60), duration: 1s)
+scale(target: grow, by: 2, duration: 1s)
+move(target: moveable, to: (200, 0), duration: 1s)
+shift(target: shiftable, by: (100, 0), duration: 1s)
+"#;
+    let (ast, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let timeline = Timeline::build(&ast.unwrap());
+    let geo = |name| timeline.world().geometry(timeline.get_entity_id(name).unwrap());
+    let rotation = geo("turn").rotation.as_ref().unwrap();
+    assert_eq!(rotation.evaluate(350), std::f32::consts::FRAC_PI_3);
+    assert_eq!(rotation.evaluate(1000), std::f32::consts::FRAC_PI_3);
+    assert_eq!(rotation.evaluate(2000), 2.0 * std::f32::consts::FRAC_PI_3);
+    let scale = geo("grow").scale.as_ref().unwrap();
+    assert_eq!(scale.evaluate(350), 2.0);
+    assert_eq!(scale.evaluate(1500), 3.0);
+    for name in ["moveable", "shiftable"] {
+        let motion = geo(name).motion_offset.as_ref().unwrap();
+        assert_eq!(motion.evaluate(350), [100.0, 0.0], "{name}");
+        assert_eq!(motion.evaluate(1000), [100.0, 0.0], "{name}");
+        assert_eq!(motion.evaluate(1500), [150.0, 0.0], "{name}");
+        assert_eq!(motion.evaluate(2000), [200.0, 0.0], "{name}");
+    }
+}
+
+#[test]
+fn translation_starts_from_its_sampled_overlap_or_authored_anticipation() {
+    let source = r#"
+#0s
+overlap: Rect
+lean: Rect
+move(target: overlap, to: (100, 0), duration: 1s, ease: linear)
+shift(target: lean, by: (100, 0), duration: 1s)
+#0.5s
+move(target: overlap, to: (150, 0), duration: 1s, ease: linear)
+#1s
+shift(target: lean, by: (100, 0), duration: 1s, anticipate: 100ms)
+"#;
+    let (ast, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let timeline = Timeline::build(&ast.unwrap());
+    let track = |name| {
+        timeline
+            .world()
+            .geometry(timeline.get_entity_id(name).unwrap())
+            .motion_offset
+            .as_ref()
+            .unwrap()
+    };
+    assert_eq!(track("overlap").evaluate(500), [50.0, 0.0]);
+    assert_eq!(track("overlap").evaluate(750), [75.0, 0.0]);
+    assert_eq!(track("lean").evaluate(1000), [88.0, 0.0]);
+    assert_eq!(track("lean").evaluate(2000), [200.0, 0.0]);
+}

@@ -93,7 +93,7 @@ fn write<T: Interpolate>(track: &mut PropertyTrack<T>, v: T, start: u64, end: u6
     };
     let initial = track.evaluate(seed);
     track.split_off_after(seed);
-    if seed != end {
+    if seed != end && !track.keyframes.contains_key(&seed) {
         if track.keyframes.is_empty() && seed > 0 {
             track.add_keyframe(0, track.default_value.clone(), Easing::Linear);
         }

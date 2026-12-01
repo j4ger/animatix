@@ -127,7 +127,7 @@ pub(crate) fn write_point(
     easing: Easing,
 ) {
     if start != end {
-        track.add_keyframe(start, track.evaluate(start), Easing::Linear);
+        track.seed_keyframe(start);
     }
     track.add_keyframe(end, value, easing);
 }

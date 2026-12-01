@@ -384,6 +384,81 @@ fn test_write_read_roundtrip_with_duration_uses_linear_easing_at_start() {
 }
 
 #[test]
+fn adjacent_timed_assignments_preserve_the_first_segments_easing() {
+    let source = r#"
+#0s
+rotor: Rect, rotation: 0
+space: Space3D {
+    ball: Sphere, xyz: (0, 0, 0), radius: 20
+}
+rotor.rotation = 1.047197551 [1s, ease: spring(2, 9)]
+ball.xyz = (0, 0, 60) [1s, ease: spring(2, 9)]
+
+#1s
+rotor.rotation = 2.094395102 [1s]
+ball.xyz = (0, 0, 120) [1s]
+"#;
+    let (ast, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let timeline = crate::timeline::Timeline::build(&ast.unwrap());
+    let world = timeline.world();
+    let read = |entity, property, tick| {
+        let id = timeline.get_entity_id(entity).unwrap();
+        let schema = crate::timeline::property_registry::lookup_property(property).unwrap();
+        world.read_property_value_or_default(id, schema, tick)
+    };
+    let angle = std::f32::consts::FRAC_PI_3;
+    assert_eq!(read("rotor", "rotation", 350), PropertyValue::F32(angle));
+    let PropertyValue::F32(later) = read("rotor", "rotation", 700) else {
+        panic!("expected a scalar rotation");
+    };
+    assert!((later.to_degrees() - 45.21).abs() < 0.05, "{later}");
+    assert_eq!(read("rotor", "rotation", 1000), PropertyValue::F32(angle));
+    assert_eq!(read("rotor", "rotation", 2000), PropertyValue::F32(2.0 * angle));
+    let PropertyValue::Vec3(point) = read("ball", "xyz", 350) else {
+        panic!("expected a model-space position");
+    };
+    assert!((point[2] - 89.79).abs() < 0.01, "{point:?}");
+    assert_eq!(read("ball", "xyz", 1000), PropertyValue::Vec3([0., 0., 60.]));
+}
+
+#[test]
+fn plan_slot_seed_preserves_the_eased_endpoint_and_instant_guard() {
+    use crate::timeline::{PropertyKind, Timeline, property_id};
+    let mut timeline = Timeline::new();
+    let entity = timeline.world_mut().spawn("test", "Rect");
+    let slot = property_id("position").unwrap();
+    let plan = timeline.world_mut().property_plan_mut(entity);
+    for (from, to, value, easing) in [
+        (0, 0, 0.0, Easing::Linear),
+        (0, 1000, 100.0, Easing::EaseOut),
+        (1000, 2000, 200.0, Easing::EaseIn),
+        (2001, 2001, 300.0, Easing::Linear),
+    ] {
+        assert!(write_property_plan_slot(
+            plan,
+            slot,
+            PropertyKind::Vec2,
+            PropertyValue::Vec2([value, 0.]),
+            from,
+            to,
+            easing
+        ));
+    }
+    assert_eq!(plan.keyframe_easing(slot, 1000), Some(Easing::EaseOut));
+    assert_eq!(plan.keyframe_easing(slot, 2000), Some(Easing::EaseIn));
+    for (time, x) in [
+        (500, 75.),
+        (1000, 100.),
+        (1500, 125.),
+        (2000, 200.),
+        (2001, 300.),
+    ] {
+        assert_eq!(read_property_plan_slot(plan, slot, time), Some(PropertyValue::Vec2([x, 0.])));
+    }
+}
+
+#[test]
 fn test_read_property_value_or_default_falls_back() {
     let mut timeline = crate::timeline::Timeline::new();
     let id = timeline.world_mut().spawn("test", "Rect");

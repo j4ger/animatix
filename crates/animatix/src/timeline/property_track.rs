@@ -287,6 +287,20 @@ impl<T: Interpolate> PropertyTrack<T> {
         // Invalidate memoization cache when keyframes change
         *self.last_evaluated.borrow_mut() = None;
     }
+    /// Seed a new segment without replacing a key that ends the preceding span.
+    pub(crate) fn seed_keyframe(&mut self, time_ms: u64) {
+        if !self.keyframes.contains_key(&time_ms) {
+            self.add_keyframe(time_ms, self.evaluate(time_ms), Easing::Linear);
+        }
+    }
+
+    /// Seed from a value sampled before pruning the previous span.
+    pub(crate) fn seed_sampled_keyframe(&mut self, time_ms: u64, value: T) {
+        if !self.keyframes.contains_key(&time_ms) {
+            self.add_keyframe(time_ms, value, Easing::Linear);
+        }
+    }
+
     /// Evaluate the interpolated value at `time_ms`.
     pub fn evaluate(&self, time_ms: u64) -> T {
         self.evaluate_with(time_ms, T::clone)

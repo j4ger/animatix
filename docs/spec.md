@@ -556,6 +556,11 @@ target value to remain the resting composition. Parameterized curves carry their
 arguments directly, such as `spring(6, 9)` and
 `cubic_bezier(0.16, 1, 0.3, 1)`.
 
+When timed scalar or vector assignments to the same property meet at a
+keyframe, the earlier segment keeps its easing into that keyframe. Ordinary
+`rotate`, `scale`, `move`, and `shift` calls follow the same rule unless the
+next translation deliberately changes the start with anticipation.
+
 ### Plans, sequencing, and local time
 
 A `#{ ... }` expression builds a local `Timeline` plan. It may contain actor

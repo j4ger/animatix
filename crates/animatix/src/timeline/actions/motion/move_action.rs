@@ -91,25 +91,25 @@ impl BuiltinAction for Move {
                 other => other,
             };
 
-            let from_offset = anticipation_start(
+            let anticipation = anticipation_start(
                 geometry,
                 timing.anticipate_ms,
                 t_start_ms,
                 start_offset,
                 travel,
-            )
-            .unwrap_or(start_offset);
+            );
 
             if let Some(mot) = geometry.motion_offset.as_mut() {
                 mot.split_off_after(t_start_ms);
             }
 
             if duration_ms > 0.0 {
-                geometry.motion_offset.ensure([0.0, 0.0]).add_keyframe(
-                    t_start_ms,
-                    from_offset,
-                    Easing::Linear,
-                );
+                let track = geometry.motion_offset.ensure([0.0, 0.0]);
+                if let Some(leaned) = anticipation {
+                    track.add_keyframe(t_start_ms, leaned, Easing::Linear);
+                } else {
+                    track.seed_sampled_keyframe(t_start_ms, start_offset);
+                }
             } else if delay_ms > 0.0 && t_start_ms > 0 {
                 let guard_time = t_start_ms.saturating_sub(1);
                 let prior_offset = geometry.motion_offset.get(guard_time, [0.0, 0.0]);
