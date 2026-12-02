@@ -5,6 +5,7 @@
 
 mod handlers;
 mod paths;
+mod positions;
 mod server;
 
 use tower_lsp::{LspService, Server};

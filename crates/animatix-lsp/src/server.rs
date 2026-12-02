@@ -15,6 +15,7 @@ use tower_lsp::{Client, LanguageServer};
 
 use crate::handlers::{actions, formatting, navigation, rename, symbols};
 use crate::paths::{has_amx_extension, uri_to_path};
+use crate::positions::diagnostic_range;
 
 pub(crate) const SEMANTIC_TOKEN_TYPES: &[&str] = &[
     "keyword",
@@ -208,8 +209,6 @@ impl Backend {
             };
             (analyzer.source().to_string(), analyzer.diagnostics())
         };
-        // Analyzer diagnostics carry character columns; LSP positions count
-        // UTF-16 code units.
         let index = LineIndex::new(&source);
 
         let lsp_diagnostics: Vec<Diagnostic> = diagnostics
@@ -221,16 +220,8 @@ impl Backend {
                     animatix_analyzer::DiagnosticSeverity::Info => DiagnosticSeverity::INFORMATION,
                     animatix_analyzer::DiagnosticSeverity::Hint => DiagnosticSeverity::HINT,
                 };
-                let start_byte = index.line_col_to_byte(d.line, d.col);
-                let end_byte = index.line_col_to_byte(d.end_line, d.end_col);
-                let (line, col) = index.byte_to_line_col_utf16(start_byte);
-                let (end_line, end_col) = index.byte_to_line_col_utf16(end_byte);
-
                 Diagnostic {
-                    range: Range {
-                        start: Position::new(line as u32, col as u32),
-                        end: Position::new(end_line as u32, end_col as u32),
-                    },
+                    range: diagnostic_range(&index, &d),
                     severity: Some(severity),
                     code: d.code.map(|c| NumberOrString::String(c.to_string())),
                     source: Some("animatix".to_string()),
