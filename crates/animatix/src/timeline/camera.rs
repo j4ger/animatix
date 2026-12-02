@@ -75,6 +75,22 @@ pub(crate) fn is_camera_property(property: &str) -> bool {
 pub(crate) const CAMERA_PROPERTIES: &str =
     "at / position / pan, zoom / scale, rotation / spin, focus / focus_on, follow, frame";
 
+/// Resolve focus and group padding against the actual scene, once at build time.
+pub(super) fn framing_padding(
+    modifiers: &[crate::ast::Modifier],
+    env: &super::Environment,
+    dims: SceneDimensions,
+) -> Result<f64, &'static str> {
+    let short_side = f64::from(dims.width.min(dims.height));
+    let Some(modifier) = modifiers.iter().rfind(|m| m.name.as_deref() == Some("padding")) else {
+        return Ok(40_f64.min((short_side - 1.).max(0.) / 2.));
+    };
+    match super::evaluate_expr(&modifier.value, env) {
+        Ok(Value::Num(v)) if v >= 0. && 2. * v < short_side => Ok(v),
+        _ => Err("padding must be nonnegative and leave a positive viewport"),
+    }
+}
+
 fn override_vec2(overrides: Option<&HashMap<String, Value>>, keys: &[&str]) -> Option<[f32; 2]> {
     let value = keys.iter().find_map(|key| overrides?.get(*key))?;
     if let Some(v) = value.to_f32_vec2() {

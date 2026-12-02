@@ -229,19 +229,23 @@ impl Timeline {
                     return true;
                 };
 
-                let padding = modifiers
-                    .iter()
-                    .find_map(|m| match (m.name.as_deref(), &m.value) {
-                        (Some("padding"), Expr::Num(n)) => Some(*n as f32),
-                        _ => None,
-                    })
-                    .unwrap_or(40.0);
-
-                let dimensions = self
-                    .configured_canvas_size()
-                    .map_or_else(crate::timeline::SceneDimensions::default, |(width, height)| {
-                        crate::timeline::SceneDimensions { width, height }
-                    });
+                let dimensions = self.canvas_dimensions();
+                let padding =
+                    match crate::timeline::camera::framing_padding(modifiers, eval_env, dimensions)
+                    {
+                        Ok(value) => value,
+                        Err(message) => {
+                            diagnostics.push(
+                                Diagnostic::error(
+                                    DiagnosticCode::InvalidPropertyValue,
+                                    DiagnosticPhase::Build,
+                                    message,
+                                )
+                                .with_subject(assignment_subject),
+                            );
+                            return true;
+                        },
+                    };
                 let overrides = Default::default();
                 let frame = Self::point_query_frame(t_start_ms, dimensions, &overrides);
                 if let Some((id, bounds)) = self.world.get_id(&label).and_then(|id| {
@@ -261,13 +265,8 @@ impl Timeline {
                         );
                         return true;
                     }
-                    let (pan, target_zoom) = self.camera.fit_bounds(
-                        bounds,
-                        dimensions,
-                        f64::from(padding),
-                        t_end_ms,
-                        weight,
-                    );
+                    let (pan, target_zoom) =
+                        self.camera.fit_bounds(bounds, dimensions, padding, t_end_ms, weight);
 
                     self.camera.assign(
                         "pan",

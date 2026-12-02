@@ -424,7 +424,7 @@ plate: Group, at: (120,80) {{
 badge: Rect, at:(15,20), size:(10,6), camera_follow:false
 camera.rotation = deg_to_rad(90)
 #1s
-camera.focus = card [padding:60]
+camera.focus = card [padding:min(scene_width, scene_height) / 4]
 "#
         ));
         let program = timeline.evaluate_program_with_debug(
@@ -687,4 +687,60 @@ camera.follow = dot.center [1s, anchor:(0.75,0.5), lead:(50,0)]
         let x = 160. + 320. * p - limit * (120. / limit).tanh();
         assert!((bounds_centre(&timeline, t, "dot").x - x).abs() < 0.02);
     }
+}
+
+#[test]
+fn tiny_viewports_keep_positive_framing_space_and_reject_impossible_margins() {
+    let source = r#"
+config { canvas_size: (64, 48) }
+#0s
+a: Rect, at:(20,12), size:(4,8)
+b: Rect, at:(40,28), size:(4,8)
+camera.frame = {a,b} [1s]
+"#;
+    let timeline = build_timeline(source);
+    let shots = timeline.camera_shots();
+    assert!(matches!(
+        shots[0].subject,
+        super::super::CameraShotSubject::Frame { padding: 23.5, .. }
+    ));
+    for cue in [
+        "camera.frame = {a,b} [1s, padding:24]",
+        "camera.focus = a [padding:24]",
+    ] {
+        let (_, diagnostics) =
+            build_ignoring_warnings(&source.replace("camera.frame = {a,b} [1s]", cue));
+        assert!(diagnostics.iter().any(|d| d.message.contains("positive viewport")));
+    }
+}
+
+#[test]
+fn review_reports_the_authored_point_and_current_anchor_after_seeking() {
+    let dims = SceneDimensions {
+        width: 300,
+        height: 500,
+    };
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(300,500) }
+#0s
+card: Rect, size:(50,30), parallax:0.5
+always { card.at = (60 + 80*t, 140) }
+camera.follow = card.top_right [2s, anchor:(0.25,0.7), anchor_to:(0.75,0.3), ramp:0.25, smooth:400ms, ease:ease_in_out]
+"#,
+    );
+    for (time, expected_anchor) in [(1000, [150., 250.]), (0, [75., 350.]), (1000, [150., 250.])] {
+        let frame = timeline.evaluate_program_with_debug(
+            time as f64 / 1000.,
+            dims,
+            Default::default(),
+            &mut None,
+        );
+        let points = timeline.camera_follow_points(time, dims).unwrap();
+        assert_eq!(points.anchor, expected_anchor);
+        let bounds = frame.precise_bounds["card"];
+        assert!((points.actual[0] - bounds.x1).abs() < 0.01);
+        assert!((points.actual[1] - bounds.y0).abs() < 0.01);
+    }
+    assert!(timeline.camera_follow_points(2000, dims).is_none());
 }

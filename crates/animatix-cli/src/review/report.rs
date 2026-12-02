@@ -97,6 +97,7 @@ impl AuditReport {
                 "kind": self.target.kind.as_str(),
                 "duration_s": self.target.duration_s,
                 "canvas_size": [self.target.width, self.target.height],
+                "camera_shots": self.target.camera_shots.iter().map(camera_shot_json).collect::<Vec<_>>(),
             },
             "render": {
                 "status": self.render.status.as_str(),
@@ -448,6 +449,23 @@ fn write_evidence(
     }
 }
 
+fn camera_shot_json(entry: &super::facts::ReviewCameraShot) -> serde_json::Value {
+    let shot = &entry.info;
+    use animatix::timeline::CameraShotSubject;
+    use serde_json::json;
+    let subject = match &shot.subject {
+        CameraShotSubject::Follow { target } => json!({"kind": "follow", "target": target}),
+        CameraShotSubject::Frame {
+            targets,
+            padding,
+            max_zoom,
+        } => json!({"kind": "frame", "targets": targets, "padding": padding, "max_zoom": max_zoom}),
+    };
+    json!({"scene": entry.scene, "scene_end_ms": entry.scene_end_ms,
+        "start_ms": entry.offset_ms + shot.start_ms, "end_ms": entry.offset_ms + shot.end_ms, "ramp": shot.ramp,
+        "smooth_ms": shot.smooth_ms, "ease": shot.easing, "subject": subject})
+}
+
 fn frame_json(frame: &FrameFact, render: Option<&RenderFacts>) -> serde_json::Value {
     let sample = render.and_then(|r| r.samples.iter().find(|s| s.time_s == frame.time_s));
 
@@ -468,6 +486,8 @@ fn frame_json(frame: &FrameFact, render: Option<&RenderFacts>) -> serde_json::Va
         "changed_from_prev": sample.and_then(|s| s.changed_from_prev),
         "actor_ink": actor_ink,
         "camera_follow_aim": frame.camera_follow_aim,
+        "camera_follow_anchor": frame.camera_follow_points.map(|points| points.anchor),
+        "camera_follow_actual": frame.camera_follow_points.map(|points| points.actual),
         "actors": frame.actors.iter().map(|a| serde_json::json!({
             "label": a.label,
             "bounds": a.bounds.map(|b| vec![b.x0, b.y0, b.x1, b.y1]),
@@ -735,6 +755,7 @@ mod tests {
             input: "demo.amx".into(),
             kind: "audit",
             target: TargetFacts {
+                camera_shots: Vec::new(),
                 kind: TargetKind::SingleScene,
                 duration_s: 1.0,
                 width: 64,
@@ -748,6 +769,7 @@ mod tests {
             },
             sample_times_s: vec![0.0, 1.0],
             frames: vec![FrameFact {
+                camera_follow_points: None,
                 camera_follow_aim: None,
                 time_s: 0.0,
                 scene: "main".into(),

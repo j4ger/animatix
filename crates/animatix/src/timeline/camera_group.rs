@@ -7,9 +7,9 @@ use kurbo::{Rect, Vec2};
 
 #[derive(Clone, Debug)]
 pub(super) struct GroupFraming {
-    targets: Vec<EntityId>,
-    padding: f64,
-    max_zoom: f64,
+    pub(super) targets: Vec<EntityId>,
+    pub(super) padding: f64,
+    pub(super) max_zoom: f64,
 }
 
 impl GroupFraming {
@@ -52,24 +52,12 @@ impl GroupFraming {
         if targets.len() < 2 {
             return Err("camera.frame requires at least two distinct actors".into());
         }
-        let mut padding = 40.0;
+        let padding = super::camera::framing_padding(modifiers, env, timeline.canvas_dimensions())?;
         let mut max_zoom = 2.0;
-        let dims = timeline.canvas_dimensions();
-        for modifier in modifiers {
-            match modifier.name.as_deref() {
-                Some("padding") => match super::evaluate_expr(&modifier.value, env) {
-                    Ok(Value::Num(v))
-                        if v >= 0. && v * 2. < f64::from(dims.width.min(dims.height)) =>
-                    {
-                        padding = v
-                    },
-                    _ => return Err("camera.frame padding must leave a positive viewport".into()),
-                },
-                Some("max_zoom") => match super::evaluate_expr(&modifier.value, env) {
-                    Ok(Value::Num(v)) if v.is_finite() && v > 0. => max_zoom = v,
-                    _ => return Err("camera.frame max_zoom must be finite and positive".into()),
-                },
-                _ => {},
+        for modifier in modifiers.iter().filter(|m| m.name.as_deref() == Some("max_zoom")) {
+            match super::evaluate_expr(&modifier.value, env) {
+                Ok(Value::Num(v)) if v.is_finite() && v > 0. => max_zoom = v,
+                _ => return Err("camera.frame max_zoom must be finite and positive".into()),
             }
         }
         Ok(Self {

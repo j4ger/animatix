@@ -1,6 +1,8 @@
 //! Bounded follow shots. Bind an actor point at build time and sample it after
 //! frame-local modifiers, before the shared render/hit/filter camera is read.
 
+pub(super) mod review;
+
 use std::collections::BTreeMap;
 
 use super::actor_points::ActorPoint;
