@@ -15,6 +15,10 @@ use rodio::{OutputStream, OutputStreamHandle, Sink};
 
 const MAX_CACHED_AUDIO: usize = 8;
 
+fn apply_preview_gain(sink: &Sink, segment: &AudioSegment, time_s: f64) {
+    sink.set_volume(segment.volume_at(time_s).clamp(0.0, 1.0));
+}
+
 fn decode_audio(path: &str) -> Result<DecodedAudio, String> {
     let mut samples = Vec::new();
     let format = decode::blocks(path, |_, block| samples.extend_from_slice(block))?;
@@ -216,8 +220,7 @@ impl AudioEngine {
         for active in &self.active {
             active.sink.set_speed(speed);
             if let Some(seg) = segments.get(active.segment_index) {
-                let vol = seg.volume_at(time_s);
-                active.sink.set_volume(vol.clamp(0.0, 1.0));
+                apply_preview_gain(&active.sink, seg, time_s);
             }
         }
 
@@ -297,7 +300,7 @@ impl AudioEngine {
 
             let source = SamplesBuffer::new(audio.channels, audio.sample_rate, segment_data);
             if let Ok(sink) = Sink::try_new(&self.stream_handle) {
-                sink.set_volume(seg.volume);
+                apply_preview_gain(&sink, seg, time_s);
                 sink.append(source);
                 self.active.push(ActiveSegment {
                     segment_index: i,
@@ -376,7 +379,7 @@ impl AudioEngine {
         let sink = Sink::try_new(&self.stream_handle)
             .map_err(|e| format!("Failed to create audio sink: {e}"))?;
 
-        sink.set_volume(seg.volume);
+        apply_preview_gain(&sink, seg, time_s);
         sink.append(source);
         self.active.push(ActiveSegment {
             segment_index: index,
@@ -397,5 +400,28 @@ impl AudioEngine {
     /// Check if a segment index is currently active.
     fn is_active(&self, index: usize) -> bool {
         self.active.iter().any(|a| a.segment_index == index && !a.sink.empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_gain_respects_the_sampled_timeline_envelope() {
+        let segment = AudioSegment {
+            actor_id: None,
+            source: "voice.wav".into(),
+            start_time_s: 0.0,
+            source_offset_s: 0.0,
+            duration_s: Some(4.0),
+            volume: 1.0,
+            volume_envelope: Some(vec![(1.0, 1.0), (2.0, 0.0)]),
+        };
+        let (sink, _output) = Sink::new_idle();
+        for (time, expected) in [(0.0, 1.0), (1.5, 0.5), (2.5, 0.0)] {
+            apply_preview_gain(&sink, &segment, time);
+            assert_eq!(sink.volume(), expected);
+        }
     }
 }

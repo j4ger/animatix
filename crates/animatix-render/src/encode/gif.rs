@@ -126,12 +126,8 @@ fn encode_gif(
 
     info!("Encoding {} frames to GIF...", total_frames);
 
-    let parent = output_file.parent().filter(|path| !path.as_os_str().is_empty());
-    let temporary = tempfile::Builder::new()
-        .prefix(".animatix-")
-        .suffix(".gif")
-        .tempfile_in(parent.unwrap_or_else(|| std::path::Path::new(".")))?;
-    let mut encoder = image::codecs::gif::GifEncoder::new(temporary.reopen()?);
+    let mut output = super::output::StagedOutput::new(output_file, ".animatix-", ".gif")?;
+    let mut encoder = image::codecs::gif::GifEncoder::new(output.file().try_clone()?);
     encoder
         .set_repeat(image::codecs::gif::Repeat::Infinite)
         .map_err(|e| ExportError::GifEncode(format!("{e:?}")))?;
@@ -172,10 +168,7 @@ fn encode_gif(
     }
 
     drop(encoder);
-    if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)) {
-        return Err(ExportError::Cancelled);
-    }
-    temporary.persist(output_file).map_err(|error| error.error)?;
+    output.finish(cancel)?;
     info!("GIF render complete!");
     Ok(())
 }

@@ -130,3 +130,29 @@ fn ruler_drags_render_over_the_image_and_store_scene_coords() {
     assert!((f64::from(preview.guides.horizontal_guides[0]) - scene_drop.y).abs() < 0.1);
     assert!((f64::from(preview.guides.vertical_guides[0]) - scene_drop.x).abs() < 0.1);
 }
+
+#[test]
+fn wheel_can_zoom_in_after_reaching_the_minimum() {
+    use crate::app::design_tokens::spatial::preview::MIN_ZOOM;
+
+    let ctx = egui::Context::default();
+    let mut preview = PreviewPaneState::new(1.0, DIMENSIONS);
+    preview.viewport.preview_pan = vec2(960.0, 540.0);
+    let center = frame(&ctx, &mut preview, vec![]).canvas.center();
+    preview.viewport.preview_zoom = MIN_ZOOM;
+    frame(&ctx, &mut preview, vec![Event::PointerMoved(center)]);
+
+    frame(
+        &ctx,
+        &mut preview,
+        vec![Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, 200.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+        }],
+    );
+    assert!(preview.viewport.preview_zoom > MIN_ZOOM);
+    assert_eq!(preview.viewport.preview_pan, vec2(960.0, 540.0));
+}

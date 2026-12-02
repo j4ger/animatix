@@ -21,6 +21,9 @@ use crate::app::utils::has_source_load_failure;
 
 mod status;
 
+#[cfg(test)]
+mod save_as_tests;
+
 use status::append_diagnostics;
 pub(crate) use status::opened_status;
 
@@ -314,7 +317,7 @@ pub fn handle_save(
 pub fn handle_save_as(
     document_store: &mut DocumentStore,
     workspace_store: &mut WorkspaceStore,
-    _preview_store: &mut PreviewStore,
+    preview_store: &mut PreviewStore,
     plugin_manager: &mut DocumentPluginManager,
     path: PathBuf,
 ) -> Vec<Effect> {
@@ -335,16 +338,19 @@ pub fn handle_save_as(
         Ok(()) => {
             narration.commit();
             document_store.source.editor.set_document(&path, text);
-            // The new file owns these edits; the old path's sidecar is now stale.
-            if previous_path != path {
-                crate::app::document::clear_recovery(&previous_path);
-            }
             rebind_workspace_to_saved_document(
                 document_store,
                 workspace_store,
                 plugin_manager,
                 &path,
             );
+            if previous_path != path {
+                // The new file owns these edits; the old path's sidecar is now stale.
+                crate::app::document::clear_recovery(&previous_path);
+                document_store.invalidate_relocated_build();
+                preview_store.pending_rebuild_at = Some(std::time::Instant::now());
+                preview_store.quiet_rebuild = Some(document_store.source.epoch());
+            }
             vec![
                 Effect::Status(StatusText::message(
                     "gui-file-saved",
@@ -790,6 +796,7 @@ mod tests {
         let target = dir_path.join("blocked.amx");
         std::fs::create_dir_all(&target).unwrap();
 
+        let before_epoch = store.source.epoch();
         let effects = handle_save_as(
             &mut store,
             &mut workspace_store,
@@ -801,6 +808,8 @@ mod tests {
         assert_eq!(store.source.file_path(), original.as_path());
         assert_eq!(store.source.editor.document_path(), original.as_path());
         assert!(store.source.is_dirty());
+        assert_eq!(store.source.epoch(), before_epoch);
+        assert!(preview_store.pending_rebuild_at.is_none());
         assert_eq!(std::fs::read(history).unwrap(), original_history);
         assert!(!target.with_extension("amxn").exists());
         assert!(

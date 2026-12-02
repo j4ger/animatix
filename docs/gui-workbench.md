@@ -9,8 +9,10 @@ and its referenced files define scene playback and export. The companion
 1. Open an `.amx` file from the filename menu. **Write** gives the editor most of
    the upper workbench and keeps the preview alongside it. **Review** gives the
    preview and timeline more room. In narrow windows, use the layout menu to
-   switch modes. **Project** shows workspace folders, files, and resources. Opening a
-   scene expands its parent folders in the file tree. Expanded folders load in the
+   switch modes. **Project** shows workspace folders, files, and resources. When
+   Studio infers the workspace, it uses the nearest Git working tree or the
+   scene’s folder. Opening a scene expands its parent folders in the file tree.
+   Expanded folders load in the
    background. Use **Reload** in the filename menu to refresh the directory cache.
    **Outline** shows scenes and objects. Both open from the icon rail when space is tight.
 2. Use the controls below the preview to play, seek, step frames, or loop. The
@@ -33,7 +35,9 @@ and its referenced files define scene playback and export. The companion
 5. Use **Export** to render a still or motion file. For stills in a composition,
    **Current** uses the playhead time relative to the selected scope. **Active
    Scene** renders that scene on its own clock; **Whole Composition** uses the
-   full timeline and includes transitions.
+   full timeline and includes transitions. Builds without FFmpeg start on
+   **Image** and explain why MP4, GIF, WebM and MOV cannot be exported. PNG
+   and WebP remain available.
 
 The editor uses one source-text buffer. Keyframe headers, comments and blank
 lines are directly editable alongside the rest of the file. The old notebook

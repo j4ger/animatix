@@ -521,6 +521,7 @@ gui-export-active-scene = 当前场景
 gui-export-lock-canvas = 锁定画布比例
 gui-export-aspect-ratio = 宽高比
 gui-export-build = 请先成功构建当前源码，再导出
+gui-export-motion-unavailable = 当前版本未包含视频编码器。可以导出 PNG 或 WebP。
 gui-export-cancelled = 已取消导出
 gui-export-current-time = { $icon } 当前时间
 gui-export-default = 默认路径：{ $path }

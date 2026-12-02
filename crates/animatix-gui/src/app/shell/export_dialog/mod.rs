@@ -24,6 +24,16 @@ pub(crate) enum ExportFormat {
     WebP,
 }
 
+impl ExportFormat {
+    fn is_motion(self) -> bool {
+        !matches!(self, Self::Image | Self::WebP)
+    }
+
+    fn unavailable_reason(self) -> Option<&'static str> {
+        (self.is_motion() && !cfg!(feature = "video")).then_some("gui-export-motion-unavailable")
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct ExportDialogState {
     pub(crate) format: ExportFormat,

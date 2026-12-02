@@ -262,58 +262,12 @@ fn write_still(
 ) -> Result<(), ExportError> {
     use std::io::Write;
     check_cancelled(cancel)?;
-    // Match ordinary file writes when the output is an existing symlink.
-    let linked_destination = match std::fs::symlink_metadata(destination) {
-        Ok(metadata) if metadata.file_type().is_symlink() => {
-            Some(std::fs::canonicalize(destination)?)
-        },
-        _ => None,
-    };
-    let destination = linked_destination.as_deref().unwrap_or(destination);
-    let parent = destination
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or_else(|| std::path::Path::new("."));
-    let mut staging = tempfile::Builder::new();
-    staging.prefix(".animatix-still-");
-    #[cfg(unix)]
-    let prior_permissions = {
-        use std::os::unix::fs::PermissionsExt;
-
-        match std::fs::metadata(destination) {
-            Ok(metadata) if metadata.is_file() => {
-                // Verify the existing output is writable without truncating it.
-                std::fs::OpenOptions::new().write(true).open(destination)?;
-                Some(std::fs::Permissions::from_mode(metadata.permissions().mode() & 0o777))
-            },
-            Ok(_) => {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    "still export destination is not a regular file",
-                )
-                .into());
-            },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                // Match an ordinary output file's mode after the process umask.
-                staging.permissions(std::fs::Permissions::from_mode(0o666));
-                None
-            },
-            Err(error) => return Err(error.into()),
-        }
-    };
-    let mut temporary = staging.tempfile_in(parent)?;
-    {
-        let mut writer = std::io::BufWriter::new(temporary.as_file_mut());
-        encode(&mut writer)?;
-        writer.flush()?;
-    }
-    #[cfg(unix)]
-    if let Some(permissions) = prior_permissions {
-        temporary.as_file().set_permissions(permissions)?;
-    }
-    check_cancelled(cancel)?;
-    temporary.persist(destination).map_err(|err| err.error)?;
-    Ok(())
+    let mut output = super::output::StagedOutput::new(destination, ".animatix-still-", "")?;
+    let mut writer = std::io::BufWriter::new(output.file());
+    encode(&mut writer)?;
+    writer.flush()?;
+    drop(writer);
+    output.finish(cancel)
 }
 
 fn image_for_output(

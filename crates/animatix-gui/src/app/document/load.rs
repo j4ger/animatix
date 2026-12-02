@@ -98,7 +98,7 @@ impl DocumentSession {
             source_timing: Default::default(),
             components: HashMap::new(),
             module_fns: HashMap::new(),
-            last_source_hash: 0,
+            last_source_hash: None,
             last_expansion_hash: 0,
             cached_expanded: None,
             cached_module_graph: None,

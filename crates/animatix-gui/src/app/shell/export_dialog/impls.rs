@@ -10,7 +10,11 @@ use super::*;
 impl Default for ExportDialogState {
     fn default() -> Self {
         Self {
-            format: ExportFormat::Video,
+            format: if ExportFormat::Video.unavailable_reason().is_none() {
+                ExportFormat::Video
+            } else {
+                ExportFormat::Image
+            },
             width: 1920,
             height: 1080,
             lock_aspect: true,

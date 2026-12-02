@@ -529,6 +529,7 @@ gui-export-active-scene = Active Scene
 gui-export-lock-canvas = Lock to canvas
 gui-export-aspect-ratio = Aspect ratio
 gui-export-build = Build the current source successfully before exporting
+gui-export-motion-unavailable = This build has no video encoder. PNG and WebP are available.
 gui-export-cancelled = Export cancelled by user
 gui-export-current-time = { $icon } Current
 gui-export-default = Default: { $path }

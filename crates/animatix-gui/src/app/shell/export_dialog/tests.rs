@@ -39,6 +39,7 @@ fn restore_defaults_keeps_target_but_resets_encoding() {
 #[test]
 fn switching_format_updates_suggested_filename_and_preserves_custom_path() {
     let mut shell = GuiShell::load(PathBuf::from("glass.amx"), false);
+    shell.set_export_format(ExportFormat::Video);
     shell.update_default_export_filename();
     let video = PathBuf::from(&shell.export_store.export_state.output_path);
     assert_eq!(video.extension().unwrap(), "mp4");
@@ -257,4 +258,38 @@ box: Rect
     assert_eq!(whole.time_at_playhead(cue), cue);
     assert_eq!(active.time_at_playhead(7.115), 3.0);
     assert_eq!(active.time_at_playhead(1.0), 0.0);
+}
+
+#[test]
+fn export_defaults_to_a_format_the_build_can_export() {
+    let expected = if cfg!(feature = "video") {
+        ExportFormat::Video
+    } else {
+        ExportFormat::Image
+    };
+    assert_eq!(ExportDialogState::default().format, expected);
+}
+
+#[cfg(not(feature = "video"))]
+#[test]
+fn motion_submission_without_video_fails_before_starting_a_worker() {
+    let (dir, store) = crate::app::test_support::document_store_loaded("#0s\n  shape: Rect\n");
+    let mut shell = GuiShell::load(dir.path().join("scene.amx"), false);
+    shell.document_store = store;
+    assert!(shell.export_build_is_ready());
+    for format in [
+        ExportFormat::Video,
+        ExportFormat::Gif,
+        ExportFormat::WebM,
+        ExportFormat::Mov,
+    ] {
+        shell.set_export_format(format);
+        shell.start_export();
+        assert!(
+            matches!(&shell.export_store.export_status, ExportStatus::Failed(err)
+            if err.canonical().contains("no video encoder")),
+            "{format:?}"
+        );
+        assert!(shell.export_store.export_thread.is_none(), "{format:?}");
+    }
 }

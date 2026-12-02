@@ -16,6 +16,14 @@ pub(crate) type ModifierIrCache =
     std::sync::Arc<animatix::timeline::modifier_runtime::ir::ModifierIrCache>;
 
 impl DocumentSession {
+    pub(crate) fn invalidate_build_context(&mut self) {
+        self.last_source_hash = None;
+        self.cached_module_graph = None;
+        self.cached_module_sources.clear();
+        self.cached_expanded = None;
+        self.source_timing = Default::default();
+    }
+
     /// Apply document/workspace base directories to every active asset cache.
     fn apply_asset_base_dirs(&mut self) {
         let document_dir = self.file_path.parent();
@@ -62,7 +70,7 @@ impl DocumentSession {
         let mut hasher = DefaultHasher::new();
         self.source_text.hash(&mut hasher);
         let source_hash = hasher.finish();
-        if source_hash == self.last_source_hash
+        if self.last_source_hash == Some(source_hash)
             && self.last_rebuild_error.is_none()
             && (self.timeline.is_some() || self.composition.is_some())
         {
@@ -200,7 +208,7 @@ impl DocumentSession {
         // Relative asset URLs need the document/workspace base directories.
         self.apply_asset_base_dirs();
 
-        self.last_source_hash = source_hash;
+        self.last_source_hash = Some(source_hash);
 
         Ok(())
     }
@@ -237,7 +245,7 @@ impl DocumentSession {
         self.source_timing = output.source_timing;
         self.duration_s = output.duration_s;
         self.scene_dimensions = output.scene_dimensions;
-        self.last_source_hash = source_hash;
+        self.last_source_hash = Some(source_hash);
 
         if let Some(mut timeline) = output.timeline {
             timeline.plot_path_cache = old_plot_cache;

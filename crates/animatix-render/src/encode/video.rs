@@ -187,17 +187,13 @@ fn encode_video(
     if chapter.is_none() {
         warn_caption_cutoffs(&source, full_duration_s, warn);
     }
-    let parent = output_file.parent().filter(|path| !path.as_os_str().is_empty());
     let extension = output_file.extension().and_then(|ext| ext.to_str()).ok_or_else(|| {
         ExportError::VideoEncode("Output path must have a video file extension".into())
     })?;
     let suffix = format!(".{extension}");
-    let temporary = tempfile::Builder::new()
-        .prefix(".animatix-")
-        .suffix(&suffix)
-        .tempfile_in(parent.unwrap_or_else(|| std::path::Path::new(".")))?;
+    let output = super::output::StagedOutput::new(output_file, ".animatix-", &suffix)?;
     let mut encoder = setup_video_encoder(
-        temporary.path(),
+        output.path(),
         width,
         height,
         fps,
@@ -264,13 +260,7 @@ fn encode_video(
 
     encoder.finish()?;
     drop(encoder);
-    if options
-        .cancel
-        .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
-    {
-        return Err(ExportError::Cancelled);
-    }
-    temporary.persist(output_file).map_err(|err| err.error)?;
+    output.finish(options.cancel)?;
     info!("Render complete!");
     Ok(())
 }

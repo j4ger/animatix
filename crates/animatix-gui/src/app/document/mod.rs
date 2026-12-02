@@ -84,8 +84,8 @@ pub struct DocumentSession {
     pub components: HashMap<String, ComponentEntry>,
     /// Module-scoped functions from the last successful program load.
     pub module_fns: HashMap<String, FnTemplate>,
-    /// Hash of source_text at last successful rebuild — skip rebuild if unchanged.
-    last_source_hash: u64,
+    /// Text hash from the last successful build in this document context.
+    last_source_hash: Option<u64>,
     /// Hash of the complete source graph at the last expansion attempt.
     last_expansion_hash: u64,
     /// Cached expansion result, including structured errors, for an unchanged source graph.

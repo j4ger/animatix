@@ -198,6 +198,9 @@ impl Timeline {
             .first()
             .is_some_and(|segment| segment.label_str() == crate::timeline::camera::CAMERA_TARGET)
         {
+            if !validate_direct_camera_target(target, assignment_subject, diagnostics) {
+                return true;
+            }
             if crate::timeline::camera::is_focus(property) {
                 let target_label = match evaluate_expr_with_lookup_diagnostic(
                     value,
@@ -333,4 +336,23 @@ impl Timeline {
 
         false
     }
+}
+
+fn validate_direct_camera_target(
+    target: &[TargetSegment],
+    subject: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> bool {
+    if matches!(target, [TargetSegment::Static(_)]) {
+        return true;
+    }
+    diagnostics.push(
+        Diagnostic::warning(
+            DiagnosticCode::UnknownTargetPath,
+            DiagnosticPhase::Build,
+            "`camera` has no child targets or indices; use a direct camera axis",
+        )
+        .with_subject(subject),
+    );
+    false
 }

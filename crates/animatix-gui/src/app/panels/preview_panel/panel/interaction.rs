@@ -72,12 +72,13 @@ pub(super) fn handle_scroll_zoom(
         let scroll = ui.input(|i| i.smooth_scroll_delta);
         if scroll.y != 0.0 {
             let zoom_factor = 1.0 + scroll.y * 0.001;
-            let new_zoom = (ctx.preview.viewport.preview_zoom * zoom_factor)
-                .clamp(preview_spatial::MIN_ZOOM, 10.0);
             let prev_zoom = ctx.preview.viewport.preview_zoom;
+            let new_zoom = (prev_zoom * zoom_factor).clamp(preview_spatial::MIN_ZOOM, 10.0);
+            if new_zoom == prev_zoom {
+                return;
+            }
             if let Some(cursor) = ui.ctx().input(|i| i.pointer.latest_pos()) {
-                let cursor_in_rect = preview_rect.contains(cursor);
-                if cursor_in_rect && prev_zoom > 0.01 {
+                if preview_rect.contains(cursor) {
                     let scene_at_cursor = ctx.preview_screen_to_scene(preview_rect, cursor);
                     let rel = cursor - preview_rect.center();
                     ctx.preview.viewport.preview_zoom = new_zoom;

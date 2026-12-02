@@ -410,3 +410,19 @@ camera.focus = card [padding: 40]
     assert_eq!(pan_target, [6600.0, 3400.0]);
     assert_eq!(zoom_target, 10.0);
 }
+
+#[test]
+fn a_nested_reserved_camera_path_does_not_write_a_scene_axis() {
+    let (timeline, diagnostics) = build_ignoring_warnings(
+        r#"
+config { canvas_size: (640, 360), duration: 2 }
+#0s
+subject: Rect, at: (90, 100), size: (30, 30)
+#1s
+camera.rotor.rotation = pi / 2 [0s]
+"#,
+    );
+
+    assert_eq!(bounds_centre(&timeline, 1.0, "subject"), Point::new(90.0, 100.0));
+    assert!(diagnostics.iter().any(|d| d.message.contains("has no child targets")));
+}

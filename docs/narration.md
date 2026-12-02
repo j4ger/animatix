@@ -25,6 +25,8 @@ it was recorded. Recordings are saved as they are captured, so completed audio
 blocks can be recovered after an interruption. Use the normal scene save to
 keep changes to the active voiceover. **Save As** copies the recording history
 and brings along the current generated narration when saving to another folder.
+The workbench then rebuilds using the new path. Other relative imports and assets
+must be available from the destination; export waits for that build to succeed.
 
 Generated audio and its matching `.speech.json` are under `narration/` beside
 the source, with the scene name and a content suffix in both filenames. The

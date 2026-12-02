@@ -3,9 +3,12 @@ use super::*;
 impl GuiShell {
     pub(super) fn render_export_action_bar(&mut self, ui: &mut egui::Ui) {
         let theme = eparts::theme(ui);
-        let build_ready = self.export_build_is_ready();
+        let format = self.export_store.export_state.format;
+        let blocked = format
+            .unavailable_reason()
+            .or_else(|| (!self.export_build_is_ready()).then_some("gui-export-build"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let btn_text = match self.export_store.export_state.format {
+            let btn_text = match format {
                 ExportFormat::Image => text(ui, "gui-export-submit-image"),
                 ExportFormat::Video => text(ui, "gui-export-submit-video"),
                 ExportFormat::Gif => text(ui, "gui-export-submit-gif"),
@@ -13,22 +16,22 @@ impl GuiShell {
                 ExportFormat::Mov => text(ui, "gui-export-submit-mov"),
                 ExportFormat::WebP => text(ui, "gui-export-submit-webp"),
             };
-            if ui.add(Button::primary(btn_text).disabled(!build_ready)).clicked() {
+            if ui.add(Button::primary(btn_text).disabled(blocked.is_some())).clicked() {
                 self.start_export();
             }
 
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                if build_ready {
-                    self.render_last_export_status(ui);
-                } else {
+                if let Some(reason) = blocked {
                     ui.add(
                         egui::Label::new(
-                            RichText::new(text(ui, "gui-export-build"))
+                            RichText::new(text(ui, reason))
                                 .font(TextRole::BodyS.font_id())
                                 .color(theme.palette.text.secondary),
                         )
                         .wrap(),
                     );
+                } else {
+                    self.render_last_export_status(ui);
                 }
             });
         });
@@ -184,6 +187,10 @@ impl GuiShell {
     pub(super) fn submit_export(&mut self, confirmed: Option<Vec<narration::AffectedParagraph>>) {
         use crate::app::document::export_target::{ExportTargetOwned, ExportTargetRef};
 
+        if let Some(reason) = self.export_store.export_state.format.unavailable_reason() {
+            self.export_store.export_status = ExportStatus::Failed(StatusText::message(reason, []));
+            return;
+        }
         // Recheck at submission: source may change while the dialog is open.
         if !self.export_source_is_ready() {
             return;
@@ -340,7 +347,7 @@ impl GuiShell {
                         skip_audio: false,
                     },
                 ),
-                // FFmpeg-only formats without the video feature:
+                // Unavailable formats are rejected before spawning the worker.
                 #[cfg(not(feature = "video"))]
                 ExportFormat::Video
                 | ExportFormat::WebM
@@ -464,10 +471,7 @@ fn validate_export(
     if state.width > 8192 || state.height > 8192 {
         return Err(StatusText::message("gui-export-resolution-limit", []));
     }
-    if matches!(
-        state.format,
-        ExportFormat::Video | ExportFormat::Gif | ExportFormat::WebM | ExportFormat::Mov
-    ) {
+    if state.format.is_motion() {
         if state.fps == 0 {
             return Err(StatusText::message("gui-export-fps-positive", []));
         }

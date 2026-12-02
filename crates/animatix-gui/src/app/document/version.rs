@@ -5,8 +5,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Monotonically increasing epoch for source text changes.
-/// Incremented on every source mutation (editor edit, undo, reload, etc.).
+/// Monotonically increasing epoch for source text or entry-path changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SourceEpoch(pub u64);
 

@@ -203,6 +203,14 @@ impl DocumentStore {
         change
     }
 
+    /// A different entry path changes how identical text resolves dependencies.
+    pub(crate) fn invalidate_relocated_build(&mut self) {
+        self.source.source_epoch = self.source.epoch().next();
+        self.source.media_changed = true;
+        self.source.document.invalidate_build_context();
+        self.mark_source_stale(self.source.epoch());
+    }
+
     /// Mark the current snapshot as stale due to a source change.
     pub fn mark_source_stale(&mut self, epoch: crate::app::document::version::SourceEpoch) {
         if let Some(ref current) = self.current {

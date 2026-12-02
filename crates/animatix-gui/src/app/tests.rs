@@ -16,6 +16,7 @@ fn opening_a_relative_scene_reveals_its_deep_workspace_path() {
     let cwd = std::env::current_dir().unwrap();
     let workspace = tempfile::tempdir_in(&cwd).unwrap();
     std::fs::create_dir(workspace.path().join(".git")).unwrap();
+    std::fs::write(workspace.path().join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
     let dir = workspace.path().join("scenes/one/two/three/four/five");
     std::fs::create_dir_all(&dir).unwrap();
     let scene = dir.join("main.amx");
@@ -41,7 +42,6 @@ fn opening_a_relative_scene_reveals_its_deep_workspace_path() {
 fn switching_workspaces_updates_the_project_tree_on_a_frame() {
     let original = tempfile::tempdir().unwrap();
     let destination = tempfile::tempdir().unwrap();
-    std::fs::create_dir(original.path().join(".git")).unwrap();
     let scene = original.path().join("main.amx");
     let other = destination.path().join("other.amx");
     for path in [&scene, &other] {

@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -12,8 +13,8 @@ use super::FileTreeEntry;
 pub(super) fn workspace_root_for(file_path: &Path) -> PathBuf {
     let absolute_path = std::path::absolute(file_path);
     let file_path = absolute_path.as_deref().unwrap_or(file_path);
-    for ancestor in file_path.ancestors() {
-        if ancestor.join(".git").exists() {
+    for ancestor in file_path.ancestors().skip(1) {
+        if has_git_metadata(ancestor) {
             return ancestor.to_path_buf();
         }
     }
@@ -22,6 +23,43 @@ pub(super) fn workspace_root_for(file_path: &Path) -> PathBuf {
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."))
         .to_path_buf()
+}
+
+fn has_git_metadata(root: &Path) -> bool {
+    let marker = root.join(".git");
+    if marker.is_dir() {
+        return marker.join("HEAD").is_file();
+    }
+    if !marker.is_file() {
+        return false;
+    }
+    // Linked worktrees and submodules point to a separate git directory.
+    const MAX_GITFILE_BYTES: u64 = 64 * 1024;
+    let mut data = Vec::new();
+    let Ok(size) = fs::File::open(marker)
+        .and_then(|file| file.take(MAX_GITFILE_BYTES + 1).read_to_end(&mut data))
+    else {
+        return false;
+    };
+    if size as u64 > MAX_GITFILE_BYTES {
+        return false;
+    }
+    let line = data.split(|&byte| byte == b'\n').next().unwrap_or_default();
+    let line = line.strip_suffix(b"\r").unwrap_or(line);
+    let Some(path) = line.strip_prefix(b"gitdir: ").filter(|path| !path.is_empty()) else {
+        return false;
+    };
+    #[cfg(unix)]
+    let path = {
+        use std::os::unix::ffi::OsStrExt;
+        Path::new(std::ffi::OsStr::from_bytes(path))
+    };
+    #[cfg(not(unix))]
+    let path = match std::str::from_utf8(path) {
+        Ok(path) => Path::new(path),
+        Err(_) => return false,
+    };
+    root.join(path).join("HEAD").is_file()
 }
 
 pub(super) fn expand_file_ancestors(
@@ -356,6 +394,28 @@ impl FileTreeLoader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_ignores_placeholder_git_markers_but_recognizes_worktrees() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        let work = repo.join("linked");
+        let gitdir = repo.join(".git/worktrees/linked");
+        fs::create_dir_all(&gitdir).unwrap();
+        fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::create_dir_all(work.join(".git")).unwrap();
+        let scene = work.join("scene.amx");
+
+        assert_eq!(workspace_root_for(&scene), repo);
+        fs::remove_dir(work.join(".git")).unwrap();
+        fs::write(work.join(".git"), "not a gitfile\n").unwrap();
+        assert_eq!(workspace_root_for(&scene), repo);
+
+        fs::write(work.join(".git"), "gitdir: ../.git/worktrees/linked\r\n").unwrap();
+        assert_eq!(workspace_root_for(&scene), repo);
+        fs::write(gitdir.join("HEAD"), "ref: refs/heads/work\n").unwrap();
+        assert_eq!(workspace_root_for(&scene), work);
+    }
 
     #[test]
     fn folders_do_not_hide_files_in_a_large_directory() {

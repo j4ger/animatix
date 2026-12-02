@@ -1379,7 +1379,8 @@ Limits worth knowing:
   the bullet above: the carried scene loses the static-subtree encoding cache.
 - The label `camera` is reserved: declaring `camera: Rect, …` draws the actor but
   warns (`reserved-label-prefix`), because every `camera.<axis> = …` write goes
-  to the camera.
+  to the camera. Nested or indexed camera assignment targets emit a diagnostic
+  instead of changing the scene camera.
 
 ### Legend
 

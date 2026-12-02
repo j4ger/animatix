@@ -18,6 +18,11 @@ mod audio;
 mod audio_mix;
 mod export_error;
 mod impls;
+#[cfg(all(
+    not(target_arch = "wasm32"),
+    any(feature = "video", feature = "raster-encode")
+))]
+mod output;
 #[cfg(feature = "raster-encode")]
 pub mod raster;
 #[cfg(test)]
