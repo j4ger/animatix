@@ -196,7 +196,7 @@ fn static_scene_only_cache_does_not_collect_items() {
     let cache = timeline.eval_caches.static_subtree_cache.borrow();
     let box1_id = timeline.world.get_id("box1").expect("box1 id");
     let scene_only_key = (box1_id, dims, false, DebugRenderOptions::default());
-    let (_, _, items, _) =
+    let (_, _, _, items, _) =
         cache.get(&scene_only_key).expect("scene-only static subtree should be cached");
     assert!(items.is_empty(), "scene-only evaluation must not collect SceneItems");
     assert!(
@@ -222,7 +222,7 @@ fn static_program_after_scene_only_still_collects_items() {
     let cache = timeline.eval_caches.static_subtree_cache.borrow();
     let box1_id = timeline.world.get_id("box1").expect("box1 id");
     let program_key = (box1_id, dims, true, DebugRenderOptions::default());
-    let (_, _, items, _) = cache
+    let (_, _, _, items, _) = cache
         .get(&program_key)
         .expect("program static subtree should be cached separately");
     assert!(!items.is_empty());
@@ -869,4 +869,47 @@ group: Group, isolate_opacity: true {
         "{:?}",
         report.diagnostics
     );
+}
+
+#[test]
+fn cached_held_camera_poses_match_fresh_bounds_hits_and_items_after_seeks() {
+    let src = r#"
+config { canvas_size:(640,360) }
+#0s
+card: Rect, at:(360,210), size:(80,60), parallax:0.5
+hud: Rect, at:(55,30), size:(40,20), camera_follow:false
+#1s
+camera.zoom = 1.8 [1s]
+camera.rotation = 0.9 [1s]
+#4s
+camera.zoom = 1
+camera.rotation = 0
+"#;
+    let timeline = build_timeline(src);
+    let dims = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+    let options = DebugRenderOptions {
+        compute_hit_regions: true,
+        ..Default::default()
+    };
+    for t in [1.2, 1.5, 2.1, 2.2, 2.3, 4.1, 4.2, 2.4, 2.5, 1.1] {
+        let p = timeline.evaluate_program_with_debug(t, dims, options, &mut None);
+        let fresh = timeline.clone();
+        let reference = fresh.evaluate_program_with_debug(t, dims, options, &mut None);
+        assert_eq!(p.precise_bounds, reference.precise_bounds, "t={t}");
+        assert_eq!(timeline.hit_regions(), fresh.hit_regions());
+        assert_eq!(
+            p.items.iter().map(|i| i.transform).collect::<Vec<_>>(),
+            reference.items.iter().map(|i| i.transform).collect::<Vec<_>>()
+        );
+        assert!(timeline.has_static_subtree_cached("hud", dims, true, options));
+        if t == 1.5 {
+            assert!(!timeline.has_static_subtree_cached("card", dims, true, options));
+        }
+        if t == 2.2 {
+            assert!(timeline.has_static_subtree_cached("card", dims, true, options));
+        }
+    }
 }

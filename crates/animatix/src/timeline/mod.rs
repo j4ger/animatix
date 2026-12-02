@@ -225,6 +225,7 @@ use crate::timeline::modifier_runtime::ir::ModifierIrProgram;
 /// regions. Keyed by `collect_items`, so a scene-only entry is never reused by a
 /// program call that must report items.
 type StaticSubtreeEntry = (
+    kurbo::Affine,
     crate::scene::Scene,
     // Bounds captured for this subtree as `(bounds_slot, rect)` pairs.
     Vec<(u32, kurbo::Rect)>,
@@ -448,6 +449,8 @@ pub(crate) struct EvalCaches {
     >,
     /// Memoized transform/subtree classification; cleared by `invalidate_frame_cache`.
     static_flags: std::cell::RefCell<Vec<EntityStaticFlags>>,
+    // Eligibility hint for held poses; each encoding also checks its own affine.
+    last_camera_affine: std::cell::Cell<Option<kurbo::Affine>>,
     static_subtree_cache: std::cell::RefCell<
         std::collections::HashMap<
             (EntityId, SceneDimensions, bool, DebugRenderOptions),

@@ -75,8 +75,12 @@ impl Timeline {
                     state.debug_options.spatial_hits,
                     crate::timeline::SpatialHitMode::Pixel(_)
                 );
+            // Admit a held camera after two equal samples. Keep a single encoding
+            // per root/key while it moves; compare the root affine again on lookup.
+            let held = camera.is_some_and(|sample| {
+                self.eval_caches.last_camera_affine.replace(Some(sample.full)) == Some(sample.full)
+            });
             let base_allow_static = !point_pick
-                && !self.camera_used.get()
                 && state.suppressed_actors.is_empty()
                 && state.paint_omissions.is_empty()
                 && state.transient_overrides.is_empty();
@@ -95,6 +99,7 @@ impl Timeline {
                 let root_has_effect_scope =
                     backend_can_run && self.subtree_has_effect_scope(root_id);
                 let is_static = base_allow_static
+                    && (camera.is_none() || held || root_affine == kurbo::Affine::IDENTITY)
                     && !root_has_effect_scope
                     && self.is_static_subtree_id(root_id);
                 if is_static {
@@ -145,8 +150,9 @@ impl Timeline {
         let mut hit = false;
         {
             let cache = self.eval_caches.static_subtree_cache.borrow();
-            if let Some((cached_scene, cached_bounds, cached_items, cached_hit_regions)) =
+            if let Some((affine, cached_scene, cached_bounds, cached_items, cached_hit_regions)) =
                 cache.get(&cache_key)
+                && *affine == root_affine
             {
                 out.scene.append(cached_scene, None);
                 if !cached_bounds.is_empty() {
@@ -203,10 +209,10 @@ impl Timeline {
         out.scene.append(&temp_scene, None);
         let new_bounds: Vec<(u32, kurbo::Rect)> =
             self.eval_caches.precise_bounds.borrow().pairs_from(subtree_written_before);
-        self.eval_caches
-            .static_subtree_cache
-            .borrow_mut()
-            .insert(cache_key, (temp_scene, new_bounds, subtree_items, new_hit_regions));
+        self.eval_caches.static_subtree_cache.borrow_mut().insert(
+            cache_key,
+            (root_affine, temp_scene, new_bounds, subtree_items, new_hit_regions),
+        );
     }
 
     /// Whether the subtree can reach the backend (content or backdrop filters). Such

@@ -1387,9 +1387,10 @@ Limits worth knowing:
   `bounds:` are read as screen coordinates like everything else it authors.
   A HUD can use a plate that
   pushes in under a badge and rule that never move.
-- Authoring a camera turns off the static-subtree encoding cache for root
-  subtrees (a cached encoding cannot be re-transformed when it is appended), so
-  an otherwise fully static scene re-evaluates per frame.
+- Static root subtrees can reuse their encoding at identity or once the camera
+  holds the same pose across frames. A fixed HUD can reuse its encoding during
+  a move. Each root checks its own transform before reusing drawing commands,
+  hit regions or bounds, including after a seek.
 - A `Filter` scope moves with the camera either way. When its region is derived
   from its own content the sub-scene, the region and the composite blit already
   share the camera's space; an authored `bounds: (x, y, w, h)` is a scene
@@ -1398,9 +1399,8 @@ Limits worth knowing:
   agree before and after a push and pan.
 - The transform can be handed to the next scene: `persist(target: camera)` carries `pan`,
   `zoom` and `spin` across a `play` edge, so a push-in continues instead of
-  snapping back to identity at the boundary (§19, "Camera Carry"). Seeding those
-  axes means the receiving scene *authors* a camera, so it inherits the cost in
-  the bullet above: the carried scene loses the static-subtree encoding cache.
+  snapping back to identity at the boundary (§19, "Camera Carry"). A held inherited
+  pose is eligible for the same static-root cache.
 - The label `camera` is reserved: declaring `camera: Rect, …` draws the actor but
   warns (`reserved-label-prefix`), because every `camera.<axis> = …` write goes
   to the camera.

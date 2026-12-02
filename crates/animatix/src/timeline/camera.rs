@@ -15,8 +15,7 @@
 //! pixels. The transform composes *outside* every node, so it carries
 //! scene-anchored actors too — a camera move is the whole plate moving, which
 //! is what a real camera does. The background fill stays un-camerad, and the
-//! static-subtree encoding cache is bypassed while a camera is authored (its
-//! cached encoding cannot be re-transformed on append).
+//! static-subtree cache can reuse fixed HUDs and held camera poses.
 //!
 //! The per-axis tracks are optional, so a scene that never addresses `camera`
 //! samples three empty tracks and an identity affine once per frame.
