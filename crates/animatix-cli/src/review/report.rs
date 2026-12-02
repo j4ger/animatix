@@ -469,7 +469,7 @@ fn frame_json(frame: &FrameFact, render: Option<&RenderFacts>) -> serde_json::Va
         "actor_ink": actor_ink,
         "actors": frame.actors.iter().map(|a| serde_json::json!({
             "label": a.label,
-            "bounds": a.bounds.map(|b| vec![b.x0, b.y0, b.x1, b.y1]),
+            "bounds": a.bounds.map(|bounds| bounds.coordinates()),
             "opacity": a.opacity,
             "on_frame_fraction": a.on_frame_fraction,
             "draw_commands": a.draw_commands,

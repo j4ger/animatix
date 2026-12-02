@@ -539,10 +539,7 @@ fn frame_state_digest(actors: &[ActorFrameFact]) -> u64 {
             write(u64::from(*byte));
         }
         write((actor.opacity.unwrap_or(0.0) * 1000.0) as u64);
-        for value in actor
-            .bounds
-            .map_or([0.0; 4], |bounds| [bounds.x0, bounds.y0, bounds.x1, bounds.y1])
-        {
+        for value in actor.bounds.map_or([0.0; 4], Box2::coordinates) {
             write((value * 1000.0) as i64 as u64);
         }
         write(u64::from(actor.draw_items.unwrap_or(0)));

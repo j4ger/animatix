@@ -99,7 +99,10 @@ impl Box2 {
         Self { x0, y0, x1, y1 }
     }
 
-    /// Grow the box by `pad` on every side.
+    pub(crate) fn coordinates(self) -> [f64; 4] {
+        [self.x0, self.y0, self.x1, self.y1]
+    }
+
     pub(crate) fn padded(self, pad: f64) -> Self {
         Self::new(self.x0 - pad, self.y0 - pad, self.x1 + pad, self.y1 + pad)
     }

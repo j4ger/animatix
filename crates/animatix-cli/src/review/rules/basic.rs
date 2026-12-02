@@ -120,7 +120,7 @@ pub(crate) fn rule_text_size_at_display(
                 "bounds_height_px": height,
                 "min_text_height_px": threshold,
                 "role": text.role,
-                "bounds": [bounds.x0, bounds.y0, bounds.x1, bounds.y1],
+                "bounds": bounds.coordinates(),
             }),
             fix_hint: None,
             waived_by: None,
