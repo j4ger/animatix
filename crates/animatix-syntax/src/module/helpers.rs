@@ -62,7 +62,7 @@ pub(super) fn collect_pub_lets_inner(statements: &[Stmt], result: &mut HashMap<S
 /// resolves the path by looking up `accent` in `c`'s namespace exports.
 pub(super) fn resolve_exports(
     raw_exports: HashMap<String, Expr>,
-    import_namespaces: &HashMap<String, &Namespace>,
+    import_namespaces: &HashMap<String, Namespace>,
 ) -> HashMap<String, Expr> {
     let mut resolved = HashMap::with_capacity(raw_exports.len());
     for (name, expr) in raw_exports {
@@ -72,15 +72,10 @@ pub(super) fn resolve_exports(
     resolved
 }
 
-pub(super) fn resolve_reexport_expr(
-    expr: &Expr,
-    import_namespaces: &HashMap<String, &Namespace>,
-) -> Expr {
+fn resolve_reexport_expr(expr: &Expr, import_namespaces: &HashMap<String, Namespace>) -> Expr {
     match expr {
         Expr::QualifiedPath(segments) if !segments.is_empty() => {
             if let Some(ns) = import_namespaces.get(&segments[0]) {
-                // This is a re-export path like `c::accent`.
-                // Try to resolve the remaining segments
                 resolve_path_in_namespace(ns, &segments[1..], import_namespaces)
                     .unwrap_or_else(|| expr.clone())
             } else {
@@ -91,10 +86,10 @@ pub(super) fn resolve_reexport_expr(
     }
 }
 
-pub(super) fn resolve_path_in_namespace(
+fn resolve_path_in_namespace(
     ns: &Namespace,
     segments: &[String],
-    import_namespaces: &HashMap<String, &Namespace>,
+    import_namespaces: &HashMap<String, Namespace>,
 ) -> Option<Expr> {
     if segments.is_empty() {
         return None;

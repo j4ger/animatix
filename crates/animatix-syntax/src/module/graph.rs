@@ -461,49 +461,21 @@ impl ModuleGraph {
             })
             .collect();
 
-        let mut namespaces = HashMap::new();
-        // Collect namespaces from the entry file's direct aliased imports,
-        // resolving re-exports transitively.
-        if let Some(entry_module) = self.files.get(&entry_id) {
-            // Component positions and particle_shape references share the
-            // entry module's qualified import names as well as its flat names.
-            if let Some(scope) = function_modules.get(&entry_module.path) {
-                components.extend(
-                    scope
-                        .components
-                        .iter()
-                        .filter(|(name, _)| name.contains("::"))
-                        .map(|(name, entry)| (name.clone(), entry.clone())),
-                );
-            }
-            for imp in &entry_module.imports {
-                if let Some(alias) = &imp.1 {
-                    let import_path = Self::resolve_path(&entry_module.path, &imp.0);
-                    if let Some(import_id) = self.file_id_for_path(&import_path) {
-                        let resolved_exports = self.collect_resolved_exports(import_id);
-                        let resolved_type_exports = self.collect_resolved_type_exports(import_id);
-                        let resolved_component_exports =
-                            self.collect_resolved_component_exports(import_id);
-                        let resolved_function_exports =
-                            self.collect_resolved_function_exports(import_id);
-                        let resolved_scenes = self.collect_resolved_scenes(import_id);
-                        let resolved_namespaces = self.collect_resolved_namespaces(import_id);
-                        namespaces.insert(
-                            alias.clone(),
-                            Namespace {
-                                definition_path: import_path.clone(),
-                                exports: resolved_exports,
-                                type_exports: resolved_type_exports,
-                                component_exports: resolved_component_exports,
-                                function_exports: resolved_function_exports,
-                                scenes: resolved_scenes,
-                                namespaces: resolved_namespaces,
-                            },
-                        );
-                    }
-                }
-            }
-        }
+        let entry_scope =
+            self.files.get(&entry_id).and_then(|module| function_modules.get(&module.path));
+        let namespaces = if let Some(scope) = entry_scope {
+            // Component positions and particle_shape references also accept qualified names.
+            components.extend(
+                scope
+                    .components
+                    .iter()
+                    .filter(|(name, _)| name.contains("::"))
+                    .map(|(name, entry)| (name.clone(), entry.clone())),
+            );
+            scope.namespaces.clone()
+        } else {
+            HashMap::new()
+        };
 
         Ok(LoadedProgram {
             statements,
@@ -740,45 +712,26 @@ impl ModuleGraph {
         functions
     }
 
-    fn collect_resolved_function_exports(&self, file_id: FileId) -> HashMap<String, FnTemplate> {
+    fn resolve_namespace(&self, file_id: FileId, definition_path: PathBuf) -> Namespace {
         let Some(module) = self.files.get(&file_id) else {
-            return HashMap::new();
+            return Namespace {
+                definition_path,
+                ..Namespace::default()
+            };
         };
-        Self::collect_module_fns_at_path(&module.statements, &module.path)
-            .into_iter()
-            .filter(|(_, function)| function.is_pub)
-            .collect()
-    }
-
-    /// Collect resolved exports for a module, resolving re-export paths transitively.
-    fn collect_resolved_exports(&self, file_id: FileId) -> HashMap<String, Expr> {
-        let module = match self.files.get(&file_id) {
-            Some(m) => m,
-            None => return HashMap::new(),
-        };
-
-        let import_namespaces = self.collect_resolved_namespaces(file_id);
-
-        let raw_exports = collect_pub_lets(&module.statements);
-        let import_refs: HashMap<String, &Namespace> =
-            import_namespaces.iter().map(|(k, v)| (k.clone(), v)).collect();
-        resolve_exports(raw_exports, &import_refs)
-    }
-
-    /// Collect exported type aliases from a module.
-    fn collect_resolved_type_exports(&self, file_id: FileId) -> HashMap<String, TypeAnnotation> {
-        let Some(module) = self.files.get(&file_id) else {
-            return HashMap::new();
-        };
-        collect_pub_type_aliases(&module.statements)
-    }
-
-    /// Collect exported component definitions from a module.
-    fn collect_resolved_component_exports(&self, file_id: FileId) -> HashMap<String, ComponentDef> {
-        let Some(module) = self.files.get(&file_id) else {
-            return HashMap::new();
-        };
-        collect_pub_components(&module.statements)
+        let namespaces = self.collect_resolved_namespaces(file_id);
+        Namespace {
+            definition_path,
+            exports: resolve_exports(collect_pub_lets(&module.statements), &namespaces),
+            type_exports: collect_pub_type_aliases(&module.statements),
+            component_exports: collect_pub_components(&module.statements),
+            function_exports: Self::collect_module_fns_at_path(&module.statements, &module.path)
+                .into_iter()
+                .filter(|(_, function)| function.is_pub)
+                .collect(),
+            scenes: self.collect_resolved_scenes(file_id),
+            namespaces,
+        }
     }
 
     /// Collect nested namespaces for a module's aliased imports.
@@ -796,18 +749,7 @@ impl ModuleGraph {
             let Some(sub_id) = self.file_id_for_path(&import_path) else {
                 continue;
             };
-            namespaces.insert(
-                alias.clone(),
-                Namespace {
-                    definition_path: import_path.clone(),
-                    exports: self.collect_resolved_exports(sub_id),
-                    type_exports: self.collect_resolved_type_exports(sub_id),
-                    component_exports: self.collect_resolved_component_exports(sub_id),
-                    function_exports: self.collect_resolved_function_exports(sub_id),
-                    scenes: self.collect_resolved_scenes(sub_id),
-                    namespaces: self.collect_resolved_namespaces(sub_id),
-                },
-            );
+            namespaces.insert(alias.clone(), self.resolve_namespace(sub_id, import_path));
         }
 
         namespaces
