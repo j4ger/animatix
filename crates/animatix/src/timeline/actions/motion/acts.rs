@@ -60,53 +60,13 @@ impl BuiltinAction for Rotate {
 
         let timing =
             super::super::ActionTiming::parse_excluding(action, &["by"], time_ms, diagnostics);
-        let duration_ms = timing.duration_ms;
-        let delay_ms = timing.delay_ms;
-        let easing = timing.easing;
-
-        let t_start_ms = timing.t_start_ms;
-        let t_end_ms = timing.t_end_ms;
-
-        for target in &action.targets {
-            if !crate::timeline::actions::ensure_target_exists(
-                timeline,
-                target,
-                &action.verb,
-                diagnostics,
-                None,
-            ) {
-                continue;
-            }
-
-            let track_id = match timeline.world.get_id(target) {
-                Some(id) => id,
-                None => continue,
-            };
-            let geometry = timeline.world.geometry_mut(track_id);
-            let start_rotation = geometry.rotation.get(t_start_ms, 0.0);
-            let end_rotation = start_rotation + angle_by;
-
-            if duration_ms > 0.0 {
-                geometry.rotation.ensure(0.0).seed_sampled_keyframe(t_start_ms, start_rotation);
-            } else if delay_ms > 0.0 && t_start_ms > 0 {
-                let guard_time = t_start_ms.saturating_sub(1);
-                let prior_rotation = geometry.rotation.get(guard_time, 0.0);
-                if !geometry
-                    .rotation
-                    .as_ref()
-                    .map(|t| t.keyframes.contains_key(&guard_time))
-                    .unwrap_or(false)
-                {
-                    geometry.rotation.ensure(0.0).add_keyframe(
-                        guard_time,
-                        prior_rotation,
-                        Easing::Linear,
-                    );
-                }
-            }
-
-            geometry.rotation.ensure(0.0).add_keyframe(t_end_ms, end_rotation, easing);
-        }
+        apply_scalar_motion(
+            action,
+            timing,
+            ScalarMotion::RotateBy(angle_by),
+            timeline,
+            diagnostics,
+        );
     }
 }
 
@@ -137,52 +97,6 @@ impl BuiltinAction for Scale {
 
         let timing =
             super::super::ActionTiming::parse_excluding(action, &["by"], time_ms, diagnostics);
-        let duration_ms = timing.duration_ms;
-        let delay_ms = timing.delay_ms;
-        let easing = timing.easing;
-
-        let t_start_ms = timing.t_start_ms;
-        let t_end_ms = timing.t_end_ms;
-
-        for target in &action.targets {
-            if !crate::timeline::actions::ensure_target_exists(
-                timeline,
-                target,
-                &action.verb,
-                diagnostics,
-                None,
-            ) {
-                continue;
-            }
-
-            let track_id = match timeline.world.get_id(target) {
-                Some(id) => id,
-                None => continue,
-            };
-            let geometry = timeline.world.geometry_mut(track_id);
-            let start_scale = geometry.scale.get(t_start_ms, 1.0);
-            let end_scale = start_scale * scale_by;
-
-            if duration_ms > 0.0 {
-                geometry.scale.ensure(1.0).seed_sampled_keyframe(t_start_ms, start_scale);
-            } else if delay_ms > 0.0 && t_start_ms > 0 {
-                let guard_time = t_start_ms.saturating_sub(1);
-                let prior_scale = geometry.scale.get(guard_time, 1.0);
-                if !geometry
-                    .scale
-                    .as_ref()
-                    .map(|t| t.keyframes.contains_key(&guard_time))
-                    .unwrap_or(false)
-                {
-                    geometry.scale.ensure(1.0).add_keyframe(
-                        guard_time,
-                        prior_scale,
-                        Easing::Linear,
-                    );
-                }
-            }
-
-            geometry.scale.ensure(1.0).add_keyframe(t_end_ms, end_scale, easing);
-        }
+        apply_scalar_motion(action, timing, ScalarMotion::ScaleBy(scale_by), timeline, diagnostics);
     }
 }

@@ -5,6 +5,27 @@ use crate::timeline::Timeline;
 use crate::timeline::actions::BuiltinInvocation;
 use crate::timeline::property_track::TrackAccessor;
 
+/// Apply the common fade-out opacity keyframes used by `fade_out` and `remove`.
+pub(super) fn apply_fade_out_opacity(
+    timeline: &mut Timeline,
+    id: crate::timeline::EntityId,
+    timing: &super::ActionTiming,
+    seed_start: bool,
+) {
+    let style = timeline.world.style_mut(id);
+    let start_opacity = style.opacity.get(timing.t_start_ms, 1.0);
+    if seed_start {
+        style
+            .opacity
+            .ensure(1.0)
+            .add_keyframe(timing.t_start_ms, start_opacity, Easing::Linear);
+    } else if timing.delay_ms > 0.0 && timing.t_start_ms > 0 {
+        let guard_time = timing.t_start_ms.saturating_sub(1);
+        super::ensure_guard_keyframe(&mut style.opacity, guard_time, 1.0);
+    }
+    style.opacity.ensure(1.0).add_keyframe(timing.t_end_ms, 0.0, timing.easing);
+}
+
 /// Fades out the target by animating its overall opacity to 0.
 pub struct FadeOut;
 
@@ -29,19 +50,7 @@ impl BuiltinAction for FadeOut {
                 if !super::ensure_target_exists(timeline, target, &action.verb, diagnostics, None) {
                     return;
                 }
-                let style = timeline.world.style_mut(id);
-                let start_opacity = style.opacity.get(timing.t_start_ms, 1.0);
-                if timing.duration_ms > 0.0 {
-                    style.opacity.ensure(1.0).add_keyframe(
-                        timing.t_start_ms,
-                        start_opacity,
-                        Easing::Linear,
-                    );
-                } else if timing.delay_ms > 0.0 && timing.t_start_ms > 0 {
-                    let guard_time = timing.t_start_ms.saturating_sub(1);
-                    super::ensure_guard_keyframe(&mut style.opacity, guard_time, 1.0);
-                }
-                style.opacity.ensure(1.0).add_keyframe(timing.t_end_ms, 0.0, timing.easing);
+                apply_fade_out_opacity(timeline, id, timing, timing.duration_ms > 0.0);
             },
         );
     }

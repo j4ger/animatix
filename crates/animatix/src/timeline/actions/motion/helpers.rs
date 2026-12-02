@@ -6,6 +6,61 @@ pub(super) enum MotionOffset {
     By([f32; 2]),
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum ScalarMotion {
+    RotateBy(f32),
+    ScaleBy(f32),
+}
+
+/// Apply a relative scalar transform while preserving its sampled start and
+/// delayed-action guard keyframe.
+pub(super) fn apply_scalar_motion(
+    action: &BuiltinInvocation,
+    timing: super::super::ActionTiming,
+    motion: ScalarMotion,
+    timeline: &mut Timeline,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for target in &action.targets {
+        if !crate::timeline::actions::ensure_target_exists(
+            timeline,
+            target,
+            &action.verb,
+            diagnostics,
+            None,
+        ) {
+            continue;
+        }
+
+        let Some(id) = timeline.world.get_id(target) else {
+            continue;
+        };
+        let geometry = timeline.world.geometry_mut(id);
+        let (track, default_value) = match motion {
+            ScalarMotion::RotateBy(_) => (&mut geometry.rotation, 0.0),
+            ScalarMotion::ScaleBy(_) => (&mut geometry.scale, 1.0),
+        };
+        let start_value = track.get(timing.t_start_ms, default_value);
+        let end_value = match motion {
+            ScalarMotion::RotateBy(angle) => start_value + angle,
+            ScalarMotion::ScaleBy(factor) => start_value * factor,
+        };
+
+        if timing.duration_ms > 0.0 {
+            track
+                .ensure(default_value)
+                .seed_sampled_keyframe(timing.t_start_ms, start_value);
+        } else if timing.delay_ms > 0.0 && timing.t_start_ms > 0 {
+            let guard_time = timing.t_start_ms.saturating_sub(1);
+            super::super::ensure_guard_keyframe(track, guard_time, default_value);
+        }
+
+        track
+            .ensure(default_value)
+            .add_keyframe(timing.t_end_ms, end_value, timing.easing);
+    }
+}
+
 pub(super) fn apply_motion_offset(
     action: &BuiltinInvocation,
     timing: super::super::ActionTiming,
@@ -81,18 +136,11 @@ pub(super) fn apply_motion_offset(
             }
         } else if timing.delay_ms > 0.0 && timing.t_start_ms > 0 {
             let guard_time = timing.t_start_ms.saturating_sub(1);
-            let prior_offset = geometry.motion_offset.get(guard_time, [0.0, 0.0]);
-            if !geometry
-                .motion_offset
-                .as_ref()
-                .is_some_and(|track| track.keyframes.contains_key(&guard_time))
-            {
-                geometry.motion_offset.ensure([0.0, 0.0]).add_keyframe(
-                    guard_time,
-                    prior_offset,
-                    Easing::Linear,
-                );
-            }
+            super::super::ensure_guard_keyframe(
+                &mut geometry.motion_offset,
+                guard_time,
+                [0.0, 0.0],
+            );
         }
 
         geometry.motion_offset.ensure([0.0, 0.0]).add_keyframe(
