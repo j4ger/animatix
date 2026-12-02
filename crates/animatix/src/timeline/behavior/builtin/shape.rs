@@ -336,19 +336,22 @@ pub fn evaluate_path(
     ctx: &EvaluateCtx,
     _text_ctx: Option<&mut TextCompileCtx>,
 ) -> Result<Option<Vec<RenderCommand>>, RenderError> {
-    let geometry = ctx.geometry;
-    let half_size = geometry.size.get(ctx.time_ms, DEFAULT_LAYOUT_HALF_SIZE);
-    let vector_paths = ctx
-        .shape
-        .expect("path primitive requires shape component")
-        .evaluate_vector_paths(ctx.style, ctx.time_ms);
-
-    let mut state = PathState {
-        size: half_size,
-        custom_path: vector_paths.first().map(|vp| vp.path.as_ref().clone()),
+    let half_size = ctx.geometry.size.get(ctx.time_ms, DEFAULT_LAYOUT_HALF_SIZE);
+    let custom_path = match ctx.overrides.and_then(|values| values.get("commands")) {
+        Some(commands) => {
+            Some(crate::timeline::path_commands::to_path(commands).map_err(|err| {
+                RenderError::FrameRender(format!(
+                    "{}.commands at {}ms: {err}",
+                    ctx.label, ctx.time_ms
+                ))
+            })?)
+        },
+        None => ctx.vector_paths.first().map(|path| path.path.as_ref().clone()),
     };
-
-    state.size = resolve_half_size(state.size, ctx.overrides);
+    let state = PathState {
+        size: resolve_half_size(half_size, ctx.overrides),
+        custom_path,
+    };
 
     evaluate_shape_render(render_path, "Path", ctx, &VectorShapeState::Path(state))
 }

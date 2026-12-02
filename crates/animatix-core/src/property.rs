@@ -213,7 +213,7 @@ declare_property_descriptors! {
     // Exclude surface-less Filter and Mask scopes: a scope color would be ignored.
     "color" => (Applicable::AllDrawables, Vec4, Color); F::ASSIGNABLE_AI,
     "cols" => (Applicable::Actors(&["Grid"]), U32),
-    "commands" => (Applicable::ShapeKinds(&[ShapeKind::Path]), Generic); F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
+    "commands" => (Applicable::ShapeKinds(&[ShapeKind::Path]), Generic); F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING),
     "data" => (Applicable::Actors(&["BarChart"]), Generic),
     "density" => (Applicable::Actors(&["VectorField"]), F32),
     "descent" => (Applicable::Never, F32); F::ANIMATED.union(F::NO_FRAME_OVERRIDE),

@@ -65,7 +65,14 @@ impl Primitive for PathPrimitive {
         };
         match name {
             "commands" => {
-                path.custom_path = parse_path_commands_expr(value, env);
+                if let Some(commands) = crate::timeline::path_commands::evaluate_for_property(
+                    value,
+                    env,
+                    diagnostics,
+                    subject,
+                ) {
+                    path.custom_path = Some(commands);
+                }
                 true
             },
             "icon" => {

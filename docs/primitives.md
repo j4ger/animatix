@@ -349,6 +349,48 @@ guide: Path, commands: {
 }, stroke: white, stroke_width: 4, at: (640, 360)
 ```
 
+A keyframed `commands` assignment morphs between authored paths. Assign
+`shape.commands` inside `always` to compute the geometry from the current
+frame, for example when a deformation follows a simulation clock. The
+frame value takes precedence over a keyframed path on the same actor.
+Stroke styling, trimming and use as a mask clip apply to the resulting path.
+
+### Mapping points and tangents
+
+`path_map(commands, function, handle_scale: 0.01)` returns a new command list.
+The function receives a point in the input path’s local coordinates and returns
+a finite `Vec2` in the output path’s local coordinates. The actor’s `at` and
+other transforms apply when the path is drawn. A timed assignment interpolates
+to a mapped shape. Assign `commands` inside `always` to recompute the mapping
+at each frame. A mapped list can also serve as the `along` route of a `move` call.
+
+```animatix
+let guide = {move_to(-60, 0), curve_to(-48, -40, -28, 30, 0, 0), quad_to(22, -30, 50, 5)}
+let bend = (p) => (p.x, p.y + p.x * p.x / 80)
+#0s
+line: Path, at: (100, 65), commands: guide, stroke: white, stroke_width: 3, fill_opacity: 0
+line.commands = path_map(guide, bend) [2s, ease: linear]
+```
+
+Each line, quadratic or cubic segment produces one cubic. Lines use handles
+at one and two thirds of their length. Quadratics use exact degree elevation.
+For an anchor `a`, its handle `h`, the mapping `f` and scale `s`, the
+output anchor is `f(a)` and its handle is `f(a) + (f(a + s * (h - a)) - f(a)) / s`.
+The default samples near each anchor to approximate the change in its tangent.
+At `handle_scale: 1`, the function maps each handle directly. Affine maps
+preserve the exact curve at every scale, up to numerical precision. For
+a nonlinear map that changes rapidly along a long segment, add input segments
+where you need the transformed curve to follow its pointwise image more closely.
+
+The five structured commands use absolute coordinates. Every nonempty list
+starts with `move_to`. An open subpath stays open. A new `move_to` starts a
+separate subpath, and `close()` maps the return edge and closes the contour.
+A segment after `close()` starts at that contour’s first point. The scale
+must be finite and in `(0, 1]`. Invalid commands, raw SVG path strings, and
+nonfinite coordinates reject the entire mapping.
+
+[Open curve example](../crates/animatix/tests/fixtures/amx/animation/path-map-open.amx) · [Complex exponential on a closed square](../examples/manim/community/warp-square.amx)
+
 ## Captions
 
 Container for speech-synced subtitles. Cues come from `Cue` children or from a transcript file; the container draws the active cue and styles it, and only while a cue is active does anything render.

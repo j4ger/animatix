@@ -68,8 +68,10 @@ pub(crate) fn parse_value(
         ValueType::F32List => parse_f32_list_value(expr, env, diagnostics, subject),
         ValueType::Gradient => parse_gradient_value(expr, env, diagnostics, subject),
         ValueType::PointList => parse_point_list_value(expr, env, diagnostics, subject),
-        ValueType::CommandList => crate::timeline::parse_path_commands_expr(expr, env)
-            .map(|path| PropertyValue::CommandList(path.to_svg())),
+        ValueType::CommandList => {
+            super::path_commands::evaluate_for_property(expr, env, diagnostics, subject)
+                .map(|path| PropertyValue::CommandList(path.to_svg()))
+        },
         ValueType::Transform => parse_transform_value(expr, env, diagnostics, subject),
         // These types require context-specific handling (group resolution,
         // auto-color, etc.) and cannot be parsed generically.

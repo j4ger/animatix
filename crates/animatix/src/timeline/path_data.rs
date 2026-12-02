@@ -29,15 +29,21 @@ pub(crate) fn parse_svg_path_data(d: &str) -> Expr {
     let mut commands: Vec<Expr> = Vec::new();
     let mut i = 0;
     let mut current_pos = (0.0, 0.0); // for relative commands
+    let mut subpath_start = current_pos;
 
     while i < tokens.len() {
         let cmd = tokens[i].as_str();
         i += 1;
 
         match cmd {
-            "M" | "m" => {
-                parse_move_to(&tokens, &mut i, &mut current_pos, cmd == "M", &mut commands)
-            },
+            "M" | "m" => parse_move_to(
+                &tokens,
+                &mut i,
+                &mut current_pos,
+                &mut subpath_start,
+                cmd == "M",
+                &mut commands,
+            ),
             "L" | "l" => {
                 parse_line_to(&tokens, &mut i, &mut current_pos, cmd == "L", &mut commands)
             },
@@ -62,6 +68,7 @@ pub(crate) fn parse_svg_path_data(d: &str) -> Expr {
             "A" | "a" => parse_arc_to(&tokens, &mut i, &mut current_pos, cmd == "A", &mut commands),
             "Z" | "z" => {
                 commands.push(Expr::call("close", vec![]));
+                current_pos = subpath_start;
             },
             _ => {
                 // Unknown command — skip and continue parsing rest of path
@@ -84,6 +91,7 @@ fn parse_move_to(
     tokens: &[String],
     i: &mut usize,
     current_pos: &mut (f64, f64),
+    subpath_start: &mut (f64, f64),
     abs: bool,
     commands: &mut Vec<Expr>,
 ) {
@@ -97,7 +105,12 @@ fn parse_move_to(
         } else {
             (current_pos.0 + x, current_pos.1 + y)
         };
-        let name = if first_pair { "move_to" } else { "line_to" };
+        let name = if first_pair {
+            *subpath_start = (abs_x, abs_y);
+            "move_to"
+        } else {
+            "line_to"
+        };
         first_pair = false;
         commands.push(Expr::call(name, vec![Expr::Num(abs_x), Expr::Num(abs_y)]));
         *current_pos = (abs_x, abs_y);

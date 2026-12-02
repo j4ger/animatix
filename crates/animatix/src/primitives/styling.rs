@@ -247,6 +247,8 @@ pub(crate) fn evaluate_shape_render(
         && ctx.shape.is_some_and(|shape| {
             shape.cross_type_morph_at(ctx.time_ms) || shape.fade_morph_at(ctx.style, ctx.time_ms)
         })
+        // A frame-authored path replaces even an in-flight keyframed morph.
+        && !(type_name == "Path" && ctx.overrides.is_some_and(|values| values.contains_key("commands")))
     {
         return Ok(Some(vec![RenderCommand::Paths {
             paths: ctx.vector_paths.to_vec(),

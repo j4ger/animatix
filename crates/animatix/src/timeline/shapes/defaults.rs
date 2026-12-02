@@ -211,25 +211,9 @@ pub fn parse_point_list_expr(expr: &Expr, env: &Environment) -> Option<Vec<kurbo
 
 /// Evaluate a path-command list through the ordinary expression pipeline.
 pub fn parse_path_commands_expr(expr: &Expr, env: &Environment) -> Option<kurbo::BezPath> {
-    let value = match evaluate_expr(expr, env) {
-        Ok(value) => value,
-        Err(error) => {
-            tracing::debug!(?error, "cannot evaluate path commands");
-            return None;
-        },
-    };
-    let super::super::Value::List(items) = value else {
-        tracing::warn!(?value, "path commands expect a list");
-        return None;
-    };
-    let mut path = kurbo::BezPath::new();
-    for item in items.iter() {
-        if super::super::path_commands::append(&mut path, item).is_none() {
-            tracing::warn!(?item, "invalid path command; discarding path");
-            return None;
-        }
-    }
-    Some(path)
+    super::super::path_commands::evaluate(expr, env)
+        .inspect_err(|error| tracing::warn!(?error, "discarding invalid path commands"))
+        .ok()
 }
 
 /// Build a `KurboShape` from the legacy flat parameters.

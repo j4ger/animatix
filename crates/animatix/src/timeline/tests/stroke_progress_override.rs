@@ -106,3 +106,31 @@ always { signal.stroke_progress = t / 2.0 }
         "half progress should end at the plot's arc-length midpoint: start={start:?}, half={half_end:?}, full={full_end:?}"
     );
 }
+
+#[test]
+fn frame_commands_drive_path_geometry_with_an_offscreen_origin_and_reverse_seeks() {
+    let mut report = super::support::build(
+        r#"
+config { canvas_size: (640, 360), duration: 3 }
+#0s
+  track: Path, at: (1200, 180), fill_opacity: 0, stroke: white, stroke_width: 2,
+    commands: {move_to(0,0), line_to(10,0)}
+  always {
+    track.commands = {move_to(-1100, 0), line_to(-900, t * 20)}
+  }
+#1s
+  track.commands = {move_to(0,0), line_to(20,20)} [1s, blend: opacity]
+"#,
+    );
+    // The overlap is intentional: the evaluated commands must win at the midpoint.
+    report
+        .diagnostics
+        .retain(|d| d.code != crate::diagnostics::DiagnosticCode::AlwaysOverridesKeyframes);
+    super::support::assert_clean(&report);
+    let timeline = report.output;
+    for time in [0.25, 1.5, 2.5, 0.25] {
+        let paths = stroke_paths(&timeline, "track", time);
+        assert_eq!(paths.len(), 1, "{time}");
+        assert_eq!(endpoints(&paths[0]), ((-1100.0, 0.0).into(), (-900.0, time * 20.0).into()));
+    }
+}

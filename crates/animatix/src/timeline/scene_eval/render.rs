@@ -563,7 +563,8 @@ impl Timeline {
             || (!is_visible
                 && !self.world.caps(node_id).is_plot_curve()
                 && !self.eval_caches.capturing_subtree.get()
-                && !self.world.snapshots.contains(node_id))
+                && !self.world.snapshots.contains(node_id)
+                && !node_overrides.is_some_and(|values| values.contains_key("commands")))
         {
             return (local_transform, opacity);
         }

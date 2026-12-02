@@ -3,36 +3,19 @@
 // Upstream MIT notices are in LICENSE and LICENSE.community.
 config { canvas_size: (960, 540), duration: 4 }
 
-let corners = {(1, 1), (-1, 1), (-1, -1), (1, -1), (1, 1)}
+let square = {move_to(1, 1), line_to(-1, 1), line_to(-1, -1), line_to(1, -1), close()}
 let complex_exp = (p) => (exp(p.x) * cos(p.y), exp(p.x) * sin(p.y))
-let mix = (a, b, u) => a + (b - a) * u
+let pixels = (p) => (67.5 * p.x, -67.5 * p.y)
+let outline = (amount) => path_map(square, (p) => pixels(p + (complex_exp(p) - p) * amount))
 
-// Manim applies the mapping to each cubic's anchors and to handles temporarily
-// shortened to 1% of their length. Restore their lengths after mapping.
-let handle = (a, b) => complex_exp(a) + (complex_exp(mix(a, b, 0.01 / 3)) - complex_exp(a)) * 100
-let cubic = (a, h1, h2, b, u) => a * (1-u)^3 + h1 * (3*u*(1-u)^2) + h2 * (3*u^2*(1-u)) + b * u^3
-let anchors = list_map(corners, complex_exp)
-let outgoing = list_map(range(0, 4), (i) => handle(corners[i], corners[i + 1]))
-let incoming = list_map(range(0, 4), (i) => handle(corners[i + 1], corners[i]))
-let square_edge = (i, u) => mix(corners[i], corners[i + 1], u)
-let warped_edge = (i, u) => cubic(anchors[i], outgoing[i], incoming[i], anchors[i + 1], u)
-
-// Upstream smooth() normalizes a sigmoid so the first and last frames land
-// exactly on their endpoints. The pointwise move takes three seconds.
-let sigmoid = (x) => 1 / (1 + exp(-x))
-let fraction = (time) => (sigmoid(10 * (clamp(time / 3, 0, 1) - 0.5)) - sigmoid(-5)) / (1 - 2 * sigmoid(-5))
-let progress = 0
+// Manim's smooth() is a sigmoid normalized to the interval [0, 1].
+let sigmoid = (u) => 1 / (1 + exp(-10 * (u - 0.5)))
+let smooth = (u) => (sigmoid(u) - sigmoid(0)) / (sigmoid(1) - sigmoid(0))
 
 #0s
   scene.background_color = hex_color("000000")
-  plane: Graph, at: (480, 270), size: (405, 405), x_domain: (-3, 3), y_domain: (-3, 3),
-    padding: 0, grid: false, ticks: false, tick_labels: "none", stroke: hex_color("00000000") {
-    for i in range(0, 4) {
-      edge[i]: PlotCurve, kind: "parametric", t_domain: (0, 1), tolerance: 0.1,
-        func: (u) => mix(square_edge(i, u), warped_edge(i, u), progress),
-        stroke: hex_color("ffffff"), stroke_width: 2.7
-    }
-  }
+  shape: Path, at: (480, 270), commands: outline(0), fill_opacity: 0,
+    stroke: hex_color("ffffff"), stroke_width: 2.7
   always {
-    progress = fraction(t)
+    shape.commands = outline(smooth(clamp(t / 3, 0, 1)))
   }

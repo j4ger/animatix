@@ -1,0 +1,10 @@
+// An open cubic and a quadratic share one endpoint. Bending the paper changes
+// each stroke's tangent at that join while leaving both outer ends open.
+config { canvas_size: (200, 160), duration: 2 }
+let guide = {move_to(-60, 0), curve_to(-48, -40, -28, 30, 0, 0), quad_to(22, -30, 50, 5)}
+fn bend(p: Vec2) -> Vec2 { return (p.x, p.y + p.x * p.x / 80) }
+
+#0s
+  scene.background_color = black
+  line: Path, at: (100, 65), commands: guide, stroke: white, stroke_width: 3, fill_opacity: 0
+  line.commands = path_map(commands: guide, function: bend, handle_scale: 0.01) [2s, ease: linear]

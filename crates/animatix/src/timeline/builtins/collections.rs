@@ -27,7 +27,7 @@ pub(super) fn register(env: &mut Environment) {
     }
 }
 
-fn require_callback(name: &str, function: &Value) -> Result<(), EvalError> {
+pub(in crate::timeline) fn require_callback(name: &str, function: &Value) -> Result<(), EvalError> {
     match function {
         Value::Closure(..)
         | Value::UserFn { .. }
@@ -37,7 +37,7 @@ fn require_callback(name: &str, function: &Value) -> Result<(), EvalError> {
     }
 }
 
-fn invoke(
+pub(in crate::timeline) fn invoke(
     function: &Value,
     args: impl IntoIterator<Item = Value>,
     name: &str,

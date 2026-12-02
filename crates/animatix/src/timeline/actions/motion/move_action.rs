@@ -185,16 +185,16 @@ fn run_move_along(
         // need `timeline` mutably.
         let points = {
             let env = &timeline.env;
-            match crate::timeline::shapes::parse_path_commands_expr(&along.value, env) {
-                Some(path) => sample_path_along(&path, samples).unwrap_or_default(),
-                None => {
+            match crate::timeline::path_commands::evaluate(&along.value, env) {
+                Ok(path) => sample_path_along(&path, samples).unwrap_or_default(),
+                Err(error) => {
                     diagnostics.push(
                         Diagnostic::warning(
                             DiagnosticCode::InvalidModifierValue,
                             DiagnosticPhase::Build,
                             format!(
                                 "`{target}`: 'along' expects a list of path commands, e.g. \
-                                 {{move_to(100, 100), line_to(500, 300)}}"
+                                 {{move_to(100, 100), line_to(500, 300)}}; {error}"
                             ),
                         )
                         .with_subject(target),

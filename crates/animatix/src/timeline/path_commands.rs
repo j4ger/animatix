@@ -4,9 +4,13 @@
 use std::sync::Arc;
 
 use super::{Environment, EvalError, Value};
+use kurbo::PathEl;
+
+mod map;
 
 pub(crate) fn register(env: &mut Environment) {
     super::value_parser::register_gradient_functions(env);
+    env.set("path_map", Value::NativeFn(Arc::new(map::path_map)));
     for (name, arity) in [
         ("move_to", 2),
         ("line_to", 2),
@@ -24,19 +28,23 @@ pub(crate) fn register(env: &mut Environment) {
                         "{name} expects {arity} finite numeric coordinates"
                     )));
                 }
-                Ok(Value::Object(
-                    "PathCommand".into(),
-                    std::collections::HashMap::from([
-                        ("operation".into(), Value::Str(name.into())),
-                        ("coordinates".into(), Value::List(args.to_vec().into())),
-                    ]),
-                ))
+                Ok(command(name, args.to_vec()))
             })),
         );
     }
 }
 
-pub(crate) fn append(path: &mut kurbo::BezPath, value: &Value) -> Option<()> {
+fn command(operation: &str, coordinates: Vec<Value>) -> Value {
+    Value::Object(
+        "PathCommand".into(),
+        std::collections::HashMap::from([
+            ("operation".into(), Value::Str(operation.into())),
+            ("coordinates".into(), Value::List(coordinates.into())),
+        ]),
+    )
+}
+
+fn element(value: &Value) -> Option<PathEl> {
     let Value::Object(kind, fields) = value else {
         return None;
     };
@@ -56,15 +64,64 @@ pub(crate) fn append(path: &mut kurbo::BezPath, value: &Value) -> Option<()> {
             _ => None, // Non-numeric command payloads cannot form valid geometry.
         })
         .collect::<Option<Vec<_>>>()?;
-    match (operation.as_str(), numbers.as_slice()) {
-        ("move_to", [x, y]) => path.move_to((*x, *y)),
-        ("line_to", [x, y]) => path.line_to((*x, *y)),
-        ("quad_to", [x1, y1, x, y]) => path.quad_to((*x1, *y1), (*x, *y)),
-        ("curve_to", [x1, y1, x2, y2, x, y]) => path.curve_to((*x1, *y1), (*x2, *y2), (*x, *y)),
-        ("close", []) => path.close_path(),
-        _ => return None, // Reject unknown commands and wrong arities atomically.
+    Some(match (operation.as_str(), numbers.as_slice()) {
+        ("move_to", [x, y]) => PathEl::MoveTo((*x, *y).into()),
+        ("line_to", [x, y]) => PathEl::LineTo((*x, *y).into()),
+        ("quad_to", [x1, y1, x, y]) => PathEl::QuadTo((*x1, *y1).into(), (*x, *y).into()),
+        ("curve_to", [x1, y1, x2, y2, x, y]) => {
+            PathEl::CurveTo((*x1, *y1).into(), (*x2, *y2).into(), (*x, *y).into())
+        },
+        ("close", []) => PathEl::ClosePath,
+        _ => return None,
+    })
+}
+
+pub(crate) fn evaluate(
+    expr: &crate::ast::Expr,
+    env: &Environment,
+) -> Result<kurbo::BezPath, EvalError> {
+    super::evaluate_expr(expr, env).and_then(|value| to_path(&value))
+}
+
+pub(crate) fn evaluate_for_property(
+    expr: &crate::ast::Expr,
+    env: &Environment,
+    diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
+    subject: &str,
+) -> Option<kurbo::BezPath> {
+    use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+    evaluate(expr, env)
+        .inspect_err(|error| {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!("Invalid path commands: {error}"),
+                )
+                .with_subject(subject),
+            );
+        })
+        .ok()
+}
+
+/// Validate the entire command list before exposing any geometry.
+pub(super) fn to_path(value: &Value) -> Result<kurbo::BezPath, EvalError> {
+    let Value::List(items) = value else {
+        return Err(EvalError::TypeMismatch("expected a list of path commands".into()));
+    };
+    let mut path = kurbo::BezPath::new();
+    for (index, item) in items.iter().enumerate() {
+        let el = element(item).ok_or_else(|| {
+            EvalError::TypeMismatch(format!(
+                "invalid path command at index {index}; expected a command with finite coordinates"
+            ))
+        })?;
+        if index == 0 && !matches!(el, PathEl::MoveTo(_)) {
+            return Err(EvalError::TypeMismatch("a path must begin with move_to".into()));
+        }
+        path.push(el);
     }
-    Some(())
+    Ok(path)
 }
 
 #[cfg(test)]
@@ -85,13 +142,7 @@ p: Path, commands: commands
         let report =
             super::super::Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
         assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
-        let Value::List(items) = report.output.env.get("commands").unwrap() else {
-            panic!("command list")
-        };
-        let mut path = kurbo::BezPath::new();
-        for item in items.iter() {
-            append(&mut path, item).unwrap();
-        }
+        let path = to_path(&report.output.env.get("commands").unwrap()).unwrap();
         assert_eq!(
             path.elements(),
             &[

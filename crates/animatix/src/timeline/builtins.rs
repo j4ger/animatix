@@ -4,6 +4,7 @@ use super::{Environment, EvalError, Value};
 use crate::easing::{Easing, apply_easing};
 
 mod collections;
+pub(super) use collections::{invoke, require_callback};
 
 fn expect_arg_count(name: &str, args: &[Value], expected: usize) -> Result<(), EvalError> {
     if args.len() != expected {

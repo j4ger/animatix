@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::lookup::parse_numeric_vec2;
-use super::{Diagnostic, Environment, Interpolate, KurboShape, VelloPath, evaluate_expr};
+use super::{Diagnostic, Environment, Interpolate, KurboShape, VelloPath};
 use crate::ast::Expr;
 use crate::timeline::ShapeKind;
 

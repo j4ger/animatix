@@ -842,6 +842,25 @@ fn construction_catalog() -> Vec<CallableDescriptor> {
         T::Any,
     ));
     out.push(descriptor("close", vec![], T::Any));
+    out.push(CallableDescriptor {
+        help: "Map a 2D path's anchors and transport its Bézier handles through a point function."
+            .into(),
+        ..descriptor(
+            "path_map",
+            vec![
+                param("commands", T::List(Box::new(T::Any))),
+                param(
+                    "function",
+                    T::Function {
+                        params: vec![("point".into(), T::Vec2)],
+                        ret: Box::new(T::Vec2),
+                    },
+                ),
+                opt("handle_scale", T::Num).with_default(D::Num(0.01)),
+            ],
+            T::List(Box::new(T::Any)),
+        )
+    });
     out.push(descriptor(
         "spring",
         vec![
