@@ -654,6 +654,7 @@ impl Timeline {
                             | crate::timeline::ActorField::GradientExtend
                             | crate::timeline::ActorField::GradientSpace
                             | crate::timeline::ActorField::Scale
+                            | crate::timeline::ActorField::Rotation
                             | crate::timeline::ActorField::Transform
                             | crate::timeline::ActorField::MinWidth
                             | crate::timeline::ActorField::MinHeight

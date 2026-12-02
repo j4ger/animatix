@@ -522,3 +522,9 @@ rig: Space3D, view:"top" {
         assert_eq!(items.iter().any(|item| item.label == label), expected, "{position}: {label}");
     }
 }
+
+#[test]
+fn rotation_help_distinguishes_2d_radians_from_3d_degrees() {
+    assert!(property_documentation("rotation").unwrap().contains("radians"));
+    assert!(property_documentation("rotate_deg").unwrap().contains("degrees"));
+}

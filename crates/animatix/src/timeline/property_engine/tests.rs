@@ -644,3 +644,28 @@ fn instant_future_write_preserves_existing_track_instead_of_reseeding_default() 
     }
     assert_eq!(scale.get(1000, 1.0), 0.25);
 }
+
+#[test]
+fn declarations_seed_the_same_radian_rotation_as_assignments() {
+    let source = r#"
+#0s
+tile: Rect, at: (140, 120), size: (80, 20), rotation: pi / 2
+rig: Group, at: (340, 170), rotation: pi / 2 {
+    mark: Rect, at: (80, 0), size: (20, 20)
+}
+control: Rect, at: (560, 120), size: (80, 20)
+control.rotation = pi / 2 [0s]
+"#;
+    let (ast, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let timeline = crate::timeline::Timeline::build(&ast.unwrap());
+    let rotation = crate::timeline::property_registry::lookup_property("rotation").unwrap();
+    for label in ["control", "tile", "rig"] {
+        let id = timeline.get_entity_id(label).unwrap();
+        assert_eq!(
+            timeline.world().read_property_value_or_default(id, rotation, 0),
+            PropertyValue::F32(std::f32::consts::FRAC_PI_2),
+            "{label}",
+        );
+    }
+}

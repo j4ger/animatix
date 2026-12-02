@@ -27,7 +27,7 @@ component Gauge {
   reference_dot: Ellipse, size:(9,9), color:hex_color("e99cff")
   tip_dot: Ellipse, size:(9,9), color:hex_color("ffcc6a")
   // The diamond shows the fixed geometric reference; normal callers use tip.
-  datum: Rect, size:(6,6), rotation:45, color:white
+  datum: Rect, size:(6,6), rotation:pi / 4, color:white
   always {
     datum.at = gauge.base.faces.bottom.center
     reference_dot.at = reference.tip.center

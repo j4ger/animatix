@@ -173,7 +173,7 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "anchor" => Some("Anchor point for positioning"),
         "offset" => Some("Offset from position"),
         "scale" => Some("Scale factor (1.0 = normal)"),
-        "rotation" => Some("Rotation in degrees"),
+        "rotation" => Some("2D rotation in radians (pi / 2 is a quarter turn)"),
         "opacity" => Some("Opacity (0.0 = transparent, 1.0 = opaque)"),
         "color" => Some("Color value (name, hex, or rgb)"),
         "content" => Some("Text content"),
