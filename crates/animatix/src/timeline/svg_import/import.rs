@@ -71,10 +71,17 @@ pub fn import_svg(path: &Path) -> Result<Vec<Stmt>, SvgImportError> {
 // viewBox parsing
 
 /// Parse the `viewBox` attribute on a root `<svg>` element and return an
-/// optional `@config { size: (width, height) }` statement.
+/// optional `config { canvas_size: (width, height) }` statement.
 ///
 /// Falls back to `width` / `height` attributes if `viewBox` is absent.
 pub(crate) fn parse_viewbox_config(svg_node: &Node) -> Option<Stmt> {
+    let canvas = |w, h| Stmt::Config {
+        settings: vec![Property::new(
+            "canvas_size",
+            Expr::Tuple(vec![Expr::Num(w), Expr::Num(h)]),
+        )],
+        span: None,
+    };
     // Prefer viewBox; fall back to width/height
     if let Some(vb) = svg_node.attribute("viewBox") {
         let nums: Vec<f64> = parse_numbers(vb);
@@ -82,13 +89,7 @@ pub(crate) fn parse_viewbox_config(svg_node: &Node) -> Option<Stmt> {
             let w = nums[2];
             let h = nums[3];
             if w > 0.0 && h > 0.0 {
-                return Some(Stmt::Config {
-                    settings: vec![Property::new(
-                        "size",
-                        Expr::Tuple(vec![Expr::Num(w), Expr::Num(h)]),
-                    )],
-                    span: None,
-                });
+                return Some(canvas(w, h));
             }
         }
     }
@@ -100,13 +101,7 @@ pub(crate) fn parse_viewbox_config(svg_node: &Node) -> Option<Stmt> {
         && w > 0.0
         && h > 0.0
     {
-        return Some(Stmt::Config {
-            settings: vec![Property::new(
-                "size",
-                Expr::Tuple(vec![Expr::Num(w), Expr::Num(h)]),
-            )],
-            span: None,
-        });
+        return Some(canvas(w, h));
     }
 
     None

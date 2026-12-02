@@ -190,9 +190,7 @@ pub(crate) fn convert_rect(
         Property::new("at", Expr::Tuple(vec![Expr::Num(center_x), Expr::Num(center_y)])),
     ];
 
-    if transform.rotation_deg != 0.0 {
-        props.push(Property::new("rotation", Expr::Num(transform.rotation_deg)));
-    }
+    props.extend(transform.rotation_property());
     if (transform.sx - 1.0).abs() > 1e-6 || (transform.sy - 1.0).abs() > 1e-6 {
         // Aspect-preserving: use uniform scale that matches x
         let uniform_scale = (transform.sx + transform.sy) / 2.0;
@@ -233,9 +231,7 @@ pub(crate) fn convert_circle(
         Property::new("at", Expr::Tuple(vec![Expr::Num(cx), Expr::Num(cy)])),
     ];
 
-    if transform.rotation_deg != 0.0 {
-        props.push(Property::new("rotation", Expr::Num(transform.rotation_deg)));
-    }
+    props.extend(transform.rotation_property());
     if (transform.sx - 1.0).abs() > 1e-6 || (transform.sy - 1.0).abs() > 1e-6 {
         let uniform_scale = (transform.sx + transform.sy) / 2.0;
         props.push(Property::new("scale", Expr::Num(uniform_scale)));
@@ -275,9 +271,7 @@ pub(crate) fn convert_ellipse(
         Property::new("at", Expr::Tuple(vec![Expr::Num(cx), Expr::Num(cy)])),
     ];
 
-    if transform.rotation_deg != 0.0 {
-        props.push(Property::new("rotation", Expr::Num(transform.rotation_deg)));
-    }
+    props.extend(transform.rotation_property());
     if (transform.sx - 1.0).abs() > 1e-6 || (transform.sy - 1.0).abs() > 1e-6 {
         let uniform_scale = (transform.sx + transform.sy) / 2.0;
         props.push(Property::new("scale", Expr::Num(uniform_scale)));
@@ -316,9 +310,7 @@ pub(crate) fn convert_path(
         Property::new("at", Expr::Tuple(vec![Expr::Num(transform.tx), Expr::Num(transform.ty)])),
     ];
 
-    if transform.rotation_deg != 0.0 {
-        props.push(Property::new("rotation", Expr::Num(transform.rotation_deg)));
-    }
+    props.extend(transform.rotation_property());
     if (transform.sx - 1.0).abs() > 1e-6 || (transform.sy - 1.0).abs() > 1e-6 {
         let uniform_scale = (transform.sx + transform.sy) / 2.0;
         props.push(Property::new("scale", Expr::Num(uniform_scale)));
@@ -348,38 +340,19 @@ pub(crate) fn convert_line(
     gradients: &HashMap<String, GradientDef>,
 ) -> Result<(), SvgImportError> {
     let label = make_label("line", counter);
-    let x1 = attr_float(node, "x1", 0.0) + transform.tx;
-    let y1 = attr_float(node, "y1", 0.0) + transform.ty;
-    let x2 = attr_float(node, "x2", 0.0) + transform.tx;
-    let y2 = attr_float(node, "y2", 0.0) + transform.ty;
-
-    let cx = (x1 + x2) / 2.0;
-    let cy = (y1 + y2) / 2.0;
-    let dx = x2 - x1;
-    let dy = y2 - y1;
-    let length = (dx * dx + dy * dy).sqrt();
-
+    let (sin, cos) = transform.rotation_deg.to_radians().sin_cos();
+    let endpoint = |x_attr, y_attr| {
+        let x = attr_float(node, x_attr, 0.0) * transform.sx;
+        let y = attr_float(node, y_attr, 0.0) * transform.sy;
+        Expr::Tuple(vec![
+            Expr::Num(transform.tx + cos * x - sin * y),
+            Expr::Num(transform.ty + sin * x + cos * y),
+        ])
+    };
     let mut props = vec![
-        Property::new(
-            "size",
-            Expr::Tuple(vec![
-                Expr::Num(length / 2.0),
-                Expr::Num(1.0), // minimal height
-            ]),
-        ),
-        Property::new("at", Expr::Tuple(vec![Expr::Num(cx), Expr::Num(cy)])),
+        Property::new("from", endpoint("x1", "y1")),
+        Property::new("to", endpoint("x2", "y2")),
     ];
-
-    // Rotation to align with direction
-    if length > 0.0 {
-        let angle = dy.atan2(dx).to_degrees();
-        props.push(Property::new("rotation", Expr::Num(angle)));
-    }
-
-    if (transform.sx - 1.0).abs() > 1e-6 || (transform.sy - 1.0).abs() > 1e-6 {
-        let uniform_scale = (transform.sx + transform.sy) / 2.0;
-        props.push(Property::new("scale", Expr::Num(uniform_scale)));
-    }
 
     add_fill_stroke_props(node, &mut props, gradients);
 
@@ -432,9 +405,7 @@ pub(crate) fn convert_poly(
         Property::new("at", Expr::Tuple(vec![Expr::Num(0.0), Expr::Num(0.0)])),
     ];
 
-    if transform.rotation_deg != 0.0 {
-        props.push(Property::new("rotation", Expr::Num(transform.rotation_deg)));
-    }
+    props.extend(transform.rotation_property());
     if (transform.sx - 1.0).abs() > 1e-6 || (transform.sy - 1.0).abs() > 1e-6 {
         let uniform_scale = (transform.sx + transform.sy) / 2.0;
         props.push(Property::new("scale", Expr::Num(uniform_scale)));
@@ -476,9 +447,7 @@ pub(crate) fn convert_text(
         Property::new("font_size", Expr::Num(font_size)),
     ];
 
-    if transform.rotation_deg != 0.0 {
-        props.push(Property::new("rotation", Expr::Num(transform.rotation_deg)));
-    }
+    props.extend(transform.rotation_property());
     if (transform.sx - 1.0).abs() > 1e-6 || (transform.sy - 1.0).abs() > 1e-6 {
         let uniform_scale = (transform.sx + transform.sy) / 2.0;
         props.push(Property::new("scale", Expr::Num(uniform_scale)));
@@ -567,7 +536,7 @@ pub(crate) fn add_fill_stroke_props(
         } else if let Some(color_expr) =
             parse_svg_color_with_gradients(stroke, gradients, current_color.as_ref())
         {
-            props.push(Property::new("stroke_color", color_expr));
+            props.push(Property::new("stroke", color_expr));
         }
     }
 

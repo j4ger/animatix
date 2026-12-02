@@ -144,7 +144,7 @@ fn test_import_simple_svg_file() {
     );
     if let Stmt::Config { settings, .. } = &stmts[0] {
         assert_eq!(settings.len(), 1);
-        assert_eq!(settings[0].name, "size");
+        assert_eq!(settings[0].name, "canvas_size");
         assert_eq!(settings[0].value, Expr::Tuple(vec![Expr::Num(100.0), Expr::Num(100.0)]));
     } else {
         panic!("Expected Config as first statement");
@@ -212,9 +212,9 @@ fn test_import_with_transform() {
         let at_prop = props.iter().find(|p| p.name == "at").unwrap();
         assert_eq!(at_prop.value, Expr::Tuple(vec![Expr::Num(250.0), Expr::Num(175.0)]));
 
-        // rotation should be 45
+        // 45 SVG degrees become pi / 4 AMX radians
         let rot_prop = props.iter().find(|p| p.name == "rotation").unwrap();
-        assert_eq!(rot_prop.value, Expr::Num(45.0));
+        assert_eq!(rot_prop.value, Expr::Num(std::f64::consts::FRAC_PI_4));
 
         // scale should be ~2
         let scale_prop = props.iter().find(|p| p.name == "scale").unwrap();
@@ -227,8 +227,8 @@ fn test_import_with_transform() {
                 < 1e-6
         );
 
-        // stroke_color
-        let stroke_prop = props.iter().find(|p| p.name == "stroke_color").unwrap();
+        // stroke
+        let stroke_prop = props.iter().find(|p| p.name == "stroke").unwrap();
         assert_eq!(stroke_prop.value, Expr::Color([0x33, 0x33, 0x33, 255]));
 
         // stroke_width
@@ -297,7 +297,7 @@ fn test_viewbox_config() {
     assert!(!stmts.is_empty());
     if let Stmt::Config { settings, .. } = &stmts[0] {
         assert_eq!(settings.len(), 1);
-        assert_eq!(settings[0].name, "size");
+        assert_eq!(settings[0].name, "canvas_size");
         assert_eq!(settings[0].value, Expr::Tuple(vec![Expr::Num(800.0), Expr::Num(600.0)]));
     } else {
         panic!("Expected Config as first statement from viewBox");
@@ -318,7 +318,7 @@ fn test_viewbox_fallback_width_height() {
 
     assert!(!stmts.is_empty());
     if let Stmt::Config { settings, .. } = &stmts[0] {
-        assert_eq!(settings[0].name, "size");
+        assert_eq!(settings[0].name, "canvas_size");
         assert_eq!(settings[0].value, Expr::Tuple(vec![Expr::Num(640.0), Expr::Num(480.0)]));
     } else {
         panic!("Expected Config as first statement from width/height");

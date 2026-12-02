@@ -23,6 +23,12 @@ impl Transform {
         }
     }
 
+    /// SVG stores degrees; the editable AMX property takes radians.
+    pub(crate) fn rotation_property(&self) -> Option<Property> {
+        (self.rotation_deg != 0.0)
+            .then(|| Property::new("rotation", Expr::Num(self.rotation_deg.to_radians())))
+    }
+
     /// Compose `self * other` (other is applied first in SVG convention,
     /// but we treat transforms as building from parent to child).
     pub(crate) fn compose(&self, other: &Transform) -> Self {
@@ -155,9 +161,7 @@ pub(crate) fn transform_to_props(t: &Transform) -> Vec<Property> {
     if t.tx != 0.0 || t.ty != 0.0 {
         props.push(Property::new("at", Expr::Tuple(vec![Expr::Num(t.tx), Expr::Num(t.ty)])));
     }
-    if t.rotation_deg != 0.0 {
-        props.push(Property::new("rotation", Expr::Num(t.rotation_deg)));
-    }
+    props.extend(t.rotation_property());
     if (t.sx - 1.0).abs() > 1e-6 || (t.sy - 1.0).abs() > 1e-6 {
         let uniform_scale = (t.sx + t.sy) / 2.0;
         props.push(Property::new("scale", Expr::Num(uniform_scale)));

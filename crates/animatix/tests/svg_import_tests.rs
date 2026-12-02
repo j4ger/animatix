@@ -46,3 +46,28 @@ fn import_nonexistent_file_fails() {
     let path = PathBuf::from("/nonexistent/file.svg");
     assert!(import_svg(&path).is_err(), "Importing nonexistent file should fail");
 }
+
+#[test]
+fn editable_svg_text_roundtrip_preserves_canvas_dimensions() {
+    let temp = tempfile::tempdir().unwrap();
+    let svg = temp.path().join("canvas.svg");
+    for attributes in [
+        r#"viewBox="0 0 96 64" width="192" height="128""#,
+        r#"width="96" height="64""#,
+    ] {
+        let source = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" {attributes}>
+              <rect x="10" y="12" width="24" height="18" fill="#ff3020"
+                    stroke="#34bd80" stroke-width="2"/>
+            </svg>"##,
+        );
+        std::fs::write(&svg, source).unwrap();
+        let stmts = import_svg(&svg).unwrap();
+        let text = animatix_syntax::format_core::format_stmts_raw(&stmts, 0, 2);
+        assert!(text.contains("stroke: hex_color"), "{text}");
+        let (reparsed, errors) = animatix_syntax::parser::parse_source(&text);
+        assert!(errors.is_empty(), "failed to reparse {text:?}: {errors:?}");
+        let timeline = animatix::timeline::Timeline::build(&reparsed.unwrap());
+        assert_eq!(timeline.configured_canvas_size(), Some((96, 64)), "{text}");
+    }
+}

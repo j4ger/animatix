@@ -28,6 +28,8 @@ mod audit_paint_contract;
 mod paint_picking;
 #[path = "offscreen_render/spatial_depth.rs"]
 mod spatial_depth;
+#[path = "offscreen_render/svg_import_rotation.rs"]
+mod svg_import_rotation;
 
 use common::{build, build_checked, parse, solid_rect_timeline};
 
