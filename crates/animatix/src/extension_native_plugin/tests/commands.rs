@@ -5,18 +5,7 @@ fn native_register_property_rejects_same_name_across_actor_types() {
     use animatix_plugin_api::NATIVE_PROPERTY_F32;
 
     let mut ctx = ExtensionContext::new();
-    let mut host = NativeHost {
-        ctx: &mut ctx,
-        library: Some(Arc::new(()) as Arc<dyn Any + Send + Sync>),
-        properties: Vec::new(),
-        property_ids: HashMap::new(),
-        property_kinds: HashMap::new(),
-        service_values: HashMap::new(),
-        functions: Vec::new(),
-        primitives: Vec::new(),
-        services: Vec::new(),
-        effects: Vec::new(),
-    };
+    let mut host = sample_native_host(&mut ctx);
     let mut first_id = 0;
     assert_eq!(
         unsafe {
@@ -69,15 +58,7 @@ fn native_path_commands_become_render_commands() {
     let eval_ctx = sample_evaluate_ctx(&asset_cache);
     let property_ids = HashMap::new();
     let service_values = HashMap::new();
-    let mut host = NativePrimitiveEvaluateHost {
-        ctx: &eval_ctx,
-        property_ids: &property_ids,
-        service_values: &service_values,
-        text_compiler: None,
-        font_context: None,
-        commands: Vec::new(),
-        arena: NativeValueArena::default(),
-    };
+    let mut host = sample_evaluate_host(&eval_ctx, &property_ids, &service_values);
     let command = NativePathCommand {
         kind: NATIVE_PATH_RECT,
         x: 10.0,
@@ -175,15 +156,7 @@ fn native_append_highlight_produces_highlight_command() {
     let eval_ctx = sample_evaluate_ctx(&asset_cache);
     let property_ids = HashMap::new();
     let service_values = HashMap::new();
-    let mut host = NativePrimitiveEvaluateHost {
-        ctx: &eval_ctx,
-        property_ids: &property_ids,
-        service_values: &service_values,
-        text_compiler: None,
-        font_context: None,
-        commands: Vec::new(),
-        arena: NativeValueArena::default(),
-    };
+    let mut host = sample_evaluate_host(&eval_ctx, &property_ids, &service_values);
     let command = NativeHighlightCommand {
         rect: [-10.0, -10.0, 10.0, 10.0],
         color: [0.0, 0.0, 1.0, 1.0],
@@ -230,15 +203,7 @@ fn native_append_image_uses_actor_image() {
     let eval_ctx = sample_evaluate_ctx_with_payload(&asset_cache, payload.as_ref());
     let property_ids = HashMap::new();
     let service_values = HashMap::new();
-    let mut host = NativePrimitiveEvaluateHost {
-        ctx: &eval_ctx,
-        property_ids: &property_ids,
-        service_values: &service_values,
-        text_compiler: None,
-        font_context: None,
-        commands: Vec::new(),
-        arena: NativeValueArena::default(),
-    };
+    let mut host = sample_evaluate_host(&eval_ctx, &property_ids, &service_values);
     let command = NativeImageCommand {
         url: std::ptr::null(),
         natural_size: [100.0, 50.0],
@@ -284,15 +249,7 @@ fn native_append_image_rejects_uncached_explicit_url() {
     let eval_ctx = sample_evaluate_ctx_with_payload(&asset_cache, payload.as_ref());
     let property_ids = HashMap::new();
     let service_values = HashMap::new();
-    let mut host = NativePrimitiveEvaluateHost {
-        ctx: &eval_ctx,
-        property_ids: &property_ids,
-        service_values: &service_values,
-        text_compiler: None,
-        font_context: None,
-        commands: Vec::new(),
-        arena: NativeValueArena::default(),
-    };
+    let mut host = sample_evaluate_host(&eval_ctx, &property_ids, &service_values);
     let url = std::ffi::CString::new("missing.png").expect("cstring");
     let command = NativeImageCommand {
         url: url.as_ptr(),
@@ -328,15 +285,7 @@ fn native_append_image_resolves_cached_url() {
     let eval_ctx = sample_evaluate_ctx(&asset_cache);
     let property_ids = HashMap::new();
     let service_values = HashMap::new();
-    let mut host = NativePrimitiveEvaluateHost {
-        ctx: &eval_ctx,
-        property_ids: &property_ids,
-        service_values: &service_values,
-        text_compiler: None,
-        font_context: None,
-        commands: Vec::new(),
-        arena: NativeValueArena::default(),
-    };
+    let mut host = sample_evaluate_host(&eval_ctx, &property_ids, &service_values);
     let url = std::ffi::CString::new(path.to_string_lossy().into_owned()).expect("cstring");
     let command = NativeImageCommand {
         url: url.as_ptr(),
@@ -430,15 +379,7 @@ fn native_get_property_reads_extension_slot() {
     let eval_ctx = sample_evaluate_ctx_with_plan(&asset_cache, &plan);
     let property_ids = HashMap::from([("glow".to_string(), id)]);
     let service_values = HashMap::new();
-    let mut host = NativePrimitiveEvaluateHost {
-        ctx: &eval_ctx,
-        property_ids: &property_ids,
-        service_values: &service_values,
-        text_compiler: None,
-        font_context: None,
-        commands: Vec::new(),
-        arena: NativeValueArena::default(),
-    };
+    let mut host = sample_evaluate_host(&eval_ctx, &property_ids, &service_values);
     let mut out = NativeValue::default();
     let status = unsafe {
         native_get_property(
