@@ -43,6 +43,7 @@ and 499 light-seconds per AU. [JPL planetary elements](https://ssd.jpl.nasa.gov/
 
 | Film | Runtime | Visual acceptance |
 |---|---:|---|
+| Wagon wheel | 29 s | In the opening, the title holds still as the front wheel advances against the distant hills. The orange valve grows briefly before the camera moves in. At 5.4 s the axle settles at (235, 270) on the 800 × 450 canvas. Compare the last riding frame with the first shutter frame at 7 s: the axle and tire size match, while the valve continues rotating. Both language recordings use the same camera cues. |
 | Three views | 18 s | A narrow contact shadow appears as each card lifts and retreats as the three cards settle into the header. Each camera turn settles before the caption and matching outline arrive. |
 | Torn ticket | 17 s | Decode the exported frames at 0, 3.3 and 13.5 s. The first two give `ADMIT ONE`; the last gives no result with ZXing. Between scans, six erased dark modules move into their affected codeword slots. The check bytes light up and the damaged markers clear before the reader reports repair. On both sweeps the green light follows the paper up to the torn edge. Set `second_tear` to `small_tear` to repeat the successful scan. Other positions display “Untested tear.” |
 | Quiet carriage | 16 s | A passing reflection crosses the window at the opening and returns after cancellation. During the comparison the glass stays clear. Follow the marked ear cup to the output trace. With `speaker_level = 0.5`, half the original amplitude remains. |
