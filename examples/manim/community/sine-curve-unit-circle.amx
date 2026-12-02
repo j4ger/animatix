@@ -9,6 +9,7 @@ let canvas = (x, y) => center + (x * unit, -y * unit)
 let origin = canvas(-4, 0)
 let white_ink = hex_color("ffffff")
 let period = 4
+let orbit_duration = 8.5
 let elapsed = 0
 let wave_x = (time) => -3 + 4 * time / period
 let wave_y = (time) => sin(2 * pi * time / period)
@@ -26,15 +27,15 @@ let wave_y = (time) => sin(2 * pi * time / period)
   radius_line: Line, from: origin, to: canvas(-3, 0), stroke: hex_color("58c4dd"), stroke_width: 2.7
   projection: Line, from: canvas(-3, 0), to: canvas(-3, 0), stroke: hex_color("fff1b6"), stroke_width: 1.35
 
-  // A parametric prefix keeps the trace endpoint level with the orbiting dot.
+  // Keep the earlier samples fixed as the projected endpoint advances.
   plot: Graph, at: center, size: (12 * unit, 4 * unit), x_domain: (-6, 6), y_domain: (-2, 2),
     padding: 0, grid: false, ticks: false, tick_labels: "none", stroke: hex_color("00000000") {
-    wave: PlotCurve, kind: "parametric", t_domain: (0, 1),
-      func: (u) => (wave_x(u * elapsed), wave_y(u * elapsed)),
+    wave: PlotCurve, kind: "parametric", t_domain: (0, orbit_duration),
+      func: (u) => (wave_x(min(u, elapsed)), wave_y(min(u, elapsed))),
       stroke: hex_color("f4d345"), stroke_width: 2.7, tolerance: 0.15
   }
   always {
-    elapsed = min(t, 8.5)
+    elapsed = min(t, orbit_duration)
     let angle = 2 * pi * elapsed / period
     let point = canvas(-4 + cos(angle), wave_y(elapsed))
     dot.at = point

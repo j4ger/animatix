@@ -58,11 +58,12 @@ let gold = hex_color("e8c11c")
             }
           }
           cube: Box3D, size:(2*unit,2*unit,2*unit), color:blue_fill
-          // Cairo paints this flat arrow over the group even on its far side.
-          mark: Plane, mount:"top", xyz:(0,0,unit) {
-            arrow: Arrow, from:(0,0.95*unit), to:(0,-0.95*unit),
-              stroke:gold, stroke_width:3.5, head_size:0.35*unit
-          }
+          // Cairo strokes the shaft after projection and foreshortens the triangular
+          // head with the face. Paint both after the cube, including on the far side.
+          shaft: Line, from:(0,0.95*unit,unit), to:(0,-0.6*unit,unit),
+            stroke:gold, stroke_width:3.5
+          tip: SurfacePlot, x_domain:(0,1), y_domain:(-1,1), resolution:2,
+            func:(u,v)=>(0.175*u*v*unit,(-0.95+0.35*u)*unit,unit), color:gold, shade:"flat"
         }
       }
     }

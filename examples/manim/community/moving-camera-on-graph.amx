@@ -9,7 +9,7 @@ let axis = hex_color("6e9290")
 let wave = hex_color("94dfcb")
 let marker = hex_color("ffc382")
 
-let graph_width = 830
+let graph_width = 780
 let graph_y = 282
 let end_x = 3 * pi
 let margin = 0.6
@@ -28,8 +28,7 @@ let pan_y = (scene_height / 2 - graph_y) * magnification
     x_domain: (-margin, end_x + margin), y_domain: (-1.15, 1.15), padding: 0,
     stroke: axis, ticks: true, grid: false, tick_labels: "none",
     x_ticks: {0, pi, 2 * pi, end_x}, y_ticks: {-1, 1} {
-    // Give the curve the graph's bounds so it remains visible as the camera pans.
-    trace: PlotCurve, size: plot_size, kind: "parametric", t_domain: (0, end_x),
+    trace: PlotCurve, kind: "parametric", t_domain: (0, end_x),
       func: (u) => (u, sin(u)), tolerance: 0.15, stroke: wave, stroke_width: 3
   }
 
@@ -41,9 +40,9 @@ let pan_y = (scene_height / 2 - graph_y) * magnification
   start_dot: Ellipse, at: left_dot, size: (9, 9), color: marker
   end_dot: Ellipse, at: right_dot, size: (9, 9), color: marker
   start_ring: Ellipse, at: left_dot, size: (22, 22), fill_opacity: 0, stroke: marker, stroke_width: 1.5, opacity: 0
-  end_ring: Ellipse, at: right_dot, size: (22, 22), fill_opacity: 0, stroke: marker, stroke_width: 1.5, opacity: 0
+  end_ring: Ellipse, at: right_dot, size: (22, 22), scale: 1.5, fill_opacity: 0, stroke: marker, stroke_width: 1.5, opacity: 0
 
-  title: Text, at: (480, 58), text: "Two zeros of the sine curve", font_size: 34, color: ink, camera_follow: false
+  title: Text, at: (480, 58), text: "The sine curve from 0 to 3π", font_size: 34, color: ink, camera_follow: false
   rising: Text, at: (480, 480), text: "At 0, the curve rises.", font_size: 22, color: marker, camera_follow: false, opacity: 0
   falling: Text, at: (480, 480), text: "At 3π, the curve falls.", font_size: 22, color: marker, camera_follow: false, opacity: 0
 
@@ -62,7 +61,10 @@ let pan_y = (scene_height / 2 - graph_y) * magnification
 
 #4.5s
   camera.at = (-pan_x, pan_y) [3s, ease: ease_in_out]
-  fade_in(target: end_ring, duration: 0.3s)
+
+#7.1s
+  fade_in(target: end_ring, duration: 0.25s)
+  end_ring.scale = 1 [0.4s, ease: ease_out]
 
 #7.5s
   fade_in(target: falling, duration: 0.3s)

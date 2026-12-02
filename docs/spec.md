@@ -692,7 +692,10 @@ circle: Ellipse, at: (100, 100) [2s]
 > `animatix lint` fold hints out of their text output and print how many were
 > folded, and `--format json` still reports every one. For the failure an
 > unreferenced actor can genuinely signal — declared but never shown — the build
-> reports `never-revealed`, which does warn.
+> reports `never-revealed`, which does warn. The editor offers individual and bulk
+> removal for unreferenced private top-level `let` bindings with complete source
+> spans. Actor labels can be unreferenced even when their actors draw or affect
+> playback, so the hint carries no removal edit.
 
 > **A property the actor ignores.** `inapplicable-property` is a build **warning**
 > for the case a typo check cannot see: the name is real, but this primitive never
@@ -3296,6 +3299,8 @@ animatix image demo.amx --time 2 --grayscale -o frame.webp
 ```
 
 **Storyboard contact sheet (`animatix storyboard`):** Renders keyframe beats and the resting frame into a single multi-panel contact sheet grid (PNG/WebP) for visual inspection, scene reviews, and AI agent feedback loops. Automatically samples keyframe cues and the final resting frame, or accepts custom timestamps via `--times`. Use `--transition-from SCENE` to inspect the scheduled handoff leaving a named scene. The sheet shows the outgoing view just before the overlap, its temporal midpoint and its end. A zero-duration cut shows the two sides of the boundary. Accepts `--cols`, `--tile-width`, `--tile-height`, and `--max-frames`.
+
+When a scene has no interior keyframes, automatic sampling spans the full playback duration. It includes the opening and rest and spreads the available tiles over different interior views. Consecutive identical tiles collapse, so a static scene produces one resting tile. With `--max-frames 1` the sheet shows the rest alone. `--fast` spaces its candidates evenly and skips the ink scan. Explicit `--times` retains every requested timestamp.
 
 For an entire composition, `animatix storyboard film.amx --cuts --fps 24 -o cuts.png` shows each chapter boundary in playback order. Each boundary row pairs the last output frame of the outgoing chapter on the left with the first output frame of the incoming chapter on the right. A timed transition shows its actual blend at that frame. The remaining tiles show the middle frame of each chapter. Each tile fits the full canvas at its original aspect ratio. Headers identify the chapter, global time and zero-based frame number. Sampling defaults to 30 FPS and includes the one-second final hold used by video export. Set `--hold` to match a different delivery hold, or use `--hold 0` to stop at the authored duration. Chapters shorter than a frame can have no sample on that grid and are skipped. A composition with one sampled chapter produces one midpoint. Use the same FPS as the delivery video.
 

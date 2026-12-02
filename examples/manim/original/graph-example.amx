@@ -1,72 +1,77 @@
 // ManimGL GraphExample · 3Blue1Brown LLC · MIT (see LICENSE).
-// Split the plot at x = 3 so the step has no vertical connecting stroke.
 config { style: "math-explainer", canvas_size: (960, 540), duration: 18 }
 
 let blue_ink = hex_color("58C4DD")
 let yellow_ink = hex_color("FFFF00")
 let green_ink = hex_color("83C167")
 let red_ink = hex_color("FC6255")
-let sine = (x) => (x, 2 * sin(x))
-let relu = (x) => (x, max(x, 0))
+let sine = (x) => 2 * sin(x)
+let relu = (x) => max(x, 0)
 let parabola = (x) => x * x / 4
+let parabola_end = -3
+let parabola_point = (x) => (x, parabola(x))
+// ManimGL's smooth rate function has zero first and second derivatives at both ends.
+let smooth = (u) => u^3 * (10 - 15*u + 6*u^2)
+let phase = (time, start, end) => smooth(linear_progress(time, start, end))
 
 #0s
-  background: Rect, anchor: scene.center, size: (scene_width, scene_height), color: hex_color("333333")
+  scene.background_color = hex_color("333333")
   axes: Graph, at: (480, 269), size: (882, 405), padding: 0,
     x_domain: (-3, 10), y_domain: (-1, 8), grid: false, ticks: true,
     x_ticks: {-3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
     y_ticks: {-1, 1, 2, 3, 4, 5, 6, 7, 8}, tick_labels: "both",
     stroke: hex_color("ABABAB"), opacity: 0 {
-    wave: PlotCurve, kind: "parametric", t_domain: (-3, 10), func: sine,
+    // Keep separate branches throughout so the final step has no vertical stroke.
+    low: PlotCurve, kind: "parametric", t_domain: (-3, 3), func: (x) => (x, sine(x)),
       stroke: blue_ink, stroke_width: 3.5, stroke_progress: 0
-    // Cross-fade matched samples on separate inks while their functions morph.
-    relu_low: PlotCurve, kind: "parametric", t_domain: (-3, 3), func: sine,
-      stroke: yellow_ink, stroke_width: 3.5, opacity: 0
-    relu_high: PlotCurve, kind: "parametric", t_domain: (3, 10), func: sine,
-      stroke: yellow_ink, stroke_width: 3.5, opacity: 0
-    step_low: PlotCurve, kind: "parametric", t_domain: (-3, 3), func: relu,
-      stroke: green_ink, stroke_width: 3.5, opacity: 0
-    step_high: PlotCurve, kind: "parametric", t_domain: (3, 10), func: relu,
-      stroke: green_ink, stroke_width: 3.5, opacity: 0
-    bowl: PlotCurve, kind: "parametric", t_domain: (-3, sqrt(38)),
-      func: (x) => (x, parabola(x)), stroke: blue_ink, stroke_width: 3.5, stroke_progress: 0
+    high: PlotCurve, kind: "parametric", t_domain: (3, 10), func: (x) => (x, sine(x)),
+      stroke: blue_ink, stroke_width: 3.5, stroke_progress: 0
+    bowl: PlotCurve, kind: "parametric", t_domain: (0, 1),
+      func: (u) => parabola_point(lerp(-3, parabola_end, u)),
+      stroke: blue_ink, stroke_width: 3.5, opacity: 0
   }
-  sine_name: Math, text: "2 sin(x)", at: (848, 315), font_size: 27, color: blue_ink, opacity: 0
-  relu_name: Text, text: "ReLU", at: (751, 43), font_size: 25, color: yellow_ink, opacity: 0
-  step_name: Text, text: "Step", at: (540, 300), font_size: 25, color: green_ink, opacity: 0
+  curve_name: Text, text: "2 sin(x)", font_size: 25, color: blue_ink
   dot: Ellipse, size: (13, 13), color: red_ink, opacity: 0
 
   always {
-    let x = 2 + 2 * ease_in_out(linear_progress(t, 11, 14)) - 6 * ease_in_out(linear_progress(t, 14, 17))
-    dot.at = axes.map(x, parabola(x), space: "scene")
-  }
-  fade_in(target: axes, duration: 1s)
+    let ramp = phase(t, 4, 5)
+    let step = phase(t, 6, 7)
+    let x_label = lerp(lerp(8.9, 7.65, ramp), 4.5, step)
+    let y_label = lerp(lerp(sine(x_label), relu(x_label), ramp), 2, step)
+    let tip = axes.map(x_label, y_label, space: "scene")
+    let clearance = lerp(lerp(60, 40, ramp), 28, step)
+    curve_name.at = (tip[0], tip[1] - clearance)
+    curve_name.text = if t < 4.5 { "2 sin(x)" } else { if t < 6.5 { "ReLU" } else { "Step" } }
+    curve_name.color = lerp_color(lerp_color(blue_ink, yellow_ink, ramp), green_ink, step)
+    curve_name.opacity = phase(t, 1, 2) * abs(2*ramp - 1) * abs(2*step - 1) * (1 - phase(t, 8, 9))
 
-#1s
-  axes.wave.stroke_progress = 1 [1s, ease: linear]
-  fade_in(target: sine_name, duration: 1s)
+    let traced = 13 * phase(t, 1, 2)
+    axes.low.stroke_progress = clamp(traced / 6, 0, 1)
+    axes.high.stroke_progress = clamp((traced - 6) / 7, 0, 1)
+    // Manim traces all the way to x = 10; the visible branch reaches the top first.
+    parabola_end = min(sqrt(38), -3 + 13 * phase(t, 8, 9))
+
+    let x = 2 + 2 * phase(t, 11, 14) - 6 * phase(t, 14, 17)
+    dot.at = axes.map(x, parabola(x), space: "scene")
+    dot.scale = 0.5 + 0.5 * phase(t, 10, 11)
+  }
+  draw_in(target: axes, duration: 850ms, ease: ease_out)
 
 #4s
-  axes.wave.func = relu [1s, ease: ease_in_out]
-  axes.relu_low.func = relu [1s, ease: ease_in_out]
-  axes.relu_high.func = relu [1s, ease: ease_in_out]
-  fade_out(targets: {axes.wave, sine_name}, duration: 1s)
-  fade_in(targets: {axes.relu_low, axes.relu_high, relu_name}, duration: 1s)
+  axes.low.func = (x) => (x, relu(x)) [1s, ease: cubic_bezier(0.5, 0, 0.5, 1)]
+  axes.high.func = (x) => (x, relu(x)) [1s, ease: cubic_bezier(0.5, 0, 0.5, 1)]
+  axes.low.stroke = yellow_ink [1s, ease: cubic_bezier(0.5, 0, 0.5, 1)]
+  axes.high.stroke = yellow_ink [1s, ease: cubic_bezier(0.5, 0, 0.5, 1)]
 
 #6s
-  axes.relu_low.func = (x) => (x, 1) [1s, ease: ease_in_out]
-  axes.step_low.func = (x) => (x, 1) [1s, ease: ease_in_out]
-  axes.relu_high.func = (x) => (x, 2) [1s, ease: ease_in_out]
-  axes.step_high.func = (x) => (x, 2) [1s, ease: ease_in_out]
-  fade_out(targets: {axes.relu_low, axes.relu_high, relu_name}, duration: 1s)
-  fade_in(targets: {axes.step_low, axes.step_high}, duration: 1s)
-
-#6.7s
-  fade_in(target: step_name, duration: 300ms)
+  axes.low.func = (x) => (x, 1) [1s, ease: cubic_bezier(0.5, 0, 0.5, 1)]
+  axes.high.func = (x) => (x, 2) [1s, ease: cubic_bezier(0.5, 0, 0.5, 1)]
+  axes.low.stroke = green_ink [1s, ease: cubic_bezier(0.5, 0, 0.5, 1)]
+  axes.high.stroke = green_ink [1s, ease: cubic_bezier(0.5, 0, 0.5, 1)]
 
 #8s
-  fade_out(targets: {axes.step_low, axes.step_high, step_name}, duration: 0.6s)
-  axes.bowl.stroke_progress = 1 [1s, ease: ease_out]
+  fade_in(target: axes.bowl, duration: 100ms)
+  fade_out(targets: {axes.low, axes.high}, duration: 1s)
 
 #10s
   fade_in(target: dot, duration: 1s)

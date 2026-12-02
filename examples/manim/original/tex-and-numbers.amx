@@ -2,49 +2,69 @@
 config { style: "math-explainer", canvas_size: (960, 540), duration: 7.5 }
 
 let yellow_ink = hex_color("FFFF00")
+let red_ink = hex_color("FC6255")
 let radius = 2
+let exponent = 2
+let smooth = (u) => u^3 * (10 - 15*u + 6*u^2)
+let phase = (time, start, end) => smooth(linear_progress(time, start, end))
 
 #0s
-  background: Rect, anchor: scene.center, size: (scene_width, scene_height), color: hex_color("333333")
+  scene.background_color = hex_color("333333")
   axes: Graph, at: (480, 305), size: (405, 405), padding: 0,
     x_domain: (-3, 3), y_domain: (-3, 3), grid: false, ticks: true, tick_labels: "both",
     x_ticks: {-3, -2, -1, 1, 2, 3}, y_ticks: {-3, -2, -1, 1, 2, 3}, stroke: hex_color("ABABAB") {
-    circle: PlotCurve, kind: "polar", t_domain: (0, tau), func: (theta) => radius,
-      stroke: yellow_ink, stroke_width: 3
     reference: PlotCurve, kind: "polar", t_domain: (0, tau), func: (angle) => 2,
-      stroke: yellow_ink, stroke_width: 1, opacity: 0
-    quartic: PlotCurve, kind: "implicit", resolution: 96, func: (x, y) => x*x + y*y - 4,
-      stroke: yellow_ink, stroke_width: 3, opacity: 0
+      stroke: yellow_ink, stroke_width: 1.5, opacity: 0
+    // Absolute values keep the curve real and symmetric at noninteger powers.
+    curve: PlotCurve, kind: "implicit", resolution: 104,
+      func: (x, y) => abs(x)^exponent + abs(y)^exponent - radius^2,
+      stroke: yellow_ink, stroke_width: 3
   }
 
-  expression: Equation, at: (440, 48), font_size: 26, scale: 0.8, equation_transition: 0.15,
-    equation_source: r#"$ x^#term("px", $2$) + y^#term("py", $2$) = $"#
-  rhs: Text, at: (547, 48), text: "4.00", font_size: 29
-  annotation: Text, at: (782, 50), text: "The circle’s radius squared\nsets this value.",
+  expression: Equation, at: (410, 48), scale: 0.8, equation_transition: 0.12,
+    equation_source: r#"$ abs(x)^#term("px", $2$) + abs(y)^#term("py", $2$) = $"#
+  rhs: Text, at: (548, 48), text: "4.00", font_size: 29
+  radius_note: Text, at: (654, 50), text_anchor: "left", text: "The circle’s radius squared\nsets this value.",
     text_align: "left", font_size: 21
-  pointer: Arrow, from: (641, 48), to: (592, 48), stroke: white, stroke_width: 2, head_size: 9
+  pointer: Arrow, from: (637, 48), to: (591, 48), stroke: white, stroke_width: 2, head_size: 9
+  power_note: Text, at: (654, 48), text_anchor: "left", text: "Exponent p = 2.00",
+    font_size: 23, color: red_ink, opacity: 0
+
+  x_flash: Rect, at: (366, 36), size: (22, 27), corner_radius: 3, fill_opacity: 0,
+    stroke: red_ink, stroke_width: 2, opacity: 0
+  y_flash: Rect, at: (471, 36), size: (22, 27), corner_radius: 3, fill_opacity: 0,
+    stroke: red_ink, stroke_width: 2, opacity: 0
 
   always {
-    radius = 2 - ease_in_out(linear_progress(t, 0, 2)) + ease_in_out(linear_progress(t, 2, 4))
-    rhs.text = format("{:.2}", radius * radius)
+    radius = 2 - phase(t, 0, 2) + phase(t, 2, 4)
+    exponent = 2 + 2 * phase(t, 5.2, 6.2)
+    rhs.text = format("{:.2}", radius^2)
+    power_note.text = format("Exponent p = {:.2}", exponent)
   }
 
+#3.85s
+  fade_out(targets: {radius_note, pointer}, duration: 150ms)
+
 #4s
-  annotation.text = "Both exponents change\nfrom 2 to 4." [250ms]
-  fade_out(target: pointer, duration: 250ms)
-  expression.equation_source = r#"$ x^#term("px", text(fill: rgb("FC6255"))[$2$]) + y^#term("py", $2$) = $"#
+  fade_in(target: power_note, duration: 200ms)
+  fade_in(target: x_flash, duration: 100ms)
+  expression.equation_source = r#"$ abs(x)^#term("px", text(fill: rgb("FC6255"))[$2$]) + abs(y)^#term("py", $2$) = $"#
 
 #4.2s
-  expression.equation_source = r#"$ x^#term("px", text(fill: rgb("FC6255"))[$2$]) + y^#term("py", text(fill: rgb("FC6255"))[$2$]) = $"#
+  fade_in(target: y_flash, duration: 100ms)
+  expression.equation_source = r#"$ abs(x)^#term("px", text(fill: rgb("FC6255"))[$2$]) + abs(y)^#term("py", text(fill: rgb("FC6255"))[$2$]) = $"#
+
+#4.35s
+  fade_out(target: x_flash, duration: 200ms)
+
+#4.55s
+  fade_out(target: y_flash, duration: 200ms)
+
+#5s
+  expression.equation_source = r#"$ abs(x)^#term("px", text(fill: rgb("FC6255"))[$p$]) + abs(y)^#term("py", text(fill: rgb("FC6255"))[$p$]) = $"#
 
 #5.2s
-  axes.quartic.func = (x, y) => x^4 + y^4 - 4 [1s, ease: ease_in_out]
-  fade_out(target: axes.circle, duration: 200ms)
-  axes.reference.opacity = 0.5 [200ms]
-  fade_in(target: axes.quartic, duration: 200ms)
+  axes.reference.opacity = 0.65 [250ms]
 
-#5.55s
-  expression.equation_source = r#"$ x^#term("px", text(fill: rgb("FC6255"))[$3$]) + y^#term("py", text(fill: rgb("FC6255"))[$3$]) = $"#
-
-#5.98s
-  expression.equation_source = r#"$ x^#term("px", text(fill: rgb("FC6255"))[$4$]) + y^#term("py", text(fill: rgb("FC6255"))[$4$]) = $"#
+#6.2s
+  expression.equation_source = r#"$ abs(x)^#term("px", text(fill: rgb("FC6255"))[$4$]) + abs(y)^#term("py", text(fill: rgb("FC6255"))[$4$]) = $"#
