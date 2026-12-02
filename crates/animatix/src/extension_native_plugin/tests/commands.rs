@@ -274,7 +274,7 @@ fn native_append_image_rejects_uncached_explicit_url() {
 
 #[test]
 fn native_append_image_resolves_cached_url() {
-    let temp_dir = crate::test_support::TestTempDir::new("native-image-url");
+    let temp_dir = crate::test_support::temp_dir("native-image-url");
     let path = temp_dir.path().join("native_image_url.png");
     let rgba = ::image::RgbaImage::from_raw(2, 2, vec![255; 16]).expect("rgba pixels");
     rgba.save(&path).expect("save image");

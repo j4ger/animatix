@@ -3,9 +3,10 @@ use std::path::PathBuf;
 use super::support::build_ignoring_warnings;
 use super::*;
 use crate::diagnostics::DiagnosticCode;
-use crate::test_support::TestTempDir;
+use crate::test_support::temp_dir;
+use tempfile::TempDir;
 
-fn write_test_svg(temp_dir: &TestTempDir, name: &str, width: u32, rect_width: u32) -> PathBuf {
+fn write_test_svg(temp_dir: &TempDir, name: &str, width: u32, rect_width: u32) -> PathBuf {
     let path = temp_dir.path().join(name);
     let source = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="20">
@@ -19,7 +20,7 @@ fn write_test_svg(temp_dir: &TestTempDir, name: &str, width: u32, rect_width: u3
 
 /// only used by the `image-decode` test below
 #[cfg(feature = "image-decode")]
-fn write_test_png(temp_dir: &TestTempDir, name: &str) -> PathBuf {
+fn write_test_png(temp_dir: &TempDir, name: &str) -> PathBuf {
     let path = temp_dir.path().join(name);
     let rgba = ::image::RgbaImage::from_raw(4, 4, vec![255; 64]).unwrap();
     rgba.save(&path).unwrap();
@@ -28,7 +29,7 @@ fn write_test_png(temp_dir: &TestTempDir, name: &str) -> PathBuf {
 
 #[test]
 fn timed_svg_url_assignment_keyframes_paths_and_size() {
-    let temp_dir = TestTempDir::new("media-svg-url");
+    let temp_dir = temp_dir("media-svg-url");
     let svg_a = write_test_svg(&temp_dir, "svg_url_a.svg", 40, 10);
     let svg_b = write_test_svg(&temp_dir, "svg_url_b.svg", 80, 20);
     let source = format!(
@@ -85,7 +86,7 @@ icon.url = "{}" [1s]
 
 #[test]
 fn repeated_svg_url_assignments_are_visible_to_property_introspection() {
-    let temp_dir = TestTempDir::new("media-svg-repeat");
+    let temp_dir = temp_dir("media-svg-repeat");
     let svg_a = write_test_svg(&temp_dir, "svg_url_repeat_a.svg", 40, 10);
     let svg_b = write_test_svg(&temp_dir, "svg_url_repeat_b.svg", 80, 20);
     let source = format!(
@@ -118,7 +119,7 @@ icon.url = "{}" [500ms]
 
 #[test]
 fn invalid_svg_url_assignment_reports_media_load_failure() {
-    let temp_dir = TestTempDir::new("media-svg-invalid");
+    let temp_dir = temp_dir("media-svg-invalid");
     let svg_a = write_test_svg(&temp_dir, "svg_url_bad_a.svg", 40, 10);
     let source = format!(
         r#"
@@ -150,7 +151,7 @@ icon.url = "/nonexistent/animatix-missing.svg"
 #[cfg(feature = "image-decode")]
 #[test]
 fn asset_usage_tracks_svg_image_and_audio_actors() {
-    let temp_dir = TestTempDir::new("media-asset-usage");
+    let temp_dir = temp_dir("media-asset-usage");
     let svg = write_test_svg(&temp_dir, "asset_usage.svg", 40, 10);
     let png = write_test_png(&temp_dir, "asset_usage.png");
     let audio = temp_dir.path().join("animatix_audio_usage.wav");

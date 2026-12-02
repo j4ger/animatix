@@ -1174,7 +1174,7 @@ fn unary_minus_on_dotted_path_resolves_in_graph_domain() {
 
 #[test]
 fn unary_minus_on_imported_module_path_resolves_in_graph_domain() {
-    let dir = crate::test_support::TestTempDir::new("geo-import");
+    let dir = crate::test_support::temp_dir("geo-import");
     std::fs::write(dir.path().join("geo.amx"), "pub let y_hi = 1.75\n").expect("write geo");
     let scene_path = dir.path().join("scene.amx");
     std::fs::write(

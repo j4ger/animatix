@@ -682,7 +682,7 @@ import "./lib.amx"
 let sorted = dnf({3, 2, 1})
 let scaled = bump(2, 4)
 "#;
-    let dir = crate::test_support::TestTempDir::new("pubfn");
+    let dir = crate::test_support::temp_dir("pubfn");
     std::fs::write(dir.path().join("lib.amx"), lib).expect("write lib");
     let scene_path = dir.path().join("scene.amx");
     std::fs::write(&scene_path, scene).expect("write scene");

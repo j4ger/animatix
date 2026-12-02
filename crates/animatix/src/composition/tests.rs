@@ -4,8 +4,9 @@ use animatix_syntax::module::ModuleGraph;
 use animatix_syntax::parser::parse_source;
 
 use super::*;
-use crate::test_support::TestTempDir;
+use crate::test_support::temp_dir;
 use crate::timeline::camera::CAMERA_TARGET;
+use tempfile::TempDir;
 
 // Fixtures
 
@@ -66,8 +67,8 @@ fn build_cross_file(
     tag: &str,
     scenes: &str,
     play_line: &str,
-) -> (TestTempDir, BuildReport<Composition>) {
-    let dir = TestTempDir::new(tag);
+) -> (TempDir, BuildReport<Composition>) {
+    let dir = temp_dir(tag);
     let scenes_file = dir.path().join("scenes.amx");
     let main_file = dir.path().join("main.amx");
     std::fs::write(&scenes_file, scenes).unwrap();
@@ -129,7 +130,7 @@ fn blend_in_window(comp: &Composition, intro_dur: f64) -> TransitionBlend {
 
 #[test]
 fn named_scenes_keep_lets_from_flattened_imports() {
-    let dir = TestTempDir::new("scene_component_prelude");
+    let dir = temp_dir("scene_component_prelude");
     let entry = dir.path().join("main.amx");
     std::fs::write(
         dir.path().join("dots.amx"),
@@ -991,7 +992,7 @@ play Result [fade, 400ms]
 #0s
 result: Rect, size: (40, 40)
 "#;
-    let dir = TestTempDir::new("insertion-sort");
+    let dir = temp_dir("insertion-sort");
     let entry = dir.path().join("main.amx");
     std::fs::write(&entry, source).expect("write fixture");
     let mut graph = ModuleGraph::new();
