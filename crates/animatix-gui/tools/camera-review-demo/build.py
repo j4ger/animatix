@@ -24,12 +24,12 @@ def build(cli, output, scratch):
     source = SCENE.read_text()
     shot = re.search(
         r"^#([\d.]+)s\n(?:(?!^#)[\s\S])*?^  camera.follow = (\w+)\.center "
-        r"\[([\d.]+)s, anchor: \(([\d.]+), ([\d.]+)\), ramp: ([\d.]+), (?:lead: \([^)]*\), )?ease: (\w+)\]",
+        r"\[([\d.]+)s, anchor: \(([\d.]+), ([\d.]+)\), ramp: ([\d.]+), (?:lead: \([^)]*\), )?(?:smooth: ([\d.]+m?s), )?ease: (\w+)\]",
         source, re.MULTILINE,
     )
     if not shot:
         raise ValueError("The example's camera.follow declaration has changed.")
-    start, target, duration, ax, ay, ramp, easing = shot.groups()
+    start, target, duration, ax, ay, ramp, smooth, easing = shot.groups()
     length = float(re.search(r"duration: ([\d.]+)", source)[1])
     times = [f"{frame / FPS:.2f}" for frame in range(round(length * FPS) + 1)]
     measured = subprocess.check_output(
@@ -57,7 +57,7 @@ def build(cli, output, scratch):
     unique = dict.fromkeys(pictures)
     indices = {picture: i for i, picture in enumerate(unique)}
     data = dict(fps=FPS, length=length, start=float(start), duration=float(duration),
-                anchor=[float(ax), float(ay)], ramp=float(ramp), easing=easing,
+                anchor=[float(ax), float(ay)], ramp=float(ramp), smooth=smooth, easing=easing,
                 target=target + ".center", source=source, file=SCENE.name,
                 aims=[frame["camera_follow_aim"] for frame in frames],
                 line=source[:shot.end()].count("\n") + 1, centers=centers,

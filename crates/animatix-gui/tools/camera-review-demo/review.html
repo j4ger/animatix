@@ -108,7 +108,7 @@ pre span {display: block; width: max-content; min-width: 100%; padding: 0 16px}p
           <line id="offset"></line><path id="cross"></path><path id="aim" d="M0 -3l3 3-3 3-3-3z"></path><circle id="dot" r="3.5"></circle>
         </svg>
         <div class="readout"><span>距锁定位置</span><span class="mono" id="distance"></span></div>
-        <dl><dt>锚点</dt><dd id="anchor"></dd><dt>区间</dt><dd id="interval"></dd><dt>两端过渡</dt><dd id="ramp"></dd><dt>缓动</dt><dd id="ease"></dd></dl>
+        <dl><dt>锚点</dt><dd id="anchor"></dd><dt>区间</dt><dd id="interval"></dd><dt>两端过渡</dt><dd id="ramp"></dd><dt>进出曲线</dt><dd id="ease"></dd><dt id="smooth-label" hidden>跟拍平滑</dt><dd id="smooth" hidden></dd></dl>
       </aside>
     </div>
     <nav class="transport" aria-label="播放控制">
@@ -155,6 +155,11 @@ el('anchor').textContent = anchor.map(a => Math.round(a * 100) + '%').join(' / '
 el('interval').textContent = secs(start) + ' – ' + secs(end) + ' s';
 el('ramp').textContent = '各 ' + secs(edge) + ' s · ' + Math.round(ramp * 100) + '%';
 el('ease').textContent = shot.easing;
+if (shot.smooth) {
+  el('smooth').textContent = shot.smooth;
+  el('smooth').hidden = false;
+  el('smooth-label').hidden = false;
+}
 el('shot').textContent = target;
 el('shot').style.left = start / length * 100 + '%';
 el('shot').style.width = duration / length * 100 + '%';
