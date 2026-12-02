@@ -1302,6 +1302,8 @@ Shorthand forms are accepted:
 
 ### Scene Camera
 
+For a runnable portrait/landscape example and an offline shot inspector, see [Authoring and reviewing camera moves](camera.md).
+
 `camera` is a reserved assignment target — not an actor — naming one scene-wide
 transform applied to every root node. It has three axes, each keyframable, each
 defaulting to the identity:
@@ -1367,7 +1369,7 @@ uses one shot for approach, travel along the curve, and the return to a wide vie
 Use `camera.frame = {orbit, tip} [5s, padding: 48, max_zoom: 1.8, ramp: 0.08]`
 to fit two or more distinct full-speed actors. Their live layout bounds determine
 pan and zoom in the rotated view. Padding is measured in viewport pixels (default
-40) and `max_zoom` defaults to 2. During the ramp the result blends with authored
+40, reduced on tiny canvases to leave at least one usable pixel) and `max_zoom` defaults to 2. Both `focus` and `frame` accept a padding expression such as `min(scene_width, scene_height) * 0.08`. During the ramp the result blends with authored
 pan and zoom; the margin applies at full strength. If a target is not yet
 available, the ordinary camera applies. Frame and follow intervals share the
 same non-overlap rule. Optional `smooth: 900ms` eases the center and visible span, anticipating nearby subject positions. The current bounds still take priority to preserve the full-strength safety margin.

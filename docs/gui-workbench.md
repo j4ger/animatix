@@ -42,6 +42,10 @@ Syntax highlighting, completion, find/replace, explicit formatting, diagnostics
 and source navigation remain available. Undoing back to the saved text clears
 the unsaved-changes indicator and retires that session’s recovery draft.
 
+## Reviewing a camera shot offline
+
+Export a read-only HTML review to inspect follow anchors, group margins and easing intervals at a chosen frame rate. The player embeds the rendered frames and source. See the [camera review command and controls](camera.md#inspect-a-scene).
+
 ## Writing and reviewing narrated scenes
 
 Open `crates/animatix/tests/fixtures/amx/animation/41_speech_sync_captions.amx` to try a scene with a recorded voice. In Write, **Only script** shows editable standalone `///` paragraphs. Use **Add paragraph** to start a draft. Consecutive narration lines form one paragraph, and a blank line starts another. **Only code** hides the script and supports localized code edits. Switch to **Full source** for changes that span a hidden paragraph or use formatting, completion, and source diagnostics.
