@@ -105,7 +105,7 @@ pub fn rename_at(
     let Some(occurrence) = occurrences
         .iter()
         .filter(|o| byte >= o.span.start && byte < o.span.end)
-        .max_by_key(|occurrence| occurrence_priority(occurrence.kind))
+        .max_by_key(|occurrence| occurrence.kind.specificity())
     else {
         return Err(RenameRejection::NotAnIdentifier);
     };
@@ -135,23 +135,6 @@ pub fn rename_at(
         references,
         is_public,
     })
-}
-
-fn occurrence_priority(kind: OccurrenceKind) -> u8 {
-    match kind {
-        OccurrenceKind::Modifier | OccurrenceKind::EnumMember => 101,
-        OccurrenceKind::Label => 100,
-        OccurrenceKind::Type => 96,
-        OccurrenceKind::Function => 94,
-        OccurrenceKind::Parameter => 92,
-        OccurrenceKind::Variable => 90,
-        OccurrenceKind::Property => 70,
-        OccurrenceKind::Scene => 65,
-        OccurrenceKind::Component => 55,
-        OccurrenceKind::TypeAlias => 50,
-        OccurrenceKind::ImportAlias => 45,
-        OccurrenceKind::Wildcard => 40,
-    }
 }
 
 #[cfg(test)]

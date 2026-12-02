@@ -13,23 +13,19 @@ pub(super) fn callable_completions(
         .iter()
         .chain(manifest.callables.iter())
     {
-        let label = if callable.namespace == "std" {
+        let name = if callable.namespace == "std" {
             callable.name.clone()
         } else {
             callable.qualified_name()
         };
-        let insert_name = if callable.namespace == "std" {
-            callable.name.clone()
-        } else {
-            callable.qualified_name()
-        };
+        let insert_text = Some(format!("{name}("));
         items.push(CompletionItem {
-            label,
+            label: name,
             kind: CompletionKind::Callable,
             detail: Some(signature(callable)),
             detail_message: None,
             documentation: Some(callable.help.clone()),
-            insert_text: Some(format!("{insert_name}(")),
+            insert_text,
         });
     }
     for name in function_names(symbols) {
@@ -148,14 +144,7 @@ fn component_method_completions(
             else {
                 return None;
             };
-            let info = animatix_syntax::symbol_table::FunctionInfo {
-                name: name.clone(),
-                params: params.clone(),
-                return_type: return_type.clone(),
-                span: None,
-                is_pub: true,
-            };
-            let descriptor = from_function_info("", name, &info);
+            let descriptor = from_function_parts("", name, params, return_type.as_ref());
             Some(CompletionItem {
                 label: name.clone(),
                 kind: CompletionKind::Callable,
@@ -305,7 +294,6 @@ pub(crate) fn callable_for(
         && let Some(component) = symbols.component_defs.get(actor_type.as_ref())
         && let Some(Stmt::FnDecl {
             is_pub: true,
-            name,
             params,
             return_type,
             ..
@@ -314,14 +302,7 @@ pub(crate) fn callable_for(
             .iter()
             .find(|stmt| matches!(stmt, Stmt::FnDecl { is_pub: true, name, .. } if name == method))
     {
-        let info = animatix_syntax::symbol_table::FunctionInfo {
-            name: name.clone(),
-            params: params.clone(),
-            return_type: return_type.clone(),
-            span: None,
-            is_pub: true,
-        };
-        return Some(from_function_info("", method, &info));
+        return Some(from_function_parts("", method, params, return_type.as_ref()));
     }
     if let Some((receiver, name)) = callee.rsplit_once('.')
         && receiver_type(symbols, receiver)
@@ -370,7 +351,6 @@ pub(crate) fn callable_for(
         && let Some(component) = symbols.component_defs.get(actor_type)
         && let Some(Stmt::FnDecl {
             is_pub,
-            name,
             params,
             return_type,
             ..
@@ -380,14 +360,7 @@ pub(crate) fn callable_for(
             .find(|stmt| matches!(stmt, Stmt::FnDecl { name, .. } if name == method))
         && *is_pub
     {
-        let info = animatix_syntax::symbol_table::FunctionInfo {
-            name: name.clone(),
-            params: params.clone(),
-            return_type: return_type.clone(),
-            span: None,
-            is_pub: true,
-        };
-        return Some(from_function_info("", method, &info));
+        return Some(from_function_parts("", method, params, return_type.as_ref()));
     }
     None
 }
