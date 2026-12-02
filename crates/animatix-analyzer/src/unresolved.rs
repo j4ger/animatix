@@ -475,21 +475,12 @@ always {
 
     #[test]
     fn imported_pub_let_does_not_flag() {
-        // merge_import_symbols resolves imports from disk, so stage the
-        // imported module in a real temp directory.
-        let dir = std::env::temp_dir().join(format!(
-            "animatix-unresolved-import-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        let lib_path = dir.join("lib.amx");
+        let dir = tempfile::tempdir().expect("create temp dir");
+
+        let lib_path = dir.path().join("lib.amx");
         std::fs::write(&lib_path, "pub let primary = rgb(1, 0, 0)\n").expect("write lib");
 
-        let main_path = dir.join("main.amx");
+        let main_path = dir.path().join("main.amx");
         let source = "import \"lib.amx\"\nbox: Rect, size: (10, 10), color: primary\n";
         std::fs::write(&main_path, source).expect("write main");
         let mut analyzer = crate::Analyzer::new_with_path(source, Some(main_path.clone()));
@@ -500,25 +491,16 @@ always {
             .filter(|d| d.code.as_deref() == Some("unresolved-variable"))
             .collect();
         assert!(diags.is_empty(), "imported bindings must not flag: {diags:?}");
-
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn aliased_pub_let_values_resolve_by_qualified_path() {
-        let dir = std::env::temp_dir().join(format!(
-            "animatix-unresolved-qualified-import-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        let lib_path = dir.join("lib.amx");
+        let dir = tempfile::tempdir().expect("create temp dir");
+
+        let lib_path = dir.path().join("lib.amx");
         std::fs::write(&lib_path, "pub let primary = rgb(1, 0, 0)\n").expect("write lib");
 
-        let main_path = dir.join("main.amx");
+        let main_path = dir.path().join("main.amx");
         let source = r#"import "lib.amx" as palette
 valid: Rect, size: (10, 10), color: palette::primary
 invalid: Rect, size: (10, 10), color: palette::missing
@@ -533,23 +515,14 @@ invalid: Rect, size: (10, 10), color: palette::missing
             .collect();
         assert_eq!(diags.len(), 1, "only missing namespace exports should warn: {diags:?}");
         assert!(diags[0].message.contains("'missing'"), "{diags:?}");
-
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn missing_import_file_flags_unresolved_import() {
-        let dir = std::env::temp_dir().join(format!(
-            "animatix-missing-import-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let dir = tempfile::tempdir().expect("create temp dir");
+
         // Only main.amx exists; lib.amx was never written.
-        let main_path = dir.join("main.amx");
+        let main_path = dir.path().join("main.amx");
         let source = "import \"lib.amx\"\nbox: Rect, size: (10, 10)\n";
         std::fs::write(&main_path, source).expect("write main");
         let mut analyzer = crate::Analyzer::new_with_path(source, Some(main_path));
@@ -568,23 +541,15 @@ invalid: Rect, size: (10, 10), color: palette::missing
         );
         // Line 0 (0-based), where the import string sits.
         assert_eq!(import_diags[0].line, 0);
-
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn existing_import_file_does_not_flag() {
-        let dir = std::env::temp_dir().join(format!(
-            "animatix-ok-import-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        std::fs::write(dir.join("lib.amx"), "pub let primary = rgb(1, 0, 0)\n").expect("write lib");
-        let main_path = dir.join("main.amx");
+        let dir = tempfile::tempdir().expect("create temp dir");
+
+        std::fs::write(dir.path().join("lib.amx"), "pub let primary = rgb(1, 0, 0)\n")
+            .expect("write lib");
+        let main_path = dir.path().join("main.amx");
         let source = "import \"lib.amx\"\nbox: Rect, size: (10, 10)\n";
         std::fs::write(&main_path, source).expect("write main");
         let mut analyzer = crate::Analyzer::new_with_path(source, Some(main_path));
@@ -596,7 +561,5 @@ invalid: Rect, size: (10, 10), color: palette::missing
             .filter(|d| d.code.as_deref() == Some("unresolved-import"))
             .collect();
         assert!(import_diags.is_empty(), "existing import must not flag: {import_diags:?}");
-
-        std::fs::remove_dir_all(&dir).ok();
     }
 }

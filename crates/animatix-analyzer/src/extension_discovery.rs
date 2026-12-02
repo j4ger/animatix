@@ -184,24 +184,7 @@ fn normalized_key(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{SystemTime, UNIX_EPOCH};
-
     use super::*;
-
-    fn temp_dir(name: &str) -> PathBuf {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system time should be after unix epoch")
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "animatix_manifest_discovery_{}_{}_{}",
-            name,
-            std::process::id(),
-            unique
-        ));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        dir
-    }
 
     fn write_manifest(dir: &Path, name: &str) -> PathBuf {
         let path = dir.join(name);
@@ -215,16 +198,16 @@ mod tests {
 
     #[test]
     fn discovery_uses_explicit_document_workspace_priority() {
-        let workspace = temp_dir("workspace");
-        let document = workspace.join("src");
+        let workspace = tempfile::tempdir().unwrap();
+        let document = workspace.path().join("src");
         fs::create_dir_all(&document).expect("create document dir");
-        let workspace_manifest = write_manifest(&workspace, "workspace.amx-plugin.toml");
+        let workspace_manifest = write_manifest(workspace.path(), "workspace.amx-plugin.toml");
         let document_manifest = write_manifest(&document, "document.amx-plugin.toml");
-        let explicit_manifest = write_manifest(&workspace, "explicit.amx-plugin.toml");
+        let explicit_manifest = write_manifest(workspace.path(), "explicit.amx-plugin.toml");
 
         let sources = discover_manifest_sources(
             Some(&document),
-            Some(&workspace),
+            Some(workspace.path()),
             std::slice::from_ref(&explicit_manifest),
         );
         let paths = sources.iter().map(|source| source.path.clone()).collect::<Vec<_>>();
@@ -233,11 +216,11 @@ mod tests {
 
     #[test]
     fn discovery_deduplicates_by_canonical_path() {
-        let document = temp_dir("dedupe");
-        let manifest = write_manifest(&document, "same.amx-plugin.toml");
+        let document = tempfile::tempdir().unwrap();
+        let manifest = write_manifest(document.path(), "same.amx-plugin.toml");
         let sources = discover_manifest_sources(
-            Some(&document),
-            Some(&document),
+            Some(document.path()),
+            Some(document.path()),
             std::slice::from_ref(&manifest),
         );
         assert_eq!(sources.len(), 1);
@@ -246,8 +229,8 @@ mod tests {
 
     #[test]
     fn fingerprint_changes_when_manifest_or_library_changes() {
-        let document = temp_dir("fingerprint");
-        let manifest_path = write_manifest(&document, "lib.amx-plugin.toml");
+        let document = tempfile::tempdir().unwrap();
+        let manifest_path = write_manifest(document.path(), "lib.amx-plugin.toml");
         let first = fingerprint_manifest(
             &manifest_path,
             &ExtensionManifest::from_toml(

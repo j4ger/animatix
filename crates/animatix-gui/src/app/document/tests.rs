@@ -13,25 +13,8 @@ use super::save::{
     write_recovery,
 };
 use super::timing::{timeline_duration_seconds, timeline_keyframe_times_s};
+use crate::app::test_support::TestTempDir;
 use crate::error::GuiError;
-
-fn temp_project_dir(name: &str) -> Result<PathBuf, GuiError> {
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("system time should be after unix epoch")
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!(
-        "animatix_gui_{}_{}_{}",
-        name,
-        std::process::id(),
-        unique
-    ));
-    fs::create_dir_all(&dir).map_err(|err| GuiError::Io {
-        path: dir.clone(),
-        source: err,
-    })?;
-    Ok(dir)
-}
 
 fn write_file(path: &Path, contents: &str) -> Result<(), GuiError> {
     if let Some(parent) = path.parent() {
@@ -234,9 +217,9 @@ fn timeline_keyframe_times_are_sorted_and_deduped() {
 
 #[test]
 fn rebuild_uses_expanded_program_pipeline_for_imported_components() {
-    let dir = temp_project_dir("document_rebuild_components").unwrap();
-    let entry = dir.join("scene.amx");
-    let library = dir.join("components.amx");
+    let dir = TestTempDir::new("document_rebuild_components");
+    let entry = dir.path().join("scene.amx");
+    let library = dir.path().join("components.amx");
 
     write_file(
         &library,
@@ -288,8 +271,8 @@ card: MetricCard, title: "Latency"
 
 #[test]
 fn rebuild_supports_multi_scene_compositions() {
-    let dir = temp_project_dir("document_rebuild_composition").unwrap();
-    let entry = dir.join("scene.amx");
+    let dir = TestTempDir::new("document_rebuild_composition");
+    let entry = dir.path().join("scene.amx");
 
     write_file(
         &entry,
@@ -317,10 +300,10 @@ graph: Rect, size: (400, 400)
 
 #[test]
 fn rebuild_surfaces_duplicate_component_exports_and_clears_compiled_state() {
-    let dir = temp_project_dir("document_rebuild_duplicate_components").unwrap();
-    let entry = dir.join("scene.amx");
-    let first = dir.join("first.amx");
-    let second = dir.join("second.amx");
+    let dir = TestTempDir::new("document_rebuild_duplicate_components");
+    let entry = dir.path().join("scene.amx");
+    let first = dir.path().join("first.amx");
+    let second = dir.path().join("second.amx");
 
     write_file(
         &first,
@@ -382,8 +365,8 @@ card: MetricCard
 
 #[test]
 fn rebuild_records_parse_failure_diagnostic_for_invalid_source() {
-    let dir = temp_project_dir("document_rebuild_parse_failure").unwrap();
-    let entry = dir.join("scene.amx");
+    let dir = TestTempDir::new("document_rebuild_parse_failure");
+    let entry = dir.path().join("scene.amx");
 
     write_file(
         &entry,
@@ -417,21 +400,21 @@ scene: Rect, size: (100, 100)
 
 #[test]
 fn atomic_write_replaces_existing_file() {
-    let dir = temp_project_dir("document_atomic_write").unwrap();
-    let entry = dir.join("scene.amx");
+    let dir = TestTempDir::new("document_atomic_write");
+    let entry = dir.path().join("scene.amx");
     std::fs::write(&entry, "old").unwrap();
 
     atomic_write(&entry, "new").unwrap();
 
     assert_eq!(std::fs::read_to_string(&entry).unwrap(), "new");
-    let temp_path = dir.join(format!(".scene.amx.{}.tmp", std::process::id()));
+    let temp_path = dir.path().join(format!(".scene.amx.{}.tmp", std::process::id()));
     assert!(!temp_path.exists());
 }
 
 #[test]
 fn load_keeps_invalid_document_editable_with_parse_diagnostic() {
-    let dir = temp_project_dir("document_load_parse_failure").unwrap();
-    let entry = dir.join("scene.amx");
+    let dir = TestTempDir::new("document_load_parse_failure");
+    let entry = dir.path().join("scene.amx");
 
     write_file(&entry, "scene: Rect {").unwrap();
 
@@ -452,8 +435,8 @@ fn load_keeps_invalid_document_editable_with_parse_diagnostic() {
 
 #[test]
 fn apply_rebuild_failure_keeps_last_good_ast_and_timeline() {
-    let dir = temp_project_dir("document_apply_rebuild_failure").unwrap();
-    let entry = dir.join("scene.amx");
+    let dir = TestTempDir::new("document_apply_rebuild_failure");
+    let entry = dir.path().join("scene.amx");
 
     write_file(&entry, "#0s\nbox: Rect, size: (100, 100)\n").unwrap();
 
@@ -481,8 +464,8 @@ fn apply_rebuild_failure_keeps_last_good_ast_and_timeline() {
 
 #[test]
 fn failed_rebuild_marker_forces_next_rebuild_retry() {
-    let dir = temp_project_dir("document_failure_retry").unwrap();
-    let entry = dir.join("scene.amx");
+    let dir = TestTempDir::new("document_failure_retry");
+    let entry = dir.path().join("scene.amx");
 
     write_file(&entry, "#0s\nbox: Rect, size: (100, 100)\n").unwrap();
 
@@ -496,12 +479,15 @@ fn failed_rebuild_marker_forces_next_rebuild_retry() {
 
 #[test]
 fn document_session_loads_extension_manifest_from_directory() {
-    let dir = temp_project_dir("document_extension_manifest").unwrap();
-    let entry = dir.join("scene.amx");
+    let dir = TestTempDir::new("document_extension_manifest");
+    let entry = dir.path().join("scene.amx");
 
     write_file(&entry, "#0s\n").unwrap();
-    write_file(&dir.join("demo.amx-plugin.toml"), "[[primitives]]\ntype_name = \"Gauge\"\n")
-        .unwrap();
+    write_file(
+        &dir.path().join("demo.amx-plugin.toml"),
+        "[[primitives]]\ntype_name = \"Gauge\"\n",
+    )
+    .unwrap();
 
     let manifest = extension_manifest_for_path(&entry);
     assert_eq!(manifest.primitives.len(), 1);
@@ -533,8 +519,8 @@ fn recovery_is_newer_than_compares_mtimes_strictly() {
 
 #[test]
 fn recovery_detection_reads_filesystem_mtimes() {
-    let dir = temp_project_dir("recovery_detection").unwrap();
-    let source = dir.join("scene.amx");
+    let dir = TestTempDir::new("recovery_detection");
+    let source = dir.path().join("scene.amx");
     write_file(&source, "#0s\n").unwrap();
 
     // Backdate the source so the recovery write is unambiguously newer.
@@ -624,9 +610,9 @@ fn malformed_actor_worker_preserves_last_good_snapshot() {
 #[test]
 fn imported_function_edits_invalidate_the_expanded_function_context() {
     use animatix::timeline::TrackAccessor;
-    let dir = temp_project_dir("expanded_function_cache").unwrap();
-    let entry = dir.join("scene.amx");
-    let library = dir.join("math.amx");
+    let dir = TestTempDir::new("expanded_function_cache");
+    let entry = dir.path().join("scene.amx");
+    let library = dir.path().join("math.amx");
     write_file(&library, "pub fn width() { 20 }").unwrap();
     write_file(
         &entry,

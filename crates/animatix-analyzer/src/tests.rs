@@ -230,23 +230,16 @@ fn extension_callable_descriptor_drives_argument_typechecking() {
 
 #[test]
 fn imported_public_function_signature_drives_namespace_call_typechecking() {
-    let dir = std::env::temp_dir().join(format!(
-        "animatix-imported-callable-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create temp directory");
-    let library = dir.join("motion.amx");
+    let dir = tempfile::tempdir().expect("create temp dir");
+
+    let library = dir.path().join("motion.amx");
     std::fs::write(
         &library,
         "pub fn blink(target: Actor) { return #{ fade_in(target: target, duration: 500ms) } }\n",
     )
     .expect("write library");
     let source = "import \"motion.amx\" as motion\n#0s\nmotion::blink(5)\n";
-    let main = dir.join("main.amx");
+    let main = dir.path().join("main.amx");
     std::fs::write(&main, source).expect("write main source");
 
     let mut analyzer = Analyzer::new_with_path(source, Some(main));
@@ -254,8 +247,6 @@ fn imported_public_function_signature_drives_namespace_call_typechecking() {
     let mismatches = messages_for_code(&analyzer, "type-mismatch");
     assert_eq!(mismatches.len(), 1, "imported signatures typecheck: {mismatches:?}");
     assert!(mismatches[0].contains("motion::blink"));
-
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -1163,15 +1154,15 @@ fn retired_projection_keys_offer_migrations_only_on_builtin_group() {
 
 #[test]
 fn spatial_checks_keep_imported_component_private_dependencies() {
-    let dir = std::env::temp_dir().join(format!("animatix-spatial-import-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = tempfile::tempdir().expect("create temp dir");
+
     std::fs::write(
-        dir.join("kit.amx"),
+        dir.path().join("kit.amx"),
         r#"component Inner() { part: Sphere, radius:4 }
 pub component Remote() { root: Group { pin: Inner } }"#,
     )
     .unwrap();
-    let path = dir.join("main.amx");
+    let path = dir.path().join("main.amx");
     let source =
         "import \"kit.amx\"\n#0s\n  good: Space3D { example: Remote }\n  invalid: Remote\n";
     std::fs::write(&path, source).unwrap();
@@ -1186,7 +1177,6 @@ pub component Remote() { root: Group { pin: Inner } }"#,
     assert!(issues.iter().any(|m| m.contains("invalid (Remote)")));
     analyzer.update(&source.replace("  invalid: Remote", "  c: Space3D { valid: Remote }"));
     assert!(messages_for_code(&analyzer, "invalid-property-value").is_empty());
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

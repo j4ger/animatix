@@ -1,12 +1,11 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use animatix::timeline::SceneDimensions;
 
 use crate::app::commands::Effect;
 use crate::app::document::plugins::DocumentPluginManager;
 use crate::app::handlers::*;
 use crate::app::test_support::{
-    document_store_empty, document_store_loaded, preview_store, ui_store, workspace_store,
+    TestTempDir, document_store_empty, document_store_loaded, preview_store, ui_store,
+    workspace_store,
 };
 
 // ── Test helpers ───────────────────────────────────────────────────
@@ -214,16 +213,10 @@ fn open_file_populates_document_state() {
     let (mut document_store, mut preview_store, mut ui_store) = stores();
     let mut workspace_store = workspace_store();
 
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("system time should be after unix epoch")
-        .as_nanos();
-    let dir =
-        std::env::temp_dir().join(format!("animatix_test_open_{}_{}", std::process::id(), unique));
-    std::fs::create_dir_all(&dir).expect("create temp test dir");
-    let path = dir.join("open_test.amx");
+    let dir = TestTempDir::new("open-file");
+    let path = dir.path().join("open_test.amx");
     std::fs::write(&path, TEST_SOURCE).expect("write test source");
-    let mut plugin_manager = DocumentPluginManager::new(path.clone(), dir.clone());
+    let mut plugin_manager = DocumentPluginManager::new(path.clone(), dir.path().to_path_buf());
 
     file::handle_open_file(
         &mut document_store,

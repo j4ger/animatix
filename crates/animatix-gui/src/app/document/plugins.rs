@@ -292,9 +292,9 @@ pub(crate) fn generate_manifest_for_library(
 
 #[cfg(test)]
 mod tests {
-    use std::time::{SystemTime, UNIX_EPOCH};
-
     use animatix::extension_plugin::PluginDisposer;
+
+    use crate::app::test_support::TestTempDir;
 
     use super::*;
 
@@ -338,29 +338,14 @@ mod tests {
         }
     }
 
-    fn temp_dir(name: &str) -> PathBuf {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system time should be after unix epoch")
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "animatix_plugin_manager_{}_{}_{}",
-            name,
-            std::process::id(),
-            unique
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        dir
-    }
-
     #[test]
     fn injects_in_process_plugins_into_context() {
-        let dir = temp_dir("inprocess");
-        let entry = dir.join("test.amx");
+        let dir = TestTempDir::new("inprocess");
+        let entry = dir.path().join("test.amx");
         std::fs::write(&entry, "#0s\n").expect("write source");
         let manager = DocumentPluginManager::with_plugins(
             entry,
-            dir.clone(),
+            dir.path().to_path_buf(),
             vec![Arc::new(DoublePlugin) as Arc<dyn ExtensionPlugin>],
         );
         let context = manager.context();
@@ -379,17 +364,17 @@ mod tests {
 
     #[test]
     fn atomic_reload_keeps_last_good_context_on_failure() {
-        let dir = temp_dir("atomic");
-        let entry = dir.join("test.amx");
+        let dir = TestTempDir::new("atomic");
+        let entry = dir.path().join("test.amx");
         std::fs::write(&entry, "#0s\n").expect("write source");
         let mut manager = DocumentPluginManager::with_plugins(
             entry.clone(),
-            dir.clone(),
+            dir.path().to_path_buf(),
             vec![Arc::new(DoublePlugin) as Arc<dyn ExtensionPlugin>],
         );
         let before = manager.context();
 
-        let manifest = dir.join("bad.amx-plugin.toml");
+        let manifest = dir.path().join("bad.amx-plugin.toml");
         std::fs::write(
             &manifest,
             "library = \"missing.so\"\n[[primitives]]\ntype_name = \"Gauge\"\n",
@@ -413,12 +398,12 @@ mod tests {
 
     #[test]
     fn failed_reload_keeps_full_active_state_and_skips_same_fingerprint() {
-        let dir = temp_dir("failed_state");
-        let entry = dir.join("test.amx");
+        let dir = TestTempDir::new("failed_state");
+        let entry = dir.path().join("test.amx");
         std::fs::write(&entry, "#0s\n").expect("write source");
         let mut manager = DocumentPluginManager::with_plugins(
             entry.clone(),
-            dir.clone(),
+            dir.path().to_path_buf(),
             vec![Arc::new(DoublePlugin) as Arc<dyn ExtensionPlugin>],
         );
         let active_sources = manager.snapshot().sources.clone();
@@ -426,7 +411,7 @@ mod tests {
         let active_epoch = manager.epoch();
 
         std::fs::write(
-            dir.join("bad.amx-plugin.toml"),
+            dir.path().join("bad.amx-plugin.toml"),
             "library = \"missing.so\"\n[[primitives]]\ntype_name = \"Gauge\"\n",
         )
         .expect("write manifest");
@@ -443,24 +428,27 @@ mod tests {
 
     #[test]
     fn successful_reload_after_fix_swaps_context_and_increments_epoch() {
-        let dir = temp_dir("recovery");
-        let entry = dir.join("test.amx");
+        let dir = TestTempDir::new("recovery");
+        let entry = dir.path().join("test.amx");
         std::fs::write(&entry, "#0s\n").expect("write source");
         let mut manager = DocumentPluginManager::with_plugins(
             entry.clone(),
-            dir.clone(),
+            dir.path().to_path_buf(),
             vec![Arc::new(DoublePlugin) as Arc<dyn ExtensionPlugin>],
         );
         let before_epoch = manager.epoch();
 
         std::fs::write(
-            dir.join("bad.amx-plugin.toml"),
+            dir.path().join("bad.amx-plugin.toml"),
             "library = \"missing.so\"\n[[primitives]]\ntype_name = \"Gauge\"\n",
         )
         .expect("write manifest");
         manager.reload();
-        std::fs::write(dir.join("bad.amx-plugin.toml"), "[[primitives]]\ntype_name = \"Gauge\"\n")
-            .expect("write fixed manifest");
+        std::fs::write(
+            dir.path().join("bad.amx-plugin.toml"),
+            "[[primitives]]\ntype_name = \"Gauge\"\n",
+        )
+        .expect("write fixed manifest");
 
         assert!(manager.reload(), "fixed fingerprint should be applied");
         assert!(manager.epoch() > before_epoch);
@@ -470,10 +458,10 @@ mod tests {
 
     #[test]
     fn no_op_reload_keeps_epoch_unchanged() {
-        let dir = temp_dir("noop");
-        let entry = dir.join("test.amx");
+        let dir = TestTempDir::new("noop");
+        let entry = dir.path().join("test.amx");
         std::fs::write(&entry, "#0s\n").expect("write source");
-        let mut manager = DocumentPluginManager::new(entry, dir);
+        let mut manager = DocumentPluginManager::new(entry, dir.path().to_path_buf());
         let epoch = manager.epoch();
         assert!(!manager.reload());
         assert_eq!(manager.epoch(), epoch);
