@@ -63,17 +63,8 @@ impl Primitive for CodePrimitive {
 
 #[cfg(test)]
 mod tests {
-    use crate::diagnostics::BuildReport;
-    use crate::timeline::{Timeline, TrackAccessor};
-
-    fn build(source: &str) -> BuildReport<Timeline> {
-        let (ast, errors) = animatix_syntax::parser::parse_source(source);
-        assert!(errors.is_empty(), "parse errors: {errors:?}");
-        Timeline::build_with_diagnostics(
-            &ast.expect("parsed source"),
-            &std::collections::HashMap::new(),
-        )
-    }
+    use crate::test_support::build;
+    use crate::timeline::TrackAccessor;
 
     #[test]
     fn code_text_assignment_recompiles_content() {

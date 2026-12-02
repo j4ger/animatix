@@ -435,12 +435,17 @@ separate reproducibility boundaries; these shells do not make every build hermet
 
 ### Test fixtures and structure
 
-Reuse `crates/animatix/src/timeline/tests/support.rs` rather than constructing
-parallel fixtures. `build` returns the report, `build_output` returns its output
-without judging diagnostics, `build_timeline` rejects errors, and `build_clean`
-allows only `never-revealed` hints. The module also provides AST builders,
-property readers and render-path assertions. GUI tests use
-`crate::app::test_support` store constructors.
+Engine unit tests share `crate::test_support::build`. The primitive tests use
+it to parse a scene and retain every build diagnostic. Timeline tests also have
+`build_output` for unchecked output, `build_timeline` to reject errors, and
+`build_clean` to allow only `never-revealed` hints. GUI store fixtures live in
+`crate::app::test_support`.
+
+When reviewing a new mapping or fixture, ask where the same fact or setup
+already lives. When consolidating tests, name the retained case and the fault
+it still catches. The sorting contract shares scene data and expectations,
+while native engine and Web SDK tests exercise their respective build entry
+points. The CLI test checks process status and audit JSON.
 
 The `structure` gate enforces the [normative ECS structure contract](ecs.md#8-structure-gate).
 Its limits and function/file allowlists are documented there. Treat allowlists

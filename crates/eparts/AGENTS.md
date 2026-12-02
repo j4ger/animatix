@@ -30,8 +30,10 @@ the archived track as an open backlog.
    (`crates/eparts/src/tokens/primitive.rs`, `crates/eparts/src/tokens/theme/` — e.g. `Theme::light()`/`dark()`
    and `*_slots()` builders). Widgets must never contain color literals; they read semantic roles or
    `theme(ui)` slots.
-2. **Builder pattern mandatory + builder tests.** Every widget is `Widget::new(...)` + chained `.with_x()`
-   setters returning `Self`, and every builder field gets a unit test asserting it is set.
+2. **Builder pattern and behavior tests.** Widgets use `Widget::new(...)` and chained
+   `.with_x()` setters returning `Self`. Cover public defaults, mappings that can be wired
+   incorrectly, and observable interactions such as disabled buttons ignoring clicks.
+   Simple field assignments can share an existing case.
 3. **Cursor convention: default arrow for buttons, pointer only for links.** Buttons/rows keep the default
    cursor; reserve `CursorIcon::PointingHand` for genuine hyperlinks. (Inverse of egui's default — gives a
    native-desktop feel rather than a web feel.)

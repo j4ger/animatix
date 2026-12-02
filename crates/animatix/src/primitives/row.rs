@@ -105,17 +105,9 @@ impl Primitive for RowPrimitive {
 
 #[cfg(test)]
 mod tests {
-    use crate::diagnostics::{BuildReport, DiagnosticCode};
-    use crate::timeline::{DebugRenderOptions, LayoutType, SceneDimensions, Timeline};
-
-    fn build(source: &str) -> BuildReport<Timeline> {
-        let (ast, errors) = animatix_syntax::parser::parse_source(source);
-        assert!(errors.is_empty(), "parse errors: {errors:?}");
-        Timeline::build_with_diagnostics(
-            &ast.expect("parsed source"),
-            &std::collections::HashMap::new(),
-        )
-    }
+    use crate::diagnostics::DiagnosticCode;
+    use crate::test_support::build;
+    use crate::timeline::{DebugRenderOptions, LayoutType, SceneDimensions};
 
     #[test]
     fn row_container_layout_reads_gap_padding_align_and_vertical_align() {

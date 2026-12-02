@@ -86,17 +86,9 @@ impl Primitive for GridPrimitive {
 
 #[cfg(test)]
 mod tests {
-    use crate::diagnostics::{BuildReport, DiagnosticCode};
-    use crate::timeline::{LayoutType, Timeline};
-
-    fn build(source: &str) -> BuildReport<Timeline> {
-        let (ast, errors) = animatix_syntax::parser::parse_source(source);
-        assert!(errors.is_empty(), "parse errors: {errors:?}");
-        Timeline::build_with_diagnostics(
-            &ast.expect("parsed source"),
-            &std::collections::HashMap::new(),
-        )
-    }
+    use crate::diagnostics::DiagnosticCode;
+    use crate::test_support::build;
+    use crate::timeline::LayoutType;
 
     #[test]
     fn grid_container_parses_shared_container_props() {

@@ -4,6 +4,27 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::ast::Stmt;
+use crate::diagnostics::BuildReport;
+use crate::timeline::Timeline;
+
+/// Parse a fixture, returning its statements.
+pub(crate) fn parse(source: &str) -> Vec<Stmt> {
+    let (ast, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "Parse errors: {errors:?}");
+    ast.expect("parsed AST")
+}
+
+/// Parse and build a fixture, keeping every diagnostic.
+pub(crate) fn build(source: &str) -> BuildReport<Timeline> {
+    build_ast(&parse(source))
+}
+
+/// Build statements that were assembled by hand.
+pub(crate) fn build_ast(ast: &[Stmt]) -> BuildReport<Timeline> {
+    Timeline::build_with_diagnostics(ast, &std::collections::HashMap::new())
+}
+
 /// A uniquely named temporary directory removed when the test fixture drops.
 pub(crate) struct TestTempDir {
     path: PathBuf,
