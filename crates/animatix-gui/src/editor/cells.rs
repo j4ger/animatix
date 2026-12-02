@@ -94,11 +94,11 @@ pub(crate) fn unchanged_headers(old: &str, cells: &[Cell], new: &str) -> BTreeMa
 
 pub(crate) fn source_cells(
     source: &str,
+    index: &LineIndex<'_>,
     roles: &[(usize, usize, &str)],
     headers: BTreeMap<usize, Kind>,
     recover: bool,
 ) -> Vec<Cell> {
-    let index = LineIndex::new(source);
     let lines: Vec<_> = source.split('\n').collect();
     let mut cells = vec![Cell {
         start: 0,

@@ -177,7 +177,9 @@ pub(crate) fn highlight_source(
     let parsed = animatix_syntax::parser::parse_source_complete(source);
     let roles =
         animatix_syntax::highlight::ranges(&parsed.tokens, &parsed.occurrences, &parsed.headers);
-    layout_roles(source, style, &roles, diagnostics, highlighted_line, find_highlights)
+    let highlighted_range =
+        highlighted_line.and_then(|line| line_byte_range(source, &LineIndex::new(source), line));
+    layout_roles(source, style, &roles, diagnostics, highlighted_range, find_highlights)
 }
 
 /// The in-flight TextEdit buffer is ahead of the analyzer by one GUI frame.
@@ -212,24 +214,26 @@ impl SourceLayout {
                 .unwrap_or_default();
             (lexical_roles(source), headers, false)
         };
+        let index = LineIndex::new(source);
+        let highlighted_range =
+            highlighted_line.and_then(|line| line_byte_range(source, &index, line));
         Self {
-            cells: cells::source_cells(source, &roles, headers, recover),
-            job: layout_roles(source, style, &roles, diagnostics, highlighted_line, find),
+            cells: cells::source_cells(source, &index, &roles, headers, recover),
+            job: layout_roles(source, style, &roles, diagnostics, highlighted_range, find),
         }
     }
 }
 
-pub(crate) fn layout_roles(
+fn layout_roles(
     source: &str,
     style: &egui::Style,
     roles: &[(usize, usize, &str)],
     diagnostics: &[HighlightDiagnostic],
-    highlighted_line: Option<usize>,
+    highlighted_range: Option<(usize, usize)>,
     find_highlights: &[FindHighlight],
 ) -> LayoutJob {
     let colors = HighlightColors::from_style(style);
     let font_id = TextRole::Mono.font_id();
-    let line_index = LineIndex::new(source);
     let mut text_spans = Vec::with_capacity(roles.len() * 2 + 1);
     let mut last_end = 0;
     for &(start, end, role) in roles {
@@ -243,8 +247,7 @@ pub(crate) fn layout_roles(
         text_spans.push((last_end, source.len(), colors.default));
     }
 
-    let current_line = highlighted_line
-        .and_then(|line| line_byte_range(source, &line_index, line))
+    let current_line = highlighted_range
         .map(|(start, end)| (start, end, Color32::from_rgba_unmultiplied(84, 110, 255, 45)));
     let mut job =
         apply_layers(source, &font_id, &text_spans, diagnostics, current_line, find_highlights);
