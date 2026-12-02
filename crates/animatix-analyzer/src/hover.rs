@@ -3,6 +3,7 @@
 use animatix_syntax::token::{LineIndex, Token, TokenKind, token_at_byte};
 
 use crate::extension_manifest::ExtensionManifest;
+use crate::positions::utf16_range_from_index;
 use crate::symbol_table::{LabelKind, SymbolTable};
 use crate::types::HoverInfo;
 
@@ -20,7 +21,7 @@ pub fn hover_at(
     let byte = index.line_col_to_byte_utf16(line, col);
     let token = token_at_byte(tokens, byte)?;
     let text = token_text(source, token)?;
-    let range = Some(token_range(&index, token));
+    let range = Some(utf16_range_from_index(&index, token.span));
 
     match &token.kind {
         TokenKind::Str(_) | TokenKind::Typst(_) => {
@@ -191,12 +192,6 @@ fn qualified_callable_at(tokens: &[Token], token: &Token, text: &str) -> Option<
 
 fn token_text<'a>(source: &'a str, token: &Token) -> Option<&'a str> {
     source.get(token.span.start..token.span.end)
-}
-
-fn token_range(index: &LineIndex<'_>, token: &Token) -> (usize, usize, usize, usize) {
-    let (start_line, start_col) = index.byte_to_line_col_utf16(token.span.start);
-    let (end_line, end_col) = index.byte_to_line_col_utf16(token.span.end);
-    (start_line, start_col, end_line, end_col)
 }
 
 fn is_property_position(tokens: &[Token], token: &Token) -> bool {

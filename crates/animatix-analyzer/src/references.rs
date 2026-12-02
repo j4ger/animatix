@@ -3,6 +3,8 @@
 use animatix_syntax::occurrence::Occurrence;
 use animatix_syntax::token::LineIndex;
 
+use crate::positions::utf16_range_from_index;
+
 /// Find all references to the first declaration of `symbol_name`.
 ///
 /// Callers that know the cursor position should prefer [`find_references_at`]
@@ -49,11 +51,7 @@ fn references_for(
     occurrences
         .iter()
         .filter(|o| o.name == target.name && resolve_scope(occurrences, o) == binding_scope)
-        .map(|o| {
-            let (start_line, start_col) = index.byte_to_line_col_utf16(o.span.start);
-            let (end_line, end_col) = index.byte_to_line_col_utf16(o.span.end);
-            (start_line, start_col, end_line, end_col)
-        })
+        .map(|occurrence| utf16_range_from_index(index, occurrence.span))
         .collect()
 }
 

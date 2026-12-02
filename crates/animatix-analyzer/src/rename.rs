@@ -9,6 +9,7 @@
 use animatix_syntax::occurrence::{Occurrence, OccurrenceKind};
 use animatix_syntax::token::{LineIndex, line_col_to_byte_utf16};
 
+use crate::positions::utf16_range_from_index;
 use crate::symbol_table::SymbolTable;
 
 /// A rename request resolved to concrete source ranges.
@@ -124,14 +125,12 @@ pub fn rename_at(
         return Err(RenameRejection::NotAnIdentifier);
     }
     let index = LineIndex::new(source);
-    let (start_line, start_col) = index.byte_to_line_col_utf16(occurrence.span.start);
-    let (end_line, end_col) = index.byte_to_line_col_utf16(occurrence.span.end);
     let is_public = symbols.labels.get(&name).is_some_and(|info| info.is_pub)
         || symbols.components.get(&name).is_some_and(|info| info.is_pub);
 
     Ok(RenameTarget {
         name,
-        range: (start_line, start_col, end_line, end_col),
+        range: utf16_range_from_index(&index, occurrence.span),
         references,
         is_public,
     })

@@ -647,6 +647,7 @@ fn rename_and_references_after_emoji_use_utf16_columns() {
         references.iter().any(|&(line, start, _, _)| line == 0 && start == col),
         "reference ranges must be UTF-16: {references:?}"
     );
+    assert!(references.contains(&target.range), "rename and reference ranges must agree");
 }
 
 #[test]
