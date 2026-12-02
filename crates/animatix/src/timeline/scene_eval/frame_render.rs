@@ -35,6 +35,9 @@ impl Timeline {
         } else {
             None
         };
+        if self.camera.follows.end().is_some() {
+            self.apply_camera_follow(state.time_ms, state.scene_dimensions, &mut state.overrides);
+        }
         let frame = crate::primitives::RenderFrame {
             time_ms: state.time_ms,
             scene_dimensions: state.scene_dimensions,

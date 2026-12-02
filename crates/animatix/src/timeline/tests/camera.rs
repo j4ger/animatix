@@ -471,3 +471,59 @@ camera.rotation = deg_to_rad(360)
         );
     }
 }
+
+#[test]
+fn follow_locks_current_frame_geometry_with_rotation_parallax_and_additive_pan() {
+    let source = r#"
+config { canvas_size:(640,360) }
+#0s
+plate: Group, at:(100,80), parallax:0.5 {
+    dot: Rect, at:(20,10), size:(20,10)
+}
+badge: Rect, at:(50,30), size:(12,8), camera_follow:false
+always { dot.at = (50*t, 20*t) }
+camera.zoom = 1.5
+camera.rotation = 0.7
+camera.at = (8, -4)
+#1s
+camera.follow = plate.dot.center [2s, anchor:(0.4,0.5)]
+"#;
+    let timeline = build_timeline(source);
+    assert_eq!(timeline.duration_seconds(), 3.);
+    let base = build_timeline(
+        &source.replace("camera.follow = plate.dot.center [2s, anchor:(0.4,0.5)]", ""),
+    );
+    for t in [2.5, 1., 3., 0.7, 2., 1.2] {
+        let expected = if (1.0..3.0).contains(&t) {
+            Point::new(260., 178.)
+        } else {
+            bounds_centre(&base, t, "dot")
+        };
+        assert!((bounds_centre(&timeline, t, "dot") - expected).hypot() < 0.001, "time {t}");
+        assert_eq!(bounds_centre(&timeline, t, "badge"), Point::new(50., 30.));
+    }
+}
+
+#[test]
+fn follow_ramps_into_and_out_of_the_authored_camera_and_rejects_overlaps() {
+    let source = r#"
+config { canvas_size:(640,360) }
+#0s
+dot: Rect, at:(120,180), size:(20,10)
+camera.follow = dot.center [4s, ramp:0.25, ease:linear]
+"#;
+    let timeline = build_timeline(source);
+    for (t, x) in [(0., 120.), (0.5, 220.), (1., 320.), (3.5, 220.), (4., 120.)] {
+        assert!((bounds_centre(&timeline, t, "dot").x - x).abs() < 0.001);
+    }
+    for (extra, message) in [
+        ("#2s\ncamera.follow = dot.center [3s]", "overlap"),
+        ("#4s\ncamera.follow = dot.center", "positive duration"),
+        ("#4s\ncamera.follow = missing.center [1s]", "unknown"),
+        ("#4s\ncamera.follow = dot.center [1s, anchor:(1.1,0)]", "anchor"),
+        ("#4s\ncamera.follow = dot.center [1s, ramp:0.9]", "ramp"),
+    ] {
+        let (_, diagnostics) = build_ignoring_warnings(&format!("{source}\n{extra}"));
+        assert!(diagnostics.iter().any(|d| d.message.contains(message)), "{diagnostics:?}");
+    }
+}

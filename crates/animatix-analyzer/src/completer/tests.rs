@@ -522,3 +522,9 @@ rig: Space3D, view:"top" {
         assert_eq!(items.iter().any(|item| item.label == label), expected, "{position}: {label}");
     }
 }
+
+#[test]
+fn camera_follow_completes_on_a_timed_assignment() {
+    let source = "dot: Rect, size:(10,10)\n#1s\n camera.follow = dot.center [2s]";
+    assert!(complete_space(source, "camera.fo").iter().any(|item| item.label == "follow"));
+}

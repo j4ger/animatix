@@ -24,6 +24,7 @@ mod builtins;
 pub(crate) mod callable;
 pub mod callout_geometry;
 pub(crate) mod camera;
+mod camera_follow;
 pub mod colorscheme;
 pub mod components;
 mod contact_shadow;

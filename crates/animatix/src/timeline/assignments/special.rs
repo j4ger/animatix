@@ -198,6 +198,14 @@ impl Timeline {
             .first()
             .is_some_and(|segment| segment.label_str() == crate::timeline::camera::CAMERA_TARGET)
         {
+            if property == "follow" {
+                if let Err(diagnostic) = self
+                    .bind_camera_follow(value, modifiers, eval_env, t_start_ms, t_end_ms, easing)
+                {
+                    diagnostics.push(*diagnostic);
+                }
+                return true;
+            }
             if crate::timeline::camera::is_focus(property) {
                 let target_label = match evaluate_expr_with_lookup_diagnostic(
                     value,
@@ -223,15 +231,9 @@ impl Timeline {
 
                 let padding = modifiers
                     .iter()
-                    .find_map(|m| {
-                        if m.name.as_deref() == Some("padding") {
-                            match &m.value {
-                                crate::ast::Expr::Num(n) => Some(*n as f32),
-                                _ => None,
-                            }
-                        } else {
-                            None
-                        }
+                    .find_map(|m| match (m.name.as_deref(), &m.value) {
+                        (Some("padding"), Expr::Num(n)) => Some(*n as f32),
+                        _ => None,
                     })
                     .unwrap_or(40.0);
 

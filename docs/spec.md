@@ -1327,6 +1327,26 @@ at the end of the cue and for the target root's parallax. Declare simultaneous
 rotation before the focus assignment. A viewport-fixed target has no camera
 motion to solve and receives a diagnostic. A later cue can reframe a moving actor.
 
+Use a bounded follow shot to keep a moving point framed. The anchor is a
+fraction of the viewport, with `(0, 0)` at its top left. It defaults to the
+center. Each end of the shot spends the `ramp` fraction of the duration
+easing into or out of the lock (0–0.5, default 0 for an immediate lock).
+
+```amx
+#1s
+camera.follow = marker.center [4s, anchor: (0.4, 0.5), ramp: 0.15, ease: ease_in_out]
+camera.zoom = 1.8 [600ms]
+```
+
+The shot samples the named actor point after frame-local motion and uses the
+current zoom, rotation and target layer's parallax. The authored pan is an
+additional screen translation on the full-speed layer; it can carry a small
+handheld offset. Shots require a positive duration, can meet end-to-start,
+and cannot overlap. Outside the half-open interval the ordinary camera tracks
+apply. A follow constraint is local to its scene, like a frame-local override.
+[Moving camera on a graph](../examples/manim/community/moving-camera-on-graph.amx)
+uses one shot for approach, travel along the curve, and the return to a wide view.
+
 On a root, `parallax: 0.5` applies half the screen translation, half the
 authored turn and half the change from unit zoom, all about the scene center.
 For example, a 180° camera turn rotates that layer by 90° at unit zoom.

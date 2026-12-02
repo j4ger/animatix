@@ -37,6 +37,7 @@ pub(crate) const CAMERA_TARGET: &str = animatix_core::property::CAMERA_TARGET;
 /// The camera's three axes, as keyframe tracks like any actor property.
 #[derive(Clone, Debug, Default)]
 pub struct Camera {
+    pub(super) follows: super::camera_follow::FollowShots,
     pan: Option<PropertyTrack<[f32; 2]>>,
     zoom: Option<PropertyTrack<f32>>,
     spin: Option<PropertyTrack<f32>>,
@@ -73,7 +74,7 @@ pub(crate) fn is_camera_property(property: &str) -> bool {
 
 /// The names of the properties a camera accepts, for diagnostics.
 pub(crate) const CAMERA_PROPERTIES: &str =
-    "at / position / pan, zoom / scale, rotation / spin, focus / focus_on";
+    "at / position / pan, zoom / scale, rotation / spin, focus / focus_on, follow";
 
 fn override_vec2(overrides: Option<&HashMap<String, Value>>, keys: &[&str]) -> Option<[f32; 2]> {
     let value = keys.iter().find_map(|key| overrides?.get(*key))?;
@@ -114,6 +115,23 @@ fn centered_affine(center: Point, pan: Vec2, zoom: f64, spin: f64) -> Affine {
 }
 
 impl CameraFrame {
+    pub(super) fn tracking_pan(
+        self,
+        target: Point,
+        anchor: Point,
+        weight: f64,
+        strength: f64,
+    ) -> Vec2 {
+        let delta = framing_pan(
+            self.center,
+            target,
+            anchor,
+            1.0 + weight * (self.zoom - 1.0),
+            weight * self.spin,
+        );
+        self.pan + delta * (strength / weight)
+    }
+
     pub(crate) fn for_layer(self, weight: f64) -> Affine {
         if weight == 0.0 {
             Affine::IDENTITY
@@ -146,7 +164,10 @@ impl Camera {
     /// — so the frame-path gate additionally consults the modifier statements
     /// (see `Timeline::refresh_camera_used`).
     pub(crate) fn is_authored(&self) -> bool {
-        self.pan.is_some() || self.zoom.is_some() || self.spin.is_some()
+        self.pan.is_some()
+            || self.zoom.is_some()
+            || self.spin.is_some()
+            || self.follows.end().is_some()
     }
 
     /// Apply a `camera.<property> = value` write to its axis.
@@ -278,6 +299,7 @@ impl Camera {
             .into_iter()
             .chain(self.zoom.last_time())
             .chain(self.spin.last_time())
+            .chain(self.follows.end())
             .max()
             .unwrap_or(0)
     }
@@ -287,7 +309,7 @@ impl Camera {
     /// Camera axes live outside `Timeline::tracks`, so the `seamless_loop` lint
     /// cannot see them by walking actors — and a scene that ends pushed in and
     /// restarts unzoomed jumps at every seam like any other un-wrapped value.
-    /// Identity values match [`Camera::affine`]'s fallbacks, so an axis that was
+    /// Identity values match [`Camera::sample`]'s fallbacks, so an axis that was
     /// never written wraps trivially.
     pub(crate) fn seam_pairs(
         &self,
