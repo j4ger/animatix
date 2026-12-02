@@ -451,6 +451,31 @@ The `structure` gate enforces the [normative ECS structure contract](ecs.md#8-st
 Its limits and function/file allowlists are documented there. Treat allowlists
 as ratchets: split oversized code and remove its entry, rather than raising limits.
 
+### Repository-wide cleanup
+
+1. Pin the starting commit. Inventory tracked paths with `git ls-files` and run
+   `python3 tools/quality/maintenance-inventory.py` for the Rust census.
+   Record local changes separately. Check which files are generated, vendored,
+   published assets, or historical evidence before treating copies as candidates.
+2. Split the inventory by module so each reviewer sees implementation, tests,
+   and docs together. Scanners can read across boundaries. Give each editing
+   task one owner and an explicit file set; serialize tasks that share files
+   or change the same interface.
+3. For each candidate, identify the repeated maintenance decision, its owner,
+   the behavior at each caller, and a check that would catch a mistake.
+   Put accepted, retained, and deferred candidates with their reasons in the
+   working notes or PR. Text matches and line counts help prioritize inspection.
+4. Land small, independently reversible batches. Have another reviewer check
+   failure paths and public entry points. For fixture cleanup, compare test
+   identities and ignored cases. For merged tests, map old inputs and
+   assertions to retained cases. Keep public docs, compatibility constraints,
+   and independent expectations close to their consumers.
+5. Run the [checks for the affected surfaces](#validate-a-change). Compare
+   hot-path changes against the pinned baseline and keep inconclusive or
+   over-budget candidates separate. Report actual test results, environment
+   gaps, and how many places the next change will touch. Keep one-off scans
+   and timings with the review.
+
 ## Find the right code
 
 See [Architecture](architecture.md) for crate boundaries and [ECS](ecs.md) for
