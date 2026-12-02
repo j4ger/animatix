@@ -79,30 +79,34 @@ pub component Bicycle {
 
 pub component Roadside {
   disk: Ellipse, at: (671, 96), size: (119, 119), color: hex_color("efc577")
-  far: Path, color: mist,
+  far: Path, at: (400, 225), color: mist,
     commands: {
-      move_to(-50, 242), quad_to(114, 164, 201, 198), quad_to(281, 213, 362, 160),
-      quad_to(415, 131, 461, 164), quad_to(507, 194, 578, 143),
-      quad_to(681, 71, 759, 117), line_to(880, 177), line_to(880, 400),
-      line_to(-50, 400), close()
+      move_to(-450, 17), quad_to(-286, -61, -199, -27), quad_to(-119, -12, -38, -65),
+      quad_to(15, -94, 61, -61), quad_to(107, -31, 178, -82),
+      quad_to(281, -154, 359, -108), quad_to(485, -56, 560, -87), line_to(830, -40), line_to(830, 205),
+      line_to(-450, 175), close()
     }
-  near: Path, color: hex_color("97b4a3"),
+  near: Path, at: (400, 225), color: hex_color("97b4a3"),
     commands: {
-      move_to(-35, 305), quad_to(63, 239, 151, 256), quad_to(209, 269, 302, 237),
-      quad_to(395, 203, 483, 232), quad_to(549, 258, 643, 217),
-      quad_to(729, 175, 847, 214), line_to(847, 400), line_to(-35, 400), close()
+      move_to(-435, 80), quad_to(-337, 14, -249, 31), quad_to(-191, 44, -98, 12),
+      quad_to(-5, -22, 83, 7), quad_to(149, 33, 243, -8),
+      quad_to(329, -50, 447, -11), quad_to(590, 42, 710, -1), line_to(830, 0), line_to(830, 205), line_to(-435, 175), close()
     }
-  bank: Path, color: mist,
+  bank: Path, at: (400, 225), color: mist,
     commands: {
-      move_to(0, 328), quad_to(167, 280, 322, 305), quad_to(522, 329, 673, 284),
-      quad_to(743, 265, 800, 275), line_to(800, 390), line_to(0, 390), close()
+      move_to(-400, 103), quad_to(-233, 55, -78, 80), quad_to(122, 104, 273, 59),
+      quad_to(343, 40, 400, 50), quad_to(620, 21, 830, 59), line_to(830, 205), line_to(-400, 165), close()
     }
-  road: Rect, at: (400, 414), size: (840, 84), color: hex_color("e3d2ad")
-  seam: Line, from: (0, 373), to: (800, 373), stroke: ochre, stroke_width: 2
+}
+
+// The road shares the wheel's camera transform so the tire stays on the seam.
+pub component RoadSurface(dash_speed: Num) {
+  road: Rect, at: (680, 480), size: (1600, 214), color: hex_color("e3d2ad")
+  seam: Line, from: (-120, 373), to: (1480, 373), stroke: ochre, stroke_width: 2
   verges: Group {
-    for i in range(0, 11) {
+    for i in range(0, 16) {
       dash[i]: Line, from: (i*110, 400), to: (i*110+32, 400), stroke: paper, stroke_width: 3
     }
   }
-  always { self.verges.at = (-110 * fract(t * 3.47), 0) }
+  always { self.verges.at = (-110 * fract(t * dash_speed / 110), 0) }
 }

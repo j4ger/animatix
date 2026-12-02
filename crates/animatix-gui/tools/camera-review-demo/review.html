@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>运镜审片 · Animatix Studio</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #141717; --panel: #202424; --field: #191d1c; --line: #383f3c;
+  --ink: #eef2ee; --dim: #adb8b2; --mint: #b9ead0; --amber: #ffc382;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+* {box-sizing: border-box}
+body {margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "Inter","Noto Sans CJK SC",sans-serif}
+main {max-width: 1600px; margin: auto; padding: 0 clamp(10px,2.5vw,40px) 20px}
+h1,h2,p,dl,dd {margin: 0}
+header,.row,.tools,.transport,.controls,.clip,.phase {display: flex; align-items: center}
+header {height: 64px; gap: 14px}
+h1 {font-size: 17px; font-weight: 550}
+h2 {font-size: 15px; font-weight: 550}
+h1 {overflow: hidden; white-space: nowrap; text-overflow: ellipsis} select {background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; max-width: 35vw} .scope {max-height: 180px} .logo {width: 32px; height: 32px}
+.divider {height: 16px; width: 1px; background: var(--line)}
+.tools {margin-left: auto; gap: 4px}
+.mono,time,.ticks,dd {font-family: var(--mono); font-variant-numeric: tabular-nums}
+.meta {font-size: 12px; color: var(--dim)}
+button {font: inherit; color: inherit; cursor: pointer; touch-action: manipulation}
+.icon-button {display: grid; place-items: center; background: transparent; color: var(--dim); border: 1px solid transparent; border-radius: 6px; width: 38px; height: 36px}
+.icon,.edge svg {width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none}
+.icon-button:hover {background: #303733; color: var(--ink)}
+.icon-button[aria-pressed=true],.icon-button[aria-expanded=true] {background: #34463a; color: var(--mint); border-color: #4a6453}
+button:disabled {opacity: .35; cursor: default}
+button:focus-visible, input:focus-visible {outline: 2px solid var(--mint); outline-offset: 2px; z-index: 2}
+[hidden] {display: none !important}
+.workbench {background: var(--panel); border: 1px solid var(--line); border-radius: 9px; overflow: clip}
+.viewer {display: flex; align-items: stretch}
+.stage {background: #101313; display: grid; place-items: center; flex: 1; min-width: 0; padding: 12px; height: clamp(300px,calc(100svh - 261px),770px)}
+.screen {width: min(100%,calc((clamp(300px,100svh - 261px,770px) - 24px) * var(--ratio))); aspect-ratio: var(--ratio); position: relative; overflow: hidden}
+.screen img,.screen canvas {position: absolute; inset: 0; width: 100%; height: 100%}
+aside {width: 234px; padding: 20px 16px; border-left: 1px solid var(--line); background: var(--panel)}
+.row {gap: 8px}
+.subject {overflow-wrap: anywhere; margin: 16px 0 8px; font-size: 15px}
+.scope {background: var(--field); border: 1px solid var(--line); border-radius: 5px; display: block; width: 100%; height: auto}
+.scope line {stroke: var(--dim); stroke-dasharray: 3 4}
+.scope path {stroke: var(--mint); fill: none}
+.scope circle {stroke: var(--amber); fill: none}
+.readout {display: flex; justify-content: space-between; margin: 7px 0 16px; color: var(--dim); font-size: 12px}
+#distance {color: var(--ink)}
+dl {display: grid; grid-template-columns: auto 1fr; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px}
+dt {color: var(--dim)} dd {text-align: right}
+.transport {justify-content: space-between; min-height: 56px; padding: 6px 16px; border-top: 1px solid var(--line); gap: 8px}
+.transport > .row,.transport > .phase {flex: 1}
+.controls {gap: 3px}
+#play {width: 46px; background: var(--mint); color: #14251b}
+#play:hover {background: #d4f6e2}
+#play .icon {fill: currentColor; stroke-width: 1.2}
+.phase {justify-content: flex-end; gap: 7px; font-size: 12px; color: var(--dim)}
+.phase::before {content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--mint)}
+.phase.outside::before {background: transparent; border: 1px solid var(--dim)}
+.timeline {display: grid; grid-template-columns: 48px minmax(0,1fr); align-items: center; gap: 4px 12px; padding: 15px 20px 18px 12px; border-top: 1px solid var(--line)}
+.lane-icon {display: grid; place-items: center; color: var(--dim)}
+.ruler {position: relative; height: 28px; touch-action: none}
+.ticks {display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); background: repeating-linear-gradient(90deg,var(--line) 0 1px, transparent 1px 100%) left bottom / calc(100% / 24) 4px repeat-x; padding-bottom: 6px}
+#scrub {position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize}
+.ruler:has(:focus-visible) {outline: 1px solid var(--mint)}
+.lane {position: relative; height: 40px; border-radius: 5px; background: var(--field)}
+.clip,.edge {position: absolute; top: 2px; height: 36px}
+.clip {overflow: hidden; justify-content: center; gap: 6px; border-radius: 4px; border: 1px solid #728d7b; background: #35473d; color: #eff9ef; font: 12px var(--mono)}
+.clip[aria-pressed=true] {background: #395143; border-color: #9ac5a8}
+.clip::before,.clip::after {content: ""; position: absolute; top: 0; height: 100%; background: repeating-linear-gradient(115deg,transparent 0 5px,#c4e3d438 5px 6px)}
+.clip::before {left: 0; width: var(--entry)}.clip::after {right: 0; width: var(--exit)}
+.edge {border: none; background: transparent; border-radius: 4px; display: grid; place-items: center; color: #d8f6dd}
+.edge:hover,.edge:focus-visible {background: #73927c88}
+.needle {position: absolute; width: 1px; top: -28px; bottom: -2px; background: var(--amber); pointer-events: none}
+.needle::before {content: ""; position: absolute; top: -2px; left: -4px; width: 9px; height: 9px; background: var(--amber); clip-path: polygon(0 0,100% 0,100% 55%,50% 100%,0 55%)}
+#hint {position: fixed; z-index: 5; pointer-events: none; max-width: calc(100vw - 12px); padding: 5px 9px; background: #eef3ed; color: #17221c; border-radius: 4px; font-size: 12px; box-shadow: 0 2px 12px #0005}
+dialog {color: var(--ink); background: var(--panel); border: 1px solid var(--line); padding: 0; border-radius: 7px; width: min(800px,94vw)}
+dialog::backdrop {background: #0009} dialog .row {border-bottom: 1px solid var(--line); padding: 8px 14px} #close {margin-left: auto}
+pre {max-height: 58vh; overflow: auto; margin: 0; padding: 10px 0; font: 13px/1.7 var(--mono)}
+pre span {display: block; width: max-content; min-width: 100%; padding: 0 16px}pre b {display: inline-block; width: 3em; color: var(--dim); font-weight: 400}pre .active {background: #344b3c}
+@media(max-width: 760px) {
+  header {gap: 8px; height: 52px} .stage {height: auto; padding: 5px} .screen {width: 100%}
+  .viewer {flex-direction: column} aside {order: 1; width: 100%; border-left: 0; border-top: 1px solid var(--line); padding: 12px 14px}
+  aside:not([hidden]) {display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 0 16px}
+  aside h2 {grid-column: 1/-1}.subject {overflow-wrap: anywhere; margin: 5px 0}dl {grid-column: 2; grid-row: 2 / 5; align-self: center; border: 0; padding: 0; gap: 5px}.readout {margin-bottom: 0}
+  .transport {padding: 5px 7px; gap: 3px}.total,.format {display: none}.timeline {grid-template-columns: 23px 1fr; gap: 3px 5px; padding: 10px 9px}
+  .icon-button {width: 34px}.controls {gap: 0}.phase {font-size: 11px}.edge svg {width: 14px}
+}
+@media(max-width: 410px) {.transport {flex-wrap: wrap}.phase {flex-basis: auto!important}.logo {width: 25px;height: 25px} dd {font-size: 11px}}
+</style>
+<main>
+  <header aria-label="Animatix Studio">
+    <img class="logo" alt="Animatix Studio" src="__BRAND__">
+    <span class="divider"></span><h1>运镜审片</h1>
+    <div class="tools" aria-label="审片工具">
+      <select id="selection" aria-label="选择镜头" hidden></select><span class="format meta mono"></span>
+      <button id="guides" class="icon-button" aria-label="构图辅助线" aria-keyshortcuts="G" aria-pressed="false" data-tip="G · 十字为基础锚点，菱形为预期锁定位置，圆环为主体。"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3H4v4m12-4h4v4M4 17v4h4m12-4v4h-4M8 12h8m-4-4v8"/></svg></button>
+      <button id="source" class="icon-button" aria-label="定位到源码"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-14-2 18"/></svg></button>
+      <button id="inspect" class="icon-button" aria-label="镜头检查器" aria-keyshortcuts="I" data-tip="I" aria-expanded="false" aria-controls="detail"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3z M15 4v16"/></svg></button>
+    </div>
+  </header>
+  <div class="workbench">
+    <div class="viewer">
+      <section class="stage" aria-label="成片预览"><div class="screen">
+        <img id="picture" alt="当前场景画面"><canvas id="overlay"  aria-hidden="true"></canvas>
+      </div></section>
+      <aside id="detail" aria-label="镜头检查器" hidden>
+        <h2>跟拍</h2><p class="subject mono" id="target"></p>
+        <svg class="scope" viewBox="0 0 160 90" role="img" aria-label="画面构图，橙色圆环为主体，十字为基础锚点，菱形为预期锁定位置">
+          <line id="offset"></line><path id="cross"></path><path id="aim" d="M0 -3l3 3-3 3-3-3z"></path><circle id="dot" r="3.5"></circle>
+        </svg>
+        <div class="readout"><span>距锁定位置</span><span class="mono" id="distance"></span></div>
+        <dl><dt id="composition-label">锚点</dt><dd id="anchor"></dd><dt>区间</dt><dd id="interval"></dd><dt>两端过渡</dt><dd id="ramp"></dd><dt>进出曲线</dt><dd id="ease"></dd><dt id="smooth-label" hidden>跟拍平滑</dt><dd id="smooth" hidden></dd></dl>
+      </aside>
+    </div>
+    <nav class="transport" aria-label="播放控制">
+      <div class="row"><time id="clock"></time><span class="total meta mono" id="total"></span></div>
+      <div class="controls">
+        <button id="prev" class="icon-button" aria-label="上一帧" data-tip="←"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 6-6 6 6 6m7-12-6 6 6 6"/></svg></button>
+        <button id="play" class="icon-button" aria-label="播放" data-tip="空格"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path id="play-glyph" d="M6 3.8 20 12 6 20.2z"/><path id="pause-glyph" d="M6 4h4v16H6z M14 4h4v16h-4z" hidden/></svg></button>
+        <button id="next" class="icon-button" aria-label="下一帧" data-tip="→"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 6 6 6-6 6m7-12 6 6-6 6"/></svg></button>
+        <button id="loop" class="icon-button" aria-label="循环选中区间" aria-pressed="false"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13m-4-4 4 4-4 4M20 13v2a3 3 0 0 1-3 3H4m4-4-4 4 4 4"/></svg></button>
+      </div>
+      <span class="phase" id="phase"></span>
+    </nav>
+    <section class="timeline" aria-label="镜头时间轴">
+      <span></span><div class="ruler"><div class="ticks" id="ticks"></div><input type="range" id="scrub" min="0" step="1" aria-label="播放头" data-tip="拖动定位，左右键逐帧查看。"></div>
+      <span class="lane-icon" aria-label="镜头轨" role="img"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h12v12H3z M15 10l6-4v12l-6-4"/></svg></span>
+      <div class="lane">
+        <button class="clip" id="shot" aria-label="选中跟拍区间" aria-pressed="false"></button>
+        <button class="edge" id="entry" aria-label="查看渐入中点"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17h3c4 0 5-10 9-10h6"/></svg></button>
+        <button class="edge" id="exit" aria-label="查看渐出中点"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3c4 0 5 10 9 10h6"/></svg></button>
+        <div class="needle" id="needle"></div>
+      </div>
+    </section>
+  </div>
+</main>
+<dialog id="dialog" aria-label="场景源码"><div class="row"><strong>源码</strong><span class="meta mono" id="location"></span><button class="icon-button" id="close" aria-label="关闭源码" data-tip="Esc"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><pre id="code"></pre></dialog>
+<div id="hint" role="tooltip" hidden></div>
+<script>
+'use strict';
+const shot = /* SHOT_DATA */ null;
+const el = id => document.getElementById(id);
+const {fps, length, shots, size: [width, height]} = shot;
+const last = shot.frames.length - 1;
+const ctx = el('overlay').getContext('2d');
+el('overlay').width = width; el('overlay').height = height;
+document.documentElement.style.setProperty('--ratio', width/height);
+document.querySelector('.format').textContent = width + ' × ' + height;
+document.title = shot.file + ' · Animatix Studio';
+document.querySelector('h1').textContent = shot.file;
+const scopeScale = 160 / width;
+document.querySelector('.scope').setAttribute('viewBox', '0 0 160 ' + height*scopeScale);
+let frame = 0, playing = false, guides = true, looping = false;
+let origin = 0, previousPicture = -1;
+let current, start, end, edge, exitStart, firstShot, afterShot;
+const secs = s => s.toFixed(2);
+const stamp = s => String(Math.floor(s/60)).padStart(2, '0') + ':' + secs(s%60).padStart(5, '0');
+const percent = t => (length ? t/length*100 : 0) + '%';
+const timeAt = i => Math.min(length, i/fps);
+const subjectName = s => (shot.composition ? s.scene + ' · ' : '') +
+  (s.subject.target ?? s.subject.targets.join(' + '));
+function pressed(id, state) { el(id).setAttribute('aria-pressed', String(state)); }
+el('scrub').max = last;
+el('total').textContent = '/ ' + stamp(length) + ' · ' + fps + ' fps';
+for (let i = 0; i <= 4; i++) {
+  const tick = document.createElement('span');
+  tick.textContent = Number((i*length/4).toFixed(2)) + 's'; el('ticks').append(tick);
+}
+shots.forEach((s, i) => el('selection').add(new Option(subjectName(s), i)));
+el('selection').hidden = shots.length < 2;
+function configure(index) {
+  current = shots[index];
+  start = current ? current.start_ms/1000 : 0;
+  end = current ? Math.min(current.end_ms/1000, current.scene_end_ms/1000, length) : length;
+  edge = current ? (current.end_ms-current.start_ms)/1000*current.ramp : 0;
+  exitStart = current ? current.end_ms/1000 - edge : end;
+  firstShot = Math.min(last, Math.ceil(start*fps-1e-9));
+  afterShot = current ? Math.min(last+1, Math.ceil(end*fps-1e-9)) : last+1;
+  const group = current?.subject.kind === 'frame';
+  const target = current ? subjectName(current) : '';
+  el('guides').disabled = el('inspect').disabled = !current;
+  el('shot').hidden = !current;
+  el('loop').disabled = afterShot <= firstShot || !last;
+  el('shot').textContent = el('target').textContent = target;
+  el('shot').setAttribute('aria-label', '选中镜头 ' + target);
+  el('shot').style.left = percent(start); el('shot').style.width = percent(end-start);
+  el('detail').querySelector('h2').textContent = group ? '群组取景' : '跟拍';
+  document.querySelector('.scope').toggleAttribute('hidden', group);
+  document.querySelector('.readout').hidden = group;
+  el('composition-label').textContent = group ? '边距 / 最大倍率' : '锚点';
+  el('anchor').textContent = group ? current.subject.padding + ' px / ' + current.subject.max_zoom + '×' : '—';
+  el('interval').textContent = secs(start) + ' – ' + secs(end) + ' s';
+  el('ramp').textContent = '各 ' + secs(edge) + ' s';
+  el('ease').textContent = current?.ease ?? '';
+  el('smooth-label').hidden = el('smooth').hidden = !current?.smooth_ms;
+  el('smooth').textContent = (current?.smooth_ms ?? 0) + ' ms';
+  el('guides').dataset.tip = group ? 'G · 显示安全边距' : 'G · 十字为基础锚点，菱形为预期锁定位置，圆环为主体。';
+  for (const [id, begin] of [['entry', start], ['exit', exitStart]]) {
+    const visible = Math.max(0, Math.min(edge, end-begin));
+    el('shot').style.setProperty('--'+id, (end > start ? visible/(end-start)*100 : 0) + '%');
+    el(id).hidden = visible === 0;
+    el(id).style.left = percent(begin); el(id).style.width = percent(visible);
+    el(id).onclick = () => selectShot(Math.round((begin+visible/2)*fps));
+  }
+  el('code').querySelector('.active')?.classList.remove('active');
+  if (current?.line) el('code').children[current.line-1]?.classList.add('active');
+  el('location').textContent = shot.file + (current?.line ? ':' + current.line : '');
+  if (el('loop').disabled) { looping = false; pressed('loop', false); }
+  selectShot(firstShot);
+}
+const images = shot.pictures.map(data => {
+  const img = new Image(); img.src = 'data:image/webp;base64,' + data; return img;
+});
+function drawGuides(x, y, ax, ay, tx, ty) {
+  ctx.save(); ctx.strokeStyle = '#c6f4d9'; ctx.lineWidth = 2;
+  if (Math.hypot(ax - tx, ay - ty) > 3) {
+    ctx.setLineDash([2, 6]); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(tx, ty-8); ctx.lineTo(tx+8, ty);
+    ctx.lineTo(tx, ty+8); ctx.lineTo(tx-8, ty); ctx.closePath(); ctx.stroke();
+  }
+  if (Math.hypot(x - tx, y - ty) > 15) {
+    ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
+  }
+  ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(ax-12, ay); ctx.lineTo(ax+12, ay);
+  ctx.moveTo(ax, ay-12); ctx.lineTo(ax, ay+12); ctx.stroke();
+  ctx.strokeStyle = '#ffc382'; ctx.beginPath(); ctx.arc(x, y, 17, 0, Math.PI*2); ctx.stroke(); ctx.restore();
+}
+function scopePoint(id, xAttr, yAttr, x, y) {
+  el(id).setAttribute(xAttr, x * scopeScale);
+  el(id).setAttribute(yAttr, y * scopeScale);
+}
+function paint() {
+  const t = timeAt(frame), picture = shot.frames[frame];
+  if (previousPicture !== picture) { el('picture').src = images[picture].src; previousPicture = picture; }
+  el('clock').textContent = stamp(t); el('scrub').value = frame;
+  el('scrub').setAttribute('aria-valuetext', secs(t) + ' 秒'); el('needle').style.left = percent(t);
+  el('prev').disabled = frame === 0; el('next').disabled = frame === last;
+  ctx.clearRect(0, 0, width, height);
+  const inInterval = current && t >= start && t < end;
+  const active = inInterval && current.scene === shot.samples[frame][3];
+  const group = current?.subject.kind === 'frame';
+  const [anchor, aim, actual] = active ? shot.samples[frame] : [];
+  el('phase').textContent = !current ? '全片' : inInterval && !active ? '转场中' : !active ? '区间外' : t < start+edge ? '渐入' :
+    t >= exitStart ? '渐出' : group ? '群组取景' : '完整跟随';
+  el('phase').classList.toggle('outside', !active);
+  if (group) {
+    if (active && guides) {
+      const pad = current.subject.padding;
+      ctx.save(); ctx.strokeStyle = '#c6f4d9'; ctx.lineWidth = 2; ctx.setLineDash([5,5]);
+      ctx.strokeRect(pad, pad, width-2*pad, height-2*pad); ctx.restore();
+    }
+    return;
+  }
+  el('anchor').textContent = anchor ? anchor.map((v,i) =>
+    Math.round(v / shot.size[i] * 100) + '%').join(' / ') : '—';
+  el('distance').textContent = aim && actual ? Math.hypot(actual[0]-aim[0],actual[1]-aim[1]).toFixed(1) + ' px' : '—';
+  if (!el('detail').hidden) {
+    if (anchor) {
+      el('cross').setAttribute('d', `M ${anchor[0]*scopeScale-5} ${anchor[1]*scopeScale} h10 m-5 -5 v10`);
+      scopePoint('offset', 'x1', 'y1', ...anchor);
+    }
+    if (aim) {
+      scopePoint('offset', 'x2', 'y2', ...aim);
+      el('aim').setAttribute('transform', `translate(${aim[0]*scopeScale} ${aim[1]*scopeScale})`);
+    }
+    if (actual) scopePoint('dot', 'cx', 'cy', ...actual);
+    for (const [id, value] of [['cross',anchor],['aim',aim],['dot',actual],['offset',anchor && aim]])
+      el(id).toggleAttribute('hidden', !value);
+  }
+  if (anchor && aim && actual && guides) drawGuides(...actual, ...anchor, ...aim);
+}
+function setPlaying(value) {
+  playing = value;
+  el('play-glyph').toggleAttribute('hidden', playing);
+  el('pause-glyph').toggleAttribute('hidden', !playing);
+  el('play').setAttribute('aria-label', playing ? '暂停' : '播放');
+}
+function pause() {
+  setPlaying(false);
+}
+let request = 0;
+function tick(now) {
+  if (!playing) return;
+  let nextFrame = Math.floor((now-origin)*fps/1000);
+  if (looping && nextFrame >= afterShot) nextFrame = firstShot + (nextFrame-firstShot) % (afterShot-firstShot);
+  frame = Math.max(0, Math.min(last, nextFrame)); paint();
+  if (frame === last && !looping) { pause(); return; }
+  request = requestAnimationFrame(tick);
+}
+function togglePlay() {
+  if (playing) { pause(); return; }
+  if (looping && (frame < firstShot || frame >= afterShot)) frame = firstShot;
+  else if (frame === last) frame = 0;
+  setPlaying(true);
+  origin = performance.now() - frame*1000/fps; cancelAnimationFrame(request); request = requestAnimationFrame(tick);
+}
+function seek(value) { pause(); frame = Math.max(0, Math.min(last, value)); paint(); }
+function selectShot(at) {
+  pressed('shot', true);
+  pressed('guides', guides);
+  seek(at);
+}
+el('shot').onclick = () => selectShot(frame < firstShot || frame >= afterShot ? firstShot : frame);
+el('selection').onchange = () => configure(Number(el('selection').value));
+el('guides').onclick = () => { guides = !guides; pressed('guides', guides); paint(); };
+el('loop').onclick = () => {
+  looping = !looping; pressed('loop', looping);
+  if (looping && (frame < firstShot || frame >= afterShot)) frame = firstShot;
+  origin = performance.now() - frame*1000/fps; paint();
+};
+el('play').onclick = togglePlay; el('prev').onclick = () => seek(frame-1); el('next').onclick = () => seek(frame+1);
+el('scrub').oninput = e => seek(Number(e.target.value));
+document.addEventListener('keydown', e => {
+  if (el('dialog').open || e.altKey || e.metaKey || e.ctrlKey) return;
+  if (!e.repeat && e.key.toLowerCase() === 'i') el('inspect').click();
+  if (!e.repeat && e.key.toLowerCase() === 'g') el('guides').click();
+  if (e.code === 'Space' && (!e.target.closest('button') || e.target.closest('.lane'))) { e.preventDefault(); togglePlay(); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); seek(frame + (e.key === 'ArrowLeft' ? -1 : 1)); }
+});
+shot.source.trimEnd().split('\n').forEach((line, i) => {
+  const row = document.createElement('span'), number = document.createElement('b');
+  number.textContent = i+1; row.append(number, line);
+  el('code').append(row);
+});
+el('source').onclick = () => { pause(); el('dialog').showModal(); el('code').querySelector('.active')?.scrollIntoView({block:'center'}); };
+el('close').onclick = () => el('dialog').close();
+const hint = el('hint');
+let hintOwner, hintTimer;
+function hideHint() {
+  clearTimeout(hintTimer);
+  hint.hidden = true;
+  hintOwner?.removeAttribute('aria-describedby');
+  hintOwner = null;
+}
+function showHint(control, delay) {
+  hideHint();
+  if (!control || control.disabled) return;
+  hintOwner = control;
+  hintTimer = setTimeout(() => {
+    const label = control.getAttribute('aria-label');
+    hint.textContent = [label, control.dataset.tip].filter(Boolean).join(' · ');
+    (control.closest('dialog') || document.body).append(hint);
+    hint.hidden = false;
+    control.setAttribute('aria-describedby', 'hint');
+    const box = control.getBoundingClientRect();
+    const left = box.left + (box.width - hint.offsetWidth) / 2;
+    const below = box.bottom + 6;
+    hint.style.left = Math.max(6, Math.min(innerWidth - hint.offsetWidth - 6, left)) + 'px';
+    hint.style.top = (below + hint.offsetHeight <= innerHeight - 6 ? below : box.top - hint.offsetHeight - 6) + 'px';
+  }, delay);
+}
+const hintSelector = 'button[aria-label],input[data-tip]';
+document.addEventListener('pointerover', e => {
+  const control = e.target.closest(hintSelector);
+  if (e.pointerType !== 'touch' && control && control !== hintOwner) showHint(control, 350);
+});
+document.addEventListener('pointerout', e => {
+  if (hintOwner?.contains(e.target) && !hintOwner.contains(e.relatedTarget)) hideHint();
+});
+document.addEventListener('focusin', e => {
+  if (e.target.matches(hintSelector) && e.target.matches(':focus-visible')) showHint(e.target, 0);
+});
+document.addEventListener('focusout', hideHint);
+document.addEventListener('click', hideHint);
+document.addEventListener('pointerdown', hideHint);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideHint(); });
+window.addEventListener('resize', hideHint);
+window.addEventListener('scroll', hideHint, true);
+
+el('inspect').onclick = () => {
+  const open = el('detail').hidden;
+  el('detail').hidden = !open;
+  el('inspect').setAttribute('aria-expanded', String(open));
+  paint();
+};
+
+configure(0);
+</script>
+</html>

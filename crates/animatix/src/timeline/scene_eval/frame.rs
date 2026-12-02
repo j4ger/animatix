@@ -15,6 +15,7 @@ pub(super) struct FrameEvaluation<'a> {
         &'a std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
     pub(super) needs_frame_env: bool,
     pub(super) has_child_orders: bool,
+    pub(super) camera_follow_aim: Option<[f64; 2]>,
     pub(super) bg_color: [f32; 4],
     pub(super) runtime_input_key: u64,
     pub(super) scene: crate::scene::Scene,
@@ -275,6 +276,7 @@ impl Timeline {
             Some(cached.program.clone())
         } else {
             Some(crate::timeline::scene_program::SceneProgram {
+                camera_follow_aim: cached.program.camera_follow_aim,
                 dimensions: cached.dimensions,
                 background: cached.program.background,
                 scene: cached.program.scene.clone(),
@@ -574,6 +576,7 @@ impl Timeline {
             scene,
             hit_regions,
             program_items: None,
+            camera_follow_aim: None,
             overrides,
             frame_env,
         }
@@ -665,6 +668,7 @@ impl Timeline {
             dimensions: state.scene_dimensions,
             background: state.bg_color,
             scene: state.scene,
+            camera_follow_aim: state.camera_follow_aim,
             items: state.program_items.take().unwrap_or_default(),
             suppressed_items: Vec::new(),
             precise_bounds: program_bounds,

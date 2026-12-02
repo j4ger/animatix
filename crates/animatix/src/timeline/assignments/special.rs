@@ -139,23 +139,15 @@ impl Timeline {
         false
     }
 
-    /// Handle variable-field and camera assignments; returns whether handled.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn assign_variable_or_camera(
+    fn assign_object_field(
         &mut self,
         target: &[TargetSegment],
         property: &str,
         value: &Expr,
-        modifiers: &[Modifier],
         eval_env: &Environment,
         time_ms: f64,
-        t_start_ms: u64,
-        t_end_ms: u64,
-        easing: Easing,
         diagnostics: &mut Vec<Diagnostic>,
-        assignment_subject: &str,
     ) -> bool {
-        // ── Variable field assignment (e.g., `p.x = 30` where `p` is a variable holding an Object)
         if target.len() == 1 {
             let var_name = target[0].label_str();
             // Check if this variable exists as a variable track holding an Object value
@@ -190,6 +182,28 @@ impl Timeline {
                 return true;
             }
         }
+        false
+    }
+
+    /// Handle variable-field and camera assignments; returns whether handled.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn assign_variable_or_camera(
+        &mut self,
+        target: &[TargetSegment],
+        property: &str,
+        value: &Expr,
+        modifiers: &[Modifier],
+        eval_env: &Environment,
+        time_ms: f64,
+        t_start_ms: u64,
+        t_end_ms: u64,
+        easing: Easing,
+        diagnostics: &mut Vec<Diagnostic>,
+        assignment_subject: &str,
+    ) -> bool {
+        if self.assign_object_field(target, property, value, eval_env, time_ms, diagnostics) {
+            return true;
+        }
 
         // The scene camera is addressed by a reserved name, not by a track, so
         // it is matched before target resolution — there is no actor called
@@ -199,6 +213,14 @@ impl Timeline {
             .is_some_and(|segment| segment.label_str() == crate::timeline::camera::CAMERA_TARGET)
         {
             if !validate_direct_camera_target(target, assignment_subject, diagnostics) {
+                return true;
+            }
+            if matches!(property, "follow" | "frame") {
+                if let Err(diagnostic) = self.bind_camera_shot(
+                    property, value, modifiers, eval_env, t_start_ms, t_end_ms, easing,
+                ) {
+                    diagnostics.push(*diagnostic);
+                }
                 return true;
             }
             if crate::timeline::camera::is_focus(property) {
@@ -224,57 +246,55 @@ impl Timeline {
                     return true;
                 };
 
-                let padding = modifiers
-                    .iter()
-                    .find_map(|m| {
-                        if m.name.as_deref() == Some("padding") {
-                            match &m.value {
-                                crate::ast::Expr::Num(n) => Some(*n as f32),
-                                _ => None,
-                            }
-                        } else {
-                            None
-                        }
-                    })
-                    .unwrap_or(40.0);
-
-                let dimensions = self
-                    .configured_canvas_size()
-                    .map_or_else(crate::timeline::SceneDimensions::default, |(width, height)| {
-                        crate::timeline::SceneDimensions { width, height }
-                    });
+                let dimensions = self.canvas_dimensions();
+                let padding =
+                    match crate::timeline::camera::framing_padding(modifiers, eval_env, dimensions)
+                    {
+                        Ok(value) => value,
+                        Err(message) => {
+                            diagnostics.push(
+                                Diagnostic::error(
+                                    DiagnosticCode::InvalidPropertyValue,
+                                    DiagnosticPhase::Build,
+                                    message,
+                                )
+                                .with_subject(assignment_subject),
+                            );
+                            return true;
+                        },
+                    };
                 let overrides = Default::default();
                 let frame = Self::point_query_frame(t_start_ms, dimensions, &overrides);
-                if let Some(bounds) = self
-                    .world
-                    .get_id(&label)
-                    .and_then(|id| self.actor_point_geometry(id, &frame, false))
-                    .map(|(bounds, _)| bounds)
-                {
-                    let pos = [bounds.center().x as f32, bounds.center().y as f32];
-                    let w = (bounds.width() as f32).max(1.0);
-                    let h = (bounds.height() as f32).max(1.0);
-                    let view_w = dimensions.width as f32;
-                    let view_h = dimensions.height as f32;
-                    let target_zoom = ((view_w - 2.0 * padding) / w)
-                        .min((view_h - 2.0 * padding) / h)
-                        .clamp(0.1, 10.0);
-                    let scene_center = [view_w / 2.0, view_h / 2.0];
-                    let target_pan = [
-                        -target_zoom * (pos[0] - scene_center[0]),
-                        -target_zoom * (pos[1] - scene_center[1]),
-                    ];
+                if let Some((id, bounds)) = self.world.get_id(&label).and_then(|id| {
+                    self.actor_point_geometry(id, &frame, false).map(|(bounds, _)| (id, bounds))
+                }) {
+                    let weight = self.camera_weight(id);
+                    if weight == 0.0 {
+                        diagnostics.push(
+                            Diagnostic::warning(
+                                DiagnosticCode::InvalidAssignmentTarget,
+                                DiagnosticPhase::Build,
+                                format!(
+                                    "Cannot frame '{label}': its root is fixed to the viewport"
+                                ),
+                            )
+                            .with_subject(assignment_subject),
+                        );
+                        return true;
+                    }
+                    let (pan, target_zoom) =
+                        self.camera.fit_bounds(bounds, dimensions, padding, t_end_ms, weight);
 
                     self.camera.assign(
                         "pan",
-                        &Value::Vec2([target_pan[0] as f64, target_pan[1] as f64]),
+                        &Value::Vec2([pan.x, pan.y]),
                         t_start_ms,
                         t_end_ms,
                         easing,
                     );
                     self.camera.assign(
                         "zoom",
-                        &Value::Num(target_zoom as f64),
+                        &Value::Num(target_zoom),
                         t_start_ms,
                         t_end_ms,
                         easing,

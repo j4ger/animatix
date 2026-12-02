@@ -88,6 +88,9 @@ pub(crate) struct DisplayTextFact {
 /// Measurements at one sample time.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FrameFact {
+    /// Screen-space anchor and tracked point when a single scene owns the frame.
+    pub camera_follow_points: Option<animatix::timeline::CameraFollowPoints>,
+    pub camera_follow_aim: Option<[f64; 2]>,
     /// Sample time in seconds.
     pub time_s: f64,
     /// Active scene label (`a -> b` during a transition).
@@ -138,9 +141,49 @@ pub(crate) struct RedundantKeyframeFact {
     pub time_s: f64,
 }
 
+/// A scene-local shot placed on the document's global playback clock.
+#[derive(Clone, Debug)]
+pub(crate) struct ReviewCameraShot {
+    pub scene: String,
+    pub offset_ms: u64,
+    pub scene_end_ms: u64,
+    pub info: animatix::timeline::CameraShotInfo,
+}
+
+fn collect_camera_shots(target: &BuildTarget) -> Vec<ReviewCameraShot> {
+    use animatix::timeline::Timeline;
+    let mut shots = Vec::new();
+    let mut append = |name: &str, timeline: &Timeline, start_s: f64, length_s: f64| {
+        let offset_ms = (start_s * 1000.).round() as u64;
+        let duration_ms = (length_s * 1000.).round() as u64;
+        shots.extend(timeline.camera_shots().into_iter().filter(|s| s.start_ms < duration_ms).map(
+            |info| ReviewCameraShot {
+                scene: name.to_owned(),
+                offset_ms,
+                scene_end_ms: offset_ms + duration_ms,
+                info,
+            },
+        ));
+    };
+    match target {
+        BuildTarget::SingleScene(timeline) => {
+            append("main", timeline, 0., timeline.playback_duration_seconds())
+        },
+        BuildTarget::MultiScene(composition) => {
+            for (name, start_s) in &composition.scene_start_times {
+                let scene = &composition.scenes[name];
+                append(name, &scene.timeline, *start_s, scene.duration_s);
+            }
+            shots.sort_by_key(|s| s.offset_ms + s.info.start_ms);
+        },
+    }
+    shots
+}
+
 /// Target-level identity.
 #[derive(Clone, Debug)]
 pub(crate) struct TargetFacts {
+    pub camera_shots: Vec<ReviewCameraShot>,
     pub kind: TargetKind,
     pub duration_s: f64,
     pub width: u32,
@@ -280,6 +323,7 @@ pub(crate) fn collect_facts(
     Ok(ReviewFacts {
         display_width,
         target: TargetFacts {
+            camera_shots: collect_camera_shots(target),
             kind: target_kind,
             duration_s: super::samples::target_duration_s(target),
             width: dimensions.width,
@@ -516,7 +560,20 @@ pub(super) fn evaluate_frame(
         })
         .count();
     let state_digest = frame_state_digest(&actor_frames);
+    let camera_follow_aim = match program_frame.parts.as_slice() {
+        [part] => part.program.camera_follow_aim,
+        _ => None,
+    };
+    let camera_follow_points = match program_frame.parts.as_slice() {
+        [part] if camera_follow_aim.is_some() => part.timeline.camera_follow_points(
+            animatix::time::sample_tick_millis(part.local_time_s),
+            dimensions,
+        ),
+        _ => None,
+    };
     Ok(FrameFact {
+        camera_follow_points,
+        camera_follow_aim,
         time_s,
         scene: program_frame.scene,
         cast,

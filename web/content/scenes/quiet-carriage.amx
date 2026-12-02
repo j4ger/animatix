@@ -2,11 +2,12 @@ import "../templates/films/carriage.amx"
 
 config { canvas_size:(960,560), duration:16 }
 let speaker_level = 1
+let window_center = (243,248)
 
 #0s
 #cue:train
   scene.background_color = dusk
-  shot: Group, at:(480,248), scale:1.42 {
+  shot: Group, at:window_center {
     seat: WindowSeat
   }
   signal: PressureScope, at:(711,244), level:speaker_level, opacity:0
@@ -15,21 +16,28 @@ let speaker_level = 1
     trace.from = shot.seat.view.phones.pickup.mic.center
     trace.to = signal.ear_port.center
   }
-  caption: Text, at:(480,502), text:"A low note follows the train.", font_size:30,
+  caption: Text, camera_follow:false, at:(480,502), text:"A low note follows the train.", font_size:30,
     font_weight:650, color:hex_color("fff2d9")
+  camera.zoom = 1.42
+  camera.follow = shot.seat.view.phones.pickup.mic.center [1.1s, anchor:(0.615,0.55)]
 #1.1s
+  camera.zoom = 1.54 [0.95s, ease:ease_in_out]
+  camera.follow = shot.seat.view.phones.pickup.mic.center [1.1s,
+    anchor:(0.615,0.55), anchor_to:(0.57,0.535), ease:ease_in_out]
   shot.seat.view.phones.pickup.ring.opacity = 1 [0.45s]
 #2.2s
-  shot.at = (243,248) [1.3s, ease:ease_in_out]
-  shot.scale = 1 [1.3s, ease:ease_in_out]
-#3.5s
+  // Land on the mic's wide-shot position before drawing the signal path.
+  camera.zoom = 1 [1.65s, ease:ease_in_out]
+  camera.follow = shot.seat.view.phones.pickup.mic.center [1.65s,
+    anchor:(0.57,0.535), ease:ease_in_out,
+    anchor_to:((window_center.x + pickup_at.x)/scene_width, (window_center.y + pickup_at.y)/scene_height)]
+#3.85s
   trace.stroke_progress = 1 [0.65s, ease:ease_out]
-  signal.opacity = 1 [0.9s]
+  signal.opacity = 1 [0.65s, delay:0.2s, ease:ease_in_out]
 #4.8s
   caption.text = "The speaker pushes when the rumble pulls."
   signal.input.graph.anti.opacity = 1 [0.5s]
   signal.driver.opacity = 1 [0.5s]
-  shot.seat.view.phones.scale = 1.19 [1.4s, ease:ease_in_out]
 #8s
 #cue:speaker
   caption.text = "Peaks meet troughs. The wave at your ear shrinks."

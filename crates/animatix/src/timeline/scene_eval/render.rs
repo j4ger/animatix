@@ -559,6 +559,9 @@ impl Timeline {
             && coeffs[5] - half_extent < scene_dimensions.height as f64;
         if !draws_self
             || (!is_visible
+                // Endpoint-defined strokes can cross the entire viewport while
+                // their layout origin and nominal size are outside it.
+                && !matches!(self.world.caps(node_id).shape, Some(crate::timeline::ShapeKind::Line | crate::timeline::ShapeKind::Arrow))
                 && !self.eval_caches.capturing_subtree.get()
                 && !self.world.snapshots.contains(node_id)
                 && !node_overrides.is_some_and(|values| values.contains_key("commands"))

@@ -331,7 +331,7 @@ impl Timeline {
                 .and_then(|positions| positions.get_by_id(id).copied());
             (pose.local_transform, pose.opacity, position)
         } else if projected && self.camera_used.get() {
-            let camera = self.camera.affine(
+            let camera = self.camera.sample(
                 frame.time_ms,
                 frame.scene_dimensions,
                 frame.overrides.get(super::camera::CAMERA_TARGET),
@@ -352,27 +352,28 @@ impl Timeline {
         (transform, parent_transform)
     }
 
-    pub(crate) fn root_camera_affine(&self, id: EntityId, camera: Affine) -> Affine {
-        if !self.camera_exempt_present.get() {
-            return camera;
+    pub(crate) fn camera_weight(&self, mut id: EntityId) -> f64 {
+        while let Some(parent) = self.world.hierarchy(id).parent {
+            id = parent;
         }
         let meta = self.world.meta(id);
-        if !meta.camera_follow || meta.parallax == 0.0 {
-            return Affine::IDENTITY;
+        if meta.camera_follow {
+            f64::from(meta.parallax)
+        } else {
+            0.0
         }
-        if (meta.parallax - 1.0).abs() < f32::EPSILON {
-            return camera;
+    }
+
+    pub(crate) fn root_camera_affine(
+        &self,
+        id: EntityId,
+        camera: super::camera::CameraFrame,
+    ) -> Affine {
+        if self.camera_exempt_present.get() {
+            camera.for_layer(self.camera_weight(id))
+        } else {
+            camera.full
         }
-        let p = f64::from(meta.parallax);
-        let [a, b, c, d, e, f] = camera.as_coeffs();
-        Affine::new([
-            1.0 + p * (a - 1.0),
-            p * b,
-            p * c,
-            1.0 + p * (d - 1.0),
-            p * e,
-            p * f,
-        ])
     }
 
     pub(crate) fn point_query_frame<'a>(

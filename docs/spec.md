@@ -1305,6 +1305,8 @@ Shorthand forms are accepted:
 
 ### Scene Camera
 
+For a runnable portrait/landscape example and an offline shot inspector, see [Authoring and reviewing camera moves](camera.md).
+
 `camera` is a reserved assignment target — not an actor — naming one scene-wide
 transform applied to every root node. It has three axes, each keyframable, each
 defaulting to the identity:
@@ -1325,7 +1327,59 @@ camera.zoom = 1.0 [700ms]
 
 `camera.focus = card [800ms, padding: 40]` samples the actor's transformed
 layout bounds at the start of the cue and generates pan and zoom keyframes
-for the configured viewport. A later cue can reframe a moving actor.
+for the configured viewport. Framing accounts for the rotation already keyed
+at the end of the cue and for the target root's parallax. Declare simultaneous
+rotation before the focus assignment. A viewport-fixed target has no camera
+motion to solve and receives a diagnostic. A later cue can reframe a moving actor.
+
+Use a bounded follow shot to keep a moving point framed. The anchor is a
+fraction of the viewport, with `(0, 0)` at its top left. It defaults to the
+center. Each end of the shot spends the `ramp` fraction of the duration
+easing into or out of the lock (0–0.5, default 0 for an immediate lock).
+
+```amx
+#1s
+camera.follow = marker.center [4s, anchor: (0.4, 0.5), ramp: 0.15, ease: ease_in_out]
+camera.zoom = 1.8 [600ms]
+```
+
+Optional `lead: (96, 0)` reserves up to 96 screen pixels in the direction of horizontal travel. Each axis has an independent nonnegative limit. A centered 400 ms motion sample, clipped to the shot, smoothly recenters a stationary subject and is independent of playback order.
+
+To move the composition while tracking the same subject, specify a destination:
+`camera.follow = marker.center [1s, anchor: (0.4, 0.5), anchor_to: (0.6, 0.5), ease: ease_in_out]`.
+The anchor interpolates across the shot duration. `lead_to` similarly changes
+the pixel limits from `lead`; the next shot can hold the destination using
+the same `anchor` or `lead`. Normal pan, zoom and rotation tracks remain independent.
+
+Inside a shot, `smooth: 1.2s` eases the tracking position and directional lead
+through turns, starts and stops. The time window samples neighboring poses
+with a cubic spline and has no playback history. Longer windows make broader
+turns and allow the subject to move farther from the base anchor. The review
+aim includes this intentional displacement. Omit the modifier or use
+`smooth: 0ms` for direct tracking. `ease` and `ramp` independently control
+entry and exit. For an authored parameter change, give the assignment its own
+duration, for example `camera.zoom = 1.6 [900ms, ease: ease_in_out]`.
+
+The shot samples the named actor point after frame-local motion and uses the
+current zoom, rotation and target layer's parallax. The authored pan is an
+additional screen translation on the full-speed layer; it can carry a small
+handheld offset. Shots require a positive duration, can meet end-to-start,
+and cannot overlap. Outside the half-open interval the ordinary camera tracks
+apply. A follow constraint is local to its scene, like a frame-local override.
+[Moving camera on a graph](../examples/manim/community/moving-camera-on-graph.amx)
+uses one shot for approach, travel along the curve, and the return to a wide view.
+
+Use `camera.frame = {orbit, tip} [5s, padding: 48, max_zoom: 1.8, ramp: 0.08]`
+to fit two or more distinct full-speed actors. Their live layout bounds determine
+pan and zoom in the rotated view. Padding is measured in viewport pixels (default
+40, reduced on tiny canvases to leave at least one usable pixel) and `max_zoom` defaults to 2. Both `focus` and `frame` accept a padding expression such as `min(scene_width, scene_height) * 0.08`. During the ramp the result blends with authored
+pan and zoom; the margin applies at full strength. If a target is not yet
+available, the ordinary camera applies. Frame and follow intervals share the
+same non-overlap rule. Optional `smooth: 900ms` eases the center and visible span, anticipating nearby subject positions. The current bounds still take priority to preserve the full-strength safety margin.
+
+On a root, `parallax: 0.5` applies half the screen translation, half the
+authored turn and half the change from unit zoom, all about the scene center.
+For example, a 180° camera turn rotates that layer by 90° at unit zoom.
 
 These are ordinary timed assignments, so everything that works on an actor
 property works here: `[delay:]`, `ease:`, re-assignment in a later keyframe —
@@ -1363,9 +1417,10 @@ Limits worth knowing:
   `bounds:` are read as screen coordinates like everything else it authors.
   A HUD can use a plate that
   pushes in under a badge and rule that never move.
-- Authoring a camera turns off the static-subtree encoding cache for root
-  subtrees (a cached encoding cannot be re-transformed when it is appended), so
-  an otherwise fully static scene re-evaluates per frame.
+- Static root subtrees can reuse their encoding at identity or once the camera
+  holds the same pose across frames. A fixed HUD can reuse its encoding during
+  a move. Each root checks its own transform before reusing drawing commands,
+  hit regions or bounds, including after a seek.
 - A `Filter` scope moves with the camera either way. When its region is derived
   from its own content the sub-scene, the region and the composite blit already
   share the camera's space; an authored `bounds: (x, y, w, h)` is a scene
@@ -1374,9 +1429,8 @@ Limits worth knowing:
   agree before and after a push and pan.
 - The transform can be handed to the next scene: `persist(target: camera)` carries `pan`,
   `zoom` and `spin` across a `play` edge, so a push-in continues instead of
-  snapping back to identity at the boundary (§19, "Camera Carry"). Seeding those
-  axes means the receiving scene *authors* a camera, so it inherits the cost in
-  the bullet above: the carried scene loses the static-subtree encoding cache.
+  snapping back to identity at the boundary (§19, "Camera Carry"). A held inherited
+  pose is eligible for the same static-root cache.
 - The label `camera` is reserved: declaring `camera: Rect, …` draws the actor but
   warns (`reserved-label-prefix`), because every `camera.<axis> = …` write goes
   to the camera. Nested or indexed camera assignment targets emit a diagnostic

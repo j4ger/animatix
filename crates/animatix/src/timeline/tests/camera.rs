@@ -308,7 +308,7 @@ camera.zoom = 2.0
     assert_ne!(camera, Affine::IDENTITY, "the scene is pushed in");
 
     let region = timeline
-        .effect_scope_region(scope, dims, 2000, camera)
+        .effect_scope_region(scope, dims, 2000, None)
         .expect("valid authored bounds")
         .expect("the scope has a region");
     // Exactly what the identity camera gives the same authored rectangle:
@@ -425,4 +425,338 @@ camera.rotor.rotation = pi / 2 [0s]
 
     assert_eq!(bounds_centre(&timeline, 1.0, "subject"), Point::new(90.0, 100.0));
     assert!(diagnostics.iter().any(|d| d.message.contains("has no child targets")));
+}
+
+#[test]
+fn rotated_focus_centers_nested_target_and_respects_padding_in_both_orientations() {
+    for (width, height) in [(400, 240), (240, 400)] {
+        let timeline = build_timeline(&format!(
+            r#"
+config {{ canvas_size: ({width}, {height}) }}
+#0s
+plate: Group, at: (120,80) {{
+  card: Rect, at: (40,20), size: (80,60), color: (1,0,0,1)
+}}
+badge: Rect, at:(15,20), size:(10,6), camera_follow:false
+camera.rotation = deg_to_rad(90)
+#1s
+camera.focus = card [padding:min(scene_width, scene_height) / 4]
+"#
+        ));
+        let program = timeline.evaluate_program_with_debug(
+            1.1,
+            SceneDimensions { width, height },
+            Default::default(),
+            &mut None,
+        );
+        let bounds = program.precise_bounds["card"];
+        assert!(
+            (bounds.center() - Point::new(f64::from(width) / 2., f64::from(height) / 2.)).hypot()
+                < 0.01,
+            "{bounds:?}"
+        );
+        assert!((bounds.x0.min(bounds.y0) - 60.0).abs() < 0.01, "{bounds:?}");
+        assert_eq!(program.precise_bounds["badge"].center(), Point::new(15., 20.));
+    }
+}
+
+#[test]
+fn fractional_parallax_preserves_size_and_authored_turn_direction() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(640,360) }
+#0s
+card: Rect, at:(360,180), size:(80,60), parallax:0.5
+#1s
+camera.rotation = deg_to_rad(180)
+#2s
+camera.rotation = deg_to_rad(360)
+"#,
+    );
+    for (time, center, size) in [
+        (1., Point::new(320., 220.), (60., 80.)),
+        (2., Point::new(280., 180.), (80., 60.)),
+    ] {
+        let program =
+            timeline.evaluate_program_with_debug(time, scene(), Default::default(), &mut None);
+        let bounds = program.precise_bounds["card"];
+        assert!((bounds.center() - center).hypot() < 0.01, "{bounds:?}");
+        assert!(
+            (bounds.width() - size.0).abs() < 0.01 && (bounds.height() - size.1).abs() < 0.01,
+            "{bounds:?}"
+        );
+    }
+}
+
+#[test]
+fn follow_locks_current_frame_geometry_with_rotation_parallax_and_additive_pan() {
+    let source = r#"
+config { canvas_size:(640,360) }
+#0s
+plate: Group, at:(100,80), parallax:0.5 {
+    dot: Rect, at:(20,10), size:(20,10)
+}
+badge: Rect, at:(50,30), size:(12,8), camera_follow:false
+always { dot.at = (50*t, 20*t) }
+camera.zoom = 1.5
+camera.rotation = 0.7
+camera.at = (8, -4)
+#1s
+camera.follow = plate.dot.center [2s, anchor:(0.4,0.5)]
+"#;
+    let timeline = build_timeline(source);
+    assert_eq!(timeline.duration_seconds(), 3.);
+    let base = build_timeline(
+        &source.replace("camera.follow = plate.dot.center [2s, anchor:(0.4,0.5)]", ""),
+    );
+    for t in [2.5, 1., 3., 0.7, 2., 1.2] {
+        let expected = if (1.0..3.0).contains(&t) {
+            Point::new(260., 178.)
+        } else {
+            bounds_centre(&base, t, "dot")
+        };
+        assert!((bounds_centre(&timeline, t, "dot") - expected).hypot() < 0.001, "time {t}");
+        assert_eq!(bounds_centre(&timeline, t, "badge"), Point::new(50., 30.));
+    }
+}
+
+#[test]
+fn follow_ramps_into_and_out_of_the_authored_camera_and_rejects_overlaps() {
+    let source = r#"
+config { canvas_size:(640,360) }
+#0s
+dot: Rect, at:(120,180), size:(20,10)
+camera.follow = dot.center [4s, ramp:0.25, ease:linear]
+"#;
+    let timeline = build_timeline(source);
+    for (t, x) in [(0., 120.), (0.5, 220.), (1., 320.), (3.5, 220.), (4., 120.)] {
+        assert!((bounds_centre(&timeline, t, "dot").x - x).abs() < 0.001);
+    }
+    for (extra, message) in [
+        ("#2s\ncamera.follow = dot.center [3s]", "overlap"),
+        ("#4s\ncamera.follow = dot.center", "positive duration"),
+        ("#4s\ncamera.follow = missing.center [1s]", "unknown"),
+        ("#4s\ncamera.follow = dot.center [1s, anchor:(1.1,0)]", "anchor"),
+        ("#4s\ncamera.follow = dot.center [1s, ramp:0.9]", "ramp"),
+    ] {
+        let (_, diagnostics) = build_ignoring_warnings(&format!("{source}\n{extra}"));
+        assert!(diagnostics.iter().any(|d| d.message.contains(message)), "{diagnostics:?}");
+    }
+}
+
+#[test]
+fn directional_lead_handles_turns_stops_and_random_access() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(640,360) }
+#0s
+dot: Rect, size:(10,10)
+always { dot.at = (100 + 200 * max(0, 1 - abs(t - 1)), 80) }
+camera.follow = dot.center [3s, lead:(50,0)]
+"#,
+    );
+    for (t, expected) in [(1.5, 1.), (0.5, -1.), (1., 0.), (2.5, 0.), (0.5, -1.)] {
+        let delta = bounds_centre(&timeline, t, "dot") - Point::new(320., 180.);
+        assert!((delta.x - expected * 50. * 1.6_f64.tanh()).abs() < 0.01, "{t}: {delta:?}");
+        assert!(delta.y.abs() < 0.01);
+    }
+}
+
+#[test]
+fn group_camera_fits_moving_bounds_and_caps_coincident_targets() {
+    let src = r#"
+config { canvas_size:(640,360) }
+#0s
+a: Rect, at:(200,150), size:(20,20)
+b: Rect, size:(20,20)
+always { b.at = (200 + 400*t,150) }
+camera.frame = {a,b} [3s, padding:40, max_zoom:2]
+"#;
+    let timeline = build_timeline(src);
+    for time in [2., 0., 1., 2.] {
+        let frame =
+            timeline.evaluate_program_with_debug(time, scene(), Default::default(), &mut None);
+        let a = frame.precise_bounds["a"];
+        let bounds = a.union(frame.precise_bounds["b"]);
+        assert!(bounds.x0 >= 39.99 && bounds.x1 <= 600.01, "{bounds:?}");
+        assert!((bounds.center() - Point::new(320., 180.)).hypot() < 0.01);
+        if time == 0. {
+            assert!((a.width() - 40.).abs() < 0.01);
+        }
+    }
+    for (replacement, message) in [("{a,a}", "distinct"), ("{a,missing}", "unknown")] {
+        let (_, diagnostics) = build_ignoring_warnings(&src.replace("{a,b}", replacement));
+        assert!(diagnostics.iter().any(|d| d.message.contains(message)), "{diagnostics:?}");
+    }
+}
+
+#[test]
+fn review_aim_includes_layer_pan_and_lead_and_survives_cached_reads() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(640,360) }
+#0s
+dot: Rect, size:(10,10), parallax:0.5
+always { dot.at = (80 + 100*t,100) }
+camera.at = (12,-8)
+camera.follow = dot.center [2s, lead:(80,0)]
+"#,
+    );
+    for t in [1., 1., 0.8] {
+        let frame = timeline.evaluate_program_with_debug(t, scene(), Default::default(), &mut None);
+        let aim = frame.camera_follow_aim.unwrap();
+        let expected = Point::new(326. - 80. * 0.5_f64.tanh(), 176.);
+        assert!((Point::new(aim[0], aim[1]) - expected).hypot() < 0.01);
+        assert!((frame.precise_bounds["dot"].center() - expected).hypot() < 0.01);
+    }
+    assert!(
+        timeline
+            .evaluate_program_with_debug(2., scene(), Default::default(), &mut None)
+            .camera_follow_aim
+            .is_none()
+    );
+}
+
+#[test]
+fn framing_keeps_strokes_that_cross_the_view_with_an_offscreen_origin() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(640,360) }
+#0s
+a: Rect, at:(600,500), size:(5,5)
+b: Rect, at:(800,500), size:(5,5)
+join: Line, from:(600,500), to:(800,500), stroke_width:3
+camera.frame = {a,b} [2s, padding:30, max_zoom:2]
+"#,
+    );
+    let frame = timeline.evaluate_program_with_debug(0.5, scene(), Default::default(), &mut None);
+    let line = frame.precise_bounds["join"];
+    assert!(
+        line.x0 < 121. && line.x1 > 519. && (line.center().y - 180.).abs() < 0.01,
+        "{line:?}"
+    );
+}
+
+#[test]
+fn eased_reversal_rounds_camera_velocity_without_retiming_the_subject() {
+    let src = r#"
+config { canvas_size:(640,360) }
+#0s
+marker: Rect, at:(320,180), size:(10,10)
+dot: Rect, size:(10,10)
+always { dot.at = (100 + 240 * max(0,1-abs(t-1.5)),150) }
+camera.follow = dot.center [3s, lead:(80,0), smooth:900ms]
+"#;
+    let soft = build_timeline(src);
+    let direct = build_timeline(&src.replace("900ms", "0ms"));
+    let jump = |scene: &Timeline| {
+        let at = |t| bounds_centre(scene, t, "marker").x;
+        (at(1.55) - 2. * at(1.5) + at(1.45)).abs()
+    };
+    assert!(jump(&soft) < 0.3 * jump(&direct));
+    let first = bounds_centre(&soft, 1.45, "marker");
+    let _ = bounds_centre(&soft, 2.9, "marker");
+    assert_eq!(first, bounds_centre(&soft, 1.45, "marker"));
+    let invalid = build_ignoring_warnings(&src.replace("900ms", "-1s")).1;
+    assert!(invalid.iter().any(|d| d.message.contains("nonnegative duration")));
+}
+
+#[test]
+fn eased_group_keeps_live_subjects_inside_padding_even_between_knots() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(640,360) }
+#0s
+a: Rect, at:(180,170), size:(12,12)
+b: Rect, size:(18,18)
+always { b.at = (250+700*max(0,1-abs(t-0.15)*20),170) }
+camera.frame = {a,b} [2s,padding:40,max_zoom:2,smooth:900ms]
+"#,
+    );
+    for t in [1.6, 0.15, 0.14, 0.3, 0.15, 0.8] {
+        let frame = timeline.evaluate_program_with_debug(t, scene(), Default::default(), &mut None);
+        let bounds = frame.precise_bounds["a"].union(frame.precise_bounds["b"]);
+        assert!(bounds.x0 >= 39.99 && bounds.x1 <= 600.01, "{t}: {bounds:?}");
+        assert!(bounds.y0 >= 39.99 && bounds.y1 <= 320.01);
+    }
+}
+
+#[test]
+fn composition_parameters_travel_with_the_shot_ease() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(640,360) }
+#0s
+dot: Rect, size:(10,10)
+always { dot.at = (50 + 300*t, 80) }
+camera.follow = dot.center [2s, anchor:(0.25,0.5), anchor_to:(0.75,0.5), lead:(0,0), lead_to:(50,0), ease:ease_in_out]
+#2s
+camera.follow = dot.center [1s, anchor:(0.75,0.5), lead:(50,0)]
+"#,
+    );
+    for t in [1.5, 0.5, 1., 0.5] {
+        let p = f64::from(crate::easing::apply_easing(
+            (t / 2.) as f32,
+            crate::timeline::Easing::EaseInOut,
+        ));
+        let limit = 50. * p;
+        let x = 160. + 320. * p - limit * (120. / limit).tanh();
+        assert!((bounds_centre(&timeline, t, "dot").x - x).abs() < 0.02);
+    }
+}
+
+#[test]
+fn tiny_viewports_keep_positive_framing_space_and_reject_impossible_margins() {
+    let source = r#"
+config { canvas_size: (64, 48) }
+#0s
+a: Rect, at:(20,12), size:(4,8)
+b: Rect, at:(40,28), size:(4,8)
+camera.frame = {a,b} [1s]
+"#;
+    let timeline = build_timeline(source);
+    let shots = timeline.camera_shots();
+    assert!(matches!(
+        shots[0].subject,
+        super::super::CameraShotSubject::Frame { padding: 23.5, .. }
+    ));
+    for cue in [
+        "camera.frame = {a,b} [1s, padding:24]",
+        "camera.focus = a [padding:24]",
+    ] {
+        let (_, diagnostics) =
+            build_ignoring_warnings(&source.replace("camera.frame = {a,b} [1s]", cue));
+        assert!(diagnostics.iter().any(|d| d.message.contains("positive viewport")));
+    }
+}
+
+#[test]
+fn review_reports_the_authored_point_and_current_anchor_after_seeking() {
+    let dims = SceneDimensions {
+        width: 300,
+        height: 500,
+    };
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(300,500) }
+#0s
+card: Rect, size:(50,30), parallax:0.5
+always { card.at = (60 + 80*t, 140) }
+camera.follow = card.top_right [2s, anchor:(0.25,0.7), anchor_to:(0.75,0.3), ramp:0.25, smooth:400ms, ease:ease_in_out]
+"#,
+    );
+    for (time, expected_anchor) in [(1000, [150., 250.]), (0, [75., 350.]), (1000, [150., 250.])] {
+        let frame = timeline.evaluate_program_with_debug(
+            time as f64 / 1000.,
+            dims,
+            Default::default(),
+            &mut None,
+        );
+        let points = timeline.camera_follow_points(time, dims).unwrap();
+        assert_eq!(points.anchor, expected_anchor);
+        let bounds = frame.precise_bounds["card"];
+        assert!((points.actual[0] - bounds.x1).abs() < 0.01);
+        assert!((points.actual[1] - bounds.y0).abs() < 0.01);
+    }
+    assert!(timeline.camera_follow_points(2000, dims).is_none());
 }

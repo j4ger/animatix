@@ -87,6 +87,29 @@ pub fn completions_at(
         },
         Some(CompletionContext::MethodPosition { receiver }) => {
             let access = member_access(tokens, byte, source);
+            if receiver == animatix_core::property::CAMERA_TARGET {
+                let line = source[..context_byte].rsplit('\n').next().unwrap_or_default().trim();
+                let writing = matches!(access, Access::KeyframeWrite | Access::FrameWrite)
+                    || line == "camera.";
+                if writing {
+                    for name in ["at", "zoom", "rotation", "focus", "follow", "frame"] {
+                        if name.starts_with(prefix)
+                            && !(spatial::inside_always(tokens, byte)
+                                && matches!(name, "focus" | "follow" | "frame"))
+                        {
+                            items.push(CompletionItem {
+                                label: name.into(),
+                                kind: CompletionKind::Property,
+                                detail: None,
+                                detail_message: None,
+                                documentation: None,
+                                insert_text: Some(name.into()),
+                            });
+                        }
+                    }
+                }
+                return items;
+            }
             if let Some((ty, domain)) = space.target {
                 let mut properties =
                     property_completions(symbols, Some(ty), manifest, domain, access, prefix);

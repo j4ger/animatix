@@ -85,6 +85,9 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 ## Schema v3
 
 `audit`、`audit.brief`、`measure` 输出使用 `schema_version: 4`，其中 `target.canvas_size` 是逻辑画布。
+
+`target.camera_shots` 按全片时间列出跟拍和群组取景区间，单位为毫秒。单主体跟拍帧提供 `camera_follow_anchor`、`camera_follow_aim` 和 `camera_follow_actual`，单位为画布像素。三者分别表示基础锚点、完整锁定时的预期位置和主体点的实际位置。参见[运镜审片指南](camera.md#inspect-a-scene)。
+
 `baseline` 输出仍使用 `schema_version: 3`，快照清单的 `resolution` 记录实际像素。
 
 ### 核心结构

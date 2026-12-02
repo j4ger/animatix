@@ -528,3 +528,9 @@ fn rotation_help_distinguishes_2d_radians_from_3d_degrees() {
     assert!(property_documentation("rotation").unwrap().contains("radians"));
     assert!(property_documentation("rotate_deg").unwrap().contains("degrees"));
 }
+
+#[test]
+fn camera_follow_completes_on_a_timed_assignment() {
+    let source = "dot: Rect, size:(10,10)\n#1s\n camera.follow = dot.center [2s]";
+    assert!(complete_space(source, "camera.fo").iter().any(|item| item.label == "follow"));
+}

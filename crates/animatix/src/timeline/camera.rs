@@ -15,15 +15,14 @@
 //! pixels. The transform composes *outside* every node, so it carries
 //! scene-anchored actors too — a camera move is the whole plate moving, which
 //! is what a real camera does. The background fill stays un-camerad, and the
-//! static-subtree encoding cache is bypassed while a camera is authored (its
-//! cached encoding cannot be re-transformed on append).
+//! static-subtree cache can reuse fixed HUDs and held camera poses.
 //!
 //! The per-axis tracks are optional, so a scene that never addresses `camera`
 //! samples three empty tracks and an identity affine once per frame.
 
 use std::collections::HashMap;
 
-use kurbo::Affine;
+use kurbo::{Affine, Point, Rect, Vec2};
 
 use crate::timeline::property_engine::{PropertyValue, write_f32, write_vec2};
 use crate::timeline::{Easing, PropertyTrack, SceneDimensions, TrackAccessor, Value};
@@ -37,6 +36,7 @@ pub(crate) const CAMERA_TARGET: &str = animatix_core::property::CAMERA_TARGET;
 /// The camera's three axes, as keyframe tracks like any actor property.
 #[derive(Clone, Debug, Default)]
 pub struct Camera {
+    pub(super) follows: super::camera_follow::FollowShots,
     pan: Option<PropertyTrack<[f32; 2]>>,
     zoom: Option<PropertyTrack<f32>>,
     spin: Option<PropertyTrack<f32>>,
@@ -73,7 +73,23 @@ pub(crate) fn is_camera_property(property: &str) -> bool {
 
 /// The names of the properties a camera accepts, for diagnostics.
 pub(crate) const CAMERA_PROPERTIES: &str =
-    "at / position / pan, zoom / scale, rotation / spin, focus / focus_on";
+    "at / position / pan, zoom / scale, rotation / spin, focus / focus_on, follow, frame";
+
+/// Resolve focus and group padding against the actual scene, once at build time.
+pub(super) fn framing_padding(
+    modifiers: &[crate::ast::Modifier],
+    env: &super::Environment,
+    dims: SceneDimensions,
+) -> Result<f64, &'static str> {
+    let short_side = f64::from(dims.width.min(dims.height));
+    let Some(modifier) = modifiers.iter().rfind(|m| m.name.as_deref() == Some("padding")) else {
+        return Ok(40_f64.min((short_side - 1.).max(0.) / 2.));
+    };
+    match super::evaluate_expr(&modifier.value, env) {
+        Ok(Value::Num(v)) if v >= 0. && 2. * v < short_side => Ok(v),
+        _ => Err("padding must be nonnegative and leave a positive viewport"),
+    }
+}
 
 fn override_vec2(overrides: Option<&HashMap<String, Value>>, keys: &[&str]) -> Option<[f32; 2]> {
     let value = keys.iter().find_map(|key| overrides?.get(*key))?;
@@ -96,6 +112,99 @@ fn override_num(overrides: Option<&HashMap<String, Value>>, keys: &[&str]) -> Op
     }
 }
 
+/// Sample once, retaining the authored angle (including multiple turns) for depth layers.
+#[derive(Clone, Copy)]
+pub(crate) struct CameraFrame {
+    center: Point,
+    pan: Vec2,
+    zoom: f64,
+    spin: f64,
+    pub(crate) full: Affine,
+}
+
+fn centered_affine(center: Point, pan: Vec2, zoom: f64, spin: f64) -> Affine {
+    Affine::translate(center.to_vec2() + pan)
+        * Affine::rotate(spin)
+        * Affine::scale(zoom)
+        * Affine::translate(-center.to_vec2())
+}
+
+impl CameraFrame {
+    pub(super) fn tracking_pan(
+        self,
+        target: Point,
+        anchor: Point,
+        weight: f64,
+        strength: f64,
+    ) -> Vec2 {
+        let delta = framing_pan(
+            self.center,
+            target,
+            anchor,
+            1.0 + weight * (self.zoom - 1.0),
+            weight * self.spin,
+        );
+        self.pan + delta * (strength / weight)
+    }
+
+    pub(super) fn authored_offset(self, weight: f64) -> Vec2 {
+        self.pan * weight
+    }
+
+    pub(super) fn rotation(self) -> Affine {
+        Affine::rotate(self.spin)
+    }
+
+    /// Bounds are in rotated scene coordinates, before zoom and translation.
+    pub(super) fn fit_group(
+        self,
+        bounds: Rect,
+        dims: SceneDimensions,
+        padding: f64,
+        max_zoom: f64,
+        strength: f64,
+    ) -> (Vec2, f64) {
+        let fit = |span: f64, available: u32| {
+            if span <= f64::EPSILON {
+                max_zoom
+            } else {
+                (f64::from(available) - 2.0 * padding).max(1.0) / span
+            }
+        };
+        let goal = max_zoom
+            .min(fit(bounds.width(), dims.width))
+            .min(fit(bounds.height(), dims.height));
+        let zoom = self.zoom + (goal - self.zoom) * strength;
+        let center = self.rotation().inverse() * bounds.center();
+        let locked = framing_pan(self.center, center, self.center, zoom, self.spin);
+        (self.pan + (locked - self.pan) * strength, zoom)
+    }
+
+    pub(crate) fn for_layer(self, weight: f64) -> Affine {
+        if weight == 0.0 {
+            Affine::IDENTITY
+        } else if weight == 1.0 {
+            self.full
+        } else {
+            centered_affine(
+                self.center,
+                weight * self.pan,
+                1.0 + weight * (self.zoom - 1.0),
+                weight * self.spin,
+            )
+        }
+    }
+}
+
+fn viewport_center(dimensions: SceneDimensions) -> Point {
+    Point::new(f64::from(dimensions.width) / 2.0, f64::from(dimensions.height) / 2.0)
+}
+
+/// The screen-space translation that places a scene point at the chosen anchor.
+fn framing_pan(center: Point, target: Point, anchor: Point, zoom: f64, spin: f64) -> Vec2 {
+    anchor - (centered_affine(center, Vec2::ZERO, zoom, spin) * target)
+}
+
 impl Camera {
     /// True once any axis has been written by a keyframe assignment.
     ///
@@ -103,7 +212,10 @@ impl Camera {
     /// — so the frame-path gate additionally consults the modifier statements
     /// (see `Timeline::refresh_camera_used`).
     pub(crate) fn is_authored(&self) -> bool {
-        self.pan.is_some() || self.zoom.is_some() || self.spin.is_some()
+        self.pan.is_some()
+            || self.zoom.is_some()
+            || self.spin.is_some()
+            || self.follows.end().is_some()
     }
 
     /// Apply a `camera.<property> = value` write to its axis.
@@ -235,6 +347,7 @@ impl Camera {
             .into_iter()
             .chain(self.zoom.last_time())
             .chain(self.spin.last_time())
+            .chain(self.follows.end())
             .max()
             .unwrap_or(0)
     }
@@ -244,7 +357,7 @@ impl Camera {
     /// Camera axes live outside `Timeline::tracks`, so the `seamless_loop` lint
     /// cannot see them by walking actors — and a scene that ends pushed in and
     /// restarts unzoomed jumps at every seam like any other un-wrapped value.
-    /// Identity values match [`Camera::affine`]'s fallbacks, so an axis that was
+    /// Identity values match [`Camera::sample`]'s fallbacks, so an axis that was
     /// never written wraps trivially.
     pub(crate) fn seam_pairs(
         &self,
@@ -271,24 +384,56 @@ impl Camera {
     }
 
     /// The frame's camera transform, in screen space.
-    pub(crate) fn affine(
+    pub(crate) fn sample(
         &self,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
         overrides: Option<&HashMap<String, Value>>,
-    ) -> Affine {
+    ) -> CameraFrame {
         let pan = override_vec2(overrides, &PAN_KEYS)
             .unwrap_or_else(|| self.pan.get(time_ms, [0.0, 0.0]));
         let zoom =
             override_num(overrides, &ZOOM_KEYS).unwrap_or_else(|| self.zoom.get(time_ms, 1.0));
         let spin =
             override_num(overrides, &SPIN_KEYS).unwrap_or_else(|| self.spin.get(time_ms, 0.0));
-        let center = (scene_dimensions.width as f64 / 2.0, scene_dimensions.height as f64 / 2.0);
-        // Right-to-left composition: move the world so the scene center is the
-        // origin, turn and scale about it, put it back, then pan in screen px.
-        Affine::translate((center.0 + pan[0] as f64, center.1 + pan[1] as f64))
-            * Affine::rotate(spin as f64)
-            * Affine::scale(zoom as f64)
-            * Affine::translate((-center.0, -center.1))
+        let center = viewport_center(scene_dimensions);
+        let pan = Vec2::new(f64::from(pan[0]), f64::from(pan[1]));
+        let zoom = f64::from(zoom);
+        let spin = f64::from(spin);
+        CameraFrame {
+            center,
+            pan,
+            zoom,
+            spin,
+            full: centered_affine(center, pan, zoom, spin),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn affine(
+        &self,
+        time_ms: u64,
+        dims: SceneDimensions,
+        overrides: Option<&HashMap<String, Value>>,
+    ) -> Affine {
+        self.sample(time_ms, dims, overrides).full
+    }
+
+    pub(crate) fn fit_bounds(
+        &self,
+        bounds: Rect,
+        dims: SceneDimensions,
+        padding: f64,
+        end_ms: u64,
+        weight: f64,
+    ) -> (Vec2, f64) {
+        let spin = weight * f64::from(self.spin.get(end_ms, 0.0));
+        let turned = Affine::rotate(spin).transform_rect_bbox(bounds);
+        let fit = ((f64::from(dims.width) - 2.0 * padding) / turned.width().max(1.0))
+            .min((f64::from(dims.height) - 2.0 * padding) / turned.height().max(1.0));
+        let zoom = (1.0 + (fit - 1.0) / weight).clamp(0.1, 10.0);
+        let center = viewport_center(dims);
+        let pan = framing_pan(center, bounds.center(), center, 1.0 + weight * (zoom - 1.0), spin);
+        (pan / weight, zoom)
     }
 }

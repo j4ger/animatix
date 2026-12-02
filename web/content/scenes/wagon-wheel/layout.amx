@@ -2,10 +2,14 @@ import "wheel.amx"
 
 // Staging for the 800 × 450 film. The front hub is the camera's tracking point.
 pub let ride_start = (517, 310.5)
-pub let ride_end = ride_start + (90, 0)
+pub let travel_speed = 75
+pub let ride_end = ride_start + (7 * travel_speed, 0)
 pub let ride_scale = 1.19
 pub let closeup_center = (235, 270)
 pub let closeup_scale = 2.94
+pub let ride_anchor = (ride_start.x / scene_width, ride_start.y / scene_height)
+pub let approach_anchor = (0.68, ride_anchor.y)
+pub let detail_anchor = (closeup_center.x / scene_width, closeup_center.y / scene_height)
 pub let study_center = closeup_center + (0, -15)
 pub let photo_center = study_center + (380, 0)
 pub let print_scale = 1.67
@@ -23,13 +27,9 @@ pub component OpeningTitles(headline: Str, question: Str) {
   }
 }
 
-// The paper backing is visible over the landscape during the push-in.
 // Text positions are offsets from the same origin as the counter and meter.
 pub component SideNotes(eyebrow: Str, primary: Str, footer: Str,
-                        headline: Str = "", secondary: Str = "", paper_backing: Bool = false) {
-  if paper_backing {
-    backing: Rect, at: column_origin + (164, 147), size: (374, 450), color: paper
-  }
+                        headline: Str = "", secondary: Str = "") {
   rule: Line, from: column_origin + (0, 28), to: column_origin + (300, 28),
     stroke: ochre, stroke_width: 1.5
   lead: Group, at: column_origin {

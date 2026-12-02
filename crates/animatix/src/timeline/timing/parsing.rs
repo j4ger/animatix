@@ -67,6 +67,10 @@ impl TimingModifierState {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         match modifier.name.as_deref() {
+            Some("anchor" | "anchor_to" | "ramp" | "lead" | "lead_to" | "smooth")
+                if subject == Some("camera.follow") => {},
+            Some("padding" | "max_zoom" | "ramp" | "smooth") if subject == Some("camera.frame") => {
+            },
             Some("delay") => self.apply_delay(modifier, host, subject, diagnostics),
             Some("anticipate") => self.apply_anticipate(modifier, host, subject, diagnostics),
             Some("ease") => self.apply_ease(modifier, host, subject, diagnostics),

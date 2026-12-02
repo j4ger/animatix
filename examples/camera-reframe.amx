@@ -1,0 +1,19 @@
+// Change canvas_size to (640, 360) to try the same cues in landscape.
+config { canvas_size: (360, 640), duration: 4 }
+let w = scene_width
+let h = scene_height
+
+#0s
+  scene.background_color = hex_color("152a31")
+  parcel: Rect, at: (0.22*w, 0.68*h), size: (0.16*w, 0.09*h), color: hex_color("f9be78")
+  dock: Ellipse, at: (0.76*w, 0.31*h), size: (0.1*w, 0.1*w), color: hex_color("a1d8cb")
+  caption: Text, text: "A  /  B", at: (0.5*w, 0.1*h), font_size: 20, camera_follow: false
+
+#0.25s
+  camera.follow = parcel.top_right [1.75s, ease: ease_in_out, smooth: 450ms,
+    anchor: (0.38, 0.58), anchor_to: (0.52, 0.46), lead: (0.06*w, 0), ramp: 0.16]
+  parcel.at = (0.55*w, 0.4*h) [1.75s, ease: ease_in_out]
+
+#2s
+  camera.frame = {parcel, dock} [1.75s, max_zoom: 1.7, ramp: 0.16,
+    padding: min(w, h) * 0.08, ease: ease_in_out, smooth: 400ms]

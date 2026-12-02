@@ -7,6 +7,8 @@ pub let mint = hex_color("9de8bd")
 let ice = hex_color("81c5e1")
 let foam = hex_color("17242d")
 
+pub let pickup_at = (77,42)
+
 component Headset {
   crown: Path, fill_opacity:0, stroke:foam, stroke_width:19,
     commands:{move_to(-83,20),quad_to(-99,-105,0,-111),quad_to(99,-105,83,20)}
@@ -17,7 +19,7 @@ component Headset {
     pad[i]: Rect, at:(x,43), size:(48,93), corner_radius:22, color:foam
     seam[i]: Rect, at:(x,43), size:(33,80), corner_radius:16, fill_opacity:0, stroke:ice, stroke_width:2
   }
-  pickup: Group, at:(77,42) {
+  pickup: Group, at:pickup_at {
     mic: Ellipse, size:(13,13), color:mint
     ring: Ellipse, size:(32,32), fill_opacity:0, stroke:mint, stroke_width:3, opacity:0
   }

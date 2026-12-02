@@ -19,8 +19,6 @@ let x_on_screen = (x) => scene_width / 2 + (x - end_x / 2) * px_per_radian
 let left_dot = (x_on_screen(0), graph_y)
 let right_dot = (x_on_screen(end_x), graph_y)
 let magnification = 2
-let pan_x = (scene_width / 2 - left_dot[0]) * magnification
-let pan_y = (scene_height / 2 - graph_y) * magnification
 
 #0s
   scene.background_color = paper
@@ -37,6 +35,16 @@ let pan_y = (scene_height / 2 - graph_y) * magnification
   two_pi: Text, at: (x_on_screen(2 * pi) + 18, graph_y + 19), text: "2π", font_size: 18, color: ink
   three_pi: Text, at: (x_on_screen(end_x) + 12, graph_y + 24), text: "3π", font_size: 18, color: ink
 
+  tracer: Ellipse, at: left_dot, size: (12, 12), color: marker
+  always {
+    let u = clamp((t - 4.5) / 3, 0, 1)
+    let x = end_x * u
+    tracer.at = plane.map(x, sin(x), space: "scene")
+    // A small, repeatable handheld motion during the traverse.
+    let drift = 1.5 * sin(pi * u) ^ 2
+    camera.at = (drift * noise(2 * t), drift * seeded_noise(9, 2.3 * t))
+  }
+
   start_dot: Ellipse, at: left_dot, size: (9, 9), color: marker
   end_dot: Ellipse, at: right_dot, size: (9, 9), color: marker
   start_ring: Ellipse, at: left_dot, size: (22, 22), fill_opacity: 0, stroke: marker, stroke_width: 1.5, opacity: 0
@@ -51,16 +59,14 @@ let pan_y = (scene_height / 2 - graph_y) * magnification
 
 #1.45s
   camera.zoom = magnification [1.4s, ease: ease_in_out]
-  camera.at = (pan_x, pan_y) [1.4s, ease: ease_in_out]
+  // Ease into the moving point, hold through both marked zeros, then release.
+  camera.follow = tracer.center [9.5s, anchor: (0.5, 0.5), ramp: 0.15, lead: (96, 0), smooth: 1.2s, ease: ease_in_out]
 
 #2.9s
   fade_in(target: rising, duration: 0.3s)
 
 #4.15s
   fade_out(target: rising, duration: 0.3s)
-
-#4.5s
-  camera.at = (-pan_x, pan_y) [3s, ease: ease_in_out]
 
 #7.1s
   fade_in(target: end_ring, duration: 0.25s)
@@ -74,4 +80,3 @@ let pan_y = (scene_height / 2 - graph_y) * magnification
 
 #9.35s
   camera.zoom = 1 [1.6s, ease: ease_in_out]
-  camera.at = (0, 0) [1.6s, ease: ease_in_out]

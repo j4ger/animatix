@@ -12,6 +12,7 @@ fn base_facts() -> ReviewFacts {
     ReviewFacts {
         display_width: None,
         target: TargetFacts {
+            camera_shots: Vec::new(),
             kind: TargetKind::SingleScene,
             duration_s: 2.0,
             width: 100,
@@ -75,6 +76,8 @@ fn actor_frame(label: &str, opacity: f32, bounds: Option<Box2>) -> ActorFrameFac
 
 fn frame(time_s: f64, actors: Vec<ActorFrameFact>) -> FrameFact {
     FrameFact {
+        camera_follow_points: None,
+        camera_follow_aim: None,
         time_s,
         scene: "main".into(),
         ink_fraction: None,
@@ -594,6 +597,7 @@ fn test_brief_json_filters_info_explained_and_redundant_unless_waived() {
         input: "demo.amx".into(),
         kind: "audit",
         target: TargetFacts {
+            camera_shots: Vec::new(),
             kind: TargetKind::SingleScene,
             duration_s: 1.0,
             width: 64,

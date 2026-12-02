@@ -26,7 +26,7 @@ impl Timeline {
         id: EntityId,
         scene_dimensions: SceneDimensions,
         time_ms: u64,
-        camera: kurbo::Affine,
+        overrides: Option<&std::collections::HashMap<String, crate::timeline::Value>>,
     ) -> Option<Option<crate::timeline::effects::EffectRegion>> {
         let value = self.world.read_property_value(
             id,
@@ -41,27 +41,11 @@ impl Timeline {
             return None;
         }
         let rect = kurbo::Rect::new(x as f64, y as f64, (x + w) as f64, (y + h) as f64);
-        // The rule lives here rather than at the caller so it can be tested
-        // directly: authored bounds are scene coordinates, and the camera moves
-        // the picture under them — unless this scope opted the camera out, in
-        // which case its subtree was evaluated untransformed and its authored
-        // numbers are already screen coordinates.
-        let meta = self.world.meta(id);
-        let camera = if meta.camera_follow && (meta.parallax - 1.0).abs() < f32::EPSILON {
-            camera
-        } else if !meta.camera_follow || meta.parallax == 0.0 {
-            kurbo::Affine::IDENTITY
+        let camera = if self.camera_used.get() {
+            let sample = self.camera.sample(time_ms, scene_dimensions, overrides);
+            self.root_camera_affine(id, sample)
         } else {
-            let p = meta.parallax as f64;
-            let cam = camera.as_coeffs();
-            kurbo::Affine::new([
-                1.0 + p * (cam[0] - 1.0),
-                p * cam[1],
-                p * cam[2],
-                1.0 + p * (cam[3] - 1.0),
-                p * cam[4],
-                p * cam[5],
-            ])
+            kurbo::Affine::IDENTITY
         };
         Some(Self::region_from_rect(
             camera.transform_rect_bbox(rect),

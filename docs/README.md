@@ -18,6 +18,7 @@
 | [Language](spec.md) | Syntax, timing, expressions, imports, and composition |
 | [Primitives](primitives.md) | Shapes, text, plots, audio, and containers |
 | [Properties](properties.md) | Types, applicability, and animation support |
+| [Camera moves](camera.md) | Compose, ease and review single-target, group and layered shots |
 | [Orthographic model spaces](spec.md#orthographic-model-spaces) | 3D placement, camera moves, face slots, camera-facing labels, curves, and height fields |
 | [Effects](effects.md) | Effect chains, parameters, and support regions |
 | [Visual review](audit.md) | Storyboards, audit evidence, and regression checks |

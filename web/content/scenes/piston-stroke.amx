@@ -19,12 +19,22 @@ fn move_to_depth(depth: Num, travel: Duration) {
 #2.8s
   move_to_depth(depth:0, travel:1.25s)
 #4.5s
+  // Turn toward the open side while the sleeve is being sectioned.
+  press.model.view = ortho(azimuth_deg:-77,pitch_deg:8) [1.8s, ease:ease_in_out]
+  press.model.scale = 1.82 [1.8s, ease:ease_in_out]
+  press.model.at = (302,228) [1.8s, ease:ease_in_out]
+  press.drawing.opacity = 0.56 [0.65s, ease:ease_in_out]
   press.caption.text = "Cut the housing open."
   press.drawing.slider.disk_face.opacity = 1 [1.8s]
   press.model.section_offset = open_cut [1.8s, ease:ease_in_out]
 #7s
   press.caption.text = "The piston is fixed to the rod."
   move_to_depth(depth:stroke_mm, travel:1.8s)
+#9s
+  press.model.view = bench_view [1.65s, ease:ease_in_out]
+  press.model.scale = model_scale [1.65s, ease:ease_in_out]
+  press.model.at = model_center [1.65s, ease:ease_in_out]
+  press.drawing.opacity = 1 [0.8s, ease:ease_in_out]
 #10s
   move_to_depth(depth:0, travel:1.4s)
 #11.4s

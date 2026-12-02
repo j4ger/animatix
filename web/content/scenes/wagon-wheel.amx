@@ -9,27 +9,46 @@ pub let apparent = step_angle - pitch * round(step_angle / pitch)
 copy: FluentResources, source: "wheel.ftl"
 units: FluentResources, source: "units.ftl"
 
-// Follow the rider, then zoom in on the orange valve.
+// Track the axle: its rotation is the reference for reading the orange valve.
+// Keep the camera's final framing identical to the next scene's sampled wheel.
 # Ride
 config { duration: 7 }
 #0s
   scene.background_color = paper
-  landscape: Roadside
+  landscape: Group, parallax: 0.32 { scenery: Roadside }
+  road: RoadSurface, dash_speed: 2 * pi * 50 * ride_scale * rpm / 60 - travel_speed
   bike: Group, at: ride_start, scale: ride_scale { rider: Bicycle }
-  intro: OpeningTitles, headline: copy.openingTitle, question: copy.openingQuestion
-  card: SideNotes, eyebrow: copy.closeUp, headline: copy.followDot,
-    primary: copy.valve, secondary: copy.clockwise,
-    footer: units.wheelSpeed(rpm: rpm), paper_backing: true, opacity: 0
-  bike.at = ride_end [3s, ease: linear]
+  titles: Group, camera_follow: false {
+    intro: OpeningTitles, headline: copy.openingTitle, question: copy.openingQuestion
+    card: SideNotes, eyebrow: copy.closeUp, headline: copy.followDot,
+      primary: copy.valve, secondary: copy.clockwise,
+      footer: units.wheelSpeed(rpm: rpm), opacity: 0
+  }
+  bike.at = ride_end [7s, ease: linear]
+  camera.follow = bike.origin [2.4s,
+    anchor: ride_anchor, anchor_to: approach_anchor, ease: ease_in_out]
 
-#3s
-  intro.opacity = 0 [0.5s]
-  landscape.opacity = 0 [2s, ease: ease_in_out]
-  bike.at = closeup_center [2s, ease: ease_in_out]
-  bike.scale = closeup_scale [2s, ease: ease_in_out]
+// Briefly pick out the valve while the viewer can still see the entire bike.
+#1.8s
+  bike.rider.front.rotor.valve.cap.scale = 1.65 [0.6s, ease: ease_in_out]
 
-#4.65s
-  card.opacity = 1 [0.5s]
+#2.2s
+  intro.opacity = 0 [0.55s, ease: ease_in_out]
+
+#2.4s
+  camera.follow = bike.origin [3s,
+    anchor: approach_anchor, anchor_to: detail_anchor, ease: ease_in_out]
+  camera.zoom = closeup_scale / ride_scale [3s, ease: ease_in_out]
+
+#3.1s
+  bike.rider.front.rotor.valve.cap.scale = 1 [1.5s, ease: ease_in_out]
+  fade_out(targets: {landscape, road}, duration: 1.7s, ease: ease_in_out)
+
+#5s
+  card.opacity = 1 [0.55s, ease: ease_in_out]
+
+#5.4s
+  camera.follow = bike.origin [1.6s, anchor: detail_anchor]
 
 #6.5s
   bike.rider.chassis.opacity = 0 [0.5s]
