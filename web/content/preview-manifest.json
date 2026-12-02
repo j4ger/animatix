@@ -213,7 +213,7 @@
   "source_modules": {
     "templates/layout.amx": "c06bf546fbbeebb93326c4112e0c08a16ab1911852ef58f8675f7d5944c6c700",
     "templates/films/carriage.amx": "41d337cfc303b91babb26451200ab1865365884979a76910cd69d00c0c841670",
-    "templates/films/cylinder.amx": "5b5d4f8ae6d3e1d03bcd273f57936c9e684295fbdfd19fb74c2a77e074db93d2",
+    "templates/films/cylinder.amx": "4b9905189dcae439bfe126221a5533657ac97a5c29aa3c508cae1e85b80ccef0",
     "templates/films/projections.amx": "681a11c9d207fd7113843942a1f2e121cc6cb7609c22c4e61b2bc93f24352606",
     "templates/films/ticket.amx": "21525a509098b1ffcb88754f51c594c5ce66d69d2983cc86c7efc7163926d08b",
     "scenes/wagon-wheel/camera.amx": "1a068451cbedf2228cfdd91cae0d329a4edd8e61ae6553dd8c938fa9872e4df2",
@@ -305,11 +305,11 @@
     {
       "id": "piston-stroke",
       "source": "scenes/piston-stroke.amx",
-      "source_sha256": "8092a5beea5527f10b49d117dea8866771c3ae6d932d3e145137fd472f578f83",
+      "source_sha256": "f092a1b147277845096b5f4b7ca3b6f3790d6632c3f4fae787a9885dca5153ea",
       "poster": "posters/piston-stroke.webp",
-      "poster_sha256": "a55a656f81f37f83edbc004862ae2989b4bdaf6fb06b5e08e48cf0d41208e9f7",
+      "poster_sha256": "aecccf512c7e6ffbc795c192205687396b9f9bf6074b6188544ca7b68f032eeb",
       "recording": "previews/piston-stroke.mp4",
-      "recording_sha256": "dcb9a517bebb08e53521b2c5c1bcc548a9df442eb32a7c642b209aa50c4191d5",
+      "recording_sha256": "4fa8ec417e7fbd6f0e66afe725587d8652de7dd35861e71fed605b63a5f2d1a8",
       "duration_seconds": 16,
       "poster_time_seconds": 6.791666666666667,
       "width": 800,

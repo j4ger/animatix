@@ -3,6 +3,9 @@ let steel = hex_color("89a5ab")
 let shell = hex_color("53828a")
 let brass = hex_color("ffbd65")
 let ivory = hex_color("f8edd0")
+pub let bench_view = ortho(azimuth_deg:-56,pitch_deg:12)
+pub let model_center = (284,225)
+pub let model_scale = 1.53
 pub let open_cut = 0
 pub let shut_cut = -60
 
@@ -28,7 +31,7 @@ component Housing {
 }
 
 pub component CylinderBench(travel_mm: Num) {
-  model: Space3D, at:(284,225), scale:1.53, view:ortho(azimuth_deg:-56,pitch_deg:12),
+  model: Space3D, at:model_center, scale:model_scale, view:bench_view,
     light_dir:(-0.6,-0.5,1), section_normal:(1,0,0), section_offset:shut_cut {
     casing: Housing
     moving: RodAssembly
