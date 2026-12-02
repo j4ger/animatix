@@ -1,5 +1,7 @@
 // RotatingDifferentAxis, Manim Community, manim/animation/rotation.py.
 // https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/manim/animation/rotation.py#L68-L81
+import "../../../web/content/templates/spatial-arrow.amx"
+
 config { canvas_size:(960,540), duration:5 }
 
 // The original frame is eight units tall. Manim's +Y maps to model -Y.
@@ -22,16 +24,13 @@ let gold = hex_color("e8c11c")
   scene.background_color = black
   world: Space3D, at:(scene_width/2,scene_height/2),
     order:"authored", view:ortho(azimuth_deg:130,pitch_deg:50), light_dir:(0.6,-0.8,0.08) {
-    x_axis: Line, from:axis_point(-5.25,0,0), to:axis_point(5.25,0,0), stroke:silver, stroke_width:1.3
-    y_axis: Line, from:axis_point(0,-5.25,0), to:axis_point(0,5.25,0), stroke:silver, stroke_width:1.3
-    z_axis: Line, from:axis_point(0,0,-3.25), to:axis_point(0,0,3.25), stroke:silver, stroke_width:1.3
-    // Each tip is a triangular face in its number line's own plane.
-    x_tip: SurfacePlot, x_domain:(0,1), y_domain:(-1,1), resolution:2,
-      func:(u,v)=>axis_point(5.25-0.35*u,0.175*u*v,0), color:silver, shade:"flat"
-    y_tip: SurfacePlot, x_domain:(0,1), y_domain:(-1,1), resolution:2,
-      func:(u,v)=>axis_point(0.175*u*v,5.25-0.35*u,0), color:silver, shade:"flat"
-    z_tip: SurfacePlot, x_domain:(0,1), y_domain:(-1,1), resolution:2,
-      func:(u,v)=>axis_point(0.175*u*v,0,3.25-0.35*u), color:silver, shade:"flat"
+    // Each number line maps its head and shaft through the same camera.
+    x_axis: PlanarArrow3D, length:10.5, head_length:0.35, head_width:0.35,
+      on_plane:(s,w)=>axis_point(s-5.25,w,0), ink:silver, shaft_width:1.3, shaft_to_tip:true
+    y_axis: PlanarArrow3D, length:10.5, head_length:0.35, head_width:0.35,
+      on_plane:(s,w)=>axis_point(w,s-5.25,0), ink:silver, shaft_width:1.3, shaft_to_tip:true
+    z_axis: PlanarArrow3D, length:6.5, head_length:0.35, head_width:0.35,
+      on_plane:(s,w)=>axis_point(w,0,s-3.25), ink:silver, shaft_width:1.3, shaft_to_tip:true
     for n,i in {-6,-5,-4,-3,-2,-1,1,2,3,4,5} {
       x_tick[i]: Line, from:axis_point(n*5.25/6,-0.1,0), to:axis_point(n*5.25/6,0.1,0), stroke:silver, stroke_width:1.3
     }
@@ -60,10 +59,8 @@ let gold = hex_color("e8c11c")
           cube: Box3D, size:(2*unit,2*unit,2*unit), color:blue_fill
           // Cairo strokes the shaft after projection and foreshortens the triangular
           // head with the face. Paint both after the cube, including on the far side.
-          shaft: Line, from:(0,0.95*unit,unit), to:(0,-0.6*unit,unit),
-            stroke:gold, stroke_width:3.5
-          tip: SurfacePlot, x_domain:(0,1), y_domain:(-1,1), resolution:2,
-            func:(u,v)=>(0.175*u*v*unit,(-0.95+0.35*u)*unit,unit), color:gold, shade:"flat"
+          marker: PlanarArrow3D, length:1.9*unit, head_length:0.35*unit, head_width:0.35*unit,
+            xyz:(0,0.95*unit,unit), rotate_deg:(0,0,-90), ink:gold, shaft_width:3.5
         }
       }
     }

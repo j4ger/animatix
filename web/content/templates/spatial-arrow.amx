@@ -1,0 +1,18 @@
+// A flat triangular head rotates with its model plane. The shaft keeps its
+// projected width in pixels, even when the head is seen edge-on.
+// Specify length and head dimensions in the plane's coordinates (0 < head_length
+// <= length). The default plane points along +X with width along Y. An optional
+// on_plane(along, across) maps those coordinates to a model-space Vec3.
+// shaft_to_tip extends the stroke through the apex when the head turns edge-on.
+// Attach canvas annotations to instance.tail.center or instance.tip.center.
+pub component PlanarArrow3D(length: Num, head_length: Num, head_width: Num,
+  ink: Color, shaft_width: Num = 2, shaft_to_tip: Bool = false,
+  on_plane: Fn(Num, Num) => Vec3 = (along, across) => (along, across, 0)) {
+  let shaft_end = if shaft_to_tip { length } else { length-head_length }
+  shaft: Line, from:on_plane(0,0), to:on_plane(shaft_end,0),
+    stroke:ink, stroke_width:shaft_width
+  head: SurfacePlot, x_domain:(0,1), y_domain:(-1,1), resolution:2,
+    func:(u,v)=>on_plane(length-head_length*u,head_width*u*v/2), color:ink, shade:"flat"
+  tail: Anchor, xyz:on_plane(0,0)
+  tip: Anchor, xyz:on_plane(length,0)
+}

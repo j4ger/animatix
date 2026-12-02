@@ -67,6 +67,7 @@ These same files also run in the native workbench.
 - Sample a torus using a two-parameter model-space function. [Parametric surface](spatial/parametric-surface.amx)
 - Move a section plane through an assembly. [Section](spatial/section.amx)
 - Trace occluded portions of a model stroke. [Hidden line](spatial/hidden-line.amx)
+- Mount a flat arrowhead on a rotating face. `PlanarArrow3D` keeps the shaft width in screen pixels while its head turns edge-on. Set the length, head width and head length in model units. Place the component with `xyz` and `rotate_deg`, or supply `on_plane(along, across)` for custom coordinates. [Importable component](../web/content/templates/spatial-arrow.amx) · [Axis and cube-face uses](manim/community/rotating-different-axis.amx)
 
 Run these scenes with `animatix-gui` or open the public helix and saddle examples in the Playground. [Model-space syntax](../docs/spec.md#orthographic-model-spaces)
 

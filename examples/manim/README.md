@@ -1,6 +1,6 @@
 # Manim examples in AMX
 
-These six standalone AMX scenes recreate examples from Manim Community and
+These six AMX scenes recreate examples from Manim Community and
 3Blue1Brown’s ManimGL. The comparison pairs frames from the upstream Python
 scenes with native Animatix renders. Each timestamp is measured from that scene’s start.
 The ManimGL graph comparison pairs its video frame at 4.27 s with AMX at 4.33 s.
