@@ -131,6 +131,10 @@ impl CameraFrame {
         self.pan + delta * (strength / weight)
     }
 
+    pub(super) fn authored_offset(self, weight: f64) -> Vec2 {
+        self.pan * weight
+    }
+
     pub(super) fn rotation(self) -> Affine {
         Affine::rotate(self.spin)
     }

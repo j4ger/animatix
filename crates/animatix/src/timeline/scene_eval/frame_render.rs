@@ -36,7 +36,7 @@ impl Timeline {
             None
         };
         if self.camera.follows.end().is_some() {
-            self.apply_camera_follow(
+            state.camera_follow_aim = self.apply_camera_follow(
                 state.time_ms,
                 state.scene_dimensions,
                 &mut state.overrides,

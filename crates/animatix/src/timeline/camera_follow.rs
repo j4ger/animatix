@@ -156,12 +156,10 @@ impl Timeline {
         dims: SceneDimensions,
         overrides: &mut ModifierOverrides,
         env: Option<&Environment>,
-    ) {
-        let Some((&start, shot)) = self.camera.follows.0.range(..=time).next_back() else {
-            return;
-        };
+    ) -> Option<[f64; 2]> {
+        let (&start, shot) = self.camera.follows.0.range(..=time).next_back()?;
         if time >= shot.end {
-            return;
+            return None;
         }
         let mut frame = Self::point_query_frame(time, dims, overrides);
         frame.frame_env = env;
@@ -180,7 +178,7 @@ impl Timeline {
                     props.insert("at".into(), Value::Vec2([pan.x, pan.y]));
                     props.insert("zoom".into(), Value::Num(zoom));
                 }
-                return;
+                return None;
             },
             ShotSubject::Point {
                 actor,
@@ -189,14 +187,12 @@ impl Timeline {
                 lead,
             } => (*actor, *point, *anchor, *lead),
         };
-        let Some(target) = self.actor_point(actor, point, &frame, false) else {
-            return;
-        };
+        let target = self.actor_point(actor, point, &frame, false)?;
         let anchor =
             Point::new(anchor[0] * f64::from(dims.width), anchor[1] * f64::from(dims.height));
         let weight = self.camera_weight(actor);
         if weight == 0.0 {
-            return;
+            return None;
         }
         // A centered 400 ms window is independent of playback order and leads into
         // starts and turns. Measure motion in today's camera basis, excluding camera motion.
@@ -227,5 +223,7 @@ impl Timeline {
             .entry(super::camera::CAMERA_TARGET.into())
             .or_default()
             .insert("at".into(), Value::Vec2([pan.x, pan.y]));
+        let expected = camera.authored_offset(weight) + aim.to_vec2();
+        Some([expected.x, expected.y])
     }
 }

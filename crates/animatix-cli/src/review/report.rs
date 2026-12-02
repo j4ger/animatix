@@ -467,6 +467,7 @@ fn frame_json(frame: &FrameFact, render: Option<&RenderFacts>) -> serde_json::Va
         "ink_fraction": sample.map(|s| s.ink_fraction),
         "changed_from_prev": sample.and_then(|s| s.changed_from_prev),
         "actor_ink": actor_ink,
+        "camera_follow_aim": frame.camera_follow_aim,
         "actors": frame.actors.iter().map(|a| serde_json::json!({
             "label": a.label,
             "bounds": a.bounds.map(|b| vec![b.x0, b.y0, b.x1, b.y1]),
@@ -747,6 +748,7 @@ mod tests {
             },
             sample_times_s: vec![0.0, 1.0],
             frames: vec![FrameFact {
+                camera_follow_aim: None,
                 time_s: 0.0,
                 scene: "main".into(),
                 cast: 1,

@@ -573,3 +573,30 @@ camera.frame = {a,b} [3s, padding:40, max_zoom:2]
         assert!(diagnostics.iter().any(|d| d.message.contains(message)), "{diagnostics:?}");
     }
 }
+
+#[test]
+fn review_aim_includes_layer_pan_and_lead_and_survives_cached_reads() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(640,360) }
+#0s
+dot: Rect, size:(10,10), parallax:0.5
+always { dot.at = (80 + 100*t,100) }
+camera.at = (12,-8)
+camera.follow = dot.center [2s, lead:(80,0)]
+"#,
+    );
+    for t in [1., 1., 0.8] {
+        let frame = timeline.evaluate_program_with_debug(t, scene(), Default::default(), &mut None);
+        let aim = frame.camera_follow_aim.unwrap();
+        let expected = Point::new(326. - 80. * 0.5_f64.tanh(), 176.);
+        assert!((Point::new(aim[0], aim[1]) - expected).hypot() < 0.01);
+        assert!((frame.precise_bounds["dot"].center() - expected).hypot() < 0.01);
+    }
+    assert!(
+        timeline
+            .evaluate_program_with_debug(2., scene(), Default::default(), &mut None)
+            .camera_follow_aim
+            .is_none()
+    );
+}

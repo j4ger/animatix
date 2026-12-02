@@ -75,6 +75,7 @@ fn actor_frame(label: &str, opacity: f32, bounds: Option<Box2>) -> ActorFrameFac
 
 fn frame(time_s: f64, actors: Vec<ActorFrameFact>) -> FrameFact {
     FrameFact {
+        camera_follow_aim: None,
         time_s,
         scene: "main".into(),
         ink_fraction: None,

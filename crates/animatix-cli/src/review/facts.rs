@@ -88,6 +88,8 @@ pub(crate) struct DisplayTextFact {
 /// Measurements at one sample time.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FrameFact {
+    /// Screen-space follow aim when a single scene owns the frame.
+    pub camera_follow_aim: Option<[f64; 2]>,
     /// Sample time in seconds.
     pub time_s: f64,
     /// Active scene label (`a -> b` during a transition).
@@ -516,7 +518,12 @@ pub(super) fn evaluate_frame(
         })
         .count();
     let state_digest = frame_state_digest(&actor_frames);
+    let camera_follow_aim = match program_frame.parts.as_slice() {
+        [part] => part.program.camera_follow_aim,
+        _ => None,
+    };
     Ok(FrameFact {
+        camera_follow_aim,
         time_s,
         scene: program_frame.scene,
         cast,

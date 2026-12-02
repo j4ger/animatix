@@ -14,6 +14,8 @@ use crate::timeline::SceneDimensions;
 /// A structured frame produced by timeline evaluation.
 #[derive(Clone, Default)]
 pub struct SceneProgram {
+    /// Full-strength follow aim in viewport pixels, including lead and authored layer pan.
+    pub camera_follow_aim: Option<[f64; 2]>,
     /// Output canvas dimensions used to render the background fill.
     pub dimensions: SceneDimensions,
     /// Scene background color as RGBA in 0..1.
@@ -64,6 +66,7 @@ mod tests {
     #[test]
     fn program_holds_scene_and_items() {
         let program = SceneProgram {
+            camera_follow_aim: None,
             dimensions: SceneDimensions {
                 width: 10,
                 height: 10,

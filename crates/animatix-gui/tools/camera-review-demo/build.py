@@ -59,6 +59,7 @@ def build(cli, output, scratch):
     data = dict(fps=FPS, length=length, start=float(start), duration=float(duration),
                 anchor=[float(ax), float(ay)], ramp=float(ramp), easing=easing,
                 target=target + ".center", source=source, file=SCENE.name,
+                aims=[frame["camera_follow_aim"] for frame in frames],
                 line=source[:shot.end()].count("\n") + 1, centers=centers,
                 pictures=list(unique), frames=[indices[picture] for picture in pictures])
     template = (HERE / "review.html").read_text()

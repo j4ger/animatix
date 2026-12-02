@@ -92,7 +92,7 @@ pre span {display: block; width: max-content; min-width: 100%; padding: 0 16px}p
     <span class="divider"></span><h1>曲线跟拍</h1>
     <div class="tools" aria-label="审片工具">
       <span class="format meta mono">960 × 540</span>
-      <button id="guides" class="icon-button" aria-label="构图辅助线" aria-keyshortcuts="G" aria-pressed="false" data-tip="G · 圆环为主体，十字为锚点。"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3H4v4m12-4h4v4M4 17v4h4m12-4v4h-4M8 12h8m-4-4v8"/></svg></button>
+      <button id="guides" class="icon-button" aria-label="构图辅助线" aria-keyshortcuts="G" aria-pressed="false" data-tip="G · 十字为基础锚点，菱形为预期锁定位置，圆环为主体。"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3H4v4m12-4h4v4M4 17v4h4m12-4v4h-4M8 12h8m-4-4v8"/></svg></button>
       <button id="source" class="icon-button" aria-label="定位到源码"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-14-2 18"/></svg></button>
       <button id="inspect" class="icon-button" aria-label="镜头检查器" aria-keyshortcuts="I" data-tip="I" aria-expanded="false" aria-controls="detail"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3z M15 4v16"/></svg></button>
     </div>
@@ -104,10 +104,10 @@ pre span {display: block; width: max-content; min-width: 100%; padding: 0 16px}p
       </div></section>
       <aside id="detail" aria-label="镜头检查器" hidden>
         <h2>跟拍</h2><p class="subject mono" id="target"></p>
-        <svg class="scope" viewBox="0 0 160 90" role="img" aria-label="画面构图，橙色圆环为主体，十字为锚点">
-          <line id="offset"></line><path id="cross"></path><circle id="dot" r="3.5"></circle>
+        <svg class="scope" viewBox="0 0 160 90" role="img" aria-label="画面构图，橙色圆环为主体，十字为基础锚点，菱形为预期锁定位置">
+          <line id="offset"></line><path id="cross"></path><path id="aim" d="M0 -3l3 3-3 3-3-3z"></path><circle id="dot" r="3.5"></circle>
         </svg>
-        <div class="readout"><span>锚点偏差</span><span class="mono" id="distance"></span></div>
+        <div class="readout"><span>距锁定位置</span><span class="mono" id="distance"></span></div>
         <dl><dt>锚点</dt><dd id="anchor"></dd><dt>区间</dt><dd id="interval"></dd><dt>两端过渡</dt><dd id="ramp"></dd><dt>缓动</dt><dd id="ease"></dd></dl>
       </aside>
     </div>
@@ -167,10 +167,15 @@ for (let t = 0; t <= length; t += 2) {
 const images = shot.pictures.map(data => {
   const img = new Image(); img.src = 'data:image/webp;base64,' + data; return img;
 });
-function drawGuides(x, y, ax, ay) {
+function drawGuides(x, y, ax, ay, tx, ty) {
   ctx.save(); ctx.strokeStyle = '#c6f4d9'; ctx.lineWidth = 2;
-  if (Math.hypot(x - ax, y - ay) > 15) {
-    ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ax, ay); ctx.stroke();
+  if (Math.hypot(ax - tx, ay - ty) > 3) {
+    ctx.setLineDash([2, 6]); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(tx, ty-8); ctx.lineTo(tx+8, ty);
+    ctx.lineTo(tx, ty+8); ctx.lineTo(tx-8, ty); ctx.closePath(); ctx.stroke();
+  }
+  if (Math.hypot(x - tx, y - ty) > 15) {
+    ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
   }
   ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(ax-12, ay); ctx.lineTo(ax+12, ay);
   ctx.moveTo(ax, ay-12); ctx.lineTo(ax, ay+12); ctx.stroke();
@@ -192,18 +197,24 @@ function paint() {
   el('prev').disabled = frame === 0; el('next').disabled = frame === last;
   ctx.clearRect(0, 0, 960, 540);
   const active = frame >= firstShot && frame < afterShot;
+  const aim = shot.aims[frame];
   const [x, y] = shot.centers[frame], ax = anchor[0] * 960, ay = anchor[1] * 540;
   const phase = !active ? '区间外' : t < start + edge ? '渐入跟拍' : t >= end - edge ? '渐出跟拍' : '完整跟随';
   el('phase').textContent = phase;
   el('phase').classList.toggle('outside', !active);
   if (!el('detail').hidden) {
     scopePoint('dot', 'cx', 'cy', x, y);
-    scopePoint('offset', 'x2', 'y2', x, y);
+    if (aim) {
+      const [tx, ty] = aim;
+      scopePoint('offset', 'x2', 'y2', tx, ty);
+      el('aim').setAttribute('transform', `translate(${tx/6} ${ty/6})`);
+    }
+    el('aim').toggleAttribute('hidden', !aim);
     el('dot').toggleAttribute('hidden', !active);
-    el('offset').toggleAttribute('hidden', !active);
+    el('offset').toggleAttribute('hidden', !aim);
   }
-  el('distance').textContent = active ? Math.hypot(x-ax,y-ay).toFixed(1) + ' px' : '—';
-  if (active && guides) drawGuides(x, y, ax, ay);
+  el('distance').textContent = aim ? Math.hypot(x-aim[0],y-aim[1]).toFixed(1) + ' px' : '—';
+  if (aim && guides) drawGuides(x, y, ax, ay, ...aim);
 }
 function setPlaying(value) {
   playing = value;
