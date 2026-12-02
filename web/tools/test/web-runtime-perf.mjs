@@ -23,6 +23,7 @@ import { gzipSync } from 'node:zlib';
 import { verify as verifySdk } from '../sdk.mjs';
 import { combinePrimaryVerdict, comparePaired } from '../perf-statistics.mjs';
 import { connectCdp, freePort, killGroup, waitFor, webGpuChromiumArgs } from './webgpu-browser.mjs';
+import { staticContentType } from './static-content-type.mjs';
 
 const ROOT = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 const boundedInt = (value, fallback, min, max) => Math.min(max, Math.max(min, Number.isFinite(Number(value)) ? Number(value) : fallback));
@@ -76,15 +77,7 @@ export function parseScenes(value = undefined) {
   if (scenes.length > 10) throw new Error('WPR_SCENE accepts at most 10 scenes per run');
   return scenes;
 }
-export function contentType(path) {
-  if (path.endsWith('.html')) return 'text/html; charset=utf-8';
-  if (path.endsWith('.wasm')) return 'application/wasm';
-  if (path.endsWith('.js') || path.endsWith('.mjs')) return 'text/javascript';
-  if (path.endsWith('.json')) return 'application/json';
-  if (path.endsWith('.amx')) return 'text/plain';
-  if (path.endsWith('.png')) return 'image/png';
-  return 'application/octet-stream';
-}
+export { staticContentType as contentType };
 const SCENES = parseScenes(process.env.WPR_SCENE);
 const OUT = resolve(ROOT, process.env.WPR_OUT || 'target/perf/web-runtime.json');
 const CHROME = process.env.CHROME || 'chromium';
@@ -284,7 +277,7 @@ async function staticServer(stage, port) {
       if(url.pathname==='/old-page.html') path=join(stage,'old-page.html');
       else if(url.pathname==='/fresh-page.html') path=join(stage,'fresh-page.html');
       else { const root=Object.entries(roots).find(([prefix])=>url.pathname.startsWith(prefix)); if(!root) throw Error('not found'); path=resolve(root[1], decodeURIComponent(url.pathname.slice(root[0].length))); if(!path.startsWith(root[1]+sep)&&path!==root[1]) throw Error('invalid path'); }
-      const bytes=readFileSync(path); const cache=/page\.html$|scene\.amx$/.test(path)?'no-store':'public, max-age=3600'; res.writeHead(200,{'content-type':contentType(path),'cache-control':cache,'access-control-allow-origin':'*'});
+      const bytes=readFileSync(path); const cache=/page\.html$|scene\.amx$/.test(path)?'no-store':'public, max-age=3600'; res.writeHead(200,{'content-type':staticContentType(path),'cache-control':cache,'access-control-allow-origin':'*'});
       res.end(url.pathname.startsWith('/legacy-repo/') && path.endsWith('.amx')
         ? legacyCanvasSource(bytes.toString('utf8')) : bytes);
     } catch { res.writeHead(404);res.end('not found'); }

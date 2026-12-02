@@ -21,6 +21,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verify as verifySdk } from '../sdk.mjs';
 import { connectCdp, freePort, killGroup, waitFor, webGpuChromiumArgs } from './webgpu-browser.mjs';
+import { staticContentType } from './static-content-type.mjs';
 
 const ROOT = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 const SDK_DIR = resolve(ROOT, process.env.TVP_SDK || 'web/runtime');
@@ -122,13 +123,7 @@ async function startServer(port, fontBuffers, html) {
         if (!path.startsWith(root[1] + sep)) throw Error('path escapes static root');
         bytes = readFileSync(path);
       }
-      const mime = typeof path === 'string' && path.endsWith('.wasm') ? 'application/wasm'
-        : typeof path === 'string' && (path.endsWith('.js') || path.endsWith('.mjs')) ? 'text/javascript'
-          : typeof path === 'string' && path.endsWith('.json') ? 'application/json'
-            : typeof path === 'string' && path.endsWith('.amx') ? 'text/plain'
-              : typeof path === 'string' && path.endsWith('.png') ? 'image/png'
-                : typeof path === 'string' && path.endsWith('.html') ? 'text/html; charset=utf-8'
-                  : 'application/octet-stream';
+      const mime = typeof path === 'string' ? staticContentType(path) : 'application/octet-stream';
       response.writeHead(200, { 'content-type': mime, 'cache-control': 'public, max-age=3600', 'access-control-allow-origin': '*' }); response.end(bytes);
     } catch { response.writeHead(404); response.end('not found'); }
   });

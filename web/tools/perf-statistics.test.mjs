@@ -115,7 +115,13 @@ test('empty Web performance scene lists fail closed and bounded scenes are retai
 test('Web performance server serves generated HTML pages as documents', () => {
   assert.equal(contentType('/old-page.html'), 'text/html; charset=utf-8');
   assert.equal(contentType('/fresh/runtime/amx-player.js'), 'text/javascript');
+  assert.equal(contentType('/fresh/runtime/engine.mjs'), 'text/javascript');
   assert.equal(contentType('/fresh/runtime/runtime.wasm'), 'application/wasm');
+  assert.equal(contentType('/fresh/runtime/runtime-manifest.json'), 'application/json');
+  assert.equal(contentType('/repo/scene.amx'), 'text/plain');
+  assert.equal(contentType('/repo/poster.png'), 'image/png');
+  assert.equal(contentType('/font/OpenSans-Regular.ttf'), 'application/octet-stream');
+  assert.equal(contentType('/unknown.asset'), 'application/octet-stream');
 });
 
 
