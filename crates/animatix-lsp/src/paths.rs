@@ -14,9 +14,3 @@ pub(crate) fn path_to_uri(path: &str) -> Option<Url> {
 pub(crate) fn has_amx_extension(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "amx")
 }
-
-pub(crate) fn is_manifest_file_name(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.ends_with(".amx-plugin.toml"))
-}

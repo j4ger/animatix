@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use animatix::extension_plugin::{NativePlugin, PluginDisposer, PluginLoader};
 use animatix_analyzer::ExtensionManifest;
+pub use animatix_analyzer::is_manifest_filename as is_manifest_path;
 
 /// Extensions loaded from CLI `--plugin` arguments.
 pub struct CliExtensions {
@@ -61,12 +62,6 @@ pub fn load_cli_extensions(paths: &[PathBuf]) -> Result<CliExtensions, String> {
         }
     }
     Ok(extensions)
-}
-
-pub fn is_manifest_path(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.ends_with(".amx-plugin.toml"))
 }
 
 pub fn is_native_library_path(path: &Path) -> bool {

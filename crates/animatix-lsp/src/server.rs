@@ -14,7 +14,7 @@ use tower_lsp::lsp_types::*;
 use tower_lsp::{Client, LanguageServer};
 
 use crate::handlers::{actions, formatting, navigation, rename, symbols};
-use crate::paths::{has_amx_extension, is_manifest_file_name, uri_to_path};
+use crate::paths::{has_amx_extension, uri_to_path};
 
 pub(crate) const SEMANTIC_TOKEN_TYPES: &[&str] = &[
     "keyword",
@@ -371,19 +371,13 @@ impl LanguageServer for Backend {
         if changed.is_empty() {
             return;
         }
-        let manifest_changed = changed
-            .iter()
-            .any(|path| is_manifest_file_name(path) || !has_amx_extension(path));
 
-        // A watched manifest (or a directory-level change) must refresh the
-        // cached manifests before the analyzers are rebuilt.
-        if manifest_changed {
+        // Directory notifications may signal a manifest creation or removal.
+        if changed.iter().any(|path| !has_amx_extension(path)) {
             for path in &changed {
                 self.reload_manifests(Some(path.as_path())).await;
             }
         }
-        // A manifest-only change republishes extension diagnostics without
-        // re-resolving imports.
         if changed.iter().any(|path| has_amx_extension(path)) {
             let mut analyzers = self.analyzers.lock().await;
             for analyzer in analyzers.values_mut() {

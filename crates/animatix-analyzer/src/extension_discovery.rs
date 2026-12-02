@@ -130,12 +130,15 @@ fn manifests_in_dir(dir: &Path) -> Vec<PathBuf> {
     manifests
 }
 
+/// True when the path's UTF-8 filename ends in `.amx-plugin.toml`.
+pub fn is_manifest_filename(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.ends_with(".amx-plugin.toml"))
+}
+
 fn is_manifest_file(path: &Path) -> bool {
-    path.is_file()
-        && path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.ends_with(".amx-plugin.toml"))
+    path.is_file() && is_manifest_filename(path)
 }
 
 fn load_source(path: &Path, seen: &mut HashSet<PathBuf>) -> Option<ManifestSource> {

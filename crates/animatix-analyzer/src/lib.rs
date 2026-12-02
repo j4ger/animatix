@@ -52,7 +52,7 @@ pub use diagnostics::{
 };
 pub use extension_discovery::{
     ManifestIssue, ManifestSource, discover_manifest_paths, discover_manifest_sources,
-    fingerprint_sources, load_manifest_source,
+    fingerprint_sources, is_manifest_filename, load_manifest_source,
 };
 pub use extension_manifest::{
     ExtensionManifest, ManifestEffect, ManifestEffectParam, ManifestPrimitive, ManifestProperty,
