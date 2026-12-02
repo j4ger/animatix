@@ -1340,6 +1340,21 @@ camera.zoom = 1.8 [600ms]
 
 Optional `lead: (96, 0)` reserves up to 96 screen pixels in the direction of horizontal travel. Each axis has an independent nonnegative limit. A centered 400 ms motion sample, clipped to the shot, smoothly recenters a stationary subject and is independent of playback order.
 
+To move the composition while tracking the same subject, specify a destination:
+`camera.follow = marker.center [1s, anchor: (0.4, 0.5), anchor_to: (0.6, 0.5), ease: ease_in_out]`.
+The anchor interpolates across the shot duration. `lead_to` similarly changes
+the pixel limits from `lead`; the next shot can hold the destination using
+the same `anchor` or `lead`. Normal pan, zoom and rotation tracks remain independent.
+
+Inside a shot, `smooth: 1.2s` eases the tracking position and directional lead
+through turns, starts and stops. The time window samples neighboring poses
+with a cubic spline and has no playback history. Longer windows make broader
+turns and allow the subject to move farther from the base anchor. The review
+aim includes this intentional displacement. Omit the modifier or use
+`smooth: 0ms` for direct tracking. `ease` and `ramp` independently control
+entry and exit. For an authored parameter change, give the assignment its own
+duration, for example `camera.zoom = 1.6 [900ms, ease: ease_in_out]`.
+
 The shot samples the named actor point after frame-local motion and uses the
 current zoom, rotation and target layer's parallax. The authored pan is an
 additional screen translation on the full-speed layer; it can carry a small
@@ -1355,7 +1370,7 @@ pan and zoom in the rotated view. Padding is measured in viewport pixels (defaul
 40) and `max_zoom` defaults to 2. During the ramp the result blends with authored
 pan and zoom; the margin applies at full strength. If a target is not yet
 available, the ordinary camera applies. Frame and follow intervals share the
-same non-overlap rule.
+same non-overlap rule. Optional `smooth: 900ms` eases the center and visible span, anticipating nearby subject positions. The current bounds still take priority to preserve the full-strength safety margin.
 
 On a root, `parallax: 0.5` applies half the screen translation, half the
 authored turn and half the change from unit zoom, all about the scene center.

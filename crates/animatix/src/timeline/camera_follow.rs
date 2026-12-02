@@ -18,6 +18,7 @@ struct FollowShot {
     end: u64,
     subject: ShotSubject,
     ramp: f64,
+    smooth_ms: u64,
     easing: Easing,
 }
 
@@ -29,6 +30,8 @@ enum ShotSubject {
         point: ActorPoint,
         anchor: [f64; 2],
         lead: [f64; 2],
+        anchor_to: Option<[f64; 2]>,
+        lead_to: Option<[f64; 2]>,
     },
 }
 
@@ -71,26 +74,53 @@ impl Timeline {
         }
         let mut anchor = [0.5, 0.5];
         let mut ramp = 0.0;
+        let mut smooth_ms = 0;
+        let mut anchor_to = None;
+        let mut lead_to = None;
         let mut lead = [0.0, 0.0];
         for modifier in modifiers {
             match modifier.name.as_deref() {
-                Some("anchor") => match super::evaluate_expr(&modifier.value, env) {
-                    Ok(Value::Vec2(pair)) if pair.iter().all(|v| (0.0..=1.0).contains(v)) => {
-                        anchor = pair
-                    },
-                    _ => {
-                        return Err(invalid(
-                            "camera.follow anchor expects a normalized (x, y) pair in [0, 1]",
-                        ));
-                    },
+                Some(name @ ("anchor" | "anchor_to")) => {
+                    match super::evaluate_expr(&modifier.value, env) {
+                        Ok(Value::Vec2(pair)) if pair.iter().all(|v| (0.0..=1.0).contains(v)) => {
+                            if name == "anchor" {
+                                anchor = pair;
+                            } else {
+                                anchor_to = Some(pair);
+                            }
+                        },
+                        _ => {
+                            return Err(invalid(&format!(
+                                "camera.follow {name} expects a normalized (x, y) pair in [0, 1]"
+                            )));
+                        },
+                    }
                 },
-                Some("lead") => match super::evaluate_expr(&modifier.value, env) {
-                    Ok(Value::Vec2(pair)) if pair.iter().all(|v| v.is_finite() && *v >= 0.0) => {
-                        lead = pair
+                Some(name @ ("lead" | "lead_to")) => {
+                    match super::evaluate_expr(&modifier.value, env) {
+                        Ok(Value::Vec2(pair))
+                            if pair.iter().all(|v| v.is_finite() && *v >= 0.0) =>
+                        {
+                            if name == "lead" {
+                                lead = pair;
+                            } else {
+                                lead_to = Some(pair);
+                            }
+                        },
+                        _ => {
+                            return Err(invalid(&format!(
+                                "camera.follow {name} expects nonnegative pixel limits (x, y)"
+                            )));
+                        },
+                    }
+                },
+                Some("smooth") => match super::evaluate_expr(&modifier.value, env) {
+                    Ok(Value::Duration(seconds)) if seconds.is_finite() && seconds >= 0.0 => {
+                        smooth_ms = (seconds * 1000.).round() as u64;
                     },
                     _ => {
                         return Err(invalid(
-                            "camera.follow lead expects nonnegative pixel limits (x, y)",
+                            "camera smooth expects a nonnegative duration such as 900ms",
                         ));
                     },
                 },
@@ -132,6 +162,8 @@ impl Timeline {
                 return Err(invalid("camera.follow expects .center on an Anchor"));
             }
             ShotSubject::Point {
+                anchor_to,
+                lead_to,
                 actor: id,
                 point,
                 anchor,
@@ -144,6 +176,7 @@ impl Timeline {
                 end,
                 subject,
                 ramp,
+                smooth_ms,
                 easing,
             },
         );
@@ -171,9 +204,12 @@ impl Timeline {
         } else {
             1.0
         };
+        let window = super::camera_smoothing::Window::new(start, shot.end, time, shot.smooth_ms);
         let (actor, point, anchor, lead) = match &shot.subject {
             ShotSubject::Group(group) => {
-                if let Some((pan, zoom)) = group.fit(self, &frame, camera, strength) {
+                if let Some((pan, zoom)) =
+                    group.fit(self, &frame, camera, strength, window.as_ref())
+                {
                     let props = overrides.entry(super::camera::CAMERA_TARGET.into()).or_default();
                     props.insert("at".into(), Value::Vec2([pan.x, pan.y]));
                     props.insert("zoom".into(), Value::Num(zoom));
@@ -185,7 +221,22 @@ impl Timeline {
                 point,
                 anchor,
                 lead,
-            } => (*actor, *point, *anchor, *lead),
+                anchor_to,
+                lead_to,
+            } => {
+                if anchor_to.is_none() && lead_to.is_none() {
+                    (*actor, *point, *anchor, *lead)
+                } else {
+                    let progress = (time - start) as f64 / (shot.end - start) as f64;
+                    let mix = f64::from(crate::easing::apply_easing(progress as f32, shot.easing))
+                        .clamp(0., 1.);
+                    let interpolate = |from: [f64; 2], to: Option<[f64; 2]>| {
+                        let goal = to.unwrap_or(from);
+                        std::array::from_fn(|i| from[i] + (goal[i] - from[i]) * mix)
+                    };
+                    (*actor, *point, interpolate(*anchor, *anchor_to), interpolate(*lead, *lead_to))
+                }
+            },
         };
         let target = self.actor_point(actor, point, &frame, false)?;
         let anchor =
@@ -194,36 +245,35 @@ impl Timeline {
         if weight == 0.0 {
             return None;
         }
-        // A centered 400 ms window is independent of playback order and leads into
-        // starts and turns. Measure motion in today's camera basis, excluding camera motion.
-        let mut aim = anchor;
-        if lead != [0.0, 0.0] {
-            let resolver = super::callout_geometry::FrameTargetResolver {
-                timeline: self,
-                frame: &frame,
+        let resolver = super::callout_geometry::FrameTargetResolver {
+            timeline: self,
+            frame: &frame,
+        };
+        let transform = camera.for_layer(weight);
+        let sample = |ms| resolver.scene_point_at(actor, point, ms);
+        let (tracked, offset) = if let Some(window) = window {
+            window.follow(sample, transform, lead).unwrap_or((target, kurbo::Vec2::ZERO))
+        } else {
+            let offset = if lead != [0., 0.] {
+                sample(time.saturating_sub(200).max(start))
+                    .zip(sample(time.saturating_add(200).min(shot.end)))
+                    .map_or(kurbo::Vec2::ZERO, |(a, b)| {
+                        super::camera_smoothing::lead_offset(transform * b - transform * a, lead)
+                    })
+            } else {
+                kurbo::Vec2::ZERO
             };
-            if let (Some(before), Some(after)) = (
-                resolver.scene_point_at(actor, point, time.saturating_sub(200).max(start)),
-                resolver.scene_point_at(actor, point, time.saturating_add(200).min(shot.end)),
-            ) {
-                let transform = camera.for_layer(weight);
-                let travel = transform * after - transform * before;
-                let offset = |pixels: f64, limit: f64| {
-                    if limit > 0.0 {
-                        limit * (pixels / limit).tanh()
-                    } else {
-                        0.0
-                    }
-                };
-                aim -= kurbo::Vec2::new(offset(travel.x, lead[0]), offset(travel.y, lead[1]));
-            }
-        }
-        let pan = camera.tracking_pan(target, aim, weight, strength);
+            (target, offset)
+        };
+        let aim = anchor - offset;
+        let pan = camera.tracking_pan(tracked, aim, weight, strength);
         overrides
             .entry(super::camera::CAMERA_TARGET.into())
             .or_default()
             .insert("at".into(), Value::Vec2([pan.x, pan.y]));
-        let expected = camera.authored_offset(weight) + aim.to_vec2();
+        let expected = camera.authored_offset(weight)
+            + aim.to_vec2()
+            + (transform * target - transform * tracked);
         Some([expected.x, expected.y])
     }
 }

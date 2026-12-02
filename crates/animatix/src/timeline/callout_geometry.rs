@@ -53,17 +53,29 @@ impl FrameTargetResolver<'_, '_> {
         point: super::ActorPoint,
         ms: u64,
     ) -> Option<kurbo::Point> {
+        self.with_frame_at(&[id], ms, |frame| self.timeline.actor_point(id, point, frame, false))
+    }
+
+    /// Evaluate all requested geometry against one modifier snapshot at a scene time.
+    pub(crate) fn with_frame_at<T>(
+        &self,
+        ids: &[super::EntityId],
+        ms: u64,
+        read: impl FnOnce(&crate::primitives::RenderFrame<'_>) -> Option<T>,
+    ) -> Option<T> {
         let dims = self.frame.scene_dimensions;
         let mut overrides = Default::default();
-        let mut ancestor = Some(id);
         let needs_modifiers = !self.timeline.modifier_programs.is_empty()
             && (self.timeline.dynamic_layout
-                || std::iter::from_fn(|| {
-                    let node = ancestor?;
-                    ancestor = self.timeline.world.hierarchy(node).parent;
-                    self.timeline.world.label(node)
-                })
-                .any(|label| self.timeline.is_targeted_by_modifier(label)));
+                || ids.iter().any(|&id| {
+                    let mut ancestor = Some(id);
+                    std::iter::from_fn(|| {
+                        let node = ancestor?;
+                        ancestor = self.timeline.world.hierarchy(node).parent;
+                        self.timeline.world.label(node)
+                    })
+                    .any(|label| self.timeline.is_targeted_by_modifier(label))
+                }));
         if needs_modifiers {
             let mut env = self.timeline.build_frame_env_internal(ms, dims, &overrides);
             if let Some(current) = self.frame.frame_env {
@@ -83,7 +95,7 @@ impl FrameTargetResolver<'_, '_> {
             }
         }
         let frame = Timeline::point_query_frame(ms, dims, &overrides);
-        self.timeline.actor_point(id, point, &frame, false)
+        read(&frame)
     }
 }
 

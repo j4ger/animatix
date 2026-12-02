@@ -620,3 +620,71 @@ camera.frame = {a,b} [2s, padding:30, max_zoom:2]
         "{line:?}"
     );
 }
+
+#[test]
+fn eased_reversal_rounds_camera_velocity_without_retiming_the_subject() {
+    let src = r#"
+config { canvas_size:(640,360) }
+#0s
+marker: Rect, at:(320,180), size:(10,10)
+dot: Rect, size:(10,10)
+always { dot.at = (100 + 240 * max(0,1-abs(t-1.5)),150) }
+camera.follow = dot.center [3s, lead:(80,0), smooth:900ms]
+"#;
+    let soft = build_timeline(src);
+    let direct = build_timeline(&src.replace("900ms", "0ms"));
+    let jump = |scene: &Timeline| {
+        let at = |t| bounds_centre(scene, t, "marker").x;
+        (at(1.55) - 2. * at(1.5) + at(1.45)).abs()
+    };
+    assert!(jump(&soft) < 0.3 * jump(&direct));
+    let first = bounds_centre(&soft, 1.45, "marker");
+    let _ = bounds_centre(&soft, 2.9, "marker");
+    assert_eq!(first, bounds_centre(&soft, 1.45, "marker"));
+    let invalid = build_ignoring_warnings(&src.replace("900ms", "-1s")).1;
+    assert!(invalid.iter().any(|d| d.message.contains("nonnegative duration")));
+}
+
+#[test]
+fn eased_group_keeps_live_subjects_inside_padding_even_between_knots() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(640,360) }
+#0s
+a: Rect, at:(180,170), size:(12,12)
+b: Rect, size:(18,18)
+always { b.at = (250+700*max(0,1-abs(t-0.15)*20),170) }
+camera.frame = {a,b} [2s,padding:40,max_zoom:2,smooth:900ms]
+"#,
+    );
+    for t in [1.6, 0.15, 0.14, 0.3, 0.15, 0.8] {
+        let frame = timeline.evaluate_program_with_debug(t, scene(), Default::default(), &mut None);
+        let bounds = frame.precise_bounds["a"].union(frame.precise_bounds["b"]);
+        assert!(bounds.x0 >= 39.99 && bounds.x1 <= 600.01, "{t}: {bounds:?}");
+        assert!(bounds.y0 >= 39.99 && bounds.y1 <= 320.01);
+    }
+}
+
+#[test]
+fn composition_parameters_travel_with_the_shot_ease() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(640,360) }
+#0s
+dot: Rect, size:(10,10)
+always { dot.at = (50 + 300*t, 80) }
+camera.follow = dot.center [2s, anchor:(0.25,0.5), anchor_to:(0.75,0.5), lead:(0,0), lead_to:(50,0), ease:ease_in_out]
+#2s
+camera.follow = dot.center [1s, anchor:(0.75,0.5), lead:(50,0)]
+"#,
+    );
+    for t in [1.5, 0.5, 1., 0.5] {
+        let p = f64::from(crate::easing::apply_easing(
+            (t / 2.) as f32,
+            crate::timeline::Easing::EaseInOut,
+        ));
+        let limit = 50. * p;
+        let x = 160. + 320. * p - limit * (120. / limit).tanh();
+        assert!((bounds_centre(&timeline, t, "dot").x - x).abs() < 0.02);
+    }
+}

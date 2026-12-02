@@ -79,26 +79,65 @@ impl GroupFraming {
         })
     }
 
-    pub(super) fn fit(
+    fn bounds(
         &self,
         timeline: &Timeline,
         frame: &RenderFrame<'_>,
-        camera: CameraFrame,
-        strength: f64,
-    ) -> Option<(Vec2, f64)> {
-        let rotation = camera.rotation();
+        rotation: kurbo::Affine,
+    ) -> Option<Rect> {
         let mut union: Option<Rect> = None;
         for &id in &self.targets {
             let (bounds, _) = timeline.actor_point_geometry(id, frame, false)?;
             let rotated = rotation.transform_rect_bbox(bounds);
             union = Some(union.map_or(rotated, |previous| previous.union(rotated)));
         }
-        Some(camera.fit_group(
-            union?,
-            frame.scene_dimensions,
-            self.padding,
-            self.max_zoom,
-            strength,
-        ))
+        union
+    }
+
+    fn eased_bounds(
+        &self,
+        timeline: &Timeline,
+        frame: &RenderFrame<'_>,
+        camera: CameraFrame,
+        window: &super::camera_smoothing::Window,
+    ) -> Option<Rect> {
+        let resolver = super::callout_geometry::FrameTargetResolver { timeline, frame };
+        let mut samples = [Rect::ZERO; 6];
+        for (i, bounds) in samples.iter_mut().enumerate() {
+            *bounds =
+                resolver.with_frame_at(&self.targets, window.time(i as i32 - 2), |sample| {
+                    self.bounds(timeline, sample, camera.rotation())
+                })?;
+        }
+        let w = (f64::from(frame.scene_dimensions.width) - 2. * self.padding).max(1.);
+        let h = (f64::from(frame.scene_dimensions.height) - 2. * self.padding).max(1.);
+        let mut center = Vec2::ZERO;
+        let mut inverse_zoom = 0.;
+        for (neighbors, weight) in samples.windows(3).zip(window.weights()) {
+            // Allow space for neighboring poses before fitting this knot. Blend
+            // visible spans so crossing the zoom cap also has a gradual onset.
+            let area = neighbors[0].union(neighbors[1]).union(neighbors[2]);
+            center += area.center().to_vec2() * weight;
+            inverse_zoom +=
+                (area.width() / w).max(area.height() / h).max(1. / self.max_zoom) * weight;
+        }
+        Some(Rect::from_center_size(center.to_point(), (w * inverse_zoom, h * inverse_zoom)))
+    }
+
+    pub(super) fn fit(
+        &self,
+        timeline: &Timeline,
+        frame: &RenderFrame<'_>,
+        camera: CameraFrame,
+        strength: f64,
+        window: Option<&super::camera_smoothing::Window>,
+    ) -> Option<(Vec2, f64)> {
+        let live = self.bounds(timeline, frame, camera.rotation())?;
+        // Fast or newly visible actors can escape the sampled envelope between
+        // knots. Always give the live bounds priority over temporal smoothing.
+        let area = window
+            .and_then(|window| self.eased_bounds(timeline, frame, camera, window))
+            .map_or(live, |eased| eased.union(live));
+        Some(camera.fit_group(area, frame.scene_dimensions, self.padding, self.max_zoom, strength))
     }
 }
