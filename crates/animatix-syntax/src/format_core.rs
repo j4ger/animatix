@@ -1,22 +1,4 @@
-//! This is the canonical formatting engine. All formatting logic lives here.
-//!
-//! Every function produces **raw** text — the caller applies top-level
-//! indentation. Children blocks are indented internally at `depth + 1`.
-//!
-//! # Relationship to other modules
-//!
-//! - [`to_source`] wraps this module's functions with a convenient trait (fixed
-//!   indent = 2).
-//! - [`formatter`] wraps this module's functions with configurable indent and
-//!   other formatting options.
-//!
-//! # Compatibility with shared walk primitives
-//!
-//! The functions in this module are **incompatible** with the shared walk
-//! primitives in [`walk.rs`](crate::walk) (`walk_stmts`, `walk_expr`, etc.)
-//! because they return `String` and must propagate formatted output up the
-//! recursion. The walk primitives use a `&mut dyn FnMut(&T) -> ()` visitor
-//! pattern which cannot propagate return values.
+//! AST serialization for [`crate::formatter`] and [`crate::to_source`].
 
 use crate::ast::*;
 
@@ -114,9 +96,6 @@ pub fn format_transition(t: &Transition) -> String {
     if t.duration_ms > 0 {
         parts.push(format!("{}ms", t.duration_ms));
     }
-    // Emitted only when it is not the default, so formatting a file that never
-    // asked for an easing leaves it untouched. Omitting this line is what made
-    // `animatix fmt` delete an authored `ease:` from a play statement.
     if t.easing != crate::easing::Easing::Linear {
         parts.push(format!("ease: {}", crate::easing::easing_source_form(t.easing)));
     }
@@ -330,14 +309,7 @@ pub fn format_expr(expr: &Expr) -> String {
             format!("sequence {{ {} }}", format_stmts_raw(&plan.statements, 0, 2))
         },
         Expr::Stagger { modifiers, plan } => {
-            let modifiers = if modifiers.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    " [{}]",
-                    modifiers.iter().map(format_modifier).collect::<Vec<_>>().join(", ")
-                )
-            };
+            let modifiers = format_modifiers(modifiers, None);
             format!("stagger{} {{ {} }}", modifiers, format_stmts_raw(&plan.statements, 0, 2))
         },
     }
@@ -404,33 +376,39 @@ pub fn format_actor_like(
     depth: usize,
     indent_size: usize,
 ) -> String {
-    let mut parts = Vec::new();
-    if let Some(lbl) = label.filter(|_| !is_anonymous) {
-        if let Some(idx_expr) = array_index {
-            parts.push(format!("{}[{}]: {}", lbl, format_expr(idx_expr), ty));
-        } else {
-            parts.push(format!("{}: {}", lbl, ty));
+    let mut actor = if let Some(label) = label.filter(|_| !is_anonymous) {
+        match array_index {
+            Some(index) => format!("{label}[{}]: {ty}", format_expr(index)),
+            None => format!("{label}: {ty}"),
         }
     } else {
-        parts.push(ty.to_string());
+        ty.to_string()
+    };
+    for prop in props {
+        actor.push_str(", ");
+        actor.push_str(&format_property(prop));
     }
-    if !props.is_empty() {
-        let props_str = props.iter().map(format_property).collect::<Vec<_>>().join(", ");
-        parts.push(format!(", {}", props_str));
-    }
-    if !modifiers.is_empty() {
-        let mods = modifiers.iter().map(format_modifier).collect::<Vec<_>>().join(", ");
-        parts.push(format!(" [{}]", mods));
-    }
+    actor.push_str(&format_modifiers(modifiers, None));
     if !children.is_empty() {
-        let children_str = children
-            .iter()
-            .map(|c| format_inline_item(c, depth + 1, indent_size))
-            .collect::<Vec<_>>()
-            .join("\n");
-        parts.push(format!(" {{\n{}\n{}}}", children_str, " ".repeat(indent_size * depth)));
+        actor.push(' ');
+        actor.push_str(&format_inline_block(children, "\n", depth, indent_size));
     }
-    parts.join("")
+    actor
+}
+
+fn format_inline_block(
+    items: &[InlineItem],
+    separator: &str,
+    depth: usize,
+    indent_size: usize,
+) -> String {
+    let body = items
+        .iter()
+        .map(|item| format_inline_item(item, depth + 1, indent_size))
+        .collect::<Vec<_>>()
+        .join(separator);
+    let pad = " ".repeat(depth * indent_size);
+    format!("{{\n{body}\n{pad}}}")
 }
 
 /// Serialize an inline item (child of a container).
@@ -469,31 +447,15 @@ pub fn format_inline_item(item: &InlineItem, depth: usize, indent_size: usize) -
             iterable,
             body,
         } => {
-            let body_str = body
-                .iter()
-                .map(|i| format_inline_item(i, depth + 1, indent_size))
-                .collect::<Vec<_>>()
-                .join(",\n");
-            let index_str = index_var.as_ref().map(|iv| format!(", {}", iv)).unwrap_or_default();
-            format!(
-                "for {}{} in {} {{\n{}\n{}}}",
-                var,
-                index_str,
-                format_expr(iterable),
-                body_str,
-                " ".repeat(depth * indent_size)
-            )
+            let header = format_loop_header(var, index_var.as_deref(), iterable);
+            let block = format_inline_block(body, ",\n", depth, indent_size);
+            format!("{header} {block}")
         },
         InlineItem::ComponentBody(_) => String::new(), // Internal; never produced by source parsing.
         InlineItem::SlotMarker => "@slot".into(),
         InlineItem::Expr(expr, _) => format_expr(expr),
         InlineItem::SlotFill { slot, items } => {
-            let items_str = items
-                .iter()
-                .map(|i| format_inline_item(i, depth + 1, indent_size))
-                .collect::<Vec<_>>()
-                .join("\n");
-            format!("@{} {{\n{}\n{}}}", slot, items_str, " ".repeat(indent_size * depth))
+            format!("@{slot} {}", format_inline_block(items, "\n", depth, indent_size))
         },
     };
     format!("{}{body}", " ".repeat(depth * indent_size))
@@ -503,15 +465,8 @@ pub fn format_inline_item(item: &InlineItem, depth: usize, indent_size: usize) -
 pub fn format_component_def(def: &ComponentDef, depth: usize, indent_size: usize) -> String {
     let pub_kw = if def.is_pub { "pub " } else { "" };
     let params = def.params.iter().map(format_param_def).collect::<Vec<_>>().join(", ");
-    let body = format_stmts_raw(&def.body, depth + 1, indent_size);
-    format!(
-        "{}component {}({}) {{\n{}\n{}}}",
-        pub_kw,
-        def.name,
-        params,
-        body,
-        " ".repeat(indent_size * depth)
-    )
+    let header = format!("{pub_kw}component {}({params})", def.name);
+    format_body_block(&header, &def.body, depth, indent_size)
 }
 
 /// Serialize a list of statements at the given depth.
@@ -599,7 +554,10 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
         Stmt::Sequence { body, .. } => format_body_block("sequence", body, depth, indent_size),
         Stmt::Stagger {
             modifiers, body, ..
-        } => format_stagger(modifiers, body, depth, indent_size),
+        } => {
+            let header = format!("stagger{}", format_modifiers(modifiers, None));
+            format_body_block(&header, body, depth, indent_size)
+        },
         Stmt::Match {
             scrutinee, arms, ..
         } => format_match(scrutinee, arms, depth, indent_size),
@@ -623,15 +581,11 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
             body,
             modifiers,
             ..
-        } => format_for_loop(
-            var,
-            index_var.as_deref(),
-            iterable,
-            body,
-            modifiers,
-            depth,
-            indent_size,
-        ),
+        } => {
+            let mut header = format_loop_header(var, index_var.as_deref(), iterable);
+            header.push_str(&format_modifiers(modifiers, None));
+            format_body_block(&header, body, depth, indent_size)
+        },
         Stmt::ComponentDef(def, ..) => format_component_def(def, depth, indent_size),
         Stmt::FnDecl {
             is_pub,
@@ -670,7 +624,6 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
     }
 }
 
-/// Serialize an actor declaration (shared `format_actor_like` plus `pub`).
 fn format_actor_decl(
     is_pub: bool,
     is_anonymous: bool,
@@ -697,7 +650,6 @@ fn format_actor_decl(
     if is_pub { format!("pub {}", s) } else { s }
 }
 
-/// Serialize a time header, its cue annotations and its body.
 fn format_keyframe(
     time: &Time,
     relative: bool,
@@ -740,7 +692,6 @@ fn format_keyframe(
     output
 }
 
-/// Serialize a property assignment, its modifiers and any lifted easing.
 fn format_assignment(
     target: &[TargetSegment],
     property: &str,
@@ -748,32 +699,27 @@ fn format_assignment(
     modifiers: &[Modifier],
     easing: Option<&crate::easing::Easing>,
 ) -> String {
-    let assignment_str = if target.is_empty() {
-        format!("{} = {}", property, format_expr(value))
+    let lhs = if target.is_empty() {
+        property.to_owned()
     } else {
-        format!(
-            "{}.{} = {}",
-            format_target_segments(target, format_expr),
-            property,
-            format_expr(value)
-        )
+        format!("{}.{property}", format_target_segments(target, format_expr))
     };
-    // The parser lifts `ease:` out of `modifiers` into the typed field,
-    // so printing only the modifier list silently deletes the easing.
-    let mut mods = modifiers.iter().map(format_modifier).collect::<Vec<_>>();
-    if let Some(easing) = easing {
-        mods.push(format!("ease: {}", crate::easing::easing_source_form(*easing)));
-    }
-    let mut parts = vec![assignment_str];
-    if !mods.is_empty() {
-        parts.push(format!(" [{}]", mods.join(", ")));
-    }
-    parts.join("")
+    format!("{lhs} = {}{}", format_expr(value), format_modifiers(modifiers, easing))
 }
 
-/// Serialize a keyword-prefixed block body (`sequence { … }`, `always { … }`
-/// or `stagger […] { … }`). An empty `header` emits a bare statement block
-/// (`Stmt::Block`), which has no keyword and no space before its brace.
+fn format_modifiers(modifiers: &[Modifier], easing: Option<&crate::easing::Easing>) -> String {
+    let mut parts = modifiers.iter().map(format_modifier).collect::<Vec<_>>();
+    // The parser lifts an assignment's `ease:` out of the modifier list.
+    if let Some(easing) = easing {
+        parts.push(format!("ease: {}", crate::easing::easing_source_form(*easing)));
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" [{}]", parts.join(", "))
+    }
+}
+
 fn format_body_block(header: &str, body: &[Stmt], depth: usize, indent_size: usize) -> String {
     let body_str = format_stmts_raw(body, depth + 1, indent_size);
     let indent = " ".repeat(indent_size * depth);
@@ -781,22 +727,6 @@ fn format_body_block(header: &str, body: &[Stmt], depth: usize, indent_size: usi
     format!("{header}{separator}{{\n{body_str}\n{indent}}}")
 }
 
-/// Serialize a staggered block, folding its interval modifiers into the header.
-fn format_stagger(
-    modifiers: &[Modifier],
-    body: &[Stmt],
-    depth: usize,
-    indent_size: usize,
-) -> String {
-    let mut header = "stagger".to_string();
-    if !modifiers.is_empty() {
-        let mods = modifiers.iter().map(format_modifier).collect::<Vec<_>>().join(", ");
-        header.push_str(&format!(" [{}]", mods));
-    }
-    format_body_block(&header, body, depth, indent_size)
-}
-
-/// Serialize a `match` statement and every arm body.
 fn format_match(
     scrutinee: &Expr,
     arms: &[(MatchPattern, Vec<Stmt>)],
@@ -824,7 +754,6 @@ fn format_match(
     )
 }
 
-/// Serialize a reactive binding (`actor.prop := expr`).
 fn format_reactive_binding(target: &[TargetSegment], property: &str, value: &Expr) -> String {
     format!(
         "{}.{} := {}",
@@ -834,7 +763,6 @@ fn format_reactive_binding(target: &[TargetSegment], property: &str, value: &Exp
     )
 }
 
-/// Serialize a conditional block, including its optional `else` branch.
 fn format_conditional(
     condition: &Expr,
     then_branch: &[Stmt],
@@ -842,49 +770,20 @@ fn format_conditional(
     depth: usize,
     indent_size: usize,
 ) -> String {
-    let then_str = format_stmts_raw(then_branch, depth + 1, indent_size);
-    let mut result = format!(
-        "if {} {{\n{}\n{}}}",
-        format_expr(condition),
-        then_str,
-        " ".repeat(indent_size * depth)
-    );
-    if let Some(else_body) = else_branch {
-        let else_str = format_stmts_raw(else_body, depth + 1, indent_size);
-        result.push_str(&format!(" else {{\n{}\n{}}}", else_str, " ".repeat(indent_size * depth)));
+    let header = format!("if {}", format_expr(condition));
+    let mut result = format_body_block(&header, then_branch, depth, indent_size);
+    if let Some(body) = else_branch {
+        result.push(' ');
+        result.push_str(&format_body_block("else", body, depth, indent_size));
     }
     result
 }
 
-/// Serialize a `for` loop header and its body.
-fn format_for_loop(
-    var: &LoopPattern,
-    index_var: Option<&str>,
-    iterable: &Expr,
-    body: &[Stmt],
-    modifiers: &[Modifier],
-    depth: usize,
-    indent_size: usize,
-) -> String {
-    let body_str = format_stmts_raw(body, depth + 1, indent_size);
-    let index_str = index_var.map(|iv| format!(", {}", iv)).unwrap_or_default();
-    let mods = if modifiers.is_empty() {
-        String::new()
-    } else {
-        let inner = modifiers.iter().map(format_modifier).collect::<Vec<_>>().join(", ");
-        format!(" [{inner}]")
-    };
-    format!(
-        "for {}{} in {}{mods} {{\n{}\n{}}}",
-        var,
-        index_str,
-        format_expr(iterable),
-        body_str,
-        " ".repeat(indent_size * depth)
-    )
+fn format_loop_header(var: &LoopPattern, index_var: Option<&str>, iterable: &Expr) -> String {
+    let index = index_var.map(|name| format!(", {name}")).unwrap_or_default();
+    format!("for {var}{index} in {}", format_expr(iterable))
 }
 
-/// Serialize a function declaration and its body.
 fn format_fn_decl(
     is_pub: bool,
     name: &str,
@@ -900,14 +799,10 @@ fn format_fn_decl(
         Some(ty) => format!(" -> {}", ty),
         None => String::new(),
     };
-    let body_str = format_stmts_raw(body, depth + 1, indent_size);
-    format!(
-        "{is_pub}fn {name}({params_str}){ret} {{\n{body_str}\n{indent}}}",
-        indent = " ".repeat(indent_size * depth)
-    )
+    let header = format!("{is_pub}fn {name}({params_str}){ret}");
+    format_body_block(&header, body, depth, indent_size)
 }
 
-/// Serialize a scene declaration: its name, config block and body.
 fn format_scene(
     name: &str,
     config: &[Property],
@@ -927,7 +822,6 @@ fn format_scene(
     parts.join("\n")
 }
 
-/// Serialize a `play` statement with its optional transition.
 fn format_play(scene_name: &str, transition: Option<&Transition>) -> String {
     let mut s = format!("play {}", scene_name);
     if let Some(t) = transition {

@@ -14,8 +14,6 @@ pub trait ToSource {
     fn to_source(&self) -> String;
 }
 
-// ── Recursive types: delegate to format_core ────────────────────────────
-
 impl ToSource for Expr {
     fn to_source(&self) -> String {
         format_core::format_expr(self)
@@ -39,8 +37,6 @@ impl ToSource for ComponentDef {
         format_core::format_component_def(self, 0, 2)
     }
 }
-
-// ── Leaf types: delegate to format_core ──────────────────────────────
 
 impl ToSource for Property {
     fn to_source(&self) -> String {
@@ -71,8 +67,6 @@ impl ToSource for Transition {
         format_core::format_transition(self)
     }
 }
-
-// ── Free functions ──────────────────────────────────────────────────────
 
 /// Serialize a single expression to source text.
 ///
