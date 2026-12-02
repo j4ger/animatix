@@ -59,10 +59,7 @@ fn build_world(
         fonts.push(font);
     }
 
-    // Always register the variable pair: `FontBook::distance` ranks in-range
-    // axis faces at zero. Static swaps made ink non-monotone (450/500:
-    // 516.3/508.8 px; 599/600/601: 533.2/553.8/533.5 px). Keep the statics
-    // for fallback.
+    // Variable faces keep the weight ramp monotone. Static faces remain available for fallback.
     for font in VARIABLE_FONT_FACES
         .iter()
         .filter(|font| font_ctx.include_bundled && !is_overlay_family(&font.info().family))

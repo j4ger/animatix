@@ -1,4 +1,4 @@
-//! C16 — `ColorPicker` widget.
+//! `ColorPicker` widget.
 //!
 //! Composed from existing eparts primitives:
 //! - [`Popover`] — themed floating panel + dismissal

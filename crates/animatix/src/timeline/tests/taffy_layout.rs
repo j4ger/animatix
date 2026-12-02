@@ -168,7 +168,6 @@ row: Row, gap: 16, padding: 20, size: (900, 120), at: (640, 380) {
     );
     assert_eq!(size_c[1], 40.0, "Expected c height 80 (half 40)");
 
-    // Positions should be ordered from left to right.
     let pos_a = geometry("a").position.get(0, [0.0, 0.0]);
     let pos_b = geometry("b").position.get(0, [0.0, 0.0]);
     let pos_c = geometry("c").position.get(0, [0.0, 0.0]);

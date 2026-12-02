@@ -426,7 +426,6 @@ fn test_is_currently_animating_at_exact_keyframe_not_animating() {
     let mut track = PropertyTrack::new(0.0);
     track.add_keyframe(0, 0.0, Easing::Linear);
     track.add_keyframe(1000, 1.0, Easing::Linear);
-    // At exact keyframe time, the next keyframe is at > time_ms
     assert!(!track.is_currently_animating(1000));
 }
 
@@ -679,15 +678,10 @@ fn test_set_default_value_invalidates_cache() {
     let mut track = PropertyTrack::new(10.0);
     track.add_keyframe(0, 10.0, Easing::Linear);
     track.add_keyframe(1000, 20.0, Easing::Linear);
-    // Evaluate to populate cache
     assert_eq!(track.evaluate(500), 15.0);
-    // Change default value (should invalidate cache)
     track.set_default_value(0.0);
-    // Evaluate at different time to verify cache was invalidated
-    // (the new default won't affect interpolation between keyframes, but cache was reset)
     assert_eq!(track.evaluate(500), 15.0); // Interpolation still works
 
-    // Clear keyframes via keyframes_mut (invalidates cache) and verify new default is used
     track.keyframes_mut().clear();
     assert_eq!(track.evaluate(500), 0.0);
 }
@@ -697,11 +691,8 @@ fn test_keyframes_mut_invalidates_cache() {
     let mut track = PropertyTrack::new(0.0);
     track.add_keyframe(0, 0.0, Easing::Linear);
     track.add_keyframe(1000, 100.0, Easing::Linear);
-    // Evaluate to populate cache
     assert_eq!(track.evaluate(500), 50.0);
-    // Mutate keyframes (should invalidate)
     track.keyframes_mut().insert(2000, (200.0, Easing::Linear));
-    // Evaluate at different time to verify
     assert_eq!(track.evaluate(1500), 150.0);
 }
 
@@ -710,11 +701,8 @@ fn test_clone_resets_cache_to_none() {
     let mut track = PropertyTrack::new(0.0);
     track.add_keyframe(0, 0.0, Easing::Linear);
     track.add_keyframe(1000, 100.0, Easing::Linear);
-    // Evaluate to populate cache
     let _ = track.evaluate(500);
-    // Clone should reset cache
     let cloned = track.clone();
-    // Cloned track should evaluate correctly (cache starting fresh)
     assert_eq!(cloned.evaluate(500), 50.0);
 }
 

@@ -317,7 +317,6 @@ fn brace_list_preserves_elements_through_ir() {
     let list_expr = Expr::List(vec![num(1.0), num(2.0), num(3.0)]);
     let tuple_expr = Expr::Tuple(vec![num(1.0), num(2.0), num(3.0)]);
 
-    // Tree-walker expectations.
     let walker_list = evaluate_expr(&list_expr, &Environment::new()).expect("list eval");
     assert!(
         matches!(walker_list, Value::List(_)),
@@ -329,7 +328,6 @@ fn brace_list_preserves_elements_through_ir() {
         "walker coerces 3-tuples to Vec3, got {walker_tuple:?}"
     );
 
-    // IR parity for both.
     let compiled_list = compile_expr(&list_expr).expect("list compiles");
     let mut env = Environment::new();
     load_standard_library(&mut env);
@@ -664,7 +662,6 @@ fn ir_nested_loops_restore_shadowed_bindings_even_after_errors() {
 
 #[test]
 fn ir_for_loop_binds_index_var() {
-    // Test for-loops through the IR interpreter, including loop variable cleanup.
     let stmt = Stmt::ForLoop {
         var: LoopPattern::Single("v".to_string()),
         index_var: Some("i".to_string()),
@@ -680,12 +677,10 @@ fn ir_for_loop_binds_index_var() {
     let program = always(vec![stmt]);
     let ir = lower_modifier_ir(&program).expect("IR lowering should succeed");
 
-    // Execute via the IR interpreter
     let mut env = Environment::new();
     let mut overrides: ModifierOverrides = HashMap::new();
     execute_modifier_ir(&ir, &mut env, &mut overrides).expect("IR execution should succeed");
 
-    // After the loop, all loop variables should be cleaned up
     assert!(
         env.get("v").is_none(),
         "Loop variable 'v' should be cleaned up after loop exit (IR path)"
@@ -694,7 +689,6 @@ fn ir_for_loop_binds_index_var() {
         env.get("i").is_none(),
         "Index variable 'i' should be cleaned up after loop exit (IR path)"
     );
-    // The let-decl 'z' should survive
     assert!(env.get("z").is_some(), "Let-decl 'z' should survive after loop exit (IR path)");
     // Last iteration: v=30, i=2, z = 30 * (2+1) = 90
     if let Some(Value::Num(n)) = env.get("z") {
@@ -892,7 +886,6 @@ fn letchain_ir_matches_ast() {
             Box::new(E::Binary(Box::new(E::Ident("a".into())), BO::Mul, Box::new(E::Num(3.0)))),
         )),
     );
-    let call = E::call("apply".to_string(), vec![expr.clone(), E::Num(4.0)]);
     // No apply builtin exists — invoke the closure directly via the env: bind
     // it to a name and call it.
     let mut env = Environment::new();
@@ -901,16 +894,12 @@ fn letchain_ir_matches_ast() {
     env.set("my_fn", closure_value);
     let call_expr = E::call("my_fn".to_string(), vec![E::Num(4.0)]);
 
-    // Tree-walker path.
     let ast_value = evaluate_expr(&call_expr, &env).expect("ast eval");
     assert_eq!(ast_value, Value::Num(27.0), "shadowing order: ((4*2)+1)*3");
 
-    // IR path: compile the same call and execute.
     let compiled = compile_expr(&call_expr).expect("call compiles");
     let ir_value = evaluate_modifier_via_ir(compiled, &mut env);
     assert_eq!(ir_value, Value::Num(27.0), "IR must match the tree-walker");
-
-    let _ = call; // call_expr is the invoked form; the raw closure+arg pair is unused
 }
 
 #[test]

@@ -642,6 +642,7 @@ meaningfully implement `Interpolate`:
 
 - **Closures / function bodies** — `(x) => sin(x * freq)` — there is no
   meaningful way to "lerp" two AST expression trees.
+- **Bar datasets** — match bars by label across datasets before blending their heights.
 - **Arbitrary AST nodes** — structural rather than numeric values.
 - **External resource handles** — image URLs, file paths that require loading.
 

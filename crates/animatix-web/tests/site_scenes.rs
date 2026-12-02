@@ -187,12 +187,7 @@ fn build_scene(scene: &Path, published: Option<&Path>) -> Result<BuiltDocument, 
             }
         }
 
-        // Anything warning-or-worse is a failure, not just an error. The palette
-        // defect this catches is invisible to a "does it build" test: an imported
-        // `Colorscheme` that the embed's module path does not register still
-        // builds, and the page quietly renders in the fallback palette while
-        // `animatix check` on disk is clean. Only the browser console showed it,
-        // and only for the scenes whose import specifier escapes the entry dir.
+        // A missing imported colorscheme only warns and silently renders the fallback palette.
         let errors: Vec<String> = built
             .result
             .diagnostics

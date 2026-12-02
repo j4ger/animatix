@@ -1,4 +1,4 @@
-//! Themed text and number input widgets (C2 + C3).
+//! Themed text and number input widgets.
 //!
 //! ## Usage
 //! ```ignore

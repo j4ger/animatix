@@ -17,7 +17,6 @@ pub(super) fn paint(
     enabled: bool,
     hovered: bool,
 ) {
-    // Animated checkmark crossfade.
     let transition = Transition {
         duration: NORMAL,
         easing: STANDARD,
@@ -28,7 +27,6 @@ pub(super) fn paint(
     // state come from the caller; a disabled control overrides everything.
     let slot = toggle_slot(t, value, enabled, hovered);
 
-    // Draw checkbox box
     ui.painter().rect_filled(rect, RADIUS_M, slot.bg);
     ui.painter().rect_stroke(
         rect,
@@ -37,7 +35,6 @@ pub(super) fn paint(
         StrokeKind::Inside,
     );
 
-    // Draw animated checkmark
     if check_t > 0.01 {
         let alpha = (check_t * 255.0).round() as u8;
         let scale = 0.5 + 0.5 * check_t;

@@ -322,7 +322,6 @@ mod tests {
     #[test]
     fn submit_restarts_worker_when_channel_is_missing() {
         let mut worker = RebuildWorker::start();
-        // Simulate the worker channel being closed (old API state).
         worker.request_tx = None;
 
         let doc =

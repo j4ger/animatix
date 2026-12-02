@@ -128,13 +128,10 @@ pub fn parse_transcript_auto(content: &str) -> Result<SpeechTranscript, Transcri
     let trimmed = content.trim_start();
     if trimmed.starts_with("WEBVTT") {
         parse_vtt(content)
-    } else if trimmed.starts_with('{') {
-        parse_transcript_json(content)
     } else if trimmed.chars().next().is_some_and(|c| c.is_ascii_digit()) && trimmed.contains("-->")
     {
         parse_srt(content)
     } else {
-        // Fallback to JSON parser
         parse_transcript_json(content)
     }
 }

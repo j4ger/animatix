@@ -1000,7 +1000,6 @@ fade_in(target: g, duration: 100ms)
          {draft_elements} vs {production_elements} path elements"
     );
 
-    // Both qualities render real content (the knob never blanks the scene).
     let (draft_avg, production_avg) = (average(&draft), average(&production));
     for (name, avg) in [("draft", draft_avg), ("production", production_avg)] {
         assert!(avg[0] > 10.0, "{name} render lost its curve: {avg:?}");
@@ -1152,11 +1151,10 @@ fn instanced_gpu_lines_render_smooth_polyline() {
     let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
     clear_texture(device, queue, &target_view, "line target clear");
 
-    // Draw a horizontal line strip across the center: (10, 32) -> (54, 32)
     let points = [[10.0, 32.0], [54.0, 32.0]];
     let width = 6.0;
     let feather = 1.0;
-    let color = [1.0, 0.0, 0.0, 1.0]; // pure red
+    let color = [1.0, 0.0, 0.0, 1.0];
     core.render_line_strip(
         device,
         queue,
@@ -1190,7 +1188,6 @@ fn batched_blit_pipeline_multiple_layers() {
     let (device, queue, core) = (renderer.device(), renderer.queue(), renderer.core());
 
     const SIZE: u32 = 64;
-    // Two 32x32 solid sources and a transparent destination.
     let src1 = solid_texture(device, queue, 32, [0, 255, 0, 255], "src1 green");
     let src2 = solid_texture(device, queue, 32, [0, 0, 255, 255], "src2 blue");
     let dst = gpu_texture(
@@ -1229,11 +1226,8 @@ fn batched_blit_pipeline_multiple_layers() {
 
     let data = readback_texture(device, queue, &dst, SIZE, "batch readback");
 
-    // (16, 16) is in the top-left quadrant (src1, green)
     assert_eq!(pixel(&data, SIZE, 16, 16), [0, 255, 0, 255]);
-    // (48, 48) is in the bottom-right quadrant (src2, blue)
     assert_eq!(pixel(&data, SIZE, 48, 48), [0, 0, 255, 255]);
-    // (48, 16) is untouched (transparent black)
     assert_eq!(pixel(&data, SIZE, 48, 16), [0, 0, 0, 0]);
 }
 
@@ -1387,7 +1381,6 @@ fn instanced_gpu_parametric_curves() {
     );
     let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
 
-    // Render a sine wave curve y = 32 + 16 * sin(t * 0.1) across x from 0 to 64
     core.render_parametric_curve(
         device,
         queue,

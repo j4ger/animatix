@@ -1,4 +1,4 @@
-//! C6 — Themed `Select` / Combobox widget.
+//! Themed `Select` / Combobox widget.
 //!
 //! A searchable, clearable, optionally grouped dropdown. Selection state is
 //! app-owned (`&mut Option<usize>`), while transient UI state (open/closed,

@@ -1221,12 +1221,10 @@ card_large: Rect, at: (400, 300), size: (150, 150), color: (1, 0, 0, 1), shared_
     };
     let debug_options = Default::default();
 
-    // Verify unsuppressed evaluation has the item
     let unsuppressed = timeline_a.evaluate_program_with_debug(0.0, dims, debug_options, &mut None);
     assert_eq!(unsuppressed.items.len(), 1);
     assert_eq!(unsuppressed.items[0].label, "card");
 
-    // Verify suppressed evaluation suppresses the actor
     let suppressed = timeline_a.evaluate_program_with_suppressed(
         0.0,
         dims,

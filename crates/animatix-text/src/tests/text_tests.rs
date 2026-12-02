@@ -1,6 +1,5 @@
 use super::*;
 
-// Tests exercise the request-based entry point directly.
 use crate::compiler::compile_text_cached;
 use crate::request::{TextCompileRequest, TextStyle};
 
@@ -8,9 +7,6 @@ use crate::request::{TextCompileRequest, TextStyle};
 #[path = "font_overlays.rs"]
 mod font_overlays;
 
-/// Compile through [`TextCompiler::compile_request`] with the defaults the old
-/// flat adapter supplied: Open Sans at 24pt, regular/normal, 1.2 line height,
-/// no extra spacing, no wrapping, left-aligned, overflow visible.
 fn compile_request_with_defaults(
     compiler: &mut TextCompiler,
     content: &str,
@@ -37,13 +33,6 @@ fn compile_request_with_defaults(
         .expect("text compile should succeed")
 }
 
-/// The fast path chooses a bundled face the way a font database chooses a
-/// system one: style first (an italic is a different shape), then the
-/// nearest available weight. Before this existed the fast path took a
-/// family's *first* entry, so `font_weight: 700` and `font_style: "italic"`
-/// were no-ops on bundled text — measured as identical rendered ink for
-/// 400/600/800, and `web/demos/epicycles/*.amx` titles that ask for
-/// `font_weight: "bold"` drew regular.
 #[test]
 fn bundled_face_answers_a_weight_and_style_query() {
     let regular = bundled_face("Open Sans", 400.0, "normal").expect("Open Sans");
@@ -197,11 +186,7 @@ fn compile_text_instances_a_weight_no_static_face_ships() {
     assert!(w550 > w400 + 1.0, "550 must be heavier than 400: {w550} vs {w400}");
     assert!(w700 > w550 + 1.0, "700 must be heavier than 550: {w700} vs {w550}");
 
-    // The whole ramp, including the canonical values the static faces used to
-    // answer alone: strictly increasing, with no step at a canonical weight.
-    // This is what the conditional registration measured in 2026-10-05 got
-    // wrong (450 drew heavier than 500, and 599 / 600 / 601 came out
-    // 533.2 / 553.8 / 533.5).
+    // Switching to a static face at a canonical weight can reverse the ink-width ramp.
     let ramp: Vec<f32> = [400.0, 450.0, 500.0, 550.0, 600.0, 650.0, 700.0]
         .iter()
         .map(|w| ink_width(*w).0)
@@ -333,10 +318,6 @@ fn max_lines_caps_wrapped_lines() {
 #[cfg(feature = "rich-text")]
 #[test]
 fn emphasis_faces_load_bold_when_family_has_it() {
-    // Regression: the Typst world used to load only one regular face per
-    // family, so `*bold*`/`_italic_`/`font_weight` rendered at regular weight
-    // even when the system font had bold/italic faces. `load_font_emphasis_faces`
-    // must include a bold face whenever the family exposes one.
     let ctx = test_font_ctx();
     let bold_family = ctx.db.faces().find_map(|face| {
         if face.weight == fontdb::Weight::BOLD {
@@ -372,10 +353,6 @@ fn is_plain_text_basic() {
 #[cfg(feature = "rich-text")]
 #[test]
 fn bundled_default_font_covers_bold_and_italic() {
-    // Regression: the default family ("Open Sans") used to be a single
-    // bundled mock face, so `*bold*`/`_italic_`/`font_weight`/`font_style`
-    // fell back to regular. Now four static faces are bundled; verify the
-    // world can select regular, bold, italic, and bold-italic.
     use typst::foundations::Bytes;
     use typst::text::Font;
 
@@ -383,7 +360,6 @@ fn bundled_default_font_covers_bold_and_italic() {
     for bf in BUNDLED_FONTS.iter().filter(|bf| bf.family == "Open Sans") {
         let font = Font::new(Bytes::new(bf.data), 0).expect("bundled face parses");
         let info = font.info();
-        // (weight, style-debug) uniquely identifies a face variant.
         sigs.insert(format!("{}:{:?}", info.variant.weight.to_number(), info.variant.style));
     }
     assert_eq!(sigs.len(), 4, "expected regular+bold+italic+bold-italic, got {sigs:?}");

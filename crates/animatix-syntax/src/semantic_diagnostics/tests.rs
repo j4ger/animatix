@@ -1,10 +1,15 @@
 use super::*;
 
 use crate::ast::Expr;
+use crate::test_support::{actor, actor_with_props, parse};
+
+fn diagnostics(stmts: &[Stmt], source: &str) -> Vec<Diagnostic> {
+    let symbols = SymbolTable::build_from_ast(stmts);
+    collect_semantic_diagnostics(stmts, &symbols, &[], source)
+}
 
 fn unused_labels(stmts: &[Stmt]) -> Vec<String> {
-    let symbols = SymbolTable::build_from_ast(stmts);
-    collect_semantic_diagnostics(stmts, &symbols, &[], "")
+    diagnostics(stmts, "")
         .into_iter()
         .filter(|d| d.code == DiagnosticCode::UnusedLabel)
         .map(|d| d.message.clone())
@@ -12,27 +17,18 @@ fn unused_labels(stmts: &[Stmt]) -> Vec<String> {
 }
 
 fn unused_label_severity(stmts: &[Stmt], name: &str) -> Option<DiagnosticSeverity> {
-    let symbols = SymbolTable::build_from_ast(stmts);
-    collect_semantic_diagnostics(stmts, &symbols, &[], "")
+    diagnostics(stmts, "")
         .into_iter()
         .find(|d| d.code == DiagnosticCode::UnusedLabel && d.message.contains(name))
         .map(|d| d.severity)
 }
 
-fn bare_actor(ty: &str, label: &str, props: Vec<crate::ast::Property>) -> Stmt {
-    crate::test_support::actor_with_props(label, ty, props)
-}
-
-/// A standing caption is content, not a loose end: nothing animates it and
-/// nothing has to. It stays a hint so editors can still offer the removal,
-/// but it must not sit in the warning column with real defects — 347 of
-/// this repo's own files said "Unused actor" and the lint stopped being
-/// readable.
+// A static caption can be intentional even when nothing references it.
 #[test]
 fn an_unreferenced_but_visible_actor_is_a_hint_not_a_warning() {
-    let stmts = vec![bare_actor(
-        "Text",
+    let stmts = vec![actor_with_props(
         "col_cap",
+        "Text",
         vec![
             crate::ast::Property::new("text", Expr::Str("column space".into())),
             crate::ast::Property::new("opacity", Expr::Num(1.0)),
@@ -45,8 +41,6 @@ fn an_unreferenced_but_visible_actor_is_a_hint_not_a_warning() {
     );
 }
 
-/// The counterpart: a binding nothing reads has no defence, and this is the
-/// case the diagnostic was actually built for.
 #[test]
 fn an_unread_binding_is_still_a_warning() {
     let stmts = vec![Stmt::LetDecl {
@@ -64,9 +58,6 @@ fn an_unread_binding_is_still_a_warning() {
 
 #[test]
 fn container_and_non_container_with_children_unused_behavior() {
-    // Cases:
-    // 1) structural container with children is not unused ("cards": "Row", expected unused = false)
-    // 2) non-container with children is still unused ("wrapper": "Rect", expected unused = true)
     for (label, ty, expected_unused) in [("cards", "Row", false), ("wrapper", "Rect", true)] {
         let stmts = vec![Stmt::ActorDecl {
             is_pub: false,
@@ -104,28 +95,15 @@ fn container_and_non_container_with_children_unused_behavior() {
 
 #[test]
 fn empty_container_is_still_unused() {
-    let stmts = vec![Stmt::ActorDecl {
-        is_pub: false,
-        is_anonymous: false,
-        label: "holder".to_string(),
-        array_index: None,
-        ty: "Group".to_string(),
-        props: vec![],
-        modifiers: vec![],
-        children: vec![],
-        span: None,
-    }];
+    let stmts = vec![actor("holder", "Group")];
     let labels = unused_labels(&stmts);
     assert!(labels.iter().any(|m| m.contains("holder")));
 }
 
 #[test]
 fn seeded_scene_properties_are_not_reported_as_undefined_actor_labels() {
-    let (stmts, errors) = crate::parser::parse_source("scene.background_color = white\n");
-    assert!(errors.is_empty(), "unexpected parse errors: {errors:?}");
-    let stmts = stmts.unwrap();
-    let symbols = SymbolTable::build_from_ast(&stmts);
-    let diagnostics = collect_semantic_diagnostics(&stmts, &symbols, &[], "");
+    let stmts = parse("scene.background_color = white\n");
+    let diagnostics = diagnostics(&stmts, "");
     assert!(
         !diagnostics
             .iter()
@@ -136,13 +114,7 @@ fn seeded_scene_properties_are_not_reported_as_undefined_actor_labels() {
 
 #[test]
 fn graph_grid_and_ticks_share_the_runtime_boolean_contract() {
-    let check = |source: &str| {
-        let (stmts, errors) = crate::parser::parse_source(source);
-        assert!(errors.is_empty(), "unexpected parse errors: {errors:?}");
-        let stmts = stmts.unwrap();
-        let symbols = SymbolTable::build_from_ast(&stmts);
-        collect_semantic_diagnostics(&stmts, &symbols, &[], source)
-    };
+    let check = |source: &str| diagnostics(&parse(source), source);
 
     let valid = check(
         r#"
@@ -179,11 +151,7 @@ fn inline_actors_get_property_diagnostics_at_their_own_values() {
         "}\n",
         "top: Rect, opacity: \"late\"\n",
     );
-    let (stmts, errors) = crate::parser::parse_source(source);
-    assert!(errors.is_empty(), "unexpected parse errors: {errors:?}");
-    let stmts = stmts.unwrap();
-    let symbols = SymbolTable::build_from_ast(&stmts);
-    let diagnostics = collect_semantic_diagnostics(&stmts, &symbols, &[], source);
+    let diagnostics = diagnostics(&parse(source), source);
     let locations = |code| {
         diagnostics
             .iter()
@@ -203,20 +171,6 @@ fn unknown_types(stmts: &[Stmt], symbols: &SymbolTable) -> Vec<String> {
         .collect()
 }
 
-fn actor_decl_of_type(ty: &str) -> Stmt {
-    Stmt::ActorDecl {
-        is_pub: false,
-        is_anonymous: false,
-        label: "instance".to_string(),
-        array_index: None,
-        ty: ty.to_string(),
-        props: vec![],
-        modifiers: vec![],
-        children: vec![],
-        span: None,
-    }
-}
-
 #[test]
 fn imported_component_instance_is_not_unknown_type() {
     // Regression: a statement-position instance of an imported `pub
@@ -234,7 +188,7 @@ fn imported_component_instance_is_not_unknown_type() {
             span: None,
         },
     );
-    let stmts = vec![actor_decl_of_type("MetricCard")];
+    let stmts = vec![actor("instance", "MetricCard")];
     let diags = unknown_types(&stmts, &symbols);
     assert!(
         diags.is_empty(),
@@ -266,7 +220,7 @@ fn namespaced_component_instance_is_not_unknown_type() {
             ..Default::default()
         },
     );
-    let stmts = vec![actor_decl_of_type("ui::MetricCard")];
+    let stmts = vec![actor("instance", "ui::MetricCard")];
     let diags = unknown_types(&stmts, &symbols);
     assert!(
         diags.is_empty(),
@@ -277,7 +231,7 @@ fn namespaced_component_instance_is_not_unknown_type() {
 #[test]
 fn genuinely_unknown_type_still_warns() {
     let symbols = SymbolTable::build_from_ast(&[]);
-    let stmts = vec![actor_decl_of_type("NotAType")];
+    let stmts = vec![actor("instance", "NotAType")];
     let diags = unknown_types(&stmts, &symbols);
     assert!(
         diags.iter().any(|m| m.contains("NotAType")),

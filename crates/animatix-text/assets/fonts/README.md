@@ -3,7 +3,7 @@
 Animatix bundles a small, deterministic font set so text renders identically
 everywhere (offline, CI, export) without depending on the host's fonts. System
 fonts are still used as glyph fallback for scripts the bundled set cannot cover
-(e.g. CJK).
+(including CJK characters outside the bundled subset).
 
 ## Open Sans (default family)
 
@@ -44,6 +44,12 @@ static faces, each carrying its own weight/style into `BUNDLED_FONTS`. Web selec
   | OpenSans-BoldItalic.ttf | `b5c44af3cb55f65fadb2f1b20edc38e1008bb71388d04ad127c5ad340c9329f2` |
   | OpenSans-Variable.ttf | `36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878` |
   | OpenSans-Italic-Variable.ttf | `fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b` |
+
+## Noto Sans SC
+
+`NotoSansSC-Common.ttf` covers the 3,755 GB2312 level-one Han characters,
+CJK punctuation, fullwidth forms and ASCII at weight 400. The subset is
+distributed under the [SIL Open Font License](LICENSE-NotoSansSC.txt).
 
 ## Fira Math
 

@@ -650,8 +650,6 @@ impl FontContext {
     }
 }
 
-// Font bundle
-
 /// Keep each bundled face's CSS weight/style so fast layout can rank faces
 /// as fontdb does.
 pub(crate) struct BundledFont {
@@ -685,9 +683,7 @@ pub(crate) static BUNDLED_FONTS: &[BundledFont] = &[
         weight: 400.0,
         style: "normal",
     },
-    // Noto Sans SC subset (SIL OFL 1.1): 3755 GB2312 hanzi plus CJK punctuation,
-    // fullwidth forms and ASCII at weight 400. Not rich-text-gated: the slim
-    // build's only shaper needs this face for zero-config CJK coverage.
+    // Slim builds need this face for CJK coverage without system fonts.
     #[cfg(feature = "bundled-fonts")]
     BundledFont {
         family: "Noto Sans SC",
@@ -816,7 +812,6 @@ pub fn resolve_font_family(requested: &str, font_ctx: &FontContext) -> String {
         return DEFAULT_FONT_FAMILY.to_string();
     }
 
-    // Exact case-insensitive match among bundled fonts.
     for bf in BUNDLED_FONTS.iter().filter(|_| font_ctx.include_bundled) {
         if bf.family.eq_ignore_ascii_case(requested) {
             return bf.family.to_string();

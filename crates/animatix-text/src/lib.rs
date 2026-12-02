@@ -199,8 +199,6 @@ pub struct TextLayoutMetrics {
     pub lines: usize,
 }
 
-// Tests
-
 #[path = "tests/text_tests.rs"]
 #[cfg(all(test, feature = "bundled-fonts"))]
 mod tests;

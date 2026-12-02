@@ -26,7 +26,6 @@ pub fn compile_text_fast(
     word_spacing: f32,
     font_ctx: &FontContext,
 ) -> Result<CompiledText, RenderError> {
-    // Early return for empty string: no glyphs, zero metrics
     if content.is_empty() {
         return Ok(CompiledText {
             layout_metrics: None,

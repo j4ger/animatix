@@ -99,7 +99,6 @@ pub fn easing_curve_editor(ui: &mut egui::Ui, state: EasingCurveState) -> Option
     // Diagonal reference line (linear)
     painter.line_segment([map(0.0, 0.0), map(1.0, 1.0)], Stroke::new(1.0, t.palette.text.disabled));
 
-    // Draw curve
     let cp = state.to_array();
     let segments = 40;
     let mut prev = map(0.0, 0.0);

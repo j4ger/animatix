@@ -89,7 +89,7 @@ Both features forward to `animatix-render/video`; the engine has none. Native CL
 - **Pinned dependencies carry their reason.** Every git/rev pin names what it protects against and what would lift it and includes a boundary test where feasible. The Vello GPU image cache has coverage in `crates/animatix-render/tests/vello_img_probe.rs`.
 - Before adding a mapping, validator, or test fixture, look for the existing owner. Reuse it when callers need the same semantics.
 - Extend the nearest regression test that can detect the fault. Cover another public entry point when it can fail independently. See [Test fixtures and structure](docs/contributing.md#test-fixtures-and-structure).
-- Use comments for units, invariants, platform constraints, and the reasons for surprising behavior. Keep one-off audit output in the PR or scratch space.
+- Use names and assertions to express local behavior. Keep units, invariants, and platform constraints beside the code that needs them. Put cross-module workflows and historical measurements in the existing guide, linking it when useful. Keep one-off audit output in the PR or scratch space.
 
 ### Never Silently Drop Values
 

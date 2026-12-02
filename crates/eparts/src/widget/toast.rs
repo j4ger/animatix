@@ -62,10 +62,8 @@ impl Toast {
         let elapsed = now.duration_since(self.created_at).as_secs_f32();
         let total = self.duration.as_secs_f32();
         if elapsed < FADE_IN.as_secs_f32() {
-            // Fade in
             elapsed / FADE_IN.as_secs_f32()
         } else if elapsed > total - FADE_OUT.as_secs_f32() {
-            // Fade out in last 0.3s
             ((total - elapsed) / FADE_OUT.as_secs_f32()).max(0.0)
         } else {
             1.0
@@ -166,7 +164,6 @@ impl ToastQueue {
         let spacing = s.component.toast_spacing;
         let margin = s.component.toast_margin;
 
-        // Determine anchor corner and stacking direction from placement.
         let (start_x, start_y, stack_up) = match self.placement {
             ToastPlacement::BottomRight => {
                 (viewport.max.x - margin - toast_w, viewport.max.y - margin, true)
@@ -206,7 +203,6 @@ impl ToastQueue {
             };
             let rect = Rect::from_min_size(Pos2::new(start_x, y), Vec2::new(toast_w, toast_h));
 
-            // Make the toast clickable to dismiss
             let response =
                 ui.interact(rect, ui.scope_id().with("toast").with(i), egui::Sense::click());
             if response.clicked() {

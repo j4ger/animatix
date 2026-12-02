@@ -1,11 +1,4 @@
-//! Tests for runtime PlotCurve parameter animation (G6 feature).
-//!
-//! Validates:
-//! 1. Top-level variable capture in PlotCurve func closures
-//! 2. `always` block driving parameter changes over time
-//! 3. Actor-local parameter keyframe tracks (`curve.freq = ...`)
-//! 4. Parameter priority (always block > build-time declaration)
-//! 5. Multiple parameters animating simultaneously
+//! Runtime PlotCurve parameter binding and animation.
 
 use std::fs;
 
@@ -17,21 +10,27 @@ const DIMS: SceneDimensions = SceneDimensions {
     height: 1080,
 };
 
-/// Write `.amx` source to a unique temp file, parse + expand, then build a Timeline.
-fn build_timeline_from_source(test_name: &str, source: &str) -> Timeline {
+fn build_report_from_source(
+    test_name: &str,
+    source: &str,
+) -> animatix_syntax::diagnostics::BuildReport<Timeline> {
     let temp_dir = tempfile::tempdir().expect("create temp fixture directory");
     let temp_path = temp_dir.path().join(format!("{test_name}.amx"));
     fs::write(&temp_path, source).expect("write temp fixture should succeed");
     let mut graph = ModuleGraph::new();
     let program = graph.load_program(&temp_path).expect("program should load");
     let expanded = program.expand_components().expect("component expansion");
-    let report = Timeline::build_with_options(
+    Timeline::build_with_options(
         &expanded.statements,
         &program.namespaces,
         BuildOptions::default()
             .with_function_context(&program.function_context)
             .with_expanded(&expanded),
-    );
+    )
+}
+
+fn build_timeline_from_source(test_name: &str, source: &str) -> Timeline {
+    let report = build_report_from_source(test_name, source);
     assert!(
         report.diagnostics.is_empty(),
         "Expected no build diagnostics, got: {:?}",
@@ -49,14 +48,12 @@ curve: PlotCurve, func: (x) => sin(freq * x), domain: (0, 6.28), samples: 100
 "#;
     let timeline = build_timeline_from_source("t1_var_capture", source);
 
-    // The timeline should have a procedural plot for "curve"
     let curve_id = timeline.tracks().get_id("curve").expect("Expected track for 'curve'");
     assert!(
         timeline.world().procedural_plot(curve_id).is_some(),
         "curve should have a procedural_plot"
     );
 
-    // Evaluate at t=0 should not panic and produce a scene
     let _scene = timeline.evaluate(0.0, DIMS);
 }
 
@@ -73,13 +70,11 @@ always {
 "#;
     let timeline = build_timeline_from_source("t2_always_block", source);
 
-    // always block should produce modifier programs
     assert!(
         !timeline.modifier_programs.is_empty(),
         "Expected modifier programs from always block"
     );
 
-    // Evaluate at multiple times should not panic and produce valid scenes
     let _scene_0 = timeline.evaluate(0.0, DIMS);
     let _scene_1 = timeline.evaluate(1.0, DIMS);
     let _scene_2 = timeline.evaluate(2.0, DIMS);
@@ -98,7 +93,6 @@ curve: PlotCurve, func: (x) => sin(freq * x), freq: 2, domain: (0, 6.28), sample
 
     let curve_id = timeline.tracks().get_id("curve").expect("Expected track for 'curve'");
 
-    // Procedural plot should exist with "freq" as a param name
     let plot = timeline
         .world()
         .procedural_plot(curve_id)
@@ -135,7 +129,6 @@ curve: PlotCurve, func: (x) => sin(freq * x), freq: 2, domain: (0, 6.28), sample
         "freq at t=1500 should be approximately 5.0, got {val_1500}"
     );
 
-    // Evaluate at various times should not panic
     let _scene_0 = timeline.evaluate(0.0, DIMS);
     let _scene_1_5 = timeline.evaluate(1.5, DIMS);
     let _scene_3 = timeline.evaluate(3.0, DIMS);
@@ -156,13 +149,11 @@ always {
 "#;
     let timeline = build_timeline_from_source("t4_priority", source);
 
-    // Modifier programs should exist from the always block
     assert!(
         !timeline.modifier_programs.is_empty(),
         "Expected modifier programs from always block"
     );
 
-    // The procedural plot should exist (freq: 2 is a custom numeric param)
     let curve_id = timeline.tracks().get_id("curve").expect("Expected track for 'curve'");
     assert!(
         timeline.world().procedural_plot(curve_id).is_some(),
@@ -190,7 +181,6 @@ always {
         );
     }
 
-    // Evaluate should not panic
     let _scene = timeline.evaluate(1.0, DIMS);
 }
 
@@ -214,7 +204,6 @@ curve: PlotCurve, func: (x) => amp * sin(freq * x), freq: 2, amp: 1.0, domain: (
         .procedural_plot(curve_id)
         .expect("curve should have a procedural_plot");
 
-    // Both freq and amp should be param names
     assert!(
         plot.param_names.contains(&"freq".to_string()),
         "param_names should contain 'freq'"
@@ -260,7 +249,6 @@ curve: PlotCurve, func: (x) => amp * sin(freq * x), freq: 2, amp: 1.0, domain: (
         "amp at t=1000 should be between 0.5 and 1.0, got {amp_1000}"
     );
 
-    // Evaluate at various times should not panic
     let _scene_0 = timeline.evaluate(0.0, DIMS);
     let _scene_1 = timeline.evaluate(1.0, DIMS);
     let _scene_2 = timeline.evaluate(2.0, DIMS);
@@ -278,20 +266,7 @@ fn undefined_name_in_plot_func_still_warns_at_build_time() {
 #0s
 curve: PlotCurve, func: (x) => sin(freq * x), domain: (0, 6.28), samples: 100
 "#;
-    let temp_dir = tempfile::tempdir().expect("create temp fixture directory");
-    let temp_path = temp_dir.path().join("typo.amx");
-    fs::write(&temp_path, source).expect("write temp fixture should succeed");
-    let mut graph = ModuleGraph::new();
-    let program = graph.load_program(&temp_path).expect("program should load");
-    let expanded = program.expand_components().expect("component expansion");
-    let report = Timeline::build_with_options(
-        &expanded.statements,
-        &program.namespaces,
-        BuildOptions::default()
-            .with_function_context(&program.function_context)
-            .with_expanded(&expanded),
-    );
-
+    let report = build_report_from_source("typo", source);
     let messages: Vec<String> = report.diagnostics.iter().map(|d| format!("{d:?}")).collect();
     assert!(
         messages.iter().any(|m| m.contains("func evaluation failed")),

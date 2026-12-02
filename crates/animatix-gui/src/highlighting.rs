@@ -505,8 +505,6 @@ title: Text {
 
     #[test]
     fn actor_label_is_blue_from_parser_occurrence() {
-        // Parser occurrences preserve label coloring now that the separate
-        // notebook-cell semantic overlay has been removed.
         let source = "backdrop: Rect";
         let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
         assert_eq!(text_color(&job, "backdrop"), Some(Color32::from_rgb(102, 153, 204)));

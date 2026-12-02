@@ -149,7 +149,6 @@ fn test_stack_sizes_to_child_union_extent() {
 
 #[test]
 fn test_baseline_alignment_via_layout_engine() {
-    // Integration test: LayoutEngine::compute_positions_with_baselines
     use crate::timeline::layout::ChildExtent;
     use crate::timeline::{ContainerMetadata, LayoutEngine, LayoutType, PlacementMode};
 
@@ -174,26 +173,21 @@ fn test_baseline_alignment_via_layout_engine() {
         child_order: vec![EntityId(0), EntityId(1)],
     };
 
-    // Baseline alignment
     let child_baselines = vec![-8.0, -4.0];
     let positions =
         LayoutEngine::compute_positions_with_baselines(&metadata, &children, &child_baselines);
 
     assert_eq!(positions.len(), 2);
-    // Baselines should differ from center-aligned positions
-    // The child with baseline=-8 (larger offset from center) should adjust more
     assert!(
         (positions[0][1]).abs() > 0.01 || (positions[1][1]).abs() > 0.01,
         "Baseline alignment should produce non-zero Y adjustments"
     );
 
-    // With empty baselines, should behave like center
     let positions_no_baselines =
         LayoutEngine::compute_positions_with_baselines(&metadata, &children, &[]);
     assert!((positions_no_baselines[0][1]).abs() < 0.01);
     assert!((positions_no_baselines[1][1]).abs() < 0.01);
 
-    // Center vertical_align should not adjust Y
     let metadata_center = ContainerMetadata {
         vertical_align: "center".to_string(),
         ..metadata.clone()
@@ -236,7 +230,6 @@ panel:
 #[test]
 fn test_fixed_size_layout_still_works() {
     use crate::timeline::layout::ChildExtent;
-    // Backward compatibility: fixed-size layout should work unchanged
     let children = vec![
         ChildExtent {
             half_size: [50.0, 25.0],
@@ -258,16 +251,12 @@ fn test_fixed_size_layout_still_works() {
         child_order: vec![EntityId(0), EntityId(1)],
     };
 
-    // Direct layout path without layout specs/constraints
     let positions = crate::timeline::LayoutEngine::compute_positions(&metadata, &children);
 
     assert_eq!(positions.len(), 2);
-    // Two 100-wide children with 10 gap + 10 padding → total width = 100+10+100+10 = 220
-    // a at -110 (left of center), b at 0 (center), actually let's just verify they're reasonable
     assert!(positions[0][0] < 0.0, "First child should be left of center");
     assert!(positions[1][0] > 0.0, "Second child should be right of center");
 
-    // With specs/constraints (empty), should produce same result
     let positions_with_specs = crate::timeline::LayoutEngine::compute_positions_with_specs(
         &metadata,
         &children,

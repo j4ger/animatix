@@ -486,7 +486,6 @@ fn test_match_compound_scrutinee_evaluated_once() {
         _ => panic!("second statement must be If"),
     }
 
-    // 4. Execution of compound match statement verifies correct runtime behavior
     let mut env = Environment::new();
     env.set("t", Value::Num(2.0)); // t * 2.0 = 4.0 -> arm 1 matches
     let mut overrides = ModifierOverrides::default();
