@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use animatix::timeline::legend::default_legend_label;
 use animatix::timeline::{Environment, Value, evaluate_expr, prepare_input_environment};
 use animatix_core::builtins::catalog::catalog_lookup;
 use animatix_core::features::FeatureMask;
@@ -371,12 +372,14 @@ impl Requirements<'_> {
     fn legend_value(&mut self, property: &Property, actor_label: &str) {
         match evaluate_expr(&property.value, &self.env) {
             Ok(Value::Str(text)) if text == "auto" => {
-                self.legend_text.push(prettify_legend_label(actor_label));
+                self.legend_text.push(default_legend_label(actor_label));
             },
             Ok(Value::Str(text)) if text != "hidden" => {
                 self.legend_text.push(text);
             },
-            Ok(Value::Bool(true)) => self.legend_text.push(prettify_legend_label(actor_label)),
+            Ok(Value::Bool(true)) => {
+                self.legend_text.push(default_legend_label(actor_label));
+            },
             Ok(Value::Str(_) | Value::Bool(false)) => {},
             Ok(_) | Err(_) => self.dynamic_legend_text = true,
         }
@@ -573,7 +576,7 @@ impl Requirements<'_> {
             if let Some(prop) = props.iter().find(|prop| prop.name == "legend") {
                 self.legend_value(prop, label);
             } else {
-                self.legend_text.push(prettify_legend_label(label));
+                self.legend_text.push(default_legend_label(label));
             }
         }
     }
@@ -894,21 +897,6 @@ fn is_text_property(name: &str) -> bool {
 
 fn is_legend_candidate(capabilities: &animatix_core::caps::PrimitiveCapabilities) -> bool {
     capabilities.is_shape || capabilities.plot_geometry
-}
-
-fn prettify_legend_label(label: &str) -> String {
-    label
-        .split(['_', '-', '.'])
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            let mut chars = part.chars();
-            match chars.next() {
-                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-                None => String::new(),
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn push_unique<T: PartialEq>(values: &mut Vec<T>, value: T) {
