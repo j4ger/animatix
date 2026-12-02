@@ -1,13 +1,7 @@
 import { releasePreparedBundle } from "./video.js";
 import * as core from "./core.js";
 import { cancellationError, dispatchPlayerError } from "./errors.js";
-const {
-  FRAME_RATE, DEBUG_BY_URL, REDUCED_MOTION,
-  SAVE_DATA, FADE_EACH, ICONS, instances, QUALITY_STEPS,
-  SLOW_TICK_MS, FAST_TICK_MS, setQualityStep, tick, ensureLoop, SCROLL_SETTLE_MS,
-  LOAD_MAX_DEFER_MS, LOAD_RETRY_MS, LOAD_STALL_MS, pumpLoads, enqueueLoad, dequeueLoad,
-  ASPECTS,
-} = core;
+const { FRAME_RATE, DEBUG_BY_URL, instances, ensureLoop, dequeueLoad, ASPECTS } = core;
 export class AmxPlayerBase extends HTMLElement {
   static observedAttributes = [
     "src",

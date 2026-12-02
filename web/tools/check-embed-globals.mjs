@@ -1,6 +1,6 @@
 // Catch unmatched bare core.js export names that esbuild would leave as free
-// globals (e.g. qualityStep once failed only at runtime). Accept a module's
-// `const { … } = core;` binding or `core.<name>` access.
+// globals that otherwise fail only at runtime. Accept a module's `const
+// { … } = core;` binding or `core.<name>` access.
 //
 // For mutable exports use `core.<name>` at the use site: destructuring
 // snapshots the value. This check does not distinguish mutable bindings.
