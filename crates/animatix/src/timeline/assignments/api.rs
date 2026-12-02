@@ -617,7 +617,8 @@ impl Timeline {
         schema: &crate::timeline::property_registry::PropertySchema,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        let stroke_only = plan.caps.shape.is_some_and(|s| s.is_stroke_only());
+        let stroke_only =
+            plan.caps.is_plot_curve() || plan.caps.shape.is_some_and(|s| s.is_stroke_only());
         let pv = parse_property_value(
             schema.value_type,
             value,

@@ -1,7 +1,8 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use animatix_text::CachedGroupedText;
 use kurbo::{Affine, Vec2};
+use smallvec::SmallVec;
 
 use super::{EntityId, TextPath, Timeline};
 use crate::primitives::RenderCommand;
@@ -145,8 +146,7 @@ fn tween_formula(from: &CachedGroupedText, to: &CachedGroupedText, progress: f64
             append(&mut out, group(to, new_index), Vec2::ZERO, progress);
         }
     }
-    append_unmarked(&mut out, from, 1.0 - progress);
-    append_unmarked(&mut out, to, progress);
+    tween_unmarked(&mut out, from, to, progress);
     out
 }
 
@@ -162,13 +162,62 @@ fn center(group: &[TextPath]) -> Option<kurbo::Point> {
         .map(|ink| ink.center())
 }
 
-fn append_unmarked(out: &mut Vec<TextPath>, formula: &CachedGroupedText, opacity: f64) {
+fn unmarked(formula: &CachedGroupedText) -> impl Iterator<Item = &TextPath> {
+    let end = formula.glyphs.len();
     let mut start = 0;
-    for range in formula.ranges.iter().take(formula.names.len()) {
-        append(out, &formula.glyphs[start..range.start], Vec2::ZERO, opacity);
-        start = range.end;
+    formula
+        .ranges
+        .iter()
+        .take(formula.names.len())
+        .cloned()
+        .chain(std::iter::once(end..end))
+        .flat_map(move |range| {
+            let glyphs = &formula.glyphs[start..range.start];
+            start = range.end;
+            glyphs
+        })
+}
+
+fn tween_unmarked(
+    out: &mut Vec<TextPath>,
+    from: &CachedGroupedText,
+    to: &CachedGroupedText,
+    progress: f64,
+) {
+    // Two translucent copies of unchanged ink darken under source-over. Match only
+    // identical paint at the same position; moving unmarked material still fades.
+    let incoming: Vec<_> = unmarked(to).collect();
+    let mut positions: HashMap<_, SmallVec<[usize; 1]>> = HashMap::new();
+    for (i, glyph) in incoming.iter().enumerate() {
+        positions.entry(glyph.glyph_center.map(f32::to_bits)).or_default().push(i);
     }
-    append(out, &formula.glyphs[start..], Vec2::ZERO, opacity);
+    // Advance only forwards. Each match anchors the paint order on both sides,
+    // even when unmarked symbols overlap or glyphs were inserted before it.
+    let mut next = 0;
+    for old in unmarked(from) {
+        let matched = positions.get(&old.glyph_center.map(f32::to_bits)).and_then(|indices| {
+            let first = indices.partition_point(|&i| i < next);
+            indices[first..].iter().copied().find(|&i| {
+                let new = incoming[i];
+                old.path == new.path
+                    && old.clips == new.clips
+                    && old.color == new.color
+                    && old.opacity == new.opacity
+            })
+        });
+        if let Some(index) = matched {
+            for &new in &incoming[next..index] {
+                append(out, std::slice::from_ref(new), Vec2::ZERO, progress);
+            }
+            out.push(old.clone());
+            next = index + 1;
+        } else {
+            append(out, std::slice::from_ref(old), Vec2::ZERO, 1.0 - progress);
+        }
+    }
+    for &new in &incoming[next..] {
+        append(out, std::slice::from_ref(new), Vec2::ZERO, progress);
+    }
 }
 
 fn append(out: &mut Vec<TextPath>, group: &[TextPath], offset: Vec2, opacity: f64) {
@@ -178,5 +227,32 @@ fn append(out: &mut Vec<TextPath>, group: &[TextPath], offset: Vec2, opacity: f6
             glyph.opacity *= opacity as f32;
             glyph
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kurbo::{Rect, Shape};
+
+    use super::*;
+
+    #[test]
+    fn stationary_unmarked_matches_are_one_to_one_and_respect_clips() {
+        let glyph = TextPath::new(Rect::new(0.0, 0.0, 8.0, 8.0).to_path(0.1), [255; 4], 1.0);
+        let mut clipped = glyph.clone();
+        clipped.clips.push(Rect::new(0.0, 0.0, 2.0, 8.0).to_path(0.1));
+        let formula = |glyphs: Vec<TextPath>| CachedGroupedText {
+            glyphs: glyphs.into(),
+            names: Arc::from([]),
+            ranges: Arc::from([]),
+        };
+        let old = formula(vec![glyph.clone(), glyph.clone()]);
+        let new = formula(vec![clipped, glyph]);
+        let paths = tween_formula(&old, &new, 0.25);
+        assert_eq!(paths.len(), 3);
+        assert_eq!(paths[0].opacity, 0.25);
+        assert_eq!(paths[0].clips.len(), 1, "the incoming clipped glyph paints below the match");
+        assert_eq!(paths[1].opacity, 1.0);
+        assert_eq!(paths[2].opacity, 0.75, "only one copy of the old outline was matched");
     }
 }

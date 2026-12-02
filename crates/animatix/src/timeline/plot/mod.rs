@@ -9,6 +9,7 @@
 pub mod adaptive;
 pub mod implicit;
 pub mod procedural;
+pub(crate) use procedural::{CurveStroke, sample_frame_plot};
 
 #[cfg(test)]
 mod tests;

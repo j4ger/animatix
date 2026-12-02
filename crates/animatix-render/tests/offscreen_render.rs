@@ -13,6 +13,9 @@ mod common;
 #[path = "offscreen_render/frame_gpu_contract.rs"]
 mod frame_gpu_contract;
 
+#[path = "offscreen_render/plot_curve.rs"]
+mod plot_curve;
+
 #[path = "offscreen_render/filter_region_contract.rs"]
 mod filter_region_contract;
 

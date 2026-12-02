@@ -166,6 +166,43 @@ pub fn sample_procedural_plot_at_cached(
     transitions: &[FuncTransition],
     cache: Option<&crate::timeline::EvalCaches>,
 ) -> Vec<VelloPath> {
+    sample_frame_plot(plot, env, time_ms, transitions, cache, None)
+}
+
+/// A change to a curve's declaration paint. Applied before function crossfades
+/// so both branches inherit the frame color and retain their individual opacity.
+#[derive(Clone, Copy)]
+pub(crate) struct CurveStroke {
+    pub color: [f32; 4],
+    pub width: f32,
+}
+
+impl CurveStroke {
+    pub(crate) fn apply(self, paths: &mut [VelloPath]) {
+        let stroke = curve_stroke(self.color, self.width);
+        for path in paths {
+            path.stroke = stroke;
+        }
+    }
+}
+
+pub(crate) fn sample_frame_plot(
+    plot: &ProceduralPlot,
+    env: &Environment,
+    time_ms: u64,
+    transitions: &[FuncTransition],
+    cache: Option<&crate::timeline::EvalCaches>,
+    stroke: Option<CurveStroke>,
+) -> Vec<VelloPath> {
+    let sample = |func_ref, quality_factor| {
+        let (depth, tolerance, resolution) = scaled_plot_quality(plot, quality_factor);
+        let mut paths =
+            sample_plot_source_cached(plot, env, func_ref, depth, tolerance, resolution, cache);
+        if let Some(stroke) = stroke {
+            stroke.apply(&mut paths);
+        }
+        paths
+    };
     // Inject custom plot parameters as fallback defaults: only set the build-time
     // static value when the frame environment does not already carry an override
     // for the same name (e.g. from `always { freq = ... }` or a keyframe `let`).
@@ -196,26 +233,8 @@ pub fn sample_procedural_plot_at_cached(
         let transition = active_transition.expect("active transition must exist");
         if transition.blend_mode == FuncBlendMode::Opacity {
             let quality_factor = opacity_quality_factor(from, to);
-            let (actual_max_depth, actual_tolerance, actual_resolution) =
-                scaled_plot_quality(plot, quality_factor);
-            let from_paths = sample_plot_source_cached(
-                plot,
-                env,
-                PlotFuncRef::Single(from),
-                actual_max_depth,
-                actual_tolerance,
-                actual_resolution,
-                cache,
-            );
-            let to_paths = sample_plot_source_cached(
-                plot,
-                env,
-                PlotFuncRef::Single(to),
-                actual_max_depth,
-                actual_tolerance,
-                actual_resolution,
-                cache,
-            );
+            let from_paths = sample(PlotFuncRef::Single(from), quality_factor);
+            let to_paths = sample(PlotFuncRef::Single(to), quality_factor);
             return crate::timeline::morph::interpolate_vello_paths(
                 &from_paths,
                 &to_paths,
@@ -250,18 +269,7 @@ pub fn sample_procedural_plot_at_cached(
     } else {
         1.0
     };
-    let (actual_max_depth, actual_tolerance, actual_resolution) =
-        scaled_plot_quality(plot, quality_factor);
-
-    sample_plot_source_cached(
-        plot,
-        env,
-        func_ref,
-        actual_max_depth,
-        actual_tolerance,
-        actual_resolution,
-        cache,
-    )
+    sample(func_ref, quality_factor)
 }
 
 fn opacity_quality_factor(from: &FuncSource, to: &FuncSource) -> f64 {
@@ -364,6 +372,13 @@ fn setup_curve_domain(plot: &ProceduralPlot) -> (String, f64, f64) {
     (arg_name, min_t, max_t)
 }
 
+fn curve_stroke(color: [f32; 4], width: f32) -> Option<(peniko::Color, f32)> {
+    (width > 0.).then(|| {
+        let [r, g, b, a] = color.map(|channel| (channel * 255.) as u8);
+        (peniko::Color::from_rgba8(r, g, b, a), width)
+    })
+}
+
 fn make_curve_vello_path(
     path: std::sync::Arc<kurbo::BezPath>,
     stroke_width: f32,
@@ -372,19 +387,7 @@ fn make_curve_vello_path(
     VelloPath {
         path,
         fill: None,
-        stroke: if stroke_width > 0.0 {
-            Some((
-                peniko::Color::from_rgba8(
-                    (stroke_color[0] * 255.0) as u8,
-                    (stroke_color[1] * 255.0) as u8,
-                    (stroke_color[2] * 255.0) as u8,
-                    (stroke_color[3] * 255.0) as u8,
-                ),
-                stroke_width,
-            ))
-        } else {
-            None
-        },
+        stroke: curve_stroke(stroke_color, stroke_width),
         line_cap: 0,
         line_join: 0,
         dash_pattern: None,

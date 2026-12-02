@@ -166,6 +166,48 @@ eq: Equation, at: (220, 72), font_size: 56, equation_transition: 1, equation_sou
 }
 
 #[test]
+fn recoloring_a_named_exponent_keeps_stationary_equation_ink_opaque() {
+    let Some(mut renderer) = renderer_or_skip() else {
+        return;
+    };
+    let dims = SceneDimensions {
+        width: 320,
+        height: 120,
+    };
+    let timeline = common::build_checked(
+        r####"
+config { canvas_size: (320, 120), duration: 3 }
+#0s
+eq: Equation, at: (160, 60), equation_transition: 1,
+  equation_source: r##"$ x^#term("p", $2$) = 4 $"##
+#1s
+  eq.equation_source = r##"$ x^#term("p", text(fill: red)[$2$]) = 4 $"##
+"####,
+    );
+    let before = renderer.render_timeline(&timeline, 0.5, dims).unwrap();
+    let after = renderer.render_timeline(&timeline, 2.5, dims).unwrap();
+    let mid = renderer.render_timeline(&timeline, 1.5, dims).unwrap();
+    let mut unchanged = 0;
+    let mut recolored = 0;
+    for ((a, b), m) in before
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(after.rgba.as_chunks::<4>().0)
+        .zip(mid.rgba.as_chunks::<4>().0)
+    {
+        if a == b && a[0] > 160 && a[1] == a[0] {
+            unchanged += 1;
+            assert_eq!(a, m, "unmarked ink at the transition midpoint");
+        } else if a[1] > 200 && b[1] < 100 && b[0] > 160 {
+            recolored += 1;
+        }
+    }
+    assert!(unchanged > 100 && recolored > 5, "unchanged {unchanged}, recolored {recolored}");
+}
+
+#[test]
 fn text_wipe_clips_opaque_ink_and_all_vector_exits_clear_the_actor() {
     let Some(mut renderer) = renderer_or_skip() else {
         return;

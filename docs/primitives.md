@@ -468,6 +468,11 @@ Single-stroke curve plot. The `kind` property selects the sampling strategy.
 - `max_depth`: Number — max recursion depth for adaptive sampling
 - `resolution`: Number — sampling grid resolution for `"implicit"`
 
+A curve inside a `Graph` uses the host’s plotting area and domains, including
+during camera pans and zooms. Animate its canvas stroke with `stroke` (or
+`color`) and `stroke_width`. For example, `graph.wave.stroke = red [1s]`
+can run alongside a `func` transition, including an opacity blend.
+
 **Function Transitions**
 
 All plot primitives support animated transitions between functions using timed `func` assignments:

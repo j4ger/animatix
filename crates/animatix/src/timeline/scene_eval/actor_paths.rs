@@ -34,6 +34,16 @@ impl Timeline {
         }
         // Time-dependent plots use the shared frame environment, with an on-demand fallback.
         if let Some(procedural_plot) = self.world.procedural_plot(node_id) {
+            let stroke = if self.world.caps(node_id).is_plot_curve() {
+                self.frame_curve_stroke(
+                    node_id,
+                    procedural_plot,
+                    time_ms,
+                    overrides.get(&procedural_plot.actor_label),
+                )
+            } else {
+                None
+            };
             let transitioning = self
                 .world
                 .func_transitions(node_id)
@@ -80,14 +90,14 @@ impl Timeline {
                     env.push_let_scope(param_bindings);
                 }
 
-                vector_paths =
-                    std::sync::Arc::new(crate::timeline::plot::sample_procedural_plot_at_cached(
-                        procedural_plot,
-                        env,
-                        time_ms,
-                        self.world.func_transitions(node_id),
-                        Some(&self.eval_caches),
-                    ));
+                vector_paths = std::sync::Arc::new(crate::timeline::plot::sample_frame_plot(
+                    procedural_plot,
+                    env,
+                    time_ms,
+                    self.world.func_transitions(node_id),
+                    Some(&self.eval_caches),
+                    stroke,
+                ));
 
                 if has_params {
                     env.pop_let_scope();
@@ -111,8 +121,37 @@ impl Timeline {
                         ),
                     );
                 }
+            } else if let Some(stroke) = stroke {
+                stroke.apply(std::sync::Arc::make_mut(&mut vector_paths).as_mut_slice());
             }
         }
         vector_paths
+    }
+
+    fn frame_curve_stroke(
+        &self,
+        id: EntityId,
+        plot: &crate::timeline::plot::ProceduralPlot,
+        time_ms: u64,
+        overrides: Option<&std::collections::HashMap<String, Value>>,
+    ) -> Option<crate::timeline::plot::CurveStroke> {
+        use crate::primitives::styling::override_color;
+        use crate::timeline::TrackAccessor;
+        let style = self.world.style(id);
+        let color = overrides
+            .and_then(|values| {
+                override_color(values, "stroke_color")
+                    .or_else(|| override_color(values, "stroke"))
+                    .or_else(|| override_color(values, "color"))
+            })
+            .unwrap_or_else(|| style.stroke_color.get(time_ms, plot.stroke_color));
+        let width = overrides
+            .and_then(|values| match values.get("stroke_width") {
+                Some(Value::Num(width)) => Some(*width as f32),
+                _ => None,
+            })
+            .unwrap_or_else(|| style.stroke_width.get(time_ms, plot.stroke_width));
+        (color != plot.stroke_color || width != plot.stroke_width)
+            .then_some(crate::timeline::plot::CurveStroke { color, width })
     }
 }
