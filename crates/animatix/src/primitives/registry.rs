@@ -297,9 +297,7 @@ mod tests {
 
     #[test]
     fn custom_primitive_builds_through_timeline() {
-        let (ast, errors) = animatix_syntax::parser::parse_source("g: Gauge");
-        assert!(errors.is_empty(), "parse errors: {errors:?}");
-        let ast = ast.expect("parsed AST");
+        let ast = crate::test_support::parse("g: Gauge");
 
         let mut registry = PrimitiveRegistry::new();
         registry

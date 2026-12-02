@@ -1,6 +1,6 @@
 //! Row layout container primitive.
 
-use crate::ast::{Expr, Property};
+use crate::ast::Property;
 use crate::diagnostics::Diagnostic;
 use crate::primitives::container_props::parse_container_props;
 use crate::primitives::{BuildCtx, Primitive};
@@ -95,11 +95,7 @@ impl Primitive for RowPrimitive {
     }
 
     fn default_props(&self, _scene: &SceneDimensions) -> Vec<Property> {
-        vec![
-            Property::new("gap", Expr::Num(0.0)),
-            Property::new("padding", Expr::Num(0.0)),
-            Property::new("align", Expr::Str("center".into())),
-        ]
+        super::container_props::spaced_layout_defaults()
     }
 }
 

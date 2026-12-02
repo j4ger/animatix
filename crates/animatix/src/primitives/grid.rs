@@ -75,12 +75,9 @@ impl Primitive for GridPrimitive {
     }
 
     fn default_props(&self, _scene: &SceneDimensions) -> Vec<Property> {
-        vec![
-            Property::new("gap", Expr::Num(0.0)),
-            Property::new("padding", Expr::Num(0.0)),
-            Property::new("align", Expr::Str("center".into())),
-            Property::new("cols", Expr::Num(2.0)),
-        ]
+        let mut props = super::container_props::spaced_layout_defaults();
+        props.push(Property::new("cols", Expr::Num(2.0)));
+        props
     }
 }
 
