@@ -85,6 +85,51 @@ fn frame(time_s: f64, actors: Vec<ActorFrameFact>) -> FrameFact {
     }
 }
 
+fn render_sample(time_s: f64, ink_fraction: f32) -> RenderSampleFacts {
+    RenderSampleFacts {
+        time_s,
+        ink_fraction,
+        changed_from_prev: None,
+        actor_ink: Default::default(),
+        transition: None,
+        occlusions: Vec::new(),
+        missed_reveals: Vec::new(),
+    }
+}
+
+fn render_facts(status: RenderStatus, samples: Vec<RenderSampleFacts>) -> RenderFacts {
+    RenderFacts {
+        status,
+        reason: "test".into(),
+        samples,
+        site_rest: None,
+    }
+}
+
+fn test_issue(
+    rule_id: &'static str,
+    severity: Severity,
+    actor: &str,
+    message: &str,
+    waived_by: Option<&str>,
+) -> RuleIssue {
+    RuleIssue {
+        rule_id,
+        severity,
+        persistence: crate::review::types::Persistence::Held,
+        scene: None,
+        time_s: Some(0.0),
+        actor: Some(actor.into()),
+        source_line: None,
+        message: message.into(),
+        evidence: serde_json::json!({}),
+        fix_hint: None,
+        waived_by: waived_by.map(str::to_string),
+        suggestion: String::new(),
+        baseline_state: None,
+    }
+}
+
 #[test]
 fn opacity_rule_flags_actors_never_positive() {
     let mut facts = base_facts();
@@ -261,20 +306,7 @@ fn render_rules_skip_without_render_facts() {
 #[test]
 fn frame_blank_rule_uses_render_ink() {
     let mut facts = base_facts();
-    facts.render = Some(RenderFacts {
-        status: RenderStatus::Rendered,
-        reason: "test".into(),
-        samples: vec![RenderSampleFacts {
-            time_s: 1.0,
-            ink_fraction: 0.0,
-            changed_from_prev: None,
-            actor_ink: Default::default(),
-            transition: None,
-            occlusions: Vec::new(),
-            missed_reveals: Vec::new(),
-        }],
-        site_rest: None,
-    });
+    facts.render = Some(render_facts(RenderStatus::Rendered, vec![render_sample(1.0, 0.0)]));
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "frame.blank"));
 }
@@ -422,20 +454,7 @@ fn verify_ink_missing_flags_positive_opacity_without_ink() {
     // nothing" case the rule exists for (a drawing actor is trusted instead).
     box_frame.draw_commands = Some(0);
     facts.frames = vec![frame(0.0, vec![box_frame])];
-    facts.render = Some(RenderFacts {
-        status: RenderStatus::Rendered,
-        reason: "test".into(),
-        samples: vec![RenderSampleFacts {
-            time_s: 0.0,
-            ink_fraction: 0.0,
-            changed_from_prev: None,
-            actor_ink: Default::default(),
-            transition: None,
-            occlusions: Vec::new(),
-            missed_reveals: Vec::new(),
-        }],
-        site_rest: None,
-    });
+    facts.render = Some(render_facts(RenderStatus::Rendered, vec![render_sample(0.0, 0.0)]));
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.ink-missing"));
 }
@@ -466,20 +485,7 @@ fn test_render_not_rendered_zero_output() {
         facts.actors = vec![actor("box")];
         let box_frame = actor_frame("box", 1.0, Some(Box2::new(0.0, 0.0, 50.0, 50.0)));
         facts.frames = vec![frame(0.0, vec![box_frame])];
-        facts.render = Some(RenderFacts {
-            status,
-            reason: "test".into(),
-            samples: vec![RenderSampleFacts {
-                time_s: 0.0,
-                ink_fraction: 0.0,
-                changed_from_prev: None,
-                actor_ink: Default::default(),
-                transition: None,
-                occlusions: Vec::new(),
-                missed_reveals: Vec::new(),
-            }],
-            site_rest: None,
-        });
+        facts.render = Some(render_facts(status, vec![render_sample(0.0, 0.0)]));
         let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
         let render_rule_ids = [
             "frame.blank",
@@ -608,66 +614,16 @@ fn test_brief_json_filters_info_explained_and_redundant_unless_waived() {
         sample_times_s: vec![0.0],
         frames: Vec::new(),
         findings: vec![
-            RuleIssue {
-                rule_id: "overlap.explained",
-                severity: Severity::Info,
-                persistence: crate::review::types::Persistence::Held,
-                scene: None,
-                time_s: Some(0.0),
-                actor: Some("a, b".into()),
-                source_line: None,
-                message: "explained overlap".into(),
-                evidence: serde_json::json!({}),
-                fix_hint: None,
-                waived_by: None,
-                suggestion: "".into(),
-                baseline_state: None,
-            },
-            RuleIssue {
-                rule_id: "keyframe.redundant",
-                severity: Severity::Info,
-                persistence: crate::review::types::Persistence::Held,
-                scene: None,
-                time_s: Some(0.0),
-                actor: Some("a".into()),
-                source_line: None,
-                message: "redundant keyframe".into(),
-                evidence: serde_json::json!({}),
-                fix_hint: None,
-                waived_by: None,
-                suggestion: "".into(),
-                baseline_state: None,
-            },
-            RuleIssue {
-                rule_id: "overlap.explained",
-                severity: Severity::Info,
-                persistence: crate::review::types::Persistence::Held,
-                scene: None,
-                time_s: Some(0.0),
-                actor: Some("c, d".into()),
-                source_line: None,
-                message: "waived explained overlap".into(),
-                evidence: serde_json::json!({}),
-                fix_hint: None,
-                waived_by: Some("// layout: allow-overlap".into()),
-                suggestion: "".into(),
-                baseline_state: None,
-            },
-            RuleIssue {
-                rule_id: "actor.clipped",
-                severity: Severity::Warning,
-                persistence: crate::review::types::Persistence::Held,
-                scene: None,
-                time_s: Some(0.0),
-                actor: Some("e".into()),
-                source_line: None,
-                message: "clipped".into(),
-                evidence: serde_json::json!({}),
-                fix_hint: None,
-                waived_by: None,
-                suggestion: "".into(),
-                baseline_state: None,
-            },
+            test_issue("overlap.explained", Severity::Info, "a, b", "explained overlap", None),
+            test_issue("keyframe.redundant", Severity::Info, "a", "redundant keyframe", None),
+            test_issue(
+                "overlap.explained",
+                Severity::Info,
+                "c, d",
+                "waived explained overlap",
+                Some("// layout: allow-overlap"),
+            ),
+            test_issue("actor.clipped", Severity::Warning, "e", "clipped", None),
         ],
         summary: crate::review::report::Summary {
             errors: 0,

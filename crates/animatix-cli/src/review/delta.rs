@@ -55,34 +55,21 @@ pub(crate) fn load_baseline(path: &Path) -> Result<Vec<BaselineFinding>, String>
         return Err(format!("baseline must be an audit or audit.brief report, got kind '{kind}'"));
     }
 
-    let mut findings = Vec::new();
-    if let Some(f_list) = json["findings"].as_array() {
-        for f in f_list {
-            findings.push(BaselineFinding {
-                code: f["code"].as_str().unwrap_or_default().to_string(),
-                scene: f["scene"].as_str().map(|s| s.to_string()),
-                actor: f["actor"].as_str().map(|s| s.to_string()),
-                source_line: f["source_line"].as_u64().map(|l| l as usize),
-                time_s: f["time_s"].as_f64(),
-                message: f["message"].as_str().unwrap_or_default().to_string(),
-            });
-        }
-    } else if let Some(a_list) = json["anchors"].as_array() {
-        for a in a_list {
-            findings.push(BaselineFinding {
-                code: a["code"].as_str().unwrap_or_default().to_string(),
-                scene: a["scene"].as_str().map(|s| s.to_string()),
-                actor: a["actor"].as_str().map(|s| s.to_string()),
-                source_line: a["source_line"].as_u64().map(|l| l as usize),
-                time_s: a["time_s"].as_f64(),
-                message: a["message"].as_str().unwrap_or_default().to_string(),
-            });
-        }
-    } else {
-        return Err("baseline must have 'findings' or 'anchors'".into());
-    }
-
-    Ok(findings)
+    let entries = json["findings"]
+        .as_array()
+        .or_else(|| json["anchors"].as_array())
+        .ok_or_else(|| "baseline must have 'findings' or 'anchors'".to_string())?;
+    Ok(entries
+        .iter()
+        .map(|entry| BaselineFinding {
+            code: entry["code"].as_str().unwrap_or_default().to_string(),
+            scene: entry["scene"].as_str().map(str::to_string),
+            actor: entry["actor"].as_str().map(str::to_string),
+            source_line: entry["source_line"].as_u64().map(|line| line as usize),
+            time_s: entry["time_s"].as_f64(),
+            message: entry["message"].as_str().unwrap_or_default().to_string(),
+        })
+        .collect())
 }
 
 pub(crate) fn apply(
