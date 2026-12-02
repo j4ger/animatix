@@ -1,0 +1,91 @@
+use super::*;
+use animatix_analyzer::Analyzer;
+use tower_lsp::{LanguageServer, LspService};
+
+// Labels inside a keyframe can paint without a reference. The graph's curve
+// reads a frame variable and is rendered through its parent's plot geometry.
+const SCENE: &str = r#"config { runtime_inputs: {"gain"} }
+let gain = 1
+let phase = 0
+#0s
+  axis: Line, from: (10, 30), to: (90, 30)
+  orbit: Ellipse, at: (20, 30),
+    size: (20, 20)
+  plot: Graph, size: (90, 50) {
+    wave: PlotCurve, kind: "cartesian", func: (x) => sin(x + phase)
+  }
+  always { phase = t }
+"#;
+
+async fn actions(backend: &Backend, url: &Url) -> Vec<CodeAction> {
+    backend
+        .code_action(CodeActionParams {
+            text_document: TextDocumentIdentifier::new(url.clone()),
+            range: Range::new(Position::new(0, 0), Position::new(1000, 0)),
+            context: CodeActionContext::default(),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        })
+        .await
+        .unwrap()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|action| match action {
+            CodeActionOrCommand::CodeAction(action) => Some(action),
+            CodeActionOrCommand::Command(_) => None,
+        })
+        .collect()
+}
+
+fn apply(source: &str, edits: &[TextEdit]) -> String {
+    let index = LineIndex::new(source);
+    let byte = |p: Position| index.line_col_to_byte_utf16(p.line as usize, p.character as usize);
+    let mut result = source.to_owned();
+    for edit in edits {
+        result.replace_range(byte(edit.range.start)..byte(edit.range.end), &edit.new_text);
+    }
+    result
+}
+
+#[tokio::test]
+async fn unused_cleanup_preserves_the_scene_and_removes_only_complete_private_bindings() {
+    let (service, _socket) = LspService::new(Backend::new);
+    let backend = service.inner();
+    let sine = Url::parse("file:///sine.amx").unwrap();
+    let companion = Url::parse("file:///companion.amx").unwrap();
+    let scene = SCENE.to_owned();
+    let first = "let spare = {\r\n  \"🌱\",\r\n  \"orbit\"\r\n}\r\n";
+    let second = "let spare_number = 4\r\n";
+    let source = format!("{first}{second}{scene}");
+    backend.analyzers.lock().await.extend([
+        (sine.to_string(), Analyzer::new(&source)),
+        (companion.to_string(), Analyzer::new("let a = 1\nlet b = 2\n#0s\nline: Line")),
+    ]);
+    let offered = actions(backend, &sine).await;
+    let cleanups: Vec<_> = offered.iter().filter(|a| a.title.starts_with("Remove")).collect();
+    assert_eq!(cleanups.len(), 4, "{cleanups:?}");
+    for action in cleanups {
+        let changes = action.edit.as_ref().unwrap().changes.as_ref().unwrap();
+        let edited = apply(&source, &changes[&sine]);
+        let expected = match action.title.as_str() {
+            "Remove unused 'spare'" => format!("{second}{scene}"),
+            "Remove unused 'spare_number'" => format!("{first}{scene}"),
+            "Remove all 2 unused declarations" => scene.clone(),
+            "Remove all 4 unused declarations in 2 files" => {
+                assert_eq!(
+                    apply("let a = 1\nlet b = 2\n#0s\nline: Line", &changes[&companion]),
+                    "#0s\nline: Line"
+                );
+                scene.clone()
+            },
+            title => panic!("unexpected cleanup: {title}"),
+        };
+        assert_eq!(edited, expected);
+        assert!(Analyzer::new(&edited).parse_errors().is_empty());
+    }
+
+    // When only visible actors are unreferenced, neither the file nor the
+    // workspace cleanup may be offered from this document.
+    backend.analyzers.lock().await.insert(sine.to_string(), Analyzer::new(SCENE));
+    assert!(actions(backend, &sine).await.iter().all(|a| !a.title.starts_with("Remove")));
+}

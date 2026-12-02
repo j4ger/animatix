@@ -445,13 +445,14 @@ fn shape_actor_parser<'src>(
 
 /// `label: $$ … $$` shorthand for a display equation in a `Typst` actor.
 fn typst_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
+    let source = ctx.source.clone();
     ctx.ident
         .clone()
         .map_with(|name, extra| (name, extra.span()))
         .then_ignore(colon())
         .then(typst())
         .then(ctx.modifiers.clone())
-        .map(|(((label, span), content), modifiers)| Stmt::ActorDecl {
+        .map_with(move |(((label, span), content), modifiers), extra| Stmt::ActorDecl {
             is_pub: false,
             is_anonymous: false,
             label: {
@@ -468,20 +469,21 @@ fn typst_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
             }],
             modifiers,
             children: vec![],
-            span: None,
+            span: common::source_span(&source, extra.span()),
         })
         .boxed()
 }
 
 /// `label: "…"` shorthand for a `Text` actor.
 fn text_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
+    let source = ctx.source.clone();
     ctx.ident
         .clone()
         .map_with(|name, extra| (name, extra.span()))
         .then_ignore(colon())
         .then(common::string_literal())
         .then(ctx.modifiers.clone())
-        .map(|(((label, span), text), modifiers)| Stmt::ActorDecl {
+        .map_with(move |(((label, span), text), modifiers), extra| Stmt::ActorDecl {
             is_pub: false,
             is_anonymous: false,
             label: {
@@ -498,7 +500,7 @@ fn text_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
             }],
             modifiers,
             children: vec![],
-            span: None,
+            span: common::source_span(&source, extra.span()),
         })
         .boxed()
 }

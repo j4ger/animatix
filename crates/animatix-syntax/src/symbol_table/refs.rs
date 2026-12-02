@@ -107,6 +107,21 @@ impl SymbolTable {
                     self.collect_refs_from_stmt(stmt);
                 }
             },
+            Stmt::Config { settings, .. } => {
+                for setting in settings {
+                    self.collect_refs_from_expr(&setting.value);
+                    // A quoted runtime input exposes its binding to external callers.
+                    if setting.name == "runtime_inputs"
+                        && let Expr::List(items) = &setting.value
+                    {
+                        for item in items {
+                            if let Expr::Str(name) = item {
+                                self.referenced_labels.insert(name.clone());
+                            }
+                        }
+                    }
+                }
+            },
             Stmt::LetDecl { value, .. } => {
                 self.collect_refs_from_expr(value);
             },

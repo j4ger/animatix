@@ -9,8 +9,10 @@
 //! actor". This module produces the candidates and computes the ranges; the
 //! LSP turns them into edits.
 
+use animatix_syntax::ast::{Span, Stmt};
 use animatix_syntax::occurrence::{Occurrence, OccurrenceKind};
-use animatix_syntax::symbol_table::SymbolTable;
+use animatix_syntax::symbol_table::{LabelKind, SymbolTable};
+use animatix_syntax::token::LineIndex;
 
 /// A suggested replacement for a misspelled name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,12 +103,8 @@ pub fn suggest_callable_names(
     suggest(functions.iter(), misspelled, limit)
 }
 
-/// True when `byte` sits at top level (outside every brace/paren block).
-///
-/// An *inline child* declaration (an effect stage inside a `Filter`, an actor
-/// inside a `Row`) renders as part of its parent even when its label is never
-/// referenced, so a "remove unused" fix must only ever be offered for
-/// top-level declarations, which are invisible without an entrance callable.
+/// Check the brace/paren nesting at a byte position. This does not establish
+/// whether a declaration is unused or safe to delete.
 pub fn is_top_level_position(source: &str, byte: usize) -> bool {
     let bytes = source.as_bytes();
     let mut brace_depth: i64 = 0;
@@ -142,93 +140,78 @@ pub fn first_declaration_byte(occurrences: &[Occurrence], name: &str) -> Option<
         .map(|o| o.span.start)
 }
 
-/// The full source range of the statement containing `decl_byte`.
-///
-/// Returns `(start, end)` where `start` is the beginning of the declaration's
-/// line (including indentation) and `end` is just past its terminating
-/// newline, so a delete edit removes the whole statement cleanly.
-///
-/// The statement extends past its first line only through brace or parenthesis
-/// nesting; string literals, `$$` typst blocks, and `//` comments on the way
-/// are skipped so their braces and newlines do not end (or extend) the
-/// statement early. Returns `None` when nesting goes negative (a stray closer)
-/// — the source is not shaped like a removable statement.
+/// Full parsed extent of a top-level declaration. The caller decides whether
+/// removal is semantically appropriate. Shared-line neighbors and comments
+/// outside the declaration are preserved.
 pub fn statement_removal_range(source: &str, decl_byte: usize) -> Option<(usize, usize)> {
-    let bytes = source.as_bytes();
-    if decl_byte >= bytes.len() {
+    let (stmts, errors) = animatix_syntax::parser::parse_source(source);
+    if !errors.is_empty() {
         return None;
     }
-    let start = bytes[..decl_byte]
-        .iter()
-        .rposition(|b| *b == b'\n')
-        .map_or(0, |newline| newline + 1);
-
-    let mut brace_depth: i64 = 0;
-    let mut paren_depth: i64 = 0;
-    let mut index = start;
-    while index < bytes.len() {
-        match bytes[index] {
-            b'"' => {
-                index += 1;
-                while index < bytes.len() {
-                    match bytes[index] {
-                        b'\\' => index += 2,
-                        b'"' => {
-                            index += 1;
-                            break;
-                        },
-                        b'\n' => break, // unterminated: the newline ends the line
-                        _ => index += 1,
-                    }
-                }
-            },
-            b'$' if bytes.get(index + 1) == Some(&b'$') => {
-                // `$$` typst block: skip to the closing `$$`. The loop leaves
-                // `index` just past the closer when it is found.
-                index += 2;
-                while index + 1 < bytes.len() {
-                    if bytes[index] == b'$' && bytes[index + 1] == b'$' {
-                        index += 2;
-                        break;
-                    }
-                    index += 1;
-                }
-            },
-            b'/' if bytes.get(index + 1) == Some(&b'/') => {
-                while index < bytes.len() && bytes[index] != b'\n' {
-                    index += 1;
-                }
-            },
-            b'{' => {
-                brace_depth += 1;
-                index += 1;
-            },
-            b'}' => {
-                brace_depth -= 1;
-                if brace_depth < 0 {
-                    return None;
-                }
-                index += 1;
-            },
-            b'(' => {
-                paren_depth += 1;
-                index += 1;
-            },
-            b')' => {
-                paren_depth -= 1;
-                if paren_depth < 0 {
-                    return None;
-                }
-                index += 1;
-            },
-            b'\n' if brace_depth == 0 && paren_depth == 0 => {
-                return Some((start, index + 1));
-            },
-            _ => index += 1,
+    let index = LineIndex::new(source);
+    stmts?.iter().find_map(|stmt| {
+        let (Stmt::LetDecl {
+            span: Some(span), ..
         }
+        | Stmt::ActorDecl {
+            span: Some(span), ..
+        }) = stmt
+        else {
+            return None;
+        };
+        let range = deletion_range(source, &index, *span);
+        (range.0 <= decl_byte && decl_byte < range.1).then_some(range)
+    })
+}
+
+fn deletion_range(source: &str, index: &LineIndex<'_>, span: Span) -> (usize, usize) {
+    let start = index.line_col_to_byte(span.start_line - 1, span.start_col - 1);
+    let end = index.line_col_to_byte(span.end_line - 1, span.end_col - 1);
+    let line_start = index.line_col_to_byte(span.start_line - 1, 0);
+    let line_end = source[end..].find('\n').map_or(source.len(), |i| end + i + 1);
+    if source[line_start..start].trim().is_empty() && source[end..line_end].trim().is_empty() {
+        (line_start, line_end)
+    } else {
+        (start, end)
     }
-    // End of input with balanced nesting: the statement runs to the end.
-    Some((start, bytes.len()))
+}
+
+impl crate::Analyzer {
+    /// Locate the complete statement for a private, unreferenced top-level
+    /// binding. Actors can render or have implicit effects without references.
+    pub fn unused_binding_removal(
+        &self,
+        name: &str,
+        index: &LineIndex<'_>,
+    ) -> Option<(usize, usize)> {
+        let info = self.symbols.labels.get(name)?;
+        if info.kind != LabelKind::Let
+            || info.is_pub
+            || !self.parse_errors.is_empty()
+            || !self.token_issues.is_empty()
+            || self.symbols.referenced_labels.contains(name)
+        {
+            return None;
+        }
+        // Reject ambiguous names and references in roles beyond the lint pass.
+        let mut instances = self.occurrences.iter().filter(|occurrence| occurrence.name == name);
+        let declaration = instances.next()?;
+        if !declaration.declaration
+            || declaration.kind != OccurrenceKind::Variable
+            || instances.next().is_some()
+        {
+            return None;
+        }
+        self.ast()?.iter().find_map(|stmt| match stmt {
+            Stmt::LetDecl {
+                is_pub: false,
+                name: binding,
+                span: Some(span),
+                ..
+            } if binding == name => Some(deletion_range(self.source(), index, *span)),
+            _ => None,
+        })
+    }
 }
 
 /// The line index a new top-level declaration should be inserted before.
@@ -309,7 +292,7 @@ pub fn missing_actor_statement(name: &str) -> String {
     format!("{name}: {type_name}, {stub}\n")
 }
 
-/// Removal ranges for every top-level declaration of the given names.
+/// Removal ranges for unused private top-level bindings among the given names.
 ///
 /// Returns one `(start_byte, end_byte)` per name that resolves to a removable
 /// top-level statement, de-duplicated and sorted by position. Names that are
@@ -321,15 +304,12 @@ pub fn batch_removal_ranges(
     source: &str,
     names: &[String],
 ) -> Vec<(usize, usize)> {
-    let mut ranges: Vec<(usize, usize)> = names
+    let analyzer = crate::Analyzer::new(source);
+    let index = LineIndex::new(source);
+    let mut ranges: Vec<_> = names
         .iter()
-        .filter_map(|name| {
-            let decl_byte = first_declaration_byte(occurrences, name)?;
-            if !is_top_level_position(source, decl_byte) {
-                return None;
-            }
-            statement_removal_range(source, decl_byte)
-        })
+        .filter(|name| occurrences.iter().any(|o| o.declaration && o.name == **name))
+        .filter_map(|name| analyzer.unused_binding_removal(name, &index))
         .collect();
     ranges.sort_unstable();
     ranges.dedup();
@@ -415,16 +395,16 @@ mod tests {
         let source = "t: Text, text: \"a}b\" // } not a close\nkeep: Text\n";
         let decl = source.find("t:").unwrap();
         let (start, end) = statement_removal_range(source, decl).unwrap();
-        assert_eq!(&source[start..end].lines().count(), &1);
+        assert_eq!(&source[end..], " // } not a close\nkeep: Text\n");
         assert!(source[start..end].contains("a}b"));
     }
 
     #[test]
     fn removal_range_ignores_typst_blocks() {
-        let source = "eq: Typst, content: $$ x { y } $$\nkeep: Text\n";
+        let source = "eq: $$ x { y } $$\nkeep: Text\n";
         let decl = source.find("eq:").unwrap();
         let (start, end) = statement_removal_range(source, decl).unwrap();
-        assert_eq!(&source[start..end].lines().count(), &1);
+        assert_eq!(&source[start..end], "eq: $$ x { y } $$\n");
     }
 
     #[test]
@@ -465,7 +445,8 @@ mod tests {
     }
     #[test]
     fn batch_ranges_skip_inline_and_unknown_names() {
-        let source = "orphan: Rect, size: (1, 1)\ncallout: Filter, size: (2, 2) {\n  stage: Blur, radius: 3\n}\n";
+        let source =
+            "let orphan = (1, 1)\ncallout: Filter, size: (2, 2) {\n  stage: Blur, radius: 3\n}\n";
         let analyzer = Analyzer::new(source);
         let names = vec![
             "orphan".to_string(),  // top-level: removable
@@ -474,12 +455,12 @@ mod tests {
         ];
         let ranges = batch_removal_ranges(analyzer.occurrences(), source, &names);
         assert_eq!(ranges.len(), 1, "only the top-level declaration is removable: {ranges:?}");
-        assert_eq!(&source[ranges[0].0..ranges[0].1], "orphan: Rect, size: (1, 1)\n");
+        assert_eq!(&source[ranges[0].0..ranges[0].1], "let orphan = (1, 1)\n");
     }
 
     #[test]
     fn batch_ranges_are_sorted_and_deduped() {
-        let source = "a1: Rect, size: (1, 1)\nb2: Rect, size: (2, 2)\n";
+        let source = "let a1 = (1, 1)\nlet b2 = (2, 2)\n";
         let analyzer = Analyzer::new(source);
         // Same name twice must not produce two overlapping edits.
         let names = vec!["b2".to_string(), "a1".to_string(), "b2".to_string()];
@@ -489,13 +470,49 @@ mod tests {
     }
 
     #[test]
+    fn cleanup_preserves_ambiguous_and_externally_referenced_names() {
+        let source = r#"
+config { runtime_inputs: {"remote"} }
+pub let exported = 8
+let remote = 1
+let count = 2
+let value = 3
+let timeout = 0.2s
+let duplicate = 1
+let duplicate = 2
+#0s
+  for i in range(0, count) {
+    point[i]: Ellipse, at: (value, 0)
+  }
+  fade_in(target: point[0], duration: timeout)
+"#;
+        let analyzer = Analyzer::new(source);
+        let index = LineIndex::new(source);
+        assert!(analyzer.parse_errors().is_empty());
+        for name in [
+            "exported",
+            "remote",
+            "count",
+            "value",
+            "timeout",
+            "duplicate",
+            "point",
+        ] {
+            assert_eq!(analyzer.unused_binding_removal(name, &index), None, "{name}");
+        }
+        let broken = "let spare = 2\n#0s\nactor: Rect, at: (spare,";
+        let analyzer = Analyzer::new(broken);
+        assert!(analyzer.unused_binding_removal("spare", &LineIndex::new(broken)).is_none());
+    }
+
+    #[test]
     fn batch_ranges_handle_multiline_statements() {
-        let source = "keep: Rect\nbig: Filter, size: (1, 2) {\n  pix: Blur\n}\ntail: Rect\n";
+        let source = "keep: Rect\nlet big = {1,\n  2\n}\ntail: Rect\n";
         let analyzer = Analyzer::new(source);
         let ranges = batch_removal_ranges(analyzer.occurrences(), source, &["big".to_string()]);
         assert_eq!(ranges.len(), 1);
         let removed = &source[ranges[0].0..ranges[0].1];
-        assert!(removed.starts_with("big: Filter"), "{removed:?}");
+        assert!(removed.starts_with("let big ="), "{removed:?}");
         assert!(removed.ends_with("}\n"), "whole braced statement: {removed:?}");
     }
 }

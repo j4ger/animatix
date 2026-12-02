@@ -74,16 +74,12 @@ pub fn collect_semantic_diagnostics(
                 span_diagnostic(
                     severity,
                     DiagnosticCode::UnusedLabel,
-                    format!(
-                        "Unused {}: '{}'",
-                        match info.kind {
-                            LabelKind::Actor => "actor",
-                            LabelKind::Let => "binding",
-                            LabelKind::Component => "component",
-                            _ => "label",
-                        },
-                        name
-                    ),
+                    match info.kind {
+                        LabelKind::Actor => format!("No reference to actor label '{name}'"),
+                        LabelKind::Let => format!("Unused binding: '{name}'"),
+                        LabelKind::Component => format!("Unused component: '{name}'"),
+                        _ => format!("Unused label: '{name}'"),
+                    },
                     info.line,
                     info.col,
                     info.col + name.len(),

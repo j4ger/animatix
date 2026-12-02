@@ -114,10 +114,10 @@ pub(crate) async fn code_action(
     // Offer a bulk cleanup once several unused top-level declarations remain.
     if let Some(action) = remove_all_unused_action(analyzer, &diagnostics, &url) {
         actions.push(CodeActionOrCommand::CodeAction(action));
-    }
-    // Offer a separate cleanup across open documents.
-    if let Some(action) = remove_all_unused_workspace_action(&analyzers, &diagnostics) {
-        actions.push(CodeActionOrCommand::CodeAction(action));
+        // Only offer workspace cleanup from a document that actually qualifies.
+        if let Some(action) = remove_all_unused_workspace_action(&analyzers) {
+            actions.push(CodeActionOrCommand::CodeAction(action));
+        }
     }
 
     if actions.is_empty() {
@@ -216,24 +216,14 @@ fn declare_actor_action(source: &str, url: &Url, name: &str) -> Option<CodeActio
     })
 }
 
-/// Remove the whole brace-matched actor or `let` statement. Keep unused
-/// components and other declarations that may be intentional scaffolding.
+/// Remove only an unused private binding with a complete parsed statement.
 fn remove_declaration_action(
     analyzer: &animatix_analyzer::Analyzer,
     url: &Url,
     name: &str,
     index: &LineIndex<'_>,
 ) -> Option<CodeAction> {
-    let decl_byte = animatix_analyzer::first_declaration_byte(analyzer.occurrences(), name)?;
-    // Only top-level declarations are safe to remove: an inline child (an
-    // effect stage inside a Filter, an actor inside a Row) renders as part of
-    // its parent even when its label is never referenced, so deleting it
-    // would silently change the output.
-    if !animatix_analyzer::is_top_level_position(analyzer.source(), decl_byte) {
-        return None;
-    }
-    let (start_byte, end_byte) =
-        animatix_analyzer::statement_removal_range(analyzer.source(), decl_byte)?;
+    let (start_byte, end_byte) = analyzer.unused_binding_removal(name, index)?;
     let (start_line, start_col) = index.byte_to_line_col_utf16(start_byte);
     let (end_line, end_col) = index.byte_to_line_col_utf16(end_byte);
     let edit = TextEdit {
@@ -261,17 +251,6 @@ fn remove_declaration_action(
     })
 }
 
-/// Build the file-wide "remove all unused declarations" action.
-///
-/// Only offered when more than one top-level declaration is unused, and only
-/// for the removals the analyzer confirms are safe (top-level statements with
-/// a determinable extent). Edits are emitted in reverse source order so a
-/// client applying them sequentially does not shift the later ranges.
-/// How many `unused-label` diagnostics a document reports.
-fn unused_label_count(diagnostics: &[animatix_analyzer::Diagnostic]) -> usize {
-    diagnostics.iter().filter(|d| d.code.as_deref() == Some("unused-label")).count()
-}
-
 /// Removal edits for one document's unused top-level declarations.
 ///
 /// Empty when the document has fewer than two removable declarations.
@@ -279,24 +258,19 @@ fn unused_removal_edits(
     analyzer: &animatix_analyzer::Analyzer,
     diagnostics: &[animatix_analyzer::Diagnostic],
 ) -> Vec<TextEdit> {
-    let names: Vec<String> = diagnostics
+    let index = LineIndex::new(analyzer.source());
+    let mut ranges: Vec<_> = diagnostics
         .iter()
         .filter(|d| d.code.as_deref() == Some("unused-label"))
-        .filter_map(|d| d.subject.as_deref().map(str::to_owned))
+        .filter_map(|d| analyzer.unused_binding_removal(d.subject.as_deref()?, &index))
         .collect();
-    if names.len() < 2 {
-        return Vec::new();
-    }
-    let mut ranges =
-        animatix_analyzer::batch_removal_ranges(analyzer.occurrences(), analyzer.source(), &names);
+    // Reverse order: each edit's range stays valid as earlier ones are applied.
+    ranges.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
+    ranges.dedup();
     if ranges.len() < 2 {
         return Vec::new();
     }
-    // Reverse order: each edit's range stays valid as earlier ones are applied.
-    ranges.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
 
-    let source = analyzer.source();
-    let index = LineIndex::new(source);
     ranges
         .into_iter()
         .map(|(start, end)| {
@@ -336,17 +310,7 @@ fn remove_all_unused_action(
 /// duplicate the per-file action in the common single-file case.
 fn remove_all_unused_workspace_action(
     analyzers: &HashMap<String, animatix_analyzer::Analyzer>,
-    current_diagnostics: &[animatix_analyzer::Diagnostic],
 ) -> Option<CodeAction> {
-    // The action only exists when the cleanup spans documents, so the current
-    // document has to qualify first. Checking that before touching any other
-    // file keeps the common case (nothing to clean here) at the cost of one
-    // document instead of the whole session — diagnostics are ~0.4ms per
-    // file, which is ~11ms across 30 open documents.
-    if unused_label_count(current_diagnostics) < 2 {
-        return None;
-    }
-
     let mut changes: HashMap<Url, Vec<TextEdit>> = HashMap::new();
     let mut total = 0usize;
     for (uri, analyzer) in analyzers {
@@ -400,3 +364,6 @@ fn single_file_edit(url: &Url, edits: Vec<TextEdit>) -> WorkspaceEdit {
         change_annotations: None,
     }
 }
+
+#[cfg(test)]
+mod tests;

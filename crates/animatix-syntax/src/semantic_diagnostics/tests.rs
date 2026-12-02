@@ -23,11 +23,7 @@ fn bare_actor(ty: &str, label: &str, props: Vec<crate::ast::Property>) -> Stmt {
     crate::test_support::actor_with_props(label, ty, props)
 }
 
-/// A standing caption is content, not a loose end: nothing animates it and
-/// nothing has to. It stays a hint so editors can still offer the removal,
-/// but it must not sit in the warning column with real defects — 347 of
-/// this repo's own files said "Unused actor" and the lint stopped being
-/// readable.
+/// A standing caption paints even when its label has no references.
 #[test]
 fn an_unreferenced_but_visible_actor_is_a_hint_not_a_warning() {
     let stmts = vec![bare_actor(
