@@ -9,6 +9,8 @@
 //! actor". This module produces the candidates and computes the ranges; the
 //! LSP turns them into edits.
 
+use std::collections::HashSet;
+
 use animatix_syntax::occurrence::{Occurrence, OccurrenceKind};
 use animatix_syntax::symbol_table::SymbolTable;
 
@@ -108,38 +110,47 @@ pub fn suggest_callable_names(
 /// referenced, so a "remove unused" fix must only ever be offered for
 /// top-level declarations, which are invisible without an entrance callable.
 pub fn is_top_level_position(source: &str, byte: usize) -> bool {
+    top_level_offsets(source, std::iter::once(byte)).next().is_some()
+}
+
+// Offsets are in source order so the nesting scan can resume at the previous offset.
+fn top_level_offsets(
+    source: &str,
+    offsets: impl Iterator<Item = usize>,
+) -> impl Iterator<Item = usize> {
     let bytes = source.as_bytes();
+    let mut scanned = 0;
     let mut brace_depth: i64 = 0;
     let mut paren_depth: i64 = 0;
     let mut in_string = false;
-    let mut escape = false;
-    let mut index = 0;
-    while index < bytes.len() && index < byte {
-        match bytes[index] {
-            b'"' => {
-                in_string = !in_string;
-                escape = false;
-            },
-            b'\\' if in_string => escape = !escape,
-            b'\n' => in_string = false,
-            _ if in_string => {},
-            b'{' => brace_depth += 1,
-            b'}' => brace_depth -= 1,
-            b'(' => paren_depth += 1,
-            b')' => paren_depth -= 1,
-            _ => {},
+    offsets.filter(move |&offset| {
+        let end = offset.min(bytes.len());
+        for &byte in &bytes[scanned..end] {
+            match byte {
+                b'"' => in_string = !in_string,
+                b'\n' => in_string = false,
+                _ if in_string => {},
+                b'{' => brace_depth += 1,
+                b'}' => brace_depth -= 1,
+                b'(' => paren_depth += 1,
+                b')' => paren_depth -= 1,
+                _ => {},
+            }
         }
-        index += 1;
-    }
-    brace_depth <= 0 && paren_depth <= 0
+        scanned = end;
+        brace_depth <= 0 && paren_depth <= 0
+    })
 }
 
 /// Byte offset of the first declaration of `name`, if one was recorded.
 pub fn first_declaration_byte(occurrences: &[Occurrence], name: &str) -> Option<usize> {
+    label_declarations(occurrences).find(|o| o.name == name).map(|o| o.span.start)
+}
+
+fn label_declarations(occurrences: &[Occurrence]) -> impl Iterator<Item = &Occurrence> {
     occurrences
         .iter()
-        .find(|o| o.declaration && o.name == name && matches!(o.kind, OccurrenceKind::Label))
-        .map(|o| o.span.start)
+        .filter(|o| o.declaration && matches!(o.kind, OccurrenceKind::Label))
 }
 
 /// The full source range of the statement containing `decl_byte`.
@@ -241,10 +252,15 @@ pub fn declaration_removal_range(
     name: &str,
 ) -> Option<(usize, usize)> {
     let decl_byte = first_declaration_byte(occurrences, name)?;
-    if !is_top_level_position(source, decl_byte) {
-        return None;
-    }
-    statement_removal_range(source, decl_byte)
+    removable_ranges(source, std::iter::once(decl_byte)).next()
+}
+
+fn removable_ranges(
+    source: &str,
+    sorted_offsets: impl Iterator<Item = usize>,
+) -> impl Iterator<Item = (usize, usize)> {
+    top_level_offsets(source, sorted_offsets)
+        .filter_map(|byte| statement_removal_range(source, byte))
 }
 
 /// The line index a new top-level declaration should be inserted before.
@@ -337,11 +353,25 @@ pub fn batch_removal_ranges(
     source: &str,
     names: &[String],
 ) -> Vec<(usize, usize)> {
-    let mut ranges: Vec<(usize, usize)> = names
-        .iter()
-        .filter_map(|name| declaration_removal_range(occurrences, source, name))
-        .collect();
-    ranges.sort_unstable();
+    match names {
+        [] => return Vec::new(),
+        [name] => {
+            return declaration_removal_range(occurrences, source, name).into_iter().collect();
+        },
+        _ => {},
+    }
+    let mut pending: HashSet<&str> = names.iter().map(String::as_str).collect();
+    let mut offsets = Vec::new();
+    for declaration in label_declarations(occurrences) {
+        if pending.remove(declaration.name.as_str()) {
+            offsets.push(declaration.span.start);
+            if pending.is_empty() {
+                break;
+            }
+        }
+    }
+    offsets.sort_unstable();
+    let mut ranges: Vec<_> = removable_ranges(source, offsets.into_iter()).collect();
     ranges.dedup();
     ranges
 }
@@ -475,11 +505,11 @@ mod tests {
     }
     #[test]
     fn batch_ranges_skip_inline_and_unknown_names() {
-        let source = "orphan: Rect, size: (1, 1)\ncallout: Filter, size: (2, 2) {\n  stage: Blur, radius: 3\n}\n";
+        let source = "orphan: Rect, size: (1, 1)\ncallout: Filter, size: (2, 2) {\n  stage: Blur, radius: 3\n}\nstage: Rect\n";
         let analyzer = Analyzer::new(source);
         let names = vec![
             "orphan".to_string(),  // top-level: removable
-            "stage".to_string(),   // inline child: must be skipped
+            "stage".to_string(),   // first declaration is inline, even with a later top-level match
             "missing".to_string(), // never declared: skipped
         ];
         let ranges = batch_removal_ranges(analyzer.occurrences(), source, &names);
