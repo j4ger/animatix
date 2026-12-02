@@ -363,7 +363,7 @@ pub(super) fn trace_solids<'a>(
     indices: &[usize],
     canvas: Point,
     pt: Point,
-    camera: Camera,
+    inverse_distance: f64,
     authored: bool,
 ) -> (f64, Option<(usize, &'a Solid, HitFace)>) {
     let mut hit = None;
@@ -375,7 +375,9 @@ pub(super) fn trace_solids<'a>(
             continue;
         }
         if let Some((depth, normal)) =
-            solid.geometry.intersect_sectioned(pt, camera, solid.sections.as_deref())
+            solid
+                .geometry
+                .intersect_sectioned(pt, inverse_distance, solid.sections.as_deref())
             && (depth >= z || authored && *order > best_order)
         {
             z = depth;
@@ -472,7 +474,7 @@ pub(super) fn paint_actor_solids(
                 } else {
                     let candidates = tile.map_or(&[0][..], |tile| &tile.solids);
                     sample_rgba(sx, sy, 1. / scale, |p| {
-                        trace_solids(solids, candidates, p, inv * p, camera, false)
+                        trace_solids(solids, candidates, p, inv * p, camera.inverse_distance, false)
                             .1
                             .map(|(_, s, n)| s.paint.rgba(n))
                     })

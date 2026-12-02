@@ -39,8 +39,10 @@ pub(super) enum Geometry {
         pose: Pose,
         radius: f64,
         half_height: f64,
-        dir: V3,
-        camera: Camera,
+        origin: V3,
+        right: V3,
+        down: V3,
+        eye: V3,
     },
     Stroke {
         from: Vertex,
@@ -120,17 +122,16 @@ impl Geometry {
         let [cx, cy] = camera.xy(pose.o);
         let rx = super::super::cylinder_extent(pose, radius, half_height, camera.right);
         let ry = super::super::cylinder_extent(pose, radius, half_height, camera.down);
+        let axes = [pose.u, pose.v, pose.n];
         (
             Self::Cylinder {
                 pose,
                 radius,
                 half_height,
-                dir: [
-                    dot(camera.eye, pose.u),
-                    dot(camera.eye, pose.v),
-                    dot(camera.eye, pose.n),
-                ],
-                camera,
+                origin: axes.map(|axis| -dot(pose.o, axis)),
+                right: axes.map(|axis| dot(camera.right, axis)),
+                down: axes.map(|axis| dot(camera.down, axis)),
+                eye: axes.map(|axis| dot(camera.eye, axis)),
             },
             if camera.is_perspective() {
                 camera.bounds(box_corners(pose, [radius, radius, half_height]), world)
@@ -193,7 +194,7 @@ impl Geometry {
         ))
     }
 
-    fn intersect_orthographic(&self, pt: Point) -> Option<(f64, HitFace)> {
+    fn intersect_projected<const PERSPECTIVE: bool>(&self, pt: Point) -> Option<Hit> {
         match *self {
             Self::Box(ref ray) => {
                 ray.intersect(pt).map(|(depth, face)| (depth, HitFace::Box(face)))
@@ -215,12 +216,14 @@ impl Geometry {
                 pose,
                 radius,
                 half_height,
-                dir,
-                camera,
+                origin,
+                right,
+                down,
+                eye,
             } => {
-                let origin = add(mul(camera.right, pt.x), mul(camera.down, pt.y));
-                intersect_cylinder(pose, radius, half_height, dir, origin)
-                    .map(|(depth, normal)| (depth, HitFace::Normal(normal)))
+                let ray_origin = add(origin, add(mul(right, pt.x), mul(down, pt.y)));
+                cylinder_interval::<1>(pose, radius, half_height, eye, ray_origin)
+                    .map(|[front]| front)
             },
             Self::Stroke {
                 from,
@@ -235,8 +238,14 @@ impl Geometry {
                 } else {
                     (d.dot(delta) * inv_len_sq).clamp(0., 1.)
                 };
-                ((d - p * delta).hypot2() <= radius_sq)
-                    .then(|| (from.depth_at(to, p), HitFace::Unlit))
+                ((d - p * delta).hypot2() <= radius_sq).then(|| {
+                    let depth = if PERSPECTIVE {
+                        from.depth_at(to, p)
+                    } else {
+                        from.depth + p * (to.depth - from.depth)
+                    };
+                    (depth, HitFace::Unlit)
+                })
             },
             Self::Triangle {
                 origin,
@@ -255,8 +264,12 @@ impl Geometry {
                 if a < -1e-9 || b < -1e-9 || a + b > 1. + 1e-9 {
                     return None;
                 }
-                let sum = (1. - a - b) * origin.inverse_w + a * inverse_w[0] + b * inverse_w[1];
-                let (a, b) = (a * inverse_w[0] / sum, b * inverse_w[1] / sum);
+                let (a, b) = if PERSPECTIVE {
+                    let sum = (1. - a - b) * origin.inverse_w + a * inverse_w[0] + b * inverse_w[1];
+                    (a * inverse_w[0] / sum, b * inverse_w[1] / sum)
+                } else {
+                    (a, b)
+                };
                 Some((origin.depth + a * du + b * dv, HitFace::Triangle([a, b])))
             },
         }
@@ -264,52 +277,62 @@ impl Geometry {
 
     #[cfg(test)]
     pub(super) fn intersect(&self, pt: Point) -> Option<Hit> {
-        self.intersect_orthographic(pt)
+        self.intersect_projected::<false>(pt)
     }
 
+    #[inline]
     pub(super) fn intersect_sectioned(
         &self,
         pt: Point,
-        camera: Camera,
+        inverse_distance: f64,
         sections: Option<&[SectionPlane]>,
     ) -> Option<Hit> {
-        if !camera.is_perspective() && sections.is_none() {
-            return self.intersect_orthographic(pt);
+        if inverse_distance == 0. && sections.is_none() {
+            return self.intersect_projected::<false>(pt);
         }
-        let [front, back] = self.surfaces(pt, camera, sections);
+        let [front, back] = self.surfaces(pt, inverse_distance, sections);
         front.or(back)
     }
 
     pub(super) fn surfaces(
         &self,
         pt: Point,
-        camera: Camera,
+        inverse_distance: f64,
         sections: Option<&[SectionPlane]>,
     ) -> [Option<Hit>; 2] {
         let sections = sections.unwrap_or_default();
-        let near = camera.near_depth();
+        let near = Camera::near_depth_at(inverse_distance);
         let retained = |depth| depth <= near + near.abs() * 1e-12;
         let mut interval = match *self {
-            Self::Box(ref ray) => ray.surface_interval(pt, camera.inverse_distance),
+            Self::Box(ref ray) => ray.surface_interval(pt, inverse_distance),
             Self::Sphere {
                 center,
                 radius,
                 center_depth,
-            } => sphere_interval(pt, center, radius, center_depth, camera.inverse_distance),
+            } => sphere_interval(pt, center, radius, center_depth, inverse_distance),
             Self::Cylinder {
                 pose,
                 radius,
                 half_height,
-                camera,
-                ..
+                origin,
+                right,
+                down,
+                eye,
             } => {
-                let (origin, direction) = camera.ray(pt);
-                let direction = [pose.u, pose.v, pose.n].map(|axis| dot(direction, axis));
-                cylinder_interval(pose, radius, half_height, direction, origin)
+                // Transform Camera::ray into cylinder coordinates before adding the offset.
+                let screen = add(mul(right, pt.x), mul(down, pt.y));
+                let direction = sub(eye, mul(screen, inverse_distance));
+                cylinder_interval::<2>(pose, radius, half_height, direction, add(origin, screen))
             },
             Self::Stroke { .. } | Self::Triangle { .. } => {
-                let hit = self.intersect_orthographic(pt).filter(|&(depth, _)| {
-                    retained(depth) && sections.iter().all(|plane| plane.keeps(pt, depth, camera))
+                let hit = if inverse_distance == 0. {
+                    self.intersect_projected::<false>(pt)
+                } else {
+                    self.intersect_projected::<true>(pt)
+                };
+                let hit = hit.filter(|&(depth, _)| {
+                    retained(depth)
+                        && sections.iter().all(|plane| plane.keeps(pt, depth, inverse_distance))
                 });
                 return [hit, None];
             },
@@ -318,7 +341,7 @@ impl Geometry {
             return [None; 2];
         };
         for plane in sections {
-            let (constant, slope) = plane.ray_equation(pt, camera);
+            let (constant, slope) = plane.ray_equation(pt, inverse_distance);
             let cap = || section_face(*plane, matches!(self, Self::Sphere { .. }));
             if slope.abs() <= 1e-12 {
                 if constant < -1e-7 {
@@ -352,6 +375,14 @@ fn sphere_interval(
     center_depth: f64,
     inverse_distance: f64,
 ) -> Option<[Hit; 2]> {
+    if inverse_distance == 0. {
+        let delta = pt - center;
+        let h2 = radius * radius - delta.hypot2();
+        return (h2 >= 0.).then(|| {
+            let h = h2.sqrt();
+            [-h, h].map(|span| (center_depth + span, HitFace::Normal([delta.x, delta.y, span])))
+        });
+    }
     let q = [pt.x - center.x, pt.y - center.y, -center_depth];
     let dir = [-pt.x * inverse_distance, -pt.y * inverse_distance, 1.];
     let a = dot(dir, dir);
@@ -487,30 +518,14 @@ impl BoxRay {
 }
 
 // Intersect the radial cylinder and the axial slab. A ray is parametrized
-// toward the eye; the greater surviving depth is the visible surface.
-fn intersect_cylinder(
+// toward the eye. Opaque orthographic tracing only requests the front normal.
+fn cylinder_interval<const N: usize>(
     pose: Pose,
     radius: f64,
     half_height: f64,
     [dx, dy, dz]: V3,
-    q: V3,
-) -> Option<(f64, V3)> {
-    let [_, (depth, HitFace::Normal(normal))] =
-        cylinder_interval(pose, radius, half_height, [dx, dy, dz], q)?
-    else {
-        unreachable!()
-    };
-    Some((depth, normal))
-}
-
-fn cylinder_interval(
-    pose: Pose,
-    radius: f64,
-    half_height: f64,
-    [dx, dy, dz]: V3,
-    q: V3,
-) -> Option<[Hit; 2]> {
-    let [x, y, z] = pose.local_point(q);
+    [x, y, z]: V3,
+) -> Option<[Hit; N]> {
     let a = dx * dx + dy * dy;
     let r2 = radius * radius;
     let (radial_lo, radial_hi) = if a <= 1e-24 {
@@ -550,10 +565,13 @@ fn cylinder_interval(
         };
         (depth, HitFace::Normal(pose.vector(normal)))
     };
-    Some([
-        hit(back, axial_lo >= radial_lo, -dz.signum()),
-        hit(front, axial_hi <= radial_hi, dz.signum()),
-    ])
+    Some(std::array::from_fn(|i| {
+        if i == N - 1 {
+            hit(front, axial_hi <= radial_hi, dz.signum())
+        } else {
+            hit(back, axial_lo >= radial_lo, -dz.signum())
+        }
+    }))
 }
 
 fn section_face(plane: super::SectionPlane, camera_space: bool) -> HitFace {

@@ -120,7 +120,11 @@ impl Camera {
     }
 
     pub fn near_depth(self) -> f64 {
-        (1. - Self::NEAR_W) / self.inverse_distance
+        Self::near_depth_at(self.inverse_distance)
+    }
+
+    pub(super) fn near_depth_at(inverse_distance: f64) -> f64 {
+        (1. - Self::NEAR_W) / inverse_distance
     }
 
     pub fn canvas_vertex(self, point: V3, world: Affine) -> V3 {

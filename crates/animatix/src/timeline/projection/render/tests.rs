@@ -1186,12 +1186,40 @@ fn perspective_rays_preserve_scale_and_interpolate_depth_and_uv() {
         Geometry::triangle(points.map(|p| Vertex::new(camera, p)), [0., 0., 1.], Affine::IDENTITY)
             .unwrap();
     let Some((depth, HitFace::Triangle([u, v]))) =
-        triangle.intersect_sectioned(Point::new(10., 2.5), camera, None)
+        triangle.intersect_sectioned(Point::new(10., 2.5), camera.inverse_distance, None)
     else {
         panic!("triangle should cover the sample");
     };
     assert!((depth - 100. / 3.).abs() < 1e-10);
     assert!((u - 2. / 3.).abs() < 1e-10 && (v - 1. / 6.).abs() < 1e-10);
+}
+
+#[test]
+fn translated_cylinder_caps_keep_camera_depth_in_both_projections() {
+    use super::geometry::HitFace;
+
+    let pose = Pose {
+        o: [30., 0., 20.],
+        ..Pose::ID
+    };
+    for (inverse_distance, x) in [(0., 30.), (0.01, 37.5)] {
+        let camera = Camera::with_perspective([0., 90.], inverse_distance);
+        let (cylinder, _) = Geometry::cylinder(pose, 2., 4., camera, Affine::IDENTITY);
+        let point = Point::new(x, 0.);
+        let [
+            Some((front, HitFace::Normal(front_normal))),
+            Some((back, HitFace::Normal(back_normal))),
+        ] = cylinder.surfaces(point, inverse_distance, None)
+        else {
+            panic!("expected front and back caps on the ray through the projected center");
+        };
+        assert!((front - 24.).abs() < 1e-10);
+        assert!((back - 16.).abs() < 1e-10);
+        assert_eq!(front_normal, [0., 0., 1.]);
+        assert_eq!(back_normal, [0., 0., -1.]);
+        let (nearest, _) = cylinder.intersect_sectioned(point, inverse_distance, None).unwrap();
+        assert!((nearest - front).abs() < 1e-10);
+    }
 }
 
 #[test]

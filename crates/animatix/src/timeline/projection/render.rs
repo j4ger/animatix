@@ -94,7 +94,7 @@ impl Surface {
         (depth.is_finite()
             && depth <= camera.near_depth()
             && self.sections.as_deref().is_none_or(|sections| {
-                sections.iter().all(|plane| plane.keeps(point, depth, camera))
+                sections.iter().all(|plane| plane.keeps(point, depth, camera.inverse_distance))
             }))
         .then_some(depth)
     }
@@ -426,7 +426,14 @@ impl Timeline {
         let (w, h) = (bounds.width() as usize, bounds.height() as usize);
         let inv = world.inverse();
         let trace = |pt: Point, indices: &[usize]| {
-            trace_solids(&items.solids, indices, pt, inv * pt, camera, items.authored)
+            trace_solids(
+                &items.solids,
+                indices,
+                pt,
+                inv * pt,
+                camera.inverse_distance,
+                items.authored,
+            )
         };
         let mut tiles = Tiles::new(&items.solids, &items.planes, bounds, scale);
         let paint_pixels = !hit_only && !items.authored && !items.solids.is_empty();

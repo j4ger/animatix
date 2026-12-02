@@ -34,14 +34,14 @@ impl SectionPlane {
         self.projected_normal[0] * point.x + self.projected_normal[1] * point.y - self.offset
     }
 
-    pub(super) fn ray_equation(self, point: Point, camera: Camera) -> (f64, f64) {
+    pub(super) fn ray_equation(self, point: Point, inverse_distance: f64) -> (f64, f64) {
         let screen = self.screen_distance(point);
-        let slope = self.projected_normal[2] - (screen + self.offset) * camera.inverse_distance;
+        let slope = self.projected_normal[2] - (screen + self.offset) * inverse_distance;
         (screen, slope)
     }
 
-    pub(super) fn keeps(self, point: Point, depth: f64, camera: Camera) -> bool {
-        let (constant, slope) = self.ray_equation(point, camera);
+    pub(super) fn keeps(self, point: Point, depth: f64, inverse_distance: f64) -> bool {
+        let (constant, slope) = self.ray_equation(point, inverse_distance);
         constant + slope * depth >= -EPSILON
     }
 }

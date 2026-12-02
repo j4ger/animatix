@@ -124,11 +124,11 @@ impl RayFragments {
             let material_opaque = solid.paint.is_opaque();
             let hits = if material_opaque {
                 [
-                    solid.geometry.intersect_sectioned(pt, camera, sections),
+                    solid.geometry.intersect_sectioned(pt, camera.inverse_distance, sections),
                     None,
                 ]
             } else {
-                solid.geometry.surfaces(pt, camera, sections)
+                solid.geometry.surfaces(pt, camera.inverse_distance, sections)
             };
             let opaque =
                 material_opaque && !items.opacity_scopes.iter().any(|scope| scope.contains(*order));

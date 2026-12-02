@@ -244,7 +244,9 @@ fn append_hidden_dashes(
         let canvas = world * local;
         let line_depth = stroke.from.depth_at(stroke.to, mid);
         let source_kept = stroke.sections.as_deref().is_none_or(|sections| {
-            sections.iter().all(|section| section.keeps(local, line_depth, camera))
+            sections
+                .iter()
+                .all(|section| section.keeps(local, line_depth, camera.inverse_distance))
         });
         let hidden =
             source_kept && hidden_by_solid(stroke, bins, solids, camera, canvas, local, line_depth);
@@ -298,9 +300,11 @@ fn hidden_by_solid(
         if solid.id == stroke.actor || !solid.bounds.contains(canvas) {
             continue;
         }
-        if let Some((depth, _)) =
-            solid.geometry.intersect_sectioned(local, camera, solid.sections.as_deref())
-            && (depth > line_depth + 1e-7 || (depth >= line_depth - 1e-7 && *order > stroke.order))
+        if let Some((depth, _)) = solid.geometry.intersect_sectioned(
+            local,
+            camera.inverse_distance,
+            solid.sections.as_deref(),
+        ) && (depth > line_depth + 1e-7 || (depth >= line_depth - 1e-7 && *order > stroke.order))
         {
             return true;
         }
