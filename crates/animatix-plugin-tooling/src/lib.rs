@@ -115,30 +115,13 @@ pub fn relative_path(from_dir: &Path, target: &Path) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{SystemTime, UNIX_EPOCH};
-
     use super::*;
-
-    fn temp_dir(name: &str) -> PathBuf {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system time should be after unix epoch")
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "animatix_plugin_tooling_{}_{}_{}",
-            name,
-            std::process::id(),
-            unique
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        dir
-    }
 
     #[test]
     fn relative_path_uses_common_ancestor() {
-        let dir = temp_dir("common");
-        let from = dir.join("src");
-        let target = dir.join("target").join("debug").join("libplugin.so");
+        let dir = tempfile::tempdir().expect("create temp dir");
+        let from = dir.path().join("src");
+        let target = dir.path().join("target").join("debug").join("libplugin.so");
         std::fs::create_dir_all(&from).expect("create from dir");
         std::fs::create_dir_all(target.parent().expect("target parent"))
             .expect("create target dir");
@@ -150,9 +133,9 @@ mod tests {
 
     #[test]
     fn relative_path_handles_unrelated_roots() {
-        let root = temp_dir("unrelated");
-        let from = root.join("a").join("b");
-        let target = root.join("c").join("d");
+        let root = tempfile::tempdir().expect("create temp dir");
+        let from = root.path().join("a").join("b");
+        let target = root.path().join("c").join("d");
         std::fs::create_dir_all(&from).expect("create from dir");
         std::fs::create_dir_all(&target).expect("create target dir");
         std::fs::write(target.join("file"), b"demo").expect("write target");
