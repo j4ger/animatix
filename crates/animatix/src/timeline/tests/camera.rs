@@ -760,3 +760,22 @@ camera.follow = card.top_right [2s, anchor:(0.25,0.7), anchor_to:(0.75,0.3), ram
     }
     assert!(timeline.camera_follow_points(2000, dims).is_none());
 }
+
+#[test]
+fn focus_samples_live_geometry_once_and_preserves_later_axis_writes() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size: (320, 180), duration: 3 }
+#0s
+card: Rect, at: (60, 90), size: (20, 20)
+#1s
+camera.focus = card [padding: 30]
+always { card.at = (60 + 100*t, 90) }
+#2s
+camera.zoom = 2 [0.5s, ease: linear]
+"#,
+    );
+    assert_eq!(timeline.camera.values_at(1000), ([0., 0.], 6., 0.));
+    assert_eq!(timeline.camera.values_at(1500), ([0., 0.], 6., 0.));
+    assert_eq!(timeline.camera.values_at(2250).1, 4.);
+}

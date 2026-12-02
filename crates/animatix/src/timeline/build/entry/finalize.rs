@@ -26,6 +26,9 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     timeline.env_base = std::sync::Arc::new(frozen_base);
     timeline.env.base = Some(std::sync::Arc::clone(&timeline.env_base));
 
+    timeline.resolve_focus_cues(diagnostics);
+    super::validate::validate_duration_and_seam(timeline, diagnostics);
+
     // Resolve Callout targets after forward declarations are available.
     for (label, id) in timeline.world.tracks.iter() {
         if timeline.world.caps(id).callout {

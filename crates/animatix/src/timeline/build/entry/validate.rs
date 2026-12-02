@@ -524,7 +524,7 @@ pub(super) fn validate_reveals(timeline: &Timeline, diagnostics: &mut Vec<Diagno
     }
 }
 
-/// Bake statistics, then check duration and loop continuity.
+/// Check duration and loop continuity.
 /// Warn when authored beats are cut by an explicit duration (docs/spec.md,
 /// "overrides keyframe-inferred duration").
 pub(super) fn validate_duration_and_seam(
@@ -548,11 +548,6 @@ pub(super) fn validate_duration_and_seam(
                 .with_subject("duration"),
             );
         }
-    }
-
-    // Bake statistics before checking the seam and freezing `env_base`.
-    if timeline.stats_used {
-        crate::timeline::scene_stats::bake_scene_stats(timeline);
     }
 
     // With `seamless_loop`, check keyframed values for an end-to-start jump.

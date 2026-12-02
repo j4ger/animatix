@@ -37,9 +37,25 @@ pub(crate) const CAMERA_TARGET: &str = animatix_core::property::CAMERA_TARGET;
 #[derive(Clone, Debug, Default)]
 pub struct Camera {
     pub(super) follows: super::camera_follow::FollowShots,
+    pending: Vec<CameraCue>,
     pan: Option<PropertyTrack<[f32; 2]>>,
     zoom: Option<PropertyTrack<f32>>,
     spin: Option<PropertyTrack<f32>>,
+}
+
+/// From the first focus onward, preserve author order until live geometry is available.
+#[derive(Clone, Debug)]
+struct CameraCue {
+    start: u64,
+    end: u64,
+    easing: Easing,
+    action: CameraAction,
+}
+
+#[derive(Clone, Debug)]
+enum CameraAction {
+    Focus(super::EntityId, f64),
+    Axis(String, Value),
 }
 
 /// Names that address each axis, so `camera.at`, `camera.position` and
@@ -218,6 +234,22 @@ impl Camera {
             || self.follows.end().is_some()
     }
 
+    pub(super) fn queue_focus(
+        &mut self,
+        id: super::EntityId,
+        padding: f64,
+        start: u64,
+        end: u64,
+        easing: Easing,
+    ) {
+        self.pending.push(CameraCue {
+            start,
+            end,
+            easing,
+            action: CameraAction::Focus(id, padding),
+        });
+    }
+
     /// Apply a `camera.<property> = value` write to its axis.
     ///
     /// `false` means the property is not a camera axis, or the value is not the
@@ -230,6 +262,19 @@ impl Camera {
         t_end_ms: u64,
         easing: Easing,
     ) -> bool {
+        if !self.pending.is_empty() {
+            let valid = (is_pan(property) && matches!(value, Value::Vec2(_)))
+                || ((is_zoom(property) || is_spin(property)) && matches!(value, Value::Num(_)));
+            if valid {
+                self.pending.push(CameraCue {
+                    start: t_start_ms,
+                    end: t_end_ms,
+                    easing,
+                    action: CameraAction::Axis(property.into(), value.clone()),
+                });
+            }
+            return valid;
+        }
         let has_duration = t_end_ms > t_start_ms;
         let has_delay = t_start_ms > 0 && !has_duration;
         if is_pan(property) {
@@ -348,6 +393,7 @@ impl Camera {
             .chain(self.zoom.last_time())
             .chain(self.spin.last_time())
             .chain(self.follows.end())
+            .chain(self.pending.iter().map(|cue| cue.end))
             .max()
             .unwrap_or(0)
     }
@@ -435,5 +481,81 @@ impl Camera {
         let center = viewport_center(dims);
         let pan = framing_pan(center, bounds.center(), center, 1.0 + weight * (zoom - 1.0), spin);
         (pan / weight, zoom)
+    }
+}
+
+impl super::Timeline {
+    pub(super) fn resolve_focus_cues(
+        &mut self,
+        diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
+    ) {
+        let dims = self.canvas_dimensions();
+        for cue in std::mem::take(&mut self.camera.pending) {
+            match cue.action {
+                CameraAction::Axis(property, value) => {
+                    self.camera.assign(&property, &value, cue.start, cue.end, cue.easing);
+                },
+                CameraAction::Focus(id, padding) => match self.focus_bounds(id, cue.start, dims) {
+                    Ok(bounds) => {
+                        let (pan, zoom) = self.camera.fit_bounds(
+                            bounds,
+                            dims,
+                            padding,
+                            cue.end,
+                            self.camera_weight(id),
+                        );
+                        self.camera.assign(
+                            "pan",
+                            &Value::Vec2([pan.x, pan.y]),
+                            cue.start,
+                            cue.end,
+                            cue.easing,
+                        );
+                        self.camera.assign(
+                            "zoom",
+                            &Value::Num(zoom),
+                            cue.start,
+                            cue.end,
+                            cue.easing,
+                        );
+                    },
+                    Err(reason) => {
+                        use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+                        let label = self.world.label(id).unwrap_or_default();
+                        diagnostics.push(
+                            Diagnostic::warning(
+                                DiagnosticCode::InvalidPropertyValue,
+                                DiagnosticPhase::Build,
+                                format!("Cannot focus '{label}' at {} ms: {reason}", cue.start),
+                            )
+                            .with_subject("camera.focus"),
+                        );
+                    },
+                },
+            }
+        }
+    }
+
+    fn focus_bounds(
+        &self,
+        id: super::EntityId,
+        time: u64,
+        dims: SceneDimensions,
+    ) -> Result<Rect, String> {
+        let mut overrides = Default::default();
+        let mut env = self
+            .needs_frame_env()
+            .then(|| self.build_frame_env_internal(time, dims, &overrides));
+        if let Some(env) = &mut env {
+            for program in &self.modifier_programs {
+                self.apply_modifier_program(program, time, dims, env, &mut overrides)
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        let mut frame = Self::point_query_frame(time, dims, &overrides);
+        frame.frame_env = env.as_ref();
+        self.actor_point_geometry(id, &frame, false)
+            .map(|(bounds, _)| bounds)
+            .ok_or_else(|| "target has no layout bounds".into())
     }
 }

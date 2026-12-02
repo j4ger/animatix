@@ -263,11 +263,7 @@ impl Timeline {
                             return true;
                         },
                     };
-                let overrides = Default::default();
-                let frame = Self::point_query_frame(t_start_ms, dimensions, &overrides);
-                if let Some((id, bounds)) = self.world.get_id(&label).and_then(|id| {
-                    self.actor_point_geometry(id, &frame, false).map(|(bounds, _)| (id, bounds))
-                }) {
+                if let Some(id) = self.world.get_id(&label) {
                     let weight = self.camera_weight(id);
                     if weight == 0.0 {
                         diagnostics.push(
@@ -282,23 +278,7 @@ impl Timeline {
                         );
                         return true;
                     }
-                    let (pan, target_zoom) =
-                        self.camera.fit_bounds(bounds, dimensions, padding, t_end_ms, weight);
-
-                    self.camera.assign(
-                        "pan",
-                        &Value::Vec2([pan.x, pan.y]),
-                        t_start_ms,
-                        t_end_ms,
-                        easing,
-                    );
-                    self.camera.assign(
-                        "zoom",
-                        &Value::Num(target_zoom),
-                        t_start_ms,
-                        t_end_ms,
-                        easing,
-                    );
+                    self.camera.queue_focus(id, padding, t_start_ms, t_end_ms, easing);
                     self.camera_used.set(true);
                 } else {
                     diagnostics.push(

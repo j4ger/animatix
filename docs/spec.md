@@ -1326,7 +1326,7 @@ camera.zoom = 1.0 [700ms]
 ```
 
 `camera.focus = card [800ms, padding: 40]` samples the actor's transformed
-layout bounds at the start of the cue and generates pan and zoom keyframes
+layout bounds, including motion from `always`, at the start of the cue and generates pan and zoom keyframes
 for the configured viewport. Framing accounts for the rotation already keyed
 at the end of the cue and for the target root's parallax. Declare simultaneous
 rotation before the focus assignment. A viewport-fixed target has no camera

@@ -56,7 +56,10 @@ impl Timeline {
 
         // 5. Post-walk validation: reveals, duration/loop seam, registrations.
         super::validate::validate_reveals(&timeline, &mut diagnostics);
-        super::validate::validate_duration_and_seam(&mut timeline, &mut diagnostics);
+        // Bake statistics before checking the seam and freezing `env_base`.
+        if timeline.stats_used {
+            crate::timeline::scene_stats::bake_scene_stats(&mut timeline);
+        }
         super::validate::validate_actors(&mut timeline, &mut diagnostics);
         timeline.validate_equations(&mut diagnostics);
 
