@@ -19,8 +19,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import net from 'node:net';
 import { verify as verifySdk } from '../sdk.mjs';
+import { connectCdp, freePort, killGroup, waitFor, webGpuChromiumArgs } from './webgpu-browser.mjs';
 
 const ROOT = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 const SDK_DIR = resolve(ROOT, process.env.TVP_SDK || 'web/runtime');
@@ -41,8 +41,6 @@ const GPU = process.env.WPR_GPU === '1';
 const HEADED = process.env.TVP_HEADED !== '0';
 const OUT = resolve(ROOT, process.env.TVP_OUT || 'target/perf/text-visual-parity');
 const THRESHOLDS = { rgb_channel_mae: 2.0, alpha_mae: 1.0, pixels_over_16_percent: 1.0, pixels_over_64_percent: 0.1 };
-const sleep = ms => new Promise(resolveSleep => setTimeout(resolveSleep, ms));
-
 function fail(message) { throw new Error(message); }
 function log(message) { process.stderr.write(`text-visual-parity: ${message}\n`); }
 function requireFile(path, label) { if (!existsSync(path)) fail(`${label} missing: ${path}`); }
@@ -56,51 +54,6 @@ function scenePath(scene) {
   requireFile(path, `scene ${scene}`);
   return path;
 }
-function freePort() {
-  return new Promise((resolvePort, reject) => {
-    const server = net.createServer(); server.unref(); server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => { const port = server.address().port; server.close(() => resolvePort(port)); });
-  });
-}
-async function waitFor(label, ms, probe) {
-  const deadline = Date.now() + ms; let last;
-  while (Date.now() < deadline) {
-    try { const value = await probe(); if (value) return value; } catch (error) { last = error; }
-    await sleep(150);
-  }
-  fail(`timed out waiting for ${label}${last ? `: ${last.message}` : ''}`);
-}
-
-class Cdp {
-  constructor(url) { this.ws = new WebSocket(url); this.nextId = 0; this.pending = new Map(); }
-  async open() {
-    await Promise.race([
-      new Promise((ok, no) => { this.ws.addEventListener('open', ok, { once: true }); this.ws.addEventListener('error', no, { once: true }); }),
-      new Promise((_, no) => setTimeout(() => no(new Error('CDP socket open timeout')), 8000)),
-    ]);
-    this.ws.addEventListener('message', event => {
-      const message = JSON.parse(event.data); const pending = this.pending.get(message.id);
-      if (!pending) return;
-      this.pending.delete(message.id); clearTimeout(pending.timer);
-      if (message.error) pending.reject(new Error(JSON.stringify(message.error)));
-      else pending.resolve(message.result);
-    });
-  }
-  send(method, params = {}, sessionId) {
-    const id = ++this.nextId;
-    return new Promise((resolveSend, reject) => {
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`CDP ${method} timeout`)); }, 20000);
-      this.pending.set(id, { resolve: resolveSend, reject, timer });
-      this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    });
-  }
-  close() { try { this.ws.close(); } catch {} }
-}
-function killGroup(child) {
-  if (!child || child.exitCode !== null) return;
-  try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} }
-}
-
 function loadExactFonts(manifest) {
   const fontFiles = manifest.fonts?.faces;
   if (!Array.isArray(fontFiles) || !fontFiles.length) fail('SDK manifest has no font faces');
@@ -188,15 +141,15 @@ async function browserFrames(chrome, port, scene) {
   try {
     const target=(await chrome.send('Target.createTarget',{url:'about:blank',browserContextId:context})).targetId;
     const {sessionId}=await chrome.send('Target.attachToTarget',{targetId:target,flatten:true});
-    await chrome.send('Runtime.enable',{},sessionId);await chrome.send('Page.enable',{},sessionId);
+    await chrome.send('Runtime.enable', {}, undefined, sessionId);await chrome.send('Page.enable', {}, undefined, sessionId);
     const sceneArg=relative(ROOT,scenePath(scene)).split(sep).map(encodeURIComponent).join('/');
-    await chrome.send('Page.navigate',{url:`http://127.0.0.1:${port}/harness.html?scene=${encodeURIComponent(sceneArg)}`},sessionId);
+    await chrome.send('Page.navigate',{url:`http://127.0.0.1:${port}/harness.html?scene=${encodeURIComponent(sceneArg)}`}, undefined, sessionId);
     const status=await waitFor(`${scene} Wasm frames`,180000,async()=>{
-      const value=await chrome.send('Runtime.evaluate',{expression:'({done:window.__done,failure:window.__failure})',returnByValue:true},sessionId);
+      const value=await chrome.send('Runtime.evaluate',{expression:'({done:window.__done,failure:window.__failure})',returnByValue:true}, undefined, sessionId);
       return value.result?.value?.done?value.result.value:null;
-    });
+    }, 'timed out waiting');
     if(status.failure)fail(`browser render failed for ${scene}: ${status.failure}`);
-    const response=await chrome.send('Runtime.evaluate',{expression:'({required_features:window.__result.required_features,font_count:window.__result.font_count,frames:window.__result.frames.map(frame=>({time:frame.time,width:frame.width,height:frame.height,ink_pixels:frame.ink_pixels,background_rgba:frame.background_rgba,base64_length:frame.rgba_b64.length}))})',returnByValue:true},sessionId);
+    const response=await chrome.send('Runtime.evaluate',{expression:'({required_features:window.__result.required_features,font_count:window.__result.font_count,frames:window.__result.frames.map(frame=>({time:frame.time,width:frame.width,height:frame.height,ink_pixels:frame.ink_pixels,background_rgba:frame.background_rgba,base64_length:frame.rgba_b64.length}))})',returnByValue:true}, undefined, sessionId);
     if(response.exceptionDetails)fail(`browser frame metadata failed for ${scene}: ${response.exceptionDetails.text}`);
     const result=response.result?.value;
     if(!result||!Array.isArray(result.frames))fail(`browser returned invalid frame metadata for ${scene}`);
@@ -209,7 +162,7 @@ async function browserFrames(chrome, port, scene) {
       let base64='';
       for(let offset=0;offset<frame.base64_length;offset+=65536){
         const end=Math.min(offset+65536,frame.base64_length);
-        const chunk=await chrome.send('Runtime.evaluate',{expression:`window.__result.frames[${index}].rgba_b64.slice(${offset},${end})`,returnByValue:true},sessionId);
+        const chunk=await chrome.send('Runtime.evaluate',{expression:`window.__result.frames[${index}].rgba_b64.slice(${offset},${end})`,returnByValue:true}, undefined, sessionId);
         if(chunk.exceptionDetails)fail(`browser RGBA chunk failed for ${scene} frame ${index}: ${chunk.exceptionDetails.text}`);
         const value=chunk.result?.value;
         if(typeof value!=='string'||value.length!==end-offset)fail(`browser returned an invalid RGBA chunk for ${scene} frame ${index} at ${offset}`);
@@ -304,11 +257,9 @@ async function main() {
     const binary=resolve(ROOT,process.env.CARGO_TARGET_DIR||'target','debug','animatix-text-parity');requireFile(binary,'native parity renderer');
     const port=await freePort();server=await startServer(port,fonts.map(font=>font.bytes),page(fonts.length));
     const cdpPort=await freePort();const profile=mkdtempSync(join(scratch,'chromium-profile-'));
-    const args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu-sandbox','--enable-features=Vulkan,WebGPUService','--ignore-gpu-blocklist','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-extensions','--use-vulkan=native','--force-device-scale-factor=1',`--remote-debugging-port=${cdpPort}`,`--user-data-dir=${profile}`];
-    if(!HEADED)args.unshift('--headless=new','--use-gl=angle','--use-angle=vulkan');
+    const args = webGpuChromiumArgs(cdpPort, profile, { headless: !HEADED });
     browser=spawn(CHROME,args,{cwd:ROOT,detached:true,stdio:['ignore','ignore','pipe']});
-    const version=await waitFor('Chromium DevTools endpoint',20000,async()=>{try{return await(await fetch(`http://127.0.0.1:${cdpPort}/json/version`)).json()}catch{return null}});
-    chrome=new Cdp(version.webSocketDebuggerUrl);await chrome.open();
+    chrome = await connectCdp(cdpPort, { requestTimeoutMs: 20_000, timeoutPrefix: 'timed out waiting' });
     const gpu=await chrome.send('SystemInfo.getInfo');
     const nvidia=gpu.gpu?.devices?.some(device=>device.vendorId===0x10de||/nvidia/i.test(`${device.vendorString||''} ${device.deviceString||''} ${device.driverVendor||''}`));
     if(!nvidia)fail(`browser did not report NVIDIA: ${JSON.stringify(gpu.gpu?.devices||[])}`);
