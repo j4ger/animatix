@@ -199,6 +199,19 @@ class ReleaseTests(unittest.TestCase):
             (assets / ("animatix-v0.1.0-" + suffix)).write_bytes(b"fixture archive")
         return result, assets
 
+    def gh_must_not_publish(self):
+        calls = []
+
+        def fake_gh(command, **kwargs):
+            if command == ["git", "remote", "get-url", "origin"]:
+                return subprocess.CompletedProcess(command, 0, stdout=b"https://github.com/j4ger/animatix.git\n")
+            if command[0] == "gh":
+                calls.append(command)
+                raise AssertionError("publication must not run")
+            return REAL_RUN(command, **kwargs)
+
+        return calls, fake_gh
+
     def test_publication_creates_once_from_committed_notes(self):
         result, assets = self.publication_fixture()
         self.write("docs/releases/v0.1.0.md", "not reviewed")
@@ -242,15 +255,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_publication_validation_fails_before_gh(self):
         result, assets = self.publication_fixture()
-        calls = []
-
-        def fake_gh(command, **kwargs):
-            if command == ["git", "remote", "get-url", "origin"]:
-                return subprocess.CompletedProcess(command, 0, stdout=b"https://github.com/j4ger/animatix.git\n")
-            if command[0] == "gh":
-                calls.append(command)
-                raise AssertionError("publication must not run")
-            return REAL_RUN(command, **kwargs)
+        calls, fake_gh = self.gh_must_not_publish()
 
         with patch.object(release.subprocess, "run", side_effect=fake_gh):
             with self.assertRaisesRegex(ValueError, "repository does not match"):
@@ -274,15 +279,7 @@ class ReleaseTests(unittest.TestCase):
         assets = self.root / "out"
         assets.mkdir()
         (assets / "asset.zip").write_bytes(b"fixture")
-        calls = []
-
-        def fake_gh(command, **kwargs):
-            if command == ["git", "remote", "get-url", "origin"]:
-                return subprocess.CompletedProcess(command, 0, stdout=b"https://github.com/j4ger/animatix.git\n")
-            if command[0] == "gh":
-                calls.append(command)
-                raise AssertionError("publication must not run")
-            return REAL_RUN(command, **kwargs)
+        calls, fake_gh = self.gh_must_not_publish()
 
         with patch.object(release.subprocess, "run", side_effect=fake_gh):
             with self.assertRaisesRegex(ValueError, "placeholder"):
