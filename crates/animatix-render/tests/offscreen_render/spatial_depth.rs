@@ -419,6 +419,118 @@ config { canvas_size:(96,80) }
 }
 
 #[test]
+fn intersecting_planes_are_composited_before_resolving_subpixels() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = build_checked(
+        r#"
+config { canvas_size:(64,64) }
+#0s
+    stage: Space3D, at:(32.5,32), view:"top" {
+        a: Plane, rotate_deg:(0,35,0) {
+            red: Rect, size:(42,42), color:hex_color("ff000080")
+        }
+        b: Plane, rotate_deg:(0,-35,0) {
+            blue: Rect, size:(42,42), color:hex_color("0000ff80")
+        }
+    }
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    for spatial_depth in [SpatialDepthMode::Auto, SpatialDepthMode::Reference] {
+        let (frame, _) = renderer
+            .render_canvas_observable(
+                &timeline,
+                0.,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let pixel = |x: usize| frame.rgba.as_chunks::<4>().0[32 * 64 + x];
+        let sides = [pixel(31), pixel(33)];
+        assert!(sides.contains(&[128, 0, 64, 255]), "{sides:?}");
+        assert!(sides.contains(&[64, 0, 128, 255]), "{sides:?}");
+        assert_eq!(pixel(32), [96, 0, 96, 255]);
+    }
+}
+
+#[test]
+fn artwork_and_model_share_group_coverage_across_an_interleaved_plane() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = build_checked(
+        r#"
+config { canvas_size:(64,64) }
+#0s
+    stage: Space3D, at:(32,32), view:"top" {
+        cluster: Group, opacity:0.5 {
+            base: Box3D, size:(30,30,2), color:hex_color("ff0000"), shade:"flat"
+            face: Plane, xyz:(0,0,6) {
+                blue: Rect, size:(30,30), color:hex_color("0000ff80")
+            }
+        }
+        in_between: Plane, xyz:(0,0,3) {
+            green: Rect, size:(30,30), color:hex_color("00ff0080")
+        }
+    }
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let (frame, _) = renderer
+        .render_canvas_observable(&timeline, 0., dims, Default::default())
+        .unwrap();
+    let [r, g, b, a] = frame.rgba.as_chunks::<4>().0[32 * 64 + 32];
+    // With the group, green and blue cover the red body. Without it,
+    // only the independent green plane remains. Average those two samples.
+    assert!(
+        r.abs_diff(32) <= 1 && g.abs_diff(96) <= 1 && b.abs_diff(64) <= 1,
+        "{:?}",
+        [r, g, b]
+    );
+    assert_eq!(a, 255);
+}
+
+#[test]
+fn a_fading_plane_composites_its_ink_before_applying_opacity() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = build_checked(
+        r#"
+config { canvas_size:(64,64) }
+#0s
+    stage: Space3D, at:(32,32), view:perspective(pitch_deg:90,distance:160) {
+        face: Plane, opacity:0.5 {
+            red: Rect, size:(30,30), color:hex_color("ff0000")
+            blue: Rect, size:(10,10), color:hex_color("0000ff")
+        }
+    }
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let (frame, _) = renderer
+        .render_canvas_observable(&timeline, 0., dims, Default::default())
+        .unwrap();
+    let pixel = |x: usize| frame.rgba.as_chunks::<4>().0[32 * 64 + x];
+    assert_eq!(pixel(32), [0, 0, 128, 255]);
+    assert_eq!(pixel(40), [128, 0, 0, 255]);
+}
+
+#[test]
 fn projective_mesh_crosses_near_plane_without_flipping() {
     let Some(mut renderer) = new_renderer() else {
         return;

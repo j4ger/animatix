@@ -1008,8 +1008,19 @@ s: Space3D, at:(32,32), view:"top" {
     let fallback = tl.evaluate(0., dims);
     assert!(!fallback.draws().iter().any(|p| matches!(p, Draw::Spatial { .. })));
     // The deferred mesh still paints when the plane ordering rejects the layer.
-    assert!(color(&reference, 32, 32)[3] > 0);
-    assert_eq!(color(&reference, 32, 32), color(&fallback, 32, 32));
+    let mesh_sample = |frame: &Scene| {
+        let samples = frame
+            .draws()
+            .iter()
+            .find_map(|draw| match draw {
+                Draw::Sampled { scene, .. } => Some(scene),
+                _ => None,
+            })
+            .expect("intersecting planes use a sample grid");
+        color(samples, 32, 32)
+    };
+    assert!(mesh_sample(&reference)[3] > 0);
+    assert_eq!(mesh_sample(&reference), mesh_sample(&fallback));
 }
 
 #[test]

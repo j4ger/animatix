@@ -58,12 +58,16 @@ pub(super) fn cacheable(items: &Contents, bounds: Rect, scale: f64) -> bool {
             .sum::<f64>()
             <= MAX_LAYER_PIXELS
     } else {
-        pixels(bounds) * (items.planes.len() + 1) as f64 <= MAX_LAYER_PIXELS
+        let samples = if blend::sample_artwork(items) { 4. } else { 1. };
+        pixels(bounds) * samples * blend::interval_budget(items) <= MAX_LAYER_PIXELS
     }
 }
 
+#[derive(Default)]
 pub(super) struct RasterChunk {
     pub(super) layers: Vec<RasterLayer>,
+    pub(super) samples: Option<(Rect, [u32; 2])>,
+    pub(super) without_scope: Option<Vec<RasterLayer>>,
 }
 
 pub(super) enum RasterLayer {
@@ -100,16 +104,34 @@ impl ModelRaster {
             return;
         }
         for chunk in &self.chunks {
-            for layer in &chunk.layers {
-                match layer {
-                    RasterLayer::Image(image) => scene.append(image, None),
-                    RasterLayer::Artwork(i, path) => {
-                        scene.push_clip(peniko::Fill::NonZero, Affine::IDENTITY, path);
-                        scene.append(&items.planes[*i].1.scene, None);
-                        scene.pop_layer();
-                    },
-                }
+            if let Some((rect, extent)) = chunk.samples {
+                let mut sampled = Scene::new();
+                paint_layers(&chunk.layers, items, &mut sampled);
+                // Group opacity is coverage of the complete group. Blend the
+                // sample with its members at depth and the sample without them.
+                let absent =
+                    items.art_opacity.zip(chunk.without_scope.as_ref()).map(|(scope, layers)| {
+                        let mut without = Scene::new();
+                        paint_layers(layers, items, &mut without);
+                        (without, 1. - scope.opacity)
+                    });
+                scene.sampled_layer(sampled, rect, extent, absent);
+            } else {
+                paint_layers(&chunk.layers, items, scene);
             }
+        }
+    }
+}
+
+fn paint_layers(layers: &[RasterLayer], items: &Contents, scene: &mut Scene) {
+    for layer in layers {
+        match layer {
+            RasterLayer::Image(image) => scene.append(image, None),
+            RasterLayer::Artwork(i, path) => {
+                scene.push_clip(peniko::Fill::NonZero, Affine::IDENTITY, path);
+                scene.append(&items.planes[*i].1.scene, None);
+                scene.pop_layer();
+            },
         }
     }
 }
@@ -123,6 +145,8 @@ struct Entry {
     planes: Vec<PlaneDepth>,
     paint: Vec<Paint>,
     opacity_scopes: Vec<blend::OpacityScope>,
+    art_scope: Option<(usize, usize)>,
+    sample_artwork: bool,
     raster: ModelRaster,
 }
 
@@ -151,6 +175,8 @@ impl SpatialRasterCache {
             || entry.authored != items.authored
             || entry.solids != items.solids
             || entry.opacity_scopes != items.opacity_scopes
+            || entry.art_scope != items.art_opacity.map(|scope| (scope.first, scope.last))
+            || entry.sample_artwork != blend::sample_artwork(items)
             || (items.authored && entry.paint != items.paint)
             || (!items.authored
                 && !entry.planes.iter().cloned().eq(items.planes.iter().map(plane_depth)))
@@ -171,7 +197,7 @@ impl SpatialRasterCache {
         if raster
             .chunks
             .iter()
-            .flat_map(|chunk| &chunk.layers)
+            .flat_map(|chunk| chunk.layers.iter().chain(chunk.without_scope.iter().flatten()))
             .filter_map(|layer| match layer {
                 RasterLayer::Image(_) => None,
                 RasterLayer::Artwork(_, path) => Some(path.elements().len()),
@@ -203,6 +229,8 @@ impl SpatialRasterCache {
                 Vec::new()
             },
             opacity_scopes: items.opacity_scopes.clone(),
+            art_scope: items.art_opacity.map(|scope| (scope.first, scope.last)),
+            sample_artwork: blend::sample_artwork(items),
             raster,
         });
     }

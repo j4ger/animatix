@@ -35,6 +35,18 @@ pub(super) fn extract_outer_opacity(items: &mut Contents) -> f32 {
             true
         }
     });
+    if items.hidden_strokes.is_empty() && artwork_is_sampleable(items) {
+        let mut with_art = items
+            .opacity_scopes
+            .iter()
+            .enumerate()
+            .filter(|(_, scope)| items.planes.iter().any(|(order, _)| scope.contains(*order)));
+        if let Some((index, _)) = with_art.next()
+            && with_art.next().is_none()
+        {
+            items.art_opacity = Some(items.opacity_scopes.remove(index));
+        }
+    }
     // Vector ink in a remaining scope can still be clipped against the
     // surrounding model. Its own image is faded as a single layer.
     for (order, surface) in &mut items.planes {
@@ -89,6 +101,7 @@ type DepthKey = (f64, (u8, usize));
 struct RayFragments {
     transparent: Vec<Fragment>,
     opaque: Option<Fragment>,
+    excluded: Option<OpacityScope>,
 }
 
 impl RayFragments {
@@ -104,7 +117,7 @@ impl RayFragments {
         self.opaque = None;
         for i in candidates {
             let (order, solid) = &items.solids[i];
-            if !solid.bounds.contains(canvas) {
+            if !solid.bounds.contains(canvas) || self.excluded.is_some_and(|s| s.contains(*order)) {
                 continue;
             }
             let sections = solid.sections.as_deref();
@@ -197,6 +210,30 @@ fn over(pixel: &mut [f64; 4], [r, g, b, alpha]: [f64; 4]) {
 
 const SUBPIXELS: [(f64, f64); 4] = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)];
 
+pub(super) fn sample_artwork(items: &Contents) -> bool {
+    !items.authored
+        && (items.planes.len() > 1
+            || (!items.planes.is_empty()
+                && (items.translucent
+                    || !items.opacity_scopes.is_empty()
+                    || items.art_opacity.is_some())))
+        && artwork_is_sampleable(items)
+}
+
+fn artwork_is_sampleable(items: &Contents) -> bool {
+    items.planes.iter().all(|(_, surface)| {
+        surface.scene.draws().iter().all(|draw| {
+            // Backdrop effects need the parent destination, so leave them there.
+            !matches!(draw, crate::scene::Draw::Filter { .. } | crate::scene::Draw::Backdrop { .. })
+        })
+    })
+}
+
+pub(super) fn interval_budget(items: &Contents) -> f64 {
+    let variants = if items.art_opacity.is_some() { 2 } else { 1 };
+    ((items.planes.len() + 1) * variants) as f64
+}
+
 fn solid_pixel(
     fragments: &mut RayFragments,
     items: &Contents,
@@ -228,97 +265,167 @@ pub(super) fn raster_chunk(
     hit_only: bool,
     out: &mut RenderOutputs,
 ) -> cache::RasterChunk {
+    if pick {
+        pick_chunk(items, camera, world.inverse(), bounds, scale, out);
+    }
+    if hit_only {
+        return cache::RasterChunk::default();
+    }
+    let sampled = sample_artwork(items);
+    let (bounds, scale) = if sampled {
+        (bounds.scale_from_origin(2.), scale * 2.)
+    } else {
+        (bounds, scale)
+    };
+    cache::RasterChunk {
+        layers: paint_chunk(items, hidden_bins, camera, world, bounds, scale, sampled, None),
+        samples: sampled.then(|| {
+            (
+                bounds.scale_from_origin(1. / scale),
+                [bounds.width() as u32, bounds.height() as u32],
+            )
+        }),
+        without_scope: items.art_opacity.map(|scope| {
+            paint_chunk(items, None, camera, world, bounds, scale, sampled, Some(scope))
+        }),
+    }
+}
+
+fn pick_chunk(
+    items: &Contents,
+    camera: Camera,
+    inverse: Affine,
+    bounds: Rect,
+    scale: f64,
+    out: &mut RenderOutputs,
+) {
+    let tiles = Tiles::bounded(&items.solids, &items.planes, bounds, scale);
+    let mut fragments = RayFragments::default();
+    let mut planes = Vec::new();
+    let mut hits: BTreeMap<EntityId, Runs> = BTreeMap::new();
+    let (w, h) = (bounds.width() as usize, bounds.height() as usize);
+    for y in 0..h {
+        let mut start = 0;
+        let mut last = None;
+        for x in 0..=w {
+            let mut hit = None;
+            if x < w {
+                let p = Point::new(
+                    (bounds.x0 + x as f64 + 0.5) / scale,
+                    (bounds.y0 + y as f64 + 0.5) / scale,
+                );
+                let tile = tiles.get(x, y);
+                planes.clear();
+                append_planes(items, tile, p, inverse, camera, &mut planes, None);
+                fragments.trace(items, tiles.solid_candidates(tile), p, inverse * p, camera);
+                hit = picked_actor(items, p, &fragments, &planes);
+            }
+            if hit != last {
+                if let Some(id) = last {
+                    hits.entry(id).or_default().add(start, x, y, bounds, scale);
+                }
+                start = x;
+                last = hit;
+            }
+        }
+    }
+    for (id, regions) in hits {
+        out.hit_regions.extend(regions.rects.into_iter().map(|r| HitRegion::new(id, r)));
+    }
+}
+
+fn paint_chunk(
+    items: &Contents,
+    hidden_bins: Option<&hidden_stroke::SolidBins>,
+    camera: Camera,
+    world: Affine,
+    bounds: Rect,
+    scale: f64,
+    sampled: bool,
+    excluded: Option<OpacityScope>,
+) -> Vec<cache::RasterLayer> {
     let w = bounds.width() as usize;
     let h = bounds.height() as usize;
     let inverse = world.inverse();
     let tiles = Tiles::bounded(&items.solids, &items.planes, bounds, scale);
-    let mut fragments = RayFragments::default();
+    let mut fragments = RayFragments {
+        excluded,
+        ..Default::default()
+    };
     let mut planes = Vec::new();
     let mut previous = Vec::new();
     let mut clips: BTreeMap<(usize, usize), Runs> = BTreeMap::new();
-    let mut hits: BTreeMap<EntityId, Runs> = BTreeMap::new();
     let mut images = Vec::new();
     let mut colors = Vec::new();
     let mut sums = Vec::new();
     for y in 0..h {
         let sy = (bounds.y0 + y as f64) / scale;
         let mut run = 0;
-        let mut hit_start = 0;
-        let mut last_hit = None;
         previous.clear();
         for x in 0..=w {
             planes.clear();
-            let mut picked = None;
             if x < w {
                 let origin = Point::new((bounds.x0 + x as f64) / scale, sy);
                 let p = origin + kurbo::Vec2::new(0.5 / scale, 0.5 / scale);
                 let tile = tiles.get(x, y);
                 let candidates = tiles.solid_candidates(tile);
                 if !tile.surfaces.is_empty() {
-                    append_planes(items, tile, p, inverse, camera, &mut planes);
+                    append_planes(items, tile, p, inverse, camera, &mut planes, excluded);
                 }
-                if pick {
-                    fragments.trace(items, tiles.solid_candidates(tile), p, inverse * p, camera);
-                    picked = picked_actor(items, p, &fragments, &planes);
-                }
-                if !hit_only {
-                    colors.clear();
-                    if candidates.clone().next().is_some() {
-                        if planes.is_empty() {
-                            colors.push(solid_pixel(
-                                &mut fragments,
-                                items,
-                                candidates,
-                                origin,
-                                scale,
-                                inverse,
-                                camera,
-                            ));
-                        } else {
-                            let depths = |p: Point, plane: &PlaneFragment| {
-                                let depth = items.planes[plane.index]
-                                    .1
-                                    .sample_depth(p, camera)
-                                    .unwrap_or(plane.depth);
-                                (depth, plane.key().1)
-                            };
-                            sums.clear();
-                            sums.resize(planes.len() + 1, [0.; 4]);
-                            for (dx, dy) in SUBPIXELS {
-                                let p = origin + kurbo::Vec2::new(dx / scale, dy / scale);
-                                let local = inverse * p;
-                                fragments.trace(items, candidates.clone(), p, local, camera);
-                                let samples = planes.iter().map(|plane| depths(local, plane));
-                                accumulate_intervals(&fragments, samples, &mut sums);
-                            }
-                            colors.extend(
-                                sums.iter().map(|sum| sum.map(|v| (v * (255. / 4.)).round() as u8)),
-                            );
+                colors.clear();
+                if candidates.clone().next().is_some() {
+                    if sampled {
+                        fragments.trace(items, candidates, p, inverse * p, camera);
+                        sums.clear();
+                        sums.resize(planes.len() + 1, [0.; 4]);
+                        accumulate_intervals(&fragments, planes.iter().map(|p| p.key()), &mut sums);
+                        colors.extend(sums.iter().map(|sum| sum.map(|v| (v * 255.).round() as u8)));
+                    } else if planes.is_empty() {
+                        colors.push(solid_pixel(
+                            &mut fragments,
+                            items,
+                            candidates,
+                            origin,
+                            scale,
+                            inverse,
+                            camera,
+                        ));
+                    } else {
+                        let depths = |p: Point, plane: &PlaneFragment| {
+                            let depth = items.planes[plane.index]
+                                .1
+                                .sample_depth(p, camera)
+                                .unwrap_or(plane.depth);
+                            (depth, plane.key().1)
+                        };
+                        sums.clear();
+                        sums.resize(planes.len() + 1, [0.; 4]);
+                        for (dx, dy) in SUBPIXELS {
+                            let p = origin + kurbo::Vec2::new(dx / scale, dy / scale);
+                            let local = inverse * p;
+                            fragments.trace(items, candidates.clone(), p, local, camera);
+                            let samples = planes.iter().map(|plane| depths(local, plane));
+                            accumulate_intervals(&fragments, samples, &mut sums);
                         }
-                    }
-                    for (rank, rgba) in colors.iter().enumerate() {
-                        if rgba[3] == 0 {
-                            continue;
-                        }
-                        images.resize_with(images.len().max(rank + 1), Vec::new);
-                        let image = &mut images[rank];
-                        if image.is_empty() {
-                            image.resize(w * h * 4, 0);
-                        }
-                        let offset = (y * w + x) * 4;
-                        image[offset..offset + 4].copy_from_slice(rgba);
+                        colors.extend(
+                            sums.iter().map(|sum| sum.map(|v| (v * (255. / 4.)).round() as u8)),
+                        );
                     }
                 }
-            }
-            if pick && picked != last_hit {
-                if let Some(id) = last_hit {
-                    hits.entry(id).or_default().add(hit_start, x, y, bounds, scale);
+                for (rank, rgba) in colors.iter().enumerate() {
+                    if rgba[3] == 0 {
+                        continue;
+                    }
+                    images.resize_with(images.len().max(rank + 1), Vec::new);
+                    let image = &mut images[rank];
+                    if image.is_empty() {
+                        image.resize(w * h * 4, 0);
+                    }
+                    let offset = (y * w + x) * 4;
+                    image[offset..offset + 4].copy_from_slice(rgba);
                 }
-                hit_start = x;
-                last_hit = picked;
             }
-            if !hit_only && (x == w || !planes.iter().map(|p| p.index).eq(previous.iter().copied()))
-            {
+            if x == w || !planes.iter().map(|p| p.index).eq(previous.iter().copied()) {
                 for (rank, &id) in previous.iter().enumerate() {
                     clips.entry((rank, id)).or_default().add(run, x, y, bounds, scale);
                 }
@@ -328,11 +435,8 @@ pub(super) fn raster_chunk(
             }
         }
     }
-    for (id, regions) in hits {
-        out.hit_regions.extend(regions.rects.into_iter().map(|r| HitRegion::new(id, r)));
-    }
     let mut layers = BTreeMap::new();
-    if images.is_empty() && !hit_only && hidden_bins.is_some() {
+    if images.is_empty() && hidden_bins.is_some() {
         images.push(Vec::new());
     }
     for (rank, pixels) in images.into_iter().enumerate() {
@@ -340,7 +444,7 @@ pub(super) fn raster_chunk(
         if !pixels.is_empty() {
             draw_pixels(&mut image, bounds, scale, pixels);
         }
-        if rank == 0 && !hit_only {
+        if rank == 0 {
             hidden_stroke::paint_chunk(
                 items,
                 hidden_bins,
@@ -362,9 +466,7 @@ pub(super) fn raster_chunk(
         }
         layers.insert((rank, index + 1), cache::RasterLayer::Artwork(index, path));
     }
-    cache::RasterChunk {
-        layers: layers.into_values().collect(),
-    }
+    layers.into_values().collect()
 }
 
 #[derive(Clone, Copy)]
@@ -388,11 +490,12 @@ fn append_planes(
     inverse: Affine,
     camera: Camera,
     planes: &mut Vec<PlaneFragment>,
+    excluded: Option<OpacityScope>,
 ) {
     let point = inverse * canvas;
     for &index in &tile.surfaces {
         let (order, surface) = &items.planes[index];
-        if !surface.bounds.contains(canvas) {
+        if !surface.bounds.contains(canvas) || excluded.is_some_and(|s| s.contains(*order)) {
             continue;
         }
         let Some(depth) = surface.sample_depth(point, camera) else {

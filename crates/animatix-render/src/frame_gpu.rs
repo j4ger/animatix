@@ -830,6 +830,7 @@ fn transform_draw(mut draw: Draw, raster: Affine) -> Draw {
         | Draw::BlurredRect { transform, .. }
         | Draw::Glyphs { transform, .. }
         | Draw::Spatial { transform, .. }
+        | Draw::Sampled { transform, .. }
         | Draw::Texture { transform, .. } => *transform = raster * *transform,
         Draw::Filter { .. } | Draw::Backdrop { .. } | Draw::Pop => {},
     }

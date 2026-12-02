@@ -1245,9 +1245,12 @@ Use `opacity`, `fade_out` or `fade_in` on a solid, Plane, model Group, or Space3
 to change its overall visibility. A whole-space fade uses one compositing
 layer. Within a depth scene, solid and group opacity scale the combined
 contribution of their model surfaces as a ray passes through the group.
-When two fading model groups overlap with mounted artwork, the reference
-path fades artwork as a layer at its own depth. Authored order isolates each
-fading group as a single layer, including its mounted artwork.
+A Plane applies opacity to its composited artwork. When a single fading model
+scope contains mounted artwork and shares depth with other objects, the
+reference samples the scene with and without that scope and blends the results
+by its opacity. With multiple such scopes, backdrop effects, or hidden-stroke
+overlays, the reference fades mounted artwork at its own depth. Authored order
+isolates each fading group as a single layer, including its mounted artwork.
 To reveal a cross-section, declare a finite nonzero `section_normal` on a
 `Space3D` or a model-space `Group`. The normal is normalized in the host's
 local model coordinates. The retained half satisfies

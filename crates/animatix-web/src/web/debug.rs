@@ -174,6 +174,11 @@ fn scene_path_count(scene: &Scene) -> u32 {
             | Draw::Push { .. }
             | Draw::BlurredRect { .. } => 1,
             Draw::Filter { scene, .. } => scene_path_count(scene),
+            Draw::Sampled {
+                scene, alternative, ..
+            } => scene_path_count(scene).saturating_add(
+                alternative.as_ref().map_or(0, |(scene, _)| scene_path_count(scene)),
+            ),
             Draw::Backdrop { children, .. } => scene_path_count(children),
             Draw::Pop | Draw::Glyphs { .. } | Draw::Texture { .. } | Draw::Spatial { .. } => 0,
         })

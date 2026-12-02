@@ -170,6 +170,7 @@ struct Contents {
     authored: bool,
     translucent: bool,
     opacity_scopes: Vec<blend::OpacityScope>,
+    art_opacity: Option<blend::OpacityScope>,
     light: V3,
     raster_scale: f64,
     paint: Vec<Paint>,
@@ -229,6 +230,7 @@ impl Timeline {
             authored: settings.authored,
             translucent: false,
             opacity_scopes: vec![],
+            art_opacity: None,
             light: settings.light,
             raster_scale: scale,
             paint: vec![],
@@ -370,10 +372,17 @@ impl Timeline {
             }
         }
         if !items.authored || pick {
-            let blend = !items.authored && (items.translucent || !items.opacity_scopes.is_empty());
+            let sample_artwork = blend::sample_artwork(items);
+            let blend = !items.authored
+                && (items.translucent || !items.opacity_scopes.is_empty() || sample_artwork);
             let extent = if blend {
                 // All solid intervals sharing a chunk use a 4 MiB working set.
-                (1024. / ((items.planes.len() + 1) as f64).sqrt()).floor().max(1.) as usize
+                let side = if sample_artwork && !hit_only {
+                    512.
+                } else {
+                    1024.
+                };
+                (side / blend::interval_budget(items).sqrt()).floor().max(1.) as usize
             } else {
                 1024
             };
@@ -538,7 +547,11 @@ impl Timeline {
             }
             cache::RasterLayer::Artwork(id, path)
         }));
-        cache::RasterChunk { layers }
+        cache::RasterChunk {
+            layers,
+            samples: None,
+            without_scope: None,
+        }
     }
     fn collect_space(
         &self,
@@ -717,7 +730,7 @@ impl Timeline {
         let hits = if frame.debug_options.compute_hit_regions {
             let mut rendered = Some(Vec::new());
             out.with_scene_and_items(&mut scene, &mut rendered, |sub| {
-                self.render_node_children_by_id(id, transform, opacity, false, frame, sub)
+                self.render_node_children_by_id(id, transform, 1., false, frame, sub)
             });
             let rendered = rendered.unwrap_or_default();
             let hits = self.surface_hits(id, &rendered, frame);
@@ -727,13 +740,13 @@ impl Timeline {
             hits
         } else {
             out.with_scene(&mut scene, |sub| {
-                self.render_node_children_by_id(id, transform, opacity, false, frame, sub)
+                self.render_node_children_by_id(id, transform, 1., false, frame, sub)
             });
             Vec::new()
         };
         out.hit_regions.truncate(hit_start);
         if let Some(casters) = self.world.contact_casters.get(id) {
-            self.paint_contacts(id, casters, transform, opacity, frame, &mut scene);
+            self.paint_contacts(id, casters, transform, 1., frame, &mut scene);
         }
         if clip.is_some() {
             scene.pop_layer();
@@ -751,6 +764,20 @@ impl Timeline {
             frame.scene_dimensions.width as f64,
             frame.scene_dimensions.height as f64,
         );
+        if opacity < 1. {
+            let ink = coverage::known_ink_bounds(&scene).unwrap_or(canvas);
+            let mut isolated = Scene::new();
+            isolated.push_layer(
+                peniko::Fill::NonZero,
+                peniko::BlendMode::default(),
+                opacity,
+                Affine::IDENTITY,
+                &ink,
+            );
+            isolated.append(&scene, None);
+            isolated.pop_layer();
+            scene = isolated;
+        }
         let projection = cam.is_perspective().then_some(artwork::Projection {
             camera: cam,
             canvas: world,

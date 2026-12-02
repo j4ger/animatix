@@ -192,6 +192,19 @@ pub enum Draw {
         /// Additional placement applied when the containing scene is appended.
         transform: Affine,
     },
+    /// Compose a scene on a fixed sample grid before filtering its result.
+    Sampled {
+        /// Paints expressed in the coordinate system of `rect`.
+        scene: std::sync::Arc<Scene>,
+        /// Paints to blend with the primary result and their coverage weight.
+        alternative: Option<(std::sync::Arc<Scene>, f32)>,
+        /// Area represented by the sample grid.
+        rect: Rect,
+        /// Sample grid dimensions.
+        extent: [u32; 2],
+        /// Additional placement applied when the containing scene is appended.
+        transform: Affine,
+    },
     /// Draw an externally owned texture by symbolic id.
     ///
     /// The id is resolved by the renderer. It is not a GPU handle and does not
@@ -280,6 +293,14 @@ impl Scene {
                 },
                 Draw::Backdrop { children, .. } => children.shade_paints(factor),
                 Draw::Filter { scene, .. } => scene.shade_paints(factor),
+                Draw::Sampled {
+                    scene, alternative, ..
+                } => {
+                    std::sync::Arc::make_mut(scene).shade_paints(factor);
+                    if let Some((scene, _)) = alternative {
+                        std::sync::Arc::make_mut(scene).shade_paints(factor);
+                    }
+                },
                 Draw::Spatial { layer, .. } => {
                     for patch in &mut std::sync::Arc::make_mut(layer).patches {
                         for c in &mut patch.color[..3] {
@@ -310,6 +331,24 @@ impl Scene {
             layer: layer.into(),
             transform: Affine::IDENTITY,
         });
+    }
+
+    pub(crate) fn sampled_layer(
+        &mut self,
+        scene: Self,
+        rect: Rect,
+        extent: [u32; 2],
+        alternative: Option<(Self, f32)>,
+    ) {
+        if !scene.draws.is_empty() || alternative.is_some() {
+            self.draws.push(Draw::Sampled {
+                scene: scene.into(),
+                alternative: alternative.map(|(scene, weight)| (scene.into(), weight)),
+                rect,
+                extent,
+                transform: Affine::IDENTITY,
+            });
+        }
     }
 
     /// Consume the scene and return its owned operations.
@@ -620,6 +659,7 @@ impl Draw {
             | Self::BlurredRect { transform, .. }
             | Self::Glyphs { transform, .. }
             | Self::Spatial { transform, .. }
+            | Self::Sampled { transform, .. }
             | Self::Texture { transform, .. } => *transform = outer * *transform,
             Self::Filter { scene, chain, .. } => {
                 chain.transform_points(outer);
