@@ -56,8 +56,14 @@ pub component ProjectionStudy {
       }
     }, duration:duration)
   }
-  solid: Space3D, at:center, scale:model_scale, view:perspective, opacity:0, light_dir:(-0.4,-0.7,1) {
+  solid: Space3D, at:center, scale:model_scale * 0.84, view:perspective, opacity:0, light_dir:(-0.4,-0.7,1) {
     part: RoofCut
+  }
+  pub fn reveal_solid() {
+    return #{
+      self.solid.opacity = 1 [0.65s, ease:ease_in_out]
+      self.solid.scale = model_scale [1s, ease:ease_in_out]
+    }
   }
   outline: Group, at:center {
     circle: Ellipse, size:(2*half,2*half), fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0
