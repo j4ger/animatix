@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use animatix_analyzer::{CompletionItem, CompletionKind};
 use egui::{Context, Event, Id, Key, Modifiers, Pos2, Rect, Vec2};
 
-use super::EditorBuffer;
 use super::completion::CompletionAnchor;
+use super::{EditorBuffer, char_to_byte_offset};
 use crate::app::document::DocumentSession;
 use crate::app::stores::DocumentStore;
 
@@ -105,6 +105,9 @@ fn diagnostic_navigation_uses_egui_character_offsets_after_astral_unicode() {
     let line = source.lines().next().expect("first line");
     let after_emoji = line.find('😀').expect("emoji") + '😀'.len_utf8();
     let character_column = line[..after_emoji].chars().count();
+    assert_eq!(char_to_byte_offset(source, character_column), after_emoji);
+    assert_eq!(char_to_byte_offset(source, source.chars().count()), source.len());
+    assert_eq!(char_to_byte_offset(source, usize::MAX), source.len());
 
     editor.focus_diagnostic(0, character_column);
     let _ = show(&mut editor, &ctx, Vec::new(), false);

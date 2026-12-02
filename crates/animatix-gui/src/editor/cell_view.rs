@@ -257,6 +257,8 @@ pub(super) fn navigate_headers(
     }?;
     state
         .cursor
-        .set_char_range(Some(CCursorRange::one(CCursor::new(source[..cell.byte].chars().count()))));
+        .set_char_range(Some(CCursorRange::one(CCursor::new(super::byte_to_char_offset(
+            source, cell.byte,
+        )))));
     Some(cell.start)
 }

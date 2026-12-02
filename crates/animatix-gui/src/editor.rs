@@ -150,7 +150,7 @@ impl EditorBuffer {
         self.set_source_view(narration::SourceView::Full);
         let index = animatix_syntax::token::LineIndex::new(&self.text);
         let start_byte = index.line_col_to_byte(line, column);
-        let mut caret = self.text[..start_byte].chars().count();
+        let mut caret = byte_to_char_offset(&self.text, start_byte);
         let chars: Vec<char> = self.text.chars().collect();
         while caret < chars.len() && chars[caret].is_whitespace() {
             caret += 1;
@@ -574,8 +574,16 @@ fn char_to_byte_offset(text: &str, char_offset: usize) -> usize {
     text.char_indices().nth(char_offset).map(|(byte, _)| byte).unwrap_or(text.len())
 }
 
+fn byte_to_char_offset(source: &str, byte_offset: usize) -> usize {
+    debug_assert!(
+        byte_offset <= source.len() && source.is_char_boundary(byte_offset),
+        "source byte offsets must be in bounds and on UTF-8 boundaries"
+    );
+    source[..byte_offset].chars().count()
+}
+
 fn char_index_at_line_start(source: &str, line: usize) -> usize {
     let index = animatix_syntax::token::LineIndex::new(source);
     let byte = index.line_col_to_byte(line, 0);
-    source[..byte].chars().count()
+    byte_to_char_offset(source, byte)
 }
