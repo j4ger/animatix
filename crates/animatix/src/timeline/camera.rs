@@ -23,7 +23,7 @@
 
 use std::collections::HashMap;
 
-use kurbo::Affine;
+use kurbo::{Affine, Point, Rect, Vec2};
 
 use crate::timeline::property_engine::{PropertyValue, write_f32, write_vec2};
 use crate::timeline::{Easing, PropertyTrack, SceneDimensions, TrackAccessor, Value};
@@ -94,6 +94,49 @@ fn override_num(overrides: Option<&HashMap<String, Value>>, keys: &[&str]) -> Op
             None
         },
     }
+}
+
+/// Sample once, retaining the authored angle (including multiple turns) for depth layers.
+#[derive(Clone, Copy)]
+pub(crate) struct CameraFrame {
+    center: Point,
+    pan: Vec2,
+    zoom: f64,
+    spin: f64,
+    pub(crate) full: Affine,
+}
+
+fn centered_affine(center: Point, pan: Vec2, zoom: f64, spin: f64) -> Affine {
+    Affine::translate(center.to_vec2() + pan)
+        * Affine::rotate(spin)
+        * Affine::scale(zoom)
+        * Affine::translate(-center.to_vec2())
+}
+
+impl CameraFrame {
+    pub(crate) fn for_layer(self, weight: f64) -> Affine {
+        if weight == 0.0 {
+            Affine::IDENTITY
+        } else if weight == 1.0 {
+            self.full
+        } else {
+            centered_affine(
+                self.center,
+                weight * self.pan,
+                1.0 + weight * (self.zoom - 1.0),
+                weight * self.spin,
+            )
+        }
+    }
+}
+
+fn viewport_center(dimensions: SceneDimensions) -> Point {
+    Point::new(f64::from(dimensions.width) / 2.0, f64::from(dimensions.height) / 2.0)
+}
+
+/// The screen-space translation that places a scene point at the chosen anchor.
+fn framing_pan(center: Point, target: Point, anchor: Point, zoom: f64, spin: f64) -> Vec2 {
+    anchor - (centered_affine(center, Vec2::ZERO, zoom, spin) * target)
 }
 
 impl Camera {
@@ -271,24 +314,56 @@ impl Camera {
     }
 
     /// The frame's camera transform, in screen space.
-    pub(crate) fn affine(
+    pub(crate) fn sample(
         &self,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
         overrides: Option<&HashMap<String, Value>>,
-    ) -> Affine {
+    ) -> CameraFrame {
         let pan = override_vec2(overrides, &PAN_KEYS)
             .unwrap_or_else(|| self.pan.get(time_ms, [0.0, 0.0]));
         let zoom =
             override_num(overrides, &ZOOM_KEYS).unwrap_or_else(|| self.zoom.get(time_ms, 1.0));
         let spin =
             override_num(overrides, &SPIN_KEYS).unwrap_or_else(|| self.spin.get(time_ms, 0.0));
-        let center = (scene_dimensions.width as f64 / 2.0, scene_dimensions.height as f64 / 2.0);
-        // Right-to-left composition: move the world so the scene center is the
-        // origin, turn and scale about it, put it back, then pan in screen px.
-        Affine::translate((center.0 + pan[0] as f64, center.1 + pan[1] as f64))
-            * Affine::rotate(spin as f64)
-            * Affine::scale(zoom as f64)
-            * Affine::translate((-center.0, -center.1))
+        let center = viewport_center(scene_dimensions);
+        let pan = Vec2::new(f64::from(pan[0]), f64::from(pan[1]));
+        let zoom = f64::from(zoom);
+        let spin = f64::from(spin);
+        CameraFrame {
+            center,
+            pan,
+            zoom,
+            spin,
+            full: centered_affine(center, pan, zoom, spin),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn affine(
+        &self,
+        time_ms: u64,
+        dims: SceneDimensions,
+        overrides: Option<&HashMap<String, Value>>,
+    ) -> Affine {
+        self.sample(time_ms, dims, overrides).full
+    }
+
+    pub(crate) fn fit_bounds(
+        &self,
+        bounds: Rect,
+        dims: SceneDimensions,
+        padding: f64,
+        end_ms: u64,
+        weight: f64,
+    ) -> (Vec2, f64) {
+        let spin = weight * f64::from(self.spin.get(end_ms, 0.0));
+        let turned = Affine::rotate(spin).transform_rect_bbox(bounds);
+        let fit = ((f64::from(dims.width) - 2.0 * padding) / turned.width().max(1.0))
+            .min((f64::from(dims.height) - 2.0 * padding) / turned.height().max(1.0));
+        let zoom = (1.0 + (fit - 1.0) / weight).clamp(0.1, 10.0);
+        let center = viewport_center(dims);
+        let pan = framing_pan(center, bounds.center(), center, 1.0 + weight * (zoom - 1.0), spin);
+        (pan / weight, zoom)
     }
 }

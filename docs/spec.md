@@ -1322,7 +1322,14 @@ camera.zoom = 1.0 [700ms]
 
 `camera.focus = card [800ms, padding: 40]` samples the actor's transformed
 layout bounds at the start of the cue and generates pan and zoom keyframes
-for the configured viewport. A later cue can reframe a moving actor.
+for the configured viewport. Framing accounts for the rotation already keyed
+at the end of the cue and for the target root's parallax. Declare simultaneous
+rotation before the focus assignment. A viewport-fixed target has no camera
+motion to solve and receives a diagnostic. A later cue can reframe a moving actor.
+
+On a root, `parallax: 0.5` applies half the screen translation, half the
+authored turn and half the change from unit zoom, all about the scene center.
+For example, a 180° camera turn rotates that layer by 90° at unit zoom.
 
 These are ordinary timed assignments, so everything that works on an actor
 property works here: `[delay:]`, `ease:`, re-assignment in a later keyframe —

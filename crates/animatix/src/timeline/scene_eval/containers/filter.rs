@@ -209,16 +209,12 @@ impl Timeline {
         time_ms: u64,
         frame: &crate::primitives::RenderFrame<'_>,
     ) -> Option<EffectRegion> {
-        let camera = if self.camera_used.get() {
-            self.camera.affine(
-                time_ms,
-                scene_dimensions,
-                frame.overrides.get(crate::timeline::camera::CAMERA_TARGET),
-            )
-        } else {
-            kurbo::Affine::IDENTITY
-        };
-        match self.effect_scope_region(node_id, scene_dimensions, time_ms, camera) {
+        match self.effect_scope_region(
+            node_id,
+            scene_dimensions,
+            time_ms,
+            frame.overrides.get(crate::timeline::camera::CAMERA_TARGET),
+        ) {
             Some(region) => region,
             None => {
                 let mut content: Option<kurbo::Rect> = None;

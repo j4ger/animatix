@@ -55,15 +55,13 @@ impl Timeline {
             // Modifiers have already set camera overrides. Apply them to roots,
             // never to the background; roots have no layout parent.
             let empty_positions = crate::timeline::layout::empty_layout_positions();
-            let camera_affine = if self.camera_used.get() {
-                self.camera.affine(
+            let camera = self.camera_used.get().then(|| {
+                self.camera.sample(
                     state.time_ms,
                     state.scene_dimensions,
                     state.overrides.get(crate::timeline::camera::CAMERA_TARGET),
                 )
-            } else {
-                kurbo::Affine::IDENTITY
-            };
+            });
             // Unlike the whole-frame gate, the backend vetoes only effect roots.
             // Content-epoch changes invalidate cached roots.
             let backend_can_run = self.backend_can_run(out.filter_backend);
@@ -86,7 +84,9 @@ impl Timeline {
                 // `camera_follow: false` keeps a root subtree fixed (e.g. HUDs); nested
                 // actors inherit the root transform, and nested opt-outs are
                 // reported during build.
-                let root_affine = self.root_camera_affine(root_id, camera_affine);
+                let root_affine = camera.map_or(kurbo::Affine::IDENTITY, |camera| {
+                    self.root_camera_affine(root_id, camera)
+                });
                 // A cached encoding cannot be re-transformed. Backend effect roots also
                 // bypass it: pending filter composites live outside the cached scene.
                 let root_has_effect_scope =

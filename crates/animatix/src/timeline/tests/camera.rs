@@ -308,7 +308,7 @@ camera.zoom = 2.0
     assert_ne!(camera, Affine::IDENTITY, "the scene is pushed in");
 
     let region = timeline
-        .effect_scope_region(scope, dims, 2000, camera)
+        .effect_scope_region(scope, dims, 2000, None)
         .expect("valid authored bounds")
         .expect("the scope has a region");
     // Exactly what the identity camera gives the same authored rectangle:
@@ -409,4 +409,65 @@ camera.focus = card [padding: 40]
 
     assert_eq!(pan_target, [6600.0, 3400.0]);
     assert_eq!(zoom_target, 10.0);
+}
+
+#[test]
+fn rotated_focus_centers_nested_target_and_respects_padding_in_both_orientations() {
+    for (width, height) in [(400, 240), (240, 400)] {
+        let timeline = build_timeline(&format!(
+            r#"
+config {{ canvas_size: ({width}, {height}) }}
+#0s
+plate: Group, at: (120,80) {{
+  card: Rect, at: (40,20), size: (80,60), color: (1,0,0,1)
+}}
+badge: Rect, at:(15,20), size:(10,6), camera_follow:false
+camera.rotation = deg_to_rad(90)
+#1s
+camera.focus = card [padding:60]
+"#
+        ));
+        let program = timeline.evaluate_program_with_debug(
+            1.1,
+            SceneDimensions { width, height },
+            Default::default(),
+            &mut None,
+        );
+        let bounds = program.precise_bounds["card"];
+        assert!(
+            (bounds.center() - Point::new(f64::from(width) / 2., f64::from(height) / 2.)).hypot()
+                < 0.01,
+            "{bounds:?}"
+        );
+        assert!((bounds.x0.min(bounds.y0) - 60.0).abs() < 0.01, "{bounds:?}");
+        assert_eq!(program.precise_bounds["badge"].center(), Point::new(15., 20.));
+    }
+}
+
+#[test]
+fn fractional_parallax_preserves_size_and_authored_turn_direction() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(640,360) }
+#0s
+card: Rect, at:(360,180), size:(80,60), parallax:0.5
+#1s
+camera.rotation = deg_to_rad(180)
+#2s
+camera.rotation = deg_to_rad(360)
+"#,
+    );
+    for (time, center, size) in [
+        (1., Point::new(320., 220.), (60., 80.)),
+        (2., Point::new(280., 180.), (80., 60.)),
+    ] {
+        let program =
+            timeline.evaluate_program_with_debug(time, scene(), Default::default(), &mut None);
+        let bounds = program.precise_bounds["card"];
+        assert!((bounds.center() - center).hypot() < 0.01, "{bounds:?}");
+        assert!(
+            (bounds.width() - size.0).abs() < 0.01 && (bounds.height() - size.1).abs() < 0.01,
+            "{bounds:?}"
+        );
+    }
 }

@@ -242,36 +242,41 @@ impl Timeline {
                     });
                 let overrides = Default::default();
                 let frame = Self::point_query_frame(t_start_ms, dimensions, &overrides);
-                if let Some(bounds) = self
-                    .world
-                    .get_id(&label)
-                    .and_then(|id| self.actor_point_geometry(id, &frame, false))
-                    .map(|(bounds, _)| bounds)
-                {
-                    let pos = [bounds.center().x as f32, bounds.center().y as f32];
-                    let w = (bounds.width() as f32).max(1.0);
-                    let h = (bounds.height() as f32).max(1.0);
-                    let view_w = dimensions.width as f32;
-                    let view_h = dimensions.height as f32;
-                    let target_zoom = ((view_w - 2.0 * padding) / w)
-                        .min((view_h - 2.0 * padding) / h)
-                        .clamp(0.1, 10.0);
-                    let scene_center = [view_w / 2.0, view_h / 2.0];
-                    let target_pan = [
-                        -target_zoom * (pos[0] - scene_center[0]),
-                        -target_zoom * (pos[1] - scene_center[1]),
-                    ];
+                if let Some((id, bounds)) = self.world.get_id(&label).and_then(|id| {
+                    self.actor_point_geometry(id, &frame, false).map(|(bounds, _)| (id, bounds))
+                }) {
+                    let weight = self.camera_weight(id);
+                    if weight == 0.0 {
+                        diagnostics.push(
+                            Diagnostic::warning(
+                                DiagnosticCode::InvalidAssignmentTarget,
+                                DiagnosticPhase::Build,
+                                format!(
+                                    "Cannot frame '{label}': its root is fixed to the viewport"
+                                ),
+                            )
+                            .with_subject(assignment_subject),
+                        );
+                        return true;
+                    }
+                    let (pan, target_zoom) = self.camera.fit_bounds(
+                        bounds,
+                        dimensions,
+                        f64::from(padding),
+                        t_end_ms,
+                        weight,
+                    );
 
                     self.camera.assign(
                         "pan",
-                        &Value::Vec2([target_pan[0] as f64, target_pan[1] as f64]),
+                        &Value::Vec2([pan.x, pan.y]),
                         t_start_ms,
                         t_end_ms,
                         easing,
                     );
                     self.camera.assign(
                         "zoom",
-                        &Value::Num(target_zoom as f64),
+                        &Value::Num(target_zoom),
                         t_start_ms,
                         t_end_ms,
                         easing,

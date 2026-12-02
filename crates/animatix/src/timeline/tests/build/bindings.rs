@@ -350,12 +350,7 @@ bg: Filter, bounds: (40, 30, 120, 80) {
 
     let (width, height) = timeline.configured_canvas_size().expect("configured resolution");
     let region = timeline
-        .effect_scope_region(
-            scope,
-            crate::timeline::SceneDimensions { width, height },
-            0,
-            kurbo::Affine::IDENTITY,
-        )
+        .effect_scope_region(scope, crate::timeline::SceneDimensions { width, height }, 0, None)
         .expect("valid authored bounds")
         .expect("authored bounds must produce a region");
 
@@ -386,7 +381,7 @@ camera.zoom = 2.0
     let dims = crate::timeline::SceneDimensions { width, height };
 
     let before = timeline
-        .effect_scope_region(scope, dims, 0, timeline.camera.affine(0, dims, None))
+        .effect_scope_region(scope, dims, 0, None)
         .expect("valid authored bounds")
         .expect("identity camera keeps the authored rectangle");
     assert_eq!(before.origin, [30.0, 20.0]);
@@ -395,7 +390,7 @@ camera.zoom = 2.0
     // (160, 110) -> (160, 130); the support then pads 10 px on every side and
     // the region clips to the frame.
     let after = timeline
-        .effect_scope_region(scope, dims, 2000, timeline.camera.affine(2000, dims, None))
+        .effect_scope_region(scope, dims, 2000, None)
         .expect("valid authored bounds")
         .expect("the pushed scope still has a region");
     assert_eq!(after.origin, [0.0, 0.0]);
@@ -420,12 +415,7 @@ bg: Filter {
     let (width, height) = timeline.configured_canvas_size().expect("configured resolution");
     assert!(
         timeline
-            .effect_scope_region(
-                scope,
-                crate::timeline::SceneDimensions { width, height },
-                0,
-                kurbo::Affine::IDENTITY
-            )
+            .effect_scope_region(scope, crate::timeline::SceneDimensions { width, height }, 0, None)
             .is_none()
     );
 }
@@ -988,7 +978,7 @@ scope: Filter{bounds} {{ fx: Blur, radius: 4
                 height: 200,
             },
             0,
-            kurbo::Affine::IDENTITY,
+            None,
         );
         assert_eq!(region.map(|r| r.is_none()), full, "{bounds}");
     }
@@ -1013,12 +1003,9 @@ camera.zoom = 0.5
 "#
         ));
         let id = timeline.world.tracks.get_id("scope").unwrap();
-        let first =
-            timeline.effect_scope_region(id, dims, 0, timeline.camera.affine(0, dims, None));
+        let first = timeline.effect_scope_region(id, dims, 0, None);
         assert!(first.expect("authored").is_none(), "initial full scene");
-        let zoomed = timeline
-            .effect_scope_region(id, dims, 1000, timeline.camera.affine(1000, dims, None))
-            .expect("authored");
+        let zoomed = timeline.effect_scope_region(id, dims, 1000, None).expect("authored");
         if follow {
             let region = zoomed.expect("zoomed-out bounds are smaller than scene");
             assert_eq!(region.origin, [96.0, 46.0]);
@@ -1059,7 +1046,7 @@ fn invalid_nonfinite_filter_bounds_do_not_select_full_scene() {
                         height: 200
                     },
                     0,
-                    kurbo::Affine::IDENTITY
+                    None
                 )
                 .is_none(),
             "{value:?}"
