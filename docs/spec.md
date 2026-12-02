@@ -2732,6 +2732,36 @@ signal.stroke_progress = 1 [1.5s, ease: ease_out]
 > in-keyframe declaration) to become visible. A `stroke_progress` assignment
 > alone renders nothing.
 
+**Keeping a trace in time with a moving point.** `stroke_progress` reveals a
+fraction of the sampled path’s length. When the independent variable is time,
+keep the parameter domain fixed and clamp the parameter at the current time.
+Use that same time to position the marker. This preserves the spacing of
+earlier samples while the tip follows the authored motion, including along
+steep sections.
+
+```animatix
+config { canvas_size: (480, 240), duration: 7 }
+let trace_end = 6
+let elapsed = 0
+let point = (u) => (u, sin(u))
+
+#0s
+  graph: Graph, at: (240, 120), size: (420, 180),
+    x_domain: (0, trace_end), y_domain: (-1.2, 1.2), padding: 0 {
+    trace: PlotCurve, kind: "parametric", t_domain: (0, trace_end),
+      func: (u) => point(min(u, elapsed)), stroke: hex_color("57C7D4"), stroke_width: 3
+  }
+  tip: Ellipse, size: (10, 10), color: yellow
+  always {
+    elapsed = min(t, trace_end)
+    let p = point(elapsed)
+    tip.at = graph.map(p.x, p.y, space: "scene")
+  }
+```
+
+The [unit-circle example](../examples/manim/community/sine-curve-unit-circle.amx)
+uses the same clock for the orbit, projection and trace.
+
 The `kind` property selects the sampling strategy:
 
 **Runtime parameters:** PlotCurve closures can reference `let` variables

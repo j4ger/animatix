@@ -473,6 +473,10 @@ during camera pans and zooms. Animate its canvas stroke with `stroke` (or
 `color`) and `stroke_width`. For example, `graph.wave.stroke = red [1s]`
 can run alongside a `func` transition, including an opacity blend.
 
+For an ordinary drawing animation, animate `stroke_progress` from 0 to 1.
+For a trace synchronized with a moving point, use a fixed `t_domain` and
+advance the tip with the point’s clock. [Worked example](spec.md#14-typst--graphs)
+
 **Function Transitions**
 
 All plot primitives support animated transitions between functions using timed `func` assignments:
