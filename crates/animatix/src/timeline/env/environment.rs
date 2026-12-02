@@ -16,6 +16,8 @@ fn fresh_env_instance() -> u32 {
 /// large stdlib maps on every frame.
 pub struct Environment {
     pub(crate) overrides: EnvMap,
+    /// Actor handles predeclared before the statement walk. Local writes shadow this layer.
+    seeded_actors: Option<Arc<EnvMap>>,
     /// Reusable operand storage for the active prepared modifier program.
     pub(crate) modifier_locals: Vec<Option<Value>>,
     /// Read-only numeric input layer. It sits above global mutable overrides
@@ -87,6 +89,7 @@ impl Clone for Environment {
     fn clone(&self) -> Self {
         Self {
             overrides: self.overrides.clone(),
+            seeded_actors: self.seeded_actors.clone(),
             modifier_locals: Vec::new(),
             runtime_inputs: self.runtime_inputs.clone(),
             base: self.base.clone(),
@@ -127,6 +130,7 @@ impl Environment {
     pub fn new() -> Self {
         Environment {
             overrides: EnvMap::default(),
+            seeded_actors: None,
             modifier_locals: Vec::new(),
             runtime_inputs: None,
             base: None,
@@ -157,6 +161,7 @@ impl Environment {
     pub fn with_capacity(capacity: usize) -> Self {
         Environment {
             overrides: HashMap::with_capacity_and_hasher(capacity, Default::default()),
+            seeded_actors: None,
             modifier_locals: Vec::new(),
             runtime_inputs: None,
             base: None,
@@ -187,6 +192,7 @@ impl Environment {
     pub fn with_base(base: Arc<EnvMap>) -> Self {
         Environment {
             overrides: EnvMap::default(),
+            seeded_actors: None,
             modifier_locals: Vec::new(),
             runtime_inputs: None,
             base: Some(base),
@@ -697,11 +703,39 @@ impl Environment {
         true
     }
 
+    pub(crate) fn share_seeded_actors(&mut self, actors: EnvMap) {
+        if actors.is_empty() {
+            return;
+        }
+        for name in actors.keys() {
+            self.overrides.remove(name);
+        }
+        self.seeded_actors = Some(Arc::new(actors));
+        self.mark_mutated();
+    }
+
+    pub(crate) fn materialize_seeded_actors(&mut self) {
+        if let Some(actors) = self.seeded_actors.take() {
+            for (name, value) in actors.iter() {
+                self.overrides.entry(name.clone()).or_insert_with(|| value.clone());
+            }
+            self.mark_mutated();
+        }
+    }
+
+    pub(super) fn effective_overrides(&self) -> impl Iterator<Item = (&String, &Value)> {
+        self.seeded_actors
+            .iter()
+            .flat_map(|actors| actors.iter())
+            .filter(|(name, _)| !self.overrides.contains_key(*name))
+            .chain(self.overrides.iter())
+    }
+
     /// Extend this environment with all values from another.
     /// If other has a base, we adopt it (or merge if we already have one).
     pub fn extend_from(&mut self, other: &Environment) {
         self.mark_mutated();
-        for (k, v) in &other.overrides {
+        for (k, v) in other.effective_overrides() {
             self.overrides.insert(k.clone(), v.clone());
         }
         if let Some(ref other_base) = other.base {
@@ -710,7 +744,9 @@ impl Environment {
             } else {
                 // Merge other_base entries into our overrides (shadowing our base)
                 for (k, v) in other_base.iter() {
-                    if !self.overrides.contains_key(k) {
+                    if !self.overrides.contains_key(k)
+                        && !self.seeded_actors.as_ref().is_some_and(|actors| actors.contains_key(k))
+                    {
                         self.overrides.insert(k.clone(), v.clone());
                     }
                 }
@@ -742,6 +778,7 @@ impl Environment {
         }
         self.overrides
             .get(name)
+            .or_else(|| self.seeded_actors.as_ref().and_then(|actors| actors.get(name)))
             .cloned()
             .or_else(|| {
                 self.actor_ref_base
@@ -776,6 +813,7 @@ impl Environment {
         }
         self.overrides
             .get(name)
+            .or_else(|| self.seeded_actors.as_ref().and_then(|actors| actors.get(name)))
             .or_else(|| {
                 self.actor_ref_base
                     .as_ref()
@@ -843,7 +881,7 @@ impl Environment {
 
     /// Return all variable names defined in this environment, sorted.
     pub fn all_keys(&self) -> Vec<String> {
-        let mut keys: Vec<String> = self.overrides.keys().cloned().collect();
+        let mut keys: Vec<String> = self.effective_overrides().map(|(k, _)| k.clone()).collect();
         if let Some(inputs) = &self.runtime_inputs {
             keys.extend(inputs.keys().filter(|key| !self.overrides.contains_key(*key)).cloned());
         }
@@ -857,11 +895,17 @@ impl Environment {
             }
         }
         keys.sort();
+        if self.seeded_actors.is_some() {
+            keys.dedup();
+        }
         keys
     }
 
     /// Total number of distinct variables (overrides + base, minus overlap).
     pub fn len(&self) -> usize {
+        if self.seeded_actors.is_some() {
+            return self.all_keys().len();
+        }
         let base_count = self.base.as_ref().map(|b| b.len()).unwrap_or(0);
         let runtime_count = self.runtime_inputs.as_ref().map(|m| m.len()).unwrap_or(0);
         let runtime_overlap = self
@@ -891,6 +935,7 @@ impl Environment {
     /// Returns true if no variables are defined in either layer.
     pub fn is_empty(&self) -> bool {
         self.overrides.is_empty()
+            && self.seeded_actors.is_none()
             && self.runtime_inputs.as_ref().is_none_or(|inputs| inputs.is_empty())
             && self.base.as_ref().map(|b| b.is_empty()).unwrap_or(true)
     }
@@ -911,4 +956,29 @@ fn inputs_overlap_with_base(
     base: &EnvMap,
 ) -> usize {
     inputs.map_or(0, |inputs| inputs.keys().filter(|key| base.contains_key(*key)).count())
+}
+
+#[cfg(test)]
+mod seeded_actor_tests {
+    use super::*;
+
+    #[test]
+    fn shared_handles_keep_shadowing_and_lexical_capture() {
+        let target = Value::ActorRef(crate::timeline::plan_value::ActorRef::caller("target"));
+        let mut env = Environment::new();
+        env.set("target", Value::Num(1.0));
+        env.share_seeded_actors([("target".to_owned(), target.clone())].into_iter().collect());
+        let mut local = env.clone();
+        local.set("target", Value::Num(2.0));
+        assert!(matches!(local.get("target"), Some(Value::Num(2.0))));
+        assert!(matches!(env.get("target"), Some(Value::ActorRef(_))));
+        local.overrides.remove("target");
+
+        let captured = crate::timeline::CapturedEnv::snapshot(&local);
+        let mut restored = Environment::new();
+        captured.merge_into(&mut restored);
+        assert!(matches!(restored.get("target"), Some(Value::ActorRef(_))));
+        local.materialize_seeded_actors();
+        assert!(matches!(local.overrides.get("target"), Some(Value::ActorRef(_))));
+    }
 }

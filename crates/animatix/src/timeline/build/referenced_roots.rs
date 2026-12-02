@@ -385,7 +385,13 @@ pub(super) fn scan_inline_references(items: &[InlineItem]) -> ReferenceScan {
 impl crate::timeline::Timeline {
     pub(crate) fn merge_reference_scan(&mut self, scan: ReferenceScan) {
         if let Some(roots) = self.referenced_roots.as_mut() {
+            let old_len = roots.len();
             roots.extend(scan.roots);
+            if roots.len() != old_len
+                && let Some(index) = self.eval_caches.build_lookup_index.get_mut()
+            {
+                *index = Default::default();
+            }
         }
         self.stats_used |= scan.stats_used;
         self.is_animating_used |= scan.is_animating_used;
@@ -501,5 +507,119 @@ always {
         assert!(scan.is_animating_used);
         let box_props = scan.referenced_properties.get("box").unwrap();
         assert!(box_props.contains("at"));
+    }
+}
+
+#[cfg(test)]
+mod direct_read_tests {
+    use super::*;
+
+    #[test]
+    fn full_scene_lookup_preserves_direct_receivers_for_opaque_consumers() {
+        let (ast, errors) = animatix_syntax::parser::parse_source(
+            "let value = sample.rotation\nlet handle = other\nlet call = method_target.rotation()",
+        );
+        assert!(errors.is_empty());
+        let scan = scan_references(&ast.unwrap());
+        assert!(scan.referenced_properties["sample"].contains("rotation"));
+        assert!(scan.wildcard_actors.contains("sample"));
+        assert!(scan.wildcard_actors.contains("other"));
+        assert!(scan.wildcard_actors.contains("method_target"));
+    }
+}
+
+#[cfg(test)]
+mod lookup_visibility_tests {
+    use crate::extension_context::{
+        CallableDescriptor, CallablePhase, CallableType, ExtensionContext,
+    };
+    use crate::timeline::{Timeline, Value};
+
+    #[test]
+    fn misspelled_receiver_suggests_a_property_not_explicitly_read() {
+        let (ast, errors) = animatix_syntax::parser::parse_source(
+            "#0s\ngauge: Rect, rotation: 0.75\nseen: Rect, opacity: gauge.opacity\nout: Rect, stroke_width: guage.rotation",
+        );
+        assert!(errors.is_empty());
+        let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("Did you mean 'gauge.rotation'?"))
+        );
+    }
+
+    #[test]
+    fn registered_callable_can_read_other_properties_of_a_referenced_actor() {
+        let (ast, errors) = animatix_syntax::parser::parse_source(
+            "#0s\ngauge: Rect, rotation: 0.75\nseen: Rect, opacity: gauge.opacity\nout: Rect, rotation: test::angle()",
+        );
+        assert!(errors.is_empty());
+        let mut ctx = ExtensionContext::new();
+        ctx.register_callable(
+            CallableDescriptor {
+                namespace: "test".into(),
+                name: "angle".into(),
+                params: vec![],
+                return_type: CallableType::Num,
+                phase: CallablePhase::Build,
+                help: "Read the gauge rotation".into(),
+                category: "Test".into(),
+            },
+            |_, env| Ok(env.get("gauge.rotation").unwrap_or(Value::Num(-1.0))),
+        )
+        .unwrap();
+        let report = Timeline::build_with_context(&ast.unwrap(), &Default::default(), ctx.into());
+        assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+        let id = report.output.get_entity_id("out").unwrap();
+        let field = crate::timeline::property_registry::lookup_property("rotation").unwrap();
+        assert_eq!(
+            report.output.world().read_property_value_or_default(id, field, 0),
+            crate::timeline::PropertyValue::F32(0.75),
+        );
+    }
+
+    #[test]
+    fn host_merge_and_stdlib_reload_preserve_build_binding_precedence() {
+        use crate::timeline::{Environment, env::EnvMap, load_standard_library};
+        let (ast, errors) = animatix_syntax::parser::parse_source(
+            "#0s\nsample: Rect, rotation: test::scope()\ngauge: Rect\nsin: Rect",
+        );
+        assert!(errors.is_empty());
+        let mut ctx = ExtensionContext::new();
+        ctx.register_callable(
+            CallableDescriptor {
+                namespace: "test".into(),
+                name: "scope".into(),
+                params: vec![],
+                return_type: CallableType::Num,
+                phase: CallablePhase::Build,
+                category: "Test".into(),
+                help: "Check the public environment of a host callback".into(),
+            },
+            |_, env| {
+                let mut base = EnvMap::default();
+                base.insert("gauge".into(), Value::Num(-1.0));
+                let mut merged = env.clone();
+                merged.extend_from(&Environment::with_base(base.into()));
+                assert!(matches!(merged.get("gauge"), Some(Value::ActorRef(_))));
+
+                let mut reloaded = env.clone();
+                assert!(matches!(reloaded.get("sin"), Some(Value::ActorRef(_))));
+                load_standard_library(&mut reloaded);
+                assert!(matches!(reloaded.get("sin"), Some(Value::NativeFn(_))));
+                Ok(Value::Num(0.75))
+            },
+        )
+        .unwrap();
+        let report = Timeline::build_with_context(&ast.unwrap(), &Default::default(), ctx.into());
+        assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+        let id = report.output.get_entity_id("sample").unwrap();
+        let field = crate::timeline::property_registry::lookup_property("rotation").unwrap();
+        assert_eq!(
+            report.output.world().read_property_value_or_default(id, field, 0),
+            crate::timeline::PropertyValue::F32(0.75)
+        );
     }
 }

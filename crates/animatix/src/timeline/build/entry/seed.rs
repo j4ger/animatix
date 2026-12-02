@@ -19,6 +19,7 @@ pub(super) fn seed_environment(
     // Inject only actors referenced by expressions; see `build::referenced_roots` for safety.
     let scan = super::referenced_roots::scan_references(ast);
     timeline.referenced_roots = Some(scan.roots);
+    timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
     timeline.stats_used = scan.stats_used;
     timeline.is_animating_used = scan.is_animating_used;
     timeline.wildcard_actors = scan.wildcard_actors;
@@ -365,9 +366,10 @@ fn seed_host_actor_references(env: &mut Environment, ast: &[Stmt]) {
     walk(ast, &mut labels, &mut aliases);
     labels.sort();
     labels.dedup();
+    let mut actors = crate::timeline::env::EnvMap::default();
     for label in &labels {
-        env.set(
-            label,
+        actors.insert(
+            label.clone(),
             Value::ActorRef(crate::timeline::plan_value::ActorRef::caller(label.clone())),
         );
     }
@@ -375,8 +377,12 @@ fn seed_host_actor_references(env: &mut Environment, ast: &[Stmt]) {
         let Some(target) = target else {
             continue;
         };
-        if !labels.contains(&alias) && env.get(&alias).is_none() {
-            env.set(&alias, Value::ActorRef(crate::timeline::plan_value::ActorRef::caller(target)));
+        if !actors.contains_key(&alias) && env.get(&alias).is_none() {
+            actors.insert(
+                alias,
+                Value::ActorRef(crate::timeline::plan_value::ActorRef::caller(target)),
+            );
         }
     }
+    env.share_seeded_actors(actors);
 }

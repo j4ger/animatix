@@ -85,6 +85,8 @@ impl Timeline {
     /// Invalidates the frame cache first: any component write can change the
     /// rendered scene at the cached time.
     pub fn world_mut(&mut self) -> &mut World {
+        // External builders can clear or replace slots, or restore projected geometry.
+        self.eval_caches.build_lookup_index.replace(None);
         self.invalidate_frame_cache();
         &mut self.world
     }

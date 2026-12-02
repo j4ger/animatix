@@ -235,6 +235,9 @@ fn color_arg(name: &str, value: &Value) -> Result<[f64; 4], EvalError> {
 
 /// Register the built-in expression constants and functions into `env`.
 pub fn load_standard_library(env: &mut Environment) {
+    // A host may reinstall the library on a cloned build environment. Standard names
+    // replace predeclared actor overrides in the same way as ordinary overrides.
+    env.materialize_seeded_actors();
     let standard = standard_environment();
     let mut mutated = false;
     if let Some(values) = standard.base.as_ref() {

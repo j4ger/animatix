@@ -11,7 +11,7 @@ impl Timeline {
         label: &str,
         ty: &str,
         props: &[Property],
-        time_ms: f64,
+        eval_env: &Environment,
         size: [f32; 2],
         line_from: [f32; 2],
         line_to: [f32; 2],
@@ -19,7 +19,6 @@ impl Timeline {
         corner_radius: f32,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> VectorShapeState {
-        let eval_env = self.build_eval_env(time_ms as u64);
         let shape_type = shape_type_for_actor(ty).unwrap_or(ShapeType::Rect);
         // Callout has its own state struct; resolve via kind instead of a
         // type-name string.
@@ -64,7 +63,7 @@ impl Timeline {
                     // despite not exposing a Rect primitive or ShapeKind.
                     let value = evaluate_expr_with_lookup_diagnostic(
                         &prop.value,
-                        &eval_env,
+                        eval_env,
                         diagnostics,
                         &prop_subject,
                     );
@@ -86,7 +85,7 @@ impl Timeline {
                 "size" => {
                     let axes = super::property::evaluate_numeric_size_axes(
                         &prop.value,
-                        &eval_env,
+                        eval_env,
                         diagnostics,
                         &prop_subject,
                     );
@@ -109,7 +108,7 @@ impl Timeline {
                         ty,
                         &prop.name,
                         &prop.value,
-                        &eval_env,
+                        eval_env,
                         diagnostics,
                         &prop_subject,
                         &mut vector_shape_state,

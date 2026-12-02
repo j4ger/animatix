@@ -478,6 +478,8 @@ pub(crate) struct EvalCaches {
     pub(crate) needs_filter_backend: std::cell::Cell<Option<bool>>,
     /// Whether viewport-only evaluation can omit offscreen plot ink and its precise bounds.
     can_cull_plot_ink: std::cell::Cell<Option<bool>>,
+    /// Sparse lookup index used only during scene construction.
+    build_lookup_index: std::cell::RefCell<Option<frame_env::BuildLookupIndex>>,
     /// Precomputed frame-env injection plan; see `timeline_impl::cache`.
     env_injection_plan: std::cell::RefCell<Option<std::sync::Arc<timeline_impl::EnvInjectionPlan>>>,
     /// The scene's background color for this frame, sampled once and read by the

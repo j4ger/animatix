@@ -247,7 +247,7 @@ impl Timeline {
             Some(prep) => prep,
             None => return,
         };
-        let eval_env = self.build_eval_env(time_ms as u64);
+        let eval_env = self.build_declaration_eval_env(ty, props, time_ms as u64);
 
         let DeclarationSeed {
             mut state,
@@ -257,7 +257,7 @@ impl Timeline {
             legend_color: existing_legend_color,
             has_explicit_color,
             has_explicit_stroke,
-        } = self.seed_declaration_property_state(label, ty, props, time_ms, &caps, diagnostics);
+        } = self.seed_declaration_property_state(label, ty, props, &eval_env, &caps, diagnostics);
 
         let timing = self.declaration_timing(label, modifiers, time_ms, diagnostics);
         let (t_start_ms, t_end_ms, easing) = (timing.t_start_ms, timing.t_end_ms, timing.easing);
@@ -366,6 +366,8 @@ impl Timeline {
             // Model children may read an earlier sibling's face in scene coordinates.
             // Install the complete parent pose (including its 2D placement) first.
             self.world.geometry_mut(track_id).projection = Some(Box::new(geometry));
+            // Build-time face lookups are injected even for unreferenced roots.
+            self.eval_caches.build_lookup_index.replace(None);
             if animatix_core::spatial::role_for_type(ty).leaf_in_model() && !children.is_empty() {
                 diagnostics.push(
                     Diagnostic::error(

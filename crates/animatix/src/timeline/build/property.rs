@@ -284,12 +284,12 @@ impl Timeline {
     pub(super) fn extract_actor_properties(
         &self,
         label: &str,
-        _ty: &str,
+        ty: &str,
         props: &[Property],
         time_ms: f64,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> ExtractedActorProperties {
-        let initial_eval_env = self.build_eval_env(time_ms as u64);
+        let initial_eval_env = self.build_declaration_eval_env(ty, props, time_ms as u64);
         let PlotPropBag {
             initial_size,
             numeric_size_axes,

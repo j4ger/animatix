@@ -41,7 +41,7 @@ pub(crate) fn inject_property_into_env(
     // ── Inject every registered INJECTABLE property via its read_source ──
     let actor_caps = world.caps(id);
     let actor_type = world.actor_type(id);
-    let inject = |schema: &crate::timeline::PropertySchema| {
+    let mut inject = |schema: &crate::timeline::PropertySchema| {
         if let Some(v) = world
             .geometry(id)
             .projection
@@ -113,6 +113,15 @@ pub(crate) fn inject_property_into_env(
     };
     if let Some(schemas) = builtin_schemas {
         schemas.iter().copied().for_each(inject);
+    } else if let Some(allowed) = allowed_props.filter(|allowed| allowed.len() == 1) {
+        // Build-time reads with one known property do not need a registry scan.
+        let name = allowed.iter().next().expect("one allowed property");
+        if let Some(schema) = crate::timeline::property_registry::lookup_property(name)
+            && schema.name == name
+            && schema.flags.contains(PropertyFlags::INJECTABLE)
+        {
+            inject(schema);
+        }
     } else {
         PROPERTY_REGISTRY
             .iter()

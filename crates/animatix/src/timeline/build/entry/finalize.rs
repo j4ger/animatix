@@ -6,6 +6,8 @@ use super::*;
 /// before idle-generated actors and link carry-injected hierarchy last.
 pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut Vec<Diagnostic>) {
     super::bar_captions::prepare(timeline, diagnostics);
+    timeline.env.materialize_seeded_actors();
+    timeline.eval_caches.build_lookup_index.replace(None);
     timeline
         .env
         .bind_world_actor_refs(&timeline.world, !timeline.modifier_programs.is_empty());

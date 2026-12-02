@@ -60,7 +60,7 @@ impl Timeline {
         label: &str,
         ty: &str,
         props: &[Property],
-        time_ms: f64,
+        eval_env: &Environment,
         caps: &ActorCaps,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> DeclarationSeed {
@@ -116,7 +116,7 @@ impl Timeline {
             label,
             ty,
             props,
-            time_ms,
+            eval_env,
             size,
             line_from,
             line_to,

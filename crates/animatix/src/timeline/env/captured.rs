@@ -12,8 +12,7 @@ impl CapturedEnv {
     /// re-provides the caller's base.
     pub fn snapshot(env: &Environment) -> Self {
         let mut captured: HashMap<_, _> = env
-            .overrides
-            .iter()
+            .effective_overrides()
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
         for scope in env.let_scopes.borrow().iter() {
