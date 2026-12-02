@@ -72,7 +72,7 @@ pub(crate) struct StoryboardArgs {
     /// Draw per-node content bounding boxes for debugging
     #[arg(long)]
     debug_bounds: bool,
-    /// Output filename (defaults to <name>_storyboard.png or <name>_storyboard.html)
+    /// Output filename (defaults to `<name>_storyboard.png` or `<name>_storyboard.html`)
     #[arg(short, long)]
     output: Option<PathBuf>,
 }
