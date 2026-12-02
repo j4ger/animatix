@@ -600,3 +600,23 @@ camera.follow = dot.center [2s, lead:(80,0)]
             .is_none()
     );
 }
+
+#[test]
+fn framing_keeps_strokes_that_cross_the_view_with_an_offscreen_origin() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(640,360) }
+#0s
+a: Rect, at:(600,500), size:(5,5)
+b: Rect, at:(800,500), size:(5,5)
+join: Line, from:(600,500), to:(800,500), stroke_width:3
+camera.frame = {a,b} [2s, padding:30, max_zoom:2]
+"#,
+    );
+    let frame = timeline.evaluate_program_with_debug(0.5, scene(), Default::default(), &mut None);
+    let line = frame.precise_bounds["join"];
+    assert!(
+        line.x0 < 121. && line.x1 > 519. && (line.center().y - 180.).abs() < 0.01,
+        "{line:?}"
+    );
+}

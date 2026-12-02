@@ -47,4 +47,4 @@ let wave_y = (time) => sin(2 * pi * time / period)
   }
 
 #0s
-  camera.frame = {orbit, tip} [9.5s, padding: 48, max_zoom: 1.8, ramp: 0.08, ease: ease_in_out]
+  camera.frame = {orbit, dot, tip} [9.5s, padding: 48, max_zoom: 1.8, ramp: 0.08, ease: ease_in_out]
