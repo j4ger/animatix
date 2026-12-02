@@ -22,7 +22,7 @@ pub(crate) struct EditorContext<'a> {
     pub commands: &'a mut ActionQueue,
 }
 
-fn source_projection_menu(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
+fn source_projection_menu(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui, width: f32) {
     let editor = &mut ctx.editor;
     let current = editor.source_view();
     let name = SourceView::ALL
@@ -30,15 +30,14 @@ fn source_projection_menu(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
         .find(|(view, _)| *view == current)
         .map(|(_, id)| crate::app::i18n::text(ui, id))
         .unwrap_or_else(|| crate::app::i18n::text(ui, "gui-source-view-full"));
+    let label = crate::app::i18n::render(ui, "gui-editor-source-view", &[("view", name)]);
+    let help = crate::app::i18n::text(ui, "gui-editor-source-view-help");
     let menu = ui.add(
-        eparts::Button::ghost(crate::app::i18n::render(
-            ui,
-            "gui-editor-source-view",
-            &[("view", name)],
-        ))
-        .with_icon(egui_phosphor::regular::CARET_DOWN)
-        .with_size(eparts::Size::Sm)
-        .with_tooltip(crate::app::i18n::text(ui, "gui-editor-source-view-help")),
+        eparts::Button::ghost(&label)
+            .with_icon(egui_phosphor::regular::CARET_DOWN)
+            .with_size(eparts::Size::Sm)
+            .with_icon_fallback(width)
+            .with_tooltip(format!("{label}\n{help}")),
     );
     egui::Popup::menu(&menu).show(|ui| {
         if editor.source_view() != SourceView::Script
@@ -56,6 +55,58 @@ fn source_projection_menu(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
             }
         }
     });
+}
+
+fn editor_diagnostic_button(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui, reserved: f32) {
+    use animatix_syntax::diagnostics::DiagnosticSeverity::{Error, Warning};
+    let errors = ctx.diagnostics.iter().filter(|d| d.severity == Error).count();
+    let warnings = ctx.diagnostics.iter().filter(|d| d.severity == Warning).count();
+    let theme = eparts::theme(ui);
+    let (count, severity, icon, color, count_key, help_key) = if errors > 0 {
+        (
+            errors,
+            Error,
+            egui_phosphor::regular::WARNING_CIRCLE,
+            theme.palette.status.error,
+            "gui-diagnostic-error-count",
+            "gui-editor-first-error",
+        )
+    } else if warnings > 0 {
+        (
+            warnings,
+            Warning,
+            egui_phosphor::regular::WARNING,
+            theme.palette.status.warning,
+            "gui-diagnostic-warning-count",
+            "gui-editor-first-warning",
+        )
+    } else {
+        return;
+    };
+    let label = crate::app::i18n::with_arg(
+        crate::app::i18n::current_language(ui.ctx()),
+        count_key,
+        "count",
+        count,
+    );
+    let help = crate::app::i18n::text(ui, help_key);
+    let width = ui.available_width() - reserved;
+    if ui
+        .add(
+            eparts::Button::ghost(&label)
+                .with_icon(icon)
+                .icon_color(color)
+                .with_size(eparts::Size::Sm)
+                .with_icon_fallback(width)
+                .with_tooltip(format!("{label}\n{help}")),
+        )
+        .clicked()
+        && let Some(diagnostic) = ctx.diagnostics.iter().find(|d| d.severity == severity)
+        && let Some(command) =
+            crate::app::components::diagnostics::diagnostic_command(&diagnostic.location)
+    {
+        ctx.commands.push_back(command.into());
+    }
 }
 
 pub(crate) fn editor_ui(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
@@ -87,69 +138,20 @@ pub(crate) fn editor_ui(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
                 .color(theme.palette.text.primary),
             );
 
-            source_projection_menu(ctx, ui);
-
-            // Diagnostics status pill
-            let error_count = ctx
-                .diagnostics
-                .iter()
-                .filter(|d| d.severity == animatix_syntax::diagnostics::DiagnosticSeverity::Error)
-                .count();
-            let warning_count = ctx
-                .diagnostics
-                .iter()
-                .filter(|d| {
-                    matches!(d.severity, animatix_syntax::diagnostics::DiagnosticSeverity::Warning)
-                })
-                .count();
-
-            if error_count > 0 {
-                let text = crate::app::i18n::with_arg(
-                    crate::app::i18n::current_language(ui.ctx()),
-                    "gui-diagnostic-error-count",
-                    "count",
-                    error_count,
-                );
-                let btn = eparts::Button::ghost(text)
-                    .with_icon(egui_phosphor::regular::WARNING_CIRCLE)
-                    .icon_color(theme.palette.status.error)
-                    .with_size(eparts::Size::Sm);
-                if ui
-                    .add(btn)
-                    .on_hover_text(crate::app::i18n::text(ui, "gui-editor-first-error"))
-                    .clicked()
-                    && let Some(err) = ctx.diagnostics.iter().find(|d| {
-                        d.severity == animatix_syntax::diagnostics::DiagnosticSeverity::Error
-                    })
-                    && let Some(command) =
-                        crate::app::components::diagnostics::diagnostic_command(&err.location)
-                {
-                    ctx.commands.push_back(command.into());
-                }
-            } else if warning_count > 0 {
-                let text = crate::app::i18n::with_arg(
-                    crate::app::i18n::current_language(ui.ctx()),
-                    "gui-diagnostic-warning-count",
-                    "count",
-                    warning_count,
-                );
-                let btn = eparts::Button::ghost(text)
-                    .with_icon(egui_phosphor::regular::WARNING)
-                    .icon_color(theme.palette.status.warning)
-                    .with_size(eparts::Size::Sm);
-                if ui
-                    .add(btn)
-                    .on_hover_text(crate::app::i18n::text(ui, "gui-editor-first-warning"))
-                    .clicked()
-                    && let Some(warn) = ctx.diagnostics.iter().find(|d| {
-                        d.severity == animatix_syntax::diagnostics::DiagnosticSeverity::Warning
-                    })
-                    && let Some(command) =
-                        crate::app::components::diagnostics::diagnostic_command(&warn.location)
-                {
-                    ctx.commands.push_back(command.into());
-                }
-            }
+            // Reserve square targets before allowing labels to take the remaining width.
+            let action_width = eparts::Size::Sm.row_height_for(eparts::density(ui));
+            let reserved = action_width + ui.spacing().item_spacing.x;
+            let diagnostics_reserved = if ctx.diagnostics.iter().any(|diagnostic| {
+                use animatix_syntax::diagnostics::DiagnosticSeverity::{Error, Warning};
+                matches!(diagnostic.severity, Error | Warning)
+            }) {
+                reserved
+            } else {
+                0.0
+            };
+            let menu_width = ui.available_width() - reserved - diagnostics_reserved;
+            source_projection_menu(ctx, ui, menu_width);
+            editor_diagnostic_button(ctx, ui, reserved);
 
             // Right-aligned action: Format source.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -233,4 +235,88 @@ pub(crate) fn editor_ui(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
             ctx.commands.push_back(Command::EditorChanged.into());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use animatix_i18n::Language;
+    use animatix_syntax::diagnostics::{DiagnosticCode, DiagnosticPhase};
+    use egui::{Rect, epaint::Shape};
+
+    fn paint_header(width: f32, language: Language) -> Vec<(String, Rect)> {
+        let ctx = egui::Context::default();
+        crate::fonts::install_fonts(&ctx);
+        crate::app::i18n::set_language(&ctx, language);
+        let mut store = crate::app::test_support::make_document_store("#0s\ncard: Rect\n");
+        let epoch = store.source.epoch();
+        let history = crate::app::document::narration::VoiceoverHistory::default();
+        let diagnostics = [
+            Diagnostic::error(DiagnosticCode::ParseError, DiagnosticPhase::Parse, "first"),
+            Diagnostic::error(DiagnosticCode::ParseError, DiagnosticPhase::Parse, "second"),
+        ];
+        let mut commands = ActionQueue::default();
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(width, 200.0))),
+                ..Default::default()
+            },
+            |ui| {
+                editor_ui(
+                    &mut EditorContext {
+                        voiceover_history: &history,
+                        editor: &mut store.source.editor,
+                        diagnostics: &diagnostics,
+                        document: &store.source.document,
+                        playhead_time: 0.0,
+                        fps: 60.0,
+                        source_epoch: epoch,
+                        commands: &mut commands,
+                    },
+                    ui,
+                );
+            },
+        );
+        out.textures_delta.clear();
+        fn collect(shape: &Shape, out: &mut Vec<(String, Rect)>) {
+            match shape {
+                Shape::Text(t) => out
+                    .push((t.galley.job.text.clone(), Rect::from_min_size(t.pos, t.galley.size()))),
+                Shape::Vec(shapes) => shapes.iter().for_each(|shape| collect(shape, out)),
+                _ => {},
+            }
+        }
+        let mut labels = Vec::new();
+        for shape in &out.shapes {
+            collect(&shape.shape, &mut labels);
+        }
+        labels
+    }
+
+    #[test]
+    fn editor_toolbar_keeps_format_and_diagnostic_actions_inside_narrow_panes() {
+        for language in [Language::English, Language::SimplifiedChinese] {
+            for width in [210.0, 260.0, 600.0] {
+                let labels = paint_header(width, language);
+                let find = |text| {
+                    labels.iter().find(|(label, _)| label == text).expect("control is painted").1
+                };
+                let diagnostic = find(egui_phosphor::regular::WARNING_CIRCLE);
+                let format = find(egui_phosphor::regular::MAGIC_WAND);
+                assert!(diagnostic.right() < format.left(), "{language:?}, width {width}");
+                assert!(format.right() < width, "{language:?}, width {width}: {format:?}");
+                let menu = find(egui_phosphor::regular::CARET_DOWN);
+                assert!(menu.right() < diagnostic.left(), "{language:?}, width {width}");
+                let count =
+                    crate::app::i18n::with_arg(language, "gui-diagnostic-error-count", "count", 2);
+                let label = labels.iter().find(|(s, _)| s == &count);
+                if width == 600.0 {
+                    assert!(label.is_some());
+                }
+                if let Some((_, label)) = label {
+                    assert!(label.right() < format.left(), "{language:?}, width {width}");
+                }
+            }
+        }
+    }
 }

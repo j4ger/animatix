@@ -267,14 +267,7 @@ impl GuiShell {
                 ui.set_width(ui.available_width());
                 if diagnostics.is_empty() {
                     ui.add_space(SPACE_4);
-                    ui.add(Alert::new(
-                        format!(
-                            "{} {}",
-                            crate::app::i18n::text(ui, "gui-diagnostic-all-clear"),
-                            egui_phosphor::regular::CHECK_CIRCLE
-                        ),
-                        AlertLevel::Success,
-                    ));
+                    self.diagnostics_clear_row(ui);
                 } else {
                     let has_error = diagnostics.iter().any(|d| d.is_error());
                     if let Some(message) = diagnostics_banner_message(
@@ -303,6 +296,25 @@ impl GuiShell {
                     }
                 }
             });
+    }
+
+    fn diagnostics_clear_row(&mut self, ui: &mut egui::Ui) -> egui::Response {
+        ui.horizontal(|ui| {
+            ui.add(Alert::new(
+                crate::app::i18n::text(ui, "gui-diagnostic-all-clear"),
+                AlertLevel::Success,
+            ));
+            let close = ui.add(
+                Button::icon(egui_phosphor::regular::X)
+                    .with_size(eparts::Size::Sm)
+                    .with_tooltip(crate::app::i18n::text(ui, "gui-diagnostics-close")),
+            );
+            if close.clicked() {
+                self.ui_store.view.diagnostics_panel_visible = false;
+            }
+            close
+        })
+        .inner
     }
 
     /// Return the diagnostics button rect to anchor the peek overlay.
@@ -351,8 +363,9 @@ impl GuiShell {
                         .truncate();
                         let width = (ui.available_width() - 170.0).max(0.0);
                         if width > 0.0 {
+                            // Reserve a row so a notice cannot move the workspace above it.
                             ui.allocate_ui_with_layout(
-                                egui::vec2(width, 0.0),
+                                egui::vec2(width, sp.base.row_s),
                                 egui::Layout::left_to_right(egui::Align::Center),
                                 |ui| {
                                     ui.add(label).on_hover_text(
@@ -530,5 +543,82 @@ impl GuiShell {
                 ui.ctx().request_repaint();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clearing_diagnostics_keeps_panel_dismissible() {
+        let ctx = egui::Context::default();
+        crate::fonts::install_fonts(&ctx);
+        let mut shell = GuiShell::load("missing-diagnostics-test.amx".into(), false);
+        shell.ui_store.view.diagnostics_panel_visible = true;
+        let mut button = egui::Rect::NOTHING;
+        let mut frame = |events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(600.0, 500.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| button = shell.diagnostics_clear_row(ui).rect,
+            );
+            output.textures_delta.clear();
+            button.center()
+        };
+        let pos = frame(Vec::new());
+        let click = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(pos), click(true)]);
+        frame(vec![click(false)]);
+        assert!(!shell.ui_store.view.diagnostics_panel_visible);
+    }
+
+    #[test]
+    fn status_message_does_not_resize_the_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scene.amx");
+        std::fs::write(&path, "#0s\n#1s\n").unwrap();
+        let mut shell = GuiShell::load(path, false);
+        let ctx = egui::Context::default();
+        crate::fonts::install_fonts(&ctx);
+        let theme = eparts::Theme::default();
+        ctx.style_mut_of(egui::Theme::Dark, |style| {
+            style.visuals = theme.to_visuals(true);
+            style.spacing.item_spacing = egui::vec2(4.0, 4.0);
+        });
+        eparts::set_theme(&ctx, theme);
+        let status = crate::app::i18n::StatusText::message("gui-status-selection-cancelled", []);
+        let mut workspace_bottoms = Vec::new();
+        for notice in [Default::default(), status] {
+            shell.preview_store.preview.status = notice;
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1440.0, 960.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        shell.status_bar_ui(ui, &[], &theme);
+                        workspace_bottoms.push(ui.available_rect_before_wrap().bottom());
+                    },
+                );
+                output.textures_delta.clear();
+            }
+        }
+        assert_eq!(workspace_bottoms[1], workspace_bottoms[3], "{workspace_bottoms:?}");
     }
 }

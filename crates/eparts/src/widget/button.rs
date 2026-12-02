@@ -43,6 +43,7 @@ pub struct Button {
     size: Size,
     icon: Option<&'static str>,
     label: Option<String>,
+    icon_fallback_width: Option<f32>,
     tooltip: Cow<'static, str>,
     disabled: bool,
     active: bool,
@@ -60,6 +61,7 @@ impl Button {
             size: Size::Md,
             icon: None,
             label: None,
+            icon_fallback_width: None,
             tooltip: Cow::Borrowed(""),
             disabled: false,
             active: false,
@@ -119,6 +121,13 @@ impl Button {
     /// Set the icon.
     pub fn with_icon(mut self, icon: &'static str) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Show only the icon when the full button would exceed this width.
+    /// The action, tooltip and accessible label remain unchanged.
+    pub fn with_icon_fallback(mut self, available_width: f32) -> Self {
+        self.icon_fallback_width = Some(available_width);
         self
     }
 
@@ -341,10 +350,19 @@ impl egui::Widget for Button {
                 .size()
                 .x
         });
-        let content = content_metrics(ui, label, icon_width, self.size.pad_x_for(d), row_height);
+        let pad_x = self.size.pad_x_for(d);
+        let mut content = content_metrics(ui, label, icon_width, pad_x, row_height);
+        let collapse = self.icon.is_some()
+            && label.is_some()
+            && self
+                .icon_fallback_width
+                .is_some_and(|available| content.natural_width > available);
+        if collapse {
+            content = content_metrics(ui, None, icon_width, pad_x, row_height);
+        }
 
-        // Icon is square; labelled variants allocate measured content plus padding.
-        let icon_only = matches!(self.variant, ButtonVariant::Icon);
+        // Icon controls keep a square target; fallback preserves the variant.
+        let icon_only = matches!(self.variant, ButtonVariant::Icon) || collapse;
         let size = if icon_only {
             Vec2::splat(row_height)
         } else {
@@ -439,7 +457,7 @@ impl egui::Widget for Button {
             };
             let mut cursor_x = start_x;
             if let Some(icon) = self.icon {
-                let icon_y = if label.is_some() {
+                let icon_y = if content.label_galley.is_some() {
                     baseline_y + 1.0
                 } else {
                     baseline_y
@@ -581,6 +599,22 @@ mod tests {
             assert!(ui.add(Button::primary("Ready")).sense.senses_click());
             assert!(!ui.add(Button::primary("Disabled").disabled(true)).sense.senses_click());
             assert!(!ui.add(Button::primary("Loading").loading(true)).sense.senses_click());
+        });
+    }
+
+    #[test]
+    fn icon_fallback_preserves_a_square_click_target_only_when_needed() {
+        let ctx = egui::Context::default();
+        let _ = crate::run_ui(&ctx, egui::RawInput::default(), |ui| {
+            let button = || Button::ghost("A long translated label").with_icon("★").sm();
+            let small = ui.add(button().with_icon_fallback(45.0));
+            let wide = ui.add(button().with_icon_fallback(300.0));
+            let text_only =
+                ui.add(Button::ghost("A long translated label").with_icon_fallback(45.0));
+            assert!(small.sense.senses_click());
+            assert_eq!(small.rect.width(), small.rect.height());
+            assert!(wide.rect.width() > small.rect.width());
+            assert!(text_only.rect.width() > small.rect.width());
         });
     }
 
