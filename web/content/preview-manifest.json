@@ -212,7 +212,7 @@
   ],
   "source_modules": {
     "templates/layout.amx": "c06bf546fbbeebb93326c4112e0c08a16ab1911852ef58f8675f7d5944c6c700",
-    "templates/films/carriage.amx": "41d337cfc303b91babb26451200ab1865365884979a76910cd69d00c0c841670",
+    "templates/films/carriage.amx": "29a9e49eee2ca931a345f30db54c912abc93072c31992dd923abfd1be2ffd6d9",
     "templates/films/cylinder.amx": "4b9905189dcae439bfe126221a5533657ac97a5c29aa3c508cae1e85b80ccef0",
     "templates/films/projections.amx": "681a11c9d207fd7113843942a1f2e121cc6cb7609c22c4e61b2bc93f24352606",
     "templates/films/ticket.amx": "21525a509098b1ffcb88754f51c594c5ce66d69d2983cc86c7efc7163926d08b",
@@ -290,11 +290,11 @@
     {
       "id": "quiet-carriage",
       "source": "scenes/quiet-carriage.amx",
-      "source_sha256": "792f6977eebca79f6ae2c220551659ebe60bd6f418e70b6a91774a43e4c3a0ac",
+      "source_sha256": "4277a71e5a7c21afc279a542a34bb2baf7710b94b9b21d144122e81b4f705a4d",
       "poster": "posters/quiet-carriage.webp",
-      "poster_sha256": "d26ff4227e70b1c235d202cdd021a87f080cf7f315307212ae1884935ae6eb17",
+      "poster_sha256": "bcd302deb01bbb1df2015a4b1de38bc36394618c60ec00a3ccc539d5e7f8950c",
       "recording": "previews/quiet-carriage.mp4",
-      "recording_sha256": "2ad7d76e663ab3b5b03ba900b0ac6721ba7fa1caa4eae36ba000de9cbf066b26",
+      "recording_sha256": "6b3666a69abdd66dc5984183e9804e0a6426e828b54ee819962fadc7a3a5a6fb",
       "duration_seconds": 16,
       "poster_time_seconds": 9.416666666666666,
       "width": 960,
