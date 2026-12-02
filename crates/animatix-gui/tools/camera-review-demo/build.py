@@ -62,6 +62,8 @@ def build(cli, output, scratch):
                 line=source[:shot.end()].count("\n") + 1, centers=centers,
                 pictures=list(unique), frames=[indices[picture] for picture in pictures])
     template = (HERE / "review.html").read_text()
+    logo = base64.b64encode((HERE.parents[3] / "logo.svg").read_bytes()).decode()
+    template = template.replace("__BRAND__", "data:image/svg+xml;base64," + logo)
     output.write_text(template.replace("/* SHOT_DATA */ null", json.dumps(data).replace("</", "<\\/")))
 
 

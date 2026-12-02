@@ -1,39 +1,140 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Animatix Studio · 镜头审片</title>
+<title>曲线跟拍 · Animatix Studio</title>
 <style>
-:root{color-scheme:dark;--bg:#151616;--panel:#1c1e1e;--line:#3b3e3d;--dim:#b0b6b2;--ink:#eef1ec;--mint:#b8e7cd;--orange:#ffc382;--mono:"IBM Plex Mono",ui-monospace,monospace}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Inter","Noto Sans CJK SC",sans-serif}
-main{max-width:1470px;margin:auto;padding:0 3.2vw 24px}header,section>div.bar,.row,.transport,.timeline-head,nav{display:flex;align-items:center;gap:14px}header{height:68px;border-bottom:1px solid var(--line);gap:12px}
-.brand{font-size:20px;font-weight:700;letter-spacing:-.8px}.glyph{width:23px;height:23px;background:repeating-linear-gradient(115deg,var(--mint) 0px 4px,transparent 4px 7px);border-radius:5px;transform:skew(-8deg)}
-.breadcrumb{padding-left:14px;border-left:1px solid var(--line);color:var(--dim)}.grow{flex:1}.mono,time,code{font-family:var(--mono);font-variant-numeric:tabular-nums}.file{color:var(--dim);font-size:12px}
-h1,h2,p{margin:0}h1{font-size:25px;font-weight:550;letter-spacing:-.8px}h2{font-size:15px;font-weight:550}small,.sub{color:var(--dim)}.summary{padding:20px 0 16px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 284px;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--panel)}
-.preview{min-width:0}.bar{height:44px;padding:0 16px;border-bottom:1px solid var(--line)}button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:5px;padding:5px 10px;cursor:pointer}
-button:hover{background:#343837}button:focus-visible,input:focus-visible{outline:2px solid var(--mint);outline-offset:3px}button:disabled{opacity:.4;cursor:default}
-button[aria-pressed=true]{color:var(--mint);border-color:#749e85;background:#2b3931}.stage{background:#101211;display:grid;place-items:center;padding:12px;min-width:0}.screen{width:min(100%,calc(46vh * 16 / 9));min-width:0;position:relative;aspect-ratio:16/9;line-height:0;overflow:hidden;box-shadow:0 0 0 1px #ffffff12}
-.screen img,.screen canvas{width:100%;height:100%;position:absolute;inset:0}.transport{padding:8px 14px;min-height:49px;border-top:1px solid var(--line);gap:7px}.transport button{min-width:32px}.transport time{margin-left:6px}.rate{color:var(--dim);font-size:12px}
-aside{border-left:1px solid var(--line);padding:19px 18px}.eyebrow{color:var(--dim);font-size:12px}.shot-title{font-size:24px;letter-spacing:-.5px;margin:9px 0 4px}.phase{color:var(--mint);font-size:13px}.rule{border:0;border-top:1px solid var(--line);margin:15px 0}
-dl{display:grid;grid-template-columns:auto 1fr;gap:7px;margin:12px 0}dt{color:var(--dim)}dd{margin:0;text-align:right;font-family:var(--mono);font-size:13px}.legend{display:flex;gap:12px;color:var(--dim);font-size:12px;margin:10px 0}.legend b{color:var(--orange)}.legend strong{color:var(--mint)}.lite{font-size:13px;color:var(--dim)}.timeline{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:13px 17px 16px}.timeline-head{margin-bottom:9px}.grid{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;column-gap:12px}.ruler{position:relative;height:30px;touch-action:none}.ticks{display:flex;justify-content:space-between;color:var(--dim);font:11px var(--mono);padding-bottom:4px;border-bottom:1px solid var(--line)}input[type=range]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}.ruler:focus-within{outline:1px solid var(--mint)}.lane{height:36px;background:#161918;border-radius:4px;position:relative}.clip{position:absolute;top:3px;height:30px;padding:0;display:flex;align-items:center;justify-content:center;border:1px solid #667c70;background:#35473d;color:#e2f3e6;font-size:12px;overflow:hidden;white-space:nowrap}.clip[aria-pressed=true]{border-color:var(--mint);background:#405747}.clip::before,.clip::after{content:"";position:absolute;height:100%;width:var(--edge);top:0;background:repeating-linear-gradient(115deg,transparent 0 5px,#c4e3d442 5px 6px)}.clip::before{left:0}.clip::after{right:0}.edge{position:absolute;top:3px;height:30px;padding:0;border:0;border-radius:4px;background:transparent;color:#e5eee6;font-size:11px}.edge:hover,.edge:focus-visible{background:#718a7680}.needle{position:absolute;width:1px;top:-23px;bottom:-3px;background:var(--orange);pointer-events:none}.needle:before{content:"";position:absolute;top:-2px;left:-4px;width:9px;height:8px;background:var(--orange);clip-path:polygon(0 0,100% 0,100% 52%,50% 100%,0 52%)}
-dialog{width:min(780px,94vw);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:0}dialog::backdrop{background:#0009}dialog .row{padding:12px 16px;border-bottom:1px solid var(--line)}pre{max-height:58vh;overflow:auto;margin:0;padding:12px 0;font:13px/1.7 var(--mono)}pre span{display:block;padding:0 16px;width:max-content;min-width:100%}pre b{font-weight:400;display:inline-block;color:#91a29a;width:3em}pre .active{background:#324637;color:#d2f7da}
-[hidden]{display:none!important}@media(max-width:760px){main{padding:0 12px 20px}.layout{grid-template-columns:1fr}.screen{width:100%}aside{border-left:0;border-top:1px solid var(--line);padding:12px 15px}.summary{padding:12px 0}.shot-title{font-size:19px}.file,.rate{display:none}.grid{grid-template-columns:42px minmax(0,1fr)}.edge span{display:none}.transport{gap:4px}.legend{margin:5px 0}header{height:48px}.timeline{padding:10px}.bar{gap:4px}.shot-title,.rule{margin:7px 0}}
+:root {
+  color-scheme: dark;
+  --bg: #141717; --panel: #202424; --field: #191d1c; --line: #383f3c;
+  --ink: #eef2ee; --dim: #adb8b2; --mint: #b9ead0; --amber: #ffc382;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+* {box-sizing: border-box}
+body {margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "Inter","Noto Sans CJK SC",sans-serif}
+main {max-width: 1600px; margin: auto; padding: 0 clamp(10px,2.5vw,40px) 20px}
+h1,h2,p,dl,dd {margin: 0}
+header,.row,.tools,.transport,.controls,.clip,.phase {display: flex; align-items: center}
+header {height: 64px; gap: 14px}
+h1 {font-size: 17px; font-weight: 550}
+h2 {font-size: 15px; font-weight: 550}
+.logo {width: 32px; height: 32px}
+.divider {height: 16px; width: 1px; background: var(--line)}
+.tools {margin-left: auto; gap: 4px}
+.mono,time,.ticks,dd {font-family: var(--mono); font-variant-numeric: tabular-nums}
+.meta {font-size: 12px; color: var(--dim)}
+button {font: inherit; color: inherit; cursor: pointer; touch-action: manipulation}
+.icon-button {display: grid; place-items: center; background: transparent; color: var(--dim); border: 1px solid transparent; border-radius: 6px; width: 38px; height: 36px}
+.icon,.edge svg {width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none}
+.icon-button:hover {background: #303733; color: var(--ink)}
+.icon-button[aria-pressed=true],.icon-button[aria-expanded=true] {background: #34463a; color: var(--mint); border-color: #4a6453}
+button:disabled {opacity: .35; cursor: default}
+button:focus-visible, input:focus-visible {outline: 2px solid var(--mint); outline-offset: 2px; z-index: 2}
+[hidden] {display: none !important}
+.workbench {background: var(--panel); border: 1px solid var(--line); border-radius: 9px; overflow: clip}
+.viewer {display: flex; align-items: stretch}
+.stage {background: #101313; display: grid; place-items: center; flex: 1; min-width: 0; padding: 12px; height: clamp(300px,calc(100svh - 261px),770px)}
+.screen {width: min(100%,calc((clamp(300px,100svh - 261px,770px) - 24px) * 16 / 9)); aspect-ratio: 16/9; position: relative; overflow: hidden}
+.screen img,.screen canvas {position: absolute; inset: 0; width: 100%; height: 100%}
+aside {width: 234px; padding: 20px 16px; border-left: 1px solid var(--line); background: var(--panel)}
+.row {gap: 8px}
+.subject {margin: 16px 0 8px; font-size: 15px}
+.scope {background: var(--field); border: 1px solid var(--line); border-radius: 5px; display: block; width: 100%; height: auto}
+.scope line {stroke: var(--dim); stroke-dasharray: 3 4}
+.scope path {stroke: var(--mint); fill: none}
+.scope circle {stroke: var(--amber); fill: none}
+.readout {display: flex; justify-content: space-between; margin: 7px 0 16px; color: var(--dim); font-size: 12px}
+#distance {color: var(--ink)}
+dl {display: grid; grid-template-columns: auto 1fr; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px}
+dt {color: var(--dim)} dd {text-align: right}
+.transport {justify-content: space-between; min-height: 56px; padding: 6px 16px; border-top: 1px solid var(--line); gap: 8px}
+.transport > .row,.transport > .phase {flex: 1}
+.controls {gap: 3px}
+#play {width: 46px; background: var(--mint); color: #14251b}
+#play:hover {background: #d4f6e2}
+#play .icon {fill: currentColor; stroke-width: 1.2}
+.phase {justify-content: flex-end; gap: 7px; font-size: 12px; color: var(--dim)}
+.phase::before {content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--mint)}
+.phase.outside::before {background: transparent; border: 1px solid var(--dim)}
+.timeline {display: grid; grid-template-columns: 48px minmax(0,1fr); align-items: center; gap: 4px 12px; padding: 15px 20px 18px 12px; border-top: 1px solid var(--line)}
+.lane-icon {display: grid; place-items: center; color: var(--dim)}
+.ruler {position: relative; height: 28px; touch-action: none}
+.ticks {display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); background: repeating-linear-gradient(90deg,var(--line) 0 1px, transparent 1px 100%) left bottom / calc(100% / 24) 4px repeat-x; padding-bottom: 6px}
+#scrub {position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize}
+.ruler:has(:focus-visible) {outline: 1px solid var(--mint)}
+.lane {position: relative; height: 40px; border-radius: 5px; background: var(--field)}
+.clip,.edge {position: absolute; top: 2px; height: 36px}
+.clip {overflow: hidden; justify-content: center; gap: 6px; border-radius: 4px; border: 1px solid #728d7b; background: #35473d; color: #eff9ef; font: 12px var(--mono)}
+.clip[aria-pressed=true] {background: #395143; border-color: #9ac5a8}
+.clip::before,.clip::after {content: ""; position: absolute; top: 0; height: 100%; width: var(--edge); background: repeating-linear-gradient(115deg,transparent 0 5px,#c4e3d438 5px 6px)}
+.clip::before {left: 0}.clip::after {right: 0}
+.edge {border: none; background: transparent; border-radius: 4px; display: grid; place-items: center; color: #d8f6dd}
+.edge:hover,.edge:focus-visible {background: #73927c88}
+.needle {position: absolute; width: 1px; top: -28px; bottom: -2px; background: var(--amber); pointer-events: none}
+.needle::before {content: ""; position: absolute; top: -2px; left: -4px; width: 9px; height: 9px; background: var(--amber); clip-path: polygon(0 0,100% 0,100% 55%,50% 100%,0 55%)}
+#hint {position: fixed; z-index: 5; pointer-events: none; max-width: calc(100vw - 12px); padding: 5px 9px; background: #eef3ed; color: #17221c; border-radius: 4px; font-size: 12px; box-shadow: 0 2px 12px #0005}
+dialog {color: var(--ink); background: var(--panel); border: 1px solid var(--line); padding: 0; border-radius: 7px; width: min(800px,94vw)}
+dialog::backdrop {background: #0009} dialog .row {border-bottom: 1px solid var(--line); padding: 8px 14px} #close {margin-left: auto}
+pre {max-height: 58vh; overflow: auto; margin: 0; padding: 10px 0; font: 13px/1.7 var(--mono)}
+pre span {display: block; width: max-content; min-width: 100%; padding: 0 16px}pre b {display: inline-block; width: 3em; color: var(--dim); font-weight: 400}pre .active {background: #344b3c}
+@media(max-width: 760px) {
+  header {gap: 8px; height: 52px} .stage {height: auto; padding: 5px} .screen {width: 100%}
+  .viewer {flex-direction: column} aside {order: 1; width: 100%; border-left: 0; border-top: 1px solid var(--line); padding: 12px 14px}
+  aside:not([hidden]) {display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 0 16px}
+  aside h2 {grid-column: 1/-1}.subject {margin: 5px 0}dl {grid-column: 2; grid-row: 2 / 5; align-self: center; border: 0; padding: 0; gap: 5px}.readout {margin-bottom: 0}
+  .transport {padding: 5px 7px; gap: 3px}.total,.format {display: none}.timeline {grid-template-columns: 23px 1fr; gap: 3px 5px; padding: 10px 9px}
+  .icon-button {width: 34px}.controls {gap: 0}.phase {font-size: 11px}.edge svg {width: 14px}
+}
+@media(max-width: 410px) {.transport {flex-wrap: wrap}.phase {flex-basis: auto!important}.logo {width: 25px;height: 25px} dd {font-size: 11px}}
 </style>
 <main>
-<header><span class="glyph" aria-hidden="true"></span><span class="brand">Animatix Studio</span><span class="breadcrumb">审片</span><span class="grow"></span><span class="file mono" id="filename"></span></header>
-<div class="summary row"><h1>曲线跟拍</h1><span class="grow"></span><span class="sub mono">960 × 540</span></div>
-<div class="layout"><section class="preview" aria-label="成片预览">
-<div class="bar"><h2>成片预览</h2><span class="grow"></span><button id="guides" disabled aria-pressed="false">构图辅助线</button></div>
-<div class="stage"><div class="screen"><img id="picture" alt="移动镜头下的正弦曲线"><canvas id="overlay" width="960" height="540" aria-hidden="true"></canvas></div></div>
-<nav class="transport" aria-label="播放控制"><button id="play" aria-label="播放" title="播放 / 暂停（空格）">▶</button><button id="prev" aria-label="上一帧" title="上一帧（←）">‹</button><button id="next" aria-label="下一帧" title="下一帧（→）">›</button><time id="clock"></time><span class="rate" id="total"></span><span class="grow"></span><button id="loop" disabled aria-pressed="false">循环此段</button></nav></section>
-<aside><div class="eyebrow">镜头检查器</div><div id="empty"><h2 class="shot-title">场景总览</h2><p class="lite">点选下方绿色跟拍区间，查看主体和画面锚点。</p></div>
-<div id="detail" hidden><h2 class="shot-title">持续跟拍</h2><p class="phase" id="phase"></p>
-<hr class="rule"><dl><dt>跟随目标</dt><dd id="target"></dd><dt>画面锚点</dt><dd id="anchor"></dd><dt>区间</dt><dd id="interval"></dd><dt>两端过渡</dt><dd id="ramp"></dd><dt>缓动</dt><dd id="ease"></dd></dl>
-<hr class="rule"><div class="legend"><span><b>◯</b> 主体位置</span><span><strong>＋</strong> 构图锚点</span></div><p class="lite" id="distance"></p>
-<hr class="rule"><button id="source">定位到源码 ↗</button></div></aside></div>
-<section class="timeline" aria-label="镜头时间轴"><div class="timeline-head"><h2>时间轴</h2><span class="grow"></span><small>拖动标尺定位</small></div><div class="grid"><span></span><div class="ruler"><div class="ticks" id="ticks"></div><input type="range" id="scrub" min="0" step="1" aria-label="播放头"></div>
-<span class="lite">镜头</span><div class="lane"><button class="clip" id="shot" aria-pressed="false"></button><button class="edge" id="entry" aria-label="查看渐入中点" title="查看渐入中点"><span>渐入</span></button><button class="edge" id="exit" aria-label="查看渐出中点" title="查看渐出中点"><span>渐出</span></button><div class="needle" id="needle"></div></div></div></section>
+  <header aria-label="Animatix Studio">
+    <img class="logo" alt="Animatix Studio" src="__BRAND__">
+    <span class="divider"></span><h1>曲线跟拍</h1>
+    <div class="tools" aria-label="审片工具">
+      <span class="format meta mono">960 × 540</span>
+      <button id="guides" class="icon-button" aria-label="构图辅助线" aria-keyshortcuts="G" aria-pressed="false" data-tip="G · 圆环为主体，十字为锚点。"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3H4v4m12-4h4v4M4 17v4h4m12-4v4h-4M8 12h8m-4-4v8"/></svg></button>
+      <button id="source" class="icon-button" aria-label="定位到源码"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-14-2 18"/></svg></button>
+      <button id="inspect" class="icon-button" aria-label="镜头检查器" aria-keyshortcuts="I" data-tip="I" aria-expanded="false" aria-controls="detail"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3z M15 4v16"/></svg></button>
+    </div>
+  </header>
+  <div class="workbench">
+    <div class="viewer">
+      <section class="stage" aria-label="成片预览"><div class="screen">
+        <img id="picture" alt="移动镜头下的正弦曲线"><canvas id="overlay" width="960" height="540" aria-hidden="true"></canvas>
+      </div></section>
+      <aside id="detail" aria-label="镜头检查器" hidden>
+        <h2>跟拍</h2><p class="subject mono" id="target"></p>
+        <svg class="scope" viewBox="0 0 160 90" role="img" aria-label="画面构图，橙色圆环为主体，十字为锚点">
+          <line id="offset"></line><path id="cross"></path><circle id="dot" r="3.5"></circle>
+        </svg>
+        <div class="readout"><span>锚点偏差</span><span class="mono" id="distance"></span></div>
+        <dl><dt>锚点</dt><dd id="anchor"></dd><dt>区间</dt><dd id="interval"></dd><dt>两端过渡</dt><dd id="ramp"></dd><dt>缓动</dt><dd id="ease"></dd></dl>
+      </aside>
+    </div>
+    <nav class="transport" aria-label="播放控制">
+      <div class="row"><time id="clock"></time><span class="total meta mono" id="total"></span></div>
+      <div class="controls">
+        <button id="prev" class="icon-button" aria-label="上一帧" data-tip="←"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 6-6 6 6 6m7-12-6 6 6 6"/></svg></button>
+        <button id="play" class="icon-button" aria-label="播放" data-tip="空格"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path id="play-glyph" d="M6 3.8 20 12 6 20.2z"/><path id="pause-glyph" d="M6 4h4v16H6z M14 4h4v16h-4z" hidden/></svg></button>
+        <button id="next" class="icon-button" aria-label="下一帧" data-tip="→"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 6 6 6-6 6m7-12 6 6-6 6"/></svg></button>
+        <button id="loop" class="icon-button" aria-label="循环选中区间" aria-pressed="false"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13m-4-4 4 4-4 4M20 13v2a3 3 0 0 1-3 3H4m4-4-4 4 4 4"/></svg></button>
+      </div>
+      <span class="phase" id="phase"></span>
+    </nav>
+    <section class="timeline" aria-label="镜头时间轴">
+      <span></span><div class="ruler"><div class="ticks" id="ticks"></div><input type="range" id="scrub" min="0" step="1" aria-label="播放头" data-tip="拖动定位，左右键逐帧查看。"></div>
+      <span class="lane-icon" aria-label="镜头轨" role="img"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h12v12H3z M15 10l6-4v12l-6-4"/></svg></span>
+      <div class="lane">
+        <button class="clip" id="shot" aria-label="选中跟拍区间" aria-pressed="false"></button>
+        <button class="edge" id="entry" aria-label="查看渐入中点"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17h3c4 0 5-10 9-10h6"/></svg></button>
+        <button class="edge" id="exit" aria-label="查看渐出中点"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h3c4 0 5 10 9 10h6"/></svg></button>
+        <div class="needle" id="needle"></div>
+      </div>
+    </section>
+  </div>
 </main>
-<dialog id="dialog"><div class="row"><strong>场景源码</strong><span class="file mono" id="location"></span><span class="grow"></span><button id="close">关闭</button></div><pre id="code"></pre></dialog>
+<dialog id="dialog" aria-label="场景源码"><div class="row"><strong>源码</strong><span class="meta mono" id="location"></span><button class="icon-button" id="close" aria-label="关闭源码" data-tip="Esc"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><pre id="code"></pre></dialog>
+<div id="hint" role="tooltip" hidden></div>
 <script>
 'use strict';
 const shot = /* SHOT_DATA */ null;
@@ -43,18 +144,18 @@ const end = start + duration, edge = duration * ramp;
 const last = shot.frames.length - 1;
 const firstShot = Math.ceil(start * fps), afterShot = Math.ceil(end * fps);
 const ctx = el('overlay').getContext('2d');
-let frame = 0, playing = false, selected = false, guides = true, looping = false;
+let frame = 0, playing = false, guides = true, looping = false;
 let origin = 0, previousPicture = -1;
 const secs = s => s.toFixed(2);
 const stamp = s => '00:' + secs(s).padStart(5, '0');
 function pressed(id, state) { el(id).setAttribute('aria-pressed', String(state)); }
-el('filename').textContent = shot.file;
+
 el('target').textContent = target;
 el('anchor').textContent = anchor.map(a => Math.round(a * 100) + '%').join(' / ');
 el('interval').textContent = secs(start) + ' – ' + secs(end) + ' s';
 el('ramp').textContent = '各 ' + secs(edge) + ' s · ' + Math.round(ramp * 100) + '%';
 el('ease').textContent = shot.easing;
-el('shot').textContent = '跟拍 · ' + target;
+el('shot').textContent = target;
 el('shot').style.left = start / length * 100 + '%';
 el('shot').style.width = duration / length * 100 + '%';
 el('shot').style.setProperty('--edge', ramp * 100 + '%');
@@ -75,6 +176,14 @@ function drawGuides(x, y, ax, ay) {
   ctx.moveTo(ax, ay-12); ctx.lineTo(ax, ay+12); ctx.stroke();
   ctx.strokeStyle = '#ffc382'; ctx.beginPath(); ctx.arc(x, y, 17, 0, Math.PI*2); ctx.stroke(); ctx.restore();
 }
+function scopePoint(id, xAttr, yAttr, x, y) {
+  // The inspector maps the 960 × 540 canvas onto a 160 × 90 diagram.
+  el(id).setAttribute(xAttr, x / 6);
+  el(id).setAttribute(yAttr, y / 6);
+}
+const scopeX = anchor[0] * 160, scopeY = anchor[1] * 90;
+el('cross').setAttribute('d', `M ${scopeX - 5} ${scopeY} h10 m-5 -5 v10`);
+scopePoint('offset', 'x1', 'y1', anchor[0] * 960, anchor[1] * 540);
 function paint() {
   const t = frame / fps, picture = shot.frames[frame];
   if (previousPicture !== picture) { el('picture').src = images[picture].src; previousPicture = picture; }
@@ -82,16 +191,28 @@ function paint() {
   el('scrub').setAttribute('aria-valuetext', secs(t) + ' 秒'); el('needle').style.left = t / length * 100 + '%';
   el('prev').disabled = frame === 0; el('next').disabled = frame === last;
   ctx.clearRect(0, 0, 960, 540);
-  if (!selected) return;
   const active = frame >= firstShot && frame < afterShot;
   const [x, y] = shot.centers[frame], ax = anchor[0] * 960, ay = anchor[1] * 540;
   const phase = !active ? '区间外' : t < start + edge ? '渐入跟拍' : t >= end - edge ? '渐出跟拍' : '完整跟随';
   el('phase').textContent = phase;
-  el('distance').textContent = active ? '主体距锚点 ' + Math.hypot(x-ax,y-ay).toFixed(1) + ' px' : '播放头在跟拍区间外。';
+  el('phase').classList.toggle('outside', !active);
+  if (!el('detail').hidden) {
+    scopePoint('dot', 'cx', 'cy', x, y);
+    scopePoint('offset', 'x2', 'y2', x, y);
+    el('dot').toggleAttribute('hidden', !active);
+    el('offset').toggleAttribute('hidden', !active);
+  }
+  el('distance').textContent = active ? Math.hypot(x-ax,y-ay).toFixed(1) + ' px' : '—';
   if (active && guides) drawGuides(x, y, ax, ay);
 }
+function setPlaying(value) {
+  playing = value;
+  el('play-glyph').toggleAttribute('hidden', playing);
+  el('pause-glyph').toggleAttribute('hidden', !playing);
+  el('play').setAttribute('aria-label', playing ? '暂停' : '播放');
+}
 function pause() {
-  playing = false; el('play').textContent = '▶'; el('play').setAttribute('aria-label','播放');
+  setPlaying(false);
 }
 let request = 0;
 function tick(now) {
@@ -106,13 +227,13 @@ function togglePlay() {
   if (playing) { pause(); return; }
   if (looping && (frame < firstShot || frame >= afterShot)) frame = firstShot;
   else if (frame === last) frame = 0;
-  playing = true; el('play').textContent = 'Ⅱ'; el('play').setAttribute('aria-label','暂停');
+  setPlaying(true);
   origin = performance.now() - frame*1000/fps; cancelAnimationFrame(request); request = requestAnimationFrame(tick);
 }
 function seek(value) { pause(); frame = Math.max(0, Math.min(last, value)); paint(); }
 function selectShot(at) {
-  selected = true; pressed('shot', true); el('empty').hidden = true; el('detail').hidden = false;
-  el('guides').disabled = false; el('loop').disabled = false; pressed('guides', guides);
+  pressed('shot', true);
+  pressed('guides', guides);
   seek(at);
 }
 el('shot').onclick = () => selectShot(frame < firstShot || frame >= afterShot ? firstShot : frame);
@@ -131,6 +252,8 @@ el('play').onclick = togglePlay; el('prev').onclick = () => seek(frame-1); el('n
 el('scrub').oninput = e => seek(Number(e.target.value));
 document.addEventListener('keydown', e => {
   if (el('dialog').open || e.altKey || e.metaKey || e.ctrlKey) return;
+  if (!e.repeat && e.key.toLowerCase() === 'i') el('inspect').click();
+  if (!e.repeat && e.key.toLowerCase() === 'g') el('guides').click();
   if (e.code === 'Space' && (!e.target.closest('button') || e.target.closest('.lane'))) { e.preventDefault(); togglePlay(); }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); seek(frame + (e.key === 'ArrowLeft' ? -1 : 1)); }
 });
@@ -142,6 +265,56 @@ shot.source.trimEnd().split('\n').forEach((line, i) => {
 el('location').textContent = shot.file + ':' + shot.line;
 el('source').onclick = () => { pause(); el('dialog').showModal(); el('code').querySelector('.active').scrollIntoView({block:'center'}); };
 el('close').onclick = () => el('dialog').close();
-paint();
+const hint = el('hint');
+let hintOwner, hintTimer;
+function hideHint() {
+  clearTimeout(hintTimer);
+  hint.hidden = true;
+  hintOwner?.removeAttribute('aria-describedby');
+  hintOwner = null;
+}
+function showHint(control, delay) {
+  hideHint();
+  if (!control || control.disabled) return;
+  hintOwner = control;
+  hintTimer = setTimeout(() => {
+    const label = control.getAttribute('aria-label');
+    hint.textContent = [label, control.dataset.tip].filter(Boolean).join(' · ');
+    (control.closest('dialog') || document.body).append(hint);
+    hint.hidden = false;
+    control.setAttribute('aria-describedby', 'hint');
+    const box = control.getBoundingClientRect();
+    const left = box.left + (box.width - hint.offsetWidth) / 2;
+    const below = box.bottom + 6;
+    hint.style.left = Math.max(6, Math.min(innerWidth - hint.offsetWidth - 6, left)) + 'px';
+    hint.style.top = (below + hint.offsetHeight <= innerHeight - 6 ? below : box.top - hint.offsetHeight - 6) + 'px';
+  }, delay);
+}
+const hintSelector = 'button[aria-label],input[data-tip]';
+document.addEventListener('pointerover', e => {
+  const control = e.target.closest(hintSelector);
+  if (e.pointerType !== 'touch' && control && control !== hintOwner) showHint(control, 350);
+});
+document.addEventListener('pointerout', e => {
+  if (hintOwner?.contains(e.target) && !hintOwner.contains(e.relatedTarget)) hideHint();
+});
+document.addEventListener('focusin', e => {
+  if (e.target.matches(hintSelector) && e.target.matches(':focus-visible')) showHint(e.target, 0);
+});
+document.addEventListener('focusout', hideHint);
+document.addEventListener('click', hideHint);
+document.addEventListener('pointerdown', hideHint);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideHint(); });
+window.addEventListener('resize', hideHint);
+window.addEventListener('scroll', hideHint, true);
+
+el('inspect').onclick = () => {
+  const open = el('detail').hidden;
+  el('detail').hidden = !open;
+  el('inspect').setAttribute('aria-expanded', String(open));
+  paint();
+};
+
+selectShot(firstShot);
 </script>
 </html>
