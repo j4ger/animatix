@@ -214,17 +214,34 @@ PY
 # A version flag does not start eframe or create a preview. Verify a real GUI
 # window under the clean host's virtual display, then close the test process.
 WGPU_BACKEND=vulkan xvfb-run -a sh -eu -c '
-  /package/bin/animatix-gui "first-run/Narrated Project/main.amx" >gui.log 2>&1 &
+  /package/bin/animatix-gui --perf-log gui-frames.jsonl "first-run/Narrated Project/main.amx" >gui.log 2>&1 &
   gui_pid=$!
   trap "kill $gui_pid 2>/dev/null || true" EXIT INT TERM
   found=false
   for attempt in $(seq 1 40); do
-    kill -0 "$gui_pid" 2>/dev/null || { cat gui.log >&2; exit 1; }
-    xwininfo -root -tree > gui-window-tree.txt
+    if ! kill -0 "$gui_pid" 2>/dev/null; then
+      status=0
+      wait "$gui_pid" || status=$?
+      printf "GUI exited before the window check (status %s)\n" "$status" >&2
+      break
+    fi
+    xwininfo -root -tree > gui-window-tree.txt 2>&1 || break
     if grep -E "Animatix|main.amx" gui-window-tree.txt >/dev/null; then found=true; break; fi
     sleep 0.5
   done
-  [ "$found" = true ] || { cat gui.log >&2; echo "GUI did not create a window" >&2; exit 1; }
+  if [ "$found" != true ]; then
+    xwininfo -root -tree > gui-window-tree.txt 2>&1 || true
+    awk "\$1 ~ /^0x[0-9a-f]+\$/ { print \$1 }" gui-window-tree.txt |
+      while IFS= read -r window; do
+        printf "\nWindow %s\n" "$window"
+        xwininfo -id "$window" -stats || true
+        xprop -id "$window" WM_NAME _NET_WM_NAME WM_CLASS _NET_WM_PID || true
+      done > gui-window-properties.txt 2>&1
+    cat gui.log gui-window-tree.txt >&2
+    if [ -s gui-frames.jsonl ]; then tail -n 5 gui-frames.jsonl >&2; fi
+    echo "GUI window title check failed" >&2
+    exit 1
+  fi
   kill "$gui_pid"
   wait "$gui_pid" || true
 '

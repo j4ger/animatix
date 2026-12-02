@@ -106,9 +106,28 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/determinate-nix-action@v3
       - name: Build and package (video, Linux)
+        id: dist_linux
         env:
           ANIMATIX_RELEASE_LABEL: nightly
         run: nix develop .#dist-driver --command tools/ci/ci.sh gate dist-linux
+
+      - name: Retain failed Linux package and clean-host diagnostics
+        if: ${{ failure() && steps.dist_linux.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-linux-diagnostics-${{ github.run_attempt }}
+          path: |
+            dist/animatix-nightly-x86_64-linux-gnu-video.tar.gz
+            target/perf/distribution-refactor/native/runtime/*/runtime.log
+            target/perf/distribution-refactor/native/runtime/*/os-release
+            target/perf/distribution-refactor/native/runtime/*/exit-status
+            target/perf/distribution-refactor/native/runtime/*/gui.log
+            target/perf/distribution-refactor/native/runtime/*/gui-frames.jsonl
+            target/perf/distribution-refactor/native/runtime/*/gui-window-tree.txt
+            target/perf/distribution-refactor/native/runtime/*/gui-window-properties.txt
+          if-no-files-found: ignore
+          retention-days: 7
+          compression-level: 0
 
       # Delete previous rolling 'nightly' release and any legacy 'nightly-*' releases
       # to reclaim storage quota before publishing the new pre-release.
