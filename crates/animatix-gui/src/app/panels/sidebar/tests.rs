@@ -109,7 +109,7 @@ fn press(pos: Pos2, pressed: bool) -> Vec<Event> {
 
 #[test]
 fn project_keeps_files_clickable_when_resources_are_disclosed() {
-    let document = composition_document();
+    let (_dir, document) = composition_document();
     let mut nav = Navigator::new(SidebarTab::Project);
     nav.files.push(FileTreeEntry {
         name: "demo.amx".to_owned(),
@@ -142,7 +142,7 @@ fn project_keeps_files_clickable_when_resources_are_disclosed() {
 
 #[test]
 fn explorer_refreshes_cached_filtered_rows_after_a_snapshot_change() {
-    let document = composition_document();
+    let (_dir, document) = composition_document();
     let mut nav = Navigator::new(SidebarTab::Project);
     nav.egui.data_mut(|data| {
         data.insert_temp(egui::Id::unique(EXPLORER_FILTER_ID), "match".to_owned());
@@ -171,7 +171,7 @@ fn explorer_refreshes_cached_filtered_rows_after_a_snapshot_change() {
 
 #[test]
 fn outline_scene_choice_keeps_layers_in_place_and_hides_in_single_scene() {
-    let document = composition_document();
+    let (_dir, document) = composition_document();
     assert!(document.timeline.is_none(), "composition must not have a raw timeline");
     let editor = EditorBuffer::new(&document.file_path, document.source_text.clone());
     let mut preview =
@@ -234,7 +234,7 @@ fn outline_scene_choice_keeps_layers_in_place_and_hides_in_single_scene() {
 
 #[test]
 fn outline_reveals_the_incoming_selection_without_switching_transport_scene() {
-    let mut document = composition_document();
+    let (_dir, mut document) = composition_document();
     document.active_scene = Some("Intro".into());
     let mut nav = Navigator::new(SidebarTab::Outline);
     let target = ActorTarget::new(Some("Diagram"), "graph_rect");
@@ -261,7 +261,7 @@ fn outline_reveals_the_incoming_selection_without_switching_transport_scene() {
     assert!(nav.reveal.is_none());
 }
 
-fn composition_document() -> DocumentSession {
+fn composition_document() -> (tempfile::TempDir, DocumentSession) {
     let directory = tempfile::tempdir().unwrap();
     let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>"#;
     for file in ["mark.svg", "second.svg"] {
@@ -286,5 +286,5 @@ unique_mark: Svg, url: "second.svg"
 "#,
     )
     .unwrap();
-    DocumentSession::load(path).unwrap()
+    (directory, DocumentSession::load(path).unwrap())
 }
