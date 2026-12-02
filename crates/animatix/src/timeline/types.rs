@@ -387,6 +387,13 @@ pub fn collect_all_keyframe_times(
         }
     }
 
+    if let Some(highlight) = world.highlight(id) {
+        times.extend(highlight.outlines.keys().copied());
+        for term in highlight.terms.values() {
+            times.extend(term.cue_times());
+        }
+    }
+
     if let Some(photo) = world.snapshots.get(id) {
         times.extend(photo.times.iter().copied());
     }

@@ -131,6 +131,13 @@ fn collapse_highlight_tracks(tracks: &mut HighlightTracks, time_ms: u64) {
     collapse_optional_track(&mut tracks.highlight_opacity, time_ms);
     collapse_optional_track(&mut tracks.highlight_padding, time_ms);
     collapse_optional_track(&mut tracks.highlight_radius, time_ms);
+    if !tracks.outlines.is_empty() {
+        let width = tracks.outline_at(time_ms);
+        tracks.outlines = [(0, width)].into();
+    }
+    for term in tracks.terms.values_mut() {
+        term.collapse_at(time_ms);
+    }
     // highlight_blend is non-animated configuration, keep as-is
 }
 

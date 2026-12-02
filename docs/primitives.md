@@ -681,6 +681,13 @@ eq: Equation, font_size: 22, color: text.muted, at: (0, -230) {
 }
 ```
 
+In an `Equation` using `equation_source`, use `highlight(target: eq,
+term: "name", outline: 2, color: yellow, blend: normal)` for an outline
+around the named `#term`. Remove it with `unhighlight(target: eq, term: "name")`.
+The border follows the term's typeset ink. Each name has independent cues.
+Outline width, padding and corner radius use the actor's local units.
+[Formula transitions and named highlights](spec.md#formula-transitions)
+
 ## Fragment
 
 Child primitive of `Equation`. Represents a named, addressable segment of the equation.

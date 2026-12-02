@@ -44,6 +44,45 @@ fn find_equation_parent(timeline: &Timeline, fragment: &str) -> Option<String> {
         .map(|(k, _)| k.clone())
 }
 
+fn term_selector(
+    action: &BuiltinInvocation,
+    timeline: &Timeline,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<Option<String>, ()> {
+    let Some(modifier) = action.modifiers.iter().find(|m| m.name.as_deref() == Some("term")) else {
+        return Ok(None);
+    };
+    if let Ok(crate::timeline::Value::Str(term)) =
+        crate::timeline::evaluate_expr(&modifier.value, &timeline.env)
+        && !term.trim().is_empty()
+    {
+        Ok(Some(term.to_string()))
+    } else {
+        diagnostics.push(Diagnostic::error(
+            crate::diagnostics::DiagnosticCode::InvalidModifierValue,
+            crate::diagnostics::DiagnosticPhase::Build,
+            "highlight term must be a nonempty string",
+        ));
+        Err(())
+    }
+}
+
+fn valid_term_target(
+    timeline: &Timeline,
+    id: crate::timeline::EntityId,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> bool {
+    if is_equation_parent(timeline, id) {
+        return true;
+    }
+    diagnostics.push(Diagnostic::error(
+        crate::diagnostics::DiagnosticCode::InvalidModifierValue,
+        crate::diagnostics::DiagnosticPhase::Build,
+        "term selects a named term on an Equation with equation_source",
+    ));
+    false
+}
+
 /// Highlight action fades in a colored overlay behind equation fragments.
 pub struct Highlight;
 
@@ -63,6 +102,9 @@ impl BuiltinAction for Highlight {
     ) {
         let timing = super::ActionTiming::parse(action, time_ms, diagnostics);
         let easing = timing.easing;
+        let Ok(term) = term_selector(action, timeline, diagnostics) else {
+            return;
+        };
 
         let t_start_ms = timing.t_start_ms;
         let t_end_ms = timing.t_end_ms;
@@ -88,16 +130,15 @@ impl BuiltinAction for Highlight {
         };
 
         // Parse optional blend modifier (default: "difference")
-        let blend = action
+        let blend_name = action
             .modifiers
             .iter()
             .find(|m| m.name.as_deref() == Some("blend"))
             .and_then(|m| {
-                crate::timeline::evaluate_expr(&m.value, &timeline.env)
-                    .ok()
-                    .map(|v| parse_blend_mode(&v.as_str()))
+                crate::timeline::evaluate_expr(&m.value, &timeline.env).ok().map(|v| v.as_str())
             })
-            .unwrap_or(peniko::Mix::Difference);
+            .unwrap_or_else(|| "difference".into());
+        let blend = parse_blend_mode(&blend_name);
 
         // Parse optional padding modifier
         let padding = action
@@ -121,6 +162,24 @@ impl BuiltinAction for Highlight {
                     .map(|v| v.as_num() as f32)
             });
 
+        let outline = if let Some(m) =
+            action.modifiers.iter().find(|m| m.name.as_deref() == Some("outline"))
+        {
+            match crate::timeline::evaluate_expr(&m.value, &timeline.env) {
+                Ok(crate::timeline::Value::Num(n)) if n.is_finite() && n >= 0.0 => n as f32,
+                _ => {
+                    diagnostics.push(Diagnostic::error(
+                        crate::diagnostics::DiagnosticCode::InvalidModifierValue,
+                        crate::diagnostics::DiagnosticPhase::Build,
+                        "highlight outline must be a nonnegative width",
+                    ));
+                    return;
+                },
+            }
+        } else {
+            0.0
+        };
+
         for target in &action.targets {
             if !super::ensure_target_exists(timeline, target, &action.verb, diagnostics, None) {
                 continue;
@@ -130,8 +189,29 @@ impl BuiltinAction for Highlight {
                 continue;
             };
 
+            if let Some(name) = &term {
+                if !valid_term_target(timeline, id, diagnostics) {
+                    continue;
+                }
+                let highlight =
+                    timeline.world.ensure_highlight(id).terms.entry(name.clone()).or_default();
+                highlight.styles.insert(
+                    t_start_ms,
+                    crate::timeline::animation_track::TermHighlightStyle {
+                        color: color.unwrap_or([1.0; 4]),
+                        blend: blend_name.to_string(),
+                        padding: padding.unwrap_or(4.0),
+                        radius: radius.unwrap_or(2.0),
+                        outline,
+                    },
+                );
+                highlight.fade_to(t_start_ms, t_end_ms, 1.0, easing);
+                continue;
+            }
+
             // Set highlight color keyframe if specified
             let hl = timeline.world.ensure_highlight(id);
+            hl.outlines.insert(t_start_ms, outline);
             if let Some(c) = color {
                 hl.highlight_color.ensure([1.0, 1.0, 1.0, 1.0]).add_keyframe(
                     t_start_ms,
@@ -161,6 +241,10 @@ impl BuiltinAction for Highlight {
                 Easing::Linear,
             );
             hl.highlight_opacity.ensure(0.0).add_keyframe(t_end_ms, 1.0, easing);
+        }
+
+        if term.is_some() {
+            return;
         }
 
         // ── Exclusive group logic ──────────────────────────────────
@@ -223,6 +307,9 @@ impl BuiltinAction for Unhighlight {
     ) {
         let timing = super::ActionTiming::parse(action, time_ms, diagnostics);
         let easing = timing.easing;
+        let Ok(term) = term_selector(action, timeline, diagnostics) else {
+            return;
+        };
 
         let t_start_ms = timing.t_start_ms;
         let t_end_ms = timing.t_end_ms;
@@ -236,6 +323,15 @@ impl BuiltinAction for Unhighlight {
                 continue;
             };
 
+            if let Some(name) = &term {
+                if !valid_term_target(timeline, id, diagnostics) {
+                    continue;
+                }
+                let highlight =
+                    timeline.world.ensure_highlight(id).terms.entry(name.clone()).or_default();
+                highlight.fade_to(t_start_ms, t_end_ms, 0.0, easing);
+                continue;
+            }
             // Animate highlight opacity: current → 0
             let hl = timeline.world.ensure_highlight(id);
             let start_opacity = hl.highlight_opacity.get(t_start_ms, 1.0);

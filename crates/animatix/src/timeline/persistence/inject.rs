@@ -150,7 +150,8 @@ fn restore_carried_entity(
     {
         world.text.insert(id, entry.text.clone());
     }
-    if entry.highlight.has_any_keyframes()
+    if !entry.highlight.terms.is_empty()
+        || entry.highlight.has_any_keyframes()
         || entry.highlight.highlight_color.is_some()
         || entry.highlight.highlight_opacity.is_some()
     {

@@ -2687,6 +2687,24 @@ eq: Equation, at: (480, 240), equation_transition: 0.6,
   eq.equation_source = r#"$ #term("offset", $a$) + #term("sample", $x$) $"#
 ```
 
+Use `term` in a highlight cue to select a name introduced by `#term`.
+Each name has its own highlight. It follows the painted glyphs as the equation
+moves, scales or reorders. When a formula drops the term, its highlight fades
+with the outgoing glyphs. It reappears with the term if the cue is still active.
+
+```animatix
+#0.4s
+  highlight(target: eq, term: "sample", color: yellow, blend: normal,
+    outline: 2, padding: 4, radius: 3, duration: 200ms)
+#1.8s
+  unhighlight(target: eq, term: "sample", duration: 200ms)
+```
+
+The outline width, padding and corner radius use equation-local units before
+the actor's transform. A positive `outline` strokes the padded bounds. The
+default width of zero fills them. Fragment and whole-Typst highlight cues
+also accept `outline`.
+
 ## 14. Typst & Graphs
 
 **`Graph`**: Container mapping logical domains to physical bounds. Supports axes, optional grid lines, and ticks.

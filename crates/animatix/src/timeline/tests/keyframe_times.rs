@@ -56,7 +56,12 @@ fn test_keyframe_times_s_includes_highlight_fields() {
         .highlight_opacity
         .ensure(0.0)
         .add_keyframe(2500, 0.8, Easing::Linear);
+    let term = timeline.world_mut().ensure_highlight(id).terms.entry("x".into()).or_default();
+    term.fade_to(1700, 2300, 1.0, Easing::Linear);
+    term.fade_to(2000, 2100, 0.0, Easing::Linear);
     let times = timeline.keyframe_times_s();
+    assert!(times.contains(&1.7) && times.contains(&2.0) && times.contains(&2.1));
+    assert!(!times.contains(&2.3), "an interrupted fade stops at the next cue");
     assert!(times.contains(&0.5), "Got: {:?}", times);
     assert!(times.contains(&2.5), "Got: {:?}", times);
 }
@@ -124,7 +129,12 @@ fn test_keyframe_times_s_includes_effect_params() {
     effects.stages.push(stage);
     let id = timeline.world.spawn("test", "Rect");
     timeline.world.effects.insert(id, effects);
+    let term = timeline.world_mut().ensure_highlight(id).terms.entry("x".into()).or_default();
+    term.fade_to(1700, 2300, 1.0, Easing::Linear);
+    term.fade_to(2000, 2100, 0.0, Easing::Linear);
     let times = timeline.keyframe_times_s();
+    assert!(times.contains(&1.7) && times.contains(&2.0) && times.contains(&2.1));
+    assert!(!times.contains(&2.3), "an interrupted fade stops at the next cue");
     assert!(times.contains(&0.5), "Got: {:?}", times);
 }
 

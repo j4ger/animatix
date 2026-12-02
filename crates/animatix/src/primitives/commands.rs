@@ -83,6 +83,8 @@ pub enum RenderCommand {
         alpha: f32,
         /// Corner radius.
         corner_radius: f64,
+        /// Width of the outline in local units. Zero fills the rectangle.
+        outline: f64,
     },
     /// Rounded-rectangle drop shadow for cards and other rectangular surfaces.
     Shadow {
@@ -220,12 +222,14 @@ impl RenderCommand {
                 blend,
                 alpha,
                 corner_radius,
+                outline,
             } => execute_highlight_layer(
                 rect,
                 color,
                 blend,
                 alpha,
                 corner_radius,
+                outline,
                 scene,
                 transform,
                 opacity,
@@ -610,19 +614,29 @@ fn execute_highlight_layer(
     blend: &peniko::Mix,
     alpha: &f32,
     corner_radius: &f64,
+    outline: &f64,
     scene: &mut Scene,
     transform: &kurbo::Affine,
     opacity: f32,
 ) {
     let rounded = kurbo::RoundedRect::from_rect(*rect, *corner_radius);
+    let clip = if *outline > 0.0 {
+        kurbo::RoundedRect::from_rect(rect.inflate(*outline / 2.0, *outline / 2.0), 0.0)
+    } else {
+        rounded
+    };
     scene.push_layer(
         peniko::Fill::NonZero,
         peniko::BlendMode::new(*blend, peniko::Compose::SrcOver),
         *alpha * opacity,
         *transform,
-        &rounded,
+        &clip,
     );
-    scene.fill(peniko::Fill::NonZero, *transform, *color, None, &rounded);
+    if *outline > 0.0 {
+        scene.stroke(&kurbo::Stroke::new(*outline), *transform, *color, None, &rounded);
+    } else {
+        scene.fill(peniko::Fill::NonZero, *transform, *color, None, &rounded);
+    }
     scene.pop_layer();
 }
 

@@ -14,6 +14,7 @@ pub use geometry::{
     GeometryTracks, MaskClip, PlacementMode, PositionBinding, ResizeMode, SceneAnchor,
 };
 pub use highlight::HighlightTracks;
+pub(crate) use highlight::TermHighlightStyle;
 pub use shape::ShapeTracks;
 pub use style::StyleTracks;
 pub use text::{TextSpan, TextTracks, apply_split_text_animation};

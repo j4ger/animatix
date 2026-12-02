@@ -14,6 +14,7 @@ struct FragInfo {
     hl_opacity: f32,
     hl_padding: f32,
     hl_radius: f32,
+    outline: f32,
     hl_blend: peniko::Mix,
 }
 
@@ -43,6 +44,17 @@ impl Timeline {
             if let Some(key) = crate::timeline::property_id("equation_source") {
                 times.extend(self.world.property_plan(id).keyframe_times(key));
             }
+            let mut unresolved: std::collections::BTreeSet<_> = self
+                .world
+                .highlight(id)
+                .into_iter()
+                .flat_map(|h| {
+                    h.terms
+                        .iter()
+                        .filter(|(_, term)| term.authored_here)
+                        .map(|(name, _)| name.as_str())
+                })
+                .collect();
             for time_ms in times {
                 let frame = crate::primitives::RenderFrame {
                     paint_omissions: &[],
@@ -60,7 +72,13 @@ impl Timeline {
                             time_ms,
                             &self.equation_source(id, time_ms),
                         )
-                        .map(|_| ())
+                        .map(|formula| {
+                            if !unresolved.is_empty() {
+                                for name in formula.names.iter() {
+                                    unresolved.remove(name.as_str());
+                                }
+                            }
+                        })
                     } else {
                         Err(crate::renderer::error::RenderError::TextCompilation(
                             "equation_source and Fragment children cannot be used on the same Equation".into()
@@ -85,6 +103,11 @@ impl Timeline {
                         .with_ast_span(self.world.decl_span(id).cloned()),
                     );
                 }
+            }
+            for name in unresolved {
+                diagnostics.push(Diagnostic::error(DiagnosticCode::InvalidModifierValue, DiagnosticPhase::Build,
+                    format!("Equation '{label}' has no named term '{name}' in its equation_source states"))
+                    .with_subject(label).with_ast_span(self.world.decl_span(id).cloned()));
             }
         }
     }
@@ -235,6 +258,7 @@ impl Timeline {
                     hl_opacity: fragment.highlight_opacity,
                     hl_padding: fragment.highlight_padding,
                     hl_radius: fragment.highlight_radius,
+                    outline: ctx.highlight.map_or(0.0, |h| h.outline_at(time_ms)),
                     hl_blend: fragment.highlight_blend,
                 });
             }
@@ -470,6 +494,7 @@ fn equation_highlight(
     let [r, g, b, a] = animatix_text::f32_color_to_rgba8(&fragment.hl_color);
     Some(crate::primitives::RenderCommand::HighlightLayer {
         rect: bounds.inflate(padding, padding),
+        outline: f64::from(fragment.outline),
         color: peniko::Color::from_rgba8(r, g, b, a),
         blend: fragment.hl_blend,
         alpha,

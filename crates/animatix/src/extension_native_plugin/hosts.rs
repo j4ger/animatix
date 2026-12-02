@@ -271,6 +271,7 @@ pub(crate) unsafe extern "C" fn native_append_highlight(
     let rect = kurbo::Rect::new(command.rect[0], command.rect[1], command.rect[2], command.rect[3]);
     let blend = native_blend_from_code(command.blend);
     host.commands.push(crate::primitives::RenderCommand::HighlightLayer {
+        outline: 0.0,
         rect,
         color: native_color(command.color),
         blend,

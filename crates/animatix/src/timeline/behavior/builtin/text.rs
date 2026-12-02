@@ -120,6 +120,7 @@ fn evaluate_text_kind(
                         255,
                     );
                     commands.push(RenderCommand::HighlightLayer {
+                        outline: f64::from(highlight.outline_at(ctx.time_ms)),
                         rect: hl_rect,
                         color: hl_color,
                         blend: hl_blend,

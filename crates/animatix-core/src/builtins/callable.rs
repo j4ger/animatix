@@ -353,9 +353,11 @@ fn timeline_catalog() -> Vec<CallableDescriptor> {
                 ),
                 opt("padding", T::Num),
                 opt("radius", T::Num),
+                opt("outline", T::Num),
+                opt("term", T::Str),
             ],
         ),
-        timeline("unhighlight", "Effects", "Remove a highlight.", vec![]),
+        timeline("unhighlight", "Effects", "Remove a highlight.", vec![opt("term", T::Str)]),
         timeline("swap", "Reorder", "Exchange two actors' layout positions.", vec![]),
         timeline(
             "reorder",

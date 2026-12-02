@@ -53,16 +53,49 @@ impl Timeline {
         scene: &mut crate::scene::Scene,
     ) {
         let source = self.equation_source(id, time);
+        let mut highlights = Vec::new();
+        let term_tracks = self.world.highlight(id).filter(|h| !h.terms.is_empty());
+        let mut highlight = |name: &str, glyphs: &[TextPath], visibility: f32| {
+            let Some(term) = term_tracks.and_then(|h| h.terms.get(name)) else {
+                return;
+            };
+            let alpha = term.opacity_at(time) * visibility;
+            if alpha <= 0.001 {
+                return;
+            }
+            let Some((_, style)) = term.styles.range(..=time).next_back() else {
+                return;
+            };
+            let Some(bounds) = glyphs
+                .iter()
+                .filter(|g| {
+                    g.opacity > 0.0
+                        && g.color[3] > 0
+                        && g.bounds.width() > 0.0
+                        && g.bounds.height() > 0.0
+                })
+                .map(|g| g.bounds)
+                .reduce(|a, b| a.union(b))
+            else {
+                return;
+            };
+            let [r, g, b, a] = animatix_text::f32_color_to_rgba8(&style.color);
+            let padding = f64::from(style.padding.max(0.0));
+            highlights.push(RenderCommand::HighlightLayer {
+                rect: bounds.inflate(padding, padding),
+                color: peniko::Color::from_rgba8(r, g, b, a),
+                blend: crate::timeline::actions::highlight::parse_blend_mode(&style.blend),
+                alpha,
+                corner_radius: f64::from(style.radius.max(0.0)),
+                outline: f64::from(style.outline),
+            });
+        };
         let paths = match self.compile_source_equation(id, time, &source) {
             Ok(compiled) => {
-                self.previous_source(id, time, &source)
-                    .and_then(|(previous, progress)| {
-                        // The build validates all authored sources. If an older source
-                        // still fails at a sampled typography, keep the current frame.
+                let previous =
+                    self.previous_source(id, time, &source).and_then(|(previous, progress)| {
                         match self.compile_source_equation(id, time, &previous) {
-                            Ok(previous) => {
-                                Some(tween_formula(&previous, &compiled, progress).into())
-                            },
+                            Ok(from) => Some((from, progress)),
                             Err(error) => {
                                 tracing::warn!(
                                     "could not compile previous equation_source: {error}"
@@ -70,8 +103,17 @@ impl Timeline {
                                 None
                             },
                         }
-                    })
-                    .unwrap_or_else(|| Arc::clone(&compiled.glyphs))
+                    });
+                if let Some((from, progress)) = previous {
+                    tween_formula(&from, &compiled, progress, &mut highlight).into()
+                } else {
+                    if term_tracks.is_some() {
+                        for (index, name) in compiled.names.iter().enumerate() {
+                            highlight(name, group(&compiled, index), 1.0);
+                        }
+                    }
+                    Arc::clone(&compiled.glyphs)
+                }
             },
             Err(error) => {
                 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
@@ -86,6 +128,7 @@ impl Timeline {
                 return;
             },
         };
+        super::draw_highlights(&highlights, true, scene, &transform, opacity);
         RenderCommand::Text {
             paths,
             fill_gradient: None,
@@ -94,6 +137,7 @@ impl Timeline {
             hardware_layout: None,
         }
         .execute(scene, &transform, opacity);
+        super::draw_highlights(&highlights, false, scene, &transform, opacity);
     }
 
     fn previous_source(&self, id: EntityId, time: u64, source: &str) -> Option<(String, f64)> {
@@ -116,9 +160,15 @@ impl Timeline {
     }
 }
 
-fn tween_formula(from: &CachedGroupedText, to: &CachedGroupedText, progress: f64) -> Vec<TextPath> {
+fn tween_formula(
+    from: &CachedGroupedText,
+    to: &CachedGroupedText,
+    progress: f64,
+    mut highlight: impl FnMut(&str, &[TextPath], f32),
+) -> Vec<TextPath> {
     let mut out = Vec::with_capacity(from.glyphs.len().max(to.glyphs.len()));
     for (old_index, name) in from.names.iter().enumerate() {
+        let start = out.len();
         let old = group(from, old_index);
         if let Some(index) = to.names.iter().position(|next| next == name) {
             let new = group(to, index);
@@ -137,13 +187,17 @@ fn tween_formula(from: &CachedGroupedText, to: &CachedGroupedText, progress: f64
                 append(&mut out, old, offset * progress, 1.0 - progress);
                 append(&mut out, new, -offset * (1.0 - progress), progress);
             }
+            highlight(name, &out[start..], 1.0);
         } else {
             append(&mut out, old, Vec2::ZERO, 1.0 - progress);
+            highlight(name, &out[start..], (1.0 - progress) as f32);
         }
     }
     for (new_index, name) in to.names.iter().enumerate() {
         if !from.names.contains(name) {
+            let start = out.len();
             append(&mut out, group(to, new_index), Vec2::ZERO, progress);
+            highlight(name, &out[start..], progress as f32);
         }
     }
     tween_unmarked(&mut out, from, to, progress);
@@ -248,7 +302,7 @@ mod tests {
         };
         let old = formula(vec![glyph.clone(), glyph.clone()]);
         let new = formula(vec![clipped, glyph]);
-        let paths = tween_formula(&old, &new, 0.25);
+        let paths = tween_formula(&old, &new, 0.25, |_, _, _| {});
         assert_eq!(paths.len(), 3);
         assert_eq!(paths[0].opacity, 0.25);
         assert_eq!(paths[0].clips.len(), 1, "the incoming clipped glyph paints below the match");

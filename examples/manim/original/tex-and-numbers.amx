@@ -30,11 +30,6 @@ let phase = (time, start, end) => smooth(linear_progress(time, start, end))
   power_note: Text, at: (654, 48), text_anchor: "left", text: "Exponent p = 2.00",
     font_size: 23, color: red_ink, opacity: 0
 
-  x_flash: Rect, at: (366, 36), size: (22, 27), corner_radius: 3, fill_opacity: 0,
-    stroke: red_ink, stroke_width: 2, opacity: 0
-  y_flash: Rect, at: (471, 36), size: (22, 27), corner_radius: 3, fill_opacity: 0,
-    stroke: red_ink, stroke_width: 2, opacity: 0
-
   always {
     radius = 2 - phase(t, 0, 2) + phase(t, 2, 4)
     exponent = 2 + 2 * phase(t, 5.2, 6.2)
@@ -47,18 +42,20 @@ let phase = (time, start, end) => smooth(linear_progress(time, start, end))
 
 #4s
   fade_in(target: power_note, duration: 200ms)
-  fade_in(target: x_flash, duration: 100ms)
+  highlight(target: expression, term: "px", outline: 2.5, padding: 5, radius: 3,
+    color: red_ink, blend: normal, duration: 100ms)
   expression.equation_source = r#"$ abs(x)^#term("px", text(fill: rgb("FC6255"))[$2$]) + abs(y)^#term("py", $2$) = $"#
 
 #4.2s
-  fade_in(target: y_flash, duration: 100ms)
+  highlight(target: expression, term: "py", outline: 2.5, padding: 5, radius: 3,
+    color: red_ink, blend: normal, duration: 100ms)
   expression.equation_source = r#"$ abs(x)^#term("px", text(fill: rgb("FC6255"))[$2$]) + abs(y)^#term("py", text(fill: rgb("FC6255"))[$2$]) = $"#
 
 #4.35s
-  fade_out(target: x_flash, duration: 200ms)
+  unhighlight(target: expression, term: "px", duration: 200ms)
 
 #4.55s
-  fade_out(target: y_flash, duration: 200ms)
+  unhighlight(target: expression, term: "py", duration: 200ms)
 
 #5s
   expression.equation_source = r#"$ abs(x)^#term("px", text(fill: rgb("FC6255"))[$p$]) + abs(y)^#term("py", text(fill: rgb("FC6255"))[$p$]) = $"#
