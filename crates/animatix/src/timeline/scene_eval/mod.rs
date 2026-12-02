@@ -10,6 +10,7 @@ mod actor_draw;
 mod actor_paths;
 mod frame;
 mod frame_render;
+mod plot_visibility;
 mod render;
 mod snapshot;
 mod solo;

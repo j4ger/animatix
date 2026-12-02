@@ -128,7 +128,7 @@ impl Timeline {
         vector_paths
     }
 
-    fn frame_curve_stroke(
+    pub(super) fn frame_curve_stroke(
         &self,
         id: EntityId,
         plot: &crate::timeline::plot::ProceduralPlot,

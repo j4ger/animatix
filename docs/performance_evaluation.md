@@ -101,6 +101,49 @@ Criterion group above measures frame-environment time in isolation. The
 editor probe reduced the matching candidates for `g.ro` from 53 to 1.
 Completion latency varied between runs.
 
+### Offscreen dynamic PlotCurve workloads
+
+Run `cargo bench --locked -p animatix --bench plot_visibility` for the four
+`plot_visibility_64` rows. The focused target is independent of the quick
+regression suite. Each iteration evaluates a new time in a 120-frame sequence
+at 60 Hz. The graph contains 64 time-dependent sine curves.
+A Cartesian and a parametric function produce the same geometry. Each runs
+with the graph centered on a 960 × 540 viewport and with the graph translated
+fully to its right. The measurement includes CPU frame evaluation and scene
+encoding. Rasterization and readback run separately.
+
+Two paired runs on an AMD EPYC 9V74 used optimized bench builds
+(`CARGO_PROFILE_BENCH_DEBUG=0`), pinned to CPU 2 on a shared host. The two
+binaries came from the same source snapshot with only the viewport rejection
+enabled or disabled. Each case used one second of warm-up, three seconds of
+measurement and 35 Criterion samples. Run two reversed the order of the
+binaries. The table gives the range of the two point estimates in microseconds
+per frame.
+
+| Curve | Graph position | Rejection disabled | Rejection enabled |
+|---|---|---:|---:|
+| Cartesian | Visible | 394–418 | 400–417 |
+| Cartesian | Offscreen | 410–412 | 8.4–8.9 |
+| Parametric | Visible | 409–419 | 408–413 |
+| Parametric | Offscreen | 392–394 | 397–401 |
+
+Skipping these 64 offscreen Cartesian curves saved about 0.40 ms per frame.
+The controls continued to sample their curves. The shared-host timings do
+not establish a change in visible-curve or parametric performance.
+
+A Cartesian sampler visits only its graph's x interval. For viewport-only
+playback, the engine can skip sampling when both mapped interval endpoints
+and the widest possible stroke join lie left or right of the canvas. The
+test uses the sampler's axis map, the accumulated transform (including the
+camera), and the current stroke width. It uses this shortcut only when local
+y contributes zero to screen x. A curve can still exceed the host's height.
+Rotations or shears that mix y into x, unrestricted output coordinates
+(parametric or polar), and implicit curves retain normal evaluation.
+
+Inspection, hit testing, and unbounded snapshot capture keep their geometry.
+Scenes with geometry consumers such as callouts, effects, or projection also
+keep evaluated paths and bounds.
+
 ### Full-pipeline measurement contract, revision 2
 
 The historical `simple_build_only` and `reactive_build_only` included parsing

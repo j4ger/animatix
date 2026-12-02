@@ -557,14 +557,14 @@ impl Timeline {
             && coeffs[4] - half_extent < scene_dimensions.width as f64
             && coeffs[5] + half_extent > 0.0
             && coeffs[5] - half_extent < scene_dimensions.height as f64;
-        // A PlotCurve samples in its host graph’s coordinates. Its own layout box
-        // cannot bound its ink, especially under a zoom or an off-domain function.
         if !draws_self
             || (!is_visible
-                && !self.world.caps(node_id).is_plot_curve()
                 && !self.eval_caches.capturing_subtree.get()
                 && !self.world.snapshots.contains(node_id)
-                && !node_overrides.is_some_and(|values| values.contains_key("commands")))
+                && !node_overrides.is_some_and(|values| values.contains_key("commands"))
+                && (!self.world.caps(node_id).is_plot_curve()
+                    || (program_items.is_none()
+                        && self.cartesian_ink_outside_viewport(node_id, local_transform, frame))))
         {
             return (local_transform, opacity);
         }

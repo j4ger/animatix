@@ -476,6 +476,8 @@ pub(crate) struct EvalCaches {
     needs_frame_env: std::cell::Cell<Option<bool>>,
     /// Memoized whether this scene may use a filter backend; cleared by mutation.
     pub(crate) needs_filter_backend: std::cell::Cell<Option<bool>>,
+    /// Whether viewport-only evaluation can omit offscreen plot ink and its precise bounds.
+    can_cull_plot_ink: std::cell::Cell<Option<bool>>,
     /// Precomputed frame-env injection plan; see `timeline_impl::cache`.
     env_injection_plan: std::cell::RefCell<Option<std::sync::Arc<timeline_impl::EnvInjectionPlan>>>,
     /// The scene's background color for this frame, sampled once and read by the

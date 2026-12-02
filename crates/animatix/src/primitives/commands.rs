@@ -430,6 +430,8 @@ fn execute_paths(paths: &[VelloPath], scene: &mut Scene, transform: &kurbo::Affi
     }
 }
 
+pub(crate) const PATH_MITER_LIMIT: f64 = 10.0;
+
 pub(super) fn path_stroke(path: &VelloPath, width: f32) -> kurbo::Stroke {
     let cap = match path.line_cap {
         1 => kurbo::Cap::Round,
@@ -449,7 +451,7 @@ pub(super) fn path_stroke(path: &VelloPath, width: f32) -> kurbo::Stroke {
     kurbo::Stroke {
         width: f64::from(width),
         join,
-        miter_limit: 10.0,
+        miter_limit: PATH_MITER_LIMIT,
         start_cap: cap,
         end_cap: cap,
         dash_pattern: dash.into(),

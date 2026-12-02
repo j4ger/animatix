@@ -96,6 +96,10 @@ name = "frame"
 harness = false
 
 [[bench]]
+name = "plot_visibility"
+harness = false
+
+[[bench]]
 name = "stage"
 harness = false
 
