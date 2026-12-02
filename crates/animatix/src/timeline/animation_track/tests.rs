@@ -225,7 +225,7 @@ fn test_field_ref_font_style_returns_string() {
 fn test_field_ref_text_paths_returns_text_paths() {
     // The text tier lives in the `World.text` component, so the typed slot is
     // reachable through the world field bundle and not from a bare track.
-    let (mut timeline, id) = timeline_with_actor("test", "Text");
+    let (timeline, id) = timeline_with_actor("test", "Text");
     let fields = timeline.world().fields(id).expect("entity fields");
     let rf = fields.field_ref(ActorField::TextPaths);
     assert!(matches!(rf.unwrap(), TrackFieldRef::TextPaths(_)));
@@ -309,7 +309,7 @@ fn test_max_keyframe_time_returns_max_across_all_fields() {
 
 #[test]
 fn test_max_keyframe_time_returns_none_for_empty_track() {
-    let (mut timeline, id) = timeline_with_actor("test", "Rect");
+    let (timeline, id) = timeline_with_actor("test", "Rect");
     assert_eq!(timeline.world().max_keyframe_time(id), None);
 }
 
@@ -345,7 +345,7 @@ fn test_font_metrics_reach_the_world_tier() {
 
 #[test]
 fn test_has_any_keyframes_returns_false_for_empty_track() {
-    let (mut timeline, id) = timeline_with_actor("test", "Rect");
+    let (timeline, id) = timeline_with_actor("test", "Rect");
     assert!(!timeline.world().has_any_keyframes(id));
 }
 
@@ -639,7 +639,7 @@ fn test_track_field_ref_keyframe_easing() {
 
 #[test]
 fn test_track_field_ref_keyframe_count_none_for_empty() {
-    let (mut timeline, id) = timeline_with_actor("test", "Rect");
+    let (timeline, id) = timeline_with_actor("test", "Rect");
     let fields = timeline.world().fields(id).expect("entity fields");
     let rf = fields.field_ref(ActorField::Opacity).unwrap();
     assert_eq!(rf.keyframe_count(), 0);
@@ -647,7 +647,7 @@ fn test_track_field_ref_keyframe_count_none_for_empty() {
 
 #[test]
 fn test_track_field_ref_evaluate_value_none_for_position_binding() {
-    let (mut timeline, id) = timeline_with_actor("test", "Rect");
+    let (timeline, id) = timeline_with_actor("test", "Rect");
     let fields = timeline.world().fields(id).expect("entity fields");
     let rf = fields.field_ref(ActorField::PositionBinding).unwrap();
     assert!(rf.evaluate_value(0).is_none());
