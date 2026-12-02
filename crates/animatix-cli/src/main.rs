@@ -292,7 +292,7 @@ enum Commands {
         /// Minimum ink fraction for a frame to be included in the storyboard (default: 0.005)
         #[arg(long, default_value_t = 0.005)]
         min_ink: f64,
-        /// Skip rendering and use time-in-interval midpoints
+        /// Skip the ink scan when choosing automatic samples
         #[arg(long)]
         fast: bool,
         /// Draw per-node content bounding boxes for debugging

@@ -5,7 +5,9 @@ use animatix::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
 use tracing::info;
 
 mod cuts;
+mod interval;
 pub use cuts::render_storyboard_cuts;
+pub use interval::render_storyboard_interval;
 
 use super::ExportError;
 use crate::offscreen::{OffscreenRenderer, RenderedFrame};
@@ -402,6 +404,27 @@ fn render_composition_sample(
     }
 }
 
+fn render_target_sample(
+    renderer: &mut OffscreenRenderer,
+    target: &BuildTarget,
+    time_s: f64,
+    dims: SceneDimensions,
+    debug: DebugRenderOptions,
+    idx: usize,
+) -> Result<RenderedFrame, ExportError> {
+    match target {
+        BuildTarget::SingleScene(timeline) => renderer
+            .render_canvas(timeline, time_s, dims, debug)
+            .map_err(|message| ExportError::FrameRender {
+                frame: idx,
+                message,
+            }),
+        BuildTarget::MultiScene(comp) => {
+            render_composition_sample(renderer, comp, time_s, dims, debug, idx)
+        },
+    }
+}
+
 /// Render matching timestamps in two columns, with the original on the left.
 /// Each source is rendered at its own resolution before it is fit into a tile.
 pub fn render_storyboard_comparison(
@@ -426,22 +449,8 @@ pub fn render_storyboard_comparison(
     for &time_s in &settings.times {
         for (label, (target, dims)) in [("Before", before), ("After", after)] {
             let idx = panels.len();
-            let frame = match target {
-                BuildTarget::SingleScene(timeline) => renderer
-                    .render_canvas(timeline, time_s, dims, debug_options)
-                    .map_err(|message| ExportError::FrameRender {
-                        frame: idx,
-                        message,
-                    })?,
-                BuildTarget::MultiScene(composition) => render_composition_sample(
-                    &mut renderer,
-                    composition,
-                    time_s,
-                    dims,
-                    debug_options,
-                    idx,
-                )?,
-            };
+            let frame =
+                render_target_sample(&mut renderer, target, time_s, dims, debug_options, idx)?;
             panels.push(PanelMeta {
                 time_s,
                 label: format!("{label} {:.2}s", time_s),

@@ -8,6 +8,7 @@ use tracing::{error, info};
 
 use crate::build::load_and_build;
 use crate::extensions::CliExtensions;
+use crate::review::samples::all_keyframe_times;
 mod comparison;
 mod handoff;
 
@@ -141,24 +142,13 @@ pub(crate) fn render_storyboard(
     let stem = input.file_stem().and_then(|s| s.to_str()).unwrap_or("storyboard");
     let output_file = output.unwrap_or_else(|| PathBuf::from(format!("{}_storyboard.png", stem)));
 
-    let (sample_times, cut_clock) = match sampling {
-        Sampling::Handoff(from) => (handoff::sample_times(&target, from)?, None),
-        Sampling::Times(times) => (times, None),
-        Sampling::Auto => (select_storyboard_times(&target, max_frames, min_ink, fast), None),
-        Sampling::Cuts { fps, hold } => {
-            let authored_end = (hold == 0.0).then(|| target.duration_s());
-            let end = super::render::resolve_duration(authored_end, &target, hold, 0.5);
-            (Vec::new(), Some((fps, end)))
-        },
-    };
-
-    let settings = export::StoryboardSettings {
+    let mut settings = export::StoryboardSettings {
         cols,
         tile_width,
         tile_height,
         render_width,
         render_height,
-        times: sample_times,
+        times: Vec::new(),
         gutter: 8,
         margin: 12,
         header_height: 24,
@@ -170,21 +160,63 @@ pub(crate) fn render_storyboard(
         ..Default::default()
     };
 
-    let result = match (&target, cut_clock) {
-        (BuildTarget::MultiScene(comp), Some((fps, end))) => {
+    let duration = target.duration_s();
+    let render_at = |times, mut settings: export::StoryboardSettings| {
+        settings.times = times;
+        match &target {
+            BuildTarget::SingleScene(timeline) => export::render_storyboard_timeline(
+                timeline.clone(),
+                &settings,
+                &output_file,
+                debug_options,
+            ),
+            BuildTarget::MultiScene(comp) => {
+                export::render_storyboard_composition(comp, &settings, &output_file, debug_options)
+            },
+        }
+    };
+    let result = match sampling {
+        Sampling::Cuts { fps, hold } => {
+            let BuildTarget::MultiScene(comp) = &target else {
+                return Err("--cuts requires a composition with named scenes".into());
+            };
+            let authored_end = (hold == 0.0).then_some(duration);
+            let end = super::render::resolve_duration(authored_end, &target, hold, 0.5);
             export::render_storyboard_cuts(comp, fps, end, &settings, &output_file, debug_options)
         },
-        (BuildTarget::SingleScene(_), Some(_)) => {
-            return Err("--cuts requires a composition with named scenes".into());
+        Sampling::Auto if max_frames == 0 => return Err("--max-frames must be positive".into()),
+        Sampling::Auto if !all_keyframe_times(&target).iter().any(|&t| t > 0.0 && t < duration) => {
+            // Probe eighths of a cue-free interval. Fast mode only renders candidates
+            // that fit within the requested contact sheet.
+            const PROBE_COUNT: usize = 9;
+            let count = if max_frames < 3 || fast {
+                max_frames.min(PROBE_COUNT)
+            } else {
+                PROBE_COUNT
+            };
+            settings.times = if count == 1 || duration <= 0.0 {
+                vec![duration]
+            } else {
+                (0..count).map(|i| duration * (i as f64 / (count - 1) as f64)).collect()
+            };
+            export::render_storyboard_interval(
+                &target,
+                &settings,
+                max_frames,
+                &output_file,
+                debug_options,
+                |frame| {
+                    fast || FrameView::new(frame.width, frame.height, &frame.rgba).is_some_and(
+                        |view| f64::from(frame_ink_fraction(&view, DEFAULT_TOLERANCE)) >= min_ink,
+                    )
+                },
+            )
         },
-        (BuildTarget::SingleScene(timeline), None) => export::render_storyboard_timeline(
-            timeline.clone(),
-            &settings,
-            &output_file,
-            debug_options,
-        ),
-        (BuildTarget::MultiScene(comp), None) => {
-            export::render_storyboard_composition(comp, &settings, &output_file, debug_options)
+        Sampling::Handoff(from) => render_at(handoff::sample_times(&target, from)?, settings),
+        Sampling::Times(times) => render_at(times, settings),
+        Sampling::Auto if max_frames == 1 => render_at(vec![duration], settings),
+        Sampling::Auto => {
+            render_at(select_storyboard_times(&target, max_frames, min_ink, fast), settings)
         },
     };
 
@@ -194,29 +226,13 @@ pub(crate) fn render_storyboard(
 /// Automatically select a diverse set of keyframe beat timestamps and the resting frame.
 pub(crate) fn compute_auto_storyboard_times(target: &BuildTarget, max_frames: usize) -> Vec<f64> {
     let max_frames = max_frames.max(2);
-    let (mut key_times, duration_s) = match target {
-        BuildTarget::SingleScene(timeline) => {
-            let kt: Vec<f64> = timeline.keyframe_times_s().into_iter().collect();
-            (kt, timeline.playback_duration_seconds())
-        },
-        BuildTarget::MultiScene(comp) => {
-            let mut kt = Vec::new();
-            for (name, scene) in &comp.scenes {
-                let start_s = comp.scene_start_times.get(name).copied().unwrap_or(0.0);
-                kt.push(start_s);
-                for t in scene.timeline.keyframe_times_s() {
-                    kt.push(animatix::time::add_seconds(start_s, t));
-                }
-            }
-            (kt, comp.global_duration_s)
-        },
-    };
+    let mut key_times = all_keyframe_times(target);
+    let duration_s = target.duration_s();
 
     if duration_s <= 0.001 {
         return vec![0.0];
     }
 
-    key_times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     key_times.dedup_by(|a, b| (*a - *b).abs() < 0.001);
 
     if key_times.is_empty() {
@@ -292,29 +308,13 @@ pub(crate) fn select_storyboard_times(
     fast: bool,
 ) -> Vec<f64> {
     let max_frames = max_frames.max(2);
-    let (mut key_times, duration_s) = match target {
-        BuildTarget::SingleScene(timeline) => {
-            let kt: Vec<f64> = timeline.keyframe_times_s().into_iter().collect();
-            (kt, timeline.playback_duration_seconds())
-        },
-        BuildTarget::MultiScene(comp) => {
-            let mut kt = Vec::new();
-            for (name, scene) in &comp.scenes {
-                let start_s = comp.scene_start_times.get(name).copied().unwrap_or(0.0);
-                kt.push(start_s);
-                for t in scene.timeline.keyframe_times_s() {
-                    kt.push(animatix::time::add_seconds(start_s, t));
-                }
-            }
-            (kt, comp.global_duration_s)
-        },
-    };
+    let mut key_times = all_keyframe_times(target);
+    let duration_s = target.duration_s();
 
     if duration_s <= 0.001 {
         return vec![0.0];
     }
 
-    key_times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     key_times.dedup_by(|a, b| (*a - *b).abs() < 0.001);
 
     let mut boundaries = vec![0.0];

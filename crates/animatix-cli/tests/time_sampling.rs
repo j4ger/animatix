@@ -271,3 +271,51 @@ fn gif_uses_the_export_grid_without_accumulating_delay_error() {
         assert_eq!(elapsed, 2000);
     }
 }
+
+#[test]
+fn automatic_storyboards_show_continuous_motion_and_collapse_static_tiles() {
+    if animatix_render::offscreen::OffscreenRenderer::new().is_err() {
+        assert!(std::env::var_os("ANIMATIX_REQUIRE_GPU").is_none(), "GPU required");
+        return;
+    }
+    let scene = "config { canvas_size: (64,64), duration: 2 }\n#0s\nactor: Rect, at: (12,32), size: (10,10), color: white\n";
+    let (directory, input) = common::temp_project("continuous-board", scene);
+    let motion = format!("{scene}  always {{ actor.at = (12 + 20 * t,32) }}\n");
+    let out = directory.path().join("board.png");
+    let render = |source: &str, options: &[&str]| {
+        std::fs::write(&input, source).unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
+            .args([
+                "storyboard",
+                "--tile-width",
+                "64",
+                "--tile-height",
+                "64",
+                "--cols",
+                "1",
+            ])
+            .args(options)
+            .arg(&input)
+            .arg("-o")
+            .arg(&out)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        image::open(&out).unwrap().to_rgba8()
+    };
+    for mode in [&["--max-frames", "3"][..], &["--fast", "--max-frames", "3"]] {
+        let grid = render(&motion, mode);
+        assert_eq!(grid.dimensions(), (88, 304));
+        // Sample the actor's actual opening, midpoint and final position.
+        for (row, x) in [12, 32, 52].into_iter().enumerate() {
+            let y = 12 + row as u32 * 96 + 24 + 32;
+            assert!(grid.get_pixel(12 + x, y)[0] > 200);
+            assert!(grid.get_pixel(12 + if x == 12 { 52 } else { 12 }, y)[0] < 50);
+        }
+        assert_eq!(render(scene, mode).dimensions(), (88, 112));
+    }
+    let rest = render(&motion, &["--max-frames", "1"]);
+    assert_eq!(rest.dimensions(), (88, 112));
+    assert!(rest.get_pixel(64, 68)[0] > 200);
+    assert_eq!(render(scene, &["--times", "0,1,2"]).dimensions(), (88, 304));
+}
