@@ -61,7 +61,7 @@ let magnification = 2
 #1.45s
   camera.zoom = magnification [1.4s, ease: ease_in_out]
   // Ease into the moving point, hold through both marked zeros, then release.
-  camera.follow = tracer.center [9.5s, anchor: (0.5, 0.5), ramp: 0.15, ease: ease_in_out]
+  camera.follow = tracer.center [9.5s, anchor: (0.5, 0.5), ramp: 0.15, lead: (96, 0), ease: ease_in_out]
 
 #2.9s
   fade_in(target: rising, duration: 0.3s)

@@ -1338,6 +1338,8 @@ camera.follow = marker.center [4s, anchor: (0.4, 0.5), ramp: 0.15, ease: ease_in
 camera.zoom = 1.8 [600ms]
 ```
 
+Optional `lead: (96, 0)` reserves up to 96 screen pixels in the direction of horizontal travel. Each axis has an independent nonnegative limit. A centered 400 ms motion sample, clipped to the shot, smoothly recenters a stationary subject and is independent of playback order.
+
 The shot samples the named actor point after frame-local motion and uses the
 current zoom, rotation and target layer's parallax. The authored pan is an
 additional screen translation on the full-speed layer; it can carry a small

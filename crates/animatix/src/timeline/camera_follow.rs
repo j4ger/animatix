@@ -19,6 +19,7 @@ struct FollowShot {
     actor: EntityId,
     point: ActorPoint,
     anchor: [f64; 2],
+    lead: [f64; 2],
     ramp: f64,
     easing: Easing,
 }
@@ -79,6 +80,7 @@ impl Timeline {
         }
         let mut anchor = [0.5, 0.5];
         let mut ramp = 0.0;
+        let mut lead = [0.0, 0.0];
         for modifier in modifiers {
             match modifier.name.as_deref() {
                 Some("anchor") => match super::evaluate_expr(&modifier.value, env) {
@@ -88,6 +90,16 @@ impl Timeline {
                     _ => {
                         return Err(invalid(
                             "camera.follow anchor expects a normalized (x, y) pair in [0, 1]",
+                        ));
+                    },
+                },
+                Some("lead") => match super::evaluate_expr(&modifier.value, env) {
+                    Ok(Value::Vec2(pair)) if pair.iter().all(|v| v.is_finite() && *v >= 0.0) => {
+                        lead = pair
+                    },
+                    _ => {
+                        return Err(invalid(
+                            "camera.follow lead expects nonnegative pixel limits (x, y)",
                         ));
                     },
                 },
@@ -109,6 +121,7 @@ impl Timeline {
                 actor: id,
                 point,
                 anchor,
+                lead,
                 ramp,
                 easing,
             },
@@ -121,6 +134,7 @@ impl Timeline {
         time: u64,
         dims: SceneDimensions,
         overrides: &mut ModifierOverrides,
+        env: Option<&Environment>,
     ) {
         let Some((&start, shot)) = self.camera.follows.0.range(..=time).next_back() else {
             return;
@@ -128,7 +142,8 @@ impl Timeline {
         if time >= shot.end {
             return;
         }
-        let frame = Self::point_query_frame(time, dims, overrides);
+        let mut frame = Self::point_query_frame(time, dims, overrides);
+        frame.frame_env = env;
         let Some(target) = self.actor_point(shot.actor, shot.point, &frame, false) else {
             return;
         };
@@ -148,7 +163,42 @@ impl Timeline {
         } else {
             1.0
         };
-        let pan = camera.tracking_pan(target, anchor, weight, strength);
+        // A centered 400 ms window is independent of playback order and leads into
+        // starts and turns. Measure motion in today's camera basis, excluding camera motion.
+        let mut aim = anchor;
+        if shot.lead != [0.0, 0.0] {
+            let resolver = super::callout_geometry::FrameTargetResolver {
+                timeline: self,
+                frame: &frame,
+            };
+            if let (Some(before), Some(after)) = (
+                resolver.scene_point_at(
+                    shot.actor,
+                    shot.point,
+                    time.saturating_sub(200).max(start),
+                ),
+                resolver.scene_point_at(
+                    shot.actor,
+                    shot.point,
+                    time.saturating_add(200).min(shot.end),
+                ),
+            ) {
+                let transform = camera.for_layer(weight);
+                let travel = transform * after - transform * before;
+                let offset = |pixels: f64, limit: f64| {
+                    if limit > 0.0 {
+                        limit * (pixels / limit).tanh()
+                    } else {
+                        0.0
+                    }
+                };
+                aim -= kurbo::Vec2::new(
+                    offset(travel.x, shot.lead[0]),
+                    offset(travel.y, shot.lead[1]),
+                );
+            }
+        }
+        let pan = camera.tracking_pan(target, aim, weight, strength);
         overrides
             .entry(super::camera::CAMERA_TARGET.into())
             .or_default()

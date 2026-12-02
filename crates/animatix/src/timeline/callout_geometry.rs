@@ -46,22 +46,8 @@ pub(crate) struct FrameTargetResolver<'a, 'f> {
     pub frame: &'a crate::primitives::RenderFrame<'f>,
 }
 
-impl TargetResolver for FrameTargetResolver<'_, '_> {
-    fn target_bounds(
-        &self,
-        name: &str,
-        time_ms: u64,
-        scene_dimensions: SceneDimensions,
-    ) -> Option<([f32; 2], [f32; 2])> {
-        self.timeline.target_bounds(name, time_ms, scene_dimensions)
-    }
-
-    fn world_to_particle_space(&self, id: super::EntityId) -> Option<kurbo::Affine> {
-        let (transform, _) = self.timeline.actor_point_transform(id, self.frame, false);
-        (transform.determinant().abs() > f64::EPSILON).then(|| transform.inverse())
-    }
-
-    fn particle_birth_point(
+impl FrameTargetResolver<'_, '_> {
+    pub(crate) fn scene_point_at(
         &self,
         id: super::EntityId,
         point: super::ActorPoint,
@@ -91,13 +77,38 @@ impl TargetResolver for FrameTargetResolver<'_, '_> {
                     &mut env,
                     &mut overrides,
                 ) {
-                    tracing::warn!("particle origin modifier at {ms}ms: {error:?}");
+                    tracing::warn!("actor point modifier at {ms}ms: {error:?}");
                     return None;
                 }
             }
         }
         let frame = Timeline::point_query_frame(ms, dims, &overrides);
         self.timeline.actor_point(id, point, &frame, false)
+    }
+}
+
+impl TargetResolver for FrameTargetResolver<'_, '_> {
+    fn target_bounds(
+        &self,
+        name: &str,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+    ) -> Option<([f32; 2], [f32; 2])> {
+        self.timeline.target_bounds(name, time_ms, scene_dimensions)
+    }
+
+    fn world_to_particle_space(&self, id: super::EntityId) -> Option<kurbo::Affine> {
+        let (transform, _) = self.timeline.actor_point_transform(id, self.frame, false);
+        (transform.determinant().abs() > f64::EPSILON).then(|| transform.inverse())
+    }
+
+    fn particle_birth_point(
+        &self,
+        id: super::EntityId,
+        point: super::ActorPoint,
+        ms: u64,
+    ) -> Option<kurbo::Point> {
+        self.scene_point_at(id, point, ms)
     }
 
     fn actor_point(&self, id: super::EntityId, point: super::ActorPoint) -> Option<kurbo::Point> {

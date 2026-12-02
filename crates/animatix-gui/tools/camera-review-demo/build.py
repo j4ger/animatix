@@ -24,7 +24,7 @@ def build(cli, output, scratch):
     source = SCENE.read_text()
     shot = re.search(
         r"^#([\d.]+)s\n(?:(?!^#)[\s\S])*?^  camera.follow = (\w+)\.center "
-        r"\[([\d.]+)s, anchor: \(([\d.]+), ([\d.]+)\), ramp: ([\d.]+), ease: (\w+)\]",
+        r"\[([\d.]+)s, anchor: \(([\d.]+), ([\d.]+)\), ramp: ([\d.]+), (?:lead: \([^)]*\), )?ease: (\w+)\]",
         source, re.MULTILINE,
     )
     if not shot:

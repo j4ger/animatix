@@ -527,3 +527,21 @@ camera.follow = dot.center [4s, ramp:0.25, ease:linear]
         assert!(diagnostics.iter().any(|d| d.message.contains(message)), "{diagnostics:?}");
     }
 }
+
+#[test]
+fn directional_lead_handles_turns_stops_and_random_access() {
+    let timeline = build_timeline(
+        r#"
+config { canvas_size:(640,360) }
+#0s
+dot: Rect, size:(10,10)
+always { dot.at = (100 + 200 * max(0, 1 - abs(t - 1)), 80) }
+camera.follow = dot.center [3s, lead:(50,0)]
+"#,
+    );
+    for (t, expected) in [(1.5, 1.), (0.5, -1.), (1., 0.), (2.5, 0.), (0.5, -1.)] {
+        let delta = bounds_centre(&timeline, t, "dot") - Point::new(320., 180.);
+        assert!((delta.x - expected * 50. * 1.6_f64.tanh()).abs() < 0.01, "{t}: {delta:?}");
+        assert!(delta.y.abs() < 0.01);
+    }
+}
