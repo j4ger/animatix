@@ -34,8 +34,8 @@ pub component ErasedBytes {
   }
   pub fn gather() {
     return #{
-      for b,i in damaged_bytes {
-        self.mark[i].at = reader_center + grid_origin + byte_slot(b) [1.2s, ease:ease_in_out]
+      for b,i in damaged_bytes [step:60ms] {
+        self.mark[i].at = reader_center + grid_origin + byte_slot(b) [0.84s, ease:ease_in_out]
       }
     }
   }

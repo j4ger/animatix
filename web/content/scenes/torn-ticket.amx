@@ -6,7 +6,7 @@ let second_tear = large_tear
 #0s
   scene.background_color = desk
   ticket: PaperTicket, at:ticket_center
-  reader: CodeNotes, at:reader_center
+  readout: Group, camera_follow:false { reader: CodeNotes, at:reader_center }
 // The reader captions report measured scans of these two tear presets.
 #0.6s
   ticket.body.rip.at = small_tear [0.75s, ease:ease_out]
@@ -14,12 +14,20 @@ let second_tear = large_tear
   ticket.scan_sweep()
 #2.8s
   reader.report_scan(small_tear)
+// Inspect the first tear between scans. Keep the reader fixed and restore
+// the original camera before the lost modules travel to their byte slots.
+#3.7s
+  camera.zoom = 1.17 [1s, ease:ease_in_out]
+  camera.at = (22,0) [1s, ease:ease_in_out]
 #5s
   reader.result.text = "Six bytes damaged."
   reader.detail.text = "Follow one lost bit from each byte."
   loss: ErasedBytes, opacity:0
   loss.opacity = 1 [0.35s]
-#6s
+#5.45s
+  camera.zoom = 1 [0.95s, ease:ease_in_out]
+  camera.at = (0,0) [0.95s, ease:ease_in_out]
+#6.45s
   loss.gather()
   reader.bytes.opacity = 1 [0.5s]
 #7.6s
