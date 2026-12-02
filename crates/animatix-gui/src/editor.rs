@@ -293,7 +293,6 @@ impl EditorBuffer {
                                                 None,
                                                 Some(cache),
                                                 &[],
-                                                None,
                                                 &[],
                                             ),
                                         ))
@@ -319,6 +318,9 @@ impl EditorBuffer {
                             .as_ref()
                             .filter(|(source, _)| *source == self.text)
                             .map_or(cached_layout, |(_, layout)| layout);
+                        let current = self.text == cache_source;
+                        let mut inactive = CellPlayback::default();
+                        let playback = if current { playback } else { &mut inactive };
                         cell_view::paint(
                             edit_ui,
                             &output,
@@ -326,7 +328,7 @@ impl EditorBuffer {
                             left,
                             background,
                             playback,
-                            self.text == cache_source,
+                            self.highlighted_line.filter(|_| current),
                         );
                         let pos = output.galley_pos.to_vec2();
                         edit_caret_rect = output
@@ -438,7 +440,6 @@ impl EditorBuffer {
             cache.source == self.text
                 && cache.dark_mode == dark_mode
                 && cache.font_id == TextRole::Mono.font_id()
-                && cache.highlighted_line == self.highlighted_line
                 && cache.diagnostics == self.diagnostics
                 && cache.find_highlights == self.find_highlights
         });
@@ -451,7 +452,6 @@ impl EditorBuffer {
             self.analyzer.get(),
             self.highlight_cache.as_ref(),
             &self.diagnostics,
-            self.highlighted_line,
             &self.find_highlights,
         );
         self.cache_layout_for_current_source(job, style);
@@ -462,7 +462,6 @@ impl EditorBuffer {
             self.text.clone(),
             style.visuals.dark_mode,
             TextRole::Mono.font_id(),
-            self.highlighted_line,
             self.diagnostics.clone(),
             self.find_highlights.clone(),
             job,

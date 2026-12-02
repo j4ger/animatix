@@ -14,6 +14,9 @@ pub(crate) struct CellPlayback<'a> {
     pub fps: f32,
 }
 
+pub(super) const ACTIVE_LINE_FILL: egui::Color32 =
+    egui::Color32::from_rgba_unmultiplied_const(84, 110, 255, 45);
+
 pub(super) fn gutter_width(lines: usize, compact: bool) -> f32 {
     (lines.max(1).ilog10() + 1).max(2) as f32 * 7.0 + if compact { 34.0 } else { 42.0 }
 }
@@ -61,7 +64,7 @@ pub(super) fn paint(
     left: f32,
     background: egui::layers::ShapeIdx,
     playback: &mut CellPlayback<'_>,
-    current: bool,
+    highlighted_line: Option<usize>,
 ) {
     let palette = eparts::theme(ui).palette;
     let origin = output.galley_pos;
@@ -98,7 +101,7 @@ pub(super) fn paint(
         if !card.is_positive() || !card.intersects(clip) {
             continue;
         }
-        let playing = current && playback.line == Some(cell.start);
+        let playing = playback.line == Some(cell.start);
         let focused = caret.is_some_and(|y| (first.top()..last.bottom()).contains(&y));
         let accent = if playing {
             palette.status.warning
@@ -128,7 +131,7 @@ pub(super) fn paint(
                 Stroke::new(2.0, accent),
             ));
         }
-        let target = playback.timing.filter(|_| current).and_then(|t| t.at_header(cell.start));
+        let target = playback.timing.and_then(|t| t.at_header(cell.start));
         let mut ink = if cell.kind == Kind::Scene {
             palette.accent.cyan
         } else if target.is_none() {
@@ -203,6 +206,16 @@ pub(super) fn paint(
             ));
         }
     }
+    // The playhead changes independently of the source galley. Draw behind
+    // text so diagnostics, search hits and selection retain their cues.
+    if let Some(range) = highlighted_line.and_then(|line| rows.get(line)) {
+        for row in &output.galley.rows[range.clone()] {
+            let rect = row.rect().translate(origin.to_vec2());
+            if rect.is_positive() && rect.intersects(clip) {
+                shapes.push(Shape::rect_filled(rect, 0.0, ACTIVE_LINE_FILL));
+            }
+        }
+    }
     ui.painter().set(background, Shape::Vec(shapes));
     for (line, range) in rows.iter().enumerate() {
         let row = output.galley.rows[range.start].rect().translate(origin.to_vec2());
@@ -216,7 +229,7 @@ pub(super) fn paint(
             .is_some_and(|y| bounds(line).is_some_and(|r| r.top() <= y && y < r.bottom()))
         {
             palette.text.primary
-        } else if current && playback.line == Some(line) {
+        } else if playback.line == Some(line) {
             palette.status.warning
         } else {
             palette.text.muted

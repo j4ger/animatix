@@ -362,7 +362,6 @@ fn visual_cells_follow_authored_headers_with_incomplete_code_and_unicode() {
             Some(&analyzer),
             None,
             &[],
-            None,
             &[],
         )
         .cells
@@ -508,12 +507,10 @@ fn semantic_cells_share_ranges_with_search_diagnostics_and_deferred_edits() {
         section_at(source.find("spring: Ellipse").unwrap()).format.color
     );
     let draft = format!("// edit 🎬\n{source}");
-    let layout =
-        SourceLayout::new(&draft, &egui::Style::default(), None, Some(cache), &[], None, &[]);
+    let layout = SourceLayout::new(&draft, &egui::Style::default(), None, Some(cache), &[], &[]);
     assert_eq!(cell_lines(&layout), [1, 2, 8, 12, 15, 18, 20, 24]);
     let draft = format!("let hidden = r###\"\n{source}\"###");
-    let layout =
-        SourceLayout::new(&draft, &egui::Style::default(), None, Some(cache), &[], None, &[]);
+    let layout = SourceLayout::new(&draft, &egui::Style::default(), None, Some(cache), &[], &[]);
     assert_eq!(cell_lines(&layout), [1]);
 }
 
@@ -528,7 +525,6 @@ fn local_timeline_headers_and_multiline_keyframe_segments_do_not_split_cells() {
         Some(&a),
         None,
         &[],
-        None,
         &[],
     );
     assert_eq!(layout.cells.iter().map(|c| c.start + 1).collect::<Vec<_>>(), [1, 5, 8]);
@@ -655,4 +651,49 @@ fn soft_wrap_resize_preserves_the_visible_source_character_not_the_caret() {
     assert!(editor.viewport_position.is_none());
     let _ = paint_at(&mut editor, &ctx, 610.0, &mut time);
     assert!(editor.viewport_position.as_ref().unwrap().scroll_y.abs() < 1.0);
+}
+
+#[test]
+fn playhead_line_paints_wrapped_rows_without_rebuilding_source_layout() {
+    use egui::Shape;
+
+    fn collect_rects(shape: &Shape, rects: &mut Vec<Rect>) {
+        match shape {
+            Shape::Rect(r) if r.fill == super::cell_view::ACTIVE_LINE_FILL => rects.push(r.rect),
+            Shape::Vec(children) => {
+                for child in children {
+                    collect_rects(child, rects);
+                }
+            },
+            _ => {},
+        }
+    }
+
+    let ctx = Context::default();
+    let source = format!("#0s\n// {}\n#1s\n", "中文 words ".repeat(24));
+    let mut editor = EditorBuffer::new(Path::new("playhead.amx"), source);
+    let mut draw = |line| {
+        editor.set_highlighted_line(line);
+        let mut raw = input(Vec::new());
+        raw.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(420.0, 420.0)));
+        let output = ctx.run_ui(raw, |ui| {
+            editor.show(ui);
+        });
+        let mut rects = Vec::new();
+        for clipped in &output.shapes {
+            collect_rects(&clipped.shape, &mut rects);
+        }
+        output.drop_without_applying_deltas();
+        (editor.highlight_cache.as_ref().unwrap().layout.job.text.as_ptr(), rects)
+    };
+
+    let (before, empty) = draw(None);
+    let (first, header) = draw(Some(0));
+    let (wrapped, fragments) = draw(Some(1));
+    let (after, cleared) = draw(Some(99));
+    assert!(empty.is_empty() && cleared.is_empty());
+    assert_eq!(header.len(), 1);
+    assert!(fragments.len() > 1);
+    assert!(fragments[0].top() >= header[0].bottom());
+    assert_eq!([first, wrapped, after], [before; 3]);
 }

@@ -1,6 +1,5 @@
 //! Tokenizer-based syntax highlighting for the Animatix DSL.
 
-use animatix_syntax::token::LineIndex;
 use egui::text::LayoutJob;
 use egui::{Color32, FontId, TextFormat};
 
@@ -40,7 +39,6 @@ pub(crate) struct HighlightCache {
     pub source: String,
     pub dark_mode: bool,
     pub font_id: FontId,
-    pub highlighted_line: Option<usize>,
     pub diagnostics: Vec<HighlightDiagnostic>,
     pub find_highlights: Vec<FindHighlight>,
     pub layout: SourceLayout,
@@ -53,7 +51,6 @@ impl HighlightCache {
         source: String,
         dark_mode: bool,
         font_id: FontId,
-        highlighted_line: Option<usize>,
         diagnostics: Vec<HighlightDiagnostic>,
         find_highlights: Vec<FindHighlight>,
         layout: SourceLayout,
@@ -64,7 +61,6 @@ impl HighlightCache {
             source,
             dark_mode,
             font_id,
-            highlighted_line,
             diagnostics,
             find_highlights,
             layout,
@@ -171,19 +167,18 @@ pub(crate) fn highlight_source(
     source: &str,
     style: &egui::Style,
     diagnostics: &[HighlightDiagnostic],
-    highlighted_line: Option<usize>,
     find_highlights: &[FindHighlight],
 ) -> LayoutJob {
     let parsed = animatix_syntax::parser::parse_source_complete(source);
     let roles =
         animatix_syntax::highlight::ranges(&parsed.tokens, &parsed.occurrences, &parsed.headers);
-    layout_roles(source, style, &roles, diagnostics, highlighted_line, find_highlights)
+    layout_roles(source, style, &roles, diagnostics, find_highlights)
 }
 
 /// The in-flight TextEdit buffer is ahead of the analyzer by one GUI frame.
 pub(crate) fn lexical_layout(source: &str, style: &egui::Style) -> LayoutJob {
     let roles = lexical_roles(source);
-    layout_roles(source, style, &roles, &[], None, &[])
+    layout_roles(source, style, &roles, &[], &[])
 }
 
 fn lexical_roles(source: &str) -> Vec<(usize, usize, &'static str)> {
@@ -197,7 +192,6 @@ impl SourceLayout {
         analyzer: Option<&animatix_analyzer::Analyzer>,
         previous: Option<&HighlightCache>,
         diagnostics: &[HighlightDiagnostic],
-        highlighted_line: Option<usize>,
         find: &[FindHighlight],
     ) -> Self {
         let (roles, headers, recover) = if let Some(analyzer) = analyzer {
@@ -214,7 +208,7 @@ impl SourceLayout {
         };
         Self {
             cells: cells::source_cells(source, &roles, headers, recover),
-            job: layout_roles(source, style, &roles, diagnostics, highlighted_line, find),
+            job: layout_roles(source, style, &roles, diagnostics, find),
         }
     }
 }
@@ -224,12 +218,10 @@ pub(crate) fn layout_roles(
     style: &egui::Style,
     roles: &[(usize, usize, &str)],
     diagnostics: &[HighlightDiagnostic],
-    highlighted_line: Option<usize>,
     find_highlights: &[FindHighlight],
 ) -> LayoutJob {
     let colors = HighlightColors::from_style(style);
     let font_id = TextRole::Mono.font_id();
-    let line_index = LineIndex::new(source);
     let mut text_spans = Vec::with_capacity(roles.len() * 2 + 1);
     let mut last_end = 0;
     for &(start, end, role) in roles {
@@ -243,11 +235,7 @@ pub(crate) fn layout_roles(
         text_spans.push((last_end, source.len(), colors.default));
     }
 
-    let current_line = highlighted_line
-        .and_then(|line| line_byte_range(source, &line_index, line))
-        .map(|(start, end)| (start, end, Color32::from_rgba_unmultiplied(84, 110, 255, 45)));
-    let mut job =
-        apply_layers(source, &font_id, &text_spans, diagnostics, current_line, find_highlights);
+    let mut job = apply_layers(source, &font_id, &text_spans, diagnostics, find_highlights);
     let row_height = font_id.size;
     for section in &mut job.sections {
         section.format.line_height = Some(row_height);
@@ -255,24 +243,11 @@ pub(crate) fn layout_roles(
     job
 }
 
-fn line_byte_range(source: &str, index: &LineIndex<'_>, line: usize) -> Option<(usize, usize)> {
-    let start = index.line_col_to_byte(line, 0);
-    if start >= source.len() {
-        return None;
-    }
-    let end = source[start..]
-        .find('\n')
-        .map(|newline| start + newline)
-        .unwrap_or(source.len());
-    Some((start, end))
-}
-
 fn apply_layers(
     source: &str,
     font_id: &FontId,
     text_spans: &[(usize, usize, Color32)],
     diagnostics: &[HighlightDiagnostic],
-    current_line: Option<(usize, usize, Color32)>,
     find_highlights: &[FindHighlight],
 ) -> LayoutJob {
     let mut boundaries = vec![0, source.len()];
@@ -283,9 +258,6 @@ fn apply_layers(
         if let Some((start, end)) = clamp_range(source, diagnostic.start, diagnostic.end) {
             boundaries.extend([start, end]);
         }
-    }
-    if let Some((start, end, _)) = current_line {
-        boundaries.extend([start, end]);
     }
     for matched in find_highlights {
         if let Some((start, end)) = clamp_range(source, matched.start, matched.end) {
@@ -318,12 +290,6 @@ fn apply_layers(
             .filter(|diagnostic| start >= diagnostic.start && end <= diagnostic.end)
             .min_by_key(|d| d.severity as u8);
         let mut background = diagnostic.map(|d| diagnostic_background(d.severity));
-        if let Some((line_start, line_end, line_color)) = current_line
-            && start >= line_start
-            && end <= line_end
-        {
-            background = Some(line_color);
-        }
         while match_index < find_highlights.len() && find_highlights[match_index].end <= start {
             match_index += 1;
         }
@@ -437,34 +403,22 @@ title: Text {
     content: "Hello",
     position: (400, 300),
 }"#;
-        let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
+        let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_eq!(job.text, source);
     }
 
     #[test]
     fn highlight_with_comments() {
         let source = "// This is a comment\ntitle: Text { content: \"Hello\" }";
-        let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
+        let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_eq!(job.text, source);
         assert_ne!(text_color(&job, "// This is a comment"), text_color(&job, "title"));
     }
 
     #[test]
-    fn highlight_with_current_line() {
-        let source = "line one\nline two\nline three\n";
-        let job = highlight_source(source, &egui::Style::default(), &[], Some(1), &[]);
-        assert_eq!(job.text, source);
-        assert_eq!(
-            background_color(&job, "two"),
-            Some(Color32::from_rgba_unmultiplied(84, 110, 255, 45))
-        );
-        assert_eq!(background_color(&job, "one"), Some(Color32::TRANSPARENT));
-    }
-
-    #[test]
     fn highlight_produces_actual_colors() {
         let source = "// comment\nlet x = 42\ntitle: Text, text: \"hello\"\n#1s\nfade_in(target: title, duration: 1s)\n";
-        let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
+        let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_eq!(job.text, source);
         let default_dark = Color32::from_rgb(235, 219, 178);
         assert!(job.sections.iter().any(|section| section.format.color != default_dark));
@@ -474,7 +428,7 @@ title: Text {
     fn highlight_source_sections_have_varied_colors() {
         let source =
             "let x = 42\ntitle: Text, text: \"hello\"\n#1s\nfade_in(target: title, duration: 1s)\n";
-        let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
+        let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         let colors: std::collections::HashSet<_> =
             job.sections.iter().map(|section| section.format.color).collect();
         assert!(colors.len() > 1, "expected token roles to use varied colors: {colors:?}");
@@ -483,7 +437,7 @@ title: Text {
     #[test]
     fn actor_label_and_type_have_distinct_colors() {
         let source = "backdrop: Rect, size: (1280, 720)";
-        let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
+        let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_ne!(text_color(&job, "backdrop"), text_color(&job, "Rect"));
         assert_eq!(text_color(&job, "backdrop"), Some(Color32::from_rgb(102, 153, 204)));
     }
@@ -491,14 +445,14 @@ title: Text {
     #[test]
     fn path_expression_base_and_name_have_distinct_colors() {
         let source = "orb.size = (120, 120)";
-        let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
+        let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_ne!(text_color(&job, "orb"), text_color(&job, "size"));
     }
 
     #[test]
     fn format_interpolation_keeps_function_string_and_variable_roles() {
         let source = "let x = format(\"y = {:.2}\", value)";
-        let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
+        let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_ne!(text_color(&job, "format"), text_color(&job, "\"y = {:.2}\""));
         assert_ne!(text_color(&job, "value"), text_color(&job, "\"y = {:.2}\""));
     }
@@ -508,7 +462,7 @@ title: Text {
         // Parser occurrences preserve label coloring now that the separate
         // notebook-cell semantic overlay has been removed.
         let source = "backdrop: Rect";
-        let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
+        let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_eq!(text_color(&job, "backdrop"), Some(Color32::from_rgb(102, 153, 204)));
         assert_ne!(text_color(&job, "backdrop"), text_color(&job, "Rect"));
     }
@@ -516,14 +470,14 @@ title: Text {
     #[test]
     fn indexed_callable_target_matches_named_target_label_color() {
         let source = "fade_in(targets: {card[0], named}, duration: 1s)";
-        let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
+        let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_eq!(text_color(&job, "card"), text_color(&job, "named"));
     }
 
     #[test]
     fn indexed_assignment_target_base_and_property_have_distinct_colors() {
         let source = "card[0].scale = 1.0";
-        let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
+        let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_eq!(text_color(&job, "card"), Some(Color32::from_rgb(102, 153, 204)));
         assert_ne!(text_color(&job, "card"), text_color(&job, "scale"));
     }
@@ -531,14 +485,14 @@ title: Text {
     #[test]
     fn index_expression_outside_target_list_keeps_non_label_color() {
         let source = "let x = items[0]";
-        let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
+        let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_ne!(text_color(&job, "items"), Some(Color32::from_rgb(102, 153, 204)));
     }
 
     #[test]
     fn unicode_and_crlf_source_ranges_remain_utf8_byte_aligned() {
         let source = "let face = \"😀\"; backdrop: Rect\r\n#1s\r\n";
-        let job = highlight_source(source, &egui::Style::default(), &[], None, &[]);
+        let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_eq!(job.text, source, "highlighting must preserve CRLF and astral text bytes");
 
         let backdrop_byte = source.find("backdrop").expect("actor label");
@@ -551,7 +505,7 @@ title: Text {
     }
 
     #[test]
-    fn diagnostic_line_and_find_backgrounds_keep_their_layer_priority() {
+    fn diagnostic_and_find_backgrounds_keep_their_layer_priority() {
         let source = "error\nline\nhit\n";
         let error_start = source.find("error").expect("diagnostic text");
         let hit_start = source.find("hit").expect("find match");
@@ -565,15 +519,11 @@ title: Text {
             end: hit_start + "hit".len(),
             current: true,
         }];
-        let job = highlight_source(source, &egui::Style::default(), &diagnostics, Some(1), &finds);
+        let job = highlight_source(source, &egui::Style::default(), &diagnostics, &finds);
 
         assert_eq!(
             background_color(&job, "error"),
             Some(Color32::from_rgba_unmultiplied(255, 60, 60, 55))
-        );
-        assert_eq!(
-            background_color(&job, "line"),
-            Some(Color32::from_rgba_unmultiplied(84, 110, 255, 45))
         );
         assert_eq!(
             background_color(&job, "hit"),
@@ -585,13 +535,12 @@ title: Text {
             end: hit_start + "hit".len(),
             severity: HighlightSeverity::Error,
         }];
-        let overlapping_job =
-            highlight_source(source, &egui::Style::default(), &overlaps, Some(2), &finds);
+        let overlapping_job = highlight_source(source, &egui::Style::default(), &overlaps, &finds);
         assert!(section_for_text(&overlapping_job, "hit").unwrap().format.underline.width > 0.0);
         assert_eq!(
             background_color(&overlapping_job, "hit"),
             Some(Color32::from_rgba_unmultiplied(80, 140, 255, 100)),
-            "current find highlight should sit above the line and diagnostic backgrounds"
+            "current find highlight should sit above the diagnostic background"
         );
     }
 }
