@@ -1,5 +1,108 @@
 use super::*;
 
+#[derive(Clone, Copy)]
+pub(super) enum MotionOffset {
+    To([f32; 2]),
+    By([f32; 2]),
+}
+
+pub(super) fn apply_motion_offset(
+    action: &BuiltinInvocation,
+    timing: super::super::ActionTiming,
+    offset: MotionOffset,
+    timeline: &mut Timeline,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for target in &action.targets {
+        if !crate::timeline::actions::ensure_target_exists(
+            timeline,
+            target,
+            &action.verb,
+            diagnostics,
+            None,
+        ) {
+            continue;
+        }
+
+        let Some(track_id) = timeline.world.get_id(target) else {
+            continue;
+        };
+        let geometry = timeline.world.geometry_mut(track_id);
+        let prior_v = geometry
+            .motion_offset
+            .as_ref()
+            .map(|motion| motion.velocity_at(timing.t_start_ms))
+            .unwrap_or([0.0, 0.0]);
+        let start_offset = geometry.motion_offset.get(timing.t_start_ms, [0.0, 0.0]);
+        let (end_offset, travel) = match offset {
+            MotionOffset::To(target) => {
+                (target, [target[0] - start_offset[0], target[1] - start_offset[1]])
+            },
+            MotionOffset::By(delta) => {
+                ([start_offset[0] + delta[0], start_offset[1] + delta[1]], delta)
+            },
+        };
+        let dist_sq = travel[0] * travel[0] + travel[1] * travel[1];
+        let effective_easing = match timing.easing {
+            Easing::Spring { damping, frequency }
+                if dist_sq > 1e-4
+                    && (prior_v[0] != 0.0 || prior_v[1] != 0.0)
+                    && timing.duration_ms > 0.0 =>
+            {
+                let dot = prior_v[0] * travel[0] + prior_v[1] * travel[1];
+                // Convert prior units/ms velocity to normalized curve velocity.
+                let v0_norm = (dot / dist_sq) * (timing.duration_ms as f32);
+                Easing::SpringV0 {
+                    damping,
+                    frequency,
+                    v0: v0_norm,
+                }
+            },
+            easing => easing,
+        };
+        let anticipation = anticipation_start(
+            geometry,
+            timing.anticipate_ms,
+            timing.t_start_ms,
+            start_offset,
+            travel,
+        );
+
+        if let Some(motion) = geometry.motion_offset.as_mut() {
+            motion.split_off_after(timing.t_start_ms);
+        }
+
+        if timing.duration_ms > 0.0 {
+            let track = geometry.motion_offset.ensure([0.0, 0.0]);
+            if let Some(leaned) = anticipation {
+                track.add_keyframe(timing.t_start_ms, leaned, Easing::Linear);
+            } else {
+                track.seed_sampled_keyframe(timing.t_start_ms, start_offset);
+            }
+        } else if timing.delay_ms > 0.0 && timing.t_start_ms > 0 {
+            let guard_time = timing.t_start_ms.saturating_sub(1);
+            let prior_offset = geometry.motion_offset.get(guard_time, [0.0, 0.0]);
+            if !geometry
+                .motion_offset
+                .as_ref()
+                .is_some_and(|track| track.keyframes.contains_key(&guard_time))
+            {
+                geometry.motion_offset.ensure([0.0, 0.0]).add_keyframe(
+                    guard_time,
+                    prior_offset,
+                    Easing::Linear,
+                );
+            }
+        }
+
+        geometry.motion_offset.ensure([0.0, 0.0]).add_keyframe(
+            timing.t_end_ms,
+            end_offset,
+            effective_easing,
+        );
+    }
+}
+
 pub(super) fn sample_path_along(
     path: &kurbo::BezPath,
     count: usize,
