@@ -73,7 +73,7 @@ pub(crate) fn is_camera_property(property: &str) -> bool {
 
 /// The names of the properties a camera accepts, for diagnostics.
 pub(crate) const CAMERA_PROPERTIES: &str =
-    "at / position / pan, zoom / scale, rotation / spin, focus / focus_on, follow";
+    "at / position / pan, zoom / scale, rotation / spin, focus / focus_on, follow, frame";
 
 fn override_vec2(overrides: Option<&HashMap<String, Value>>, keys: &[&str]) -> Option<[f32; 2]> {
     let value = keys.iter().find_map(|key| overrides?.get(*key))?;
@@ -129,6 +129,35 @@ impl CameraFrame {
             weight * self.spin,
         );
         self.pan + delta * (strength / weight)
+    }
+
+    pub(super) fn rotation(self) -> Affine {
+        Affine::rotate(self.spin)
+    }
+
+    /// Bounds are in rotated scene coordinates, before zoom and translation.
+    pub(super) fn fit_group(
+        self,
+        bounds: Rect,
+        dims: SceneDimensions,
+        padding: f64,
+        max_zoom: f64,
+        strength: f64,
+    ) -> (Vec2, f64) {
+        let fit = |span: f64, available: u32| {
+            if span <= f64::EPSILON {
+                max_zoom
+            } else {
+                (f64::from(available) - 2.0 * padding).max(1.0) / span
+            }
+        };
+        let goal = max_zoom
+            .min(fit(bounds.width(), dims.width))
+            .min(fit(bounds.height(), dims.height));
+        let zoom = self.zoom + (goal - self.zoom) * strength;
+        let center = self.rotation().inverse() * bounds.center();
+        let locked = framing_pan(self.center, center, self.center, zoom, self.spin);
+        (self.pan + (locked - self.pan) * strength, zoom)
     }
 
     pub(crate) fn for_layer(self, weight: f64) -> Affine {

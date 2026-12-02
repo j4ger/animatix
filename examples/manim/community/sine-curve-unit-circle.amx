@@ -33,6 +33,7 @@ let wave_y = (time) => sin(2 * pi * time / period)
       func: (u) => (wave_x(u * elapsed), wave_y(u * elapsed)),
       stroke: hex_color("f4d345"), stroke_width: 2.7, tolerance: 0.15
   }
+  tip: Ellipse, size: (6, 6), color: hex_color("f4d345")
   always {
     elapsed = min(t, 8.5)
     let angle = 2 * pi * elapsed / period
@@ -40,5 +41,10 @@ let wave_y = (time) => sin(2 * pi * time / period)
     dot.at = point
     radius_line.to = point
     projection.from = point
-    projection.to = canvas(wave_x(elapsed), wave_y(elapsed))
+    let endpoint = canvas(wave_x(elapsed), wave_y(elapsed))
+    tip.at = endpoint
+    projection.to = endpoint
   }
+
+#0s
+  camera.frame = {orbit, tip} [9.5s, padding: 48, max_zoom: 1.8, ramp: 0.08, ease: ease_in_out]

@@ -1349,6 +1349,14 @@ apply. A follow constraint is local to its scene, like a frame-local override.
 [Moving camera on a graph](../examples/manim/community/moving-camera-on-graph.amx)
 uses one shot for approach, travel along the curve, and the return to a wide view.
 
+Use `camera.frame = {orbit, tip} [5s, padding: 48, max_zoom: 1.8, ramp: 0.08]`
+to fit two or more distinct full-speed actors. Their live layout bounds determine
+pan and zoom in the rotated view. Padding is measured in viewport pixels (default
+40) and `max_zoom` defaults to 2. During the ramp the result blends with authored
+pan and zoom; the margin applies at full strength. If a target is not yet
+available, the ordinary camera applies. Frame and follow intervals share the
+same non-overlap rule.
+
 On a root, `parallax: 0.5` applies half the screen translation, half the
 authored turn and half the change from unit zoom, all about the scene center.
 For example, a 180° camera turn rotates that layer by 90° at unit zoom.

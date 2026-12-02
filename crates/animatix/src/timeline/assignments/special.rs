@@ -198,10 +198,10 @@ impl Timeline {
             .first()
             .is_some_and(|segment| segment.label_str() == crate::timeline::camera::CAMERA_TARGET)
         {
-            if property == "follow" {
-                if let Err(diagnostic) = self
-                    .bind_camera_follow(value, modifiers, eval_env, t_start_ms, t_end_ms, easing)
-                {
+            if matches!(property, "follow" | "frame") {
+                if let Err(diagnostic) = self.bind_camera_shot(
+                    property, value, modifiers, eval_env, t_start_ms, t_end_ms, easing,
+                ) {
                     diagnostics.push(*diagnostic);
                 }
                 return true;

@@ -545,3 +545,31 @@ camera.follow = dot.center [3s, lead:(50,0)]
         assert!(delta.y.abs() < 0.01);
     }
 }
+
+#[test]
+fn group_camera_fits_moving_bounds_and_caps_coincident_targets() {
+    let src = r#"
+config { canvas_size:(640,360) }
+#0s
+a: Rect, at:(200,150), size:(20,20)
+b: Rect, size:(20,20)
+always { b.at = (200 + 400*t,150) }
+camera.frame = {a,b} [3s, padding:40, max_zoom:2]
+"#;
+    let timeline = build_timeline(src);
+    for time in [2., 0., 1., 2.] {
+        let frame =
+            timeline.evaluate_program_with_debug(time, scene(), Default::default(), &mut None);
+        let a = frame.precise_bounds["a"];
+        let bounds = a.union(frame.precise_bounds["b"]);
+        assert!(bounds.x0 >= 39.99 && bounds.x1 <= 600.01, "{bounds:?}");
+        assert!((bounds.center() - Point::new(320., 180.)).hypot() < 0.01);
+        if time == 0. {
+            assert!((a.width() - 40.).abs() < 0.01);
+        }
+    }
+    for (replacement, message) in [("{a,a}", "distinct"), ("{a,missing}", "unknown")] {
+        let (_, diagnostics) = build_ignoring_warnings(&src.replace("{a,b}", replacement));
+        assert!(diagnostics.iter().any(|d| d.message.contains(message)), "{diagnostics:?}");
+    }
+}

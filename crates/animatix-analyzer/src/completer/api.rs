@@ -92,10 +92,10 @@ pub fn completions_at(
                 let writing = matches!(access, Access::KeyframeWrite | Access::FrameWrite)
                     || line == "camera.";
                 if writing {
-                    for name in ["at", "zoom", "rotation", "focus", "follow"] {
+                    for name in ["at", "zoom", "rotation", "focus", "follow", "frame"] {
                         if name.starts_with(prefix)
                             && !(spatial::inside_always(tokens, byte)
-                                && matches!(name, "focus" | "follow"))
+                                && matches!(name, "focus" | "follow" | "frame"))
                         {
                             items.push(CompletionItem {
                                 label: name.into(),
