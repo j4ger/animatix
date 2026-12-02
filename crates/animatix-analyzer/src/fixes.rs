@@ -231,6 +231,22 @@ pub fn statement_removal_range(source: &str, decl_byte: usize) -> Option<(usize,
     Some((start, bytes.len()))
 }
 
+/// A whole-statement removal range for a named top-level declaration.
+///
+/// Inline declarations and statements whose extent cannot be determined are
+/// not safe to remove and return `None`.
+pub fn declaration_removal_range(
+    occurrences: &[Occurrence],
+    source: &str,
+    name: &str,
+) -> Option<(usize, usize)> {
+    let decl_byte = first_declaration_byte(occurrences, name)?;
+    if !is_top_level_position(source, decl_byte) {
+        return None;
+    }
+    statement_removal_range(source, decl_byte)
+}
+
 /// The line index a new top-level declaration should be inserted before.
 ///
 /// Declarations must precede their uses, and uses live in keyframes
@@ -323,13 +339,7 @@ pub fn batch_removal_ranges(
 ) -> Vec<(usize, usize)> {
     let mut ranges: Vec<(usize, usize)> = names
         .iter()
-        .filter_map(|name| {
-            let decl_byte = first_declaration_byte(occurrences, name)?;
-            if !is_top_level_position(source, decl_byte) {
-                return None;
-            }
-            statement_removal_range(source, decl_byte)
-        })
+        .filter_map(|name| declaration_removal_range(occurrences, source, name))
         .collect();
     ranges.sort_unstable();
     ranges.dedup();
@@ -475,6 +485,12 @@ mod tests {
         let ranges = batch_removal_ranges(analyzer.occurrences(), source, &names);
         assert_eq!(ranges.len(), 1, "only the top-level declaration is removable: {ranges:?}");
         assert_eq!(&source[ranges[0].0..ranges[0].1], "orphan: Rect, size: (1, 1)\n");
+        assert_eq!(
+            declaration_removal_range(analyzer.occurrences(), source, "orphan"),
+            Some(ranges[0])
+        );
+        assert_eq!(declaration_removal_range(analyzer.occurrences(), source, "stage"), None);
+        assert_eq!(declaration_removal_range(analyzer.occurrences(), source, "missing"), None);
     }
 
     #[test]

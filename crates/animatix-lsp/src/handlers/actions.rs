@@ -14,19 +14,15 @@ pub(crate) async fn code_action(
     backend: &Backend,
     params: CodeActionParams,
 ) -> Result<Option<CodeActionResponse>> {
-    let uri = params.text_document.uri.to_string();
+    let url = params.text_document.uri;
     let requested = params.range;
 
     let analyzers = backend.analyzers.lock().await;
-    let Some(analyzer) = analyzers.get(&uri) else {
+    let Some(analyzer) = analyzers.get(url.as_str()) else {
         return Ok(None);
     };
 
     let mut actions: Vec<CodeActionOrCommand> = Vec::new();
-    let url = match Url::parse(&uri) {
-        Ok(url) => url,
-        Err(_) => return Ok(None),
-    };
     let index = LineIndex::new(analyzer.source());
 
     let diagnostics = analyzer.diagnostics();
@@ -65,11 +61,18 @@ pub(crate) async fn code_action(
         }
     }
 
-    if let Some(action) = remove_all_unused_action(analyzer, &diagnostics, &url) {
-        actions.push(CodeActionOrCommand::CodeAction(action));
-    }
-    if let Some(action) = remove_all_unused_workspace_action(&analyzers, &diagnostics) {
-        actions.push(CodeActionOrCommand::CodeAction(action));
+    // Workspace cleanup is available from a document with two unused-label hints,
+    // even if only other documents have removable top-level declarations.
+    if unused_label_count(&diagnostics) >= 2 {
+        let edits = unused_removal_edits(analyzer, &diagnostics);
+        let workspace_action = remove_all_unused_workspace_action(&analyzers, &url, &edits);
+        if !edits.is_empty() {
+            let title = format!("Remove all {} unused declarations", edits.len());
+            actions.push(source_action(title, single_file_edit(&url, edits)).into());
+        }
+        if let Some(action) = workspace_action {
+            actions.push(action.into());
+        }
     }
 
     if actions.is_empty() {
@@ -107,16 +110,11 @@ fn remove_declaration_action(
     name: &str,
     index: &LineIndex<'_>,
 ) -> Option<CodeAction> {
-    let decl_byte = animatix_analyzer::first_declaration_byte(analyzer.occurrences(), name)?;
-    // Only top-level declarations are safe to remove: an inline child (an
-    // effect stage inside a Filter, an actor inside a Row) renders as part of
-    // its parent even when its label is never referenced, so deleting it
-    // would silently change the output.
-    if !animatix_analyzer::is_top_level_position(analyzer.source(), decl_byte) {
-        return None;
-    }
-    let (start_byte, end_byte) =
-        animatix_analyzer::statement_removal_range(analyzer.source(), decl_byte)?;
+    let (start_byte, end_byte) = animatix_analyzer::declaration_removal_range(
+        analyzer.occurrences(),
+        analyzer.source(),
+        name,
+    )?;
     let edit = TextEdit::new(byte_range(index, start_byte, end_byte), String::new());
     Some(quick_fix(format!("Remove unused '{name}'"), url, edit, None))
 }
@@ -140,73 +138,49 @@ fn unused_removal_edits(
     if names.len() < 2 {
         return Vec::new();
     }
-    let mut ranges =
+    let ranges =
         animatix_analyzer::batch_removal_ranges(analyzer.occurrences(), analyzer.source(), &names);
     if ranges.len() < 2 {
         return Vec::new();
     }
-    // Reverse order: each edit's range stays valid as earlier ones are applied.
-    ranges.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
 
     let source = analyzer.source();
     let index = LineIndex::new(source);
+    // Apply the sorted ranges from the end so earlier offsets stay valid.
     ranges
         .into_iter()
+        .rev()
         .map(|(start, end)| TextEdit::new(byte_range(&index, start, end), String::new()))
         .collect()
 }
 
-/// Build the "remove all unused declarations" action for one document.
-fn remove_all_unused_action(
-    analyzer: &animatix_analyzer::Analyzer,
-    diagnostics: &[animatix_analyzer::Diagnostic],
-    url: &Url,
-) -> Option<CodeAction> {
-    let edits = unused_removal_edits(analyzer, diagnostics);
-    if edits.is_empty() {
-        return None;
-    }
-    let count = edits.len();
-    Some(source_action(
-        format!("Remove all {count} unused declarations"),
-        single_file_edit(url, edits),
-    ))
-}
-
-/// Build the workspace-wide "remove all unused declarations" action.
-///
-/// Offered only when the cleanup spans more than one document, so it does not
-/// duplicate the per-file action in the common single-file case.
 fn remove_all_unused_workspace_action(
     analyzers: &HashMap<String, animatix_analyzer::Analyzer>,
-    current_diagnostics: &[animatix_analyzer::Diagnostic],
+    current_url: &Url,
+    current_edits: &[TextEdit],
 ) -> Option<CodeAction> {
-    // The action only exists when the cleanup spans documents, so the current
-    // document has to qualify first. Checking that before touching any other
-    // file keeps the common case (nothing to clean here) at the cost of one
-    // document instead of the whole session — diagnostics are ~0.4ms per
-    // file, which is ~11ms across 30 open documents.
-    if unused_label_count(current_diagnostics) < 2 {
+    if analyzers.len() < 2 {
         return None;
     }
-
-    let mut changes: HashMap<Url, Vec<TextEdit>> = HashMap::new();
-    let mut total = 0usize;
+    let mut changes = HashMap::new();
+    if !current_edits.is_empty() {
+        changes.insert(current_url.clone(), current_edits.to_vec());
+    }
     for (uri, analyzer) in analyzers {
-        let document_diagnostics = analyzer.diagnostics();
-        let edits = unused_removal_edits(analyzer, &document_diagnostics);
-        if edits.is_empty() {
+        if uri == current_url.as_str() {
             continue;
         }
-        let Ok(url) = Url::parse(uri) else {
-            continue;
-        };
-        total += edits.len();
-        changes.insert(url, edits);
+        let edits = unused_removal_edits(analyzer, &analyzer.diagnostics());
+        if !edits.is_empty()
+            && let Ok(url) = Url::parse(uri)
+        {
+            changes.insert(url, edits);
+        }
     }
     if changes.len() < 2 {
         return None;
     }
+    let total: usize = changes.values().map(Vec::len).sum();
     Some(source_action(
         format!("Remove all {total} unused declarations in {} files", changes.len()),
         WorkspaceEdit {
@@ -217,29 +191,18 @@ fn remove_all_unused_workspace_action(
     ))
 }
 
-/// Wrap an edit in a `source`-kind code action.
 fn source_action(title: String, edit: WorkspaceEdit) -> CodeAction {
     CodeAction {
         title,
-        // A source action so it is reachable from the file-level menu rather
-        // than only from a diagnostic's lightbulb.
         kind: Some(CodeActionKind::SOURCE),
-        diagnostics: None,
         edit: Some(edit),
-        command: None,
-        is_preferred: None,
-        disabled: None,
-        data: None,
+        ..CodeAction::default()
     }
 }
 
-/// A `WorkspaceEdit` touching one document.
 fn single_file_edit(url: &Url, edits: Vec<TextEdit>) -> WorkspaceEdit {
-    let mut changes = HashMap::new();
-    changes.insert(url.clone(), edits);
     WorkspaceEdit {
-        changes: Some(changes),
-        document_changes: None,
-        change_annotations: None,
+        changes: Some(HashMap::from([(url.clone(), edits)])),
+        ..WorkspaceEdit::default()
     }
 }
