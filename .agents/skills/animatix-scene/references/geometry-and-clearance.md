@@ -21,7 +21,7 @@ For straight monotonic travel, project the mark onto the centerline, clamp to th
 
 ## When depth carries the beat
 
-Place the model in a `Space3D`. A model `Group` moves its parts together. A `Plane` or box face carries flat artwork. For a path through space use a Vec3 `PlotCurve`; for a surface with one height per location use `SurfacePlot`. [Coordinate reference](../../../../docs/spec.md#orthographic-model-spaces) · [Orbiting lamp](../../../../web/content/scenes/space3d.amx) · [Helix](../../../../web/content/scenes/spatial-plot.amx) · [Saddle](../../../../web/content/scenes/spatial-surface.amx)
+Place the model in a `Space3D`. A model `Group` moves its parts together. A `Plane` or box face carries flat artwork. Use `view:perspective(azimuth_deg:…,pitch_deg:…,distance:…)` for a perspective camera. Model color alpha shows front and rear surfaces in default depth order. Model group opacity controls the combined visibility. For a path through space use a Vec3 `PlotCurve`; for a surface with one height per location use `SurfacePlot`. [Coordinate reference](../../../../docs/spec.md#orthographic-model-spaces) · [Orbiting lamp](../../../../web/content/scenes/space3d.amx) · [Helix](../../../../web/content/scenes/spatial-plot.amx) · [Saddle](../../../../web/content/scenes/spatial-surface.amx)
 
 Give a camera move a visible purpose. To show a shape changing, hold the view while it changes. If another angle reveals where an edge goes, hold the shape there and move the camera. When a second view or readout represents the same quantity, drive both from that quantity. Scrub partway through its change to check agreement, then through the turn to check what becomes visible.
 

@@ -279,7 +279,7 @@ impl Timeline {
             // rotation and scale. Undo only that displacement for the ground contact.
             let lift = parent * Point::new(0., height) - parent * Point::ORIGIN;
             let spread = 1.0 + 0.25 * (1.0 - near);
-            let base = model_stamp.map(|s| s.1).unwrap_or_else(|| {
+            let base = model_stamp.map(|s| surface * s.1).unwrap_or_else(|| {
                 Affine::translate(lift)
                     * pose.local_transform
                     * Affine::translate((link.point[0], link.point[1]))

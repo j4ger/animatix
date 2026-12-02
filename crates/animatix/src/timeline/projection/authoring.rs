@@ -50,18 +50,39 @@ pub(in crate::timeline) fn register(env: &mut Environment) {
                     "ortho expects azimuth_deg and pitch_deg".into(),
                 ));
             };
-            let angle = |v: &Value| match v {
-                Value::Num(n) if n.is_finite() => Ok(*n),
-                Value::Null => Ok(0.),
-                _ => Err(EvalError::TypeMismatch("camera angles must be finite".into())),
-            };
-            let pitch = angle(p)?;
-            if pitch.abs() > 90. {
-                return Err(EvalError::TypeMismatch("pitch_deg must be within -90..90".into()));
-            }
-            Ok(Value::Vec2([angle(a)?, pitch]))
+            Ok(Value::Vec2(camera_angles(a, p)?))
         })),
     );
+    env.set(
+        "perspective",
+        Value::NativeFn(Arc::new(|args, _| {
+            let [a, p, Value::Num(distance)] = args else {
+                return Err(EvalError::TypeMismatch(
+                    "perspective expects a positive distance".into(),
+                ));
+            };
+            let [azimuth, pitch] = camera_angles(a, p)?;
+            if super::view::inverse_distance(*distance).is_none() {
+                return Err(EvalError::TypeMismatch(
+                    "perspective distance must be positive and finite".into(),
+                ));
+            }
+            Ok(Value::Vec3([azimuth, pitch, *distance]))
+        })),
+    );
+}
+
+fn camera_angles(azimuth: &Value, pitch: &Value) -> Result<[f64; 2], EvalError> {
+    let angle = |v: &Value| match v {
+        Value::Num(n) if n.is_finite() => Ok(*n),
+        Value::Null => Ok(0.),
+        _ => Err(EvalError::TypeMismatch("camera angles must be finite".into())),
+    };
+    let pitch = angle(pitch)?;
+    if pitch.abs() > 90. {
+        return Err(EvalError::TypeMismatch("pitch_deg must be within -90..90".into()));
+    }
+    Ok([angle(azimuth)?, pitch])
 }
 
 /// Width and height of a drawing surface, measured along its own axes.

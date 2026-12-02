@@ -10,18 +10,20 @@ mod assignment;
 mod authoring;
 pub(super) use authoring::{face_size, face_slots, register};
 mod contact;
-mod materials;
 mod math;
 mod model;
 mod plot;
+mod queries;
 mod render;
 pub(super) use render::SpatialRasterCache;
 mod sampler;
 mod surface;
 mod tube;
+mod view;
 use super::modifier_runtime::ir::ModifierOverrides;
 use kurbo::Affine;
 use math::{Camera, Pose, V3, add, sub};
+use view::{ISO, view_value};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -73,6 +75,9 @@ pub(crate) struct ProjectedGeometry {
     height: Option<Box<PropertyTrack<f32>>>,
     #[cfg_attr(feature = "serde", serde(skip))]
     mesh: Option<Box<model::MeshInstance>>,
+    // Retain the original angle track so existing serialized spaces load unchanged.
+    #[cfg_attr(feature = "serde", serde(default))]
+    inverse_distance: Option<Box<PropertyTrack<f32>>>,
 }
 
 #[derive(Clone, Debug)]
@@ -109,19 +114,6 @@ fn write<T: Interpolate>(track: &mut PropertyTrack<T>, v: T, start: u64, end: u6
 fn error(label: &str, message: impl Into<String>) -> Diagnostic {
     Diagnostic::error(DiagnosticCode::InvalidPropertyValue, DiagnosticPhase::Build, message.into())
         .with_subject(label)
-}
-const ISO: [f32; 2] = [45., 35.26439];
-fn preset(s: &str) -> Option<[f32; 2]> {
-    Some(match s {
-        "iso" => ISO,
-        "front" => [0., 0.],
-        "right" => [90., 0.],
-        "back" => [180., 0.],
-        "left" => [-90., 0.],
-        "top" => [0., 90.],
-        "bottom" => [0., -90.],
-        _ => return None,
-    })
 }
 fn spatial_key(n: &str) -> bool {
     matches!(
@@ -175,10 +167,15 @@ struct ModelSample {
     radius: f32,
     height: f32,
     view: [f32; 2],
+    inverse_distance: f32,
     section_offset: Option<f32>,
 }
 
 impl ModelSample {
+    fn camera(self) -> Camera {
+        Camera::with_perspective(self.view, f64::from(self.inverse_distance))
+    }
+
     fn face_owner(self, kind: Kind) -> Option<[f32; 3]> {
         match kind {
             Kind::Box => Some(self.dimensions),
@@ -250,15 +247,8 @@ impl ModelSample {
             ("height", _) if kind == Kind::Cylinder => {
                 return Err("expected positive finite height");
             },
-            ("view", Value::Vec2(v))
-                if kind == Kind::Space
-                    && v.iter().all(|n| (*n as f32).is_finite())
-                    && v[1].abs() <= 90. =>
-            {
-                self.view = v.map(|n| n as f32)
-            },
-            ("view", Value::Str(s)) if kind == Kind::Space => {
-                self.view = preset(s).ok_or("unknown view preset")?
+            ("view", value) if kind == Kind::Space => {
+                (self.view, self.inverse_distance) = view_value(value)?;
             },
             ("section_offset", Value::Num(offset))
                 if matches!(kind, Kind::Space | Kind::Group)
@@ -304,7 +294,7 @@ fn cylinder_extent(pose: Pose, radius: f64, half_height: f64, v: V3) -> f64 {
 
 enum ModelTrack<'a> {
     Scalar(&'a PropertyTrack<f32>),
-    Vec2(&'a PropertyTrack<[f32; 2]>),
+    View(&'a PropertyTrack<[f32; 2]>, Option<&'a PropertyTrack<f32>>),
     Vec3(&'a PropertyTrack<[f32; 3]>),
 }
 
@@ -312,28 +302,36 @@ impl ModelTrack<'_> {
     fn times(&self) -> Vec<u64> {
         match self {
             Self::Scalar(t) => t.keyframes.keys().copied().collect(),
-            Self::Vec2(t) => t.keyframes.keys().copied().collect(),
+            Self::View(t, _) => t.keyframes.keys().copied().collect(),
             Self::Vec3(t) => t.keyframes.keys().copied().collect(),
         }
     }
     fn easing(&self, t: u64) -> Option<Easing> {
         match self {
             Self::Scalar(track) => track.keyframes.get(&t).map(|k| k.1),
-            Self::Vec2(track) => track.keyframes.get(&t).map(|k| k.1),
+            Self::View(track, _) => track.keyframes.get(&t).map(|k| k.1),
             Self::Vec3(track) => track.keyframes.get(&t).map(|k| k.1),
         }
     }
     fn animating(&self, time: u64) -> bool {
         match self {
             Self::Scalar(t) => t.is_currently_animating(time),
-            Self::Vec2(t) => t.is_currently_animating(time),
+            Self::View(t, _) => t.is_currently_animating(time),
             Self::Vec3(t) => t.is_currently_animating(time),
         }
     }
     fn read(&self, time: u64) -> Value {
         match self {
             Self::Scalar(t) => Value::Num(t.evaluate(time) as f64),
-            Self::Vec2(t) => Value::Vec2(t.evaluate(time).map(f64::from)),
+            Self::View(t, distance) => {
+                let [a, p] = t.evaluate(time).map(f64::from);
+                let inverse = distance.map_or(0., |track| f64::from(track.evaluate(time)));
+                if inverse > 0. {
+                    Value::Vec3([a, p, inverse.recip()])
+                } else {
+                    Value::Vec2([a, p])
+                }
+            },
             Self::Vec3(t) => Value::Vec3(t.evaluate(time).map(f64::from)),
         }
     }
@@ -394,6 +392,9 @@ impl ProjectedGeometry {
             **height = track(height.evaluate(t));
         }
         self.view = track(self.view.evaluate(t));
+        if let Some(distance) = &mut self.inverse_distance {
+            **distance = track(distance.evaluate(t));
+        }
         if let Some(section) = &mut self.section {
             section.offset = track(section.offset.evaluate(t));
         }
@@ -403,7 +404,9 @@ impl ProjectedGeometry {
             "xyz" if self.kind != Kind::Space => Some(ModelTrack::Vec3(&self.xyz)),
             "rotate_deg" if self.kind != Kind::Space => Some(ModelTrack::Vec3(&self.angles)),
             "size" if self.kind == Kind::Box => Some(ModelTrack::Vec3(&self.dimensions)),
-            "view" if self.kind == Kind::Space => Some(ModelTrack::Vec2(&self.view)),
+            "view" if self.kind == Kind::Space => {
+                Some(ModelTrack::View(&self.view, self.inverse_distance.as_deref()))
+            },
             "section_offset" if matches!(self.kind, Kind::Space | Kind::Group) => {
                 Some(ModelTrack::Scalar(&self.section.as_ref()?.offset))
             },
@@ -477,6 +480,7 @@ impl ProjectedGeometry {
             height: (kind == Kind::Cylinder).then(|| Box::new(track(1.))),
             mesh: None,
             view: track(ISO),
+            inverse_distance: None,
             mount: "top".into(),
             double_sided: true,
             flat: false,
@@ -508,22 +512,17 @@ impl ProjectedGeometry {
                 write(height.as_mut(), v as f32, start, end, e)
             },
             ("view", v) if self.kind == Kind::Space => {
-                let view = match v {
-                    Value::Vec2(a)
-                        if a.iter().all(|v| (*v as f32).is_finite()) && a[1].abs() <= 90. =>
-                    {
-                        a.map(|v| v as f32)
-                    },
-                    Value::Str(s) => {
-                        let mut a = preset(&s).ok_or("unknown view preset")?;
-                        let prev = self.view.evaluate(start)[0];
-                        let d = (a[0] - prev).rem_euclid(360.);
-                        a[0] = prev + if d > 180. { d - 360. } else { d };
-                        a
-                    },
-                    _ => return Err("view expects a preset or ortho(...)".into()),
-                };
+                let (mut view, inverse) = view_value(&v)?;
+                if matches!(v, Value::Str(_)) {
+                    let prev = self.view.evaluate(start)[0];
+                    let d = (view[0] - prev).rem_euclid(360.);
+                    view[0] = prev + if d > 180. { d - 360. } else { d };
+                }
                 write(&mut self.view, view, start, end, e);
+                if inverse > 0. || self.inverse_distance.is_some() {
+                    let distance = self.inverse_distance.get_or_insert_with(|| Box::new(track(0.)));
+                    write(distance, inverse, start, end, e);
+                }
             },
             ("mount", Value::Str(s))
                 if self.kind == Kind::Plane && (s == "camera" || Pose::face(&s).is_some()) =>
@@ -775,6 +774,7 @@ impl Timeline {
             angles: g.angles.evaluate(t).map(f64::from),
             dimensions: g.dimensions.evaluate(t),
             view: g.view.evaluate(t),
+            inverse_distance: g.inverse_distance.as_ref().map_or(0., |track| track.evaluate(t)),
             radius: g.radius.evaluate(t),
             height: g.height.as_ref().map_or(1., |h| h.evaluate(t)),
             section_offset: g.section.as_ref().map(|section| section.offset.evaluate(t)),
@@ -810,7 +810,7 @@ impl Timeline {
         let g = self.world.geometry(id).projection.as_ref()?;
         let s = self.model_sample(id, t, overrides)?;
         if g.kind == Kind::Space {
-            return Some((Camera::new(s.view), Pose::ID, Pose::ID));
+            return Some((s.camera(), Pose::ID, Pose::ID));
         }
         let parent = self.world.hierarchy(id).parent?;
         let (cam, par, _) = self.model_pose_at(parent, t, overrides)?;
@@ -846,101 +846,6 @@ impl Timeline {
                 let p = self.actor_point_transform(id, &frame, false).0 * kurbo::Point::ORIGIN;
                 env.set(&format!("{face}.center"), Value::Vec2([p.x, p.y]));
             }
-        }
-    }
-    fn enclosing_model(&self, mut id: EntityId) -> Option<(EntityId, EntityId)> {
-        let mut plane = None;
-        loop {
-            if let Some(g) = &self.world.geometry(id).projection {
-                if g.kind == Kind::Plane {
-                    plane = Some(id);
-                }
-                if g.kind == Kind::Space {
-                    return Some((id, plane.unwrap_or(id)));
-                }
-            }
-            id = self.world.hierarchy(id).parent?;
-        }
-    }
-    /// Project an Anchor's model or surface origin through its owning Space3D.
-    /// Surface anchors have no model projection of their own, so their 2D
-    /// origin is measured relative to the nearest Plane and embedded in that
-    /// Plane's pose before projection.
-    pub(super) fn projected_anchor_center(
-        &self,
-        id: EntityId,
-        frame: &crate::primitives::RenderFrame<'_>,
-        projected: bool,
-    ) -> Option<kurbo::Point> {
-        let overrides = Some(frame.overrides);
-        let (space, plane) = self.enclosing_model(id)?;
-        let (camera, model_point) = if self.world.geometry(id).projection.is_some() {
-            let (camera, pose, _) = self.model_pose_at(id, frame.time_ms, overrides)?;
-            (camera, pose.o)
-        } else {
-            if plane == space {
-                return None;
-            }
-            let (camera, pose, _) = self.model_pose_at(plane, frame.time_ms, overrides)?;
-            let (anchor_transform, _) = self.actor_point_transform(id, frame, projected);
-            let (plane_transform, _) = self.actor_point_transform(plane, frame, projected);
-            if plane_transform.determinant().abs() < 1e-12 {
-                return None;
-            }
-            let local = plane_transform.inverse() * anchor_transform * kurbo::Point::ORIGIN;
-            (camera, add(pose.o, pose.vector([local.x, local.y, 0.])))
-        };
-        let [x, y] = camera.xy(model_point);
-        let (space_transform, _) = self.actor_point_transform(space, frame, projected);
-        Some(space_transform * kurbo::Point::new(x, y))
-    }
-    pub(super) fn spatial_bounds(
-        &self,
-        id: EntityId,
-        t: u64,
-        world: Affine,
-        overrides: Option<&ModifierOverrides>,
-    ) -> Option<kurbo::Rect> {
-        let g = self.world.geometry(id).projection.as_ref()?;
-        let (cam, pose, _) = self.model_pose_at(id, t, overrides)?;
-        let s = self.model_sample(id, t, overrides)?;
-        let [a, b, c, d, x, y] = world.as_coeffs();
-        let extent = |v: V3| match g.kind {
-            Kind::Sphere => Some(f64::from(s.radius) * math::dot(v, v).sqrt()),
-            Kind::Cylinder => {
-                Some(cylinder_extent(pose, f64::from(s.radius), f64::from(s.height) * 0.5, v))
-            },
-            Kind::Box => {
-                let h = s.dimensions.map(|d| f64::from(d) * 0.5);
-                Some(
-                    h[0] * math::dot(v, pose.u).abs()
-                        + h[1] * math::dot(v, pose.v).abs()
-                        + h[2] * math::dot(v, pose.n).abs(),
-                )
-            },
-            _ => None,
-        };
-        let w = extent(add(math::mul(cam.right, a), math::mul(cam.down, c)))?;
-        let h = extent(add(math::mul(cam.right, b), math::mul(cam.down, d)))?;
-        Some(kurbo::Rect::new(x - w, y - h, x + w, y + h))
-    }
-    pub(super) fn spatial_local_affine(
-        &self,
-        id: EntityId,
-        t: u64,
-        overrides: Option<&ModifierOverrides>,
-    ) -> Option<Affine> {
-        let g = self.world.geometry(id).projection.as_ref()?;
-        if g.kind == Kind::Space {
-            return None;
-        }
-        let (cam, mut pose, parent) = self.model_pose_at(id, t, overrides)?;
-        pose.o = sub(pose.o, parent.o);
-        if g.kind == Kind::Plane {
-            Some(cam.affine(pose))
-        } else {
-            let [x, y] = cam.xy(pose.o);
-            Some(Affine::translate((x, y)))
         }
     }
 }

@@ -54,7 +54,7 @@ impl Timeline {
         self.eval_caches.spatial_quality.get().unwrap_or(1.)
     }
 
-    /// Whether the timeline contains any orthographic model spaces.
+    /// Whether the timeline contains any local model spaces.
     pub fn uses_spatial_raster(&self) -> bool {
         if let Some(has_spatial) = self.eval_caches.has_spatial_raster.get() {
             return has_spatial;

@@ -1,15 +1,17 @@
-//! Rasterize opaque orthographic geometry in destination-aligned 2× tiles.
+//! Rasterize depth-tested geometry in destination-aligned 2× tiles.
 #[path = "spatial_mesh.rs"]
 mod mesh;
 #[path = "spatial_pipeline.rs"]
 mod setup;
 use super::spatial_grid::SpatialGrid;
-use animatix::scene::{SpatialLayer, SpatialShape, SpatialTexture, SpatialTextureFilter};
-use kurbo::Point;
+use animatix::scene::{
+    SPATIAL_NEAR_W, SpatialLayer, SpatialShape, SpatialTexture, SpatialTextureFilter,
+};
+use kurbo::Affine;
 use std::ops::Range;
 use wgpu::{Device, TextureView, util::DeviceExt};
 
-const QUAD_WORDS: usize = 52;
+const QUAD_WORDS: usize = 56;
 const SECTION_PLANES: usize = 4;
 const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
 const TILE_EXTENT: u32 = 1024;
@@ -94,7 +96,7 @@ fn attachment(device: &Device, width: u32, height: u32, depth: bool) -> TextureV
 
 impl SpatialGpu {
     pub(super) fn new(device: &Device) -> Self {
-        const QUAD: [wgpu::VertexAttribute; 15] = wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x3,3=>Float32x3,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x3,8=>Float32x3,9=>Float32x3,10=>Float32x3,11=>Float32x4,12=>Float32x4,13=>Float32x4,14=>Float32x4];
+        const QUAD: [wgpu::VertexAttribute; 15] = wgpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4,7=>Float32x3,8=>Float32x3,9=>Float32x3,10=>Float32x3,11=>Float32x4,12=>Float32x4,13=>Float32x4,14=>Float32x4];
         const MESH: [wgpu::VertexAttribute; 3] =
             wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x2];
         let quads = [None, Some(false), Some(true)].map(|mode| {
@@ -318,14 +320,11 @@ impl SpatialGpu {
         size: [u32; 2],
         slot: usize,
     ) -> (TextureView, TextureView) {
-        // Bucket transient attachment capacity while retaining the exact
-        // viewport and sampling region. Cached finished layers use exact size.
-        let [w, h] = if slot < self.slots.len() {
-            let limit = device.limits().max_texture_dimension_2d;
-            size.map(|n| (n.div_ceil(64) * 64).min(limit))
-        } else {
-            size
-        };
+        // Use the same texture coordinates in the pooled and independently
+        // retained passes. Filtering at an RGBA8 rounding boundary can change
+        // when otherwise identical samples use different texture extents.
+        let limit = device.limits().max_texture_dimension_2d;
+        let [w, h] = size.map(|n| (n.div_ceil(64) * 64).min(limit));
         let alloc = || (attachment(device, w, h, false), attachment(device, w, h, true));
         // Keep at most 32 MiB of reusable color/depth attachments. Evicting
         // a slot leaves any already encoded use alive through its own handles.
@@ -377,16 +376,16 @@ impl SpatialGpu {
                 far = far.min(p[2]);
             }
         }
-        let scale = 0.9 / (near - far).max(1e-9);
+        let depth = ClipDepth::new(layer.inverse_distance, near, far);
         let projection = grid.clip(tile.origin, tile.size);
-        let clip_z = |z: f64| (near - z) * scale + 0.05;
+        let [a, b, c, d, tx, ty] = projection.as_coeffs();
         let crop = crop.unwrap_or(&self.no_crop);
         let mut vertices = Vec::new();
         let mut batches = Vec::new();
         for (patch, view) in layer.patches.iter().zip(faces) {
             let mut light = None;
             let mut params = [0., -1., 0., 0.];
-            let mut kind = 0;
+            let mut kind = patch.translucent.map_or(0, |equal| 1 + usize::from(equal));
             match &patch.shape {
                 SpatialShape::Mesh {
                     data,
@@ -401,31 +400,22 @@ impl SpatialGpu {
                     });
                     let model_origin =
                         prefix.map_or(data.buffer_origin, |prefix| prefix.data.buffer_origin);
-                    let mut uniform = [0.; 24 + 4 * SECTION_PLANES];
-                    // Mesh reveals share the full mesh's origin before f32 conversion.
-                    let at_origin = |i: usize| {
-                        rows[i][3] + (0..3).map(|j| rows[i][j] * model_origin[j]).sum::<f64>()
-                    };
-                    let [a, b, c, d, ..] = projection.as_coeffs();
-                    for j in 0..3 {
-                        uniform[j] = (a * rows[0][j] + c * rows[1][j]) as f32;
-                        uniform[4 + j] = (b * rows[0][j] + d * rows[1][j]) as f32;
-                        uniform[8 + j] = (-scale * rows[2][j]) as f32;
-                    }
-                    let xy = projection * Point::new(at_origin(0), at_origin(1));
-                    uniform[3] = xy.x as f32;
-                    uniform[7] = xy.y as f32;
-                    uniform[11] = clip_z(at_origin(2)) as f32;
-                    uniform[12..16].copy_from_slice(&patch.color);
-                    uniform[16..19].copy_from_slice(&light.unwrap_or_default());
-                    uniform[19] = f32::from(light.is_some());
-                    uniform[20] = f32::from(texture.is_some());
-                    uniform[21] = f32::from(
+                    let mut uniform = [0.; 28 + 4 * SECTION_PLANES];
+                    uniform[..16].copy_from_slice(&depth.mesh_rows(
+                        *rows,
+                        model_origin,
+                        projection,
+                    ));
+                    uniform[16..20].copy_from_slice(&patch.color);
+                    uniform[20..23].copy_from_slice(&light.unwrap_or_default());
+                    uniform[23] = f32::from(light.is_some());
+                    uniform[24] = f32::from(texture.is_some());
+                    uniform[25] = f32::from(
                         texture
                             .as_ref()
                             .is_some_and(|texture| texture.filter[0] != texture.filter[1]),
                     );
-                    mesh_section_planes(&mut uniform[24..], &patch.section_planes, model_origin);
+                    mesh_section_planes(&mut uniform[28..], &patch.section_planes, model_origin);
                     let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Spatial mesh view"),
                         contents: bytemuck::cast_slice(&uniform),
@@ -483,21 +473,27 @@ impl SpatialGpu {
                     radius,
                     light: illumination,
                 } => {
-                    params[0] = (f64::from(*radius) * scale) as f32;
+                    params[0] = (f64::from(*radius) * depth.scale) as f32;
                     light = *illumination;
                 },
                 SpatialShape::Stroke { span } => {
                     params[1] = *span;
                     for i in 0..2 {
-                        params[2 + i] = clip_z(patch.corners[i][2]) as f32;
+                        let z = patch.corners[i][2];
+                        params[2 + i] = (depth.z(z) / depth.w(z)) as f32;
                     }
                 },
                 SpatialShape::Face => {},
             }
             let start = (vertices.len() / QUAD_WORDS) as u32;
-            for point in patch.corners {
-                let xy = projection * Point::new(point[0], point[1]);
-                vertices.extend([xy.x as f32, xy.y as f32, clip_z(point[2]) as f32]);
+            for [x, y, z] in patch.corners {
+                let w = depth.w(z);
+                vertices.extend([
+                    (a * x + c * y + tx * w) as f32,
+                    (b * x + d * y + ty * w) as f32,
+                    depth.z(z) as f32,
+                    w as f32,
+                ]);
             }
             vertices.extend(patch.color);
             vertices.extend(light.unwrap_or_default());
@@ -525,9 +521,15 @@ impl SpatialGpu {
             {
                 range.end += 1;
             } else {
-                let material = view
-                    .as_ref()
-                    .map(|v| material(device, &self.quads[kind], &self.sampler, v, crop));
+                let material = (view.is_some() || kind != 0).then(|| {
+                    material(
+                        device,
+                        &self.quads[kind],
+                        &self.sampler,
+                        view.as_ref().unwrap_or(&self.blank_view),
+                        crop,
+                    )
+                });
                 batches.push(Batch::Quads {
                     range: start..start + 1,
                     kind,
@@ -543,6 +545,64 @@ impl SpatialGpu {
             })
         });
         (buffer, batches)
+    }
+}
+
+struct ClipDepth {
+    inverse_distance: f64,
+    near: f64,
+    scale: f64,
+    bias: f64,
+}
+
+impl ClipDepth {
+    fn new(inverse_distance: f64, near: f64, far: f64) -> Self {
+        let clip = (1. - SPATIAL_NEAR_W) / inverse_distance;
+        let bias = if near >= clip { 0. } else { 0.05 };
+        let near = near.min(clip);
+        let scale = 0.9 / ((near - far) / (1. - inverse_distance * far)).max(1e-9);
+        Self {
+            inverse_distance,
+            near,
+            scale,
+            bias,
+        }
+    }
+
+    fn w(&self, z: f64) -> f64 {
+        1. - self.inverse_distance * z
+    }
+
+    fn z(&self, depth: f64) -> f64 {
+        (self.near - depth) * self.scale + self.bias * self.w(depth)
+    }
+
+    fn mesh_rows(&self, rows: [[f64; 4]; 3], origin: [f64; 3], projection: Affine) -> [f32; 16] {
+        let [a, b, c, d, tx, ty] = projection.as_coeffs();
+        let [x, y, z] = rows.map(|mut row| {
+            // A mesh reveal shares the full mesh's origin before f32 conversion.
+            row[3] += (0..3).map(|j| row[j] * origin[j]).sum::<f64>();
+            row
+        });
+        let w = [
+            -self.inverse_distance * z[0],
+            -self.inverse_distance * z[1],
+            -self.inverse_distance * z[2],
+            self.w(z[3]),
+        ];
+        let clip = [
+            std::array::from_fn(|i| a * x[i] + c * y[i] + tx * w[i]),
+            std::array::from_fn(|i| b * x[i] + d * y[i] + ty * w[i]),
+            [0, 1, 2, 3].map(|i| {
+                if i == 3 {
+                    self.z(z[i])
+                } else {
+                    -z[i] * self.scale + self.bias * w[i]
+                }
+            }),
+            w,
+        ];
+        std::array::from_fn(|i| clip[i / 4][i % 4] as f32)
     }
 }
 
@@ -689,6 +749,8 @@ mod tests {
     #[test]
     fn tile_projection_keeps_global_sample_positions_at_shared_edges() {
         use kurbo::Affine;
+        #[cfg(test)]
+        use kurbo::Point;
         let bounds = Rect::new(-13.25, 4.75, 2037.25, 1037.75);
         let placement = Affine::translate((13.625, -4.4375));
         let grid = SpatialGrid::new(bounds, placement, [3000, 2000], 1.).unwrap();

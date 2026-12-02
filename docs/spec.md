@@ -42,7 +42,7 @@ Use these rules when generating `.amx` files:
 | Expressions | `Expr::Index` | Yes | Runtime-real | Yes | Yes | Array/vector/string index: `items[0]`, `pos[1]`, `text[0]` |
 | Expressions | `Expr::Construct` | Yes | Runtime-real | Yes | Yes | Object construction: `Point { x: 10, y: 20 }` |
 | Primitives | All shapes (`Text`, `Typst`, `Svg`, `Image`, `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Mask`, etc.) | Yes | Runtime-real | Yes | Yes | See the [primitive reference](primitives.md) |
-| Orthographic 3D | `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Tube`, `Plane`, `SurfacePlot`, `Mesh3D` and model-space groups and strokes | Yes | Runtime-real | Yes | Yes | [Local model spaces](#orthographic-model-spaces) with animated views, depth-tested plots and mounted 2D artwork |
+| Local 3D | `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Tube`, `Plane`, `SurfacePlot`, `Mesh3D` and model-space groups and strokes | Yes | Runtime-real | Yes | Yes | [Local model spaces](#orthographic-model-spaces) with animated orthographic and perspective views, depth-tested plots and mounted 2D artwork |
 | Primitives | `Code` | Yes | Runtime-real | Yes | Yes | `language` selects Typst syntax highlighting; token colours follow the colorscheme (empty/unknown renders plain). See [31_code.amx](https://github.com/j4ger/animatix/blob/fb1aee420f42e86e08f95f3e8e223394d9955056/examples/basics/31_code.amx) |
 | Plotting | `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane` | Yes | Runtime-real | Yes | Yes | `PlotCurve` with `kind: cartesian|polar|parametric|implicit`. |
 | Post-processing | `Filter` scope + ordered effect chain (14 built-ins) | Yes | Runtime-real | Yes | Yes | Effects are labelled child declarations of a `Filter` scope (`soft: Blur, radius: 10`); animate with `scope.stage.param = value`. GPU-only; no backend means skip + diagnostic. See the [effects reference](effects.md) |
@@ -1143,10 +1143,21 @@ distance in the same units as `elevation`. The default is one footprint
 depth. Each relation is sampled at the requested time. The decorative
 `shadow` property continues to describe the actor’s own offset drop shadow.
 
-### Orthographic model spaces
+<a id="orthographic-model-spaces"></a>
+
+### Local model spaces
 
 Place a `Space3D` on the canvas with `at`. Its origin is the center of the model view.
 Positive X points right in front view, positive Y faces the observer, and positive Z points up.
+The default camera is orthographic. A perspective camera sits `distance` model
+units from the origin in the view direction. Give it a positive finite distance.
+At camera depth zero, one model unit projects to one canvas unit before the
+Space3D's 2D transform. At depth `z` toward the camera, scale is
+`distance / (distance - z)`. Geometry is clipped at `distance / 1024` in
+front of the eye. Keyframes interpolate azimuth, pitch, and reciprocal
+distance. Orthographic views have zero reciprocal distance, so keyframes can
+transition continuously between projection types.
+
 A model-space `Group` inherits its parent's axes. Translate it with `xyz` and rotate
 it with `rotate_deg:(x,y,z)` in degrees about local X, then Y, then Z.
 A `Plane` supplies an ordinary 2D drawing surface. Children of a box face use
@@ -1175,7 +1186,7 @@ including `Text` with the same `at` syntax used on the canvas.
 
 | Actor | Geometry and rendering |
 |---|---|
-| Space3D | `view` accepts `"iso"`, the six face names, or `ortho(azimuth_deg:…, pitch_deg:…)`. Pitch ranges from −90° to 90°. Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
+| Space3D | `view` accepts `"iso"`, the six face names, `ortho(azimuth_deg:…, pitch_deg:…)`, or `perspective(azimuth_deg:…, pitch_deg:…, distance:…)`. Pitch ranges from −90° to 90°. Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
 | Group | Uses `at` on a 2D canvas or surface and `xyz` inside a model. Descendants inherit the group's pose. |
 | Anchor | A named point. Use `at:(x,y)` on Canvas or Surface and `xyz:(x,y,z)` in Model. Read its projected scene-space `.center` to drive a canvas annotation. |
 | Plane | `mount` selects top (default), bottom, front, back, left, right or camera. A camera-mounted plane follows its projected anchor and faces the active camera. Local artwork uses 2D actors. For fixed mounts, set `double_sided:false` to hide the back. Edge-on surfaces disappear. |
@@ -1220,12 +1231,23 @@ radius override changes geometry and clipping, but not cap layout.
 
 Box, sphere, cylinder, Tube and SurfacePlot support `color` and `shade:"matte"` (default) or `"flat"`.
 `light_dir` on the space is a nonzero model-space vector pointing toward the light.
-Set `order:"authored"` on the space for declaration-order compositing. The default
-`"depth"` uses surface intersections. For translucent geometry or overlapping model groups with fractional opacity, choose authored order.
-Use `fade_out` or `fade_in` on a solid, Plane, model Group, or Space3D to animate
-that actor's overall opacity. A Space3D fade is composited after the whole model;
-model Groups and solids with fractional opacity use `order:"authored"` for
-consistent compositing across their geometry.
+In the default `order:"depth"`, alpha on a model color describes each
+surface. A closed transparent solid contributes its visible entry and exit
+surfaces. These surfaces, model strokes and Plane artwork are composited in
+depth order. An opaque fragment obscures surfaces behind it. In a scene with
+material alpha, equal-depth opaque geometry is painted first, then translucent
+material, then Plane artwork. Declaration order breaks ties within each stage.
+Set `order:"authored"` for explicit artistic
+layering. In that mode each solid contributes its nearest surface before its
+layer is composited with the other actors.
+
+Use `opacity`, `fade_out` or `fade_in` on a solid, Plane, model Group, or Space3D
+to change its overall visibility. A whole-space fade uses one compositing
+layer. Within a depth scene, solid and group opacity scale the combined
+contribution of their model surfaces as a ray passes through the group.
+When two fading model groups overlap with mounted artwork, the reference
+path fades artwork as a layer at its own depth. Authored order isolates each
+fading group as a single layer, including its mounted artwork.
 To reveal a cross-section, declare a finite nonzero `section_normal` on a
 `Space3D` or a model-space `Group`. The normal is normalized in the host's
 local model coordinates. The retained half satisfies

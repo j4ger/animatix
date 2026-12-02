@@ -65,9 +65,15 @@ mod tests {
 
     #[test]
     fn picking_follows_the_frame_drawn_before_transport_moves() {
+        for view in [r#""top""#, "perspective(pitch_deg:90,distance:100)"] {
+            assert_picking_follows_drawn_frame(view);
+        }
+    }
+
+    fn assert_picking_follows_drawn_frame(view: &str) {
         let source = r#"
 #0s
-model: Space3D, at:(60,60), view:"top", section_normal:(1,0,0), section_offset:-40 {
+model: Space3D, at:(60,60), view:VIEW, section_normal:(1,0,0), section_offset:-40 {
     shell: Box3D, size:(50,50,12), xyz:(0,0,12)
     core: Sphere, radius:14, xyz:(0,0,-5)
 }
@@ -75,9 +81,9 @@ model: Space3D, at:(60,60), view:"top", section_normal:(1,0,0), section_offset:-
 model.shell.xyz = (40,0,12)
 #2s
 model.section_offset = 40
-"#;
-        let mut doc =
-            DocumentSession::from_source("spatial-pick.amx".into(), source.into()).unwrap();
+"#
+        .replace("VIEW", view);
+        let mut doc = DocumentSession::from_source("spatial-pick.amx".into(), source).unwrap();
         doc.rebuild().unwrap();
         let timeline = doc.active_timeline().unwrap();
         let dimensions = SceneDimensions {

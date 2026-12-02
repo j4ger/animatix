@@ -66,7 +66,7 @@ impl Composition {
 }
 
 impl BuildTarget {
-    /// Whether any scene in the document contains an orthographic model space.
+    /// Whether any scene in the document contains a local model space.
     pub fn uses_spatial_raster(&self) -> bool {
         match self {
             Self::SingleScene(timeline) => timeline.uses_spatial_raster(),

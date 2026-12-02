@@ -1,4 +1,5 @@
-//! Order translucent planes only when the entire overlap admits that order.
+//! Order translucent draws only when the entire overlap admits that order.
+use super::Camera;
 use crate::scene::{SpatialPatch, SpatialShape};
 use kurbo::{Point, Rect};
 
@@ -42,7 +43,7 @@ fn overlaps_depth(plane: &SpatialPatch, solid: &SpatialPatch) -> bool {
     diffs.iter().any(|v| *v <= 1e-7) && diffs.iter().any(|v| *v + radius >= -1e-7)
 }
 
-pub(super) fn ordered<'a>(
+fn ordered_orthographic_planes<'a>(
     patches: impl Iterator<Item = &'a SpatialPatch>,
 ) -> Option<Vec<SpatialPatch>> {
     let (planes, solids): (Vec<_>, Vec<_>) = patches
@@ -103,4 +104,152 @@ pub(super) fn ordered<'a>(
         done |= 1 << i;
     }
     Some(result)
+}
+
+pub(super) fn ordered<'a>(
+    patches: impl Iterator<Item = &'a SpatialPatch> + Clone,
+    camera: Camera,
+) -> Option<Vec<SpatialPatch>> {
+    if !camera.is_perspective() && patches.clone().all(|p| p.translucent.is_none()) {
+        return ordered_orthographic_planes(patches);
+    }
+    let is_translucent =
+        |p: &SpatialPatch| p.translucent.is_some() || matches!(p.shape, SpatialShape::Plane { .. });
+    let (mut translucent, opaque): (Vec<_>, Vec<_>) =
+        patches.enumerate().partition(|(_, p)| is_translucent(p));
+    if translucent.len() > 16 {
+        return None;
+    }
+    let mut result: Vec<_> = opaque.iter().map(|(_, p)| (*p).clone()).collect();
+    let material_alpha = translucent.iter().any(|(_, p)| p.translucent.is_some());
+    if translucent.is_empty() {
+        return Some(result);
+    }
+    let projected = |patch: &SpatialPatch| {
+        let mut p = patch.clone();
+        for [x, y, z] in &mut p.corners {
+            let w = camera.weight(*z);
+            if w < Camera::NEAR_W {
+                return None;
+            }
+            *x /= w;
+            *y /= w;
+            // z/w is affine over each projected polygon and monotone in z.
+            *z /= w;
+        }
+        Some(p)
+    };
+    let mut planes = translucent.iter().map(|(_, p)| projected(p)).collect::<Option<Vec<_>>>()?;
+    // An edge-on face has no area. Keep the order of all other draws.
+    let mut i = 0;
+    while i < planes.len() {
+        if quad_area(&planes[i]).abs() <= 1e-10 {
+            planes.remove(i);
+            translucent.remove(i);
+        } else {
+            i += 1;
+        }
+    }
+    let mut predecessors = vec![0u32; planes.len()];
+    for (i, a) in planes.iter().enumerate() {
+        for (j, b) in planes.iter().enumerate().skip(i + 1) {
+            let overlap = intersection(a, b);
+            if overlap.len() < 3 || polygon_area(&overlap).abs() <= 1e-10 {
+                continue;
+            }
+            let diffs = overlap.iter().map(|p| depth(a, p.x, p.y) - depth(b, p.x, p.y));
+            if material_alpha
+                && diffs.clone().all(|d| d.abs() <= 1e-7)
+                && matches!(a.shape, SpatialShape::Plane { .. })
+                && b.translucent.is_some()
+            {
+                // Coplanar artwork is painted over a material surface.
+                predecessors[i] |= 1 << j;
+            } else if diffs.clone().all(|d| d <= 1e-7) {
+                predecessors[j] |= 1 << i;
+            } else if diffs.clone().all(|d| d >= -1e-7) {
+                predecessors[i] |= 1 << j;
+            } else {
+                // There is no one valid order across the two surfaces.
+                return None;
+            }
+        }
+    }
+    // With material alpha, the reference also paints the opaque model first
+    // at equal depth. The depth buffer handles every opaque intersection.
+    let solids = if material_alpha {
+        Vec::new()
+    } else {
+        opaque.iter().map(|(_, p)| projected(p)).collect()
+    };
+    let mut done = 0;
+    for _ in &planes {
+        let i =
+            (0..planes.len()).find(|&i| done & (1 << i) == 0 && predecessors[i] & !done == 0)?;
+        let (index, patch) = translucent[i];
+        let mut before = material_alpha;
+        let mut after = false;
+        for ((j, _), solid) in opaque.iter().zip(&solids) {
+            if solid.as_ref().is_none_or(|s| overlaps_depth(&planes[i], s)) {
+                before |= *j < index;
+                after |= *j > index;
+            }
+        }
+        if before && after {
+            return None;
+        }
+        let mut patch = patch.clone();
+        if matches!(patch.shape, SpatialShape::Plane { .. }) {
+            patch.shape = SpatialShape::Plane {
+                include_equal: before,
+            };
+        } else {
+            patch.translucent = Some(before);
+        }
+        result.push(patch);
+        done |= 1 << i;
+    }
+    Some(result)
+}
+
+fn quad_area(p: &SpatialPatch) -> f64 {
+    polygon_area(&points(p))
+}
+
+fn points(p: &SpatialPatch) -> [Point; 4] {
+    [0, 1, 3, 2].map(|i| Point::new(p.corners[i][0], p.corners[i][1]))
+}
+
+fn polygon_area(p: &[Point]) -> f64 {
+    p.windows(2).map(|edge| edge[0].to_vec2().cross(edge[1].to_vec2())).sum::<f64>()
+        + p.last().unwrap().to_vec2().cross(p[0].to_vec2())
+}
+
+fn intersection(a: &SpatialPatch, b: &SpatialPatch) -> Vec<Point> {
+    if extent(a).intersect(extent(b)).is_zero_area() {
+        return Vec::new();
+    }
+    let clip = points(b);
+    let sign = polygon_area(&clip).signum();
+    let mut vertices = points(a).to_vec();
+    for (from, to) in clip.into_iter().zip(clip.into_iter().cycle().skip(1)) {
+        let Some(mut previous) = vertices.last().copied() else {
+            break;
+        };
+        let side = |p| sign * (to - from).cross(p - from);
+        let mut prior = side(previous);
+        let mut clipped = Vec::new();
+        for point in vertices {
+            let next = side(point);
+            if (prior >= 0.) != (next >= 0.) {
+                clipped.push(previous + (point - previous) * (prior / (prior - next)));
+            }
+            if next >= 0. {
+                clipped.push(point);
+            }
+            (previous, prior) = (point, next);
+        }
+        vertices = clipped;
+    }
+    vertices
 }

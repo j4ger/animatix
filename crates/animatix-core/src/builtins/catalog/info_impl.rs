@@ -396,7 +396,7 @@ pub static SPACE3D: PrimitiveInfo = PrimitiveInfo::new(
     ActorCategory::Container,
     GROUP_CAPS,
 )
-.with_doc("An orthographic model space placed on the 2D canvas.")
+.with_doc("A model space with an orthographic or perspective view on the 2D canvas.")
 .with_spatial(SpatialRole::Space);
 pub static PLANE: PrimitiveInfo =
     PrimitiveInfo::new("Plane", "Plane", icon_glyphs::FOLDER, ActorCategory::Container, GROUP_CAPS)

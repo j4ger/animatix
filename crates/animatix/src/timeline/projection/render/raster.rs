@@ -18,6 +18,7 @@ pub(super) struct BoxInterior {
 pub(super) struct Tiles {
     tiles: Vec<Tile>,
     columns: usize,
+    broad_solids: Vec<usize>,
 }
 impl Tiles {
     pub(super) fn new(
@@ -26,9 +27,29 @@ impl Tiles {
         bounds: Rect,
         scale: f64,
     ) -> Self {
+        Self::build(solids, planes, bounds, scale, usize::MAX)
+    }
+
+    pub(super) fn bounded(
+        solids: &[(usize, Solid)],
+        planes: &[(usize, Surface)],
+        bounds: Rect,
+        scale: f64,
+    ) -> Self {
+        Self::build(solids, planes, bounds, scale, 256)
+    }
+
+    fn build(
+        solids: &[(usize, Solid)],
+        planes: &[(usize, Surface)],
+        bounds: Rect,
+        scale: f64,
+        max_cells_per_solid: usize,
+    ) -> Self {
         let columns = (bounds.width() as usize).div_ceil(TILE_SIZE);
         let rows = (bounds.height() as usize).div_ceil(TILE_SIZE);
         let mut tiles: Vec<_> = (0..rows * columns).map(|_| Tile::default()).collect();
+        let mut broad_solids = Vec::new();
         let mut index = |area: Rect, id: usize, solid: bool| {
             let area = Affine::scale(scale).transform_rect_bbox(area).intersect(bounds);
             if area.is_zero_area() {
@@ -38,6 +59,12 @@ impl Tiles {
             let right = (((area.x1 - bounds.x0).ceil() as usize).div_ceil(TILE_SIZE)).min(columns);
             let top = ((area.y0 - bounds.y0) as usize) / TILE_SIZE;
             let bottom = (((area.y1 - bounds.y0).ceil() as usize).div_ceil(TILE_SIZE)).min(rows);
+            // Very large projected triangles can touch thousands of cells.
+            // Keep a single index for these pieces instead of copying it to each tile.
+            if solid && (right - left) * (bottom - top) > max_cells_per_solid {
+                broad_solids.push(id);
+                return;
+            }
             for row in top..bottom {
                 for tile in &mut tiles[row * columns + left..row * columns + right] {
                     if solid {
@@ -54,7 +81,11 @@ impl Tiles {
         for (i, (_, s)) in planes.iter().enumerate() {
             index(s.bounds, i, false);
         }
-        Self { tiles, columns }
+        Self {
+            tiles,
+            columns,
+            broad_solids,
+        }
     }
     pub(super) fn classify_interiors(
         &mut self,
@@ -84,6 +115,13 @@ impl Tiles {
             tile.interior =
                 uniform_box_color(solids, &tile.solids, corners, corners.map(|p| inverse * p));
         }
+    }
+
+    pub(super) fn solid_candidates<'a>(
+        &'a self,
+        tile: &'a Tile,
+    ) -> impl Iterator<Item = usize> + Clone + 'a {
+        self.broad_solids.iter().chain(&tile.solids).copied()
     }
 
     pub(super) fn get(&self, x: usize, y: usize) -> &Tile {
@@ -169,7 +207,7 @@ pub(super) struct Solid {
 pub(super) enum SolidPaint {
     Constant([u8; 4]),
     BoxFaces {
-        faces: [[u8; 4]; 3],
+        faces: [[u8; 4]; 6],
         color: [f32; 4],
         light: V3,
     },
@@ -198,7 +236,7 @@ impl SolidPaint {
             Self::Constant(paint_rgba(color, diffuse(dot(*normal, light))))
         } else if let Geometry::Box(ray) = geometry {
             Self::BoxFaces {
-                faces: ray.normals.map(|n| paint_rgba(color, diffuse(dot(n, light)))),
+                faces: ray.normals().map(|normal| paint_rgba(color, diffuse(dot(normal, light)))),
                 color,
                 light,
             }
@@ -244,6 +282,15 @@ impl SolidPaint {
             filter,
         }
     }
+    pub(super) fn is_opaque(&self) -> bool {
+        match self {
+            Self::Constant(color) => color[3] == u8::MAX,
+            Self::BoxFaces { color, .. }
+            | Self::Lit { color, .. }
+            | Self::Textured { color, .. } => color[3] >= 1.,
+        }
+    }
+
     pub(super) fn rgba(&self, face: HitFace) -> [u8; 4] {
         match (self, face) {
             (Self::Constant(rgba), _) => *rgba,
@@ -316,6 +363,7 @@ pub(super) fn trace_solids<'a>(
     indices: &[usize],
     canvas: Point,
     pt: Point,
+    camera: Camera,
     authored: bool,
 ) -> (f64, Option<(usize, &'a Solid, HitFace)>) {
     let mut hit = None;
@@ -327,7 +375,7 @@ pub(super) fn trace_solids<'a>(
             continue;
         }
         if let Some((depth, normal)) =
-            solid.geometry.intersect_sectioned(pt, solid.sections.as_deref())
+            solid.geometry.intersect_sectioned(pt, camera, solid.sections.as_deref())
             && (depth >= z || authored && *order > best_order)
         {
             z = depth;
@@ -393,6 +441,7 @@ pub(super) fn paint_actor_solids(
     solids: &[(usize, Solid)],
     bounds: Rect,
     world: Affine,
+    camera: Camera,
     canvas: Rect,
     scale: f64,
     scene: &mut Scene,
@@ -404,7 +453,8 @@ pub(super) fn paint_actor_solids(
     let inv = world.inverse();
     for_pixels(b, scale, |chunk| {
         let mut pixels = Vec::with_capacity(chunk.width() as usize * chunk.height() as usize * 4);
-        let has_boxes = matches!(solids[0].1.geometry, Geometry::Box(_));
+        let has_boxes =
+            !camera.is_perspective() && matches!(solids[0].1.geometry, Geometry::Box(_));
         let tiles = (solids.len() > 1 || has_boxes).then(|| {
             let mut tiles = Tiles::new(solids, &[], chunk, scale);
             if has_boxes && solids.iter().all(|(_, solid)| solid.sections.is_none()) {
@@ -422,7 +472,7 @@ pub(super) fn paint_actor_solids(
                 } else {
                     let candidates = tile.map_or(&[0][..], |tile| &tile.solids);
                     sample_rgba(sx, sy, 1. / scale, |p| {
-                        trace_solids(solids, candidates, p, inv * p, false)
+                        trace_solids(solids, candidates, p, inv * p, camera, false)
                             .1
                             .map(|(_, s, n)| s.paint.rgba(n))
                     })
@@ -435,17 +485,21 @@ pub(super) fn paint_actor_solids(
 }
 
 // Keep the working buffer below 4 MiB, including on high-density exports.
-pub(super) fn for_pixels(bounds: Rect, scale: f64, mut visit: impl FnMut(Rect)) {
+pub(super) fn for_pixels(bounds: Rect, scale: f64, visit: impl FnMut(Rect)) {
+    pixel_chunks(bounds, scale, 1024, visit);
+}
+
+pub(super) fn pixel_chunks(bounds: Rect, scale: f64, extent: usize, mut visit: impl FnMut(Rect)) {
     let b = Affine::scale(scale).transform_rect_bbox(bounds).expand();
     let max_x = b.x1 as usize;
     let max_y = b.y1 as usize;
-    for y in (b.y0 as usize..max_y).step_by(1024) {
-        for x in (b.x0 as usize..max_x).step_by(1024) {
+    for y in (b.y0 as usize..max_y).step_by(extent) {
+        for x in (b.x0 as usize..max_x).step_by(extent) {
             visit(Rect::new(
                 x as f64,
                 y as f64,
-                (x.saturating_add(1024).min(max_x)) as f64,
-                (y.saturating_add(1024).min(max_y)) as f64,
+                (x.saturating_add(extent).min(max_x)) as f64,
+                (y.saturating_add(extent).min(max_y)) as f64,
             ));
         }
     }

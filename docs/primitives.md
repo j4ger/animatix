@@ -839,7 +839,7 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 
 ## Space3D
 
-An orthographic model space placed inside the 2D scene. Place and scale it like a Group. Set `view:"iso"`, a named face, or `ortho(azimuth_deg:…, pitch_deg:…)` to choose its camera. Inside it, a Group moves its children with `xyz` and `rotate_deg`. Declare `section_normal` on the space or a model Group to cut its descendants. Animate `section_offset` to move the cut in local model units. [Moving section](../examples/spatial/section.amx)
+A model space placed inside the 2D scene. Place and scale it like a Group. Set `view:"iso"`, a named face, `ortho(azimuth_deg:…, pitch_deg:…)`, or `perspective(azimuth_deg:…, pitch_deg:…, distance:…)` to choose its camera. Perspective distance uses model units. A model color with alpha contributes each visible surface in default depth order. Inside it, a Group moves its children with `xyz` and `rotate_deg`. Declare `section_normal` on the space or a model Group to cut its descendants. Animate `section_offset` to move the cut in local model units. [Moving section](../examples/spatial/section.amx) · [Perspective and material alpha](../examples/manim/community/rotating-different-axis.amx)
 
 ## Anchor
 

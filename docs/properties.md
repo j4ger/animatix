@@ -79,7 +79,7 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `xyz` | `Vec3` | `Vec3` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve`, `Group`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Anchor`, `Mesh3D` |
 | `rotate_deg` | `Vec3` | `Vec3` | ✓ | ✓ | `Line`, `Arrow`, `PlotCurve`, `Group`, `Plane`, `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
 | `unit_scale` | `Num` | `BuildTimeOnly` | — | — | `Mesh3D` |
-| `view` | `Any` | `Union<String \| Vec2>` | ✓ | ✓ | `Space3D` |
+| `view` | `Str \| Vec2 \| Vec3` | `Union<String \| Vec2 \| Vec3>` | ✓ | ✓ | `Space3D` |
 | `mount` | `Str` | `String` | — | — | `Plane` |
 | `double_sided` | `Bool` | `Bool` | — | — | `Plane` |
 | `light_dir` | `Vec3` | `Vec3` | — | — | `Space3D` |
@@ -579,6 +579,15 @@ consumed by the `is_animating(&label.name)` query (see `spec.md` §10 Reactive
 System — Property References & State Queries).
 
 ## Spatial, Presence, and Vector Path Semantics
+
+`Space3D.view` uses a named view, `ortho(azimuth_deg:…, pitch_deg:…)`, or
+`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`. Reading an
+orthographic view returns `(azimuth_deg, pitch_deg)`. Reading a perspective
+view returns `(azimuth_deg, pitch_deg, distance)` at the requested frame.
+
+Model paint alpha in depth order applies to the surface color. `opacity`
+controls the combined visibility of the actor or group. See
+[model spaces](spec.md#orthographic-model-spaces) for the compositing rules.
 
 Beyond animation and injection capabilities, `PropertyFlags` defines semantic metadata
 directly on each property binding:

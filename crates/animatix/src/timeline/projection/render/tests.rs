@@ -1154,3 +1154,193 @@ stage.view = "bottom"
         }
     }
 }
+
+#[test]
+fn perspective_rays_preserve_scale_and_interpolate_depth_and_uv() {
+    use super::{Vertex, geometry::HitFace};
+    let camera = Camera::with_perspective([0., 90.], 0.01);
+    let [x, _] = camera.project([10., 0., 0.]).unwrap();
+    assert!((x - 10.).abs() < 1e-10);
+    let [x, _] = camera.project([10., 0., 50.]).unwrap();
+    assert!((x - 20.).abs() < 1e-10);
+    assert!(camera.project([1., 2., 100.]).is_none());
+    let ([a, b], _) = camera.segment([0., 0., 0.], [10., 0., 110.]).unwrap();
+    assert_eq!(a, [0.; 3]);
+    assert!((camera.weight(b[2]) - Camera::NEAR_W).abs() < 1e-10);
+    let [far_x, _] = Camera::with_perspective([0., 90.], 1e-12).project([10., 0., 50.]).unwrap();
+    assert!((far_x - 10.).abs() < 1e-8);
+
+    let points = [[0., 0., 0.], [10., 0., 50.], [0., 10., 0.]];
+    let (triangle, _) =
+        Geometry::triangle(points.map(|p| Vertex::new(camera, p)), [0., 0., 1.], Affine::IDENTITY)
+            .unwrap();
+    let Some((depth, HitFace::Triangle([u, v]))) =
+        triangle.intersect_sectioned(Point::new(10., 2.5), camera, None)
+    else {
+        panic!("triangle should cover the sample");
+    };
+    assert!((depth - 100. / 3.).abs() < 1e-10);
+    assert!((u - 2. / 3.).abs() < 1e-10 && (v - 1. / 6.).abs() < 1e-10);
+}
+
+#[test]
+fn transparent_closed_solids_contribute_two_surfaces_in_reference() {
+    for view in [r#""top""#, "perspective(pitch_deg:90,distance:100)"] {
+        for primitive in [
+            "Box3D, size:(32,32,12)",
+            "Sphere, radius:14",
+            "Cylinder, radius:14,height:12",
+        ] {
+            for (ink, expected) in [("ff0000bf", 239), ("ff000000", 0), ("ff0000ff", 255)] {
+                let source = format!(
+                    r#"
+#0s
+    view: Space3D, at:(32,32), view:{view} {{
+        model: {primitive}, color:hex_color("{ink}"), shade:"flat"
+    }}
+"#
+                );
+                assert_eq!(
+                    color(&sample(&timeline(&source), 0.), 32, 32),
+                    [expected, 0, 0, expected],
+                    "{view} {primitive} {ink}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn intersecting_shells_compose_in_ray_order_and_ignore_declaration_order() {
+    let first = r#"first: Box3D, size:(45,38,4), rotate_deg:(0,-25,0), shade:"flat", color:hex_color("ff000080")"#;
+    let second = r#"second: Box3D, size:(45,38,4), rotate_deg:(0,25,0), shade:"flat", color:hex_color("0000ff80")"#;
+    let a = sample(&timeline(&fixture(first, second, "depth")), 0.);
+    let b = sample(&timeline(&fixture(second, first, "depth")), 0.);
+    // Two 128/255 red surfaces are ahead of two blue surfaces at x=40.
+    let foreground = 1. - (1. - 128. / 255_f64).powi(2);
+    let background = foreground * (1. - foreground);
+    let to_byte = |v: f64| (v * 255.).round() as u8;
+    let (near, far, alpha) =
+        (to_byte(foreground), to_byte(background), to_byte(foreground + background));
+    assert_eq!(color(&a, 40, 32), [near, 0, far, alpha]);
+    assert_eq!(color(&a, 23, 32), [far, 0, near, alpha]);
+    for x in [23, 40] {
+        assert_eq!(color(&a, x, 32), color(&b, x, 32));
+    }
+}
+
+#[test]
+fn opaque_internal_stroke_occludes_the_far_surface() {
+    let source = r#"
+#0s
+    stage: Space3D, at:(32,32), view:perspective(pitch_deg:90,distance:100) {
+        wire: Line, from:(-26,0,0), to:(26,0,0), stroke_width:4, stroke:hex_color("00ff00")
+        shell: Box3D, size:(36,36,20), shade:"flat", color:hex_color("0000ff80")
+    }
+"#;
+    let scene = sample(&timeline(source), 0.);
+    assert_eq!(color(&scene, 32, 32), [0, 127, 128, 255]);
+    assert_eq!(color(&scene, 32, 40), [0, 0, 192, 192]);
+    assert_eq!(color(&scene, 55, 32), [0, 255, 0, 255]);
+}
+
+#[test]
+fn depth_group_fade_isolated_from_material_transmission() {
+    let source = r#"
+#0s
+    stage: Space3D, at:(32,32), view:"top" {
+        control: Box3D, size:(4,4,4), xyz:(-28,-28,0), shade:"flat"
+        rig: Group {
+            shell: Box3D, size:(40,40,20), shade:"flat", color:hex_color("ff0000bf")
+        }
+    }
+    rig.opacity = 0 [1s,ease:linear]
+"#;
+    let tl = timeline(source);
+    assert_eq!(color(&sample(&tl, 0.), 32, 32), [239, 0, 0, 239]);
+    assert_eq!(color(&sample(&tl, 0.5), 32, 32), [119, 0, 0, 119]);
+    assert_eq!(color(&sample(&tl, 1.), 32, 32), [0; 4]);
+}
+
+#[test]
+fn perspective_view_sample_switches_at_keyframes_and_accepts_overrides() {
+    use super::super::Value;
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, view:perspective(azimuth_deg:10,pitch_deg:90,distance:100) {
+        box: Box3D, size:(3,3,3)
+    }
+    stage.view = perspective(azimuth_deg:50,pitch_deg:30,distance:50) [1s,ease:linear]
+#1s
+    stage.view = ortho(azimuth_deg:90,pitch_deg:30) [1s,ease:linear]
+"#,
+    );
+    let id = tl.world().get_id("stage").unwrap();
+    let schema = crate::timeline::lookup_property("view").unwrap();
+    let midpoint = tl.world().read_property_value_or_default(id, schema, 500);
+    let crate::timeline::PropertyValue::Vec3([azimuth, pitch, distance]) = midpoint else {
+        panic!("sample must be a perspective view: {midpoint:?}");
+    };
+    assert_eq!([azimuth, pitch], [30., 60.]);
+    assert!((distance - 200. / 3.).abs() < 1e-4);
+    assert_eq!(
+        tl.world().read_property_value_or_default(id, schema, 2000),
+        crate::timeline::PropertyValue::Vec2([90., 30.])
+    );
+    let overrides = std::collections::HashMap::from([(
+        "stage".to_string(),
+        std::collections::HashMap::from([("view".to_string(), Value::Vec3([0., 90., 20.]))]),
+    )]);
+    let sample = tl.model_sample(id, 2000, Some(&overrides)).unwrap();
+    assert!((sample.camera().project([3., 0., 10.]).unwrap()[0] - 6.).abs() < 1e-6);
+}
+
+#[test]
+fn near_clip_drops_the_front_surface_without_creating_a_cap() {
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:perspective(pitch_deg:90,distance:50) {
+        inside: Box3D, size:(20,20,10), xyz:(0,0,48), shade:"flat", color:hex_color("ff000080")
+        behind: Sphere, radius:3, xyz:(0,0,60), shade:"flat", color:white
+    }
+"#,
+    );
+    assert_eq!(color(&sample(&tl, 0.), 32, 32), [128, 0, 0, 128]);
+}
+
+#[test]
+fn perspective_plane_picking_and_surface_anchor_use_the_same_model_point() {
+    use crate::timeline::SceneAnchor;
+    use crate::timeline::actor_points::ActorPoint;
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:perspective(pitch_deg:90,distance:100) {
+        ink: Plane, rotate_deg:(60,0,0) {
+            corner: Anchor, at:(12,20)
+            mark: Rect, at:(12,20), size:(2,2), color:white
+        }
+    }
+"#,
+    );
+    sample(&tl, 0.);
+    let overrides = Default::default();
+    let frame = Timeline::point_query_frame(
+        0,
+        SceneDimensions {
+            width: 64,
+            height: 64,
+        },
+        &overrides,
+    );
+    let corner = tl.world.get_id("corner").unwrap();
+    let point = tl
+        .actor_point(corner, ActorPoint::Bounds(SceneAnchor::Center), &frame, true)
+        .unwrap();
+    let dilation = 100. / (100. - 20. * (60_f64.to_radians().sin()));
+    assert!(point.distance(Point::new(32. + 12. * dilation, 32. + 10. * dilation)) < 1e-5);
+    assert_eq!(hit(&tl, 46, 44).as_deref(), Some("mark"));
+    assert_ne!(hit(&tl, 43, 41).as_deref(), Some("mark"));
+}

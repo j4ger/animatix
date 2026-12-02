@@ -58,13 +58,17 @@ pub(super) fn cacheable(items: &Contents, bounds: Rect, scale: f64) -> bool {
             .sum::<f64>()
             <= MAX_LAYER_PIXELS
     } else {
-        pixels(bounds) * items.planes.len().max(1) as f64 <= MAX_LAYER_PIXELS
+        pixels(bounds) * (items.planes.len() + 1) as f64 <= MAX_LAYER_PIXELS
     }
 }
 
 pub(super) struct RasterChunk {
-    pub(super) image: Scene,
-    pub(super) clips: Vec<(usize, BezPath)>,
+    pub(super) layers: Vec<RasterLayer>,
+}
+
+pub(super) enum RasterLayer {
+    Image(Scene),
+    Artwork(usize, BezPath),
 }
 
 #[derive(Default)]
@@ -96,11 +100,15 @@ impl ModelRaster {
             return;
         }
         for chunk in &self.chunks {
-            scene.append(&chunk.image, None);
-            for (i, path) in &chunk.clips {
-                scene.push_clip(peniko::Fill::NonZero, Affine::IDENTITY, path);
-                scene.append(&items.planes[*i].1.scene, None);
-                scene.pop_layer();
+            for layer in &chunk.layers {
+                match layer {
+                    RasterLayer::Image(image) => scene.append(image, None),
+                    RasterLayer::Artwork(i, path) => {
+                        scene.push_clip(peniko::Fill::NonZero, Affine::IDENTITY, path);
+                        scene.append(&items.planes[*i].1.scene, None);
+                        scene.pop_layer();
+                    },
+                }
             }
         }
     }
@@ -114,6 +122,7 @@ struct Entry {
     solids: Vec<(usize, Solid)>,
     planes: Vec<PlaneDepth>,
     paint: Vec<Paint>,
+    opacity_scopes: Vec<blend::OpacityScope>,
     raster: ModelRaster,
 }
 
@@ -141,6 +150,7 @@ impl SpatialRasterCache {
             || entry.light != items.light
             || entry.authored != items.authored
             || entry.solids != items.solids
+            || entry.opacity_scopes != items.opacity_scopes
             || (items.authored && entry.paint != items.paint)
             || (!items.authored
                 && !entry.planes.iter().cloned().eq(items.planes.iter().map(plane_depth)))
@@ -161,8 +171,11 @@ impl SpatialRasterCache {
         if raster
             .chunks
             .iter()
-            .flat_map(|chunk| &chunk.clips)
-            .map(|(_, path)| path.elements().len())
+            .flat_map(|chunk| &chunk.layers)
+            .filter_map(|layer| match layer {
+                RasterLayer::Image(_) => None,
+                RasterLayer::Artwork(_, path) => Some(path.elements().len()),
+            })
             .sum::<usize>()
             > MAX_CLIP_ELEMENTS
         {
@@ -189,6 +202,7 @@ impl SpatialRasterCache {
             } else {
                 Vec::new()
             },
+            opacity_scopes: items.opacity_scopes.clone(),
             raster,
         });
     }

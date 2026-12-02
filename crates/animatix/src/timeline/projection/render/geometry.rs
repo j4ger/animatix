@@ -1,5 +1,5 @@
 //! Depth-tested raster geometry. Strokes and triangle vertices share the same
-//! orthographic camera coordinates and depth as solid ray intersections.
+//! camera coordinates and depth as solid ray intersections.
 use super::*;
 use kurbo::Vec2;
 
@@ -7,14 +7,23 @@ use kurbo::Vec2;
 pub(super) struct Vertex {
     pub(super) point: Point,
     pub(super) depth: f64,
+    pub(super) inverse_w: f64,
 }
 impl Vertex {
     pub(super) fn new(camera: Camera, model: V3) -> Self {
+        let depth = dot(camera.eye, model);
+        let inverse_w = camera.weight(depth).max(Camera::NEAR_W).recip();
         let [x, y] = camera.xy(model);
         Self {
-            point: Point::new(x, y),
-            depth: dot(camera.eye, model),
+            point: Point::new(x * inverse_w, y * inverse_w),
+            depth,
+            inverse_w,
         }
+    }
+
+    pub(super) fn depth_at(self, to: Self, t: f64) -> f64 {
+        let fraction = t * to.inverse_w / ((1. - t) * self.inverse_w + t * to.inverse_w);
+        self.depth + fraction * (to.depth - self.depth)
     }
 }
 
@@ -47,6 +56,7 @@ pub(super) enum Geometry {
         inv_area: f64,
         du: f64,
         dv: f64,
+        inverse_w: [f64; 2],
         normal: V3,
     },
 }
@@ -84,7 +94,19 @@ impl Geometry {
                 extent(camera.down),
             )
         };
-        let bounds = world.transform_rect_bbox(Rect::new(cx - rx, cy - ry, cx + rx, cy + ry));
+        let bounds = if camera.is_perspective() {
+            let bounds_pose = if kind == Kind::Sphere {
+                Pose {
+                    o: pose.o,
+                    ..Pose::ID
+                }
+            } else {
+                pose
+            };
+            camera.bounds(box_corners(bounds_pose, half), world)
+        } else {
+            world.transform_rect_bbox(Rect::new(cx - rx, cy - ry, cx + rx, cy + ry))
+        };
         (geometry, bounds)
     }
 
@@ -110,7 +132,11 @@ impl Geometry {
                 ],
                 camera,
             },
-            world.transform_rect_bbox(Rect::new(cx - rx, cy - ry, cx + rx, cy + ry)),
+            if camera.is_perspective() {
+                camera.bounds(box_corners(pose, [radius, radius, half_height]), world)
+            } else {
+                world.transform_rect_bbox(Rect::new(cx - rx, cy - ry, cx + rx, cy + ry))
+            },
         )
     }
 
@@ -144,6 +170,7 @@ impl Geometry {
             return None;
         }
         let [du, dv] = [b.depth - origin.depth, c.depth - origin.depth];
+        let inverse_w = [b.inverse_w, c.inverse_w];
         let [a, b, c] = [origin.point, b.point, c.point].map(|p| world * p);
         let bounds = Rect::new(
             a.x.min(b.x).min(c.x),
@@ -159,13 +186,14 @@ impl Geometry {
                 inv_area: 1. / area,
                 du,
                 dv,
+                inverse_w,
                 normal,
             },
             bounds,
         ))
     }
 
-    pub(super) fn intersect(&self, pt: Point) -> Option<(f64, HitFace)> {
+    fn intersect_orthographic(&self, pt: Point) -> Option<(f64, HitFace)> {
         match *self {
             Self::Box(ref ray) => {
                 ray.intersect(pt).map(|(depth, face)| (depth, HitFace::Box(face)))
@@ -208,7 +236,7 @@ impl Geometry {
                     (d.dot(delta) * inv_len_sq).clamp(0., 1.)
                 };
                 ((d - p * delta).hypot2() <= radius_sq)
-                    .then_some((from.depth + p * (to.depth - from.depth), HitFace::Unlit))
+                    .then(|| (from.depth_at(to, p), HitFace::Unlit))
             },
             Self::Triangle {
                 origin,
@@ -217,99 +245,57 @@ impl Geometry {
                 inv_area,
                 du,
                 dv,
+                inverse_w,
                 ..
             } => {
                 let d = pt - origin.point;
                 let a = d.cross(v) * inv_area;
                 let b = u.cross(d) * inv_area;
                 // A small tolerance lets adjacent triangles meet without cracks.
-                (a >= -1e-9 && b >= -1e-9 && a + b <= 1. + 1e-9)
-                    .then_some((origin.depth + a * du + b * dv, HitFace::Triangle([a, b])))
+                if a < -1e-9 || b < -1e-9 || a + b > 1. + 1e-9 {
+                    return None;
+                }
+                let sum = (1. - a - b) * origin.inverse_w + a * inverse_w[0] + b * inverse_w[1];
+                let (a, b) = (a * inverse_w[0] / sum, b * inverse_w[1] / sum);
+                Some((origin.depth + a * du + b * dv, HitFace::Triangle([a, b])))
             },
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn intersect(&self, pt: Point) -> Option<Hit> {
+        self.intersect_orthographic(pt)
     }
 
     pub(super) fn intersect_sectioned(
         &self,
         pt: Point,
-        sections: Option<&[super::SectionPlane]>,
-    ) -> Option<(f64, HitFace)> {
-        let Some(sections) = sections.filter(|planes| !planes.is_empty()) else {
-            return self.intersect(pt);
-        };
-        let Some((back, front, front_face)) = self.ray_interval(pt) else {
-            let (depth, face) = self.intersect(pt)?;
-            return sections.iter().all(|plane| plane.keeps(pt, depth)).then_some((depth, face));
-        };
-        let mut lo = back;
-        let mut hi = front;
-        let mut face = front_face;
-        for plane in sections {
-            let depth_axis = plane.projected_normal[2];
-            let remainder = -plane.screen_distance(pt);
-            if depth_axis > 1e-10 {
-                lo = lo.max(remainder / depth_axis);
-            } else if depth_axis < -1e-10 {
-                let cap_depth = remainder / depth_axis;
-                if cap_depth < hi {
-                    hi = cap_depth;
-                    face = section_face(*plane, matches!(self, Self::Sphere { .. }));
-                }
-            } else if remainder > 1e-7 {
-                return None;
-            }
-            if lo > hi + 1e-7 {
-                return None;
-            }
+        camera: Camera,
+        sections: Option<&[SectionPlane]>,
+    ) -> Option<Hit> {
+        if !camera.is_perspective() && sections.is_none() {
+            return self.intersect_orthographic(pt);
         }
-        self.contains_at_depth(pt, hi).then_some((hi, face))
+        let [front, back] = self.surfaces(pt, camera, sections);
+        front.or(back)
     }
 
-    fn ray_interval(&self, pt: Point) -> Option<(f64, f64, HitFace)> {
-        match *self {
-            Self::Box(ref ray) => {
-                let (back, front, face) = ray.intersect_interval(pt)?;
-                Some((back, front, HitFace::Box(face)))
-            },
+    pub(super) fn surfaces(
+        &self,
+        pt: Point,
+        camera: Camera,
+        sections: Option<&[SectionPlane]>,
+    ) -> [Option<Hit>; 2] {
+        let sections = sections.unwrap_or_default();
+        let near = camera.near_depth();
+        let retained = |depth| depth <= near + near.abs() * 1e-12;
+        let mut interval = match *self {
+            Self::Box(ref ray) => ray.surface_interval(pt, camera.inverse_distance),
             Self::Sphere {
                 center,
                 radius,
                 center_depth,
-            } => {
-                let delta = pt - center;
-                let h2 = radius * radius - delta.hypot2();
-                if h2 < 0. {
-                    return None;
-                }
-                let h = h2.sqrt();
-                Some((center_depth - h, center_depth + h, HitFace::Normal([delta.x, delta.y, h])))
-            },
-            Self::Cylinder {
-                pose,
-                radius,
-                half_height,
-                dir,
-                camera,
-            } => {
-                let origin = add(mul(camera.right, pt.x), mul(camera.down, pt.y));
-                intersect_cylinder_interval(pose, radius, half_height, dir, origin)
-                    .map(|(back, front, normal)| (back, front, HitFace::Normal(normal)))
-            },
-            _ => None,
-        }
-    }
-
-    fn contains_at_depth(&self, pt: Point, depth: f64) -> bool {
-        match *self {
-            Self::Box(ref ray) => ray.contains(pt, depth),
-            Self::Sphere {
-                center,
-                radius,
-                center_depth,
-            } => {
-                let delta = pt - center;
-                delta.hypot2() + (depth - center_depth).powi(2) <= radius * radius + 1e-7
-            },
+            } => sphere_interval(pt, center, radius, center_depth, camera.inverse_distance),
             Self::Cylinder {
                 pose,
                 radius,
@@ -317,16 +303,68 @@ impl Geometry {
                 camera,
                 ..
             } => {
-                let point = add(
-                    add(mul(camera.right, pt.x), mul(camera.down, pt.y)),
-                    mul(camera.eye, depth),
-                );
-                let [x, y, z] = pose.local_point(point);
-                x * x + y * y <= radius * radius + 1e-7 && z.abs() <= half_height + 1e-7
+                let (origin, direction) = camera.ray(pt);
+                let direction = [pose.u, pose.v, pose.n].map(|axis| dot(direction, axis));
+                cylinder_interval(pose, radius, half_height, direction, origin)
             },
-            _ => false,
+            Self::Stroke { .. } | Self::Triangle { .. } => {
+                let hit = self.intersect_orthographic(pt).filter(|&(depth, _)| {
+                    retained(depth) && sections.iter().all(|plane| plane.keeps(pt, depth, camera))
+                });
+                return [hit, None];
+            },
+        };
+        let Some([mut back, mut front]) = interval.take() else {
+            return [None; 2];
+        };
+        for plane in sections {
+            let (constant, slope) = plane.ray_equation(pt, camera);
+            let cap = || section_face(*plane, matches!(self, Self::Sphere { .. }));
+            if slope.abs() <= 1e-12 {
+                if constant < -1e-7 {
+                    return [None; 2];
+                }
+            } else {
+                let depth = -constant / slope;
+                if slope > 0. && depth > back.0 {
+                    back = (depth, cap());
+                } else if slope < 0. && depth < front.0 {
+                    front = (depth, cap());
+                }
+            }
+            if back.0 > front.0 + 1e-7 {
+                return [None; 2];
+            }
         }
+        [
+            retained(front.0).then_some(front),
+            (retained(back.0) && (front.0 - back.0).abs() > 1e-9).then_some(back),
+        ]
     }
+}
+
+type Hit = (f64, HitFace);
+
+fn sphere_interval(
+    pt: Point,
+    center: Point,
+    radius: f64,
+    center_depth: f64,
+    inverse_distance: f64,
+) -> Option<[Hit; 2]> {
+    let q = [pt.x - center.x, pt.y - center.y, -center_depth];
+    let dir = [-pt.x * inverse_distance, -pt.y * inverse_distance, 1.];
+    let a = dot(dir, dir);
+    let middle = -dot(q, dir) / a;
+    let perpendicular = add(q, mul(dir, middle));
+    let span_sq = (radius * radius - dot(perpendicular, perpendicular)) / a;
+    if span_sq < 0. {
+        return None;
+    }
+    Some(
+        [middle - span_sq.sqrt(), middle + span_sq.sqrt()]
+            .map(|z| (z, HitFace::Normal(add(q, mul(dir, z))))),
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -353,7 +391,7 @@ struct Slab {
 #[derive(Clone, PartialEq)]
 pub(super) struct BoxRay {
     slabs: [Slab; 3],
-    pub(super) normals: [V3; 3],
+    axes: [V3; 3],
     pub(super) max_depth: f64,
 }
 
@@ -378,14 +416,23 @@ impl BoxRay {
         });
         Self {
             slabs,
-            normals: std::array::from_fn(|i| mul(axes[i], dirs[i].signum())),
+            axes,
             max_depth: dot(camera.eye, pose.o)
                 + (0..3).map(|i| dirs[i].abs() * half[i]).sum::<f64>(),
         }
     }
 
     pub(super) fn intersect(&self, pt: Point) -> Option<(f64, usize)> {
-        self.intersect_interval(pt).map(|(_, front, face)| (front, face))
+        self.intersect_interval(pt).map(|(_, front, axis)| {
+            (front, axis * 2 + usize::from(self.slabs[axis].eye.is_sign_positive()))
+        })
+    }
+
+    pub(super) fn normals(&self) -> [V3; 6] {
+        std::array::from_fn(|face| {
+            let axis = self.axes[face / 2];
+            if face % 2 == 0 { mul(axis, -1.) } else { axis }
+        })
     }
 
     fn intersect_interval(&self, pt: Point) -> Option<(f64, f64, usize)> {
@@ -411,11 +458,31 @@ impl BoxRay {
         (far <= near).then_some((far, near, face))
     }
 
-    fn contains(&self, pt: Point, depth: f64) -> bool {
-        self.slabs.iter().all(|slab| {
-            let coordinate = slab.right * pt.x + slab.down * pt.y + slab.eye * depth + slab.offset;
-            coordinate.abs() <= slab.half + 1e-7
-        })
+    fn surface_interval(&self, pt: Point, inverse_distance: f64) -> Option<[Hit; 2]> {
+        let mut back = (f64::NEG_INFINITY, HitFace::Box(0));
+        let mut front = (f64::INFINITY, HitFace::Box(0));
+        for (i, slab) in self.slabs.iter().enumerate() {
+            let screen = slab.right * pt.x + slab.down * pt.y;
+            let origin = screen + slab.offset;
+            let dir = slab.eye - screen * inverse_distance;
+            if dir.abs() <= 1e-12 {
+                if origin.abs() > slab.half {
+                    return None;
+                }
+                continue;
+            }
+            let sign = usize::from(dir > 0.);
+            let cap = slab.half.copysign(dir);
+            let lo = (-cap - origin) / dir;
+            let hi = (cap - origin) / dir;
+            if lo > back.0 {
+                back = (lo, HitFace::Box(i * 2 + 1 - sign));
+            }
+            if hi < front.0 {
+                front = (hi, HitFace::Box(i * 2 + sign));
+            }
+        }
+        (back.0 <= front.0).then_some([back, front])
     }
 }
 
@@ -428,17 +495,21 @@ fn intersect_cylinder(
     [dx, dy, dz]: V3,
     q: V3,
 ) -> Option<(f64, V3)> {
-    intersect_cylinder_interval(pose, radius, half_height, [dx, dy, dz], q)
-        .map(|(_, depth, normal)| (depth, normal))
+    let [_, (depth, HitFace::Normal(normal))] =
+        cylinder_interval(pose, radius, half_height, [dx, dy, dz], q)?
+    else {
+        unreachable!()
+    };
+    Some((depth, normal))
 }
 
-fn intersect_cylinder_interval(
+fn cylinder_interval(
     pose: Pose,
     radius: f64,
     half_height: f64,
     [dx, dy, dz]: V3,
     q: V3,
-) -> Option<(f64, f64, V3)> {
+) -> Option<[Hit; 2]> {
     let [x, y, z] = pose.local_point(q);
     let a = dx * dx + dy * dy;
     let r2 = radius * radius;
@@ -471,12 +542,18 @@ fn intersect_cylinder_interval(
     if back > front {
         return None;
     }
-    let normal = if axial_hi <= radial_hi {
-        [0., 0., dz.signum()]
-    } else {
-        [(x + dx * front) / radius, (y + dy * front) / radius, 0.]
+    let hit = |depth, cap, sign| {
+        let normal = if cap {
+            [0., 0., sign]
+        } else {
+            [(x + dx * depth) / radius, (y + dy * depth) / radius, 0.]
+        };
+        (depth, HitFace::Normal(pose.vector(normal)))
     };
-    Some((back, front, pose.vector(normal)))
+    Some([
+        hit(back, axial_lo >= radial_lo, -dz.signum()),
+        hit(front, axial_hi <= radial_hi, dz.signum()),
+    ])
 }
 
 fn section_face(plane: super::SectionPlane, camera_space: bool) -> HitFace {

@@ -64,6 +64,8 @@ pub enum AuthoredTypeHint {
     Actor,
     /// Time duration such as `250ms` or `3s`.
     Duration,
+    /// Named orthographic view or camera parameters.
+    CameraView,
     /// Unconstrained expression type.
     Any,
 }
@@ -455,7 +457,7 @@ declare_property_descriptors! {
     "contact_shadow" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic),
     "xyz" => (Applicable::Actors(&["Group", "Anchor", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), Generic, Vec3); F::SPATIAL_AI,
     "rotate_deg" => (Applicable::Actors(&["Group", "Plane", "Box3D", "Sphere", "Line", "Arrow", "PlotCurve", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), Generic, Vec3); F::SPATIAL_AI,
-    "view" => (Applicable::Actors(&["Space3D"]), Generic); F::SPATIAL_AI,
+    "view" => (Applicable::Actors(&["Space3D"]), Generic, CameraView); F::SPATIAL_AI,
     "mount" => (Applicable::Actors(&["Plane"]), String); F::INJECTABLE,
     "radius" => (Applicable::Actors(&["Sphere", "Ellipse", "Cylinder", "Tube"]), F32); F::SPATIAL_AI,
     "shade" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), String); F::INJECTABLE,
