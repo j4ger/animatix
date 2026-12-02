@@ -1305,7 +1305,7 @@ Shorthand forms are accepted:
 
 ### Scene Camera
 
-For a runnable portrait/landscape example and an offline shot inspector, see [Authoring and reviewing camera moves](camera.md).
+For a runnable portrait/landscape example and an interactive CLI storyboard, see [Authoring and reviewing camera moves](camera.md).
 
 `camera` is a reserved assignment target — not an actor — naming one scene-wide
 transform applied to every root node. It has three axes, each keyframable, each
@@ -3405,6 +3405,8 @@ animatix image demo.amx --time 2 --grayscale -o frame.webp
 
 When a scene has no interior keyframes, automatic sampling spans the full playback duration. It includes the opening and rest and spreads the available tiles over different interior views. Consecutive identical tiles collapse, so a static scene produces one resting tile. With `--max-frames 1` the sheet shows the rest alone. `--fast` spaces its candidates evenly and skips the ink scan. Explicit `--times` retains every requested timestamp.
 
+Use `animatix storyboard film.amx --interactive --fps 20 -o review.html` to inspect continuous movement. The CLI samples the entire document, including transitions and the exact last frame, and writes a self-contained HTML file. It supports scrubbing, frame stepping, looping, camera measurements and source inspection. The default filename is `<name>_storyboard.html`. Interactive sampling defaults to 20 fps and accepts 1–1000 fps.
+
 For an entire composition, `animatix storyboard film.amx --cuts --fps 24 -o cuts.png` shows each chapter boundary in playback order. Each boundary row pairs the last output frame of the outgoing chapter on the left with the first output frame of the incoming chapter on the right. A timed transition shows its actual blend at that frame. The remaining tiles show the middle frame of each chapter. Each tile fits the full canvas at its original aspect ratio. Headers identify the chapter, global time and zero-based frame number. Sampling defaults to 30 FPS and includes the one-second final hold used by video export. Set `--hold` to match a different delivery hold, or use `--hold 0` to stop at the authored duration. Chapters shorter than a frame can have no sample on that grid and are skipped. A composition with one sampled chapter produces one midpoint. Use the same FPS as the delivery video.
 
 **GUI Preview Audio:** The `animatix-gui` preview panel plays audio segments from `Audio` actors in sync with the timeline during playback. Audio files are decoded via `rodio` and cached in memory. Playback automatically starts, seeks, and pauses in sync with the timeline controller. Missing or unplayable audio files produce a warning but do not block preview.
@@ -3417,7 +3419,7 @@ The authoring loop has four distinct commands; `audit` is the primary automatic 
 |---------|------|--------------|
 | `animatix check <file>` | Build/type/diagnostic gate: parse errors, unresolved names, never-revealed warnings | None |
 | `animatix audit <file>` | Automatic validation of structure, pixels, typography, and timing | GPU optional (`--render auto` skips the pixel tier when no adapter exists) |
-| `animatix storyboard <file>` | Qualitative visual review: a contact sheet of keyframe beats and the resting frame | GPU |
+| `animatix storyboard <file>` | Contact sheet of keyframe beats and the resting frame. Add `--interactive` for frame-by-frame camera review | GPU |
 | `animatix baseline <file>` | Regression check: compares PNG snapshots against established baselines | GPU |
 
 `animatix audit` builds the target, evaluates scene programs at sample times, and reports issues with a stable rule id, severity, persistence, source line, actor, time, evidence, and suggestion. It exits 0 when no issue reaches the `--fail-on` threshold, 1 when an issue does, and 2 when the audit cannot run (build errors, `--render always` without a working adapter, or a failed `--storyboard` write). Important flags:

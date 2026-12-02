@@ -449,7 +449,7 @@ fn write_evidence(
     }
 }
 
-fn camera_shot_json(entry: &super::facts::ReviewCameraShot) -> serde_json::Value {
+pub(crate) fn camera_shot_json(entry: &super::facts::ReviewCameraShot) -> serde_json::Value {
     let shot = &entry.info;
     use animatix::timeline::CameraShotSubject;
     use serde_json::json;

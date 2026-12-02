@@ -286,10 +286,14 @@ fn storyboard_cut_review_accepts_a_delivery_fps_and_rejects_ambiguous_sampling()
                 .chain(options.iter().copied()),
         )
     };
+    assert!(parse(&["--interactive", "--fps", "20"]).is_ok());
     assert!(parse(&["--cuts"]).is_ok());
     assert!(parse(&["--cuts", "--fps", "24", "--hold", "0"]).is_ok());
     for options in [
-        &["--fps", "24"][..],
+        &["--interactive", "--cuts"][..],
+        &["--interactive", "--times", "1"],
+        &["--interactive", "--hold", "0"],
+        &["--fps", "24"],
         &["--cuts", "--fps", "0"],
         &["--hold", "0"],
         &["--cuts", "--hold", "-1"],

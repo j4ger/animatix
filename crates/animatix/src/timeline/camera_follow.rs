@@ -17,6 +17,7 @@ pub(super) struct FollowShots(BTreeMap<u64, FollowShot>);
 
 #[derive(Clone, Debug)]
 struct FollowShot {
+    span: Option<crate::ast::Span>,
     end: u64,
     subject: ShotSubject,
     ramp: f64,
@@ -54,6 +55,7 @@ impl Timeline {
         start: u64,
         end: u64,
         easing: Easing,
+        span: Option<crate::ast::Span>,
     ) -> Result<(), Box<Diagnostic>> {
         let invalid = |message: &str| {
             Box::new(
@@ -175,6 +177,7 @@ impl Timeline {
         self.camera.follows.0.insert(
             start,
             FollowShot {
+                span,
                 end,
                 subject,
                 ramp,
@@ -191,6 +194,7 @@ impl Timeline {
         dims: SceneDimensions,
         overrides: &mut ModifierOverrides,
         env: Option<&Environment>,
+        inspect: Option<&mut Option<review::CameraFollowPoints>>,
     ) -> Option<[f64; 2]> {
         let (&start, shot) = self.camera.follows.0.range(..=time).next_back()?;
         if time >= shot.end {
@@ -273,6 +277,15 @@ impl Timeline {
             .entry(super::camera::CAMERA_TARGET.into())
             .or_default()
             .insert("at".into(), Value::Vec2([pan.x, pan.y]));
+        if let Some(points) = inspect {
+            // Project the actual actor through the same (possibly ramped) pose used to draw it.
+            let pose = self.camera.sample(time, dims, overrides.get(super::camera::CAMERA_TARGET));
+            let actual = pose.for_layer(weight) * target;
+            *points = Some(review::CameraFollowPoints {
+                anchor: [anchor.x, anchor.y],
+                actual: [actual.x, actual.y],
+            });
+        }
         let expected = camera.authored_offset(weight)
             + aim.to_vec2()
             + (transform * target - transform * tracked);

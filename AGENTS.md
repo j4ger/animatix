@@ -35,7 +35,7 @@ For a topic or script, start with [animatix-explainer](.agents/skills/animatix-e
 2. Keep tests green: `tools/ci/ci.sh gate test` (or `cargo test -p animatix --lib -- --test-threads=1` plus `-p animatix-gui` for one crate).
 3. **Run the gates before committing.** `tools/ci/ci.sh` is the single definition of green; every check is a named gate there, CI's matrix comes from it, and `release.yml` uses the same list. Add a gate, never a cargo command in workflow YAML (`workflows` fails that). `tools/ci/ci.sh gates` lists every gate **and its required shell**; run it in that shell (`env -i` if a dev shell is already loaded, because devshells prepend to PATH). Always run `tools/ci/ci.sh gate fmt`; never commit with a failing gate. Rationale and shell/PATH traps: `docs/contributing.md`.
 4. **An embedded scene owes a resting composition.** `autoplay loop` cycles are `duration` + `hold`, so an outro may animate parameters but may not erase the cast: the held frame is what the page shows. `--policy site` and resting composition are still checked by `web/tools/site/site-rest-check.py`. Author scenes with visual review as the primary judgment:
-   - `animatix storyboard <file>`: primary visual check for cues, overlaps/clipping, and resting frame.
+   - `animatix storyboard <file>`: primary visual check for cues, overlaps/clipping, and resting frame. Add `--interactive` to scrub camera motion with guides in a standalone HTML storyboard.
    - `animatix audit <file> --evidence <dir>`: provides structural/pixel facts, candidates, and per-finding cropped/annotated evidence images.
    - `animatix audit --delta <baseline_json>`: focuses review on new changes.
    - `animatix baseline <file>`: guards regression.

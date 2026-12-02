@@ -11,10 +11,71 @@ use crate::extensions::CliExtensions;
 use crate::review::samples::all_keyframe_times;
 mod comparison;
 mod handoff;
+mod interactive;
 
 use crate::frame_source::{
     DEFAULT_TOLERANCE, FrameView, frame_ink_fraction, render_frame_observable,
 };
+
+#[derive(clap::Args, Debug)]
+pub(crate) struct StoryboardArgs {
+    /// The input Animatix scene file (.amx)
+    input: PathBuf,
+    #[command(flatten)]
+    set: crate::build::SetArgs,
+    /// Original scene file to show in the left column.
+    #[arg(long, conflicts_with = "cols")]
+    compare: Option<PathBuf>,
+    /// Compare this named scene at scene-local times in both files.
+    #[arg(long, requires = "compare")]
+    scene: Option<String>,
+    /// Show the handoff leaving this named scene, including the middle of a timed overlap
+    #[arg(long, conflicts_with_all = ["compare", "times"])]
+    transition_from: Option<String>,
+    /// Export a self-contained HTML storyboard with frame stepping and camera guides
+    #[arg(long, group = "timed_storyboard", conflicts_with_all = ["compare", "times", "transition_from", "cuts", "cols", "max_frames", "fast", "min_ink", "tile_width", "tile_height", "max_width", "debug_bounds", "hold"])]
+    interactive: bool,
+    /// Review every chapter cut as adjacent output frames, followed by each chapter's midpoint
+    #[arg(long, group = "timed_storyboard", conflicts_with_all = ["compare", "times", "transition_from", "cols", "max_frames", "fast", "min_ink"])]
+    cuts: bool,
+    /// Frame rate for --cuts (30 by default) or --interactive (20 by default)
+    #[arg(long, requires = "timed_storyboard", default_value_if("interactive", "true", "20"), default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..))]
+    fps: u32,
+    /// Final hold in seconds for --cuts. Use 0 to end at the authored duration.
+    #[arg(long, requires = "cuts", default_value_t = crate::commands::render::DEFAULT_HOLD_SECONDS,
+            value_parser = crate::commands::check::parse_sample_time)]
+    hold: f64,
+    /// Number of columns in the grid (default: auto, up to 4)
+    #[arg(short = 'c', long)]
+    cols: Option<usize>,
+    /// Tile width in pixels (defaults to 480 or half scene resolution)
+    #[arg(long)]
+    tile_width: Option<u32>,
+    /// Tile height in pixels (defaults to 270 or half scene resolution)
+    #[arg(long)]
+    tile_height: Option<u32>,
+    /// Comma-separated timestamps in seconds to sample (overrides automatic keyframe detection)
+    #[arg(long, value_delimiter = ',')]
+    times: Option<Vec<f64>>,
+    /// Maximum number of frames to sample when auto-detecting (default: 8)
+    #[arg(long, default_value_t = 8)]
+    max_frames: usize,
+    /// Maximum contact sheet width (default: 1536)
+    #[arg(long, default_value_t = 1536)]
+    max_width: u32,
+    /// Minimum ink fraction for a frame to be included in the storyboard (default: 0.005)
+    #[arg(long, default_value_t = 0.005)]
+    min_ink: f64,
+    /// Skip the ink scan when choosing automatic samples
+    #[arg(long)]
+    fast: bool,
+    /// Draw per-node content bounding boxes for debugging
+    #[arg(long)]
+    debug_bounds: bool,
+    /// Output filename (defaults to <name>_storyboard.png or <name>_storyboard.html)
+    #[arg(short, long)]
+    output: Option<PathBuf>,
+}
 
 pub enum Sampling<'a> {
     Auto,
@@ -23,47 +84,62 @@ pub enum Sampling<'a> {
     Cuts { fps: u32, hold: f64 },
 }
 
-pub fn run(
-    input: &Path,
-    set: &[(String, String)],
-    compare: Option<(&Path, Option<&str>)>,
-    sampling: Sampling<'_>,
-    cols: Option<usize>,
-    tile_width: Option<u32>,
-    tile_height: Option<u32>,
-    max_width: u32,
-    min_ink: f64,
-    fast: bool,
-    max_frames: usize,
-    debug_bounds: bool,
-    output: Option<PathBuf>,
-    extensions: &CliExtensions,
-) {
-    let result = if let Some((before, scene)) = compare {
+pub(crate) fn run(args: StoryboardArgs, extensions: &CliExtensions) {
+    let StoryboardArgs {
+        input,
+        set,
+        compare,
+        scene,
+        transition_from,
+        interactive,
+        cuts,
+        fps,
+        hold,
+        cols,
+        tile_width,
+        tile_height,
+        times,
+        max_frames,
+        max_width,
+        min_ink,
+        fast,
+        debug_bounds,
+        output,
+    } = args;
+    let set = set.overrides();
+    let result = if interactive {
+        interactive::export(&input, &set, fps, output, extensions)
+    } else if let Some(before) = compare {
         comparison::render(
-            before,
-            input,
-            scene,
-            set,
+            &before,
+            &input,
+            scene.as_deref(),
+            &set,
             tile_width,
             tile_height,
             max_width,
             min_ink,
             fast,
-            match sampling {
-                Sampling::Times(times) => Some(times),
-                _ => None, // clap only permits automatic or explicit times with --compare.
-            },
+            times,
             max_frames,
             debug_bounds,
             output,
             extensions,
         )
     } else {
+        let sampling = if cuts {
+            Sampling::Cuts { fps, hold }
+        } else if let Some(from) = &transition_from {
+            Sampling::Handoff(from)
+        } else if let Some(times) = times {
+            Sampling::Times(times)
+        } else {
+            Sampling::Auto
+        };
         render_storyboard(
-            input,
+            &input,
             sampling,
-            set,
+            &set,
             cols,
             tile_width,
             tile_height,

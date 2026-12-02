@@ -93,6 +93,7 @@ Out of scope for the first bring-up:
 | `DocumentSession::timeline_index` | source line to keyframe time | issue-to-source mapping |
 | `animatix-cli image` | single-frame export | scripted frame extraction |
 | `animatix audit` | deterministic structural facts, optional pixel measurements, rule issues, stable JSON report, exit policy | first-pass agent review and default automatic gate |
+| `animatix storyboard --interactive` | self-contained frame-by-frame playback with camera guides | inspect a shot’s timing and framing |
 | `animatix audit --storyboard` | review report plus a contact-sheet image | one-call automatic + visual pass |
 | `audit` JSON (`schema_version: 4`) | frame facts, issues, evidence anchors, severity/persistence | structured review corpus |
 | Harness-managed temporary run artifacts | source variants, storyboards, audit reports, and human comments | data collection and calibration |

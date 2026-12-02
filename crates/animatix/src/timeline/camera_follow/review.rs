@@ -1,10 +1,11 @@
 //! Read compiled camera constraints and sample their geometry for offline review.
 use super::{SceneDimensions, ShotSubject, Timeline};
-use kurbo::Point;
 
 /// A scene-local constraint and its resolved authoring parameters.
 #[derive(Clone, Debug)]
 pub struct CameraShotInfo {
+    /// Source path and one-based declaration line, when built from a module graph.
+    pub source: Option<(std::path::PathBuf, usize)>,
     /// Inclusive start on the scene clock.
     pub start_ms: u64,
     /// Exclusive end on the scene clock.
@@ -73,7 +74,12 @@ impl Timeline {
                         max_zoom: group.max_zoom,
                     },
                 };
+                let source = shot.span.and_then(|span| {
+                    let files = &self.env.function_context.as_ref()?.source_files;
+                    Some((files.get(&span.file?)?.clone(), span.start_line))
+                });
                 CameraShotInfo {
+                    source,
                     start_ms: start,
                     end_ms: shot.end,
                     ramp: shot.ramp,
@@ -92,18 +98,8 @@ impl Timeline {
         time: u64,
         dims: SceneDimensions,
     ) -> Option<CameraFollowPoints> {
-        let (&start, shot) = self.camera.follows.0.range(..=time).next_back()?;
-        let ShotSubject::Point {
-            actor,
-            point,
-            anchor,
-            anchor_to,
-            ..
-        } = &shot.subject
-        else {
-            return None;
-        };
-        if time >= shot.end {
+        let (_, shot) = self.camera.follows.0.range(..=time).next_back()?;
+        if time >= shot.end || !matches!(shot.subject, ShotSubject::Point { .. }) {
             return None;
         }
         let mut overrides = Default::default();
@@ -112,28 +108,8 @@ impl Timeline {
             self.apply_modifier_program(program, time, dims, &mut env, &mut overrides)
                 .ok()?;
         }
-        let mut frame = Self::point_query_frame(time, dims, &overrides);
-        frame.frame_env = Some(&env);
-        let target = self.actor_point(*actor, *point, &frame, false)?;
-        self.apply_camera_follow(time, dims, &mut overrides, Some(&env))?;
-        let camera =
-            self.camera
-                .sample(time, dims, overrides.get(crate::timeline::camera::CAMERA_TARGET));
-        let actual = camera.for_layer(self.camera_weight(*actor)) * target;
-        let anchor = if let Some(to) = anchor_to {
-            let progress = (time - start) as f64 / (shot.end - start) as f64;
-            let mix =
-                f64::from(crate::easing::apply_easing(progress as f32, shot.easing)).clamp(0., 1.);
-            Point::new(anchor[0], anchor[1]).lerp(Point::new(to[0], to[1]), mix)
-        } else {
-            Point::new(anchor[0], anchor[1])
-        };
-        Some(CameraFollowPoints {
-            anchor: [
-                anchor.x * f64::from(dims.width),
-                anchor.y * f64::from(dims.height),
-            ],
-            actual: [actual.x, actual.y],
-        })
+        let mut points = None;
+        self.apply_camera_follow(time, dims, &mut overrides, Some(&env), Some(&mut points))?;
+        points
     }
 }

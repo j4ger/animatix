@@ -319,3 +319,61 @@ fn automatic_storyboards_show_continuous_motion_and_collapse_static_tiles() {
     assert!(rest.get_pixel(64, 68)[0] > 200);
     assert_eq!(render(scene, &["--times", "0,1,2"]).dimensions(), (88, 304));
 }
+
+#[test]
+fn interactive_storyboard_keeps_exact_end_source_and_blended_frames() {
+    if animatix_render::offscreen::OffscreenRenderer::new().is_err() {
+        animatix_render::testing::skip_if_no_gpu();
+        return;
+    }
+    use base64::Engine;
+    let (dir, input) = common::temp_project(
+        "interactive",
+        concat!(
+            "config { canvas_size: (32,32) }\n# From\nconfig { duration: 1 }\n#0s\n",
+            "red_box: Rect, at: (16,16), size: (30,30), color: red\n",
+            "camera.follow = red_box.center [1s]\n#1s\nplay To [fade, 500ms]\n",
+            "# To\nconfig { duration: 0.8 }\n#0s\nscene.background_color = blue\n",
+            "// </script><script>unsafe()</script>\n",
+        ),
+    );
+    let output = dir.path().join("review.html");
+    let run = |args: &[&str], out: &std::path::Path| {
+        let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
+            .args(args)
+            .arg(&input)
+            .arg("-o")
+            .arg(out)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    };
+    run(&["storyboard", "--interactive", "--fps", "4"], &output);
+    let html = std::fs::read_to_string(output).unwrap();
+    assert!(!html.contains("<script>unsafe()"));
+    let data: serde_json::Value =
+        serde_json::Deserializer::from_str(html.split_once("const shot = ").unwrap().1)
+            .into_iter()
+            .next()
+            .unwrap()
+            .unwrap();
+    assert_eq!(data["shots"][0]["line"], 6);
+    let frames = data["frames"].as_array().unwrap();
+    let length = data["length"].as_f64().unwrap();
+    assert_eq!(frames.len(), (length * 4.).ceil() as usize + 1);
+    assert!(data["samples"][0][2].is_array());
+    assert!(data["samples"][3][2].is_null());
+    assert_eq!(data["samples"][3][3], "From -> To");
+    for (i, t) in [(3, 0.75), (frames.len() - 1, length)] {
+        let still = dir.path().join("still.png");
+        run(&["image", "--time", &t.to_string()], &still);
+        let picture = &data["pictures"][frames[i].as_u64().unwrap() as usize];
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(picture.as_str().unwrap())
+            .unwrap();
+        assert_eq!(
+            image::load_from_memory(&png).unwrap().to_rgba8(),
+            image::open(still).unwrap().to_rgba8()
+        );
+    }
+}

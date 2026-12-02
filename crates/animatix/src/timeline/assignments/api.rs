@@ -269,6 +269,7 @@ impl Timeline {
             t_start_ms,
             t_end_ms,
             easing,
+            span,
             diagnostics,
             &assignment_subject,
         ) {

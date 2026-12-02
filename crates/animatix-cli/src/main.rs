@@ -21,33 +21,10 @@ mod review;
 #[cfg(test)]
 mod tests;
 
+use build::SetArgs;
 pub use build::parse_set_pair;
 pub use diagnostics::OutputFormat;
 use extensions::{CliExtensions, load_cli_extensions};
-
-#[derive(clap::Args, Debug, Clone)]
-struct SetArgs {
-    /// Override a build-time variable: `--set NAME=VALUE` (repeatable).
-    ///
-    /// The value is parsed as an Animatix expression, so a template's own
-    /// `let` is a default and the command line wins.
-    #[arg(long = "set", value_parser = parse_set_pair)]
-    set: Vec<(String, String)>,
-
-    /// Select the document language for FluentResources.
-    #[arg(long, value_name = "LANGUAGE")]
-    locale: Option<String>,
-}
-
-impl SetArgs {
-    fn overrides(self) -> Vec<(String, String)> {
-        let mut overrides = self.set;
-        if let Some(locale) = self.locale {
-            overrides.push(("locale".into(), format!("{locale:?}")));
-        }
-        overrides
-    }
-}
 
 #[derive(clap::Args, Debug)]
 struct ImageArgs {
@@ -246,62 +223,8 @@ enum Commands {
     /// Render a specific frame to an image file (PNG/WebP)
     Image(ImageArgs),
 
-    /// Render a visual storyboard contact sheet of keyframe beats across the animation
-    Storyboard {
-        /// The input Animatix scene file (.amx)
-        input: PathBuf,
-        #[command(flatten)]
-        set: SetArgs,
-        /// Original scene file to show in the left column.
-        #[arg(long, conflicts_with = "cols")]
-        compare: Option<PathBuf>,
-        /// Compare this named scene at scene-local times in both files.
-        #[arg(long, requires = "compare")]
-        scene: Option<String>,
-        /// Show the handoff leaving this named scene, including the middle of a timed overlap
-        #[arg(long, conflicts_with_all = ["compare", "times"])]
-        transition_from: Option<String>,
-        /// Review every chapter cut as adjacent output frames, followed by each chapter's midpoint
-        #[arg(long, conflicts_with_all = ["compare", "times", "transition_from", "cols", "max_frames", "fast", "min_ink"])]
-        cuts: bool,
-        /// Frame rate for --cuts
-        #[arg(long, requires = "cuts", default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..))]
-        fps: u32,
-        /// Final hold in seconds for --cuts. Use 0 to end at the authored duration.
-        #[arg(long, requires = "cuts", default_value_t = commands::render::DEFAULT_HOLD_SECONDS,
-            value_parser = commands::check::parse_sample_time)]
-        hold: f64,
-        /// Number of columns in the grid (default: auto, up to 4)
-        #[arg(short = 'c', long)]
-        cols: Option<usize>,
-        /// Tile width in pixels (defaults to 480 or half scene resolution)
-        #[arg(long)]
-        tile_width: Option<u32>,
-        /// Tile height in pixels (defaults to 270 or half scene resolution)
-        #[arg(long)]
-        tile_height: Option<u32>,
-        /// Comma-separated timestamps in seconds to sample (overrides automatic keyframe detection)
-        #[arg(long, value_delimiter = ',')]
-        times: Option<Vec<f64>>,
-        /// Maximum number of frames to sample when auto-detecting (default: 8)
-        #[arg(long, default_value_t = 8)]
-        max_frames: usize,
-        /// Maximum contact sheet width (default: 1536)
-        #[arg(long, default_value_t = 1536)]
-        max_width: u32,
-        /// Minimum ink fraction for a frame to be included in the storyboard (default: 0.005)
-        #[arg(long, default_value_t = 0.005)]
-        min_ink: f64,
-        /// Skip the ink scan when choosing automatic samples
-        #[arg(long)]
-        fast: bool,
-        /// Draw per-node content bounding boxes for debugging
-        #[arg(long)]
-        debug_bounds: bool,
-        /// Output image filename (defaults to `<name>_storyboard.png`)
-        #[arg(short, long)]
-        output: Option<PathBuf>,
-    },
+    /// Render a storyboard contact sheet or an interactive HTML review
+    Storyboard(commands::storyboard::StoryboardArgs),
     /// Render a scene to a video file
     #[cfg(feature = "video")]
     Video(VideoArgs),
@@ -660,51 +583,7 @@ fn dispatch(command: Commands, extensions: &CliExtensions) {
             );
         },
 
-        Commands::Storyboard {
-            input,
-            set,
-            compare,
-            scene,
-            transition_from,
-            cuts,
-            fps,
-            hold,
-            cols,
-            tile_width,
-            tile_height,
-            times,
-            max_frames,
-            max_width,
-            min_ink,
-            fast,
-            debug_bounds,
-            output,
-        } => {
-            commands::storyboard::run(
-                &input,
-                &set.overrides(),
-                compare.as_deref().map(|path| (path, scene.as_deref())),
-                if cuts {
-                    commands::storyboard::Sampling::Cuts { fps, hold }
-                } else if let Some(from) = &transition_from {
-                    commands::storyboard::Sampling::Handoff(from)
-                } else if let Some(times) = times {
-                    commands::storyboard::Sampling::Times(times)
-                } else {
-                    commands::storyboard::Sampling::Auto
-                },
-                cols,
-                tile_width,
-                tile_height,
-                max_width,
-                min_ink,
-                fast,
-                max_frames,
-                debug_bounds,
-                output,
-                extensions,
-            );
-        },
+        Commands::Storyboard(args) => commands::storyboard::run(args, extensions),
 
         Commands::Check {
             file,

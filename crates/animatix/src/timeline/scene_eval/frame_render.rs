@@ -41,6 +41,7 @@ impl Timeline {
                 state.scene_dimensions,
                 &mut state.overrides,
                 state.frame_env.as_ref(),
+                state.collect_items.then_some(&mut state.camera_follow_points),
             );
         }
         let frame = crate::primitives::RenderFrame {

@@ -16,17 +16,17 @@ animatix-render = { path = "../animatix-render" }
 animatix-analyzer = { path = "../animatix-analyzer" }
 animatix-plugin-tooling = { path = "../animatix-plugin-tooling" }
 animatix-syntax = { path = "../animatix-syntax" }
+base64 = "0.22"
 clap = { version = "4.5.0", features = ["derive"] }
 image = { workspace = true, features = ["png"] }
+indexmap = "2"
 serde_json = "1"
 serde = { workspace = true, features = ["derive"] }
 sha2 = { version = "0.10.9", optional = true }
+tempfile = "3"
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 walkdir = "2.5"
-
-[dev-dependencies]
-tempfile = "3"
 
 [lib]
 name = "animatix_cli"

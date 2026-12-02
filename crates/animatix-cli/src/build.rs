@@ -7,6 +7,30 @@ use tracing::{error, warn};
 
 use crate::extensions::CliExtensions;
 
+#[derive(clap::Args, Debug, Clone)]
+pub(crate) struct SetArgs {
+    /// Override a build-time variable: `--set NAME=VALUE` (repeatable).
+    ///
+    /// The value is parsed as an Animatix expression, so a template's own
+    /// `let` is a default and the command line wins.
+    #[arg(long = "set", value_parser = parse_set_pair)]
+    set: Vec<(String, String)>,
+
+    /// Select the document language for FluentResources.
+    #[arg(long, value_name = "LANGUAGE")]
+    locale: Option<String>,
+}
+
+impl SetArgs {
+    pub(crate) fn overrides(self) -> Vec<(String, String)> {
+        let mut overrides = self.set;
+        if let Some(locale) = self.locale {
+            overrides.push(("locale".into(), format!("{locale:?}")));
+        }
+        overrides
+    }
+}
+
 /// Split a `--set NAME=VALUE` argument on the first `=`.
 pub fn parse_set_pair(raw: &str) -> Result<(String, String), String> {
     let (name, value) =

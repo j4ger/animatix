@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>运镜审片 · Animatix Studio</title>
+<title>运镜审片 · Animatix Storyboard</title>
 <style>
 :root {
   color-scheme: dark;
@@ -87,8 +87,8 @@ pre span {display: block; width: max-content; min-width: 100%; padding: 0 16px}p
 @media(max-width: 410px) {.transport {flex-wrap: wrap}.phase {flex-basis: auto!important}.logo {width: 25px;height: 25px} dd {font-size: 11px}}
 </style>
 <main>
-  <header aria-label="Animatix Studio">
-    <img class="logo" alt="Animatix Studio" src="__BRAND__">
+  <header aria-label="Animatix Storyboard">
+    <img class="logo" alt="Animatix Storyboard" src="__BRAND__">
     <span class="divider"></span><h1>运镜审片</h1>
     <div class="tools" aria-label="审片工具">
       <select id="selection" aria-label="选择镜头" hidden></select><span class="format meta mono"></span>
@@ -145,7 +145,7 @@ const ctx = el('overlay').getContext('2d');
 el('overlay').width = width; el('overlay').height = height;
 document.documentElement.style.setProperty('--ratio', width/height);
 document.querySelector('.format').textContent = width + ' × ' + height;
-document.title = shot.file + ' · Animatix Studio';
+document.title = shot.file + ' · Animatix Storyboard';
 document.querySelector('h1').textContent = shot.file;
 const scopeScale = 160 / width;
 document.querySelector('.scope').setAttribute('viewBox', '0 0 160 ' + height*scopeScale);
@@ -208,7 +208,7 @@ function configure(index) {
   selectShot(firstShot);
 }
 const images = shot.pictures.map(data => {
-  const img = new Image(); img.src = 'data:image/webp;base64,' + data; return img;
+  const img = new Image(); img.src = 'data:image/png;base64,' + data; return img;
 });
 function drawGuides(x, y, ax, ay, tx, ty) {
   ctx.save(); ctx.strokeStyle = '#c6f4d9'; ctx.lineWidth = 2;

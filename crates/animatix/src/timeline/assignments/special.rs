@@ -198,6 +198,7 @@ impl Timeline {
         t_start_ms: u64,
         t_end_ms: u64,
         easing: Easing,
+        span: Option<crate::ast::Span>,
         diagnostics: &mut Vec<Diagnostic>,
         assignment_subject: &str,
     ) -> bool {
@@ -217,7 +218,7 @@ impl Timeline {
             }
             if matches!(property, "follow" | "frame") {
                 if let Err(diagnostic) = self.bind_camera_shot(
-                    property, value, modifiers, eval_env, t_start_ms, t_end_ms, easing,
+                    property, value, modifiers, eval_env, t_start_ms, t_end_ms, easing, span,
                 ) {
                     diagnostics.push(*diagnostic);
                 }

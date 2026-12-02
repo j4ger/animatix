@@ -16,6 +16,8 @@ use crate::timeline::SceneDimensions;
 pub struct SceneProgram {
     /// Full-strength follow aim in viewport pixels, including lead and authored layer pan.
     pub camera_follow_aim: Option<[f64; 2]>,
+    /// Base anchor and measured actor projection for observable point-follow frames.
+    pub camera_follow_points: Option<crate::timeline::CameraFollowPoints>,
     /// Output canvas dimensions used to render the background fill.
     pub dimensions: SceneDimensions,
     /// Scene background color as RGBA in 0..1.
@@ -67,6 +69,7 @@ mod tests {
     fn program_holds_scene_and_items() {
         let program = SceneProgram {
             camera_follow_aim: None,
+            camera_follow_points: None,
             dimensions: SceneDimensions {
                 width: 10,
                 height: 10,

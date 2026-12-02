@@ -220,48 +220,10 @@ pub(crate) fn render_frame_observable(
     dimensions: SceneDimensions,
     time_s: f64,
 ) -> Result<ObservableFrame, String> {
-    match resolve_frame_target(target, time_s)? {
-        FrameTarget::Single { timeline } => {
-            let (frame, program) = renderer.render_canvas_observable(
-                timeline,
-                time_s,
-                dimensions,
-                DebugRenderOptions::default(),
-            )?;
-            Ok(ObservableFrame {
-                frame,
-                bounds: bounds_map(&program, "main"),
-                transition: None,
-            })
-        },
-        FrameTarget::Scene {
-            scene,
-            local_time_s,
-        } => {
-            let (frame, program) = renderer.render_canvas_observable(
-                &scene.timeline,
-                local_time_s,
-                dimensions,
-                DebugRenderOptions::default(),
-            )?;
-            Ok(ObservableFrame {
-                frame,
-                bounds: bounds_map(&program, &scene.name),
-                transition: None,
-            })
-        },
+    let resolved = resolve_frame_target(target, time_s)?;
+    let (frame, scene, program) = resolved.render(renderer, dimensions, time_s)?;
+    match resolved {
         FrameTarget::Transition { from, to, blend } => {
-            let frame = renderer.render_canvas_transition(
-                &from.timeline,
-                blend.from_local,
-                &to.timeline,
-                blend.to_local,
-                blend.progress as f32,
-                blend.id.clone(),
-                blend.easing,
-                dimensions,
-                DebugRenderOptions::default(),
-            )?;
             // The compositor returns pixels only; keep scene-local bounds for
             // both blend endpoints, keyed by scene as well as actor.
             let mut fb = None;
@@ -291,6 +253,54 @@ pub(crate) fn render_frame_observable(
                 }),
             })
         },
+        _ => Ok(ObservableFrame {
+            frame,
+            bounds: bounds_map(
+                &program.ok_or("scene renderer did not return its program")?,
+                &scene,
+            ),
+            transition: None,
+        }),
+    }
+}
+
+impl FrameTarget<'_> {
+    /// Sample pixels and camera data from the same evaluation on the document clock.
+    pub(crate) fn render(
+        &self,
+        renderer: &mut animatix_render::offscreen::OffscreenRenderer,
+        dimensions: SceneDimensions,
+        time_s: f64,
+    ) -> Result<(animatix_render::offscreen::RenderedFrame, String, Option<SceneProgram>), String>
+    {
+        let (timeline, local_time, name) = match self {
+            Self::Single { timeline } => (*timeline, time_s, "main"),
+            Self::Scene {
+                scene,
+                local_time_s,
+            } => (&scene.timeline, *local_time_s, scene.name.as_str()),
+            Self::Transition { from, to, blend } => {
+                let frame = renderer.render_canvas_transition(
+                    &from.timeline,
+                    blend.from_local,
+                    &to.timeline,
+                    blend.to_local,
+                    blend.progress as f32,
+                    blend.id.clone(),
+                    blend.easing,
+                    dimensions,
+                    DebugRenderOptions::default(),
+                )?;
+                return Ok((frame, format!("{} -> {}", from.name, to.name), None));
+            },
+        };
+        let (frame, program) = renderer.render_canvas_observable(
+            timeline,
+            local_time,
+            dimensions,
+            DebugRenderOptions::default(),
+        )?;
+        Ok((frame, name.to_owned(), Some(program)))
     }
 }
 

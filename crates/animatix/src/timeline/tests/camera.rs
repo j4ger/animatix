@@ -752,7 +752,9 @@ camera.follow = card.top_right [2s, anchor:(0.25,0.7), anchor_to:(0.75,0.3), ram
             Default::default(),
             &mut None,
         );
-        let points = timeline.camera_follow_points(time, dims).unwrap();
+        let points = frame.camera_follow_points.unwrap();
+        let by_time = timeline.camera_follow_points(time, dims).unwrap();
+        assert_eq!(points.actual, by_time.actual);
         assert_eq!(points.anchor, expected_anchor);
         let bounds = frame.precise_bounds["card"];
         assert!((points.actual[0] - bounds.x1).abs() < 0.01);

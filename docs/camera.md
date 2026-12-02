@@ -32,25 +32,23 @@ Follow and frame shots have a positive duration and share one track per scene. A
 
 ## Inspect a scene
 
-From the repository root, build the CLI and measure any authored sample times in seconds:
+Use the CLI for review. Generate a contact sheet to see the overall composition, then request an interactive storyboard when a reversal or shot boundary needs a closer look. Both commands use the same scene and rendering engine.
 
 ```sh
-cargo build -p animatix-cli
-target/debug/animatix measure examples/camera-reframe.amx --times 0.25,1,2,2.75 --render never
+animatix storyboard examples/camera-reframe.amx -o sheet.png
+animatix storyboard examples/camera-reframe.amx --interactive --fps 20 -o review.html
+```
+
+Use `measure` for machine-readable coordinates, `audit --evidence` for annotated findings, and `baseline` to compare against saved reference frames.
+
+```sh
+animatix measure examples/camera-reframe.amx --times 0.25,1,2,2.75 --render never
 ```
 
 `target.camera_shots` lists compiled constraints in global time order, including start and end in milliseconds, resolved targets, ramp, smoothing and easing. Per-frame `camera_follow_anchor`, `camera_follow_aim` and `camera_follow_actual` are viewport pixel coordinates. The aim includes lead, smoothing displacement and authored layer pan. Compare the actual point with the **aim** to check the lock. During entry or exit a gap is expected. A missing point, a group shot or a blended transition has no single point reading.
 
-Export a self-contained HTML review using Python with Pillow installed and a working CLI rendering adapter:
+Open the HTML locally. Select a shot, scrub or step with the arrow keys. Space plays, **G** toggles composition guides, and **I** opens the inspector. A follow shot shows the current anchor, expected lock and projected actor point. A group shot shows its safe margin and zoom cap. Use the loop button to replay the selected interval. The source button highlights a declaration when the compiled cue refers to a line in the input file.
 
-```sh
-python3 crates/animatix-gui/tools/camera-review-demo/build.py \
-  --cli target/debug/animatix --scene examples/camera-reframe.amx \
-  --fps 20 --output camera-review.html
-```
-
-Open the HTML locally. Select a shot, scrub or step with the arrow keys. Space plays, **G** toggles composition guides, and **I** opens the inspector. A follow shot shows the current anchor, expected lock and projected actor point. A group shot shows its safe margin and zoom cap. Use the loop button to replay the selected interval. The source button highlights a declaration when the exporter can identify it unambiguously in the input file.
-
-The export embeds a picture for each distinct sampled frame. Choose a lower review fps for a longer scene or a higher fps to inspect a short ramp. The selector lists follow and frame shots by scene in a composition. During a blended transition the player displays the rendered blend and hides the guides. Plain pan, zoom and rotation tracks can be played and scrubbed as a whole.
+The self-contained HTML embeds the source, camera measurements and one lossless PNG per distinct sampled frame. It opens offline in a browser. The default is 20 fps. Choose a lower review fps for a longer scene or a higher fps to inspect a short ramp. The selector lists follow and frame shots by scene in a composition. During a blended transition the player displays the rendered blend and hides the guides. Plain pan, zoom and rotation tracks can be played and scrubbed as a whole.
 
 See the [scene camera reference](spec.md#scene-camera), [orthographic model spaces](spec.md#orthographic-model-spaces) and [camera carry rules](spec.md#camera-carry) for full syntax. The [graph follow](../examples/manim/community/moving-camera-on-graph.amx) combines directional lead with drift. The [unit-circle scene](../examples/manim/community/sine-curve-unit-circle.amx) follows the changing extent of three actors.

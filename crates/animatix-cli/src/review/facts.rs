@@ -150,7 +150,7 @@ pub(crate) struct ReviewCameraShot {
     pub info: animatix::timeline::CameraShotInfo,
 }
 
-fn collect_camera_shots(target: &BuildTarget) -> Vec<ReviewCameraShot> {
+pub(crate) fn collect_camera_shots(target: &BuildTarget) -> Vec<ReviewCameraShot> {
     use animatix::timeline::Timeline;
     let mut shots = Vec::new();
     let mut append = |name: &str, timeline: &Timeline, start_s: f64, length_s: f64| {
@@ -560,16 +560,9 @@ pub(super) fn evaluate_frame(
         })
         .count();
     let state_digest = frame_state_digest(&actor_frames);
-    let camera_follow_aim = match program_frame.parts.as_slice() {
-        [part] => part.program.camera_follow_aim,
-        _ => None,
-    };
-    let camera_follow_points = match program_frame.parts.as_slice() {
-        [part] if camera_follow_aim.is_some() => part.timeline.camera_follow_points(
-            animatix::time::sample_tick_millis(part.local_time_s),
-            dimensions,
-        ),
-        _ => None,
+    let (camera_follow_aim, camera_follow_points) = match program_frame.parts.as_slice() {
+        [part] => (part.program.camera_follow_aim, part.program.camera_follow_points),
+        _ => (None, None),
     };
     Ok(FrameFact {
         camera_follow_points,
