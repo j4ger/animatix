@@ -143,6 +143,19 @@ impl PlotPropBag {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         let prop_subject = format!("{}.{}", label, prop.name);
+        let mut evaluate = || {
+            evaluate_expr_with_lookup_diagnostic(&prop.value, eval_env, diagnostics, &prop_subject)
+        };
+        let mut set_domain = |domain: &mut [f64; 2]| match evaluate() {
+            Some(Value::Vec2(bounds)) => *domain = bounds,
+            Some(value) => tracing::warn!(
+                "{}: '{}' expects a (min, max) tuple, got {:?}",
+                prop_subject,
+                prop.name,
+                value
+            ),
+            None => {}, // Evaluation already reported the error.
+        };
         match prop.name.as_str() {
             "size" => {
                 for (axis, value) in
@@ -157,64 +170,14 @@ impl PlotPropBag {
                 }
             },
             "radius" => {
-                let v = evaluate_expr_with_lookup_diagnostic(
-                    &prop.value,
-                    eval_env,
-                    diagnostics,
-                    &prop_subject,
-                )
-                .unwrap_or(Value::Num(0.0));
+                let v = evaluate().unwrap_or(Value::Num(0.0));
                 let r = v.as_num() as f32;
                 self.initial_size = [r, r];
             },
-            "x_domain" => match evaluate_expr_with_lookup_diagnostic(
-                &prop.value,
-                eval_env,
-                diagnostics,
-                &prop_subject,
-            ) {
-                Some(Value::Vec2([min, max])) => self.x_domain = [min, max],
-                Some(v) => tracing::warn!(
-                    "{}: 'x_domain' expects a (min, max) tuple, got {:?}",
-                    prop_subject,
-                    v
-                ),
-                None => {}, // eval error already reported as a diagnostic
-            },
-            "y_domain" => match evaluate_expr_with_lookup_diagnostic(
-                &prop.value,
-                eval_env,
-                diagnostics,
-                &prop_subject,
-            ) {
-                Some(Value::Vec2([min, max])) => self.y_domain = [min, max],
-                Some(v) => tracing::warn!(
-                    "{}: 'y_domain' expects a (min, max) tuple, got {:?}",
-                    prop_subject,
-                    v
-                ),
-                None => {}, // eval error already reported as a diagnostic
-            },
-            "t_domain" => match evaluate_expr_with_lookup_diagnostic(
-                &prop.value,
-                eval_env,
-                diagnostics,
-                &prop_subject,
-            ) {
-                Some(Value::Vec2([min, max])) => self.t_domain = [min, max],
-                Some(v) => tracing::warn!(
-                    "{}: 't_domain' expects a (min, max) tuple, got {:?}",
-                    prop_subject,
-                    v
-                ),
-                None => {}, // eval error already reported as a diagnostic
-            },
-            "func" => match evaluate_expr_with_lookup_diagnostic(
-                &prop.value,
-                eval_env,
-                diagnostics,
-                &prop_subject,
-            ) {
+            "x_domain" => set_domain(&mut self.x_domain),
+            "y_domain" => set_domain(&mut self.y_domain),
+            "t_domain" => set_domain(&mut self.t_domain),
+            "func" => match evaluate() {
                 Some(Value::Closure(args, body, captures)) => {
                     self.func = Some((args, body, captures))
                 },
@@ -223,43 +186,11 @@ impl PlotPropBag {
                 },
                 None => {}, // eval error already reported as a diagnostic
             },
-            "tolerance" => {
-                let v = evaluate_expr_with_lookup_diagnostic(
-                    &prop.value,
-                    eval_env,
-                    diagnostics,
-                    &prop_subject,
-                )
-                .unwrap_or(Value::Num(0.0));
-                self.tolerance = v.as_num();
-            },
-            "max_depth" => {
-                let v = evaluate_expr_with_lookup_diagnostic(
-                    &prop.value,
-                    eval_env,
-                    diagnostics,
-                    &prop_subject,
-                )
-                .unwrap_or(Value::Num(0.0));
-                self.max_depth = v.as_num();
-            },
-            "resolution" => {
-                let v = evaluate_expr_with_lookup_diagnostic(
-                    &prop.value,
-                    eval_env,
-                    diagnostics,
-                    &prop_subject,
-                )
-                .unwrap_or(Value::Num(96.0));
-                self.resolution = v.as_num();
-            },
+            "tolerance" => self.tolerance = evaluate().unwrap_or(Value::Num(0.0)).as_num(),
+            "max_depth" => self.max_depth = evaluate().unwrap_or(Value::Num(0.0)).as_num(),
+            "resolution" => self.resolution = evaluate().unwrap_or(Value::Num(96.0)).as_num(),
             "kind" => {
-                if let Some(v) = evaluate_expr_with_lookup_diagnostic(
-                    &prop.value,
-                    eval_env,
-                    diagnostics,
-                    &prop_subject,
-                ) {
+                if let Some(v) = evaluate() {
                     if let Some(kind) = PlotCurveKind::from_str(&v.as_str().to_lowercase()) {
                         self.kind = Some(kind);
                     } else {
