@@ -258,20 +258,21 @@ fn inject_value(
 /// the fallback to the track's own field, but skips the name → id lookup that
 /// `property_registry::resolve_property` has already done for this call.
 pub(crate) fn read_property_value_resolved(
-    id: EntityId,
-    plan: &crate::timeline::plan::PropertyPlan,
-    world: &crate::timeline::World,
+    fields: Option<&crate::timeline::world::TrackFields<'_>>,
+    actor_type: &str,
     schema: &crate::timeline::property_registry::PropertySchema,
     slot: Option<animatix_syntax::schema::PropertyId>,
     time_ms: u64,
 ) -> Option<PropertyValue> {
+    let fields = fields?;
     if let Some(slot_id) = slot
+        && let Some(plan) = fields.property_plan
         && let Some(value) = read_property_plan_slot(plan, slot_id, time_ms)
     {
         return Some(value);
     }
-    let field = schema.field_for_actor(&world.caps(id), world.actor_type(id));
-    world.read_property_value(id, field, time_ms)
+    let field = schema.field_for_actor(&fields.caps, actor_type);
+    fields.read_property_value(field, time_ms)
 }
 
 /// Read an effective f32 property value, preferring modifier overrides over
@@ -283,9 +284,8 @@ pub(crate) fn read_property_value_resolved(
 /// wins first — so an override still applies even if the property were somehow
 /// unregistered — then the schema/slot read, then `default`.
 pub(crate) fn effective_f32_resolved(
-    id: EntityId,
-    plan: &crate::timeline::plan::PropertyPlan,
-    world: &crate::timeline::World,
+    fields: Option<&crate::timeline::world::TrackFields<'_>>,
+    actor_type: &str,
     overrides: Option<&std::collections::HashMap<String, Value>>,
     time_ms: u64,
     name: &str,
@@ -296,7 +296,7 @@ pub(crate) fn effective_f32_resolved(
         return *v as f32;
     }
     if let Some((schema, slot)) = resolved
-        && let Some(pv) = read_property_value_resolved(id, plan, world, schema, slot, time_ms)
+        && let Some(pv) = read_property_value_resolved(fields, actor_type, schema, slot, time_ms)
         && let PropertyValue::F32(v) = pv
     {
         return v;
@@ -309,16 +309,15 @@ pub(crate) fn effective_f32_resolved(
 /// transform and the primitives cannot disagree about what an override means.
 /// See that helper for why the three sources need different handling.
 pub(crate) fn effective_half_size_resolved(
-    id: EntityId,
-    plan: &crate::timeline::plan::PropertyPlan,
-    world: &crate::timeline::World,
+    fields: Option<&crate::timeline::world::TrackFields<'_>>,
+    actor_type: &str,
     overrides: Option<&std::collections::HashMap<String, Value>>,
     time_ms: u64,
     resolved: crate::timeline::property_registry::ResolvedPropertyRead,
     default: [f32; 2],
 ) -> [f32; 2] {
     let track_half = if let Some((schema, slot)) = resolved
-        && let Some(pv) = read_property_value_resolved(id, plan, world, schema, slot, time_ms)
+        && let Some(pv) = read_property_value_resolved(fields, actor_type, schema, slot, time_ms)
         && let PropertyValue::Vec2(v) = pv
     {
         v
@@ -331,9 +330,8 @@ pub(crate) fn effective_half_size_resolved(
 /// Read an effective Transform property value ([f32; 6]), preferring modifier
 /// overrides over track keyframes.
 pub(crate) fn effective_transform(
-    id: EntityId,
-    plan: &crate::timeline::plan::PropertyPlan,
-    world: &crate::timeline::World,
+    fields: Option<&crate::timeline::world::TrackFields<'_>>,
+    actor_type: &str,
     overrides: Option<&std::collections::HashMap<String, Value>>,
     time_ms: u64,
     name: &str,
@@ -350,7 +348,7 @@ pub(crate) fn effective_transform(
         return t;
     }
     if let Some((schema, slot)) = resolved
-        && let Some(pv) = read_property_value_resolved(id, plan, world, schema, slot, time_ms)
+        && let Some(pv) = read_property_value_resolved(fields, actor_type, schema, slot, time_ms)
         && let PropertyValue::Transform(v) = pv
     {
         return v;

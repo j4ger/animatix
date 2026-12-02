@@ -145,10 +145,13 @@ impl Timeline {
         // so their registry entries are resolved once per process instead of
         // hashing the name per read (see `effective_f32_resolved`).
         let reads = crate::timeline::property_registry::transform_property_reads();
+        // All transform properties sample the same immutable entity tiers.
+        let fields = self.world.fields(id);
+        let fields = fields.as_ref();
+        let actor_type = self.world.actor_type(id);
         let rotation = effective_f32_resolved(
-            id,
-            self.world.property_plan(id),
-            &self.world,
+            fields,
+            actor_type,
             node_overrides,
             time_ms,
             "rotation",
@@ -156,9 +159,8 @@ impl Timeline {
             0.0,
         ) as f64;
         let scale = effective_f32_resolved(
-            id,
-            self.world.property_plan(id),
-            &self.world,
+            fields,
+            actor_type,
             node_overrides,
             time_ms,
             "scale",
@@ -166,9 +168,8 @@ impl Timeline {
             1.0,
         ) as f64;
         let opacity = effective_f32_resolved(
-            id,
-            self.world.property_plan(id),
-            &self.world,
+            fields,
+            actor_type,
             node_overrides,
             time_ms,
             "opacity",
@@ -176,9 +177,8 @@ impl Timeline {
             1.0,
         );
         let half_size = effective_half_size_resolved(
-            id,
-            self.world.property_plan(id),
-            &self.world,
+            fields,
+            actor_type,
             node_overrides,
             time_ms,
             reads.size,
@@ -186,9 +186,8 @@ impl Timeline {
         );
 
         let transform = effective_transform(
-            id,
-            self.world.property_plan(id),
-            &self.world,
+            fields,
+            actor_type,
             node_overrides,
             time_ms,
             "transform",
@@ -208,22 +207,14 @@ impl Timeline {
             .spatial_local_affine(id, time_ms, overrides)
             .unwrap_or(kurbo::Affine::IDENTITY)
             * transform_affine;
-        let rotate_x = match self.world.read_property_value(
-            id,
-            crate::timeline::ActorField::Tagged("rotate_x"),
-            time_ms,
-        ) {
-            Some(crate::timeline::property_engine::PropertyValue::F32(v)) => v as f64,
+        let tilt_angle = |name| match fields
+            .and_then(|f| f.read_property_value(crate::timeline::ActorField::Tagged(name), time_ms))
+        {
+            Some(crate::timeline::property_engine::PropertyValue::F32(v)) => f64::from(v),
             _ => 0.0,
         };
-        let rotate_y = match self.world.read_property_value(
-            id,
-            crate::timeline::ActorField::Tagged("rotate_y"),
-            time_ms,
-        ) {
-            Some(crate::timeline::property_engine::PropertyValue::F32(v)) => v as f64,
-            _ => 0.0,
-        };
+        let rotate_x = tilt_angle("rotate_x");
+        let rotate_y = tilt_angle("rotate_y");
         let tilt_affine = if rotate_x != 0.0 || rotate_y != 0.0 {
             kurbo::Affine::new([
                 rotate_y.cos(),

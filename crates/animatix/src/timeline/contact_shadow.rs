@@ -196,9 +196,8 @@ impl Timeline {
         overrides: Option<&HashMap<String, Value>>,
     ) -> f64 {
         super::property_engine::effective_f32_resolved(
-            id,
-            self.world.property_plan(id),
-            &self.world,
+            self.world.fields(id).as_ref(),
+            self.world.actor_type(id),
             overrides,
             t,
             "elevation",
