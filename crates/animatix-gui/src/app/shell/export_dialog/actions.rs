@@ -176,10 +176,14 @@ impl GuiShell {
     }
 
     fn export_source_is_ready(&mut self) -> bool {
+        let now = std::time::Instant::now();
+        let entry_changed = self.workspace_store.hot_reloader.is_some()
+            && !self.document_store.source.is_dirty()
+            && self.reload_changed_entry(now);
         if self.document_store.source.document.refresh_build_sources() {
-            self.schedule_external_rebuild(std::time::Instant::now());
+            self.schedule_external_rebuild(now);
         }
-        if !self.export_build_is_ready() {
+        if entry_changed || !self.export_build_is_ready() {
             self.export_store.export_status =
                 ExportStatus::Failed(StatusText::message("gui-export-build", []));
             return false;
@@ -209,7 +213,6 @@ impl GuiShell {
             self.export_store.export_status = ExportStatus::Failed(StatusText::message(reason, []));
             return;
         }
-        // Recheck at submission: source may change while the dialog is open.
         if !self.export_source_is_ready() {
             return;
         }
@@ -240,7 +243,7 @@ impl GuiShell {
 
         let effective_duration_s = target.duration_s();
         let mut state = self.export_store.export_state.clone();
-        if matches!(state.format, ExportFormat::Image | ExportFormat::WebP) {
+        if !state.format.is_motion() {
             state.time_s = state.time_s.clamp(0.0, effective_duration_s);
         }
         let output_path = if state.output_path.is_empty() {
@@ -249,7 +252,8 @@ impl GuiShell {
             PathBuf::from(&state.output_path)
         };
 
-        if let Err(error) = validate_export(&state, &output_path, effective_duration_s) {
+        let motion_duration = state.motion_duration_s(Some(effective_duration_s));
+        if let Err(error) = validate_export(&state, &output_path, motion_duration) {
             self.export_store.export_status = ExportStatus::Failed(error);
             return;
         }
@@ -281,7 +285,6 @@ impl GuiShell {
             ..Default::default()
         };
 
-        // Reset progress / cancel state
         self.export_store.export_progress.store(0, std::sync::atomic::Ordering::Relaxed);
         self.export_store
             .export_cancelled
@@ -289,13 +292,10 @@ impl GuiShell {
         self.export_store.export_start_time = Some(std::time::Instant::now());
         self.export_store.export_status = ExportStatus::Running;
 
-        // Compute total frames for progress display
-        self.export_store.export_total_frames = match state.format {
-            ExportFormat::Image | ExportFormat::WebP => 1,
-            ExportFormat::Video | ExportFormat::Gif | ExportFormat::WebM | ExportFormat::Mov => {
-                let duration = state.motion_duration_s(effective_duration_s);
-                animatix::time::frame_at_or_after(duration, f64::from(state.fps))
-            },
+        self.export_store.export_total_frames = if state.format.is_motion() {
+            animatix::time::frame_at_or_after(motion_duration, f64::from(state.fps))
+        } else {
+            1
         };
 
         let result_path = output_path.clone();
@@ -309,58 +309,49 @@ impl GuiShell {
             sender
         };
         let handle = std::thread::spawn(move || {
-            let progress_ref = Some(progress.as_ref());
-            let cancel_ref = Some(cancel.as_ref());
+            let options = animatix_render::encode::ExportOptions {
+                progress: Some(progress.as_ref()),
+                cancel: Some(cancel.as_ref()),
+                ..Default::default()
+            };
             let result: Result<(), animatix_render::encode::ExportError> = match state.format {
-                ExportFormat::Image | ExportFormat::WebP => {
-                    let options = animatix_render::encode::ExportOptions {
-                        progress: progress_ref,
-                        cancel: cancel_ref,
-                        ..Default::default()
-                    };
-                    match &cloned_target {
-                        ExportTargetOwned::Composition(comp) => {
-                            animatix_render::encode::render_image_composition_with_options_and_grayscale(
-                                comp,
-                                state.width,
-                                state.height,
-                                state.time_s,
-                                &output_path,
-                                options,
-                                false,
-                            )
-                        },
-                        ExportTargetOwned::Timeline(timeline) => {
-                            animatix_render::encode::render_image_timeline_with_options(
-                                timeline.as_ref().clone(),
-                                state.width,
-                                state.height,
-                                state.time_s,
-                                &output_path,
-                                debug,
-                                options,
-                            )
-                        },
-                    }
+                ExportFormat::Image | ExportFormat::WebP => match cloned_target {
+                    ExportTargetOwned::Composition(comp) => {
+                        animatix_render::encode::render_image_composition_with_options_and_grayscale(
+                            &comp,
+                            state.width,
+                            state.height,
+                            state.time_s,
+                            &output_path,
+                            options,
+                            false,
+                        )
+                    },
+                    ExportTargetOwned::Timeline(timeline) => {
+                        animatix_render::encode::render_image_timeline_with_options(
+                            *timeline,
+                            state.width,
+                            state.height,
+                            state.time_s,
+                            &output_path,
+                            debug,
+                            options,
+                        )
+                    },
                 },
                 #[cfg(feature = "video")]
                 ExportFormat::Video
                 | ExportFormat::WebM
                 | ExportFormat::Mov
                 | ExportFormat::Gif => render_motion_export(
-                    state.format,
-                    &cloned_target,
+                    cloned_target,
                     &state,
-                    state.motion_duration_s(effective_duration_s),
+                    motion_duration,
                     &output_path,
                     debug,
                     animatix_render::encode::ExportOptions {
-                        settings: export_settings_for(&state, state.format),
-                        progress: progress_ref,
-                        cancel: cancel_ref,
-                        warnings: None,
                         warning_events: Some(&warnings),
-                        skip_audio: false,
+                        ..options
                     },
                 ),
                 // Unavailable formats are rejected before spawning the worker.
@@ -379,107 +370,62 @@ impl GuiShell {
 }
 
 impl ExportDialogState {
-    /// Effective export duration for motion formats: the timeline length plus
-    /// the configured hold, or the manual override. Never below half a second.
-    pub(super) fn motion_duration_s(&self, effective_duration_s: f64) -> f64 {
-        if self.auto_duration {
-            animatix::time::add_seconds(effective_duration_s, self.hold_s.max(0.0)).max(0.5)
-        } else {
-            self.duration_s
+    pub(super) fn motion_duration_s(&self, timeline: Option<f64>) -> f64 {
+        match (self.auto_duration, timeline) {
+            (false, _) => self.duration_s,
+            (true, None) => self.duration_s.max(0.5),
+            (true, Some(duration)) => {
+                animatix_render::encode::export_duration_s(duration, self.hold_s, None)
+            },
         }
     }
 }
 
-/// Encoder settings for a motion format: WebM is always VP9; H.264 formats
-/// (MP4/MOV/GIF) carry the dialog's codec and preset selections unchanged.
-#[cfg(feature = "video")]
-fn export_settings_for(
-    state: &ExportDialogState,
-    format: ExportFormat,
-) -> animatix_render::encode::ExportSettings {
-    use animatix_render::encode::{ExportSettings, VideoCodec};
-    match format {
-        ExportFormat::WebM => ExportSettings {
-            video_codec: VideoCodec::Vp9,
-            ..Default::default()
-        },
-        _ => ExportSettings {
-            video_codec: state.video_codec,
-            h264_preset: state.h264_preset,
-            ..Default::default()
-        },
-    }
-}
-
-/// Run the motion encoder for `format` against whichever export target the
-/// dialog resolved. Selection is only the encode function: Video/Mov/Gif use
-/// the video encoders (GIF has its own), and WebM differs solely in settings.
 #[cfg(feature = "video")]
 fn render_motion_export(
-    format: ExportFormat,
-    target: &crate::app::document::export_target::ExportTargetOwned,
+    target: crate::app::document::export_target::ExportTargetOwned,
     state: &ExportDialogState,
     duration: f64,
     output_path: &std::path::Path,
     debug: animatix::timeline::DebugRenderOptions,
-    options: animatix_render::encode::ExportOptions<'_>,
+    mut options: animatix_render::encode::ExportOptions<'_>,
 ) -> Result<(), animatix_render::encode::ExportError> {
     use crate::app::document::export_target::ExportTargetOwned;
     use animatix_render::encode;
 
     let (width, height, fps) = (state.width, state.height, state.fps);
-    match (format, target) {
-        (ExportFormat::Gif, ExportTargetOwned::Composition(comp)) => {
-            encode::render_gif_composition_with_options(
-                comp,
-                width,
-                height,
-                fps,
-                duration,
-                output_path,
-                debug,
-                options,
-            )
+    options.settings = if state.format == ExportFormat::WebM {
+        encode::ExportSettings {
+            video_codec: encode::VideoCodec::Vp9,
+            ..Default::default()
+        }
+    } else {
+        state.encoding
+    };
+    match target {
+        ExportTargetOwned::Composition(comp) => {
+            let render = if state.format == ExportFormat::Gif {
+                encode::render_gif_composition_with_options
+            } else {
+                encode::render_video_composition_with_options
+            };
+            render(&comp, width, height, fps, duration, output_path, debug, options)
         },
-        (_, ExportTargetOwned::Composition(comp)) => encode::render_video_composition_with_options(
-            comp,
-            width,
-            height,
-            fps,
-            duration,
-            output_path,
-            debug,
-            options,
-        ),
-        (ExportFormat::Gif, ExportTargetOwned::Timeline(tl)) => {
-            encode::render_gif_timeline_with_options(
-                tl.as_ref().clone(),
-                width,
-                height,
-                fps,
-                duration,
-                output_path,
-                debug,
-                options,
-            )
+        ExportTargetOwned::Timeline(timeline) => {
+            let render = if state.format == ExportFormat::Gif {
+                encode::render_gif_timeline_with_options
+            } else {
+                encode::render_video_timeline_with_options
+            };
+            render(*timeline, width, height, fps, duration, output_path, debug, options)
         },
-        (_, ExportTargetOwned::Timeline(tl)) => encode::render_video_timeline_with_options(
-            tl.as_ref().clone(),
-            width,
-            height,
-            fps,
-            duration,
-            output_path,
-            debug,
-            options,
-        ),
     }
 }
 
 fn validate_export(
     state: &ExportDialogState,
     output_path: &std::path::Path,
-    effective_duration_s: f64,
+    motion_duration: f64,
 ) -> Result<(), StatusText> {
     if state.width == 0 || state.height == 0 {
         return Err(StatusText::message("gui-export-resolution-positive", []));
@@ -491,7 +437,7 @@ fn validate_export(
         if state.fps == 0 {
             return Err(StatusText::message("gui-export-fps-positive", []));
         }
-        if state.motion_duration_s(effective_duration_s) <= 0.0 {
+        if motion_duration <= 0.0 {
             return Err(StatusText::message("gui-export-duration-positive", []));
         }
     }

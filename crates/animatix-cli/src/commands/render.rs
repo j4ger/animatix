@@ -79,7 +79,7 @@ pub fn run_video(
                 std::process::exit(2);
             },
         };
-    let effective_duration = resolve_duration(duration, &target, hold, 0.5);
+    let effective_duration = export::export_duration_s(target.duration_s(), hold, duration);
     let output_file = output.unwrap_or_else(|| default_output_file("mp4"));
     info!(
         "Exporting {}x{} at {} FPS with {:.2}s full duration to {}",
@@ -201,7 +201,7 @@ pub fn run_gif(
             std::process::exit(2);
         },
     };
-    let effective_duration = resolve_duration(duration, &target, hold, 0.5);
+    let effective_duration = export::export_duration_s(target.duration_s(), hold, duration);
     let output_file = output.unwrap_or_else(|| default_output_file("gif"));
     info!(
         "Output configuration: {}x{} at {} FPS for {:.2}s -> {}",
@@ -309,21 +309,6 @@ fn resolve_preset(
             })
         })
         .transpose()
-}
-
-pub(crate) const DEFAULT_HOLD_SECONDS: f64 = 1.0;
-
-/// Resolves export duration for a `BuildTarget` (single or multi-scene).
-pub(super) fn resolve_duration(
-    duration: Option<f64>,
-    target: &BuildTarget,
-    hold: f64,
-    min_duration: f64,
-) -> f64 {
-    duration.unwrap_or_else(|| {
-        let d = animatix::time::add_seconds(target.duration_s(), hold.max(0.0));
-        d.max(min_duration)
-    })
 }
 
 /// Generates a timestamped default filename when `--output` is omitted.

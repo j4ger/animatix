@@ -56,7 +56,7 @@ pub use video_chapters::{VideoFrameRange, video_chapter_frame_ranges};
 
 pub use export_error::{ExportError, ExportWarning};
 
-pub use impls::output_dimensions;
+pub use impls::{DEFAULT_HOLD_SECONDS, export_duration_s, output_dimensions};
 
 #[cfg(feature = "video")]
 pub use audio_mix::render_mixed_audio;

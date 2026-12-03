@@ -17,18 +17,18 @@ impl GuiShell {
                 app_time + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
             );
         }
-        let Some(ReloadStatus::ShouldReload { path }) = self
-            .workspace_store
-            .hot_reloader
-            .as_mut()
-            .map(|reloader| reloader.update(app_time))
-        else {
-            return;
-        };
-        let disk = std::fs::read_to_string(&path);
+        if let Some(reloader) = &mut self.workspace_store.hot_reloader
+            && matches!(reloader.update(app_time), ReloadStatus::ShouldReload { .. })
+        {
+            self.reload_changed_entry(app_time);
+        }
+    }
+
+    pub(super) fn reload_changed_entry(&mut self, app_time: Instant) -> bool {
         let source = &mut self.document_store.source;
+        let disk = std::fs::read_to_string(source.file_path());
         if disk.as_ref().is_ok_and(|text| text == source.text()) {
-            return;
+            return false;
         }
         if source.is_dirty() {
             if !self.ui_store.unsaved_changes.is_open {
@@ -37,7 +37,7 @@ impl GuiShell {
                     Command::Reload.into(),
                 );
             }
-            return;
+            return true;
         }
         match disk {
             Ok(text) => {
@@ -52,14 +52,18 @@ impl GuiShell {
                     app_time + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
                 );
             },
-            Err(source) => {
-                let error = crate::error::GuiError::Io { path, source };
+            Err(error) => {
+                let error = crate::error::GuiError::Io {
+                    path: source.file_path().to_owned(),
+                    source: error,
+                };
                 self.preview_store.preview.error = Some(error.to_string());
                 self.preview_store
                     .preview
                     .set_status_error(StatusText::message("gui-status-hot-reload-failed", []));
             },
         }
+        true
     }
 
     pub(super) fn schedule_external_rebuild(&mut self, at: Instant) {

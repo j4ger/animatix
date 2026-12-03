@@ -12,8 +12,11 @@ fn restore_defaults_keeps_target_but_resets_encoding() {
         auto_duration: false,
         export_scope: ExportScope::WholeComposition,
         output_path: "custom/path.webp".to_string(),
-        video_codec: animatix_render::encode::VideoCodec::H264Vaapi,
-        h264_preset: animatix_render::encode::H264Preset::Veryslow,
+        encoding: animatix_render::encode::ExportSettings {
+            video_codec: animatix_render::encode::VideoCodec::H264Vaapi,
+            h264_preset: animatix_render::encode::H264Preset::Veryslow,
+            ..Default::default()
+        },
         ..ExportDialogState::default()
     };
     let defaults = ExportDialogState::default();
@@ -26,7 +29,8 @@ fn restore_defaults_keeps_target_but_resets_encoding() {
     assert!(state.follow_canvas);
     assert_eq!(state.fps, defaults.fps);
     assert_eq!(state.duration_s, defaults.duration_s);
-    assert_eq!(state.h264_preset, defaults.h264_preset);
+    assert_eq!(state.encoding.video_codec, defaults.encoding.video_codec);
+    assert_eq!(state.encoding.h264_preset, defaults.encoding.h264_preset);
     assert_eq!(state.format, ExportFormat::WebP);
     assert_eq!(state.export_scope, ExportScope::WholeComposition);
     assert_eq!(state.output_path, "custom/path.webp");
@@ -84,6 +88,42 @@ fn export_submission_rechecks_source_after_dialog_opened() {
     assert!(matches!(shell.export_store.export_status, ExportStatus::Failed(ref error)
         if error.canonical().contains("current source")));
     assert!(shell.export_store.export_thread.is_none());
+}
+
+#[test]
+fn export_submission_waits_for_an_externally_replaced_entry_file() {
+    let dir = crate::app::test_support::TestTempDir::new("export-entry");
+    let entry = dir.path().join("scene.amx");
+    std::fs::write(&entry, "#0s\nold: Rect\n").unwrap();
+    let mut shell = GuiShell::load(entry.clone(), false);
+    shell.set_export_format(ExportFormat::Image);
+    assert!(shell.export_build_is_ready());
+
+    let replacement = dir.path().join("replacement.amx");
+    let updated = "#0s\nfresh: Rect\n";
+    std::fs::write(&replacement, updated).unwrap();
+    std::fs::rename(replacement, &entry).unwrap();
+    shell.start_export();
+
+    assert!(matches!(shell.export_store.export_status, ExportStatus::Failed(ref error)
+        if error.canonical().contains("current source")));
+    assert!(shell.export_store.export_thread.is_none());
+    assert_eq!(shell.document_store.source.editor.text(), updated);
+
+    use std::time::{Duration, Instant};
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !shell.export_build_is_ready() {
+        assert!(Instant::now() < deadline, "replaced entry did not rebuild");
+        shell.prepare_frame();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+
+    std::fs::remove_file(entry).unwrap();
+    for _ in 0..2 {
+        shell.start_export();
+        assert!(matches!(shell.export_store.export_status, ExportStatus::Failed(_)));
+        assert!(shell.export_store.export_thread.is_none());
+    }
 }
 
 #[test]

@@ -36,7 +36,7 @@ pub(super) fn affected_paragraphs(
     let output = match settings.format {
         ExportFormat::Image | ExportFormat::WebP => Output::Still(settings.time_s),
         format => Output::Motion {
-            duration: settings.motion_duration_s(target.duration_s()),
+            duration: settings.motion_duration_s(Some(target.duration_s())),
             fps: f64::from(settings.fps),
             audio: format != ExportFormat::Gif,
         },

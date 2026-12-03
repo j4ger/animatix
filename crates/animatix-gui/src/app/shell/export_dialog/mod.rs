@@ -39,24 +39,14 @@ pub(crate) struct ExportDialogState {
     pub(crate) height: u32,
     pub(crate) lock_aspect: bool,
     pub(crate) follow_canvas: bool,
-    /// For Image export — time in seconds.
     pub(crate) time_s: f64,
-    /// For Video/GIF export.
     pub(crate) fps: u32,
-    /// When true, duration is auto-detected from timeline + hold.
     pub(crate) auto_duration: bool,
-    /// Manual duration override (only used when auto_duration is false).
     pub(crate) duration_s: f64,
-    /// Seconds to hold after last keyframe (only for auto duration).
     pub(crate) hold_s: f64,
-    /// Output file path (relative or absolute).
     pub(crate) output_path: String,
-    /// Export scope: ActiveScene or WholeComposition.
     pub(crate) export_scope: ExportScope,
-    /// Video encoder selection, shared with CLI export presets.
-    pub(crate) video_codec: animatix_render::encode::VideoCodec,
-    /// libx264 speed preset, shared with CLI export presets.
-    pub(crate) h264_preset: animatix_render::encode::H264Preset,
+    pub(crate) encoding: animatix_render::encode::ExportSettings,
 }
 
 #[derive(Clone, Debug)]

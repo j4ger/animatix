@@ -10,7 +10,7 @@ use animatix_syntax::token::LineIndex;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use super::render::{effective_video_settings, resolve_duration};
+use super::render::effective_video_settings;
 use crate::build::{print_build_diagnostics, try_load_and_build_in};
 use crate::extensions::CliExtensions;
 
@@ -26,7 +26,7 @@ pub struct PlanArgs {
     fps: u32,
     #[arg(long)]
     duration: Option<f64>,
-    #[arg(long, default_value_t = 1.0)]
+    #[arg(long, default_value_t = encode::DEFAULT_HOLD_SECONDS)]
     hold: f64,
     #[arg(long, default_value = "auto")]
     codec: VideoCodec,
@@ -105,7 +105,7 @@ pub fn run_plan(args: PlanArgs, extensions: &CliExtensions) -> Result<(), String
         },
         args.export_preset.as_deref(),
     )?;
-    let duration_s = resolve_duration(args.duration, &target, args.hold, 0.5);
+    let duration_s = encode::export_duration_s(target.duration_s(), args.hold, args.duration);
     let ranges = encode::video_chapter_frame_ranges(composition, fps, duration_s)
         .map_err(|err| err.to_string())?;
     let sources = SourceInputs::from_graph(&graph)?;
@@ -144,7 +144,8 @@ pub fn run_audio(
     extensions: &CliExtensions,
 ) -> Result<(), String> {
     let (target, _) = load(input, extensions)?;
-    let duration = resolve_duration(duration, &target, 1.0, 0.5);
+    let duration =
+        encode::export_duration_s(target.duration_s(), encode::DEFAULT_HOLD_SECONDS, duration);
     encode::render_mixed_audio(&scheduled_audio(&target), f64::from(duration), output, |warning| {
         tracing::warn!("{warning}");
     })

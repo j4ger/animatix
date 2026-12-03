@@ -42,7 +42,7 @@ pub(crate) struct StoryboardArgs {
     #[arg(long, requires = "timed_storyboard", default_value_if("interactive", "true", "20"), default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..))]
     fps: u32,
     /// Final hold in seconds for --cuts. Use 0 to end at the authored duration.
-    #[arg(long, requires = "cuts", default_value_t = crate::commands::render::DEFAULT_HOLD_SECONDS,
+    #[arg(long, requires = "cuts", default_value_t = export::DEFAULT_HOLD_SECONDS,
             value_parser = crate::commands::check::parse_sample_time)]
     hold: f64,
     /// Number of columns in the grid (default: auto, up to 4)
@@ -253,7 +253,7 @@ pub(crate) fn render_storyboard(
                 return Err("--cuts requires a composition with named scenes".into());
             };
             let authored_end = (hold == 0.0).then_some(duration);
-            let end = super::render::resolve_duration(authored_end, &target, hold, 0.5);
+            let end = export::export_duration_s(duration, hold, authored_end);
             export::render_storyboard_cuts(comp, fps, end, &settings, &output_file, debug_options)
         },
         Sampling::Auto if max_frames == 0 => return Err("--max-frames must be positive".into()),

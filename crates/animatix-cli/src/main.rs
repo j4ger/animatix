@@ -92,7 +92,7 @@ struct VideoArgs {
 
     /// Seconds to hold the last frame after the last animation ends. Applied only when
     /// --duration is omitted.
-    #[arg(long, default_value_t = commands::render::DEFAULT_HOLD_SECONDS)]
+    #[arg(long, default_value_t = animatix_render::encode::DEFAULT_HOLD_SECONDS)]
     hold: f64,
 
     /// Output filename

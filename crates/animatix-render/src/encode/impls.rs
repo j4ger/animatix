@@ -4,6 +4,13 @@ use super::{
     ExportOptions, ExportPreset, ExportSettings, H264Preset, MaxRenderThreads, VideoCodec,
 };
 
+pub const DEFAULT_HOLD_SECONDS: f64 = 1.0;
+
+/// An explicit duration takes precedence over the timeline and its final hold.
+pub fn export_duration_s(timeline_s: f64, hold_s: f64, explicit_s: Option<f64>) -> f64 {
+    explicit_s.unwrap_or_else(|| animatix::time::add_seconds(timeline_s, hold_s.max(0.0)).max(0.5))
+}
+
 impl Default for ExportSettings {
     fn default() -> Self {
         Self {

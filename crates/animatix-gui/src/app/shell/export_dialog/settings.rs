@@ -147,8 +147,8 @@ impl GuiShell {
                     state.width = preset.width;
                     state.height = preset.height;
                     state.fps = preset.fps;
-                    state.video_codec = preset.video_codec;
-                    state.h264_preset = preset.h264_preset;
+                    state.encoding.video_codec = preset.video_codec;
+                    state.encoding.h264_preset = preset.h264_preset;
                 }
             }
 
@@ -209,7 +209,6 @@ impl GuiShell {
                 });
             },
             ExportFormat::Video | ExportFormat::Gif | ExportFormat::WebM | ExportFormat::Mov => {
-                // FPS
                 Self::settings_row(ui, "gui-export-fps", |ui| {
                     let mut fps_f64 = state.fps as f64;
                     NumberField::new(&mut fps_f64)
@@ -221,8 +220,8 @@ impl GuiShell {
                     state.fps = fps_f64 as u32;
                 });
 
-                // Duration mode
                 let auto_prev = state.auto_duration;
+                let previous_duration = state.motion_duration_s(timeline_duration);
                 Self::settings_row(ui, "gui-export-duration", |ui| {
                     ui.add(
                         Checkbox::new(&mut state.auto_duration)
@@ -259,23 +258,12 @@ impl GuiShell {
                     }
                 });
 
-                if !auto_prev && state.auto_duration {
-                    // Just switched to auto
-                } else if auto_prev && !state.auto_duration {
-                    let auto_dur = if let Some(dur) = timeline_duration {
-                        animatix::time::add_seconds(dur, state.hold_s.max(0.0)).max(0.5)
-                    } else {
-                        state.duration_s.max(0.5)
-                    };
-                    state.duration_s = auto_dur;
+                if auto_prev && !state.auto_duration {
+                    state.duration_s = previous_duration;
                 }
 
                 if state.auto_duration {
-                    let auto_dur = if let Some(dur) = timeline_duration {
-                        animatix::time::add_seconds(dur, state.hold_s.max(0.0)).max(0.5)
-                    } else {
-                        state.duration_s.max(0.5)
-                    };
+                    let auto_dur = state.motion_duration_s(timeline_duration);
                     ui.label(
                         RichText::new(render(
                             ui,
@@ -297,7 +285,8 @@ impl GuiShell {
                             animatix_render::encode::VideoCodec::ALL;
                         let codec_names: Vec<String> =
                             CODECS.iter().map(|c| c.to_string()).collect();
-                        let mut codec_idx = CODECS.iter().position(|c| c == &state.video_codec);
+                        let mut codec_idx =
+                            CODECS.iter().position(|c| c == &state.encoding.video_codec);
                         ui.add_sized(
                             Vec2::new(120.0, sp.base.row_s),
                             eparts::widget::Select::new(
@@ -308,12 +297,13 @@ impl GuiShell {
                             .placeholder(&crate::app::i18n::text(ui, "gui-export-codec")),
                         );
                         if let Some(idx) = codec_idx {
-                            state.video_codec = CODECS[idx];
+                            state.encoding.video_codec = CODECS[idx];
                         }
                         const PRESETS: &[animatix_render::encode::H264Preset] =
                             animatix_render::encode::H264Preset::ALL;
                         let preset_names: Vec<&str> = PRESETS.iter().map(|p| p.as_str()).collect();
-                        let mut preset_idx = PRESETS.iter().position(|p| p == &state.h264_preset);
+                        let mut preset_idx =
+                            PRESETS.iter().position(|p| p == &state.encoding.h264_preset);
                         ui.add_sized(
                             Vec2::new(96.0, sp.base.row_s),
                             eparts::widget::Select::new(
@@ -324,7 +314,7 @@ impl GuiShell {
                             .placeholder(&crate::app::i18n::text(ui, "gui-export-preset")),
                         );
                         if let Some(idx) = preset_idx {
-                            state.h264_preset = PRESETS[idx];
+                            state.encoding.h264_preset = PRESETS[idx];
                         }
                     });
                 }

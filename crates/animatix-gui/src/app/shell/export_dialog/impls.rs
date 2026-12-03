@@ -16,11 +16,10 @@ impl Default for ExportDialogState {
             fps: 30,
             auto_duration: true,
             duration_s: 5.0,
-            hold_s: 1.0,
+            hold_s: animatix_render::encode::DEFAULT_HOLD_SECONDS,
             output_path: String::new(),
             export_scope: ExportScope::ActiveScene,
-            video_codec: animatix_render::encode::VideoCodec::Auto,
-            h264_preset: animatix_render::encode::H264Preset::Medium,
+            encoding: Default::default(),
         }
     }
 }
