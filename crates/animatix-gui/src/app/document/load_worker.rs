@@ -109,8 +109,10 @@ impl LoadWorker {
     }
 
     #[cfg(test)]
-    fn wait_for_response(&mut self, timeout: std::time::Duration) -> Option<LoadResponse> {
-        self.response_rx.recv_timeout(timeout).ok()
+    pub(crate) fn wait_for_response(&self) -> LoadResponse {
+        self.response_rx
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("load worker response")
     }
 
     fn worker_loop(request_rx: Receiver<LoadRequest>, response_tx: Sender<LoadResponse>) {
@@ -144,7 +146,6 @@ impl Drop for LoadWorker {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
 
     use super::*;
     use crate::app::test_support::TestTempDir;
@@ -172,7 +173,7 @@ mod tests {
                 7,
             )
             .expect("submit load");
-        let response = worker.wait_for_response(Duration::from_secs(10)).expect("load response");
+        let response = worker.wait_for_response();
         assert_eq!(response.token, token);
         assert_eq!(response.path, path);
         assert_eq!(response.plugin_epoch, 7);

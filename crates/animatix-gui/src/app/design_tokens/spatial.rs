@@ -46,8 +46,6 @@ pub fn spatial_from_ctx(ctx: &egui::Context) -> Spatial {
     Spatial::for_density(density_from_ctx(ctx))
 }
 
-// ── App-specific chrome sub-structs ──────────────────────────────────────────
-
 /// Toolbar chrome dimensions.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ToolbarSpatial {
@@ -148,8 +146,6 @@ impl DialogSpatial {
         }
     }
 }
-
-// ── App-specific submodules — defined locally ────────────────────────────────
 
 // Preview constants are NON-SCALING canvas-space interaction affordances, excluded from `Spatial`.
 pub mod preview {

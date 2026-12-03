@@ -82,8 +82,6 @@ fn autosave_prefs_defaults_are_stable() {
     assert_eq!(prefs.interval_s, 20.0);
 }
 
-// ── Compact (narrow-window) downgrade ─────────────────────────────────
-
 #[test]
 fn compact_decision_uses_the_breakpoint() {
     assert!(compact_for_width(COMPACT_BREAKPOINT - 1.0));

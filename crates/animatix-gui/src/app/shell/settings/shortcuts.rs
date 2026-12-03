@@ -5,7 +5,6 @@ use super::*;
 impl GuiShell {
     pub(super) fn settings_shortcuts_section(&mut self, ui: &mut egui::Ui) {
         let theme = eparts::theme(ui);
-        // ── Shortcuts ──
 
         let recording = self.ui_store.recording_shortcut.clone();
         let captured = self.settings_shortcut_capture_prompt(ui, &theme, recording.as_ref());

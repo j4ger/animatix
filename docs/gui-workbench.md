@@ -22,7 +22,8 @@ and its referenced files define scene playback and export. The companion
    row appears when a loop range is set. The playback menu also offers speed,
    ping-pong, and presentation mode. Grid, guides, and preview zoom are above
    the scene. Use the preview's fullscreen button and press Escape to return.
-   These actions affect the workspace. Scene and object lists change the selection.
+   These actions affect the workspace. Crossing a scene boundary clears the previous
+   scene’s keyframe selection. Scene and object lists change the selection.
 3. Open **Inspector** to see the selected object and its sampled values. Pin it
    when you want to keep it visible. In a narrow window, a pinned Inspector moves
    to an overlay and returns to the dock when the window widens. **Go to source**

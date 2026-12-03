@@ -1,14 +1,13 @@
 use animatix::timeline::SceneDimensions;
 
 use crate::app::commands::Effect;
+use crate::app::document::load_worker::LoadWorker;
 use crate::app::document::plugins::DocumentPluginManager;
 use crate::app::handlers::*;
 use crate::app::test_support::{
     TestTempDir, document_store_empty, document_store_loaded, preview_store, ui_store,
     workspace_store,
 };
-
-// ── Test helpers ───────────────────────────────────────────────────
 
 type Stores = (
     crate::app::stores::DocumentStore,
@@ -34,8 +33,6 @@ fn parsed_stores(source: &str) -> (crate::app::test_support::TestTempDir, Stores
     )
 }
 
-// ── TogglePlayback ───────────────────────────────────────────────
-
 #[test]
 fn toggle_playback_toggles_playing_flag() {
     let mut preview_store = preview_store(5.0, SceneDimensions::default());
@@ -57,17 +54,15 @@ fn toggle_playback_resets_time_when_at_end() {
     assert!(preview_store.preview.playback.is_playing);
 }
 
-// ── ScrubTo ──────────────────────────────────────────────────────
-
 #[test]
 fn scrub_to_updates_current_time_and_stops_playback() {
-    let (mut document_store, mut preview_store, ui_store) = stores();
+    let (mut document_store, mut preview_store, mut ui_store) = stores();
     let target = preview_store.preview.playback.duration_s * 0.5;
     let clamped = target.max(0.0).min(preview_store.preview.playback.duration_s.max(0.1));
     preview_store.preview.playback.is_playing = true;
 
     let _effects =
-        playback::handle_scrub_to(&mut document_store, &mut preview_store, &ui_store, target);
+        playback::handle_scrub_to(&mut document_store, &mut preview_store, &mut ui_store, target);
 
     assert_eq!(preview_store.preview.playback.current_time_s, clamped);
     assert!(!preview_store.preview.playback.is_playing);
@@ -77,13 +72,16 @@ fn scrub_to_updates_current_time_and_stops_playback() {
 #[test]
 fn scrub_to_clamps_out_of_range_times() {
     for (case, requested, expected) in [("negative", -5.0, 0.0), ("overshoot", 999.0, 5.0)] {
-        let (mut document_store, mut preview_store, ui_store) = stores();
-        playback::handle_scrub_to(&mut document_store, &mut preview_store, &ui_store, requested);
+        let (mut document_store, mut preview_store, mut ui_store) = stores();
+        playback::handle_scrub_to(
+            &mut document_store,
+            &mut preview_store,
+            &mut ui_store,
+            requested,
+        );
         assert_eq!(preview_store.preview.playback.current_time_s, expected, "{case}");
     }
 }
-
-// ── ToggleEditorSync ─────────────────────────────────────────────
 
 #[test]
 fn toggle_editor_sync_updates_flag_and_status() {
@@ -103,16 +101,12 @@ fn toggle_editor_sync_updates_flag_and_status() {
     }
 }
 
-// ── ShowInspector ────────────────────────────────────────────────
-
 #[test]
 fn show_inspector_returns_empty() {
     let mut ui_store = ui_store();
     let effects = ui::handle_show_inspector(&mut ui_store);
     assert!(effects.is_empty());
 }
-
-// ── Undo / Redo ──────────────────────────────────────────────────
 
 #[test]
 fn undo_with_empty_stack_does_nothing() {
@@ -132,8 +126,6 @@ fn redo_with_empty_stack_does_nothing() {
     assert!(document_store.history.redo_stack.is_empty());
 }
 
-// ── ToggleExpandDir ──────────────────────────────────────────────
-
 #[test]
 fn toggle_expand_dir_toggles_path_in_set() {
     let workspace_store = &mut workspace_store();
@@ -146,8 +138,6 @@ fn toggle_expand_dir_toggles_path_in_set() {
     file::handle_toggle_expand_dir(workspace_store, &document_store, path.clone());
     assert!(!workspace_store.expanded_dirs.contains(&path));
 }
-
-// ── ScrollToLine ─────────────────────────────────────────────────
 
 #[test]
 fn scroll_to_line_focuses_diagnostic() {
@@ -163,7 +153,6 @@ box: Rect, at: (100, 100), size: (100, 100), color: blue
 circle: Ellipse, at: (200, 200), radius_x: 50, radius_y: 50, color: red
 "#;
 
-// ── handle_save (filesystem) ───────────────────────────────────────
 //
 // NOTE: handle_save writes to the document's file_path on disk.
 //       These tests use the temp files `document_store_loaded` writes.
@@ -203,11 +192,6 @@ fn save_unchanged_text_does_not_lose_data() {
     assert!(!document_store.source.document.is_dirty);
 }
 
-// ── handle_open_file (filesystem) ──────────────────────────────────
-//
-// NOTE: handle_open_file reads from disk.  We test by opening a known
-//       temp file and verifying the document state.
-
 #[test]
 fn open_file_populates_document_state() {
     let (mut document_store, mut preview_store, mut ui_store) = stores();
@@ -217,14 +201,22 @@ fn open_file_populates_document_state() {
     let path = dir.path().join("open_test.amx");
     std::fs::write(&path, TEST_SOURCE).expect("write test source");
     let mut plugin_manager = DocumentPluginManager::new(path.clone(), dir.path().to_path_buf());
+    ui_store
+        .selection
+        .selected_actors
+        .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "previous"), false);
+    let mut worker = LoadWorker::start();
+    let token = file::submit_open_file(&mut worker, &mut plugin_manager, path.clone()).unwrap();
+    let response = worker.wait_for_response();
+    assert_eq!(response.token, token);
 
-    file::handle_open_file(
+    file::handle_open_file_response(
         &mut document_store,
         &mut workspace_store,
         &mut preview_store,
         &mut ui_store,
         &mut plugin_manager,
-        path.clone(),
+        response,
     );
 
     assert_eq!(document_store.source.document.file_path, path);
@@ -240,11 +232,8 @@ fn open_file_populates_document_state() {
     assert!(document_store.history.undo_stack.is_empty());
     assert!(document_store.history.redo_stack.is_empty());
 
-    // Opening a document does not retain actor selection.
     assert!(ui_store.selection.selected_actors.is_empty());
 }
-
-// ── Scene selection ───────────────────────────────────────────────
 
 const MULTI_SCENE_SOURCE: &str = r#"
 # Intro

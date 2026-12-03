@@ -145,10 +145,9 @@ impl GuiShell {
             return;
         }
         let document = &self.document_store.source.document;
-        if let (Some(previous), Some(next)) = (
-            document.export_target(state.export_scope.clone()),
-            document.export_target(scope.clone()),
-        ) {
+        if let (Some(previous), Some(next)) =
+            (document.export_target(state.export_scope), document.export_target(scope))
+        {
             // Keep the selected frame when changing between local and whole time.
             state.time_s = next.time_at_playhead(previous.playhead_at_time(state.time_s));
         }
@@ -228,7 +227,7 @@ impl GuiShell {
         }
 
         self.narration_takes.update_voiceover_history(&self.document_store.source);
-        let scope = self.export_store.export_state.export_scope.clone();
+        let scope = self.export_store.export_state.export_scope;
 
         let target = match self.document_store.source.document.export_target(scope) {
             Some(t) => t,
@@ -299,8 +298,6 @@ impl GuiShell {
             },
         };
 
-        // ── Spawn background export worker (always; format-specific
-        //     paths below are individually cfg-gated) ────────────────
         let result_path = output_path.clone();
         let progress = Arc::clone(&self.export_store.export_progress);
         let cancel = Arc::clone(&self.export_store.export_cancelled);

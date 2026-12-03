@@ -631,7 +631,6 @@ fn render_timeline_lanes(
         sections.content_bottom - ui.cursor().min.y,
     ));
 
-    // ── Ruler and click-to-scrub ──
     render_ruler(
         ui.painter(),
         viewport.scroll_rect,
@@ -650,7 +649,6 @@ fn render_timeline_lanes(
                 *timeline
             },
             *composition,
-            active_scene,
         )
     });
     let playhead_x = viewport.coords.time_to_x(preview.playback.current_time_s());

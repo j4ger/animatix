@@ -14,8 +14,6 @@ use egui::Vec2;
 
 use super::DEFAULT_PREVIEW_SIZE;
 
-// ─── Preview Transform ──────────────────────────────────────────────────────
-
 /// Shared transform between preview and scene coordinates.
 #[derive(Clone, Copy, Debug)]
 pub struct PreviewTransform {

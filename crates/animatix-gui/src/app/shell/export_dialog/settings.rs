@@ -7,7 +7,7 @@ impl GuiShell {
 
         let format = self.export_store.export_state.format;
         let scene_dims = self.document_store.source.document.scene_dimensions;
-        let scope = self.export_store.export_state.export_scope.clone();
+        let scope = self.export_store.export_state.export_scope;
         let target = self.document_store.source.document.export_target(scope);
         let timeline_duration = target.map(|target| target.duration_s());
         let playhead = self.preview_store.preview.playback.current_time_s();
@@ -33,7 +33,6 @@ impl GuiShell {
 
             ui.add_space(sp.base.space_5);
 
-            // ── Output path ──
             Self::export_output_row(ui, state);
         }
 
@@ -41,7 +40,7 @@ impl GuiShell {
         if self.document_store.source.document.is_composition() {
             ui.horizontal(|ui| {
                 ui.label(crate::app::i18n::text(ui, "gui-export-scope"));
-                let mut scope = self.export_store.export_state.export_scope.clone();
+                let mut scope = self.export_store.export_state.export_scope;
                 let mut changed = false;
                 changed |= ui
                     .selectable_value(
@@ -87,7 +86,6 @@ impl GuiShell {
         scene_dims: animatix::timeline::SceneDimensions,
         state: &mut ExportDialogState,
     ) {
-        // ── Resolution row ──
         Self::settings_row(ui, "gui-export-resolution", |ui| {
             let mut w_f64 = state.width as f64;
             NumberField::new(&mut w_f64)
@@ -152,7 +150,6 @@ impl GuiShell {
         });
         ui.add_space(sp.base.space_1);
 
-        // ── Shared export presets ──
         Self::settings_row(ui, "gui-export-presets", |ui| {
             for preset in animatix_render::encode::ExportPreset::ALL {
                 let resp = ui.add(Button::secondary(preset.name).with_size(eparts::Size::Sm));
@@ -201,7 +198,6 @@ impl GuiShell {
         current_time: f64,
         state: &mut ExportDialogState,
     ) {
-        // ── Format-specific settings ──
         match format {
             ExportFormat::Image | ExportFormat::WebP => {
                 Self::settings_row(ui, "gui-export-time", |ui| {

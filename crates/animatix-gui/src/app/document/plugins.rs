@@ -2,7 +2,7 @@
 //! `ExtensionContext` rather than reopening native libraries.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use animatix::extension_context::ExtensionContext;
@@ -49,8 +49,8 @@ pub(crate) struct DocumentPluginManager {
     workspace_root: PathBuf,
     explicit_plugin_paths: Vec<PathBuf>,
     in_process_plugins: Vec<Arc<dyn ExtensionPlugin>>,
-    state: Mutex<PluginState>,
-    last_check: Mutex<Instant>,
+    state: PluginState,
+    last_check: Instant,
 }
 
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
@@ -92,7 +92,7 @@ impl DocumentPluginManager {
             workspace_root,
             explicit_plugin_paths,
             in_process_plugins,
-            state: Mutex::new(PluginState {
+            state: PluginState {
                 context: Arc::new(ExtensionContext::new()),
                 manifest: ExtensionManifest::default(),
                 sources: Vec::new(),
@@ -101,8 +101,8 @@ impl DocumentPluginManager {
                 fingerprint: u64::MAX,
                 attempted_fingerprint: None,
                 epoch: 0,
-            }),
-            last_check: Mutex::new(Instant::now()),
+            },
+            last_check: Instant::now(),
         };
         manager.reload();
         manager
@@ -128,22 +128,22 @@ impl DocumentPluginManager {
 
     /// Clone the active extension context for a rebuild.
     pub(crate) fn context(&self) -> Arc<ExtensionContext> {
-        self.state.lock().expect("plugin state lock").context.clone()
+        self.state.context.clone()
     }
 
     /// Clone the active analyzer manifest.
     pub(crate) fn manifest(&self) -> ExtensionManifest {
-        self.state.lock().expect("plugin state lock").manifest.clone()
+        self.state.manifest.clone()
     }
 
     /// Current plugin context generation; changes when a context is swapped.
     pub(crate) fn epoch(&self) -> u64 {
-        self.state.lock().expect("plugin state lock").epoch
+        self.state.epoch
     }
 
     /// Read the status-panel snapshot.
     pub(crate) fn snapshot(&self) -> PluginSnapshot {
-        let state = self.state.lock().expect("plugin state lock");
+        let state = &self.state;
         PluginSnapshot {
             sources: state.sources.clone(),
             issues: state.issues.clone(),
@@ -159,23 +159,19 @@ impl DocumentPluginManager {
     /// Poll manifest/library files for changes and reload when needed.
     pub(crate) fn poll(&mut self) -> bool {
         let now = Instant::now();
-        let mut last = self.last_check.lock().expect("plugin poll lock");
-        if now.saturating_duration_since(*last) < POLL_INTERVAL {
+        if now.saturating_duration_since(self.last_check) < POLL_INTERVAL {
             return false;
         }
-        *last = now;
-        drop(last);
+        self.last_check = now;
         self.reload_inner()
     }
 
     fn reload_inner(&mut self) -> bool {
         let (sources, mut issues) = self.discover_sources();
         let fingerprint = fingerprint_sources(&sources);
-        let (previous_fingerprint, previous_attempted) = {
-            let state = self.state.lock().expect("plugin state lock");
-            (state.fingerprint, state.attempted_fingerprint)
-        };
-        if previous_fingerprint == fingerprint || previous_attempted == Some(fingerprint) {
+        if self.state.fingerprint == fingerprint
+            || self.state.attempted_fingerprint == Some(fingerprint)
+        {
             return false;
         }
 
@@ -183,7 +179,7 @@ impl DocumentPluginManager {
 
         // An invalid library rejects the reload; keep the installed context.
         if issues.iter().any(|issue| issue.path.is_some()) {
-            let mut state = self.state.lock().expect("plugin state lock");
+            let state = &mut self.state;
             state.issues = issues;
             state.attempted_fingerprint = Some(fingerprint);
             return true;
@@ -196,7 +192,7 @@ impl DocumentPluginManager {
                 message: err.to_string(),
             });
             // Keep the previous last-known-good context on install failure.
-            let mut state = self.state.lock().expect("plugin state lock");
+            let state = &mut self.state;
             state.issues = issues;
             state.attempted_fingerprint = Some(fingerprint);
             return true;
@@ -208,7 +204,7 @@ impl DocumentPluginManager {
         let manifest = ExtensionManifest::merge(
             &sources.iter().map(|source| source.manifest.clone()).collect::<Vec<_>>(),
         );
-        let mut state = self.state.lock().expect("plugin state lock");
+        let state = &mut self.state;
         state.context = Arc::new(context);
         state.manifest = manifest;
         state.sources = sources;

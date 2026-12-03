@@ -11,7 +11,6 @@ pub struct SourceStore {
     pub editor: EditorBuffer,
     saved_text: String,
 
-    // ── Source version tracking ──
     pub source_epoch: SourceEpoch,
     pub(crate) media_changed: bool,
 }
@@ -52,20 +51,16 @@ impl SourceStore {
     /// Replace source text from an external change (editor, undo, reload).
     /// Returns a `SourceChange` with the new epoch.
     pub fn replace_text(&mut self, text: String) -> SourceChange {
-        self.source_epoch = self.source_epoch.next();
-        self.document.source_timing = Default::default();
-        self.document.source_text = text.clone();
-        self.document.is_dirty = self.document.source_text != self.saved_text;
         self.editor.replace_text(text.clone());
-        SourceChange {
-            after_epoch: self.source_epoch,
-        }
+        self.update_source(text)
     }
 
-    /// Sync canonical source text without resetting the live text widget's
-    /// cursor, selection, or IME composition state.
+    /// Sync without resetting the live editor's caret, selection, undo or IME state.
     pub fn sync_from_editor(&mut self) -> SourceChange {
-        let text = self.editor.text().to_string();
+        self.update_source(self.editor.text().to_owned())
+    }
+
+    fn update_source(&mut self, text: String) -> SourceChange {
         self.source_epoch = self.source_epoch.next();
         self.document.source_timing = Default::default();
         self.document.source_text = text;

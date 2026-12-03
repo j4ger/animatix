@@ -12,7 +12,7 @@ use super::save::{
     atomic_write, clear_recovery, recovery_is_newer, recovery_is_newer_than, recovery_path,
     write_recovery,
 };
-use super::timing::{timeline_duration_seconds, timeline_keyframe_times_s};
+use super::timing::timeline_keyframe_times_s;
 use crate::app::test_support::TestTempDir;
 use crate::error::GuiError;
 
@@ -47,50 +47,11 @@ formula: Typst, text: "Price: \$10", opacity: 1
 }
 
 #[test]
-fn duration_scans_latest_track_keyframe() {
-    let ast = vec![
-        Stmt::Keyframe {
-            cue_group: None,
-            time: Time::Seconds(0.0),
-            body: vec![Stmt::ActorDecl {
-                is_pub: false,
-                is_anonymous: false,
-                label: "box".to_string(),
-                array_index: None,
-                ty: "Rect".to_string(),
-                props: vec![Property::new(
-                    "size",
-                    animatix_syntax::ast::Expr::Tuple(vec![
-                        animatix_syntax::ast::Expr::Num(100.0),
-                        animatix_syntax::ast::Expr::Num(100.0),
-                    ]),
-                )],
-                modifiers: vec![],
-                children: vec![],
-                span: None,
-            }],
-            span: None,
-        },
-        Stmt::RelativeKeyframe {
-            cue_group: None,
-            offset: Time::Seconds(2.0),
-            body: vec![Stmt::Assignment {
-                target: vec![animatix_syntax::ast::TargetSegment::Static(
-                    "box".to_string(),
-                )],
-                property: "scale".to_string(),
-                value: animatix_syntax::ast::Expr::Num(0.5),
-                modifiers: vec![],
-                easing: None,
-                value_span: None,
-                span: None,
-            }],
-            span: None,
-        },
-    ];
-
-    let timeline = Timeline::build(&ast);
-    assert_eq!(timeline_duration_seconds(Some(&timeline), None), 2.0);
+fn document_duration_includes_the_latest_relative_keyframe() {
+    let store = crate::app::test_support::make_document_store(
+        "#0s\nbox: Rect, size: (100, 100)\n#+2s\nbox.opacity = 0.5\n",
+    );
+    assert_eq!(store.source.document.duration_s, 2.0);
 }
 
 #[test]
@@ -121,12 +82,12 @@ fn scene_dimensions_fall_back_to_default_when_missing() {
 
 #[test]
 fn timeline_keyframe_times_handles_missing_and_empty_timeline() {
-    let missing = timeline_keyframe_times_s(None, None, None);
+    let missing = timeline_keyframe_times_s(None, None);
     assert!(missing.is_empty(), "expected empty vec, got {missing:?}");
 
     let ast: Vec<Stmt> = vec![];
     let timeline = Timeline::build(&ast);
-    let times = timeline_keyframe_times_s(Some(&timeline), None, None);
+    let times = timeline_keyframe_times_s(Some(&timeline), None);
     // Empty AST still produces a default background_color keyframe at t=0
     assert_eq!(times, vec![0.0], "expected [0.0] (default bg keyframe), got {times:?}");
 }
@@ -204,7 +165,7 @@ fn timeline_keyframe_times_are_sorted_and_deduped() {
     ];
 
     let timeline = Timeline::build(&ast);
-    let times = timeline_keyframe_times_s(Some(&timeline), None, None);
+    let times = timeline_keyframe_times_s(Some(&timeline), None);
     assert!(times.contains(&0.0), "missing 0.0, got {times:?}");
     assert!(times.contains(&1.0), "missing 1.0, got {times:?}");
     assert!(times.contains(&2.0), "missing 2.0, got {times:?}");

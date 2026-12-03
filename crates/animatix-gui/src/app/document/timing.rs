@@ -3,30 +3,9 @@
 use animatix::composition::Composition;
 use animatix::timeline::Timeline;
 
-/// Test-only: `DocumentSession::rebuild` computes `duration_s` from the built
-/// program directly; this helper exists for the duration tests.
-#[cfg(test)]
-pub fn timeline_duration_seconds(
-    timeline: Option<&Timeline>,
-    composition: Option<&Composition>,
-) -> f64 {
-    if let Some(timeline) = timeline {
-        timeline
-            .tracks()
-            .iter()
-            .map(|(_, id)| timeline.world().max_keyframe_time(id).unwrap_or(0))
-            .max()
-            .unwrap_or(0) as f64
-            / 1000.0
-    } else {
-        composition.map(|c| c.global_duration_s).unwrap_or(0.0)
-    }
-}
-
 pub fn timeline_keyframe_times_s(
     timeline: Option<&Timeline>,
     composition: Option<&Composition>,
-    _active_scene: Option<&str>,
 ) -> Vec<f64> {
     if let Some(timeline) = timeline {
         timeline.keyframe_times_s()

@@ -31,10 +31,9 @@ impl PlaybackController {
         loop_start_s: Option<f64>,
         loop_end_s: Option<f64>,
     ) {
-        self.current_time_s = time_s.clamp(0.0, self.duration_s.max(0.1));
+        self.scrub_to(time_s);
         self.loop_start_s = loop_start_s;
         self.loop_end_s = loop_end_s;
-        self.is_playing = false;
     }
 
     pub(super) fn clamp_time(&mut self) {

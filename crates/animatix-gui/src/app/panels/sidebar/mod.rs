@@ -53,8 +53,6 @@ pub(crate) struct SidebarContext<'a> {
     pub compact_drawer: &'a mut Option<CompactDrawer>,
 }
 
-// ─── Per-tab focused contexts ─────────────────────────────────────────────
-
 pub(crate) struct ExplorerContext<'a> {
     pub current_file: &'a Path,
     pub expanded_dirs: &'a HashSet<PathBuf>,

@@ -86,8 +86,6 @@ impl Command {
 /// Per-frame action queue consumed by the shell.
 pub type ActionQueue = VecDeque<ShellAction>;
 
-// ── External command queue ──────────────────────────────────────────────
-
 /// The shell drains outside requests into [`ActionQueue`] at frame start.
 /// Producers can enqueue the same commands as the GUI without accessing egui.
 #[derive(Debug)]

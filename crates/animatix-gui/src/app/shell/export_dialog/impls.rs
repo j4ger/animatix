@@ -106,7 +106,6 @@ impl GuiShell {
         let content_rect = dialog_rect.shrink(sp.base.space_5);
         let mut cursor_y = content_rect.top();
 
-        // ── Title row ──
         ui.painter().text(
             egui::pos2(content_rect.left(), cursor_y + 14.0),
             egui::Align2::LEFT_CENTER,
@@ -146,7 +145,6 @@ impl GuiShell {
         );
         cursor_y += sp.base.space_4;
 
-        // ── Format tabs ──
         let formats = [
             ExportFormat::Image,
             ExportFormat::Video,
@@ -183,7 +181,6 @@ impl GuiShell {
         }
         cursor_y += sp.base.component.pill_tab_height + sp.base.space_3;
 
-        // ── Settings content ──
         let settings_rect = egui::Rect::from_min_size(
             egui::pos2(content_rect.left(), cursor_y),
             Vec2::new(content_rect.width(), content_rect.bottom() - cursor_y - 54.0),
@@ -197,7 +194,6 @@ impl GuiShell {
                 .show(ui, |ui| self.render_export_settings(ui));
         });
 
-        // ── Status / action bar ──
         cursor_y = content_rect.bottom() - (sp.base.row_l + sp.base.space_4);
         let action_rect = egui::Rect::from_min_size(
             egui::pos2(content_rect.left(), cursor_y),

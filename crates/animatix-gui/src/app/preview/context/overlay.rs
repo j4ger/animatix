@@ -112,7 +112,6 @@ impl PreviewContext<'_> {
         }
         execute_overlay_ops(ui.painter(), &ops, &tx);
 
-        // ── Performance HUD ──
         if self.preview.overlay.show_performance_hud {
             preview::overlay::render_performance_hud(
                 ui.painter(),
@@ -122,7 +121,6 @@ impl PreviewContext<'_> {
             );
         }
 
-        // ── Rebuild indicator pill ──
         if self.rebuild_in_progress {
             let pill_text = "Rebuilding…";
             let galley = ui.painter().layout_no_wrap(

@@ -31,7 +31,6 @@ impl GuiShell {
         ui.vertical_centered(|ui| {
             ui.add_space(avail.height() * WELCOME_TOP_OFFSET_FRAC);
 
-            // ── Centered card ──
             egui::Frame::new()
                 .fill(theme.palette.surface.surface)
                 .stroke(Stroke::new(STROKE_WIDTH, theme.palette.border.default))

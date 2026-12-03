@@ -1,12 +1,4 @@
-//! Document core: the session that owns the loaded program, plus the GUI-side
-//! state derived from it.
-//!
-//! `DocumentSession` is the load/rebuild/save/query surface; the sibling
-//! modules own the pieces the GUI adds on top of it (active-timeline
-//! abstraction, undo history, snapshot/diff, background workers, plugins).
-//! They live here together because the two halves depend on each other — the
-//! session already drives `rebuild_output`, so a separate top-level `document`
-//! module would only be a cycle across a module boundary.
+//! The Studio document session and its derived build, history and media state.
 
 mod audio;
 mod load;
@@ -22,7 +14,6 @@ mod build_source_watch_tests;
 #[cfg(test)]
 mod tests;
 
-pub(crate) mod active_timeline;
 pub(crate) mod export_target;
 pub(crate) mod history;
 pub(crate) mod load_worker;

@@ -12,8 +12,6 @@ use crate::app::document::export_target::ExportScope;
 use crate::app::i18n::{StatusText, render, text};
 use crate::app::utils::text::{truncate_chars, truncate_middle};
 
-// ─── Export Configuration ───────────────────────────────────────────────────
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ExportFormat {
     Image,
@@ -60,8 +58,6 @@ pub(crate) struct ExportDialogState {
     /// libx264 speed preset, shared with CLI export presets.
     pub(crate) h264_preset: animatix_render::encode::H264Preset,
 }
-
-// ─── Export Status ──────────────────────────────────────────────────────────
 
 #[derive(Clone, Debug)]
 pub(crate) enum ExportStatus {

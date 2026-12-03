@@ -76,4 +76,33 @@ mod tests {
                 if info.label.as_deref() == Some("Workspace layout")
         )));
     }
+
+    #[test]
+    fn icon_button_click_reports_its_tooltip_instead_of_its_glyph() {
+        let label = "Set loop to visible interval · preview only";
+        let output = click_output(|ui| {
+            ui.add(Button::icon(egui_phosphor::regular::REPEAT).with_tooltip(label))
+        });
+        assert!(output.platform_output.events.iter().any(|event| matches!(
+            event,
+            egui::output::OutputEvent::Clicked(info) if info.label.as_deref() == Some(label)
+        )));
+    }
+
+    #[test]
+    fn disabled_icon_button_does_not_emit_clicks() {
+        let output = click_output(|ui| {
+            ui.add_enabled(
+                false,
+                Button::icon(egui_phosphor::regular::X).with_tooltip("Clear review loop"),
+            )
+        });
+        assert!(
+            !output
+                .platform_output
+                .events
+                .iter()
+                .any(|event| matches!(event, egui::output::OutputEvent::Clicked(_)))
+        );
+    }
 }

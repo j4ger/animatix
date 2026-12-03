@@ -7,25 +7,13 @@ use crate::app::stores::{DocumentStore, PreviewStore, UiStore};
 pub fn handle_scrub_to(
     document_store: &mut DocumentStore,
     preview_store: &mut PreviewStore,
-    ui_store: &UiStore,
+    ui_store: &mut UiStore,
     next_time: f64,
 ) -> Vec<Effect> {
     preview_store.preview.playback.scrub_to(next_time);
-    preview_store.preview.playback.clamp_time();
-    preview_store.preview.playback.is_playing = false;
     preview_store.preview_dirty = true;
-    sync_active_scene_from_time(document_store, preview_store);
-    let mut effects: Vec<Effect> = vec![];
-    if ui_store.editor_sync_enabled
-        && let Some(line) = document_store
-            .source
-            .document
-            .find_keyframe_line_at(preview_store.preview.playback.current_time_s)
-    {
-        effects.push(Effect::EditorScroll(line));
-        effects.push(Effect::EditorHighlight(line));
-    }
-    effects
+    sync_active_scene_from_time(document_store, preview_store, ui_store);
+    editor_sync_effects(document_store, ui_store, preview_store.preview.playback.current_time_s())
 }
 
 pub fn handle_toggle_playback(preview_store: &mut PreviewStore) -> Vec<Effect> {
@@ -58,18 +46,6 @@ pub fn handle_editor_changed(
     ))]
 }
 
-fn collect_keyframes(document_store: &DocumentStore) -> Vec<f64> {
-    timeline_keyframe_times_s(
-        if document_store.source.document.composition.is_some() {
-            None
-        } else {
-            document_store.source.document.active_timeline()
-        },
-        document_store.source.document.composition.as_ref(),
-        document_store.source.document.active_scene.as_deref(),
-    )
-}
-
 fn keyframe_effects(
     document_store: &DocumentStore,
     preview_store: &PreviewStore,
@@ -92,82 +68,72 @@ fn keyframe_effects(
     effects
 }
 
-pub fn handle_prev_keyframe(
-    document_store: &DocumentStore,
-    preview_store: &mut PreviewStore,
-    ui_store: &UiStore,
-) -> Vec<Effect> {
-    let keyframes = collect_keyframes(document_store);
-    preview_store.preview.playback.go_to_previous_keyframe(&keyframes);
-    let landed = preview_store.preview.playback.current_time_s();
-    preview_store.preview.keyframe_landing =
-        keyframes.contains(&landed).then(|| (landed, std::time::Instant::now()));
-    preview_store.preview_dirty = true;
-    keyframe_effects(document_store, preview_store, ui_store, "gui-playback-keyframe-previous")
-}
-
-pub fn handle_next_keyframe(
-    document_store: &DocumentStore,
-    preview_store: &mut PreviewStore,
-    ui_store: &UiStore,
-) -> Vec<Effect> {
-    let keyframes = collect_keyframes(document_store);
-    preview_store.preview.playback.go_to_next_keyframe(&keyframes);
-    let landed = preview_store.preview.playback.current_time_s();
-    preview_store.preview.keyframe_landing =
-        keyframes.contains(&landed).then(|| (landed, std::time::Instant::now()));
-    preview_store.preview_dirty = true;
-    keyframe_effects(document_store, preview_store, ui_store, "gui-playback-keyframe-next")
-}
-
-pub fn handle_frame_step_forward(
+pub fn handle_keyframe_step(
     document_store: &mut DocumentStore,
     preview_store: &mut PreviewStore,
-    ui_store: &UiStore,
+    ui_store: &mut UiStore,
+    forward: bool,
+) -> Vec<Effect> {
+    let document = &document_store.source.document;
+    let keyframes =
+        timeline_keyframe_times_s(document.timeline.as_ref(), document.composition.as_ref());
+    let playback = &mut preview_store.preview.playback;
+    let message = if forward {
+        playback.go_to_next_keyframe(&keyframes);
+        "gui-playback-keyframe-next"
+    } else {
+        playback.go_to_previous_keyframe(&keyframes);
+        "gui-playback-keyframe-previous"
+    };
+    let landed = playback.current_time_s();
+    preview_store.preview.keyframe_landing =
+        keyframes.contains(&landed).then(|| (landed, Instant::now()));
+    preview_store.preview_dirty = true;
+    sync_active_scene_from_time(document_store, preview_store, ui_store);
+    keyframe_effects(document_store, preview_store, ui_store, message)
+}
+
+pub fn handle_frame_step(
+    document_store: &mut DocumentStore,
+    preview_store: &mut PreviewStore,
+    ui_store: &mut UiStore,
+    forward: bool,
 ) -> Vec<Effect> {
     let fps = ui_store.snap_fps.max(1.0);
-    preview_store.preview.playback.frame_step_forward(fps);
+    let playback = &mut preview_store.preview.playback;
+    let message = if forward {
+        playback.frame_step_forward(fps);
+        "gui-playback-frame-forward"
+    } else {
+        playback.frame_step_backward(fps);
+        "gui-playback-frame-backward"
+    };
+    let time = playback.current_time_s();
     preview_store.preview_dirty = true;
-    sync_active_scene_from_time(document_store, preview_store);
+    sync_active_scene_from_time(document_store, preview_store, ui_store);
     let mut effects = vec![Effect::Status(crate::app::i18n::StatusText::message(
-        "gui-playback-frame-forward",
-        [("time", format!("{:.2}", preview_store.preview.playback.current_time_s))],
+        message,
+        [("time", format!("{time:.2}"))],
     ))];
-    effects.extend(editor_sync_effects(
-        document_store,
-        ui_store,
-        preview_store.preview.playback.current_time_s,
-    ));
+    effects.extend(editor_sync_effects(document_store, ui_store, time));
     effects
 }
 
-pub fn handle_frame_step_backward(
+pub(crate) fn sync_active_scene_from_time(
     document_store: &mut DocumentStore,
-    preview_store: &mut PreviewStore,
-    ui_store: &UiStore,
-) -> Vec<Effect> {
-    let fps = ui_store.snap_fps.max(1.0);
-    preview_store.preview.playback.frame_step_backward(fps);
-    preview_store.preview_dirty = true;
-    sync_active_scene_from_time(document_store, preview_store);
-    let mut effects = vec![Effect::Status(crate::app::i18n::StatusText::message(
-        "gui-playback-frame-backward",
-        [("time", format!("{:.2}", preview_store.preview.playback.current_time_s))],
-    ))];
-    effects.extend(editor_sync_effects(
-        document_store,
-        ui_store,
-        preview_store.preview.playback.current_time_s,
-    ));
-    effects
-}
-
-fn sync_active_scene_from_time(document_store: &mut DocumentStore, preview_store: &PreviewStore) {
-    if let Some(composition) = document_store.source.document.composition.as_ref() {
-        document_store.source.document.active_scene = crate::app::document::review_scene_at_time(
+    preview_store: &PreviewStore,
+    ui_store: &mut UiStore,
+) {
+    let document = &mut document_store.source.document;
+    if let Some(composition) = &document.composition {
+        let scene = crate::app::document::review_scene_at_time(
             composition,
-            preview_store.preview.playback.current_time_s,
+            preview_store.preview.playback.current_time_s(),
         );
+        if scene != document.active_scene {
+            ui_store.selection.selected_keyframes.clear();
+            document.active_scene = scene;
+        }
     }
 }
 
@@ -186,55 +152,24 @@ fn editor_sync_effects(
     effects
 }
 
-pub fn handle_step_next(
+pub fn handle_presentation_step(
     document_store: &mut DocumentStore,
     preview_store: &mut PreviewStore,
-    ui_store: &UiStore,
+    ui_store: &mut UiStore,
+    forward: bool,
 ) -> Vec<Effect> {
-    preview_store.preview.playback.presentation_step_next();
+    let playback = &mut preview_store.preview.playback;
+    let message = if forward {
+        playback.presentation_step_next();
+        "gui-playback-step-next"
+    } else {
+        playback.presentation_step_prev();
+        "gui-playback-step-prev"
+    };
     preview_store.preview_dirty = true;
-    sync_active_scene_from_time(document_store, preview_store);
-    let mut effects = vec![
-        Effect::Repaint,
-        Effect::Status(crate::app::i18n::StatusText::message(
-            "gui-playback-step-next",
-            [
-                ("time", format!("{:.2}", preview_store.preview.playback.current_time_s)),
-                ("duration", format!("{:.2}", preview_store.preview.playback.duration_s)),
-            ],
-        )),
-    ];
-    effects.extend(editor_sync_effects(
-        document_store,
-        ui_store,
-        preview_store.preview.playback.current_time_s,
-    ));
-    effects
-}
-
-pub fn handle_step_previous(
-    document_store: &mut DocumentStore,
-    preview_store: &mut PreviewStore,
-    ui_store: &UiStore,
-) -> Vec<Effect> {
-    preview_store.preview.playback.presentation_step_prev();
-    preview_store.preview_dirty = true;
-    sync_active_scene_from_time(document_store, preview_store);
-    let mut effects = vec![
-        Effect::Repaint,
-        Effect::Status(crate::app::i18n::StatusText::message(
-            "gui-playback-step-prev",
-            [
-                ("time", format!("{:.2}", preview_store.preview.playback.current_time_s)),
-                ("duration", format!("{:.2}", preview_store.preview.playback.duration_s)),
-            ],
-        )),
-    ];
-    effects.extend(editor_sync_effects(
-        document_store,
-        ui_store,
-        preview_store.preview.playback.current_time_s,
-    ));
+    sync_active_scene_from_time(document_store, preview_store, ui_store);
+    let mut effects = keyframe_effects(document_store, preview_store, ui_store, message);
+    effects.insert(0, Effect::Repaint);
     effects
 }
 

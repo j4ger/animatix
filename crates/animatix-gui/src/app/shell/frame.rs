@@ -44,7 +44,11 @@ impl GuiShell {
             }
         }
 
-        self.sync_active_scene_from_time();
+        crate::app::handlers::playback::sync_active_scene_from_time(
+            &mut self.document_store,
+            &self.preview_store,
+            &mut self.ui_store,
+        );
 
         if self.preview_store.pending_rebuild_at.is_some_and(|deadline| now >= deadline) {
             self.submit_rebuild();

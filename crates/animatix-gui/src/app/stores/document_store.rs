@@ -78,14 +78,11 @@ impl DocumentStore {
         }
     }
 
-    // Published snapshots
-
     /// The latest snapshot with a renderable target (for preview fallback).
     pub fn last_good_snapshot(&self) -> Option<Arc<DocumentSnapshot>> {
         self.last_good.clone()
     }
 
-    /// Publish a new snapshot, incrementing the generation.
     pub fn publish_snapshot(&mut self, mut snapshot: DocumentSnapshot) {
         self.generation = self.generation.next();
         snapshot.generation = self.generation;
@@ -94,7 +91,7 @@ impl DocumentStore {
         let has_renderable = snapshot.has_renderable_target();
         let is_current = !matches!(snapshot.status, SnapshotStatus::Stale { .. });
 
-        let snapshot = Arc::new(snapshot); // Arc used for cheap cloning across snapshot consumers in the GUI
+        let snapshot = Arc::new(snapshot);
 
         if is_current {
             self.current = Some(snapshot.clone());
@@ -104,7 +101,6 @@ impl DocumentStore {
         }
     }
 
-    /// Publish the latest build result from session state without rebuilding.
     pub fn publish_rebuild_result(&mut self, success: bool) {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -132,7 +128,6 @@ impl DocumentStore {
             let snapshot = snapshot_from_session(&self.source.document, hash);
             self.publish_snapshot(snapshot);
         } else {
-            // Failed build — publish a Failed snapshot
             let snapshot = crate::app::document::snapshot::DocumentSnapshot {
                 generation: self.generation.next(),
                 source_epoch: self.source.epoch(),
@@ -155,7 +150,6 @@ impl DocumentStore {
         self.last_good = None;
     }
 
-    /// Returns true if the current snapshot is stale (source changed since last rebuild).
     pub fn snapshot_is_stale(&self) -> bool {
         self.current.as_ref().is_some_and(|c| {
             if matches!(c.status, crate::app::document::snapshot::SnapshotStatus::Stale { .. }) {
@@ -165,7 +159,6 @@ impl DocumentStore {
         })
     }
 
-    /// Returns true if the current build failed and we're falling back to last_good.
     pub fn showing_last_good(&self) -> bool {
         let current_failed = self.current.as_ref().is_some_and(|c| {
             matches!(c.status, crate::app::document::snapshot::SnapshotStatus::Failed { .. })
@@ -211,7 +204,6 @@ impl DocumentStore {
         self.mark_source_stale(self.source.epoch());
     }
 
-    /// Mark the current snapshot as stale due to a source change.
     pub fn mark_source_stale(&mut self, epoch: crate::app::document::version::SourceEpoch) {
         if let Some(ref current) = self.current {
             // Don't replace a failed snapshot's status, just add stale note
@@ -220,13 +212,12 @@ impl DocumentStore {
                 updated.status = SnapshotStatus::Stale {
                     current_source_epoch: epoch,
                 };
-                self.current = Some(Arc::new(updated)); // Arc used for cheap cloning across snapshot consumers
+                self.current = Some(Arc::new(updated));
             }
         }
     }
 }
 
-/// Build a DocumentSnapshot from the current DocumentSession state.
 #[allow(clippy::arc_with_non_send_sync)] // Arc chosen for future async rebuild path compatibility
 fn snapshot_from_session(doc: &DocumentSession, source_hash: u64) -> DocumentSnapshot {
     let target = if let Some(timeline) = doc.timeline.as_ref() {
@@ -351,13 +342,11 @@ mod tests {
         let mut store = document_store_empty();
         let e0 = store.source.epoch();
 
-        // Publish a clean snapshot
         let good = snapshot_with_timeline(DocumentGeneration::initial(), e0, 1234);
         store.publish_snapshot(good);
         assert!(store.current.is_some());
         assert!(!store.snapshot_is_stale(), "should not be stale initially");
 
-        // Replace text
         store.replace_text("rect(100, 100) at 0,0\n".to_string());
         assert!(store.snapshot_is_stale(), "should be stale after replace_text");
     }
@@ -367,7 +356,6 @@ mod tests {
         let mut store = document_store_empty();
         let e0 = store.source.epoch();
 
-        // Publish Clean
         let good = snapshot_with_timeline(DocumentGeneration::initial(), e0, 1234);
         store.publish_snapshot(good);
         assert!(matches!(store.current.as_ref().unwrap().status, SnapshotStatus::Clean));
@@ -392,7 +380,6 @@ mod tests {
         assert!(store.current.is_some(), "current should exist");
         assert!(store.last_good.is_some(), "last_good should exist");
 
-        // Clear
         store.clear_snapshots();
         assert!(store.current.is_none(), "current should be None after clear");
         assert!(store.last_good.is_none(), "last_good should be None after clear");
@@ -403,7 +390,6 @@ mod tests {
         let mut store = document_store_empty();
         let e0 = store.source.epoch();
 
-        // Publish a clean snapshot
         let good = snapshot_with_timeline(DocumentGeneration::initial(), e0, 1234);
         store.publish_snapshot(good);
         assert!(!store.snapshot_is_stale(), "should not be stale initially");
@@ -419,10 +405,8 @@ mod tests {
         let mut store = document_store_empty();
         let e0 = store.source.epoch();
 
-        // Initially, no snapshots
         assert!(!store.showing_last_good(), "should not show last good with no snapshots");
 
-        // Publish a good snapshot
         let good = snapshot_with_timeline(DocumentGeneration::initial(), e0, 1234);
         store.publish_snapshot(good);
         assert!(!store.showing_last_good(), "should not show last good when current is clean");

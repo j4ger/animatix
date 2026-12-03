@@ -1,5 +1,6 @@
 pub mod diagnostics;
 
+pub(crate) use eparts::icon_menu;
 pub use eparts::widget::{
     Alert, AlertLevel, Badge, TabBar, Tag, anim, button, context_menu, row, text_tooltip, toast,
 };
@@ -12,6 +13,3 @@ pub(crate) mod dialog {
         eparts::widget::dialog::title_row_with_close_label(ui, title, &close)
     }
 }
-
-mod icon_menu;
-pub(crate) use icon_menu::icon_menu;

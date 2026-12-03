@@ -16,15 +16,10 @@
 //! ```
 
 use egui::Color32;
-// ── Generic roles — re-exported from eparts ──────────────────────────────────
 pub use eparts::tokens::semantic;
 pub use eparts::tokens::semantic::{accent, border, overlay, status, surface, text};
 
 use super::primitive as p;
-
-// ── App-specific submodules — defined locally ────────────────────────────────
-
-// ── Canvas-specific (preview overlay only) ──
 
 pub mod canvas {
     use super::*;
@@ -57,8 +52,6 @@ pub mod canvas {
         Color32::from_rgba_unmultiplied(255, 255, 255, 235)
     }
 }
-
-// ── Timeline ──
 
 pub mod timeline {
     use super::*;
@@ -110,8 +103,6 @@ pub mod timeline {
     }
 }
 
-// ── Diagnostic phase ──
-
 pub mod diagnostic {
     use super::*;
 
@@ -119,8 +110,6 @@ pub mod diagnostic {
     pub const PHASE_RESOLVE: Color32 = p::DIAG_RESOLVE;
     pub const PHASE_COMPILE: Color32 = p::DIAG_COMPILE;
 }
-
-// ── Category (property groups, scene tracks, insertion palette) ──
 
 pub mod category {
     use super::*;
@@ -134,8 +123,6 @@ pub mod category {
     pub const MEDIA: Color32 = p::PURPLE_500;
 }
 
-// ── Curve editor colors ──
-
 pub mod curve {
     use super::*;
 
@@ -143,8 +130,6 @@ pub mod curve {
     pub const BLUE: Color32 = p::CURVE_BLUE_RAW;
     pub const GRAY: Color32 = p::CURVE_GRAY_RAW;
 }
-
-// ── Editor-specific ──
 
 pub mod editor {
     use super::*;

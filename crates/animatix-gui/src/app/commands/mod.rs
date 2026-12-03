@@ -19,8 +19,6 @@ pub enum Effect {
     EditorHighlight(usize),
 }
 
-// ── Shell commands ──────────────────────────────────────────────────────
-
 /// Document, source editor, and playback commands.
 #[derive(Debug, Clone)]
 pub enum Command {
@@ -80,8 +78,6 @@ pub enum Command {
     FindReplaceAll,
 }
 
-// ── View actions ────────────────────────────────────────────────────────
-
 /// UI actions outside document history.
 #[derive(Debug, Clone)]
 pub enum ViewAction {
@@ -108,8 +104,6 @@ pub enum ViewAction {
     OpenPluginStatus,
     OpenFindReplace,
 }
-
-// ── Unified action wrapper ──────────────────────────────────────────────
 
 /// Work dispatched by the shell each frame.
 #[derive(Debug, Clone)]

@@ -26,12 +26,24 @@ impl GuiShell {
             Command::SwitchWorkspace(path) => self.command_switch_workspace(path),
             Command::TogglePlayback => self.command_toggle_playback(),
             Command::ScrubTo(time) => self.command_scrub_to(time),
-            Command::PrevKeyframe => self.command_prev_keyframe(),
-            Command::NextKeyframe => self.command_next_keyframe(),
-            Command::FrameStepForward => self.command_frame_step_forward(),
-            Command::FrameStepBackward => self.command_frame_step_backward(),
-            Command::StepNext => self.command_step_next(),
-            Command::StepPrevious => self.command_step_previous(),
+            Command::PrevKeyframe | Command::NextKeyframe => playback::handle_keyframe_step(
+                &mut self.document_store,
+                &mut self.preview_store,
+                &mut self.ui_store,
+                matches!(command, Command::NextKeyframe),
+            ),
+            Command::FrameStepForward | Command::FrameStepBackward => playback::handle_frame_step(
+                &mut self.document_store,
+                &mut self.preview_store,
+                &mut self.ui_store,
+                matches!(command, Command::FrameStepForward),
+            ),
+            Command::StepNext | Command::StepPrevious => playback::handle_presentation_step(
+                &mut self.document_store,
+                &mut self.preview_store,
+                &mut self.ui_store,
+                matches!(command, Command::StepNext),
+            ),
             Command::TogglePresentationMode => self.command_toggle_presentation_mode(),
             Command::ToggleEditorSync => self.command_toggle_editor_sync(),
             Command::EditorChanged => self.command_editor_changed(),
@@ -194,60 +206,12 @@ impl GuiShell {
         playback::handle_toggle_playback(&mut self.preview_store)
     }
 
-    fn command_scrub_to(&mut self, next_time: f64) -> Vec<Effect> {
+    fn command_scrub_to(&mut self, time: f64) -> Vec<Effect> {
         playback::handle_scrub_to(
             &mut self.document_store,
             &mut self.preview_store,
-            &self.ui_store,
-            next_time,
-        )
-    }
-
-    fn command_prev_keyframe(&mut self) -> Vec<Effect> {
-        playback::handle_prev_keyframe(
-            &self.document_store,
-            &mut self.preview_store,
-            &self.ui_store,
-        )
-    }
-
-    fn command_next_keyframe(&mut self) -> Vec<Effect> {
-        playback::handle_next_keyframe(
-            &self.document_store,
-            &mut self.preview_store,
-            &self.ui_store,
-        )
-    }
-
-    fn command_frame_step_forward(&mut self) -> Vec<Effect> {
-        playback::handle_frame_step_forward(
-            &mut self.document_store,
-            &mut self.preview_store,
-            &self.ui_store,
-        )
-    }
-
-    fn command_frame_step_backward(&mut self) -> Vec<Effect> {
-        playback::handle_frame_step_backward(
-            &mut self.document_store,
-            &mut self.preview_store,
-            &self.ui_store,
-        )
-    }
-
-    fn command_step_next(&mut self) -> Vec<Effect> {
-        playback::handle_step_next(
-            &mut self.document_store,
-            &mut self.preview_store,
-            &self.ui_store,
-        )
-    }
-
-    fn command_step_previous(&mut self) -> Vec<Effect> {
-        playback::handle_step_previous(
-            &mut self.document_store,
-            &mut self.preview_store,
-            &self.ui_store,
+            &mut self.ui_store,
+            time,
         )
     }
 

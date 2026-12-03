@@ -475,9 +475,26 @@ fn composition_keyframe_commands_keep_adjacent_millisecond_cues() {
         assert!(composition.scenes["First"].timeline.keyframe_times_s().contains(&boundary));
         assert!(composition.scenes["Second"].timeline.keyframe_times_s().contains(&0.0));
         // Two scenes share the exact cut time, but the two later cues are distinct.
-        let times = timeline_keyframe_times_s(None, Some(composition), None);
+        let times = timeline_keyframe_times_s(None, Some(composition));
         assert_eq!(times.iter().filter(|&&t| t == boundary).count(), 1, "{times:?}");
-        shell.preview_store.preview.playback.scrub_to(boundary);
+        for command in [Command::ScrubTo(boundary), Command::FrameStepForward] {
+            shell.handle_command(Command::ScrubTo(boundary - 0.001));
+            shell.ui_store.selection.selected_keyframes.push(
+                crate::app::document::timeline_diff::KeyframeId {
+                    scene: Some("First".into()),
+                    actor: "lead".into(),
+                    property: "opacity".into(),
+                    time_ms: 0,
+                },
+            );
+            shell.handle_command(command);
+            assert_eq!(shell.preview_store.preview.playback.current_time_s(), boundary);
+            assert_eq!(
+                shell.document_store.source.document.active_scene.as_deref(),
+                Some("Second")
+            );
+            assert!(shell.ui_store.selection.selected_keyframes.is_empty());
+        }
 
         for (command, expected) in [
             (Command::NextKeyframe, first),

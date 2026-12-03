@@ -380,11 +380,7 @@ pub fn preserved_time_s(previous_time_s: f64, document: &DocumentSession) -> f64
     }
 
     let times = if document.is_composition() {
-        super::timeline_keyframe_times_s(
-            None,
-            document.composition.as_ref(),
-            document.active_scene.as_deref(),
-        )
+        super::timeline_keyframe_times_s(None, document.composition.as_ref())
     } else {
         document
             .active_timeline()

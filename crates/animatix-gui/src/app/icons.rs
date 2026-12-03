@@ -5,10 +5,6 @@
 
 use animatix::timeline::{EntityId, Timeline};
 
-// ── Icon + Label pair ───────────────────────────────────────────────────
-
-// ── Primary API ─────────────────────────────────────────────────────────
-
 /// Icon for an entity, resolved from the live registry via its required
 /// `actor_type` (so extension primitives participate); unregistered type
 /// names get a generic extension glyph.

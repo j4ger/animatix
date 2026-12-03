@@ -1,7 +1,5 @@
 use super::*;
 
-// ─── Group Builder (generic via registry) ─────────────────────────────────
-
 pub(crate) fn build_property_groups(
     timeline: &animatix::timeline::Timeline,
     id: EntityId,

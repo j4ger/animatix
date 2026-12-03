@@ -120,48 +120,6 @@ pub fn handle_open_file_response(
     }
 }
 
-/// Synchronous open used by unit tests that need the document immediately;
-/// interactive `Command::OpenFile` uses [`submit_open_file`].
-#[cfg(test)]
-pub fn handle_open_file(
-    document_store: &mut DocumentStore,
-    workspace_store: &mut WorkspaceStore,
-    preview_store: &mut PreviewStore,
-    ui_store: &mut UiStore,
-    plugin_manager: &mut DocumentPluginManager,
-    path: PathBuf,
-) -> Vec<Effect> {
-    if document_store.source.is_dirty() {
-        preview_store.preview.status =
-            crate::app::i18n::StatusText::message("gui-status-save-before-opening", []);
-        return vec![Effect::Notice(
-            ToastLevel::Warning,
-            StatusText::message("gui-status-save-before-opening", []),
-        )];
-    }
-    let plugin_workspace_root = crate::app::file_tree::workspace_root_for(&path);
-    plugin_manager.set_document(path.clone(), plugin_workspace_root.clone());
-    let extension_context = plugin_manager.context();
-    let extension_manifest = plugin_manager.manifest();
-    match DocumentSession::load_with_extension(
-        path.clone(),
-        extension_context,
-        extension_manifest,
-        Some(plugin_workspace_root),
-    ) {
-        Ok(document) => apply_loaded_document(
-            document_store,
-            workspace_store,
-            preview_store,
-            ui_store,
-            plugin_manager,
-            plugin_manager.epoch(),
-            document,
-        ),
-        Err(error) => report_open_error(preview_store, &path, &error),
-    }
-}
-
 fn report_open_error(
     preview_store: &mut PreviewStore,
     path: &std::path::Path,

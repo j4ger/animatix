@@ -91,7 +91,6 @@ pub(crate) fn sidebar_tab_content_ui(
     match active_tab {
         SidebarTab::Project => project_ui(ctx, ui),
         SidebarTab::Outline => {
-            let active = ctx.document.active_timeline_ref();
             let composition = ctx.document.composition.as_ref();
             // A reveal lasts while this actor remains primary. Switching the
             // transport is not required to inspect the other transition source.
@@ -117,12 +116,10 @@ pub(crate) fn sidebar_tab_content_ui(
                 timeline.get_entity_id(&reveal.target.label)?;
                 Some((scene, timeline))
             });
-            let scene = revealed
-                .map(|(scene, _)| scene)
-                .or_else(|| active.as_ref().and_then(|active| active.scene_name));
-            let timeline = revealed
-                .map(|(_, timeline)| timeline)
-                .or_else(|| active.map(|active| active.timeline));
+            let (scene, timeline) = revealed
+                .map(|(scene, timeline)| (Some(scene), timeline))
+                .or_else(|| ctx.document.active_timeline_with_scene())
+                .map_or((None, None), |(scene, timeline)| (scene, Some(timeline)));
             scene_picker_ui(
                 &mut ScenesContext {
                     composition,

@@ -7,8 +7,6 @@ use egui::Pos2;
 
 use crate::app::components::context_menu::{MenuEntry, render_floating_menu};
 
-// ─── Selection State ────────────────────────────────────────────────────────
-
 /// State for the selection system in the preview canvas.
 #[derive(Debug, Default)]
 pub(crate) struct SelectionState {
@@ -44,8 +42,6 @@ impl SelectionState {
     }
 }
 
-// ─── Helper Functions ───────────────────────────────────────────────────────
-
 /// Returns all actors at the given scene point, ordered from topmost (last rendered) to bottommost.
 pub(crate) fn actors_at_point(
     hit_regions: &animatix_render::transition::PreviewHitRegions,
@@ -65,8 +61,6 @@ pub(super) fn is_same_position(a: kurbo::Point, b: kurbo::Point, tolerance: f64)
     let dy = (a.y - b.y).abs();
     dx < tolerance && dy < tolerance
 }
-
-// ─── Selection Logic ────────────────────────────────────────────────────────
 
 /// Update hover state based on current pointer position.
 pub(crate) fn update_hover(
@@ -152,8 +146,6 @@ pub(crate) fn handle_click(
     selected_actors.pick(actor.clone(), multi);
     Some(actor)
 }
-
-// ─── Context Menu Drawing ───────────────────────────────────────────────────
 
 /// Return the selection, dismissal flag and screen rect for outside-click handling.
 pub(crate) fn draw_context_menu(

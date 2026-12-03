@@ -67,7 +67,6 @@ pub(super) fn handle_scroll_zoom(
     preview_rect: egui::Rect,
     response: &egui::Response,
 ) {
-    // ── Scroll zoom ──
     if response.hovered() {
         let scroll = ui.input(|i| i.smooth_scroll_delta);
         if scroll.y != 0.0 {
@@ -115,7 +114,6 @@ pub(super) fn handle_middle_click_pan(
     ui: &mut egui::Ui,
     preview_rect: egui::Rect,
 ) {
-    // ── Middle-click pan ──
     if ui.input(|i| i.pointer.middle_down())
         && let Some(mouse) = ui.ctx().input(|i| i.pointer.latest_pos())
         && preview_rect.contains(mouse)
@@ -154,7 +152,6 @@ pub(super) fn handle_canvas_interaction(
     response: &egui::Response,
     is_dragging: bool,
 ) {
-    // ── Time Lens ──
     let wants_keyboard = ui.ctx().egui_wants_keyboard_input();
     let t_held =
         !wants_keyboard && ui.input(|i| i.key_pressed(egui::Key::T) || i.key_down(egui::Key::T));

@@ -106,12 +106,11 @@ impl Session {
 
     fn checkpoint_text(&self, text: &str, saved: bool) -> Result<(), String> {
         if let Some(history) = self.history.as_ref().filter(|history| history.is_writable()) {
-            let mapped = if self.text == text {
-                self.bindings.clone()
-            } else {
-                bindings::edit(&self.text, text, &self.bindings)
-            };
-            history.snapshot(text, &mapped, saved).map_err(|error| error.to_string())?;
+            let mapped =
+                (self.text != text).then(|| bindings::edit(&self.text, text, &self.bindings));
+            history
+                .snapshot(text, mapped.as_deref().unwrap_or(&self.bindings), saved)
+                .map_err(|error| error.to_string())?;
         }
         Ok(())
     }

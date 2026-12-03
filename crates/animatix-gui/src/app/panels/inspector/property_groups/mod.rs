@@ -4,8 +4,6 @@ use animatix::timeline::{
     allowed_property_indices,
 };
 
-// ─── Data Structures ──────────────────────────────────────────────────────
-
 pub(crate) struct PropertyGroup {
     pub name: &'static str,
     pub icon: &'static str,

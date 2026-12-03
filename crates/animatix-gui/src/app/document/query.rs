@@ -1,5 +1,6 @@
 //! Session queries: active timeline/scene resolution and keyframe lookup.
 
+use animatix::composition::CompositionScene;
 use animatix::timeline::Timeline;
 
 use super::DocumentSession;
@@ -28,53 +29,31 @@ impl DocumentSession {
     }
 
     pub fn active_timeline(&self) -> Option<&Timeline> {
-        self.active_timeline_ref().map(|r| r.timeline)
+        self.active_timeline_with_scene().map(|(_, timeline)| timeline)
     }
 
-    /// Resolve the single timeline or the active composition scene. Fall back
-    /// to the first declared scene, then the first available scene.
-    pub fn active_timeline_ref(
-        &self,
-    ) -> Option<crate::app::document::active_timeline::ActiveTimelineRef<'_>> {
-        use crate::app::document::active_timeline::{ActiveSceneId, ActiveTimelineRef};
-
-        if let Some(timeline) = self.timeline.as_ref() {
-            return Some(ActiveTimelineRef {
-                id: ActiveSceneId::SingleScene,
-                timeline,
-                composition: None,
-                scene_name: None,
-                duration_s: self.duration_s,
-                dimensions: self.scene_dimensions,
-            });
+    pub(crate) fn active_timeline_with_scene(&self) -> Option<(Option<&str>, &Timeline)> {
+        if let Some(timeline) = &self.timeline {
+            return Some((None, timeline));
         }
+        self.active_scene_entry().map(|(name, scene)| (Some(name), &scene.timeline))
+    }
 
+    fn active_scene_entry(&self) -> Option<(&str, &CompositionScene)> {
         let composition = self.composition.as_ref()?;
-        let (scene_name, scene) = self
-            .active_scene
-            .as_deref()
-            .and_then(|name| composition.scenes.get(name).map(|s| (name, s)))
+        self.active_scene
+            .as_ref()
+            .and_then(|name| composition.scenes.get_key_value(name))
             .or_else(|| {
                 composition
                     .declaration_order
                     .first()
-                    .and_then(|name| composition.scenes.get(name).map(|s| (name.as_str(), s)))
+                    .and_then(|name| composition.scenes.get_key_value(name))
             })
-            .or_else(|| composition.scenes.iter().next().map(|(name, s)| (name.as_str(), s)))?;
-
-        Some(ActiveTimelineRef {
-            id: ActiveSceneId::Scene(scene_name.to_string()),
-            timeline: &scene.timeline,
-            composition: Some(composition),
-            scene_name: Some(scene_name),
-            duration_s: scene.duration_s.max(0.1),
-            dimensions: self.scene_dimensions,
-        })
+            .or_else(|| composition.scenes.first_key_value())
+            .map(|(name, scene)| (name.as_str(), scene))
     }
 
-    /// Resolve an export target for the given scope.
-    /// For single-scene documents, always returns the timeline.
-    /// For compositions, returns the whole composition or active scene timeline.
     pub fn export_target(
         &self,
         scope: crate::app::document::export_target::ExportScope,
@@ -82,19 +61,21 @@ impl DocumentSession {
         use crate::app::document::export_target::{ExportScope, ExportTargetRef};
 
         match scope {
-            ExportScope::ActiveScene | ExportScope::Scene(_) => {
-                let tr = self.active_timeline_ref()?;
-                let start_s = tr
-                    .composition
-                    .zip(tr.scene_name)
-                    .and_then(|(composition, name)| composition.scene_start_times.get(name))
-                    .copied()
-                    .unwrap_or(0.0);
+            ExportScope::ActiveScene => {
+                if let Some(timeline) = &self.timeline {
+                    return Some(ExportTargetRef::Timeline {
+                        timeline,
+                        start_s: 0.0,
+                        duration_s: self.duration_s,
+                    });
+                }
+                let (name, scene) = self.active_scene_entry()?;
+                let start_s =
+                    self.composition.as_ref()?.scene_start_times.get(name).copied().unwrap_or(0.0);
                 Some(ExportTargetRef::Timeline {
-                    timeline: tr.timeline,
+                    timeline: &scene.timeline,
                     start_s,
-                    duration_s: tr.duration_s,
-                    dimensions: tr.dimensions,
+                    duration_s: scene.duration_s.max(0.1),
                 })
             },
             ExportScope::WholeComposition => {
@@ -102,7 +83,6 @@ impl DocumentSession {
                 Some(ExportTargetRef::Composition {
                     composition,
                     duration_s: composition.global_duration_s.max(0.1),
-                    dimensions: self.scene_dimensions,
                 })
             },
         }

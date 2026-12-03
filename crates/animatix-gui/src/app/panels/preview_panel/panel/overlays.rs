@@ -10,13 +10,11 @@ pub(super) fn draw_preview_overlays(
     _is_dragging: bool,
 ) {
     let overlay_tx = ctx.preview_transform(preview_rect);
-    // ── Scene bounds overlay ──
     if ctx.preview.overlay.show_scene_bounds {
         let ops = crate::app::preview::overlay_ops::scene_bounds_ops(theme, overlay_tx);
         crate::app::preview::overlay_ops::execute_overlay_ops(ui.painter(), &ops, &overlay_tx);
     }
 
-    // ── Actor labels overlay ──
     if ctx.preview.overlay.show_actor_labels {
         let ops = crate::app::preview::overlay_ops::actor_label_ops(
             theme,
@@ -35,15 +33,12 @@ pub(super) fn draw_preview_overlays(
         crate::app::preview::overlay_ops::execute_overlay_ops(ui.painter(), &ops, &overlay_tx);
     }
 
-    // ── Layout debug overlay ──
     if ctx.debug_layout {
         ctx.render_layout_debug(ui, preview_rect);
     }
 
-    // ── Motion paths ──
     ctx.render_motion_paths(ui, preview_rect);
 
-    // ── Draw snap indicator lines ──
     if let Some(color) = ctx.preview.snap.snap_line_color {
         let ops = crate::app::preview::overlay_ops::snap_guide_ops(
             color,

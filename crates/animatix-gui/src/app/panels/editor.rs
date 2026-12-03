@@ -114,7 +114,6 @@ pub(crate) fn editor_ui(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
     let sp = spatial(ui);
 
     panel_frame().show(ui, |ui| {
-        // ── Toolbar Header ──
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(sp.base.space_4, 0.0);
 

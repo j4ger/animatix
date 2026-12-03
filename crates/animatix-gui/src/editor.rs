@@ -150,15 +150,10 @@ impl EditorBuffer {
         self.set_source_view(narration::SourceView::Full);
         let index = animatix_syntax::token::LineIndex::new(&self.text);
         let start_byte = index.line_col_to_byte(line, column);
-        let mut caret = byte_to_char_offset(&self.text, start_byte);
-        let chars: Vec<char> = self.text.chars().collect();
-        while caret < chars.len() && chars[caret].is_whitespace() {
-            caret += 1;
-        }
-        while caret < chars.len() && !chars[caret].is_whitespace() {
-            caret += 1;
-        }
-        self.pending_cursor_char = Some(caret);
+        let token_start = self.text[start_byte..].trim_start();
+        let token_bytes = token_start.find(char::is_whitespace).unwrap_or(token_start.len());
+        let token_end = self.text.len() - token_start.len() + token_bytes;
+        self.pending_cursor_char = Some(byte_to_char_offset(&self.text, token_end));
         self.pending_cursor_focus = true;
         self.scroll_to_line(line);
     }

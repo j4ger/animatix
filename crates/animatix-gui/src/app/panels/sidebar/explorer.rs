@@ -6,7 +6,6 @@ use super::*;
 
 pub(super) fn explorer_filter_ui(ui: &mut egui::Ui) -> String {
     let sp = crate::app::design_tokens::spatial::spatial(ui);
-    // ── Filter input ────────────────────────────────────────────────────────
     let filter_id = egui::Id::unique(EXPLORER_FILTER_ID);
     let mut filter = ui.data(|d| d.get_temp::<String>(filter_id)).unwrap_or_default();
 
