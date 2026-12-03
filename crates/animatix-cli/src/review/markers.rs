@@ -24,6 +24,7 @@ impl WaiverKind {
                     | "text.occluded"
                     | "actor.clipped"
                     | "text.overflow"
+                    | "actor.opacity-never-positive"
             ),
         }
     }
