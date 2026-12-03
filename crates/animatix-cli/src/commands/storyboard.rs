@@ -1,11 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use animatix::composition::BuildTarget;
-use animatix::timeline::DebugRenderOptions;
 use animatix_render::encode as export;
 use animatix_render::offscreen::OffscreenRenderer;
 use tracing::{error, info};
 
+use super::render::export_debug_options;
 use crate::build::load_and_build;
 use crate::extensions::CliExtensions;
 mod comparison;
@@ -164,11 +164,7 @@ pub(crate) fn render_storyboard(
         header_height: 24,
     };
 
-    let debug_options = DebugRenderOptions {
-        compute_hit_regions: false,
-        draw_bounds: debug_bounds,
-        ..Default::default()
-    };
+    let debug_options = export_debug_options(debug_bounds);
 
     let result = match (&target, cut_clock) {
         (BuildTarget::MultiScene(comp), Some((fps, end))) => {
