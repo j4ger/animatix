@@ -97,20 +97,20 @@ fn has_error(shell: &GuiShell) -> bool {
     shell.document_store.source.document.last_rebuild_error.is_some()
 }
 
-fn await_import_change(shell: &mut GuiShell) {
+fn await_build_source_change(shell: &mut GuiShell) {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         shell.check_hot_reload(Instant::now());
         if shell.preview_store.pending_rebuild_at.is_some() {
             return;
         }
-        assert!(Instant::now() < deadline, "no import change delivered");
+        assert!(Instant::now() < deadline, "no build source change delivered");
         std::thread::sleep(Duration::from_millis(2));
     }
 }
 
 fn watched(shell: &GuiShell, path: &Path) -> bool {
-    shell.document_store.source.document.import_sources.contains_key(path)
+    shell.document_store.source.document.build_sources.contains_key(path)
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn eight_level_import_creation_replacement_deletion_and_recovery() {
     let mut shell = project.open();
     assert!(has_error(&shell));
     assert!(watched(&shell, &project.leaf));
-    assert_eq!(shell.document_store.source.document.import_sources.len(), 8);
+    assert_eq!(shell.document_store.source.document.build_sources.len(), 8);
     shell.check_hot_reload(Instant::now());
     assert!(shell.workspace_store.next_file_check().is_none());
 
@@ -137,7 +137,7 @@ fn eight_level_import_creation_replacement_deletion_and_recovery() {
         } else {
             fs::remove_file(&project.leaf).unwrap();
         }
-        await_import_change(&mut shell);
+        await_build_source_change(&mut shell);
         rebuild(&mut shell);
         shell.check_hot_reload(Instant::now());
         assert!(shell.workspace_store.next_file_check().is_none());
@@ -152,11 +152,11 @@ fn eight_level_import_creation_replacement_deletion_and_recovery() {
     }
 
     fs::rename(project.leaf.parent().unwrap(), project.dir.path().join("old-colors")).unwrap();
-    await_import_change(&mut shell);
+    await_build_source_change(&mut shell);
     rebuild(&mut shell);
     assert!(has_error(&shell));
     project.change(BLUE);
-    await_import_change(&mut shell);
+    await_build_source_change(&mut shell);
     rebuild(&mut shell);
     assert!(!has_error(&shell));
 }
@@ -247,7 +247,7 @@ fn observes_lexical_link_retargeting_including_a_dangling_target() {
 
     fs::create_dir(first.parent().unwrap()).unwrap();
     fs::write(&first, RED).unwrap();
-    await_import_change(&mut shell);
+    await_build_source_change(&mut shell);
     rebuild(&mut shell);
     assert!(!has_error(&shell));
     shell.check_hot_reload(Instant::now());
@@ -257,14 +257,89 @@ fn observes_lexical_link_retargeting_including_a_dangling_target() {
     let swap = project.dir.path().join("swap-link");
     symlink("../../second/target.amx", &swap).unwrap();
     fs::rename(&swap, &project.leaf).unwrap();
-    await_import_change(&mut shell);
+    await_build_source_change(&mut shell);
     rebuild(&mut shell);
     assert!(!has_error(&shell));
     shell.check_hot_reload(Instant::now());
 
     fs::write(&swap, RED).unwrap();
     fs::rename(swap, &second).unwrap();
-    await_import_change(&mut shell);
+    await_build_source_change(&mut shell);
     rebuild(&mut shell);
     assert!(!has_error(&shell));
+}
+
+const VISUAL_ENTRY: &str = r#"config { duration: 5 }
+#0s
+  box: Svg, url: "visual.svg""#;
+
+fn write_svg(path: &Path, color: &str) {
+    let temp = path.with_extension("new");
+    fs::write(
+        &temp,
+        format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 20 20\"><rect width=\"20\" height=\"20\" fill=\"#{color}\"/></svg>"),
+    )
+    .unwrap();
+    fs::rename(temp, path).unwrap();
+}
+
+#[test]
+fn svg_creation_replacement_and_removal_rebuild_without_saving_dirty_source() {
+    let dir = TestTempDir::new("visual-watch");
+    let entry = dir.path().join("root.amx");
+    let image = dir.path().join("visual.svg");
+    fs::write(&entry, VISUAL_ENTRY).unwrap();
+    let mut shell = GuiShell::load(entry.clone(), false);
+    assert!(watched(&shell, &image), "an initial decode failure is still an input");
+    let dirty = format!("{VISUAL_ENTRY}\n// unsaved edit");
+    shell.document_store.source.replace_text(dirty.clone());
+    shell.check_hot_reload(Instant::now());
+    for (color, failed) in [
+        (Some("ff0000"), false),
+        (Some("0000ff"), false),
+        (None, true),
+        (Some("00ff00"), false),
+    ] {
+        if let Some(color) = color {
+            write_svg(&image, color);
+        } else {
+            fs::remove_file(&image).unwrap();
+        }
+        await_build_source_change(&mut shell);
+        rebuild(&mut shell);
+        shell.check_hot_reload(Instant::now());
+        assert_eq!(has_error(&shell), failed);
+        assert!(watched(&shell, &image));
+        assert_eq!(shell.document_store.source.editor.text(), dirty);
+        assert_eq!(fs::read_to_string(&entry).unwrap(), VISUAL_ENTRY);
+        if failed {
+            assert!(shell.document_store.showing_last_good());
+        }
+    }
+    shell.document_store.source.replace_text("#0s\n  box: Rect".into());
+    rebuild(&mut shell);
+    assert!(!watched(&shell, &image));
+}
+
+#[test]
+fn reused_svg_cache_preserves_the_observed_revision_until_acceptance() {
+    let dir = TestTempDir::new("visual-watch-race");
+    let entry = dir.path().join("root.amx");
+    let image = dir.path().join("visual.svg");
+    fs::write(&entry, VISUAL_ENTRY).unwrap();
+    write_svg(&image, "ff0000");
+    let mut shell = GuiShell::load(entry, false);
+    assert!(!has_error(&shell));
+    shell.preview_store.preview.playback.current_time_s = 2.5;
+    let generation = shell.document_store.generation;
+    let result = next_response(&mut shell);
+    assert!(result.result.is_ok());
+    write_svg(&image, "0000ff");
+    accept(&mut shell, result);
+    assert_eq!(shell.document_store.generation, generation);
+    assert!(shell.preview_store.pending_rebuild_at.is_some());
+    rebuild(&mut shell);
+    assert_ne!(shell.document_store.generation, generation);
+    assert!(!has_error(&shell));
+    assert_eq!(shell.preview_store.preview.playback.current_time_s(), 2.5);
 }

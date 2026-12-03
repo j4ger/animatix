@@ -682,12 +682,12 @@ pub fn handle_rebuild_response(
         },
         Err(error) => Err(error),
     };
-    if let Some(imports) = response.import_sources {
-        let stale = imports.iter().any(|(path, observation)| observation.changed(path));
+    if let Some(inputs) = response.build_sources {
+        let stale = inputs.iter().any(|(path, observation)| observation.changed(path));
         let document = &mut document_store.source.document;
-        document.record_imports(imports, result.is_ok() && !stale);
+        document.record_build_sources(inputs, result.is_ok() && !stale);
         if stale {
-            document.refresh_imports();
+            document.refresh_build_sources();
             document_store.source.media_changed = true;
             preview_store.pending_rebuild_at = Some(std::time::Instant::now());
             return vec![];
@@ -961,7 +961,7 @@ mod tests {
             source_epoch: document_store.source.epoch(),
             source_hash: SourceHash(0),
             plugin_epoch: 3,
-            import_sources: None,
+            build_sources: None,
             result: Err(crate::app::document::rebuild_output::RebuildFailure {
                 error: "stale plugin context".into(),
                 diagnostics: Vec::new(),

@@ -87,9 +87,6 @@ impl eframe::App for AnimatixApp {
         // amortized: every ~2s) so `Auto` follows runtime OS light/dark changes;
         // reapply only when the effective theme actually changes.
         {
-            #[cfg(feature = "theme-json")]
-            self.update_json_theme(ui.ctx());
-
             let now = std::time::Instant::now();
             let due = self
                 .last_theme_probe
@@ -99,38 +96,19 @@ impl eframe::App for AnimatixApp {
                 self.system_is_dark = detect_system_dark();
                 self.last_theme_probe = Some(now);
             }
-            let choice = self.shell.ui_store.view.app_theme;
-            let signature = (choice, self.system_is_dark);
-            if self.applied_theme_signature != Some(signature) {
-                let dark = choice.is_dark(self.system_is_dark);
-                let theme =
-                    crate::app::design_tokens::workbench::theme(choice, self.system_is_dark);
-                eparts::set_theme(ui.ctx(), theme);
-                install_theme(ui.ctx(), &theme, dark);
-                self.applied_theme_signature = Some(signature);
-            }
 
-            // Sync motion preference (reduced-motion toggle)
-            let reduce = self.shell.ui_store.view.reduce_motion;
-            if self.applied_motion_preference != Some(reduce) {
-                let pref = if reduce {
-                    eparts::MotionPreference::Reduced
-                } else {
-                    eparts::MotionPreference::Full
-                };
-                eparts::set_motion_preference(ui.ctx(), pref);
-                ui.ctx().global_style_mut(|style| {
-                    style.animation_time =
-                        eparts::resolve_duration(pref, eparts::tokens::motion::PANEL);
-                });
-                self.applied_motion_preference = Some(reduce);
-            }
+            #[cfg(feature = "theme-json")]
+            self.update_json_theme();
 
-            // Sync density preference
-            let d = self.shell.ui_store.view.density;
-            if self.applied_density != Some(d) {
-                eparts::set_density(ui.ctx(), d);
-                self.applied_density = Some(d);
+            let setup = workbench_setup(
+                &self.shell.ui_store.view,
+                self.system_is_dark,
+                #[cfg(feature = "theme-json")]
+                self.theme_registry.as_ref(),
+            );
+            if setup != self.applied_setup {
+                install_theme(ui.ctx(), setup);
+                self.applied_setup = setup;
             }
         }
 
@@ -191,7 +169,7 @@ impl eframe::App for AnimatixApp {
             || self.shell.preview_store.preview_dirty
             || self.shell.has_pending_rebuild()
             || self.shell.preview_store.rebuild_in_progress
-            || self.shell.document_store.source.document.import_watches_dirty
+            || self.shell.document_store.source.document.build_source_watches_dirty
         {
             ui.ctx().request_repaint();
         } else if let Some(delay) = self.shell.autosave_repaint_delay(std::time::Instant::now()) {

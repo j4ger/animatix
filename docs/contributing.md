@@ -474,9 +474,9 @@ properties back to source. Read-only panels can navigate to a direct,
 unambiguous source location. Failed builds retain the last successful preview
 with a stale/error state; stale export is blocked.
 
-Desktop file notifications drive AMX import rebuilds, including transitive imports
-and missing files that appear later. Export submission checks the recorded import
-versions directly because the file notification may still be queued.
+Desktop file notifications rebuild scenes when AMX imports or local SVG and image
+inputs change, including missing files that appear later. Export submission checks
+the recorded file versions directly because notifications may still be queued.
 
 Keep source, derived build state and workspace view state separate. The unused
 semantic AST-edit API has been retired. Any future timing-writeback design must

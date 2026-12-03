@@ -47,6 +47,8 @@ pub struct BuildOptions<'a> {
     pub carry: Option<CarryInput<'a>>,
     /// Asset cache carried from a previous build.
     pub asset_cache: Option<Arc<super::assets::AssetCache>>,
+    /// Keep the revisions of native visual files consulted by this build for live reload.
+    pub observe_visual_sources: bool,
     /// Primitive registry to install. `None` keeps the timeline's default, or
     /// the one carried by [`Self::extensions`] when an extension context is set.
     pub primitive_registry: Option<Arc<crate::primitives::PrimitiveRegistry>>,

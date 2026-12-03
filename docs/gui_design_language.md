@@ -25,14 +25,16 @@ writing path. Future timing edits must follow the source-patch contract below.
 
 ## Tokens and components
 
-The shared library is [`crates/eparts`](../crates/eparts/src/lib.rs).
-GUI-specific canvas and timeline tokens belong in the app, not the shared library.
+The shared library is [`eparts`](../crates/eparts/README.md). It accepts display
+data and reports user interactions. The workbench resolves localized strings,
+maps interactions to commands, and owns canvas and timeline tokens.
 
 | Concern | Source |
 |---|---|
 | Raw palette | [`tokens/primitive.rs`](../crates/eparts/src/tokens/primitive.rs) |
 | Semantic roles | [`tokens/semantic.rs`](../crates/eparts/src/tokens/semantic.rs) |
 | Runtime themes and component slots | [`tokens/theme/`](../crates/eparts/src/tokens/theme/) |
+| Context setup and preference sync | [`tokens/app.rs`](../crates/eparts/src/tokens/app.rs) |
 | Spacing, density, radii and dimensions | [`tokens/spatial.rs`](../crates/eparts/src/tokens/spatial.rs) |
 | Font roles and fallback aliases | [`tokens/typography.rs`](../crates/eparts/src/tokens/typography.rs) |
 | Animation durations and easing | [`tokens/motion.rs`](../crates/eparts/src/tokens/motion.rs) |
@@ -52,6 +54,11 @@ GUI font setup is centralized in
 and discovers system fallbacks for CJK and other scripts, sharing cached discovery
 across the app and screenshot harness. Egui defaults alone do not cover CJK.
 Keep fallbacks on both proportional/monospace and named families.
+
+Apply theme, density and motion preferences together through `eparts::HostSetup`
+at startup and when preferences change. Add the eparts font definitions to the
+host font set before installing it. This keeps themed components and stock egui
+controls in sync, including when loading a remembered compact configuration.
 
 Use shared spacing and density helpers rather than independent pixel scales.
 Compose standard controls from `eparts`; custom painting is appropriate for
@@ -75,6 +82,12 @@ Widgets must handle normal, hover, pressed/active, disabled and focused states
 where relevant. Read state colors from theme slots. Reuse the common focus-ring
 and response handling rather than drawing a different focus treatment per panel.
 Buttons and rows use the default cursor; pointing hands are reserved for links.
+
+Use `FormRow` for a label, optional description and aligned controls. Set column
+widths in the host layout when multiple rows share an edge. `Select` supports
+single-line labels and per-option tooltips. Use its activation callback for an
+action that also runs when the user selects the current item, such as seeking
+to the start of the current scene.
 
 ### Icons and text
 
@@ -142,8 +155,10 @@ consume applicable keys before global playback or navigation shortcuts.
 Overlay coordination is in
 [`widget/overlay.rs`](../crates/eparts/src/widget/overlay.rs). Dialogs and popovers
 use the foreground plane; tooltips use the tooltip plane. Only the topmost
-eligible overlay handles Escape or outside-click dismissal. Remove closed
-overlays from the coordinator so the next one can respond.
+eligible overlay handles Escape or outside-click dismissal. Native egui menus
+get priority over their parent dialog during the dismissal frame. Keep busy
+policies in the caller and pass localized labels to the shared dialog and menu
+helpers. Remove closed overlays from the coordinator so the next one can respond.
 
 ### Future timing editing
 

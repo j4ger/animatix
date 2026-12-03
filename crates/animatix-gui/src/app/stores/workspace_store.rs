@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use crate::app::FileTreeEntry;
 use crate::app::file_tree::FileTreeLoader;
-use crate::hot_reload::{HotReloader, ImportWatcher};
+use crate::hot_reload::{BuildSourceWatcher, HotReloader};
 
 /// Owns workspace-level state: file tree, persisted layout, recent files,
 /// hot-reloader, and global settings.
@@ -16,7 +16,7 @@ pub struct WorkspaceStore {
     pub(crate) file_tree_loader: FileTreeLoader,
     pub persistence_path: PathBuf,
     pub hot_reloader: Option<HotReloader>,
-    pub(crate) import_watch: ImportWatcher,
+    pub(crate) build_source_watch: BuildSourceWatcher,
     pub(crate) file_repaint: Option<egui::Context>,
     pub(crate) media_watch: crate::app::document::media_watch::MediaWatch,
     pub hot_reload_error: Option<String>,
@@ -39,7 +39,7 @@ impl WorkspaceStore {
             file_tree_loader: FileTreeLoader::default(),
             persistence_path,
             hot_reloader,
-            import_watch: ImportWatcher::default(),
+            build_source_watch: BuildSourceWatcher::default(),
             file_repaint: None,
             media_watch: Default::default(),
             hot_reload_error,
@@ -55,7 +55,7 @@ impl WorkspaceStore {
     }
 
     pub(crate) fn next_file_check(&self) -> Option<Instant> {
-        self.import_watch
+        self.build_source_watch
             .retry_at()
             .into_iter()
             .chain(self.hot_reloader.as_ref().and_then(HotReloader::next_check))

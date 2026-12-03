@@ -10,13 +10,25 @@ fn builder_options_roundtrip() {
     assert!(!s.clearable);
     assert_eq!(s.flat_options.len(), 2);
 
+    let tooltip = |_: &egui::Ui, index| format!("Color {index}");
+    let mut on_select = |_| {};
     let s = Select::new("test", &mut sel, &["A", "B"])
         .placeholder("Pick one")
+        .with_width(160.0)
         .searchable(true)
-        .clearable(true);
+        .search_placeholder("Find colors")
+        .clearable(true)
+        .clear_label("Clear color")
+        .with_option_tooltip(&tooltip)
+        .on_select(&mut on_select);
     assert_eq!(s.placeholder, "Pick one");
+    assert_eq!(s.width, Some(160.0));
     assert!(s.searchable);
+    assert_eq!(s.search_placeholder, "Find colors");
     assert!(s.clearable);
+    assert_eq!(s.clear_label, "Clear color");
+    assert!(s.option_tooltip.is_some());
+    assert!(s.on_select.is_some());
 }
 
 #[test]
@@ -125,7 +137,7 @@ fn trigger_fills_add_sized_rect() {
         |ui| {
             let resp = ui.add_sized(
                 egui::vec2(180.0, 22.0),
-                Select::new("sized_select", &mut sel, &["A", "B"]),
+                Select::new("sized_select", &mut sel, &["A", "B"]).with_width(80.0),
             );
             rect = Some(resp.rect);
         },
@@ -146,6 +158,25 @@ fn base_input() -> egui::RawInput {
         egui::Pos2::ZERO,
         egui::vec2(320.0, 240.0),
     ))
+}
+
+#[test]
+fn preferred_width_truncates_the_trigger_to_one_line() {
+    let ctx = egui::Context::default();
+    let label = "An unusually long scene name that needs to fit inside a narrow inspector";
+    let mut selected = Some(0);
+    let output = crate::run_ui(&ctx, base_input(), |ui| {
+        let response =
+            ui.add(Select::new("narrow_select", &mut selected, &[label]).with_width(90.0));
+        assert!((response.rect.width() - 90.0).abs() < 1.0);
+    });
+    let galley = output.shapes.iter().find_map(|shape| match &shape.shape {
+        egui::Shape::Text(text) if text.galley.job.text == label => Some(&text.galley),
+        _ => None,
+    });
+    let galley = galley.expect("trigger label");
+    assert_eq!(galley.rows.len(), 1);
+    assert!(galley.elided);
 }
 
 fn key_event(key: Key) -> egui::Event {
@@ -230,6 +261,47 @@ fn enter_commits_highlight_and_closes() {
         !Popover::is_open(&ctx, popover_id),
         "Enter must close the dropdown after committing"
     );
+}
+
+#[test]
+fn grouped_navigation_skips_headings_and_reselecting_emits_an_activation() {
+    let ctx = egui::Context::default();
+    let id = egui::Id::unique("grouped_activation");
+    let trigger = id.with("__trigger");
+    let popover = Popover::new(id.with("__popover"));
+    let mut selected = Some(0);
+    let mut activated = None;
+    let groups: &[(&str, &[&str])] = &[("Group A", &["A"]), ("Group B", &["B"])];
+    let frame = |key, selected: &mut Option<usize>, activated: &mut Option<usize>| {
+        let mut input = base_input();
+        input.events.push(key_event(key));
+        let mut changed = false;
+        let _ = crate::run_ui(&ctx, input, |ui| {
+            changed = ui
+                .add(Select::grouped(id, selected, groups).on_select(&mut |index| {
+                    *activated = Some(index);
+                }))
+                .changed();
+        });
+        changed
+    };
+
+    popover.open(&ctx, true);
+    ctx.memory_mut(|memory| memory.request_focus(trigger));
+    assert!(!frame(Key::ArrowDown, &mut selected, &mut activated));
+    let changed = frame(Key::Enter, &mut selected, &mut activated);
+    assert_eq!(selected, Some(1));
+    assert_eq!(activated, Some(1));
+    assert!(changed);
+
+    // Reopening selects the current option. Activating the same value still
+    // lets a caller perform an operation, for example seeking to a scene start.
+    popover.open(&ctx, true);
+    ctx.memory_mut(|memory| memory.request_focus(trigger));
+    activated = None;
+    let changed = frame(Key::Enter, &mut selected, &mut activated);
+    assert_eq!(activated, Some(1));
+    assert!(!changed);
 }
 
 /// Escape closes the open dropdown without changing the selection.

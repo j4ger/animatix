@@ -10,18 +10,18 @@ use super::FileEvents;
 const RETRY_INTERVAL: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
-pub(crate) struct ImportWatcher {
+pub(crate) struct BuildSourceWatcher {
     events: Option<FileEvents>,
     directories: BTreeSet<PathBuf>,
     retry_at: Option<Instant>,
 }
 
-impl ImportWatcher {
+impl BuildSourceWatcher {
     pub(crate) fn retry_at(&self) -> Option<Instant> {
         self.retry_at
     }
 
-    /// Return whether the document should compare its import observations with disk.
+    /// Return whether the document should compare its build source observations with disk.
     pub(crate) fn update(
         &mut self,
         sources: &DiskSources,
@@ -46,7 +46,7 @@ impl ImportWatcher {
                             || event.paths.iter().any(|path| self.directories.contains(path));
                     },
                     Err(err) => {
-                        tracing::warn!("Import watcher error: {err}");
+                        tracing::warn!("Build source watcher error: {err}");
                         restart = true;
                     },
                 }
@@ -73,7 +73,7 @@ impl ImportWatcher {
                 },
                 Err(err) => {
                     if self.retry_at.is_none() {
-                        tracing::warn!("Could not start AMX import watcher: {err}");
+                        tracing::warn!("Could not start build source watcher: {err}");
                     }
                 },
             }
@@ -102,7 +102,7 @@ impl ImportWatcher {
                     self.directories.insert(dir.clone());
                 },
                 Err(err) if !retrying => {
-                    tracing::warn!("Could not watch AMX imports in {dir:?}: {err}")
+                    tracing::warn!("Could not watch build sources in {dir:?}: {err}")
                 },
                 Err(_) => {},
             }
@@ -131,14 +131,14 @@ impl WatchPlan {
             complete: true,
         };
         for path in sources.keys() {
-            let complete = plan.add_import(path);
+            let complete = plan.add_source(path);
             plan.complete &= complete;
         }
         plan.paths.extend(plan.directories.iter().cloned());
         plan
     }
 
-    fn add_import(&mut self, path: &Path) -> bool {
+    fn add_source(&mut self, path: &Path) -> bool {
         let Ok(mut path) = std::path::absolute(path) else {
             return false;
         };

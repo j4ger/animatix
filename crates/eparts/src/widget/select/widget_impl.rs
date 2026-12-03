@@ -2,6 +2,17 @@ use super::options::*;
 use super::*;
 use crate::widget::traits::finish_response;
 
+fn selection_label<'a>(
+    options: &'a [FlatOption],
+    selection: Option<usize>,
+    fallback: &'a str,
+) -> &'a str {
+    selection
+        .and_then(|index| options.iter().find(|opt| opt.index() == Some(index)))
+        .and_then(FlatOption::label)
+        .unwrap_or(fallback)
+}
+
 /// Per-frame immutable state threaded through the Select render phases.
 ///
 /// The widget is immediate-mode: this struct is constructed once per frame in
@@ -9,8 +20,12 @@ use crate::widget::traits::finish_response;
 /// it because the dropdown mutably writes the app-owned selection.
 struct SelectFrame<'a> {
     flat_options: &'a [FlatOption],
+    width: Option<f32>,
     searchable: bool,
+    search_placeholder: &'a str,
     clearable: bool,
+    clear_label: &'a str,
+    option_tooltip: Option<&'a OptionTooltip<'a>>,
     t: crate::tokens::theme::Theme,
     s: crate::tokens::spatial::Spatial,
     d: crate::tokens::spatial::Density,
@@ -20,7 +35,7 @@ struct SelectFrame<'a> {
     scroll_key: egui::Id,
     was_open_key: egui::Id,
     trigger_id: egui::Id,
-    current_label: String,
+    current_label: &'a str,
 }
 
 impl SelectFrame<'_> {
@@ -33,32 +48,31 @@ impl SelectFrame<'_> {
         let row_h = self.d.scale(ROW_M).max(ui.spacing().interact_size.y);
         let layout = *ui.layout();
         let constrained = layout.main_justify || layout.cross_justify();
-        let label_galley = ui.painter().layout_no_wrap(
-            self.current_label.clone(),
-            TextRole::BodyS.font_id(),
-            self.t.palette.text.secondary,
-        );
-        let caret_w = ui
-            .painter()
-            .layout_no_wrap(
-                egui_phosphor::regular::CARET_DOWN.to_owned(),
-                TextRole::Body.font_id(),
-                self.t.palette.text.secondary,
-            )
-            .size()
-            .x;
-        let content_w = label_galley.size().x + caret_w + self.s.space_3 * 3.0;
-        let width = if avail.x.is_finite() && avail.x > 0.0 {
-            avail.x
-        } else {
-            content_w
+        let preferred = self.width.filter(|w| w.is_finite() && *w > 0.0);
+        let width = match (avail.x.is_finite(), constrained, preferred) {
+            (true, false, Some(width)) => width.min(avail.x),
+            (true, ..) => avail.x,
+            (false, _, Some(width)) => width,
+            (false, _, None) => {
+                let fg = self.t.palette.text.secondary;
+                let label = single_line_label(ui.painter(), self.current_label, f32::INFINITY, fg);
+                label.size().x + self.caret_galley(ui, fg).size().x + self.s.space_3 * 3.0
+            },
         };
         let height = if constrained && avail.y.is_finite() && avail.y > 0.0 {
             avail.y
         } else {
             row_h
         };
-        Vec2::new(width, height)
+        Vec2::new(width.max(0.0), height)
+    }
+
+    fn caret_galley(&self, ui: &egui::Ui, color: egui::Color32) -> std::sync::Arc<egui::Galley> {
+        ui.painter().layout_no_wrap(
+            egui_phosphor::regular::CARET_DOWN.to_owned(),
+            TextRole::Body.font_id(),
+            color,
+        )
     }
 
     /// Consume Enter/Space before the trigger is interacted with.
@@ -228,20 +242,11 @@ impl SelectFrame<'_> {
         } else {
             self.t.palette.text.muted
         };
-        let caret_galley = ui.painter().layout_no_wrap(
-            egui_phosphor::regular::CARET_DOWN.to_owned(),
-            TextRole::Body.font_id(),
-            fg,
-        );
+        let caret_galley = self.caret_galley(ui, fg);
         let text_x = rect.min.x + self.s.space_3;
         let avail_text =
             (rect.width() - self.s.space_3 * 2.0 - caret_galley.size().x - self.s.space_2).max(0.0);
-        let label_galley = ui.painter().layout(
-            self.current_label.clone(),
-            TextRole::BodyS.font_id(),
-            fg,
-            avail_text,
-        );
+        let label_galley = single_line_label(&painter, self.current_label, avail_text, fg);
         painter.galley(
             egui::pos2(text_x, rect.center().y - label_galley.size().y / 2.0),
             label_galley,
@@ -264,7 +269,8 @@ impl SelectFrame<'_> {
         response: &Response,
         selected: &mut Option<usize>,
         highlighted: Option<usize>,
-    ) {
+    ) -> Option<usize> {
+        let mut activated = None;
         let popover = Popover::new(self.popover_id).below().max_width(260.0);
         let _popover_resp = popover.show(ui, response, |ui| {
             let mut filter: String =
@@ -274,18 +280,25 @@ impl SelectFrame<'_> {
 
             ui.horizontal(|ui| {
                 if self.searchable {
+                    let clear_width = if self.clearable {
+                        crate::Size::Md.row_height_for(self.d) + ui.spacing().item_spacing.x
+                    } else {
+                        0.0
+                    };
                     let tf = TextField::new(&mut filter)
-                        .placeholder("Search…")
-                        .desired_width(ui.available_width());
+                        .placeholder(self.search_placeholder)
+                        .desired_width((ui.available_width() - clear_width).max(0.0));
                     let _ = tf.show(ui);
                 }
                 if self.clearable
                     && ui
-                        .add(Button::icon(egui_phosphor::regular::X).with_tooltip("Clear"))
+                        .add(
+                            Button::icon(egui_phosphor::regular::X)
+                                .with_tooltip(self.clear_label.to_owned()),
+                        )
                         .clicked()
                 {
                     *selected = None;
-                    ui.ctx().data_mut(|dd| dd.remove::<String>(self.filter_key));
                     Popover::close_by_id(ui.ctx(), self.popover_id);
                 }
             });
@@ -294,8 +307,6 @@ impl SelectFrame<'_> {
             }
 
             let visible_now = visible_positions(self.flat_options, &filter);
-            let mut scroll_target: Option<Rect> = None;
-
             egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
                 for pos in visible_now {
                     match &self.flat_options[pos] {
@@ -314,6 +325,14 @@ impl SelectFrame<'_> {
                             );
                             let is_selected = *selected == Some(*index);
                             let is_highlighted = highlighted == Some(pos);
+                            row_response.widget_info(|| {
+                                WidgetInfo::selected(
+                                    Role::ListBoxOption,
+                                    ui.is_enabled(),
+                                    is_selected,
+                                    label,
+                                )
+                            });
                             paint_option_row(
                                 ui,
                                 row_rect,
@@ -325,23 +344,25 @@ impl SelectFrame<'_> {
                             );
                             if row_response.clicked() {
                                 *selected = Some(*index);
+                                activated = Some(*index);
                                 ui.ctx().data_mut(|dd| {
-                                    dd.remove::<String>(self.filter_key);
                                     dd.insert_temp(self.highlight_key, Some(pos));
                                 });
                                 Popover::close_by_id(ui.ctx(), self.popover_id);
                             }
+                            if let Some(tooltip) = self.option_tooltip {
+                                row_response.on_hover_ui(|ui| {
+                                    ui.label(tooltip(ui, *index));
+                                });
+                            }
                             if is_highlighted && should_scroll {
-                                scroll_target = Some(row_rect);
+                                ui.scroll_to_rect(row_rect, Some(Align::Center));
                             }
                         },
                     }
                 }
             });
 
-            if let Some(target) = scroll_target {
-                ui.scroll_to_rect(target, Some(Align::Center));
-            }
             // Clear the one-shot scroll request whether or not the highlighted
             // row was visible this frame.
             ui.ctx().data_mut(|dd| dd.insert_temp(self.scroll_key, false));
@@ -350,22 +371,27 @@ impl SelectFrame<'_> {
                 dd.insert_temp(self.filter_key, filter);
             });
         });
+        activated
     }
 
     /// Persist open state for the next frame's open-transition, then finish
     /// the response and attach the accessibility info.
     fn finish(&self, ui: &egui::Ui, response: Response, selected: Option<usize>) -> Response {
         let still_open = Popover::is_open(ui.ctx(), self.popover_id);
-        ui.ctx().data_mut(|dd| dd.insert_temp(self.was_open_key, still_open));
+        ui.ctx().data_mut(|dd| {
+            dd.insert_temp(self.was_open_key, still_open);
+            if !still_open {
+                dd.remove::<String>(self.filter_key);
+            }
+        });
 
         let response = finish_response(ui, response, "");
-        let accessible = self.current_label.clone();
         response.widget_info(|| {
             WidgetInfo::selected(
                 Role::ComboBox,
                 ui.is_enabled(),
                 selected.is_some(),
-                accessible.clone(),
+                self.current_label,
             )
         });
         response
@@ -446,18 +472,28 @@ impl Widget for Select<'_> {
             selected,
             flat_options,
             placeholder,
+            width,
             searchable,
+            search_placeholder,
             clearable,
+            clear_label,
+            option_tooltip,
+            on_select,
         } = self;
+        let initial_selection = *selected;
 
         let t = theme(ui);
         let s = crate::spatial(ui);
         let d = density(ui);
 
-        let frame = SelectFrame {
+        let mut frame = SelectFrame {
             flat_options: &flat_options,
+            width,
             searchable,
+            search_placeholder,
             clearable,
+            clear_label,
+            option_tooltip,
             t,
             s,
             d,
@@ -467,14 +503,7 @@ impl Widget for Select<'_> {
             scroll_key: id.with("__scroll"),
             was_open_key: id.with("__was_open"),
             trigger_id: id.with("__trigger"),
-            current_label: match *selected {
-                Some(idx) => flat_options
-                    .iter()
-                    .find_map(|opt| opt.label().filter(|_| opt.index() == Some(idx)))
-                    .unwrap_or(placeholder),
-                None => placeholder,
-            }
-            .to_owned(),
+            current_label: selection_label(&flat_options, *selected, placeholder),
         };
 
         // ── Layout / trigger geometry ────────────────────────────────────
@@ -489,20 +518,25 @@ impl Widget for Select<'_> {
         let key_commit = frame.consume_commit_keys(ui, keyboard_active);
 
         // ── Trigger allocation & interaction ─────────────────────────────
-        let (rect, response, has_focus) = frame.interact_trigger(ui, size);
+        let (rect, mut response, has_focus) = frame.interact_trigger(ui, size);
 
         // ── Highlight state + keyboard navigation ────────────────────────
-        let filter: String =
-            ui.ctx().data(|dd| dd.get_temp::<String>(frame.filter_key).unwrap_or_default());
-        let visible = visible_positions(frame.flat_options, &filter);
+        let showing_options = popover_open || response.clicked();
+        let mut visible = Vec::new();
+        if showing_options {
+            let filter: String =
+                ui.ctx().data(|dd| dd.get_temp::<String>(frame.filter_key).unwrap_or_default());
+            visible = visible_positions(frame.flat_options, &filter);
+            visible.retain(|&position| frame.flat_options[position].index().is_some());
+        }
 
-        let mut highlighted = frame.resolve_highlight(ui, popover_open, *selected, &visible);
+        let mut highlighted = frame.resolve_highlight(ui, showing_options, *selected, &visible);
         let mut pending_scroll =
             frame.scroll_requested(ui, was_open, popover_open, response.clicked());
 
         let mut close_requested = handle_nav_keys(
             ui,
-            has_focus,
+            has_focus && popover_open,
             popover_open,
             &visible,
             &mut highlighted,
@@ -532,7 +566,14 @@ impl Widget for Select<'_> {
         });
 
         // ── Dropdown panel ───────────────────────────────────────────────
-        frame.show_dropdown(ui, &response, &mut *selected, highlighted);
+        let clicked_index = frame.show_dropdown(ui, &response, &mut *selected, highlighted);
+        if let (Some(index), Some(action)) = (commit_index.or(clicked_index), on_select) {
+            action(index);
+        }
+        if initial_selection != *selected {
+            response.mark_changed();
+            frame.current_label = selection_label(&flat_options, *selected, placeholder);
+        }
 
         // ── Trigger visuals ──────────────────────────────────────────────
         frame.paint_trigger(ui, rect, &response, has_focus, *selected);

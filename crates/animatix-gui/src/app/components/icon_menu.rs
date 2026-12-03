@@ -6,10 +6,7 @@ pub(crate) fn icon_menu<R>(
     label: &str,
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::Response {
-    let response = ui.add(crate::app::components::button::Button::icon(icon));
-    egui::Popup::menu(&response).show(contents);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
-    response.on_hover_text(label)
+    eparts::icon_menu(ui, icon, label, contents)
 }
 
 #[cfg(test)]

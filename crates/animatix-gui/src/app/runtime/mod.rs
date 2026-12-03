@@ -5,7 +5,6 @@ use eparts::{ThemeRegistry, ThemeRegistryWatcher, ThemeRegistryWatcherEvent};
 use super::*;
 use crate::app::audio::AudioEngine;
 use crate::app::commands::{Command, ShellAction, ViewAction};
-use crate::app::design_tokens::spatial::spatial_from_ctx;
 use crate::app::persistence::{
     clear_app_state, load_app_state, load_workspace_persistence, persistence_path, save_app_state,
 };
@@ -20,21 +19,14 @@ struct AnimatixApp {
     system_is_dark: Option<bool>,
     /// Last time the OS theme was probed (periodic re-detect for Auto mode).
     last_theme_probe: Option<std::time::Instant>,
-    /// The theme choice applied on the previous frame, to avoid redundant work.
-    applied_theme_signature: Option<(eparts::AppThemeChoice, Option<bool>)>,
-    /// The motion preference applied on the previous frame, to avoid redundant work.
-    applied_motion_preference: Option<bool>,
-    /// The density applied on the previous frame, to avoid redundant work.
-    applied_density: Option<eparts::Density>,
+    /// The last resolved appearance, so stock egui and eparts update together.
+    applied_setup: eparts::HostSetup,
     /// Loaded JSON theme registry when `theme-json` is enabled.
     #[cfg(feature = "theme-json")]
     theme_registry: Option<ThemeRegistry>,
     /// Live watcher for the configured JSON theme directory.
     #[cfg(feature = "theme-json")]
     theme_registry_watcher: Option<ThemeRegistryWatcher>,
-    /// Last theme registry error, surfaced in Settings.
-    #[cfg(feature = "theme-json")]
-    theme_error: Option<String>,
     /// Opt-in JSONL perf telemetry sink (`--perf-log`).
     perf_log: Option<crate::app::perf_log::PerfLogSink>,
     /// Bounded whole-window screenshot session (`ANIMATIX_SCREENSHOT`), used for

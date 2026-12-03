@@ -35,6 +35,7 @@ pub(super) fn seed_environment(
         timeline.asset_cache = cache;
         let assets = std::sync::Arc::make_mut(&mut timeline.asset_cache);
         assets.invalidate_changed_assets();
+        assets.set_visual_source_observation(options.observe_visual_sources);
         assets.clear_transcript_dependencies();
     }
     if let Some(source_path) = options.function_scope {

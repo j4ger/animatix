@@ -18,7 +18,7 @@ pub(crate) mod source_timing;
 mod timing;
 
 #[cfg(test)]
-mod import_watch_tests;
+mod build_source_watch_tests;
 #[cfg(test)]
 mod tests;
 
@@ -94,6 +94,6 @@ pub struct DocumentSession {
     cached_expanded: Option<
         Result<animatix_syntax::module::ExpandedProgram, animatix_syntax::module::ExpansionError>,
     >,
-    pub(crate) import_sources: DiskSources,
-    pub(crate) import_watches_dirty: bool,
+    pub(crate) build_sources: DiskSources,
+    pub(crate) build_source_watches_dirty: bool,
 }

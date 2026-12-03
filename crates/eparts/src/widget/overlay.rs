@@ -13,6 +13,21 @@
 
 use egui::{Context, Id, Order, Rect, Response, Ui};
 
+fn native_popup_active(ctx: &Context) -> bool {
+    // `any_popup_open` observes popups registered during the current pass and
+    // remains true after a Popup handles Escape. `Popup::is_any_open` observes
+    // the memory-backed toggle before a popup has been shown in this pass.
+    ctx.any_popup_open() || egui::Popup::is_any_open(ctx)
+}
+
+/// Whether a native egui popup owns dismissal for this pass.
+///
+/// This remains true for the pass on which a popup closes, allowing an
+/// eparts overlay behind it to leave Escape and outside clicks alone.
+pub fn native_popup_open(ctx: &Context) -> bool {
+    native_popup_active(ctx)
+}
+
 /// Dismissal priority: `Dialog` < `Popover` < `Tooltip`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OverlayLayer {
@@ -40,59 +55,106 @@ fn overlay_registry_key() -> Id {
     Id::unique("eparts_overlay_registry")
 }
 
-/// Register `id` at `layer`; a re-push moves it to the end (newest wins).
-pub fn push_overlay(ctx: &Context, id: Id, layer: OverlayLayer) {
-    ctx.data_mut(|data| {
-        let mut registry: Vec<(Id, OverlayLayer)> =
-            data.get_temp(overlay_registry_key()).unwrap_or_default();
+#[derive(Clone, Copy)]
+struct OverlayEntry {
+    id: Id,
+    layer: OverlayLayer,
+    last_seen: Option<u64>,
+}
 
-        registry.retain(|(existing_id, _)| *existing_id != id);
-        registry.push((id, layer));
-        data.insert_temp(overlay_registry_key(), registry);
+impl OverlayEntry {
+    fn active(self, frame: u64) -> bool {
+        // Previous-frame overlays can still own input before they are redrawn.
+        self.last_seen.is_none_or(|last_seen| frame.saturating_sub(last_seen) <= 1)
+    }
+}
+
+fn active_registry(ctx: &Context) -> Vec<OverlayEntry> {
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|data| {
+        let key = overlay_registry_key();
+        let mut entries: Vec<OverlayEntry> = data.get_temp(key).unwrap_or_default();
+        let previous_count = entries.len();
+        entries.retain(|entry| entry.active(frame));
+        if entries.len() != previous_count {
+            data.insert_temp(key, entries.clone());
+        }
+        entries
+    })
+}
+
+/// Register an app-managed overlay until it calls [`remove_overlay`].
+/// Re-registering moves it to the end so it wins ties at the same layer.
+pub fn push_overlay(ctx: &Context, id: Id, layer: OverlayLayer) {
+    register_overlay(
+        ctx,
+        OverlayEntry {
+            id,
+            layer,
+            last_seen: None,
+        },
+    );
+}
+
+/// Track an eparts overlay for as long as its host renders it.
+pub(crate) fn touch_overlay(ctx: &Context, id: Id, layer: OverlayLayer) {
+    register_overlay(
+        ctx,
+        OverlayEntry {
+            id,
+            layer,
+            last_seen: Some(ctx.cumulative_frame_nr()),
+        },
+    );
+}
+
+pub(crate) fn is_registered(ctx: &Context, id: Id) -> bool {
+    active_registry(ctx).iter().any(|entry| entry.id == id)
+}
+
+fn register_overlay(ctx: &Context, entry: OverlayEntry) {
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|data| {
+        let key = overlay_registry_key();
+        let mut entries: Vec<OverlayEntry> = data.get_temp(key).unwrap_or_default();
+        entries.retain(|existing| existing.active(frame));
+        if let Some(index) = entries.iter().position(|existing| existing.id == entry.id) {
+            if entry.last_seen.is_some() {
+                entries[index] = entry;
+                data.insert_temp(key, entries);
+                return;
+            }
+            entries.remove(index);
+        }
+        entries.push(entry);
+        data.insert_temp(key, entries);
     });
 }
 
-/// Remove `id`; call once the overlay has fully dismissed (after any closing animation).
+/// Remove an overlay after dismissal, including any exit animation.
 pub fn remove_overlay(ctx: &Context, id: Id) {
     ctx.data_mut(|data| {
-        let Some(mut registry): Option<Vec<(Id, OverlayLayer)>> =
-            data.get_temp(overlay_registry_key())
-        else {
-            return;
-        };
-        registry.retain(|(existing_id, _)| *existing_id != id);
-        data.insert_temp(overlay_registry_key(), registry);
+        let key = overlay_registry_key();
+        if let Some(mut entries) = data.get_temp::<Vec<OverlayEntry>>(key) {
+            entries.retain(|entry| entry.id != id);
+            data.insert_temp(key, entries);
+        }
     });
 }
 
 /// Whether an interactive overlay should get Escape before its page.
 pub fn has_open_overlay(ctx: &Context) -> bool {
-    ctx.data(|data| {
-        data.get_temp::<Vec<(Id, OverlayLayer)>>(overlay_registry_key())
-            .is_some_and(|entries| entries.iter().any(|(_, layer)| *layer != OverlayLayer::Tooltip))
-    })
+    active_registry(ctx).iter().any(|entry| entry.layer != OverlayLayer::Tooltip)
+        || native_popup_active(ctx)
 }
 
-/// True if `id` is topmost: highest [`OverlayLayer`] priority, ties broken by
-/// the most recent [`push_overlay`].
+/// True if `id` is topmost. The most recently registered entry wins ties at
+/// the same layer.
 pub fn is_topmost(ctx: &Context, id: Id) -> bool {
-    ctx.data(|data| {
-        let registry: Vec<(Id, OverlayLayer)> =
-            data.get_temp(overlay_registry_key()).unwrap_or_default();
-
-        let topmost = registry.iter().max_by(|a, b| {
-            a.1.cmp(&b.1)
-                // Ties break by insertion order (most recent wins).
-                .then_with(|| {
-                    registry
-                        .iter()
-                        .position(|(i, _)| i == &a.0)
-                        .cmp(&registry.iter().position(|(i, _)| i == &b.0))
-                })
-        });
-
-        topmost.map(|(top_id, _)| *top_id == id).unwrap_or(false)
-    })
+    active_registry(ctx)
+        .iter()
+        .max_by_key(|entry| entry.layer)
+        .is_some_and(|entry| entry.id == id)
 }
 
 /// True on the frame Escape is pressed and `id` is the topmost overlay;
@@ -105,13 +167,25 @@ pub fn escape_pressed(ctx: &Context, id: Id) -> bool {
     if !is_topmost(ctx, id) {
         return false;
     }
-    ctx.input(|input| input.key_pressed(egui::Key::Escape))
+    // Native egui menus/popups own Escape. Their close path does not consume
+    // the key event, therefore this check also covers the frame immediately
+    // after the popup has cleared its own open state.
+    if native_popup_active(ctx) {
+        return false;
+    }
+    ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
 }
 
 /// True if a primary click (press + release) completed this frame outside
 /// `content_rect`. `response` is accepted for API symmetry only; it does not
 /// gate the check.
 pub fn clicked_outside(_ui: &Ui, content_rect: Rect, _response: &Response) -> bool {
+    // A click outside a native popup closes that popup first. Do not let the
+    // same pointer event dismiss the eparts overlay behind it.
+    if native_popup_active(_ui.ctx()) {
+        return false;
+    }
+
     let Some(pointer) = _ui.ctx().input(|i| Some(i.pointer.clone())) else {
         return false;
     };
@@ -226,6 +300,33 @@ mod tests {
     }
 
     #[test]
+    fn missing_overlay_is_pruned_after_one_grace_frame() {
+        let ctx = Context::default();
+        let id = Id::unique("stale");
+        touch_overlay(&ctx, id, OverlayLayer::Dialog);
+
+        let _ = crate::run_ui(&ctx, egui::RawInput::default(), |_| {});
+        assert!(has_open_overlay(&ctx), "one skipped frame is a grace period");
+
+        let _ = crate::run_ui(&ctx, egui::RawInput::default(), |_| {});
+        assert!(!has_open_overlay(&ctx), "unrendered overlays must not block Escape forever");
+    }
+
+    #[test]
+    fn app_managed_registration_lasts_until_removed() {
+        let ctx = Context::default();
+        let id = Id::unique("app_managed");
+        push_overlay(&ctx, id, OverlayLayer::Dialog);
+
+        for _ in 0..3 {
+            let _ = crate::run_ui(&ctx, egui::RawInput::default(), |_| {});
+        }
+        assert!(is_topmost(&ctx, id));
+        remove_overlay(&ctx, id);
+        assert!(!has_open_overlay(&ctx));
+    }
+
+    #[test]
     fn re_push_overlay_moves_to_end() {
         let ctx = Context::default();
         let d1 = Id::unique("d1");
@@ -257,6 +358,7 @@ mod tests {
 
         let triggered = escape_pressed(&ctx, id);
         assert!(triggered, "topmost overlay should see Escape press");
+        assert!(!escape_pressed(&ctx, id), "Escape should be consumed once");
     }
 
     #[test]
@@ -296,6 +398,104 @@ mod tests {
         });
         let none_id = Id::unique("none");
         assert!(!escape_pressed(&ctx, none_id));
+    }
+
+    #[test]
+    fn native_popup_gets_escape_before_eparts_overlay() {
+        let ctx = Context::default();
+        let overlay = Id::unique("dialog");
+        let popup = Id::unique("native_popup");
+        push_overlay(&ctx, overlay, OverlayLayer::Dialog);
+        egui::Popup::open_id(&ctx, popup);
+        ctx.input_mut(|i| {
+            i.events.push(egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+        });
+
+        assert!(!escape_pressed(&ctx, overlay));
+
+        egui::Popup::close_all(&ctx);
+    }
+
+    #[test]
+    fn native_popup_protection_expires_after_the_close_pass() {
+        let ctx = Context::default();
+        let overlay = Id::unique("dialog_expiry");
+        let popup = Id::unique("native_popup_expiry");
+        push_overlay(&ctx, overlay, OverlayLayer::Dialog);
+        egui::Popup::open_id(&ctx, popup);
+
+        let escape_input = || egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut parent_closed = false;
+        let _ = crate::run_ui(&ctx, escape_input(), |ui| {
+            parent_closed = escape_pressed(ui.ctx(), overlay);
+        });
+        assert!(!parent_closed, "open native popup owns the first Escape");
+
+        egui::Popup::close_all(&ctx);
+        let _ = crate::run_ui(&ctx, escape_input(), |ui| {
+            parent_closed = escape_pressed(ui.ctx(), overlay);
+        });
+        assert!(parent_closed, "the next pass reaches the parent overlay");
+    }
+
+    #[test]
+    fn native_popup_escape_does_not_bubble_to_parent_in_same_pass() {
+        let ctx = Context::default();
+        let overlay = Id::unique("dialog_popup_pass");
+        let popup = Id::unique("native_popup_pass");
+        push_overlay(&ctx, overlay, OverlayLayer::Dialog);
+        egui::Popup::open_id(&ctx, popup);
+
+        let escape_input = || egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut parent_closed = false;
+        let _ = crate::run_ui(&ctx, egui::RawInput::default(), |ui| {
+            let trigger = ui.button("menu");
+            egui::Popup::menu(&trigger).id(popup).show(|ui| ui.label("item"));
+            touch_overlay(ui.ctx(), overlay, OverlayLayer::Dialog);
+            parent_closed = escape_pressed(ui.ctx(), overlay);
+        });
+        assert!(!parent_closed);
+
+        let _ = crate::run_ui(&ctx, escape_input(), |ui| {
+            let trigger = ui.button("menu");
+            egui::Popup::menu(&trigger).id(popup).show(|ui| ui.label("item"));
+            touch_overlay(ui.ctx(), overlay, OverlayLayer::Dialog);
+            parent_closed = escape_pressed(ui.ctx(), overlay);
+        });
+        assert!(!parent_closed, "native Popup owns Escape for its close pass");
+        assert!(!egui::Popup::is_any_open(&ctx,));
+
+        let _ = crate::run_ui(&ctx, escape_input(), |ui| {
+            let trigger = ui.button("menu");
+            egui::Popup::menu(&trigger).id(popup).show(|ui| ui.label("item"));
+            touch_overlay(ui.ctx(), overlay, OverlayLayer::Dialog);
+            parent_closed = escape_pressed(ui.ctx(), overlay);
+        });
+        assert!(parent_closed, "the next Escape reaches the parent overlay");
     }
 
     #[test]

@@ -28,18 +28,18 @@ pub struct LoadedProgramResult {
 }
 
 impl DocumentSession {
-    pub(crate) fn record_imports(&mut self, sources: DiskSources, replace: bool) {
+    pub(crate) fn record_build_sources(&mut self, sources: DiskSources, replace: bool) {
         if replace {
-            self.import_sources = sources;
+            self.build_sources = sources;
         } else {
-            self.import_sources.extend(sources);
+            self.build_sources.extend(sources);
         }
-        self.import_watches_dirty = true;
+        self.build_source_watches_dirty = true;
     }
 
-    pub(crate) fn refresh_imports(&mut self) -> bool {
+    pub(crate) fn refresh_build_sources(&mut self) -> bool {
         let mut changed = false;
-        for (path, observation) in &mut self.import_sources {
+        for (path, observation) in &mut self.build_sources {
             changed |= observation.refresh_if_changed(path);
         }
         changed
@@ -118,8 +118,8 @@ impl DocumentSession {
             last_source_hash: None,
             last_expansion_hash: 0,
             cached_expanded: None,
-            import_sources: Default::default(),
-            import_watches_dirty: true,
+            build_sources: Default::default(),
+            build_source_watches_dirty: true,
         }
     }
 
@@ -180,7 +180,7 @@ impl DocumentSession {
             Some(&self.source_text),
             None,
         );
-        self.record_imports(graph.into_disk_sources(), loaded.is_ok());
+        self.record_build_sources(graph.into_disk_sources(), loaded.is_ok());
         let (mut raw, program) = loaded?;
         let type_diagnostics =
             raw.typecheck_with_callables(self.extension_context.callable_descriptors());

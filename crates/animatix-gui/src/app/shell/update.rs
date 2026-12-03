@@ -9,16 +9,16 @@ impl GuiShell {
             .workspace_store
             .media_watch
             .changed(app_time, revision, || source.document.narration_asset_paths());
-        let subscriptions_changed = std::mem::take(&mut source.document.import_watches_dirty);
-        let import_changed = self.workspace_store.import_watch.update(
-            &source.document.import_sources,
+        let subscriptions_changed = std::mem::take(&mut source.document.build_source_watches_dirty);
+        let build_source_changed = self.workspace_store.build_source_watch.update(
+            &source.document.build_sources,
             subscriptions_changed,
             app_time,
             self.workspace_store.file_repaint.as_ref(),
-        ) && source.document.refresh_imports();
+        ) && source.document.refresh_build_sources();
         if media_changed {
             self.schedule_external_rebuild(app_time);
-        } else if import_changed {
+        } else if build_source_changed {
             self.schedule_external_rebuild(
                 app_time + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
             );
@@ -26,18 +26,12 @@ impl GuiShell {
         if let Some(ref mut reloader) = self.workspace_store.hot_reloader {
             match reloader.update(app_time) {
                 ReloadStatus::ShouldReload { path: _ } => {
-                    // A successful local save also generates a filesystem event. Preserve
-                    // the editor selection and the current build when disk already matches.
+                    // A local save also emits a filesystem event.
                     if std::fs::read_to_string(self.document_store.source.file_path())
                         .is_ok_and(|disk| disk == self.document_store.source.text())
                     {
                         return;
                     }
-                    // LiveDocument: editor is the source of truth. If the editor
-                    // has unsaved changes, route through the unsaved-changes dialog so
-                    // the user can Save (which overwrites the on-disk edit) or Discard
-                    // (which loads the external change). Guard with is_open to avoid
-                    // re-prompting every frame while the watcher keeps firing.
                     if self.document_store.source.document.is_dirty {
                         if !self.ui_store.unsaved_changes.is_open {
                             self.ui_store.unsaved_changes.open(

@@ -46,6 +46,23 @@ pub(super) fn step_highlight(
     visible.get(next).copied()
 }
 
+pub(super) fn single_line_label(
+    painter: &egui::Painter,
+    label: &str,
+    width: f32,
+    color: egui::Color32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        label.to_owned(),
+        TextRole::BodyS.font_id(),
+        color,
+    );
+    job.wrap.max_width = width.max(0.0);
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    painter.layout_job(job)
+}
+
 /// Paint one option row using the `theme.components.list.*` slots.
 pub(super) fn paint_option_row(
     ui: &egui::Ui,
@@ -75,11 +92,10 @@ pub(super) fn paint_option_row(
     } else {
         t.palette.text.primary
     };
-    painter.text(
-        egui::pos2(rect.min.x + s.space_3, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        label,
-        TextRole::BodyS.font_id(),
+    let galley = single_line_label(&painter, label, rect.width() - s.space_3 * 2.0, fg);
+    painter.galley(
+        egui::pos2(rect.min.x + s.space_3, rect.center().y - galley.size().y / 2.0),
+        galley,
         fg,
     );
 }

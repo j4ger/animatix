@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
 
-mod imports;
-pub(crate) use imports::ImportWatcher;
+mod build_sources;
+pub(crate) use build_sources::BuildSourceWatcher;
 
 #[derive(Default)]
 struct WakeFilter {

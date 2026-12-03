@@ -216,8 +216,27 @@ fn outline_scene_choice_keeps_layers_in_place_and_hides_in_single_scene() {
     );
     store.source.document.active_scene = selected;
     let second = nav.frame(&store.source.document, vec![]);
-    assert!(label_center(&second, "Diagram").y < label_center(&second, "graph_rect").y);
+    let picker = label_center(&second, "Diagram");
+    assert!(picker.y < label_center(&second, "graph_rect").y);
     assert!(!second.iter().any(|s| s.galley.job.text == "title_rect"));
+
+    for down in [true, false] {
+        nav.frame(&store.source.document, press(picker, down));
+    }
+    nav.frame(
+        &store.source.document,
+        vec![Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    assert!(matches!(
+        nav.commands.pop_front(),
+        Some(ShellAction::Command(Command::SelectScene(name))) if name == "Diagram"
+    ));
 
     let graph_label = label_center(&second, "graph_rect");
     for down in [true, false] {

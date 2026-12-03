@@ -1,7 +1,8 @@
 //! Configurable source formatter for `.amx` files.
 //!
-//! [`Formatter::format_source`] preserves source comments when formatting parsed
-//! files. [`Formatter::format`] serializes the AST alone.
+//! [`Formatter::format_source`](crate::formatter::Formatter::format_source)
+//! preserves source comments when formatting parsed files.
+//! [`Formatter::format`](crate::formatter::Formatter::format) serializes the AST alone.
 //!
 //! # Examples
 //!
