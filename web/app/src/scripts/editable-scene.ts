@@ -91,7 +91,7 @@ function bindEditableScene(sample: HTMLElement) {
   let reading = workspace;
   let buildTimer: number | undefined;
   let buildPending = false;
-  let replaySource: string | undefined;
+  let replaySource: {source: string; time: number} | undefined;
   let downloadUrl: string | undefined;
   let projectExport: {controller: AbortController; source: string; path: string} | undefined;
   let projectMessage: {source: string; path: string; message: string} | undefined;
@@ -151,9 +151,9 @@ function bindEditableScene(sample: HTMLElement) {
     }
     // Keep older embedded tutorials' standalone layout behavior. In the
     // Playground the source action promises exactly the visible draft.
-    const portable = workspace ? source : withFilmLayout(source, sharedLayout, carriage);
-    const edited = workspace && source !== canonical;
-    if (workspace || portable !== canonical) downloadUrl = URL.createObjectURL(new Blob([portable], {type: 'text/plain'}));
+    const portable = projectDownload ? source : withFilmLayout(source, sharedLayout, carriage);
+    const edited = Boolean(projectDownload) && source !== canonical;
+    if (projectDownload || portable !== canonical) downloadUrl = URL.createObjectURL(new Blob([portable], {type: 'text/plain'}));
     download.href = downloadUrl ?? path;
     download.download = downloadFilename(id, edited);
     if (workspace) filename.textContent = download.download;
@@ -467,7 +467,7 @@ function bindEditableScene(sample: HTMLElement) {
       return;
     }
     const submitted = editor.value;
-    const replay = submitted === replaySource;
+    const replay = replaySource?.source === submitted ? replaySource : undefined;
     replaySource = undefined;
     if (submitted === compiled) {
       renderDiagnostics();
@@ -490,7 +490,7 @@ function bindEditableScene(sample: HTMLElement) {
       timeline.setDocument(preview);
       updateKeyframes();
       if (replay && editor.value === submitted) {
-        seek(0);
+        seek(replay.time);
         play();
       } else {
         seconds = Math.min(seconds, preview.duration);
@@ -645,14 +645,14 @@ function bindEditableScene(sample: HTMLElement) {
     editor.scrollTop = draft.scroll;
   }
 
-  function changeParameter(name: string, value: number) {
+  function changeParameter(name: string, value: number, replayFrom = 0) {
     const source = withOverride(editor.value, name, value);
     cancelQueuedBuild();
     clearDiagnostics();
     if (presetStatus) presetStatus.textContent = '';
     editor.value = source;
     renderSource();
-    replaySource = source;
+    replaySource = {source, time: replayFrom};
     buildPending = true;
     return player ? buildDraft() : busy ? Promise.resolve() : start(false);
   }
@@ -661,6 +661,18 @@ function bindEditableScene(sample: HTMLElement) {
   inspect.addEventListener('click', () => {
     if (panel.hidden) showSource();
     else setPanel(false);
+  });
+  sample.querySelector<HTMLButtonElement>('[data-experiment-token]')?.addEventListener('click', event => {
+    const {experimentToken, experimentTime, experimentValue} = (event.currentTarget as HTMLButtonElement).dataset;
+    const lines = editor.value.split('\n');
+    const line = lines.findIndex(text => text.includes(experimentToken!));
+    showSource();
+    if (player) seek(Number(experimentTime));
+    if (line >= 0) {
+      const start = lines[line].indexOf(experimentToken!);
+      const offset = experimentValue ? experimentToken!.lastIndexOf(experimentValue) : -1;
+      selectLine(line + 1, start + Math.max(offset, 0), offset >= 0 ? experimentValue!.length : experimentToken!.length);
+    }
   });
   slider.addEventListener('change', revealCurrentCell);
   replayEdit?.addEventListener('click', () => {
@@ -693,7 +705,7 @@ function bindEditableScene(sample: HTMLElement) {
     if (!player || busy || !presetStatus) return;
     const hadFocus = document.activeElement === preset;
     try {
-      void changeParameter(preset.name, Number(preset.value)).finally(() => {
+      void changeParameter(preset.name, Number(preset.value), Number(preset.dataset.replayFrom || 0)).finally(() => {
         if (hadFocus && !preset.disabled && document.activeElement === document.body) {
           preset.focus({preventScroll: true});
         }

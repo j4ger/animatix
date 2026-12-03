@@ -1,0 +1,67 @@
+---
+import EditableScene from './EditableScene.astro';
+import type {homeFilms} from '../lib/home-films';
+import {choose, pageLanguage} from '../lib/language';
+import {sceneSource} from '../lib/scene-source';
+import {ui} from '../lib/ui';
+
+interface Props {
+  film: ReturnType<typeof homeFilms>[number];
+  hero?: boolean;
+}
+const {film, hero = false} = Astro.props;
+const language = pageLanguage(Astro.currentLocale);
+const copy = (en: string, zh: string) => choose(language, en, zh);
+const {t} = ui(language);
+const {id, title, width, height, duration} = film;
+const media = film.localized && language === 'zh' ? `${id}-zh-Hans` : id;
+const experiment = id === 'wagon-wheel' ? {
+  token: 'sample.band.opacity = 1', time: 14, from: '1', to: '0',
+  prompt: copy('Hide the tread strip. Can you still tell which way the spokes seem to move?', '把胎纹带藏起来，还看得出辐条像在往哪边转吗？'),
+} : id === 'three-shadows' ? {
+  token: 'study.solid.view = perspective', time: 16.8, from: 'perspective', to: 'overhead',
+  prompt: copy('End with an overhead view. Compare the solid with the round print on the left.', '把最后一镜改成俯视，再对照左边的圆形投影。'),
+} : undefined;
+const preset = id === 'rain-umbrella' ? {
+  name: 'run_speed', time: 14, title: copy('Final speed', '最后一段的步速'),
+  prompt: copy('At 2 m/s, the walker keeps pace with the rain. Where does it appear to fall from?', '试试 2 m/s。人与雨的横向速度一样，雨看起来从哪儿落下？'),
+  items: ['1', '2', '4'], defaultValue: '4', unit: ' m/s',
+} : id === 'quiet-carriage' ? {
+  name: 'speaker_level', time: 8, title: copy('Speaker strength', '耳机的反向声波'),
+  prompt: copy('Try half strength. Watch what remains in the sum at the ear.', '把反向声波减半，看看耳朵位置还剩多少波动。'),
+  items: ['0.5', '1'], defaultValue: '1', unit: '×',
+} : undefined;
+---
+<EditableScene {id} {title} {width} {height} {duration} autoplay={hero} project
+  source={sceneSource(id)} posterPath={`content/posters/${media}.webp`}
+  recording recordingPath={`content/previews/${media}.mp4`}>
+  {hero && experiment && <p slot="source-actions" class="hero-experiment">
+    {experiment.prompt}
+    <button type="button" class="button" data-experiment-token={experiment.token}
+      data-experiment-time={experiment.time} data-experiment-value={experiment.from}>{copy('Find the line', '定位这一行')}</button>
+  </p>}
+  {!hero && experiment && <div slot="presets" class="film-experiment">
+    <p>{experiment.prompt} <code>{experiment.from}</code> → <code>{experiment.to}</code></p>
+    <button type="button" class="button" data-experiment-token={experiment.token} data-experiment-time={experiment.time} data-experiment-value={experiment.from}>
+      {copy('Find the line', '定位这一行')} <span aria-hidden="true">→</span>
+    </button>
+  </div>}
+  {!hero && preset && <div slot="presets" class="scene-presets film-experiment">
+    <p>{preset.prompt}</p>
+    <label>{preset.title}
+      <select data-scene-preset name={preset.name} data-replay-from={preset.time} disabled>
+        <option value="" hidden disabled>{t('web-custom')}</option>
+        {preset.items.map(value => <option {value} selected={value === preset.defaultValue}>{value}{preset.unit}</option>)}
+      </select>
+    </label>
+    <p class="source-status" role="status"></p>
+  </div>}
+</EditableScene>
+
+<style>
+  .film-experiment { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; padding: 12px 16px; border-top: 1px solid var(--line); font-size: .88rem; }
+  .hero-experiment { margin: 0; font-size: .84rem; }
+  .film-experiment p { margin: 0; line-height: 1.5; }
+  .film-experiment .source-status:empty { display: none; }
+  .film-experiment code { white-space: nowrap; }
+</style>

@@ -1,4 +1,22 @@
 ---
-import {url} from '../../lib/content';
-return Astro.redirect(url('#examples'), 301);
+import Page from '../../layouts/Page.astro';
+import {pageUrl, works} from '../../lib/content';
+import {homeFilms} from '../../lib/home-films';
+import {workCopy} from '../../lib/catalog-zh';
+import {choose, pageLanguage} from '../../lib/language';
+const language = pageLanguage(Astro.currentLocale);
+const title = choose(language, 'Example library', '示例库');
+const groups = [
+  {title: choose(language, 'Explainers', '讲解动画'), items: homeFilms(language).map(film => ({title: film.title, path: `films/${film.id}/`}))},
+  {title: choose(language, 'Motion studies', '动效示例'), items: works.map(work => ({title: choose(language, work.title, workCopy[work.id].title), path: `showcase/${work.id}/`}))},
+];
 ---
+<Page {title}>
+  <div class="guide">
+    <h1>{title}</h1>
+    {groups.map(group => <section>
+      <h2>{group.title}</h2>
+      <ul>{group.items.map(item => <li><a href={pageUrl(language, item.path)}>{item.title}</a></li>)}</ul>
+    </section>)}
+  </div>
+</Page>

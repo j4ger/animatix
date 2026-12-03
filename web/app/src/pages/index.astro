@@ -1,12 +1,10 @@
 ---
 import Page from '../layouts/Page.astro';
-import FilmPlayer from '../components/FilmPlayer.astro';
-import SmallExamples from '../components/SmallExamples.astro';
+import FilmScene from '../components/FilmScene.astro';
 import {homeFilms} from '../lib/home-films';
-import {pageUrl} from '../lib/content';
 import FeaturedExamples from '../components/FeaturedExamples.astro';
 import InstallPanel from '../components/InstallPanel.astro';
-import {choose, pageLanguage} from '../lib/language';
+import {pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 
 const language = pageLanguage(Astro.currentLocale);
@@ -25,17 +23,15 @@ const [hero] = homeFilms(language);
         <span>{t('web-script-what-happens-at-each-key-moment')}</span>
         <span>{t('web-set-the-duration-and-easing-animatix-fills-in-the-frames')}</span>
       </p>
-      <a class="text-link hero-source" href={pageUrl(language, `playground/?scene=${hero.id}`)}>{choose(language, 'Open the AMX', '打开 AMX')} →</a>
     </div>
-    <figure class="feature-film">
-      <FilmPlayer id={hero.id} title={hero.title} hero/>
-      <figcaption>{hero.title}</figcaption>
-    </figure>
+    <div class="feature-film">
+      <FilmScene film={hero} hero/>
+      <p class="feature-caption">{hero.title}</p>
+    </div>
   </section>
   <section id="examples" class="project-section" aria-labelledby="examples-title">
     <h2 id="examples-title">{examples}</h2>
     <FeaturedExamples/>
   </section>
-  <SmallExamples/>
   <InstallPanel/>
 </Page>

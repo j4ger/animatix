@@ -22,14 +22,15 @@ test('each curated work has a provenance-bound recording',()=>{
  for(const w of manifest.works){assert.equal(w.width,1280);assert.equal(w.height,720);assert.equal(w.fps,'24/1');}
 });
 
-test('the home offers both wheel languages, four films and six editable sketches', () => {
+test('the home curates one hero and three companions; all films retain fallback media', () => {
   const manifest = JSON.parse(readFileSync(src('../../content/preview-manifest.json'), 'utf8'));
   const ids = homeFilms('en').map(film => film.id);
   assert.deepEqual(homeFilms('zh').map(film => film.id), ids);
-  assert.equal(new Set(ids).size, 5);
-  assert.deepEqual(manifest.films.map(film => film.id).sort(), [...ids, 'wagon-wheel-zh-Hans'].sort());
+  assert.equal(new Set(ids).size, ids.length);
+  assert.deepEqual(homeFilms('en').filter(f => f.featured).map(f => f.id), ['wagon-wheel', 'rain-umbrella', 'three-shadows', 'quiet-carriage']);
+  assert.deepEqual(manifest.films.map(film => film.id).sort(), homeFilms('en').flatMap(f => f.localized ? [f.id, f.id + '-zh-Hans'] : [f.id]).sort());
   for (const film of manifest.films) {
-    assert.equal(film.fps, film.id.startsWith('wagon-wheel') ? '48/1' : '24/1');
+    assert.equal(film.fps, film.id.startsWith('wagon-wheel') ? '48/1' : film.id.startsWith('rain-umbrella') ? '30/1' : '24/1');
     assert.ok(film.duration_seconds > film.poster_time_seconds);
   }
   const sketches = smallExamples('en');

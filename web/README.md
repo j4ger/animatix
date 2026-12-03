@@ -1,8 +1,8 @@
 # Animatix Web
 
-The Astro homepage opens with the wagon-wheel film. Four companion films have
-poster links to their own pages. Six **Change one line** sketches open a shared
-editor when selected. English and Chinese use the same AMX sources.
+The Astro homepage pairs the live wagon-wheel scene with three featured demos:
+rain and the umbrella, three shadows, and the quiet carriage. The docs link to
+the full Example library. Short editing exercises remain in Playground.
 [Examples and source files](../examples/README.md#home-films)
 
 The header groups the navigation and the GitHub, language and theme controls
@@ -18,12 +18,11 @@ system, with light and dark overrides. Themes apply to the website and playback
 controls. The scene source, artwork, and recordings use their authored text and
 colors.
 
-The homepage plays a native MP4 of the wheel in the page language. With
-reduced motion it shows the poster until the visitor presses **Play**.
-The other films load on their detail pages. **Open the AMX** opens the film
-in Playground. Selecting a small sketch on the homepage loads the live
-editor, highlights the suggested edit and offers **Replay edit** after a
-successful change.
+The homepage and film detail pages share the live AMX player and expandable
+source editor. The hero autoplays unless the visitor prefers reduced motion;
+detail pages start paused. A still covers loading and recordings are fetched
+only on request if live playback fails. Featured demos each suggest one edit.
+Project ZIPs in the inline editor include imports and assets.
 
 Showcase, Learn, Playground and the noise-cancellation journey use the live
 AMX player. It tries WebGPU first and falls back to WebGL2. Showcase works,

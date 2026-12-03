@@ -98,13 +98,13 @@ async function createPlayer(shell: HTMLElement): Promise<Player> {
     player.setAttribute('src', shell.dataset.source!);
     player.setAttribute('title', shell.dataset.title || t('web-client-player-preview'));
     player.lang = document.documentElement.lang;
-    if (shell.dataset.source?.endsWith('/wagon-wheel.amx') && player.lang === 'zh-Hans') {
+    if (player.lang === 'zh-Hans' && /\/(wagon-wheel|rain-umbrella)\.amx$/.test(shell.dataset.source ?? '')) {
       player.setAttribute('data-vars', JSON.stringify({locale: player.lang}));
     }
     player.setAttribute('aspect', shell.dataset.aspect!);
     for (const flag of ['sealed', 'no-veil', 'eager']) player.setAttribute(flag, '');
     player.setAttribute('data-editor-diagnostics', '');
-    if (shell.closest('[data-workspace]')?.querySelector('[data-project-download]')) {
+    if (shell.closest('[data-sample]')?.querySelector('[data-project-download]')) {
       player.setAttribute('data-project-export', '');
     }
     const ready = new Promise<void>((resolve, reject) => {

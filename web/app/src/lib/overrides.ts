@@ -2,6 +2,7 @@ const sceneParameters: Record<string, Record<string, readonly number[]>> = {
   'ripple-and-cascade': { start_pattern: [0, 1] },
   'when-waves-meet': { phase_degrees: [0, 90, 180] },
   'quiet-carriage': { speaker_level: [0.5, 1] },
+  'rain-umbrella': { run_speed: [1, 2, 4] },
   'give-it-a-beat': { beat: [0.06, 0.12, 0.2], diagonal: [0, 1], stress: [0, 1, 2, 3] },
 };
 

@@ -224,7 +224,9 @@
     "scenes/locales/en/wheel.ftl": "8f0031af72b8704dfbcde92777a772aeb9324fd670f193bc6f2ecbd41d564959",
     "scenes/locales/zh-Hans/units.ftl": "bb85f1a6587ce30cb4385e342e2ee0b9859b1b3af5ee05b4ec96df42a65105e9",
     "scenes/locales/zh-Hans/wheel.ftl": "6a0712fc49a5815cdb5c5275d132ce8e23728ffd682a540bc6249d27ba109309",
-    "templates/paper.amx": "0b8d5fe17490576740f1bae4bc640789edd55c87ba7a3b013fd7121fe4e20ced"
+    "templates/paper.amx": "0b8d5fe17490576740f1bae4bc640789edd55c87ba7a3b013fd7121fe4e20ced",
+    "scenes/locales/en/rain-umbrella.ftl": "bb4b4eef31bdc7294d53fb50b4ecbb524a5e132f6f4c9a5a0f296b88b88d321c",
+    "scenes/locales/zh-Hans/rain-umbrella.ftl": "80fa97559f032d0ca4bfc601a1a909fae72553c7b2aa94db124be8f76cee8e50"
   },
   "films": [
     {
@@ -315,6 +317,36 @@
       "width": 800,
       "height": 450,
       "fps": "24/1",
+      "audio": false
+    },
+    {
+      "id": "rain-umbrella",
+      "source": "scenes/rain-umbrella.amx",
+      "source_sha256": "c8c276982f7bd5aab8b6b57a9508a2a342bedc4f638f49ad9cfc3082ba481bad",
+      "poster": "posters/rain-umbrella.webp",
+      "poster_sha256": "a8d52d910b6b5a1f95c70b314f44429e4873fee5fd29104f6087c3aca4969206",
+      "recording": "previews/rain-umbrella.mp4",
+      "recording_sha256": "bb4fcfe81c7fed2db7e9508161fc3fcbb63234f82e9ba69e960c826c6fd47388",
+      "duration_seconds": 20,
+      "poster_time_seconds": 8.5,
+      "width": 1280,
+      "height": 720,
+      "fps": "30/1",
+      "audio": false
+    },
+    {
+      "id": "rain-umbrella-zh-Hans",
+      "source": "scenes/rain-umbrella.amx",
+      "source_sha256": "c8c276982f7bd5aab8b6b57a9508a2a342bedc4f638f49ad9cfc3082ba481bad",
+      "poster": "posters/rain-umbrella-zh-Hans.webp",
+      "poster_sha256": "4c96d13744a234afff4f7d22689925c56a35d8361b6aa0e015cd41da357d9a16",
+      "recording": "previews/rain-umbrella-zh-Hans.mp4",
+      "recording_sha256": "4066ba86e5f2d354435f4c217f87f8893f6108991581f2c1bd018ccc0674a0c3",
+      "duration_seconds": 20,
+      "poster_time_seconds": 8.5,
+      "width": 1280,
+      "height": 720,
+      "fps": "30/1",
       "audio": false
     }
   ]

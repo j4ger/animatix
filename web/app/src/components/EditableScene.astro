@@ -17,6 +17,8 @@ interface Props {
   height?: number;
   autoplay?: boolean;
   recording?: boolean;
+  recordingPath?: string;
+  project?: boolean;
   duration?: number;
   download?: boolean;
   workspace?: boolean;
@@ -24,11 +26,12 @@ interface Props {
 const {
   id, title, source, posterAlt = '', posterPath = `content/posters/${id}.png`,
   width = 1280, height = 720, autoplay = false,
-  recording = false, duration, download = false, workspace = false,
+  recording = false, recordingPath = `content/previews/${id}.mp4`, project = false, duration, download = false, workspace = false,
 } = Astro.props;
 const sourcePanel = `${id}-source`;
 const sourceStatus = workspace ? 'editor-status' : `${id}-source-status`;
 const sourceUrl = sceneUrl(id);
+const downloadNote = workspace ? 'playground-download-note' : `${id}-download-note`;
 const poster = url(posterPath);
 ---
 <figure class="sample" id={id} data-sample data-autoplay={autoplay || undefined}
@@ -39,12 +42,12 @@ const poster = url(posterPath);
     {download && (workspace ? <div class="sample-downloads">
       <a class="sample-download" data-source-download download={`${id}.amx`}>{t('web-client-export-current')}</a>
       <button class="sample-project-download" data-project-download type="button" disabled
-        aria-describedby="playground-download-note">{t('web-client-export-project')}</button>
+        aria-describedby={downloadNote}>{t('web-client-export-project')}</button>
     </div> : <a class="sample-download" data-source-download href={sourceUrl}
       download={`${id}.amx`}><span>{t('web-download-amx')}</span><span aria-hidden="true"> ↓</span></a>)}
   </figcaption>
-  {workspace && download && <div class="sample-export" hidden data-source-export>
-    <p id="playground-download-note" data-source-export-note></p>
+  {(workspace && download || project) && <div class="sample-export" hidden data-source-export>
+    <p id={downloadNote} data-source-export-note></p>
     <details hidden data-source-export-files>
       <summary></summary>
       <ul></ul>
@@ -63,7 +66,7 @@ const poster = url(posterPath);
       </div>
       {recording && <div class="recording-panel" hidden>
         <video controls playsinline preload="none" {width} {height} poster={poster}
-          data-recording={url(`content/previews/${id}.mp4`)} aria-label={t('web-scene-recording-label', {title})}
+          data-recording={url(recordingPath)} aria-label={t('web-scene-recording-label', {title})}
           tabindex="0"></video>
         <p class="recording-caption">{t('web-recording-of-the-original-settings')}</p>
       </div>}
@@ -86,6 +89,11 @@ const poster = url(posterPath);
     <div class="source-footer">
       <p id={sourceStatus} class="source-status" role="status"></p>
       <slot name="source-actions"/>
+      {project && <div class="sample-downloads">
+        <a class="sample-download" data-source-download download={`${id}.amx`}>{t('web-client-export-current')}</a>
+        <button class="sample-project-download" data-project-download type="button" disabled
+          aria-describedby={downloadNote}>{t('web-client-export-project')}</button>
+      </div>}
       <button class="reset-source" type="button" aria-label={t('web-reset-source')} disabled>{labels.reset}</button>
     </div>
     <details id={workspace ? 'diagnostics' : undefined} class="source-diagnostics" data-inline={!workspace || undefined}>

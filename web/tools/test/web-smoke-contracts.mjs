@@ -10,7 +10,8 @@ export function contracts(suite, depth = 'critical') {
   }));
   if (suite !== 'site') throw new Error(`Unknown smoke suite: ${suite}`);
   const pages = [
-    { path: '/', action: 'preview', players: 1, links: ['/films/three-shadows/', '/films/torn-ticket/', '/docs/', '/playground/'] },
+    { path: '/', action: 'preview', players: 1, links: ['/films/three-shadows/', '/films/rain-umbrella/', '/docs/', '/playground/'] },
+    { path: '/zh/films/rain-umbrella/', action: 'rain-preset', players: 1 },
     { path: '/docs/', action: 'static', players: 0, links: ['/docs/quickstart/', '/learn/', '/docs/reference/'] },
     { path: '/docs/quickstart/', action: 'static', players: 0, links: ['/docs/', '/playground/'] },
     { path: '/journey/', action: 'story', players: 1 },

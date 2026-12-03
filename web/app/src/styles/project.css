@@ -20,25 +20,21 @@
 .example-card > img { width: 100%; height: auto; aspect-ratio: 16 / 9; display: block; object-fit: cover; }
 .example-card-body { flex: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px; }
 .example-card h3 { margin: 0 0 4px; font-size: clamp(1.05rem, 1.8vw, 1.27rem); line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
-.example-meta { margin: 0; color: var(--muted); font-size: .75rem; line-height: 1.4; }
-.example-arrow { flex: none; align-self: center; color: color-mix(in srgb, var(--example-color) 40%, var(--ink)); }
 .example-card:hover { border-color: var(--example-color); }
-.more-films { margin-top: 20px; }
-.more-films summary { cursor: pointer; }
-.feature-film { margin: 0; }
-.home-film { display: block; width: 100%; height: auto; border-radius: 8px; background: var(--surface); }
-.feature-film figcaption { margin-top: 10px; font-size: 1.1rem; }
-.hero-source { display: inline-block; margin-top: 18px; }
+.feature-film { margin: 0; min-width: 0; }
+.feature-caption { margin: 10px 0 0; font-size: 1.1rem; }
+.project-hero:has(.feature-film .sample[data-source-open]) { grid-template-columns: minmax(0, 1fr); }
+.project-hero:has(.feature-film .sample[data-source-open]) .product-intro h1 { font-size: clamp(2rem, 5vw, 4rem); }
+.project-hero:has(.feature-film .sample[data-source-open]) .product-intro h1 > * { display: inline; }
 .film-story { max-width: 1000px; margin: 34px auto; }
-.film-story h1 { margin: 20px 0; }
+.film-story h1 { margin: 18px 0 22px; font-size: clamp(2.1rem, 5vw, 4.25rem); text-wrap: balance; }
+@media (min-width: 1020px) {
+  .film-story:has(.sample[data-source-open]) { max-width: 1160px; }
+  .film-story .sample[data-source-open] { grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); }
+}
 .film-story > .text-link { display: inline-block; margin: 16px 16px 0 0; }
-.small-examples { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 22px; }
-.small-examples a { display: grid; gap: 9px; }
-.small-examples img { width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; }
-[data-mini-editor] { margin-top: 24px; }
 @media (max-width: 650px) {
   .examples-gallery { grid-template-columns: 1fr; }
-  .small-examples { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 .local-run { display: grid; grid-template-columns: minmax(210px, .75fr) minmax(0, 1.25fr); align-items: center; gap: clamp(20px, 4vw, 60px); }
 .local-run h2 { margin: 0; }

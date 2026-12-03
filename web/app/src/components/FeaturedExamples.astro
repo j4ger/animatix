@@ -1,21 +1,20 @@
 ---
-import {workCopy} from '../lib/catalog-zh';
-import {url, pageUrl, works} from '../lib/content';
+import {url, pageUrl} from '../lib/content';
 import {homeFilms} from '../lib/home-films';
-import {choose, pageLanguage} from '../lib/language';
+import {pageLanguage} from '../lib/language';
 const language = pageLanguage(Astro.currentLocale);
+const companions = homeFilms(language).slice(1).filter(film => film.featured);
 ---
 <ul class="examples-gallery" role="list">
-  {homeFilms(language).slice(1).map(film => <li>
+  {companions.map(film => <li>
     <a class="example-card" href={pageUrl(language, `films/${film.id}/`)} style={`--example-color: ${film.color}`}>
-      <img src={url(`content/posters/${film.id}.webp`)} width="800" height="450" loading="lazy" decoding="async" alt=""/>
+      <img src={url(`content/posters/${film.id}${film.localized && language === 'zh' ? '-zh-Hans' : ''}.webp`)} width="800" height="450" loading="lazy" decoding="async" alt=""/>
       <div class="example-card-body"><h3>{film.title}</h3><span aria-hidden="true">→</span></div>
     </a>
   </li>)}
 </ul>
-<details class="more-films">
-  <summary>{choose(language, 'More explainers', '更多讲解动画')}</summary>
-  <ul>{works.map(work => <li><a class="text-link" href={pageUrl(language, `showcase/${work.id}/`)}>
-    {choose(language, work.title, workCopy[work.id].title)}
-  </a></li>)}</ul>
-</details>
+<style>
+  @media (min-width: 850px) {
+    .examples-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>

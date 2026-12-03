@@ -1,11 +1,12 @@
 ---
 import Page from '../../layouts/Page.astro';
 import {pageUrl} from '../../lib/content';
-import {pageLanguage} from '../../lib/language';
+import {choose, pageLanguage} from '../../lib/language';
 import {ui} from '../../lib/ui';
 const language = pageLanguage(Astro.currentLocale);
 const {t, docs, quickstart, tutorials, techniques, reference} = ui(language);
 const sections = [
+  {path: 'showcase/', title: choose(language, 'Example library', '示例库'), description: choose(language, 'Browse animations and their editable AMX sources.', '浏览动画示例和可编辑的 AMX 源码。')},
   {path: 'docs/web-sdk/', title: t('web-sdk-guide-title'), description: t('web-sdk-guide-summary')},
   {path: 'learn/', title: tutorials, description: t('web-learn-layout-timing-and-motion-in-six-lessons')},
   {path: 'learn/techniques/', title: techniques, description: t('web-reuse-patterns-for-reveals-emphasis-and-labels')},

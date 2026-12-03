@@ -1,21 +1,20 @@
 ---
 import Page from '../../layouts/Page.astro';
-import FilmPlayer from '../../components/FilmPlayer.astro';
+import FilmScene from '../../components/FilmScene.astro';
 import {homeFilms} from '../../lib/home-films';
 import {pageUrl} from '../../lib/content';
 import {choose, pageLanguage} from '../../lib/language';
 export function getStaticPaths() {
-  return homeFilms('en').slice(1).map(({id}) => ({params:{id}, props:{id}}));
+  return homeFilms('en').map(({id}) => ({params:{id}, props:{id}}));
 }
 const language = pageLanguage(Astro.currentLocale);
 const film = homeFilms(language).find(f => f.id === Astro.props.id)!;
 ---
 <Page title={film.title}>
   <article class="film-story">
-    <a class="text-link" href={pageUrl(language,'#examples')}>← {choose(language,'Films','短片')}</a>
+    <a class="text-link" href={pageUrl(language,'#examples')}>← {choose(language,'Examples','精选示例')}</a>
     <h1>{film.title}</h1>
-    <FilmPlayer id={film.id} title={film.title}/>
-    <a class="text-link" href={pageUrl(language,`playground/?scene=${film.id}`)}>{choose(language,'Open the AMX','打开 AMX')} →</a>
+    <FilmScene {film}/>
     {film.id === 'quiet-carriage' && <a class="text-link" href={pageUrl(language,'journey/')}>{choose(language,'Follow the signal step by step','逐步查看声压变化')} →</a>}
   </article>
 </Page>

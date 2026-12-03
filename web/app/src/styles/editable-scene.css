@@ -208,3 +208,5 @@
   .sample-chooser { order: 1; flex-basis: 100%; margin-block: 4px; }
   .sample-chooser select { flex: 1; }
 }
+
+.sample:not([data-source-open]) > .sample-export { display: none; }
