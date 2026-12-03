@@ -557,8 +557,6 @@ fn glyph_hexes(cached: &CachedText) -> Vec<String> {
 #[test]
 
 fn highlight_palette_recolours_tokens() {
-    // Shares this snippet's cache key with `palette_is_part_of_text_cache_key`;
-    // hold the guard so neither test observes the other's insert mid-assertion.
     let font_ctx = test_font_ctx();
     // `fn` is a keyword; the sentinel palette maps keyword → pure green.
     let with =
@@ -746,7 +744,6 @@ fn fast_path_caches_results() {
     let paths2 =
         compile_request_with_defaults(&mut compiler, "Cache Test", TextKind::Text, "", &font_ctx);
 
-    // Same Arc should be returned (cache hit)
     assert_eq!(paths1.as_ptr(), paths2.as_ptr(), "Cache should return the same Arc pointer");
 }
 
