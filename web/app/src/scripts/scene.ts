@@ -122,7 +122,7 @@ async function createPlayer(shell: HTMLElement): Promise<Player> {
     return player;
   } catch (error) {
     if (player) resetPlayer(shell);
-    status.textContent = '';
+    else status.textContent = '';
     throw error;
   } finally {
     listeners.abort();
