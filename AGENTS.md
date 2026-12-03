@@ -87,9 +87,9 @@ Both features forward to `animatix-render/video`; the engine has none. Native CL
 - **Hot-path changes need a benchmark.** Per-frame render, scene-evaluation, or export-loop changes ship with `tools/quality/perf-bench.sh compare` output in the commit message. That compare is manual evidence, not a PR gate; when the 1-minute load exceeds `PERF_MAX_LOAD_RATIO × nproc` it exits 2 — fix the environment and rerun rather than loosening the threshold.
 - **Debug instrumentation is additive or it does not land.** Probes must be env-gated (`ANIMATIX_DUMP_FRAMES`, `ANIMATIX_PROBE`) and must never change what the default build renders/encodes or how many threads it uses. Gating output is not enough: `std::time::Instant::now()` traps on `wasm32-unknown-unknown`, so an unconditional timer panics the web player — use `probe::timing_probe()` and treat a new `Instant::now()` in a wasm-reachable crate as a bug.
 - **Pinned dependencies carry their reason.** Every git/rev pin names what it protects against and what would lift it and includes a boundary test where feasible. The Vello GPU image cache has coverage in `crates/animatix-render/tests/vello_img_probe.rs`.
-- Before adding a mapping, validator, or test fixture, look for the existing owner. Reuse it when callers need the same semantics.
+- Keep maintenance scoped to the code and interfaces affected by the change. Before adding a helper, mapping, validator, or test fixture, look for the existing owner. Reuse it when callers need the same semantics.
 - Extend the nearest regression test that can detect the fault. Cover another public entry point when it can fail independently. See [Test fixtures and structure](docs/contributing.md#test-fixtures-and-structure).
-- Use names and assertions to express local behavior. Keep units, invariants, and platform constraints beside the code that needs them. Put cross-module workflows and historical measurements in the existing guide, linking it when useful. Keep one-off audit output in the PR or scratch space.
+- Use names and assertions to express local behavior. Keep units, invariants, and platform constraints beside the code that needs them. Record cross-module design decisions in the relevant guide. Keep task-specific cleanup notes and evidence with the change.
 
 ### Never Silently Drop Values
 
