@@ -41,12 +41,13 @@
 // No third-party dependencies: Node 22+ has fetch and WebSocket.
 
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import net from "node:net";
+import { digest, verify as verifySdk } from "../sdk.mjs";
+import { Cdp } from "./cdp-client.mjs";
+import { freePort, killGroup, waitFor } from "./webgpu-browser.mjs";
 
 const ROOT = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 const CHROME = process.env.CHROME || "chromium";
@@ -59,26 +60,15 @@ const SETTLE_MS = Math.max(0, Number(process.env.WPP_SETTLE_MS || 2000));
 const ALL_VISIBLE = process.env.WPP_ALL_VISIBLE === "1";
 const OUT = process.env.WPP_OUT || join(ROOT, "target/perf/web-baseline.json");
 const WINDOW_SIZE = process.env.WPP_WINDOW || "1440x900";
-const BUNDLE = join(ROOT, "web/embed/amx-player.js");
-const BUNDLE_SRC = join(ROOT, "web/embed/src/amx-player.js");
+const WEB_ROOT = join(ROOT, "web");
+const SDK_ROOT = join(WEB_ROOT, "runtime");
+const MANIFEST = join(SDK_ROOT, "runtime-manifest.json");
+const PLAYER_TIMEOUT_MS = 120_000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const log = (message) => process.stderr.write(`web-page-perf: ${message}\n`);
 
-// Kill the whole detached process group to reap Chromium renderers and GPU processes.
 const children = [];
-function killGroup(child) {
-  if (!child || child.exitCode !== null) return;
-  try {
-    process.kill(-child.pid, "SIGKILL");
-  } catch {
-    try {
-      child.kill("SIGKILL");
-    } catch {
-      // already gone
-    }
-  }
-}
 function killChildren() {
   for (const child of children) killGroup(child);
 }
@@ -90,95 +80,9 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.unref();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
-}
-
-async function waitFor(what, timeoutMs, probe) {
-  const deadline = Date.now() + timeoutMs;
-  let last;
-  while (Date.now() < deadline) {
-    try {
-      if (await probe()) return;
-    } catch (error) {
-      last = error;
-    }
-    await sleep(200);
-  }
-  throw new Error(`timed out after ${timeoutMs}ms waiting for ${what}${last ? `: ${last.message}` : ""}`);
-}
-
-class Cdp {
-  constructor(url) {
-    this.ws = new WebSocket(url);
-    this.nextId = 0;
-    this.pending = new Map();
-    this.onEvent = null;
-  }
-
-  async open() {
-    await new Promise((resolve, reject) => {
-      this.ws.addEventListener("open", resolve, { once: true });
-      this.ws.addEventListener("error", reject, { once: true });
-    });
-    this.ws.addEventListener("message", (event) => {
-      const message = JSON.parse(event.data);
-      if (message.method && this.onEvent) this.onEvent(message);
-      const pending = this.pending.get(message.id);
-      if (!pending) return;
-      this.pending.delete(message.id);
-      if (message.error) pending.reject(new Error(JSON.stringify(message.error)));
-      else pending.resolve(message.result);
-    });
-  }
-
-  send(method, params = {}) {
-    const id = ++this.nextId;
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.ws.send(JSON.stringify({ id, method, params }));
-    });
-  }
-
-  close() {
-    try {
-      this.ws.close();
-    } catch {
-      // already closed
-    }
-  }
-}
-
-// Serialize a self-contained function for CDP; Node checks its syntax and
-// awaitPromise handles async functions.
-async function evaluate(cdp, fn, ...args) {
+function evaluate(cdp, fn, args = [], timeoutMs) {
   const expression = `(${fn.toString()})(${args.map((arg) => JSON.stringify(arg) ?? "undefined").join(", ")})`;
-  const { result, exceptionDetails } = await cdp.send("Runtime.evaluate", {
-    expression,
-    awaitPromise: true,
-    returnByValue: true,
-  });
-  if (exceptionDetails) {
-    const detail = exceptionDetails.exception?.description || exceptionDetails.text || "unknown error";
-    throw new Error(`page evaluation failed: ${detail}`);
-  }
-  return result.value;
-}
-
-function sha256(path) {
-  try {
-    return createHash("sha256").update(readFileSync(path)).digest("hex");
-  } catch {
-    return null;
-  }
+  return cdp.evaluate(expression, timeoutMs);
 }
 
 function git(args) {
@@ -189,26 +93,12 @@ function git(args) {
   }
 }
 
-// Mirror web/tools/dev/serve-web.py: a newer source module shadows the built
-// bundle for /embed/amx-player.js, changing what the baseline measures.
-function servedBundle() {
-  if (!existsSync(BUNDLE)) return { served: null, path: null };
-  try {
-    if (existsSync(BUNDLE_SRC) && statSync(BUNDLE_SRC).mtimeMs > statSync(BUNDLE).mtimeMs) {
-      return { served: "src", path: relative(ROOT, BUNDLE_SRC) };
-    }
-  } catch {
-    // fall through to the built bundle
-  }
-  return { served: "dist", path: relative(ROOT, BUNDLE) };
-}
-
 // ── page-side probes ────────────────────────────────────────────────────────
 
-// Runs before any document script: capture amxerror so a failed scene is a
-// readable failure instead of a timeout.
+// Install before the SDK upgrades any players. Timestamps are relative to navigation.
 function preDocumentProbe() {
-  window.__wpp = { errors: [] };
+  const phases = new WeakMap();
+  const probe = window.__wpp = { errors: [], adapters: [], phases };
   addEventListener(
     "amxerror",
     (event) => {
@@ -223,84 +113,114 @@ function preDocumentProbe() {
           // keep the default text
         }
       }
-      window.__wpp.errors.push(text);
+      probe.errors.push(text);
     },
     true,
   );
-}
 
-async function preparePlayers() {
-  return { count: document.querySelectorAll("amx-player").length };
+  if (typeof GPUAdapter !== "undefined") {
+    const requestDevice = GPUAdapter.prototype.requestDevice;
+    GPUAdapter.prototype.requestDevice = async function (...args) {
+      const device = await requestDevice.apply(this, args);
+      const info = this.info || {};
+      probe.adapters.push({
+        vendor: info.vendor ?? null,
+        architecture: info.architecture ?? null,
+        device: info.device ?? null,
+        description: info.description ?? null,
+        fallback: this.isFallbackAdapter ?? info.isFallbackAdapter ?? null,
+      });
+      return device;
+    };
+  }
+
+  const define = customElements.define;
+  customElements.define = function (name, ctor, options) {
+    if (name === "amx-player") {
+      this.define = define;
+      const proto = ctor.prototype;
+      const { _startLoad, _prepareDocument, _presentFrame } = proto;
+      proto._startLoad = function (...args) {
+        if (this._state === "idle" && this.getAttribute("src") && !this._destroyed) {
+          phases.set(this, { load_admitted_ms: performance.now() });
+        }
+        return _startLoad.apply(this, args);
+      };
+      proto._prepareDocument = async function (...args) {
+        const timing = phases.get(this);
+        if (timing && timing.prepare_started_ms === undefined) timing.prepare_started_ms = performance.now();
+        const prepared = await _prepareDocument.apply(this, args);
+        if (timing && timing.prepare_completed_ms === undefined) timing.prepare_completed_ms = performance.now();
+        return prepared;
+      };
+      proto._presentFrame = function (...args) {
+        const submitted = _presentFrame.apply(this, args);
+        const timing = phases.get(this);
+        if (submitted && timing && timing.first_draw_submitted_ms === undefined) {
+          timing.first_draw_submitted_ms = performance.now();
+          const engine = this._runtime?.module;
+          Promise.resolve().then(() => engine.debug_gpu_drain()).then(() => {
+            timing.first_draw_completed_ms = performance.now();
+          }, error => {
+            timing.error = `first frame GPU completion failed: ${error.message ?? error}`;
+          });
+        }
+        return submitted;
+      };
+    }
+    return define.call(this, name, ctor, options);
+  };
 }
 
 // Use the smoke gate's readiness sequence one player at a time, so the driver
 // can report progress and enforce a global deadline.
-async function ensurePlayer(index) {
+async function ensurePlayer(index, timeoutMs) {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const players = [...document.querySelectorAll("amx-player")];
   const player = players[index];
   if (!player) return { error: `player ${index} disappeared from the page` };
   const src = player.getAttribute("src") || `#${index}`;
-  const deadline = Date.now() + 120000;
+  const deadline = Date.now() + timeoutMs;
+  const { phases, errors } = window.__wpp;
   player.scrollIntoView({ block: "center", behavior: "instant" });
   if (player._state === "idle" && typeof player.loadNow === "function") player.loadNow();
-  while (player._state !== "ready") {
-    const errors = (window.__wpp && window.__wpp.errors) || [];
+  for (;;) {
     if (errors.length) {
       return { error: `amxerror on ${src}: ${errors[0]}`, states: players.map((p) => p._state) };
     }
     if (player._state === "error") {
       return { error: `player error on ${src}`, states: players.map((p) => p._state) };
     }
+    const timing = phases.get(player);
+    if (timing?.error) return { error: `${src}: ${timing.error}` };
+    if (player._state === "ready" && timing?.first_draw_completed_ms !== undefined) {
+      const canvas = player.shadowRoot?.querySelector("canvas");
+      if (!canvas) return { error: `${src}: no canvas in the player's shadow root` };
+      return {
+        src, width: canvas.width, height: canvas.height, timing,
+        build_id: player._runtime?.manifest?.build_id,
+        backend: player._runtime?.backend?.(),
+      };
+    }
     if (Date.now() > deadline) {
       return {
-        error: `timed out waiting for ${src} to be ready (state: ${player._state})`,
+        error: `timed out waiting for ${src} to be ready and complete a frame (state: ${player._state})`,
         states: players.map((p) => p._state),
       };
     }
     await sleep(100);
   }
-  // The first frame follows ready; give it a beat while still on screen, as
-  // the smoke gate does, so the canvas has painted before we measure.
-  await sleep(300);
-  const canvas = player.shadowRoot && player.shadowRoot.querySelector("canvas");
-  if (!canvas) return { error: `${src}: no canvas in the player's shadow root` };
-  return { src, width: canvas.width, height: canvas.height };
 }
 
-// Use adapter.info to distinguish the host GPU from a software adapter.
-async function probeCaps() {
-  const caps = {
+function probeCaps() {
+  return {
     webgpu: Boolean(navigator.gpu),
-    adapter: null,
-    error: null,
+    adapters: window.__wpp.adapters,
     user_agent: navigator.userAgent,
     device_pixel_ratio: window.devicePixelRatio,
     hardware_concurrency: navigator.hardwareConcurrency,
     visibility_state: document.visibilityState,
   };
-  if (!navigator.gpu) {
-    caps.error = "navigator.gpu is undefined (WebGPU unavailable)";
-    return caps;
-  }
-  try {
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
-    if (!adapter) {
-      caps.error = "navigator.gpu.requestAdapter() returned null";
-      return caps;
-    }
-    const info = adapter.info || {};
-    caps.adapter = {
-      vendor: info.vendor ?? null,
-      architecture: info.architecture ?? null,
-      device: info.device ?? null,
-      description: info.description ?? null,
-      fallback: adapter.isFallbackAdapter ?? null,
-    };
-  } catch (error) {
-    caps.error = `requestAdapter failed: ${error}`;
-  }
-  return caps;
 }
 
 // Read current/legacy player spellings; report absent raster pixels as null,
@@ -462,16 +382,16 @@ function adapterLooksSoftware(adapter) {
 // ── main ────────────────────────────────────────────────────────────────────
 
 async function run() {
-  // Legacy Wasm prerequisite, not the current SDK manifest (see docs/roadmap.md).
-  if (!existsSync(join(ROOT, "web/pkg/animatix_web_bg.wasm"))) {
-    throw new Error("web/pkg/animatix_web_bg.wasm is missing — run tools/ci/ci.sh gate web-build first");
+  const commit = git(["rev-parse", "HEAD"]);
+  const worktreeDirty = Boolean(git(["status", "--porcelain", "--untracked-files=no"]));
+  let sdk, manifestHash;
+  try {
+    manifestHash = digest(readFileSync(MANIFEST));
+    sdk = verifySdk(SDK_ROOT, { current: true });
+  } catch (error) {
+    throw new Error(`The current SDK must verify before measuring. Build it with web/tools/build/ensure-web-pkg.sh (or pass --dev for a development SDK). ${error.message}`);
   }
-
-  const bundleBefore = sha256(BUNDLE);
-  const served = servedBundle();
-  if (served.served === "src") {
-    log(`warning: serve-web.py will serve ${served.path} (newer than the built bundle)`);
-  }
+  if (!Number.isFinite(SECONDS) || !Number.isFinite(SETTLE_MS)) throw new Error("WPP_SECONDS and WPP_SETTLE_MS must be finite numbers");
 
   const sitePort = await freePort();
   const cdpPort = await freePort();
@@ -483,8 +403,9 @@ async function run() {
   let chromeLog = "";
   let consoleLog = "";
 
-  const server = spawn(PYTHON, [join(ROOT, "web/tools/dev/serve-web.py"), String(sitePort)], {
+  const server = spawn(PYTHON, [join(ROOT, "web/tools/dev/serve-web.py"), String(sitePort), WEB_ROOT, "--host", "127.0.0.1"], {
     cwd: ROOT,
+    env: { ...process.env, SERVE_BASE: "/" },
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -522,7 +443,7 @@ async function run() {
     if (!response.ok) throw new Error(`could not create a CDP target (HTTP ${response.status})`);
     const target = await response.json();
 
-    cdp = new Cdp(target.webSocketDebuggerUrl);
+    cdp = new Cdp(target.webSocketDebuggerUrl, { openTimeoutMs: 8_000 });
     cdp.onEvent = (message) => {
       if (message.method === "Runtime.consoleAPICalled") {
         const args = (message.params.args || [])
@@ -541,74 +462,62 @@ async function run() {
 
     const navigation = await cdp.send("Page.navigate", { url: `${base}${PAGE}` });
     if (navigation.errorText) throw new Error(`${PAGE} failed to load: ${navigation.errorText}`);
-    await waitFor(`load of ${PAGE}`, 60000, async () => {
-      const { result } = await cdp.send("Runtime.evaluate", {
-        expression: "document.readyState",
-        returnByValue: true,
-      });
-      return result.value === "complete";
-    });
+    await waitFor(`load of ${PAGE}`, 60_000, async () => await cdp.evaluate("document.readyState") === "complete");
 
-    // Check capabilities first rather than fail every player on missing WebGPU.
-    const caps = await evaluate(cdp, probeCaps);
-    log(
-      `mode=${SOFTWARE ? "software" : headed ? "gpu-headed" : "gpu-headless"} ` +
-        `webgpu=${caps.webgpu} adapter=${JSON.stringify(caps.adapter)}` +
-        (caps.error ? ` error=${caps.error}` : ""),
-    );
-    if (!caps.webgpu || !caps.adapter) {
-      const error = new Error(`no WebGPU adapter: ${caps.error || "adapter unavailable"}`);
-      error.caps = caps;
-      throw error;
-    }
-    if (adapterLooksSoftware(caps.adapter) && !SOFTWARE) {
-      const error = new Error(
-        `WebGPU adapter is software (${JSON.stringify(caps.adapter)}) — ` +
-          "rerun with WPP_SOFTWARE=1 to measure software, or fix the native Vulkan path",
-      );
-      error.caps = caps;
-      throw error;
-    }
+    if (!await evaluate(cdp, () => Boolean(navigator.gpu))) throw new Error("WebGPU is unavailable in Chromium");
+    const count = await evaluate(cdp, () => document.querySelectorAll("amx-player").length);
+    log(`${PAGE}: ${count} <amx-player> element(s)`);
+    if (!count) throw new Error(`${PAGE}: no <amx-player> element on the page`);
 
-    const prepared = await evaluate(cdp, preparePlayers);
-    log(`${PAGE}: ${prepared.count} <amx-player> element(s)${prepared.articleMode ? ", article mode" : ""}`);
-    if (!prepared.count) {
-      const error = new Error(`${PAGE}: no <amx-player> element on the page`);
-      error.caps = caps;
-      throw error;
-    }
-
-    const globalDeadline = Date.now() + 600000;
-    for (let index = 0; index < prepared.count; index += 1) {
-      if (Date.now() > globalDeadline) {
-        throw new Error(`${PAGE}: timed out waiting for players to become ready`);
-      }
-      const outcome = await evaluate(cdp, ensurePlayer, index);
+    const startup = [];
+    const globalDeadline = Date.now() + 600_000;
+    for (let index = 0; index < count; index += 1) {
+      const budget = Math.min(PLAYER_TIMEOUT_MS, globalDeadline - Date.now());
+      if (budget <= 0) throw new Error(`${PAGE}: timed out waiting for players to become ready`);
+      const outcome = await evaluate(cdp, ensurePlayer, [index, budget], budget + 2_000);
       if (outcome.error) {
         const error = new Error(`${PAGE}: ${outcome.error}`);
-        error.caps = caps;
         error.states = outcome.states;
         throw error;
       }
-      log(`ready ${index + 1}/${prepared.count} (${outcome.src}, canvas ${outcome.width}x${outcome.height})`);
+      if (outcome.build_id !== sdk.build_id) {
+        throw new Error(`${outcome.src} loaded SDK ${outcome.build_id ?? "unknown"}; expected ${sdk.build_id}`);
+      }
+      if (outcome.backend !== "webgpu") throw new Error(`${outcome.src} selected ${outcome.backend ?? "an unknown backend"}; expected WebGPU`);
+      startup.push(outcome);
+      log(`ready ${index + 1}/${count} (${outcome.src}, canvas ${outcome.width}x${outcome.height})`);
+    }
+
+    const caps = await evaluate(cdp, probeCaps);
+    log(`mode=${SOFTWARE ? "software" : headed ? "gpu-headed" : "gpu-headless"} adapters=${JSON.stringify(caps.adapters)}`);
+    if (!caps.adapters.length || (!SOFTWARE && caps.adapters.some(adapterLooksSoftware))) {
+      const error = new Error(caps.adapters.length
+        ? "WebGPU used a software device; set WPP_SOFTWARE=1 to measure software"
+        : "No WebGPU device creation was observed");
+      error.caps = caps;
+      throw error;
     }
 
     const pageErrors = await evaluate(cdp, () => (window.__wpp && window.__wpp.errors) || []);
     if (pageErrors.length) throw new Error(`${PAGE}: amxerror: ${pageErrors[0]}`);
 
     if (ALL_VISIBLE) {
-      // Fit every figure into the emulated viewport without resizing the window.
-      const height = await evaluate(cdp, () =>
-        Math.ceil(Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)),
-      );
-      const [width, fallbackHeight] = WINDOW_SIZE.split("x").map(Number);
+      const [width = 1440, initialHeight = 900] = WINDOW_SIZE.split("x").map(Number);
+      const maxHeight = 20_000;
       const dpr = await evaluate(cdp, () => window.devicePixelRatio || 1);
-      await cdp.send("Emulation.setDeviceMetricsOverride", {
-        width: width || 1440,
-        height: Math.min(Math.max(height, fallbackHeight || 900), 20000),
-        deviceScaleFactor: dpr,
-        mobile: false,
-      });
+      let height = Math.min(initialHeight || 900, maxHeight);
+      for (;;) {
+        await cdp.send("Emulation.setDeviceMetricsOverride", {
+          width: width || 1440, height, deviceScaleFactor: dpr, mobile: false,
+        });
+        // Width and viewport-height CSS units can move the last player after resizing.
+        const bottom = await evaluate(cdp, () => Math.ceil(Math.max(
+          ...[...document.querySelectorAll("amx-player")].map(player => player.getBoundingClientRect().bottom + window.scrollY),
+        )));
+        if (bottom <= height) break;
+        if (height === maxHeight) throw new Error(`${PAGE}: could not fit all players into a ${maxHeight}px viewport`);
+        height = Math.min(Math.max(bottom, Math.ceil(height * 1.25)), maxHeight);
+      }
       await evaluate(cdp, () => {
         window.scrollTo(0, 0);
         // The page may leave figures paused until scrolled into view (or until
@@ -620,11 +529,12 @@ async function run() {
         }
         return true;
       });
-      log(`all-visible: emulated viewport ${width}x${Math.min(height, 20000)}`);
+      await waitFor("all players to be visible", 10_000, async () => await evaluate(cdp, visiblePlayers) === count);
+      log(`all-visible: emulated viewport ${width || 1440}x${height}`);
     }
 
     await sleep(SETTLE_MS);
-    const frame = await evaluate(cdp, measureFrames, SECONDS);
+    const frame = await evaluate(cdp, measureFrames, [SECONDS], Math.max(30_000, SECONDS * 1_000 + 5_000));
     if (frame.count < 2) {
       // Fewer than two callbacks cannot establish cadence.
       throw new Error(
@@ -634,6 +544,7 @@ async function run() {
     }
     const players = await evaluate(cdp, snapshotPlayers);
     const visible = await evaluate(cdp, visiblePlayers);
+    if (ALL_VISIBLE && visible !== count) throw new Error(`${PAGE}: only ${visible} of ${count} players remained visible`);
     const viewport = await evaluate(cdp, () => ({
       width: window.innerWidth,
       height: window.innerHeight,
@@ -641,9 +552,7 @@ async function run() {
       scroll_y: Math.round(window.scrollY),
     }));
 
-    const bundleAfter = sha256(BUNDLE);
-    const changed = bundleBefore !== null && bundleAfter !== null && bundleBefore !== bundleAfter;
-    if (changed) log(`warning: web/embed/amx-player.js changed during the run (${bundleBefore} -> ${bundleAfter})`);
+    if (digest(readFileSync(MANIFEST)) !== manifestHash) throw new Error("The SDK manifest changed during measurement");
     const consoleErrors = consoleLog
       .split("\n")
       .filter((line) => line.startsWith("[error]") || line.startsWith("[exception]"));
@@ -653,14 +562,16 @@ async function run() {
 
     const result = {
       created_utc: new Date().toISOString(),
-      commit: git(["rev-parse", "HEAD"]),
-      worktree_dirty: Boolean(git(["status", "--porcelain", "--untracked-files=no"])),
+      commit,
+      worktree_dirty: worktreeDirty,
       page: PAGE,
       players,
+      startup,
       frame,
       render_scales: players.map((player) => player.render_scale),
       mode: SOFTWARE ? "software-headless" : headed ? "gpu-headed" : "gpu-headless",
-      adapter: caps.adapter,
+      adapter: caps.adapters[0],
+      adapters: caps.adapters,
       caps: {
         webgpu: caps.webgpu,
         user_agent: caps.user_agent,
@@ -682,13 +593,13 @@ async function run() {
           (flag) => !flag.startsWith("--user-data-dir") && !flag.startsWith("--remote-debugging-port"),
         ),
       },
-      bundle: {
-        path: relative(ROOT, BUNDLE),
-        served: served.served,
-        served_path: served.path,
-        sha256_before: bundleBefore,
-        sha256_after: bundleAfter,
-        changed,
+      sdk: {
+        build_id: sdk.build_id,
+        source_commit: sdk.build.source_commit,
+        input_digest: sdk.build.input_digest,
+        profile: sdk.build.profile,
+        manifest_sha256: manifestHash,
+        entry: sdk.entry,
       },
     };
 

@@ -1434,12 +1434,18 @@ Deterministic probe coverage: `web/tools/test/adaptive-probe.mjs` takes
 `avgScale 0.521`, `pageRasterPixels 1.5 MP`; a 50 k budget correctly fails at
 the 0.25 engine floor (`86,400 > 55,000`, exit 1).
 
-`web/tools/test/web-page-perf.mjs` is the new headed real-GPU page-pacing baseline
-(`WPP_PAGE`, `WPP_SECONDS`, `WPP_ALL_VISIBLE`, `WPP_SOFTWARE`). It records the
-adapter, per-player render scale/pressure/raster pixels, and the rAF interval
-distribution into `target/perf/web-baseline.json` / `target/perf/pages/`; use it
-before and after a page-level change, and use `web/dev/perf-probe.html` for GPU
-frame cost.
+`web/tools/test/web-page-perf.mjs` measures headed real-GPU page pacing
+(`WPP_PAGE`, `WPP_SECONDS`, `WPP_ALL_VISIBLE`, `WPP_SOFTWARE`). Build the SDK
+with `web/tools/build/ensure-web-pkg.sh` first. The report verifies the current
+SDK manifest and records its build ID, the adapters that created devices, the
+per-player startup milestones and raster state, and the page's rAF interval
+distribution in `target/perf/web-baseline.json` and `target/perf/pages/`.
+Startup timestamps are relative to navigation and distinguish load admission,
+document preparation, first draw submission, and completion of the submitted
+GPU work. The completion timestamp measures queue completion. All-visible
+mode fits the viewport after layout and verifies the visible player count. Use
+`web/dev/perf-probe.html` to measure frame cost. `WPP_SOFTWARE=1` is suitable for
+checking the harness on hosts without a hardware GPU.
 
 ### GPU frame cost is fixed per embed, not area-bound (P1 gate, 2026-11-05)
 
