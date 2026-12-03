@@ -43,6 +43,7 @@ impl ModuleGraph {
             paths: HashMap::new(),
             sources: source_map::SourceMap::new(),
             source_access: SourceAccess::DiskAndSources,
+            disk_sources: None,
         }
     }
 
@@ -271,6 +272,7 @@ impl ModuleGraph {
         path: &Path,
         visiting: &mut HashSet<PathBuf>,
     ) -> Result<LoadResult, ModuleError> {
+        self.observe_disk_source(path);
         let key = self.path_key(path)?;
 
         if let Some(&id) = self.paths.get(&key) {
@@ -293,7 +295,8 @@ impl ModuleGraph {
         let source = if let Some(source) = self.sources.get(&key) {
             source.to_owned()
         } else {
-            fs::read_to_string(&key).map_err(|_| ModuleError::FileNotFound(key.clone()))?
+            self.read_disk_source(path, &key)
+                .map_err(|_| ModuleError::FileNotFound(key.clone()))?
         };
 
         let id = self.source_id(&key);

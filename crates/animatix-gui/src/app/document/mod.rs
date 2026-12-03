@@ -18,6 +18,8 @@ pub(crate) mod source_timing;
 mod timing;
 
 #[cfg(test)]
+mod import_watch_tests;
+#[cfg(test)]
 mod tests;
 
 pub(crate) mod active_timeline;
@@ -41,7 +43,7 @@ use animatix::timeline::{SceneDimensions, Timeline};
 use animatix_analyzer::ExtensionManifest;
 use animatix_syntax::ast::Stmt;
 use animatix_syntax::diagnostics::Diagnostic;
-use animatix_syntax::module::{ComponentEntry, FnTemplate, ModuleGraph, Namespace};
+use animatix_syntax::module::{ComponentEntry, DiskSources, FnTemplate, Namespace};
 use animatix_syntax::source_index::SourceIndex;
 
 pub(crate) use load::extension_manifest_for_path;
@@ -92,8 +94,6 @@ pub struct DocumentSession {
     cached_expanded: Option<
         Result<animatix_syntax::module::ExpandedProgram, animatix_syntax::module::ExpansionError>,
     >,
-    /// Cached module graph — preserves parsed imports across rebuilds.
-    cached_module_graph: Option<ModuleGraph>,
-    /// Disk imports corresponding to the cached graph; entry source is editor-owned.
-    cached_module_sources: HashMap<PathBuf, String>,
+    pub(crate) import_sources: DiskSources,
+    next_import_check: Option<std::time::Instant>,
 }

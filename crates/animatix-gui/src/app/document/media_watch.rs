@@ -3,7 +3,29 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use super::DocumentSession;
+
 pub(crate) const CHECK_INTERVAL: Duration = Duration::from_millis(500);
+
+impl DocumentSession {
+    pub(crate) fn refresh_imports(&mut self) -> bool {
+        let mut changed = false;
+        for (path, observation) in &mut self.import_sources {
+            changed |= observation.refresh_if_changed(path);
+        }
+        changed
+    }
+
+    pub(crate) fn check_imports(&mut self, now: Instant) -> bool {
+        if self.import_sources.is_empty()
+            || self.next_import_check.is_some_and(|deadline| deadline > now)
+        {
+            return false;
+        }
+        self.next_import_check = Some(now + CHECK_INTERVAL);
+        self.refresh_imports()
+    }
+}
 
 #[derive(PartialEq, Eq)]
 struct FileStamp {

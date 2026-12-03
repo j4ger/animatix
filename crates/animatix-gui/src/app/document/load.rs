@@ -101,8 +101,8 @@ impl DocumentSession {
             last_source_hash: None,
             last_expansion_hash: 0,
             cached_expanded: None,
-            cached_module_graph: None,
-            cached_module_sources: HashMap::new(),
+            import_sources: Default::default(),
+            next_import_check: None,
         }
     }
 
@@ -155,24 +155,21 @@ impl DocumentSession {
 impl DocumentSession {
     /// Load the program, returning a structured result.
     /// Raw statements are the parsed statements before component expansion.
-    /// Reuses parsed imports and expansion only while their source content is unchanged.
     pub(super) fn load_program(&mut self) -> Result<LoadedProgramResult, ModuleError> {
-        let mut graph = self.cached_module_graph.take().unwrap_or_default();
-        if self
-            .cached_module_sources
-            .iter()
-            .any(|(path, previous)| fs::read_to_string(path).as_ref().ok() != Some(previous))
-        {
-            // Reopen the cached graph when imports change so both the expansion
-            // hash and compiled lexical function context see the new definitions.
-            graph = animatix_syntax::module::ModuleGraph::new();
-        }
-        let (mut raw, program) = animatix::resource_paths::load(
+        let mut graph = animatix_syntax::module::ModuleGraph::observing_disk_sources();
+        let loaded = animatix::resource_paths::load(
             &mut graph,
             &self.file_path,
             Some(&self.source_text),
             None,
-        )?;
+        );
+        let observed = graph.into_disk_sources();
+        if loaded.is_ok() {
+            self.import_sources = observed;
+        } else {
+            self.import_sources.extend(observed);
+        }
+        let (mut raw, program) = loaded?;
         let type_diagnostics =
             raw.typecheck_with_callables(self.extension_context.callable_descriptors());
 
@@ -207,25 +204,6 @@ impl DocumentSession {
 
         let expanded = expansion;
 
-        let entry = fs::canonicalize(&self.file_path).unwrap_or_else(|_| self.file_path.clone());
-        let imports = program
-            .function_context
-            .modules
-            .keys()
-            .filter(|path| **path != entry)
-            .map(|path| fs::read_to_string(path).map(|source| (path.clone(), source)))
-            .collect::<Result<HashMap<_, _>, _>>();
-        match imports {
-            Ok(sources) => {
-                self.cached_module_sources = sources;
-                self.cached_module_graph = Some(graph);
-            },
-            Err(_) => {
-                // A file disappeared during the rebuild; the next rebuild must
-                // read disk again and report it rather than reusing this graph.
-                self.cached_module_sources.clear();
-            },
-        }
         Ok(LoadedProgramResult {
             raw_statements: raw.statements,
             expanded,

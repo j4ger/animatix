@@ -18,8 +18,8 @@ pub(crate) type ModifierIrCache =
 impl DocumentSession {
     pub(crate) fn invalidate_build_context(&mut self) {
         self.last_source_hash = None;
-        self.cached_module_graph = None;
-        self.cached_module_sources.clear();
+        self.import_sources.clear();
+        self.next_import_check = None;
         self.cached_expanded = None;
         self.source_timing = Default::default();
     }
@@ -72,6 +72,7 @@ impl DocumentSession {
         let source_hash = hasher.finish();
         if self.last_source_hash == Some(source_hash)
             && self.last_rebuild_error.is_none()
+            && !self.import_sources.iter().any(|(path, observed)| observed.changed(path))
             && (self.timeline.is_some() || self.composition.is_some())
         {
             // Undo may restore the last built text before the debounced build runs.

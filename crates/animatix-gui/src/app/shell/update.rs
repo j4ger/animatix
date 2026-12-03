@@ -5,11 +5,11 @@ impl GuiShell {
     pub(crate) fn check_hot_reload(&mut self, app_time: Instant) {
         let source = &mut self.document_store.source;
         let revision = source.document.audio_waveform_revision(self.document_store.generation.0);
-        if self
+        let media_changed = self
             .workspace_store
             .media_watch
-            .changed(app_time, revision, || source.document.narration_asset_paths())
-        {
+            .changed(app_time, revision, || source.document.narration_asset_paths());
+        if source.document.check_imports(app_time) || media_changed {
             source.media_changed = true;
             source.document.invalidate_media_identity();
             self.preview_store.in_flight_rebuild = None;

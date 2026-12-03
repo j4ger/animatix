@@ -2,6 +2,8 @@
 //! component collection, and namespace resolution.
 
 pub mod discovery;
+mod disk_sources;
+pub use disk_sources::{DiskSource, DiskSources};
 pub(crate) mod expand;
 mod indexed;
 pub mod resource_markers;
@@ -20,8 +22,8 @@ pub use types::{
 };
 
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::path::{Path, PathBuf};
-use std::{fmt, fs};
 
 use discovery::{
     collect_component_defs, collect_component_functions, collect_imports,

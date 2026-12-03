@@ -47,6 +47,7 @@ pub struct RebuildResponse {
     pub source_hash: SourceHash,
     pub plugin_epoch: u64,
     pub result: Result<RebuildOutput, RebuildFailure>,
+    pub(crate) import_sources: Option<animatix_syntax::module::DiskSources>,
     pub elapsed_ms: f32,
 }
 
@@ -202,6 +203,7 @@ impl RebuildWorker {
                         source_epoch: request.source_epoch,
                         source_hash: request.source_hash,
                         plugin_epoch: request.plugin_epoch,
+                        import_sources: None,
                         result: Err(RebuildFailure {
                             error: "failed to create document session".into(),
                             diagnostics: Vec::new(),
@@ -266,6 +268,7 @@ impl RebuildWorker {
                 source_epoch: request.source_epoch,
                 source_hash: request.source_hash,
                 plugin_epoch: request.plugin_epoch,
+                import_sources: Some(session.import_sources),
                 result,
                 elapsed_ms,
             });
@@ -279,6 +282,7 @@ fn cancelled_response(request: RebuildRequest, start: Instant) -> RebuildRespons
         source_epoch: request.source_epoch,
         source_hash: request.source_hash,
         plugin_epoch: request.plugin_epoch,
+        import_sources: None,
         result: Err(RebuildFailure {
             error: "rebuild cancelled".to_string(),
             diagnostics: Vec::new(),

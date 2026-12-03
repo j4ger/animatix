@@ -54,6 +54,7 @@ swatch: Rect, size: (30, 20), color: theme::accent
         source_epoch: before,
         source_hash: SourceHash(0),
         plugin_epoch: store.source.document.plugin_epoch,
+        import_sources: None,
         result: Err(crate::app::document::rebuild_output::RebuildFailure {
             error: "old path".into(),
             diagnostics: Vec::new(),

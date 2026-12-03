@@ -682,6 +682,21 @@ pub fn handle_rebuild_response(
         },
         Err(error) => Err(error),
     };
+    if let Some(imports) = response.import_sources {
+        let stale = imports.iter().any(|(path, observation)| observation.changed(path));
+        let document = &mut document_store.source.document;
+        if result.is_ok() && !stale {
+            document.import_sources = imports;
+        } else {
+            document.import_sources.extend(imports);
+        }
+        if stale {
+            document.refresh_imports();
+            document_store.source.media_changed = true;
+            preview_store.pending_rebuild_at = Some(std::time::Instant::now());
+            return vec![];
+        }
+    }
     match result {
         Ok(output) => {
             let (previous, previous_time, selected_actors, selected_keyframes, active_scene) =
@@ -950,6 +965,7 @@ mod tests {
             source_epoch: document_store.source.epoch(),
             source_hash: SourceHash(0),
             plugin_epoch: 3,
+            import_sources: None,
             result: Err(crate::app::document::rebuild_output::RebuildFailure {
                 error: "stale plugin context".into(),
                 diagnostics: Vec::new(),

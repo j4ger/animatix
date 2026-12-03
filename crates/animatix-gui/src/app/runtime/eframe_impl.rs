@@ -177,7 +177,9 @@ impl eframe::App for AnimatixApp {
             self.shell.window_maximized = maximized;
         }
 
-        if self.shell.workspace_store.media_watch.active() {
+        if self.shell.workspace_store.media_watch.active()
+            || !self.shell.document_store.source.document.import_sources.is_empty()
+        {
             ui.ctx()
                 .request_repaint_after(crate::app::document::media_watch::CHECK_INTERVAL);
         }

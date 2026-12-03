@@ -31,6 +31,7 @@ pub struct ModuleGraph {
     /// In-memory source overrides and normalized path identity.
     pub(super) sources: super::source_map::SourceMap,
     pub(super) source_access: SourceAccess,
+    pub(super) disk_sources: Option<super::DiskSources>,
 }
 
 /// A component definition together with its source file and timeline functions.

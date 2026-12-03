@@ -1,0 +1,214 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use crate::app::GuiShell;
+use crate::app::document::media_watch::CHECK_INTERVAL;
+use crate::app::document::rebuild::RebuildResponse;
+use crate::app::handlers::file::handle_rebuild_response;
+use crate::app::test_support::TestTempDir;
+
+const ENTRY: &str = r#"import "./theme.amx" as theme
+config { duration: 5 }
+#0s
+  box: Rect, color: theme::accent"#;
+const RED: &str = "pub let tint = (1.0,0.0,0.0,1.0)";
+const BLUE: &str = "pub let tint = (0.0,0.0,1.0,1.0)";
+
+struct Project {
+    dir: TestTempDir,
+    entry: PathBuf,
+    leaf: PathBuf,
+}
+
+impl Project {
+    fn new() -> Self {
+        Self::with_depth(2)
+    }
+
+    fn with_depth(depth: usize) -> Self {
+        assert!(depth >= 2);
+        let dir = TestTempDir::new("import-watch");
+        let entry = dir.path().join("main.amx");
+        let leaf = dir.path().join("color.amx");
+        fs::write(&entry, ENTRY).unwrap();
+        for i in 0..depth - 1 {
+            let name = if i == 0 {
+                "theme.amx".to_owned()
+            } else {
+                format!("hop{i}.amx")
+            };
+            let next = if i + 2 == depth {
+                "color.amx".to_owned()
+            } else {
+                format!("hop{}.amx", i + 1)
+            };
+            let binding = if i == 0 { "accent" } else { "tint" };
+            fs::write(
+                dir.path().join(name),
+                format!("import \"./{next}\" as colors\npub let {binding} = colors::tint"),
+            )
+            .unwrap();
+        }
+        Self { dir, entry, leaf }
+    }
+
+    fn change(&self, text: &str) {
+        let swap = self.dir.path().join("ready.tmp");
+        fs::write(&swap, text).unwrap();
+        fs::rename(swap, &self.leaf).unwrap();
+    }
+
+    fn open(&self) -> GuiShell {
+        GuiShell::load(self.entry.clone(), false)
+    }
+}
+
+fn next_response(shell: &mut GuiShell) -> RebuildResponse {
+    let token = shell.rebuild_worker.submit(&shell.document_store.source).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        for response in shell.rebuild_worker.poll() {
+            if response.token == token {
+                return response;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("worker did not return");
+}
+
+fn accept(shell: &mut GuiShell, response: RebuildResponse) {
+    shell.preview_store.pending_rebuild_at = None;
+    handle_rebuild_response(
+        &mut shell.document_store,
+        &mut shell.preview_store,
+        &mut shell.ui_store,
+        response,
+    );
+}
+
+fn rebuild(shell: &mut GuiShell) {
+    let result = next_response(shell);
+    accept(shell, result);
+}
+
+fn has_error(shell: &GuiShell) -> bool {
+    shell.document_store.source.document.last_rebuild_error.is_some()
+}
+
+fn poll_change(shell: &mut GuiShell, now: &mut Instant) {
+    *now += CHECK_INTERVAL;
+    shell.check_hot_reload(*now);
+    assert!(shell.preview_store.pending_rebuild_at.is_some());
+}
+
+fn watched(shell: &GuiShell, path: &Path) -> bool {
+    shell.document_store.source.document.import_sources.contains_key(path)
+}
+
+#[test]
+fn eight_level_import_creation_replacement_deletion_and_recovery() {
+    let project = Project::with_depth(8);
+    let mut shell = project.open();
+    assert!(has_error(&shell));
+    assert!(watched(&shell, &project.leaf));
+    assert_eq!(shell.document_store.source.document.import_sources.len(), 8);
+    let mut now = Instant::now();
+    shell.check_hot_reload(now);
+
+    let dirty = format!("{ENTRY}\n// editor-only");
+    shell.document_store.source.replace_text(dirty.clone());
+    for (content, failed) in [
+        (Some(RED), false),
+        (Some("pub let tint = ("), true),
+        (Some(BLUE), false),
+        (None, true),
+        (Some(RED), false),
+    ] {
+        if let Some(text) = content {
+            project.change(text);
+        } else {
+            fs::remove_file(&project.leaf).unwrap();
+        }
+        poll_change(&mut shell, &mut now);
+        rebuild(&mut shell);
+        assert_eq!(has_error(&shell), failed, "{content:?}");
+        assert!(watched(&shell, &project.leaf));
+        if failed {
+            assert!(shell.document_store.showing_last_good());
+        }
+        assert_eq!(shell.document_store.source.editor.text(), dirty);
+        assert!(shell.document_store.source.is_dirty());
+        assert_eq!(fs::read_to_string(&project.entry).unwrap(), ENTRY);
+    }
+}
+
+#[test]
+fn replacement_between_read_and_acceptance_retries_without_overwriting_editor() {
+    let project = Project::new();
+    project.change(RED);
+    let mut shell = project.open();
+    let dirty = format!("{ENTRY}\n// unsaved");
+    shell.document_store.source.replace_text(dirty.clone());
+    shell.preview_store.preview.playback.current_time_s = 2.5;
+    let generation = shell.document_store.generation;
+    let response = next_response(&mut shell);
+    assert!(response.result.is_ok());
+    // The real worker has completed all reads, but the response is not yet applied.
+    project.change(BLUE);
+    accept(&mut shell, response);
+    assert_eq!(shell.document_store.generation, generation);
+    assert!(shell.preview_store.pending_rebuild_at.is_some());
+
+    rebuild(&mut shell);
+    assert_ne!(shell.document_store.generation, generation);
+    assert!(!has_error(&shell));
+    assert_eq!(shell.preview_store.preview.playback.current_time_s(), 2.5);
+    assert_eq!(shell.document_store.source.editor.text(), dirty);
+    assert!(shell.document_store.source.is_dirty());
+    assert_eq!(fs::read_to_string(&project.entry).unwrap(), ENTRY);
+}
+
+#[test]
+fn successful_build_stops_watching_removed_imports() {
+    let project = Project::new();
+    project.change(RED);
+    let mut shell = project.open();
+    assert!(watched(&shell, &project.leaf));
+    shell
+        .document_store
+        .source
+        .replace_text("config { duration: 5 }\n#0s\n  box: Rect".to_owned());
+    rebuild(&mut shell);
+    assert!(!has_error(&shell));
+    assert!(!watched(&shell, &project.leaf));
+    project.change(BLUE);
+    fs::write(project.dir.path().join("unrelated.amx"), "invalid").unwrap();
+    shell.check_hot_reload(Instant::now() + CHECK_INTERVAL);
+    assert!(shell.preview_store.pending_rebuild_at.is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn observes_lexical_link_retargeting_including_a_dangling_target() {
+    use std::os::unix::fs::symlink;
+    let project = Project::new();
+    fs::write(project.dir.path().join("red.amx"), RED).unwrap();
+    fs::write(project.dir.path().join("blue.amx"), BLUE).unwrap();
+    symlink("not-present.amx", &project.leaf).unwrap();
+    let mut shell = project.open();
+    assert!(has_error(&shell));
+    assert!(watched(&shell, &project.leaf));
+    let mut now = Instant::now();
+    shell.check_hot_reload(now);
+    for target in ["red.amx", "blue.amx"] {
+        let swap = project.dir.path().join("swap-link");
+        symlink(target, &swap).unwrap();
+        fs::rename(swap, &project.leaf).unwrap();
+        poll_change(&mut shell, &mut now);
+        rebuild(&mut shell);
+        assert!(!has_error(&shell));
+        assert!(watched(&shell, &project.leaf));
+    }
+}
