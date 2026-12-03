@@ -99,7 +99,7 @@ impl GuiShell {
                     });
             });
 
-        if close || (!self.modal_open() && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+        if close || self.drawer_escape_pressed(ui) {
             self.ui_store.view.compact_drawer = None;
         }
     }
@@ -214,11 +214,17 @@ impl GuiShell {
             crate::app::persistence::show_inspector(&mut self.ui_store.view.tree);
             close = true;
         }
-        if close || (!self.modal_open() && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+        if close || self.drawer_escape_pressed(ui) {
             self.ui_store.view.compact_drawer = None;
             if let Some(restore) = self.ui_store.view.compact_restore.as_mut() {
                 restore.detail_visible = false;
             }
         }
+    }
+
+    fn drawer_escape_pressed(&self, ui: &egui::Ui) -> bool {
+        !self.modal_open()
+            && !eparts::widget::overlay::has_open_overlay(ui.ctx())
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
     }
 }

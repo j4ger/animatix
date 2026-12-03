@@ -199,14 +199,8 @@ fn render_unknown_widget(ui: &mut egui::Ui, theme: eparts::Theme, name: &str) {
     });
 }
 
-/// Install the chosen theme and Phosphor icons for the harness window.
+/// Install the chosen theme and generic eparts style for the harness window.
 pub fn install_theme(ctx: &egui::Context, theme: eparts::Theme, dark: bool) {
-    eparts::set_theme(ctx, theme);
-
-    let mut style = (*ctx.global_style()).clone();
-    style.spacing.item_spacing = egui::vec2(4.0, 4.0);
-    style.spacing.button_padding = egui::vec2(8.0, 4.0);
-    style.spacing.window_margin = egui::Margin::same(8);
-    style.visuals = theme.to_visuals(dark);
-    ctx.set_global_style(style);
+    eparts::HostSetup::new(theme, dark, eparts::Density::Default, eparts::MotionPreference::Full)
+        .apply(ctx);
 }

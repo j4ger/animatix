@@ -59,8 +59,8 @@ pub fn install_fonts(ctx: &egui::Context) {
     let mono_family = fonts.families.entry(FontFamily::Monospace).or_default();
     mono_family.insert(0, "JetBrainsMonoRegular".to_owned());
 
-    // 3. Register Phosphor icons and system fallback glyphs
-    egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
+    // 3. Register system fallback glyphs. eparts adds Phosphor and completes
+    // named role-family aliases below without replacing these host fonts.
     add_system_fallbacks(&mut fonts, system_fallbacks());
     // Keep script text readable on Linux installations without system CJK fonts.
     const CJK_FALLBACK: &str = "NotoSansSC-Common";
@@ -74,32 +74,8 @@ pub fn install_fonts(ctx: &egui::Context) {
         fonts.families.entry(family).or_default().push(CJK_FALLBACK.to_owned());
     }
 
-    // 4. Inherit fallbacks for named families
-    let prop_fallbacks: Vec<String> = fonts
-        .families
-        .get(&FontFamily::Proportional)
-        .map(|f| f.iter().skip(1).cloned().collect())
-        .unwrap_or_default();
-    let mono_fallbacks: Vec<String> = fonts
-        .families
-        .get(&FontFamily::Monospace)
-        .map(|f| f.iter().skip(1).cloned().collect())
-        .unwrap_or_default();
-
-    let medium = fonts.families.entry(FontFamily::Name("GeistMedium".into())).or_default();
-    medium.push("GeistMedium".to_owned());
-    medium.extend(prop_fallbacks.clone());
-
-    let semibold = fonts.families.entry(FontFamily::Name("GeistSemiBold".into())).or_default();
-    semibold.push("GeistSemiBold".to_owned());
-    semibold.extend(prop_fallbacks);
-
-    let mono_medium = fonts
-        .families
-        .entry(FontFamily::Name("JetBrainsMonoMedium".into()))
-        .or_default();
-    mono_medium.push("JetBrainsMonoMedium".to_owned());
-    mono_medium.extend(mono_fallbacks);
+    // 4. Add eparts' Phosphor face and role aliases to the host definitions.
+    eparts::tokens::typography::install_font_definitions(&mut fonts);
 
     ctx.set_fonts(fonts);
 }

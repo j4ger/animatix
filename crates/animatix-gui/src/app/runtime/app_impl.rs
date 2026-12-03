@@ -32,26 +32,19 @@ impl AnimatixApp {
             .file_tree_loader
             .set_repaint(move || ctx.request_repaint());
 
-        let choice = shell.ui_store.view.app_theme;
-        let theme = crate::app::design_tokens::workbench::theme(choice, system_is_dark);
-        eparts::set_theme(&cc.egui_ctx, theme);
-        install_theme(&cc.egui_ctx, &theme, choice.is_dark(system_is_dark));
-
-        let initial_density = shell.ui_store.view.density;
-
         #[cfg(feature = "theme-json")]
-        let (theme_registry, theme_registry_watcher, theme_error) =
-            if let Some(dir) = shell.ui_store.view.theme_dir.clone() {
-                let registry = ThemeRegistry::from_directory(&dir);
-                let watcher = ThemeRegistryWatcher::new(&dir);
-                (
-                    registry.as_ref().ok().cloned(),
-                    watcher.ok(),
-                    registry.err().map(|e| e.to_string()),
-                )
-            } else {
-                (None, None, None)
-            };
+        let (shell, theme_registry, theme_registry_watcher) = {
+            let mut shell = shell;
+            let (registry, watcher) = load_json_themes(&mut shell.ui_store.view);
+            (shell, registry, watcher)
+        };
+        let applied_setup = workbench_setup(
+            &shell.ui_store.view,
+            system_is_dark,
+            #[cfg(feature = "theme-json")]
+            theme_registry.as_ref(),
+        );
+        install_theme(&cc.egui_ctx, applied_setup);
 
         let audio_engine = match AudioEngine::new() {
             Ok(engine) => Some(engine),
@@ -90,15 +83,11 @@ impl AnimatixApp {
             audio_engine,
             system_is_dark,
             last_theme_probe: Some(std::time::Instant::now()),
-            applied_theme_signature: Some((choice, system_is_dark)),
-            applied_motion_preference: None,
-            applied_density: Some(initial_density),
+            applied_setup,
             #[cfg(feature = "theme-json")]
             theme_registry,
             #[cfg(feature = "theme-json")]
             theme_registry_watcher,
-            #[cfg(feature = "theme-json")]
-            theme_error,
             perf_log,
             #[cfg(feature = "dev-screenshots")]
             screenshot: ScreenshotSession::from_env(),
@@ -106,67 +95,24 @@ impl AnimatixApp {
     }
 
     #[cfg(feature = "theme-json")]
-    pub(super) fn update_json_theme(&mut self, ctx: &egui::Context) {
-        let desired = self.shell.ui_store.view.theme_dir.clone();
-        let current_dir =
-            self.theme_registry_watcher.as_ref().map(|watcher| watcher.directory().clone());
-        if current_dir != desired {
-            self.theme_registry = None;
-            self.theme_registry_watcher = None;
-            self.theme_error = None;
-            self.shell.ui_store.view.theme_names.clear();
-            self.shell.ui_store.view.theme_error = None;
-            if let Some(dir) = desired {
-                match ThemeRegistry::from_directory(&dir) {
-                    Ok(registry) => {
-                        self.theme_registry = Some(registry);
-                        self.shell.ui_store.view.theme_names = self
-                            .theme_registry
-                            .as_ref()
-                            .map(ThemeRegistry::names)
-                            .unwrap_or_default();
-                    },
-                    Err(error) => {
-                        self.theme_error = Some(error.to_string());
-                        self.shell.ui_store.view.theme_error = self.theme_error.clone();
-                    },
-                }
-                match ThemeRegistryWatcher::new(&dir) {
-                    Ok(watcher) => self.theme_registry_watcher = Some(watcher),
-                    Err(error) => {
-                        self.theme_error = Some(error);
-                        self.shell.ui_store.view.theme_error = self.theme_error.clone();
-                    },
-                }
-            }
+    pub(super) fn update_json_theme(&mut self) {
+        let view = &mut self.shell.ui_store.view;
+        let watched_dir = self.theme_registry_watcher.as_ref().map(ThemeRegistryWatcher::directory);
+        if watched_dir != view.theme_dir.as_ref() {
+            (self.theme_registry, self.theme_registry_watcher) = load_json_themes(view);
         }
 
         if let Some(watcher) = &mut self.theme_registry_watcher {
             match watcher.update(std::time::Instant::now()) {
                 ThemeRegistryWatcherEvent::Reloaded(registry) => {
-                    let names = registry.names();
+                    view.theme_names = registry.names();
+                    view.theme_error = None;
                     self.theme_registry = Some(registry);
-                    self.theme_error = None;
-                    self.shell.ui_store.view.theme_names = names;
-                    self.shell.ui_store.view.theme_error = None;
                 },
                 ThemeRegistryWatcherEvent::Error(error) => {
-                    self.theme_error = Some(error.clone());
-                    self.shell.ui_store.view.theme_error = Some(error);
+                    view.theme_error = Some(error);
                 },
                 ThemeRegistryWatcherEvent::NoChange => {},
-            }
-        }
-
-        if let (Some(registry), Some(name)) =
-            (&self.theme_registry, &self.shell.ui_store.view.theme_name)
-        {
-            let dark = self.shell.ui_store.view.app_theme.is_dark(self.system_is_dark);
-            if registry.install(ctx, name, dark) {
-                let theme = eparts::theme_from_ctx(ctx);
-                install_theme(ctx, &theme, dark);
-                self.applied_theme_signature =
-                    Some((self.shell.ui_store.view.app_theme, self.system_is_dark));
             }
         }
     }
@@ -181,6 +127,10 @@ impl AnimatixApp {
             // A dialog or drawer handles its own dismissal after keyboard dispatch.
             if self.shell.modal_open()
                 || (!view.preview_fullscreen && view.compact_drawer.is_some())
+                // Let an eparts/native popup consume Escape before the
+                // workbench shortcut registry sees it. The unified helper
+                // covers Select/popovers and egui's popup memory.
+                || eparts::widget::overlay::has_open_overlay(ctx)
             {
                 return;
             }

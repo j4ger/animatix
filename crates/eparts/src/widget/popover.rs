@@ -11,11 +11,11 @@
 
 use egui::{Context, CornerRadius, Id, Order, Pos2, Rect, Response, Ui};
 
-use crate::spatial;
 use crate::tokens::spatial::{RADIUS_M, STROKE_WIDTH};
 use crate::widget::IntoWidgetId;
 use crate::widget::overlay::{
-    OverlayLayer, clicked_outside, escape_pressed, is_topmost, push_overlay, remove_overlay,
+    OverlayLayer, clicked_outside, escape_pressed, is_registered, is_topmost, remove_overlay,
+    touch_overlay,
 };
 
 /// Per-popover open-state key suffix.
@@ -127,6 +127,11 @@ impl Popover {
         ctx.data_mut(|data| {
             data.insert_temp(open_key(self.id), open);
             data.insert_temp(external_key(self.id), true);
+            if open {
+                data.remove::<bool>(closing_key(self.id));
+            } else {
+                data.insert_temp(closing_key(self.id), true);
+            }
         });
     }
 
@@ -170,39 +175,52 @@ impl Popover {
         // Only `.open()` claims ownership; auto-toggle must remain reusable.
         let externally_controlled: bool =
             ctx.data(|d| d.get_temp::<bool>(external_key(self.id)).unwrap_or(false));
+        let mut opened = ctx.data(|d| d.get_temp::<bool>(opened_key).unwrap_or(false));
+        if opened && !is_registered(ctx, self.id) {
+            // A hidden trigger no longer owns its old focus or transient popup.
+            ctx.data_mut(|d| {
+                d.remove::<bool>(opened_key);
+                d.remove::<Option<Id>>(prev_focus_key);
+            });
+            opened = false;
+            if !externally_controlled {
+                finish_close(ctx, self.id, prev_focus_key, opened_key, closing_key);
+                is_open = false;
+                is_closing = false;
+            }
+        }
 
         let mut opened_by_trigger = false;
         if externally_controlled {
-            if !is_open && is_closing {
-                finish_close(ctx, self.id, prev_focus_key, opened_key, closing_key);
+            if is_open && !is_closing && !opened {
+                save_focus(ctx, prev_focus_key);
+                ctx.data_mut(|d| d.insert_temp(opened_key, true));
             }
         } else if trigger_response.clicked() {
             if is_open && !is_closing {
                 is_closing = true;
-                ctx.data_mut(|d| d.insert_temp(closing_key, true));
+                is_open = false;
+                ctx.data_mut(|d| {
+                    d.insert_temp(open_key(self.id), false);
+                    d.insert_temp(closing_key, true);
+                });
             } else {
                 is_open = true;
                 is_closing = false;
                 opened_by_trigger = true;
                 save_focus(ctx, prev_focus_key);
-                push_overlay(ctx, self.id, OverlayLayer::Popover);
                 ctx.data_mut(|d| {
                     d.insert_temp(is_open_key, true);
                     d.insert_temp(opened_key, true);
+                    d.remove::<bool>(closing_key);
                 });
             }
         }
 
-        if is_open && !is_closing && is_topmost(ctx, self.id) && escape_pressed(ctx, self.id) {
-            is_open = false;
-            is_closing = true;
-            ctx.data_mut(|d| {
-                d.insert_temp(is_open_key, false);
-                d.insert_temp(closing_key, true);
-            });
+        if is_open && !is_closing {
+            touch_overlay(ctx, self.id, OverlayLayer::Popover);
         }
 
-        let _s = spatial(ui);
         let popover_rect = if is_open {
             // Anchor clamped to the viewport so `fixed_pos` is already in bounds.
             let anchor_pos = compute_anchor_pos_clamped(
@@ -227,17 +245,13 @@ impl Popover {
             let rect = inner.response.rect;
 
             // The opening click is already owned by the trigger.
-            if !opened_by_trigger
-                && is_open
-                && is_topmost(ctx, self.id)
-                && clicked_outside(ui, rect, &inner.response)
+            if !Self::is_open(ctx, self.id)
+                || (is_topmost(ctx, self.id)
+                    && (escape_pressed(ctx, self.id)
+                        || (!opened_by_trigger && clicked_outside(ui, rect, &inner.response))))
             {
                 is_open = false;
                 is_closing = true;
-                ctx.data_mut(|d| {
-                    d.insert_temp(is_open_key, false);
-                    d.insert_temp(closing_key, true);
-                });
             }
 
             rect
@@ -280,6 +294,7 @@ fn finish_close(
         let saved = d.get_temp::<Option<Id>>(prev_focus_key).as_ref().and_then(|o| *o);
         d.remove::<bool>(opened_key);
         d.remove::<bool>(closing_key);
+        d.remove::<bool>(open_key(popover_id));
         d.remove::<Option<Id>>(prev_focus_key);
         saved
     });
@@ -405,6 +420,47 @@ mod tests {
 
         popover.open(&ctx, true);
         assert!(Popover::is_open(&ctx, "p3"));
+    }
+
+    #[test]
+    fn clicking_the_trigger_again_closes_the_popover() {
+        let ctx = Context::default();
+        let popover = Popover::new("real_toggle");
+        let render = |events| {
+            let mut rect = Rect::NOTHING;
+            let mut open = false;
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let _ = crate::run_ui(&ctx, input, |ui| {
+                let trigger = ui.button("Menu");
+                rect = trigger.rect;
+                open = popover
+                    .show(ui, &trigger, |ui| {
+                        ui.label("Item");
+                    })
+                    .is_open;
+            });
+            (rect.center(), open)
+        };
+        let (center, _) = render(vec![]);
+        let click = |pressed| {
+            vec![
+                egui::Event::PointerMoved(center),
+                egui::Event::PointerButton {
+                    pos: center,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]
+        };
+        render(click(true));
+        assert!(render(click(false)).1);
+        render(click(true));
+        assert!(!render(click(false)).1);
+        assert!(!crate::widget::overlay::has_open_overlay(&ctx));
     }
 
     /// Regression: the auto-toggle path wrote `OPEN_KEY`, which used to double as

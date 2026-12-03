@@ -371,39 +371,14 @@ impl GuiShell {
 
     /// Render a settings row with a left-aligned label and a shared leading edge for controls.
     fn settings_row(ui: &mut egui::Ui, label: &str, add_content: impl FnOnce(&mut egui::Ui)) {
-        let theme = eparts::theme(ui);
         let sp = crate::app::design_tokens::spatial::spatial(ui);
-
-        let available = ui.available_width();
-        let row_h = sp.base.row_l;
-        let label_width = (available * 0.26).clamp(66.0, 110.0);
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = sp.base.space_4;
-            ui.allocate_ui_with_layout(
-                Vec2::new(label_width, row_h),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
-                    ui.set_min_width(label_width);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(text(ui, label))
-                                .size(TextRole::BodyS.size())
-                                .color(theme.palette.text.secondary),
-                        )
-                        .wrap()
-                        .selectable(false),
-                    );
-                },
-            );
-            ui.allocate_ui_with_layout(
-                Vec2::new(ui.available_width(), row_h),
-                egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
-                |ui| {
-                    ui.spacing_mut().item_spacing.x = sp.base.space_3;
-                    add_content(ui);
-                },
-            );
-        });
+        let label_width = (ui.available_width() * 0.26).clamp(66.0, 110.0);
+        eparts::widget::form::FormRow::new(text(ui, label))
+            .label_width(label_width)
+            .gap(sp.base.space_4)
+            .min_height(sp.base.row_l)
+            .wrap_controls(true)
+            .show(ui, add_content);
     }
 }
 

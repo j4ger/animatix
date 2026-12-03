@@ -7,7 +7,7 @@
 //! and verify that all widgets render correctly in both themes.
 
 use eframe::CreationContext;
-use eframe::egui::{self, Color32};
+use eframe::egui::{self, Color32, FontDefinitions};
 #[cfg(feature = "theme-json")]
 use eparts::ThemeFile;
 use eparts::tokens::typography::TextRole;
@@ -26,7 +26,7 @@ use eparts::widget::spinner::Spinner;
 use eparts::widget::tabs::TabBar;
 use eparts::widget::toggle::{Checkbox, Side, Switch};
 use eparts::widget::tooltip::text_tooltip;
-use eparts::{AppThemeChoice, Theme, set_theme};
+use eparts::{AppThemeChoice, Density, HostSetup, MotionPreference, Theme};
 
 // ── Application state ──────────────────────────────────────────────
 
@@ -97,7 +97,13 @@ impl Default for GalleryApp {
 impl GalleryApp {
     fn new(cc: &CreationContext) -> Self {
         let app = Self::default();
-        set_theme(&cc.egui_ctx, Theme::dark());
+        // Build on the host's definitions so eparts aliases and Phosphor do
+        // not replace any fonts an embedding example may have installed.
+        let mut fonts = FontDefinitions::default();
+        eparts::tokens::typography::install_font_definitions(&mut fonts);
+        cc.egui_ctx.set_fonts(fonts);
+        HostSetup::new(Theme::dark(), true, Density::Default, MotionPreference::Full)
+            .apply(&cc.egui_ctx);
         app
     }
 
@@ -112,14 +118,12 @@ impl GalleryApp {
             } else {
                 file.light_theme()
             };
-            set_theme(ctx, theme);
-            ctx.set_visuals(theme.to_visuals(is_dark));
+            HostSetup::new(theme, is_dark, Density::Default, MotionPreference::Full).apply(ctx);
             return;
         }
         let is_dark = self.theme_choice.is_dark(None);
         let theme = self.theme_choice.resolve(None);
-        set_theme(ctx, theme);
-        ctx.set_visuals(theme.to_visuals(is_dark));
+        HostSetup::new(theme, is_dark, Density::Default, MotionPreference::Full).apply(ctx);
     }
 }
 

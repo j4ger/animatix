@@ -870,7 +870,7 @@ gate_eparts() {
   want_cargo
   cargo check -p eparts --all-targets
   cargo check -p eparts --features theme-json --all-targets
-  cargo test -p eparts --lib
+  cargo test -p eparts --lib --example consumer_smoke
   cargo test -p eparts --lib --features theme-json
 }
 

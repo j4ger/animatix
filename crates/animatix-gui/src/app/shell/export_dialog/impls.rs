@@ -34,21 +34,8 @@ impl Default for ExportDialogState {
 
 impl GuiShell {
     pub(crate) fn export_dialog_ui(&mut self, ui: &mut egui::Ui) {
-        use eparts::tokens::motion::{MODAL, MODAL_EXIT};
-        use eparts::widget::anim::animate_toward_eased;
-
         let ctx = ui.ctx().clone();
-        let id = egui::Id::unique("studio_export");
         let open = self.export_store.export_dialog_open;
-        let progress = animate_toward_eased(
-            &ctx,
-            id.with("open"),
-            u8::from(open) as f32,
-            if open { MODAL } else { MODAL_EXIT },
-        );
-        if !open && progress <= 0.0 {
-            return;
-        }
         let running = matches!(self.export_store.export_status, ExportStatus::Running);
         let show_job = self.export_store.export_start_time.is_some()
             && !matches!(
@@ -57,7 +44,6 @@ impl GuiShell {
             );
         let confirming = matches!(self.export_store.export_status, ExportStatus::ConfirmDraft(_));
         let screen = ctx.content_rect();
-        let theme = eparts::theme(ui);
         let sp = eparts::spatial(ui);
         let width = if show_job {
             356.0
@@ -72,30 +58,25 @@ impl GuiShell {
             form_height
         };
         let height = height.min((screen.height() - sp.space_6).max(1.0));
-        let mut shadow = theme.elevation.overlay;
-        shadow.color = shadow.color.gamma_multiply(progress);
-        let frame = egui::Frame::new()
-            .corner_radius(RADIUS_XL)
-            .shadow(shadow)
-            .fill(theme.palette.surface.base.gamma_multiply(progress))
-            .stroke(Stroke::new(
-                STROKE_WIDTH,
-                theme.palette.border.default.gamma_multiply(progress),
-            ));
-        let area = egui::Modal::default_area(id)
-            .fade_in(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, sp.space_3 * (1.0 - progress)]);
-        let modal = egui::Modal::new(id)
-            .area(area)
-            .frame(frame)
-            .backdrop_color(theme.palette.overlay.backdrop.gamma_multiply(progress))
-            .show(&ctx, |ui| {
-                ui.set_opacity(progress);
+        let title = text(ui, "gui-export-title");
+        let spec = eparts::widget::dialog::DialogSpec::new("studio_export", [width, height])
+            // Export owns a fixed content rectangle; the shared modal frame
+            // must not add a second inner margin around it.
+            .with_max_viewport_frac([1.0, 1.0])
+            .with_inner_margin(0.0)
+            .with_native_modality(true)
+            .with_accessible_name(title);
+        let allow_dismiss = !running && !confirming;
+        let modal = eparts::widget::dialog::modal_with_state(
+            ui,
+            &spec,
+            open,
+            allow_dismiss,
+            |ui, _dialog| {
                 if !open {
                     ui.disable();
                 }
                 let size = Vec2::new(width, height);
-                ui.set_min_size(size);
                 let rect = egui::Rect::from_min_size(ui.min_rect().min, size);
                 ui.set_clip_rect(ui.clip_rect().intersect(rect));
                 if show_job {
@@ -103,11 +84,15 @@ impl GuiShell {
                 } else {
                     self.export_form(ui, rect);
                 }
-            });
-        if open && !running && !confirming && modal.should_close() {
+                false
+            },
+        );
+        if open && allow_dismiss && modal.close_requested {
             self.export_store.export_dialog_open = false;
         }
-        self.export_draft_confirmation(&ctx);
+        if modal.visible {
+            self.export_draft_confirmation(&ctx);
+        }
         if open != self.export_store.export_dialog_open
             || running != matches!(self.export_store.export_status, ExportStatus::Running)
         {

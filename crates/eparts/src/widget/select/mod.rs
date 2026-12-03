@@ -12,6 +12,8 @@
 //! The dropdown panel is rendered with [`crate::widget::popover::Popover`]
 //! so it participates in the overlay coordination layer (Escape, click-outside).
 
+use std::fmt;
+
 use egui::{Align, Key, Rect, Response, Role, Sense, Vec2, Widget, WidgetInfo};
 
 use crate::tokens::spatial::{RADIUS_M, ROW_M, STROKE_WIDTH, density};
@@ -27,6 +29,8 @@ enum FlatOption {
     Item { label: String, index: usize },
     Header(String),
 }
+
+type OptionTooltip<'a> = dyn Fn(&egui::Ui, usize) -> String + 'a;
 
 /// A themed searchable/clearable select dropdown.
 ///
@@ -49,14 +53,32 @@ enum FlatOption {
 ///     .placeholder("Pick food")
 ///     .searchable(true);
 /// ```
-#[derive(Debug)]
 pub struct Select<'a> {
     id: egui::Id,
     selected: &'a mut Option<usize>,
     flat_options: Vec<FlatOption>,
     placeholder: &'a str,
+    width: Option<f32>,
     searchable: bool,
+    search_placeholder: &'a str,
     clearable: bool,
+    clear_label: &'a str,
+    option_tooltip: Option<&'a OptionTooltip<'a>>,
+    on_select: Option<&'a mut dyn FnMut(usize)>,
+}
+
+impl fmt::Debug for Select<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Select")
+            .field("id", &self.id)
+            .field("selected", &self.selected)
+            .field("options", &self.flat_options)
+            .field("width", &self.width)
+            .field("searchable", &self.searchable)
+            .field("clearable", &self.clearable)
+            .finish_non_exhaustive()
+    }
 }
 
 mod core;

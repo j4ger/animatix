@@ -1,10 +1,9 @@
 //! Searchable command palette with localized and English matches.
 
-use eparts::TextField;
+use eparts::{ResultList, ResultListAction, ResultListItem, TextField};
 
 use crate::app::GuiShell;
 use crate::app::commands::{Command, ShellAction, ViewAction};
-use crate::app::components::button::Button;
 use crate::app::components::dialog::{self, DialogSpec};
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::i18n::{Language, current_language, template_title, text, text_for, with_arg};
@@ -70,62 +69,35 @@ impl GuiShell {
             scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.label.cmp(&b.1.label)));
             let filtered: Vec<&PaletteItem> = scored.into_iter().map(|(_, item)| item).collect();
 
-            if self.ui_store.command_palette_selected >= filtered.len() {
-                self.ui_store.command_palette_selected = filtered.len().saturating_sub(1);
+            let results = &mut self.ui_store.command_palette_results;
+            if search_resp.changed() {
+                results.reset();
             }
-
-            let mut enter_pressed = false;
-            ui.input(|i| {
-                if i.key_pressed(egui::Key::ArrowDown) {
-                    let len = filtered.len();
-                    if len > 0 {
-                        self.ui_store.command_palette_selected =
-                            (self.ui_store.command_palette_selected + 1) % len;
-                    }
-                }
-                if i.key_pressed(egui::Key::ArrowUp) {
-                    let len = filtered.len();
-                    if len > 0 {
-                        self.ui_store.command_palette_selected =
-                            (self.ui_store.command_palette_selected + len - 1) % len;
-                    }
-                }
-                if i.key_pressed(egui::Key::Enter) {
-                    enter_pressed = true;
-                }
-            });
-            if enter_pressed && !filtered.is_empty() {
-                let item = filtered[self.ui_store.command_palette_selected];
-                commands.push(item.action.clone());
-                self.ui_store.command_palette_query.clear();
-                body_close = true;
-            }
-
-            if filtered.is_empty() {
+            let activation = if filtered.is_empty() {
                 ui.label(
                     egui::RichText::new(text(ui, "gui-palette-empty"))
                         .size(TextRole::BodyS.size())
                         .color(theme.palette.text.muted),
                 );
+                None
             } else {
-                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                    for (idx, item) in filtered.iter().enumerate() {
-                        let is_selected = idx == self.ui_store.command_palette_selected;
-
-                        let resp = ui.add_sized(
-                            egui::vec2(ui.available_width(), sp.base.row_m),
-                            Button::ghost(item.label.clone())
-                                .with_icon(item.icon)
-                                .left_aligned()
-                                .active(is_selected),
-                        );
-                        if resp.clicked() {
-                            commands.push(item.action.clone());
-                            self.ui_store.command_palette_query.clear();
-                            body_close = true;
-                        }
-                    }
-                });
+                match ui.input_mut(|input| results.handle_input(input, filtered.len(), false)) {
+                    ResultListAction::Activated(index) => Some(index),
+                    _ => {
+                        ResultList::new("command_results", results, filtered.len())
+                            .with_max_height(320.0)
+                            .show(ui, |index| {
+                                let item = filtered[index];
+                                ResultListItem::new(&item.label).with_icon(item.icon, None)
+                            })
+                            .activated
+                    },
+                }
+            };
+            if let Some(index) = activation {
+                commands.push(filtered[index].action.clone());
+                self.ui_store.command_palette_query.clear();
+                body_close = true;
             }
 
             close || body_close

@@ -150,7 +150,7 @@ impl GuiShell {
             },
             ViewAction::OpenCommandPalette => {
                 self.ui_store.view.command_palette_open = true;
-                self.ui_store.command_palette_selected = 0;
+                self.ui_store.command_palette_results.reset();
                 vec![]
             },
             ViewAction::OpenPluginStatus => {

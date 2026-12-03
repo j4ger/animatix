@@ -1,7 +1,7 @@
 //! In-app settings route. The workbench state is retained while it is hidden.
 
 use super::*;
-use egui::{Align, Frame, Layout, Margin, Rect, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
+use egui::{Align, Frame, Margin, Rect, Sense, Ui, pos2, vec2};
 
 const MAX_FORM_WIDTH: f32 = 760.0;
 const NAV_WIDTH: f32 = 176.0;
@@ -47,9 +47,8 @@ impl GuiShell {
         let mut section = current;
         let mut close = false;
         let recording = self.ui_store.recording_shortcut.is_some();
-        let focus_owns_escape = ui.ctx().text_edit_focused()
-            || egui::Popup::is_any_open(ui.ctx())
-            || eparts::widget::overlay::has_open_overlay(ui.ctx());
+        let focus_owns_escape =
+            ui.ctx().text_edit_focused() || eparts::widget::overlay::has_open_overlay(ui.ctx());
         let escape = !focus_owns_escape
             && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         if escape && recording {
@@ -257,49 +256,27 @@ pub(super) fn row_labels(
     control: impl FnOnce(&mut Ui),
 ) {
     let theme = eparts::theme(ui);
-    let width = ui.available_width();
-    let gap = 18.0;
-    let control_width = (width * 0.43).min(200.0);
-    let text_width = (width - control_width - gap).max(1.0);
-    let title = ui.painter().layout(
-        title.to_owned(),
-        TextRole::BodyMedium.font_id(),
-        theme.palette.text.primary,
-        text_width,
-    );
-    let description = description.map(|text| {
-        ui.painter().layout(
-            text.to_owned(),
-            TextRole::BodyS.font_id(),
-            theme.palette.text.secondary,
-            text_width,
-        )
-    });
-    let description_gap = if description.is_some() { 3.0 } else { 0.0 };
-    let height =
-        title.size().y + description_gap + description.as_ref().map_or(0.0, |g| g.size().y);
-    let row_height = (height + 22.0).max(44.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(width, row_height), Sense::hover());
-    let text_base = pos2(rect.left(), rect.center().y - height / 2.0);
-    let detail_y = text_base.y + title.size().y + description_gap;
-    ui.painter().galley(text_base, title, theme.palette.text.primary);
+    let control_width = (ui.available_width() * 0.43).min(200.0);
+    let mut row = eparts::widget::form::FormRow::new(
+        RichText::new(title)
+            .font(TextRole::BodyMedium.font_id())
+            .color(theme.palette.text.primary),
+    )
+    .id(id)
+    .trailing()
+    .control_width(control_width)
+    .gap(18.0)
+    .min_height(44.0)
+    .vertical_padding(22.0)
+    .separator(true);
     if let Some(description) = description {
-        ui.painter()
-            .galley(pos2(rect.left(), detail_y), description, theme.palette.text.secondary);
-    }
-    ui.push_id(id, |ui| {
-        let controls =
-            Rect::from_min_max(pos2(rect.right() - control_width, rect.top()), rect.right_bottom());
-        let mut ui = ui.new_child(
-            UiBuilder::new().max_rect(controls).layout(Layout::right_to_left(Align::Center)),
+        row = row.description(
+            RichText::new(description)
+                .font(TextRole::BodyS.font_id())
+                .color(theme.palette.text.secondary),
         );
-        control(&mut ui);
-    });
-    let divider_y = ui.painter().round_to_pixel_center(rect.bottom());
-    ui.painter().line_segment(
-        [pos2(rect.left(), divider_y), pos2(rect.right(), divider_y)],
-        Stroke::new(1.0, theme.palette.border.subtle),
-    );
+    }
+    row.show(ui, control);
 }
 
 #[cfg(test)]

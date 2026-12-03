@@ -8,6 +8,7 @@
 pub mod tokens;
 pub mod widget;
 
+pub use tokens::app::HostSetup;
 pub use tokens::motion::{
     MotionPreference, motion_preference, motion_preference_from_ctx, resolve_duration,
     set_motion_preference,
@@ -25,10 +26,15 @@ pub use tokens::theme_registry_watcher::{ThemeRegistryWatcher, ThemeRegistryWatc
 pub use widget::button::{Button, ButtonAlign};
 pub use widget::color_picker::ColorPicker;
 pub use widget::diagnostics::DiagnosticEntry;
+pub use widget::dialog::{DialogCtx, DialogResponse, DialogSpec};
 pub use widget::feedback::{Alert, AlertLevel, Badge, ProgressBar, Tag};
+pub use widget::icon_menu;
 pub use widget::input::{NumberField, TextField};
 pub use widget::kbd::{Kbd, format_shortcut};
 pub use widget::popover::Popover;
+pub use widget::result_list::{
+    ResultList, ResultListAction, ResultListItem, ResultListResponse, ResultListState,
+};
 pub use widget::row::Row;
 pub use widget::select::Select;
 pub use widget::slider::Slider;
@@ -79,7 +85,6 @@ mod export_tests {
         assert_type_exists::<crate::TabBar<'static>>();
         assert_type_exists::<crate::Row<'static>>();
         assert_type_exists::<crate::ColorPicker<'static>>();
-
         // Functions re-exported at the root.
         let _: fn(&egui::KeyboardShortcut, &egui::Context) -> String = crate::format_shortcut;
         let _: fn(&egui::Ui, egui::Id, &egui::Response, &str) = crate::text_tooltip;
