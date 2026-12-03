@@ -57,6 +57,7 @@ pub(super) fn install_theme(ctx: &egui::Context, setup: eparts::HostSetup) {
 #[cfg(feature = "theme-json")]
 pub(super) fn load_json_themes(
     view: &mut ViewStore,
+    ctx: &egui::Context,
 ) -> (Option<eparts::ThemeRegistry>, Option<eparts::ThemeRegistryWatcher>) {
     view.theme_names.clear();
     view.theme_error = None;
@@ -74,7 +75,10 @@ pub(super) fn load_json_themes(
             None
         },
     };
-    let watcher = match eparts::ThemeRegistryWatcher::new(dir) {
+    let ctx = ctx.clone();
+    let watcher = match eparts::ThemeRegistryWatcher::with_change_callback(dir, move || {
+        ctx.request_repaint()
+    }) {
         Ok(watcher) => Some(watcher),
         Err(error) => {
             view.theme_error.get_or_insert(error);
@@ -104,7 +108,7 @@ mod tests {
         view.theme_name = Some("custom".to_owned());
         view.density = eparts::Density::Compact;
         view.reduce_motion = true;
-        let (registry, _) = load_json_themes(&mut view);
+        let (registry, _) = load_json_themes(&mut view, &egui::Context::default());
         let registry = registry.unwrap();
         assert_eq!(view.theme_names, ["custom"]);
 

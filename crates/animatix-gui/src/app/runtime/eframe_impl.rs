@@ -98,7 +98,7 @@ impl eframe::App for AnimatixApp {
             }
 
             #[cfg(feature = "theme-json")]
-            self.update_json_theme();
+            self.update_json_theme(ui.ctx());
 
             let setup = workbench_setup(
                 &self.shell.ui_store.view,

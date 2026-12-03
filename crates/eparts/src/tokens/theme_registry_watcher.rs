@@ -12,6 +12,8 @@ use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
 
 use super::theme_registry::{ThemeRegistry, ThemeRegistryError};
 
+const DEFAULT_DEBOUNCE: Duration = Duration::from_millis(300);
+
 /// Status returned by [`ThemeRegistryWatcher::update`].
 #[derive(Debug, Clone)]
 pub enum ThemeRegistryWatcherEvent {
@@ -35,7 +37,7 @@ pub struct ThemeRegistryWatcher {
 impl ThemeRegistryWatcher {
     /// Create a watcher for `directory` with the default 300ms debounce.
     pub fn new(directory: impl Into<PathBuf>) -> Result<Self, String> {
-        Self::with_debounce(directory, Duration::from_millis(300))
+        Self::with_debounce(directory, DEFAULT_DEBOUNCE)
     }
 
     /// Create a watcher with an explicit debounce duration.
@@ -43,12 +45,40 @@ impl ThemeRegistryWatcher {
         directory: impl Into<PathBuf>,
         debounce_duration: Duration,
     ) -> Result<Self, String> {
+        Self::watch(directory, debounce_duration, || {})
+    }
+
+    /// Wake the host after queuing a change so it can call `update` while idle.
+    pub fn with_change_callback(
+        directory: impl Into<PathBuf>,
+        on_change: impl Fn() + Send + 'static,
+    ) -> Result<Self, String> {
+        Self::watch(directory, DEFAULT_DEBOUNCE, on_change)
+    }
+
+    fn watch(
+        directory: impl Into<PathBuf>,
+        debounce_duration: Duration,
+        on_change: impl Fn() + Send + 'static,
+    ) -> Result<Self, String> {
         let directory = directory.into();
         let (tx, rx) = channel();
         let mut watcher = RecommendedWatcher::new(
-            move |res| {
-                if let Err(e) = tx.send(res) {
-                    tracing::warn!("Theme registry watcher send failed: {:?}", e);
+            move |result: notify::Result<Event>| {
+                if let Ok(event) = &result
+                    && !event.need_rescan()
+                    && !matches!(
+                        event.kind,
+                        notify::EventKind::Modify(_)
+                            | notify::EventKind::Create(_)
+                            | notify::EventKind::Remove(_)
+                            | notify::EventKind::Any
+                    )
+                {
+                    return;
+                }
+                if tx.send(result).is_ok() {
+                    on_change();
                 }
             },
             Config::default().with_poll_interval(Duration::from_millis(100)),
@@ -70,26 +100,14 @@ impl ThemeRegistryWatcher {
     pub fn update(&mut self, now: Instant) -> ThemeRegistryWatcherEvent {
         while let Ok(result) = self.rx.try_recv() {
             match result {
-                Ok(event) => {
-                    if matches!(
-                        event.kind,
-                        notify::EventKind::Modify(_)
-                            | notify::EventKind::Create(_)
-                            | notify::EventKind::Remove(_)
-                            | notify::EventKind::Any
-                    ) {
-                        self.last_event = Some(now);
-                    }
-                },
+                Ok(_) => self.last_event = Some(now),
                 Err(e) => {
                     tracing::warn!("Theme registry watcher error: {:?}", e);
                 },
             }
         }
 
-        if let Some(last) = self.last_event
-            && now.duration_since(last) >= self.debounce_duration
-        {
+        if self.next_check().is_some_and(|deadline| deadline <= now) {
             self.last_event = None;
             return match ThemeRegistry::from_directory(&self.directory) {
                 Ok(registry) => ThemeRegistryWatcherEvent::Reloaded(registry),
@@ -103,6 +121,11 @@ impl ThemeRegistryWatcher {
             };
         }
         ThemeRegistryWatcherEvent::NoChange
+    }
+
+    /// Deadline for the next `update` after the host drains a change.
+    pub fn next_check(&self) -> Option<Instant> {
+        self.last_event.map(|last| last + self.debounce_duration)
     }
 
     /// The directory currently being watched.
@@ -133,9 +156,12 @@ mod tests {
         std::fs::write(dir.path().join("child.json"), r##"{ "name":"child", "extends":"base" }"##)
             .unwrap();
 
-        let mut watcher =
-            ThemeRegistryWatcher::with_debounce(dir.path(), Duration::from_millis(50))
-                .expect("create watcher");
+        let (wake, woke) = channel();
+        let debounce = Duration::from_millis(50);
+        let mut watcher = ThemeRegistryWatcher::watch(dir.path(), debounce, move || {
+            let _ = wake.send(());
+        })
+        .expect("create watcher");
         std::thread::sleep(Duration::from_millis(100));
 
         // Change the base file so the child's inherited value changes.
@@ -144,6 +170,12 @@ mod tests {
             r##"{ "name":"base", "dark": { "surface": { "base": "#abcdef" } } }"##,
         )
         .unwrap();
+
+        woke.recv_timeout(Duration::from_secs(3))
+            .expect("theme change must wake the host");
+        let now = Instant::now();
+        assert!(matches!(watcher.update(now), ThemeRegistryWatcherEvent::NoChange));
+        assert_eq!(watcher.next_check(), Some(now + debounce));
 
         let mut saw_reload = false;
         let deadline = Instant::now() + Duration::from_secs(3);
@@ -160,5 +192,6 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(saw_reload, "expected registry reload after base change");
+        assert!(watcher.next_check().is_none());
     }
 }

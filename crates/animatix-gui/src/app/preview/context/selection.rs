@@ -180,12 +180,8 @@ fn primary_releases(ui: &egui::Ui) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::commands::ActionQueue;
-    use crate::app::preview::{
-        actor_selection::{ActorSelection, ActorTarget},
-        performance::PerformanceMetrics,
-        selection::SelectionState,
-    };
+    use crate::app::preview::actor_selection::ActorTarget;
+    use crate::app::test_support::PreviewFixture;
     use animatix::timeline::HitRegion;
     use animatix_render::transition::PreviewHitRegions;
 
@@ -205,29 +201,9 @@ mod tests {
         );
         let mut preview = crate::app::PreviewPaneState::new(3.0, size);
         preview.viewport.preview_pan = egui::vec2(50.0, 50.0);
-        let mut selection = SelectionState::default();
-        let mut selected = ActorSelection::default();
-        let mut commands = ActionQueue::default();
-        let mut performance = PerformanceMetrics::new();
-        let mut view = PreviewContext {
-            scene_dimensions: size,
-            preview: &mut preview,
-            preview_texture_id: None,
-            commands: &mut commands,
-            selection: &mut selection,
-            selected_actors: &mut selected,
-            hit_regions: &regions,
-            timeline: None,
-            composition: None,
-            active_scene: None,
-            performance_metrics: &mut performance,
-            debug_layout: false,
-            preview_fullscreen: false,
-            debug_spacing: false,
-            rebuild_in_progress: false,
-            has_scene: true,
-            source: None,
-        };
+        let mut fixture = PreviewFixture::new();
+        let mut view = fixture.context(&mut preview);
+        view.hit_regions = &regions;
         let frame = |view: &mut PreviewContext<'_>, time, pressed| {
             let pos = rect.center();
             let mut events = vec![egui::Event::PointerMoved(pos)];
@@ -288,34 +264,18 @@ mod tests {
         preview.viewport.preview_pan = egui::vec2(50.0, 50.0);
         preview.playback.current_time_s = 0.2;
         preview.playback.is_playing = true;
-        let mut commands = ActionQueue::default();
-        let mut selection = SelectionState::default();
-        let mut selected = ActorSelection::default();
         let regions = PreviewHitRegions::from_regions(vec![HitRegion::new(
             "hero".into(),
             kurbo::Rect::new(40.0, 40.0, 60.0, 60.0),
         )])
         .with_scenes(Some("Second".to_owned()), None);
-        let mut performance = PerformanceMetrics::new();
-        let mut ctx = PreviewContext {
-            scene_dimensions: dimensions,
-            preview: &mut preview,
-            preview_texture_id: None,
-            commands: &mut commands,
-            selection: &mut selection,
-            selected_actors: &mut selected,
-            hit_regions: &regions,
-            timeline: Some(&composition.scenes["First"].timeline),
-            composition: Some(composition),
-            active_scene: Some("First"),
-            performance_metrics: &mut performance,
-            debug_layout: false,
-            preview_fullscreen: false,
-            debug_spacing: false,
-            rebuild_in_progress: false,
-            has_scene: true,
-            source: Some((source, doc.raw_statements.as_deref().unwrap())),
-        };
+        let mut fixture = PreviewFixture::new();
+        let mut ctx = fixture.context(&mut preview);
+        ctx.hit_regions = &regions;
+        ctx.timeline = Some(&composition.scenes["First"].timeline);
+        ctx.composition = Some(composition);
+        ctx.active_scene = Some("First");
+        ctx.source = Some((source, doc.raw_statements.as_deref().unwrap()));
         let gui = egui::Context::default();
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0));
         let target = ActorTarget::new(Some("Second"), "hero");

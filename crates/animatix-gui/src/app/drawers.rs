@@ -179,33 +179,12 @@ impl GuiShell {
                         });
                         ui.separator();
 
-                        let active_tl = self.document_store.source.document.active_timeline();
-                        let mut ctx = panels::inspector::InspectorContext {
-                            preview: &self.preview_store.preview,
-                            timeline: active_tl,
-                            composition: self.document_store.source.document.composition.as_ref(),
-                            active_scene: self
-                                .document_store
-                                .source
-                                .document
-                                .active_scene
-                                .as_deref(),
-                            selected_actors: &mut self.ui_store.selection.selected_actors,
+                        let mut ctx = panels::inspector::InspectorContext::new(
+                            &self.document_store.source.document,
+                            &self.preview_store,
+                            &mut self.ui_store.selection.selected_actors,
                             commands,
-                            raw_statements: self
-                                .document_store
-                                .source
-                                .document
-                                .raw_statements
-                                .as_deref(),
-                            source_path: &self.document_store.source.document.file_path,
-                            source_text: &self.document_store.source.document.source_text,
-                            source_current: !self.preview_store.has_pending_rebuild()
-                                && self.preview_store.in_flight_rebuild.is_none()
-                                && self.preview_store.in_flight_rebuild.is_none()
-                                && self.document_store.source.document.last_rebuild_error.is_none(),
-                            scene_dimensions: self.document_store.source.document.scene_dimensions,
-                        };
+                        );
                         panels::inspector::inspector_panel_ui(&mut ctx, ui);
                     });
             });

@@ -30,7 +30,8 @@ impl AnimatixApp {
             .set_repaint(move || ctx.request_repaint());
 
         #[cfg(feature = "theme-json")]
-        let (theme_registry, theme_registry_watcher) = load_json_themes(&mut shell.ui_store.view);
+        let (theme_registry, theme_registry_watcher) =
+            load_json_themes(&mut shell.ui_store.view, &cc.egui_ctx);
         let applied_setup = workbench_setup(
             &shell.ui_store.view,
             system_is_dark,
@@ -86,15 +87,16 @@ impl AnimatixApp {
     }
 
     #[cfg(feature = "theme-json")]
-    pub(super) fn update_json_theme(&mut self) {
+    pub(super) fn update_json_theme(&mut self, ctx: &egui::Context) {
         let view = &mut self.shell.ui_store.view;
         let watched_dir = self.theme_registry_watcher.as_ref().map(ThemeRegistryWatcher::directory);
         if watched_dir != view.theme_dir.as_ref() {
-            (self.theme_registry, self.theme_registry_watcher) = load_json_themes(view);
+            (self.theme_registry, self.theme_registry_watcher) = load_json_themes(view, ctx);
         }
 
         if let Some(watcher) = &mut self.theme_registry_watcher {
-            match watcher.update(std::time::Instant::now()) {
+            let now = std::time::Instant::now();
+            match watcher.update(now) {
                 ThemeRegistryWatcherEvent::Reloaded(registry) => {
                     view.theme_names = registry.names();
                     view.theme_error = None;
@@ -104,6 +106,9 @@ impl AnimatixApp {
                     view.theme_error = Some(error);
                 },
                 ThemeRegistryWatcherEvent::NoChange => {},
+            }
+            if let Some(deadline) = watcher.next_check() {
+                ctx.request_repaint_after(deadline.saturating_duration_since(now));
             }
         }
     }

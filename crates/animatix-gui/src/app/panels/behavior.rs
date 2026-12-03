@@ -82,10 +82,8 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
             WorkspaceTab::Preview => {
                 let active_tl = self.document_store.source.document.active_timeline();
                 let has_scene = active_tl.map(|tl| !tl.tracks().is_empty()).unwrap_or(false);
-                let source_current = !self.preview_store.has_pending_rebuild()
-                    && self.preview_store.in_flight_rebuild.is_none()
-                    && self.preview_store.in_flight_rebuild.is_none()
-                    && self.document_store.source.document.last_rebuild_error.is_none();
+                let source_current =
+                    self.preview_store.source_is_current(&self.document_store.source.document);
                 let mut ctx = preview_panel::PreviewContext {
                     scene_dimensions: self.document_store.source.document.scene_dimensions,
                     preview: &mut self.preview_store.preview,
@@ -133,23 +131,12 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                         }
                     });
                 });
-                let active_tl = self.document_store.source.document.active_timeline();
-                let mut ctx = inspector::InspectorContext {
-                    preview: &self.preview_store.preview,
-                    timeline: active_tl,
-                    composition: self.document_store.source.document.composition.as_ref(),
-                    active_scene: self.document_store.source.document.active_scene.as_deref(),
-                    selected_actors: self.selected_actors,
-                    commands: self.commands,
-                    raw_statements: self.document_store.source.document.raw_statements.as_deref(),
-                    source_path: &self.document_store.source.document.file_path,
-                    source_text: &self.document_store.source.document.source_text,
-                    source_current: !self.preview_store.has_pending_rebuild()
-                        && self.preview_store.in_flight_rebuild.is_none()
-                        && self.preview_store.in_flight_rebuild.is_none()
-                        && self.document_store.source.document.last_rebuild_error.is_none(),
-                    scene_dimensions: self.document_store.source.document.scene_dimensions,
-                };
+                let mut ctx = inspector::InspectorContext::new(
+                    &self.document_store.source.document,
+                    self.preview_store,
+                    self.selected_actors,
+                    self.commands,
+                );
                 inspector::inspector_panel_ui(&mut ctx, ui);
             },
             WorkspaceTab::Timeline => {
@@ -177,10 +164,9 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                     source_epoch: self.document_store.source.epoch(),
                     source_text: &self.document_store.source.document.source_text,
                     named_cues: self.document_store.source.document.source_timing.named_cues(),
-                    source_current: !self.preview_store.has_pending_rebuild()
-                        && self.preview_store.in_flight_rebuild.is_none()
-                        && self.preview_store.in_flight_rebuild.is_none()
-                        && self.document_store.source.document.last_rebuild_error.is_none(),
+                    source_current: self
+                        .preview_store
+                        .source_is_current(&self.document_store.source.document),
                     statements: self
                         .document_store
                         .source

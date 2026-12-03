@@ -51,15 +51,12 @@ mod tests {
     use super::*;
     use crate::app::{
         PreviewPaneState,
-        commands::ActionQueue,
         document::DocumentSession,
         preview::{
-            actor_selection::ActorSelection,
             gesture::{Gesture, GestureHandler},
             gestures::marquee::MarqueeGesture,
-            performance::PerformanceMetrics,
-            selection::SelectionState,
         },
+        test_support::PreviewFixture,
     };
     use animatix::timeline::SceneDimensions;
 
@@ -92,30 +89,11 @@ model.section_offset = 40
         };
         let mut preview = PreviewPaneState::new(3.0, dimensions);
         preview.playback.current_time_s = 2.;
-        let mut commands = ActionQueue::default();
-        let mut selection = SelectionState::default();
-        let mut selected = ActorSelection::default();
-        let mut performance = PerformanceMetrics::new();
         let shown = PreviewHitRegions::default().defer_spatial_hits_at(1.);
-        let mut context = PreviewContext {
-            scene_dimensions: dimensions,
-            preview: &mut preview,
-            preview_texture_id: None,
-            commands: &mut commands,
-            selection: &mut selection,
-            selected_actors: &mut selected,
-            hit_regions: &shown,
-            timeline: Some(timeline),
-            composition: None,
-            active_scene: None,
-            performance_metrics: &mut performance,
-            debug_layout: false,
-            preview_fullscreen: false,
-            debug_spacing: false,
-            rebuild_in_progress: false,
-            has_scene: true,
-            source: None,
-        };
+        let mut fixture = PreviewFixture::new();
+        let mut context = fixture.context(&mut preview);
+        context.hit_regions = &shown;
+        context.timeline = Some(timeline);
         let point = kurbo::Point::new(60.5, 60.5);
         let first = context.spatial_hits_at(Some(point)).unwrap();
         assert_eq!(first.actors_at(point).next().map(|(_, name)| name), Some("core"));

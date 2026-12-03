@@ -1,8 +1,7 @@
 use super::*;
 use crate::app::PreviewPaneState;
-use crate::app::commands::ActionQueue;
 use crate::app::interaction::keyboard::ShortcutRegistry;
-use crate::app::preview::performance::PerformanceMetrics;
+use crate::app::test_support::PreviewFixture;
 use animatix::timeline::SceneDimensions;
 use egui::{Event, Pos2, Rect, Shape, TextureId, pos2, vec2};
 
@@ -18,29 +17,9 @@ struct Frame {
 }
 
 fn frame(ctx: &egui::Context, preview: &mut PreviewPaneState, events: Vec<Event>) -> Frame {
-    let mut performance = PerformanceMetrics::new();
-    let mut actions = ActionQueue::default();
-    let mut selection = Default::default();
-    let mut selected = Default::default();
-    let mut pc = PreviewContext {
-        scene_dimensions: DIMENSIONS,
-        preview,
-        preview_texture_id: Some(SCENE_IMAGE),
-        commands: &mut actions,
-        selection: &mut selection,
-        selected_actors: &mut selected,
-        hit_regions: &Default::default(),
-        timeline: None,
-        composition: None,
-        active_scene: None,
-        performance_metrics: &mut performance,
-        debug_layout: false,
-        preview_fullscreen: false,
-        debug_spacing: false,
-        rebuild_in_progress: false,
-        has_scene: true,
-        source: None,
-    };
+    let mut fixture = PreviewFixture::new();
+    let mut pc = fixture.context(preview);
+    pc.preview_texture_id = Some(SCENE_IMAGE);
     let input = egui::RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
         events,
@@ -181,25 +160,10 @@ fn preview_header_uses_overlay_menu_when_the_direct_controls_do_not_fit() {
             crate::fonts::install_fonts(&ctx);
             set_language(&ctx, language);
             let mut preview = PreviewPaneState::new(1.0, DIMENSIONS);
-            let mut pc = PreviewContext {
-                scene_dimensions: DIMENSIONS,
-                preview: &mut preview,
-                preview_texture_id: None,
-                commands: &mut Default::default(),
-                selection: &mut Default::default(),
-                selected_actors: &mut Default::default(),
-                hit_regions: &Default::default(),
-                timeline: None,
-                composition: multi.then_some(composition),
-                active_scene: multi.then_some("Intro"),
-                performance_metrics: &mut PerformanceMetrics::new(),
-                debug_layout: false,
-                preview_fullscreen: false,
-                debug_spacing: false,
-                rebuild_in_progress: false,
-                has_scene: true,
-                source: None,
-            };
+            let mut fixture = PreviewFixture::new();
+            let mut pc = fixture.context(&mut preview);
+            pc.composition = multi.then_some(composition);
+            pc.active_scene = multi.then_some("Intro");
             let mut output = ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 200.0))),

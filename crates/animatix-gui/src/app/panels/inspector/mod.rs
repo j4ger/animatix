@@ -1,7 +1,9 @@
 //! Read-only inspection of the last built scene. Source is the only editor.
 use crate::app::PreviewPaneState;
 use crate::app::commands::ActionQueue;
+use crate::app::document::DocumentSession;
 use crate::app::preview::actor_selection::ActorSelection;
+use crate::app::stores::PreviewStore;
 use animatix::timeline::Timeline;
 use animatix_syntax::ast::Stmt;
 use std::path::Path;
@@ -29,4 +31,27 @@ pub(crate) struct InspectorContext<'a> {
     pub source_text: &'a str,
     /// False while editor text is awaiting rebuild, or the last build failed.
     pub source_current: bool,
+}
+
+impl<'a> InspectorContext<'a> {
+    pub(crate) fn new(
+        document: &'a DocumentSession,
+        preview: &'a PreviewStore,
+        selected_actors: &'a mut ActorSelection,
+        commands: &'a mut ActionQueue,
+    ) -> Self {
+        Self {
+            preview: &preview.preview,
+            timeline: document.active_timeline(),
+            composition: document.composition.as_ref(),
+            active_scene: document.active_scene.as_deref(),
+            selected_actors,
+            commands,
+            scene_dimensions: document.scene_dimensions,
+            raw_statements: document.raw_statements.as_deref(),
+            source_path: &document.file_path,
+            source_text: &document.source_text,
+            source_current: preview.source_is_current(document),
+        }
+    }
 }

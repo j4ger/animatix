@@ -1,6 +1,7 @@
 use std::time::Instant;
 
 use crate::app::PreviewPaneState;
+use crate::app::document::DocumentSession;
 use crate::app::document::rebuild::RebuildToken;
 use crate::app::document::version::SourceEpoch;
 use crate::app::preview::performance::PerformanceMetrics;
@@ -38,6 +39,10 @@ impl PreviewStore {
 
     pub fn has_pending_rebuild(&self) -> bool {
         self.pending_rebuild_at.is_some() || self.in_flight_rebuild.is_some()
+    }
+
+    pub(crate) fn source_is_current(&self, document: &DocumentSession) -> bool {
+        !self.has_pending_rebuild() && document.last_rebuild_error.is_none()
     }
 }
 

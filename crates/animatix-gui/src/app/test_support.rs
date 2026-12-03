@@ -6,11 +6,15 @@ use std::path::PathBuf;
 use animatix::timeline::SceneDimensions;
 
 use crate::app::PreviewPaneState;
-use crate::app::commands::Effect;
+use crate::app::commands::{ActionQueue, Effect};
 use crate::app::document::DocumentSession;
 use crate::app::document::rebuild::RebuildWorker;
 use crate::app::handlers::file::{handle_rebuild_response, handle_rebuild_submit};
 use crate::app::persistence::default_tree;
+use crate::app::preview::actor_selection::ActorSelection;
+use crate::app::preview::context::PreviewContext;
+use crate::app::preview::performance::PerformanceMetrics;
+use crate::app::preview::selection::SelectionState;
 use crate::app::stores::{DocumentStore, PreviewStore, UiStore, WorkspaceStore};
 use crate::editor::EditorBuffer;
 
@@ -73,6 +77,51 @@ pub(crate) fn document_store_loaded(source: &str) -> (TestTempDir, DocumentStore
 /// A preview store over the given duration and scene dimensions.
 pub(crate) fn preview_store(duration_s: f64, dimensions: SceneDimensions) -> PreviewStore {
     PreviewStore::new(PreviewPaneState::new(duration_s, dimensions))
+}
+
+pub(crate) struct PreviewFixture {
+    commands: ActionQueue,
+    selection: SelectionState,
+    actors: ActorSelection,
+    hit_regions: animatix_render::transition::PreviewHitRegions,
+    performance: PerformanceMetrics,
+}
+
+impl PreviewFixture {
+    pub(crate) fn new() -> Self {
+        Self {
+            commands: ActionQueue::default(),
+            selection: SelectionState::default(),
+            actors: ActorSelection::default(),
+            hit_regions: Default::default(),
+            performance: PerformanceMetrics::new(),
+        }
+    }
+
+    pub(crate) fn context<'a>(
+        &'a mut self,
+        preview: &'a mut PreviewPaneState,
+    ) -> PreviewContext<'a> {
+        PreviewContext {
+            scene_dimensions: preview.dimensions,
+            preview,
+            preview_texture_id: None,
+            commands: &mut self.commands,
+            selection: &mut self.selection,
+            selected_actors: &mut self.actors,
+            hit_regions: &self.hit_regions,
+            timeline: None,
+            composition: None,
+            active_scene: None,
+            performance_metrics: &mut self.performance,
+            debug_layout: false,
+            preview_fullscreen: false,
+            debug_spacing: false,
+            rebuild_in_progress: false,
+            has_scene: true,
+            source: None,
+        }
+    }
 }
 
 pub(crate) fn rebuild_stores(

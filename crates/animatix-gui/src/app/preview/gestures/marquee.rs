@@ -61,11 +61,8 @@ impl GestureHandler for MarqueeGesture {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::commands::ActionQueue;
-    use crate::app::preview::actor_selection::{ActorSelection, ActorTarget};
-    use crate::app::preview::{
-        context::PreviewContext, performance::PerformanceMetrics, selection::SelectionState,
-    };
+    use crate::app::preview::actor_selection::ActorTarget;
+    use crate::app::test_support::PreviewFixture;
     use animatix::timeline::HitRegion;
 
     #[test]
@@ -76,35 +73,15 @@ mod tests {
         };
         let mut preview = crate::app::PreviewPaneState::new(1.0, dimensions);
         preview.viewport.preview_pan = egui::vec2(50.0, 50.0);
-        let mut commands = ActionQueue::default();
-        let mut selection = SelectionState::default();
-        let mut selected = ActorSelection::default();
-        selected.pick(ActorTarget::new(None, "previous"), false);
         let regions = animatix_render::transition::PreviewHitRegions::from_regions(vec![
             HitRegion::new("inside".to_owned(), kurbo::Rect::new(20.0, 20.0, 30.0, 30.0)),
             HitRegion::new("release_edge".to_owned(), kurbo::Rect::new(51., 51., 55., 55.)),
             HitRegion::new("outside".to_owned(), kurbo::Rect::new(80.0, 80.0, 90.0, 90.0)),
         ]);
-        let mut performance = PerformanceMetrics::new();
-        let mut ctx = PreviewContext {
-            scene_dimensions: dimensions,
-            preview: &mut preview,
-            preview_texture_id: None,
-            commands: &mut commands,
-            selection: &mut selection,
-            selected_actors: &mut selected,
-            hit_regions: &regions,
-            timeline: None,
-            composition: None,
-            active_scene: None,
-            performance_metrics: &mut performance,
-            debug_layout: false,
-            preview_fullscreen: false,
-            debug_spacing: false,
-            rebuild_in_progress: false,
-            has_scene: true,
-            source: None,
-        };
+        let mut fixture = PreviewFixture::new();
+        let mut ctx = fixture.context(&mut preview);
+        ctx.hit_regions = &regions;
+        ctx.selected_actors.pick(ActorTarget::new(None, "previous"), false);
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0));
         let egui = egui::Context::default();
         let start = egui::pos2(10., 10.);
