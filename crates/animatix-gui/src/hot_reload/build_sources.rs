@@ -171,7 +171,9 @@ impl WatchPlan {
     }
 
     fn add_path(&mut self, path: &Path) -> bool {
-        // A missing directory is itself the entry to watch until it appears.
+        // Watches on a directory may keep following its inode after an ancestor
+        // moves. Watch the ancestor entries too so a replacement rebinds the path.
+        let mut watched = false;
         for candidate in path.ancestors() {
             if let (Some(parent), Some(name)) = (candidate.parent(), candidate.file_name())
                 && let Ok(dir) = parent.canonicalize()
@@ -179,9 +181,9 @@ impl WatchPlan {
             {
                 self.paths.insert(dir.join(name));
                 self.directories.insert(dir);
-                return true;
+                watched = true;
             }
         }
-        false
+        watched
     }
 }

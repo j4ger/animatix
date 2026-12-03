@@ -343,3 +343,39 @@ fn reused_svg_cache_preserves_the_observed_revision_until_acceptance() {
     assert!(!has_error(&shell));
     assert_eq!(shell.preview_store.preview.playback.current_time_s(), 2.5);
 }
+
+#[test]
+fn replacing_an_imports_grandparent_directory_rebinds_the_watch() {
+    let dir = TestTempDir::new("import-grandparent-watch");
+    let entry = dir.path().join("main.amx");
+    let source = r#"import "./assets/palette/color.amx" as colors
+#0s
+  box: Rect, color: colors::tint"#;
+    fs::write(&entry, source).unwrap();
+    for (folder, tint) in [("assets", RED), ("staged", BLUE), ("staged-again", RED)] {
+        let palette = dir.path().join(folder).join("palette");
+        fs::create_dir_all(&palette).unwrap();
+        fs::write(palette.join("color.amx"), tint).unwrap();
+    }
+    let mut shell = GuiShell::load(entry.clone(), false);
+    assert!(!has_error(&shell));
+    shell.check_hot_reload(Instant::now());
+    assert!(shell.workspace_store.next_file_check().is_none());
+    let dirty = format!("{source}\n// editor-only");
+    shell.document_store.source.replace_text(dirty.clone());
+    shell.preview_store.preview.playback.current_time_s = 0.05;
+
+    let asset_dir = dir.path().join("assets");
+    for (staged, old) in [("staged", "old-assets"), ("staged-again", "old-again")] {
+        fs::rename(&asset_dir, dir.path().join(old)).unwrap();
+        fs::rename(dir.path().join(staged), &asset_dir).unwrap();
+        await_build_source_change(&mut shell);
+        rebuild(&mut shell);
+        shell.check_hot_reload(Instant::now());
+        assert!(!has_error(&shell));
+        assert!(shell.workspace_store.next_file_check().is_none());
+        assert_eq!(shell.document_store.source.editor.text(), dirty);
+        assert_eq!(shell.preview_store.preview.playback.current_time_s(), 0.05);
+        assert_eq!(fs::read_to_string(&entry).unwrap(), source);
+    }
+}
