@@ -432,11 +432,10 @@ impl Timeline {
             None
         };
 
-        // Resolve the source against the declaring document's directory (same
-        // rule as Image/Svg assets) so a relative `../assets/...` path reaches
-        // the file the GUI and the ffmpeg muxer resolve it against.
         let normalized_source = self.asset_cache.normalize_asset_url(&source);
-        std::sync::Arc::make_mut(&mut self.asset_cache).record_usage(&normalized_source, label);
+        let assets = std::sync::Arc::make_mut(&mut self.asset_cache);
+        assets.observe_disk_read(&normalized_source, false);
+        assets.record_usage(&normalized_source, label);
         self.warn_unknown_declaration_properties(label, "Audio", props, diagnostics);
         let volume = volume.clamp(0.0, 1.0);
         self.world

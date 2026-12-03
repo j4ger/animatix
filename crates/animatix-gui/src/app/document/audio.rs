@@ -1,8 +1,6 @@
 //! Audio-segment collection with document-relative path resolution.
 
-use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::DocumentSession;
@@ -39,7 +37,6 @@ impl DocumentSession {
             Vec::new()
         };
 
-        // Resolve relative source paths relative to the document directory
         segments
             .into_iter()
             .map(|mut seg| {
@@ -53,42 +50,6 @@ impl DocumentSession {
             })
             .collect()
     }
-}
-
-pub(crate) fn transcript_paths<'a>(
-    timelines: impl IntoIterator<Item = &'a animatix::timeline::Timeline>,
-) -> BTreeSet<PathBuf> {
-    timelines
-        .into_iter()
-        .flat_map(|timeline| timeline.asset_cache().transcript_dependencies())
-        .map(PathBuf::from)
-        .collect()
-}
-
-impl DocumentSession {
-    pub(crate) fn narration_asset_paths(&self) -> BTreeSet<PathBuf> {
-        let mut paths: BTreeSet<_> = self
-            .all_audio_segments()
-            .into_iter()
-            .map(|segment| PathBuf::from(segment.source))
-            .collect();
-        let timelines = self.timeline.iter().chain(
-            self.composition
-                .iter()
-                .flat_map(|composition| composition.scenes.values().map(|scene| &scene.timeline)),
-        );
-        paths.extend(self.failed_transcript_paths.iter().cloned());
-        for timeline in timelines {
-            let assets = timeline.asset_cache();
-            paths.extend(assets.transcript_dependencies().map(PathBuf::from));
-            paths.extend(assets.transcripts().map(|(name, _)| name.into()));
-            paths.extend(assets.project_font_paths().map(Into::into));
-        }
-        paths
-            .retain(|path| !path.as_os_str().is_empty() && !path.to_string_lossy().contains("://"));
-        paths
-    }
-
     pub(crate) fn invalidate_media_identity(&mut self) {
         self.waveform_identity = fresh_waveform_identity();
     }
@@ -168,13 +129,9 @@ a.volume = 0.75"
             "../animatix/tests/fixtures/amx/animation/41_speech_sync_captions.amx",
         );
         let doc = DocumentSession::load(file.to_owned()).unwrap();
-        let paths = doc.narration_asset_paths();
-        assert!(paths.iter().any(|path| path.ends_with("narration.mp3") && path.is_file()));
-        assert!(
-            paths
-                .iter()
-                .any(|path| path.ends_with("narration.speech.json") && path.is_file())
-        );
+        for name in ["narration.mp3", "narration.speech.json"] {
+            assert!(doc.build_sources.keys().any(|path| path.ends_with(name) && path.is_file()));
+        }
     }
 
     #[test]

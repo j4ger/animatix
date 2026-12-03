@@ -523,7 +523,6 @@ pub fn handle_rebuild_response(
             }) {
                 Err(crate::app::document::rebuild_output::RebuildFailure {
                     error: error.message.clone(),
-                    transcript_paths: output.transcript_paths(),
                     diagnostics: output.diagnostics,
                     partial_source_index: Some(output.source_index),
                 })
@@ -817,7 +816,6 @@ mod tests {
                     error: "stale build".into(),
                     diagnostics: Vec::new(),
                     partial_source_index: None,
-                    transcript_paths: Default::default(),
                 }),
                 elapsed_ms: 1.0,
             };

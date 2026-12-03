@@ -155,10 +155,6 @@ impl eframe::App for AnimatixApp {
             self.shell.window_maximized = maximized;
         }
 
-        if self.shell.workspace_store.media_watch.active() {
-            ui.ctx()
-                .request_repaint_after(crate::app::document::media_watch::CHECK_INTERVAL);
-        }
         if let Some(deadline) = self.shell.workspace_store.next_file_check() {
             ui.ctx().request_repaint_after(
                 deadline.saturating_duration_since(std::time::Instant::now()),

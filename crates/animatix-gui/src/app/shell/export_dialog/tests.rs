@@ -136,6 +136,52 @@ fn export_submission_waits_for_a_changed_transitive_import_before_its_event_is_d
 }
 
 #[test]
+fn export_submission_waits_for_transcript_changed_before_the_first_frame() {
+    let dir = crate::app::test_support::TestTempDir::new("export-transcript");
+    let entry = dir.path().join("scene.amx");
+    let transcript = dir.path().join("voice.speech.json");
+    std::fs::write(
+        &entry,
+        r#"config { duration: 5 }
+voice: Audio, source: "voice.wav", transcript: "voice.speech.json"
+box: Rect, opacity: 0
+#voice@cue
+  box.opacity = 1"#,
+    )
+    .unwrap();
+    std::fs::write(&transcript, r#"{"markers":{"cue":1.0},"segments":[]}"#).unwrap();
+    let mut shell = GuiShell::load(entry, false);
+    shell.set_export_format(ExportFormat::Image);
+    assert!(shell.export_build_is_ready());
+
+    let replacement = dir.path().join("replacement.tmp");
+    std::fs::write(&replacement, r#"{"markers":{"cue":3.25},"segments":[]}"#).unwrap();
+    std::fs::rename(replacement, transcript).unwrap();
+    shell.start_export();
+    assert!(matches!(shell.export_store.export_status, ExportStatus::Failed(ref error)
+        if error.canonical().contains("current source")));
+    assert!(shell.export_store.export_thread.is_none());
+
+    use std::time::{Duration, Instant};
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !shell.export_build_is_ready() {
+        assert!(Instant::now() < deadline, "fresh transcript did not rebuild");
+        shell.prepare_frame();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let document = &shell.document_store.source.document;
+    assert_eq!(
+        document
+            .active_timeline()
+            .unwrap()
+            .transcript("voice")
+            .unwrap()
+            .find_marker("cue"),
+        Some(3.25)
+    );
+}
+
+#[test]
 fn draft_warning_follows_the_visible_subtitle_and_clears_after_readoption() {
     use std::collections::HashMap;
 

@@ -25,22 +25,9 @@ pub struct RebuildOutput {
     pub scene_dimensions: SceneDimensions,
 }
 
-impl RebuildOutput {
-    pub(crate) fn transcript_paths(&self) -> std::collections::BTreeSet<std::path::PathBuf> {
-        super::audio::transcript_paths(
-            self.timeline.iter().chain(
-                self.composition
-                    .iter()
-                    .flat_map(|c| c.scenes.values().map(|scene| &scene.timeline)),
-            ),
-        )
-    }
-}
-
 /// Failed rebuild output with partial data.
 pub struct RebuildFailure {
     pub error: String,
     pub diagnostics: Vec<Diagnostic>,
     pub partial_source_index: Option<SourceIndex>,
-    pub(crate) transcript_paths: std::collections::BTreeSet<std::path::PathBuf>,
 }

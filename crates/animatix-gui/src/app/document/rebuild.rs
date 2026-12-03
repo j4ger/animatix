@@ -215,7 +215,6 @@ impl RebuildWorker {
                             error: "failed to create document session".into(),
                             diagnostics: Vec::new(),
                             partial_source_index: None,
-                            transcript_paths: Default::default(),
                         }),
                         elapsed_ms: start.elapsed().as_secs_f32() * 1000.0,
                     });
@@ -266,7 +265,6 @@ impl RebuildWorker {
                     error: e.to_string(),
                     diagnostics: session.diagnostics,
                     partial_source_index: session.source_index,
-                    transcript_paths: session.failed_transcript_paths,
                 }),
             };
 
@@ -294,7 +292,6 @@ fn cancelled_response(request: RebuildRequest, start: Instant) -> RebuildRespons
             error: "rebuild cancelled".to_string(),
             diagnostics: Vec::new(),
             partial_source_index: None,
-            transcript_paths: Default::default(),
         }),
         elapsed_ms: start.elapsed().as_secs_f32() * 1000.0,
     }

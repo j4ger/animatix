@@ -79,7 +79,6 @@ impl DocumentSession {
             return Ok(());
         }
 
-        self.failed_transcript_paths.clear();
         let result = match self.load_program() {
             Ok(result) => result,
             Err(err) => {
@@ -136,7 +135,7 @@ impl DocumentSession {
                 asset_cache: Some(
                     asset_cache.unwrap_or_else(animatix_render::video_assets::native_asset_cache),
                 ),
-                observe_visual_sources: true,
+                observe_disk_sources: true,
                 modifier_ir_caches,
                 extensions: Some(std::sync::Arc::clone(&self.extension_context)),
                 ..Default::default()
@@ -144,9 +143,9 @@ impl DocumentSession {
             .with_expanded(&expanded),
         );
         match &report.output {
-            BuildTarget::SingleScene(timeline) => self.observe_visual_inputs([timeline]),
+            BuildTarget::SingleScene(timeline) => self.observe_asset_inputs([timeline]),
             BuildTarget::MultiScene(composition) => {
-                self.observe_visual_inputs(composition.scenes.values().map(|scene| &scene.timeline))
+                self.observe_asset_inputs(composition.scenes.values().map(|scene| &scene.timeline))
             },
         }
         let mut all_diagnostics = result.type_diagnostics;
@@ -156,12 +155,6 @@ impl DocumentSession {
         }) {
             let message = error.message.clone();
             self.diagnostics = all_diagnostics;
-            self.failed_transcript_paths = match &report.output {
-                BuildTarget::SingleScene(timeline) => super::audio::transcript_paths([timeline]),
-                BuildTarget::MultiScene(composition) => super::audio::transcript_paths(
-                    composition.scenes.values().map(|scene| &scene.timeline),
-                ),
-            };
             self.last_rebuild_error = Some(message.clone());
             return Err(GuiError::Build { message });
         }
@@ -220,11 +213,11 @@ impl DocumentSession {
         Ok(())
     }
 
-    fn observe_visual_inputs<'a>(
+    fn observe_asset_inputs<'a>(
         &mut self,
         timelines: impl IntoIterator<Item = &'a animatix::timeline::Timeline>,
     ) {
-        for inputs in timelines.into_iter().filter_map(|t| t.asset_cache().visual_sources()) {
+        for inputs in timelines.into_iter().filter_map(|t| t.asset_cache().disk_sources()) {
             for (path, observed) in inputs {
                 self.build_sources
                     .entry(path.clone())
@@ -255,7 +248,6 @@ impl DocumentSession {
             .unwrap_or_default();
 
         self.last_rebuild_error = None;
-        self.failed_transcript_paths.clear();
         self.raw_statements = Some(output.raw_statements);
         self.expanded_statements = Some(output.expanded_statements);
         self.namespaces = output.namespaces;
@@ -302,7 +294,6 @@ impl DocumentSession {
     ) {
         self.last_rebuild_error = Some(failure.error.clone());
         self.diagnostics = failure.diagnostics.clone();
-        self.failed_transcript_paths.clone_from(&failure.transcript_paths);
         if self.source_index.is_none() {
             self.source_index = failure.partial_source_index.clone();
         }

@@ -4,11 +4,6 @@ use crate::app::*;
 impl GuiShell {
     pub(crate) fn check_hot_reload(&mut self, app_time: Instant) {
         let source = &mut self.document_store.source;
-        let revision = source.document.audio_waveform_revision(self.document_store.generation.0);
-        let media_changed = self
-            .workspace_store
-            .media_watch
-            .changed(app_time, revision, || source.document.narration_asset_paths());
         let subscriptions_changed = std::mem::take(&mut source.document.build_source_watches_dirty);
         let build_source_changed = self.workspace_store.build_source_watch.update(
             &source.document.build_sources,
@@ -16,9 +11,7 @@ impl GuiShell {
             app_time,
             self.workspace_store.file_repaint.as_ref(),
         ) && source.document.refresh_build_sources();
-        if media_changed {
-            self.schedule_external_rebuild(app_time);
-        } else if build_source_changed {
+        if build_source_changed {
             self.schedule_external_rebuild(
                 app_time + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
             );

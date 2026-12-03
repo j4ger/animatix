@@ -60,7 +60,6 @@ swatch: Rect, size: (30, 20), color: theme::accent
             error: "old path".into(),
             diagnostics: Vec::new(),
             partial_source_index: None,
-            transcript_paths: Default::default(),
         }),
         elapsed_ms: 1.0,
     };

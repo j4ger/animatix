@@ -22,10 +22,15 @@ subs: Captions, at: (640, 500), transcript: captions_file
     let mut cache = AssetCache::new();
     cache.set_base_dirs(Some(&document_dir), None);
     cache.insert_transcript_text("texts/captions.vtt", Arc::<str>::from(VTT));
-    let options = BuildOptions::default().with_asset_cache(Arc::new(cache));
+    let options = BuildOptions {
+        observe_disk_sources: true,
+        ..Default::default()
+    }
+    .with_asset_cache(Arc::new(cache));
     let report = Timeline::build_with_options(&parse(source), &Default::default(), options);
 
     assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    assert!(report.output.asset_cache().disk_sources().unwrap().is_empty());
     let transcript = report.output.transcript("subs").expect("transcript attaches to Captions");
     assert_eq!(transcript.segments.len(), 1);
     assert_eq!(transcript.segments[0].text, "字幕缓存可用");

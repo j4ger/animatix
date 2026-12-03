@@ -341,6 +341,96 @@ fn reused_svg_cache_preserves_the_observed_revision_until_acceptance() {
 }
 
 #[test]
+fn creating_and_replacing_narration_inputs_keeps_dirty_edits_and_the_playhead() {
+    let dir = TestTempDir::new("narration-watch");
+    let entry = dir.path().join("main.amx");
+    let source = r#"config { duration: 5 }
+let timing = "voice.speech.json"
+voice: Audio, source: "voice.wav", transcript: timing
+box: Rect, opacity: 0
+#voice@cue
+  box.opacity = 1"#;
+    fs::write(&entry, source).unwrap();
+    let mut shell = GuiShell::load(entry.clone(), false);
+    assert!(has_error(&shell));
+    let first = dir.path().join("voice.speech.json");
+    assert!(watched(&shell, &first));
+    shell.check_hot_reload(Instant::now());
+    assert!(shell.workspace_store.next_file_check().is_none());
+
+    let write_transcript = |path: &Path, marker| {
+        let replacement = dir.path().join("replacement.tmp");
+        let json = serde_json::json!({"markers": {"cue": marker}, "segments": []});
+        fs::write(&replacement, json.to_string()).unwrap();
+        fs::rename(replacement, path).unwrap();
+    };
+    write_transcript(&first, 1.0);
+    await_build_source_change(&mut shell);
+    rebuild(&mut shell);
+    assert!(!has_error(&shell));
+
+    let dirty = source.replace("voice.speech.json", "updated.speech.json");
+    shell.document_store.source.replace_text(dirty.clone());
+    shell.preview_store.preview.playback.current_time_s = 2.5;
+    rebuild(&mut shell);
+    assert!(shell.document_store.showing_last_good());
+    let updated = dir.path().join("updated.speech.json");
+    assert!(watched(&shell, &updated));
+    shell.check_hot_reload(Instant::now());
+    for cue in [2.0, 3.25] {
+        write_transcript(&updated, cue);
+        await_build_source_change(&mut shell);
+        rebuild(&mut shell);
+        shell.check_hot_reload(Instant::now());
+        let source = &shell.document_store.source;
+        assert_eq!(
+            source
+                .document
+                .active_timeline()
+                .unwrap()
+                .transcript("voice")
+                .unwrap()
+                .find_marker("cue"),
+            Some(cue),
+        );
+    }
+    assert!(!watched(&shell, &first));
+
+    let audio = dir.path().join("voice.wav");
+    assert!(watched(&shell, &audio));
+    let revision = shell.document_store.source.document.audio_waveform_revision(0);
+    fs::write(&audio, b"new audio revision").unwrap();
+    await_build_source_change(&mut shell);
+    assert_ne!(shell.document_store.source.document.audio_waveform_revision(0), revision);
+    rebuild(&mut shell);
+    assert!(!has_error(&shell));
+    assert!(shell.document_store.source.is_dirty());
+    assert_eq!(shell.document_store.source.editor.text(), dirty);
+    assert_eq!(shell.preview_store.preview.playback.current_time_s(), 2.5);
+    assert_eq!(fs::read_to_string(entry).unwrap(), source);
+}
+
+#[test]
+fn adding_a_missing_project_font_recovers_the_build() {
+    let dir = TestTempDir::new("project-font-watch");
+    let entry = dir.path().join("main.amx");
+    let font = dir.path().join("custom.ttf");
+    fs::write(&entry, "config { font_files: {\"custom.ttf\"} }\n#0s\n  box: Rect").unwrap();
+    let mut shell = GuiShell::load(entry, false);
+    assert!(has_error(&shell));
+    assert!(
+        watched(&shell, &font),
+        "{:?}",
+        shell.document_store.source.document.last_rebuild_error
+    );
+    shell.check_hot_reload(Instant::now());
+    fs::write(&font, include_bytes!("../../../assets/fonts/Geist-Regular.ttf")).unwrap();
+    await_build_source_change(&mut shell);
+    rebuild(&mut shell);
+    assert!(!has_error(&shell));
+}
+
+#[test]
 fn replacing_an_imports_grandparent_directory_rebinds_the_watch() {
     let dir = TestTempDir::new("import-grandparent-watch");
     let entry = dir.path().join("main.amx");

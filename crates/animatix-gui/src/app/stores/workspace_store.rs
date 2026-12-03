@@ -18,7 +18,6 @@ pub struct WorkspaceStore {
     pub hot_reloader: Option<HotReloader>,
     pub(crate) build_source_watch: BuildSourceWatcher,
     pub(crate) file_repaint: Option<egui::Context>,
-    pub(crate) media_watch: crate::app::document::media_watch::MediaWatch,
     pub hot_reload_error: Option<String>,
     pub last_reload_time: Option<Instant>,
 }
@@ -41,7 +40,6 @@ impl WorkspaceStore {
             hot_reloader,
             build_source_watch: BuildSourceWatcher::default(),
             file_repaint: None,
-            media_watch: Default::default(),
             hot_reload_error,
             last_reload_time: None,
         }

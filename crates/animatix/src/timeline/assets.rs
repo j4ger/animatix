@@ -3,9 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-#[cfg(any(feature = "image-decode", feature = "svg"))]
-use animatix_syntax::module::DiskSource;
-use animatix_syntax::module::DiskSources;
+use animatix_syntax::module::{DiskSource, DiskSources};
 
 #[cfg(not(target_arch = "wasm32"))]
 use super::model_asset::MAX_MODEL_BYTES;
@@ -38,7 +36,7 @@ impl AssetFileMetadata {
 }
 
 #[derive(Clone, Default)]
-struct VisualSourceWatch {
+struct DiskSourceWatch {
     loaded: DiskSources,
     consulted: DiskSources,
 }
@@ -62,12 +60,11 @@ pub struct AssetCache {
     videos: HashMap<String, Arc<dyn super::video::VideoAsset>>,
     video_loader: Option<Arc<dyn super::video::VideoLoader>>,
     transcripts: HashMap<String, Arc<str>>,
-    transcript_dependencies: BTreeSet<String>,
     font_files: HashMap<String, Arc<[u8]>>,
     project_dir: Option<PathBuf>,
     usage: HashMap<String, BTreeSet<String>>,
     metadata: HashMap<String, AssetFileMetadata>,
-    visual_watch: Option<VisualSourceWatch>,
+    disk_watch: Option<DiskSourceWatch>,
 }
 
 impl AssetCache {
@@ -139,25 +136,22 @@ impl AssetCache {
         normalize_lexically(PathBuf::from(path)).display().to_string()
     }
 
-    /// Observe local SVG and image sources used by this build, even on decode failures.
-    /// Hosts opt in so virtual assets and ordinary export builds do no extra file polling.
-    pub(crate) fn set_visual_source_observation(&mut self, enabled: bool) {
+    pub(crate) fn set_disk_source_observation(&mut self, enabled: bool) {
         if enabled {
-            self.visual_watch.get_or_insert_with(Default::default).consulted.clear();
+            self.disk_watch.get_or_insert_with(Default::default).consulted.clear();
         } else {
-            self.visual_watch = None;
+            self.disk_watch = None;
         }
     }
 
     /// Read revisions consulted in the current build, keyed by the original file name.
-    pub fn visual_sources(&self) -> Option<&DiskSources> {
-        self.visual_watch.as_ref().map(|watch| &watch.consulted)
+    pub fn disk_sources(&self) -> Option<&DiskSources> {
+        self.disk_watch.as_ref().map(|watch| &watch.consulted)
     }
 
-    #[cfg(any(feature = "image-decode", feature = "svg"))]
-    fn observe_visual_read(&mut self, key: &str, cached: bool) {
+    pub(super) fn observe_disk_read(&mut self, key: &str, cached: bool) {
         let path = Path::new(key);
-        let Some(watch) = &mut self.visual_watch else {
+        let Some(watch) = &mut self.disk_watch else {
             return;
         };
         if !path.is_absolute() {
@@ -178,9 +172,8 @@ impl AssetCache {
             .or_insert(source);
     }
 
-    #[cfg(any(feature = "image-decode", feature = "svg"))]
-    fn finish_visual_read(&mut self, key: &str) {
-        if let Some(watch) = &mut self.visual_watch
+    fn finish_disk_read(&mut self, key: &str) {
+        if let Some(watch) = &mut self.disk_watch
             && let Some(source) = watch.consulted.get(Path::new(key)).cloned()
         {
             watch.loaded.insert(PathBuf::from(key), source);
@@ -204,12 +197,12 @@ impl AssetCache {
         #[cfg(feature = "svg")]
         {
             let key = self.normalize_asset_url(path);
-            self.observe_visual_read(&key, self.svg_paths.contains_key(&key));
+            self.observe_disk_read(&key, self.svg_paths.contains_key(&key));
             let paths = if let Some(paths) = self.svg_paths.get(&key) {
                 paths.clone()
             } else {
                 let parsed = crate::timeline::svg::parse_svg_file(&key)?;
-                self.finish_visual_read(&key);
+                self.finish_disk_read(&key);
                 self.record_file_metadata(&key);
                 self.svg_paths.insert(key.clone(), parsed.clone());
                 parsed
@@ -235,12 +228,12 @@ impl AssetCache {
         #[cfg(feature = "image-decode")]
         {
             let key = self.normalize_asset_url(path);
-            self.observe_visual_read(&key, self.images.contains_key(&key));
+            self.observe_disk_read(&key, self.images.contains_key(&key));
             let image = if let Some(image) = self.images.get(&key) {
                 image.clone()
             } else {
                 let loaded = crate::timeline::image::load_image_file(&key)?;
-                self.finish_visual_read(&key);
+                self.finish_disk_read(&key);
                 self.record_file_metadata(&key);
                 self.images.insert(key.clone(), loaded.clone());
                 loaded
@@ -354,6 +347,9 @@ impl AssetCache {
     pub fn insert_text_source(&mut self, url: &str, text: impl Into<Arc<str>>) {
         let key = self.normalize_asset_url(url);
         self.metadata.remove(&key);
+        if let Some(watch) = &mut self.disk_watch {
+            watch.loaded.remove(Path::new(&key));
+        }
         self.transcripts.insert(key, text.into());
     }
 
@@ -361,27 +357,19 @@ impl AssetCache {
     /// filesystem on a miss. Web builds must pre-register text because their
     /// filesystem is unavailable.
     pub fn load_transcript_text(&mut self, url: &str) -> Result<Arc<str>, String> {
-        self.transcript_dependencies.insert(self.normalize_asset_url(url));
         self.load_text_source(url)
-    }
-
-    /// Transcript paths read or attempted by the current build, including missing files.
-    pub fn transcript_dependencies(&self) -> impl Iterator<Item = &str> {
-        self.transcript_dependencies.iter().map(String::as_str)
-    }
-
-    pub(crate) fn clear_transcript_dependencies(&mut self) {
-        self.transcript_dependencies.clear();
     }
 
     /// Read a UTF-8 project resource once per asset snapshot.
     pub(crate) fn load_text_source(&mut self, url: &str) -> Result<Arc<str>, String> {
         let key = self.normalize_asset_url(url);
+        self.observe_disk_read(&key, self.transcripts.contains_key(&key));
         if let Some(text) = self.transcripts.get(&key) {
             return Ok(text.clone());
         }
         let text = std::fs::read_to_string(&key)
             .map_err(|error| format!("failed to read text resource '{}': {error}", key))?;
+        self.finish_disk_read(&key);
         self.record_file_metadata(&key);
         let text: Arc<str> = Arc::from(text);
         self.transcripts.insert(key, text.clone());
@@ -401,12 +389,14 @@ impl AssetCache {
 
     pub(crate) fn load_font_file(&mut self, url: &str) -> Result<Arc<[u8]>, String> {
         let key = self.normalize_asset_url(url);
+        self.observe_disk_read(&key, self.font_files.contains_key(&key));
         if let Some(bytes) = self.font_files.get(&key) {
             return Ok(bytes.clone());
         }
         let bytes: Arc<[u8]> = std::fs::read(&key)
             .map_err(|error| format!("failed to read font '{key}': {error}"))?
             .into();
+        self.finish_disk_read(&key);
         self.record_file_metadata(&key);
         self.font_files.insert(key, bytes.clone());
         Ok(bytes)
@@ -474,7 +464,13 @@ impl AssetCache {
             .chain(self.transcripts.keys())
             .chain(self.font_files.keys())
         {
-            if self.metadata.contains_key(path) && !self.file_metadata_matches(path) {
+            let observed =
+                self.disk_watch.as_ref().and_then(|watch| watch.loaded.get(Path::new(path)));
+            let stale = observed.map_or_else(
+                || self.metadata.contains_key(path) && !self.file_metadata_matches(path),
+                |source| source.changed(Path::new(path)),
+            );
+            if stale {
                 changed.push(path.clone());
             }
         }
@@ -518,7 +514,7 @@ impl AssetCache {
         self.font_files.remove(path);
         self.usage.remove(path);
         self.metadata.remove(path);
-        if let Some(watch) = &mut self.visual_watch {
+        if let Some(watch) = &mut self.disk_watch {
             watch.loaded.remove(Path::new(path));
         }
     }

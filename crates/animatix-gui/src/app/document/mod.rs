@@ -17,7 +17,6 @@ mod tests;
 pub(crate) mod export_target;
 pub(crate) mod history;
 pub(crate) mod load_worker;
-pub(crate) mod media_watch;
 pub(crate) mod plugins;
 pub(crate) mod rebuild;
 pub(crate) mod rebuild_output;
@@ -60,7 +59,6 @@ pub struct DocumentSession {
     pub active_scene: Option<String>,
     pub diagnostics: Vec<Diagnostic>,
     pub last_rebuild_error: Option<String>,
-    pub(crate) failed_transcript_paths: std::collections::BTreeSet<PathBuf>,
     pub is_dirty: bool,
     pub duration_s: f64,
     pub scene_dimensions: SceneDimensions,
