@@ -129,6 +129,7 @@ rainSpeedText: Text, text: rainCopy.rainSpeed, font_size: 23, at: (788,105), col
 walkVecBar: Line, from: (0,0), to: (1,0), stroke: (0.72,0.27,0.085,1), stroke_width: 4, opacity: 0
 walkVecTop: Line, from: (0,0), to: (1,0), stroke: (0.72,0.27,0.085,1), stroke_width: 4, opacity: 0
 walkVecBase: Line, from: (0,0), to: (1,0), stroke: (0.72,0.27,0.085,1), stroke_width: 4, opacity: 0
+// layout: ignore - 零速点仅在 runtime_inputs.run_speed=0 时显示，默认片段不进入该状态
 walkVecStill: Ellipse, size: (10,10), color: (0.72,0.27,0.085,1), opacity: 0
 walkVecLabel: Text, text: "", font_size: 23, at: (0,0), color: (0.72,0.27,0.085,1), opacity: 1
 camVecBar: Line, from: (0,0), to: (1,0), stroke: (0.394,0.254,0.60,1), stroke_width: 4, opacity: 0
