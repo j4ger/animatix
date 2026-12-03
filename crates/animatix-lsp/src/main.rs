@@ -5,6 +5,7 @@
 
 mod handlers;
 mod paths;
+mod positions;
 mod server;
 
 use tower_lsp::{LspService, Server};
@@ -26,7 +27,7 @@ mod tests {
 
     use animatix_analyzer::discover_manifest_sources;
 
-    use crate::paths::{has_amx_extension, is_manifest_file_name, uri_to_path};
+    use crate::paths::{has_amx_extension, uri_to_path};
 
     #[test]
     fn uri_to_path_handles_file_and_rejected_inputs() {
@@ -43,13 +44,10 @@ mod tests {
     }
 
     #[test]
-    fn manifest_and_source_paths_are_classified() {
-        assert!(is_manifest_file_name(Path::new("/p/demo.amx-plugin.toml")));
-        assert!(!is_manifest_file_name(Path::new("/p/demo.amx")));
-        assert!(!is_manifest_file_name(Path::new("/p/plain.toml")));
-
+    fn watcher_distinguishes_source_from_non_source_paths() {
         assert!(has_amx_extension(Path::new("/p/main.amx")));
         assert!(!has_amx_extension(Path::new("/p/demo.amx-plugin.toml")));
+        assert!(!has_amx_extension(Path::new("/p/other.toml")));
         assert!(!has_amx_extension(Path::new("/p/notes.txt")));
     }
 

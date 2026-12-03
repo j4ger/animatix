@@ -1,9 +1,4 @@
-//! Shared `gap` / `padding` / `align` parsing for layout containers.
-//!
-//! `Row`, `Col`, `Grid` and `Stack` read these three properties the same way;
-//! keeping one parser here means tuple handling and diagnostics cannot drift
-//! between them. Kind-specific properties (`vertical_align`, `cols`) and the
-//! per-container build warnings stay with their primitive.
+//! Layout container defaults and parsing for `gap`, `padding`, and `align`.
 
 use crate::ast::{Expr, Property};
 use crate::diagnostics::Diagnostic;
@@ -12,7 +7,14 @@ use crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic;
 use crate::timeline::utils::evaluate_expr;
 use crate::timeline::{Environment, Value};
 
-/// The container properties every layout container reads identically.
+pub(super) fn spaced_layout_defaults() -> Vec<Property> {
+    vec![
+        Property::new("gap", Expr::Num(0.0)),
+        Property::new("padding", Expr::Num(0.0)),
+        Property::new("align", Expr::Str("center".into())),
+    ]
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct ContainerProps {
     /// `[main-axis, cross-axis]` gap; `0` when absent or unreadable.

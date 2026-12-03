@@ -222,9 +222,10 @@ fn test_legend_auto_extraction_from_colored_actors() {
         r#"
 config { colorscheme: "editorial-dark" }
 #0s
-line_a: Line, color: red, legend: "Revenue"
+line_a: Line, color: red, legend: "Revenue_ß"
 line_b: Line, color: green, legend: false
-line_c: Line, color: blue, legend: true
+line___c__: Line, color: blue, legend: true
+ß: Line, color: red
 legend: Legend
 "#,
     );
@@ -238,8 +239,9 @@ legend: Legend
     assert_eq!(
         legend_component(&timeline, "legend").entries,
         vec![
-            ("Revenue".to_string(), [1.0, 0.0, 0.0, 1.0]),
+            ("Revenue_ß".to_string(), [1.0, 0.0, 0.0, 1.0]),
             ("Line C".to_string(), [0.0, 0.0, 1.0, 1.0]),
+            ("SS".to_string(), [1.0, 0.0, 0.0, 1.0]),
         ]
     );
 }

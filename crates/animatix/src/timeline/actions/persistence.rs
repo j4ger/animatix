@@ -8,40 +8,12 @@
 
 use super::registry::{BuiltinAction, CallableDescriptor};
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+#[cfg(test)]
 use crate::easing::Easing;
 use crate::timeline::Timeline;
 use crate::timeline::actions::BuiltinInvocation;
+#[cfg(test)]
 use crate::timeline::property_track::TrackAccessor;
-
-/// Helper: apply a fade_out to the target track at the given time range.
-///
-/// Reuses the fade_out logic from `exit.rs::FadeOut` to avoid duplication
-/// between the `fade_out` action and the `remove` action.
-pub(crate) fn apply_fade_out_opacity(
-    timeline: &mut Timeline,
-    target: &str,
-    t_start_ms: u64,
-    t_end_ms: u64,
-    delay_ms: f64,
-    easing: Easing,
-) {
-    let Some(id) = timeline.world.get_id(target) else {
-        return;
-    };
-    let style = timeline.world.style_mut(id);
-
-    let start_opacity = style.opacity.get(t_start_ms, 1.0);
-    if t_end_ms > t_start_ms {
-        style
-            .opacity
-            .ensure(1.0)
-            .add_keyframe(t_start_ms, start_opacity, Easing::Linear);
-    } else if delay_ms > 0.0 && t_start_ms > 0 {
-        let guard_time = t_start_ms.saturating_sub(1);
-        super::ensure_guard_keyframe(&mut style.opacity, guard_time, 1.0);
-    }
-    style.opacity.ensure(1.0).add_keyframe(t_end_ms, 0.0, easing);
-}
 
 // Persist action
 
@@ -185,11 +157,6 @@ impl BuiltinAction for Remove {
         let timing = super::ActionTiming::parse(action, time_ms, diagnostics);
         let duration_ms = timing.duration_ms;
         let delay_ms = timing.delay_ms;
-        let easing = timing.easing;
-
-        let t_start_ms = timing.t_start_ms;
-        let t_end_ms = timing.t_end_ms;
-
         for target in &action.targets {
             // `remove camera` is the escape hatch for a sticky camera carry. The
             // camera has no opacity, so there is nothing to fade — the flag is
@@ -215,8 +182,15 @@ impl BuiltinAction for Remove {
                 continue;
             }
 
-            // Apply fade_out opacity keyframes (reuse shared helper)
-            apply_fade_out_opacity(timeline, target, t_start_ms, t_end_ms, delay_ms, easing);
+            if let Some(id) = timeline.world.get_id(target) {
+                // Remove checks integer endpoints; positive sub-ms durations may round equal.
+                super::exit::apply_fade_out_opacity(
+                    timeline,
+                    id,
+                    &timing,
+                    timing.t_end_ms > timing.t_start_ms,
+                );
+            }
 
             // Clear the persistence flag so this actor is NOT carried forward
             timeline.set_persistence_flag(target, false);

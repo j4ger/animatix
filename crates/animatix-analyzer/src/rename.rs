@@ -9,6 +9,7 @@
 use animatix_syntax::occurrence::{Occurrence, OccurrenceKind};
 use animatix_syntax::token::{LineIndex, line_col_to_byte_utf16};
 
+use crate::positions::utf16_range_from_index;
 use crate::symbol_table::SymbolTable;
 
 /// A rename request resolved to concrete source ranges.
@@ -105,7 +106,7 @@ pub fn rename_at(
     let Some(occurrence) = occurrences
         .iter()
         .filter(|o| byte >= o.span.start && byte < o.span.end)
-        .max_by_key(|occurrence| occurrence_priority(occurrence.kind))
+        .max_by_key(|occurrence| occurrence.kind.specificity())
     else {
         return Err(RenameRejection::NotAnIdentifier);
     };
@@ -124,34 +125,15 @@ pub fn rename_at(
         return Err(RenameRejection::NotAnIdentifier);
     }
     let index = LineIndex::new(source);
-    let (start_line, start_col) = index.byte_to_line_col_utf16(occurrence.span.start);
-    let (end_line, end_col) = index.byte_to_line_col_utf16(occurrence.span.end);
     let is_public = symbols.labels.get(&name).is_some_and(|info| info.is_pub)
         || symbols.components.get(&name).is_some_and(|info| info.is_pub);
 
     Ok(RenameTarget {
         name,
-        range: (start_line, start_col, end_line, end_col),
+        range: utf16_range_from_index(&index, occurrence.span),
         references,
         is_public,
     })
-}
-
-fn occurrence_priority(kind: OccurrenceKind) -> u8 {
-    match kind {
-        OccurrenceKind::Modifier | OccurrenceKind::EnumMember => 101,
-        OccurrenceKind::Label => 100,
-        OccurrenceKind::Type => 96,
-        OccurrenceKind::Function => 94,
-        OccurrenceKind::Parameter => 92,
-        OccurrenceKind::Variable => 90,
-        OccurrenceKind::Property => 70,
-        OccurrenceKind::Scene => 65,
-        OccurrenceKind::Component => 55,
-        OccurrenceKind::TypeAlias => 50,
-        OccurrenceKind::ImportAlias => 45,
-        OccurrenceKind::Wildcard => 40,
-    }
 }
 
 #[cfg(test)]

@@ -34,7 +34,6 @@ impl TimelineIndex {
         for (line_idx, line) in source.lines().enumerate() {
             let trimmed = line.trim_start();
 
-            // Check for keyframe declaration
             if let Some(after_hash) = trimmed.strip_prefix('#') {
                 let after_hash = after_hash.trim_start();
                 let is_relative = after_hash.starts_with('+');
@@ -80,7 +79,6 @@ impl TimelineIndex {
                 keyframes.push((time_ms, line_idx));
             }
 
-            // Associate this line with the current time
             let time_ms = current_time_ms as u64;
             line_to_time.insert(line_idx, time_ms);
             time_to_lines.entry(time_ms).or_default().push(line_idx);

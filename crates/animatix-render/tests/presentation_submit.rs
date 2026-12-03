@@ -394,7 +394,6 @@ fn render_path_suite(force_fallback_adapter: bool) {
         "player B BGRA target remains independent",
     );
 
-    // Resize the raster and presentation target while keeping the same Vello renderer.
     let resized_source_a = render_target(&device, [24, 16], "player A resized render target");
     let resized_surface_a =
         surface_target(&device, [48, 32], TextureFormat::Rgba8Unorm, "player A resized surface");

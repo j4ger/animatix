@@ -34,12 +34,7 @@ fn ordered_registered_faces(
     weight: f32,
     style: &str,
 ) -> Vec<FontFaceData> {
-    let mut ordered = Vec::with_capacity(faces.len());
-    for family in family_order(faces) {
-        let preferred = font_ctx.registered_face_data(&family, weight, style);
-        append_family_faces(&mut ordered, faces, &family, preferred.as_ref());
-    }
-    ordered
+    order_families(faces, |family| font_ctx.registered_face_data(family, weight, style))
 }
 
 fn ordered_bundled_faces(primary_family: &str, weight: f32, style: &str) -> Vec<FontFaceData> {
@@ -48,11 +43,20 @@ fn ordered_bundled_faces(primary_family: &str, weight: f32, style: &str) -> Vec<
         .filter(|face| face.family != primary_family)
         .map(bundled_face_data)
         .collect::<Vec<_>>();
-    let mut ordered = Vec::with_capacity(bundled.len());
-    for family in family_order(&bundled) {
-        let preferred = bundled_variable_face_data(&family, style, weight)
-            .or_else(|| bundled_face(&family, weight, style).map(bundled_face_data));
-        append_family_faces(&mut ordered, &bundled, &family, preferred.as_ref());
+    order_families(&bundled, |family| {
+        bundled_variable_face_data(family, style, weight)
+            .or_else(|| bundled_face(family, weight, style).map(bundled_face_data))
+    })
+}
+
+fn order_families(
+    faces: &[FontFaceData],
+    mut preferred_for: impl FnMut(&str) -> Option<FontFaceData>,
+) -> Vec<FontFaceData> {
+    let mut ordered = Vec::with_capacity(faces.len());
+    for family in family_order(faces) {
+        let preferred = preferred_for(&family);
+        append_family_faces(&mut ordered, faces, &family, preferred.as_ref());
     }
     ordered
 }

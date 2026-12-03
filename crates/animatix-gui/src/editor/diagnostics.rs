@@ -1,7 +1,7 @@
 //! Convert compiler and analyzer diagnostics to source-byte highlight ranges.
 
 use crate::editor::EditorBuffer;
-use crate::highlighting::{HighlightDiagnostic, HighlightSeverity};
+use crate::highlighting::{HighlightDiagnostic, HighlightSeverity, clamp_source_range};
 
 impl EditorBuffer {
     /// Map build and analyzer diagnostics to the full TextEdit's byte ranges.
@@ -44,7 +44,7 @@ impl EditorBuffer {
                     .saturating_sub(1);
                 line_index.line_col_to_byte(end_line.saturating_sub(1), end_col)
             });
-            if let Some((start, end)) = valid_range(&self.text, start, end) {
+            if let Some((start, end)) = clamp_source_range(&self.text, start, end) {
                 ranges.push(HighlightDiagnostic {
                     start,
                     end,
@@ -61,7 +61,7 @@ impl EditorBuffer {
                     diagnostic.end_col
                 };
             let end = line_index.line_col_to_byte(diagnostic.end_line, end_col);
-            if let Some((start, end)) = valid_range(&self.text, start, end) {
+            if let Some((start, end)) = clamp_source_range(&self.text, start, end) {
                 ranges.push(HighlightDiagnostic {
                     start,
                     end,
@@ -75,18 +75,6 @@ impl EditorBuffer {
             self.diagnostics = ranges;
         }
     }
-}
-
-fn valid_range(source: &str, start: usize, end: usize) -> Option<(usize, usize)> {
-    let mut start = start.min(source.len());
-    let mut end = end.min(source.len());
-    while start > 0 && !source.is_char_boundary(start) {
-        start -= 1;
-    }
-    while end > start && !source.is_char_boundary(end) {
-        end -= 1;
-    }
-    (start < end).then_some((start, end))
 }
 
 fn syntax_severity(

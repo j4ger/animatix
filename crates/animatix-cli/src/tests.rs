@@ -174,16 +174,9 @@ fn plugin_paths_are_classified() {
 
 #[test]
 fn relative_path_uses_common_ancestor() {
-    let dir = std::env::temp_dir().join(format!(
-        "animatix-cli-relative-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    let from = dir.join("nested");
-    let target = dir.join("libs").join("libdemo.so");
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let from = dir.path().join("nested");
+    let target = dir.path().join("libs").join("libdemo.so");
     std::fs::create_dir_all(&from).expect("create from dir");
     std::fs::create_dir_all(target.parent().expect("target parent")).expect("create target dir");
     std::fs::write(&target, b"demo").expect("write target");
@@ -192,22 +185,13 @@ fn relative_path_uses_common_ancestor() {
         animatix_plugin_tooling::relative_path(&from, &target),
         Some(PathBuf::from("../libs/libdemo.so"))
     );
-
-    std::fs::remove_dir_all(dir).ok();
 }
 
 #[test]
 fn load_cli_extensions_reads_manifest_without_native_library() {
-    let dir = std::env::temp_dir().join(format!(
-        "animatix-cli-plugin-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create temp dir");
-    let manifest_path = dir.join("demo.amx-plugin.toml");
+    let dir = tempfile::tempdir().expect("create temp dir");
+
+    let manifest_path = dir.path().join("demo.amx-plugin.toml");
     std::fs::write(
         &manifest_path,
         "[[primitives]]\ntype_name = \"Gauge\"\n\n[[properties]]\nactor_type = \"Gauge\"\nname = \"level\"\ntype = \"Num\"\n",
@@ -223,8 +207,6 @@ fn load_cli_extensions_reads_manifest_without_native_library() {
         "level",
         "manifest should be usable by the analyzer"
     );
-
-    std::fs::remove_dir_all(dir).ok();
 }
 
 #[test]
@@ -394,17 +376,9 @@ fn set_overrides_evaluate_against_the_extension_context() {
 
 #[test]
 fn ast_force_prints_partial_ast_when_parse_errors_occur() {
-    let unique = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!(
-        "animatix-cli-ast-force-{}-{}",
-        std::process::id(),
-        unique
-    ));
-    std::fs::create_dir_all(&dir).expect("create temp dir");
-    let path = dir.join("broken.amx");
+    let dir = tempfile::tempdir().expect("create temp dir");
+
+    let path = dir.path().join("broken.amx");
     std::fs::write(&path, "#0s\nbox: Rect\n#1s\nbox.color = \n#2s\ncircle: Ellipse\n")
         .expect("write malformed source");
 
@@ -419,60 +393,63 @@ fn ast_force_prints_partial_ast_when_parse_errors_occur() {
         rendered.contains("box") && rendered.contains("Ellipse"),
         "partial AST should retain statements on both sides of the error: {rendered}"
     );
-
-    std::fs::remove_dir_all(dir).ok();
 }
 
 #[test]
 fn audit_cli_parses_every_documented_flag() {
     use clap::Parser;
 
-    let args = crate::Args::try_parse_from([
-        "animatix",
-        "audit",
-        "demo.amx",
-        "--format",
-        "json",
-        "--policy",
-        "site",
-        "--samples",
-        "keyframes",
-        "--max-frames",
-        "12",
-        "--render",
-        "never",
-        "--detail",
-        "full",
-        "--storyboard",
-        "board.png",
-        "--frames-dir",
-        "frames",
-        "--fail-on",
-        "warning",
-        "--brief",
-        "--evidence",
-        "evidence",
-        "--set",
-        "answer=42",
-    ])
-    .expect("audit arguments must parse");
-    match args.command {
-        crate::Commands::Audit { args } => {
-            assert_eq!(args.input, PathBuf::from("demo.amx"));
-            assert_eq!(args.format, crate::OutputFormat::Json);
-            assert_eq!(args.policy, crate::review::Policy::Site);
-            assert_eq!(args.samples, crate::review::SampleSpec::Keyframes);
-            assert_eq!(args.max_frames, 12);
-            assert_eq!(args.render, crate::review::RenderMode::Never);
-            assert_eq!(args.detail, crate::review::Detail::Full);
-            assert_eq!(args.storyboard, Some(PathBuf::from("board.png")));
-            assert_eq!(args.frames_dir, Some(PathBuf::from("frames")));
-            assert_eq!(args.fail_on, crate::review::FailOn::Warning);
-            assert!(args.brief);
-            assert_eq!(args.evidence, Some(PathBuf::from("evidence")));
-            assert_eq!(args.set, vec![("answer".to_string(), "42".to_string())]);
-        },
-        other => panic!("expected audit command, got {other:?}"),
+    for (samples, max_frames, expected) in [
+        ("keyframes", 12, crate::review::SampleSpec::Keyframes),
+        ("8", 8, crate::review::SampleSpec::Count(8)),
+    ] {
+        let args = crate::Args::try_parse_from([
+            "animatix",
+            "audit",
+            "demo.amx",
+            "--format",
+            "json",
+            "--policy",
+            "site",
+            "--samples",
+            samples,
+            "--max-frames",
+            &max_frames.to_string(),
+            "--render",
+            "never",
+            "--detail",
+            "full",
+            "--storyboard",
+            "board.png",
+            "--frames-dir",
+            "frames",
+            "--fail-on",
+            "warning",
+            "--brief",
+            "--evidence",
+            "evidence",
+            "--set",
+            "answer=42",
+        ])
+        .expect("audit arguments must parse");
+        match args.command {
+            crate::Commands::Audit { args } => {
+                assert_eq!(args.input, PathBuf::from("demo.amx"));
+                assert_eq!(args.format, crate::OutputFormat::Json);
+                assert_eq!(args.policy, crate::review::Policy::Site);
+                assert_eq!(args.samples, expected);
+                assert_eq!(args.max_frames, max_frames);
+                assert_eq!(args.render, crate::review::RenderMode::Never);
+                assert_eq!(args.detail, crate::review::Detail::Full);
+                assert_eq!(args.storyboard, Some(PathBuf::from("board.png")));
+                assert_eq!(args.frames_dir, Some(PathBuf::from("frames")));
+                assert_eq!(args.fail_on, crate::review::FailOn::Warning);
+                assert!(args.brief);
+                assert_eq!(args.evidence, Some(PathBuf::from("evidence")));
+                assert_eq!(args.set, vec![("answer".to_string(), "42".to_string())]);
+            },
+            other => panic!("expected audit command, got {other:?}"),
+        }
     }
 }
 
@@ -480,10 +457,12 @@ fn audit_cli_parses_every_documented_flag() {
 fn audit_cli_rejects_unknown_sample_mode() {
     use clap::Parser;
 
-    assert!(
-        crate::Args::try_parse_from(["animatix", "audit", "demo.amx", "--samples", "nope"])
-            .is_err()
-    );
+    for invalid in ["nope", "bogus"] {
+        assert!(
+            crate::Args::try_parse_from(["animatix", "audit", "demo.amx", "--samples", invalid])
+                .is_err()
+        );
+    }
 }
 
 #[test]

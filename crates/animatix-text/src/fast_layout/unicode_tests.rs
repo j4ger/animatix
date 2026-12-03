@@ -33,6 +33,14 @@ fn actual_visual_char_indices<'a>(glyphs: impl IntoIterator<Item = &'a TextPath>
         .collect()
 }
 
+fn glyph_center_x(glyphs: &[TextPath], char_idx: usize) -> f64 {
+    let glyph = glyphs
+        .iter()
+        .find(|glyph| glyph.char_idx as usize == char_idx)
+        .expect("expected source character glyph");
+    (glyph.bounds.x0 + glyph.bounds.x1) * 0.5
+}
+
 /// Character-order oracle: ask Unicode bidi for paragraph/line visual runs,
 /// then apply L2 within odd runs. This intentionally works at character level,
 /// independently of the fast path's token/fragment mapping.
@@ -233,15 +241,9 @@ fn positioned_cjk_after_english_word_has_no_implicit_gap() {
     };
     let with_prefix = compile("one two中文");
     let pair_only = compile("two中文");
-    let center = |glyphs: &[TextPath], char_idx| {
-        let glyph = glyphs
-            .iter()
-            .find(|glyph| glyph.char_idx as usize == char_idx)
-            .expect("expected source character glyph");
-        (glyph.bounds.x0 + glyph.bounds.x1) * 0.5
-    };
-    let prefixed_spacing = center(&with_prefix.glyphs, 7) - center(&with_prefix.glyphs, 6);
-    let pair_spacing = center(&pair_only.glyphs, 3) - center(&pair_only.glyphs, 2);
+    let prefixed_spacing =
+        glyph_center_x(&with_prefix.glyphs, 7) - glyph_center_x(&with_prefix.glyphs, 6);
+    let pair_spacing = glyph_center_x(&pair_only.glyphs, 3) - glyph_center_x(&pair_only.glyphs, 2);
     assert!(
         (prefixed_spacing - pair_spacing).abs() < 0.01,
         "CJK following an unspaced word boundary must not gain whitespace"
@@ -256,15 +258,11 @@ fn plain_ltr_zero_width_joiner_is_skipped_without_tracking_advance() {
             .unwrap()
     };
     let plain = compile("AB");
-    let center = |glyphs: &[TextPath], char_idx| {
-        let glyph = glyphs.iter().find(|glyph| glyph.char_idx as usize == char_idx).unwrap();
-        (glyph.bounds.x0 + glyph.bounds.x1) * 0.5
-    };
-    let plain_advance = center(&plain.glyphs, 1) - center(&plain.glyphs, 0);
+    let plain_advance = glyph_center_x(&plain.glyphs, 1) - glyph_center_x(&plain.glyphs, 0);
     for text in ["A\u{200b}B", "A\u{2060}B"] {
         let joined = compile(text);
         assert_eq!(actual_visual_char_indices(&joined.glyphs), vec![0, 2]);
-        let joined_advance = center(&joined.glyphs, 2) - center(&joined.glyphs, 0);
+        let joined_advance = glyph_center_x(&joined.glyphs, 2) - glyph_center_x(&joined.glyphs, 0);
         assert!((joined_advance - plain_advance).abs() < 0.01);
     }
     assert!(ParagraphBidi::new("\u{200b}").text_fragments(0..3).is_empty());

@@ -15,19 +15,9 @@ fn pixel(frame: &RenderedFrame, x: usize, y: usize) -> [u8; 4] {
     frame.rgba[offset..offset + 4].try_into().unwrap()
 }
 
-fn renderer_or_skip() -> Option<OffscreenRenderer> {
-    match OffscreenRenderer::new() {
-        Ok(renderer) => Some(renderer),
-        Err(_) => {
-            animatix_render::testing::skip_if_no_gpu();
-            None
-        },
-    }
-}
-
 #[test]
 fn pipelined_fitted_transitions_keep_both_readbacks_in_order() {
-    let Some(mut renderer) = renderer_or_skip() else {
+    let Some(mut renderer) = super::new_renderer() else {
         return;
     };
     let from = common::build_checked(
@@ -80,7 +70,7 @@ mark: Rect, at: (72, 24), size: (12, 12), color: green, shared_id: "mark"
 
 #[test]
 fn caption_cue_and_page_fades_follow_their_own_windows() {
-    let Some(mut renderer) = renderer_or_skip() else {
+    let Some(mut renderer) = super::new_renderer() else {
         return;
     };
     let dims = SceneDimensions {
@@ -116,7 +106,7 @@ NEXT", start: 0.2, end: 2.2
 
 #[test]
 fn named_formula_terms_keep_identity_when_duplicate_glyphs_reorder() {
-    let Some(mut renderer) = renderer_or_skip() else {
+    let Some(mut renderer) = super::new_renderer() else {
         return;
     };
     let dims = SceneDimensions {
@@ -167,7 +157,7 @@ eq: Equation, at: (220, 72), font_size: 56, equation_transition: 1, equation_sou
 
 #[test]
 fn recoloring_a_named_exponent_keeps_stationary_equation_ink_opaque() {
-    let Some(mut renderer) = renderer_or_skip() else {
+    let Some(mut renderer) = super::new_renderer() else {
         return;
     };
     let dims = SceneDimensions {
@@ -209,7 +199,7 @@ eq: Equation, at: (160, 60), equation_transition: 1,
 
 #[test]
 fn text_wipe_clips_opaque_ink_and_all_vector_exits_clear_the_actor() {
-    let Some(mut renderer) = renderer_or_skip() else {
+    let Some(mut renderer) = super::new_renderer() else {
         return;
     };
     let dims = SceneDimensions {
@@ -256,7 +246,7 @@ reveal_out(target: reveal, duration: 1s, ease: linear)
 
 #[test]
 fn equation_fragment_move_and_highlight_render_on_the_authored_term() {
-    let Some(mut renderer) = renderer_or_skip() else {
+    let Some(mut renderer) = super::new_renderer() else {
         return;
     };
     let timeline = common::build_checked(
@@ -317,7 +307,7 @@ eq: Equation, at: (160, 60), font_size: 42, equation_transition: 0.5 {
 
 #[test]
 fn ellipse_shadow_follows_the_silhouette_with_signed_spread() {
-    let Some(mut renderer) = renderer_or_skip() else {
+    let Some(mut renderer) = super::new_renderer() else {
         return;
     };
     let render = |renderer: &mut OffscreenRenderer, blur: f32, spread: f32| {
@@ -348,7 +338,7 @@ config {{ canvas_size: (96, 64) }}
 
 #[test]
 fn opaque_readback_matches_straight_alpha_conversion() {
-    let Some(mut candidate) = renderer_or_skip() else {
+    let Some(mut candidate) = super::new_renderer() else {
         return;
     };
     let timeline = common::build_checked(
@@ -375,7 +365,7 @@ config { canvas_size: (96, 64) }
 
 #[test]
 fn inline_filter_stays_below_later_sibling() {
-    let Some(mut candidate) = renderer_or_skip() else {
+    let Some(mut candidate) = super::new_renderer() else {
         return;
     };
     let timeline = common::build_checked(
@@ -398,7 +388,7 @@ config { canvas_size: (96, 64) }
 
 #[test]
 fn bounded_grain_and_vignette_match_compute_coordinates() {
-    let Some(mut candidate) = renderer_or_skip() else {
+    let Some(mut candidate) = super::new_renderer() else {
         return;
     };
     let timeline = common::build_checked(
@@ -465,7 +455,7 @@ config { canvas_size: (96, 64), duration: 1 }
 
 #[test]
 fn vignette_clear_area_follows_animated_center() {
-    let Some(mut renderer) = renderer_or_skip() else {
+    let Some(mut renderer) = super::new_renderer() else {
         return;
     };
     let timeline = common::build_checked(
@@ -496,7 +486,7 @@ config { canvas_size: (96, 64), duration: 2 }
 
 #[test]
 fn vignette_follows_later_actor_points_inside_a_padded_crop() {
-    let Some(mut renderer) = renderer_or_skip() else {
+    let Some(mut renderer) = super::new_renderer() else {
         return;
     };
     let timeline = common::build_checked(
@@ -526,7 +516,7 @@ config { canvas_size: (96, 64), duration: 2 }
 
 #[test]
 fn backdrop_filter_reads_later_base_draws_with_or_without_foreground() {
-    let Some(mut candidate) = renderer_or_skip() else {
+    let Some(mut candidate) = super::new_renderer() else {
         return;
     };
     let source = r##"

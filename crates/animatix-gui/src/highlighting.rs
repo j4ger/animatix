@@ -213,7 +213,7 @@ impl SourceLayout {
     }
 }
 
-pub(crate) fn layout_roles(
+fn layout_roles(
     source: &str,
     style: &egui::Style,
     roles: &[(usize, usize, &str)],
@@ -255,12 +255,12 @@ fn apply_layers(
         boundaries.extend([start, end]);
     }
     for diagnostic in diagnostics {
-        if let Some((start, end)) = clamp_range(source, diagnostic.start, diagnostic.end) {
+        if let Some((start, end)) = clamp_source_range(source, diagnostic.start, diagnostic.end) {
             boundaries.extend([start, end]);
         }
     }
     for matched in find_highlights {
-        if let Some((start, end)) = clamp_range(source, matched.start, matched.end) {
+        if let Some((start, end)) = clamp_source_range(source, matched.start, matched.end) {
             boundaries.extend([start, end]);
         }
     }
@@ -326,15 +326,9 @@ fn apply_layers(
     job
 }
 
-fn clamp_range(source: &str, start: usize, end: usize) -> Option<(usize, usize)> {
-    let mut start = start.min(source.len());
-    let mut end = end.min(source.len());
-    while start > 0 && !source.is_char_boundary(start) {
-        start -= 1;
-    }
-    while end > start && !source.is_char_boundary(end) {
-        end -= 1;
-    }
+pub(crate) fn clamp_source_range(source: &str, start: usize, end: usize) -> Option<(usize, usize)> {
+    let start = source.floor_char_boundary(start.min(source.len()));
+    let end = source.floor_char_boundary(end.min(source.len()));
     (start < end).then_some((start, end))
 }
 
@@ -459,8 +453,6 @@ title: Text {
 
     #[test]
     fn actor_label_is_blue_from_parser_occurrence() {
-        // Parser occurrences preserve label coloring now that the separate
-        // notebook-cell semantic overlay has been removed.
         let source = "backdrop: Rect";
         let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_eq!(text_color(&job, "backdrop"), Some(Color32::from_rgb(102, 153, 204)));
@@ -492,6 +484,13 @@ title: Text {
     #[test]
     fn unicode_and_crlf_source_ranges_remain_utf8_byte_aligned() {
         let source = "let face = \"😀\"; backdrop: Rect\r\n#1s\r\n";
+        let emoji = source.find('😀').expect("emoji");
+        assert_eq!(
+            clamp_source_range(source, emoji + 1, emoji + '😀'.len_utf8()),
+            Some((emoji, emoji + '😀'.len_utf8()))
+        );
+        assert_eq!(clamp_source_range(source, source.len(), usize::MAX), None);
+        assert_eq!(clamp_source_range(source, 5, 4), None);
         let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_eq!(job.text, source, "highlighting must preserve CRLF and astral text bytes");
 

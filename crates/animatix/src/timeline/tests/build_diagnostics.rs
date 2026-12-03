@@ -621,7 +621,6 @@ voice.volume = 0.2 [1s]
     assert!(seg.volume_envelope.is_some(), "volume envelope should be generated");
     let env = seg.volume_envelope.as_ref().unwrap();
     assert!(env.len() >= 2);
-    // At t=0s volume is 1.0, at t=2s volume is 0.2
     assert!((seg.volume_at(0.0) - 1.0).abs() < 1e-3);
     assert!((seg.volume_at(2.0) - 0.2).abs() < 1e-3);
     assert!((seg.volume_at(1.5) - 0.6).abs() < 0.1);

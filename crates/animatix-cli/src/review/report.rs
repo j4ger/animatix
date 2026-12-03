@@ -9,7 +9,20 @@ use super::facts::{FrameFact, ReviewFacts, TargetFacts, collect_facts};
 use super::render::run_render_tier;
 use super::rules::{self, RuleRun};
 use super::samples;
-use super::types::{Detail, FailOn, RenderFacts, RenderStatus, ReviewOptions, RuleIssue, Severity};
+use super::types::{
+    Detail, FailOn, FixHint, RenderFacts, RenderStatus, ReviewOptions, RuleIssue, Severity,
+};
+
+fn fix_json(fix: &FixHint) -> serde_json::Value {
+    serde_json::json!({
+        "kind": fix.kind,
+        "target": fix.target,
+        "source_line": fix.source_line,
+        "snippet": fix.snippet,
+        "marker": fix.marker,
+        "applicability": fix.applicability.unwrap_or("none"),
+    })
+}
 
 /// A complete audit run.
 pub(crate) struct AuditReport {
@@ -73,14 +86,7 @@ impl AuditReport {
                         "annotated_path": issue.evidence.get("annotated_path"),
                         "display_frame_path": issue.evidence.get("display_frame_path"),
                     },
-                    "fix": issue.fix_hint.as_ref().map(|f| serde_json::json!({
-                        "kind": f.kind,
-                        "target": f.target,
-                        "source_line": f.source_line,
-                        "snippet": f.snippet,
-                        "marker": f.marker,
-                        "applicability": f.applicability.unwrap_or("none"),
-                    })),
+                    "fix": issue.fix_hint.as_ref().map(fix_json),
                     "waived_by": issue.waived_by,
                     "suggestion": issue.suggestion,
                     "baseline_state": issue.baseline_state,
@@ -196,14 +202,7 @@ impl AuditReport {
                     "crop_path": issue.evidence.get("crop_path"),
                     "annotated_path": issue.evidence.get("annotated_path"),
                     "waived_by": issue.waived_by,
-                    "fix": issue.fix_hint.as_ref().map(|f| serde_json::json!({
-                        "kind": f.kind,
-                        "target": f.target,
-                        "source_line": f.source_line,
-                        "snippet": f.snippet,
-                        "marker": f.marker,
-                        "applicability": f.applicability.unwrap_or("none"),
-                    })),
+                    "fix": issue.fix_hint.as_ref().map(fix_json),
                 })
             })
             .collect();
@@ -490,7 +489,7 @@ fn frame_json(frame: &FrameFact, render: Option<&RenderFacts>) -> serde_json::Va
         "camera_follow_actual": frame.camera_follow_points.map(|points| points.actual),
         "actors": frame.actors.iter().map(|a| serde_json::json!({
             "label": a.label,
-            "bounds": a.bounds.map(|b| vec![b.x0, b.y0, b.x1, b.y1]),
+            "bounds": a.bounds.map(|bounds| bounds.coordinates()),
             "opacity": a.opacity,
             "on_frame_fraction": a.on_frame_fraction,
             "draw_commands": a.draw_commands,

@@ -40,11 +40,7 @@ pub fn run_image(
                 height,
                 time,
                 &output_file,
-                DebugRenderOptions {
-                    compute_hit_regions: false,
-                    draw_bounds: debug_bounds,
-                    ..Default::default()
-                },
+                export_debug_options(debug_bounds),
                 export::ExportOptions::default(),
                 grayscale,
             )
@@ -93,11 +89,7 @@ pub fn run_video(
         effective_duration,
         output_file.display()
     );
-    let debug_options = DebugRenderOptions {
-        compute_hit_regions: false,
-        draw_bounds: debug_bounds,
-        ..Default::default()
-    };
+    let debug_options = export_debug_options(debug_bounds);
     let options = export::ExportOptions {
         settings,
         skip_audio: no_audio,
@@ -219,11 +211,7 @@ pub fn run_gif(
         effective_duration,
         output_file.display()
     );
-    let debug_options = DebugRenderOptions {
-        compute_hit_regions: false,
-        draw_bounds: debug_bounds,
-        ..Default::default()
-    };
+    let debug_options = export_debug_options(debug_bounds);
     let options = export::ExportOptions::with_settings(export::ExportSettings {
         max_render_threads: threads,
         ..Default::default()
@@ -253,6 +241,14 @@ pub fn run_gif(
     if let Err(e) = result {
         error!("Error: {e}");
         std::process::exit(1);
+    }
+}
+
+pub(super) fn export_debug_options(draw_bounds: bool) -> DebugRenderOptions {
+    DebugRenderOptions {
+        compute_hit_regions: false,
+        draw_bounds,
+        ..Default::default()
     }
 }
 
@@ -336,7 +332,5 @@ fn default_output_file(ext: &str) -> PathBuf {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
-    let secs = now.as_secs();
-    // Simple unix timestamp: animatix_1234567890.png
-    PathBuf::from(format!("animatix_{}.{}", secs, ext))
+    PathBuf::from(format!("animatix_{}.{ext}", now.as_secs()))
 }

@@ -284,7 +284,7 @@ impl EditorBuffer {
         let changed = !rebase.edits.is_empty();
         for (range, replacement) in rebase.edits.into_iter().rev() {
             if let Some(selection) = cursor.as_deref_mut() {
-                let start = self.text[..range.start].chars().count();
+                let start = super::byte_to_char_offset(&self.text, range.start);
                 let removed = self.text[range.clone()].chars().count();
                 let inserted = replacement.chars().count();
                 for cursor in [&mut selection.primary, &mut selection.secondary] {

@@ -306,7 +306,7 @@ fn runtime_text_content_crossfade_compiles_both_endpoints() {
 /// declared string.
 #[test]
 fn runtime_text_override_drops_declared_hardware_layout() {
-    use crate::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
+    use crate::timeline::{DebugRenderOptions, SceneDimensions};
 
     let source = r#"
 config { colorscheme: "paper", canvas_size: (400, 200) }
@@ -318,13 +318,7 @@ always {
   counter.text = format("{:.0}", 100 * t)
 }
 "#;
-    let (ast, errors) = animatix_syntax::parser::parse_source(source);
-    assert!(errors.is_empty(), "parse errors: {errors:?}");
-    let timeline = Timeline::build_with_diagnostics(
-        &ast.expect("parsed AST"),
-        &std::collections::HashMap::new(),
-    )
-    .output;
+    let timeline = crate::test_support::build(source).output;
 
     let program = timeline.evaluate_program_with_debug(
         0.5,

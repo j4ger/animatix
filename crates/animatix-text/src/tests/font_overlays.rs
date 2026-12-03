@@ -1,15 +1,8 @@
-use std::fs;
-use std::path::Path;
-
+use crate::test_support::font_bytes;
 use crate::{
     FontContext, TextCompileRequest, TextKind, TextStyle, compile_text_cached,
     compile_typst_grouped_cached,
 };
-
-fn font_bytes(name: &str) -> Vec<u8> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/fonts").join(name);
-    fs::read(path).expect("font fixture is readable")
-}
 
 fn scale_advance_widths(mut bytes: Vec<u8>, scale: f32) -> Vec<u8> {
     let table_count = u16::from_be_bytes([bytes[4], bytes[5]]) as usize;

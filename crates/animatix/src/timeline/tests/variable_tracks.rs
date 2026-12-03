@@ -169,7 +169,6 @@ fn test_keyframe_scoped_variables_injected_into_frame_env() {
     )];
     let timeline = clean_ast(ast);
 
-    // Evaluate at t=0s — with freq=2.0, cos(2*0)=1, sin(2*0)=0.
     let overrides = run_modifiers(
         &timeline,
         0,
@@ -683,7 +682,7 @@ import "./lib.amx"
 let sorted = dnf({3, 2, 1})
 let scaled = bump(2, 4)
 "#;
-    let dir = crate::test_support::TestTempDir::new("pubfn");
+    let dir = crate::test_support::temp_dir("pubfn");
     std::fs::write(dir.path().join("lib.amx"), lib).expect("write lib");
     let scene_path = dir.path().join("scene.amx");
     std::fs::write(&scene_path, scene).expect("write scene");

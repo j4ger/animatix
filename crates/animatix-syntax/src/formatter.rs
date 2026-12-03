@@ -1,17 +1,7 @@
 //! Configurable source formatter for `.amx` files.
 //!
-//! The formatter normalizes whitespace, indentation, and blank lines while
-//! preserving semantic content. It operates on the AST (not raw text) so
-//! it's safe to run after any mutation.
-//!
-//! # Design
-//!
-//! - **Idempotent**: formatting already-formatted code produces byte-identical output.
-//! - **Configurable**: indent size, blank line rules, trailing commas.
-//! - **AST-based**: delegates to [`format_core`] for the actual serialization,
-//!   with formatting options applied on top.
-//! - **Comment-preserving**: [`crate::formatter::Formatter::format_source`] reinserts every `//` comment from
-//!   the source token stream; [`crate::formatter::Formatter::format`] alone sees only the AST and cannot.
+//! [`Formatter::format_source`] preserves source comments when formatting parsed
+//! files. [`Formatter::format`] serializes the AST alone.
 //!
 //! # Examples
 //!
@@ -110,13 +100,6 @@ impl Formatter {
 
     /// Format source text while preserving every `//` comment verbatim.
     ///
-    /// [`format`](Self::format) rebuilds text from the AST, which cannot carry
-    /// free-standing comments. This entry point formats the AST first, then
-    /// reinserts the comments from the lossless token stream at the formatted
-    /// positions of their neighbouring code tokens. File headers, free-standing
-    /// comment lines, comments inside keyframe/block bodies, trailing comments,
-    /// and comment-only files are all preserved.
-    ///
     /// `source` must be the text `stmts` was parsed from.
     pub fn format_source(&self, source: &str, stmts: &[Stmt]) -> String {
         // The AST serializer prints `Property::trailing_comment` itself, which
@@ -136,7 +119,6 @@ impl Formatter {
     }
 }
 
-/// Whether a token is a `//` comment.
 fn is_comment_token(token: &Token) -> bool {
     matches!(token.kind, TokenKind::Comment(_))
 }
@@ -502,8 +484,6 @@ fn leading_indent(text: &str, line_start: usize) -> &str {
     let length = rest.bytes().take_while(|byte| *byte == b' ' || *byte == b'\t').count();
     &rest[..length]
 }
-
-// AST comment scrubbing
 
 /// Clear AST-carried property comments before reinserting them from tokens.
 struct CommentScrubber;

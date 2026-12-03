@@ -144,12 +144,20 @@ card: Rect, opacity: 0
 #voice@intro
 card.opacity = 1
 "#;
-    let relative_root = crate::test_support::TestTempDir::new_in(
-        std::path::Path::new("target"),
-        "transcript-relative-base",
-    );
-    let document_dir = relative_root.path().join("animation");
-    let asset_dir = relative_root.path().join("assets");
+    let cwd = std::env::current_dir().expect("get current directory");
+    let target = cwd.join("target");
+    std::fs::create_dir_all(&target).expect("create target parent for relative fixture");
+    let root_guard = tempfile::Builder::new()
+        .prefix("animatix_test_transcript-relative-base_")
+        .tempdir_in(&target)
+        .expect("create relative-base fixture");
+    let relative_root = root_guard
+        .path()
+        .strip_prefix(&cwd)
+        .expect("fixture is beneath the current directory");
+    let document_dir = relative_root.join("animation");
+    let asset_dir = relative_root.join("assets");
+    assert!(document_dir.is_relative(), "document base must remain relative");
     std::fs::create_dir_all(&document_dir).expect("create relative document directory");
     std::fs::create_dir_all(&asset_dir).expect("create relative asset directory");
     let source_assets =
@@ -199,7 +207,7 @@ card.opacity = 1
 
 #[test]
 fn transcript_cache_normalizes_ids_and_preserves_preloaded_text_on_invalidation() {
-    let root = crate::test_support::TestTempDir::new("transcript-cache");
+    let root = crate::test_support::temp_dir("transcript-cache");
     let mut cache = AssetCache::new();
     cache.set_base_dirs(Some(root.path()), None);
     cache.insert_transcript_text("texts/captions.vtt", VTT);
@@ -221,7 +229,7 @@ fn transcript_cache_normalizes_ids_and_preserves_preloaded_text_on_invalidation(
 
 #[test]
 fn filesystem_transcript_cache_invalidates_changed_file_content() {
-    let root = crate::test_support::TestTempDir::new("transcript-file-cache");
+    let root = crate::test_support::temp_dir("transcript-file-cache");
     let path = root.path().join("captions.vtt");
     std::fs::write(&path, "WEBVTT\n").expect("write initial transcript");
 

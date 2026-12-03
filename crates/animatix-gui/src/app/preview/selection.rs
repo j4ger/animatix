@@ -135,7 +135,6 @@ pub(crate) fn handle_click(
         return None;
     }
 
-    // Check if this is a repeat click at the same position
     let is_repeat = selection
         .last_click_scene
         .is_some_and(|last| is_same_position(scene_point, last, 5.0));

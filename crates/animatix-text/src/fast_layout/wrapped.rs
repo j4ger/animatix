@@ -30,6 +30,7 @@ struct WordInfo {
 }
 
 /// One laid-out line: indices into the word table plus its total advance.
+#[derive(Default)]
 struct LineInfo {
     words: Vec<usize>,
     visual_items: Vec<VisualLayoutItem>,
@@ -72,13 +73,7 @@ fn measure_and_break(
         let bidi = ParagraphBidi::new(p);
 
         if raw_tokens.is_empty() {
-            lines.push(LineInfo {
-                words: Vec::new(),
-                visual_items: Vec::new(),
-                total_width: 0.0,
-                source_start: 0,
-                source_end: 0,
-            });
+            lines.push(LineInfo::default());
             paragraph_char_start += paragraph.chars().count() + 1;
             continue;
         }
@@ -122,13 +117,7 @@ fn measure_and_break(
             paragraph_word_indices.push(wi_idx);
         }
 
-        let mut current_line = LineInfo {
-            words: Vec::new(),
-            visual_items: Vec::new(),
-            total_width: 0.0,
-            source_start: 0,
-            source_end: 0,
-        };
+        let mut current_line = LineInfo::default();
 
         for &wi_idx in &paragraph_word_indices {
             let wi = &word_infos[wi_idx];
@@ -144,13 +133,7 @@ fn measure_and_break(
                 && !current_line.words.is_empty()
             {
                 lines.push(current_line);
-                current_line = LineInfo {
-                    words: Vec::new(),
-                    visual_items: Vec::new(),
-                    total_width: 0.0,
-                    source_start: 0,
-                    source_end: 0,
-                };
+                current_line = LineInfo::default();
             }
 
             if !current_line.words.is_empty() && wi.space_before {

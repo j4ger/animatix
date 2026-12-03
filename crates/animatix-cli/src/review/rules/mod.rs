@@ -20,10 +20,6 @@ pub(crate) fn source_line(facts: &ReviewFacts, scene: &str, label: &str) -> Opti
     facts.actor(scene, label).and_then(|actor| actor.source_line)
 }
 
-pub(crate) fn bounds_json(bounds: crate::frame_source::Box2) -> serde_json::Value {
-    serde_json::json!([bounds.x0, bounds.y0, bounds.x1, bounds.y1])
-}
-
 pub(crate) const BLANK_INK_FRACTION: f32 = 0.001;
 pub(crate) const STATIC_BEAT_FRACTION: f32 = 0.0005;
 pub(crate) const REST_FLOOR: f32 = 0.35;

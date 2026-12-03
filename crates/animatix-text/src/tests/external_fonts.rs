@@ -5,22 +5,15 @@
 //! same runtime database so it exercises both the primary fast path and the
 //! loaded-face fallback list.
 
-use std::fs;
-use std::path::Path;
-
+use crate::test_support::load_font;
 use crate::{FontContext, compile_text_fast};
-
-fn load_face(ctx: &mut FontContext, name: &str) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/fonts").join(name);
-    ctx.load_font_bytes(fs::read(path).expect("vendored font is readable"));
-}
 
 #[test]
 fn loaded_fonts_cover_fast_path_and_fallback() {
     let mut ctx = FontContext::new();
-    load_face(&mut ctx, "OpenSans-Regular.ttf");
-    load_face(&mut ctx, "OpenSans-Bold.ttf");
-    load_face(&mut ctx, "NotoSansSC-Common.ttf");
+    load_font(&mut ctx, "OpenSans-Regular.ttf");
+    load_font(&mut ctx, "OpenSans-Bold.ttf");
+    load_font(&mut ctx, "NotoSansSC-Common.ttf");
 
     let paths = compile_text_fast(
         "Hello 中文",
@@ -50,7 +43,7 @@ fn runtime_variable_font_matches_continuous_native_coordinates() {
         "OpenSans-Bold.ttf",
         "OpenSans-Variable.ttf",
     ] {
-        load_face(&mut ctx, name);
+        load_font(&mut ctx, name);
     }
     let shape = |weight| {
         compile_text_fast(
@@ -83,10 +76,10 @@ fn runtime_variable_font_matches_continuous_native_coordinates() {
 #[test]
 fn fractional_weight_prefers_exact_variable_face_over_nearby_static_overlay() {
     let mut ctx = FontContext::with_database(std::sync::Arc::new(fontdb::Database::new()));
-    load_face(&mut ctx, "OpenSans-Variable.ttf");
+    load_font(&mut ctx, "OpenSans-Variable.ttf");
     // A later registration wins exact ties, but must not round a fractional
     // weight distance into a tie with the variable face's exact coordinates.
-    load_face(&mut ctx, "OpenSans-Regular.ttf");
+    load_font(&mut ctx, "OpenSans-Regular.ttf");
     let regular = ctx.registered_face_data("Open Sans", 400.0, "normal").unwrap();
     let fractional = ctx.registered_face_data("Open Sans", 400.5, "normal").unwrap();
     let variable = |data: &crate::FontFaceData| {

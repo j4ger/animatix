@@ -5,6 +5,39 @@ use crate::timeline::plan::PropertyPlan;
 
 use super::*;
 
+pub(super) fn sample_native_host(
+    ctx: &mut crate::extension_context::ExtensionContext,
+) -> NativeHost<'_> {
+    NativeHost {
+        ctx,
+        library: Some(Arc::new(()) as Arc<dyn Any + Send + Sync>),
+        properties: Vec::new(),
+        property_ids: HashMap::new(),
+        property_kinds: HashMap::new(),
+        service_values: HashMap::new(),
+        functions: Vec::new(),
+        primitives: Vec::new(),
+        services: Vec::new(),
+        effects: Vec::new(),
+    }
+}
+
+pub(super) fn sample_evaluate_host<'a>(
+    ctx: &'a EvaluateCtx<'a>,
+    property_ids: &'a HashMap<String, animatix_syntax::schema::PropertyId>,
+    service_values: &'a HashMap<String, usize>,
+) -> NativePrimitiveEvaluateHost<'a> {
+    NativePrimitiveEvaluateHost {
+        ctx,
+        property_ids,
+        service_values,
+        text_compiler: None,
+        font_context: None,
+        commands: Vec::new(),
+        arena: NativeValueArena::default(),
+    }
+}
+
 pub(super) static BUILD_CHILD_COUNT: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 

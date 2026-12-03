@@ -37,6 +37,10 @@ pub use kurbo::Shape;
 #[allow(unused_imports)]
 pub(crate) use font_context::{BUNDLED_FONTS, BundledFont, bundled_face, system_fonts_db};
 
+#[cfg(test)]
+#[path = "tests/support.rs"]
+mod test_support;
+
 /// A glyph path extracted from text, with color and opacity.
 #[derive(Debug, Clone)]
 pub struct TextPath {
@@ -198,8 +202,6 @@ pub struct TextLayoutMetrics {
     pub height: f32,
     pub lines: usize,
 }
-
-// Tests
 
 #[path = "tests/text_tests.rs"]
 #[cfg(all(test, feature = "bundled-fonts"))]

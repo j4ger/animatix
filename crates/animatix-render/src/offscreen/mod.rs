@@ -28,8 +28,8 @@ pub struct RenderedFrame {
     pub rgba: std::sync::Arc<Vec<u8>>,
 }
 
-/// GPU-backed offscreen renderer that evaluates a [`Timeline`] and produces
-/// [`RenderedFrame`] buffers or intermediate GPU textures.
+/// GPU-backed offscreen renderer that evaluates a [`Timeline`] and returns
+/// CPU-readable [`RenderedFrame`] buffers.
 pub struct OffscreenRenderer {
     strict_frame_errors: bool,
     pub(super) device: wgpu::Device,

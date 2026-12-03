@@ -108,7 +108,6 @@ pub fn render_performance_hud(
     );
     y += line_h;
 
-    // Draw a mini FPS sparkline (last 30 frames)
     if metrics.fps_history.len() >= 2 {
         let spark_y = y + 4.0;
         let spark_h = 24.0;

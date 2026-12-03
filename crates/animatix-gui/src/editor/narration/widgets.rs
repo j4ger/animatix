@@ -2,7 +2,6 @@ use animatix_syntax::narration::{AnchorEdge, decode_anchor, encode_anchor, parag
 use egui::text::{CCursor, CCursorRange};
 use egui::text_edit::TextEditState;
 
-use super::projection::cursor_to_byte;
 use super::{Binding, EditorBuffer, Index, ScriptSelection, anchor_for};
 use crate::app::commands::{ActionQueue, Command};
 use crate::app::components::button::Button;
@@ -44,8 +43,8 @@ impl EditorBuffer {
                     let range = &reveal.range;
                     let mut state = TextEditState::load(ui.ctx(), id).unwrap_or_default();
                     state.cursor.set_char_range(Some(CCursorRange::two(
-                        CCursor::new(text[..range.start].chars().count()),
-                        CCursor::new(text[..range.end].chars().count()),
+                        CCursor::new(super::super::byte_to_char_offset(&text, range.start)),
+                        CCursor::new(super::super::byte_to_char_offset(&text, range.end)),
                     )));
                     state.store(ui.ctx(), id);
                     ui.memory_mut(|memory| memory.request_focus(id));
@@ -84,8 +83,8 @@ impl EditorBuffer {
                 if draft.response.has_focus() {
                     self.narration.selection = draft.cursor_range.and_then(|range| {
                         let [start, end] = range.sorted_cursors();
-                        let start = cursor_to_byte(&text, start.index.0);
-                        let end = cursor_to_byte(&text, end.index.0);
+                        let start = super::super::char_to_byte_offset(&text, start.index.0);
+                        let end = super::super::char_to_byte_offset(&text, end.index.0);
                         (start < end).then_some(ScriptSelection {
                             paragraph: ordinal,
                             range: start..end,

@@ -493,7 +493,8 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::test_support::TestTempDir;
+    use crate::test_support::temp_dir;
+    use tempfile::TempDir;
 
     fn test_svg_path(name: &str) -> PathBuf {
         let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -502,7 +503,7 @@ mod tests {
         path
     }
 
-    fn write_test_svg(temp_dir: &TestTempDir, name: &str, rect_width: u32) -> PathBuf {
+    fn write_test_svg(temp_dir: &TempDir, name: &str, rect_width: u32) -> PathBuf {
         let path = temp_dir.path().join(name);
         let source = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20">
@@ -543,7 +544,7 @@ mod tests {
 
     #[test]
     fn invalidate_changed_assets_reloads_only_changed_path() {
-        let temp_dir = TestTempDir::new("asset-cache-invalidate");
+        let temp_dir = temp_dir("asset-cache-invalidate");
         let changed = write_test_svg(&temp_dir, "changed.svg", 10);
         let kept = write_test_svg(&temp_dir, "kept.svg", 20);
         let changed_str = changed.display().to_string();
@@ -579,7 +580,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn invalidate_changed_assets_detects_replacement_with_the_same_length_and_mtime() {
-        let temp_dir = TestTempDir::new("asset-cache-same-metadata");
+        let temp_dir = temp_dir("asset-cache-same-metadata");
         let path = write_test_svg(&temp_dir, "cached.svg", 10);
         let kept = write_test_svg(&temp_dir, "kept.svg", 20);
         let path_str = path.to_string_lossy();
@@ -610,7 +611,7 @@ mod tests {
     fn invalidate_changed_assets_reloads_glb_rewritten_in_place() {
         const GLB: &[u8] =
             include_bytes!("../../../../examples/spatial/mesh-assets/valve-assembly.glb");
-        let temp_dir = TestTempDir::new("asset-cache-glb-rewrite");
+        let temp_dir = temp_dir("asset-cache-glb-rewrite");
         let path = temp_dir.path().join("model.glb");
         std::fs::write(&path, GLB).unwrap();
         let path_str = path.to_string_lossy();
@@ -650,7 +651,7 @@ mod tests {
 
     #[test]
     fn prune_unreferenced_drops_only_unused_paths() {
-        let temp_dir = TestTempDir::new("asset-cache-prune");
+        let temp_dir = temp_dir("asset-cache-prune");
         let used = write_test_svg(&temp_dir, "used.svg", 10);
         let unused = write_test_svg(&temp_dir, "unused.svg", 20);
         let used_str = used.display().to_string();
@@ -671,7 +672,7 @@ mod tests {
 
     #[test]
     fn relative_urls_resolve_against_document_dir() {
-        let temp_dir = TestTempDir::new("asset-cache-relative-url");
+        let temp_dir = temp_dir("asset-cache-relative-url");
         let mut cache = AssetCache::new();
         cache.set_base_dirs(Some(temp_dir.path()), None);
         let key = cache.normalize_asset_url("img/logo.png");
@@ -684,7 +685,7 @@ mod tests {
 
     #[test]
     fn rebuild_with_existing_cache_preserves_usage() {
-        let temp_dir = TestTempDir::new("asset-cache-rebuild");
+        let temp_dir = temp_dir("asset-cache-rebuild");
         let path = write_test_svg(&temp_dir, "rebuild.svg", 10);
         let source = format!("#0s\nicon: Svg {{ url: \"{}\" }}\n", path.display());
         let (ast, parse_errors) = animatix_syntax::parser::parse_source(&source);

@@ -121,7 +121,6 @@ pub(crate) fn handle_plot_assignment(
         return true;
     }
 
-    // Check if this is a plot parameter assignment
     let is_plot_param = ctx
         .payload
         .as_ref()

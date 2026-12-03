@@ -52,15 +52,15 @@ pub use diagnostics::{
 };
 pub use extension_discovery::{
     ManifestIssue, ManifestSource, discover_manifest_paths, discover_manifest_sources,
-    fingerprint_sources, load_manifest_source,
+    fingerprint_sources, is_manifest_filename, load_manifest_source,
 };
 pub use extension_manifest::{
     ExtensionManifest, ManifestEffect, ManifestEffectParam, ManifestPrimitive, ManifestProperty,
 };
 pub use fixes::{
-    SpellingCandidate, batch_removal_ranges, declaration_insertion_line, first_declaration_byte,
-    is_top_level_position, missing_actor_statement, statement_removal_range,
-    suggest_callable_names, suggest_label_names,
+    SpellingCandidate, batch_removal_ranges, declaration_insertion_line, declaration_removal_range,
+    first_declaration_byte, is_top_level_position, missing_actor_statement,
+    statement_removal_range, suggest_callable_names, suggest_label_names,
 };
 pub use rename::{RenameRejection, RenameTarget, rename_at, validate_new_name};
 pub use symbol_table::{

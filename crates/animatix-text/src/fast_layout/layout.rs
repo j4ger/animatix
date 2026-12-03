@@ -9,7 +9,7 @@ use crate::font_context::bundled_variable_face_data;
 use crate::font_context::{
     FontContext, FontFaceData, bundled_face, bundled_face_data, resolve_font_family,
 };
-use crate::typst_world::{PathBuilder, center_text_paths};
+use crate::typst_world::{PathBuilder, center_text_paths_with_hardware_center};
 use crate::{CompiledText, TextPath};
 
 use super::fallback::fallback_faces;
@@ -509,35 +509,7 @@ pub(super) fn finalize_layout(
     ascent: f32,
     descent: f32,
 ) -> CompiledText {
-    // Bounding box before centering: the hardware runs are shifted by the same
-    // center `center_text_paths` applies to the outlines.
-    let mut min_x = f64::INFINITY;
-    let mut max_x = f64::NEG_INFINITY;
-    let mut min_y = f64::INFINITY;
-    let mut max_y = f64::NEG_INFINITY;
-    for path in glyphs.iter() {
-        if path.opacity == 0.0 {
-            continue;
-        }
-        let b = path.bounds;
-        min_x = min_x.min(b.x0);
-        max_x = max_x.max(b.x1);
-        min_y = min_y.min(b.y0);
-        max_y = max_y.max(b.y1);
-    }
-
-    let center_x = if min_x.is_finite() && max_x.is_finite() {
-        (min_x + max_x) / 2.0
-    } else {
-        0.0
-    };
-    let center_y = if min_y.is_finite() && max_y.is_finite() {
-        (min_y + max_y) / 2.0
-    } else {
-        0.0
-    };
-
-    let baseline_offset = center_text_paths(&mut glyphs);
+    let (baseline_offset, center) = center_text_paths_with_hardware_center(&mut glyphs);
 
     let hardware_layout = if pending_hardware.is_empty() {
         None
@@ -545,8 +517,8 @@ pub(super) fn finalize_layout(
         let mut runs: Vec<HardwareGlyphRun> = Vec::new();
         for pg in pending_hardware {
             let face = &faces[pg.face_idx];
-            let centered_x = pg.x - center_x as f32;
-            let centered_y = pg.y - center_y as f32;
+            let centered_x = pg.x - center.x as f32;
+            let centered_y = pg.y - center.y as f32;
             if let Some(last_run) = runs.last_mut()
                 && std::sync::Arc::ptr_eq(&last_run.font_data, &face.source.bytes)
                 && last_run.font_index == face.source.face_index

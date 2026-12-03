@@ -1011,8 +1011,9 @@ fn preparation_collects_nonstandard_rendered_text_declarations_and_assignments()
 counter: Counter, prefix: "第", suffix: "页"
 note: Callout, label: "提示"
 legend: Legend, title: "图例"
-series: Line, from: (0, 0), to: (1, 1), legend: "收入"
-series_q1: Line, from: (1, 1), to: (2, 2)
+series: Line, from: (0, 0), to: (1, 1), legend: "收入_ß"
+series___q1__: Line, from: (1, 1), to: (2, 2)
+ß: Line, from: (2, 2), to: (3, 3)
 plot: Graph, tick_labels: "both"
 counter.prefix = "计"
 note.label = "说明"
@@ -1028,12 +1029,13 @@ series.legend = "利润"
         "页",
         "提示",
         "图例",
-        "收入",
+        "收入_ß",
         "计",
         "说明",
         "指标",
         "利润",
         "Series Q1",
+        "SS",
     ] {
         assert!(text.contains(expected), "missing {expected:?} in {text:?}");
     }

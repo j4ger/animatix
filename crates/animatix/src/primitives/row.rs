@@ -1,6 +1,6 @@
 //! Row layout container primitive.
 
-use crate::ast::{Expr, Property};
+use crate::ast::Property;
 use crate::diagnostics::Diagnostic;
 use crate::primitives::container_props::parse_container_props;
 use crate::primitives::{BuildCtx, Primitive};
@@ -95,27 +95,15 @@ impl Primitive for RowPrimitive {
     }
 
     fn default_props(&self, _scene: &SceneDimensions) -> Vec<Property> {
-        vec![
-            Property::new("gap", Expr::Num(0.0)),
-            Property::new("padding", Expr::Num(0.0)),
-            Property::new("align", Expr::Str("center".into())),
-        ]
+        super::container_props::spaced_layout_defaults()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::diagnostics::{BuildReport, DiagnosticCode};
-    use crate::timeline::{DebugRenderOptions, LayoutType, SceneDimensions, Timeline};
-
-    fn build(source: &str) -> BuildReport<Timeline> {
-        let (ast, errors) = animatix_syntax::parser::parse_source(source);
-        assert!(errors.is_empty(), "parse errors: {errors:?}");
-        Timeline::build_with_diagnostics(
-            &ast.expect("parsed source"),
-            &std::collections::HashMap::new(),
-        )
-    }
+    use crate::diagnostics::DiagnosticCode;
+    use crate::test_support::build;
+    use crate::timeline::{DebugRenderOptions, LayoutType, SceneDimensions};
 
     #[test]
     fn row_container_layout_reads_gap_padding_align_and_vertical_align() {

@@ -26,69 +26,39 @@ pub fn definition_at(
         _ => return None,
     };
 
-    // Symbol-table entries carry 1-based positions (populated from AST
-    // spans); every analyzer output is 0-based, so normalize here.
-    // Check if it's a label defined in this file
-    if let Some(info) = symbols.labels.get(text) {
-        return Some(Location {
-            file: None, // Same file
-            line: info.line.saturating_sub(1),
-            col: info.col.saturating_sub(1),
-        });
+    if let Some(location) = symbol_location(symbols, text, None) {
+        return Some(location);
     }
 
-    // Check if it's a component defined in this file
-    if let Some(info) = symbols.components.get(text) {
-        return Some(Location {
-            file: None,
-            line: info.line.saturating_sub(1),
-            col: info.col.saturating_sub(1),
-        });
-    }
-
-    // Check if it's a scene defined in this file
-    if let Some(info) = symbols.scenes.get(text) {
-        return Some(Location {
-            file: None,
-            line: info.line.saturating_sub(1),
-            col: info.col.saturating_sub(1),
-        });
-    }
-
-    // Check imported files for cross-file definitions
     if let Some(workspace) = workspace
         && let Some(path) = path
     {
         for import in &symbols.imports {
             let import_path = Workspace::resolve_import_path(path, &import.path);
-            if let Some(symbols) = workspace.file_symbols(&import_path) {
-                // Check labels in imported file
-                if let Some(info) = symbols.labels.get(text) {
-                    return Some(Location {
-                        file: Some(import_path.display().to_string()),
-                        line: info.line.saturating_sub(1),
-                        col: info.col.saturating_sub(1),
-                    });
-                }
-                // Check components in imported file
-                if let Some(info) = symbols.components.get(text) {
-                    return Some(Location {
-                        file: Some(import_path.display().to_string()),
-                        line: info.line.saturating_sub(1),
-                        col: info.col.saturating_sub(1),
-                    });
-                }
-                // Check scenes in imported file
-                if let Some(info) = symbols.scenes.get(text) {
-                    return Some(Location {
-                        file: Some(import_path.display().to_string()),
-                        line: info.line.saturating_sub(1),
-                        col: info.col.saturating_sub(1),
-                    });
-                }
+            if let Some(imported) = workspace.file_symbols(&import_path)
+                && let Some(location) = symbol_location(&imported, text, Some(&import_path))
+            {
+                return Some(location);
             }
         }
     }
 
     None
+}
+
+fn symbol_location(symbols: &SymbolTable, name: &str, file: Option<&Path>) -> Option<Location> {
+    let (line, col) = if let Some(info) = symbols.labels.get(name) {
+        (info.line, info.col)
+    } else if let Some(info) = symbols.components.get(name) {
+        (info.line, info.col)
+    } else {
+        let info = symbols.scenes.get(name)?;
+        (info.line, info.col)
+    };
+    // AST spans are one-based. Analyzer locations are zero-based.
+    Some(Location {
+        file: file.map(|path| path.display().to_string()),
+        line: line.saturating_sub(1),
+        col: col.saturating_sub(1),
+    })
 }

@@ -1,4 +1,4 @@
-//! C5 — Themed `Slider` widget (single-thumb, optional logarithmic + step).
+//! Themed `Slider` widget (single-thumb, optional logarithmic + step).
 //!
 //! A thin builder wrapper around `egui::Slider` that exposes eparts-style
 //! ergonomics. The track/thumb colors are driven by `egui::Visuals`, which

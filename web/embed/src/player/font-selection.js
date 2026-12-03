@@ -12,13 +12,15 @@ function supportsStyle(face, style) {
 }
 
 function selectForWeight(faces, weight) {
-  const exactStatic = faces.filter((face) => Number(face.weight) === weight && !face.axes?.some(({ tag }) => tag === "wght"));
-  if (exactStatic.length) return [exactStatic[0]];
-  const variable = faces.filter((face) => {
+  const exactStatic = faces.find(
+    (face) => Number(face.weight) === weight && !face.axes?.some(({ tag }) => tag === "wght"),
+  );
+  if (exactStatic) return exactStatic;
+  const variable = faces.find((face) => {
     const axis = face.axes?.find(({ tag }) => tag === "wght");
     return axis && weight >= axis.min && weight <= axis.max;
   });
-  if (variable.length) return [variable[0]];
+  if (variable) return variable;
   const distance = (face) => {
     const axis = face.axes?.find(({ tag }) => tag === "wght");
     if (axis) return weight < axis.min ? axis.min - weight : weight > axis.max ? weight - axis.max : 0;
@@ -28,7 +30,7 @@ function selectForWeight(faces, weight) {
   for (const face of faces) {
     if (!nearest || distance(face) < distance(nearest)) nearest = face;
   }
-  return nearest ? [nearest] : [];
+  return nearest;
 }
 
 function selectForStyle(faces, style) {
@@ -65,7 +67,8 @@ export function selectFontFaces(runtime, requirements) {
       for (const requestedStyle of requestedStyles) {
         const styleFaces = selectForStyle(available, requestedStyle);
         for (const weight of requestedWeights) {
-          for (const face of selectForWeight(styleFaces, weight)) selected.add(face.id);
+          const face = selectForWeight(styleFaces, weight);
+          if (face) selected.add(face.id);
         }
       }
     }

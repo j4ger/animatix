@@ -117,7 +117,6 @@ fn test_hierarchical_assignment_target() {
 
     let timeline = report.output;
 
-    // At t=0s, circ.opacity should be 0.0 (pre-keyframe default is hidden)
     let circ_track = timeline.world.tracks.get_id("circ").expect("circ track should exist");
     let opacity_at_0 = timeline.world.style(circ_track).opacity.as_ref().unwrap().evaluate(0);
     assert!(
@@ -398,7 +397,6 @@ draw_in(target: p, duration: 1s, ease: linear)
     // Linear ease over 1s: t=0.5 → progress 0.5 → ceil(0.5 × 3) = 2 of 3
     // segments drawn.
     assert_eq!(count_stroke_segments(0.5), 2, "mid-draw the stroke must be partial");
-    // At the stamp nothing is drawn yet (progress clamps to 0, stroke hidden).
     assert_eq!(count_stroke_segments(0.0), 0);
     // Sample the settled path twice to cover a memo hit after mid-draw bypass.
     assert_eq!(count_stroke_segments(1.5), 3);

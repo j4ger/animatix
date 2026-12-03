@@ -1,11 +1,8 @@
 import { playerLabels } from "./labels.js";
 import * as core from "./core.js";
 const {
-  FRAME_RATE, DEBUG_BY_URL, REDUCED_MOTION,
-  SAVE_DATA, FADE_EACH, ICONS, instances, QUALITY_STEPS,
-  SLOW_TICK_MS, FAST_TICK_MS, setQualityStep, tick, ensureLoop, SCROLL_SETTLE_MS,
-  LOAD_MAX_DEFER_MS, LOAD_RETRY_MS, LOAD_STALL_MS, pumpLoads, enqueueLoad, dequeueLoad,
-  ASPECTS, parkInstance, unparkInstance,
+  FRAME_RATE, REDUCED_MOTION, SAVE_DATA, instances, QUALITY_STEPS,
+  ensureLoop, SCROLL_SETTLE_MS, parkInstance, unparkInstance,
 } = core;
 import { AmxPlayerInput } from "./input.js";
 import { dispatchPlayerError, playerError } from "./errors.js";
@@ -533,7 +530,6 @@ export class AmxPlayerPlayback extends AmxPlayerInput {
     return Math.min(this._qualityScale ?? 1, this._pixelScale ?? 1);
   }
 
-  // ── per-instance cadence / phase ──────────────────────────────────
   _dueRender(now) {
     const interval = 1000 / Math.max(1, this._targetFps || FRAME_RATE);
     // Stagger phases so live embeds do not queue their work on one rAF tick.

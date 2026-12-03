@@ -1,12 +1,6 @@
 import { releasePreparedBundle } from "./video.js";
 import * as core from "./core.js";
-const {
-  FRAME_RATE, DEBUG_BY_URL, REDUCED_MOTION,
-  SAVE_DATA, FADE_EACH, ICONS, instances, QUALITY_STEPS,
-  SLOW_TICK_MS, FAST_TICK_MS, setQualityStep, tick, ensureLoop, SCROLL_SETTLE_MS,
-  LOAD_MAX_DEFER_MS, LOAD_RETRY_MS, LOAD_STALL_MS, pumpLoads, enqueueLoad, dequeueLoad,
-  ASPECTS,
-} = core;
+const { FRAME_RATE, ICONS, enqueueLoad } = core;
 import { AmxPlayerView } from "./view.js";
 import { loadRuntime, fetchSource } from "./runtime.js";
 import { dispatchPlayerError, isGraphicsBackendError, mergeSourceDiagnostics, playerError } from "./errors.js";
@@ -96,7 +90,6 @@ export class AmxPlayerLoad extends AmxPlayerView {
         }
       }
 
-      // Crossfade the loading veil into the canvas.
       this._canvas.hidden = false;
       this._stage.appendChild(this._canvas);
       this._skeleton?.classList.add("fade-out");
@@ -264,7 +257,6 @@ export class AmxPlayerLoad extends AmxPlayerView {
     strip.append(playToggle, track, chip, speed);
     this.shadowRoot.append(strip);
 
-    // ── track scrubbing and magnetic snapping ──
     const updateMarksSnap = (snap) => {
       if (!this._marks) return;
       this._marks.querySelectorAll(".snapped").forEach((el) => el.classList.remove("snapped"));
@@ -407,7 +399,6 @@ export class AmxPlayerLoad extends AmxPlayerView {
     c.fill.style.transform = `scaleX(${frac})`;
     c.cursor.style.left = `${frac * 100}%`;
 
-    // Sync play/pause toggle button icon and aria-label — only on a change.
     let icon;
     let label;
     if (this._playing) {

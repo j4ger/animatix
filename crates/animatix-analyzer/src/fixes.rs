@@ -9,6 +9,8 @@
 //! actor". This module produces the candidates and computes the ranges; the
 //! LSP turns them into edits.
 
+use std::collections::HashSet;
+
 use animatix_syntax::ast::{Span, Stmt};
 use animatix_syntax::occurrence::{Occurrence, OccurrenceKind};
 use animatix_syntax::symbol_table::{LabelKind, SymbolTable};
@@ -106,19 +108,12 @@ pub fn suggest_callable_names(
 /// Check the brace/paren nesting at a byte position. This does not establish
 /// whether a declaration is unused or safe to delete.
 pub fn is_top_level_position(source: &str, byte: usize) -> bool {
-    let bytes = source.as_bytes();
     let mut brace_depth: i64 = 0;
     let mut paren_depth: i64 = 0;
     let mut in_string = false;
-    let mut escape = false;
-    let mut index = 0;
-    while index < bytes.len() && index < byte {
-        match bytes[index] {
-            b'"' => {
-                in_string = !in_string;
-                escape = false;
-            },
-            b'\\' if in_string => escape = !escape,
+    for token in source.bytes().take(byte) {
+        match token {
+            b'"' => in_string = !in_string,
             b'\n' => in_string = false,
             _ if in_string => {},
             b'{' => brace_depth += 1,
@@ -127,7 +122,6 @@ pub fn is_top_level_position(source: &str, byte: usize) -> bool {
             b')' => paren_depth -= 1,
             _ => {},
         }
-        index += 1;
     }
     brace_depth <= 0 && paren_depth <= 0
 }
@@ -212,6 +206,21 @@ impl crate::Analyzer {
             _ => None,
         })
     }
+}
+
+/// Removal range for one unused private top-level binding.
+pub fn declaration_removal_range(
+    occurrences: &[Occurrence],
+    source: &str,
+    name: &str,
+) -> Option<(usize, usize)> {
+    if !occurrences
+        .iter()
+        .any(|occurrence| occurrence.declaration && occurrence.name == name)
+    {
+        return None;
+    }
+    crate::Analyzer::new(source).unused_binding_removal(name, &LineIndex::new(source))
 }
 
 /// The line index a new top-level declaration should be inserted before.
@@ -304,12 +313,16 @@ pub fn batch_removal_ranges(
     source: &str,
     names: &[String],
 ) -> Vec<(usize, usize)> {
+    if names.is_empty() {
+        return Vec::new();
+    }
     let analyzer = crate::Analyzer::new(source);
     let index = LineIndex::new(source);
-    let mut ranges: Vec<_> = names
+    let mut pending: HashSet<&str> = names.iter().map(String::as_str).collect();
+    let mut ranges: Vec<_> = occurrences
         .iter()
-        .filter(|name| occurrences.iter().any(|o| o.declaration && o.name == **name))
-        .filter_map(|name| analyzer.unused_binding_removal(name, &index))
+        .filter(|occurrence| occurrence.declaration && pending.remove(occurrence.name.as_str()))
+        .filter_map(|occurrence| analyzer.unused_binding_removal(&occurrence.name, &index))
         .collect();
     ranges.sort_unstable();
     ranges.dedup();
@@ -445,17 +458,22 @@ mod tests {
     }
     #[test]
     fn batch_ranges_skip_inline_and_unknown_names() {
-        let source =
-            "let orphan = (1, 1)\ncallout: Filter, size: (2, 2) {\n  stage: Blur, radius: 3\n}\n";
+        let source = "let orphan = (1, 1)\ncallout: Filter, size: (2, 2) {\n  stage: Blur, radius: 3\n}\nstage: Rect\n";
         let analyzer = Analyzer::new(source);
         let names = vec![
             "orphan".to_string(),  // top-level: removable
-            "stage".to_string(),   // inline child: must be skipped
+            "stage".to_string(),   // first declaration is inline, even with a later top-level match
             "missing".to_string(), // never declared: skipped
         ];
         let ranges = batch_removal_ranges(analyzer.occurrences(), source, &names);
         assert_eq!(ranges.len(), 1, "only the top-level declaration is removable: {ranges:?}");
         assert_eq!(&source[ranges[0].0..ranges[0].1], "let orphan = (1, 1)\n");
+        assert_eq!(
+            declaration_removal_range(analyzer.occurrences(), source, "orphan"),
+            Some(ranges[0])
+        );
+        assert_eq!(declaration_removal_range(analyzer.occurrences(), source, "stage"), None);
+        assert_eq!(declaration_removal_range(analyzer.occurrences(), source, "missing"), None);
     }
 
     #[test]

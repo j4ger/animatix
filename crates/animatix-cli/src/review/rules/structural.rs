@@ -4,10 +4,6 @@ use crate::review::facts::{ActorFact, FrameFact, ReviewFacts};
 use crate::review::types::{Persistence, RuleIssue, Severity};
 use std::collections::BTreeMap;
 
-fn bounds_json(bounds: Box2) -> serde_json::Value {
-    serde_json::json!([bounds.x0, bounds.y0, bounds.x1, bounds.y1])
-}
-
 pub(crate) fn rule_build_never_revealed(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     for diagnostic in &facts.build_diagnostics {
         if diagnostic.code != "never-revealed" {
@@ -183,7 +179,7 @@ pub(crate) fn rule_never_on_frame(facts: &ReviewFacts, out: &mut Vec<RuleIssue>)
             source_line: line,
             message: format!("`{label}` is evaluated but its bounds never intersect the canvas."),
             evidence: serde_json::json!({
-                "bounds": bounds_json(bounds),
+                "bounds": bounds.coordinates(),
                 "canvas": [facts.target.width, facts.target.height],
                 "scene": scene,
             }),
@@ -252,7 +248,7 @@ pub(crate) fn rule_clipped(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
                 (1.0 - fraction) * 100.0
             ),
             evidence: serde_json::json!({
-                "bounds": bounds_json(bounds),
+                "bounds": bounds.coordinates(),
                 "canvas": [facts.target.width, facts.target.height],
                 "on_frame_fraction": fraction,
             }),
@@ -409,8 +405,8 @@ fn push_overlap_pair(
             "overlap_area": pair.candidate.area,
             "ratio_a": pair.candidate.ratio_a,
             "ratio_b": pair.candidate.ratio_b,
-            "bounds_a": bounds_json(pair.candidate.bounds_a),
-            "bounds_b": bounds_json(pair.candidate.bounds_b),
+            "bounds_a": pair.candidate.bounds_a.coordinates(),
+            "bounds_b": pair.candidate.bounds_b.coordinates(),
             "relation": pair.candidate.relation,
         }),
         suggestion: "Check whether the overlap is intentional (annotation, decoration, \
@@ -681,7 +677,7 @@ pub(crate) fn rule_entrance_not_visible(facts: &ReviewFacts, out: &mut Vec<RuleI
                     "duration_s": action.duration_s,
                     "probe_time_s": frame.time_s,
                     "opacity": opacity,
-                    "bounds": actor_frame.bounds.map(bounds_json),
+                    "bounds": actor_frame.bounds.map(Box2::coordinates),
                     "on_frame_fraction": actor_frame.on_frame_fraction,
                 }),
                 suggestion: "Extend the entrance, raise its end opacity, or move the actor on \

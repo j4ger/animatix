@@ -26,7 +26,6 @@ pub(super) fn draw_preview_overlays(
         crate::app::preview::overlay_ops::execute_overlay_ops(ui.painter(), &ops, &overlay_tx);
     }
 
-    // Draw grid overlay
     if ctx.preview.overlay.show_grid {
         let ops = crate::app::preview::overlay_ops::grid_ops(
             theme,

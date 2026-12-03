@@ -74,7 +74,6 @@ impl HotReloader {
             }
         }
 
-        // Check if debounce period has passed since last event
         if let Some(last) = self.last_event
             && app_time.duration_since(last) >= self.debounce_duration
         {

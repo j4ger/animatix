@@ -1,7 +1,7 @@
 //! Column layout container primitive.
 
 use super::row::{LayoutKind, finalize_container_build as finalize_row_col_build};
-use crate::ast::{Expr, Property};
+use crate::ast::Property;
 use crate::diagnostics::Diagnostic;
 use crate::primitives::{BuildCtx, Primitive};
 use crate::timeline::SceneDimensions;
@@ -36,29 +36,21 @@ impl Primitive for ColPrimitive {
     }
 
     fn default_props(&self, _scene: &SceneDimensions) -> Vec<Property> {
-        vec![
-            Property::new("gap", Expr::Num(0.0)),
-            Property::new("padding", Expr::Num(0.0)),
-            Property::new("align", Expr::Str("center".into())),
-        ]
+        super::container_props::spaced_layout_defaults()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::timeline::{LayoutType, Timeline};
+    use crate::test_support::build;
+    use crate::timeline::LayoutType;
 
     #[test]
     fn col_uses_the_shared_layout_parser() {
-        let (ast, errors) = animatix_syntax::parser::parse_source(
+        let report = build(
             r#"col: Col, gap: 6, padding: 4, align: "end", vertical_align: "top" {
                 a: Rect, size: (10, 10)
             }"#,
-        );
-        assert!(errors.is_empty(), "parse errors: {errors:?}");
-        let report = Timeline::build_with_diagnostics(
-            &ast.expect("parsed source"),
-            &std::collections::HashMap::new(),
         );
         let metadata = report.output.container_layout("col").expect("col metadata");
         assert_eq!(metadata.layout_type, LayoutType::Col);

@@ -1,4 +1,4 @@
-//! G7 — Themed `Label` widget.
+//! Themed `Label` widget.
 //!
 //! A simple themed text label honoring a [`TextRole`] with an optional required
 //! marker (red asterisk). Implements [`egui::Widget`] so it can be used anywhere
@@ -74,11 +74,9 @@ impl Widget for Label {
         let font_id = self.role.font_id();
         let base_text = self.text.text();
 
-        // Base text galley
         let base_galley =
             ui.painter().layout_no_wrap(base_text.to_string(), font_id.clone(), base_color);
 
-        // Optional required asterisk
         let asterisk_galley = if self.required {
             Some(ui.painter().layout_no_wrap(" *".to_string(), font_id, t.palette.status.error))
         } else {
@@ -94,10 +92,8 @@ impl Widget for Label {
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(total_width, total_height), egui::Sense::hover());
 
-        // Paint base text
         ui.painter().galley(rect.min, base_galley.clone(), base_color);
 
-        // Paint asterisk immediately after base text
         if let Some(asterisk) = asterisk_galley {
             ui.painter().galley(
                 egui::pos2(rect.min.x + base_text_width, rect.min.y),

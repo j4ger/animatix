@@ -1,4 +1,4 @@
-//! Fluent `Ui` styling helpers (A5).
+//! Fluent `Ui` styling helpers.
 //!
 //! These are thin sugar over egui layout primitives, following the same
 //! theme-driven rules as the rest of `eparts`.

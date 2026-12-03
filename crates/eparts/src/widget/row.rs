@@ -161,10 +161,8 @@ impl<'a> Row<'a> {
         let row_clicked = row_response.clicked();
         let hovered = row_response.hovered();
 
-        // Row fills come from the `theme.components.list.*` slots (previously these fields
-        // were seeded but unread; the widget hand-picked surface/accent roles).
-        // `ListSlots` has no dedicated secondary-selection slot, so that state
-        // keeps the accent role and the indicator stripe stays accent-driven.
+        // `ListSlots` has no dedicated secondary-selection slot, so secondary
+        // selection keeps the accent role and the indicator stripe stays accent-driven.
         let bg = if self.is_selected {
             t.components.list.selected.bg
         } else if self.secondary_selected {

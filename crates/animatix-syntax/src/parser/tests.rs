@@ -198,7 +198,6 @@ fn labeled_item(item: &InlineItem) -> (&str, &str) {
 fn test_closure_parser() {
     let res = parse_ok("let f = (x) => x ^ 2");
 
-    // Find the LetDecl stmt
     if let Stmt::LetDecl {
         is_pub,
         name,
@@ -277,9 +276,7 @@ let maker = (x) => {
 let add20 = maker(2)
 label.text = format("add20(4) = {}", add20(4))
 "#;
-    let (stmts, errors) = crate::parser::parse_source(source);
-    assert!(errors.is_empty(), "nested closure parse errors: {errors:?}");
-    let stmts = stmts.expect("nested closure should produce an AST");
+    let stmts = parse_ok(source);
     assert!(stmts.iter().any(|stmt| matches!(stmt, Stmt::Keyframe { body, .. }
         if body.iter().any(|stmt| matches!(stmt, Stmt::LetDecl { name, value: Expr::Closure(_, body), .. }
             if name == "maker" && matches!(body.as_ref(), Expr::LetChain(bindings, tail)
@@ -450,7 +447,6 @@ fn expression_statement_and_inline_expression_capture_source_spans() {
 
 #[test]
 fn test_multiple_properties_span_independence() {
-    // Test that spans for multiple properties don't overlap
     let input = r#"backdrop: Rect, size: (100, 200), color: red, anchor: center"#;
     let res = parse_ok(input);
 
@@ -459,11 +455,9 @@ fn test_multiple_properties_span_independence() {
         let color_span = props.iter().find(|p| p.name == "color").unwrap().value_span.unwrap();
         let anchor_span = props.iter().find(|p| p.name == "anchor").unwrap().value_span.unwrap();
 
-        // Verify spans don't overlap
         assert!(size_span.end <= color_span.start, "size span overlaps color span");
         assert!(color_span.end <= anchor_span.start, "color span overlaps anchor span");
 
-        // Verify extracted text
         assert_eq!(&input[size_span.start..size_span.end], "(100, 200)");
         assert_eq!(&input[color_span.start..color_span.end], "red");
         assert_eq!(&input[anchor_span.start..anchor_span.end], "center");

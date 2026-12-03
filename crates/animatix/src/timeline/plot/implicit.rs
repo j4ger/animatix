@@ -148,14 +148,11 @@ pub fn eval_implicit_source(source: &FuncSource, env: &mut Environment, x: f64, 
 fn eval_implicit_source_slow(source: &FuncSource, env: &mut Environment, x: f64, y: f64) -> f64 {
     match source {
         FuncSource::Compiled(args, body, captures) => {
-            // Merge captured variables into the environment
             let inserted = captures.merge_missing_into(env);
-            // Bind both arguments
             if args.len() >= 2 {
                 env.set(&args[0], Value::Num(x));
                 env.set(&args[1], Value::Num(y));
             }
-            // Evaluate and return scalar
             let result = match evaluate_compiled_expr(body, env) {
                 Ok(Value::Num(n)) => n,
                 _ => f64::NAN,

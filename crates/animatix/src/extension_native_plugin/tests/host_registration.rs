@@ -58,18 +58,7 @@ fn native_host_callbacks_install_and_dispose_capabilities() {
     use animatix_plugin_api::{NATIVE_PRIMITIVE_CATEGORY_SHAPE, NATIVE_PRIMITIVE_CHILD_GENERIC};
 
     let mut ctx = ExtensionContext::new();
-    let mut host = NativeHost {
-        ctx: &mut ctx,
-        library: Some(Arc::new(()) as Arc<dyn Any + Send + Sync>),
-        properties: Vec::new(),
-        property_ids: HashMap::new(),
-        property_kinds: HashMap::new(),
-        service_values: HashMap::new(),
-        functions: Vec::new(),
-        primitives: Vec::new(),
-        services: Vec::new(),
-        effects: Vec::new(),
-    };
+    let mut host = sample_native_host(&mut ctx);
     let mut property_id = 0;
     assert_eq!(
         unsafe {
@@ -220,18 +209,7 @@ fn native_host_rollback_removes_partial_registrations() {
     use animatix_plugin_api::{NATIVE_PRIMITIVE_CATEGORY_SHAPE, NATIVE_PRIMITIVE_CHILD_GENERIC};
 
     let mut ctx = ExtensionContext::new();
-    let mut host = NativeHost {
-        ctx: &mut ctx,
-        library: Some(Arc::new(()) as Arc<dyn Any + Send + Sync>),
-        properties: Vec::new(),
-        property_ids: HashMap::new(),
-        property_kinds: HashMap::new(),
-        service_values: HashMap::new(),
-        functions: Vec::new(),
-        primitives: Vec::new(),
-        services: Vec::new(),
-        effects: Vec::new(),
-    };
+    let mut host = sample_native_host(&mut ctx);
     let mut property_id = 0;
     assert_eq!(
         unsafe {

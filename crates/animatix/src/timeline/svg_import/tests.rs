@@ -4,11 +4,12 @@ use super::transform::*;
 use super::*;
 // The path-data parser moved to an ungated module (so the `slim` web build can
 // still compile `Path, icon:`); the importer's tests exercise its helpers too.
-use crate::test_support::TestTempDir;
+use crate::test_support::temp_dir;
 use crate::timeline::path_data::{parse_svg_path_data, tokenize_path_data};
+use tempfile::TempDir;
 
-fn write_test_svg(source: &str) -> (TestTempDir, std::path::PathBuf) {
-    let temp_dir = TestTempDir::new("svg-import");
+fn write_test_svg(source: &str) -> (TempDir, std::path::PathBuf) {
+    let temp_dir = temp_dir("svg-import");
     let path = temp_dir.path().join("fixture.svg");
     std::fs::write(&path, source).expect("write SVG fixture");
     (temp_dir, path)

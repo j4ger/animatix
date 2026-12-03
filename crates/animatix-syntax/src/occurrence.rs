@@ -57,6 +57,24 @@ pub struct Occurrence {
 }
 
 impl OccurrenceKind {
+    /// Higher-ranked roles win when one token has multiple interpretations.
+    pub fn specificity(self) -> u8 {
+        match self {
+            Self::Modifier | Self::EnumMember => 101,
+            Self::Label => 100,
+            Self::Type => 96,
+            Self::Function => 94,
+            Self::Parameter => 92,
+            Self::Variable => 90,
+            Self::Property => 70,
+            Self::Scene => 65,
+            Self::Component => 55,
+            Self::TypeAlias => 50,
+            Self::ImportAlias => 45,
+            Self::Wildcard => 40,
+        }
+    }
+
     /// Convert an occurrence into one of the shared semantic-token roles.
     ///
     /// This intentionally reuses the existing GUI/LSP role vocabulary so both
@@ -240,24 +258,7 @@ fn is_better_occurrence(new: &Occurrence, old: &Occurrence) -> bool {
     if new.declaration != old.declaration {
         return new.declaration;
     }
-    occurrence_priority(new.kind) > occurrence_priority(old.kind)
-}
-
-fn occurrence_priority(kind: OccurrenceKind) -> u8 {
-    match kind {
-        OccurrenceKind::Modifier | OccurrenceKind::EnumMember => 101,
-        OccurrenceKind::Label => 100,
-        OccurrenceKind::Type => 96,
-        OccurrenceKind::Function => 94,
-        OccurrenceKind::Parameter => 92,
-        OccurrenceKind::Variable => 90,
-        OccurrenceKind::Property => 70,
-        OccurrenceKind::Scene => 65,
-        OccurrenceKind::Component => 55,
-        OccurrenceKind::TypeAlias => 50,
-        OccurrenceKind::ImportAlias => 45,
-        OccurrenceKind::Wildcard => 40,
-    }
+    new.kind.specificity() > old.kind.specificity()
 }
 
 fn record_with(kind: OccurrenceKind, name: String, span: ByteSpan, declaration: bool) {

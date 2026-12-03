@@ -4,7 +4,7 @@ pub fn truncate_chars(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
 }
 
-/// If `s` has more than `head + tail` characters, returns
+/// If `s` has more than `head + tail + 1` characters, returns
 /// `first head chars + '…' + last tail chars`. Otherwise returns `s` unchanged.
 pub fn truncate_middle(s: &str, head: usize, tail: usize) -> String {
     let count = s.chars().count();
@@ -62,8 +62,6 @@ mod tests {
 
     #[test]
     fn elide_truncates_to_the_widest_prefix_that_fits() {
-        // 6 units of budget: "abc" + "…" == 4 fits, "abcd" + "…" == 5 fits,
-        // "abcde" + "…" == 6 fits, "abcdef" + "…" == 7 does not.
         assert_eq!(elide_to_width("abcdefgh", 6.0, measure_chars), "abcde…");
     }
 
@@ -97,16 +95,12 @@ mod tests {
 
     #[test]
     fn test_truncate_middle_long() {
-        let r = truncate_middle("hello world", 2, 2);
-        assert!(r.starts_with("he"));
-        assert!(r.ends_with("ld"));
-        assert!(r.contains('…'));
+        assert_eq!(truncate_middle("foobar", 2, 2), "fo…ar");
+        assert_eq!(truncate_middle("hello world", 2, 2), "he…ld");
     }
 
     #[test]
     fn test_truncate_middle_multibyte() {
-        let r = truncate_middle("中文测试文本", 2, 2);
-        assert!(r.starts_with("中文"));
-        assert!(r.ends_with("文本"));
+        assert_eq!(truncate_middle("中文测试文本", 2, 2), "中文…文本");
     }
 }

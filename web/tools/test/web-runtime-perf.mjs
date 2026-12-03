@@ -19,10 +19,11 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import net from 'node:net';
 import { gzipSync } from 'node:zlib';
 import { verify as verifySdk } from '../sdk.mjs';
 import { combinePrimaryVerdict, comparePaired } from '../perf-statistics.mjs';
+import { connectCdp, freePort, killGroup, waitFor, webGpuChromiumArgs } from './webgpu-browser.mjs';
+import { staticContentType } from './static-content-type.mjs';
 
 const ROOT = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
 const boundedInt = (value, fallback, min, max) => Math.min(max, Math.max(min, Number.isFinite(Number(value)) ? Number(value) : fallback));
@@ -76,21 +77,12 @@ export function parseScenes(value = undefined) {
   if (scenes.length > 10) throw new Error('WPR_SCENE accepts at most 10 scenes per run');
   return scenes;
 }
-export function contentType(path) {
-  if (path.endsWith('.html')) return 'text/html; charset=utf-8';
-  if (path.endsWith('.wasm')) return 'application/wasm';
-  if (path.endsWith('.js') || path.endsWith('.mjs')) return 'text/javascript';
-  if (path.endsWith('.json')) return 'application/json';
-  if (path.endsWith('.amx')) return 'text/plain';
-  if (path.endsWith('.png')) return 'image/png';
-  return 'application/octet-stream';
-}
+export { staticContentType as contentType };
 const SCENES = parseScenes(process.env.WPR_SCENE);
 const OUT = resolve(ROOT, process.env.WPR_OUT || 'target/perf/web-runtime.json');
 const CHROME = process.env.CHROME || 'chromium';
 const GPU = process.env.WPR_GPU === '1';
 const PROFILE = process.env.WPR_HEADED === '0' ? false : true;
-const sleep = ms => new Promise(resolveSleep => setTimeout(resolveSleep, ms));
 const log = message => process.stderr.write(`web-runtime-perf: ${message}\n`);
 
 function fail(message) { throw new Error(message); }
@@ -98,52 +90,6 @@ function run(command, args, options = {}) {
   return execFileSync(command, args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options }).trim();
 }
 function requireFile(path, label) { if (!existsSync(path)) fail(`${label} missing: ${path}`); }
-function freePort() {
-  return new Promise((resolvePort, reject) => {
-    const server = net.createServer(); server.unref(); server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => { const port = server.address().port; server.close(() => resolvePort(port)); });
-  });
-}
-async function waitFor(label, ms, probe) {
-  const until = Date.now() + ms; let last;
-  while (Date.now() < until) {
-    try { const value = await probe(); if (value) return value; } catch (error) { last = error; }
-    await sleep(150);
-  }
-  fail(`timeout waiting for ${label}${last ? `: ${last.message}` : ''}`);
-}
-
-// Bound CDP requests so an unresponsive browser cannot strand the run.
-class Cdp {
-  constructor(url) { this.ws = new WebSocket(url); this.nextId = 0; this.pending = new Map(); }
-  async open() {
-    await Promise.race([
-      new Promise((ok, no) => { this.ws.addEventListener('open', ok, { once: true }); this.ws.addEventListener('error', no, { once: true }); }),
-      new Promise((_, no) => setTimeout(() => no(new Error('CDP socket open timeout')), 8000)),
-    ]);
-    this.ws.addEventListener('message', event => {
-      const message = JSON.parse(event.data); const pending = this.pending.get(message.id);
-      if (!pending) return;
-      this.pending.delete(message.id); clearTimeout(pending.timer);
-      if (message.error) pending.reject(new Error(JSON.stringify(message.error)));
-      else pending.resolve(message.result);
-    });
-  }
-  send(method, params = {}, sessionId) {
-    const id = ++this.nextId;
-    return new Promise((resolveSend, reject) => {
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`CDP ${method} timeout`)); }, 15000);
-      this.pending.set(id, { resolve: resolveSend, reject, timer });
-      this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-    });
-  }
-  close() { try { this.ws.close(); } catch {} }
-}
-function killGroup(child) {
-  if (!child || child.exitCode !== null) return;
-  try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} }
-}
-
 function prepareSite(staging) {
   requireFile(join(BASELINE, 'pkg/animatix_web.js'), 'pinned old Wasm glue');
   requireFile(join(BASELINE, 'pkg-slim/animatix_web.js'), 'pinned old slim Wasm glue');
@@ -331,7 +277,7 @@ async function staticServer(stage, port) {
       if(url.pathname==='/old-page.html') path=join(stage,'old-page.html');
       else if(url.pathname==='/fresh-page.html') path=join(stage,'fresh-page.html');
       else { const root=Object.entries(roots).find(([prefix])=>url.pathname.startsWith(prefix)); if(!root) throw Error('not found'); path=resolve(root[1], decodeURIComponent(url.pathname.slice(root[0].length))); if(!path.startsWith(root[1]+sep)&&path!==root[1]) throw Error('invalid path'); }
-      const bytes=readFileSync(path); const cache=/page\.html$|scene\.amx$/.test(path)?'no-store':'public, max-age=3600'; res.writeHead(200,{'content-type':contentType(path),'cache-control':cache,'access-control-allow-origin':'*'});
+      const bytes=readFileSync(path); const cache=/page\.html$|scene\.amx$/.test(path)?'no-store':'public, max-age=3600'; res.writeHead(200,{'content-type':staticContentType(path),'cache-control':cache,'access-control-allow-origin':'*'});
       res.end(url.pathname.startsWith('/legacy-repo/') && path.endsWith('.amx')
         ? legacyCanvasSource(bytes.toString('utf8')) : bytes);
     } catch { res.writeHead(404);res.end('not found'); }
@@ -348,16 +294,16 @@ async function runOne(kind, order, scene, stage, chrome, port, options = {}) {
     const pageUrl=new URL(`http://127.0.0.1:${port}/${kind==='old'?'old-page.html':'fresh-page.html'}`);pageUrl.searchParams.set('scene',sceneLocation);
     const target = (await chrome.send('Target.createTarget', { url: 'about:blank', browserContextId: context })).targetId;
     const { sessionId } = await chrome.send('Target.attachToTarget', { targetId: target, flatten: true });
-    await chrome.send('Network.enable',{},sessionId);
-    if(options.cacheDisabled) await chrome.send('Network.setCacheDisabled',{cacheDisabled:true},sessionId);
-    await chrome.send('Runtime.enable',{},sessionId);
-    await chrome.send('Page.enable',{},sessionId);
-    await chrome.send('Page.navigate',{url:pageUrl.href},sessionId);
+    await chrome.send('Network.enable', {}, undefined, sessionId);
+    if(options.cacheDisabled) await chrome.send('Network.setCacheDisabled',{cacheDisabled:true}, undefined, sessionId);
+    await chrome.send('Runtime.enable', {}, undefined, sessionId);
+    await chrome.send('Page.enable', {}, undefined, sessionId);
+    await chrome.send('Page.navigate',{url:pageUrl.href}, undefined, sessionId);
     await waitFor(`${kind} runtime result`,120000,async()=>{
-      const response=await chrome.send('Runtime.evaluate',{expression:'window.__result || window.__failure || null',returnByValue:true},sessionId);
+      const response=await chrome.send('Runtime.evaluate',{expression:'window.__result || window.__failure || null',returnByValue:true}, undefined, sessionId);
       return response.result?.value;
     });
-    const response=await chrome.send('Runtime.evaluate',{expression:'({result:window.__result,failure:window.__failure})',returnByValue:true},sessionId);
+    const response=await chrome.send('Runtime.evaluate',{expression:'({result:window.__result,failure:window.__failure})',returnByValue:true}, undefined, sessionId);
     if(response.result.value.failure) fail(`${kind} failed: ${response.result.value.failure}`);
     const result=response.result.value.result; result.order=order; result.context=options.context?'reused':'fresh'; result.scene_path=scene;
     await chrome.send('Target.closeTarget',{targetId:target}).catch(()=>{});
@@ -482,12 +428,10 @@ async function main() {
   try {
     const stage=prepareSite(staging); const sitePort=await freePort(); const cdpPort=await freePort();
     server=await staticServer(stage,sitePort);
-    const args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu-sandbox','--enable-features=Vulkan,WebGPUService','--ignore-gpu-blocklist','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-extensions','--use-vulkan=native',`--force-device-scale-factor=1`,`--remote-debugging-port=${cdpPort}`,`--user-data-dir=${join(staging,'profile')}`];
-    if(!PROFILE) args.unshift('--headless=new','--use-gl=angle','--use-angle=vulkan');
+    const args = webGpuChromiumArgs(cdpPort, join(staging, 'profile'), { headless: !PROFILE });
     browser=spawn(CHROME,args,{cwd:ROOT,detached:true,stdio:['ignore','pipe','pipe']});
     browser.stderr.on('data',chunk=>{chromeLog+=chunk.toString();});
-    const version=await waitFor('Chromium DevTools endpoint',20000,async()=>{try{return await (await fetch(`http://127.0.0.1:${cdpPort}/json/version`)).json()}catch{return null}});
-    chrome=new Cdp(version.webSocketDebuggerUrl);await chrome.open();
+    chrome = await connectCdp(cdpPort);
     const gpuSystem=await chrome.send('SystemInfo.getInfo');
     const nvidia=gpuSystem.gpu?.devices?.some(device=>device.vendorId===0x10de||/nvidia/i.test(`${device.vendorString||''} ${device.deviceString||''} ${device.driverVendor||''}`));
     if(!nvidia) fail(`Chromium did not report the NVIDIA adapter: ${JSON.stringify(gpuSystem.gpu?.devices||[])}`);

@@ -75,28 +75,17 @@ impl Primitive for GridPrimitive {
     }
 
     fn default_props(&self, _scene: &SceneDimensions) -> Vec<Property> {
-        vec![
-            Property::new("gap", Expr::Num(0.0)),
-            Property::new("padding", Expr::Num(0.0)),
-            Property::new("align", Expr::Str("center".into())),
-            Property::new("cols", Expr::Num(2.0)),
-        ]
+        let mut props = super::container_props::spaced_layout_defaults();
+        props.push(Property::new("cols", Expr::Num(2.0)));
+        props
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::diagnostics::{BuildReport, DiagnosticCode};
-    use crate::timeline::{LayoutType, Timeline};
-
-    fn build(source: &str) -> BuildReport<Timeline> {
-        let (ast, errors) = animatix_syntax::parser::parse_source(source);
-        assert!(errors.is_empty(), "parse errors: {errors:?}");
-        Timeline::build_with_diagnostics(
-            &ast.expect("parsed source"),
-            &std::collections::HashMap::new(),
-        )
-    }
+    use crate::diagnostics::DiagnosticCode;
+    use crate::test_support::build;
+    use crate::timeline::LayoutType;
 
     #[test]
     fn grid_container_parses_shared_container_props() {

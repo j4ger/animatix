@@ -1,14 +1,9 @@
 //! Shared test fixtures visible to every timeline test submodule.
 //!
-//! This is the single home for fixture construction, frame sampling and
-//! registry reads. A test module that re-derives any of it locally is a bug:
-//! the copies drift, and the drift is invisible until one of them asserts a
-//! different thing.
-//!
-//! Only helpers reused by more than one sibling test module live here;
-//! anything narrower stays next to its test.
+//! Engine-wide builders live in `crate::test_support`.
 
 use crate::ast::{Expr, Property, Stmt};
+pub(crate) use crate::test_support::{build, build_ast, parse};
 use crate::timeline::property_registry::lookup_property;
 use crate::timeline::{
     BuildReport, DebugRenderOptions, PropertyValue, SceneDimensions, Timeline, VelloPath,
@@ -18,23 +13,6 @@ use animatix_syntax::diagnostics::Diagnostic;
 use super::without_content_lints;
 
 // ── Building fixtures ────────────────────────────────────────────────────────
-
-/// Parse a fixture, returning its statements.
-pub(crate) fn parse(source: &str) -> Vec<Stmt> {
-    let (ast, errors) = animatix_syntax::parser::parse_source(source);
-    assert!(errors.is_empty(), "Parse errors: {errors:?}");
-    ast.expect("parsed AST")
-}
-
-/// Parse and build a fixture, keeping every diagnostic.
-pub(crate) fn build(source: &str) -> BuildReport<Timeline> {
-    build_ast(&parse(source))
-}
-
-/// Build statements that were assembled by hand.
-pub(crate) fn build_ast(ast: &[Stmt]) -> BuildReport<Timeline> {
-    Timeline::build_with_diagnostics(ast, &std::collections::HashMap::new())
-}
 
 /// Build a fixture and return only the timeline, without judging diagnostics.
 ///

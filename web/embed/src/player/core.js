@@ -46,13 +46,6 @@ let pendingDt = 0;
 // lowers page cadence and trials smaller full-canvas rasters at the floor.
 // A slow Space3D embed can reduce its local depth sampling before dropping below 30 Hz.
 const QUALITY_STEPS = [1, 0.85, 0.7, 0.55, 0.42, 0.32, 0.25];
-// Kept for modules that still import them; the scheduler no longer uses a
-// global threshold pair.
-const SLOW_TICK_MS = 24;
-const FAST_TICK_MS = 18.5;
-let qualityStep = 0;
-let slowTicks = 0;
-let fastTicks = 0;
 
 const MAX_FPS = 60;
 const FLOOR_FPS = 20;
@@ -85,19 +78,6 @@ let longGapRun = 0;
 let maxRendersPerTick = 1;
 let lastWindowAt = 0;
 const pausedByVisibility = new Set();
-
-/// Manual/debug override: pin every embed to one rung of the scale ladder.
-function setQualityStep(step) {
-  const next = Math.max(0, Math.min(QUALITY_STEPS.length - 1, step));
-  if (next === qualityStep) return;
-  qualityStep = next;
-  for (const inst of instances) {
-    inst._qualityScale = QUALITY_STEPS[next];
-    inst._scaleTrial = null;
-    inst._scaleIneffectiveUntil = 0;
-    inst._applyRenderScale();
-  }
-}
 
 /// Advance all playing clocks; draw only embeds whose cadence is due.
 function tick(t) {
@@ -451,8 +431,7 @@ const ASPECTS = {
 export {
   FRAME_RATE, DEBUG_BY_URL, REDUCED_MOTION,
   SAVE_DATA, FADE_EACH, ICONS, instances, rafRunning,
-  lastT, QUALITY_STEPS, SLOW_TICK_MS, FAST_TICK_MS, qualityStep, slowTicks, fastTicks,
-  setQualityStep, tick, ensureLoop, SCROLL_SETTLE_MS, LOAD_MAX_DEFER_MS, LOAD_RETRY_MS,
+  lastT, QUALITY_STEPS, tick, ensureLoop, SCROLL_SETTLE_MS, LOAD_MAX_DEFER_MS, LOAD_RETRY_MS,
   LOAD_STALL_MS, loadQueue, arriving, loadTimer, lastScrollAt, pumpLoads, enqueueLoad,
   dequeueLoad, forgetInstance, ASPECTS, refreshInterval, CADENCE_STEPS, cadenceStep, pagePressure, stats,
   parkedInstances, maxPlaying, parkInstance, unparkInstance, arbitrateConcurrency,

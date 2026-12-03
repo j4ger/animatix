@@ -22,11 +22,10 @@ fn clip_and_ellipsis_bound_an_unbreakable_literal_line() {
 }
 
 #[test]
-fn wrapped_fast_path_centered_alignment() {
+fn wrapped_single_line_alignment_keeps_centered_glyph_geometry() {
     let font_ctx = test_font_ctx();
     let text = "left center right";
 
-    // Left-aligned: first glyph starts near x = -max_width/2
     let compiled_left = compile_text_fast_wrapped(
         text,
         "Open Sans",
@@ -46,7 +45,6 @@ fn wrapped_fast_path_centered_alignment() {
     .unwrap();
     let paths_left = compiled_left.glyphs;
 
-    // Center-aligned
     let compiled_center = compile_text_fast_wrapped(
         text,
         "Open Sans",
@@ -66,7 +64,6 @@ fn wrapped_fast_path_centered_alignment() {
     .unwrap();
     let paths_center = compiled_center.glyphs;
 
-    // Right-aligned
     let compiled_right = compile_text_fast_wrapped(
         text,
         "Open Sans",
@@ -87,21 +84,27 @@ fn wrapped_fast_path_centered_alignment() {
     let paths_right = compiled_right.glyphs;
 
     assert!(!paths_left.is_empty());
-    assert!(!paths_center.is_empty());
-    assert!(!paths_right.is_empty());
+    assert_eq!(paths_center.len(), paths_left.len());
+    assert_eq!(paths_right.len(), paths_left.len());
 
-    // All should produce glyphs (sanity check)
-    let bbox_left = measure_text_paths(&paths_left);
-    let bbox_center = measure_text_paths(&paths_center);
-    let _bbox_right = measure_text_paths(&paths_right);
-
-    // Widths should be roughly equal
-    assert!(
-        (bbox_left[0] - bbox_center[0]).abs() < 1.0,
-        "Left and center widths should match: left={:.3}, center={:.3}",
-        bbox_left[0],
-        bbox_center[0]
-    );
+    // finalize_layout centers each single-line result, so per-line alignment
+    // must not move its glyphs in the returned standalone geometry.
+    let bounds = |paths: &[TextPath]| paths.iter().map(|path| path.bounds).collect::<Vec<_>>();
+    let left_bounds = bounds(&paths_left);
+    for (alignment, aligned) in [
+        ("center", bounds(&paths_center)),
+        ("right", bounds(&paths_right)),
+    ] {
+        for (index, (left, current)) in left_bounds.iter().zip(aligned).enumerate() {
+            assert!(
+                (left.x0 - current.x0).abs() < 0.01
+                    && (left.y0 - current.y0).abs() < 0.01
+                    && (left.x1 - current.x1).abs() < 0.01
+                    && (left.y1 - current.y1).abs() < 0.01,
+                "{alignment} alignment moved glyph {index}: {left:?} vs {current:?}"
+            );
+        }
+    }
 }
 
 #[test]

@@ -1,10 +1,10 @@
 use std::path::{Path, PathBuf};
 
 use animatix::composition::BuildTarget;
-use animatix::timeline::{DebugRenderOptions, SceneDimensions};
+use animatix::timeline::SceneDimensions;
 use animatix_render::encode::{StoryboardSettings, render_storyboard_comparison};
 
-use super::select_storyboard_times;
+use super::{export_debug_options, select_storyboard_times};
 use crate::build::try_load_and_build;
 use crate::extensions::CliExtensions;
 use crate::review::samples::target_duration_s;
@@ -62,11 +62,7 @@ pub(super) fn render(
         let stem = after.file_stem().and_then(|name| name.to_str()).unwrap_or("storyboard");
         PathBuf::from(format!("{stem}_comparison.png"))
     });
-    let debug = DebugRenderOptions {
-        compute_hit_regions: false,
-        draw_bounds: debug_bounds,
-        ..Default::default()
-    };
+    let debug = export_debug_options(debug_bounds);
     render_storyboard_comparison(
         (&before, before_dims),
         (&after_target, after_dims),

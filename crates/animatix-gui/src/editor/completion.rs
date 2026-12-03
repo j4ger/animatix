@@ -82,7 +82,7 @@ impl EditorBuffer {
         caret: usize,
         word_start: usize,
     ) -> (Vec<CompletionItem>, String) {
-        let abs_byte = char_to_byte_offset(&self.text, caret);
+        let abs_byte = super::char_to_byte_offset(&self.text, caret);
         let index = animatix_syntax::token::LineIndex::new(&self.text);
         let (line, col_utf16) = index.byte_to_line_col_utf16(abs_byte);
         let items = self.analyzer().completions_at(line, col_utf16);
@@ -98,10 +98,6 @@ impl EditorBuffer {
 
 fn is_completion_word_char(ch: char) -> bool {
     ch.is_alphanumeric() || ch == '_' || ch == '-'
-}
-
-fn char_to_byte_offset(text: &str, char_offset: usize) -> usize {
-    text.char_indices().nth(char_offset).map(|(byte, _)| byte).unwrap_or(text.len())
 }
 
 #[cfg(test)]

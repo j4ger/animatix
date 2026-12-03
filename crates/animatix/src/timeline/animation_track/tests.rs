@@ -96,14 +96,19 @@ fn test_property_track_evaluation() {
 
 // field_ref / field_mut coverage
 
+fn timeline_with_actor(label: &str, actor_type: &str) -> (Timeline, crate::timeline::EntityId) {
+    let mut timeline = Timeline::new();
+    let id = timeline.world_mut().spawn(label, actor_type);
+    (timeline, id)
+}
+
 /// Helper: spawn a `Rect` entity with a keyframe added to a style `Vec4` field.
 fn create_world_vec4_keyframe(
     field: ActorField,
     time_ms: u64,
     value: [f32; 4],
 ) -> (Timeline, crate::timeline::EntityId) {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     {
         let mut fields = timeline.world_mut().fields_mut(id).expect("entity fields");
         match fields.field_mut(field).expect("vec4 property slot") {
@@ -121,8 +126,7 @@ fn create_world_vec2_keyframe(
     time_ms: u64,
     value: [f32; 2],
 ) -> (Timeline, crate::timeline::EntityId) {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     {
         let mut fields = timeline.world_mut().fields_mut(id).expect("entity fields");
         match fields.field_mut(field).expect("vec2 property slot") {
@@ -145,8 +149,7 @@ fn create_world_f32_keyframe(
     time_ms: u64,
     value: f32,
 ) -> (Timeline, crate::timeline::EntityId) {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Text");
+    let (mut timeline, id) = timeline_with_actor("test", "Text");
     {
         let mut fields = timeline.world_mut().fields_mut(id).expect("entity fields");
         match fields.field_mut(field).expect("f32 property slot") {
@@ -165,8 +168,7 @@ fn create_world_string_keyframe(
     time_ms: u64,
     value: &str,
 ) -> (Timeline, crate::timeline::EntityId) {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Text");
+    let (mut timeline, id) = timeline_with_actor("test", "Text");
     {
         let mut fields = timeline.world_mut().fields_mut(id).expect("entity fields");
         match fields.field_mut(field).expect("string property slot") {
@@ -223,8 +225,7 @@ fn test_field_ref_font_style_returns_string() {
 fn test_field_ref_text_paths_returns_text_paths() {
     // The text tier lives in the `World.text` component, so the typed slot is
     // reachable through the world field bundle and not from a bare track.
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Text");
+    let (timeline, id) = timeline_with_actor("test", "Text");
     let fields = timeline.world().fields(id).expect("entity fields");
     let rf = fields.field_ref(ActorField::TextPaths);
     assert!(matches!(rf.unwrap(), TrackFieldRef::TextPaths(_)));
@@ -265,8 +266,7 @@ fn test_field_ref_and_mut_type_mappings() {
 
 #[test]
 fn test_max_keyframe_time_per_tier_field() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     timeline
         .world_mut()
         .geometry_mut(id)
@@ -286,8 +286,7 @@ fn test_max_keyframe_time_per_tier_field() {
 
 #[test]
 fn test_max_keyframe_time_returns_max_across_all_fields() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     timeline
         .world_mut()
         .style_mut(id)
@@ -310,15 +309,13 @@ fn test_max_keyframe_time_returns_max_across_all_fields() {
 
 #[test]
 fn test_max_keyframe_time_returns_none_for_empty_track() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (timeline, id) = timeline_with_actor("test", "Rect");
     assert_eq!(timeline.world().max_keyframe_time(id), None);
 }
 
 #[test]
 fn test_has_any_keyframes_returns_true_for_highlight_fields() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     timeline
         .world_mut()
         .ensure_highlight(id)
@@ -333,8 +330,7 @@ fn test_font_metrics_reach_the_world_tier() {
     // Font metrics are text-tier traffic: the keyframes live on the
     // `World.text` component and are visible through the field bundle and the
     // registry-level scans alike.
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Text");
+    let (mut timeline, id) = timeline_with_actor("test", "Text");
     timeline
         .world_mut()
         .ensure_text(id)
@@ -349,15 +345,13 @@ fn test_font_metrics_reach_the_world_tier() {
 
 #[test]
 fn test_has_any_keyframes_returns_false_for_empty_track() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (timeline, id) = timeline_with_actor("test", "Rect");
     assert!(!timeline.world().has_any_keyframes(id));
 }
 
 #[test]
 fn test_has_any_keyframes_returns_false_for_single_keyframe_at_time_zero() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     timeline
         .world_mut()
         .style_mut(id)
@@ -369,8 +363,7 @@ fn test_has_any_keyframes_returns_false_for_single_keyframe_at_time_zero() {
 
 #[test]
 fn test_has_any_keyframes_returns_true_for_multiple_keyframes() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     let style = timeline.world_mut().style_mut(id);
     style.opacity.ensure(1.0).add_keyframe(0, 0.5, Easing::Linear);
     style.opacity.ensure(0.5).add_keyframe(1000, 1.0, Easing::Linear);
@@ -426,7 +419,6 @@ fn test_is_currently_animating_at_exact_keyframe_not_animating() {
     let mut track = PropertyTrack::new(0.0);
     track.add_keyframe(0, 0.0, Easing::Linear);
     track.add_keyframe(1000, 1.0, Easing::Linear);
-    // At exact keyframe time, the next keyframe is at > time_ms
     assert!(!track.is_currently_animating(1000));
 }
 
@@ -492,8 +484,7 @@ fn test_interpolation_segment_with_single_keyframe_returns_none() {
 
 #[test]
 fn test_max_keyframe_time_iterates_through_all_registry_fields() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     // Expect max_keyframe_time to iterate registry-driven fields
     // Put a keyframe on an unconventional registry field
     timeline.world_mut().geometry_mut(id).min_width.ensure(0.0).add_keyframe(
@@ -506,8 +497,7 @@ fn test_max_keyframe_time_iterates_through_all_registry_fields() {
 
 #[test]
 fn test_has_any_keyframes_iterates_through_all_registry_fields() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     timeline
         .world_mut()
         .ensure_highlight(id)
@@ -519,8 +509,7 @@ fn test_has_any_keyframes_iterates_through_all_registry_fields() {
 
 #[test]
 fn test_registry_driven_max_keyframe_time_finds_min_height() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     timeline.world_mut().geometry_mut(id).min_height.ensure(0.0).add_keyframe(
         4000,
         200.0,
@@ -533,8 +522,7 @@ fn test_registry_driven_max_keyframe_time_finds_min_height() {
 fn test_registry_driven_max_keyframe_time_finds_letter_spacing() {
     // `letter_spacing` is text-tier storage: the World-level registry scan
     // (which used to run against the bare track and miss the tier) sees it.
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Text");
+    let (mut timeline, id) = timeline_with_actor("test", "Text");
     timeline.world_mut().ensure_text(id).letter_spacing.ensure(0.0).add_keyframe(
         2500,
         1.0,
@@ -550,8 +538,7 @@ fn test_registry_driven_max_keyframe_time_finds_letter_spacing() {
 #[test]
 fn test_registry_driven_has_any_keyframes_finds_word_spacing() {
     // The World-level registry scan sees text-tier keyframes.
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Text");
+    let (mut timeline, id) = timeline_with_actor("test", "Text");
     timeline.world_mut().ensure_text(id).word_spacing.ensure(0.0).add_keyframe(
         1000,
         5.0,
@@ -598,8 +585,7 @@ fn test_track_field_ref_evaluate_value_color() {
 
 #[test]
 fn test_track_field_ref_has_keyframe_at() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     timeline
         .world_mut()
         .style_mut(id)
@@ -615,8 +601,7 @@ fn test_track_field_ref_has_keyframe_at() {
 
 #[test]
 fn test_track_field_ref_keyframe_count() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     let style = timeline.world_mut().style_mut(id);
     style.opacity.ensure(1.0).add_keyframe(0, 1.0, Easing::Linear);
     style.opacity.ensure(1.0).add_keyframe(500, 0.5, Easing::Linear);
@@ -628,8 +613,7 @@ fn test_track_field_ref_keyframe_count() {
 
 #[test]
 fn test_track_field_ref_keyframe_times() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     let style = timeline.world_mut().style_mut(id);
     style.opacity.ensure(1.0).add_keyframe(1000, 0.0, Easing::Linear);
     style.opacity.ensure(1.0).add_keyframe(0, 1.0, Easing::Linear);
@@ -642,8 +626,7 @@ fn test_track_field_ref_keyframe_times() {
 
 #[test]
 fn test_track_field_ref_keyframe_easing() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (mut timeline, id) = timeline_with_actor("test", "Rect");
     let style = timeline.world_mut().style_mut(id);
     style.opacity.ensure(1.0).add_keyframe(0, 1.0, Easing::EaseOut);
     style.opacity.ensure(0.0).add_keyframe(500, 0.0, Easing::Linear);
@@ -656,8 +639,7 @@ fn test_track_field_ref_keyframe_easing() {
 
 #[test]
 fn test_track_field_ref_keyframe_count_none_for_empty() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (timeline, id) = timeline_with_actor("test", "Rect");
     let fields = timeline.world().fields(id).expect("entity fields");
     let rf = fields.field_ref(ActorField::Opacity).unwrap();
     assert_eq!(rf.keyframe_count(), 0);
@@ -665,8 +647,7 @@ fn test_track_field_ref_keyframe_count_none_for_empty() {
 
 #[test]
 fn test_track_field_ref_evaluate_value_none_for_position_binding() {
-    let mut timeline = Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Rect");
+    let (timeline, id) = timeline_with_actor("test", "Rect");
     let fields = timeline.world().fields(id).expect("entity fields");
     let rf = fields.field_ref(ActorField::PositionBinding).unwrap();
     assert!(rf.evaluate_value(0).is_none());
@@ -679,15 +660,10 @@ fn test_set_default_value_invalidates_cache() {
     let mut track = PropertyTrack::new(10.0);
     track.add_keyframe(0, 10.0, Easing::Linear);
     track.add_keyframe(1000, 20.0, Easing::Linear);
-    // Evaluate to populate cache
     assert_eq!(track.evaluate(500), 15.0);
-    // Change default value (should invalidate cache)
     track.set_default_value(0.0);
-    // Evaluate at different time to verify cache was invalidated
-    // (the new default won't affect interpolation between keyframes, but cache was reset)
     assert_eq!(track.evaluate(500), 15.0); // Interpolation still works
 
-    // Clear keyframes via keyframes_mut (invalidates cache) and verify new default is used
     track.keyframes_mut().clear();
     assert_eq!(track.evaluate(500), 0.0);
 }
@@ -697,11 +673,8 @@ fn test_keyframes_mut_invalidates_cache() {
     let mut track = PropertyTrack::new(0.0);
     track.add_keyframe(0, 0.0, Easing::Linear);
     track.add_keyframe(1000, 100.0, Easing::Linear);
-    // Evaluate to populate cache
     assert_eq!(track.evaluate(500), 50.0);
-    // Mutate keyframes (should invalidate)
     track.keyframes_mut().insert(2000, (200.0, Easing::Linear));
-    // Evaluate at different time to verify
     assert_eq!(track.evaluate(1500), 150.0);
 }
 
@@ -710,11 +683,8 @@ fn test_clone_resets_cache_to_none() {
     let mut track = PropertyTrack::new(0.0);
     track.add_keyframe(0, 0.0, Easing::Linear);
     track.add_keyframe(1000, 100.0, Easing::Linear);
-    // Evaluate to populate cache
     let _ = track.evaluate(500);
-    // Clone should reset cache
     let cloned = track.clone();
-    // Cloned track should evaluate correctly (cache starting fresh)
     assert_eq!(cloned.evaluate(500), 50.0);
 }
 

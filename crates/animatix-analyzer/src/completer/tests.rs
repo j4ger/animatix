@@ -8,17 +8,21 @@ fn callable_position_offers_functions_after_unknown_name() {
     let source = "#0s\nfly \n";
     let symbols = SymbolTable::build_from_ast(&[]);
     let tokens = animatix_syntax::token::tokenize(source);
-    let items = completions_at(&symbols, &tokens, source, 1, 4, &ExtensionManifest::default());
-
-    let callables: Vec<_> = items
-        .iter()
-        .filter(|i| i.kind == CompletionKind::Callable)
-        .map(|i| i.label.as_str())
-        .collect();
-    assert!(
-        callables.contains(&"fade_in") && callables.contains(&"move"),
-        "unknown callable in call position must still offer callables: {callables:?}"
-    );
+    let manifest = ExtensionManifest::from_toml(
+        r#"[[callables]]
+namespace = "demo"
+name = "throb"
+return_type = "Num"
+phase = "BuildAndFrame"
+"#,
+    )
+    .expect("manifest callable");
+    let items = completions_at(&symbols, &tokens, source, 1, 4, &manifest);
+    for label in ["fade_in", "move", "demo::throb"] {
+        let item = items.iter().find(|i| i.label == label).expect(label);
+        assert_eq!(item.kind, CompletionKind::Callable);
+        assert_eq!(item.insert_text, Some(format!("{label}(")));
+    }
 }
 
 #[test]

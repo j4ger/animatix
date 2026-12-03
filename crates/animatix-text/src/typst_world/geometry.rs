@@ -1,15 +1,13 @@
-use kurbo::BezPath;
+use kurbo::{BezPath, Vec2};
 
 use crate::TextPath;
 
-/// Centers text paths around the origin so that layout positioning works correctly.
-/// The layout system positions children by their center point, so text needs to be
-/// centered around (0, 0) for layout alignment to work properly.
-///
-/// Returns the Y offset of the baseline relative to the new center (0, 0).
-/// The baseline was at Y=0 in the pre-centering coordinate system (Typst/fast-path convention).
-/// After centering, the baseline is at Y = `-(min_y + max_y) / 2.0`.
+/// Center visible ink around the origin and return the translated baseline offset.
 pub fn center_text_paths(paths: &mut [TextPath]) -> f32 {
+    center_text_paths_with_hardware_center(paths).0
+}
+
+pub(crate) fn center_text_paths_with_hardware_center(paths: &mut [TextPath]) -> (f32, Vec2) {
     let mut min_x = f64::INFINITY;
     let mut max_x = f64::NEG_INFINITY;
     let mut min_y = f64::INFINITY;
@@ -26,24 +24,25 @@ pub fn center_text_paths(paths: &mut [TextPath]) -> f32 {
         max_y = max_y.max(bounds.y1);
     }
 
-    if min_x.is_finite() && max_x.is_finite() && min_y.is_finite() && max_y.is_finite() {
-        let center_x = (min_x + max_x) / 2.0;
-        let center_y = (min_y + max_y) / 2.0;
-        let vec_offset = kurbo::Vec2::new(-center_x, -center_y);
-
-        for path in paths.iter_mut() {
-            path.translate(vec_offset);
-            let b = path.bounds;
-            if b.width().is_finite() && b.height().is_finite() {
-                path.glyph_center = [((b.x0 + b.x1) * 0.5) as f32, ((b.y0 + b.y1) * 0.5) as f32];
-            }
-        }
-
-        // Baseline was at Y=0 before centering; after shifting by -center_y, it is at -center_y.
-        -(center_y as f32)
-    } else {
-        0.0
+    // Hardware glyphs can center along either valid axis independently.
+    let valid_x = min_x.is_finite() && max_x.is_finite();
+    let valid_y = min_y.is_finite() && max_y.is_finite();
+    let center = Vec2::new(
+        if valid_x { (min_x + max_x) / 2.0 } else { 0.0 },
+        if valid_y { (min_y + max_y) / 2.0 } else { 0.0 },
+    );
+    if !(valid_x && valid_y) {
+        return (0.0, center);
     }
+
+    for path in paths {
+        path.translate(-center);
+        let b = path.bounds;
+        if b.width().is_finite() && b.height().is_finite() {
+            path.glyph_center = [((b.x0 + b.x1) * 0.5) as f32, ((b.y0 + b.y1) * 0.5) as f32];
+        }
+    }
+    (-(center.y as f32), center)
 }
 
 /// Measure the bounding box of text paths and return half-width and half-height.
@@ -112,4 +111,35 @@ pub fn compute_split_mask_clip(paths: &[TextPath]) -> Option<BezPath> {
         }
     }
     Some(bez)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kurbo::{Rect, Shape};
+
+    #[test]
+    fn hardware_center_uses_visible_ink_and_falls_back_per_axis() {
+        let glyph = |bounds: Rect, opacity| TextPath::new(bounds.to_path(0.1), [255; 4], opacity);
+        let visible = Rect::new(2.0, 4.0, 10.0, 12.0);
+        let hidden = Rect::new(22.0, 24.0, 30.0, 32.0);
+        let mut paths = [glyph(visible, 1.0), glyph(hidden, 0.0)];
+
+        assert_eq!(center_text_paths_with_hardware_center(&mut paths), (-8.0, Vec2::new(6.0, 8.0)));
+        assert_eq!(paths[0].bounds, Rect::new(-4.0, -4.0, 4.0, 4.0));
+        assert_eq!(paths[1].bounds, Rect::new(16.0, 16.0, 24.0, 24.0));
+
+        for (bounds, center) in [
+            (Rect::new(2.0, 4.0, f64::INFINITY, 12.0), Vec2::new(0.0, 8.0)),
+            (Rect::new(2.0, 4.0, 10.0, f64::INFINITY), Vec2::new(6.0, 0.0)),
+        ] {
+            let mut path = glyph(visible, 1.0);
+            path.bounds = bounds;
+            assert_eq!(
+                center_text_paths_with_hardware_center(std::slice::from_mut(&mut path)),
+                (0.0, center)
+            );
+            assert_eq!(path.bounds, bounds);
+        }
+    }
 }

@@ -48,7 +48,6 @@ impl ttf_parser::OutlineBuilder for PathBuilder {
 /// Extract font ascent and descent from a Typst frame (uses the first text item found).
 /// Returns (ascent, descent) in scene units (points).
 pub fn extract_frame_metrics(frame: &Frame) -> (f32, f32) {
-    // Walk the frame to find the first text item with a usable font
     let mut result: Option<(f32, f32)> = None;
     let mut stack: Vec<(&Frame, Transform)> = vec![(frame, Transform::identity())];
 

@@ -122,7 +122,8 @@ fn legend_eligible(caps: &super::ActorCaps) -> bool {
     caps.is_shape || caps.plot_geometry
 }
 
-fn prettify_label(label: &str) -> String {
+/// Format an automatic legend label from an actor's source label.
+pub fn default_legend_label(label: &str) -> String {
     label
         .split(['_', '-', '.'])
         .filter(|part| !part.is_empty())
@@ -214,7 +215,7 @@ pub fn scan_legend_entries(world: &super::World) -> Vec<(String, [f32; 4])> {
         };
         let display_label = match &mode {
             LegendMode::Label(label) => label.clone(),
-            LegendMode::Auto | LegendMode::Hidden => prettify_label(label),
+            LegendMode::Auto | LegendMode::Hidden => default_legend_label(label),
         };
         let source_position = order.get(label).copied().unwrap_or(usize::MAX);
         candidates.push((source_position, first_seen_ms, label.clone(), display_label, color));

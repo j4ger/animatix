@@ -109,3 +109,13 @@ fn span_from_index(index: &LineIndex<'_>, span: ByteSpan) -> Span {
     let (end_line, end_col) = index.byte_to_line_col(span.end);
     Span::new(start_line + 1, start_col + 1, end_line + 1, end_col + 1)
 }
+
+/// Convert a UTF-8 byte span to its zero-based LSP range.
+pub(crate) fn utf16_range_from_index(
+    index: &LineIndex<'_>,
+    span: ByteSpan,
+) -> (usize, usize, usize, usize) {
+    let (start_line, start_col) = index.byte_to_line_col_utf16(span.start);
+    let (end_line, end_col) = index.byte_to_line_col_utf16(span.end);
+    (start_line, start_col, end_line, end_col)
+}

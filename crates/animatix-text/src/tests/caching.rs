@@ -20,7 +20,7 @@ fn non_latin_text_uses_literal_fast_path() {
 fn text_fast_path_setting_does_not_change_literal_text_semantics() {
     let font_ctx = test_font_ctx();
     let mut compiler = TextCompiler::new();
-    compiler.text_fast_path = false; // disabled
+    compiler.text_fast_path = false;
 
     // The legacy switch cannot route plain Text through Typst anymore.
     let paths =

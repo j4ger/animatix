@@ -619,15 +619,7 @@ fn enum_extension_property_bare_identifier_roundtrips() {
     let service_values = HashMap::new();
     let asset_cache = crate::timeline::assets::AssetCache::new();
     let eval_ctx = sample_evaluate_ctx_with_plan(&asset_cache, plan);
-    let mut host = NativePrimitiveEvaluateHost {
-        ctx: &eval_ctx,
-        property_ids: &property_ids,
-        service_values: &service_values,
-        text_compiler: None,
-        font_context: None,
-        commands: Vec::new(),
-        arena: NativeValueArena::default(),
-    };
+    let mut host = sample_evaluate_host(&eval_ctx, &property_ids, &service_values);
     let mut out = NativeValue::default();
     let status = unsafe {
         native_get_property(
@@ -652,18 +644,7 @@ fn native_register_effect_registers_and_rejects_bad_layout() {
     };
 
     let mut ctx = ExtensionContext::new();
-    let mut host = NativeHost {
-        ctx: &mut ctx,
-        library: Some(Arc::new(()) as Arc<dyn Any + Send + Sync>),
-        properties: Vec::new(),
-        property_ids: HashMap::new(),
-        property_kinds: HashMap::new(),
-        service_values: HashMap::new(),
-        functions: Vec::new(),
-        primitives: Vec::new(),
-        services: Vec::new(),
-        effects: Vec::new(),
-    };
+    let mut host = sample_native_host(&mut ctx);
 
     let params = [
         NativeEffectParam {

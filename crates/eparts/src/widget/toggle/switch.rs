@@ -28,7 +28,6 @@ pub(super) fn paint(
         easing: STANDARD,
     };
 
-    // Animated thumb position
     let thumb_x = animate_lerp(ui.ctx(), id.with("thumb"), left_x, right_x, value, transition);
 
     // Track crossfades between the off/on slot fills. Hover brightens the off
@@ -47,10 +46,8 @@ pub(super) fn paint(
         t.components.toggle.disabled.bg
     };
 
-    // Animated track color crossfade
     let track_color = animate_lerp(ui.ctx(), id.with("track"), off_bg, on_bg, value, transition);
 
-    // Draw track
     ui.painter().rect_filled(rect, rect.height() / 2.0, track_color);
     ui.painter().rect_stroke(
         rect,
@@ -59,7 +56,6 @@ pub(super) fn paint(
         StrokeKind::Inside,
     );
 
-    // Draw thumb
     let thumb_color = if enabled {
         t.components.toggle.thumb
     } else {

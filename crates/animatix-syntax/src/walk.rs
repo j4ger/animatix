@@ -6,8 +6,6 @@
 use crate::ast::{ComponentDef, Expr, InlineItem, Property, Stmt, Time};
 use crate::visit::AstVisitor;
 
-// Statement walkers
-
 struct FnStmtVisitor<'f>(&'f mut dyn FnMut(&Stmt));
 
 impl<'ast> crate::visit::AstVisitor<'ast> for FnStmtVisitor<'_> {
@@ -43,8 +41,6 @@ pub fn walk_stmt_mut(stmt: &mut Stmt, visitor: &mut dyn FnMut(&mut Stmt)) {
     visitor(stmt);
     recurse_stmt_bodies_mut(stmt, &mut |body| walk_stmts_mut(body, visitor));
 }
-
-// Inline item walkers
 
 struct FnInlineVisitor<'f>(&'f mut dyn FnMut(&InlineItem));
 
@@ -94,8 +90,6 @@ pub fn walk_inline_item_mut(item: &mut InlineItem, visitor: &mut dyn FnMut(&mut 
     }
 }
 
-// Expression walker
-
 struct FnExprVisitor<'f>(&'f mut dyn FnMut(&Expr));
 
 impl<'ast> crate::visit::AstVisitor<'ast> for FnExprVisitor<'_> {
@@ -110,8 +104,6 @@ pub fn walk_expr(expr: &Expr, visitor: &mut dyn FnMut(&Expr)) {
     let mut v = FnExprVisitor(visitor);
     v.visit_expr(expr);
 }
-
-// Body recursion helpers
 
 /// Collect mutable body references from a statement (used internally).
 pub fn collect_stmt_bodies_mut(stmt: &mut Stmt) -> Vec<&mut Vec<Stmt>> {
@@ -189,8 +181,6 @@ pub fn recurse_stmt_bodies_mut(stmt: &mut Stmt, f: &mut dyn FnMut(&mut [Stmt])) 
         f(body);
     }
 }
-
-// Find helpers
 
 /// Find an ActorDecl with the given label anywhere in the statement tree.
 pub fn find_actor_decl<'a>(stmts: &'a [Stmt], label: &str) -> Option<&'a Stmt> {
