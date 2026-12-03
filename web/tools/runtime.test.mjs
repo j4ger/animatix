@@ -247,6 +247,8 @@ const acceptsTestFontBytes = (bytes) => {
 const testFontRuntime = { module: { validate_overlay_font: acceptsTestFontBytes } };
 
 test("font selection keeps primary faces, adds only needed glyph fallbacks, and resolves axes", () => {
+  const mono = { family: "Mono", weight: 400, style: "normal" };
+  const monoVariable = { ...mono, axes: [{ tag: "wght", min: 300, max: 900 }] };
   const faces = [
     { id: "open-regular", family: "Open Sans", weight: 400, style: "normal", coverage: [[32, 126]] },
     { id: "open-bold", family: "Open Sans", weight: 700, style: "normal", coverage: [[32, 126]] },
@@ -255,21 +257,26 @@ test("font selection keeps primary faces, adds only needed glyph fallbacks, and 
     { id: "noto-cjk", family: "Noto Sans SC", weight: 400, style: "normal", coverage: [[0x4e00, 0x9fff]] },
     { id: "serif-450", family: "Serif", weight: 450, style: "normal", coverage: [[32, 126]] },
     { id: "fira-math", family: "Fira Math", weight: 400, style: "normal", coverage: [[0x20, 0x22ff]] },
+    { ...mono, id: "mono-static-first" },
+    { ...mono, id: "mono-static-second" },
+    { ...monoVariable, id: "mono-variable-first" },
+    { ...monoVariable, id: "mono-variable-second" },
   ];
   const runtime = { manifest: { fonts: { faces, fallbacks: ["noto-cjk"] } } };
-  const ids = (requirements) => selectFontFaces(runtime, requirements).map(({ id }) => id).sort();
+  const ids = (requirements) => selectFontFaces(runtime, requirements).map(({ id }) => id);
 
-  assert.deepEqual(ids({ families: ["Open Sans"], weights: [400], styles: ["normal"], text: "你好" }), ["noto-cjk", "open-regular"]);
+  assert.deepEqual(ids({ families: ["Open Sans"], weights: [400], styles: ["normal"], text: "你好" }), ["open-regular", "noto-cjk"]);
   assert.deepEqual(ids({ families: ["Open Sans"], weights: [400], styles: ["normal"], text: "Hello" }), ["open-regular"]);
   assert.deepEqual(ids({ families: ["Open Sans"], weights: [537], styles: ["normal"], text: "Hello" }), ["open-variable"]);
   assert.deepEqual(ids({ families: ["Open Sans"], weights: [400], styles: ["italic"], text: "Hello" }), ["open-italic"]);
   assert.deepEqual(ids({ families: ["Serif"], weights: [400], styles: ["normal"], text: "Hello" }), ["serif-450"]);
   assert.deepEqual(ids({ families: ["Serif"], weights: [400], styles: ["italic"], text: "Hello" }), ["serif-450"]);
   assert.deepEqual(ids({}), []);
-  assert.deepEqual(ids({ families: ["Open Sans"], dynamic: true }), ["noto-cjk", "open-bold", "open-italic", "open-regular", "open-variable"]);
+  assert.deepEqual(ids({ families: ["Open Sans"], dynamic: true }), ["open-regular", "open-bold", "open-variable", "open-italic", "noto-cjk"]);
   assert.deepEqual(ids({ families: ["Open Sans"], weights: [400], styles: ["normal"], text: "**bold**", rich_text: true }), [
-    "fira-math", "open-bold", "open-italic", "open-regular", "open-variable",
+    "open-regular", "open-bold", "open-variable", "open-italic", "fira-math",
   ]);
+  assert.deepEqual(ids({ families: ["Mono"], weights: [500, 400] }), ["mono-static-first", "mono-variable-first"]);
 });
 
 test("setInputs replaces the full snapshot and redraws at the same time without changing playback", async () => {
