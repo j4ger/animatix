@@ -8,22 +8,22 @@ use super::DocumentSession;
 pub(crate) const CHECK_INTERVAL: Duration = Duration::from_millis(500);
 
 impl DocumentSession {
-    pub(crate) fn refresh_imports(&mut self) -> bool {
+    pub(crate) fn refresh_build_sources(&mut self) -> bool {
         let mut changed = false;
-        for (path, observation) in &mut self.import_sources {
+        for (path, observation) in &mut self.build_sources {
             changed |= observation.refresh_if_changed(path);
         }
         changed
     }
 
-    pub(crate) fn check_imports(&mut self, now: Instant) -> bool {
-        if self.import_sources.is_empty()
-            || self.next_import_check.is_some_and(|deadline| deadline > now)
+    pub(crate) fn check_build_sources(&mut self, now: Instant) -> bool {
+        if self.build_sources.is_empty()
+            || self.next_build_source_check.is_some_and(|deadline| deadline > now)
         {
             return false;
         }
-        self.next_import_check = Some(now + CHECK_INTERVAL);
-        self.refresh_imports()
+        self.next_build_source_check = Some(now + CHECK_INTERVAL);
+        self.refresh_build_sources()
     }
 }
 

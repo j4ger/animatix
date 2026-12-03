@@ -156,7 +156,7 @@ impl eframe::App for AnimatixApp {
         }
 
         if self.shell.workspace_store.media_watch.active()
-            || !self.shell.document_store.source.document.import_sources.is_empty()
+            || !self.shell.document_store.source.document.build_sources.is_empty()
         {
             ui.ctx()
                 .request_repaint_after(crate::app::document::media_watch::CHECK_INTERVAL);

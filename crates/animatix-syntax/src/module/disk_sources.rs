@@ -35,7 +35,8 @@ pub struct DiskSource {
 }
 
 impl DiskSource {
-    pub(super) fn capture(path: &Path) -> Self {
+    /// Sample a local input before loading it. The supplied name stays with the caller.
+    pub fn capture(path: &Path) -> Self {
         Self {
             canonical: fs::canonicalize(path).ok(),
             stamp: fs::metadata(path).ok().map(stamp),
@@ -62,6 +63,11 @@ impl DiskSource {
 
     fn differs(&self, current: &Self) -> bool {
         self.unstable || self.stamp != current.stamp || self.canonical != current.canonical
+    }
+
+    /// Mark the combined input stale if two consumers saw different revisions.
+    pub fn observe_also(&mut self, other: &Self) {
+        self.unstable |= other.unstable || self.differs(other);
     }
 
     /// Advance the baseline after the consumer has scheduled a fresh build.

@@ -104,7 +104,7 @@ fn poll_change(shell: &mut GuiShell, now: &mut Instant) {
 }
 
 fn watched(shell: &GuiShell, path: &Path) -> bool {
-    shell.document_store.source.document.import_sources.contains_key(path)
+    shell.document_store.source.document.build_sources.contains_key(path)
 }
 
 #[test]
@@ -113,7 +113,7 @@ fn eight_level_import_creation_replacement_deletion_and_recovery() {
     let mut shell = project.open();
     assert!(has_error(&shell));
     assert!(watched(&shell, &project.leaf));
-    assert_eq!(shell.document_store.source.document.import_sources.len(), 8);
+    assert_eq!(shell.document_store.source.document.build_sources.len(), 8);
     let mut now = Instant::now();
     shell.check_hot_reload(now);
 
@@ -211,4 +211,80 @@ fn observes_lexical_link_retargeting_including_a_dangling_target() {
         assert!(!has_error(&shell));
         assert!(watched(&shell, &project.leaf));
     }
+}
+
+const VISUAL_ENTRY: &str = r#"config { duration: 5 }
+#0s
+  box: Svg, url: "visual.svg""#;
+
+fn write_svg(path: &Path, color: &str) {
+    let temp = path.with_extension("new");
+    fs::write(
+        &temp,
+        format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 20 20\"><rect width=\"20\" height=\"20\" fill=\"#{color}\"/></svg>"),
+    )
+    .unwrap();
+    fs::rename(temp, path).unwrap();
+}
+
+#[test]
+fn svg_creation_replacement_and_removal_rebuild_without_saving_dirty_source() {
+    let dir = TestTempDir::new("visual-watch");
+    let entry = dir.path().join("root.amx");
+    let image = dir.path().join("visual.svg");
+    fs::write(&entry, VISUAL_ENTRY).unwrap();
+    let mut shell = GuiShell::load(entry.clone(), false);
+    assert!(watched(&shell, &image), "an initial decode failure is still an input");
+    let dirty = format!("{VISUAL_ENTRY}\n// unsaved edit");
+    shell.document_store.source.replace_text(dirty.clone());
+    let mut now = Instant::now();
+    shell.check_hot_reload(now);
+    for (color, failed) in [
+        (Some("ff0000"), false),
+        (Some("0000ff"), false),
+        (None, true),
+        (Some("00ff00"), false),
+    ] {
+        if let Some(color) = color {
+            write_svg(&image, color);
+        } else {
+            fs::remove_file(&image).unwrap();
+        }
+        poll_change(&mut shell, &mut now);
+        rebuild(&mut shell);
+        assert_eq!(has_error(&shell), failed);
+        assert!(watched(&shell, &image));
+        assert_eq!(shell.document_store.source.editor.text(), dirty);
+        assert_eq!(fs::read_to_string(&entry).unwrap(), VISUAL_ENTRY);
+        if failed {
+            assert!(shell.document_store.showing_last_good());
+        }
+    }
+    shell.document_store.source.replace_text("#0s\n  box: Rect".into());
+    rebuild(&mut shell);
+    assert!(!watched(&shell, &image));
+}
+
+#[test]
+fn reused_svg_cache_preserves_the_observed_revision_until_acceptance() {
+    let dir = TestTempDir::new("visual-watch-race");
+    let entry = dir.path().join("root.amx");
+    let image = dir.path().join("visual.svg");
+    fs::write(&entry, VISUAL_ENTRY).unwrap();
+    write_svg(&image, "ff0000");
+    let mut shell = GuiShell::load(entry, false);
+    assert!(!has_error(&shell));
+    shell.preview_store.preview.playback.current_time_s = 2.5;
+    let generation = shell.document_store.generation;
+    // The worker can reuse the last cached SVG during this ordinary rebuild.
+    let result = next_response(&mut shell);
+    assert!(result.result.is_ok());
+    write_svg(&image, "0000ff");
+    accept(&mut shell, result);
+    assert_eq!(shell.document_store.generation, generation);
+    assert!(shell.preview_store.pending_rebuild_at.is_some());
+    rebuild(&mut shell);
+    assert_ne!(shell.document_store.generation, generation);
+    assert!(!has_error(&shell));
+    assert_eq!(shell.preview_store.preview.playback.current_time_s(), 2.5);
 }

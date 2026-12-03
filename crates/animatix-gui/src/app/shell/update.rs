@@ -9,7 +9,7 @@ impl GuiShell {
             .workspace_store
             .media_watch
             .changed(app_time, revision, || source.document.narration_asset_paths());
-        if source.document.check_imports(app_time) || media_changed {
+        if source.document.check_build_sources(app_time) || media_changed {
             source.media_changed = true;
             source.document.invalidate_media_identity();
             self.preview_store.in_flight_rebuild = None;

@@ -101,8 +101,8 @@ impl DocumentSession {
             last_source_hash: None,
             last_expansion_hash: 0,
             cached_expanded: None,
-            import_sources: Default::default(),
-            next_import_check: None,
+            build_sources: Default::default(),
+            next_build_source_check: None,
         }
     }
 
@@ -165,9 +165,9 @@ impl DocumentSession {
         );
         let observed = graph.into_disk_sources();
         if loaded.is_ok() {
-            self.import_sources = observed;
+            self.build_sources = observed;
         } else {
-            self.import_sources.extend(observed);
+            self.build_sources.extend(observed);
         }
         let (mut raw, program) = loaded?;
         let type_diagnostics =

@@ -3,6 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+#[cfg(any(feature = "image-decode", feature = "svg"))]
+use animatix_syntax::module::DiskSource;
+use animatix_syntax::module::DiskSources;
+
 #[cfg(not(target_arch = "wasm32"))]
 use super::model_asset::MAX_MODEL_BYTES;
 use super::model_asset::ModelAsset;
@@ -33,6 +37,12 @@ impl AssetFileMetadata {
     }
 }
 
+#[derive(Clone, Default)]
+struct VisualSourceWatch {
+    loaded: DiskSources,
+    consulted: DiskSources,
+}
+
 /// Centralized cache for loaded assets and the actors that reference them.
 ///
 /// Assets are keyed by their normalized source identifier. Relative URLs are
@@ -57,6 +67,7 @@ pub struct AssetCache {
     project_dir: Option<PathBuf>,
     usage: HashMap<String, BTreeSet<String>>,
     metadata: HashMap<String, AssetFileMetadata>,
+    visual_watch: Option<VisualSourceWatch>,
 }
 
 impl AssetCache {
@@ -128,6 +139,54 @@ impl AssetCache {
         normalize_lexically(PathBuf::from(path)).display().to_string()
     }
 
+    /// Observe local SVG and image sources used by this build, even on decode failures.
+    /// Hosts opt in so virtual assets and ordinary export builds do no extra file polling.
+    pub(crate) fn set_visual_source_observation(&mut self, enabled: bool) {
+        if enabled {
+            self.visual_watch.get_or_insert_with(Default::default).consulted.clear();
+        } else {
+            self.visual_watch = None;
+        }
+    }
+
+    /// Read revisions consulted in the current build, keyed by the original file name.
+    pub fn visual_sources(&self) -> Option<&DiskSources> {
+        self.visual_watch.as_ref().map(|watch| &watch.consulted)
+    }
+
+    #[cfg(any(feature = "image-decode", feature = "svg"))]
+    fn observe_visual_read(&mut self, key: &str, cached: bool) {
+        let path = Path::new(key);
+        let Some(watch) = &mut self.visual_watch else {
+            return;
+        };
+        if !path.is_absolute() {
+            return;
+        }
+        let source = if cached {
+            let Some(observed) = watch.loaded.get(path) else {
+                return;
+            };
+            observed.clone()
+        } else {
+            DiskSource::capture(path)
+        };
+        watch
+            .consulted
+            .entry(path.to_owned())
+            .and_modify(|earlier| earlier.observe_also(&source))
+            .or_insert(source);
+    }
+
+    #[cfg(any(feature = "image-decode", feature = "svg"))]
+    fn finish_visual_read(&mut self, key: &str) {
+        if let Some(watch) = &mut self.visual_watch
+            && let Some(source) = watch.consulted.get(Path::new(key)).cloned()
+        {
+            watch.loaded.insert(PathBuf::from(key), source);
+        }
+    }
+
     /// Load an SVG file and record that `actor_label` references it.
     ///
     /// Returns cached paths when the same file was loaded before.
@@ -145,10 +204,12 @@ impl AssetCache {
         #[cfg(feature = "svg")]
         {
             let key = self.normalize_asset_url(path);
+            self.observe_visual_read(&key, self.svg_paths.contains_key(&key));
             let paths = if let Some(paths) = self.svg_paths.get(&key) {
                 paths.clone()
             } else {
                 let parsed = crate::timeline::svg::parse_svg_file(&key)?;
+                self.finish_visual_read(&key);
                 self.record_file_metadata(&key);
                 self.svg_paths.insert(key.clone(), parsed.clone());
                 parsed
@@ -174,10 +235,12 @@ impl AssetCache {
         #[cfg(feature = "image-decode")]
         {
             let key = self.normalize_asset_url(path);
+            self.observe_visual_read(&key, self.images.contains_key(&key));
             let image = if let Some(image) = self.images.get(&key) {
                 image.clone()
             } else {
                 let loaded = crate::timeline::image::load_image_file(&key)?;
+                self.finish_visual_read(&key);
                 self.record_file_metadata(&key);
                 self.images.insert(key.clone(), loaded.clone());
                 loaded
@@ -455,6 +518,9 @@ impl AssetCache {
         self.font_files.remove(path);
         self.usage.remove(path);
         self.metadata.remove(path);
+        if let Some(watch) = &mut self.visual_watch {
+            watch.loaded.remove(Path::new(path));
+        }
     }
 }
 

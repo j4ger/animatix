@@ -94,6 +94,6 @@ pub struct DocumentSession {
     cached_expanded: Option<
         Result<animatix_syntax::module::ExpandedProgram, animatix_syntax::module::ExpansionError>,
     >,
-    pub(crate) import_sources: DiskSources,
-    next_import_check: Option<std::time::Instant>,
+    pub(crate) build_sources: DiskSources,
+    next_build_source_check: Option<std::time::Instant>,
 }

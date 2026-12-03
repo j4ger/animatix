@@ -18,8 +18,8 @@ pub(crate) type ModifierIrCache =
 impl DocumentSession {
     pub(crate) fn invalidate_build_context(&mut self) {
         self.last_source_hash = None;
-        self.import_sources.clear();
-        self.next_import_check = None;
+        self.build_sources.clear();
+        self.next_build_source_check = None;
         self.cached_expanded = None;
         self.source_timing = Default::default();
     }
@@ -72,7 +72,7 @@ impl DocumentSession {
         let source_hash = hasher.finish();
         if self.last_source_hash == Some(source_hash)
             && self.last_rebuild_error.is_none()
-            && !self.import_sources.iter().any(|(path, observed)| observed.changed(path))
+            && !self.build_sources.iter().any(|(path, observed)| observed.changed(path))
             && (self.timeline.is_some() || self.composition.is_some())
         {
             // Undo may restore the last built text before the debounced build runs.
@@ -137,12 +137,19 @@ impl DocumentSession {
                 asset_cache: Some(
                     asset_cache.unwrap_or_else(animatix_render::video_assets::native_asset_cache),
                 ),
+                observe_visual_sources: true,
                 modifier_ir_caches,
                 extensions: Some(std::sync::Arc::clone(&self.extension_context)),
                 ..Default::default()
             }
             .with_expanded(&expanded),
         );
+        match &report.output {
+            BuildTarget::SingleScene(timeline) => self.observe_visual_inputs([timeline]),
+            BuildTarget::MultiScene(composition) => {
+                self.observe_visual_inputs(composition.scenes.values().map(|scene| &scene.timeline))
+            },
+        }
         let mut all_diagnostics = result.type_diagnostics;
         all_diagnostics.extend(report.diagnostics);
         if let Some(error) = all_diagnostics.iter().find(|diagnostic| {
@@ -212,6 +219,20 @@ impl DocumentSession {
         self.last_source_hash = Some(source_hash);
 
         Ok(())
+    }
+
+    fn observe_visual_inputs<'a>(
+        &mut self,
+        timelines: impl IntoIterator<Item = &'a animatix::timeline::Timeline>,
+    ) {
+        for inputs in timelines.into_iter().filter_map(|t| t.asset_cache().visual_sources()) {
+            for (path, observed) in inputs {
+                self.build_sources
+                    .entry(path.clone())
+                    .and_modify(|earlier| earlier.observe_also(observed))
+                    .or_insert_with(|| observed.clone());
+            }
+        }
     }
 
     /// Apply a successful background rebuild output to this session.
