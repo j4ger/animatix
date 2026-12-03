@@ -14,6 +14,13 @@ use typst::syntax::{RootedPath, Source, VirtualPath, VirtualRoot};
 use super::world::TypstWorld;
 
 #[cfg(feature = "rich-text")]
+fn main_source(markup: String) -> Result<Source, RenderError> {
+    let vpath = VirtualPath::new("main.typ")
+        .map_err(|e| RenderError::TextCompilation(format!("invalid virtual path: {e}")))?;
+    Ok(Source::new(RootedPath::new(VirtualRoot::Project, vpath).intern(), markup))
+}
+
+#[cfg(feature = "rich-text")]
 fn compile_single_frame(world: &TypstWorld, subject: &str) -> Result<Frame, RenderError> {
     let result = typst::compile::<typst_layout::PagedDocument>(world);
     for warning in result.warnings {
@@ -235,9 +242,7 @@ pub fn compile_typst_with_sources(
         typst_wrapping_preamble(max_width, text_align, overflow, &base_markup)
     );
 
-    let vpath = VirtualPath::new("main.typ")
-        .map_err(|e| RenderError::TextCompilation(format!("invalid virtual path: {e}")))?;
-    let source = Source::new(RootedPath::new(VirtualRoot::Project, vpath).intern(), markup);
+    let source = main_source(markup)?;
     let mut world = TypstWorld::with_fonts_and_fallback(
         source,
         &[&font, DEFAULT_MATH_FONT_FAMILY],
@@ -291,9 +296,7 @@ pub fn compile_text(
         typst_wrapping_preamble(max_width, text_align, overflow, &base_markup)
     );
 
-    let vpath = VirtualPath::new("main.typ")
-        .map_err(|e| RenderError::TextCompilation(format!("invalid virtual path: {e}")))?;
-    let source = Source::new(RootedPath::new(VirtualRoot::Project, vpath).intern(), markup);
+    let source = main_source(markup)?;
     let world = TypstWorld::with_fonts_and_fallback(source, &[&font], &fallback, font_ctx)?;
     let document: typst_layout::PagedDocument = typst::compile(&world).output.map_err(|_| {
         RenderError::TextCompilation("failed to compile Typst text document".to_string())
@@ -584,9 +587,7 @@ pub fn compile_code(
         typst_wrapping_preamble(max_width, text_align, request.overflow, &base_markup)
     );
 
-    let vpath = VirtualPath::new("main.typ")
-        .map_err(|e| RenderError::TextCompilation(format!("invalid virtual path: {e}")))?;
-    let source = Source::new(RootedPath::new(VirtualRoot::Project, vpath).intern(), markup);
+    let source = main_source(markup)?;
     let world = TypstWorld::with_fonts_and_fallback(source, &[&font], &fallback, font_ctx)?;
     compile_single_frame(&world, "Code")
 }

@@ -6,8 +6,6 @@ use crate::request::{TextCacheKey, TextCompileRequest, TextStyle};
 use crate::typst_world::{HighlightPalette, measure_text_paths};
 use crate::{CompiledText, TextPath};
 
-// Runtime text compilation
-
 /// Identifies the kind of text being compiled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TextKind {

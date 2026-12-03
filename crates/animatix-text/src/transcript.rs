@@ -255,12 +255,10 @@ fn parse_timed_subtitles(
             continue;
         }
 
-        // Skip WEBVTT header line if present
         if lines[0].starts_with("WEBVTT") {
             continue;
         }
 
-        // Find the timing line with "-->"
         let timing_line_idx = match lines.iter().position(|l| l.contains("-->")) {
             Some(idx) => idx,
             None => continue,
