@@ -11,6 +11,7 @@
 //! cache key behind.
 
 use crate::compiler::TextKind;
+use crate::f32_color_to_rgba8;
 use crate::font_context::{DEFAULT_FONT_WEIGHT, FontContext, FontSetId};
 use crate::typst_world::HighlightPalette;
 
@@ -137,12 +138,7 @@ impl<'a> TextCompileRequest<'a> {
         if self.kind == TextKind::Text {
             [255, 255, 255, 255]
         } else {
-            [
-                (self.style.color[0] * 255.0) as u8,
-                (self.style.color[1] * 255.0) as u8,
-                (self.style.color[2] * 255.0) as u8,
-                (self.style.color[3] * 255.0) as u8,
-            ]
+            f32_color_to_rgba8(&self.style.color)
         }
     }
 

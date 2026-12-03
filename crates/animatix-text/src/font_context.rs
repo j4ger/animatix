@@ -76,16 +76,7 @@ impl FontSetId {
 
         for id in registered_faces {
             let Some(face) = db.face(*id) else { continue };
-            let family = face.families.first().map(|(name, _)| name.as_bytes()).unwrap_or_default();
-            hash.update((family.len() as u64).to_le_bytes());
-            hash.update(family);
-            hash.update(face.index.to_le_bytes());
-            hash.update(face.weight.0.to_le_bytes());
-            hash.update([match face.style {
-                fontdb::Style::Normal => 0,
-                fontdb::Style::Italic => 1,
-                fontdb::Style::Oblique => 2,
-            }]);
+            hash_fontdb_face(&mut hash, face);
             if let Some(bytes) = FontContext::face_data(db, *id) {
                 hash.update((bytes.len() as u64).to_le_bytes());
                 hash.update(Sha256::digest(bytes));
@@ -100,19 +91,7 @@ impl FontSetId {
         let mut source_digests = HashMap::new();
         hash.update(b"animatix-font-database-content-v1\0");
         for face in db.faces() {
-            let Some(info) = db.face(face.id) else {
-                continue;
-            };
-            let family = info.families.first().map(|(name, _)| name.as_bytes()).unwrap_or_default();
-            hash.update((family.len() as u64).to_le_bytes());
-            hash.update(family);
-            hash.update(info.index.to_le_bytes());
-            hash.update(info.weight.0.to_le_bytes());
-            hash.update([match info.style {
-                fontdb::Style::Normal => 0,
-                fontdb::Style::Italic => 1,
-                fontdb::Style::Oblique => 2,
-            }]);
+            hash_fontdb_face(&mut hash, face);
             let (source, _) = db.face_source(face.id).expect("enumerated face has a source");
             let key = match source {
                 fontdb::Source::Binary(data) => format!("binary:{:p}", Arc::as_ptr(&data)),
@@ -132,6 +111,20 @@ impl FontSetId {
         }
         hash.finalize().into()
     }
+}
+
+fn hash_fontdb_face(hash: &mut sha2::Sha256, face: &fontdb::FaceInfo) {
+    use sha2::Digest;
+    let family = face.families.first().map(|(name, _)| name.as_bytes()).unwrap_or_default();
+    hash.update((family.len() as u64).to_le_bytes());
+    hash.update(family);
+    hash.update(face.index.to_le_bytes());
+    hash.update(face.weight.0.to_le_bytes());
+    hash.update([match face.style {
+        fontdb::Style::Normal => 0,
+        fontdb::Style::Italic => 1,
+        fontdb::Style::Oblique => 2,
+    }]);
 }
 
 fn bundle_font_fingerprint() -> [u8; 32] {
