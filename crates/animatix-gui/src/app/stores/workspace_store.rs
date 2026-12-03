@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use crate::app::FileTreeEntry;
 use crate::app::file_tree::FileTreeLoader;
-use crate::hot_reload::HotReloader;
+use crate::hot_reload::{HotReloader, ImportWatcher};
 
 /// Owns workspace-level state: file tree, persisted layout, recent files,
 /// hot-reloader, and global settings.
@@ -16,6 +16,8 @@ pub struct WorkspaceStore {
     pub(crate) file_tree_loader: FileTreeLoader,
     pub persistence_path: PathBuf,
     pub hot_reloader: Option<HotReloader>,
+    pub(crate) import_watch: ImportWatcher,
+    pub(crate) file_repaint: Option<egui::Context>,
     pub(crate) media_watch: crate::app::document::media_watch::MediaWatch,
     pub hot_reload_error: Option<String>,
     pub last_reload_time: Option<Instant>,
@@ -37,16 +39,38 @@ impl WorkspaceStore {
             file_tree_loader: FileTreeLoader::default(),
             persistence_path,
             hot_reloader,
+            import_watch: ImportWatcher::default(),
+            file_repaint: None,
             media_watch: Default::default(),
             hot_reload_error,
             last_reload_time: None,
         }
     }
 
+    pub(crate) fn set_file_repaint(&mut self, ctx: egui::Context) {
+        if let Some(reloader) = &self.hot_reloader {
+            reloader.set_repaint(ctx.clone());
+        }
+        self.file_repaint = Some(ctx);
+    }
+
+    pub(crate) fn next_file_check(&self) -> Option<Instant> {
+        self.import_watch
+            .retry_at()
+            .into_iter()
+            .chain(self.hot_reloader.as_ref().and_then(HotReloader::next_check))
+            .min()
+    }
+
     pub(crate) fn watch_document(&mut self, path: &Path) {
         let result = match self.hot_reloader.as_mut() {
             Some(reloader) => reloader.update_watched_file(path),
-            None => HotReloader::new(path).map(|reloader| self.hot_reloader = Some(reloader)),
+            None => HotReloader::new(path).map(|reloader| {
+                if let Some(ctx) = &self.file_repaint {
+                    reloader.set_repaint(ctx.clone());
+                }
+                self.hot_reloader = Some(reloader);
+            }),
         };
         self.hot_reload_error = result.err();
         if self.hot_reload_error.is_some() {

@@ -177,6 +177,9 @@ impl GuiShell {
     }
 
     fn export_source_is_ready(&mut self) -> bool {
+        if self.document_store.source.document.refresh_imports() {
+            self.schedule_external_rebuild(std::time::Instant::now());
+        }
         if !self.export_build_is_ready() {
             self.export_store.export_status =
                 ExportStatus::Failed(StatusText::message("gui-export-build", []));

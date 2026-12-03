@@ -91,6 +91,55 @@ fn export_submission_rechecks_source_after_dialog_opened() {
 }
 
 #[test]
+fn export_submission_waits_for_a_changed_transitive_import_before_its_event_is_drained() {
+    use std::fs;
+    use std::time::{Duration, Instant};
+
+    use animatix::scene::{Brush, Color, Draw};
+
+    let dir = crate::app::test_support::TestTempDir::new("export-import");
+    let entry = dir.path().join("scene.amx");
+    let leaf = dir.path().join("colors.amx");
+    fs::write(
+        &entry,
+        "import \"./theme.amx\" as theme\nconfig { duration: 5 }\n#0s\n  box: Rect, color: theme::accent",
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("theme.amx"),
+        "import \"./colors.amx\" as colors\npub let accent = colors::tint",
+    )
+    .unwrap();
+    fs::write(&leaf, "pub let tint = (1.0,0.0,0.0,1.0)").unwrap();
+    let mut shell = GuiShell::load(entry, false);
+    shell.set_export_format(ExportFormat::Image);
+    shell.check_hot_reload(Instant::now());
+    assert!(shell.export_build_is_ready());
+
+    let swap = dir.path().join("replacement.tmp");
+    fs::write(&swap, "pub let tint = (0.0,0.0,1.0,1.0)").unwrap();
+    fs::rename(swap, &leaf).unwrap();
+    shell.start_export();
+    assert!(matches!(shell.export_store.export_status, ExportStatus::Failed(ref error)
+        if error.canonical().contains("current source")));
+    assert!(shell.export_store.export_thread.is_none());
+    assert!(shell.preview_store.pending_rebuild_at.is_some());
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !shell.export_build_is_ready() {
+        assert!(Instant::now() < deadline, "fresh import did not rebuild");
+        shell.prepare_frame();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let document = &shell.document_store.source.document;
+    let scene = document.active_timeline().unwrap().evaluate(0.0, document.scene_dimensions);
+    assert!(scene.draws().iter().any(|draw| matches!(draw,
+        Draw::Fill { brush: Brush::Solid(color), .. }
+            if *color == Color::from_rgba8(0, 0, 255, 255)
+    )));
+}
+
+#[test]
 fn draft_warning_follows_the_visible_subtitle_and_clears_after_readoption() {
     use std::collections::HashMap;
 

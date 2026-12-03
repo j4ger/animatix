@@ -25,8 +25,9 @@ impl AnimatixApp {
 
         let preview_surface = PreviewSurface::new(device, queue)
             .map_err(|e| format!("Preview surface init failed: {e}"))?;
-        let shell = GuiShell::load(initial_path, show_welcome);
+        let mut shell = GuiShell::load(initial_path, show_welcome);
         let ctx = cc.egui_ctx.clone();
+        shell.workspace_store.set_file_repaint(ctx.clone());
         shell
             .workspace_store
             .file_tree_loader

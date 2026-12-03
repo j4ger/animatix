@@ -177,17 +177,21 @@ impl eframe::App for AnimatixApp {
             self.shell.window_maximized = maximized;
         }
 
-        if self.shell.workspace_store.media_watch.active()
-            || !self.shell.document_store.source.document.import_sources.is_empty()
-        {
+        if self.shell.workspace_store.media_watch.active() {
             ui.ctx()
                 .request_repaint_after(crate::app::document::media_watch::CHECK_INTERVAL);
+        }
+        if let Some(deadline) = self.shell.workspace_store.next_file_check() {
+            ui.ctx().request_repaint_after(
+                deadline.saturating_duration_since(std::time::Instant::now()),
+            );
         }
         // Request repaint if needed
         if self.shell.is_playing()
             || self.shell.preview_store.preview_dirty
             || self.shell.has_pending_rebuild()
             || self.shell.preview_store.rebuild_in_progress
+            || self.shell.document_store.source.document.import_watches_dirty
         {
             ui.ctx().request_repaint();
         } else if let Some(delay) = self.shell.autosave_repaint_delay(std::time::Instant::now()) {

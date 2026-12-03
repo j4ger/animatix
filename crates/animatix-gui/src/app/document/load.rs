@@ -10,7 +10,7 @@ use animatix::timeline::SceneDimensions;
 use animatix_analyzer::ExtensionManifest;
 use animatix_syntax::ast::Stmt;
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
-use animatix_syntax::module::{ComponentEntry, FnTemplate, ModuleError, Namespace};
+use animatix_syntax::module::{ComponentEntry, DiskSources, FnTemplate, ModuleError, Namespace};
 
 use super::DocumentSession;
 use crate::error::GuiError;
@@ -28,6 +28,23 @@ pub struct LoadedProgramResult {
 }
 
 impl DocumentSession {
+    pub(crate) fn record_imports(&mut self, sources: DiskSources, replace: bool) {
+        if replace {
+            self.import_sources = sources;
+        } else {
+            self.import_sources.extend(sources);
+        }
+        self.import_watches_dirty = true;
+    }
+
+    pub(crate) fn refresh_imports(&mut self) -> bool {
+        let mut changed = false;
+        for (path, observation) in &mut self.import_sources {
+            changed |= observation.refresh_if_changed(path);
+        }
+        changed
+    }
+
     /// Test-only: the GUI loads through [`RebuildWorker`](super::rebuild::RebuildWorker) instead.
     #[cfg(test)]
     pub fn load(file_path: PathBuf) -> Result<Self, GuiError> {
@@ -102,7 +119,7 @@ impl DocumentSession {
             last_expansion_hash: 0,
             cached_expanded: None,
             import_sources: Default::default(),
-            next_import_check: None,
+            import_watches_dirty: true,
         }
     }
 
@@ -163,12 +180,7 @@ impl DocumentSession {
             Some(&self.source_text),
             None,
         );
-        let observed = graph.into_disk_sources();
-        if loaded.is_ok() {
-            self.import_sources = observed;
-        } else {
-            self.import_sources.extend(observed);
-        }
+        self.record_imports(graph.into_disk_sources(), loaded.is_ok());
         let (mut raw, program) = loaded?;
         let type_diagnostics =
             raw.typecheck_with_callables(self.extension_context.callable_descriptors());

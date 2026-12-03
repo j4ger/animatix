@@ -95,5 +95,5 @@ pub struct DocumentSession {
         Result<animatix_syntax::module::ExpandedProgram, animatix_syntax::module::ExpansionError>,
     >,
     pub(crate) import_sources: DiskSources,
-    next_import_check: Option<std::time::Instant>,
+    pub(crate) import_watches_dirty: bool,
 }

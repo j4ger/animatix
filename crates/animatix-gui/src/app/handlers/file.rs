@@ -685,11 +685,7 @@ pub fn handle_rebuild_response(
     if let Some(imports) = response.import_sources {
         let stale = imports.iter().any(|(path, observation)| observation.changed(path));
         let document = &mut document_store.source.document;
-        if result.is_ok() && !stale {
-            document.import_sources = imports;
-        } else {
-            document.import_sources.extend(imports);
-        }
+        document.record_imports(imports, result.is_ok() && !stale);
         if stale {
             document.refresh_imports();
             document_store.source.media_changed = true;

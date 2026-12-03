@@ -9,11 +9,19 @@ impl GuiShell {
             .workspace_store
             .media_watch
             .changed(app_time, revision, || source.document.narration_asset_paths());
-        if source.document.check_imports(app_time) || media_changed {
-            source.media_changed = true;
-            source.document.invalidate_media_identity();
-            self.preview_store.in_flight_rebuild = None;
-            self.preview_store.pending_rebuild_at = Some(app_time);
+        let subscriptions_changed = std::mem::take(&mut source.document.import_watches_dirty);
+        let import_changed = self.workspace_store.import_watch.update(
+            &source.document.import_sources,
+            subscriptions_changed,
+            app_time,
+            self.workspace_store.file_repaint.as_ref(),
+        ) && source.document.refresh_imports();
+        if media_changed {
+            self.schedule_external_rebuild(app_time);
+        } else if import_changed {
+            self.schedule_external_rebuild(
+                app_time + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
+            );
         }
         if let Some(ref mut reloader) = self.workspace_store.hot_reloader {
             match reloader.update(app_time) {
@@ -73,6 +81,14 @@ impl GuiShell {
                 ReloadStatus::NoChange => {},
             }
         }
+    }
+
+    pub(super) fn schedule_external_rebuild(&mut self, at: Instant) {
+        let source = &mut self.document_store.source;
+        source.media_changed = true;
+        source.document.invalidate_media_identity();
+        self.preview_store.in_flight_rebuild = None;
+        self.preview_store.pending_rebuild_at = Some(at);
     }
 
     pub(crate) fn load(initial_path: PathBuf, show_welcome: bool) -> Self {

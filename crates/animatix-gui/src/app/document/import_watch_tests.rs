@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::app::GuiShell;
-use crate::app::document::media_watch::CHECK_INTERVAL;
 use crate::app::document::rebuild::RebuildResponse;
 use crate::app::handlers::file::handle_rebuild_response;
 use crate::app::test_support::TestTempDir;
@@ -30,7 +29,7 @@ impl Project {
         assert!(depth >= 2);
         let dir = TestTempDir::new("import-watch");
         let entry = dir.path().join("main.amx");
-        let leaf = dir.path().join("color.amx");
+        let leaf = dir.path().join("palette/colors/color.amx");
         fs::write(&entry, ENTRY).unwrap();
         for i in 0..depth - 1 {
             let name = if i == 0 {
@@ -39,7 +38,7 @@ impl Project {
                 format!("hop{i}.amx")
             };
             let next = if i + 2 == depth {
-                "color.amx".to_owned()
+                "palette/colors/color.amx".to_owned()
             } else {
                 format!("hop{}.amx", i + 1)
             };
@@ -54,6 +53,7 @@ impl Project {
     }
 
     fn change(&self, text: &str) {
+        fs::create_dir_all(self.leaf.parent().unwrap()).unwrap();
         let swap = self.dir.path().join("ready.tmp");
         fs::write(&swap, text).unwrap();
         fs::rename(swap, &self.leaf).unwrap();
@@ -97,10 +97,16 @@ fn has_error(shell: &GuiShell) -> bool {
     shell.document_store.source.document.last_rebuild_error.is_some()
 }
 
-fn poll_change(shell: &mut GuiShell, now: &mut Instant) {
-    *now += CHECK_INTERVAL;
-    shell.check_hot_reload(*now);
-    assert!(shell.preview_store.pending_rebuild_at.is_some());
+fn await_import_change(shell: &mut GuiShell) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        shell.check_hot_reload(Instant::now());
+        if shell.preview_store.pending_rebuild_at.is_some() {
+            return;
+        }
+        assert!(Instant::now() < deadline, "no import change delivered");
+        std::thread::sleep(Duration::from_millis(2));
+    }
 }
 
 fn watched(shell: &GuiShell, path: &Path) -> bool {
@@ -114,8 +120,8 @@ fn eight_level_import_creation_replacement_deletion_and_recovery() {
     assert!(has_error(&shell));
     assert!(watched(&shell, &project.leaf));
     assert_eq!(shell.document_store.source.document.import_sources.len(), 8);
-    let mut now = Instant::now();
-    shell.check_hot_reload(now);
+    shell.check_hot_reload(Instant::now());
+    assert!(shell.workspace_store.next_file_check().is_none());
 
     let dirty = format!("{ENTRY}\n// editor-only");
     shell.document_store.source.replace_text(dirty.clone());
@@ -131,8 +137,10 @@ fn eight_level_import_creation_replacement_deletion_and_recovery() {
         } else {
             fs::remove_file(&project.leaf).unwrap();
         }
-        poll_change(&mut shell, &mut now);
+        await_import_change(&mut shell);
         rebuild(&mut shell);
+        shell.check_hot_reload(Instant::now());
+        assert!(shell.workspace_store.next_file_check().is_none());
         assert_eq!(has_error(&shell), failed, "{content:?}");
         assert!(watched(&shell, &project.leaf));
         if failed {
@@ -142,6 +150,15 @@ fn eight_level_import_creation_replacement_deletion_and_recovery() {
         assert!(shell.document_store.source.is_dirty());
         assert_eq!(fs::read_to_string(&project.entry).unwrap(), ENTRY);
     }
+
+    fs::rename(project.leaf.parent().unwrap(), project.dir.path().join("old-colors")).unwrap();
+    await_import_change(&mut shell);
+    rebuild(&mut shell);
+    assert!(has_error(&shell));
+    project.change(BLUE);
+    await_import_change(&mut shell);
+    rebuild(&mut shell);
+    assert!(!has_error(&shell));
 }
 
 #[test]
@@ -171,11 +188,32 @@ fn replacement_between_read_and_acceptance_retries_without_overwriting_editor() 
 }
 
 #[test]
-fn successful_build_stops_watching_removed_imports() {
+fn import_events_wake_an_idle_editor_until_removed_from_the_build() {
     let project = Project::new();
     project.change(RED);
     let mut shell = project.open();
-    assert!(watched(&shell, &project.leaf));
+    let ctx = egui::Context::default();
+    let settle_repaint = || {
+        for _ in 0..3 {
+            ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        }
+    };
+    settle_repaint();
+    let (repaint, wakeup) = std::sync::mpsc::channel();
+    ctx.set_request_repaint_callback(move |_| {
+        let _ = repaint.send(());
+    });
+    shell.workspace_store.set_file_repaint(ctx.clone());
+    shell.check_hot_reload(Instant::now());
+    assert!(shell.workspace_store.next_file_check().is_none());
+
+    project.change(BLUE);
+    wakeup
+        .recv_timeout(Duration::from_secs(5))
+        .expect("import event must wake egui");
+    shell.check_hot_reload(Instant::now());
+    assert!(shell.preview_store.pending_rebuild_at.is_some());
+
     shell
         .document_store
         .source
@@ -183,9 +221,13 @@ fn successful_build_stops_watching_removed_imports() {
     rebuild(&mut shell);
     assert!(!has_error(&shell));
     assert!(!watched(&shell, &project.leaf));
-    project.change(BLUE);
+    shell.check_hot_reload(Instant::now());
+    settle_repaint();
+    wakeup.try_iter().for_each(drop);
+    project.change(RED);
     fs::write(project.dir.path().join("unrelated.amx"), "invalid").unwrap();
-    shell.check_hot_reload(Instant::now() + CHECK_INTERVAL);
+    assert!(wakeup.recv_timeout(Duration::from_millis(100)).is_err());
+    shell.check_hot_reload(Instant::now());
     assert!(shell.preview_store.pending_rebuild_at.is_none());
 }
 
@@ -194,21 +236,35 @@ fn successful_build_stops_watching_removed_imports() {
 fn observes_lexical_link_retargeting_including_a_dangling_target() {
     use std::os::unix::fs::symlink;
     let project = Project::new();
-    fs::write(project.dir.path().join("red.amx"), RED).unwrap();
-    fs::write(project.dir.path().join("blue.amx"), BLUE).unwrap();
-    symlink("not-present.amx", &project.leaf).unwrap();
+    let first = project.dir.path().join("first/target.amx");
+    let second = project.dir.path().join("second/target.amx");
+    fs::create_dir_all(project.leaf.parent().unwrap()).unwrap();
+    symlink("../../first/target.amx", &project.leaf).unwrap();
     let mut shell = project.open();
     assert!(has_error(&shell));
     assert!(watched(&shell, &project.leaf));
-    let mut now = Instant::now();
-    shell.check_hot_reload(now);
-    for target in ["red.amx", "blue.amx"] {
-        let swap = project.dir.path().join("swap-link");
-        symlink(target, &swap).unwrap();
-        fs::rename(swap, &project.leaf).unwrap();
-        poll_change(&mut shell, &mut now);
-        rebuild(&mut shell);
-        assert!(!has_error(&shell));
-        assert!(watched(&shell, &project.leaf));
-    }
+    shell.check_hot_reload(Instant::now());
+
+    fs::create_dir(first.parent().unwrap()).unwrap();
+    fs::write(&first, RED).unwrap();
+    await_import_change(&mut shell);
+    rebuild(&mut shell);
+    assert!(!has_error(&shell));
+    shell.check_hot_reload(Instant::now());
+
+    fs::create_dir(second.parent().unwrap()).unwrap();
+    fs::write(&second, BLUE).unwrap();
+    let swap = project.dir.path().join("swap-link");
+    symlink("../../second/target.amx", &swap).unwrap();
+    fs::rename(&swap, &project.leaf).unwrap();
+    await_import_change(&mut shell);
+    rebuild(&mut shell);
+    assert!(!has_error(&shell));
+    shell.check_hot_reload(Instant::now());
+
+    fs::write(&swap, RED).unwrap();
+    fs::rename(swap, &second).unwrap();
+    await_import_change(&mut shell);
+    rebuild(&mut shell);
+    assert!(!has_error(&shell));
 }

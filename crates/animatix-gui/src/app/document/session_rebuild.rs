@@ -18,8 +18,7 @@ pub(crate) type ModifierIrCache =
 impl DocumentSession {
     pub(crate) fn invalidate_build_context(&mut self) {
         self.last_source_hash = None;
-        self.import_sources.clear();
-        self.next_import_check = None;
+        self.record_imports(Default::default(), true);
         self.cached_expanded = None;
         self.source_timing = Default::default();
     }
