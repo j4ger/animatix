@@ -49,3 +49,295 @@ landmark: Group, at: (752,519), opacity: 1 {
   // layout: allow-overflow - 路牌随跟拍离开画面，是镜头参照物的有意离场
   roadName: Text, text: rainCopy.roadName, font_size: 22, at: (0,-233), color: (0.98,0.96,0.86,1), opacity: 1
 }
+for i in puddles {
+  puddle[i]: Ellipse, size: (22+12*(i%5),2+2*(i%3)), color: (0.588,0.722,0.686,1), opacity: 1
+}
+
+// 每滴雨有固定种子。解析轨迹使来回拖动时间线时仍可复现同一帧。
+for i in drops {
+  rain[i]: Line, from: (0,0), to: (0,12), stroke: (0.384,0.584,0.584,1), stroke_width: 1.8, opacity: 1
+}
+// 留影在发射瞬间的地面坐标；摄影机移动时，留影与同处的地砖一起移动。
+pastWalker: Group, at: (0,0), opacity: 0 {
+  pastLegA: Line, from: (-10,21), to: (-18,95), stroke: (0.36,0.51,0.45,1), stroke_width: 13, opacity: 1
+  pastLegB: Line, from: (8,21), to: (16,95), stroke: (0.36,0.51,0.45,1), stroke_width: 14, opacity: 1
+  pastCoat: Path, commands: {move_to(-14,-64), quad_to(-2,-71,12,-59), quad_to(20,-47,19,-29), line_to(22,23), quad_to(6,31,-33,21), line_to(-22,-31), quad_to(-22,-52,-14,-64), close()}, color: (0.36,0.51,0.45,1), opacity: 1
+  pastHood: Path, commands: {move_to(-18,-65), quad_to(-29,-79,-22,-91), quad_to(-17,-106,-2,-107), quad_to(15,-110,22,-95), line_to(17,-77), quad_to(9,-62,-5,-61), close()}, color: (0.36,0.51,0.45,1), opacity: 1
+  pastFace: Path, commands: {move_to(0,-97), quad_to(10,-103,18,-96), line_to(21,-85), line_to(26,-80), line_to(20,-78), quad_to(20,-65,9,-66), quad_to(-1,-67,-4,-80), close()}, color: (0.50,0.60,0.52,1), opacity: 1
+}
+shadow: Ellipse, at: (643,552), size: (132,12), color: (0.553,0.655,0.596,1), opacity: 1
+
+// 角色以脚底为地面基准。腿、鞋和空着的手臂跟随步态。
+farLeg: Line, from: (626,463), to: (620,505), stroke: (0.282,0.427,0.412,1), stroke_width: 17, opacity: 1
+farKnee: Ellipse, size: (16,16), color: (0.282,0.427,0.412,1), opacity: 1
+farShin: Line, from: (620,505), to: (612,545), stroke: (0.282,0.427,0.412,1), stroke_width: 14, opacity: 1
+farBoot: Rect, size: (30,10), corner_radius: 5, color: (0.275,0.392,0.376,1), opacity: 1
+nearLeg: Line, from: (639,464), to: (646,512), stroke: (0.094,0.243,0.247,1), stroke_width: 19, opacity: 1
+nearKnee: Ellipse, size: (17,17), color: (0.094,0.243,0.247,1), opacity: 1
+nearShin: Line, from: (646,512), to: (647,545), stroke: (0.094,0.243,0.247,1), stroke_width: 15, opacity: 1
+nearBoot: Rect, size: (32,11), corner_radius: 5, color: (0.094,0.243,0.247,1), opacity: 1
+
+person: Group, at: (636,447), opacity: 1 {
+  coat: Path, commands: {move_to(-14,-64), quad_to(-2,-71,12,-59), quad_to(20,-47,19,-29), line_to(22,23), quad_to(6,31,-33,21), line_to(-22,-31), quad_to(-22,-52,-14,-64), close()}, color: (0.157,0.486,0.451,1), opacity: 1
+  hem: Path, commands: {move_to(-33,17), quad_to(-8,24,21,18), line_to(22,23), quad_to(-1,30,-33,21), close()}, color: (0.094,0.298,0.286,1), opacity: 1
+  pocket: Path, commands: {move_to(-19,-12), line_to(-6,-17)}, fill_opacity: 0, stroke: (0.094,0.298,0.286,1), stroke_width: 3, opacity: 1
+  neck: Rect, at: (5,-65), size: (15,15), color: (0.847,0.596,0.447,1), opacity: 1
+  hood: Path, commands: {move_to(-18,-65), quad_to(-29,-79,-22,-91), quad_to(-17,-106,-2,-107), quad_to(15,-110,22,-95), line_to(17,-77), quad_to(9,-62,-5,-61), close()}, color: (0.094,0.298,0.286,1), opacity: 1
+  face: Path, commands: {move_to(0,-97), quad_to(10,-103,18,-96), line_to(21,-85), line_to(26,-80), line_to(20,-78), quad_to(20,-65,9,-66), quad_to(-1,-67,-4,-80), close()}, color: (0.953,0.741,0.584,1), opacity: 1
+  bangs: Path, commands: {move_to(-7,-98), quad_to(5,-111,18,-98), line_to(20,-94), quad_to(13,-93,6,-96), line_to(0,-85), line_to(-5,-83), close()}, color: (0.094,0.243,0.247,1), opacity: 1
+  eye: Ellipse, at: (15,-85), size: (3,3), color: (0.094,0.243,0.247,1), opacity: 1
+  collar: Path, commands: {move_to(-19,-66), line_to(-8,-74), line_to(13,-65), line_to(8,-56), close()}, color: (0.529,0.710,0.631,1), opacity: 1
+}
+arm: Line, from: (642,394), to: (653,418), stroke: (0.094,0.298,0.286,1), stroke_width: 13, opacity: 1
+forearm: Line, from: (653,418), to: (675,397), stroke: (0.157,0.486,0.451,1), stroke_width: 12, opacity: 1
+
+// 所有伞骨共用握柄处的旋转中心。
+parasol: Group, at: (674,397), opacity: 1 {
+  shaft: Line, from: (0,10), to: (0,-124), stroke: (0.094,0.243,0.247,1), stroke_width: 4, opacity: 1
+  hook: Path, commands: {move_to(0,5), line_to(0,16), curve_to(0,28,-15,28,-15,16)}, stroke: (0.094,0.243,0.247,1), stroke_width: 5, fill_opacity: 0, opacity: 1
+  canopy: Path, commands: {move_to(-105,-90), curve_to(-95,-126,-49,-153,0,-152), curve_to(50,-153,96,-126,105,-90), quad_to(87,-100,69,-89), quad_to(48,-103,31,-90), quad_to(1,-104,-27,-90), quad_to(-49,-104,-69,-90), quad_to(-88,-101,-105,-90), close()}, color: (0.941,0.459,0.251,1), opacity: 1
+  farPanel: Path, commands: {move_to(0,-152), curve_to(-26,-150,-55,-119,-69,-90), quad_to(-88,-101,-105,-90), curve_to(-94,-127,-47,-153,0,-152), close()}, color: (0.788,0.314,0.212,1), opacity: 1
+  brightPanel: Path, commands: {move_to(0,-152), curve_to(15,-143,27,-114,31,-90), quad_to(50,-103,69,-89), curve_to(53,-121,25,-147,0,-152), close()}, color: (1.000,0.765,0.506,1), opacity: 1
+  cap: Line, from: (0,-151), to: (0,-159), stroke: (0.094,0.243,0.247,1), stroke_width: 4, opacity: 1
+}
+hand: Ellipse, at: (674,397), size: (11,13), color: (0.953,0.741,0.584,1), opacity: 1
+for i in spray {
+  splash[i]: Ellipse, size: (4,4), color: (0.282,0.529,0.541,1), opacity: 1
+}
+
+
+// 留在街上的运动标记与字幕。
+// 开场蓝点对应同一条世界轨迹，触地后用水纹结束追踪。
+witnessRim: Ellipse, size: (26,26), color: (0.98,0.98,0.94,1), opacity: 0
+witnessDrop: Ellipse, size: (18,18), color: (0.03,0.40,0.54,1), opacity: 0
+splashRing: Ellipse, size: (28,8), color: (0,0,0,0), fill_opacity: 0, stroke: (0.03,0.40,0.54,1), stroke_width: 2, opacity: 0
+humanStep: Line, from: (0,0), to: (1,1), stroke: (0.77,0.34,0.18,1), stroke_width: 4, opacity: 0
+shoePrint: Path, commands: {move_to(-14,0), line_to(-11,-7), quad_to(-7,-9,-2,-3), quad_to(4,0,11,0), quad_to(16,0,17,5), line_to(-13,5), close()}, color: (0.77,0.34,0.18,1), opacity: 0
+let dashes = {0,1,2,3,4,5,6,7,8,9,10,11}
+for i in dashes {
+guide[i]: Line, from: (0,0), to: (1,1), stroke: (0.094,0.243,0.247,1), stroke_width: 2, opacity: 0
+}
+trail: Line, from: (0,0), to: (1,1), stroke: (0.03,0.40,0.54,1), stroke_width: 4, opacity: 0
+originRim: Ellipse, at: (0,0), size: (16,16), color: (0.03,0.40,0.54,1), opacity: 0
+originCut: Ellipse, at: (0,0), size: (10,10), color: (0.969,0.969,0.933,1), opacity: 0
+beadRim: Ellipse, at: (0,0), size: (23,23), color: (0.969,0.969,0.933,1), opacity: 0
+bead: Ellipse, at: (0,0), size: (15,15), color: (0.03,0.40,0.54,1), opacity: 0
+// 三个量始终在地面坐标系里。蓝箭头固定在落雨区，橙箭头随人物，紫箭头附在取景器旁。
+bottomBand: Rect, at: (640,657), size: (1280,126), color: (0.969,0.969,0.933,1), opacity: 1
+rainVector: Path, at: (736,128), commands: {move_to(0,0), line_to(wind_speed*velocity_scale,0), move_to(wind_speed*velocity_scale-10,-6), line_to(wind_speed*velocity_scale,0), line_to(wind_speed*velocity_scale-10,6)}, stroke: (0.045,0.355,0.636,1), stroke_width: 4, fill_opacity: 0, opacity: 1
+rainSpeedText: Text, text: rainCopy.rainSpeed, font_size: 23, at: (788,105), color: (0.045,0.355,0.636,1), opacity: 1
+walkVecBar: Line, from: (0,0), to: (1,0), stroke: (0.72,0.27,0.085,1), stroke_width: 4, opacity: 0
+walkVecTop: Line, from: (0,0), to: (1,0), stroke: (0.72,0.27,0.085,1), stroke_width: 4, opacity: 0
+walkVecBase: Line, from: (0,0), to: (1,0), stroke: (0.72,0.27,0.085,1), stroke_width: 4, opacity: 0
+walkVecStill: Ellipse, size: (10,10), color: (0.72,0.27,0.085,1), opacity: 0
+walkVecLabel: Text, text: "", font_size: 23, at: (0,0), color: (0.72,0.27,0.085,1), opacity: 1
+camVecBar: Line, from: (0,0), to: (1,0), stroke: (0.394,0.254,0.60,1), stroke_width: 4, opacity: 0
+camVecTop: Line, from: (0,0), to: (1,0), stroke: (0.394,0.254,0.60,1), stroke_width: 4, opacity: 0
+camVecBase: Line, from: (0,0), to: (1,0), stroke: (0.394,0.254,0.60,1), stroke_width: 4, opacity: 0
+camVecStill: Ellipse, size: (10,10), color: (0.394,0.254,0.60,1), opacity: 0
+camVecLabel: Text, text: "", font_size: 23, at: (0,0), color: (0.394,0.254,0.60,1), opacity: 1
+cameraBody: Rect, size: (25,17), corner_radius: 3, at: (899,660), color: (0.394,0.254,0.60,1), opacity: 1
+cameraLens: Path, commands: {move_to(912,656), line_to(921,652), line_to(921,668), line_to(912,664), close()}, color: (0.394,0.254,0.60,1), opacity: 1
+caption: Text, text: "", font_size: 26, at: (435,655), color: (0.094,0.243,0.247,1), opacity: 1
+
+always {
+  // 把人的位置分为镜头位移和屏幕内位移。仅开场切换一次观察方式。
+  let finalSpeed = clamp(run_speed,0,4)
+  let b = max(t-9.55,0)
+  let c = max(t-14.0,0)
+  let ramp = 0.55
+  let rawVelocity = walk_speed + (wind_speed-walk_speed)*clamp(b/ramp,0,1) + (finalSpeed-wind_speed)*clamp(c/ramp,0,1)
+  // 规整斜坡终点的浮点尾差，让步速、箭头与等速字幕在同一帧成立。
+  let v = if abs(rawVelocity-wind_speed)<0.00001 { wind_speed } else { rawVelocity }
+  let travelled = walk_speed*t + (wind_speed-walk_speed)*(b*b-max(b-ramp,0)^2)/(2*ramp) + (finalSpeed-wind_speed)*(c*c-max(c-ramp,0)^2)/(2*ramp)
+  let handoff = clamp((t-2.5)/1.4,0,1)
+  let movingInFrame = walk_speed*(min(t,2.5) + 1.4*(handoff-handoff*handoff/2))
+  let cam = travelled-movingInFrame
+  let camV = v-walk_speed*(1-handoff)
+  let road = cam*scene_rate
+  let lean = clamp(v/4,0,1)*6
+  let offset = -181 + movingInFrame*scene_rate-lean
+  landmark.at = (752-road,519)
+  let slope = (wind_speed-v)/fall_speed
+  let viewSlope = (wind_speed-camV)/fall_speed
+  let gait = travelled*2.85
+  let stride = clamp(v/3.3,0,1)
+  let sway = sin(gait)*stride
+  let lift = abs(sin(gait))*stride*3
+  let px = 636+lean+offset
+  let gripX = 669+lean+offset
+  let gripY = 397-lift
+  let back = -atan((wind_speed-walk_speed)/fall_speed)
+  let front = -atan((wind_speed-finalSpeed)/fall_speed)
+  let firstMove = clamp((t-8.60)/0.60,0,1)
+  let nextMove = clamp((t-13.05)/0.60,0,1)
+  let lastMove = clamp((t-17.50)/0.70,0,1)
+  let tilt = back*(firstMove-nextMove)+front*lastMove
+  shadow.at = (643+offset,552)
+  person.at = (px,447-lift)
+  arm.from = (px+8,393-lift)
+  arm.to = (px+15,416-lift)
+  forearm.from = (px+15,416-lift)
+  forearm.to = (gripX,gripY)
+  hand.at = (gripX,gripY)
+  parasol.at = (gripX,gripY)
+  parasol.rotation = tilt
+  let backLift = max(sin(gait),0)*stride
+  let frontLift = max(-sin(gait),0)*stride
+  farLeg.from = (offset+626+lean,466-lift)
+  farLeg.to = (offset+620-14*sway+18*backLift,504-10*backLift)
+  farKnee.at = (offset+620-14*sway+18*backLift,504-10*backLift)
+  farShin.from = (offset+620-14*sway+18*backLift,504-10*backLift)
+  farShin.to = (offset+614-34*sway,543-18*backLift)
+  farBoot.at = (offset+619-34*sway,546-18*backLift)
+  nearLeg.from = (offset+641+lean,466-lift)
+  nearLeg.to = (offset+647+14*sway+18*frontLift,505-10*frontLift)
+  nearKnee.at = (offset+647+14*sway+18*frontLift,505-10*frontLift)
+  nearShin.from = (offset+647+14*sway+18*frontLift,505-10*frontLift)
+  nearShin.to = (offset+650+34*sway,543-18*frontLift)
+  nearBoot.at = (offset+656+34*sway,546-18*frontLift)
+  for i in buildings {
+    tower[i].at = ((i*142+2100-road*0.14)%1704-105,474-(122+18*((3*i)%5))/2)
+  }
+  for i in rails {
+    post[i].at = ((i*159+2350-road*0.62)%1590-60,484)
+  }
+  for i in flags {
+    mast[i].at = ((i*598+4000-road)%1794-110,519)
+  }
+  for i in puddles {
+    puddle[i].at = ((i*115+9380-road)%2070-110,536+(i*37)%56)
+  }
+  let topX = gripX + 152*sin(tilt)
+  let topY = gripY - 152*cos(tilt)
+  for i in drops {
+    let seed = seeded_noise(i*1.3,3.3)
+    let y = (8035+ i*103.17 + t*fall_speed*scene_rate + seed*19)%592
+    let x = (19032 + i*187.41 + seed*320 + t*wind_speed*scene_rate-road)%1460-90
+    let len = 13+6*(1+seed)
+    let dry = y > topY+32 && abs(x-topX-(y-topY)*slope) < 101
+    rain[i].opacity = if dry { 0 } else { 0.45 }
+    rain[i].from = (x-len*viewSlope,y-len)
+    rain[i].to = (x,y)
+  }
+  for i in spray {
+    let age = (t*1.9 + i*0.273)%1
+    let side = if i%2 == 0 { -1 } else { 1 }
+    let edge = 80*side
+    let edgeX = gripX + edge*cos(tilt)+113*sin(tilt)
+    let edgeY = gripY + edge*sin(tilt)-113*cos(tilt)
+    splash[i].at = (edgeX+side*(age*15+i%3*3),edgeY-24*age+28*age*age)
+    splash[i].opacity = (1-age)*0.45
+  }
+  // 开场雨滴独立于试验雨。它从上方进入街景并实际落进路边水洼。
+  let hit = 5.64
+  let observedTime = min(t,hit)
+  let streetDropX = 524+wind_speed*scene_rate*observedTime-road
+  let streetDropY = 543-fall_speed*scene_rate*(hit-observedTime)
+  let introInk = 1-clamp((t-hit)/0.10,0,1)
+  witnessDrop.at = (streetDropX,streetDropY)
+  witnessRim.at = (streetDropX,streetDropY)
+  witnessDrop.opacity = introInk
+  witnessRim.opacity = introInk
+  let rippleAge = clamp((t-hit)/0.50,0,1)
+  splashRing.at = (streetDropX,543)
+  splashRing.size = (8+57*rippleAge,3+10*rippleAge)
+  splashRing.opacity = if t < hit { 0 } else { 1-rippleAge }
+
+  // 三颗随后落向伞面的雨各有自己的起落。淡出后一颗，再选下一颗。
+  let stage = if t < 9.8 { 0 } else { if t < 14.25 { 1 } else { 2 } }
+  let release = 5.97+stage*4.45
+  let age = t-release
+  let flight = 2.0
+  let elapsed = clamp(age,0,flight)
+  let testedSpeed = if stage == 0 { walk_speed } else { if stage == 1 { wind_speed } else { finalSpeed } }
+  let active = clamp(age/0.18,0,1)*(1-clamp((age-2.47)/0.22,0,1))
+  let followInk = active*clamp((age-0.18)/0.25,0,1)
+  let anchorX = px+13
+  let impactY = if stage == 1 { 245 } else { 244 }
+  let rise = flight*fall_speed*scene_rate
+  let side = (testedSpeed-wind_speed)*scene_rate
+  let startY = impactY-rise
+  let dotX = anchorX+side*(flight-elapsed)
+  let dotY = startY+elapsed*fall_speed*scene_rate
+  let footX = anchorX-testedSpeed*scene_rate*max(age,0)
+  let stepEnd = footX+testedSpeed*scene_rate*elapsed
+  let exposure = active*clamp((elapsed-0.25)/0.5,0,1)
+  pastWalker.at = (footX-13,447)
+  pastWalker.opacity = exposure*0.33
+  shoePrint.at = (footX,548)
+  shoePrint.opacity = exposure*0.86
+  humanStep.from = (footX,554)
+  humanStep.to = (stepEnd,554)
+  humanStep.opacity = exposure*0.72
+  originRim.at = (anchorX+side*flight,startY)
+  originCut.at = (anchorX+side*flight,startY)
+  originRim.opacity = followInk
+  originCut.opacity = followInk
+  trail.from = (anchorX+side*flight,startY)
+  trail.to = (dotX,dotY)
+  trail.opacity = followInk
+  beadRim.at = (dotX,dotY)
+  bead.at = (dotX,dotY)
+  beadRim.opacity = active
+  bead.opacity = active
+  for i in dashes {
+    guide[i].from = (anchorX,startY+13*i)
+    guide[i].to = (anchorX,startY+13*i+6)
+    guide[i].opacity = active*0.56
+  }
+  // camV 是场景变量 cam 对影片时间的导数；地面标志在屏幕上以 -camV*scene_rate 平移。
+  // 三支箭头的正号都指街道右方，镜头接管时也保留读数。
+  let walkVecSpeed = v
+  let walkVecStart = px+76
+  let walkVecRow = 432
+  let walkVecLen = walkVecSpeed*velocity_scale
+  let walkVecEnd = walkVecStart+walkVecLen
+  let walkVecWingX = walkVecEnd-min(10,walkVecLen*0.42)
+  let walkVecWingY = min(6,walkVecLen*0.26)
+  let walkVecMoving = if walkVecSpeed>0.00001 { 1 } else { 0 }
+  walkVecBar.from = (walkVecStart,walkVecRow)
+  walkVecBar.to = (walkVecEnd,walkVecRow)
+  walkVecTop.from = (walkVecWingX,walkVecRow-walkVecWingY)
+  walkVecTop.to = (walkVecEnd,walkVecRow)
+  walkVecBase.from = (walkVecWingX,walkVecRow+walkVecWingY)
+  walkVecBase.to = (walkVecEnd,walkVecRow)
+  walkVecBar.opacity = walkVecMoving
+  walkVecTop.opacity = walkVecMoving
+  walkVecBase.opacity = walkVecMoving
+  walkVecStill.at = (walkVecStart,walkVecRow)
+  walkVecStill.opacity = 1-walkVecMoving
+  walkVecLabel.at = (walkVecStart+max(45,walkVecLen/2),walkVecRow-24)
+  walkVecLabel.text = if walkVecSpeed>0.00001 && walkVecSpeed<0.05 { rainCopy.walkSlow } else { format("{} {:.1} m/s",rainCopy.walkLabel,walkVecSpeed) }
+  let camVecSpeed = camV
+  let camVecStart = 939
+  let camVecRow = 660
+  let camVecLen = camVecSpeed*velocity_scale
+  let camVecEnd = camVecStart+camVecLen
+  let camVecWingX = camVecEnd-min(10,camVecLen*0.42)
+  let camVecWingY = min(6,camVecLen*0.26)
+  // 零速原点逐渐让位，箭杆仍严格按对地速度定长。
+  let camVecReveal = clamp(camVecLen/10,0,1)
+  let camVecMoving = camVecReveal*camVecReveal*(3-2*camVecReveal)
+  camVecBar.from = (camVecStart,camVecRow)
+  camVecBar.to = (camVecEnd,camVecRow)
+  camVecTop.from = (camVecWingX,camVecRow-camVecWingY)
+  camVecTop.to = (camVecEnd,camVecRow)
+  camVecBase.from = (camVecWingX,camVecRow+camVecWingY)
+  camVecBase.to = (camVecEnd,camVecRow)
+  camVecBar.opacity = camVecMoving
+  camVecTop.opacity = camVecMoving
+  camVecBase.opacity = camVecMoving
+  camVecStill.at = (camVecStart,camVecRow)
+  camVecStill.opacity = 1-camVecMoving
+  camVecLabel.at = (996,camVecRow-24)
+  camVecLabel.text = format("{} {:.1} m/s",rainCopy.cameraLabel,camVecSpeed)
+  caption.text = if t < 2.50 { rainCopy.ground } else {
+    if t < 3.90 { rainCopy.follow } else {
+    if t < 5.97 { rainCopy.matched } else {
+    if t < 9.55 { rainCopy.rainFaster } else {
+    if t < 14.0 { if v < wind_speed { rainCopy.speedUp } else { rainCopy.allEqual } } else {
+    if t < 14.55 { rainCopy.compare } else {
+    if t < 17.50 { if finalSpeed>wind_speed { rainCopy.runnerFaster } else { if finalSpeed<wind_speed { rainCopy.runnerSlower } else { rainCopy.runnerEqual } } } else {
+    if finalSpeed>wind_speed { rainCopy.tiltForward } else { if finalSpeed<wind_speed { rainCopy.tiltBack } else { rainCopy.stayUpright } } } } } } } } }
+}
