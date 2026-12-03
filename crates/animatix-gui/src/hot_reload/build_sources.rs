@@ -21,6 +21,12 @@ impl BuildSourceWatcher {
         self.retry_at
     }
 
+    pub(crate) fn set_repaint(&self, ctx: egui::Context) {
+        if let Some(events) = &self.events {
+            events.set_repaint(ctx);
+        }
+    }
+
     /// Return whether the document should compare its build source observations with disk.
     pub(crate) fn update(
         &mut self,

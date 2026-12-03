@@ -152,6 +152,12 @@ impl GuiShell {
             self.preview_store.preview_dirty = true;
             return;
         }
+        if response.entry_observation.changed(&path)
+            || self.plugin_manager.explicit_plugin_paths() != open.plugins.explicit_plugin_paths()
+        {
+            self.command_open_file(path, open.position);
+            return;
+        }
         let document = match response.result {
             Ok(document) => document,
             Err(error) => {
@@ -164,10 +170,6 @@ impl GuiShell {
                 return;
             },
         };
-        if self.plugin_manager.explicit_plugin_paths() != open.plugins.explicit_plugin_paths() {
-            self.command_open_file(path, open.position);
-            return;
-        }
         self.plugin_manager = open.plugins;
         file::apply_loaded_document(
             &mut self.document_store,
@@ -176,6 +178,7 @@ impl GuiShell {
             &mut self.ui_store,
             &self.plugin_manager,
             document,
+            response.entry_observation,
         );
         if let Some((line, column)) = open.position {
             self.command_scroll_to_line(line, column);
@@ -439,6 +442,30 @@ mod tests {
     use crate::app::test_support::TestTempDir;
 
     use super::*;
+
+    #[test]
+    fn open_retries_when_the_entry_changes_before_acceptance() {
+        let dir = TestTempDir::new("open-entry-replaced");
+        let current = dir.path().join("current.amx");
+        let requested = dir.path().join("requested.amx");
+        let replacement = dir.path().join("replacement.tmp");
+        std::fs::write(&current, "#0s\ncurrent: Rect\n").unwrap();
+        std::fs::write(&requested, "#0s\nold: Rect\n").unwrap();
+        let mut shell = GuiShell::load(current.clone(), false);
+        shell.handle_action(Command::OpenFile(requested.clone()).into());
+        let response = shell.load_worker.wait_for_response();
+        let updated = "#0s\nfresh: Rect\n";
+        std::fs::write(&replacement, updated).unwrap();
+        std::fs::rename(replacement, &requested).unwrap();
+        shell.complete_open(response);
+
+        assert_eq!(shell.document_store.source.file_path(), current);
+        let response = shell.load_worker.wait_for_response();
+        shell.complete_open(response);
+        assert!(shell.pending_open.is_none());
+        assert_eq!(shell.document_store.source.file_path(), requested);
+        assert_eq!(shell.document_store.source.text(), updated);
+    }
 
     #[test]
     fn reload_keeps_pending_recovery_until_user_decides() {

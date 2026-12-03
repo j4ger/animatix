@@ -38,14 +38,10 @@ pub fn discover_manifest_sources(
     workspace_root: Option<&Path>,
     explicit_paths: &[PathBuf],
 ) -> Vec<ManifestSource> {
-    let mut sources = Vec::new();
-    let mut seen = HashSet::new();
-    for manifest_path in discover_manifest_paths(document_dir, workspace_root, explicit_paths) {
-        if let Some(source) = load_source(&manifest_path, &mut seen) {
-            sources.push(source);
-        }
-    }
-    sources
+    discover_manifest_paths(document_dir, workspace_root, explicit_paths)
+        .iter()
+        .filter_map(|path| load_manifest_source(path).ok())
+        .collect()
 }
 
 /// Discover all manifest file paths without parsing them.
@@ -93,7 +89,7 @@ pub fn load_manifest_source(path: &Path) -> Result<ManifestSource, ManifestIssue
     })?;
     Ok(ManifestSource {
         path: path.to_path_buf(),
-        fingerprint: fingerprint_manifest(path, &manifest),
+        fingerprint: fingerprint_manifest(path, &source, &manifest),
         manifest,
     })
 }
@@ -141,25 +137,9 @@ fn is_manifest_file(path: &Path) -> bool {
     path.is_file() && is_manifest_filename(path)
 }
 
-fn load_source(path: &Path, seen: &mut HashSet<PathBuf>) -> Option<ManifestSource> {
-    let key = normalized_key(path);
-    if !seen.insert(key) {
-        return None;
-    }
-    let source = fs::read_to_string(path).ok()?;
-    let manifest = ExtensionManifest::from_toml(&source).ok()?;
-    Some(ManifestSource {
-        path: path.to_path_buf(),
-        fingerprint: fingerprint_manifest(path, &manifest),
-        manifest,
-    })
-}
-
-fn fingerprint_manifest(path: &Path, manifest: &ExtensionManifest) -> u64 {
+fn fingerprint_manifest(path: &Path, source: &str, manifest: &ExtensionManifest) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    if let Ok(source) = fs::read(path) {
-        source.hash(&mut hasher);
-    }
+    source.hash(&mut hasher);
     if let Some(library) = manifest.library.as_deref() {
         let library_path = path.parent().unwrap_or_else(|| Path::new(".")).join(library);
         match fs::metadata(library_path) {
@@ -231,21 +211,16 @@ mod tests {
     fn fingerprint_changes_when_manifest_or_library_changes() {
         let document = tempfile::tempdir().unwrap();
         let manifest_path = write_manifest(document.path(), "lib.amx-plugin.toml");
-        let first = fingerprint_manifest(
+        let initial = load_manifest_source(&manifest_path).unwrap().fingerprint;
+        fs::write(
             &manifest_path,
-            &ExtensionManifest::from_toml(
-                &fs::read_to_string(&manifest_path).expect("read manifest"),
-            )
-            .expect("parse manifest"),
-        );
-        fs::write(&manifest_path, "[[primitives]]\ntype_name = \"Dial\"\n").expect("rewrite");
-        let second = fingerprint_manifest(
-            &manifest_path,
-            &ExtensionManifest::from_toml(
-                &fs::read_to_string(&manifest_path).expect("read manifest"),
-            )
-            .expect("parse manifest"),
-        );
-        assert_ne!(first, second);
+            "library = \"plugin.so\"\n[[primitives]]\ntype_name = \"Dial\"\n",
+        )
+        .unwrap();
+        let rewritten = load_manifest_source(&manifest_path).unwrap().fingerprint;
+        assert_ne!(initial, rewritten);
+
+        fs::write(document.path().join("plugin.so"), "library bytes").unwrap();
+        assert_ne!(rewritten, load_manifest_source(&manifest_path).unwrap().fingerprint);
     }
 }

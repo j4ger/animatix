@@ -46,9 +46,10 @@ impl WorkspaceStore {
     }
 
     pub(crate) fn set_file_repaint(&mut self, ctx: egui::Context) {
-        if let Some(reloader) = &self.hot_reloader {
+        if let Some(reloader) = &mut self.hot_reloader {
             reloader.set_repaint(ctx.clone());
         }
+        self.build_source_watch.set_repaint(ctx.clone());
         self.file_repaint = Some(ctx);
     }
 
@@ -60,19 +61,23 @@ impl WorkspaceStore {
             .min()
     }
 
-    pub(crate) fn watch_document(&mut self, path: &Path) {
-        let result = match self.hot_reloader.as_mut() {
-            Some(reloader) => reloader.update_watched_file(path),
-            None => HotReloader::new(path).map(|reloader| {
+    pub(crate) fn watch_document(
+        &mut self,
+        path: &Path,
+        observation: Option<animatix_syntax::module::DiskSource>,
+    ) {
+        match HotReloader::with_observation(path, observation) {
+            Ok(mut reloader) => {
                 if let Some(ctx) = &self.file_repaint {
                     reloader.set_repaint(ctx.clone());
                 }
                 self.hot_reloader = Some(reloader);
-            }),
-        };
-        self.hot_reload_error = result.err();
-        if self.hot_reload_error.is_some() {
-            self.hot_reloader = None;
+                self.hot_reload_error = None;
+            },
+            Err(error) => {
+                self.hot_reloader = None;
+                self.hot_reload_error = Some(error);
+            },
         }
     }
 

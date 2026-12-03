@@ -76,6 +76,7 @@ pub(crate) fn apply_loaded_document(
     ui_store: &mut UiStore,
     plugin_manager: &DocumentPluginManager,
     mut document: DocumentSession,
+    entry_observation: animatix_syntax::module::DiskSource,
 ) {
     preview_store.pending_rebuild_at = None;
     preview_store.quiet_rebuild = None;
@@ -101,7 +102,7 @@ pub(crate) fn apply_loaded_document(
     );
     document_store.history.undo_stack.clear();
     document_store.history.redo_stack.clear();
-    workspace_store.watch_document(&path);
+    workspace_store.watch_document(&path, Some(entry_observation));
     document_store.clear_snapshots();
     document_store
         .publish_rebuild_result(document_store.source.document.last_rebuild_error.is_none());
@@ -114,19 +115,7 @@ pub(crate) fn apply_loaded_document(
             .display(ui_store.view.language)
             .into_owned(),
     ));
-    let plugin_issues = plugin_manager.snapshot().issues;
-    if !plugin_issues.is_empty() {
-        let message = plugin_issues
-            .iter()
-            .map(|issue| {
-                issue
-                    .path
-                    .as_ref()
-                    .map(|path| format!("{}: {}", path.display(), issue.message))
-                    .unwrap_or_else(|| issue.message.clone())
-            })
-            .collect::<Vec<_>>()
-            .join("; ");
+    if let Some(message) = plugin_manager.snapshot().issue_summary() {
         ui_store.toasts.push(Toast::warning(
             StatusText::message("gui-file-plugin-load", [("detail", message)])
                 .display(ui_store.view.language)
@@ -286,7 +275,7 @@ fn rebind_workspace_to_saved_document(
 
     reveal_workspace_file(workspace_store, path, true);
 
-    workspace_store.watch_document(path);
+    workspace_store.watch_document(path, None);
 
     let plugin_workspace_root = crate::app::file_tree::workspace_root_for(path);
     plugin_manager.set_document(path.to_path_buf(), plugin_workspace_root.clone());

@@ -16,14 +16,6 @@ impl DocumentSession {
         self.cached_expanded = None;
     }
 
-    pub fn reload_from_disk(&mut self) -> Result<(), GuiError> {
-        let path = self.file_path.clone();
-        self.source_text =
-            fs::read_to_string(&path).map_err(|err| GuiError::Io { path, source: err })?;
-        self.is_dirty = false;
-        Ok(())
-    }
-
     pub fn save_to_disk(&mut self) -> Result<(), GuiError> {
         let path = self.file_path.clone();
         atomic_write(&path, &self.source_text)?;

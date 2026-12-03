@@ -259,5 +259,8 @@ effects owned by the failed plugin install.
 - GUI plugin contexts are per document and swapped atomically after a successful
   reload. The editor feeds merged manifests to the analyzer; LSP uses the same
   manifest discovery and stays independent of the runtime engine.
+- Restart Studio after replacing a loaded native library at the same path on
+  Linux. The dynamic loader can reuse the existing library while a preview,
+  rebuild, or export still holds it.
 - CLI accepts `--plugin` manifests and native libraries. The analyzer and LSP
   consume descriptor metadata without loading native code.

@@ -10,6 +10,7 @@ use std::thread;
 
 use animatix::extension_context::ExtensionContext;
 use animatix_analyzer::ExtensionManifest;
+use animatix_syntax::module::DiskSource;
 use crossbeam_channel::{Receiver, Sender};
 
 use super::DocumentSession;
@@ -32,6 +33,7 @@ pub struct LoadRequest {
 pub struct LoadResponse {
     pub token: LoadToken,
     pub path: PathBuf,
+    pub(crate) entry_observation: DiskSource,
     pub result: Result<DocumentSession, GuiError>,
 }
 
@@ -113,6 +115,7 @@ impl LoadWorker {
 
     fn worker_loop(request_rx: Receiver<LoadRequest>, response_tx: Sender<LoadResponse>) {
         while let Ok(request) = request_rx.recv() {
+            let entry_observation = DiskSource::capture(&request.path);
             let result = DocumentSession::load_with_extension(
                 request.path.clone(),
                 request.extension_context,
@@ -122,6 +125,7 @@ impl LoadWorker {
             let response = LoadResponse {
                 token: request.token,
                 path: request.path,
+                entry_observation,
                 result,
             };
             if response_tx.send(response).is_err() {

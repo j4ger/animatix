@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::i18n::StatusText;
 use crate::app::*;
 
 impl GuiShell {
@@ -16,57 +17,48 @@ impl GuiShell {
                 app_time + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
             );
         }
-        if let Some(ref mut reloader) = self.workspace_store.hot_reloader {
-            match reloader.update(app_time) {
-                ReloadStatus::ShouldReload { path: _ } => {
-                    // A local save also emits a filesystem event.
-                    if std::fs::read_to_string(self.document_store.source.file_path())
-                        .is_ok_and(|disk| disk == self.document_store.source.text())
-                    {
-                        return;
-                    }
-                    if self.document_store.source.document.is_dirty {
-                        if !self.ui_store.unsaved_changes.is_open {
-                            self.ui_store.unsaved_changes.open(
-                                crate::app::i18n::StatusText::message(
-                                    "gui-unsaved-external-change",
-                                    [],
-                                ),
-                                Command::Reload.into(),
-                            );
-                        }
-                        return;
-                    }
-                    if let Err(err) = self.document_store.source.document.reload_from_disk() {
-                        self.preview_store.preview.error = Some(err.to_string());
-                        self.preview_store.preview.set_status_error(
-                            crate::app::i18n::StatusText::message(
-                                "gui-status-hot-reload-failed",
-                                [],
-                            ),
-                        );
-                    } else {
-                        self.document_store.source.mark_saved();
-                        self.document_store.source.source_epoch =
-                            self.document_store.source.epoch().next();
-                        self.document_store.source.editor.set_document(
-                            &self.document_store.source.document.file_path,
-                            self.document_store.source.document.source_text.clone(),
-                        );
-                        self.workspace_store.last_reload_time = Some(app_time);
-                        self.preview_store.preview.status =
-                            crate::app::i18n::StatusText::message("gui-status-file-reloaded", []);
-                        self.preview_store.preview.error = None;
-                        self.preview_store.pending_rebuild_at = Some(
-                            std::time::Instant::now()
-                                + std::time::Duration::from_millis(
-                                    self.ui_store.rebuild_debounce_ms,
-                                ),
-                        );
-                    }
-                },
-                ReloadStatus::NoChange => {},
+        let Some(ReloadStatus::ShouldReload { path }) = self
+            .workspace_store
+            .hot_reloader
+            .as_mut()
+            .map(|reloader| reloader.update(app_time))
+        else {
+            return;
+        };
+        let disk = std::fs::read_to_string(&path);
+        let source = &mut self.document_store.source;
+        if disk.as_ref().is_ok_and(|text| text == source.text()) {
+            return;
+        }
+        if source.is_dirty() {
+            if !self.ui_store.unsaved_changes.is_open {
+                self.ui_store.unsaved_changes.open(
+                    StatusText::message("gui-unsaved-external-change", []),
+                    Command::Reload.into(),
+                );
             }
+            return;
+        }
+        match disk {
+            Ok(text) => {
+                source.editor.set_document(&source.document.file_path, text);
+                source.sync_from_editor();
+                source.mark_saved();
+                self.workspace_store.last_reload_time = Some(app_time);
+                self.preview_store.preview.status =
+                    StatusText::message("gui-status-file-reloaded", []);
+                self.preview_store.preview.error = None;
+                self.preview_store.pending_rebuild_at = Some(
+                    app_time + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
+                );
+            },
+            Err(source) => {
+                let error = crate::error::GuiError::Io { path, source };
+                self.preview_store.preview.error = Some(error.to_string());
+                self.preview_store
+                    .preview
+                    .set_status_error(StatusText::message("gui-status-hot-reload-failed", []));
+            },
         }
     }
 
@@ -92,6 +84,8 @@ impl GuiShell {
             workspace_root.clone(),
             plugin_paths,
         );
+        let entry_observation =
+            (!show_welcome).then(|| animatix_syntax::module::DiskSource::capture(&initial_path));
         let (mut document, error, is_welcome) = if show_welcome {
             // No recent file persisted — show welcome screen
             let doc = DocumentSession::from_error(initial_path.clone());
@@ -129,7 +123,7 @@ impl GuiShell {
         let (hot_reloader, hot_reload_error) = if is_welcome {
             (None, None)
         } else {
-            match HotReloader::new(&document.file_path) {
+            match HotReloader::with_observation(&document.file_path, entry_observation) {
                 Ok(reloader) => (Some(reloader), None),
                 Err(err) => (None, Some(err)),
             }
@@ -222,19 +216,7 @@ impl GuiShell {
             shell.document_store.history.undo_limit = s.undo_limit;
         }
 
-        let plugin_issues = shell.plugin_manager.snapshot().issues;
-        if !plugin_issues.is_empty() {
-            let message = plugin_issues
-                .iter()
-                .map(|issue| {
-                    issue
-                        .path
-                        .as_ref()
-                        .map(|path| format!("{}: {}", path.display(), issue.message))
-                        .unwrap_or_else(|| issue.message.clone())
-                })
-                .collect::<Vec<_>>()
-                .join("; ");
+        if let Some(message) = shell.plugin_manager.snapshot().issue_summary() {
             shell.ui_store.toasts.push(Toast::warning(
                 crate::app::i18n::StatusText::message(
                     "gui-file-plugin-load",

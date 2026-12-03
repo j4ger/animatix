@@ -478,6 +478,9 @@ Desktop file notifications rebuild scenes when AMX imports or local SVG, image,
 audio, transcript, project text, and font inputs change, including missing files
 that appear later. Export submission checks the recorded file versions directly
 because notifications may still be queued.
+Changes to the open AMX file reload clean editor text and prompt before replacing
+unsaved edits. An asynchronous open retries if its entry file changes before the
+result is installed.
 
 Keep source, derived build state and workspace view state separate. The unused
 semantic AST-edit API has been retired. Any future timing-writeback design must

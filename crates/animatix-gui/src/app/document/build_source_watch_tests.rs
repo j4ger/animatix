@@ -189,6 +189,7 @@ fn import_events_wake_an_idle_editor_until_removed_from_the_build() {
     project.change(RED);
     let mut shell = project.open();
     let ctx = egui::Context::default();
+    shell.check_hot_reload(Instant::now());
     let settle_repaint = || {
         for _ in 0..3 {
             ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
@@ -200,7 +201,6 @@ fn import_events_wake_an_idle_editor_until_removed_from_the_build() {
         let _ = repaint.send(());
     });
     shell.workspace_store.set_file_repaint(ctx.clone());
-    shell.check_hot_reload(Instant::now());
     assert!(shell.workspace_store.next_file_check().is_none());
 
     project.change(BLUE);

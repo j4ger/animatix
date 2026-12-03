@@ -126,32 +126,21 @@ impl GuiShell {
         self.preview_store.preview.error = error;
     }
 
-    /// Apply a plugin reload to the current document and schedule a rebuild.
     pub(crate) fn apply_plugin_reload(&mut self) {
-        let context = self.plugin_manager.context();
-        let manifest = self.plugin_manager.manifest();
         let epoch = self.plugin_manager.epoch();
-        self.document_store
-            .source
-            .document
-            .set_extension_context(context, manifest, epoch);
-        self.preview_store.pending_rebuild_at = Some(
-            std::time::Instant::now()
-                + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
-        );
-        let issues = self.plugin_manager.snapshot().issues;
-        if !issues.is_empty() {
-            let message = issues
-                .iter()
-                .map(|issue| {
-                    issue
-                        .path
-                        .as_ref()
-                        .map(|path| format!("{}: {}", path.display(), issue.message))
-                        .unwrap_or_else(|| issue.message.clone())
-                })
-                .collect::<Vec<_>>()
-                .join("; ");
+        let document = &mut self.document_store.source.document;
+        if document.plugin_epoch != epoch {
+            document.set_extension_context(
+                self.plugin_manager.context(),
+                self.plugin_manager.manifest(),
+                epoch,
+            );
+            self.preview_store.pending_rebuild_at = Some(
+                std::time::Instant::now()
+                    + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
+            );
+        }
+        if let Some(message) = self.plugin_manager.snapshot().issue_summary() {
             self.ui_store.toasts.push(Toast::warning(
                 crate::app::i18n::StatusText::message(
                     "gui-file-plugin-reload",

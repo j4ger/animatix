@@ -32,6 +32,21 @@ pub(crate) struct PluginSnapshot {
     pub plugin_names: Vec<String>,
 }
 
+impl PluginSnapshot {
+    pub(crate) fn issue_summary(&self) -> Option<String> {
+        (!self.issues.is_empty()).then(|| {
+            self.issues
+                .iter()
+                .map(|issue| match &issue.path {
+                    Some(path) => format!("{}: {}", path.display(), issue.message),
+                    None => issue.message.clone(),
+                })
+                .collect::<Vec<_>>()
+                .join("; ")
+        })
+    }
+}
+
 #[derive(Clone)]
 struct PluginState {
     context: Arc<ExtensionContext>,
@@ -186,26 +201,37 @@ impl DocumentPluginManager {
 
     fn reload_inner(&mut self, reusable: Option<&PluginState>) -> bool {
         let (sources, mut issues) = self.discover_sources();
+        if !issues.is_empty() {
+            if self.state.issues == issues {
+                return false;
+            }
+            for issue in &issues {
+                tracing::warn!("Invalid plugin manifest {:?}: {}", issue.path, issue.message);
+            }
+            self.state.issues = issues;
+            self.state.attempted_fingerprint = None;
+            return true;
+        }
+
         let fingerprint = fingerprint_sources(&sources);
-        if let Some(reusable) =
-            reusable.filter(|state| issues.is_empty() && state.fingerprint == fingerprint)
-        {
+        if let Some(reusable) = reusable.filter(|state| state.fingerprint == fingerprint) {
             // Reopening under the same manifests can keep the installed native libraries.
             self.state = reusable.clone();
             self.state.issues.clear();
             self.state.attempted_fingerprint = None;
             return true;
         }
-        if self.state.fingerprint == fingerprint
-            || self.state.attempted_fingerprint == Some(fingerprint)
-        {
+        if self.state.fingerprint == fingerprint {
+            self.state.attempted_fingerprint = None;
+            return !std::mem::take(&mut self.state.issues).is_empty();
+        }
+        if self.state.attempted_fingerprint == Some(fingerprint) {
             return false;
         }
 
         let (loader, plugin_names) = self.build_loader(&sources, &mut issues);
 
-        // An invalid library rejects the reload; keep the installed context.
-        if issues.iter().any(|issue| issue.path.is_some()) {
+        if !issues.is_empty() {
             let state = &mut self.state;
             state.issues = issues;
             state.attempted_fingerprint = Some(fingerprint);
@@ -253,17 +279,10 @@ impl DocumentPluginManager {
         ) {
             match load_manifest_source(&path) {
                 Ok(source) => sources.push(source),
-                Err(issue) => {
-                    tracing::warn!(
-                        "Failed to parse plugin manifest {}: {}",
-                        issue.path.display(),
-                        issue.message
-                    );
-                    issues.push(PluginIssue {
-                        path: Some(issue.path),
-                        message: issue.message,
-                    });
-                },
+                Err(issue) => issues.push(PluginIssue {
+                    path: Some(issue.path),
+                    message: issue.message,
+                }),
             }
         }
         (sources, issues)
@@ -487,6 +506,28 @@ mod tests {
         let mut manager = DocumentPluginManager::new(entry, dir.path().to_path_buf());
         let epoch = manager.epoch();
         assert!(!manager.reload());
+        assert_eq!(manager.epoch(), epoch);
+    }
+
+    #[test]
+    fn malformed_manifest_is_reported_and_removal_clears_the_issue_without_reloading() {
+        let dir = TestTempDir::new("malformed-plugin");
+        let mut manager =
+            DocumentPluginManager::new(dir.path().join("test.amx"), dir.path().into());
+        let context = manager.context();
+        let epoch = manager.epoch();
+        let path = dir.path().join("broken.amx-plugin.toml");
+        std::fs::write(&path, "[[primitives").unwrap();
+
+        assert!(manager.reload());
+        assert_eq!(manager.snapshot().issues[0].path.as_ref(), Some(&path));
+        assert!(!manager.reload());
+
+        std::fs::remove_file(&path).unwrap();
+        assert!(manager.reload());
+        assert!(manager.snapshot().issues.is_empty());
+        assert!(!manager.reload());
+        assert!(Arc::ptr_eq(&manager.context(), &context));
         assert_eq!(manager.epoch(), epoch);
     }
 }

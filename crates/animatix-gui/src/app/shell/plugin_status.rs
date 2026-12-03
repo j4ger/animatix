@@ -47,26 +47,24 @@ impl GuiShell {
         });
 
         let path_changed = remove_path.is_some() || add_path.is_some();
-        let mut paths = self.plugin_manager.explicit_plugin_paths().to_vec();
-        if let Some(path) = remove_path {
-            paths.retain(|existing| existing != &path);
-        }
-        if let Some(path) = add_path
-            && !paths.contains(&path)
-        {
-            paths.insert(0, path);
-        }
-        let changed = if reload || path_changed {
-            if reload && !path_changed {
-                self.plugin_manager.reload()
-            } else {
-                self.plugin_manager.set_explicit_plugin_paths(paths)
+        let changed = if path_changed {
+            let mut paths = self.plugin_manager.explicit_plugin_paths().to_vec();
+            if let Some(path) = remove_path {
+                paths.retain(|existing| existing != &path);
             }
+            if let Some(path) = add_path
+                && !paths.contains(&path)
+            {
+                paths.insert(0, path);
+            }
+            self.plugin_manager.set_explicit_plugin_paths(paths)
         } else {
-            false
+            reload && self.plugin_manager.reload()
         };
         if changed {
             self.apply_plugin_reload();
+        }
+        if path_changed {
             self.save_persistence();
         }
 
