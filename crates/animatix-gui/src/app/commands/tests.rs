@@ -195,21 +195,134 @@ outro: Text, text: "Outro"
     #[test]
     fn imported_diagnostic_jump_waits_for_the_matching_file_load() {
         use crate::app::test_support::TestTempDir;
-        use std::time::{Duration, Instant};
 
         let directory = TestTempDir::new("jump-to-declaration");
-        let imported = directory.path().join("parts.amx");
+        let current = plugin_scene(directory.path(), "current", "Current", true);
+        let earlier = plugin_scene(directory.path(), "earlier", "Earlier", true);
+        let imported = plugin_scene(directory.path(), "imported", "Imported", true);
         std::fs::write(&imported, "#0s\nrow: Group {\n  disk: Rect\n}\n").unwrap();
-        let mut shell = shell();
+        let mut shell = GuiShell::load(current.clone(), false);
+        shell
+            .ui_store
+            .selection
+            .selected_actors
+            .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "box"), true);
+        shell.handle_action(Command::OpenFileAt(earlier, 1, 0).into());
         shell.handle_action(Command::OpenFileAt(imported.clone(), 2, 2).into());
+        assert_eq!(shell.document_store.source.file_path(), current);
+        assert!(
+            shell
+                .plugin_manager
+                .manifest()
+                .primitives
+                .iter()
+                .any(|p| p.type_name == "Current")
+        );
+        finish_open(&mut shell);
+        assert_eq!(shell.document_store.source.file_path(), imported);
+        assert_eq!(shell.document_store.source.editor.highlighted_line, Some(2));
+        assert!(shell.ui_store.selection.selected_actors.is_empty());
+        let document = &shell.document_store.source.document;
+        assert!(document.raw_statements.is_some());
+        assert_eq!(document.extension_manifest, shell.plugin_manager.manifest());
+        assert_eq!(document.extension_manifest.primitives[0].type_name, "Imported");
+        assert!(std::sync::Arc::ptr_eq(
+            &document.extension_context,
+            &shell.plugin_manager.context()
+        ));
+    }
+
+    #[test]
+    fn failed_or_canceled_open_keeps_the_current_document_plugins() {
+        use crate::app::test_support::TestTempDir;
+
+        let directory = TestTempDir::new("open-with-plugins");
+        let current = plugin_scene(directory.path(), "current", "Current", true);
+        for (scene, exists, edit, save) in [
+            ("missing", false, false, false),
+            ("edited", true, true, false),
+            ("saved", true, true, true),
+        ] {
+            let requested = plugin_scene(directory.path(), scene, "Requested", exists);
+            let mut shell = GuiShell::load(current.clone(), false);
+            let manifest = shell.plugin_manager.manifest();
+            assert!(manifest.primitives.iter().any(|primitive| primitive.type_name == "Current"));
+
+            let rebuild = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            shell.preview_store.pending_rebuild_at = Some(rebuild);
+            shell.handle_action(Command::OpenFile(requested).into());
+            if edit {
+                shell.document_store.replace_text("#0s\nchanged: Rect\n".into());
+            }
+            if save {
+                shell.handle_action(Command::Save.into());
+            }
+            finish_open(&mut shell);
+
+            assert_eq!(shell.document_store.source.file_path(), current, "{scene}");
+            assert_eq!(shell.preview_store.pending_rebuild_at, Some(rebuild), "{scene}");
+            assert_eq!(shell.plugin_manager.manifest(), manifest, "{scene}");
+            assert_eq!(
+                shell.document_store.source.document.extension_manifest, manifest,
+                "{scene}"
+            );
+        }
+    }
+
+    #[test]
+    fn open_uses_explicit_plugins_changed_while_loading() {
+        use crate::app::test_support::TestTempDir;
+
+        let directory = TestTempDir::new("open-with-updated-plugin-paths");
+        let current = plugin_scene(directory.path(), "current", "Current", true);
+        let requested = plugin_scene(directory.path(), "requested", "Requested", true);
+        let explicit = plugin_scene(directory.path(), "explicit", "Explicit", false)
+            .with_file_name("scene.amx-plugin.toml");
+        let mut shell = GuiShell::load(current, false);
+        shell.handle_action(Command::OpenFile(requested.clone()).into());
+        assert!(shell.plugin_manager.set_explicit_plugin_paths(vec![explicit.clone()]));
+        shell.apply_plugin_reload();
+        finish_open(&mut shell);
+
+        assert_eq!(shell.document_store.source.file_path(), requested);
+        assert_eq!(shell.plugin_manager.explicit_plugin_paths(), &[explicit]);
+        let manifest = &shell.document_store.source.document.extension_manifest;
+        assert_eq!(*manifest, shell.plugin_manager.manifest());
+        assert!(manifest.primitives.iter().any(|p| p.type_name == "Explicit"));
+        assert!(manifest.primitives.iter().any(|p| p.type_name == "Requested"));
+        assert!(!manifest.primitives.iter().any(|p| p.type_name == "Current"));
+    }
+
+    fn plugin_scene(
+        root: &std::path::Path,
+        dir: &str,
+        primitive: &str,
+        exists: bool,
+    ) -> std::path::PathBuf {
+        let dir = root.join(dir);
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(
+            dir.join("scene.amx-plugin.toml"),
+            format!("[[primitives]]\ntype_name = \"{primitive}\"\n"),
+        )
+        .unwrap();
+        let path = dir.join("scene.amx");
+        if exists {
+            std::fs::write(&path, "#0s\nbox: Rect\n").unwrap();
+        }
+        path
+    }
+
+    fn finish_open(shell: &mut GuiShell) {
+        use std::time::{Duration, Instant};
+
         assert!(shell.pending_open.is_some());
         let deadline = Instant::now() + Duration::from_secs(15);
         while shell.pending_open.is_some() && Instant::now() < deadline {
             shell.prepare_frame();
             std::thread::sleep(Duration::from_millis(10));
         }
-        assert_eq!(shell.document_store.source.file_path(), imported);
-        assert_eq!(shell.document_store.source.editor.highlighted_line, Some(2));
+        assert!(shell.pending_open.is_none(), "load did not finish");
     }
 
     #[test]

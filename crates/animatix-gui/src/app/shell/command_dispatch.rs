@@ -2,6 +2,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use super::*;
+use crate::app::PendingOpen;
+use crate::app::document::load_worker::LoadResponse;
 use crate::app::i18n::{self, StatusText};
 
 impl GuiShell {
@@ -103,20 +105,25 @@ impl GuiShell {
             );
             return vec![];
         }
-        match file::submit_open_file(&mut self.load_worker, &mut self.plugin_manager, path.clone())
-        {
+        let workspace = crate::app::file_tree::workspace_root_for(&path);
+        let plugins = self.plugin_manager.for_document(path.clone(), workspace.clone());
+        match self.load_worker.submit(
+            path.clone(),
+            plugins.context(),
+            plugins.manifest(),
+            Some(workspace),
+        ) {
             Ok(token) => {
-                self.pending_open = Some((token, position));
-                // Abandon the old document's in-flight rebuild before installing the new snapshot.
-                self.preview_store.pending_rebuild_at = None;
-                self.preview_store.quiet_rebuild = None;
-                self.preview_store.in_flight_rebuild = None;
-                self.preview_store.preview.error = None;
-                self.preview_store.preview.status = crate::app::i18n::StatusText::message(
+                self.pending_open = Some(PendingOpen {
+                    token,
+                    position,
+                    source_epoch: self.document_store.source.epoch(),
+                    plugins,
+                });
+                self.preview_store.preview.set_status_info(StatusText::message(
                     "gui-status-opening",
                     [("path", path.display().to_string())],
-                );
-                self.preview_store.preview_dirty = true;
+                ));
             },
             Err(err) => {
                 self.pending_open = None;
@@ -126,7 +133,54 @@ impl GuiShell {
                 ));
             },
         }
+        self.preview_store.preview_dirty = true;
         vec![]
+    }
+
+    pub(super) fn complete_open(&mut self, response: LoadResponse) {
+        let Some(open) = self.pending_open.take_if(|open| open.token == response.token) else {
+            return;
+        };
+        let path = response.path;
+        if self.document_store.source.epoch() != open.source_epoch
+            || self.document_store.source.is_dirty()
+        {
+            self.preview_store.preview.set_status_error(StatusText::message(
+                "gui-file-open-canceled",
+                [("path", path.display().to_string())],
+            ));
+            self.preview_store.preview_dirty = true;
+            return;
+        }
+        let document = match response.result {
+            Ok(document) => document,
+            Err(error) => {
+                self.preview_store.preview.error = Some(error.to_string());
+                self.preview_store.preview.set_status_error(StatusText::message(
+                    "gui-file-open-failed",
+                    [("path", path.display().to_string())],
+                ));
+                self.preview_store.preview_dirty = true;
+                return;
+            },
+        };
+        if self.plugin_manager.explicit_plugin_paths() != open.plugins.explicit_plugin_paths() {
+            self.command_open_file(path, open.position);
+            return;
+        }
+        self.plugin_manager = open.plugins;
+        file::apply_loaded_document(
+            &mut self.document_store,
+            &mut self.workspace_store,
+            &mut self.preview_store,
+            &mut self.ui_store,
+            &self.plugin_manager,
+            document,
+        );
+        if let Some((line, column)) = open.position {
+            self.command_scroll_to_line(line, column);
+        }
+        self.detect_recovery_prompt();
     }
 
     fn command_toggle_expand_dir(&mut self, path: PathBuf) -> Vec<Effect> {

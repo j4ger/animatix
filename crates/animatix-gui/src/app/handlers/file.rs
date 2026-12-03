@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use crate::app::commands::Effect;
 use crate::app::components::toast::{Toast, ToastLevel};
 use crate::app::document::DocumentSession;
-use crate::app::document::load_worker::{LoadResponse, LoadToken, LoadWorker};
 use crate::app::document::plugins::DocumentPluginManager;
 use crate::app::document::rebuild::{RebuildResponse, RebuildWorker};
 use crate::app::document::timeline_diff::{
@@ -70,81 +69,19 @@ pub(crate) fn sync_preview_from_document(
     preview_store.preview_dirty = true;
 }
 
-/// Retarget non-`Send` plugins on the UI thread, then queue reading, parsing,
-/// import expansion and the first build on the load worker.
-pub fn submit_open_file(
-    worker: &mut LoadWorker,
-    plugin_manager: &mut DocumentPluginManager,
-    path: PathBuf,
-) -> Result<LoadToken, String> {
-    let plugin_workspace_root = crate::app::file_tree::workspace_root_for(&path);
-    plugin_manager.set_document(path.clone(), plugin_workspace_root.clone());
-    worker.submit(
-        path,
-        plugin_manager.context(),
-        plugin_manager.manifest(),
-        Some(plugin_workspace_root),
-        plugin_manager.epoch(),
-    )
-}
-
-/// Apply a completed background load to the shell's document/workspace state.
-pub fn handle_open_file_response(
+pub(crate) fn apply_loaded_document(
     document_store: &mut DocumentStore,
     workspace_store: &mut WorkspaceStore,
     preview_store: &mut PreviewStore,
     ui_store: &mut UiStore,
-    plugin_manager: &mut DocumentPluginManager,
-    response: LoadResponse,
-) -> Vec<Effect> {
-    // An async load must not overwrite edits made after submission.
-    if document_store.source.is_dirty() {
-        preview_store.preview.set_status_error(StatusText::message(
-            "gui-file-open-canceled",
-            [("path", response.path.display().to_string())],
-        ));
-        preview_store.preview_dirty = true;
-        return vec![];
-    }
-    match response.result {
-        Ok(document) => apply_loaded_document(
-            document_store,
-            workspace_store,
-            preview_store,
-            ui_store,
-            plugin_manager,
-            response.plugin_epoch,
-            document,
-        ),
-        Err(error) => report_open_error(preview_store, &response.path, &error),
-    }
-}
-
-fn report_open_error(
-    preview_store: &mut PreviewStore,
-    path: &std::path::Path,
-    error: &crate::error::GuiError,
-) -> Vec<Effect> {
-    preview_store.preview.error = Some(error.to_string());
-    preview_store.preview.set_status_error(StatusText::message(
-        "gui-file-open-failed",
-        [("path", path.display().to_string())],
-    ));
-    preview_store.preview_dirty = true;
-    vec![]
-}
-
-fn apply_loaded_document(
-    document_store: &mut DocumentStore,
-    workspace_store: &mut WorkspaceStore,
-    preview_store: &mut PreviewStore,
-    ui_store: &mut UiStore,
-    plugin_manager: &mut DocumentPluginManager,
-    plugin_epoch: u64,
+    plugin_manager: &DocumentPluginManager,
     mut document: DocumentSession,
-) -> Vec<Effect> {
+) {
+    preview_store.pending_rebuild_at = None;
+    preview_store.quiet_rebuild = None;
+    preview_store.in_flight_rebuild = None;
     let path = document.file_path.clone();
-    document.set_plugin_epoch(plugin_epoch);
+    document.set_plugin_epoch(plugin_manager.epoch());
     // Only recompute workspace root if the file is outside the current workspace
     if !path.starts_with(&workspace_store.workspace_root) {
         let new_workspace_root = crate::app::file_tree::workspace_root_for(&path);
@@ -155,6 +92,7 @@ fn apply_loaded_document(
     reveal_workspace_file(workspace_store, &path, false);
     document_store.source.source_epoch = SourceEpoch::initial();
     document_store.source.document = document;
+    document_store.source.media_changed = false;
     document_store.source.mark_saved();
     ui_store.selection = crate::app::stores::ui_store::SelectionStore::new();
     document_store.source.editor.set_document(
@@ -198,7 +136,6 @@ fn apply_loaded_document(
     ui_store.view.welcome_open = false;
     save_app_state(&path);
     ui_store.recent_files = crate::app::persistence::load_recent_files();
-    vec![]
 }
 
 pub fn handle_switch_workspace(

@@ -26,14 +26,12 @@ pub struct LoadRequest {
     extension_context: Arc<ExtensionContext>,
     extension_manifest: ExtensionManifest,
     workspace_root: Option<PathBuf>,
-    plugin_epoch: u64,
 }
 
 /// The result of one background load.
 pub struct LoadResponse {
     pub token: LoadToken,
     pub path: PathBuf,
-    pub plugin_epoch: u64,
     pub result: Result<DocumentSession, GuiError>,
 }
 
@@ -79,7 +77,6 @@ impl LoadWorker {
         extension_context: Arc<ExtensionContext>,
         extension_manifest: ExtensionManifest,
         workspace_root: Option<PathBuf>,
-        plugin_epoch: u64,
     ) -> Result<LoadToken, String> {
         self.next_token += 1;
         let token = LoadToken(self.next_token);
@@ -89,7 +86,6 @@ impl LoadWorker {
             extension_context,
             extension_manifest,
             workspace_root,
-            plugin_epoch,
         };
         let Some(tx) = self.request_tx.as_ref() else {
             return Err("load worker is not running".to_string());
@@ -126,7 +122,6 @@ impl LoadWorker {
             let response = LoadResponse {
                 token: request.token,
                 path: request.path,
-                plugin_epoch: request.plugin_epoch,
                 result,
             };
             if response_tx.send(response).is_err() {
@@ -170,13 +165,11 @@ mod tests {
                 Arc::new(ExtensionContext::new()),
                 ExtensionManifest::default(),
                 Some(dir.path().to_path_buf()),
-                7,
             )
             .expect("submit load");
         let response = worker.wait_for_response();
         assert_eq!(response.token, token);
         assert_eq!(response.path, path);
-        assert_eq!(response.plugin_epoch, 7);
         let document = response.result.expect("valid document");
         assert!(document.timeline.is_some());
         assert!(document.source_text.contains("box:"));

@@ -48,7 +48,7 @@ impl GuiShell {
         });
 
         let path_changed = remove_path.is_some() || add_path.is_some();
-        let mut paths = self.plugin_manager.explicit_plugin_paths();
+        let mut paths = self.plugin_manager.explicit_plugin_paths().to_vec();
         if let Some(path) = remove_path {
             paths.retain(|existing| existing != &path);
         }
@@ -117,7 +117,7 @@ impl GuiShell {
         );
         ui.add_space(sp.base.space_2);
         let explicit = self.plugin_manager.explicit_plugin_paths();
-        for path in &explicit {
+        for path in explicit {
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(path.display().to_string())

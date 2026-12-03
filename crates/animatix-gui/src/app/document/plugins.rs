@@ -32,6 +32,7 @@ pub(crate) struct PluginSnapshot {
     pub plugin_names: Vec<String>,
 }
 
+#[derive(Clone)]
 struct PluginState {
     context: Arc<ExtensionContext>,
     manifest: ExtensionManifest,
@@ -59,7 +60,7 @@ impl DocumentPluginManager {
     /// Create a manager and load plugins for `document_path`.
     #[cfg(test)]
     pub(crate) fn new(document_path: PathBuf, workspace_root: PathBuf) -> Self {
-        Self::new_with_options(document_path, workspace_root, Vec::new(), Vec::new())
+        Self::new_with_options(document_path, workspace_root, Vec::new(), Vec::new(), None)
     }
 
     /// Create a manager with injected in-process plugins for tests.
@@ -69,7 +70,7 @@ impl DocumentPluginManager {
         workspace_root: PathBuf,
         plugins: Vec<Arc<dyn ExtensionPlugin>>,
     ) -> Self {
-        Self::new_with_options(document_path, workspace_root, Vec::new(), plugins)
+        Self::new_with_options(document_path, workspace_root, Vec::new(), plugins, None)
     }
 
     /// Create a manager with persisted explicit plugin paths.
@@ -78,7 +79,23 @@ impl DocumentPluginManager {
         workspace_root: PathBuf,
         explicit_plugin_paths: Vec<PathBuf>,
     ) -> Self {
-        Self::new_with_options(document_path, workspace_root, explicit_plugin_paths, Vec::new())
+        Self::new_with_options(
+            document_path,
+            workspace_root,
+            explicit_plugin_paths,
+            Vec::new(),
+            None,
+        )
+    }
+
+    pub(crate) fn for_document(&self, document_path: PathBuf, workspace_root: PathBuf) -> Self {
+        Self::new_with_options(
+            document_path,
+            workspace_root,
+            self.explicit_plugin_paths.clone(),
+            self.in_process_plugins.clone(),
+            Some(&self.state),
+        )
     }
 
     fn new_with_options(
@@ -86,6 +103,7 @@ impl DocumentPluginManager {
         workspace_root: PathBuf,
         explicit_plugin_paths: Vec<PathBuf>,
         in_process_plugins: Vec<Arc<dyn ExtensionPlugin>>,
+        reusable: Option<&PluginState>,
     ) -> Self {
         let mut manager = Self {
             document_path,
@@ -104,7 +122,7 @@ impl DocumentPluginManager {
             },
             last_check: Instant::now(),
         };
-        manager.reload();
+        manager.reload_inner(reusable);
         manager
     }
 
@@ -122,8 +140,8 @@ impl DocumentPluginManager {
     }
 
     /// Read explicit plugin paths.
-    pub(crate) fn explicit_plugin_paths(&self) -> Vec<PathBuf> {
-        self.explicit_plugin_paths.clone()
+    pub(crate) fn explicit_plugin_paths(&self) -> &[PathBuf] {
+        &self.explicit_plugin_paths
     }
 
     /// Clone the active extension context for a rebuild.
@@ -153,7 +171,7 @@ impl DocumentPluginManager {
 
     /// Force a reload and return true when any state changed.
     pub(crate) fn reload(&mut self) -> bool {
-        self.reload_inner()
+        self.reload_inner(None)
     }
 
     /// Poll manifest/library files for changes and reload when needed.
@@ -163,12 +181,21 @@ impl DocumentPluginManager {
             return false;
         }
         self.last_check = now;
-        self.reload_inner()
+        self.reload()
     }
 
-    fn reload_inner(&mut self) -> bool {
+    fn reload_inner(&mut self, reusable: Option<&PluginState>) -> bool {
         let (sources, mut issues) = self.discover_sources();
         let fingerprint = fingerprint_sources(&sources);
+        if let Some(reusable) =
+            reusable.filter(|state| issues.is_empty() && state.fingerprint == fingerprint)
+        {
+            // Reopening under the same manifests can keep the installed native libraries.
+            self.state = reusable.clone();
+            self.state.issues.clear();
+            self.state.attempted_fingerprint = None;
+            return true;
+        }
         if self.state.fingerprint == fingerprint
             || self.state.attempted_fingerprint == Some(fingerprint)
         {

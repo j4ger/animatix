@@ -64,28 +64,7 @@ impl GuiShell {
         }
 
         for response in self.load_worker.poll() {
-            let Some((_, position)) =
-                self.pending_open.take_if(|(token, _)| *token == response.token)
-            else {
-                continue;
-            };
-            let opened_path = response.path.clone();
-            let effects = crate::app::handlers::file::handle_open_file_response(
-                &mut self.document_store,
-                &mut self.workspace_store,
-                &mut self.preview_store,
-                &mut self.ui_store,
-                &mut self.plugin_manager,
-                response,
-            );
-            self.apply_effects(effects);
-            if let Some((line, column)) = position
-                && self.document_store.source.file_path() == opened_path
-            {
-                self.handle_command(Command::ScrollToLine(line, column));
-            }
-            // Offer recovery before autosave can overwrite the sidecar.
-            self.detect_recovery_prompt();
+            self.complete_open(response);
         }
     }
 

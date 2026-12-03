@@ -102,7 +102,7 @@ impl GuiShell {
                 theme_dir: self.ui_store.view.theme_dir.clone(),
                 theme_name: self.ui_store.view.theme_name.clone(),
                 shortcuts: self.ui_store.shortcut_overrides.clone(),
-                plugin_paths: self.plugin_manager.explicit_plugin_paths(),
+                plugin_paths: self.plugin_manager.explicit_plugin_paths().to_vec(),
             }),
         };
         if let Ok(serialized) =

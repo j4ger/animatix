@@ -1,8 +1,6 @@
 use animatix::timeline::SceneDimensions;
 
 use crate::app::commands::Effect;
-use crate::app::document::load_worker::LoadWorker;
-use crate::app::document::plugins::DocumentPluginManager;
 use crate::app::handlers::*;
 use crate::app::test_support::{
     TestTempDir, document_store_empty, document_store_loaded, preview_store, ui_store,
@@ -190,49 +188,6 @@ fn save_unchanged_text_does_not_lose_data() {
     let disk_content = std::fs::read_to_string(&path).unwrap();
     assert_eq!(disk_content, original_text, "disk content should match original");
     assert!(!document_store.source.document.is_dirty);
-}
-
-#[test]
-fn open_file_populates_document_state() {
-    let (mut document_store, mut preview_store, mut ui_store) = stores();
-    let mut workspace_store = workspace_store();
-
-    let dir = TestTempDir::new("open-file");
-    let path = dir.path().join("open_test.amx");
-    std::fs::write(&path, TEST_SOURCE).expect("write test source");
-    let mut plugin_manager = DocumentPluginManager::new(path.clone(), dir.path().to_path_buf());
-    ui_store
-        .selection
-        .selected_actors
-        .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "previous"), false);
-    let mut worker = LoadWorker::start();
-    let token = file::submit_open_file(&mut worker, &mut plugin_manager, path.clone()).unwrap();
-    let response = worker.wait_for_response();
-    assert_eq!(response.token, token);
-
-    file::handle_open_file_response(
-        &mut document_store,
-        &mut workspace_store,
-        &mut preview_store,
-        &mut ui_store,
-        &mut plugin_manager,
-        response,
-    );
-
-    assert_eq!(document_store.source.document.file_path, path);
-
-    assert!(!document_store.source.document.source_text.is_empty());
-    assert!(document_store.source.document.source_text.contains("box:"));
-
-    assert!(
-        document_store.source.document.raw_statements.is_some(),
-        "raw_statements should be parsed after open"
-    );
-
-    assert!(document_store.history.undo_stack.is_empty());
-    assert!(document_store.history.redo_stack.is_empty());
-
-    assert!(ui_store.selection.selected_actors.is_empty());
 }
 
 const MULTI_SCENE_SOURCE: &str = r#"
