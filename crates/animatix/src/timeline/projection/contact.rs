@@ -38,8 +38,8 @@ impl Timeline {
         frame: &crate::primitives::RenderFrame,
     ) -> Option<(f64, Affine)> {
         let t = frame.time_ms;
-        let (root, plane) = self.enclosing_model(receiver)?;
-        let (cam, pose, _) = self.model_pose_at(caster, t, Some(frame.overrides))?;
+        let (_, plane) = self.enclosing_model(receiver)?;
+        let (_, pose, _) = self.model_pose_at(caster, t, Some(frame.overrides))?;
         let (_, support, _) = self.model_pose_at(plane, t, Some(frame.overrides))?;
         if support.n[2] < 1. - 1e-7 {
             let diagnostic=Diagnostic::error(DiagnosticCode::InvalidPropertyValue,DiagnosticPhase::Render,
@@ -67,7 +67,6 @@ impl Timeline {
             return None;
         }
         at[2] = support.o[2];
-        let world = self.actor_point_transform(root, frame, true).0;
         // The footprint follows yaw while gravity keeps it horizontal. At a vertical
         // local X axis the horizontal projection of local Y determines heading.
         let mut u = [pose.u[0], pose.u[1], 0.];
@@ -75,12 +74,16 @@ impl Timeline {
             u = [pose.v[1], -pose.v[0], 0.];
         }
         u = math::unit(u);
-        let ground = Pose {
-            o: at,
-            u,
-            v: [-u[1], u[0], 0.],
-            n: Pose::ID.n,
-        };
-        Some((height.max(0.), world * cam.affine(ground)))
+        let v = [-u[1], u[0], 0.];
+        let [x, y, _] = support.local_point(at);
+        let stamp = Affine::new([
+            math::dot(support.u, u),
+            math::dot(support.v, u),
+            math::dot(support.u, v),
+            math::dot(support.v, v),
+            x,
+            y,
+        ]);
+        Some((height.max(0.), stamp))
     }
 }

@@ -34,8 +34,15 @@ impl SectionPlane {
         self.projected_normal[0] * point.x + self.projected_normal[1] * point.y - self.offset
     }
 
-    pub(super) fn keeps(self, point: Point, depth: f64) -> bool {
-        self.screen_distance(point) + self.projected_normal[2] * depth >= -EPSILON
+    pub(super) fn ray_equation(self, point: Point, inverse_distance: f64) -> (f64, f64) {
+        let screen = self.screen_distance(point);
+        let slope = self.projected_normal[2] - (screen + self.offset) * inverse_distance;
+        (screen, slope)
+    }
+
+    pub(super) fn keeps(self, point: Point, depth: f64, inverse_distance: f64) -> bool {
+        let (constant, slope) = self.ray_equation(point, inverse_distance);
+        constant + slope * depth >= -EPSILON
     }
 }
 
@@ -116,7 +123,14 @@ pub(super) fn classify_mesh(sections: Option<&[SectionPlane]>, pose: Pose, bound
     classify_model(sections, pose, center, |n| dot(half, n.map(f64::abs)))
 }
 
-pub(super) fn classify_piece(sections: Option<&[SectionPlane]>, geometry: &Geometry) -> Cut {
+pub(super) fn classify_piece(
+    sections: Option<&[SectionPlane]>,
+    geometry: &Geometry,
+    camera: Camera,
+) -> Cut {
+    if camera.is_perspective() && sections.is_some() {
+        return Cut::Intersects;
+    }
     classify(sections, |plane| match *geometry {
         Geometry::Stroke {
             from,
@@ -154,6 +168,9 @@ pub(super) fn classify_surface(
     camera: Camera,
     inverse: Affine,
 ) -> Cut {
+    if camera.is_perspective() && sections.is_some() {
+        return Cut::Intersects;
+    }
     classify(sections, |plane| {
         let bounds = surface.bounds;
         [

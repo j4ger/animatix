@@ -1,4 +1,4 @@
-//! Lower an opaque model to depth-tested quads. Keep the reference raster
+//! Lower a model to depth-tested quads. Keep the reference raster
 //! for picking, authored blending, displaced planes and unbounded exports.
 use super::super::{ModelSample, ProjectedGeometry};
 use super::*;
@@ -62,6 +62,7 @@ pub(super) fn collect(
                 section_planes: Vec::new(),
                 clip_positions: [[0.; 3]; 4],
                 artwork: None,
+                translucent: None,
             },
         };
         patch.ink.section_planes = clip_planes;
@@ -73,15 +74,12 @@ pub(super) fn collect(
         let mut local = Pose::face(face).expect("catalog box face");
         local.o = std::array::from_fn(|i| local.n[i] * dims[i] * 0.5);
         let face_pose = pose.compose(local);
-        if dot(camera.eye, face_pose.n) <= 0. {
+        if !camera.is_perspective() && color[3] == 1. && dot(camera.eye, face_pose.n) <= 0. {
             continue;
         }
         let transform = world * camera.affine(face_pose);
         let [w, h] = super::super::face_size(face, dims);
         let rect = Rect::from_center_size(Point::ORIGIN, (w, h));
-        let z = dot(camera.eye, face_pose.o);
-        let zx = dot(camera.eye, face_pose.u) * w * 0.5;
-        let zy = dot(camera.eye, face_pose.v) * h * 0.5;
         let shade = if g.flat {
             1.
         } else {
@@ -89,7 +87,7 @@ pub(super) fn collect(
         };
         let color = std::array::from_fn(|i| {
             if i == 3 {
-                1.
+                color[3]
             } else {
                 (color[i] * shade * 255.).floor() / 255.
             }
@@ -106,16 +104,13 @@ pub(super) fn collect(
             face,
             transform,
             ink: SpatialPatch {
-                corners: quad(
-                    transform,
-                    rect,
-                    [z - zx - zy, z + zx - zy, z - zx + zy, z + zx + zy],
-                ),
+                corners: model_quad(camera, world, face_pose, rect),
                 color,
                 shape: SpatialShape::Face,
                 section_planes: Vec::new(),
                 clip_positions: [[0.; 3]; 4],
                 artwork: None,
+                translucent: (color[3] < 1.).then_some(false),
             },
         };
         patch.ink.section_planes = clip_planes.clone();
@@ -144,6 +139,17 @@ pub(super) fn collect(
         patch.face = "";
         patches.push(patch);
     }
+}
+
+pub(super) fn model_quad(camera: Camera, world: Affine, pose: Pose, rect: Rect) -> [V3; 4] {
+    let [u, v] = [pose.u, pose.v];
+    [
+        (rect.x0, rect.y0),
+        (rect.x1, rect.y0),
+        (rect.x0, rect.y1),
+        (rect.x1, rect.y1),
+    ]
+    .map(|(x, y)| camera.canvas_vertex(add(pose.o, add(mul(u, x), mul(v, y))), world))
 }
 
 fn box_cap_mesh(dims: [f64; 3], planes: &[[f64; 4]], camera_eye: [f64; 3]) -> Option<SpatialMesh> {
@@ -323,6 +329,7 @@ pub(super) fn mount(
     scale: f64,
     pose: Pose,
     camera: Camera,
+    world: Affine,
     id: EntityId,
 ) -> bool {
     let Some(scene) = scene.face_local_ink(transform.inverse()) else {
@@ -357,19 +364,9 @@ pub(super) fn mount(
         };
         patch.ink.artwork = Some(art);
     } else {
-        let z = dot(camera.eye, pose.o);
-        let dx = dot(camera.eye, pose.u);
-        let dy = dot(camera.eye, pose.v);
-        let depths = [
-            (bounds.x0, bounds.y0),
-            (bounds.x1, bounds.y0),
-            (bounds.x0, bounds.y1),
-            (bounds.x1, bounds.y1),
-        ]
-        .map(|(x, y)| z + x * dx + y * dy);
         let mut patch = primitive(
             id,
-            quad(transform, bounds, depths),
+            model_quad(camera, world, pose, bounds),
             [0.; 4],
             SpatialShape::Plane {
                 include_equal: false,
@@ -386,6 +383,7 @@ pub(super) fn layer(
     bounds: Rect,
     scale: f64,
     quality: f64,
+    camera: Camera,
 ) -> Option<SpatialLayer> {
     let patches = items.patches.as_ref()?;
     if patches.is_empty() || patches.len() > MAX_PATCHES {
@@ -415,7 +413,8 @@ pub(super) fn layer(
         bounds: Affine::scale(1. / scale).transform_rect_bbox(physical),
         size,
         quality,
-        patches: super::plane_order::ordered(patches.iter().map(|p| &p.ink))?,
+        inverse_distance: camera.inverse_distance,
+        patches: super::plane_order::ordered(patches.iter().map(|p| &p.ink), camera)?,
     })
 }
 
@@ -436,6 +435,7 @@ fn primitive(
             section_planes: Vec::new(),
             clip_positions: [[0.; 3]; 4],
             artwork: None,
+            translucent: None,
         },
     }
 }
@@ -444,11 +444,13 @@ pub(super) fn line_piece(
     owner: EntityId,
     geo: &Geometry,
     world: Affine,
+    camera: Camera,
     color: [f32; 4],
 ) -> Option<Patch> {
     let vertex = |p: Point, z: f64| {
         let p = world * p;
-        [p.x, p.y, z]
+        let w = camera.weight(z);
+        [p.x * w, p.y * w, z]
     };
     match *geo {
         Geometry::Triangle {
@@ -526,9 +528,10 @@ pub(super) fn mesh(
             dot(axis, pose.o) + t,
         ]
     };
+    let canvas_row = |axis, t| row(sub(axis, mul(cam.eye, t * cam.inverse_distance)), t);
     let rows = [
-        row(add(mul(cam.right, a), mul(cam.down, c)), tx),
-        row(add(mul(cam.right, b), mul(cam.down, d)), ty),
+        canvas_row(add(mul(cam.right, a), mul(cam.down, c)), tx),
+        canvas_row(add(mul(cam.right, b), mul(cam.down, d)), ty),
         row(cam.eye, 0.),
     ];
     let ranges = rows.map(|r| {
@@ -543,6 +546,7 @@ pub(super) fn mesh(
         (min, max)
     });
     let [(x0, x1), (y0, y1), (z0, z1)] = ranges;
+    let model_bounds = data.bounds;
     let light = light.map(|l| [pose.u, pose.v, pose.n].map(|axis| dot(l, axis) as f32));
     let mut patch = primitive(
         owner,
@@ -557,5 +561,14 @@ pub(super) fn mesh(
     );
     patch.ink.section_planes =
         sections::gpu_clip_planes(sections, pose, scale).unwrap_or_else(|| vec![[f64::NAN; 4]]);
-    (patch, Rect::new(x0, y0, x1, y1))
+    let bounds = if cam.is_perspective() {
+        let points = std::array::from_fn(|i| {
+            let p = [0, 1, 2].map(|j| model_bounds[(i >> j) & 1][j]);
+            add(pose.o, pose.vector(mul(p, scale)))
+        });
+        cam.bounds(points, world)
+    } else {
+        Rect::new(x0, y0, x1, y1)
+    };
+    (patch, bounds)
 }

@@ -294,7 +294,7 @@ impl Interpolate for Option<Vec<crate::renderer::types::VelloPath>> {
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct GeometryTracks {
-    /// Local pose, camera or primitive geometry for an entity in an orthographic space.
+    /// Local pose, camera or primitive geometry for an entity in a model space.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")

@@ -3,7 +3,7 @@
 //! The overlay follows opaque solids and precedes mounted Plane artwork. On
 //! eligible GPU layers it runs the same depth queries at stroke samples only.
 use super::{
-    Contents, EntityId, SectionPlane, Solid, SolidPaint,
+    Camera, Contents, EntityId, SectionPlane, Solid,
     geometry::{Geometry, Vertex},
 };
 use crate::scene::Scene;
@@ -39,13 +39,16 @@ pub(super) struct SolidBins {
 }
 
 impl SolidBins {
-    pub(super) fn build(solids: &[(usize, Solid)]) -> Self {
+    pub(super) fn build(solids: &[(usize, Solid)], scopes: &[super::blend::OpacityScope]) -> Self {
         let mut bins = Self {
             cells: HashMap::new(),
             global: Vec::new(),
         };
-        for (index, (_, solid)) in solids.iter().enumerate() {
-            if !is_opaque_occluder(&solid.geometry) || !is_fully_opaque(&solid.paint) {
+        for (index, (order, solid)) in solids.iter().enumerate() {
+            if !is_opaque_occluder(&solid.geometry)
+                || !solid.paint.is_opaque()
+                || scopes.iter().any(|scope| scope.contains(*order))
+            {
                 continue;
             }
             let x0 = cell(solid.bounds.x0);
@@ -86,15 +89,6 @@ fn is_opaque_occluder(geometry: &Geometry) -> bool {
             | Geometry::Cylinder { .. }
             | Geometry::Triangle { .. }
     )
-}
-
-fn is_fully_opaque(paint: &SolidPaint) -> bool {
-    match paint {
-        SolidPaint::Constant(color) => color[3] == u8::MAX,
-        SolidPaint::BoxFaces { color, .. }
-        | SolidPaint::Lit { color, .. }
-        | SolidPaint::Textured { color, .. } => color[3] >= 1.0,
-    }
 }
 
 /// Record a projected stroke span after the same model sampling as its visible stroke.
@@ -141,6 +135,7 @@ pub(super) fn record(
 pub(super) fn paint_chunk(
     items: &Contents,
     bins: Option<&SolidBins>,
+    camera: Camera,
     world: Affine,
     bounds: Rect,
     scale: f64,
@@ -162,6 +157,7 @@ pub(super) fn paint_chunk(
             stroke,
             bins,
             &items.solids,
+            camera,
             world,
             clip_for_lines,
             scale,
@@ -210,6 +206,7 @@ fn append_hidden_dashes(
     stroke: &HiddenStroke,
     bins: &SolidBins,
     solids: &[(usize, Solid)],
+    camera: Camera,
     world: Affine,
     clip: Rect,
     scale: f64,
@@ -245,13 +242,14 @@ fn append_hidden_dashes(
         let mid = (t0 + t1) * 0.5;
         let local = stroke.from.point + local_delta * mid;
         let canvas = world * local;
-        let line_depth = stroke.from.depth + (stroke.to.depth - stroke.from.depth) * mid;
-        let source_kept = stroke
-            .sections
-            .as_deref()
-            .is_none_or(|sections| sections.iter().all(|section| section.keeps(local, line_depth)));
+        let line_depth = stroke.from.depth_at(stroke.to, mid);
+        let source_kept = stroke.sections.as_deref().is_none_or(|sections| {
+            sections
+                .iter()
+                .all(|section| section.keeps(local, line_depth, camera.inverse_distance))
+        });
         let hidden =
-            source_kept && hidden_by_solid(stroke, bins, solids, canvas, local, line_depth);
+            source_kept && hidden_by_solid(stroke, bins, solids, camera, canvas, local, line_depth);
         if hidden {
             run_start.get_or_insert(t0);
         } else if let Some(start) = run_start.take() {
@@ -269,6 +267,7 @@ fn hidden_by_solid(
     stroke: &HiddenStroke,
     bins: &SolidBins,
     solids: &[(usize, Solid)],
+    camera: Camera,
     canvas: Point,
     local: Point,
     line_depth: f64,
@@ -301,9 +300,11 @@ fn hidden_by_solid(
         if solid.id == stroke.actor || !solid.bounds.contains(canvas) {
             continue;
         }
-        if let Some((depth, _)) =
-            solid.geometry.intersect_sectioned(local, solid.sections.as_deref())
-            && (depth > line_depth + 1e-7 || (depth >= line_depth - 1e-7 && *order > stroke.order))
+        if let Some((depth, _)) = solid.geometry.intersect_sectioned(
+            local,
+            camera.inverse_distance,
+            solid.sections.as_deref(),
+        ) && (depth > line_depth + 1e-7 || (depth >= line_depth - 1e-7 && *order > stroke.order))
         {
             return true;
         }
@@ -372,7 +373,7 @@ fn clip_line(a: Point, b: Point, rect: Rect) -> Option<(f64, f64)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{SolidPaint, is_fully_opaque};
+    use super::super::SolidPaint;
     use crate::{
         scene::Draw,
         timeline::{DebugRenderOptions, SceneDimensions, Timeline, TrackAccessor},
@@ -513,15 +514,21 @@ line.hidden_stroke = hex_color("dfaa55")
 
     #[test]
     fn only_fully_opaque_solid_paints_hide_model_strokes() {
-        assert!(is_fully_opaque(&SolidPaint::Constant([1, 2, 3, u8::MAX])));
-        assert!(!is_fully_opaque(&SolidPaint::Constant([1, 2, 3, 254])));
-        assert!(is_fully_opaque(&SolidPaint::Lit {
-            color: [0.1, 0.2, 0.3, 1.0],
-            light: [0.0, 0.0, 1.0],
-        }));
-        assert!(!is_fully_opaque(&SolidPaint::Lit {
-            color: [0.1, 0.2, 0.3, 0.999],
-            light: [0.0, 0.0, 1.0],
-        }));
+        assert!(SolidPaint::Constant([1, 2, 3, u8::MAX]).is_opaque());
+        assert!(!SolidPaint::Constant([1, 2, 3, 254]).is_opaque());
+        assert!(
+            SolidPaint::Lit {
+                color: [0.1, 0.2, 0.3, 1.0],
+                light: [0.0, 0.0, 1.0],
+            }
+            .is_opaque()
+        );
+        assert!(
+            !SolidPaint::Lit {
+                color: [0.1, 0.2, 0.3, 0.999],
+                light: [0.0, 0.0, 1.0],
+            }
+            .is_opaque()
+        );
     }
 }

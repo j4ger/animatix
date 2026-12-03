@@ -1113,7 +1113,7 @@ component Unit() { root: Group { shell: Box3D, size:(8,8,8) { @front { body: Gro
 }
 
 #[test]
-fn invalid_camera_dimensions_and_translucent_depth_are_diagnosed() {
+fn invalid_camera_and_model_dimensions_are_diagnosed() {
     let source = r#"
 #0s
   stage: Space3D, view:ortho(pitch_deg:92) {
@@ -1130,13 +1130,12 @@ fn invalid_camera_dimensions_and_translucent_depth_are_diagnosed() {
     for m in [
         "pitch",
         "positive model dimensions",
-        "authored",
         "finite and positive",
         "Use xyz",
     ] {
         assert!(errors.iter().any(|msg| msg.contains(m)), "expected {m} in {errors:?}");
     }
-    let authored = source.replace("view:ortho(pitch_deg:92)", "order:\"authored\"");
+    let authored = source.replace("ortho(pitch_deg:92)", "perspective(pitch_deg:0, distance:100)");
     assert!(
         !messages_for_code(&Analyzer::new(&authored), "invalid-property-value")
             .iter()

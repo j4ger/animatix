@@ -45,7 +45,6 @@ fn value_error(
     v: &Expr,
     depth_order: Option<bool>,
 ) -> Option<&'static str> {
-    let unit = |n: f64| n > 0. && n < 1.;
     let role = role_for_type(ty);
     if n == "hidden_stroke"
         && role.model_stroke()
@@ -53,24 +52,6 @@ fn value_error(
         && depth_order == Some(false)
     {
         return Some("hidden_stroke requires Space3D order:\"depth\"");
-    }
-    let pigment = match role {
-        SpatialRole::Box
-        | SpatialRole::Sphere
-        | SpatialRole::HeightField
-        | SpatialRole::Cylinder
-        | SpatialRole::Tube
-        | SpatialRole::Mesh => Some("color"),
-        role if role.model_stroke() => Some("stroke"),
-        _ => None,
-    };
-    if depth_order == Some(true)
-        && domain == Some(Domain::Model)
-        && (role == SpatialRole::Group || pigment.is_some())
-        && ((n == "opacity" && number(v).is_some_and(unit))
-            || (pigment == Some(n) && matches!(v,Expr::Color([_,_,_,a]) if *a>0 && *a<255)))
-    {
-        return Some("Use order:\"authored\" on Space3D for translucent models");
     }
     if domain == Some(Domain::Model) {
         match (role, n) {
@@ -175,13 +156,24 @@ fn value_error(
             Some("section_offset requires a finite model distance")
         },
         ("Space3D", "view", Expr::Call(f, args))
-            if matches!(f.as_ref(),Expr::Ident(n) if n=="ortho")
+            if matches!(f.as_ref(),Expr::Ident(n) if matches!(n.as_str(), "ortho" | "perspective"))
                 && args.iter().enumerate().any(|(i, arg)| {
                     (arg.name.as_deref() == Some("pitch_deg") || (i == 1 && arg.name.is_none()))
                         && number(&arg.value).is_some_and(|n| n.abs() > 90.)
                 }) =>
         {
-            Some("Orthographic pitch must be within -90..90 degrees")
+            Some("Camera pitch must be within -90..90 degrees")
+        },
+        ("Space3D", "view", Expr::Call(f, args))
+            if matches!(f.as_ref(), Expr::Ident(n) if n == "perspective")
+                && args.iter().enumerate().any(|(i, arg)| {
+                    (arg.name.as_deref() == Some("distance") || (i == 2 && arg.name.is_none()))
+                        && number(&arg.value).is_some_and(|n| {
+                            n <= 0. || !(n as f32).is_finite() || !(n.recip() as f32).is_finite()
+                        })
+                }) =>
+        {
+            Some("Perspective distance must be positive and finite")
         },
         _ => None,
     }

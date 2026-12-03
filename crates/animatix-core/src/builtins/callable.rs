@@ -768,6 +768,18 @@ fn construction_catalog() -> Vec<CallableDescriptor> {
             ..descriptor("face", vec![param("box", T::Actor), param("name", T::Str)], T::Actor)
         },
         descriptor("ortho", vec![opt("azimuth_deg", T::Num), opt("pitch_deg", T::Num)], T::Vec2),
+        CallableDescriptor {
+            help: "Project a Space3D from a positive distance in model units.".into(),
+            ..descriptor(
+                "perspective",
+                vec![
+                    opt("azimuth_deg", T::Num),
+                    opt("pitch_deg", T::Num),
+                    param("distance", T::Num),
+                ],
+                T::Vec3,
+            )
+        },
         descriptor(
             "contact",
             vec![

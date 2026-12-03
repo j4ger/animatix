@@ -2,6 +2,9 @@
 use super::{Draw, Scene};
 use kurbo::{Affine, Rect};
 
+/// Smallest homogeneous weight retained by the perspective camera.
+pub const SPATIAL_NEAR_W: f64 = 1. / 1024.;
+
 /// Immutable sampled surface. Vertices remain in model coordinates across camera changes.
 #[derive(Debug)]
 pub struct SpatialMesh {
@@ -98,9 +101,10 @@ pub enum SpatialShape {
 /// canvas coordinates with increasing Z towards the viewer, in TL, TR, BL, BR order.
 #[derive(Clone, PartialEq)]
 pub struct SpatialPatch {
-    /// Projected vertices in triangle strip order.
+    /// Vertices in triangle strip order. With perspective, X and Y are
+    /// homogeneous canvas numerators and Z is camera depth.
     pub corners: [[f64; 3]; 4],
-    /// Opaque surface paint, already shaded for flat faces.
+    /// Straight surface color, already shaded for flat faces.
     pub color: [f32; 4],
     /// Geometry and shading used by this draw.
     pub shape: SpatialShape,
@@ -114,6 +118,9 @@ pub struct SpatialPatch {
     pub clip_positions: [[f64; 3]; 4],
     /// Mounted paint composited over the face color.
     pub artwork: Option<FaceArtwork>,
+    /// Use alpha blending and test depth without writing it. The flag gives
+    /// the comparison to use at equal depth with opaque geometry.
+    pub translucent: Option<bool>,
 }
 
 /// Face-local artwork in its own pixel grid. Camera motion reuses the texture.
@@ -136,6 +143,9 @@ pub struct SpatialLayer {
     pub size: [u32; 2],
     /// Explicit sampling-density multiplier relative to the destination raster.
     pub quality: f64,
+    /// Reciprocal camera distance. Zero is orthographic. The homogeneous
+    /// weight of a vertex at camera depth z is 1 - z * inverse_distance.
+    pub inverse_distance: f64,
     /// Primitives in author order for equal depth.
     pub patches: Vec<SpatialPatch>,
 }

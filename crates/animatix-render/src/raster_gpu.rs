@@ -52,6 +52,7 @@ pub struct RasterGpu {
     resources: Resources,
     image_views: ImageViewCache,
     spatial: Option<SpatialGpu>,
+    sampled_blend: Option<crate::transition::TransitionCompositor>,
     previous_layer: Option<SpatialKey>,
     still_layer: Option<(SpatialKey, SpatialRaster)>,
     faces: VecDeque<(FaceArtwork, TextureView)>,
@@ -77,6 +78,7 @@ impl RasterGpu {
             resources,
             image_views: ImageViewCache::default(),
             spatial: None,
+            sampled_blend: None,
             previous_layer: None,
             still_layer: None,
             faces: VecDeque::new(),
@@ -183,38 +185,68 @@ impl RasterGpu {
         let mut resolved = Vec::new();
         let mut spatial_textures;
         let mut spatial_ids = Vec::new();
-        let (draws, external) = if draws.iter().any(|d| matches!(d, Draw::Spatial { .. })) {
+        let (draws, external) = if draws
+            .iter()
+            .any(|d| matches!(d, Draw::Spatial { .. } | Draw::Sampled { .. }))
+        {
             spatial_textures = external.cloned().unwrap_or_default();
             let mut id = (1u64 << 63) - 1;
             let mut slot = 0;
             for draw in draws {
-                if let Draw::Spatial { layer, transform } = draw {
-                    while spatial_textures.contains_key(&id)
-                        || draws
-                            .iter()
-                            .any(|op| matches!(op, Draw::Texture{id:used,..} if used==&id))
-                    {
-                        id -= 1;
-                    }
-                    let Some(spatial) =
-                        self.spatial_view(layer, raster * *transform, dst, encoder, slot, false)?
-                    else {
+                let (view, rect, transform, in_destination_grid) = match draw {
+                    Draw::Spatial { layer, transform } => {
+                        let Some(spatial) = self.spatial_view(
+                            layer,
+                            raster * *transform,
+                            dst,
+                            encoder,
+                            slot,
+                            false,
+                        )?
+                        else {
+                            continue;
+                        };
+                        slot += 1;
+                        (spatial.view, spatial.rect, Affine::IDENTITY, true)
+                    },
+                    Draw::Sampled {
+                        scene,
+                        alternative,
+                        rect,
+                        extent,
+                        transform,
+                    } => {
+                        let view = self.render_sampled(
+                            scene,
+                            alternative.as_ref(),
+                            *rect,
+                            *extent,
+                            external,
+                        )?;
+                        (view, *rect, *transform, false)
+                    },
+                    draw => {
+                        resolved.push(draw.clone());
                         continue;
-                    };
+                    },
+                };
+                while spatial_textures.contains_key(&id)
+                    || draws.iter().any(|op| matches!(op, Draw::Texture{id:used,..} if used==&id))
+                {
+                    id -= 1;
+                }
+                if in_destination_grid {
                     // Spatial textures have already been rasterized in destination space.
                     spatial_ids.push(id);
-                    spatial_textures.insert(id, spatial.view);
-                    resolved.push(Draw::Texture {
-                        id,
-                        rect: spatial.rect,
-                        opacity: 1.,
-                        transform: Affine::IDENTITY,
-                    });
-                    slot += 1;
-                    id -= 1;
-                } else {
-                    resolved.push(draw.clone());
                 }
+                spatial_textures.insert(id, view);
+                resolved.push(Draw::Texture {
+                    id,
+                    rect,
+                    opacity: 1.,
+                    transform,
+                });
+                id -= 1;
             }
             (resolved.as_slice(), Some(&spatial_textures))
         } else {
@@ -278,6 +310,59 @@ impl RasterGpu {
                 options,
             )
             .map_err(|error| RenderError::FrameRender(format!("{error:?}")))
+    }
+
+    fn render_sampled(
+        &mut self,
+        scene: &Scene,
+        alternative: Option<&(Arc<Scene>, f32)>,
+        rect: Rect,
+        [width, height]: [u32; 2],
+        external: Option<&ExternalTextures>,
+    ) -> Result<TextureView, RenderError> {
+        let limit = self.device.limits().max_texture_dimension_2d;
+        if width == 0
+            || height == 0
+            || width.max(height) > limit
+            || !rect.is_finite()
+            || rect.is_zero_area()
+        {
+            return Err(RenderError::FrameRender("invalid sample grid extent".into()));
+        }
+        let samples = Affine::scale_non_uniform(
+            f64::from(width) / rect.width(),
+            f64::from(height) / rect.height(),
+        ) * Affine::translate(-rect.origin().to_vec2());
+        let primary = super::frame_gpu::target(&self.device, width, height);
+        self.render_scene(scene, &primary, samples, external)?;
+        let Some((alternative, weight)) = alternative else {
+            return Ok(primary);
+        };
+        let secondary = super::frame_gpu::target(&self.device, width, height);
+        self.render_scene(alternative, &secondary, samples, external)?;
+        let mixed = super::frame_gpu::target(&self.device, width, height);
+        if self.sampled_blend.is_none() {
+            self.sampled_blend = Some(
+                crate::transition::TransitionCompositor::new(&self.device)
+                    .map_err(RenderError::FrameRender)?,
+            );
+        }
+        let compositor = self.sampled_blend.as_ref().expect("sample compositor initialized");
+        compositor
+            .render(
+                &self.device,
+                &self.queue,
+                &primary,
+                &secondary,
+                &mixed,
+                width,
+                height,
+                *weight,
+                "fade",
+                animatix::easing::Easing::Linear,
+            )
+            .map_err(RenderError::FrameRender)?;
+        Ok(mixed)
     }
 
     pub(crate) fn spatial_view(
@@ -397,6 +482,9 @@ impl RasterGpu {
         self.faces.clear();
         self.still_layer = None;
         self.previous_layer = None;
+        if let Some(blend) = &self.sampled_blend {
+            blend.clear_cached_textures();
+        }
     }
 
     /// Release Vello GPU allocations and all uploaded images.
@@ -405,6 +493,7 @@ impl RasterGpu {
         self.image_views.clear();
         self.faces.clear();
         self.spatial = None;
+        self.sampled_blend = None;
         self.still_layer = None;
         self.previous_layer = None;
     }
@@ -565,7 +654,10 @@ fn encode_draws_to_scene(
                 });
                 scene.fill_rect(rect);
             },
-            Draw::Spatial { .. } | Draw::Filter { .. } | Draw::Backdrop { .. } => {
+            Draw::Spatial { .. }
+            | Draw::Sampled { .. }
+            | Draw::Filter { .. }
+            | Draw::Backdrop { .. } => {
                 return Err(RenderError::FrameRender(
                     "scene effects must be lowered by the frame compositor".into(),
                 ));

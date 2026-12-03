@@ -187,7 +187,7 @@ Actor evaluation and build-time customization are decoupled from monolithic trai
 
 ### Orthographic model spaces
 
-`Space3D` places a local orthographic camera on the 2D canvas. Model-space
+`Space3D` places a local orthographic or perspective camera on the 2D canvas. Model-space
 entities sample rigid poses from their geometry tracks and compose through the
 ordinary hierarchy. A Plane projects its 2D child tree through an affine
 transform. The engine intersects camera rays with boxes and spheres, then

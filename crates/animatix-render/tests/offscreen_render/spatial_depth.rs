@@ -309,3 +309,346 @@ fn spatial_video_throughput() {
         }
     }
 }
+
+#[test]
+fn perspective_transparent_box_uses_sorted_gpu_surfaces_and_matches_reference() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let tl = build_checked(
+        r#"
+config { canvas_size:(96,80) }
+#0s
+    stage: Space3D, at:(48,40), view:perspective(pitch_deg:90,distance:100) {
+        shell: Box3D, size:(42,36,24), color:hex_color("0000ffbf"), shade:"flat"
+    }
+#0.5s
+    stage.view = perspective(azimuth_deg:40,pitch_deg:64,distance:72) [1s,ease:linear]
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 96,
+        height: 80,
+    };
+    let mut first = None;
+    for time in [0., 1.4, 0.8, 1.5, 0.] {
+        let (gpu, program) =
+            renderer.render_canvas_observable(&tl, time, dims, Default::default()).unwrap();
+        assert!(program.scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { layer, .. }
+            if layer.inverse_distance > 0. && layer.patches.iter().filter(|patch| patch.translucent.is_some()).count() >= 2)));
+        let (cpu, _) = renderer
+            .render_canvas_observable(
+                &tl,
+                time,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth: SpatialDepthMode::Reference,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let offset = ((40 * dims.width + 48) * 4) as usize;
+        // The offscreen canvas clears to black. A blue surface with opacity A
+        // displays as [0, 0, A, 255], so the blue channel witnesses transmission.
+        assert_eq!(cpu.rgba[offset + 2], 239);
+        assert!(gpu.rgba[offset + 2].abs_diff(239) <= 1);
+        let blue_error: u64 = gpu
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(cpu.rgba.as_chunks::<4>().0)
+            .map(|(a, b)| u64::from(a[2].abs_diff(b[2])))
+            .sum();
+        assert!(blue_error < u64::from(dims.width * dims.height), "{time} {blue_error}");
+        if time == 0. {
+            if let Some(ref original) = first {
+                assert_eq!(&gpu.rgba, original);
+            } else {
+                first = Some(gpu.rgba);
+            }
+        }
+    }
+}
+
+#[test]
+fn projective_plane_is_depth_composited_inside_a_glass_box() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let tl = build_checked(
+        r#"
+config { canvas_size:(96,80) }
+#0s
+    stage: Space3D, at:(48,40), view:perspective(pitch_deg:90,distance:100) {
+        ink: Plane, rotate_deg:(60,0,0) {
+            edge: Rect, at:(12,20), size:(6,6), color:hex_color("ff0000")
+        }
+        shell: Box3D, size:(60,60,42), color:hex_color("0000ff80"), shade:"flat"
+    }
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 96,
+        height: 80,
+    };
+    for spatial_depth in [SpatialDepthMode::Auto, SpatialDepthMode::Reference] {
+        let (frame, _) = renderer
+            .render_canvas_observable(
+                &tl,
+                0.,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let pixel = |x: usize, y: usize| &frame.rgba[(y * 96 + x) * 4..][..4];
+        // (12,20) on a plane tilted by 60 degrees maps to (62.51,52.09).
+        // The near glass surface covers the red ink and the ink hides the far surface.
+        let rgb = pixel(62, 52);
+        assert!(
+            (124..=130).contains(&rgb[0]) && (125..=131).contains(&rgb[2]),
+            "{spatial_depth:?} {rgb:?}"
+        );
+        assert_eq!(rgb[3], 255);
+        assert_eq!(pixel(49, 39)[0], 0);
+        assert!(pixel(49, 39)[2].abs_diff(192) <= 1);
+    }
+}
+
+#[test]
+fn intersecting_planes_are_composited_before_resolving_subpixels() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = build_checked(
+        r#"
+config { canvas_size:(64,64) }
+#0s
+    stage: Space3D, at:(32.5,32), view:"top" {
+        a: Plane, rotate_deg:(0,35,0) {
+            red: Rect, size:(42,42), color:hex_color("ff000080")
+        }
+        b: Plane, rotate_deg:(0,-35,0) {
+            blue: Rect, size:(42,42), color:hex_color("0000ff80")
+        }
+    }
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    for spatial_depth in [SpatialDepthMode::Auto, SpatialDepthMode::Reference] {
+        let (frame, _) = renderer
+            .render_canvas_observable(
+                &timeline,
+                0.,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let pixel = |x: usize| frame.rgba.as_chunks::<4>().0[32 * 64 + x];
+        let sides = [pixel(31), pixel(33)];
+        assert!(sides.contains(&[128, 0, 64, 255]), "{sides:?}");
+        assert!(sides.contains(&[64, 0, 128, 255]), "{sides:?}");
+        assert_eq!(pixel(32), [96, 0, 96, 255]);
+    }
+}
+
+#[test]
+fn artwork_and_model_share_group_coverage_across_an_interleaved_plane() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = build_checked(
+        r#"
+config { canvas_size:(64,64) }
+#0s
+    stage: Space3D, at:(32,32), view:"top" {
+        cluster: Group, opacity:0.5 {
+            base: Box3D, size:(30,30,2), color:hex_color("ff0000"), shade:"flat"
+            face: Plane, xyz:(0,0,6) {
+                blue: Rect, size:(30,30), color:hex_color("0000ff80")
+            }
+        }
+        in_between: Plane, xyz:(0,0,3) {
+            green: Rect, size:(30,30), color:hex_color("00ff0080")
+        }
+    }
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let (frame, _) = renderer
+        .render_canvas_observable(&timeline, 0., dims, Default::default())
+        .unwrap();
+    let [r, g, b, a] = frame.rgba.as_chunks::<4>().0[32 * 64 + 32];
+    // With the group, green and blue cover the red body. Without it,
+    // only the independent green plane remains. Average those two samples.
+    assert!(
+        r.abs_diff(32) <= 1 && g.abs_diff(96) <= 1 && b.abs_diff(64) <= 1,
+        "{:?}",
+        [r, g, b]
+    );
+    assert_eq!(a, 255);
+}
+
+#[test]
+fn a_fading_plane_composites_its_ink_before_applying_opacity() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = build_checked(
+        r#"
+config { canvas_size:(64,64) }
+#0s
+    stage: Space3D, at:(32,32), view:perspective(pitch_deg:90,distance:160) {
+        face: Plane, opacity:0.5 {
+            red: Rect, size:(30,30), color:hex_color("ff0000")
+            blue: Rect, size:(10,10), color:hex_color("0000ff")
+        }
+    }
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    let (frame, _) = renderer
+        .render_canvas_observable(&timeline, 0., dims, Default::default())
+        .unwrap();
+    let pixel = |x: usize| frame.rgba.as_chunks::<4>().0[32 * 64 + x];
+    assert_eq!(pixel(32), [0, 0, 128, 255]);
+    assert_eq!(pixel(40), [128, 0, 0, 255]);
+}
+
+#[test]
+fn projective_mesh_crosses_near_plane_without_flipping() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let tl = build_checked(
+        r#"
+config { canvas_size:(96,80) }
+#0s
+    stage: Space3D, at:(48,40), view:perspective(pitch_deg:90,distance:50) {
+        ramp: SurfacePlot, func:(u,v)=>(u,v,40+u),
+            x_domain:(-18,18), y_domain:(-5,5), resolution:2, color:hex_color("25c468"), shade:"flat"
+    }
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 96,
+        height: 80,
+    };
+    for spatial_depth in [SpatialDepthMode::Auto, SpatialDepthMode::Reference] {
+        let (frame, program) = renderer
+            .render_canvas_observable(
+                &tl,
+                0.,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            program.scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })),
+            spatial_depth == SpatialDepthMode::Auto,
+        );
+        let pixel = |x: usize| &frame.rgba[(40 * 96 + x) * 4..][..4];
+        assert_eq!(pixel(5), &[0, 0, 0, 255]);
+        for x in [20, 48, 86] {
+            assert_eq!(pixel(x), &[37, 196, 104, 255], "{spatial_depth:?} at {x}");
+        }
+    }
+}
+
+#[test]
+fn glass_coating_has_the_same_depth_tie_rule_in_both_paths() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let tl = build_checked(
+        r#"
+config { canvas_size:(96,80) }
+#0s
+    stage: Space3D, at:(48,40), view:perspective(pitch_deg:90,distance:100) {
+        left: SurfacePlot, func:(x,y)=>10, x_domain:(-24,0), y_domain:(-22,22),
+            resolution:2, color:hex_color("ff0000"), shade:"flat"
+        glass: Box3D, size:(48,44,20), color:hex_color("0000ff80"), shade:"flat"
+        right: SurfacePlot, func:(x,y)=>10, x_domain:(0,24), y_domain:(-22,22),
+            resolution:2, color:hex_color("ff0000"), shade:"flat"
+    }
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 96,
+        height: 80,
+    };
+    for spatial_depth in [SpatialDepthMode::Auto, SpatialDepthMode::Reference] {
+        let (frame, program) = renderer
+            .render_canvas_observable(
+                &tl,
+                0.,
+                dims,
+                DebugRenderOptions {
+                    spatial_depth,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            program.scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })),
+            spatial_depth == SpatialDepthMode::Auto,
+        );
+        for x in [40, 56] {
+            let offset: usize = (40 * 96 + x) * 4;
+            assert_eq!(&frame.rgba[offset..offset + 4], &[127, 0, 128, 255]);
+        }
+    }
+}
+
+#[test]
+fn retained_perspective_transparency_matches_the_first_frame_and_rewind() {
+    let Some(mut renderer) = new_renderer() else {
+        return;
+    };
+    let timeline = build_checked(
+        r#"
+config { canvas_size:(191,125), duration:3 }
+#0s
+    scene.background_color = black
+    stage: Space3D, at:(92,61), view:perspective(azimuth_deg:32,pitch_deg:39,distance:230) {
+        axis: Line, from:(-76,0,0), to:(76,0,0), stroke:white, stroke_width:1.3
+        glass: Box3D, size:(83,75,62), color:hex_color("6ce7ffbf")
+    }
+#1s
+    glass.rotate_deg = (120,80,40)
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 191,
+        height: 125,
+    };
+    let mut draw = |time| {
+        let (frame, program) = renderer
+            .render_canvas_observable(&timeline, time, dims, DebugRenderOptions::default())
+            .unwrap();
+        assert!(program.scene.draws().iter().any(|draw| matches!(draw, Draw::Spatial { .. })));
+        frame.rgba
+    };
+    let first = draw(1.);
+    assert_eq!(draw(2.), first, "independently retained layer");
+    assert_ne!(draw(0.), first, "previous camera sample");
+    assert_eq!(draw(1.), first, "rewound layer");
+}

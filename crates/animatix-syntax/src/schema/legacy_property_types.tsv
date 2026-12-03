@@ -205,7 +205,7 @@
 202	contact_shadow	Any
 203	xyz	Vec3
 204	rotate_deg	Vec3
-205	view	Any
+205	view	Str | Vec2 | Vec3
 206	mount	Str
 207	radius	Num
 208	shade	Str

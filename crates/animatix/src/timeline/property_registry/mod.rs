@@ -490,7 +490,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("vertical_align", V::String, NoStorage, val!(str "center")),
     b!(
         "view",
-        V::Union(&[V::String, V::Vec2]),
+        V::Union(&[V::String, V::Vec2, V::Vec3]),
         NoStorage,
         val!(str ""),
         ReadSource::None_

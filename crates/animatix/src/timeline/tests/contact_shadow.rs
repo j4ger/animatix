@@ -161,8 +161,9 @@ fn model_contact_uses_support_height_for_each_random_seek() {
         let (height, stamp) =
             timeline.model_contact_stamp(caster, receiver, [0.; 3], true, &frame).unwrap();
         assert!((gap - height).abs() < 1e-5);
-        let center = timeline.actor_point_transform(receiver, &frame, true).0 * Point::ORIGIN;
-        assert!(center.distance(stamp * Point::ORIGIN) < 1e-5);
+        assert!((stamp * Point::ORIGIN).distance(Point::ORIGIN) < 1e-5);
+        let receiver_transform = timeline.actor_point_transform(receiver, &frame, true).0;
+        assert!((receiver_transform * stamp * Point::ORIGIN).is_finite());
     }
     let marker = timeline.actor_world_affine("marker", 0, timeline.canvas_dimensions()).unwrap()
         * Point::ORIGIN;
@@ -171,21 +172,20 @@ fn model_contact_uses_support_height_for_each_random_seek() {
 }
 
 #[test]
-fn contacts_reject_incompatible_model_receivers_and_depth_materials() {
+fn contacts_reject_incompatible_receivers_and_allow_model_fades() {
     for src in [
         SPATIAL_TABLE.replace("desk.face(\"top\")", "desk.face(\"right\")"),
         SPATIAL_TABLE.replace("desk.face(\"top\")", "floor").replace(
             "room: Space3D",
             "other: Space3D { p: Plane { floor: Rect, size:(200,90) } }\n room: Space3D",
         ),
-        SPATIAL_TABLE.replace("lens: Sphere,", "lens: Sphere, opacity:0.4,"),
     ] {
         let report = super::support::build(&src);
         assert!(report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
     }
+    let fade = SPATIAL_TABLE.replace("lens: Sphere,", "lens: Sphere, opacity:0.4,");
+    super::support::build_clean(&fade);
     super::support::build_clean(
-        &SPATIAL_TABLE
-            .replace("room: Space3D,", "room: Space3D, order:\"authored\",")
-            .replace("lens: Sphere,", "lens: Sphere, opacity:0.4,"),
+        &fade.replace("room: Space3D,", "room: Space3D, order:\"authored\","),
     );
 }

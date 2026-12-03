@@ -1,5 +1,5 @@
-//! Orthographic camera basis and rigid model transforms.
-use kurbo::Affine;
+//! Camera projection, model-space rays and rigid transforms.
+use kurbo::{Affine, Point, Rect};
 pub(super) type V3 = [f64; 3];
 pub(super) fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -86,23 +86,141 @@ pub(super) struct Camera {
     pub right: V3,
     pub down: V3,
     pub eye: V3,
+    pub inverse_distance: f64,
 }
 impl Camera {
+    // In normalized clip coordinates w is 1 on the target plane. Keeping
+    // w >= 1/1024 bounds magnification even when geometry crosses the eye.
+    pub const NEAR_W: f64 = crate::scene::SPATIAL_NEAR_W;
+
+    #[cfg(test)]
     pub fn new(angles: [f32; 2]) -> Self {
+        Self::with_perspective(angles, 0.)
+    }
+
+    pub fn with_perspective(angles: [f32; 2], inverse_distance: f64) -> Self {
         let [(sa, ca), (sp, cp)] = angles.map(|v| (v as f64).to_radians().sin_cos());
         Self {
             right: [ca, -sa, 0.],
             down: [sa * sp, ca * sp, -cp],
             eye: [sa * cp, ca * cp, sp],
+            inverse_distance: inverse_distance.max(0.),
         }
     }
+    pub fn is_perspective(self) -> bool {
+        self.inverse_distance > 0.
+    }
+
     pub fn xy(self, v: V3) -> [f64; 2] {
         [dot(self.right, v), dot(self.down, v)]
     }
+
+    pub fn weight(self, depth: f64) -> f64 {
+        1. - depth * self.inverse_distance
+    }
+
+    pub fn near_depth(self) -> f64 {
+        Self::near_depth_at(self.inverse_distance)
+    }
+
+    pub(super) fn near_depth_at(inverse_distance: f64) -> f64 {
+        (1. - Self::NEAR_W) / inverse_distance
+    }
+
+    pub fn canvas_vertex(self, point: V3, world: Affine) -> V3 {
+        let depth = dot(self.eye, point);
+        let [x, y] = self.xy(point);
+        let [a, b, c, d, tx, ty] = world.as_coeffs();
+        let w = self.weight(depth);
+        [a * x + c * y + tx * w, b * x + d * y + ty * w, depth]
+    }
+
+    pub fn project(self, point: V3) -> Option<[f64; 2]> {
+        let w = self.weight(dot(self.eye, point));
+        (w >= Self::NEAR_W - 1e-12).then(|| self.xy(point).map(|x| x / w))
+    }
+
+    // The origin lies on the target plane. The parameter is camera depth
+    // increasing toward the eye, for both orthographic and perspective rays.
+    pub fn ray(self, point: Point) -> (V3, V3) {
+        let origin = add(mul(self.right, point.x), mul(self.down, point.y));
+        (origin, sub(self.eye, mul(origin, self.inverse_distance)))
+    }
+
+    pub fn toward_eye(self, point: V3) -> V3 {
+        sub(self.eye, mul(point, self.inverse_distance))
+    }
+
+    pub fn segment(self, a: V3, b: V3) -> Option<([V3; 2], [f64; 2])> {
+        let near = self.near_depth();
+        let da = dot(self.eye, a);
+        let db = dot(self.eye, b);
+        let a_inside = da <= near;
+        let b_inside = db <= near;
+        match (a_inside, b_inside) {
+            (true, true) => Some(([a, b], [0., 1.])),
+            (false, false) => None,
+            _ => {
+                let t = (near - da) / (db - da);
+                let cut = add(a, mul(sub(b, a), t));
+                if a_inside {
+                    Some(([a, cut], [0., t]))
+                } else {
+                    Some(([cut, b], [t, 1.]))
+                }
+            },
+        }
+    }
+
+    pub fn bounds(self, corners: [V3; 8], world: Affine) -> Rect {
+        let mut bounds: Option<Rect> = None;
+        let mut include = |point| {
+            if let Some([x, y]) = self.project(point) {
+                let p = world * Point::new(x, y);
+                bounds = Some(bounds.map_or(Rect::from_points(p, p), |r| r.union_pt(p)));
+            }
+        };
+        for (i, corner) in corners.into_iter().enumerate() {
+            include(corner);
+            for bit in [1, 2, 4] {
+                if i & bit == 0
+                    && let Some((points, weights)) = self.segment(corner, corners[i | bit])
+                {
+                    for (point, weight) in points.into_iter().zip(weights) {
+                        if weight > 0. && weight < 1. {
+                            include(point);
+                        }
+                    }
+                }
+            }
+        }
+        bounds.unwrap_or(Rect::ZERO)
+    }
+
+    // Used for 2D actor bookkeeping and for orthographic artwork. The
+    // perspective version is the tangent at the origin of the model plane.
     pub fn affine(self, p: Pose) -> Affine {
         let [x, y] = self.xy(p.o);
+        let w = self.weight(dot(self.eye, p.o)).max(Self::NEAR_W);
         let [a, b] = self.xy(p.u);
         let [c, d] = self.xy(p.v);
-        Affine::new([a, b, c, d, x, y])
+        let du = self.inverse_distance * dot(self.eye, p.u) / w;
+        let dv = self.inverse_distance * dot(self.eye, p.v) / w;
+        Affine::new([
+            (a + x * du) / w,
+            (b + y * du) / w,
+            (c + x * dv) / w,
+            (d + y * dv) / w,
+            x / w,
+            y / w,
+        ])
     }
+}
+
+pub(super) fn box_corners(pose: Pose, half: V3) -> [V3; 8] {
+    std::array::from_fn(|i| {
+        let corner =
+            [0, 1, 2].map(|axis| half[axis].copysign(if i & (1 << axis) == 0 { -1. } else { 1. }));
+        add(pose.o, pose.vector(corner))
+    })
 }

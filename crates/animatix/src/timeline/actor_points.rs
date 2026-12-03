@@ -144,11 +144,19 @@ impl Timeline {
             {
                 return None;
             }
-            if let Some(position) = self.projected_anchor_center(id, frame, projected) {
-                return Some(position);
+            if self.enclosing_model(id).is_some() {
+                return self.projected_model_origin(id, frame, projected);
             }
             let (transform, _) = self.actor_point_transform(id, frame, projected);
             return Some(transform * Point::ORIGIN);
+        }
+        if matches!(point, ActorPoint::Origin | ActorPoint::Bounds(SceneAnchor::Center))
+            && self.has_perspective_parent(id, frame.time_ms, frame.overrides)
+        {
+            return self
+                .actor_point_is_available(id, frame.time_ms)
+                .then(|| self.projected_model_origin(id, frame, projected))
+                .flatten();
         }
         if frame.overrides.is_empty()
             && !(projected && self.camera_used.get())
@@ -224,7 +232,7 @@ impl Timeline {
             },
             ActorPoint::Bounds(_) => {},
         }
-        let bounds = self.actor_point_bounds(id, frame, &transform, half_size);
+        let bounds = self.actor_point_bounds(id, frame, projected, &transform, half_size);
         point.in_box(bounds, origin)
     }
 
@@ -238,7 +246,7 @@ impl Timeline {
             return None;
         }
         let (transform, half_size) = self.actor_point_transform(id, frame, projected);
-        let bounds = self.actor_point_bounds(id, frame, &transform, half_size);
+        let bounds = self.actor_point_bounds(id, frame, projected, &transform, half_size);
         Some((bounds, transform * Point::ORIGIN))
     }
 
@@ -246,6 +254,7 @@ impl Timeline {
         &self,
         id: EntityId,
         frame: &RenderFrame,
+        projected: bool,
         transform: &Affine,
         half_size: [f32; 2],
     ) -> Rect {
@@ -265,7 +274,8 @@ impl Timeline {
             });
             layout_box + kurbo::Vec2::new(shift, 0.0)
         });
-        super::scene_eval::transform_rect_bbox(transform, local)
+        self.projected_plane_bounds(id, frame, projected, local)
+            .unwrap_or_else(|| super::scene_eval::transform_rect_bbox(transform, local))
     }
 
     fn point_local_bounds(&self, id: EntityId, time_ms: u64) -> Option<Rect> {
@@ -322,14 +332,28 @@ impl Timeline {
         frame: &RenderFrame<'_>,
         projected: bool,
     ) -> (super::scene_eval::NodeTransform, Affine) {
+        self.actor_point_pose_relative(id, frame, projected, None)
+    }
+
+    pub(super) fn actor_point_pose_relative(
+        &self,
+        id: EntityId,
+        frame: &RenderFrame<'_>,
+        projected: bool,
+        ancestor: Option<EntityId>,
+    ) -> (super::scene_eval::NodeTransform, Affine) {
         let parent = self.world.hierarchy(id).parent;
         let (parent_transform, parent_opacity, position) = if let Some(parent) = parent {
-            let (pose, _) = self.actor_point_pose(parent, frame, projected);
             let position = self
                 .dynamic_layout
                 .then(|| self.compute_animated_layout(parent, frame.time_ms))
                 .and_then(|positions| positions.get_by_id(id).copied());
-            (pose.local_transform, pose.opacity, position)
+            if ancestor == Some(parent) {
+                (Affine::IDENTITY, 1., position)
+            } else {
+                let (pose, _) = self.actor_point_pose_relative(parent, frame, projected, ancestor);
+                (pose.local_transform, pose.opacity, position)
+            }
         } else if projected && self.camera_used.get() {
             let camera = self.camera.sample(
                 frame.time_ms,

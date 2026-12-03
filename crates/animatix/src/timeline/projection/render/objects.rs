@@ -28,11 +28,8 @@ impl Timeline {
         let tracks = self.world.style(id);
         let overrides = self.world.label(id).and_then(|label| frame.overrides.get(label));
         let stroke = g.path.is_some();
-        let Some((color, hidden_stroke)) =
-            self.model_colors(id, t, stroke, opacity, items.authored, overrides)
-        else {
-            return;
-        };
+        let (color, hidden_stroke) =
+            self.model_colors(id, t, stroke, opacity, items.authored, overrides);
         let env = frame.frame_env.unwrap_or(&self.env);
         let mesh = sample_mesh(g, t, env, overrides, tracks, sample.radius);
         let mesh = match mesh.transpose() {
@@ -69,7 +66,7 @@ impl Timeline {
                 return;
             }
             let piece_cut = if stroke {
-                sections::classify_piece(cut_planes, &geometry)
+                sections::classify_piece(cut_planes, &geometry, cam)
             } else {
                 cut
             };
@@ -96,7 +93,7 @@ impl Timeline {
                     items.patches = None;
                 } else if stroke
                     && let Some(patches) = &mut items.patches
-                    && let Some(piece) = patches::line_piece(id, &geometry, world, color)
+                    && let Some(piece) = patches::line_piece(id, &geometry, world, cam, color)
                 {
                     patches.push(piece);
                     if patches.len() > patches::MAX_PATCHES {
@@ -173,7 +170,7 @@ impl Timeline {
                     .submit(items, cam, world),
                 );
             } else {
-                collect_mesh(&mesh, cam, pose, world, 1., &mut |piece, _| {
+                collect_mesh(&mesh, cam, pose, world, 1., &mut |piece, _, _| {
                     add_geometry(piece, None)
                 });
             }
@@ -181,7 +178,8 @@ impl Timeline {
             add_geometry(piece, None);
         }
         if let Some(bounds) = bounds {
-            let [cx, cy] = cam.xy(pose.o);
+            items.translucent |= color[3] > 0. && color[3] < 1.;
+            let [cx, cy] = cam.project(pose.o).unwrap_or([0.; 2]);
             self.record_spatial_solid(
                 id,
                 world * Affine::translate((cx, cy)),
@@ -247,7 +245,7 @@ impl Timeline {
         opacity: f32,
         authored: bool,
         overrides: Option<&HashMap<String, Value>>,
-    ) -> Option<([f32; 4], Option<[f32; 4]>)> {
+    ) -> ([f32; 4], Option<[f32; 4]>) {
         let tracks = self.world.style(id);
         let color_override = overrides.and_then(|values| {
             if stroke {
@@ -281,12 +279,8 @@ impl Timeline {
             );
             hidden_stroke = None;
         }
-        if !authored && color_override.is_some() && color[3] > 0. && color[3] < 1. {
-            self.report_spatial_alpha(id, t);
-            return None;
-        }
         color[3] *= opacity;
-        Some((color, hidden_stroke))
+        (color, hidden_stroke)
     }
 
     fn report_model_geometry(&self, id: EntityId, time_ms: u64, message: String) {
@@ -329,8 +323,9 @@ fn configure_gpu_solid_patches(
         && let Some(patches) = &mut items.patches
     {
         // These shapes share depth through the reference raster.
-        if color[3] != 1.
+        if (color[3] != 1. && (geometry.kind != Kind::Box || cut == Cut::Intersects))
             || geometry.kind == Kind::Cylinder
+            || (camera.is_perspective() && geometry.kind == Kind::Sphere)
             || geometry.mesh.as_deref().is_some_and(mesh_needs_reference)
         {
             items.patches = None;
@@ -370,6 +365,16 @@ fn sample_mesh(
     } else {
         None
     }
+}
+
+pub(in crate::timeline::projection) fn perspective_bounds(
+    kind: Kind,
+    sample: ModelSample,
+    pose: Pose,
+    camera: Camera,
+    world: Affine,
+) -> Option<Rect> {
+    analytic_geometry(kind, sample, pose, camera, world).map(|(_, bounds)| bounds)
 }
 
 fn analytic_geometry(
@@ -441,7 +446,7 @@ fn collect_strokes(
     } else {
         f64::INFINITY
     };
-    let project = |p| Vertex::new(cam, add(pose.o, pose.vector(p)));
+    let model = |p| add(pose.o, pose.vector(p));
     let radius = width * 0.5;
     for &[a, b] in segments {
         if remain <= 0. {
@@ -454,9 +459,11 @@ fn collect_strokes(
             b
         };
         remain -= span;
-        let from = project(a);
-        let mut to = project(end);
-        if let Some(head) = arrow
+        let Some((span, [_, last])) = cam.segment(model(a), model(end)) else {
+            continue;
+        };
+        let [from, mut to] = span.map(|point| Vertex::new(cam, point));
+        if let Some(head) = arrow.filter(|_| last == 1.)
             && let Some((base, head_geometry)) = arrow_head(from, to, head, world)
         {
             to = base;
@@ -481,7 +488,8 @@ fn arrow_head(
     let ratio = size / length;
     let base = Vertex {
         point: tip.point - delta * ratio,
-        depth: tip.depth - (tip.depth - from.depth) * ratio,
+        depth: tip.depth_at(from, ratio),
+        inverse_w: tip.inverse_w * (1. - ratio) + from.inverse_w * ratio,
     };
     let side = delta.turn_90() * (0.4 * ratio);
     let left = Vertex {
@@ -557,9 +565,10 @@ fn collect_imported_mesh(
         let tint = mesh_tint(color, part.color);
         let texture = instance.replacement.as_ref().or(part.texture.as_ref());
         let pose = part_pose(instance, part, pose);
-        collect_mesh(mesh, camera, pose, world, instance.scale, &mut |piece, triangle| {
-            let paint =
-                mesh_paint(tint, flat, light, camera, &piece.0, mesh, texture, triangle, raster);
+        collect_mesh(mesh, camera, pose, world, instance.scale, &mut |piece, triangle, weights| {
+            let paint = mesh_paint(
+                tint, flat, light, camera, &piece.0, mesh, texture, triangle, weights, raster,
+            );
             add_geometry(piece, paint);
         });
     }
@@ -593,6 +602,7 @@ fn mesh_paint(
     mesh: &SpatialMesh,
     texture: Option<&SpatialTexture>,
     triangle: [usize; 3],
+    weights: [[f64; 3]; 3],
     raster: Affine,
 ) -> SolidPaint {
     if let Some((texture, uv)) = texture.zip(mesh.uv.as_ref()) {
@@ -601,7 +611,11 @@ fn mesh_paint(
             flat,
             geometry,
             light,
-            triangle.map(|i| uv[i]),
+            weights.map(|weights| {
+                std::array::from_fn(|axis| {
+                    weights.iter().zip(triangle).map(|(w, i)| (*w as f32) * uv[i][axis]).sum()
+                })
+            }),
             texture.clone(),
             raster,
         )
@@ -616,22 +630,50 @@ fn collect_mesh(
     pose: Pose,
     world: Affine,
     scale: f64,
-    add_geometry: &mut impl FnMut((Geometry, Rect), [usize; 3]),
+    add_geometry: &mut impl FnMut((Geometry, Rect), [usize; 3], [[f64; 3]; 3]),
 ) {
     let vertices = &mesh.vertices;
-    let projected: Vec<_> = vertices
-        .iter()
-        .map(|&p| Vertex::new(camera, add(pose.o, pose.vector(mul(p, scale)))))
-        .collect();
-    for &[a, b, c] in &mesh.triangles {
+    let model = |p| add(pose.o, pose.vector(mul(p, scale)));
+    let projected: Vec<_> = vertices.iter().map(|&p| Vertex::new(camera, model(p))).collect();
+    const WEIGHTS: [[f64; 3]; 3] = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+    let near = camera.near_depth();
+    for &triangle in &mesh.triangles {
+        let [a, b, c] = triangle;
         let normal =
             pose.vector(unit(cross(sub(vertices[b], vertices[a]), sub(vertices[c], vertices[a]))));
+        let v = triangle.map(|i| projected[i]);
         // Keep the signed top normal on both faces, so orbiting below the
         // mesh does not abruptly flip the lighting.
-        if let Some(piece) =
-            Geometry::triangle([projected[a], projected[b], projected[c]], normal, world)
-        {
-            add_geometry(piece, [a, b, c]);
+        if v.iter().all(|v| v.depth <= near) {
+            if let Some(piece) = Geometry::triangle(v, normal, world) {
+                add_geometry(piece, triangle, WEIGHTS);
+            }
+        } else if v.iter().any(|v| v.depth <= near) {
+            let points = triangle.map(|i| model(vertices[i]));
+            let mut polygon = [(v[0], WEIGHTS[0]); 4];
+            let mut len = 0;
+            for (a, b) in [(2, 0), (0, 1), (1, 2)] {
+                if let Some(([start, end], [lo, hi])) = camera.segment(points[a], points[b]) {
+                    if lo > 0. {
+                        polygon[len] = (
+                            Vertex::new(camera, start),
+                            add(mul(WEIGHTS[a], 1. - lo), mul(WEIGHTS[b], lo)),
+                        );
+                        len += 1;
+                    }
+                    polygon[len] = (
+                        Vertex::new(camera, end),
+                        add(mul(WEIGHTS[a], 1. - hi), mul(WEIGHTS[b], hi)),
+                    );
+                    len += 1;
+                }
+            }
+            for i in 1..len.saturating_sub(1) {
+                let corners = [polygon[0], polygon[i], polygon[i + 1]];
+                if let Some(piece) = Geometry::triangle(corners.map(|(v, _)| v), normal, world) {
+                    add_geometry(piece, triangle, corners.map(|(_, w)| w));
+                }
+            }
         }
     }
 }
@@ -675,29 +717,37 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
     }
     let raster = Affine::scale(2. * items.raster_scale) * world;
     for m in items.deferred_meshes.drain(..) {
-        collect_mesh(&m.mesh, cam, m.pose, world, m.scale, &mut |(geometry, bounds), triangle| {
-            let paint = mesh_paint(
-                m.color,
-                m.flat,
-                items.light,
-                cam,
-                &geometry,
-                &m.mesh,
-                m.texture.as_ref(),
-                triangle,
-                raster,
-            );
-            items.solids.push((
-                m.order,
-                Solid {
-                    id: m.id,
-                    bounds,
-                    sections: m.sections.clone(),
-                    paint,
-                    geometry,
-                },
-            ));
-        });
+        collect_mesh(
+            &m.mesh,
+            cam,
+            m.pose,
+            world,
+            m.scale,
+            &mut |(geometry, bounds), triangle, weights| {
+                let paint = mesh_paint(
+                    m.color,
+                    m.flat,
+                    items.light,
+                    cam,
+                    &geometry,
+                    &m.mesh,
+                    m.texture.as_ref(),
+                    triangle,
+                    weights,
+                    raster,
+                );
+                items.solids.push((
+                    m.order,
+                    Solid {
+                        id: m.id,
+                        bounds,
+                        sections: m.sections.clone(),
+                        paint,
+                        geometry,
+                    },
+                ));
+            },
+        );
     }
     items.solids.sort_by_key(|s| s.0);
 }

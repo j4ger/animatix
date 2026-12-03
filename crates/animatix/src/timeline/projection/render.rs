@@ -1,5 +1,5 @@
-//! Orthographic ray intersections with opaque solids. Plane artwork stays in the
-//! vector scene and is composited in ray order through scan-converted clips.
+//! Local model-space rendering. The reference path combines ray intersections
+//! with mounted artwork in camera depth order.
 use super::math::unit;
 use super::{Camera, EntityId, Kind, ModelSample, Pose, ProjectedGeometry, Timeline, V3, math::*};
 use crate::{
@@ -12,6 +12,8 @@ use std::{
     collections::{BTreeMap, HashMap},
     sync::Arc,
 };
+mod artwork;
+mod blend;
 mod cache;
 mod hidden_stroke;
 mod patches;
@@ -24,6 +26,7 @@ mod geometry;
 mod objects;
 use crate::timeline::HitRegion;
 use geometry::{Geometry, Vertex};
+pub(super) use objects::perspective_bounds;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Paint {
@@ -68,6 +71,7 @@ impl Runs {
 struct Surface {
     hits: Vec<HitRegion<EntityId>>,
     clip: Option<BezPath>,
+    projection: Option<artwork::Projection>,
     scene: Scene,
     normal: V3,
     constant: f64,
@@ -78,6 +82,32 @@ struct Surface {
 impl Surface {
     fn depth(&self, q: V3) -> f64 {
         (self.constant - dot(q, self.normal)) / self.front
+    }
+
+    fn sample_depth(&self, point: Point, camera: Camera) -> Option<f64> {
+        let (origin, direction) = camera.ray(point);
+        let slope = dot(direction, self.normal);
+        if slope.abs() <= 1e-12 {
+            return None;
+        }
+        let depth = (self.constant - dot(origin, self.normal)) / slope;
+        (depth.is_finite()
+            && depth <= camera.near_depth()
+            && self.sections.as_deref().is_none_or(|sections| {
+                sections.iter().all(|plane| plane.keeps(point, depth, camera.inverse_distance))
+            }))
+        .then_some(depth)
+    }
+
+    fn pick(&self, canvas: Point, depth: f64) -> Option<EntityId> {
+        let p = self
+            .projection
+            .as_ref()
+            .map_or(canvas, |projection| projection.local_hit_point(canvas, depth));
+        if self.clip.as_ref().is_some_and(|clip| !clip.contains(p)) {
+            return None;
+        }
+        self.hits.iter().rev().find(|hit| hit.contains(p)).map(|hit| hit.actor)
     }
 
     // On a flat mounted surface, every model half-space projects to a
@@ -138,6 +168,9 @@ struct Contents {
     bounds: Option<Rect>,
     serial: usize,
     authored: bool,
+    translucent: bool,
+    opacity_scopes: Vec<blend::OpacityScope>,
+    art_opacity: Option<blend::OpacityScope>,
     light: V3,
     raster_scale: f64,
     paint: Vec<Paint>,
@@ -167,7 +200,7 @@ impl Timeline {
         else {
             return;
         };
-        let camera = Camera::new(root_sample.view);
+        let camera = root_sample.camera();
         let hits = frame
             .debug_options
             .compute_hit_regions
@@ -195,6 +228,9 @@ impl Timeline {
             bounds: None,
             serial: 0,
             authored: settings.authored,
+            translucent: false,
+            opacity_scopes: vec![],
+            art_opacity: None,
             light: settings.light,
             raster_scale: scale,
             paint: vec![],
@@ -215,6 +251,12 @@ impl Timeline {
             );
         }
         let Some(bounds) = items.bounds else { return };
+        let opacity = if items.opacity_scopes.is_empty() {
+            opacity
+        } else {
+            objects::materialize_meshes(&mut items, camera, world);
+            opacity * blend::extract_outer_opacity(&mut items)
+        };
         let canvas = Rect::new(
             0.,
             0.,
@@ -269,21 +311,30 @@ impl Timeline {
         // the same samples as in the reference path. Until that pass can be
         // split from the GPU layer, use the hybrid path for solid-only ink.
         if (items.hidden_strokes.is_empty() || items.planes.is_empty())
-            && let Some(layer) = patches::layer(items, bounds, scale, self.spatial_quality())
+            && let Some(layer) =
+                patches::layer(items, bounds, scale, self.spatial_quality(), camera)
         {
             out.scene.spatial_layer(layer);
             if !items.hidden_strokes.is_empty() {
                 objects::materialize_meshes(items, camera, world);
-                let bins = hidden_stroke::SolidBins::build(&items.solids);
+                let bins = hidden_stroke::SolidBins::build(&items.solids, &items.opacity_scopes);
                 for_pixels(bounds, scale, |chunk| {
-                    hidden_stroke::paint_chunk(items, Some(&bins), world, chunk, scale, out.scene);
+                    hidden_stroke::paint_chunk(
+                        items,
+                        Some(&bins),
+                        camera,
+                        world,
+                        chunk,
+                        scale,
+                        out.scene,
+                    );
                 });
             }
             return;
         }
         objects::materialize_meshes(items, camera, world);
         let hidden_bins = (!hit_only && !items.hidden_strokes.is_empty() && !items.authored)
-            .then(|| hidden_stroke::SolidBins::build(&items.solids));
+            .then(|| hidden_stroke::SolidBins::build(&items.solids, &items.opacity_scopes));
         let space = cache::RasterSpace {
             world,
             camera,
@@ -311,6 +362,7 @@ impl Timeline {
                         &items.solids[start..end],
                         actor_bounds,
                         world,
+                        camera,
                         bounds,
                         scale,
                         &mut image,
@@ -320,9 +372,27 @@ impl Timeline {
             }
         }
         if !items.authored || pick {
-            // Bound each transient RGBA allocation and GPU image dimension.
-            for_pixels(bounds, scale, |chunk| {
-                raster.chunks.push(Self::raster_chunk(
+            let sample_artwork = blend::sample_artwork(items);
+            let blend = !items.authored
+                && (items.translucent || !items.opacity_scopes.is_empty() || sample_artwork);
+            let extent = if blend {
+                // All solid intervals sharing a chunk use a 4 MiB working set.
+                let side = if sample_artwork && !hit_only {
+                    512.
+                } else {
+                    1024.
+                };
+                (side / blend::interval_budget(items).sqrt()).floor().max(1.) as usize
+            } else {
+                1024
+            };
+            pixel_chunks(bounds, scale, extent, |chunk| {
+                let rasterize = if blend {
+                    blend::raster_chunk
+                } else {
+                    Self::raster_chunk
+                };
+                raster.chunks.push(rasterize(
                     items,
                     hidden_bins.as_ref(),
                     camera,
@@ -356,7 +426,14 @@ impl Timeline {
         let (w, h) = (bounds.width() as usize, bounds.height() as usize);
         let inv = world.inverse();
         let trace = |pt: Point, indices: &[usize]| {
-            trace_solids(&items.solids, indices, pt, inv * pt, items.authored)
+            trace_solids(
+                &items.solids,
+                indices,
+                pt,
+                inv * pt,
+                camera.inverse_distance,
+                items.authored,
+            )
         };
         let mut tiles = Tiles::new(&items.solids, &items.planes, bounds, scale);
         let paint_pixels = !hit_only && !items.authored && !items.solids.is_empty();
@@ -365,7 +442,7 @@ impl Timeline {
         } else {
             Vec::new()
         };
-        if paint_pixels {
+        if paint_pixels && !camera.is_perspective() {
             tiles.classify_interiors(&items.solids, bounds, scale, inv);
         }
         let mut clips: BTreeMap<(usize, usize), Runs> = BTreeMap::new();
@@ -409,23 +486,14 @@ impl Timeline {
                         let offset = (y * w + x) * 4;
                         pixels[offset..offset + 4].copy_from_slice(&color);
                     }
-                    let q = if tile.surfaces.is_empty() {
-                        [0.; 3]
-                    } else {
-                        let local = inv * pt;
-                        add(mul(camera.right, local.x), mul(camera.down, local.y))
-                    };
                     for &i in &tile.surfaces {
                         let (order, surface) = &items.planes[i];
                         if !surface.bounds.contains(pt) {
                             continue;
                         }
-                        let depth = surface.depth(q);
-                        if surface.sections.as_deref().is_some_and(|sections| {
-                            !sections.iter().all(|plane| plane.keeps(inv * pt, depth))
-                        }) {
+                        let Some(depth) = surface.sample_depth(inv * pt, camera) else {
                             continue;
-                        }
+                        };
                         if if items.authored {
                             solid_order.is_none_or(|v| *order > v)
                         } else {
@@ -439,11 +507,11 @@ impl Timeline {
                     if pick {
                         for &(_, i) in visible.iter().rev() {
                             let surface = &items.planes[i].1;
-                            if surface.clip.as_ref().is_some_and(|clip| !clip.contains(pt)) {
-                                continue;
-                            }
-                            if let Some(hit) = surface.hits.iter().rev().find(|h| h.contains(pt)) {
-                                picked = Some(hit.actor);
+                            if let Some(id) = surface
+                                .sample_depth(inv * pt, camera)
+                                .and_then(|depth| surface.pick(pt, depth))
+                            {
+                                picked = Some(id);
                                 break;
                             }
                         }
@@ -473,22 +541,24 @@ impl Timeline {
         if paint_pixels {
             draw_pixels(&mut image, bounds, scale, pixels);
         }
-        hidden_stroke::paint_chunk(items, hidden_bins, world, bounds, scale, &mut image);
+        hidden_stroke::paint_chunk(items, hidden_bins, camera, world, bounds, scale, &mut image);
         for (id, regions) in hits {
             out.hit_regions
                 .extend(regions.rects.into_iter().map(|r| crate::timeline::HitRegion::new(id, r)));
         }
-        let clips = clips
-            .into_iter()
-            .map(|((_, id), spans)| {
-                let mut path = BezPath::new();
-                for rect in spans.rects {
-                    path.extend(rect.path_elements(0.1));
-                }
-                (id, path)
-            })
-            .collect::<Vec<_>>();
-        cache::RasterChunk { image, clips }
+        let mut layers = vec![cache::RasterLayer::Image(image)];
+        layers.extend(clips.into_iter().map(|((_, id), spans)| {
+            let mut path = BezPath::new();
+            for rect in spans.rects {
+                path.extend(rect.path_elements(0.1));
+            }
+            cache::RasterLayer::Artwork(id, path)
+        }));
+        cache::RasterChunk {
+            layers,
+            samples: None,
+            without_scope: None,
+        }
     }
     fn collect_space(
         &self,
@@ -524,28 +594,6 @@ impl Timeline {
             Some(crate::timeline::Value::Num(a)) => *a as f32,
             _ => self.world.style(id).opacity.get(t, 1.),
         };
-        if !items.authored
-            && draws_self
-            && overrides.is_some_and(|p| p.contains_key("opacity"))
-            && matches!(
-                g.kind,
-                Kind::Group
-                    | Kind::Box
-                    | Kind::Sphere
-                    | Kind::Cylinder
-                    | Kind::Curve
-                    | Kind::Line
-                    | Kind::Arrow
-                    | Kind::HeightField
-                    | Kind::Tube
-                    | Kind::Mesh
-            )
-            && local_opacity > 0.
-            && local_opacity < 1.
-        {
-            self.report_spatial_alpha(id, t);
-            return;
-        }
         let opacity = parent_opacity * local_opacity;
         if opacity <= 0. {
             return;
@@ -557,10 +605,20 @@ impl Timeline {
         let sections = section_planes(g, sample, pose, cam, inherited_sections);
         let isolate =
             items.authored && opacity < 1. && (g.kind == Kind::Group || g.kind.has_faces());
+        let depth_scope =
+            (!items.authored && opacity < 1. && g.kind != Kind::Plane).then_some(items.serial + 1);
+        if depth_scope.is_some() {
+            items.patches = None;
+        }
         if isolate {
             items.paint.push(Paint::Isolate(opacity));
         }
-        let opacity = if isolate { 1. } else { opacity };
+        let layer_opacity = opacity;
+        let opacity = if isolate || depth_scope.is_some() {
+            1.
+        } else {
+            opacity
+        };
         items.serial += 1;
         let omit = !frame.paint_omissions.is_empty()
             && self.world.label(id).is_some_and(|label| frame.paint_omissions.contains(&label));
@@ -626,12 +684,12 @@ impl Timeline {
         if isolate {
             items.paint.push(Paint::EndIsolation);
         }
-    }
-    fn report_spatial_alpha(&self, id: EntityId, time_ms: u64) {
-        let mut diagnostics = self.eval_caches.runtime_diagnostics.borrow_mut();
-        let d=crate::diagnostics::Diagnostic::error(crate::diagnostics::DiagnosticCode::InvalidPropertyValue,crate::diagnostics::DiagnosticPhase::Render,format!("Partial opacity on a model group or solid at {time_ms}ms requires Space3D order authored")).with_subject(self.world.label(id).unwrap_or(""));
-        if !diagnostics.contains(&d) {
-            diagnostics.push(d);
+        if let Some(first) = depth_scope {
+            items.opacity_scopes.push(blend::OpacityScope {
+                first,
+                last: items.serial,
+                opacity: layer_opacity,
+            });
         }
     }
     fn collect_plane(
@@ -651,8 +709,8 @@ impl Timeline {
             return;
         };
         let order = items.serial;
-        let front = dot(cam.eye, pose.n);
-        if front.abs() < 1e-8 || (!g.double_sided && front < 0.) {
+        let front = dot(cam.toward_eye(pose.o), pose.n);
+        if front.abs() < 1e-10 || (!g.double_sided && front < 0.) {
             return;
         }
         let transform = world * cam.affine(pose);
@@ -679,7 +737,7 @@ impl Timeline {
         let hits = if frame.debug_options.compute_hit_regions {
             let mut rendered = Some(Vec::new());
             out.with_scene_and_items(&mut scene, &mut rendered, |sub| {
-                self.render_node_children_by_id(id, transform, opacity, false, frame, sub)
+                self.render_node_children_by_id(id, transform, 1., false, frame, sub)
             });
             let rendered = rendered.unwrap_or_default();
             let hits = self.surface_hits(id, &rendered, frame);
@@ -689,13 +747,13 @@ impl Timeline {
             hits
         } else {
             out.with_scene(&mut scene, |sub| {
-                self.render_node_children_by_id(id, transform, opacity, false, frame, sub)
+                self.render_node_children_by_id(id, transform, 1., false, frame, sub)
             });
             Vec::new()
         };
         out.hit_regions.truncate(hit_start);
         if let Some(casters) = self.world.contact_casters.get(id) {
-            self.paint_contacts(id, casters, transform, opacity, frame, &mut scene);
+            self.paint_contacts(id, casters, transform, 1., frame, &mut scene);
         }
         if clip.is_some() {
             scene.pop_layer();
@@ -707,23 +765,56 @@ impl Timeline {
         {
             return;
         }
-        let bounds = clip.map(|r| transform.transform_rect_bbox(r)).unwrap_or_else(|| {
-            coverage::ink_bounds(
-                &scene,
-                Rect::new(
-                    0.,
-                    0.,
-                    frame.scene_dimensions.width as f64,
-                    frame.scene_dimensions.height as f64,
-                ),
-            )
+        let canvas = Rect::new(
+            0.,
+            0.,
+            frame.scene_dimensions.width as f64,
+            frame.scene_dimensions.height as f64,
+        );
+        if opacity < 1. {
+            let ink = coverage::known_ink_bounds(&scene).unwrap_or(canvas);
+            let mut isolated = Scene::new();
+            isolated.push_layer(
+                peniko::Fill::NonZero,
+                peniko::BlendMode::default(),
+                opacity,
+                Affine::IDENTITY,
+                &ink,
+            );
+            isolated.append(&scene, None);
+            isolated.pop_layer();
+            scene = isolated;
+        }
+        let projection = cam.is_perspective().then_some(artwork::Projection {
+            camera: cam,
+            canvas: world,
+            pose,
+            ink_transform: transform,
         });
         if owner.is_some_and(|g| !g.flat) {
             scene.shade_paints(diffuse(dot(pose.n, items.light)));
         }
+        let local = projection.as_ref().map(|p| {
+            let ink = p.local_ink(&scene);
+            let rect = clip
+                .or_else(|| coverage::known_ink_bounds(&ink))
+                .unwrap_or_else(|| transform.inverse().transform_rect_bbox(canvas));
+            (ink, rect)
+        });
+        let bounds = projection.as_ref().zip(local.as_ref()).map_or_else(
+            || {
+                clip.map(|r| transform.transform_rect_bbox(r))
+                    .unwrap_or_else(|| coverage::ink_bounds(&scene, canvas))
+            },
+            |(p, (_, rect))| p.bounds(*rect).intersect(canvas),
+        );
+        if !bounds.is_finite() || bounds.is_zero_area() {
+            return;
+        }
         let mut surface = Surface {
             hits,
             clip: clip_path.map(|path| transform * path),
+            projection,
             scene,
             normal: pose.n,
             constant: dot(pose.o, pose.n),
@@ -735,7 +826,7 @@ impl Timeline {
             Cut::Drop => return,
             Cut::Intersects => {
                 items.patches = None;
-                if items.authored {
+                if items.authored && !cam.is_perspective() {
                     surface.clip_authored_art(
                         sections.as_deref().unwrap_or_default(),
                         cam,
@@ -757,15 +848,36 @@ impl Timeline {
                 self.spatial_raster_scale() * patches::magnification(world),
                 pose,
                 cam,
+                world,
                 id,
             )
         {
             items.patches = None;
         }
+        if let Some((p, (ink, rect))) = surface.projection.as_ref().zip(local) {
+            surface.scene = p.project(
+                ink,
+                rect,
+                bounds,
+                self.spatial_raster_scale() * patches::magnification(world),
+                self.spatial_quality(),
+                surface.sections.as_deref().unwrap_or_default(),
+            );
+        }
         if frame.debug_options.compute_hit_regions
             && frame.debug_options.spatial_hits == SpatialHitMode::Bounds
         {
-            out.hit_regions.append(&mut surface.hits);
+            if let Some(p) = &surface.projection {
+                for hit in &surface.hits {
+                    let face = transform.inverse().transform_rect_bbox(hit.bounds);
+                    let extent = p.bounds(face).intersect(canvas);
+                    if !extent.is_zero_area() {
+                        out.hit_regions.push(HitRegion::new(hit.actor, extent));
+                    }
+                }
+            } else {
+                out.hit_regions.append(&mut surface.hits);
+            }
         }
         items.include(bounds);
         items.paint.push(Paint::Surface(items.planes.len()));

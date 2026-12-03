@@ -30,6 +30,7 @@ fn property_type_for_descriptor(desc: &animatix_core::property::PropertyDescript
         AuthoredTypeHint::Vec4 => Type::Vec4,
         AuthoredTypeHint::Actor => Type::Actor("Actor".to_string()),
         AuthoredTypeHint::Duration => Type::Duration,
+        AuthoredTypeHint::CameraView => Type::Union(vec![Type::Str, Type::Vec2, Type::Vec3]),
         AuthoredTypeHint::Any => Type::Any,
     }
 }

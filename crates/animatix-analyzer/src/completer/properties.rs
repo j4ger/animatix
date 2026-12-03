@@ -163,7 +163,9 @@ pub fn property_documentation(name: &str) -> Option<&str> {
     match name {
         "xyz" => Some("Local (x, y, z) model position; positive z points up"),
         "rotate_deg" => Some("Local X, Y and Z rotations in degrees"),
-        "view" => Some("Orthographic preset or ortho(azimuth_deg:…, pitch_deg:…)"),
+        "view" => Some(
+            "Named view, ortho(azimuth_deg:…, pitch_deg:…), or perspective(azimuth_deg:…, pitch_deg:…, distance:…)",
+        ),
         "mount" => Some("Face orientation of the Plane"),
         "double_sided" => Some("Draw the Plane when seen from behind"),
         "shade" => Some("Matte lighting or flat actor color"),
