@@ -201,7 +201,7 @@ impl GuiShell {
                             source_path: &self.document_store.source.document.file_path,
                             source_text: &self.document_store.source.document.source_text,
                             source_current: !self.preview_store.has_pending_rebuild()
-                                && !self.preview_store.rebuild_in_progress
+                                && self.preview_store.in_flight_rebuild.is_none()
                                 && self.preview_store.in_flight_rebuild.is_none()
                                 && self.document_store.source.document.last_rebuild_error.is_none(),
                             scene_dimensions: self.document_store.source.document.scene_dimensions,

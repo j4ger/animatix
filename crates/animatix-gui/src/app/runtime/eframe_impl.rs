@@ -168,7 +168,6 @@ impl eframe::App for AnimatixApp {
         if self.shell.is_playing()
             || self.shell.preview_store.preview_dirty
             || self.shell.has_pending_rebuild()
-            || self.shell.preview_store.rebuild_in_progress
             || self.shell.document_store.source.document.build_source_watches_dirty
         {
             ui.ctx().request_repaint();

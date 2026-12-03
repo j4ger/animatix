@@ -427,7 +427,6 @@ fn rebuild_command_submits_to_background_worker() {
         shell.preview_store.in_flight_rebuild.is_some(),
         "manual rebuild must be submitted to the worker"
     );
-    assert!(shell.preview_store.rebuild_in_progress);
     assert_eq!(shell.preview_store.preview.status.canonical(), "Building timeline…");
 }
 

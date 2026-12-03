@@ -5,9 +5,7 @@ use crate::app::i18n::{Language, current_language, text_for, with_arg};
 impl GuiShell {
     pub(crate) fn workbench_status_ui(&self, ui: &mut egui::Ui) {
         let theme = eparts::theme(ui);
-        let pending = self.preview_store.has_pending_rebuild()
-            || self.preview_store.rebuild_in_progress
-            || self.preview_store.in_flight_rebuild.is_some();
+        let pending = self.preview_store.has_pending_rebuild();
         let failed = self.document_store.source.document.last_rebuild_error.is_some();
         let stale = self.document_store.snapshot_is_stale();
         let generation = self.document_store.last_good_snapshot().map(|s| s.generation.0);

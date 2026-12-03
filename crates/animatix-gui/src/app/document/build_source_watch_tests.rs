@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use crate::app::GuiShell;
 use crate::app::document::rebuild::RebuildResponse;
-use crate::app::handlers::file::handle_rebuild_response;
+use crate::app::handlers::file::{handle_rebuild_response, handle_rebuild_submit};
 use crate::app::test_support::TestTempDir;
 
 const ENTRY: &str = r#"import "./theme.amx" as theme
@@ -65,21 +65,17 @@ impl Project {
 }
 
 fn next_response(shell: &mut GuiShell) -> RebuildResponse {
-    let token = shell.rebuild_worker.submit(&shell.document_store.source).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while Instant::now() < deadline {
-        for response in shell.rebuild_worker.poll() {
-            if response.token == token {
-                return response;
-            }
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    panic!("worker did not return");
+    handle_rebuild_submit(
+        &mut shell.rebuild_worker,
+        &shell.document_store,
+        &mut shell.preview_store,
+    );
+    let response = shell.rebuild_worker.wait_for_response();
+    assert_eq!(shell.preview_store.in_flight_rebuild, Some(response.token));
+    response
 }
 
 fn accept(shell: &mut GuiShell, response: RebuildResponse) {
-    shell.preview_store.pending_rebuild_at = None;
     handle_rebuild_response(
         &mut shell.document_store,
         &mut shell.preview_store,

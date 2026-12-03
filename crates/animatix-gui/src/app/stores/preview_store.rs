@@ -13,8 +13,6 @@ pub struct PreviewStore {
     /// Automatic edits can update the status bar without a success toast.
     pub quiet_rebuild: Option<SourceEpoch>,
     pub last_frame_at: Instant,
-    /// True while a timeline rebuild is running. Shown in preview status.
-    pub rebuild_in_progress: bool,
     /// Token of the latest in-flight background rebuild, if any.
     pub in_flight_rebuild: Option<RebuildToken>,
     /// Performance metrics for the HUD overlay.
@@ -29,7 +27,6 @@ impl PreviewStore {
             pending_rebuild_at: None,
             quiet_rebuild: None,
             last_frame_at: Instant::now(),
-            rebuild_in_progress: false,
             in_flight_rebuild: None,
             performance_metrics: PerformanceMetrics::new(),
         }
@@ -40,9 +37,7 @@ impl PreviewStore {
     }
 
     pub fn has_pending_rebuild(&self) -> bool {
-        self.pending_rebuild_at.is_some()
-            || self.in_flight_rebuild.is_some()
-            || self.rebuild_in_progress
+        self.pending_rebuild_at.is_some() || self.in_flight_rebuild.is_some()
     }
 }
 

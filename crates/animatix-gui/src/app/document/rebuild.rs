@@ -180,6 +180,13 @@ impl RebuildWorker {
         responses
     }
 
+    #[cfg(test)]
+    pub(crate) fn wait_for_response(&self) -> RebuildResponse {
+        self.response_rx
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("rebuild worker response")
+    }
+
     fn worker_loop(req_rx: Receiver<RebuildRequest>, res_tx: Sender<RebuildResponse>) {
         while let Ok(request) = req_rx.recv() {
             let start = Instant::now();
@@ -409,10 +416,7 @@ mod tests {
         let source = SourceStore::new(doc, editor);
         let mut worker = RebuildWorker::start();
         let token = worker.submit(&source).expect("submit edited source");
-        let response = worker
-            .response_rx
-            .recv_timeout(std::time::Duration::from_secs(30))
-            .expect("receive edited build");
+        let response = worker.wait_for_response();
         assert_eq!(response.token, token);
         let output = response.result.unwrap_or_else(|failure| panic!("{}", failure.error));
         let rebuilt = output.timeline.unwrap().modifier_ir_cache().unwrap();

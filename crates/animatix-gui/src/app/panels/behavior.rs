@@ -83,7 +83,7 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                 let active_tl = self.document_store.source.document.active_timeline();
                 let has_scene = active_tl.map(|tl| !tl.tracks().is_empty()).unwrap_or(false);
                 let source_current = !self.preview_store.has_pending_rebuild()
-                    && !self.preview_store.rebuild_in_progress
+                    && self.preview_store.in_flight_rebuild.is_none()
                     && self.preview_store.in_flight_rebuild.is_none()
                     && self.document_store.source.document.last_rebuild_error.is_none();
                 let mut ctx = preview_panel::PreviewContext {
@@ -101,7 +101,7 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                     debug_layout: self.debug_layout,
                     preview_fullscreen: self.preview_fullscreen,
                     debug_spacing: self.debug_spacing,
-                    rebuild_in_progress: self.preview_store.rebuild_in_progress,
+                    rebuild_in_progress: self.preview_store.in_flight_rebuild.is_some(),
                     has_scene,
                     source: source_current.then(|| {
                         let doc = &self.document_store.source.document;
@@ -145,7 +145,7 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                     source_path: &self.document_store.source.document.file_path,
                     source_text: &self.document_store.source.document.source_text,
                     source_current: !self.preview_store.has_pending_rebuild()
-                        && !self.preview_store.rebuild_in_progress
+                        && self.preview_store.in_flight_rebuild.is_none()
                         && self.preview_store.in_flight_rebuild.is_none()
                         && self.document_store.source.document.last_rebuild_error.is_none(),
                     scene_dimensions: self.document_store.source.document.scene_dimensions,
@@ -178,7 +178,7 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                     source_text: &self.document_store.source.document.source_text,
                     named_cues: self.document_store.source.document.source_timing.named_cues(),
                     source_current: !self.preview_store.has_pending_rebuild()
-                        && !self.preview_store.rebuild_in_progress
+                        && self.preview_store.in_flight_rebuild.is_none()
                         && self.preview_store.in_flight_rebuild.is_none()
                         && self.document_store.source.document.last_rebuild_error.is_none(),
                     statements: self

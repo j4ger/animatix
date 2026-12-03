@@ -46,34 +46,17 @@ impl GuiShell {
 
         self.sync_active_scene_from_time();
 
-        if let Some(deadline) = self.preview_store.pending_rebuild_at
-            && now >= deadline
-        {
-            self.preview_store.pending_rebuild_at = None;
-            self.preview_store.preview.error = None;
-            if let Some(token) = crate::app::handlers::file::handle_rebuild_submit(
-                &mut self.rebuild_worker,
+        if self.preview_store.pending_rebuild_at.is_some_and(|deadline| now >= deadline) {
+            self.submit_rebuild();
+        }
+        for response in self.rebuild_worker.poll() {
+            let effects = crate::app::handlers::file::handle_rebuild_response(
                 &mut self.document_store,
                 &mut self.preview_store,
-            ) {
-                self.preview_store.in_flight_rebuild = Some(token);
-            }
-        }
-
-        // Match the exact token so a previous document's rebuild cannot land after Open.
-        for response in self.rebuild_worker.poll() {
-            if self.preview_store.in_flight_rebuild == Some(response.token) {
-                let elapsed_ms = response.elapsed_ms as f64;
-                let effects = crate::app::handlers::file::handle_rebuild_response(
-                    &mut self.document_store,
-                    &mut self.preview_store,
-                    &mut self.ui_store,
-                    response,
-                );
-                self.preview_store.performance_metrics.record_rebuild(elapsed_ms);
-                self.apply_effects(effects);
-                self.preview_store.in_flight_rebuild = None;
-            }
+                &mut self.ui_store,
+                response,
+            );
+            self.apply_effects(effects);
         }
 
         for response in self.load_worker.poll() {

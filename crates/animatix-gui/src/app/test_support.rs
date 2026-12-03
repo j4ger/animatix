@@ -6,7 +6,10 @@ use std::path::PathBuf;
 use animatix::timeline::SceneDimensions;
 
 use crate::app::PreviewPaneState;
+use crate::app::commands::Effect;
 use crate::app::document::DocumentSession;
+use crate::app::document::rebuild::RebuildWorker;
+use crate::app::handlers::file::{handle_rebuild_response, handle_rebuild_submit};
 use crate::app::persistence::default_tree;
 use crate::app::stores::{DocumentStore, PreviewStore, UiStore, WorkspaceStore};
 use crate::editor::EditorBuffer;
@@ -70,6 +73,18 @@ pub(crate) fn document_store_loaded(source: &str) -> (TestTempDir, DocumentStore
 /// A preview store over the given duration and scene dimensions.
 pub(crate) fn preview_store(duration_s: f64, dimensions: SceneDimensions) -> PreviewStore {
     PreviewStore::new(PreviewPaneState::new(duration_s, dimensions))
+}
+
+pub(crate) fn rebuild_stores(
+    document: &mut DocumentStore,
+    preview: &mut PreviewStore,
+    ui: &mut UiStore,
+) -> Vec<Effect> {
+    let mut worker = RebuildWorker::start();
+    handle_rebuild_submit(&mut worker, document, preview);
+    let response = worker.wait_for_response();
+    assert_eq!(preview.in_flight_rebuild, Some(response.token));
+    handle_rebuild_response(document, preview, ui, response)
 }
 
 /// A UI store seeded with the default panel tree.

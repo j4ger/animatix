@@ -18,7 +18,10 @@ impl GuiShell {
             Command::Save => self.command_save(),
             Command::Reload => self.command_reload(),
             Command::ReloadPlugins => self.command_reload_plugins(),
-            Command::Rebuild => self.command_rebuild(),
+            Command::Rebuild => {
+                self.submit_rebuild();
+                vec![]
+            },
             Command::ToggleExpandDir(path) => self.command_toggle_expand_dir(path),
             Command::SwitchWorkspace(path) => self.command_switch_workspace(path),
             Command::TogglePlayback => self.command_toggle_playback(),
@@ -96,7 +99,6 @@ impl GuiShell {
                 self.preview_store.pending_rebuild_at = None;
                 self.preview_store.quiet_rebuild = None;
                 self.preview_store.in_flight_rebuild = None;
-                self.preview_store.rebuild_in_progress = false;
                 self.preview_store.preview.error = None;
                 self.preview_store.preview.status = crate::app::i18n::StatusText::message(
                     "gui-status-opening",
@@ -166,20 +168,12 @@ impl GuiShell {
         )
     }
 
-    fn command_rebuild(&mut self) -> Vec<Effect> {
-        // Replace the debounced request; parse/build stays on the source-edit worker.
-        self.preview_store.pending_rebuild_at = None;
-        self.preview_store.preview.error = None;
-        if let Some(token) = file::handle_rebuild_submit(
+    pub(super) fn submit_rebuild(&mut self) {
+        file::handle_rebuild_submit(
             &mut self.rebuild_worker,
-            &mut self.document_store,
+            &self.document_store,
             &mut self.preview_store,
-        ) {
-            self.preview_store.in_flight_rebuild = Some(token);
-        } else {
-            self.preview_store.in_flight_rebuild = None;
-        }
-        vec![]
+        );
     }
 
     fn command_reload_plugins(&mut self) -> Vec<Effect> {

@@ -8,7 +8,7 @@ use crate::app::components::toast::{Toast, ToastLevel};
 use crate::app::document::DocumentSession;
 use crate::app::document::load_worker::{LoadResponse, LoadToken, LoadWorker};
 use crate::app::document::plugins::DocumentPluginManager;
-use crate::app::document::rebuild::{RebuildResponse, RebuildToken, RebuildWorker};
+use crate::app::document::rebuild::{RebuildResponse, RebuildWorker};
 use crate::app::document::timeline_diff::{
     KeyframeId, TimelineDiff, TimelineFingerprint, preserved_time_s,
 };
@@ -578,74 +578,27 @@ pub(crate) fn rebuild_failed(
     vec![]
 }
 
-/// Synchronous rebuild used by unit tests; production commands submit to the
-/// background worker via [`handle_rebuild_submit`].
-#[cfg(test)]
-pub fn handle_rebuild(
-    document_store: &mut DocumentStore,
-    preview_store: &mut PreviewStore,
-    ui_store: &mut UiStore,
-) -> Vec<Effect> {
-    preview_store.rebuild_in_progress = true;
-    preview_store.preview.status =
-        crate::app::i18n::StatusText::message("gui-status-building-timeline", []);
-    preview_store.preview_dirty = true;
-
-    let (previous, previous_time, selected_actors, selected_keyframes, active_scene) =
-        capture_rebuild_view_state(document_store, preview_store, ui_store);
-
-    match document_store.source.document.rebuild() {
-        Ok(()) => {
-            preview_store.rebuild_in_progress = false;
-            let current = TimelineFingerprint::from_document(&document_store.source.document);
-            let diff = TimelineDiff::between(&previous, &current);
-            let (removed_selected, removed_active_scene) = preserve_rebuild_view_state(
-                document_store,
-                preview_store,
-                ui_store,
-                &current,
-                previous_time,
-                selected_actors,
-                selected_keyframes,
-                active_scene,
-                &diff,
-            );
-            rebuild_succeeded_with_diff(
-                document_store,
-                preview_store,
-                ui_store,
-                &removed_selected,
-                removed_active_scene,
-            )
-        },
-        Err(error) => {
-            preview_store.rebuild_in_progress = false;
-            rebuild_failed(document_store, preview_store, ui_store, &error.to_string())
-        },
-    }
-}
-
-/// Submit a rebuild request to the background worker.
-pub fn handle_rebuild_submit(
+pub(crate) fn handle_rebuild_submit(
     worker: &mut RebuildWorker,
-    document_store: &mut DocumentStore,
+    document_store: &DocumentStore,
     preview_store: &mut PreviewStore,
-) -> Option<RebuildToken> {
-    preview_store.rebuild_in_progress = true;
-    preview_store.preview.status =
-        crate::app::i18n::StatusText::message("gui-status-building-timeline", []);
+) {
+    preview_store.pending_rebuild_at = None;
+    preview_store.preview.error = None;
     preview_store.preview_dirty = true;
-    match worker.submit(&document_store.source) {
-        Ok(token) => Some(token),
+    preview_store.in_flight_rebuild = match worker.submit(&document_store.source) {
+        Ok(token) => {
+            preview_store.preview.status = StatusText::message("gui-status-building-timeline", []);
+            Some(token)
+        },
         Err(err) => {
-            preview_store.rebuild_in_progress = false;
             preview_store.preview.set_status_error(StatusText::message(
                 "gui-file-rebuild-start",
                 [("detail", err.to_string())],
             ));
             None
         },
-    }
+    };
 }
 
 /// Handle a completed background rebuild response.
@@ -655,14 +608,17 @@ pub fn handle_rebuild_response(
     ui_store: &mut UiStore,
     response: RebuildResponse,
 ) -> Vec<Effect> {
-    // Discard stale responses (a newer source or plugin context was accepted)
+    // Epochs can repeat after opening another document, so match the worker token first.
+    if preview_store.in_flight_rebuild != Some(response.token) {
+        return vec![];
+    }
+    preview_store.in_flight_rebuild = None;
+    preview_store.performance_metrics.record_rebuild(response.elapsed_ms as f64);
     if response.source_epoch != document_store.source.epoch()
         || response.plugin_epoch != document_store.source.document.plugin_epoch
     {
         return vec![];
     }
-
-    preview_store.rebuild_in_progress = false;
 
     // A partial output with errors cannot replace the last-good document.
     let result = match response.result {
@@ -732,8 +688,11 @@ pub fn handle_rebuild_response(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::document::rebuild::RebuildToken;
     use crate::app::document::version::SourceHash;
-    use crate::app::test_support::{TestTempDir, make_document_store, preview_store, ui_store};
+    use crate::app::test_support::{
+        TestTempDir, make_document_store, preview_store, rebuild_stores, ui_store,
+    };
     use crate::editor::EditorBuffer;
 
     #[test]
@@ -864,7 +823,7 @@ mod tests {
             true,
         );
 
-        let effects = handle_rebuild(&mut document_store, &mut preview_store, &mut ui_store);
+        let effects = rebuild_stores(&mut document_store, &mut preview_store, &mut ui_store);
 
         assert_eq!(preview_store.preview.playback.current_time_s, 1.5);
         assert_eq!(document_store.source.document.active_scene.as_deref(), Some("Intro"));
@@ -884,12 +843,12 @@ mod tests {
             .selected_actors
             .pick(crate::app::preview::actor_selection::ActorTarget::new(None, "box"), true);
 
-        document_store.source.document.set_source_text(
+        document_store.replace_text(
             "#0s\nbox: Rect, size: (100, 100)\ncircle: Ellipse, radius_x: 20, radius_y: 20\n#2s\nbox.color = red\n"
                 .to_string(),
         );
 
-        handle_rebuild(&mut document_store, &mut preview_store, &mut ui_store);
+        rebuild_stores(&mut document_store, &mut preview_store, &mut ui_store);
 
         assert_eq!(preview_store.preview.playback.current_time_s, 1.5);
         assert!(ui_store.selection.selected_actors.contains(None, "box"));
@@ -903,12 +862,9 @@ mod tests {
         let mut ui_store = ui_store();
         preview_store.preview.playback.current_time_s = 3.5;
 
-        document_store
-            .source
-            .document
-            .set_source_text("#0s\nbox: Rect, size: (100, 100)\n".to_string());
+        document_store.replace_text("#0s\nbox: Rect, size: (100, 100)\n".to_string());
 
-        handle_rebuild(&mut document_store, &mut preview_store, &mut ui_store);
+        rebuild_stores(&mut document_store, &mut preview_store, &mut ui_store);
 
         assert_eq!(preview_store.preview.playback.current_time_s, 0.0);
     }
@@ -933,12 +889,9 @@ mod tests {
             time_ms: 0,
         });
 
-        document_store
-            .source
-            .document
-            .set_source_text("# Intro\n#0s\ntitle: Text, text: \"Hi\"\n".to_string());
+        document_store.replace_text("# Intro\n#0s\ntitle: Text, text: \"Hi\"\n".to_string());
 
-        let effects = handle_rebuild(&mut document_store, &mut preview_store, &mut ui_store);
+        let effects = rebuild_stores(&mut document_store, &mut preview_store, &mut ui_store);
 
         assert!(!ui_store.selection.selected_actors.contains(Some("Diagram"), "graph"));
         assert!(ui_store.selection.selected_keyframes.is_empty());
@@ -950,36 +903,39 @@ mod tests {
     }
 
     #[test]
-    fn stale_plugin_epoch_rebuild_response_is_discarded() {
+    fn stale_rebuilds_leave_the_current_preview_and_finish_only_the_matching_request() {
         let mut document_store = make_document_store("#0s\nbox: Rect, size: (100, 100)\n");
         document_store.source.document.plugin_epoch = 4;
         let mut preview_store = preview_store(1.0, document_store.source.document.scene_dimensions);
         let mut ui_store = ui_store();
 
-        let response = RebuildResponse {
-            token: RebuildToken(99),
-            source_epoch: document_store.source.epoch(),
-            source_hash: SourceHash(0),
-            plugin_epoch: 3,
-            build_sources: None,
-            result: Err(crate::app::document::rebuild_output::RebuildFailure {
-                error: "stale plugin context".into(),
-                diagnostics: Vec::new(),
-                partial_source_index: None,
-                transcript_paths: Default::default(),
-            }),
-            elapsed_ms: 1.0,
-        };
-
-        let effects = handle_rebuild_response(
-            &mut document_store,
-            &mut preview_store,
-            &mut ui_store,
-            response,
-        );
-
-        assert!(effects.is_empty());
-        assert!(!preview_store.rebuild_in_progress);
-        assert!(preview_store.preview.error.is_none());
+        let current = RebuildToken(99);
+        preview_store.in_flight_rebuild = Some(current);
+        for (token, plugin_epoch) in [(RebuildToken(98), 4), (current, 3)] {
+            let response = RebuildResponse {
+                token,
+                source_epoch: document_store.source.epoch(),
+                source_hash: SourceHash(0),
+                plugin_epoch,
+                build_sources: None,
+                result: Err(crate::app::document::rebuild_output::RebuildFailure {
+                    error: "stale build".into(),
+                    diagnostics: Vec::new(),
+                    partial_source_index: None,
+                    transcript_paths: Default::default(),
+                }),
+                elapsed_ms: 1.0,
+            };
+            let effects = handle_rebuild_response(
+                &mut document_store,
+                &mut preview_store,
+                &mut ui_store,
+                response,
+            );
+            assert!(effects.is_empty());
+            assert!(preview_store.preview.error.is_none());
+            assert_eq!(preview_store.in_flight_rebuild, (token != current).then_some(current));
+        }
+        assert!(!preview_store.has_pending_rebuild());
     }
 }

@@ -68,9 +68,9 @@ fn export_build_readiness_tracks_pending_and_failed_builds() {
     let mut shell = GuiShell::load(path, false);
     assert!(shell.export_build_is_ready());
 
-    shell.preview_store.rebuild_in_progress = true;
+    shell.preview_store.in_flight_rebuild = Some(crate::app::document::rebuild::RebuildToken(1));
     assert!(!shell.export_build_is_ready());
-    shell.preview_store.rebuild_in_progress = false;
+    shell.preview_store.in_flight_rebuild = None;
     assert!(shell.export_build_is_ready());
 
     shell.document_store.source.document.last_rebuild_error = Some("missing asset".into());

@@ -1,6 +1,7 @@
 use super::*;
+use crate::app::document::rebuild::RebuildToken;
 use crate::app::document::version::SourceHash;
-use crate::app::test_support::{TestTempDir, preview_store, ui_store};
+use crate::app::test_support::{TestTempDir, preview_store, rebuild_stores, ui_store};
 use crate::editor::EditorBuffer;
 
 #[test]
@@ -63,11 +64,11 @@ swatch: Rect, size: (30, 20), color: theme::accent
         }),
         elapsed_ms: 1.0,
     };
+    preview.in_flight_rebuild = Some(stale_response.token);
     handle_rebuild_response(&mut store, &mut preview, &mut ui, stale_response);
     assert!(store.snapshot_is_stale());
     assert!(store.source.document.last_rebuild_error.is_none());
-    preview.pending_rebuild_at = None;
-    handle_rebuild(&mut store, &mut preview, &mut ui);
+    rebuild_stores(&mut store, &mut preview, &mut ui);
     assert_eq!(
         store.source.document.namespaces["theme"].definition_path,
         new_palette.canonicalize().unwrap()
