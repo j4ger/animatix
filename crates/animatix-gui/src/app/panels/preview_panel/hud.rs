@@ -129,14 +129,22 @@ pub(super) fn preview_header_ui(ctx: &mut PreviewContext<'_>, ui: &mut egui::Ui)
     let sp = spatial(ui);
     let max_scene_width = (ui.available_width() - 290.0).clamp(0.0, 220.0);
     ui.spacing_mut().item_spacing = Vec2::new(sp.base.space_2, 0.0);
-    ui.label(
-        RichText::new(crate::app::i18n::text(ui, "gui-panel-preview"))
-            .font(TextRole::Title.font_id()),
-    );
+    let icon_slot = eparts::Size::Md.row_height_for(eparts::density(ui)) + sp.base.space_2;
+    let composition = ctx.composition.filter(|scene| scene.declaration_order.len() > 1);
+    let title = crate::app::i18n::text(ui, "gui-panel-preview");
+    let title_font = TextRole::Title.font_id();
+    let title_width = ui
+        .painter()
+        .layout_no_wrap(title.to_string(), title_font.clone(), egui::Color32::PLACEHOLDER)
+        .size()
+        .x;
+    // Keep the scene switch, overlays, zoom and fullscreen usable in very narrow panes.
+    let controls_width = icon_slot * if composition.is_some() { 4.0 } else { 3.0 };
+    if ui.available_width() >= controls_width + title_width + sp.base.space_2 {
+        ui.label(RichText::new(title).font(title_font));
+    }
 
-    if let Some(composition) = ctx.composition
-        && composition.declaration_order.len() > 1
-    {
+    if let Some(composition) = composition {
         let active = ctx.active_scene.unwrap_or("Scenes");
         let open_scenes = |ui: &mut egui::Ui| {
             for name in &composition.declaration_order {
@@ -168,6 +176,7 @@ pub(super) fn preview_header_ui(ctx: &mut PreviewContext<'_>, ui: &mut egui::Ui)
         }
     }
 
+    let compact_overlays = ui.available_width() < 5.0 * icon_slot + sp.base.space_5;
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let (icon, tip) = if ctx.preview_fullscreen {
             (icons::CORNERS_IN, "gui-preview-fullscreen-exit")
@@ -184,10 +193,14 @@ pub(super) fn preview_header_ui(ctx: &mut PreviewContext<'_>, ui: &mut egui::Ui)
         }
         let zoom = ctx.preview.viewport.preview_zoom;
         let zoom_label = format!("{:.0}%", zoom * 100.0);
+        let zoom_help = crate::app::i18n::text(ui, "gui-preview-zoom");
+        let overlays_width = icon_slot * if compact_overlays { 1.0 } else { 3.0 };
+        let zoom_width = ui.available_width() - overlays_width;
         let response = ui.add(
-            Button::secondary(zoom_label)
+            Button::secondary(&zoom_label)
                 .with_icon(icons::CARET_DOWN)
-                .with_tooltip(crate::app::i18n::text(ui, "gui-preview-zoom")),
+                .with_icon_fallback(zoom_width)
+                .with_tooltip(format!("{zoom_help} · {zoom_label}")),
         );
         egui::Popup::menu(&response).show(|ui| {
             if ui.button(crate::app::i18n::text(ui, "gui-preview-fit")).clicked() {
@@ -206,15 +219,7 @@ pub(super) fn preview_header_ui(ctx: &mut PreviewContext<'_>, ui: &mut egui::Ui)
             }
         });
 
-        for (value, icon, tooltip) in [
-            (&mut ctx.preview.overlay.show_actor_labels, icons::TEXT_T, "Toggle actor labels"),
-            (&mut ctx.preview.overlay.show_guides, icons::RULER, "Toggle guides"),
-            (&mut ctx.preview.overlay.show_grid, icons::GRID_FOUR, "Toggle grid"),
-        ] {
-            if ui.add(Button::icon(icon).active(*value).with_tooltip(tooltip)).clicked() {
-                *value = !*value;
-            }
-        }
+        preview_overlay_actions(ctx, ui, compact_overlays);
 
         let dims = ctx.scene_dimensions;
         if ui.available_width() >= 80.0 {
@@ -225,4 +230,40 @@ pub(super) fn preview_header_ui(ctx: &mut PreviewContext<'_>, ui: &mut egui::Ui)
             );
         }
     });
+}
+
+fn preview_overlay_actions(ctx: &mut PreviewContext<'_>, ui: &mut egui::Ui, compact: bool) {
+    use crate::app::i18n::text;
+    use egui_phosphor::regular as icons;
+
+    let actions = [
+        (
+            &mut ctx.preview.overlay.show_actor_labels,
+            icons::TEXT_T,
+            "gui-preview-actor-labels",
+        ),
+        (&mut ctx.preview.overlay.show_guides, icons::RULER, "gui-preview-guides"),
+        (&mut ctx.preview.overlay.show_grid, icons::GRID_FOUR, "gui-preview-grid"),
+    ];
+    if compact {
+        crate::app::components::icon_menu(
+            ui,
+            icons::SLIDERS_HORIZONTAL,
+            &text(ui, "gui-toolbar-overlays"),
+            |ui| {
+                for (value, _, label) in actions {
+                    ui.checkbox(value, text(ui, label));
+                }
+            },
+        );
+    } else {
+        for (value, icon, label) in actions {
+            if ui
+                .add(Button::icon(icon).active(*value).with_tooltip(text(ui, label)))
+                .clicked()
+            {
+                *value = !*value;
+            }
+        }
+    }
 }

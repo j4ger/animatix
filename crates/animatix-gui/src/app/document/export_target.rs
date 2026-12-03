@@ -48,6 +48,15 @@ impl<'a> ExportTargetRef<'a> {
         time_s.clamp(0.0, self.duration_s())
     }
 
+    /// Map an export timestamp back onto the composition's playhead axis.
+    pub fn playhead_at_time(&self, time_s: f64) -> f64 {
+        let time_s = time_s.clamp(0.0, self.duration_s());
+        match self {
+            Self::Timeline { start_s, .. } => animatix::time::add_seconds(*start_s, time_s),
+            Self::Composition { .. } => time_s,
+        }
+    }
+
     pub fn duration_s(&self) -> f64 {
         match self {
             ExportTargetRef::Timeline { duration_s, .. } => *duration_s,

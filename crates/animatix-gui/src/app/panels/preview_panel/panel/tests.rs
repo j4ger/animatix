@@ -156,3 +156,86 @@ fn wheel_can_zoom_in_after_reaching_the_minimum() {
     assert!(preview.viewport.preview_zoom > MIN_ZOOM);
     assert_eq!(preview.viewport.preview_pan, vec2(960.0, 540.0));
 }
+
+#[test]
+fn preview_header_uses_overlay_menu_when_the_direct_controls_do_not_fit() {
+    use crate::app::i18n::{set_language, text_for};
+    use animatix_i18n::Language;
+    use egui_phosphor::regular as icons;
+
+    let mut doc = crate::app::document::DocumentSession::from_source(
+        "test-preview-header.amx".into(),
+        "# Intro\n#0s\nbox: Rect, size: (100, 100)\n# End\n#0s\nring: Ellipse, size: (80, 80)\n"
+            .into(),
+    )
+    .unwrap();
+    doc.rebuild().unwrap();
+    let composition = doc.composition.as_ref().unwrap();
+    for language in [Language::English, Language::SimplifiedChinese] {
+        for (width, compact, multi) in [
+            (160.0, true, false),
+            (440.0, false, false),
+            (132.0, true, true),
+        ] {
+            let ctx = egui::Context::default();
+            crate::fonts::install_fonts(&ctx);
+            set_language(&ctx, language);
+            let mut preview = PreviewPaneState::new(1.0, DIMENSIONS);
+            let mut pc = PreviewContext {
+                scene_dimensions: DIMENSIONS,
+                preview: &mut preview,
+                preview_texture_id: None,
+                commands: &mut Default::default(),
+                selection: &mut Default::default(),
+                selected_actors: &mut Default::default(),
+                hit_regions: &Default::default(),
+                timeline: None,
+                composition: multi.then_some(composition),
+                active_scene: multi.then_some("Intro"),
+                performance_metrics: &mut PerformanceMetrics::new(),
+                debug_layout: false,
+                preview_fullscreen: false,
+                debug_spacing: false,
+                rebuild_in_progress: false,
+                has_scene: true,
+                source: None,
+            };
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 200.0))),
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.horizontal(|ui| super::super::hud::preview_header_ui(&mut pc, ui));
+                },
+            );
+            output.textures_delta.clear();
+            let find = |label: &str| {
+                output.shapes.iter().find_map(|shape| match &shape.shape {
+                    Shape::Text(t) if t.galley.job.text == label => {
+                        Some(Rect::from_min_size(t.pos, t.galley.size()))
+                    },
+                    _ => None,
+                })
+            };
+            let title = find(&text_for(language, "gui-panel-preview"));
+            let control = if compact {
+                icons::SLIDERS_HORIZONTAL
+            } else {
+                icons::GRID_FOUR
+            };
+            let overlay = find(control)
+                .unwrap_or_else(|| panic!("missing {control:?}: {language:?} at {width}"));
+            let fullscreen = find(icons::CORNERS_OUT).expect("fullscreen control is painted");
+            if multi {
+                let scene = find(icons::FILM_STRIP).expect("scene switch is painted");
+                assert!(scene.right() < overlay.left(), "{language:?} at {width}");
+                assert!(title.is_none() || title.unwrap().right() < scene.left());
+            } else {
+                assert!(title.unwrap().right() < overlay.left(), "{language:?} at {width}");
+            }
+            assert!(fullscreen.right() <= width, "{language:?} at {width}");
+            assert_eq!(find(icons::GRID_FOUR).is_some(), !compact);
+        }
+    }
+}

@@ -58,7 +58,7 @@ impl GuiShell {
                     )
                     .clicked();
                 if changed {
-                    self.export_store.export_state.export_scope = scope;
+                    self.set_export_scope(scope);
                 }
             });
             ui.add_space(sp.base.space_2);

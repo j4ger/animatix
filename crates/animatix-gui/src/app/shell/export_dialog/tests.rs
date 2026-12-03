@@ -261,6 +261,29 @@ box: Rect
 }
 
 #[test]
+fn switching_export_scope_keeps_the_selected_timestamp_on_the_new_axis() {
+    let (dir, store) = crate::app::test_support::document_store_loaded(
+        "# First\nconfig { duration: 4.115 }\n#0s\na: Rect\n\
+         # Second\nconfig { duration: 3 }\n#0s\nb: Rect\n",
+    );
+    let mut shell = GuiShell::load(dir.path().join("scene.amx"), false);
+    shell.document_store = store;
+    shell.document_store.source.document.active_scene = Some("Second".into());
+
+    shell.export_store.export_state.time_s = 1.023;
+    shell.set_export_scope(ExportScope::WholeComposition);
+    assert_eq!(shell.export_store.export_state.time_s, 5.138);
+    shell.set_export_scope(ExportScope::ActiveScene);
+    assert_eq!(shell.export_store.export_state.time_s, 1.023);
+
+    shell.set_export_scope(ExportScope::WholeComposition);
+    shell.export_store.export_state.time_s = 0.5;
+    shell.set_export_scope(ExportScope::ActiveScene);
+    assert_eq!(shell.export_store.export_state.time_s, 0.0);
+    assert_eq!(shell.export_store.export_state.export_scope, ExportScope::ActiveScene);
+}
+
+#[test]
 fn export_defaults_to_a_format_the_build_can_export() {
     let expected = if cfg!(feature = "video") {
         ExportFormat::Video

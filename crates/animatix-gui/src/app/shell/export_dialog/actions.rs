@@ -139,6 +139,22 @@ impl GuiShell {
         self.export_store.export_state.output_path = path.to_string_lossy().to_string();
     }
 
+    pub(super) fn set_export_scope(&mut self, scope: ExportScope) {
+        let state = &mut self.export_store.export_state;
+        if state.export_scope == scope {
+            return;
+        }
+        let document = &self.document_store.source.document;
+        if let (Some(previous), Some(next)) = (
+            document.export_target(state.export_scope.clone()),
+            document.export_target(scope.clone()),
+        ) {
+            // Keep the selected frame when changing between local and whole time.
+            state.time_s = next.time_at_playhead(previous.playhead_at_time(state.time_s));
+        }
+        state.export_scope = scope;
+    }
+
     pub(super) fn set_export_format(&mut self, format: ExportFormat) {
         let state = &self.export_store.export_state;
         if state.format == format {
