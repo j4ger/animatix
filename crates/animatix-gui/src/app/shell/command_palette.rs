@@ -4,9 +4,10 @@ use eparts::{ResultList, ResultListAction, ResultListItem, TextField};
 
 use crate::app::GuiShell;
 use crate::app::commands::{Command, ShellAction, ViewAction};
-use crate::app::components::dialog::{self, DialogSpec};
+use crate::app::components::dialog_title_row;
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::i18n::{Language, current_language, template_title, text, text_for, with_arg};
+use eparts::widget::dialog::{self, DialogSpec};
 
 struct PaletteItem {
     label: String,
@@ -26,14 +27,11 @@ impl GuiShell {
             .with_max_size([600.0, 500.0])
             .with_anchor_offset([0.0, -80.0]);
 
-        let mut commands = Vec::new();
-        let mut body_close = false;
+        let mut command = None;
 
         let open = dialog::modal(ui, &spec, |ui, _dc| -> bool {
-            let close = {
-                let title = text(ui, "gui-palette-title");
-                dialog::title_row(ui, &title)
-            };
+            let title = text(ui, "gui-palette-title");
+            let close = dialog_title_row(ui, &title);
             ui.add_space(sp.base.space_3);
 
             let search_resp = TextField::new(&mut self.ui_store.command_palette_query)
@@ -46,7 +44,7 @@ impl GuiShell {
             ui.separator();
             ui.add_space(sp.base.space_2);
 
-            let query = self.ui_store.command_palette_query.trim().to_string();
+            let query = self.ui_store.command_palette_query.trim();
             let items = self.build_palette_items(current_language(ui.ctx()));
             let mut scored: Vec<(i32, &PaletteItem)> = items
                 .iter()
@@ -54,16 +52,10 @@ impl GuiShell {
                     if query.is_empty() {
                         return Some((0, item));
                     }
-                    let label = fuzzy_score(&item.label, &query)
-                        .max(fuzzy_score(&item.english_label, &query))
+                    let label = fuzzy_score(&item.label, query)
+                        .max(fuzzy_score(&item.english_label, query))
                         .map(|score| score * 2);
-                    let keywords = fuzzy_score(item.keywords, &query);
-                    match (label, keywords) {
-                        (Some(l), Some(k)) => Some((l.max(k), item)),
-                        (Some(l), None) => Some((l, item)),
-                        (None, Some(k)) => Some((k, item)),
-                        (None, None) => None,
-                    }
+                    label.max(fuzzy_score(item.keywords, query)).map(|score| (score, item))
                 })
                 .collect();
             scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.label.cmp(&b.1.label)));
@@ -95,19 +87,18 @@ impl GuiShell {
                 }
             };
             if let Some(index) = activation {
-                commands.push(filtered[index].action.clone());
+                command = Some(filtered[index].action.clone());
                 self.ui_store.command_palette_query.clear();
-                body_close = true;
             }
 
-            close || body_close
+            close || command.is_some()
         });
 
         if !open {
             self.ui_store.view.command_palette_open = false;
         }
 
-        for action in commands {
+        if let Some(action) = command {
             let effects = self.handle_action(action);
             self.apply_effects(effects);
         }

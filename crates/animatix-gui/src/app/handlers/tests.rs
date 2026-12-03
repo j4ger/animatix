@@ -3,8 +3,7 @@ use animatix::timeline::SceneDimensions;
 use crate::app::commands::Effect;
 use crate::app::handlers::*;
 use crate::app::test_support::{
-    TestTempDir, document_store_empty, document_store_loaded, preview_store, ui_store,
-    workspace_store,
+    document_store_empty, document_store_loaded, preview_store, ui_store, workspace_store,
 };
 
 type Stores = (

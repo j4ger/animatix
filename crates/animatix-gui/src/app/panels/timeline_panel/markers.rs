@@ -159,8 +159,8 @@ pub(super) fn marker_menu(
     size: eparts::Size,
     source_current: bool,
 ) {
-    use crate::app::components::button::Button;
     use egui_phosphor::regular::DIAMOND;
+    use eparts::Button;
 
     let button = if ui.available_width() >= 360.0 {
         Button::ghost(crate::app::i18n::text(ui, "gui-timeline-markers")).with_icon(DIAMOND)

@@ -213,12 +213,9 @@ impl GuiShell {
 
     fn command_reload(&mut self) -> Vec<Effect> {
         if self.recovery_prompt_pending() {
-            return vec![Effect::Toast(
-                crate::app::components::toast::Toast::warning(i18n::text_for(
-                    self.ui_store.view.language,
-                    "gui-recovery-before-reload",
-                )),
-            )];
+            return vec![Effect::Toast(eparts::widget::toast::Toast::warning(
+                i18n::text_for(self.ui_store.view.language, "gui-recovery-before-reload"),
+            ))];
         }
         if self.document_store.source.is_dirty() {
             self.ui_store
@@ -292,7 +289,7 @@ impl GuiShell {
     ) -> Vec<Effect> {
         let Some(text) = patch.apply(&self.document_store.source) else {
             return vec![Effect::Notice(
-                crate::app::components::toast::ToastLevel::Warning,
+                eparts::widget::toast::ToastLevel::Warning,
                 crate::app::i18n::StatusText::message("gui-narration-source-stale", []),
             )];
         };
@@ -356,7 +353,7 @@ impl GuiShell {
         let source = &mut self.document_store.source;
         if source.epoch() != epoch || source.editor.text() != source.text() {
             return vec![Effect::Notice(
-                crate::app::components::toast::ToastLevel::Warning,
+                eparts::widget::toast::ToastLevel::Warning,
                 crate::app::i18n::StatusText::message("gui-narration-cue-refresh", []),
             )];
         }
@@ -365,7 +362,7 @@ impl GuiShell {
             vec![]
         } else {
             vec![Effect::Notice(
-                crate::app::components::toast::ToastLevel::Warning,
+                eparts::widget::toast::ToastLevel::Warning,
                 crate::app::i18n::StatusText::message("gui-narration-cue-no-match", []),
             )]
         }
@@ -386,7 +383,7 @@ impl GuiShell {
             || document.last_rebuild_error.is_some()
         {
             return vec![Effect::Notice(
-                crate::app::components::toast::ToastLevel::Warning,
+                eparts::widget::toast::ToastLevel::Warning,
                 crate::app::i18n::StatusText::message("gui-narration-cue-rebuild", []),
             )];
         }
@@ -417,7 +414,7 @@ impl GuiShell {
             }));
         } else {
             effects.push(Effect::Notice(
-                crate::app::components::toast::ToastLevel::Warning,
+                eparts::widget::toast::ToastLevel::Warning,
                 crate::app::i18n::StatusText::message("gui-narration-cue-unresolved", []),
             ));
         }

@@ -10,15 +10,16 @@ use egui::Stroke;
 
 use super::GuiShell;
 use crate::app::commands::{ActionQueue, Command, ShellAction, ViewAction};
-use crate::app::components::button::Button;
-use crate::app::components::dialog;
-use crate::app::components::toast::Toast;
+use crate::app::components::dialog_title_row;
 use crate::app::design_tokens::spatial::welcome::TOP_OFFSET_FRAC as WELCOME_TOP_OFFSET_FRAC;
 use crate::app::design_tokens::spatial::{
     RADIUS_L, ROW_L, SPACE_2, SPACE_3, SPACE_5, STROKE_WIDTH, spatial,
 };
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::handlers::file;
+use eparts::Button;
+use eparts::widget::dialog;
+use eparts::widget::toast::Toast;
 
 impl GuiShell {
     /// Welcome / onboarding screen shown when no document is loaded.
@@ -276,10 +277,8 @@ impl GuiShell {
 
         let mut commands = ActionQueue::default();
         let open = dialog::modal(ui, &spec, |ui, _dc| -> bool {
-            let title_close = {
-                let title = crate::app::i18n::text(ui, "gui-workspace-switch-title");
-                dialog::title_row(ui, &title)
-            };
+            let title = crate::app::i18n::text(ui, "gui-workspace-switch-title");
+            let title_close = dialog_title_row(ui, &title);
             let mut body_close = false;
 
             ui.add_space(SPACE_3);
@@ -339,7 +338,7 @@ impl GuiShell {
             .with_min_size([360.0, 180.0]);
 
         let open = dialog::modal(ui, &spec, |ui, _dc| -> bool {
-            let title_close = dialog::title_row(
+            let title_close = dialog_title_row(
                 ui,
                 &format!(
                     "{}  {}",
@@ -368,7 +367,6 @@ impl GuiShell {
             let mut save_failed = false;
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // Save button
                     let save = ui.add_sized(
                         [90.0, ROW_L],
                         Button::primary(crate::app::i18n::text(ui, "gui-command-save"))
@@ -406,14 +404,12 @@ impl GuiShell {
                         }
                     }
 
-                    // Discard button
                     let discard = ui.add_sized(
                         [90.0, ROW_L],
                         Button::danger(crate::app::i18n::text(ui, "gui-action-discard"))
                             .with_icon(egui_phosphor::regular::TRASH),
                     );
                     if discard.clicked() {
-                        // Mark document as no longer dirty, then execute pending
                         self.document_store.source.document.is_dirty = false;
                         // The user explicitly threw the edits away, so the
                         // recovery sidecar must not resurrect them. Skipped when
@@ -429,7 +425,6 @@ impl GuiShell {
                         body_close = true;
                     }
 
-                    // Cancel button
                     let cancel = ui.add_sized(
                         [90.0, ROW_L],
                         Button::ghost(crate::app::i18n::text(ui, "gui-action-cancel")),

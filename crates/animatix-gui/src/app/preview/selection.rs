@@ -5,7 +5,7 @@ use super::actor_selection::{ActorSelection, ActorTarget};
 use animatix::timeline::animation_track::CalloutPlace;
 use egui::Pos2;
 
-use crate::app::components::context_menu::{MenuEntry, render_floating_menu};
+use eparts::widget::context_menu::{MenuEntry, render_floating_menu};
 
 /// State for the selection system in the preview canvas.
 #[derive(Debug, Default)]

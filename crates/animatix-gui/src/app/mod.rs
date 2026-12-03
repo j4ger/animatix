@@ -45,9 +45,6 @@ use preview::fit_preview;
 use serde::{Deserialize, Serialize};
 
 use crate::app::commands::{ActionQueue, Command, CommandQueue, CommandSender};
-use crate::app::components::button::Button;
-use crate::app::components::toast::Toast;
-use crate::app::components::{Alert, AlertLevel};
 use crate::app::design_tokens::spatial::{SPACE_2, SPACE_4};
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::document::load_worker::{LoadToken, LoadWorker};
@@ -61,6 +58,9 @@ use crate::app::utils::*;
 use crate::editor::EditorBuffer;
 use crate::hot_reload::{HotReloader, ReloadStatus};
 use crate::preview_surface::PreviewSurface;
+use eparts::Button;
+use eparts::widget::toast::Toast;
+use eparts::{Alert, AlertLevel};
 
 const INITIAL_WINDOW_SIZE: (f64, f64) = (1440.0, 960.0);
 const DEFAULT_PREVIEW_SIZE: SceneDimensions = SceneDimensions {

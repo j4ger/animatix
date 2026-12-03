@@ -1,8 +1,8 @@
 //! Sidebar render glue: the docked panel, the compact icon rail, tab content
 //! dispatch, and the Project and Outline views.
 
-use crate::app::components::button::Button;
 use crate::app::panels::{COMPACT_RAIL_WIDTH, CompactDrawer, SIDEBAR_TABS, SidebarTab};
+use eparts::Button;
 
 use super::{
     EXPLORER_FILTER_ID, ExplorerContext, LAYERS_FILTER_ID, LayersContext, ScenesContext,

@@ -5,9 +5,9 @@ use egui::{Align2, Pos2, Rect, Sense, Stroke, Vec2};
 use super::TimelineCoords;
 use crate::app::PreviewPaneState;
 use crate::app::commands::{ActionQueue, Command};
-use crate::app::components::button::Button;
 use crate::app::design_tokens::spatial::{RADIUS_S, STROKE_WIDTH, Spatial};
 use crate::app::design_tokens::typography::TextRole;
+use eparts::Button;
 
 /// Shift-scrub snaps within six screen points of a compiled keyframe.
 /// Cache sorted, composition-wide times for the gesture.

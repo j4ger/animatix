@@ -2,10 +2,11 @@ use egui::{RichText, Vec2};
 use eparts::Kbd;
 
 use crate::app::GuiShell;
-use crate::app::components::{self};
+use crate::app::components::dialog_title_row;
 use crate::app::design_tokens::spatial::dialog as dialog_token;
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::interaction::keyboard::{ShortcutRegistry, shortcut_hints_for_name};
+use eparts::widget::dialog;
 
 /// A cheat-sheet row. Registry entries render the actual key binding from
 /// the shell's `ShortcutRegistry`; gesture entries are pointer interactions or
@@ -159,14 +160,12 @@ impl GuiShell {
     pub(crate) fn shortcut_cheat_sheet_ui(&mut self, ui: &mut egui::Ui) {
         let sp = crate::app::design_tokens::spatial::spatial(ui);
 
-        let spec = components::dialog::DialogSpec::new("shortcut_cheat_sheet", [480.0, 540.0])
+        let spec = dialog::DialogSpec::new("shortcut_cheat_sheet", [480.0, 540.0])
             .with_min_size([380.0, 320.0]);
 
-        let open = components::dialog::modal(ui, &spec, |ui, _dc| -> bool {
-            let close = {
-                let title = crate::app::i18n::text(ui, "gui-settings-section-shortcuts");
-                components::dialog::title_row(ui, &title)
-            };
+        let open = dialog::modal(ui, &spec, |ui, _dc| -> bool {
+            let title = crate::app::i18n::text(ui, "gui-settings-section-shortcuts");
+            let close = dialog_title_row(ui, &title);
             ui.add_space(sp.base.space_3);
             ui.separator();
             ui.add_space(sp.base.space_3);

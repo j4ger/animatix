@@ -4,12 +4,13 @@
 use std::path::PathBuf;
 
 use crate::app::GuiShell;
-use crate::app::components::button::Button;
-use crate::app::components::dialog::{self, DialogSpec};
-use crate::app::components::{Badge, Tag};
+use crate::app::components::dialog_title_row;
 use crate::app::design_tokens::spatial::{RADIUS_S, Spatial, spatial};
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::document::plugins::PluginSnapshot;
+use eparts::Button;
+use eparts::widget::dialog::{self, DialogSpec};
+use eparts::{Badge, Tag};
 
 impl GuiShell {
     pub(crate) fn plugin_status_ui(&mut self, ui: &mut egui::Ui) {
@@ -26,10 +27,8 @@ impl GuiShell {
         let mut describe_library: Option<PathBuf> = None;
 
         let open = dialog::modal(ui, &spec, |ui, _dc| -> bool {
-            let title_close = {
-                let title = crate::app::i18n::text(ui, "gui-plugins-title");
-                dialog::title_row(ui, &title)
-            };
+            let title = crate::app::i18n::text(ui, "gui-plugins-title");
+            let title_close = dialog_title_row(ui, &title);
             ui.add_space(sp.base.space_3);
 
             plugin_status_loaded_ui(ui, &snapshot, theme, sp, &mut reload);

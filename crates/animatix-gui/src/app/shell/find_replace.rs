@@ -7,9 +7,10 @@ use eparts::{Checkbox, TextField};
 
 use crate::app::GuiShell;
 use crate::app::commands::Command;
-use crate::app::components::button::Button;
-use crate::app::components::dialog;
+use crate::app::components::dialog_title_row;
 use crate::app::design_tokens::typography::TextRole;
+use eparts::Button;
+use eparts::widget::dialog;
 
 /// Build the search regex for the current options.
 pub(crate) fn build_pattern(
@@ -41,10 +42,8 @@ impl GuiShell {
             dialog::DialogSpec::new("find_replace", [460.0, 220.0]).with_min_size([400.0, 200.0]);
 
         let open = dialog::modal(ui, &spec, |ui, _dc| -> bool {
-            let close = {
-                let title = crate::app::i18n::text(ui, "gui-find-replace-title");
-                dialog::title_row(ui, &title)
-            };
+            let title = crate::app::i18n::text(ui, "gui-find-replace-title");
+            let close = dialog_title_row(ui, &title);
             ui.add_space(sp.base.space_3);
             ui.separator();
             ui.add_space(sp.base.space_3);

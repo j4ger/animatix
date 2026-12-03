@@ -4,13 +4,13 @@ use eparts::Checkbox;
 use eparts::widget::UiExt;
 
 use crate::app::commands::{ActionQueue, Command, ShellAction, ViewAction};
-use crate::app::components::button::Button;
-use crate::app::components::text_tooltip;
 use crate::app::design_tokens::spatial::{STROKE_WIDTH, spatial};
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::i18n::{current_language, template_title, text, with_arg};
 use crate::app::interaction::keyboard::{KeyboardAction, tooltip_with_shortcut};
 use crate::app::{GuiShell, LayoutPreset};
+use eparts::Button;
+use eparts::text_tooltip;
 
 impl GuiShell {
     pub(crate) fn toolbar_ui(&mut self, ui: &mut egui::Ui, commands: &mut ActionQueue) {
@@ -309,7 +309,7 @@ impl GuiShell {
             commands.push_back(ShellAction::View(ViewAction::OpenExportDialog));
         }
 
-        crate::app::components::icon_menu(
+        eparts::icon_menu(
             ui,
             icons::DOTS_THREE,
             &text(ui, "gui-toolbar-workspace-actions"),

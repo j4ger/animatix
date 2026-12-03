@@ -6,11 +6,11 @@ use std::sync::mpsc;
 #[derive(Debug, Clone)]
 pub enum Effect {
     /// Push a toast notification to the UI overlay.
-    Toast(crate::app::components::toast::Toast),
+    Toast(eparts::widget::toast::Toast),
     /// Update the status bar text.
     Status(crate::app::i18n::StatusText),
     /// Push a transient, localized notice.
-    Notice(crate::app::components::toast::ToastLevel, crate::app::i18n::StatusText),
+    Notice(eparts::widget::toast::ToastLevel, crate::app::i18n::StatusText),
     /// Request a preview repaint on the next frame.
     Repaint,
     /// Scroll the source editor to a specific line.

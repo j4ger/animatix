@@ -9,9 +9,9 @@ use egui::text::{LayoutJob, TextFormat};
 
 use super::{EditorBuffer, Index, TimingTarget, anchor_for_phrase};
 use crate::app::commands::{ActionQueue, Command};
-use crate::app::components::button::Button;
 use crate::app::document::version::SourceEpoch;
 use crate::editor::source_patch::SourcePatch;
+use eparts::Button;
 
 pub(super) struct StaleBinding {
     target: usize,

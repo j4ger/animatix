@@ -47,6 +47,8 @@ cells, structural cell actions and semantic AST-edit API have been retired.
 Syntax highlighting, completion, find/replace, explicit formatting, diagnostics
 and source navigation remain available. Undoing back to the saved text clears
 the unsaved-changes indicator and retires that session’s recovery draft.
+When Studio finds a recovery draft, the prompt stays open until you choose to
+recover or discard it.
 
 ## Reviewing a camera shot offline
 

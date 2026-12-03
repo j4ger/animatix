@@ -5,12 +5,12 @@ use egui::{RichText, Stroke, Vec2};
 use eparts::{Button, Checkbox, NumberField, ProgressBar, TextField};
 
 use crate::app::GuiShell;
-use crate::app::components::{TabBar, Tag};
 use crate::app::design_tokens::spatial::STROKE_WIDTH;
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::document::export_target::ExportScope;
 use crate::app::i18n::{StatusText, render, text};
 use crate::app::utils::text::{truncate_chars, truncate_middle};
+use eparts::{TabBar, Tag};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ExportFormat {

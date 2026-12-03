@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use crate::app::commands::{Effect, UndoEntry};
-use crate::app::components::toast::Toast;
 use crate::app::stores::{DocumentStore, ExportStore, PreviewStore, UiStore};
+use eparts::widget::toast::Toast;
 
 /// Toggle the on-demand Inspector. An unpinned Inspector overlays the preview;
 /// a pinned Inspector remains in the dock until explicitly closed.

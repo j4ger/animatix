@@ -437,6 +437,7 @@ fn draw_separator(ui: &mut egui::Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widget::test_support::base_input_with;
 
     #[test]
     fn builder_defaults() {
@@ -477,5 +478,54 @@ mod tests {
         assert!(row.separator);
         assert_eq!(row.min_height, Some(44.0));
         assert_eq!(row.vertical_padding, Some(22.0));
+    }
+
+    #[test]
+    fn leading_controls_align_and_wrapping_leaves_room_for_the_next_row() {
+        for (width, wraps) in [(360.0, true), (580.0, false)] {
+            let ctx = egui::Context::default();
+            let input =
+                base_input_with(Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(width, 300.0)));
+            crate::run_ui(&ctx, input, |ui| {
+                let row =
+                    |label| FormRow::new(label).label_width(90.0).gap(16.0).wrap_controls(true);
+                let mut controls = Vec::new();
+                row("Presets").show(ui, |ui| {
+                    for _ in 0..3 {
+                        controls
+                            .push(ui.allocate_exact_size(Vec2::new(90.0, 24.0), Sense::hover()).0);
+                    }
+                });
+                row("Destination").show(ui, |ui| {
+                    controls.push(ui.allocate_exact_size(Vec2::new(70.0, 24.0), Sense::hover()).0);
+                });
+                assert!((controls[0].left() - controls[3].left()).abs() < 0.5);
+                assert_eq!(controls[2].top() > controls[0].bottom(), wraps);
+                assert!(controls[3].top() >= controls[2].bottom());
+            });
+        }
+    }
+
+    #[test]
+    fn wrapped_descriptions_keep_controls_aligned_on_the_trailing_edge() {
+        let ctx = egui::Context::default();
+        let input = base_input_with(Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(360.0, 250.0)));
+        crate::run_ui(&ctx, input, |ui| {
+            let row = |label| {
+                FormRow::new(label).trailing().control_width(145.0).gap(18.0).separator(true)
+            };
+            let mut first = Rect::NOTHING;
+            let mut second = Rect::NOTHING;
+            row("Theme").show(ui, |ui| {
+                first = ui.allocate_exact_size(Vec2::new(70.0, 20.0), Sense::hover()).0;
+            });
+            row("Grid size")
+                .description("A description long enough to wrap within the available label column.")
+                .show(ui, |ui| {
+                    second = ui.allocate_exact_size(Vec2::new(34.0, 24.0), Sense::hover()).0;
+                });
+            assert!((first.right() - second.right()).abs() < 0.5);
+            assert!(second.top() > first.bottom());
+        });
     }
 }

@@ -12,11 +12,11 @@ use egui::Vec2;
 
 use crate::app::FileTreeEntry;
 use crate::app::commands::{ActionQueue, Command, ShellAction};
-use crate::app::components::context_menu::{MenuEntry, render_menu};
-use crate::app::components::row;
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::panels::{CompactDrawer, SidebarTab};
 use eparts::TextField;
+use eparts::widget::context_menu::{MenuEntry, render_menu};
+use eparts::widget::row;
 
 /// Id used to persist the explorer filter string in egui's data store.
 const EXPLORER_FILTER_ID: &str = "explorer_filter";

@@ -7,10 +7,10 @@ use egui::Stroke;
 
 use super::GuiShell;
 use crate::app::commands::ActionQueue;
-use crate::app::components::button::Button;
 use crate::app::design_tokens::spatial::{RADIUS_L, STROKE_WIDTH};
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::panels;
+use eparts::Button;
 
 impl GuiShell {
     /// Compact-mode sidebar overlay drawer.

@@ -330,29 +330,4 @@ mod tests {
             output.textures_delta.clear();
         }
     }
-
-    #[test]
-    fn settings_rows_with_a_wrapped_description_keep_the_same_trailing_edge() {
-        let ctx = egui::Context::default();
-        crate::fonts::install_fonts(&ctx);
-        let mut output = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(360.0, 250.0))),
-                ..Default::default()
-            },
-            |ui| {
-                let mut first = Rect::NOTHING;
-                let mut second = Rect::NOTHING;
-                row_labels(ui, "short", "Theme", None, |ui| {
-                    first = ui.allocate_exact_size(vec2(70.0, 20.0), Sense::hover()).0;
-                });
-                row_labels(ui, "long", "Grid size", Some("This setting changes the distance between lines in the preview grid. It does not alter the scene."), |ui| {
-                    second = ui.allocate_exact_size(vec2(34.0, 24.0), Sense::hover()).0;
-                });
-                assert!((first.right() - second.right()).abs() < 0.5);
-                assert!(second.top() > first.bottom());
-            },
-        );
-        output.textures_delta.clear();
-    }
 }

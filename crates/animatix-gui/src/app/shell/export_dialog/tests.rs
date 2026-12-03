@@ -1,7 +1,5 @@
 use super::*;
 
-/// "Restore defaults" resets encoders/resolution/timing but must not touch
-/// what to export (`format`, `export_scope`) or where (`output_path`).
 #[test]
 fn restore_defaults_keeps_target_but_resets_encoding() {
     let mut state = ExportDialogState {
@@ -19,19 +17,17 @@ fn restore_defaults_keeps_target_but_resets_encoding() {
         ..ExportDialogState::default()
     };
     let defaults = ExportDialogState::default();
-    state.width = defaults.width;
-    state.height = defaults.height;
-    state.fps = defaults.fps;
-    state.duration_s = defaults.duration_s;
-    state.hold_s = defaults.hold_s;
-    state.auto_duration = defaults.auto_duration;
-    state.video_codec = defaults.video_codec;
-    state.h264_preset = defaults.h264_preset;
+    state.restore_encoding_defaults(animatix::timeline::SceneDimensions {
+        width: 1080,
+        height: 1920,
+    });
 
-    assert_eq!(state.width, defaults.width);
+    assert_eq!((state.width, state.height), (1080, 1920));
+    assert!(state.follow_canvas);
     assert_eq!(state.fps, defaults.fps);
+    assert_eq!(state.duration_s, defaults.duration_s);
     assert_eq!(state.h264_preset, defaults.h264_preset);
-    assert_eq!(state.format, ExportFormat::WebP, "format is a target choice, not a setting");
+    assert_eq!(state.format, ExportFormat::WebP);
     assert_eq!(state.export_scope, ExportScope::WholeComposition);
     assert_eq!(state.output_path, "custom/path.webp");
 }

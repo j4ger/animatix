@@ -217,7 +217,7 @@ impl GuiShell {
         self.export_store.poll_export_status();
         if self.export_store.export_thread.is_some() {
             self.export_store.export_status = ExportStatus::Running;
-            self.ui_store.toasts.push(crate::app::components::toast::Toast::warning(
+            self.ui_store.toasts.push(eparts::widget::toast::Toast::warning(
                 crate::app::i18n::text_for(
                     self.ui_store.view.language,
                     "gui-export-previous-finishing",

@@ -7,11 +7,11 @@ use egui_tiles::Tree;
 
 use super::PreviewStore;
 use crate::app::commands::{ActionQueue, ShellAction};
-use crate::app::components::toast::ToastQueue;
 use crate::app::document::timeline_diff::KeyframeId;
 use crate::app::i18n::StatusText;
 use crate::app::panels::SidebarTab;
 use crate::app::preview::selection::SelectionState;
+use eparts::ToastQueue;
 
 /// Selection state for the UI.
 pub struct SelectionStore {

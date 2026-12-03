@@ -4,7 +4,6 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use crate::app::commands::Effect;
-use crate::app::components::toast::{Toast, ToastLevel};
 use crate::app::document::DocumentSession;
 use crate::app::document::plugins::DocumentPluginManager;
 use crate::app::document::rebuild::{RebuildResponse, RebuildWorker};
@@ -17,6 +16,7 @@ use crate::app::i18n::StatusText;
 use crate::app::persistence::save_app_state;
 use crate::app::stores::{DocumentStore, PreviewStore, UiStore, WorkspaceStore};
 use crate::app::utils::has_source_load_failure;
+use eparts::widget::toast::{Toast, ToastLevel};
 
 mod status;
 

@@ -4,11 +4,11 @@ use egui::text_edit::TextEditState;
 
 use super::{Binding, EditorBuffer, Index, ScriptSelection, anchor_for};
 use crate::app::commands::{ActionQueue, Command};
-use crate::app::components::button::Button;
 use crate::app::document::narration::{NarrationTrack, VoiceoverHistory, voiceover};
 use crate::app::document::version::SourceEpoch;
 use crate::editor::source_patch::SourcePatch;
 use crate::highlighting::lexical_layout;
+use eparts::Button;
 
 impl EditorBuffer {
     pub(crate) fn show_script(

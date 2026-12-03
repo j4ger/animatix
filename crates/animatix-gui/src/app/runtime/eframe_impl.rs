@@ -73,7 +73,7 @@ impl eframe::App for AnimatixApp {
         self.shell.prepare_frame();
 
         if let Some(err) = self.shell.workspace_store.hot_reload_error.take() {
-            self.shell.ui_store.toasts.push(crate::app::components::toast::Toast::warning(
+            self.shell.ui_store.toasts.push(eparts::widget::toast::Toast::warning(
                 crate::app::i18n::StatusText::message(
                     "gui-file-hot-reload",
                     [("detail", err.to_string())],

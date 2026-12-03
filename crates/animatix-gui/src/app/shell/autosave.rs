@@ -5,12 +5,12 @@
 use std::time::{Duration, Instant};
 
 use crate::app::GuiShell;
-use crate::app::components::button::Button;
-use crate::app::components::dialog;
-use crate::app::components::toast::Toast;
 use crate::app::design_tokens::spatial::{ROW_L, SPACE_3, SPACE_5};
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::document::{clear_recovery, recovery_is_newer, recovery_path, write_recovery};
+use eparts::Button;
+use eparts::widget::dialog;
+use eparts::widget::toast::Toast;
 
 impl GuiShell {
     /// Persist the current autosave preferences into `app_state.ron`.
@@ -138,19 +138,16 @@ impl GuiShell {
         let spec =
             dialog::DialogSpec::new("crash_recovery", [460.0, 220.0]).with_min_size([400.0, 200.0]);
 
-        // Ignore modal dismissal (Escape or backdrop); only Recover or Discard
-        // calls `close()`.
-        let _still_open = dialog::modal(ui, &spec, |ui, _dc| -> bool {
-            // Closing from the title bar is not a recovery decision either.
-            let _title_close = dialog::title_row(
-                ui,
-                &format!(
+        dialog::modal_with_state(ui, &spec, self.recovery_prompt_pending(), false, |ui, _dc| {
+            ui.label(
+                egui::RichText::new(format!(
                     "{}  {}",
                     egui_phosphor::regular::CLOCK_COUNTER_CLOCKWISE,
-                    crate::app::i18n::text(ui, "gui-recovery-title")
-                ),
+                    crate::app::i18n::text(ui, "gui-recovery-title"),
+                ))
+                .size(TextRole::Heading.size())
+                .color(theme.palette.text.primary),
             );
-            let mut body_close = false;
             ui.add_space(SPACE_3);
             ui.separator();
             ui.add_space(SPACE_3);
@@ -184,20 +181,15 @@ impl GuiShell {
                         Button::primary(crate::app::i18n::text(ui, "gui-recovery-recover"))
                             .with_icon(egui_phosphor::regular::ARROW_CLOCKWISE),
                     );
-                    if recover.clicked() {
-                        match self.apply_recovery() {
-                            Ok(()) => {
-                                body_close = true;
-                            },
-                            Err(err) => {
-                                tracing::warn!("Recovery failed: {}", err);
-                                self.ui_store.toasts.push(Toast::error(crate::app::i18n::render(
-                                    ui,
-                                    "gui-recovery-failed",
-                                    &[("detail", err)],
-                                )));
-                            },
-                        }
+                    if recover.clicked()
+                        && let Err(err) = self.apply_recovery()
+                    {
+                        tracing::warn!("Recovery failed: {err}");
+                        self.ui_store.toasts.push(Toast::error(crate::app::i18n::render(
+                            ui,
+                            "gui-recovery-failed",
+                            &[("detail", err)],
+                        )));
                     }
 
                     let discard = ui.add_sized(
@@ -207,12 +199,11 @@ impl GuiShell {
                     );
                     if discard.clicked() {
                         self.discard_recovery();
-                        body_close = true;
                     }
                 });
             });
 
-            body_close
+            false
         });
     }
 
@@ -269,6 +260,38 @@ impl GuiShell {
 mod tests {
     use super::*;
     use crate::app::test_support::TestTempDir;
+
+    #[test]
+    fn escape_does_not_dismiss_the_recovery_dialog() {
+        let dir = TestTempDir::new("recovery-modal");
+        let source = dir.path().join("scene.amx");
+        std::fs::write(&source, "#0s\nbox: Rect\n").unwrap();
+        let mut shell = GuiShell::load(source.clone(), false);
+        let sidecar = recovery_path(&source);
+        shell.ui_store.recovery_prompt.open(source, sidecar);
+        let ctx = egui::Context::default();
+        eparts::set_motion_preference(&ctx, eparts::MotionPreference::Reduced);
+        let id = egui::Id::unique("crash_recovery");
+
+        let escape = egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for (time, events) in [(0.0, vec![]), (0.1, vec![escape]), (0.2, vec![])] {
+            let input = egui::RawInput {
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| shell.recovery_prompt_ui(ui))
+                .drop_without_applying_deltas();
+            assert!(shell.recovery_prompt_pending());
+            assert!(eparts::widget::overlay::is_topmost(&ctx, id));
+        }
+    }
 
     #[test]
     fn clean_exit_preserves_a_recovery_written_after_opening() {

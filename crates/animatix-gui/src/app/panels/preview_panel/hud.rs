@@ -167,7 +167,7 @@ pub(super) fn preview_header_ui(ctx: &mut PreviewContext<'_>, ui: &mut egui::Ui)
             egui::Popup::menu(&button).show(open_scenes);
             button.on_hover_text(crate::app::i18n::text(ui, "gui-scene-switch"));
         } else {
-            crate::app::components::icon_menu(
+            eparts::icon_menu(
                 ui,
                 icons::FILM_STRIP,
                 &crate::app::i18n::text(ui, "gui-scene-switch"),
@@ -246,16 +246,11 @@ fn preview_overlay_actions(ctx: &mut PreviewContext<'_>, ui: &mut egui::Ui, comp
         (&mut ctx.preview.overlay.show_grid, icons::GRID_FOUR, "gui-preview-grid"),
     ];
     if compact {
-        crate::app::components::icon_menu(
-            ui,
-            icons::SLIDERS_HORIZONTAL,
-            &text(ui, "gui-toolbar-overlays"),
-            |ui| {
-                for (value, _, label) in actions {
-                    ui.checkbox(value, text(ui, label));
-                }
-            },
-        );
+        eparts::icon_menu(ui, icons::SLIDERS_HORIZONTAL, &text(ui, "gui-toolbar-overlays"), |ui| {
+            for (value, _, label) in actions {
+                ui.checkbox(value, text(ui, label));
+            }
+        });
     } else {
         for (value, icon, label) in actions {
             if ui

@@ -336,13 +336,13 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
             } else {
                 slots.inactive
             };
-            let hover = crate::app::components::anim::animate_bool_eased(
+            let hover = eparts::widget::anim::animate_bool_eased(
                 ui.ctx(),
                 id.with("hover"),
                 response.hovered(),
                 eparts::tokens::motion::HOVER,
             );
-            let selected = crate::app::components::anim::animate_bool_eased(
+            let selected = eparts::widget::anim::animate_bool_eased(
                 ui.ctx(),
                 id.with("selection"),
                 state.active,

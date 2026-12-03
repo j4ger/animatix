@@ -1,12 +1,5 @@
 use super::*;
 
-// "Restore defaults" resets the *encoding* settings (resolution, timing, codec,
-// preset) — the knobs a preset would have set. It keeps `format` and
-// `export_scope` (what to export, and from where) plus `output_path` (a
-// destination the user typed), because clobbering those discards a deliberate
-// choice rather than a setting. Pinned by
-// `restore_defaults_keeps_target_but_resets_encoding`.
-
 impl Default for ExportDialogState {
     fn default() -> Self {
         Self {
@@ -29,6 +22,19 @@ impl Default for ExportDialogState {
             video_codec: animatix_render::encode::VideoCodec::Auto,
             h264_preset: animatix_render::encode::H264Preset::Medium,
         }
+    }
+}
+
+impl ExportDialogState {
+    pub(super) fn restore_encoding_defaults(&mut self, scene: animatix::timeline::SceneDimensions) {
+        *self = Self {
+            format: self.format,
+            export_scope: self.export_scope,
+            output_path: std::mem::take(&mut self.output_path),
+            width: scene.width,
+            height: scene.height,
+            ..Self::default()
+        };
     }
 }
 

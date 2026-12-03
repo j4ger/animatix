@@ -1,5 +1,5 @@
 use super::*;
-use crate::app::components::text_tooltip;
+use eparts::text_tooltip;
 
 pub(crate) fn render_action_blocks(
     ui: &mut egui::Ui,

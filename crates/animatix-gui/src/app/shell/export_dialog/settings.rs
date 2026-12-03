@@ -13,30 +13,21 @@ impl GuiShell {
         let playhead = self.preview_store.preview.playback.current_time_s();
         let current_time = target.map_or(0.0, |target| target.time_at_playhead(playhead));
 
-        // Scope mutable borrows so we can call &self methods afterward.
-        {
-            let state = &mut self.export_store.export_state;
+        let state = &mut self.export_store.export_state;
+        Self::export_shared_settings_rows(ui, &theme, sp, scene_dims, state);
+        ui.add_space(sp.base.space_5);
+        Self::export_format_settings_rows(
+            ui,
+            &theme,
+            sp,
+            format,
+            timeline_duration,
+            current_time,
+            state,
+        );
+        ui.add_space(sp.base.space_5);
+        Self::export_output_row(ui, state);
 
-            Self::export_shared_settings_rows(ui, &theme, sp, scene_dims, state);
-
-            ui.add_space(sp.base.space_5);
-
-            Self::export_format_settings_rows(
-                ui,
-                &theme,
-                sp,
-                format,
-                timeline_duration,
-                current_time,
-                state,
-            );
-
-            ui.add_space(sp.base.space_5);
-
-            Self::export_output_row(ui, state);
-        }
-
-        // The selected scope determines the time axis and duration.
         if self.document_store.source.document.is_composition() {
             ui.horizontal(|ui| {
                 ui.label(crate::app::i18n::text(ui, "gui-export-scope"));
@@ -63,7 +54,6 @@ impl GuiShell {
             ui.add_space(sp.base.space_2);
         }
 
-        // Default filename hint
         if self.export_store.export_state.output_path.is_empty() {
             let default = self.suggest_export_filename();
             ui.label(
@@ -78,7 +68,6 @@ impl GuiShell {
         }
     }
 
-    /// Resolution and preset rows shared by every export format.
     fn export_shared_settings_rows(
         ui: &mut egui::Ui,
         theme: &eparts::Theme,
@@ -171,18 +160,7 @@ impl GuiShell {
                     .with_tooltip(crate::app::i18n::text(ui, "gui-export-restore-encoding")),
             );
             if reset.clicked() {
-                let defaults = ExportDialogState::default();
-                state.width = scene_dims.width;
-                state.height = scene_dims.height;
-                state.lock_aspect = defaults.lock_aspect;
-                state.follow_canvas = defaults.follow_canvas;
-                state.time_s = defaults.time_s;
-                state.fps = defaults.fps;
-                state.auto_duration = defaults.auto_duration;
-                state.duration_s = defaults.duration_s;
-                state.hold_s = defaults.hold_s;
-                state.video_codec = defaults.video_codec;
-                state.h264_preset = defaults.h264_preset;
+                state.restore_encoding_defaults(scene_dims);
             }
         });
     }
@@ -354,7 +332,6 @@ impl GuiShell {
         }
     }
 
-    /// Output path row.
     fn export_output_row(ui: &mut egui::Ui, state: &mut ExportDialogState) {
         Self::settings_row(ui, "gui-export-output", |ui| {
             let path_width = ui.available_width();
@@ -365,7 +342,6 @@ impl GuiShell {
         });
     }
 
-    /// Render a settings row with a left-aligned label and a shared leading edge for controls.
     fn settings_row(ui: &mut egui::Ui, label: &str, add_content: impl FnOnce(&mut egui::Ui)) {
         let sp = crate::app::design_tokens::spatial::spatial(ui);
         let label_width = (ui.available_width() * 0.26).clamp(66.0, 110.0);
@@ -375,41 +351,5 @@ impl GuiShell {
             .min_height(sp.base.row_l)
             .wrap_controls(true)
             .show(ui, add_content);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::GuiShell;
-    use egui::{Context, Pos2, RawInput, Rect, Sense, vec2};
-
-    #[test]
-    fn export_controls_align_and_wrapped_controls_leave_room_for_the_next_row() {
-        for (width, wraps) in [(360.0, true), (580.0, false)] {
-            let ctx = Context::default();
-            crate::fonts::install_fonts(&ctx);
-            let mut output = ctx.run_ui(
-                RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 300.0))),
-                    ..Default::default()
-                },
-                |ui| {
-                    let mut controls = Vec::new();
-                    GuiShell::settings_row(ui, "gui-export-preset", |ui| {
-                        for _ in 0..3 {
-                            controls
-                                .push(ui.allocate_exact_size(vec2(90.0, 24.0), Sense::hover()).0);
-                        }
-                    });
-                    GuiShell::settings_row(ui, "gui-export-output", |ui| {
-                        controls.push(ui.allocate_exact_size(vec2(70.0, 24.0), Sense::hover()).0);
-                    });
-                    assert!((controls[0].left() - controls[3].left()).abs() < 0.5);
-                    assert_eq!(controls[2].top() > controls[0].bottom(), wraps);
-                    assert!(controls[3].top() >= controls[2].bottom());
-                },
-            );
-            output.textures_delta.clear();
-        }
     }
 }

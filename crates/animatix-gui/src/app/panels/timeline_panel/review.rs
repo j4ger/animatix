@@ -5,11 +5,11 @@ use super::{
 };
 use crate::app::PreviewPaneState;
 use crate::app::commands::{ActionQueue, Command};
-use crate::app::components::button::Button;
 use crate::app::design_tokens::typography::TextRole;
 use crate::app::i18n::{render, text};
 use animatix::composition::Composition;
 use egui::{Align2, Pos2, Rect, Sense, Stroke};
+use eparts::Button;
 
 pub(crate) fn toolbar(
     ui: &mut egui::Ui,

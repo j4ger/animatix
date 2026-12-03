@@ -5,10 +5,10 @@ use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use super::TimelineCoords;
 use super::track_lanes::{PropertyGroup, property_group_color};
 use crate::app::PreviewPaneState;
-use crate::app::components::text_tooltip;
 use crate::app::design_tokens::spatial::STROKE_WIDTH;
 use crate::app::design_tokens::spatial::timeline::KF_HALF as KF_DIAMOND_HALF;
 use crate::app::document::timeline_diff::{KeyframeId, collect_per_property_keyframes};
+use eparts::text_tooltip;
 
 /// Group an actor's keyframes by time, preserving every property keyed at that
 /// time.

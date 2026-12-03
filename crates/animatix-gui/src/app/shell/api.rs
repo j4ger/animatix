@@ -53,7 +53,7 @@ impl GuiShell {
                 match created {
                     Ok(()) => self.handle_command(Command::OpenFile(path)),
                     Err(err) => vec![Effect::Notice(
-                        crate::app::components::toast::ToastLevel::Error,
+                        eparts::widget::toast::ToastLevel::Error,
                         crate::app::i18n::StatusText::message(
                             "gui-file-new-scene-failed",
                             [("detail", err.to_string())],
@@ -81,7 +81,7 @@ impl GuiShell {
                 match template.create(&directory) {
                     Ok(scene) => self.handle_command(Command::OpenFile(scene)),
                     Err(err) => vec![Effect::Notice(
-                        crate::app::components::toast::ToastLevel::Error,
+                        eparts::widget::toast::ToastLevel::Error,
                         crate::app::i18n::StatusText::message(
                             "gui-file-new-project-failed",
                             [
