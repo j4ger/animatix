@@ -322,7 +322,7 @@
     {
       "id": "rain-umbrella",
       "source": "scenes/rain-umbrella.amx",
-      "source_sha256": "e4b745a5c31531850bcd7048061db8dc8f8591a2880543e2309175251c6185fb",
+      "source_sha256": "5f0f555960bb7b1f2fc493f42c5d1d410290f958d9e7aaf28fff4924169f9521",
       "poster": "posters/rain-umbrella.webp",
       "poster_sha256": "a8d52d910b6b5a1f95c70b314f44429e4873fee5fd29104f6087c3aca4969206",
       "recording": "previews/rain-umbrella.mp4",
@@ -337,7 +337,7 @@
     {
       "id": "rain-umbrella-zh-Hans",
       "source": "scenes/rain-umbrella.amx",
-      "source_sha256": "e4b745a5c31531850bcd7048061db8dc8f8591a2880543e2309175251c6185fb",
+      "source_sha256": "5f0f555960bb7b1f2fc493f42c5d1d410290f958d9e7aaf28fff4924169f9521",
       "poster": "posters/rain-umbrella-zh-Hans.webp",
       "poster_sha256": "4c96d13744a234afff4f7d22689925c56a35d8361b6aa0e015cd41da357d9a16",
       "recording": "previews/rain-umbrella-zh-Hans.mp4",
