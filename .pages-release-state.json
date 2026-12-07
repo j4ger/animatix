@@ -1,1 +1,1 @@
-{"deployment_id": "3ceb6d72-e720-4b5f-a2c2-9a29f57d39c2", "phase": "waiting", "previous_sha": "3245de3567cf2205ad9c2e85968ce714a3afa161", "requested_at": 1796651191, "schema": 1, "sha": "f6efdd85e6a7ab605a4b318596f940f836b0eea7"}
+{"deployment_id": "3ceb6d72-e720-4b5f-a2c2-9a29f57d39c2", "phase": "complete", "previous_sha": "3245de3567cf2205ad9c2e85968ce714a3afa161", "requested_at": 1796651191, "schema": 1, "sha": "f6efdd85e6a7ab605a4b318596f940f836b0eea7"}
