@@ -299,6 +299,47 @@ impl<'a> StmtExpander<'a> {
                 value_span: *value_span,
                 span: *span,
             }),
+            Stmt::PublicProp {
+                target,
+                property,
+                alias,
+                owner,
+                span,
+            } => {
+                if owner.is_empty() {
+                    use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+                    self.ctx.diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::InvalidAssignmentTarget,
+                            DiagnosticPhase::Build,
+                            "`pub self.<part>.<prop>` is only allowed at the top level of a component body",
+                        )
+                        .with_ast_span(*span),
+                    );
+                } else {
+                    let mut expand_segments = |segments: &[TargetSegment]| -> Vec<TargetSegment> {
+                        segments
+                            .iter()
+                            .map(|segment| match segment {
+                                TargetSegment::Static(label) => {
+                                    TargetSegment::Static(label.clone())
+                                },
+                                TargetSegment::Indexed { base, index } => TargetSegment::Indexed {
+                                    base: base.clone(),
+                                    index: Box::new(expand_expr(index, self.components, self.ctx)),
+                                },
+                            })
+                            .collect()
+                    };
+                    self.output.push(Stmt::PublicProp {
+                        target: expand_segments(target),
+                        property: property.clone(),
+                        alias: alias.clone(),
+                        owner: expand_segments(owner),
+                        span: *span,
+                    });
+                }
+            },
             Stmt::FnDecl {
                 is_pub,
                 name,

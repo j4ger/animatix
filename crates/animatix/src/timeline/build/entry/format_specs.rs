@@ -112,6 +112,7 @@ fn visit_stmts(stmts: &[Stmt], actor: Option<&str>, diagnostics: &mut Vec<Diagno
             },
             Stmt::Return { value: None, .. }
             | Stmt::TypeAlias { .. }
+            | Stmt::PublicProp { .. }
             | Stmt::Import { .. }
             | Stmt::Play { .. }
             | Stmt::Step { .. }

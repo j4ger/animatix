@@ -121,6 +121,7 @@ pub(super) fn resolve_slots(
             Stmt::LetDecl { .. }
             | Stmt::Assignment { .. }
             | Stmt::ReactiveBinding { .. }
+            | Stmt::PublicProp { .. }
             | Stmt::Keyframe { .. }
             | Stmt::RelativeKeyframe { .. }
             | Stmt::Always { .. }

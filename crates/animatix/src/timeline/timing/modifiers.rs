@@ -19,6 +19,7 @@ pub(crate) fn sequence_stmt_kind(stmt: &Stmt) -> &'static str {
         Stmt::RelativeKeyframe { .. } => "relative keyframe",
         Stmt::Always { .. } => "always block",
         Stmt::ReactiveBinding { .. } => "reactive binding",
+        Stmt::PublicProp { .. } => "public property",
         Stmt::Conditional { .. } => "conditional",
         Stmt::Match { .. } => "match",
         Stmt::ForLoop { .. } => "for loop",

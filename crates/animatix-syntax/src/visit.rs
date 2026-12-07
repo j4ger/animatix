@@ -133,6 +133,13 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, stmt: &'as
             }
             visitor.visit_expr(value);
         },
+        Stmt::PublicProp { target, owner, .. } => {
+            for seg in target.iter().chain(owner.iter()) {
+                if let TargetSegment::Indexed { index, .. } = seg {
+                    visitor.visit_expr(index);
+                }
+            }
+        },
         Stmt::Conditional {
             condition,
             then_branch,
@@ -520,6 +527,19 @@ pub fn walk_fold_stmt<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt
             property,
             value: folder.fold_expr(value),
             value_span,
+            span,
+        },
+        Stmt::PublicProp {
+            target,
+            property,
+            alias,
+            owner,
+            span,
+        } => Stmt::PublicProp {
+            target: target.into_iter().map(|seg| folder.fold_target_segment(seg)).collect(),
+            property,
+            alias,
+            owner: owner.into_iter().map(|seg| folder.fold_target_segment(seg)).collect(),
             span,
         },
         Stmt::Conditional { .. }

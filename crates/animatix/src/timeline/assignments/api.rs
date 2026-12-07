@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::ast::{Expr, Modifier};
+use crate::timeline::EntityId;
 
 impl Timeline {
     /// Resolve an assignment target path that may traverse the scene hierarchy.
@@ -10,7 +11,10 @@ impl Timeline {
     /// Delegates to [`crate::timeline::World::resolve_path`], the single
     /// dotted-path resolver shared with action targeting: a direct track named
     /// `"g.vec"` wins, otherwise the path walks the scene hierarchy.
-    fn resolve_hierarchical_target(&self, target: &[TargetSegment]) -> Option<String> {
+    pub(in crate::timeline) fn resolve_hierarchical_target(
+        &self,
+        target: &[TargetSegment],
+    ) -> Option<String> {
         let segments: Vec<&str> = target.iter().map(TargetSegment::label_str).collect();
         self.world.resolve_path(&segments)
     }
@@ -62,6 +66,7 @@ impl Timeline {
         ) else {
             return;
         };
+        let property = plan.property.as_str();
 
         if plan.actor_type == "Snapshot" && matches!(property, "source" | "relative_to") {
             diagnostics.push(
@@ -293,6 +298,20 @@ impl Timeline {
             },
         };
 
+        let Some(initial_id) = self.world.get_id(&target_key) else {
+            tracing::warn!("assignment target '{target_key}' has no track; skipping");
+            return None;
+        };
+        let (track_id, target_key, resolved_property) = self.resolve_public_prop_alias(
+            initial_id,
+            target_key,
+            property,
+            span,
+            &assignment_subject,
+            diagnostics,
+        )?;
+        let property = resolved_property.as_str();
+
         // The target was resolved above, so its track must exist; never create
         // one with no primitive identity. Child labels are collected before the
         // mutable borrow because the Graph size path rewrites child tracks.
@@ -306,19 +325,12 @@ impl Timeline {
         let coordinate_frame = (is_size_property || affects_shape_geometry(property))
             .then(|| self.coordinate_frame_for(&target_key).cloned())
             .flatten();
-        let caps = self.world.get_id(&target_key).map(|id| self.world.caps(id)).unwrap_or_default();
-        let actor_type = self
-            .world
-            .get_id(&target_key)
-            .map(|id| self.world.actor_type(id).to_string())
-            .unwrap_or_default();
-        let Some(track_id) = self.world.get_id(&target_key) else {
-            tracing::warn!("assignment target '{target_key}' has no track; skipping");
-            return None;
-        };
+        let caps = self.world.caps(track_id);
+        let actor_type = self.world.actor_type(track_id).to_string();
 
         Some(AssignmentPlan {
             target_key,
+            property: resolved_property,
             subject: assignment_subject,
             eval_env,
             time_ms: time_ms as u64,
@@ -337,12 +349,49 @@ impl Timeline {
         })
     }
 
+    pub(in crate::timeline) fn resolve_public_prop_alias(
+        &self,
+        initial_id: EntityId,
+        initial_key: String,
+        initial_property: &str,
+        span: Option<crate::ast::Span>,
+        subject: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> Option<(EntityId, String, String)> {
+        let mut current_id = initial_id;
+        let mut current_key = initial_key;
+        let mut current_prop = initial_property.to_string();
+        let mut visited: Vec<(EntityId, String)> = Vec::new();
+        while let Some(public_props) = self.world.public_props(current_id)
+            && let Some((next_id, next_prop)) = public_props.aliases.get(&current_prop)
+        {
+            if visited.iter().any(|(id, prop)| *id == current_id && prop == &current_prop) {
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::InvalidAssignmentTarget,
+                        DiagnosticPhase::Build,
+                        format!("Cyclic public property alias '{subject}'"),
+                    )
+                    .with_subject(subject)
+                    .with_ast_span(span),
+                );
+                return None;
+            }
+            visited.push((current_id, current_prop));
+            let next_label = self.world.label(*next_id)?;
+            current_id = *next_id;
+            current_key = next_label.to_string();
+            current_prop = next_prop.clone();
+        }
+        Some((current_id, current_key, current_prop))
+    }
+
     /// Resolve indexed source path segments to concrete actor labels. If the
     /// ActorRef already contains the preceding source path (for example the
     /// `row` prefix in `row.b[i]`), replace that consumed prefix instead of
     /// joining it twice. ActorRefs without that prefix remain children of the
     /// authored path, as in a flattened `row.b__i` hierarchy.
-    fn resolve_indexed_assignment_target(
+    pub(in crate::timeline) fn resolve_indexed_assignment_target(
         &self,
         target: &[TargetSegment],
         eval_env: &Environment,

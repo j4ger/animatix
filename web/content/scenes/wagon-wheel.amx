@@ -127,7 +127,7 @@ let start_angle = angle_at(19) % 360
   }
 
 #1.4s
-  page.photo.label.text = copy.history
+  page.photo_label = copy.history
 
 #3.45s
   page.caption.text = copy.fadingValve
@@ -137,7 +137,7 @@ let start_angle = angle_at(19) % 360
     old_angle: slow_angle(start_angle, first_shot + (shot_count - 2) * shot_spacing, slow_speed),
     turn: slow_speed * shot_spacing
   comparison.opacity = 1 [0.35s]
-  page.photo.label.text = copy.comparison
+  page.photo_label = copy.comparison
   page.caption.text = if apparent < 0 {
     copy.stepBack(pitch: round(pitch), turn: round(step_angle), apparent: round(abs(apparent)))
   } else {

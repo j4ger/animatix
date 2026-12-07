@@ -7,6 +7,8 @@ import "../../../../../animatix/examples/web_present_driver/fixtures/lib/theme.a
 config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }
 
 pub component MetricCard(title: Str = "Metric", value: Str = "0") {
+  pub self.value_text.text as value
+  pub self.value_text.color as value_color
   frame: Rect, size: (240, 140), color: surface.secondary
   header: Col, gap: 6, anchor: scene.top, offset: (0, 14) {
   @slot
@@ -51,14 +53,14 @@ heading: Text, text: "Dashboard", font_size: 40, color: text.primary, anchor: sc
     }
 
 #2.5s
-  card1.value_text.text = "$102K"[0.8s]
-  card1.value_text.color = accent.success[0.8s]
+  card1.value = "$102K"[0.8s]
+  card1.value_color = accent.success[0.8s]
 
 #3s
   card2.pulse()
-  card2.value_text.text = "14.2K"[0.8s]
+  card2.value = "14.2K"[0.8s]
 
 #3.5s
   card3.pulse()
-  card3.value_text.text = "18ms"[0.8s]
-  card3.value_text.color = accent.success[0.8s]
+  card3.value = "18ms"[0.8s]
+  card3.value_color = accent.success[0.8s]

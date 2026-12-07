@@ -485,6 +485,7 @@ pub(crate) fn statement_span_ms(statement: &Stmt, env: &Environment) -> Option<f
         | Stmt::Always { .. }
         | Stmt::ReactiveBinding { .. }
         | Stmt::Comment(..)
+        | Stmt::PublicProp { .. }
         | Stmt::TypeAlias { .. } => Some(0.0),
         _ => None,
     }

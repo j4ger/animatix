@@ -55,22 +55,22 @@ let ambient_strength = 0.08
   }
 
 #3s
-  caption.caption.text = "Slide the second basis vector sideways."
+  caption.text = "Slide the second basis vector sideways."
   plane.e2.to = project(0, 1, 1) [4s, ease: ease_in_out]
 
 #8s
-  caption.caption.text = "Apply the same rule to the grid."
+  caption.text = "Apply the same rule to the grid."
   fade_in(targets: {plane.lattice, plane.point}, duration: 0.6s)
 
 #10s
   plane.e2.to = project(0, 1, -0.6) [4s, ease: ease_in_out]
 
 #14s
-  caption.caption.text = "The unit square becomes a parallelogram."
+  caption.text = "The unit square becomes a parallelogram."
   fade_in(targets: {plane.top_edge, plane.right_edge, readout.content.area}, duration: 0.6s)
 
 #17s
   plane.e2.to = project(0, 1, 1) [4s, ease: ease_in_out]
 
 #19s
-  caption.caption.text = "Area stays fixed. Lengths and angles change."
+  caption.text = "Area stays fixed. Lengths and angles change."

@@ -88,6 +88,28 @@ impl AstFolder for ModuleRewriter<'_> {
                 value_span,
                 span,
             },
+            Stmt::PublicProp {
+                target,
+                property,
+                alias,
+                owner,
+                span,
+            } => Stmt::PublicProp {
+                target: rewrite_label_path(
+                    &target,
+                    self.prefix,
+                    self.root_label,
+                    self.known_labels,
+                ),
+                property,
+                alias,
+                owner: if owner.is_empty() {
+                    owner
+                } else {
+                    rewrite_label_path(&owner, self.prefix, self.root_label, self.known_labels)
+                },
+                span,
+            },
             Stmt::LetDecl {
                 is_pub,
                 name,

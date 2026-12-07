@@ -147,6 +147,23 @@ impl Timeline {
                         diagnostics,
                     );
                 },
+                Stmt::PublicProp {
+                    target,
+                    property,
+                    alias,
+                    owner,
+                    span,
+                } => {
+                    self.process_public_prop_stmt(
+                        target,
+                        property,
+                        alias.as_deref(),
+                        owner,
+                        time_ms,
+                        *span,
+                        diagnostics,
+                    );
+                },
                 Stmt::ForLoop {
                     var,
                     index_var,
@@ -236,6 +253,55 @@ impl Timeline {
                     self.mount_plan_expression(expr, *span, time_ms, parent_label, diagnostics);
                 },
             }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn process_public_prop_stmt(
+        &mut self,
+        target: &[crate::ast::TargetSegment],
+        property: &str,
+        alias: Option<&str>,
+        owner: &[crate::ast::TargetSegment],
+        time_ms: f64,
+        span: Option<Span>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let eval_env = self.build_eval_env(time_ms as u64);
+        let resolve_entity = |segments: &[crate::ast::TargetSegment],
+                              diagnostics: &mut Vec<Diagnostic>| {
+            let resolved = if segments
+                .iter()
+                .any(|s| matches!(s, crate::ast::TargetSegment::Indexed { .. }))
+            {
+                self.resolve_indexed_assignment_target(segments, &eval_env, span, diagnostics)
+            } else {
+                segments.to_vec()
+            };
+            self.resolve_hierarchical_target(&resolved)
+                .and_then(|label| self.world.get_id(&label))
+        };
+        let Some(owner_id) = resolve_entity(owner, diagnostics) else {
+            return;
+        };
+        let Some(target_id) = resolve_entity(target, diagnostics) else {
+            let target_key = crate::timeline::lookup::assignment_target_key(target);
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::UnknownTargetPath,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Public property '{}' targets unknown part '{target_key}'",
+                        alias.unwrap_or(property)
+                    ),
+                )
+                .with_ast_span(span),
+            );
+            return;
+        };
+        let export_name = alias.unwrap_or(property).to_string();
+        if let Some(mut entity) = self.entity_by_id_mut(owner_id) {
+            entity.set_public_prop(export_name, target_id, property.to_string());
         }
     }
 

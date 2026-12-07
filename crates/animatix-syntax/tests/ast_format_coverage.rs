@@ -50,6 +50,7 @@ fn variant_of(stmt: &Stmt) -> &'static str {
         Stmt::Stagger { .. } => "Stagger",
         Stmt::Always { .. } => "Always",
         Stmt::ReactiveBinding { .. } => "ReactiveBinding",
+        Stmt::PublicProp { .. } => "PublicProp",
         Stmt::Conditional { .. } => "Conditional",
         Stmt::Match { .. } => "Match",
         Stmt::ForLoop { .. } => "ForLoop",
@@ -108,6 +109,7 @@ fn scrub_in_place(stmts: &mut [Stmt]) {
         match stmt {
             Stmt::LetDecl { span, .. }
             | Stmt::TypeAlias { span, .. }
+            | Stmt::PublicProp { span, .. }
             | Stmt::Import { span, .. }
             | Stmt::Return { span, .. } => *span = None,
             Stmt::ActorDecl {
@@ -247,6 +249,7 @@ fn collect_variants(stmts: &[Stmt], out: &mut Vec<&'static str>) {
             | Stmt::Import { .. }
             | Stmt::Assignment { .. }
             | Stmt::ReactiveBinding { .. }
+            | Stmt::PublicProp { .. }
             | Stmt::Return { .. }
             | Stmt::Expr(..)
             | Stmt::Config { .. }
@@ -387,6 +390,15 @@ b.rotation := ledger_total * 2
 ",
     },
     Probe {
+        variant: "PublicProp",
+        source: "\
+pub component ProbeCard {
+  pub self.card.color as fill
+  card: Rect, size: (120, 60), color: (0.1, 0.1, 0.12, 1.0)
+}
+",
+    },
+    Probe {
         variant: "Conditional",
         source: "\
 if ledger_total > 2 {
@@ -503,6 +515,7 @@ const ALL_VARIANTS: &[&str] = &[
     "Stagger",
     "Always",
     "ReactiveBinding",
+    "PublicProp",
     "Conditional",
     "Match",
     "ForLoop",

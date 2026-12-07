@@ -774,6 +774,7 @@ fn ordinary_fn_statement_violation(
         Stmt::RelativeKeyframe { span, .. } => Some(("Relative keyframe", *span)),
         Stmt::Assignment { span, .. } => Some(("Property assignment", *span)),
         Stmt::ReactiveBinding { span, .. } => Some(("Reactive binding", *span)),
+        Stmt::PublicProp { span, .. } => Some(("Public property export", *span)),
         Stmt::Sequence { span, .. } => Some(("Sequence block", *span)),
         Stmt::Stagger { span, .. } => Some(("Stagger block", *span)),
         Stmt::Always { span, .. } => Some(("Always block", *span)),

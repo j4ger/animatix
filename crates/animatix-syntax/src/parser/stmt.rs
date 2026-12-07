@@ -312,6 +312,40 @@ fn import_stmt_parser<'src>() -> StmtParser<'src> {
         .boxed()
 }
 
+fn public_prop_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
+    let source = ctx.source.clone();
+    let dot = punct(crate::token::TokenKind::Dot);
+    keyword("pub")
+        .ignore_then(
+            common::ident()
+                .filter(|s: &String| s == "self")
+                .then_ignore(dot.clone())
+                .then(common::ident().separated_by(dot).at_least(1).collect::<Vec<_>>()),
+        )
+        .then(keyword("as").ignore_then(common::ident()).or_not())
+        .map_with(move |((root, rest), alias), extra| {
+            let mut segments = Vec::with_capacity(1 + rest.len());
+            segments.push(TargetSegment::Static(root));
+            for seg in rest {
+                segments.push(TargetSegment::Static(seg));
+            }
+            let property = match segments.pop() {
+                Some(TargetSegment::Static(p)) => p,
+                _ => unreachable!("at_least(1) guarantees at least two segments"),
+            };
+            Stmt::PublicProp {
+                target: segments,
+                property,
+                alias,
+                owner: Vec::new(),
+                span: common::source_span(&source, extra.span()),
+            }
+        })
+        .labelled("public property")
+        .as_context()
+        .boxed()
+}
+
 fn assignment_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
     let source = ctx.source.clone();
     ctx.target
@@ -770,6 +804,7 @@ pub(crate) fn parser<'src>(
             ctx.let_decl.clone(),
             type_alias_parser(ctx.type_annotation.clone()),
             import_stmt_parser(),
+            public_prop_parser(&ctx),
             assignment_parser(&ctx),
             reactive_binding_parser(&ctx),
             shape_actor_parser(&ctx, "Svg", "unnamed_svg"),

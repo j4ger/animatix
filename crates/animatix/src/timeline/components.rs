@@ -180,3 +180,12 @@ pub struct TranscriptComponent(pub SpeechTranscript);
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct LocalBoundsComponent(pub kurbo::Rect);
+
+/// Component-instance public property aliases, mapping an exported alias name
+/// (e.g. `"reading"`) to `(target_entity, target_property)`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct PublicPropsComponent {
+    /// Alias -> `(target_entity_id, target_property_name)`.
+    pub aliases: std::collections::BTreeMap<String, (crate::timeline::EntityId, String)>,
+}

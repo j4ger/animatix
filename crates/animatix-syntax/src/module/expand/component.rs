@@ -115,9 +115,13 @@ fn expand_inline_items(
                         carry_instance_declaration(instance_stmts, array_index, *span);
                     merge_registry(registry, instance_registry);
                     for stmt in instance_stmts {
-                        match stmt_to_inline_item(&stmt) {
-                            Some(inline) => result.push(inline),
-                            None => hoisted.push(stmt),
+                        if matches!(stmt, Stmt::PublicProp { .. }) {
+                            result.push(InlineItem::ComponentBody(vec![stmt]));
+                        } else {
+                            match stmt_to_inline_item(&stmt) {
+                                Some(inline) => result.push(inline),
+                                None => hoisted.push(stmt),
+                            }
                         }
                     }
                 } else {
@@ -154,9 +158,13 @@ fn expand_inline_items(
                     );
                     merge_registry(registry, instance_registry);
                     for stmt in instance_stmts {
-                        match stmt_to_inline_item(&stmt) {
-                            Some(inline) => result.push(inline),
-                            None => hoisted.push(stmt),
+                        if matches!(stmt, Stmt::PublicProp { .. }) {
+                            result.push(InlineItem::ComponentBody(vec![stmt]));
+                        } else {
+                            match stmt_to_inline_item(&stmt) {
+                                Some(inline) => result.push(inline),
+                                None => hoisted.push(stmt),
+                            }
                         }
                     }
                 } else {
@@ -285,6 +293,19 @@ impl AstFolder for ComponentIndexFolder<'_> {
                 property,
                 value: self.fold_expr(value),
                 value_span,
+                span,
+            },
+            Stmt::PublicProp {
+                target,
+                property,
+                alias,
+                owner,
+                span,
+            } => Stmt::PublicProp {
+                target: self.specialize_target_path(target),
+                property,
+                alias,
+                owner: self.specialize_target_path(owner),
                 span,
             },
             other => walk_fold_stmt(self, other),
@@ -514,9 +535,10 @@ pub(super) fn expand_component_instance(
         .collect();
 
     let mut instance_methods: HashMap<String, crate::module::FnTemplate> = HashMap::new();
+    let mut exported_aliases: HashSet<String> = HashSet::new();
     let filtered: Vec<Stmt> = rewritten
         .into_iter()
-        .filter_map(|stmt| match &stmt {
+        .filter_map(|stmt| match stmt {
             Stmt::FnDecl {
                 is_pub,
                 name,
@@ -526,29 +548,46 @@ pub(super) fn expand_component_instance(
                 span,
             } => {
                 instance_methods.insert(
-                    name.clone(),
+                    name,
                     crate::module::FnTemplate {
-                        params: params.clone(),
-                        return_type: return_type.clone(),
+                        params,
+                        return_type,
                         body: specialize_component_references(
                             super::stmt::expand_embedded_plans_in_stmts(
-                                body,
+                                &body,
                                 components_for_body,
                                 ctx,
                             ),
                             instance_label,
                             instance_array_index.as_ref(),
                         ),
-                        is_pub: *is_pub,
+                        is_pub,
                         definition_path: component.source_path.clone(),
-                        span: *span,
+                        span,
                         instance_index: instance_array_index.clone(),
                         component_captures: component_captures.clone(),
                     },
                 );
                 None
             },
-            _ => Some(stmt),
+            Stmt::PublicProp {
+                target,
+                property,
+                alias,
+                owner,
+                span,
+            } if owner.is_empty() => validate_and_bind_public_prop(
+                target,
+                property,
+                alias,
+                span,
+                instance_label,
+                &known_labels,
+                component,
+                &mut exported_aliases,
+                ctx,
+            ),
+            other => Some(other),
         })
         .collect();
 
@@ -739,6 +778,82 @@ pub(super) fn first_labeled_stmt(body: &[Stmt]) -> Option<String> {
         }
     }
     None
+}
+
+fn validate_and_bind_public_prop(
+    target: Vec<TargetSegment>,
+    property: String,
+    alias: Option<String>,
+    span: Option<crate::ast::Span>,
+    instance_label: &str,
+    known_labels: &HashSet<String>,
+    component: &ComponentEntry,
+    exported_aliases: &mut HashSet<String>,
+    ctx: &mut ExpansionCtx,
+) -> Option<Stmt> {
+    use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+    let export_name = alias.as_deref().unwrap_or(property.as_str());
+    let prefix_len = instance_label.split('.').count();
+
+    if let Some(part_seg) = target.get(prefix_len)
+        && !known_labels.contains(part_seg.label_str())
+    {
+        ctx.diagnostics.push(
+            Diagnostic::error(
+                DiagnosticCode::UnknownTargetPath,
+                DiagnosticPhase::Build,
+                format!(
+                    "Component '{}' has no part '{}' for public property '{export_name}'",
+                    component.definition.name,
+                    part_seg.label_str(),
+                ),
+            )
+            .with_subject(instance_label)
+            .with_ast_span(span),
+        );
+        return None;
+    }
+
+    let conflict_reason = if !exported_aliases.insert(export_name.to_string()) {
+        Some(format!(
+            "Duplicate public property alias '{export_name}' on component '{}'",
+            component.definition.name
+        ))
+    } else if animatix_core::builtins::caps_for_type("Group").is_some_and(|caps| {
+        animatix_core::property::descriptor(export_name)
+            .is_some_and(|desc| desc.applicable.includes(&caps, "Group"))
+    }) {
+        Some(format!(
+            "Public property alias '{export_name}' conflicts with built-in Group property '{export_name}'; use `as` to choose another name"
+        ))
+    } else {
+        None
+    };
+
+    if let Some(message) = conflict_reason {
+        ctx.diagnostics.push(
+            Diagnostic::error(
+                DiagnosticCode::InvalidPropertyValue,
+                DiagnosticPhase::Build,
+                message,
+            )
+            .with_subject(instance_label)
+            .with_ast_span(span),
+        );
+        return None;
+    }
+
+    let owner = instance_label
+        .split('.')
+        .map(|segment| TargetSegment::Static(segment.to_string()))
+        .collect();
+    Some(Stmt::PublicProp {
+        target,
+        property,
+        alias,
+        owner,
+        span,
+    })
 }
 
 #[cfg(test)]

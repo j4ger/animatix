@@ -448,6 +448,7 @@ fn scan_runtime_input_stmts(
                 invalid,
             ),
             Stmt::TypeAlias { .. }
+            | Stmt::PublicProp { .. }
             | Stmt::Import { .. }
             | Stmt::ComponentDef(..)
             | Stmt::Return { .. }

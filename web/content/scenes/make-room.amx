@@ -54,111 +54,111 @@ fn grow_prefix(line: Actor, count: Num) {
   }
 
 #3s
-  caption.caption.text = "Lift 2a. Compare it with the sorted prefix."
+  caption.text = "Lift 2a. Compare it with the sorted prefix."
   place(cards[1], 1, lifted_y)
-  cards[1].tile.color = active [0.3s]
+  cards[1].face = active [0.3s]
 
 #3.8s
   compare_card(cards[0].tile, stats.comparisons, 1)
 
 #4.15s
-  caption.caption.text = "4 is larger. Shift it right."
+  caption.text = "4 is larger. Shift it right."
   shift_card(cards[0], cards[0].tile, 1, stats.shifts, 1)
 
 #4.85s
   place(cards[1], 0, lifted_y)
 
 #5.25s
-  caption.caption.text = "Insert 2a. The sorted prefix grows."
+  caption.text = "Insert 2a. The sorted prefix grows."
   place(cards[1], 0, row_y)
-  cards[1].tile.color = neutral [0.4s]
+  cards[1].face = neutral [0.4s]
   grow_prefix(prefix, 2)
 
 #6.45s
-  caption.caption.text = "Lift 5. Compare it with the sorted prefix."
+  caption.text = "Lift 5. Compare it with the sorted prefix."
   place(cards[2], 2, lifted_y)
-  cards[2].tile.color = active [0.3s]
+  cards[2].face = active [0.3s]
 
 #7.25s
-  caption.caption.text = "4 is smaller. The key belongs after it."
+  caption.text = "4 is smaller. The key belongs after it."
   compare_card(cards[0].tile, stats.comparisons, 2)
 
 #7.9s
-  cards[0].tile.color = neutral [200ms]
+  cards[0].face = neutral [200ms]
 
 #8.3s
-  caption.caption.text = "Insert 5. The sorted prefix grows."
+  caption.text = "Insert 5. The sorted prefix grows."
   place(cards[2], 2, row_y)
-  cards[2].tile.color = neutral [0.4s]
+  cards[2].face = neutral [0.4s]
   grow_prefix(prefix, 3)
 
 #9.5s
-  caption.caption.text = "Lift 2b. Compare it with the sorted prefix."
+  caption.text = "Lift 2b. Compare it with the sorted prefix."
   place(cards[3], 3, lifted_y)
-  cards[3].tile.color = active [0.3s]
+  cards[3].face = active [0.3s]
 
 #10.3s
   compare_card(cards[2].tile, stats.comparisons, 3)
 
 #10.65s
-  caption.caption.text = "5 is larger. Shift it right."
+  caption.text = "5 is larger. Shift it right."
   shift_card(cards[2], cards[2].tile, 3, stats.shifts, 2)
 
 #11.35s
   compare_card(cards[0].tile, stats.comparisons, 4)
 
 #11.7s
-  caption.caption.text = "4 is larger. Shift it right."
+  caption.text = "4 is larger. Shift it right."
   shift_card(cards[0], cards[0].tile, 2, stats.shifts, 3)
 
 #12.4s
-  caption.caption.text = "Equal keys stay in their original order."
+  caption.text = "Equal keys stay in their original order."
   compare_card(cards[1].tile, stats.comparisons, 5)
 
 #13.05s
-  cards[1].tile.color = neutral [0.2s]
+  cards[1].face = neutral [0.2s]
   place(cards[3], 1, lifted_y)
 
 #13.45s
-  caption.caption.text = "Insert 2b. The sorted prefix grows."
+  caption.text = "Insert 2b. The sorted prefix grows."
   place(cards[3], 1, row_y)
-  cards[3].tile.color = neutral [0.4s]
+  cards[3].face = neutral [0.4s]
   grow_prefix(prefix, 4)
 
 #14.65s
-  caption.caption.text = "Lift 3. Compare it with the sorted prefix."
+  caption.text = "Lift 3. Compare it with the sorted prefix."
   place(cards[4], 4, lifted_y)
-  cards[4].tile.color = active [0.3s]
+  cards[4].face = active [0.3s]
 
 #15.45s
   compare_card(cards[2].tile, stats.comparisons, 6)
 
 #15.8s
-  caption.caption.text = "5 is larger. Shift it right."
+  caption.text = "5 is larger. Shift it right."
   shift_card(cards[2], cards[2].tile, 4, stats.shifts, 4)
 
 #16.5s
   compare_card(cards[0].tile, stats.comparisons, 7)
 
 #16.85s
-  caption.caption.text = "4 is larger. Shift it right."
+  caption.text = "4 is larger. Shift it right."
   shift_card(cards[0], cards[0].tile, 3, stats.shifts, 5)
 
 #17.55s
-  caption.caption.text = "2b is smaller. The key belongs after it."
+  caption.text = "2b is smaller. The key belongs after it."
   compare_card(cards[3].tile, stats.comparisons, 8)
 
 #18.2s
-  cards[3].tile.color = neutral [0.2s]
+  cards[3].face = neutral [0.2s]
   place(cards[4], 2, lifted_y)
 
 #18.6s
-  caption.caption.text = "Insert 3. The sorted prefix grows."
+  caption.text = "Insert 3. The sorted prefix grows."
   place(cards[4], 2, row_y)
-  cards[4].tile.color = neutral [0.4s]
+  cards[4].face = neutral [0.4s]
   grow_prefix(prefix, 5)
 
 #19.8s
-  caption.caption.text = "Sorted. The two equal keys still read 2a, then 2b."
-  cards[1].tile.color = accent.success [0.5s]
-  cards[3].tile.color = accent.success [0.5s]
+  caption.text = "Sorted. The two equal keys still read 2a, then 2b."
+  cards[1].face = accent.success [0.5s]
+  cards[3].face = accent.success [0.5s]

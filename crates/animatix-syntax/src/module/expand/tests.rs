@@ -697,3 +697,105 @@ b: Deck
         .collect::<Vec<_>>();
     assert_eq!(targets, expected);
 }
+
+#[test]
+fn expand_public_prop_rewrites_target_and_rejects_conflicts() {
+    let source = r#"
+pub component Meter(reading: Num = 0, unit: Str = "%") {
+    pub self.legend.text
+    pub self.digits.value as reading
+    legend: Text, text: unit
+    digits: Counter, value: reading
+}
+meter: Meter
+"#;
+    let stmts = crate::parser::parse_source(source).0.expect("parse meter");
+    let mut components = HashMap::new();
+    for stmt in &stmts {
+        if let Stmt::ComponentDef(def, _) = stmt {
+            components.insert(
+                def.name.clone(),
+                ComponentEntry {
+                    definition: def.clone(),
+                    methods: Default::default(),
+                    source_path: std::path::PathBuf::new(),
+                },
+            );
+        }
+    }
+    let expanded = expand_statements(&stmts, &components);
+    let exports: Vec<_> = expanded
+        .statements
+        .iter()
+        .filter_map(|stmt| match stmt {
+            Stmt::PublicProp {
+                target,
+                property,
+                alias,
+                owner,
+                ..
+            } => Some((target.clone(), property.clone(), alias.clone(), owner.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        exports,
+        vec![
+            (
+                vec![
+                    TargetSegment::Static("meter".into()),
+                    TargetSegment::Static("legend".into())
+                ],
+                "text".into(),
+                None,
+                vec![TargetSegment::Static("meter".into())],
+            ),
+            (
+                vec![
+                    TargetSegment::Static("meter".into()),
+                    TargetSegment::Static("digits".into())
+                ],
+                "value".into(),
+                Some("reading".into()),
+                vec![TargetSegment::Static("meter".into())],
+            ),
+        ]
+    );
+
+    let bad_source = r#"
+pub component Bad(label: Str = "x") {
+    pub self.digits.opacity
+    pub self.digits.value as reading
+    pub self.legend.text as reading
+    pub self.missing.text
+    if true {
+        pub self.digits.value as nested
+    }
+    digits: Counter, value: 0
+    legend: Text, text: "ok"
+}
+bad: Bad
+"#;
+    let bad_stmts = crate::parser::parse_source(bad_source).0.expect("parse bad");
+    let mut bad_components = HashMap::new();
+    for stmt in &bad_stmts {
+        if let Stmt::ComponentDef(def, _) = stmt {
+            bad_components.insert(
+                def.name.clone(),
+                ComponentEntry {
+                    definition: def.clone(),
+                    methods: Default::default(),
+                    source_path: std::path::PathBuf::new(),
+                },
+            );
+        }
+    }
+    let mut bad_diagnostics = Vec::new();
+    let _bad_expanded = expand_statements_with_component_scopes(
+        &bad_stmts,
+        &bad_components,
+        &HashMap::new(),
+        &mut bad_diagnostics,
+    );
+    assert_eq!(bad_diagnostics.len(), 4, "{:?}", bad_diagnostics);
+}

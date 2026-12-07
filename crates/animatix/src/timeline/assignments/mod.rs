@@ -57,6 +57,7 @@ pub(super) fn relative_size_assignment_diagnostic(
 /// mutable component borrow by [`Timeline::prepare_assignment`].
 struct AssignmentPlan {
     target_key: String,
+    property: String,
     subject: String,
     eval_env: Environment,
     /// Build time of the statement in milliseconds (the un-offset clock the

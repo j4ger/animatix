@@ -1,6 +1,6 @@
 //! `World` accessors: identity lookup, entity views, and per-component reads.
 
-use crate::timeline::components::CoordinateFrameComponent;
+use crate::timeline::components::{CoordinateFrameComponent, PublicPropsComponent};
 use crate::timeline::effects::EffectChainTrack;
 use crate::timeline::entity::EntityId;
 use crate::timeline::legend::LegendTracks;
@@ -117,6 +117,26 @@ impl World {
     /// Remove the method-table handle from this entity.
     pub(crate) fn clear_method_table_id(&mut self, id: EntityId) -> Option<MethodTableId> {
         self.method_table_id.remove(id)
+    }
+
+    /// Borrow exported public-property aliases for a component instance.
+    #[inline(always)]
+    pub fn public_props(&self, id: EntityId) -> Option<&PublicPropsComponent> {
+        self.public_props.get(id)
+    }
+
+    /// Register a public-property alias on a component instance entity.
+    pub(crate) fn set_public_prop(
+        &mut self,
+        id: EntityId,
+        alias: String,
+        target: EntityId,
+        property: String,
+    ) {
+        self.public_props
+            .get_or_insert_with(id, PublicPropsComponent::default)
+            .aliases
+            .insert(alias, (target, property));
     }
 
     /// Borrow an entity's coordinate frame, when it is a plot host.

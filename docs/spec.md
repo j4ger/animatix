@@ -2294,6 +2294,7 @@ btn: Button, text: "Submit"
 - Named parts keep their names in the instance scope, even when the component has only one part. For example, `press.xyz` places the assembly, while `press.piston.stem.xyz` moves its rod locally. `self` names the instance; `self.stem` names the part. Adding another part does not change these paths.
 - External dotted assignment: `left.badge.color = red`
 - RHS dotted lookup: `echo.at = right.badge.at`
+- Public property aliases: `pub self.legend.text` and `pub self.digits.value as reading` at the top level of a component body expose part properties as assignable instance properties (`meter.text = "Power"`, `meter.reading = 70 [1s, ease: linear]`) without hiding direct part access (`meter.digits.value`). Alias names cannot duplicate another export, shadow a component parameter, or collide with built-in `Group` properties.
 
 **Non-existent nested targets** report `UnknownTargetPath` diagnostics and are ignored (no orphaned tracks).
 

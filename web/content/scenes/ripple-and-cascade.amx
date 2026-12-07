@@ -49,7 +49,7 @@ let pulse_at = (time, center) => exp(0 - ((time - center) / 0.65) ^ 2)
   fade_out(target: seed, duration: 0.4s)
 
 #4.5s
-  caption.caption.text = if starts_with_cascade { cascade_caption } else { ripple_caption }
+  caption.text = if starts_with_cascade { cascade_caption } else { ripple_caption }
 
 #10s
-  caption.caption.text = if starts_with_cascade { ripple_caption } else { cascade_caption }
+  caption.text = if starts_with_cascade { ripple_caption } else { cascade_caption }

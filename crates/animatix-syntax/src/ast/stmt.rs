@@ -298,6 +298,25 @@ pub enum Stmt {
         span: Option<Span>,
     },
 
+    /// Alias export inside a component body: `pub self.legend.text` or
+    /// `pub self.digits.value as reading`. It names a part property under a
+    /// public name that callers can assign (`meter.reading = 70 [1s]`).
+    /// The part stays reachable by its own path; this adds an alias only.
+    PublicProp {
+        /// Path to the part followed by nothing else: `self.digits` in source;
+        /// expansion rewrites it to start with the instance path.
+        target: Vec<TargetSegment>,
+        /// Property of the part that the alias names.
+        property: String,
+        /// Public name chosen with `as`; `None` publishes under `property`.
+        alias: Option<String>,
+        /// Instance path owning the alias. Empty in source; component
+        /// expansion fills it so the engine knows which actor carries the alias.
+        owner: Vec<TargetSegment>,
+        /// Source span for this export.
+        span: Option<Span>,
+    },
+
     /// Conditional block: `if x > 0 { ... }`
     Conditional {
         /// Condition expression.

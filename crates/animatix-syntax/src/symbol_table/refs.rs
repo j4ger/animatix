@@ -151,6 +151,16 @@ impl SymbolTable {
                     self.collect_callout_target_ref(value);
                 }
             },
+            Stmt::PublicProp { target, owner, .. } => {
+                for seg in target.iter().chain(owner.iter()) {
+                    if seg.label_str() != "self" {
+                        self.referenced_labels.insert(seg.label_str().to_string());
+                    }
+                    if let TargetSegment::Indexed { index, .. } = seg {
+                        self.collect_refs_from_expr(index);
+                    }
+                }
+            },
             _ => {},
         }
     }

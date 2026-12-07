@@ -8,7 +8,7 @@
 
 use super::super::components::{
     AutoColorComponent, ChildOrderComponent, CoordinateFrameComponent, PersistenceComponent,
-    TranscriptComponent,
+    PublicPropsComponent, TranscriptComponent,
 };
 use super::super::effects::EffectChainTrack;
 use super::super::entity::EntityId;
@@ -65,6 +65,12 @@ impl<'w> EntityRef<'w> {
     #[inline(always)]
     pub fn method_table_id(self) -> Option<MethodTableId> {
         self.world.method_table_id(self.id)
+    }
+
+    /// Public property aliases exported by this component instance.
+    #[inline(always)]
+    pub fn public_props(self) -> Option<&'w PublicPropsComponent> {
+        self.world.public_props(self.id)
     }
 
     /// The entity's visibility/lock/camera metadata.
@@ -230,6 +236,18 @@ impl<'w> EntityMut<'w> {
     #[inline(always)]
     pub(crate) fn clear_method_table_id(&mut self) -> Option<MethodTableId> {
         self.world.clear_method_table_id(self.id)
+    }
+
+    /// Public property aliases exported by this component instance.
+    #[inline(always)]
+    pub fn public_props(&self) -> Option<&PublicPropsComponent> {
+        self.world.public_props(self.id)
+    }
+
+    /// Register a public-property alias on this component instance.
+    #[inline(always)]
+    pub(crate) fn set_public_prop(&mut self, alias: String, target: EntityId, property: String) {
+        self.world.set_public_prop(self.id, alias, target, property);
     }
 
     /// The entity's visibility/lock/camera metadata.

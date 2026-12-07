@@ -133,26 +133,43 @@ fn component_method_completions(
     component
         .into_iter()
         .flat_map(|component| component.body.iter())
-        .filter_map(|stmt| {
-            let Stmt::FnDecl {
+        .filter_map(|stmt| match stmt {
+            Stmt::FnDecl {
                 is_pub: true,
                 name,
                 params,
                 return_type,
                 ..
-            } = stmt
-            else {
-                return None;
-            };
-            let descriptor = from_function_parts("", name, params, return_type.as_ref());
-            Some(CompletionItem {
-                label: name.clone(),
-                kind: CompletionKind::Callable,
-                detail: Some(signature(&descriptor)),
-                detail_message: None,
-                documentation: None,
-                insert_text: Some(format!("{name}(")),
-            })
+            } => {
+                let descriptor = from_function_parts("", name, params, return_type.as_ref());
+                Some(CompletionItem {
+                    label: name.clone(),
+                    kind: CompletionKind::Callable,
+                    detail: Some(signature(&descriptor)),
+                    detail_message: None,
+                    documentation: None,
+                    insert_text: Some(format!("{name}(")),
+                })
+            },
+            Stmt::PublicProp {
+                target,
+                property,
+                alias,
+                ..
+            } => {
+                let label = alias.as_ref().unwrap_or(property).clone();
+                let target_path =
+                    target.iter().map(|seg| seg.label_str()).collect::<Vec<_>>().join(".");
+                Some(CompletionItem {
+                    label,
+                    kind: CompletionKind::Property,
+                    detail: Some(format!("alias for {target_path}.{property}")),
+                    detail_message: None,
+                    documentation: None,
+                    insert_text: None,
+                })
+            },
+            _ => None,
         })
         .collect()
 }

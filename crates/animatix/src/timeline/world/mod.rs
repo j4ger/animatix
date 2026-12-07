@@ -29,7 +29,7 @@ use std::collections::HashMap;
 
 use super::components::{
     AutoColorComponent, ChildOrderComponent, CoordinateFrameComponent, PersistenceComponent,
-    TranscriptComponent,
+    PublicPropsComponent, TranscriptComponent,
 };
 use super::effects::EffectChainTrack;
 use super::entity::{EntityId, EntityStore};
@@ -71,6 +71,8 @@ pub struct World {
     pub(crate) plan_ownership: ComponentStore<PlanOwnership>,
     /// Handle to immutable method metadata for this expanded actor instance.
     pub(crate) method_table_id: ComponentStore<MethodTableId>,
+    /// Public property aliases exported by a component instance Group.
+    pub(crate) public_props: ComponentStore<PublicPropsComponent>,
     /// Per-entity visibility/lock/camera metadata.
     pub(crate) meta: ComponentStore<EntityMeta>,
     pub(crate) container_layout: ComponentStore<ContainerMetadata>,
@@ -111,7 +113,7 @@ macro_rules! for_each_store {
     ($mac:ident $(, $arg:tt)*) => {
         $mac! { $( $arg, )* hierarchy, highlight, tagged_tracks, actor_types, caps, behavior,
         shape_memos, pending_shape_bounds, bounds_slots, style, geometry, text, shape,
-        property_plan, plan_ownership, method_table_id, meta, caps_overrides, container_layout,
+        property_plan, plan_ownership, method_table_id, public_props, meta, caps_overrides, container_layout,
         child_order, coordinate_frame,
         persistence, auto_color, transcript, local_bounds, legend, effects, plot_payload,
         svg_payload, image_payload, snapshots, emitters, video_clips, contact_shadows, contact_casters, decl_span, }

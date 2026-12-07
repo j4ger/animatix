@@ -4,7 +4,7 @@
     {
       "id": "ripple-and-cascade",
       "source": "scenes/ripple-and-cascade.amx",
-      "source_sha256": "b7759966033f20a6f1fc5c4349fb1103c4e803af6a7c7277a5a753a183d71eb9",
+      "source_sha256": "559463693b72b99d5f3f8364edd6e62826a029429b2c6d9dcca3ae5e0d631974",
       "poster": "posters/ripple-and-cascade.png",
       "poster_time_seconds": 6.5,
       "poster_sha256": "04ec2488fcf177af6e1bd4174f8bebbea9a77193d12cb580d2392c7d45d47550",
@@ -65,7 +65,7 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "a593645a45d0d3b9186af157e72147d6f3c8b4289a2e37cd4b8414cd82f3737f",
+      "source_sha256": "fa3f558f80b39b8d03b56dec18e49673a93c2733b5a1749f3e678fc97de55672",
       "poster_sha256": "a3e6f327f0421e50af642fbcae0ae24b78d5f4719047a6d8069c586eade37a26",
       "recording_sha256": "5dd0d691cdb09e2fd528fcd9decdef946fa8391cf91ff325d91e018b2fb1b486"
     },
@@ -82,7 +82,7 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "e6f5a644900aaef0cff3dc5df5d5103736198ed945c6e559918e133d4e4e26af",
+      "source_sha256": "b0347fa8cf1c029c3d62a144f3bad1780e3fe7ea82e1ca84f0cee61eb00a39e4",
       "poster_sha256": "cb80670df0dc50354d210d8870a6300310505c888c753a00ea636c0fe1205e80",
       "recording_sha256": "6bff9aef4434cc026be082cfb22efe552cbfbcda995b3bd4b47bfcd3dc00cb93"
     }
@@ -96,7 +96,7 @@
       "width": 960,
       "height": 540,
       "renderer": "native CLI image at authored 960x540",
-      "source_sha256": "e28679947ede780d0e76b88bb936945ec1c9a18ca026f0156960cc1524836262",
+      "source_sha256": "4060dfe67a1171b50e67f0a61ebe5fd708a0e859e349dc5bf36e5842b2bffd04",
       "poster_sha256": "88841e256eb710095e5c7c1066c6741f22a50705ddd3e2614b982173b77be3c1"
     },
     {
@@ -211,13 +211,13 @@
     }
   ],
   "source_modules": {
-    "templates/layout.amx": "c06bf546fbbeebb93326c4112e0c08a16ab1911852ef58f8675f7d5944c6c700",
+    "templates/layout.amx": "89512400817c255b32bb5c574b1cf5d9576c34574ca17935db52b348cdc76ee0",
     "templates/films/carriage.amx": "29a9e49eee2ca931a345f30db54c912abc93072c31992dd923abfd1be2ffd6d9",
     "templates/films/cylinder.amx": "4b9905189dcae439bfe126221a5533657ac97a5c29aa3c508cae1e85b80ccef0",
     "templates/films/projections.amx": "681a11c9d207fd7113843942a1f2e121cc6cb7609c22c4e61b2bc93f24352606",
     "templates/films/ticket.amx": "21525a509098b1ffcb88754f51c594c5ce66d69d2983cc86c7efc7163926d08b",
     "scenes/wagon-wheel/camera.amx": "1a068451cbedf2228cfdd91cae0d329a4edd8e61ae6553dd8c938fa9872e4df2",
-    "scenes/wagon-wheel/layout.amx": "d86d94a6250bf9cf82a32a2f4102bb8b6a2fb93c354cac6d786cf665a3a4ff0d",
+    "scenes/wagon-wheel/layout.amx": "bd46dcb6de76440a505432a0eb23cda5c2e39fdac2dba1ac53f2ac89d271abbd",
     "scenes/wagon-wheel/ride.amx": "e5b7b43a64f3d04de15084ef65f8851820bbf97c0f02efeed46b0a57596dbfad",
     "scenes/wagon-wheel/wheel.amx": "0e40ef1c8d5b2f2e4e41b4e26490d4af868371c8ef1583b5db64e99c1310532d",
     "scenes/locales/en/units.ftl": "fcb1c75acf044db62e391a295154157f4d32492bff7772a5d333c327dd329699",
@@ -232,7 +232,7 @@
     {
       "id": "wagon-wheel",
       "source": "scenes/wagon-wheel.amx",
-      "source_sha256": "f32233c73dfb1dae111ae8402903a4f7c499d76570461e570c8982abbc40769c",
+      "source_sha256": "e3e5d987eb2f014223902489a7f1b51f87e2435566590f48f83fe0936bc33782",
       "poster": "posters/wagon-wheel.webp",
       "poster_sha256": "0149c3fd6e3eb9294c9a42dc45c1ddedbcefe3eb41194f95e1ca538b258f270a",
       "recording": "previews/wagon-wheel.mp4",
@@ -247,7 +247,7 @@
     {
       "id": "wagon-wheel-zh-Hans",
       "source": "scenes/wagon-wheel.amx",
-      "source_sha256": "f32233c73dfb1dae111ae8402903a4f7c499d76570461e570c8982abbc40769c",
+      "source_sha256": "e3e5d987eb2f014223902489a7f1b51f87e2435566590f48f83fe0936bc33782",
       "poster": "posters/wagon-wheel-zh-Hans.webp",
       "poster_sha256": "ec5efd5fa4cc5f512d3dcde4451799845c04c3083731d5b8f09a9ac4a4ac2952",
       "recording": "previews/wagon-wheel-zh-Hans.mp4",

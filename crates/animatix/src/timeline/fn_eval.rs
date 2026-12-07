@@ -827,6 +827,7 @@ fn exec_block_scoped(
             Stmt::ActorDecl { .. }
             | Stmt::Assignment { .. }
             | Stmt::ReactiveBinding { .. }
+            | Stmt::PublicProp { .. }
             | Stmt::Always { .. }
             | Stmt::Keyframe { .. }
             | Stmt::RelativeKeyframe { .. }

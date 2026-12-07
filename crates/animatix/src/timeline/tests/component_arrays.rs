@@ -725,3 +725,167 @@ sequence {
             .any(|name| name.starts_with("__animatix_index_snapshot_"))
     );
 }
+
+#[test]
+fn public_prop_aliases_redirect_assignments_and_animate() {
+    let source = r#"
+pub component Meter {
+    pub self.legend.text
+    pub self.digits.value as reading
+    legend: Text, text: "Idle"
+    digits: Counter, value: 0
+}
+
+pub component Panel {
+    pub self.inner.reading as panel_reading
+    inner: Meter
+}
+
+meter: Meter
+panel: Panel
+for unused, i in {0, 1} {
+    meters[i]: Meter
+}
+
+#0s
+meter.text = "Power"
+meter.reading = 70 [1s, ease: linear]
+panel.panel_reading = 50 [1s, ease: linear]
+meters[1].reading = 90 [1s, ease: linear]
+"#;
+    let mut modules = ModuleGraph::new();
+    let program = modules
+        .load_program_with_source(Path::new("virtual:///public_props.amx"), Some(source))
+        .expect("load public props");
+    let expanded = program.expand_components().expect("component expansion");
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        crate::timeline::BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    let timeline = report.output;
+
+    let digits_id = timeline.get_entity_id("meter.digits").unwrap();
+    let legend_id = timeline.get_entity_id("meter.legend").unwrap();
+    let panel_digits_id = timeline.get_entity_id("panel.inner.digits").unwrap();
+    let arr_digits_id = timeline.get_entity_id("meters__1.digits").unwrap();
+
+    let eval_f32 = |id: crate::timeline::EntityId, ms: u64| -> f32 {
+        match timeline
+            .world
+            .read_property_value(
+                id,
+                crate::timeline::property_registry::ActorField::Tagged("value"),
+                ms,
+            )
+            .unwrap()
+        {
+            crate::timeline::property_engine::PropertyValue::F32(v) => v,
+            other => panic!("expected F32, got {other:?}"),
+        }
+    };
+
+    assert_eq!(
+        timeline
+            .world
+            .text(legend_id)
+            .unwrap()
+            .text_content
+            .as_ref()
+            .unwrap()
+            .evaluate(0),
+        "Power"
+    );
+    assert_eq!(eval_f32(digits_id, 0), 0.0);
+    assert!((eval_f32(digits_id, 500) - 35.0).abs() < 1e-3);
+    assert!((eval_f32(digits_id, 1000) - 70.0).abs() < 1e-3);
+    assert!((eval_f32(panel_digits_id, 500) - 25.0).abs() < 1e-3);
+    assert!((eval_f32(arr_digits_id, 1000) - 90.0).abs() < 1e-3);
+}
+
+#[test]
+fn public_prop_aliases_work_in_always_blocks_and_inline_loops() {
+    let source = r#"
+pub component Meter(reading: Num = 0, text: Str = "Idle") {
+    pub self.legend.text
+    pub self.digits.value as reading
+    legend: Text, text: text, opacity: 1
+    digits: Counter, value: reading, opacity: 1
+}
+
+#0s
+row: Row {
+    for unused, i in {0, 1} {
+        row_meters[i]: Meter, reading: 10, text: "A"
+    }
+}
+live_meter: Meter, reading: 0, text: "Live"
+always {
+    live_meter.reading = 10 + 20 * t
+}
+#0.5s
+row_meters[1].reading = 88 [0.5s, ease: linear]
+row_meters[1].text = "B"
+"#;
+    let mut modules = ModuleGraph::new();
+    let program = modules
+        .load_program_with_source(Path::new("virtual:///public_props_always.amx"), Some(source))
+        .expect("load public props always");
+    let expanded = program.expand_components().expect("component expansion");
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        crate::timeline::BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    let timeline = report.output;
+
+    let row_legend_id = timeline.get_entity_id("row_meters__1.legend").unwrap();
+    let row_digits_id = timeline.get_entity_id("row_meters__1.digits").unwrap();
+    assert_eq!(
+        timeline
+            .world
+            .text(row_legend_id)
+            .unwrap()
+            .text_content
+            .as_ref()
+            .unwrap()
+            .evaluate(500),
+        "B"
+    );
+    match timeline
+        .world
+        .read_property_value(
+            row_digits_id,
+            crate::timeline::property_registry::ActorField::Tagged("value"),
+            1000,
+        )
+        .unwrap()
+    {
+        crate::timeline::property_engine::PropertyValue::F32(v) => {
+            assert!((v - 88.0).abs() < 1e-3, "got {v}");
+        },
+        other => panic!("expected F32, got {other:?}"),
+    }
+
+    let mut filter_backend = None;
+    let program = timeline.evaluate_program_with_debug(
+        2.0,
+        timeline.canvas_dimensions(),
+        crate::timeline::DebugRenderOptions::default(),
+        &mut filter_backend,
+    );
+    assert!(program.diagnostics.is_empty(), "{:?}", program.diagnostics);
+    let live_item = program
+        .items
+        .iter()
+        .find(|item| item.label == "live_meter.digits")
+        .expect("live_meter.digits rendered");
+    assert!(!live_item.commands.is_empty());
+    assert!(timeline.modifier_written_targets.contains("live_meter.digits"));
+}

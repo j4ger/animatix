@@ -71,6 +71,7 @@ EntityId(u32) ── entities: EntityStore { label ↔ id maps }
                        ├── persistence:     ComponentStore<PersistenceComponent>
                        ├── plan_ownership:  ComponentStore<PlanOwnership>
                        ├── method_table_id: ComponentStore<MethodTableId>
+                       ├── public_props:    ComponentStore<PublicPropsComponent>
                        ├── auto_color:      ComponentStore<AutoColorComponent>
                        ├── transcript:      ComponentStore<TranscriptComponent>
                        ├── legend:          ComponentStore<LegendTracks>
@@ -186,6 +187,7 @@ Rules:
 | `PersistenceComponent` | `persistent: bool` | optional (`ComponentStore<PersistenceComponent>`) |
 | `PlanOwnership` | unique plan-mount identity | optional for actors declared by a mounted local plan (`ComponentStore<PlanOwnership>`) |
 | `MethodTableId` | handle to an immutable, instance-bound callable table | optional for expanded component instances (`ComponentStore<MethodTableId>`) |
+| `PublicPropsComponent` | exported part-property alias table (`alias -> (EntityId, property)`) | optional for expanded component instances (`ComponentStore<PublicPropsComponent>`) |
 | `AutoColorComponent` | auto-color slot | optional (`ComponentStore<AutoColorComponent>`) |
 | `ChildOrderComponent` | `PropertyTrack<Vec<EntityId>>` | optional (`ComponentStore<ChildOrderComponent>`) |
 | `TranscriptComponent` | speech transcript | optional (`ComponentStore<TranscriptComponent>`) |

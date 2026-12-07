@@ -272,7 +272,10 @@ fn collect_stmt_roots(stmts: &[Stmt], scan: &mut ReferenceScan) {
             },
             // Type aliases, imports, and comments carry no expressions that
             // resolve against actor tracks.
-            Stmt::TypeAlias { .. } | Stmt::Import { .. } | Stmt::Comment(..) => {},
+            Stmt::TypeAlias { .. }
+            | Stmt::PublicProp { .. }
+            | Stmt::Import { .. }
+            | Stmt::Comment(..) => {},
             Stmt::Keyframe { time, body, .. }
             | Stmt::RelativeKeyframe {
                 offset: time, body, ..

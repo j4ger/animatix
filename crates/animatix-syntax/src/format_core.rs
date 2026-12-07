@@ -568,6 +568,22 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
             value,
             ..
         } => format_reactive_binding(target, property, value),
+        Stmt::PublicProp {
+            target,
+            property,
+            alias,
+            ..
+        } => {
+            let base = if target.is_empty() {
+                property.clone()
+            } else {
+                format!("{}.{}", format_target_segments(target, format_expr), property)
+            };
+            match alias {
+                Some(alias) => format!("pub {base} as {alias}"),
+                None => format!("pub {base}"),
+            }
+        },
         Stmt::Conditional {
             condition,
             then_branch,

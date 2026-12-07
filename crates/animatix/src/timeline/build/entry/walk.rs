@@ -165,6 +165,7 @@ fn walk_statements_inner(
             },
             Stmt::ActorDecl { .. }
             | Stmt::Assignment { .. }
+            | Stmt::PublicProp { .. }
             | Stmt::Sequence { .. }
             | Stmt::Stagger { .. }
             | Stmt::Expr(..)
@@ -200,6 +201,20 @@ pub(super) fn lower_modifiers(
     cached: &[std::sync::Arc<crate::timeline::modifier_runtime::ir::ModifierIrCache>],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
+    // Resolve component public-property aliases once at build time so `always`
+    // and `:=` reactive bindings incur zero frame-time lookup overhead.
+    if !timeline.modifiers.is_empty() && timeline.world.public_props.present() > 0 {
+        let modifiers = std::mem::take(&mut timeline.modifiers);
+        let rewritten = {
+            let mut resolver = PublicPropModifierResolver {
+                timeline,
+                diagnostics,
+            };
+            animatix_syntax::visit::AstFolder::fold_stmts(&mut resolver, modifiers)
+        };
+        timeline.modifiers = rewritten;
+    }
+
     // Skip lowering when no modifiers exist to avoid empty programs.
     if !timeline.modifiers.is_empty() {
         match crate::timeline::modifier_runtime::ir::ModifierIrCache::lower(
@@ -281,6 +296,74 @@ pub(super) fn lower_modifiers(
                 )
                 .with_subject(label),
             );
+        }
+    }
+}
+
+struct PublicPropModifierResolver<'a> {
+    timeline: &'a Timeline,
+    diagnostics: &'a mut Vec<Diagnostic>,
+}
+
+impl animatix_syntax::visit::AstFolder for PublicPropModifierResolver<'_> {
+    fn fold_stmt(&mut self, stmt: Stmt) -> Stmt {
+        match stmt {
+            Stmt::Assignment {
+                target,
+                property,
+                value,
+                modifiers,
+                easing,
+                value_span,
+                span,
+            } if !target.is_empty()
+                && target.iter().all(|seg| matches!(seg, crate::ast::TargetSegment::Static(_))) =>
+            {
+                if let Some(label) = self.timeline.resolve_hierarchical_target(&target)
+                    && let Some(id) = self.timeline.world.get_id(&label)
+                {
+                    let subject = format!(
+                        "{}.{}",
+                        crate::timeline::lookup::assignment_target_key(&target),
+                        property
+                    );
+                    if let Some((resolved_id, resolved_label, resolved_prop)) =
+                        self.timeline.resolve_public_prop_alias(
+                            id,
+                            label,
+                            &property,
+                            span,
+                            &subject,
+                            self.diagnostics,
+                        )
+                        && (resolved_id != id || resolved_prop != property)
+                    {
+                        let resolved_target = resolved_label
+                            .split('.')
+                            .map(|seg| crate::ast::TargetSegment::Static(seg.to_string()))
+                            .collect();
+                        return Stmt::Assignment {
+                            target: resolved_target,
+                            property: resolved_prop,
+                            value,
+                            modifiers,
+                            easing,
+                            value_span,
+                            span,
+                        };
+                    }
+                }
+                Stmt::Assignment {
+                    target,
+                    property,
+                    value,
+                    modifiers,
+                    easing,
+                    value_span,
+                    span,
+                }
+            },
+            other => animatix_syntax::visit::walk_fold_stmt(self, other),
         }
     }
 }

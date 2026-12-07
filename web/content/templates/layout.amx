@@ -51,6 +51,8 @@ pub fn soft_entrance(target: Actor, motion: Str = "subtle", delay: Duration = 0m
 }
 
 pub component ChapterHeader(eyebrow: Str, heading: Str, title_id: Str = "") {
+  pub self.category.text as eyebrow
+  pub self.heading_ink.text as heading
   pub fn enter(motion: Str = "subtle") {
     return #{
       if motion != "none" {
@@ -85,6 +87,7 @@ pub component Panel(size: Any = (auto, auto), face: Color = surface.primary, bor
 }
 
 pub component CaptionPlate(text: Str, level: Str = roles::body, width: Num = content_width()) {
+  pub self.label.text
   label: Text, text: text, role: level, text_align: "center",
     text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 20 * unit(), fit_max_lines: 3, backdrop: true,
     backdrop_color: surface.primary, backdrop_radius: theme.radius,
@@ -93,6 +96,9 @@ pub component CaptionPlate(text: Str, level: Str = roles::body, width: Num = con
 
 pub component MetricCard(label: Str, value: Str, detail: Str, width: Num, height: Num,
   ink: Color = text.primary, raised: Bool = false) {
+  pub self.card_label.text as label
+  pub self.card_value.text as value
+  pub self.card_detail.text as detail
   card: Panel, size: (width, height), align: "start", gap: 8 * unit(), raised: raised,
     border: lerp_color(surface.primary, text.secondary, 0.3) {
     @content {
@@ -108,6 +114,7 @@ pub component MetricCard(label: Str, value: Str, detail: Str, width: Num, height
 
 pub component SceneCaption(text: Str, level: Str = roles::body, plate: Bool = false,
   placement: Vec2 = (scene_width / 2, takeaway_y())) {
+  pub self.caption.text
   pub fn enter(motion: Str = "subtle") {
     return #{ soft_entrance(self.caption, motion: motion) }
   }
@@ -119,6 +126,8 @@ pub component SceneCaption(text: Str, level: Str = roles::body, plate: Bool = fa
 }
 
 pub component SequenceTile(value: Str, extent: Vec2, face: Color = surface.primary) {
+  pub self.digit.text as value
+  pub self.tile.color as face
   tile: Rect, size: extent, corner_radius: theme.radius, color: face,
     stroke: lerp_color(face, text.secondary, 0.48), stroke_width: 2 * unit()
   digit: Text, text: value, role: roles::metric, font_size: min(extent[0] * 0.46, extent[1] * 0.63)
@@ -132,6 +141,8 @@ pub component SignalLane(extent: Vec2, domain: Vec2, span: Vec2) {
 }
 
 pub component SignalKey(label: Str, ink: Color) {
+  pub self.name.text as label
+  pub self.dot.color as ink
   key: Row, align: "center", gap: theme.gap * 0.45 {
     dot: Ellipse, size: (14 * unit(), 14 * unit()), color: ink
     name: Text, text: label, role: roles::body
@@ -142,6 +153,9 @@ pub component SignalKey(label: Str, ink: Color) {
 // components above directly or keep their own scene-specific layout.
 
 pub component ExplainerLayout(eyebrow: Str, heading: Str, takeaway: Str, with_notes: Bool = true) {
+  pub self.head.eyebrow
+  pub self.head.heading
+  pub self.conclusion.text as takeaway
   pub fn enter(motion: Str = "subtle", defer_takeaway: Bool = false) {
     return #{
       if motion != "none" && defer_takeaway {
@@ -182,6 +196,7 @@ pub component ExplainerLayout(eyebrow: Str, heading: Str, takeaway: Str, with_no
 }
 
 pub component NarrationStep(label: Str, width: Num) {
+  pub self.step_label.text as label
   tile: Stack, size: (width, 68 * unit()) {
     plate: Rect, size: (width, 68 * unit()), color: surface.primary, corner_radius: theme.radius
     step_label: Text, text: label, role: roles::body
@@ -200,10 +215,14 @@ pub component TechniqueStage(topic: Str, heading: Str, takeaway: Str = "") {
 }
 
 pub component MetricNumber(initial: Num = 0, places: Num = 0, ink: Color = text.primary) {
+  pub self.amount.value
+  pub self.amount.color as ink
   amount: Counter, value: initial, decimals: places, role: roles::metric, color: ink
 }
 
 pub component ReadingField(label: Str, detail: Str, width: Num) {
+  pub self.name.text as label
+  pub self.copy.text as detail
   field: Col, size: (width, auto), gap: theme.gap * 0.3, align: "start" {
     name: Text, text: label, role: roles::eyebrow
     copy: Text, text: detail, role: roles::body, text_max_width: width

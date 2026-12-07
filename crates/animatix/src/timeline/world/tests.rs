@@ -72,26 +72,42 @@ fn plan_ownership_is_slot_aligned_cloned_and_cleared_on_replacement() {
     let methods = MethodTableId::new(7);
     world.view_mut(private).unwrap().set_plan_ownership(ownership);
     world.view_mut(private).unwrap().set_method_table_id(methods);
+    world.view_mut(private).unwrap().set_public_prop(
+        "reading".to_string(),
+        caller,
+        "value".to_string(),
+    );
 
     assert_eq!(world.plan_ownership(private), Some(ownership));
     assert_eq!(world.view(private).unwrap().plan_ownership(), Some(ownership));
     assert_eq!(world.method_table_id(private), Some(methods));
     assert_eq!(world.view(private).unwrap().method_table_id(), Some(methods));
+    assert_eq!(
+        world.public_props(private).and_then(|p| p.aliases.get("reading")),
+        Some(&(caller, "value".to_string()))
+    );
     assert_eq!(world.plan_ownership(caller), None);
     assert_eq!(world.plan_ownership.len(), world.len());
     assert_eq!(world.method_table_id.len(), world.len());
+    assert_eq!(world.public_props.len(), world.len());
 
     let snapshot = world.clone();
     assert_eq!(snapshot.plan_ownership(private), Some(ownership));
     assert_eq!(snapshot.method_table_id(private), Some(methods));
+    assert_eq!(
+        snapshot.public_props(private).and_then(|p| p.aliases.get("reading")),
+        Some(&(caller, "value".to_string()))
+    );
     assert_eq!(snapshot.plan_ownership(caller), None);
 
     world.spawn_replacing("private", "Ellipse");
     assert_eq!(world.plan_ownership(private), None);
     assert_eq!(world.method_table_id(private), None);
+    assert_eq!(world.public_props(private), None);
     world.clear();
     assert!(world.plan_ownership.is_empty());
     assert!(world.method_table_id.is_empty());
+    assert!(world.public_props.is_empty());
 }
 
 #[test]

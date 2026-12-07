@@ -1947,3 +1947,47 @@ fn parser_recovers_each_invalid_run_and_keeps_following_declarations() {
         Stmt::ActorDecl { label, .. } if label == "subtitle"
     )));
 }
+
+#[test]
+fn test_parse_public_prop_exports() {
+    let source = "pub component Meter {\n    pub self.legend.text\n    pub self.digits.value as reading\n    legend: Text, text: \"0\"\n    digits: Counter, value: 0\n}\n";
+    let stmts = parse_ok(source);
+    let Stmt::ComponentDef(def, _) = &stmts[0] else {
+        panic!("expected ComponentDef");
+    };
+    assert_eq!(
+        def.body[0],
+        Stmt::PublicProp {
+            target: vec![
+                TargetSegment::Static("self".into()),
+                TargetSegment::Static("legend".into())
+            ],
+            property: "text".into(),
+            alias: None,
+            owner: vec![],
+            span: match &def.body[0] {
+                Stmt::PublicProp { span, .. } => *span,
+                _ => None,
+            },
+        }
+    );
+    assert_eq!(
+        def.body[1],
+        Stmt::PublicProp {
+            target: vec![
+                TargetSegment::Static("self".into()),
+                TargetSegment::Static("digits".into())
+            ],
+            property: "value".into(),
+            alias: Some("reading".into()),
+            owner: vec![],
+            span: match &def.body[1] {
+                Stmt::PublicProp { span, .. } => *span,
+                _ => None,
+            },
+        }
+    );
+    let formatted = crate::format_core::format_stmt_raw(&stmts[0], 0, 4);
+    assert!(formatted.contains("pub self.legend.text"));
+    assert!(formatted.contains("pub self.digits.value as reading"));
+}

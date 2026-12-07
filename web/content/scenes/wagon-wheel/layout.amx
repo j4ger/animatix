@@ -49,6 +49,10 @@ pub component WheelIndex {
 }
 
 pub component ExposurePage(heading_text: Str, rate_text: Str, photo_label: Str, caption_text: Str) {
+  pub self.heading.text as heading_text
+  pub self.rate.text as rate_text
+  pub self.photo.label.text as photo_label
+  pub self.caption.text as caption_text
   heading: Text, at: header_rule_start + (0, -33), text: heading_text, text_anchor: "left",
     font_size: 32, font_weight: 700, color: ink
   rate: Text, at: header_rule_end + (-15, -33), text: rate_text, text_anchor: "right",
