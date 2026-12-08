@@ -81,7 +81,7 @@ impl Timeline {
                         .text(node_id)
                         .and_then(|text| text.static_paths.as_ref())
                         .is_some_and(|static_paths| match commands.as_slice() {
-                            // Extra paint (e.g. Typst highlights) and clips also affect bounds.
+                            // Extra paint (e.g. Math highlights) and clips also affect bounds.
                             [
                                 crate::primitives::RenderCommand::Text {
                                     paths,

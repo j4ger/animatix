@@ -10,7 +10,7 @@ impl std::fmt::Display for TokenKind {
             TokenKind::Percent(n) => write!(f, "{n}%"),
             TokenKind::Str(s) => write!(f, "\"{s}\""),
             TokenKind::Comment(_) => write!(f, "comment"),
-            TokenKind::Typst(s) => write!(f, "$$ {s} $$"),
+            TokenKind::Math(s) => write!(f, "$$ {s} $$"),
             TokenKind::Bool(b) => write!(f, "{b}"),
             TokenKind::Null => write!(f, "null"),
             TokenKind::Plus => write!(f, "+"),

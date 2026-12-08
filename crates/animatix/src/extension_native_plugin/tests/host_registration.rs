@@ -124,7 +124,6 @@ fn native_host_callbacks_install_and_dispose_capabilities() {
         default_props: None,
         default_color_key: None,
         clip_path: None,
-        equation_fragment: None,
     };
     assert_eq!(
         unsafe {
@@ -274,7 +273,6 @@ fn native_host_rollback_removes_partial_registrations() {
         default_props: None,
         default_color_key: None,
         clip_path: None,
-        equation_fragment: None,
     };
     assert_eq!(
         unsafe {

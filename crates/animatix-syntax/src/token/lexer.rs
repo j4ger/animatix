@@ -173,7 +173,7 @@ impl<'a> Lexer<'a> {
                     self.pos += 2;
                     chunk_start = self.pos;
                 } else {
-                    // A payload may use its own escapes (e.g. Typst's \$).
+                    // A payload may use its own escapes (e.g. raw \$).
                     self.pos += 1;
                 }
             } else if self.peek() == b'\n' {
@@ -302,7 +302,7 @@ impl<'a> Lexer<'a> {
                 TokenKind::AtSlot
             },
             b'@' => self.advance(TokenKind::At),
-            b'$' if self.peek_n(1) == b'$' => self.lex_typst(),
+            b'$' if self.peek_n(1) == b'$' => self.lex_math(),
             b'_' => self.advance(TokenKind::Underscore),
             _ => {
                 // Unknown byte: recover by consuming one full UTF-8 character.
@@ -322,9 +322,9 @@ impl<'a> Lexer<'a> {
         kind
     }
 
-    /// Lex a trimmed `$$ ... $$` Typst body without delimiters. Recover at
+    /// Lex a trimmed `$$ ... $$` math body without delimiters. Recover at
     /// EOF if the closing delimiter is absent.
-    fn lex_typst(&mut self) -> TokenKind {
+    fn lex_math(&mut self) -> TokenKind {
         self.pos += 2; // opening `$$`
         let content_start = self.pos;
         while self.pos + 1 < self.bytes.len() && !(self.peek() == b'$' && self.peek_n(1) == b'$') {
@@ -334,7 +334,7 @@ impl<'a> Lexer<'a> {
         if self.pos + 1 < self.bytes.len() {
             self.pos += 2; // closing `$$`
         }
-        TokenKind::Typst(content)
+        TokenKind::Math(content)
     }
 
     fn push(&mut self, kind: TokenKind, start: usize, end: usize) {

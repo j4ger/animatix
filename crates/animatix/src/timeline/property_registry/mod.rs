@@ -231,8 +231,6 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("elevation", V::F32, Tagged, val!(f32 0.0)),
     b!("end", V::F32, Tagged, val!(f32 0.0)),
     b!("end_behavior", V::String, NoStorage, val!(str "hide"), ReadSource::None_),
-    b!("equation_source", V::String, Tagged, val!(str "")),
-    b!("equation_transition", V::F32, Tagged, val!(f32 0.0)),
     b!("fill_gradient", V::Gradient, FillGradient, val!(gradient)),
     b!("fill_opacity", V::F32, FillOpacity, val!(f32 1.0)),
     b!("first_line", V::U32, Tagged, val!(u32 1)),
@@ -265,9 +263,6 @@ static BINDINGS: &[PropertyBinding] = &[
                     Some(ActorTextKind::Math) => {
                         PropertyValue::F32(default_font_size(TextKind::Math))
                     },
-                    Some(ActorTextKind::Typst) => {
-                        PropertyValue::F32(default_font_size(TextKind::Typst))
-                    },
                     Some(ActorTextKind::Counter) => {
                         PropertyValue::F32(crate::primitives::counter::DEFAULT_FONT_SIZE)
                     },
@@ -280,8 +275,6 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("font_style", V::String, FontStyle, val!(str "normal")),
     b!("font_weight", V::F32, FontWeight, val!(f32 400.0)),
-    b!("fragment_color", V::Color, Tagged, val!(color 0.0, 0.0, 0.0, 0.0)),
-    b!("fragment_order", V::F32, Tagged, val!(f32 0.0)),
     b!("from", V::Vec2, LineFrom, |_| ActorField::LineFrom
         .default_value()
         .expect("line start default")),
@@ -483,7 +476,6 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("transcript", V::String, Tagged, val!(str "")),
     b!("transform", V::Transform, Transform, val!(transform)),
     b!("transition_time", V::F32, Tagged, val!(f32 0.0)),
-    b!("typst_modules", V::BuildTimeOnly, NoStorage, val!(str "")),
     b!("unfocused_opacity", V::F32, Tagged, val!(f32 0.25)),
     b!("url", V::String, ImageData, val!(str "")),
     b!("value", V::F32, Tagged, val!(f32 0.0)),

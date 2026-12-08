@@ -3,7 +3,7 @@
 use super::support::build_timeline;
 use super::*;
 
-const FORMULA: &str = "$x - frac(x^3, 6) + frac(x^5, 120)$";
+const FORMULA: &str = "x - frac(x^3, 6) + frac(x^5, 120)";
 
 fn sampled_text_size(timeline: &Timeline, label: &str) -> [f32; 2] {
     let mut backend = None;
@@ -25,7 +25,7 @@ fn sampled_text_size(timeline: &Timeline, label: &str) -> [f32; 2] {
 }
 
 #[test]
-fn intrinsic_col_keeps_typst_formula_identical_to_unconstrained_text() {
+fn intrinsic_col_keeps_math_formula_identical_to_unconstrained_text() {
     for size in [
         "",
         "size: auto,",
@@ -37,10 +37,10 @@ fn intrinsic_col_keeps_typst_formula_identical_to_unconstrained_text() {
             r#"
 #0s
 column: Col, {size} at: (320, 360), gap: 12 {{
-  short: Typst, text: "$x - frac(x^3, 6)$", font_size: 28
-  formula: Typst, text: "{FORMULA}", font_size: 28
+  short: Math, text: "x - frac(x^3, 6)", font_size: 28
+  formula: Math, text: "{FORMULA}", font_size: 28
 }}
-control: Typst, text: "{FORMULA}", font_size: 28, at: (900, 360)
+control: Math, text: "{FORMULA}", font_size: 28, at: (900, 360)
 "#
         );
         let timeline = build_timeline(&source);
@@ -60,7 +60,7 @@ control: Typst, text: "{FORMULA}", font_size: 28, at: (900, 360)
 }
 
 #[test]
-fn fixed_and_parent_assigned_col_widths_still_wrap_typst() {
+fn fixed_and_parent_assigned_col_widths_constrain_math() {
     for (opening, closing, width) in [
         ("column: Col, size: (80, auto) {", "}", 80.0),
         ("column: Col, size: auto, max_item_width: 80 {", "}", 80.0),
@@ -75,17 +75,17 @@ fn fixed_and_parent_assigned_col_widths_still_wrap_typst() {
             r#"
 #0s
 {opening}
-  formula: Typst, text: "{FORMULA}", font_size: 28
+  formula: Math, text: "{FORMULA}", font_size: 28
 {closing}
-control: Typst, text: "{FORMULA}", font_size: 28, at: (900, 360)
+control: Math, text: "{FORMULA}", font_size: 28, at: (900, 360)
 "#
         );
         let timeline = build_timeline(&source);
         let formula = sampled_text_size(&timeline, "formula");
         let control = sampled_text_size(&timeline, "control");
         assert!(
-            formula[1] > control[1] + 10.0,
-            "a bounded column must wrap: {opening}: formula={formula:?}, control={control:?}"
+            formula[0] <= width + 0.5 && formula[0] < control[0] - 10.0,
+            "a bounded column must constrain math width: {opening}: formula={formula:?}, control={control:?}"
         );
         let id = timeline.world.get_id("formula").expect("formula entity");
         let wrap_width = timeline.world.text_or_default(id).text_max_width.get(0, 0.0);
@@ -99,9 +99,9 @@ fn intrinsic_col_keeps_authored_text_wrap_width() {
         r#"
 #0s
 column: Col, size: auto {{
-  formula: Typst, text: "{FORMULA}", font_size: 28, text_max_width: 80
+  formula: Math, text: "{FORMULA}", font_size: 28, text_max_width: 80
 }}
-control: Typst, text: "{FORMULA}", font_size: 28, text_max_width: 80, at: (900, 360)
+control: Math, text: "{FORMULA}", font_size: 28, text_max_width: 80, at: (900, 360)
 "#
     ));
     let formula = sampled_text_size(&timeline, "formula");
@@ -112,7 +112,7 @@ control: Typst, text: "{FORMULA}", font_size: 28, text_max_width: 80, at: (900, 
 }
 
 #[test]
-fn nested_intrinsic_cols_keep_typst_unconstrained_during_reflow() {
+fn nested_intrinsic_cols_keep_math_unconstrained_during_reflow() {
     for parent in ["Col", "Stack", "Group"] {
         let timeline = build_timeline(&format!(
             r#"
@@ -120,10 +120,10 @@ config {{ dynamic_layout: true }}
 #0s
 outer: {parent}, size: auto {{
   column: Col, size: auto, padding: 12 {{
-    formula: Typst, text: "{FORMULA}", font_size: 28
+    formula: Math, text: "{FORMULA}", font_size: 28
   }}
 }}
-control: Typst, text: "{FORMULA}", font_size: 28, at: (900, 360)
+control: Math, text: "{FORMULA}", font_size: 28, at: (900, 360)
 "#
         ));
         let formula = sampled_text_size(&timeline, "formula");

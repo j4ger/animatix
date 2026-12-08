@@ -27,9 +27,6 @@ pub struct FontRequirements {
     pub weights: Vec<f32>,
     pub styles: Vec<String>,
     pub dynamic: bool,
-    /// Rich markup may request emphasis faces or Fira Math internally even
-    /// when the corresponding style/font is not explicit in source text.
-    pub rich_text: bool,
     /// Prepared transcript resources whose cues can be displayed by Captions.
     pub transcript_ids: Vec<String>,
 }

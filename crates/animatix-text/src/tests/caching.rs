@@ -29,21 +29,18 @@ fn text_fast_path_setting_does_not_change_literal_text_semantics() {
     assert!(!paths.is_empty(), "literal text should produce glyph paths");
 }
 
-#[cfg(feature = "rich-text")]
 #[test]
-fn code_kind_uses_typst_not_fast_path() {
+fn code_kind_compiles_via_fast_code_path() {
     let font_ctx = test_font_ctx();
     let mut compiler = TextCompiler::new();
     compiler.text_fast_path = true;
 
-    // Even plain text should use Typst for Code kind
     let paths =
         compile_request_with_defaults(&mut compiler, "fn main()", TextKind::Code, "", &font_ctx);
 
     assert!(!paths.is_empty(), "Should produce glyph paths");
 }
 
-#[cfg(feature = "rich-text")]
 #[test]
 fn compile_cache_keys_on_wrapping_params() {
     let font_ctx = test_font_ctx();
@@ -52,16 +49,15 @@ fn compile_cache_keys_on_wrapping_params() {
     let common = |max_width: f32| {
         let request = TextCompileRequest {
             max_width,
-            ..TextCompileRequest::new(TextKind::Typst, "$ x^2 $", TextStyle::new("Open Sans", 24.0))
+            ..TextCompileRequest::new(TextKind::Math, "x^2", TextStyle::new("Open Sans", 24.0))
         };
-        compile_text_cached(&request, &font_ctx).expect("cached typst compile should succeed")
+        compile_text_cached(&request, &font_ctx).expect("cached math compile should succeed")
     };
 
     let unwrapped = common(0.0);
-    let wrapped = common(200.0);
+    let wrapped = common(20.0);
 
-    // Distinct max_width must not collide: the old per-instance key omitted
-    // wrapping parameters, which could serve the wrong layout.
+    // Distinct max_width must not collide in the cache key.
     assert_ne!(
         unwrapped.paths.as_ptr(),
         wrapped.paths.as_ptr(),
@@ -160,51 +156,8 @@ fn compile_request_preserves_adjacent_typography_and_wrapping_fields() {
     clear_text_compile_cache();
 }
 
-#[cfg(feature = "rich-text")]
 #[test]
-fn typst_wrapping_supports_overflow_modes() {
-    let font_ctx = test_font_ctx();
-
-    // Ensure compile_text with overflow: ellipsis and overflow: clip succeed via Typst path
-    let typst_color = typst::visualize::Color::from_u8(255, 255, 255, 255);
-    let frame_ellipsis = compile_text(
-        "Very long text truncated with ellipsis",
-        18.0,
-        typst_color.clone(),
-        "Open Sans",
-        &font_ctx,
-        400.0,
-        "normal",
-        1.2,
-        0.0,
-        0.0,
-        200.0,
-        "left",
-        "ellipsis",
-    );
-    assert!(frame_ellipsis.is_ok(), "Typst compile with overflow 'ellipsis' must succeed");
-
-    let frame_clip = compile_text(
-        "Very long text clipped",
-        18.0,
-        typst_color,
-        "Open Sans",
-        &font_ctx,
-        400.0,
-        "normal",
-        1.2,
-        0.0,
-        0.0,
-        200.0,
-        "left",
-        "clip",
-    );
-    assert!(frame_clip.is_ok(), "Typst compile with overflow 'clip' must succeed");
-}
-
-#[cfg(feature = "rich-text")]
-#[test]
-fn grouped_typst_compile_is_memoized() {
+fn grouped_math_compile_is_memoized() {
     let mut font_ctx = FontContext::empty();
     font_ctx.load_fonts([
         include_bytes!("../../assets/fonts/OpenSans-Variable.ttf").to_vec(),
@@ -212,32 +165,14 @@ fn grouped_typst_compile_is_memoized() {
     ]);
     clear_text_compile_cache();
 
-    // Mirrors the Equation frame path: metadata preserves each authored
-    // fragment through Typst's transparent layout wrappers.
-    let markup = ["$E$", "$=$", "$m$", "$c^2$"]
-        .iter()
-        .enumerate()
-        .map(|(index, fragment)| {
-            format!(
-                "#metadata(\"animatix:equation-fragment:start:{index}\") #box()[{fragment}] #metadata(\"animatix:equation-fragment:end:{index}\")"
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
     let compile = || {
-        compile_typst_grouped_cached(
-            &markup,
-            48.0,
-            [1.0, 1.0, 1.0, 1.0],
-            "",
-            &font_ctx,
-            400.0,
-            "normal",
-            1.2,
-            0.0,
-            0.0,
-        )
-        .expect("grouped typst compile should succeed")
+        let request = TextCompileRequest::new(
+            TextKind::Math,
+            "@lhs{E} @eq{=} @mass{m} @c2{c^2}",
+            TextStyle::new("", 48.0),
+        );
+        crate::compile_math_grouped_cached(&request, &font_ctx)
+            .expect("grouped math compile should succeed")
     };
 
     let first = compile();
@@ -252,43 +187,13 @@ fn grouped_typst_compile_is_memoized() {
         std::sync::Arc::ptr_eq(&first, &second),
         "memo hit must hand back the same entry"
     );
-    // Every Equation Fragment retains its identity, including math markup.
     assert!(!first.glyphs.is_empty(), "compile should emit glyphs");
-    assert_eq!(first.ranges.len(), 4, "one range per Equation Fragment");
+    assert_eq!(first.ranges.len(), 4, "one range per @term");
+    assert_eq!(first.names.as_ref(), ["lhs", "eq", "mass", "c2"]);
     assert!(first.ranges.iter().all(|range| !range.is_empty()));
 
     clear_text_compile_cache();
     assert_eq!(grouped_text_compile_cache_len(), 0, "clear must empty the grouped cache");
-}
-
-/// Rich kinds cannot silently downgrade to literal text when unavailable.
-#[cfg(not(feature = "rich-text"))]
-#[test]
-fn rich_kinds_fail_clearly_without_the_capability() {
-    let ctx = test_font_ctx();
-    for kind in [TextKind::Typst, TextKind::Math, TextKind::Code] {
-        let request = TextCompileRequest::new(kind, "x", TextStyle::new("Open Sans", 24.0));
-        let error = compile_text_cached(&request, &ctx)
-            .err()
-            .expect("rich kind must fail")
-            .to_string();
-        assert!(error.contains("rich") || error.contains("capability"), "{kind:?}: {error}");
-    }
-    assert!(
-        compile_typst_grouped_cached(
-            "hello",
-            24.0,
-            [1.0; 4],
-            "Open Sans",
-            &ctx,
-            400.0,
-            "normal",
-            1.2,
-            0.0,
-            0.0
-        )
-        .is_err()
-    );
 }
 
 #[test]

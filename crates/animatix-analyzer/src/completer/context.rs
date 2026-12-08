@@ -102,7 +102,7 @@ fn can_declare_child(
 ) -> bool {
     use animatix_core::spatial::Domain;
 
-    matches!(parent, Some("Captions" | "Equation" | "Space3D" | "Group" | "Plane"))
+    matches!(parent, Some("Captions" | "Space3D" | "Group" | "Plane"))
         || matches!(
             super::spatial::CursorSpace::at(tokens, byte, symbols, None).domain,
             Some(Domain::Model | Domain::Surface)

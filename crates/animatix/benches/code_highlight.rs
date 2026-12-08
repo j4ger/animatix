@@ -1,10 +1,11 @@
 //! Code compile cost: plain fence vs syntax-highlighted spans.
 //!
-//! The highlight path emits one `#text` element per token and runs syntect at
-//! cache-miss time; this bench quantifies that overhead so the GUI
-//! rebuild-per-keystroke path (which pays the miss on every edit) stays
-//! visible. Every iteration clears the process-wide cache, so each sample is
-//! a fresh compile (miss), not a cache hit.
+//! The highlight path tokenizes lines with the built-in zero-regex
+//! state-machine lexer and shapes styled spans at cache-miss time; this bench
+//! quantifies that overhead so the GUI rebuild-per-keystroke path (which pays
+//! the miss on every edit) stays visible. Every iteration clears the
+//! process-wide cache, so each sample is a fresh compile (miss), not a cache
+//! hit.
 
 use animatix::renderer::text::{
     FontContext, HighlightPalette, TextCompileRequest, TextCompiler, TextKind, TextStyle,
@@ -30,7 +31,6 @@ fn highlight_palette() -> HighlightPalette {
 fn compile_once(compiler: &mut TextCompiler, font_ctx: &FontContext, language: &str) -> usize {
     let request = TextCompileRequest {
         code: Default::default(),
-        typst_sources: None,
         kind: TextKind::Code,
         content: CODE,
         language,

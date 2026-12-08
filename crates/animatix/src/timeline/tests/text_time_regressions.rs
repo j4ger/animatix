@@ -120,21 +120,20 @@ reveal_in(target: masked, by: line, stagger: 200ms, offset_y: 32, mask: baseline
     assert!(resting.iter().all(|g| g.clips.is_empty()));
 }
 
-#[cfg(feature = "rich-text")]
 #[test]
-fn rich_text_word_reveal_separates_the_last_word_from_the_next_line() {
+fn text_word_reveal_separates_the_last_word_from_the_next_line() {
     let timeline = build_output(
         r#"
 #0s
-rich: Typst, text: r"A \
+plain: Text, text: r"A
 B", font_size: 36
 code: Code, text: r"foo
 bar", font_size: 36
-draw_in(target: rich, by: word, duration: 1s)
+draw_in(target: plain, by: word, duration: 1s)
 draw_in(target: code, by: word, duration: 1s)
 "#,
     );
-    for label in ["rich", "code"] {
+    for label in ["plain", "code"] {
         let early = text_paths_at(&timeline, label, 250);
         let late = text_paths_at(&timeline, label, 1000);
         assert!(!early.is_empty(), "{label}");
@@ -338,9 +337,9 @@ fn final_text_commands_preserve_rich_color_clip_and_sampled_typography() {
 config { duration: 4 }
 #0s
 plain: Text, text: "MMMMM", font_size: 30, at: (300, 80), backdrop: true
-rich: Typst, text: "#text(fill: red)[MMMMM]", font_size: 30, at: (300, 150)
+rich: Math, text: "color(red, MMMMM)", font_size: 30, at: (300, 150)
 source: Code, text: "let x = 42;", language: "rust", at: (300, 200)
-clipped: Typst, text: "#box(width: 240pt, height: 20pt, fill: red)", text_max_width: 100, overflow: "clip", at: (300, 250)
+clipped: Text, text: "MMMMMMMMMMMM", color: red, font_size: 30, text_max_width: 100, overflow: "clip", at: (300, 250)
 equation: $$ x^2 + 3 $$
 always {
     rich.font_size = 70
@@ -383,8 +382,12 @@ plain.font_size = 70 [1s]
     assert!(path_data(&middle, "plain").2 > width * 1.5);
     assert!(path_data(&end, "plain").2 > width * 2.0);
     let (paths, tint, width) = path_data(&start, "rich");
-    assert!(width > 250.0 && tint.is_none());
-    assert!(paths.iter().all(|p| p.color == [255, 65, 54, 255]));
+    assert!(width > 200.0 && tint.is_none(), "expected rich width > 200, got {width}");
+    assert!(
+        paths.iter().all(|p| p.color == [255, 0, 0, 255]),
+        "got colors: {:?}",
+        paths.iter().map(|p| p.color).collect::<Vec<_>>()
+    );
     let (paths, tint, _) = path_data(&start, "source");
     assert!(tint.is_none() && paths.iter().any(|p| p.color != paths[0].color));
     assert!(paths.iter().any(|p| p.color == [255, 255, 255, 255]));
@@ -421,16 +424,16 @@ title.text = "THIRD" [0s]
 }
 
 #[test]
-fn explicit_zero_duration_assignment_is_a_step_for_ordinary_and_typst_text() {
+fn explicit_zero_duration_assignment_is_a_step_for_ordinary_and_math_text() {
     let timeline = build_output(
         r#"
 #0s
 title: Text, text: "旧い文章", at: (200, 200)
-formula: Typst, text: "$x + y$", at: (200, 260)
+formula: Math, text: "x + y", at: (200, 260)
 
 #10s
 title.text = "新しい文" [0s]
-formula.text = "$a^2$" [0s]
+formula.text = "a^2" [0s]
 "#,
     );
     for label in ["title", "formula"] {
@@ -443,7 +446,7 @@ formula.text = "$a^2$" [0s]
             if label == "title" {
                 "旧い文章"
             } else {
-                "$x + y$"
+                "x + y"
             }
         );
     }
@@ -560,7 +563,7 @@ fn sampled_text_bounds_follow_replacements_typography_and_reverse_seek() {
         r#"
 #0s
 title: Text, text: "WWWWWWWW", font_size: 28, at: (200, 100)
-formula: Typst, text: "$x + y$", font_size: 28, at: (200, 180)
+formula: Math, text: "x + y", font_size: 28, at: (200, 180)
 math: Math, text: "x^2 + y^2", font_size: 28, at: (420, 180)
 code: Code, text: "fn main() {}", font_size: 28, at: (200, 260)
 reactive: Text, text: "i", font_size: 28, at: (420, 100)
@@ -572,7 +575,7 @@ highlight(target: formula, duration: 1s)
 #10s
 title.text = "i" [0s]
 title.font_size = 72 [0s]
-formula.text = "$x^2 + y^2 + z^2$" [0s]
+formula.text = "x^2 + y^2 + z^2" [0s]
 code.text = "fn much_longer_name() { return 42; }" [0s]
 
 #20s
@@ -601,7 +604,7 @@ title.text = "MMMMMMMMMMMM" [0s]
         .items
         .iter()
         .find(|item| item.label == "formula")
-        .expect("Typst item");
+        .expect("Math item");
     assert!(
         assert_program_text_bounds_match_commands(&timeline, "formula", 2.0)
             .is_some_and(|bounds| bounds.width() > initial_formula.width()),
@@ -612,7 +615,7 @@ title.text = "MMMMMMMMMMMM" [0s]
             command,
             crate::primitives::RenderCommand::HighlightLayer { .. }
         )),
-        "Typst highlight should exercise the multi-command bounds path"
+        "Math highlight should exercise the multi-command bounds path"
     );
     let initial_math = assert_program_text_bounds_match_commands(&timeline, "math", 0.0)
         .expect("initial Math bounds");
@@ -638,7 +641,7 @@ title.text = "MMMMMMMMMMMM" [0s]
     assert!(small_title.width() < initial_title.width(), "short replacement shrinks bounds");
     let updated_formula = assert_program_text_bounds_match_commands(&timeline, "formula", 10.0)
         .expect("updated formula bounds");
-    assert_ne!(updated_formula, initial_formula, "Typst content changes its bounds");
+    assert_ne!(updated_formula, initial_formula, "Math content changes its bounds");
     let updated_code = assert_program_text_bounds_match_commands(&timeline, "code", 10.0)
         .expect("updated code bounds");
     assert!(updated_code.width() > initial_code.width(), "longer code expands bounds");

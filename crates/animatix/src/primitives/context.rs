@@ -48,7 +48,7 @@ pub struct AssignmentCtx<'a> {
     pub text_compiler: &'a mut crate::renderer::text::TextCompiler,
     /// Shared asset cache for loading media referenced by assignments.
     pub asset_cache: &'a mut crate::timeline::assets::AssetCache,
-    /// Equation-highlight component for this actor.
+    /// Math-highlight component for this actor.
     pub highlight: Option<&'a mut crate::timeline::animation_track::HighlightTracks>,
     /// Shape geometry tier for this actor.
     pub shape: Option<&'a mut crate::timeline::animation_track::ShapeTracks>,
@@ -105,7 +105,7 @@ pub struct EvaluateCtx<'a> {
     pub vector_paths: &'a [VelloPath],
     /// Shared image cache for native render commands that specify a URL.
     pub asset_cache: &'a crate::timeline::assets::AssetCache,
-    /// Equation-highlight component for this actor, when present.
+    /// Math-highlight component for this actor, when present.
     pub highlight: Option<&'a crate::timeline::animation_track::HighlightTracks>,
     /// Shape geometry tier for this actor, when present.
     pub shape: Option<&'a crate::timeline::animation_track::ShapeTracks>,
@@ -404,27 +404,6 @@ pub struct TextCompileCtx<'a> {
     pub text_compiler: &'a mut crate::renderer::text::TextCompiler,
     /// Font context for text rendering.
     pub font_context: &'a crate::renderer::text::FontContext,
-}
-
-/// One child actor's contribution to a parent `Equation`'s Typst document.
-///
-/// The Equation container joins every child whose
-/// [`crate::primitives::Primitive::equation_fragment`] returns `Some`, in source
-/// order; a trait query lets extensions be fragments too.
-#[derive(Clone, Debug, PartialEq)]
-pub struct EquationFragment {
-    /// Raw fragment markup; the Equation container escapes and joins it.
-    pub content: String,
-    /// Highlight rectangle fill color.
-    pub highlight_color: [f32; 4],
-    /// Highlight layer opacity (`0.0` = no highlight).
-    pub highlight_opacity: f32,
-    /// Highlight padding around the fragment.
-    pub highlight_padding: f32,
-    /// Highlight corner radius.
-    pub highlight_radius: f32,
-    /// Highlight blend mode.
-    pub highlight_blend: peniko::Mix,
 }
 
 /// Returned by [`crate::primitives::Primitive::caption_cue`]; the Captions container collects every `Some` in source order.

@@ -57,8 +57,7 @@ mod r#trait;
 
 pub use commands::{RenderCommand, image_display_transform, translate_text_paths};
 pub use context::{
-    AssignmentCtx, BuildCtx, CaptionCue, EquationFragment, EvaluateCtx, RenderChildrenCtx,
-    RenderCtx, TextCompileCtx,
+    AssignmentCtx, BuildCtx, CaptionCue, EvaluateCtx, RenderChildrenCtx, RenderCtx, TextCompileCtx,
 };
 pub(crate) use context::{RenderFrame, RenderOutputs};
 pub use styling::sample_shape_style;
@@ -67,7 +66,7 @@ pub(crate) use styling::{ShapeCommandMemo, evaluate_shape_render, stamp_stroke_d
 pub(crate) use r#trait::clip_bezpath_from_commands;
 pub use r#trait::{Primitive, evaluate_text_paths};
 pub(crate) use r#trait::{
-    evaluate_text_paths_with_content, resolve_half_size, unreadable_layout_value,
+    evaluate_text_paths_with_content, resolve_half_size, text_frame_values, unreadable_layout_value,
 };
 
 /// Child-rendering strategy selected by a primitive.
@@ -124,19 +123,12 @@ pub use payload::*;
 mod registry;
 pub use registry::{PrimitiveRegistrationError, PrimitiveRegistry};
 
-mod typst;
-pub use typst::TYPST;
-
 mod audio;
 pub use audio::AUDIO;
 
 mod video;
 use video::VIDEO;
 
-mod equation;
-pub use equation::EQUATION;
-mod fragment;
-pub use fragment::FRAGMENT;
 pub(crate) mod captions;
 pub use captions::CAPTIONS;
 mod cue;
@@ -235,12 +227,6 @@ pub static BUILT_INS: &[BuiltIn] = &[
         &animatix_core::builtins::catalog::MATH,
         &MATH,
         builtin::text::evaluate_math,
-        Some(builtin::text::build_extra_text_named),
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::TYPST,
-        &TYPST,
-        builtin::text::evaluate_typst,
         Some(builtin::text::build_extra_text_named),
     ),
     // Media
@@ -348,19 +334,6 @@ pub static BUILT_INS: &[BuiltIn] = &[
         &FILTER,
         builtin::effect::evaluate_effect,
         None,
-    ),
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::EQUATION,
-        &EQUATION,
-        builtin::equation::evaluate_equation,
-        None,
-    ),
-    // Equation / Fragment
-    BuiltIn::new(
-        &animatix_core::builtins::catalog::FRAGMENT,
-        &FRAGMENT,
-        builtin::equation::evaluate_fragment,
-        Some(builtin::equation::build_extra_fragment),
     ),
     // Captions container & Cue sub-item
     BuiltIn::new(

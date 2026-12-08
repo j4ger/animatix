@@ -392,21 +392,17 @@ fn test_runtime_text_recompilation() {
 }
 
 #[test]
-fn equation_frames_reuse_one_typst_compilation() {
-    // The Equation path aggregates its Fragment children into one Typst
-    // document on *every* frame. Nothing about that body changes while
-    // scrubbing, so all frames must collapse onto one compilation instead of
-    // re-running Typst per frame (see benches/equation_frame.rs).
+fn math_frames_reuse_one_grouped_compilation() {
+    // When named-term highlights are active on a `Math` actor, frames compile
+    // through `compile_math_grouped_cached`. While moving the actor per frame,
+    // all frames must collapse onto one grouped compilation instead of
+    // re-compiling AsciiMath per frame (see benches/equation_frame.rs).
     let source = r##"
 config { colorscheme: "editorial-dark" }
 
 #0s
-eq: Equation, font_size: 48, color: text.primary, at: (960, 540) {
-  lhs: Fragment, text: "E"
-  eq_sign: Fragment, text: " = "
-  mass: Fragment, text: "m"
-  c2: Fragment, text: "c^2"
-}
+eq: Math, text: "@lhs{E} = @mass{m}@c2{c^2}", font_size: 48, color: text.primary, at: (960, 540)
+highlight(target: eq, term: "mass", color: red, duration: 0s)
 
 // Without this the subtree is static and the static-subtree cache serves
 // every frame, so the assertion below would pass without memoizing anything.
@@ -425,7 +421,7 @@ always {
     assert_eq!(
         crate::renderer::text::grouped_text_compile_cache_len(),
         1,
-        "eight frames with identical fragment content must memoize to one compilation"
+        "eight frames with identical formula terms must memoize to one compilation"
     );
 }
 

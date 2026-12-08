@@ -1,7 +1,7 @@
-//! Per-frame cost of `Equation` / `Fragment` scenes.
+//! Per-frame cost of highlighted `Math` term scenes.
 //!
-//! Equation children form one Typst document. Changing placement forces the
-//! renderer to sample the fragments and reuse the cached compiled document.
+//! Named-term highlights compile the formula once via
+//! `compile_math_grouped_cached` and reuse the cached glyphs across frames.
 
 use animatix::timeline::{SceneDimensions, Timeline};
 use criterion::{Criterion, black_box};
@@ -13,22 +13,18 @@ const DIMS: SceneDimensions = SceneDimensions {
     height: 1080,
 };
 
-/// A dynamic Equation scene.
+/// A dynamic highlighted `Math` scene.
 ///
 /// The `always` block is essential: without it the subtree is static and the
-/// static-subtree cache serves every frame, so the Equation branch runs once
+/// static-subtree cache serves every frame, so the Math grouped branch runs once
 /// and the bench would only measure a scene clone.
 fn build_equation_scene() -> Timeline {
     let source = r#"
 config { colorscheme: "editorial-dark" }
 
 #0s
-eq: Equation, font_size: 48, color: text.primary, at: (960, 540) {
-  lhs: Fragment, text: "E"
-  eq_sign: Fragment, text: " = "
-  mass: Fragment, text: "m"
-  c2: Fragment, text: "c^2"
-}
+eq: Math, text: "@lhs{E} = @mass{m}@c2{c^2}", font_size: 48, color: text.primary, at: (960, 540)
+highlight(target: eq, term: "mass", color: red, duration: 0s)
 
 always {
   eq.at = (960 + 40 * sin(t), 540)

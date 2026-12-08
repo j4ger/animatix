@@ -165,7 +165,7 @@ impl PrimitiveInfo {
         self
     }
 
-    /// Override the child-processing strategy (`Mask`/`Filter`/`Equation`).
+    /// Override the child-processing strategy (`Mask`/`Filter`/`Backdrop`/`Captions`).
     pub const fn with_child_processing(mut self, kind: ChildProcessingKind) -> Self {
         self.child_processing = kind;
         self
@@ -216,22 +216,18 @@ pub static TEXT: PrimitiveInfo =
         .with_stub("text: \"Hello\"");
 pub static CODE: PrimitiveInfo =
     PrimitiveInfo::text("Code", "Code", icon_glyphs::CODE, TextKind::Code)
-        .requires(FeatureMask::RICH_TEXT)
+        .requires(FeatureMask::NONE)
         .advanced()
         .with_doc("Code block with syntax highlighting.")
         .with_stub("code: \"let x = 1;\", language: \"rust\"");
 pub static MATH: PrimitiveInfo =
     PrimitiveInfo::text("Math", "Math", icon_glyphs::FUNCTION, TextKind::Math)
-        .requires(FeatureMask::RICH_TEXT)
+        .requires(FeatureMask::NONE)
         .advanced()
-        .with_doc("Mathematical formula notation using Typst math.")
-        .with_stub("text: \"E = m c^2\"");
-pub static TYPST: PrimitiveInfo =
-    PrimitiveInfo::text("Typst", "Typst", icon_glyphs::ARTICLE, TextKind::Typst)
-        .requires(FeatureMask::RICH_TEXT)
-        .advanced()
-        .with_doc("Typst markup and mathematical document fragment.")
-        .with_stub("text: \"x^2 + y^2 = r^2\"");
+        .with_doc(
+            "Mathematical formula using AsciiMath notation (supports inline @name{...} terms).",
+        )
+        .with_stub("text: \"E = m @c2{c^2}\"");
 pub static COUNTER: PrimitiveInfo =
     PrimitiveInfo::text("Counter", "Counter", icon_glyphs::HASH, TextKind::Counter)
         .with_doc("Animated numerical counter with formatting and decimals.")
@@ -490,28 +486,6 @@ pub static FILTER: PrimitiveInfo = PrimitiveInfo::new(
 )
 .with_child_processing(ChildProcessingKind::Filter)
 .with_doc("Applies a GPU effect chain to content or to the rendered backdrop.");
-pub static EQUATION: PrimitiveInfo = PrimitiveInfo::new(
-    "Equation",
-    "Equation",
-    icon_glyphs::SIGMA,
-    ActorCategory::Container,
-    EQUATION_CAPS,
-)
-.with_child_processing(ChildProcessingKind::Equation)
-.requires(FeatureMask::RICH_TEXT)
-.with_doc("Aggregates Typst equation fragments with animation support.");
-
-// Equation fragment sub-item (text-like caps, but no single TextKind engine)
-pub static FRAGMENT: PrimitiveInfo = PrimitiveInfo::new(
-    "Fragment",
-    "Fragment",
-    icon_glyphs::HIGHLIGHTER,
-    ActorCategory::Text,
-    TEXT_CAPS,
-)
-.with_doc("Sub-equation fragment within an Equation container.")
-.requires(FeatureMask::RICH_TEXT)
-.with_stub("content: \"x\"");
 
 // Captions container & Cue sub-item
 pub static CAPTIONS: PrimitiveInfo = PrimitiveInfo::new(
@@ -602,7 +576,6 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &TEXT,
     &CODE,
     &MATH,
-    &TYPST,
     &COUNTER,
     // Media
     &IMAGE,
@@ -624,9 +597,6 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &GROUP,
     &MASK,
     &FILTER,
-    &EQUATION,
-    // Equation fragment sub-item
-    &FRAGMENT,
     // Captions container & Cue sub-item
     &CAPTIONS,
     &CUE,

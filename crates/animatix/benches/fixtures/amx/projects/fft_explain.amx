@@ -54,14 +54,7 @@ sine_2hz: PlotCurve, kind: "cartesian", func: (t) => sin(((2 * pi) * 2) * t), co
 sine_5hz: PlotCurve, kind: "cartesian", func: (t) => 0.55 * sin(((2 * pi) * 5) * t), color: accent.success, stroke_width: 3
 sine_9hz: PlotCurve, kind: "cartesian", func: (t) => 0.3 * sin(((2 * pi) * 9) * t), color: accent.warning, stroke_width: 3
 }
-decomp_eq: Equation, font_size: 17, color: text.muted, anchor: scene.center, offset: (0, -210) {
-pre: Fragment, text: "x(t) = "
-f1: Fragment, text: "sin(2π·2t)"
-mid1: Fragment, text: " + 0.55·"
-f2: Fragment, text: "sin(2π·5t)"
-mid2: Fragment, text: " + 0.3·"
-f3: Fragment, text: "sin(2π·9t)"
-}
+decomp_eq: Math, text: "x(t) = @f1{sin(2 pi cdot 2t)} + 0.55 cdot @f2{sin(2 pi cdot 5t)} + 0.3 cdot @f3{sin(2 pi cdot 9t)}", font_size: 17, color: text.muted, anchor: scene.center, offset: (0, -210)
 #0.5s
   fade_in(target: step2_title, duration: 0.5s, ease: ease_out)
 #1s
@@ -70,15 +63,15 @@ f3: Fragment, text: "sin(2π·9t)"
 #2s
   fade_in(target: ref_signal, duration: 0.3s)
 #3s
-  highlight(target: decomp_eq.f1, color: white, blend: difference, duration: 0.8s)
+  highlight(target: decomp_eq, term: "f1", color: white, blend: difference, duration: 0.8s)
   fade_in(target: sine_2hz, duration: 0.8s)
 #5s
-  unhighlight(target: decomp_eq.f1, duration: 0.4s)
-  highlight(target: decomp_eq.f2, color: white, blend: difference, duration: 0.8s)
+  unhighlight(target: decomp_eq, term: "f1", duration: 0.4s)
+  highlight(target: decomp_eq, term: "f2", color: white, blend: difference, duration: 0.8s)
   fade_in(target: sine_5hz, duration: 0.8s)
 #7s
-  unhighlight(target: decomp_eq.f2, duration: 0.4s)
-  highlight(target: decomp_eq.f3, color: white, blend: difference, duration: 0.8s)
+  unhighlight(target: decomp_eq, term: "f2", duration: 0.4s)
+  highlight(target: decomp_eq, term: "f3", color: white, blend: difference, duration: 0.8s)
   fade_in(target: sine_9hz, duration: 0.8s)
 play Spectrum [wipe_left, 400ms]
 
@@ -88,7 +81,7 @@ play Spectrum [wipe_left, 400ms]
 # Spectrum
 config { colorscheme: "editorial-dark" }
 step3_title: Text, text: "3. Frequency Spectrum", font_size: 40, color: text.primary, anchor: scene.top, offset: (0, 60)
-equation: Typst, text: "$x(t) = sum_(k) A_k sin(2 pi f_k t)$", font_size: 20, text_max_width: 800, color: accent.primary, anchor: scene.center, offset: (0, -200)
+equation: Math, text: "x(t) = sum_(k) A_k sin(2 pi f_k t)", font_size: 20, text_max_width: 800, color: accent.primary, anchor: scene.center, offset: (0, -200)
 spectrum: BarChart, data: {("2 Hz", 1), ("5 Hz", 0.55), ("9 Hz", 0.3)}, size: (600, 260), bar_colors: {(1, 0.46, 0.54, 1), (0.35, 0.86, 0.63, 1), (0.98, 0.83, 0.44, 1)}, show_axis: true, show_labels: true, at: (640, 420)
 #0.5s
   fade_in(target: step3_title, duration: 0.5s, ease: ease_out)
@@ -104,7 +97,7 @@ play Reconstruction [fade, 400ms]
 # Reconstruction
 config { colorscheme: "editorial-dark" }
 step4_title: Text, text: "4. Reconstruction: Sum = Original", font_size: 40, color: text.primary, anchor: scene.top, offset: (0, 60)
-eqn2: Typst, text: "$hat(x)(t) = sum_(k=0)^(N-1) X_k e^((2 pi i k t) / N)$", font_size: 18, text_max_width: 800, color: accent.primary, anchor: scene.center, offset: (0, -200)
+eqn2: Math, text: "hat(x)(t) = sum_(k=0)^(N-1) X_k e^((2 pi i k t) / N)", font_size: 18, text_max_width: 800, color: accent.primary, anchor: scene.center, offset: (0, -200)
 reconstruct_graph: Graph, at: (640, 400), size: (900, 300), x_domain: (0, 4), y_domain: (-3, 3) {
 original: PlotCurve, kind: "cartesian", func: (t) => (sin(((2 * pi) * 2) * t) + 0.55 * sin(((2 * pi) * 5) * t)) + 0.3 * sin(((2 * pi) * 9) * t), color: text.muted, opacity: 0.5, stroke_width: 2
 sum_1: PlotCurve, kind: "cartesian", func: (t) => sin(((2 * pi) * 2) * t), color: accent.danger, stroke_width: 3, opacity: 0

@@ -1,7 +1,6 @@
 use super::registry::{BuiltinAction, CallableDescriptor};
 use crate::diagnostics::Diagnostic;
 use crate::easing::Easing;
-use crate::primitives::ChildProcessing;
 use crate::timeline::Timeline;
 use crate::timeline::actions::BuiltinInvocation;
 use crate::timeline::property_track::TrackAccessor;
@@ -17,31 +16,6 @@ pub(crate) fn parse_blend_mode(s: &str) -> peniko::Mix {
         "overlay" => peniko::Mix::Overlay,
         _ => peniko::Mix::Difference,
     }
-}
-
-fn is_equation_parent(timeline: &Timeline, id: crate::timeline::EntityId) -> bool {
-    timeline
-        .primitive_registry
-        .info_of(timeline.world.actor_type(id))
-        .is_some_and(|info| info.child_processing == ChildProcessing::Equation)
-}
-
-/// Find the parent Equation track label for a given Fragment label, if any.
-///
-/// This enables exclusive group behavior: when a Fragment inside an Equation
-/// is highlighted, sibling Fragments are automatically unhighlighted so that
-/// only one Fragment (or one group via multi-target) is highlighted at a time.
-fn find_equation_parent(timeline: &Timeline, fragment: &str) -> Option<String> {
-    let fragment_id = timeline.get_entity_id(fragment)?;
-    timeline
-        .world
-        .tracks
-        .iter()
-        .find(|(_, t)| {
-            is_equation_parent(timeline, *t)
-                && timeline.world.hierarchy(*t).children.contains(&fragment_id)
-        })
-        .map(|(k, _)| k.clone())
 }
 
 fn term_selector(
@@ -72,13 +46,13 @@ fn valid_term_target(
     id: crate::timeline::EntityId,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> bool {
-    if is_equation_parent(timeline, id) {
+    if timeline.world.caps(id).text == Some(crate::timeline::TextKind::Math) {
         return true;
     }
     diagnostics.push(Diagnostic::error(
         crate::diagnostics::DiagnosticCode::InvalidModifierValue,
         crate::diagnostics::DiagnosticPhase::Build,
-        "term selects a named term on an Equation with equation_source",
+        "term selects a named term on a Math actor",
     ));
     false
 }
@@ -241,49 +215,6 @@ impl BuiltinAction for Highlight {
                 Easing::Linear,
             );
             hl.highlight_opacity.ensure(0.0).add_keyframe(t_end_ms, 1.0, easing);
-        }
-
-        if term.is_some() {
-            return;
-        }
-
-        // ── Exclusive group logic ──────────────────────────────────
-        // When highlighting Fragments inside an Equation, auto-unhighlight
-        // sibling Fragments that are NOT in the current action targets.
-        // This ensures only one Fragment (or one group via multi-target)
-        // is highlighted at a time.  Different Equations are independent.
-        //
-        // Two-pass pattern to avoid borrow checker issues:
-        //   Pass 1: read from timeline, collect sibling info (owned strings)
-        //   Pass 2: mutate sibling tracks
-        let siblings_to_unhighlight: Vec<(String, u64, u64)> = {
-            let target_set: std::collections::HashSet<String> =
-                action.targets.iter().cloned().collect();
-            let mut siblings = Vec::new();
-            for target in &action.targets {
-                if let Some(parent_label) = find_equation_parent(timeline, target)
-                    && let Some(parent_id) = timeline.get_entity_id(&parent_label)
-                {
-                    for child in timeline.world.child_labels(parent_id) {
-                        if !target_set.contains(child) {
-                            siblings.push((child.to_string(), t_start_ms, t_end_ms));
-                        }
-                    }
-                }
-            }
-            siblings
-        };
-        for (sibling, t_start, t_end) in siblings_to_unhighlight {
-            if let Some(id) = timeline.world.get_id(&sibling) {
-                let hl = timeline.world.ensure_highlight(id);
-                let start_opacity = hl.highlight_opacity.get(t_start, 0.0);
-                hl.highlight_opacity.ensure(0.0).add_keyframe(
-                    t_start,
-                    start_opacity,
-                    Easing::Linear,
-                );
-                hl.highlight_opacity.ensure(0.0).add_keyframe(t_end, 0.0, Easing::Linear);
-            }
         }
     }
 }

@@ -52,16 +52,12 @@ export function selectFontFaces(runtime, requirements) {
   const families = requestedFamilies.size
     ? [...requestedFamilies]
     : (cps.length || dynamic ? ["open sans"] : []);
-  if (requirements?.rich_text) {
-    if (!families.includes("open sans")) families.push("open sans");
-    if (!families.includes("fira math") && faces.some((face) => key(face.family, "") === "fira math")) families.push("fira math");
-  }
   if (!families.length) return [];
 
   const selected = new Set();
   for (const family of families) {
     const available = faces.filter((face) => key(face.family, "") === family);
-    if (dynamic || requirements?.rich_text) {
+    if (dynamic) {
       for (const face of available) selected.add(face.id);
     } else {
       for (const requestedStyle of requestedStyles) {

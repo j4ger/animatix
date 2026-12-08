@@ -116,9 +116,9 @@ fn named_formula_terms_keep_identity_when_duplicate_glyphs_reorder() {
     let source = r####"
 config { canvas_size: (440, 145), duration: 3 }
 #0s
-eq: Equation, at: (220, 72), font_size: 56, equation_transition: 1, equation_source: r##"$ #term("first", text(fill: rgb("#ff3030"))[$x$]) + #term("second", text(fill: rgb("#30ff30"))[$x$]) $"##
+eq: Math, at: (220, 72), font_size: 56, text: r##"@first{color(#ff3030, x)} + @second{color(#30ff30, x)}"##
 #1s
-  eq.equation_source = r##"$ #term("second", text(fill: rgb("#30ff30"))[$x$]) + #term("first", text(fill: rgb("#ff3030"))[$x$]) $"##
+  eq.text = r##"@second{color(#30ff30, x)} + @first{color(#ff3030, x)}"## [1s]
 "####;
     let timeline = common::build_checked(source);
     let mut red_center = |time| {
@@ -142,7 +142,7 @@ eq: Equation, at: (220, 72), font_size: 56, equation_transition: 1, equation_sou
     assert!((red_center(1.75) - (0.25 * from + 0.75 * to)).abs() < 3.0);
     assert_eq!(from, red_center(0.8));
 
-    let duplicate = source.replace("#term(\"second\"", "#term(\"first\"");
+    let duplicate = source.replace("@second", "@first");
     let report = animatix::timeline::Timeline::build_with_diagnostics(
         &common::parse(&duplicate),
         &Default::default(),
@@ -151,7 +151,7 @@ eq: Equation, at: (220, 72), font_size: 56, equation_transition: 1, equation_sou
         report
             .diagnostics
             .iter()
-            .any(|d| d.is_error() && d.message.contains("duplicate Equation term name"))
+            .any(|d| d.is_error() && d.message.contains("duplicate Math term name"))
     );
 }
 
@@ -168,10 +168,9 @@ fn recoloring_a_named_exponent_keeps_stationary_equation_ink_opaque() {
         r####"
 config { canvas_size: (320, 120), duration: 3 }
 #0s
-eq: Equation, at: (160, 60), equation_transition: 1,
-  equation_source: r##"$ x^#term("p", $2$) = 4 $"##
+eq: Math, at: (160, 60), text: r##"x^@p{2} = 4"##
 #1s
-  eq.equation_source = r##"$ x^#term("p", text(fill: red)[$2$]) = 4 $"##
+  eq.text = r##"x^@p{color(red, 2)} = 4"## [1s]
 "####,
     );
     let before = renderer.render_timeline(&timeline, 0.5, dims).unwrap();
@@ -245,7 +244,7 @@ reveal_out(target: reveal, duration: 1s, ease: linear)
 }
 
 #[test]
-fn equation_fragment_move_and_highlight_render_on_the_authored_term() {
+fn math_term_move_and_highlight_render_on_the_authored_term() {
     let Some(mut renderer) = super::new_renderer() else {
         return;
     };
@@ -253,18 +252,13 @@ fn equation_fragment_move_and_highlight_render_on_the_authored_term() {
         r#"
 config { canvas_size: (280, 120), duration: 3 }
 #0s
-eq: Equation, at: (160, 60), font_size: 42, equation_transition: 0.5 {
-  lhs: Fragment, text: "x", fragment_order: 1, fragment_color: rgba(0.1, 1, 0.1, 1)
-  plus: Fragment, text: "+", fragment_order: 2
-  rhs: Fragment, text: "x", fragment_order: 3
-}
+eq: Math, at: (160, 60), font_size: 42, text: "@lhs{color(#1aff1a, x)} + @rhs{x}"
 #0.4s
-  highlight(target: eq.rhs, color: red, blend: normal, duration: 100ms)
+  highlight(target: eq, term: "rhs", color: red, blend: normal, duration: 100ms)
 #0.8s
-  unhighlight(target: eq.rhs, duration: 100ms)
+  unhighlight(target: eq, term: "rhs", duration: 100ms)
 #1.2s
-  eq.lhs.fragment_order = 3
-  eq.rhs.fragment_order = 1
+  eq.text = "@rhs{x} + @lhs{color(#1aff1a, x)}" [0.5s]
 "#,
     );
     let dims = SceneDimensions {

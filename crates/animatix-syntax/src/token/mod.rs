@@ -38,8 +38,8 @@ pub enum TokenKind {
     Str(String),
     /// A `//` line comment (without the leading `//`).
     Comment(String),
-    /// A `$$ ... $$` Typst shorthand body (without the delimiters).
-    Typst(String),
+    /// A `$$ ... $$` math shorthand body (without the delimiters).
+    Math(String),
     /// A boolean literal.
     Bool(bool),
     /// The `null` literal.

@@ -49,6 +49,7 @@ fn arguments_types_and_shorthands_keep_their_roles() {
         ("Count", "type"),
         ("a", "label"),
         ("c", "label"),
+        ("$$x$$", "string"),
         ("v", "variable"),
         ("x", "parameter"),
     ] {

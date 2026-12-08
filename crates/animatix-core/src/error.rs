@@ -30,7 +30,7 @@ pub enum RenderError {
     /// Failed to create the event loop.
     #[error("Failed to create event loop: {0}")]
     EventLoopCreation(String),
-    /// Text or math compilation via Typst failed.
+    /// Text, code, or math compilation failed.
     #[error("Text compilation failed: {0}")]
     TextCompilation(String),
     /// A native extension primitive failed during frame evaluation.

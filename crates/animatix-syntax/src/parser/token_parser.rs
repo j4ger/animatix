@@ -81,9 +81,9 @@ pub fn ident<'a>() -> impl Parser<'a, TokInput<'a>, String, TokErr<'a>> + Clone 
     select! { TokenKind::Ident(s) => s }
 }
 
-/// A Typst shorthand body (`$$ ... $$`).
-pub fn typst<'a>() -> impl Parser<'a, TokInput<'a>, String, TokErr<'a>> + Clone {
-    select! { TokenKind::Typst(s) => s }
+/// A math shorthand body (`$$ ... $$`).
+pub fn math<'a>() -> impl Parser<'a, TokInput<'a>, String, TokErr<'a>> + Clone {
+    select! { TokenKind::Math(s) => s }
 }
 
 /// Match a number literal.

@@ -413,7 +413,7 @@ mod tests {
     }
 
     #[test]
-    fn removal_range_ignores_typst_blocks() {
+    fn removal_range_ignores_math_blocks() {
         let source = "eq: $$ x { y } $$\nkeep: Text\n";
         let decl = source.find("eq:").unwrap();
         let (start, end) = statement_removal_range(source, decl).unwrap();

@@ -976,31 +976,56 @@ card: Card, title: "Imported title"
 }
 
 #[test]
-fn font_requirements_mark_rich_markup_for_emphasis_and_math_faces() {
+fn font_requirements_request_math_and_code_families_without_optional_capabilities() {
     let plain = prepare_document("#0.1s\nlabel: Text, text: \"plain\"\n", &[], &[], None);
-    assert!(!plain.analysis.fonts.rich_text);
+    assert_eq!(plain.analysis.required_features, 0);
+    assert_eq!(plain.analysis.fonts.families, vec!["Open Sans".to_string()]);
+    assert!(!plain.analysis.fonts.dynamic);
 
-    for actor in ["Typst", "Math", "Code"] {
-        let source = format!("#0.1s\nlabel: {actor}, text: \"markup\"\n");
-        let prepared = prepare_document(&source, &[], &[], None);
-        assert!(prepared.analysis.fonts.rich_text, "{actor}: {:?}", prepared.analysis.fonts);
-    }
+    let math = prepare_document("#0.1s\nformula: Math, text: \"y = @x{x}^2\"\n", &[], &[], None);
+    assert!(math.analysis.ok, "{:?}", math.analysis.diagnostics);
+    assert_eq!(math.analysis.required_features, 0);
+    assert!(math.analysis.fonts.families.contains(&"Fira Math".to_string()));
+    assert!(math.analysis.fonts.families.contains(&"Open Sans".to_string()));
+    assert!(!math.analysis.fonts.dynamic, "{:?}", math.analysis.fonts);
+
+    let code = prepare_document("#0.1s\nsnippet: Code, text: \"let x = 1;\"\n", &[], &[], None);
+    assert!(code.analysis.ok, "{:?}", code.analysis.diagnostics);
+    assert_eq!(code.analysis.required_features, 0);
+    assert!(code.analysis.fonts.families.contains(&"DejaVu Sans Mono".to_string()));
+    assert!(!code.analysis.fonts.dynamic, "{:?}", code.analysis.fonts);
 }
 
 #[test]
-fn font_requirements_mark_generated_typst_text_dynamic_but_literal_text_static() {
-    for actor in ["Typst", "Math"] {
-        let source = format!("#0.1s\nlabel: {actor}, text: \"literal source\"\n");
-        let prepared = prepare_document(&source, &[], &[], None);
-        assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
-        assert!(prepared.analysis.fonts.dynamic, "{actor}: {:?}", prepared.analysis.fonts);
-    }
-
-    for actor in ["Text", "Code"] {
+fn font_requirements_mark_dynamic_expressions_but_keep_literal_text_static() {
+    for actor in ["Text", "Math", "Code"] {
         let source = format!("#0.1s\nlabel: {actor}, text: \"literal source\"\n");
         let prepared = prepare_document(&source, &[], &[], None);
         assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
         assert!(!prepared.analysis.fonts.dynamic, "{actor}: {:?}", prepared.analysis.fonts);
+    }
+
+    let dynamic = prepare_document(
+        "#0.1s\nlet suffix = \"!\"\nlabel: Text, text: \"hi\" + suffix\n",
+        &[],
+        &[],
+        None,
+    );
+    assert!(dynamic.analysis.ok, "{:?}", dynamic.analysis.diagnostics);
+    assert!(dynamic.analysis.fonts.dynamic, "{:?}", dynamic.analysis.fonts);
+}
+
+#[test]
+fn retired_typst_primitives_fail_prepared_analysis() {
+    for actor in ["Typst", "Equation", "Fragment"] {
+        let source = format!("#0.1s\nold: {actor}, text: \"x^2\"\n");
+        let prepared = prepare_document(&source, &[], &[], None);
+        assert!(!prepared.analysis.ok, "{actor} should not validate");
+        assert!(
+            prepared.analysis.diagnostics.iter().any(|d| d.code == "unknown-actor-type"),
+            "{actor}: {:?}",
+            prepared.analysis.diagnostics
+        );
     }
 }
 

@@ -1,13 +1,8 @@
 config { canvas_size: (960, 540), duration: 2 }
 
-eq: Equation, font_size: 42, at: (480, 190), opacity: 1 {
-lhs: Fragment, content: "E"
-equals: Fragment, content: "="
-mass: Fragment, content: "m"
-c2: Fragment, content: "c^2"
-}
+eq: Math, text: "@lhs{E} @equals{=} @mass{m} @c2{c^2}", font_size: 42, at: (480, 190), opacity: 1
 
-label: Text, text: "Equation fragments: E = mc²", font_size: 26, at: (480, 320), opacity: 1
+label: Text, text: "Math terms: E = mc²", font_size: 26, at: (480, 320), opacity: 1
 
 #0.5s
-  highlight(target: eq.c2, duration: 0.3s)
+  highlight(target: eq, term: "c2", duration: 0.3s)

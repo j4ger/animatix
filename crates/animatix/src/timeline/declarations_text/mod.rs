@@ -16,7 +16,6 @@ use crate::renderer::error::RenderError;
 enum TextDeclarationKind {
     Text,
     Code,
-    Typst,
     Math,
     Counter,
 }

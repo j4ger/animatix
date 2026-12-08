@@ -382,9 +382,10 @@ The following scenarios still need targeted coverage:
 - **Mixed capabilities on one page.** The current smoke tests exercise
   individual shapes, text/font and SVG fixtures, and the transaction test
   checks device sharing with two concurrent players. Mount a base-only
-  scene, rich text and SVG/media together using the shipped SDK. Record
-  capability and font requests, one shared engine/device, and painted output
-  for all three players. Include a hardware WebGPU run.
+  scene (including `Text`, `Math`, or `Code`) alongside SVG/media and
+  raster-encoding players using the shipped SDK. Record capability and font
+  requests, one shared engine/device, and painted output for all players.
+  Include a hardware WebGPU run.
 - **Gradient comparison playback, if republished.** Exercise the parameter
   slider and scene replay with a working WebGPU adapter. The archived
   browser check covered controls and layout. See [comparison layout](comparison-layout.md).
@@ -547,7 +548,7 @@ chosen version and tag with finalized release notes named `vX.Y.Z.md` in
   and recovery results and keep the previous immutable builds for rollback.
 - Use the archived Compute and Vello GPU results for post-migration SDK and
   export optimization comparisons. Revisit the third-party Vello CPU edges as
-  Typst/Hayro and epaint change their dependency graphs.
+  `epaint` and upstream dependencies change their dependency graphs.
 - Reconcile the direct Pages upload workflow with the journal-backed publisher.
   Verify the hosted workflow variables, credentials and target projects, then
   retire or isolate the direct uploader so only the journal-backed workflow
@@ -561,7 +562,7 @@ chosen version and tag with finalized release notes named `vX.Y.Z.md` in
 The text compiler already caches compiled layouts, font data and fallback
 lookups. Eligible plain text can use Vello glyph runs. Measure cache misses,
 dynamic wrapping and reveal/morph work in representative scenes. Compare grouped
-rich-text compilation and reuse of Typst context before changing that path. For
+`Math` layout compilation and font-cache reuse before changing that path. For
 stable kinetic text, measure whether precomputing line clips at build time reduces
 frame cost. Use the text benchmarks described in
 [performance evaluation](performance_evaluation.md).

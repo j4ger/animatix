@@ -121,7 +121,6 @@ pub(super) fn type_completions(
         .iter()
         .filter(|ty| match ty.as_str() {
             "Cue" => parent == Some("Captions"),
-            "Fragment" => parent == Some("Equation"),
             _ => true,
         })
         .filter(|ty| {

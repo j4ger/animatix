@@ -70,12 +70,10 @@ pub enum ResourceKind {
     Transcript,
     /// A Fluent catalog, relative to its declaration.
     FluentResources,
-    /// Code, diff, or Typst text file relative to the project entry.
+    /// Code or diff text file relative to the project entry.
     SourceText,
     /// List of project-entry-relative font files.
     FontList,
-    /// Pairs of virtual names and project-entry-relative Typst files.
-    TypstModules,
 }
 
 /// Classify an actor property, or a scene/config setting when `actor` is None.
@@ -90,8 +88,7 @@ pub fn resource_kind(actor: Option<&str>, property: &str) -> Option<ResourceKind
         (Some("Audio"), "source") => Audio,
         (Some("Audio" | "Captions"), "transcript") => Transcript,
         (Some("FluentResources"), "source") => FluentResources,
-        (Some("Code" | "Typst"), "text_file") | (Some("Code"), "diff_file") => SourceText,
-        (Some("Typst"), "typst_modules") => TypstModules,
+        (Some("Code"), "text_file" | "diff_file") => SourceText,
         (None, "font_files") => FontList,
         _ => return None,
     })
@@ -138,15 +135,8 @@ impl Origin {
                 Some(ResourceKind::SourceText) if self.web => {
                     Expr::call(PROJECT_PATH, vec![self.project.clone(), value])
                 },
-                Some(kind @ (ResourceKind::FontList | ResourceKind::TypstModules)) if self.web => {
-                    Expr::call(
-                        LIST,
-                        vec![
-                            self.project.clone(),
-                            value,
-                            Expr::Bool(kind == ResourceKind::TypstModules),
-                        ],
-                    )
+                Some(ResourceKind::FontList) if self.web => {
+                    Expr::call(LIST, vec![self.project.clone(), value, Expr::Bool(false)])
                 },
                 _ if arguments => self.argument(value),
                 _ => value, // Native resolves project files through the project loader.
@@ -257,7 +247,7 @@ pub(crate) fn resolve_list(base: &str, values: &[Value], named: bool) -> Result<
             {
                 return Ok(Value::List(vec![name.clone(), resolve_file(file)?].into()));
             }
-            Err(EvalError::TypeMismatch("expected {virtual_name, file} in typst_modules".into()))
+            Err(EvalError::TypeMismatch("expected {name, file} resource pair".into()))
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Value::List(items.into()))

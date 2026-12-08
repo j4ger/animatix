@@ -24,7 +24,7 @@ pub(crate) enum ModifierHost {
     Action,
     Assignment,
     Text,
-    Typst,
+    Math,
     Code,
     ActorDeclaration,
 }

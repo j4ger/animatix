@@ -717,68 +717,16 @@ fn high_frequency_curve_meets_resolution_floor() {
 }
 
 #[test]
-fn equation_container_builds_with_fragment_children() {
+fn math_builds_and_supports_highlight_tracks() {
     let source = r#"
-        eq: Equation {
-            f1: Fragment, text: "x^2"
-            f2: Fragment, text: "+ y"
-        }
-    "#;
-
-    let report = build(source);
-
-    // Read Fragment children from the authoritative hierarchy.
-
-    let eq_id = report.output.get_entity_id("eq").expect("eq track should exist");
-    let eq_children: Vec<&str> = report.output.world.child_labels(eq_id).collect();
-    assert!(
-        eq_children.contains(&"f1"),
-        "Equation track should contain child 'f1', got: {eq_children:?}"
-    );
-    assert!(
-        eq_children.contains(&"f2"),
-        "Equation track should contain child 'f2', got: {eq_children:?}"
-    );
-
-    let f1_track = report.output.world.tracks.get_id("f1").expect("f1 track should exist");
-    let f1_content = report
-        .output
-        .world
-        .text_or_default(f1_track)
-        .text_content
-        .as_ref()
-        .expect("f1 should have text_content")
-        .evaluate(0);
-    assert_eq!(f1_content, "x^2", "Expected f1 content 'x^2', got {:?}", f1_content);
-
-    let f2_track = report.output.world.tracks.get_id("f2").expect("f2 track should exist");
-    let f2_content = report
-        .output
-        .world
-        .text_or_default(f2_track)
-        .text_content
-        .as_ref()
-        .expect("f2 should have text_content")
-        .evaluate(0);
-    assert_eq!(f2_content, "+ y", "Expected f2 content '+ y', got {:?}", f2_content);
-}
-
-#[test]
-fn equation_fragment_dot_path_assignment() {
-    let source = r#"
-        eq: Equation {
-            f1: Fragment, text: "x^2"
-            f2: Fragment, text: "+ y"
-        }
+        eq: Math, text: "@f1{x^2} + @f2{y}"
 
         #+1s
-        eq.f1.highlight_opacity = 1.0 [800ms]
-        eq.f2.text = "+ z"
+        highlight(target: eq, duration: 800ms)
+        eq.text = "@f1{x^2} + @f2{z}"
     "#;
 
     let report = build(source);
-
-    // Filter out non-error diagnostics (e.g. deprecation warnings)
     let errors: Vec<_> = report
         .diagnostics
         .iter()
@@ -787,14 +735,13 @@ fn equation_fragment_dot_path_assignment() {
     assert!(errors.is_empty(), "Expected no build errors, got: {:?}", errors);
 
     let timeline = report.output;
-
-    let f1_track = timeline.world.tracks.get_id("f1").expect("f1 track should exist");
+    let eq_track = timeline.world.tracks.get_id("eq").expect("eq track should exist");
     let highlight_opacity_at_1s = timeline
         .world
-        .highlight_or_default(f1_track)
+        .highlight_or_default(eq_track)
         .highlight_opacity
         .as_ref()
-        .expect("f1 should have highlight_opacity track")
+        .expect("eq should have highlight_opacity track")
         .evaluate(1000);
     assert!(
         (highlight_opacity_at_1s - 0.0).abs() < 0.01,
@@ -804,16 +751,64 @@ fn equation_fragment_dot_path_assignment() {
 
     let highlight_opacity_at_end = timeline
         .world
-        .highlight_or_default(f1_track)
+        .highlight_or_default(eq_track)
         .highlight_opacity
         .as_ref()
-        .expect("f1 should have highlight_opacity track")
+        .expect("eq should have highlight_opacity track")
         .evaluate(1800);
     assert!(
         (highlight_opacity_at_end - 1.0).abs() < 0.01,
         "Expected highlight_opacity=1.0 at t=1.8s (animation end), got {:?}",
         highlight_opacity_at_end
     );
+
+    let eq_content_at_1s = timeline
+        .world
+        .text_or_default(eq_track)
+        .text_content
+        .as_ref()
+        .expect("eq should have text_content")
+        .evaluate(1000);
+    assert_eq!(
+        eq_content_at_1s, "@f1{x^2} + @f2{z}",
+        "Expected eq content '@f1{{x^2}} + @f2{{z}}' at t=1s, got {:?}",
+        eq_content_at_1s
+    );
+}
+
+#[test]
+fn container_child_dot_path_assignment() {
+    let source = r#"
+        grp: Group {
+            f1: Rect, size: (40, 20)
+            f2: Text, text: "+ y"
+        }
+
+        #+1s
+        grp.f1.opacity = 1.0 [800ms]
+        grp.f2.text = "+ z"
+    "#;
+
+    let report = build(source);
+    let errors: Vec<_> = report
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == animatix_syntax::diagnostics::DiagnosticSeverity::Error)
+        .collect();
+    assert!(errors.is_empty(), "Expected no build errors, got: {:?}", errors);
+
+    let timeline = report.output;
+
+    let grp_id = timeline.get_entity_id("grp").expect("grp track should exist");
+    let grp_children: Vec<&str> = timeline.world.child_labels(grp_id).collect();
+    assert!(grp_children.contains(&"f1") && grp_children.contains(&"f2"));
+
+    let f1_track = timeline.world.tracks.get_id("f1").expect("f1 track should exist");
+    let opacity_at_1s = timeline.world.style(f1_track).opacity.as_ref().unwrap().evaluate(1000);
+    assert!((opacity_at_1s - 0.0).abs() < 0.01, "Expected 0.0, got {opacity_at_1s:?}");
+
+    let opacity_at_end = timeline.world.style(f1_track).opacity.as_ref().unwrap().evaluate(1800);
+    assert!((opacity_at_end - 1.0).abs() < 0.01, "Expected 1.0, got {opacity_at_end:?}");
 
     let f2_track = timeline.world.tracks.get_id("f2").expect("f2 track should exist");
     let f2_content_at_1s = timeline
@@ -823,11 +818,7 @@ fn equation_fragment_dot_path_assignment() {
         .as_ref()
         .expect("f2 should have text_content")
         .evaluate(1000);
-    assert_eq!(
-        f2_content_at_1s, "+ z",
-        "Expected f2 content '+ z' at t=1s, got {:?}",
-        f2_content_at_1s
-    );
+    assert_eq!(f2_content_at_1s, "+ z");
 }
 
 #[test]
@@ -957,28 +948,26 @@ fn assert_map_round_trip(timeline: &Timeline) {
 }
 
 #[test]
-fn fragment_text_resolves_variable_backed_expression() {
+fn math_text_resolves_variable_backed_expression() {
     let source = r#"
-let fragment_text = "x^2 + y^2"
+let math_text = "x^2 + y^2"
 
-eq: Equation {
-    f: Fragment, text: fragment_text
-}
+eq: Math, text: math_text
 "#;
     let report = build(source);
     assert_clean(&report);
     let timeline = report.output;
-    let fragment_id = timeline.world.get_id("f").expect("fragment track");
+    let math_id = timeline.world.get_id("eq").expect("math track");
     let content = timeline
         .world
-        .text_or_default(fragment_id)
+        .text_or_default(math_id)
         .text_content
         .as_ref()
-        .expect("fragment text_content")
+        .expect("math text_content")
         .evaluate(0);
     assert_eq!(
         content, "x^2 + y^2",
-        "a Fragment text expression must resolve against the build environment"
+        "a Math text expression must resolve against the build environment"
     );
 }
 

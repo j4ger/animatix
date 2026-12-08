@@ -1,4 +1,4 @@
-// house-style: Typst Equation fragments highlight synchronously with live Graph plot.
+// house-style: Math terms highlight synchronously with live Graph plot.
 config { canvas_size: (800, 450), duration: 5 }
 let freq = 2
 let amp = 1.2
@@ -7,22 +7,16 @@ let cyan = hex_color("00cdd6")
 #0s
   scene.background_color = hex_color("090b0f")
   frame: Rect, at: (400, 225), size: (760, 410), corner_radius: 20, fill_gradient: linear(135, {hex_color("090b0f"), hex_color("111827")}), stroke: hex_color("1e293b"), stroke_width: 1.5
-  eq: Equation, at: (400, 74), font_size: 30, color: hex_color("f5f2eb") {
-    pre: Fragment, text: "y = "
-    amp_term: Fragment, text: "A"
-    mid: Fragment, text: " sin("
-    freq_term: Fragment, text: "k"
-    tail: Fragment, text: " x)"
-  }
+  eq: Math, text: "y = @amp{A} sin(@freq{k} x)", at: (400, 74), font_size: 30, color: hex_color("f5f2eb")
   graph: Graph, at: (400, 272), size: (640, 240), x_domain: (-3.14, 3.14), y_domain: (-2.2, 2.2), grid: true, ticks: true, tick_labels: "both" {
     base: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke: hex_color("94a3b8"), stroke_width: 1.5, opacity: 0.45
     wave: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke: amber, stroke_width: 3.5
   }
 #0.3s
-  highlight(target: eq.amp_term, color: amber, blend: screen, padding: 5, radius: 4, duration: 500ms)
+  highlight(target: eq, term: "amp", color: amber, blend: screen, padding: 5, radius: 4, duration: 500ms)
   graph.wave.func = (x) => amp * sin(x) [1.3s, ease: ease_in_out]
 #1.9s
-  unhighlight(target: eq.amp_term, duration: 350ms)
-  highlight(target: eq.freq_term, color: cyan, blend: screen, padding: 5, radius: 4, duration: 500ms)
+  unhighlight(target: eq, term: "amp", duration: 350ms)
+  highlight(target: eq, term: "freq", color: cyan, blend: screen, padding: 5, radius: 4, duration: 500ms)
   graph.wave.func = (x) => amp * sin(freq * x) [1.8s, ease: ease_in_out]
   graph.wave.stroke = cyan [800ms]

@@ -285,10 +285,10 @@ label.text = format("add20(4) = {}", add20(4))
 
 #[test]
 fn test_shorthand_parser() {
-    // Cases: (1) Text shorthand string literal, (2) Typst shorthand math delimiters ($$).
+    // Cases: (1) Text shorthand string literal, (2) Math shorthand delimiters ($$).
     for (input, expected_label, expected_ty, expected_prop, expected_val) in [
         (r#"a: "hello world""#, "a", "Text", "text", "hello world"),
-        ("eq: $$ x^2 + y^2 $$", "eq", "Typst", "text", "$ x^2 + y^2 $"),
+        ("eq: $$ x^2 + y^2 $$", "eq", "Math", "text", "x^2 + y^2"),
     ] {
         let res = parse_ok(input);
 
@@ -318,7 +318,7 @@ fn test_shorthand_parser() {
 
 #[test]
 fn test_shorthand_with_modifiers() {
-    // Cases: (1) Text shorthand with duration and ease, (2) Typst shorthand with duration.
+    // Cases: (1) Text shorthand with duration and ease, (2) Math shorthand with duration.
     for (input, expected_label, expected_ty, expected_prop, expected_val, expected_mod_count) in [
         (
             r#"title: "Slide 1" [2s, ease: ease_in_out]"#,
@@ -328,7 +328,7 @@ fn test_shorthand_with_modifiers() {
             "Slide 1",
             2,
         ),
-        ("eq: $$ x^2 $$ [2s]", "eq", "Typst", "text", "$ x^2 $", 1),
+        ("eq: $$ x^2 $$ [2s]", "eq", "Math", "text", "x^2", 1),
     ] {
         let res = parse_ok(input);
 

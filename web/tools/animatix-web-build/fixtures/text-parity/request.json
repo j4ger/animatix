@@ -12,12 +12,12 @@
   "grouped": [
     {
       "name": "equation-fragments",
-      "markup": "#metadata(\"animatix:equation-fragment:start:0\") #box()[$E$] #metadata(\"animatix:equation-fragment:end:0\") #metadata(\"animatix:equation-fragment:start:1\") #box()[$=$] #metadata(\"animatix:equation-fragment:end:1\") #metadata(\"animatix:equation-fragment:start:2\") #box()[$m$] #metadata(\"animatix:equation-fragment:end:2\") #metadata(\"animatix:equation-fragment:start:3\") #box()[$c^2$] #metadata(\"animatix:equation-fragment:end:3\")",
+      "markup": "@lhs{E} @equals{=} @mass{m} @c2{c^2}",
       "family": "Open Sans", "size": 38, "weight": 400, "expected_groups": 4
     },
     {
       "name": "nested-styled-fragment",
-      "markup": "#metadata(\"animatix:equation-fragment:start:0\") #box()[#text(fill: rgb(\"#ff0000\"))[x #box()[y]]] #metadata(\"animatix:equation-fragment:end:0\")",
+      "markup": "@term{color(#ff0000, x y)}",
       "family": "Open Sans", "size": 38, "weight": 400, "expected_groups": 1
     }
   ]

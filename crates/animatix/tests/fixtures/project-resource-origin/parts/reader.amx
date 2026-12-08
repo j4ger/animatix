@@ -5,7 +5,3 @@ pub component Reader(file: Str = "./snippet.rs") {
 pub component Forwarded(file: Str) {
   child: Reader, file: file
 }
-
-pub component Formula(file: Str = "./equation.typ") {
-  formula: Typst, text_file: file, typst_modules: {{"lib/shared.typ", "./shared.typ"}}
-}

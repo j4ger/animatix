@@ -225,7 +225,7 @@ declare_property_descriptors! {
     "font_size" => (// `Legend` and `Counter` render through the text path and read
         // `font_size`, so the row must list them or the applicability lint warns.
         Applicable::Actors(&[
-            "Captions", "Code", "Counter", "Cue", "Equation", "Legend", "Math", "Text", "Typst",
+            "Captions", "Code", "Counter", "Cue", "Legend", "Math", "Text",
         ]), F32); F::ASSIGNABLE_A,
     "font_style" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), String); F::ASSIGNABLE_A,
     "font_weight" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Captions"])]), F32, NumOrStr); F::ASSIGNABLE_A,
@@ -241,10 +241,10 @@ declare_property_descriptors! {
             Applicable::Callout,
         ]), F32); F::PATH_AI,
     "height" => (Applicable::Any(&[Applicable::SizedActors, Applicable::Actors(&["Cylinder"])]), F32); F::ANIMATED_I.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
-    "highlight_color" => (Applicable::Actors(&["Equation", "Fragment", "Typst"]), Vec4, Color); F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
-    "highlight_opacity" => (Applicable::Actors(&["Equation", "Fragment", "Typst"]), F32); F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
-    "highlight_padding" => (Applicable::Actors(&["Equation", "Fragment", "Typst"]), F32); F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
-    "highlight_radius" => (Applicable::Actors(&["Equation", "Fragment", "Typst"]), F32); F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
+    "highlight_color" => (Applicable::Actors(&["Math"]), Vec4, Color); F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
+    "highlight_opacity" => (Applicable::Actors(&["Math"]), F32); F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
+    "highlight_padding" => (Applicable::Actors(&["Math"]), F32); F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
+    "highlight_radius" => (Applicable::Actors(&["Math"]), F32); F::ANIMATED.union(F::NO_FRAME_OVERRIDE),
     "kind" => (Applicable::Actors(&["PlotCurve"]), String),
     "label" => (Applicable::Callout, String); F::ASSIGNABLE_A,
     "label_at" => (Applicable::Callout, Vec2); F::ASSIGNABLE_AI,
@@ -252,7 +252,7 @@ declare_property_descriptors! {
     "legend" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Generic, BoolOrStr); F::ASSIGNABLE_A,
     // Layout containers do not consume this text property.
     "letter_spacing" => (Applicable::Actors(&[
-            "Captions", "Code", "Math", "Text", "Typst",
+            "Captions", "Code", "Math", "Text",
         ]), F32); F::ASSIGNABLE_A,
     "levels" => (Applicable::Actors(&["ContourSet"]), Vec2, Any),
     "line_cap" => (Applicable::AllShapes, U32); F::ASSIGNABLE_AI,
@@ -263,7 +263,7 @@ declare_property_descriptors! {
     "max_value" => (Applicable::Actors(&["BarChart"]), F32, NumOrStr),
     // Like letter spacing, this applies to text rather than layout.
     "max_width" => (Applicable::Actors(&[
-            "Code", "Math", "Text", "Typst",
+            "Code", "Math", "Text",
         ]), F32); F::ASSIGNABLE_A,
     "min_height" => (Applicable::SizedActors, F32); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
     "min_width" => (Applicable::SizedActors, F32); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
@@ -294,7 +294,7 @@ declare_property_descriptors! {
     "t_domain" => (Applicable::Actors(&["PlotCurve", "Tube"]), Vec2),
     "target" => (Applicable::Callout, Generic); F::ASSIGNABLE,
     // Uniform body property for every text-like actor; `code` is the `Code` spelling.
-    "text" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Fragment", "Cue"])]), String); F::ASSIGNABLE_A,
+    "text" => (Applicable::Any(&[Applicable::TextLike, Applicable::Actors(&["Cue"])]), String); F::ASSIGNABLE_A,
     "text_align" => (Applicable::TextLike, String); F::ASSIGNABLE_A,
     // Canonical wrap width; `max_width` remains its legacy alias.
     "text_max_width" => (
@@ -400,8 +400,8 @@ declare_property_descriptors! {
     "fit_min_size" => (Applicable::Actors(&["Text"]), F32),
     "fit_max_height" => (Applicable::Actors(&["Text"]), F32),
     "fit_max_lines" => (Applicable::Actors(&["Text"]), U32),
-    "text_file" => (Applicable::Actors(&["Code", "Typst"]), String),
-    "typst_modules" => (Applicable::Actors(&["Typst"]), Generic, Any),
+    "text_file" => (Applicable::Actors(&["Code"]), String),
+    "typst_modules" => (Applicable::Never, Generic, Any),
     "tab_width" => (Applicable::Actors(&["Code"]), U32),
     "line_numbers" => (Applicable::Actors(&["Code"]), Bool),
     "first_line" => (Applicable::Actors(&["Code"]), U32),
@@ -413,9 +413,9 @@ declare_property_descriptors! {
     "caption_shadow" => (Applicable::Actors(&["Captions"]), Vec2); F::ASSIGNABLE_AI,
     "caption_shadow_color" => (Applicable::Actors(&["Captions"]), Vec4, Color); F::ASSIGNABLE_AI,
     "word_backdrop_color" => (Applicable::Actors(&["Captions"]), Vec4, Color); F::ASSIGNABLE_AI,
-    "equation_transition" => (Applicable::Actors(&["Equation"]), F32); F::ASSIGNABLE,
-    "fragment_order" => (Applicable::Actors(&["Fragment"]), F32); F::ASSIGNABLE,
-    "fragment_color" => (Applicable::Actors(&["Fragment"]), Vec4, Color); F::ASSIGNABLE_AI,
+    "equation_transition" => (Applicable::Never, F32),
+    "fragment_order" => (Applicable::Never, F32),
+    "fragment_color" => (Applicable::Never, Vec4, Color),
     "text_spans" => (Applicable::Actors(&["Text"]), Generic, Any),
     "selected_span" => (Applicable::Actors(&["Text"]), String); F::ASSIGNABLE_AI,
     "span_opacity" => (Applicable::Actors(&["Text"]), F32); F::ASSIGNABLE_AI,
@@ -428,7 +428,7 @@ declare_property_descriptors! {
     "caption_exit" => (Applicable::Actors(&["Captions"]), F32); F::ASSIGNABLE_AI,
     "caption_page_transition" => (Applicable::Actors(&["Captions"]), F32); F::ASSIGNABLE_AI,
     "shared_text_transition" => (Applicable::Actors(&["Text"]), String); F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
-    "equation_source" => (Applicable::Actors(&["Equation"]), String); F::ASSIGNABLE_AI.union(F::NO_FRAME_OVERRIDE),
+    "equation_source" => (Applicable::Never, String),
     "clip" => (Applicable::Actors(&["Mask"]), Generic, Actor),
     "isolate_opacity" => (Applicable::Actors(&["Group"]), Bool),
     "in_point" => (Applicable::Actors(&["Video"]), F32, Duration),

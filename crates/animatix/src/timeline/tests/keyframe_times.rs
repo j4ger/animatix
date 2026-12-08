@@ -41,9 +41,9 @@ fn test_keyframe_times_s_collects_all_fields() {
 #[test]
 fn test_keyframe_times_s_includes_highlight_fields() {
     let mut timeline = keyframe_times_s_timeline();
-    // Highlight fields apply to Equation/Fragment actors
+    // Highlight fields apply to Math actors
 
-    let id = timeline.world_mut().spawn("test", "Equation");
+    let id = timeline.world_mut().spawn("test", "Math");
     timeline
         .world_mut()
         .ensure_highlight(id)

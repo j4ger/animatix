@@ -73,7 +73,11 @@ pub(crate) fn handle_text_assignment(
             Diagnostic::error(
                 crate::diagnostics::DiagnosticCode::InvalidModifierValue,
                 crate::diagnostics::DiagnosticPhase::Render,
-                format!("{e}"),
+                if type_name == "Math" {
+                    format!("Math '{subject}': {e}")
+                } else {
+                    format!("{e}")
+                },
             )
             .with_subject(subject),
         );

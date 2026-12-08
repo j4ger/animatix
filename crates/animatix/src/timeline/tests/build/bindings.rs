@@ -508,19 +508,19 @@ fn stroke_only_path_keeps_authored_fill_opacity() {
 
 /// Invalid easing names on property assignments must be reported as diagnostics.
 #[test]
-fn typst_and_code_accept_uniform_text_content_property() {
+fn math_and_code_accept_uniform_text_content_property() {
     use crate::timeline::TrackAccessor;
 
-    // Typst and Code share the generic text content lane.
+    // Math and Code share the generic text content lane.
     let source = r#"
-a: Typst, text: "hello typst"
+a: Math, text: "x^2"
 b: Code, text: "hello code"
 "#;
     let timeline = build(source).output;
     let world = &timeline.world;
-    let typst_track = world.tracks.get_id("a").expect("a track");
-    let typst_text = world.text_or_default(typst_track).text_content.get(0, String::new());
-    assert_eq!(typst_text, "hello typst", "Typst should read content from `text:`");
+    let math_track = world.tracks.get_id("a").expect("a track");
+    let math_text = world.text_or_default(math_track).text_content.get(0, String::new());
+    assert_eq!(math_text, "x^2", "Math should read content from `text:`");
     let code_track = world.tracks.get_id("b").expect("b track");
     let code_text = world.text_or_default(code_track).text_content.get(0, String::new());
     assert_eq!(code_text, "hello code", "Code should read content from `text:`");

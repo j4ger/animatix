@@ -57,6 +57,7 @@ mod align;
 mod alignment_cache;
 mod geometry;
 mod interpolate;
+mod math;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -66,6 +67,7 @@ pub use align::{
     align_subpaths_with_strategy,
 };
 pub use interpolate::{evaluate_paths_with_options, morph_paths, morph_paths_with_options};
+pub(crate) use math::{collect_term_highlight, tween_formula};
 pub use text::{interpolate_text_paths, interpolate_vello_paths};
 
 #[doc(hidden)]

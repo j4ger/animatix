@@ -162,39 +162,16 @@ fn no_max_width_is_identical() {
     );
 }
 
-#[cfg(feature = "rich-text")]
-/// Regression: non-Latin text must render through glyph-fallback fonts
-/// even when the resolved primary family (bundled mock Open Sans) has no
-/// coverage. Previously CJK glyphs silently vanished.
+/// Non-Latin text renders through glyph-fallback fonts even when the resolved
+/// primary family has no coverage.
 #[test]
 fn cjk_text_renders_with_default_family() {
     let font_ctx = test_font_ctx();
-    let frame = compile_text(
-        "排序剧场",
-        90.0,
-        typst::visualize::Color::from_u8(255, 255, 255, 255),
-        "",
-        &font_ctx,
-        400.0,
-        "normal",
-        1.2,
-        0.0,
-        0.0,
-        0.0,
-        "left",
-        "visible",
-    )
-    .expect("CJK text should compile via glyph fallback");
-    let compiled = extract_glyphs_with_metrics(&frame);
-    assert!(
-        !compiled.glyphs.is_empty(),
-        "CJK glyphs must not vanish with the default family"
-    );
+    let request = TextCompileRequest::new(TextKind::Text, "排序剧场", TextStyle::new("", 90.0));
+    let compiled = compile_text_cached(&request, &font_ctx).expect("CJK text should compile");
+    assert!(!compiled.paths.is_empty(), "CJK glyphs must not vanish with the default family");
 }
 
-#[cfg(feature = "rich-text")]
-/// Regression: without an explicit page rule Typst applied its default A4
-/// page geometry and wrapped any line wider than ~453pt.
 #[test]
 fn long_line_stays_single_line_without_max_width() {
     let font_ctx = test_font_ctx();
@@ -204,25 +181,10 @@ fn long_line_stays_single_line_without_max_width() {
     ];
 
     for (case, text, font_size) in cases {
-        let frame = compile_text(
-            text,
-            font_size,
-            typst::visualize::Color::from_u8(255, 255, 255, 255),
-            "",
-            &font_ctx,
-            400.0,
-            "normal",
-            1.2,
-            0.0,
-            0.0,
-            0.0,
-            "left",
-            "visible",
-        )
-        .unwrap();
-        let compiled = extract_glyphs_with_metrics(&frame);
-        assert!(!compiled.glyphs.is_empty(), "{case}: glyphs must not be empty");
-        let [_, half_h] = measure_text_paths(&compiled.glyphs);
+        let request = TextCompileRequest::new(TextKind::Text, text, TextStyle::new("", font_size));
+        let compiled = compile_text_cached(&request, &font_ctx).unwrap();
+        assert!(!compiled.paths.is_empty(), "{case}: glyphs must not be empty");
+        let [_, half_h] = compiled.half_size;
         assert!(
             half_h * 2.0 < font_size * 2.0,
             "{case}: expected one line without max_width, got ink height {:.1}",
@@ -231,29 +193,18 @@ fn long_line_stays_single_line_without_max_width() {
     }
 }
 
-#[cfg(feature = "rich-text")]
 #[test]
 fn text_max_width_wraps_long_cjk_line() {
     let font_ctx = test_font_ctx();
-    let frame = compile_text(
+    let mut request = TextCompileRequest::new(
+        TextKind::Text,
         "布局优先的动画描述语言中文长句样例",
-        40.0,
-        typst::visualize::Color::from_u8(255, 255, 255, 255),
-        "",
-        &font_ctx,
-        400.0,
-        "normal",
-        1.2,
-        0.0,
-        0.0,
-        160.0,
-        "left",
-        "visible",
-    )
-    .unwrap();
-    let compiled = extract_glyphs_with_metrics(&frame);
-    assert!(!compiled.glyphs.is_empty());
-    let [_, half_h] = measure_text_paths(&compiled.glyphs);
+        TextStyle::new("", 40.0),
+    );
+    request.max_width = 160.0;
+    let compiled = compile_text_cached(&request, &font_ctx).unwrap();
+    assert!(!compiled.paths.is_empty());
+    let [_, half_h] = compiled.half_size;
     assert!(
         half_h * 2.0 >= 40.0 * 2.0,
         "expected wrapping at max_width=160, got ink height {:.1}",
@@ -303,7 +254,7 @@ fn test_rustybuzz_shaping() {
     let infos = glyph_buffer.glyph_infos();
     let _positions = glyph_buffer.glyph_positions();
     assert_eq!(infos.len(), 1, "fi should form a ligature in Open Sans");
-    let mut builder = PathBuilder(BezPath::new());
+    let mut builder = crate::geometry::PathBuilder(BezPath::new());
     assert!(
         ttf_face
             .outline_glyph(ttf_parser::GlyphId(infos[0].glyph_id as u16), &mut builder)
@@ -436,11 +387,7 @@ fn wrapped_zero_max_width_keeps_alignment_offsets_finite() {
     assert!(max_line >= 2, "fixture must span multiple lines, got max_line={max_line}");
 }
 
-/// The compiler routes newline-containing plain text through the wrapped fast
-/// path in the slim profile. The user-visible result must be finite for every
-/// alignment with no width. (Rich-text sends newlines through Typst, so this
-/// regression test is slim-only.)
-#[cfg(not(feature = "rich-text"))]
+/// Multiline text with zero `max_width` stays finite for every alignment.
 #[test]
 fn cached_multiline_text_with_zero_width_has_finite_positions() {
     let font_ctx = test_font_ctx();

@@ -55,12 +55,20 @@ mod tests {
     }
 
     #[test]
-    fn rich_text_primitives_require_rich_text() {
-        for ty in ["Code", "Math", "Typst"] {
+    fn text_math_and_code_require_no_optional_capabilities() {
+        for ty in ["Text", "Code", "Math"] {
             let source = format!("a: {ty}");
+            assert_eq!(
+                required_features(&parse(&source)),
+                FeatureMask::NONE,
+                "{ty} must run in the base wasm runtime"
+            );
+        }
+        for retired in ["Typst", "Equation", "Fragment"] {
+            let source = format!("a: {retired}");
             assert!(
-                required_features(&parse(&source)).contains(FeatureMask::RICH_TEXT),
-                "{ty} must require rich text"
+                required_features(&parse(&source)).contains(FeatureMask::UNKNOWN),
+                "retired primitive {retired} must mark UNKNOWN"
             );
         }
     }
@@ -78,10 +86,12 @@ mod tests {
     fn nested_and_imported_statements_are_scanned() {
         let source = r#"row: Row {
   label: Text, text: "x"
-  math: Math
+  math: Math, text: "x^2"
+  icon: Svg, path: "a.svg"
 }"#;
-        assert!(
-            required_features(&parse(source)).contains(FeatureMask::RICH_TEXT),
+        assert_eq!(
+            required_features(&parse(source)),
+            FeatureMask::SVG,
             "a primitive nested in a keyframe/container must be found"
         );
     }

@@ -27,13 +27,13 @@ function fixture(t) {
   file('THIRD-PARTY-NOTICES.txt', 'fixture upstream license notice');
   file('THIRD-PARTY-PACKAGES.json', JSON.stringify({ target: 'wasm32-unknown-unknown', packages: [{ name: 'fixture-runtime', version: '1.0.0' }], missingLicenseText: [] }));
   file('THIRD-PARTY-SBOM.spdx.json', JSON.stringify({ spdxVersion: 'SPDX-2.3', packages: [{ name: 'fixture-runtime', versionInfo: '1.0.0' }] }));
-  for (const name of ['rich.wasm', 'media.wasm', 'encode.wasm']) file(name, wasm);
+  for (const name of ['media.wasm', 'encode.wasm']) file(name, wasm);
   const font = Buffer.from('fixture font table bytes');
   file('font.gz', gzipSync(font));
   const manifest = { schema_version: 1, version: '0.1.0', build_id: 'a'.repeat(64),
     build: { build_id: 'a'.repeat(64), profile: 'release', source_commit: 'b'.repeat(40), input_digest: 'c'.repeat(64) },
     entry: 'engine.js', wasm: 'engine.wasm', runtime_glue: 'engine.js', files,
-    capabilities: { rich_text: { mask: 1, files: ['rich.wasm'] }, media: { mask: 6, files: ['media.wasm'] }, raster_encode: { mask: 8, files: ['encode.wasm'] } },
+    capabilities: { media: { mask: 6, files: ['media.wasm'] }, raster_encode: { mask: 8, files: ['encode.wasm'] } },
     fonts: { faces: [{ id: digest(font), url: 'font.gz', sha256: digest(font), size_bytes: font.length, family: 'Fixture', weight: 400, style: 'normal', axes: [], coverage: [[32, 127]] }], fallbacks: [digest(font)] },
   };
   const save = () => writeFileSync(join(dir, 'runtime-manifest.json'), JSON.stringify(manifest));
@@ -139,9 +139,12 @@ test('truncated gzip is rejected even with an internally consistent file hash', 
 
 test('unknown capabilities and invalid font identities cannot enter an artifact', t => {
   const { dir, manifest, save } = fixture(t);
-  manifest.capabilities.unknown = { mask: 16, files: ['rich.wasm'] }; save();
+  manifest.capabilities.unknown = { mask: 16, files: ['media.wasm'] }; save();
   assert.throws(() => verify(dir), /unknown.*capability/);
   delete manifest.capabilities.unknown;
+  manifest.capabilities.rich_text = { mask: 1, files: ['media.wasm'] }; save();
+  assert.throws(() => verify(dir), /unknown.*capability/);
+  delete manifest.capabilities.rich_text;
   const font = structuredClone(manifest.fonts.faces[0]);
   manifest.fonts.faces[0].url = '../outside.gz'; save(); assert.throws(() => verify(dir), /font descriptor/);
   manifest.fonts.faces[0] = { ...font, size_bytes: font.size_bytes + 1 }; save();

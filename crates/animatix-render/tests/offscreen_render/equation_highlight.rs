@@ -9,8 +9,8 @@ const SOURCE: &str = r####"
 config { canvas_size: (600, 240), duration: 7 }
 #0s
 holder: Group, at: (230, 105) {
-  eq: Equation, at: (0, 0), equation_transition: 1,
-    equation_source: r##"$ #term("p", text(fill: rgb("00ff00"))[$M$]) + n + #term("q", $x$) $"##
+  eq: Math, at: (0, 0),
+    text: r##"@p{color(#00ff00, M)} + n + @q{x}"##
 }
 #0.2s
 highlight(target: holder.eq, term: "p", color: red, outline: 3, blend: normal, padding: 5, duration: 0.2s)
@@ -18,13 +18,13 @@ highlight(target: holder.eq, term: "q", color: blue, outline: 3, blend: normal, 
 #0.6s
 unhighlight(target: holder.eq, term: "q", duration: 0.2s)
 #1s
-holder.eq.equation_source = r##"$ #term("q", $x$) + n + #term("p", text(fill: rgb("00ff00"))[$M$]) $"##
+holder.eq.text = r##"@q{x} + n + @p{color(#00ff00, M)}"## [1s]
 holder.at = (330, 125) [1s]
 holder.scale = 1.5 [1s]
 #3s
-holder.eq.equation_source = r##"$ #term("q", $x$) $"##
+holder.eq.text = r##"@q{x}"## [1s]
 #4.2s
-holder.eq.equation_source = r##"$ #term("p", text(fill: rgb("00ff00"))[$M$]) $"##
+holder.eq.text = r##"@p{color(#00ff00, M)}"## [1s]
 #5.5s
 unhighlight(target: holder.eq, term: "p", duration: 0.2s)
 "####;
@@ -115,7 +115,7 @@ fn term_selectors_report_unknown_names_and_invalid_owners() {
             SOURCE
                 .replace("target: holder.eq", "target: plain")
                 .replace("holder: Group", "plain: Rect, size: (10, 10)\nholder: Group"),
-            "term selects a named term on an Equation",
+            "term selects a named term on a Math actor",
         ),
     ] {
         let report = animatix::timeline::Timeline::build_with_diagnostics(

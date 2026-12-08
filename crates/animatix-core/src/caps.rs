@@ -74,8 +74,6 @@ pub enum ChildProcessingKind {
     Backdrop,
     /// Clip children to a mask shape.
     Mask,
-    /// Aggregate typst fragments with highlight ranges.
-    Equation,
     /// Aggregate Cue children and speech-synced text rendering.
     Captions,
 }
@@ -135,9 +133,7 @@ pub enum TextKind {
     Text,
     /// Prebaked rolling counter (`Counter`): the digit strip is prebaked at build.
     Counter,
-    /// Typst markup.
-    Typst,
-    /// Typst math (`Math` primitive).
+    /// Mathematical formula (`Math` primitive, AsciiMath).
     Math,
     /// Code block.
     Code,
@@ -183,7 +179,7 @@ impl ActorCategory {
 pub struct ActorCaps {
     /// UI category (Shapes, Text, Media, Plots, Containers, Annotations).
     pub category: ActorCategory,
-    /// How children of this actor are processed (generic/mask/filter/equation).
+    /// How children of this actor are processed (generic/mask/filter/backdrop/captions).
     pub child_processing: ChildProcessingKind,
     /// The concrete shape geometry, for the six shape primitives.
     pub shape: Option<ShapeKind>,
@@ -193,7 +189,7 @@ pub struct ActorCaps {
     pub is_shape: bool,
     /// Renders as a stroke-based path (shapes and `PlotCurve`).
     pub stroke_path: bool,
-    /// Produces text paths (text, code, typst, math).
+    /// Produces text paths (text, code, math).
     pub text_paths: bool,
     /// Produces morphable vector paths.
     pub vector_paths: bool,
@@ -284,8 +280,7 @@ impl ActorCaps {
     /// Returns `true` if this container recurses into children for action expansion.
     #[inline]
     pub fn is_recursive_container(&self) -> bool {
-        (self.layout_container || self.is_container)
-            && self.child_processing != ChildProcessingKind::Equation
+        self.layout_container || self.is_container
     }
 
     /// Whether this actor has a visual or structural box that should occupy a
@@ -318,7 +313,7 @@ pub enum Applicable {
     Actors(&'static [&'static str]),
     /// Applies to scopes with this resolved child-rendering strategy.
     ChildProcessing(ChildProcessingKind),
-    /// Applies to text-engine actors (Text, Code, Typst, Math).
+    /// Applies to text-engine actors (Text, Code, Math).
     TextLike,
     /// Applies to every actor except text-engine actors.
     ExceptTextLike,

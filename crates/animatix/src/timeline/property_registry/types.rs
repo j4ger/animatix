@@ -449,7 +449,7 @@ pub struct PropertySchema {
     pub applicable: Applicable,
 
     /// Default when the actor does not declare it; runtime-computed because some
-    /// defaults depend on actor kind (`font_size`: 48 Text and Typst, 24 Code).
+    /// defaults depend on actor kind (`font_size`: 48 Text and Math, 24 Code).
     pub default_value:
         fn(&crate::timeline::ActorCaps) -> crate::timeline::property_engine::PropertyValue,
     /// How this property is read at frame time (env injection, `_animating` flags).

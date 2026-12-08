@@ -94,7 +94,7 @@ print(json.dumps({'schema_version':4,'kind':'audit','summary':{'errors':0}}))
         for pkg, line, error in (
             ('animatix-cli', 'rsmpeg feature "default"', 'enables rsmpeg'),
             ('animatix-gui', 'rsmpeg feature "default"', 'enables rsmpeg'),
-            ('animatix', 'typst v0.1.0', 'rich-text stack'),
+            ('animatix', 'typst v0.1.0', 'typst/syntect stack'),
             ('animatix', 'wgpu v0.1.0', 'GPU renderer'),
         ):
             with self.subTest(pkg=pkg, line=line):

@@ -1,9 +1,9 @@
 use super::*;
-use crate::ast::{Expr, InlineItem, Modifier, Property, Stmt, Time};
+use crate::ast::{Expr, Modifier, Property, Stmt, Time};
 use crate::timeline::Timeline;
 
-/// Helper: create a minimal Fragment track inside an Equation track.
-fn make_equation_with_fragment() -> Vec<Stmt> {
+/// Helper: create a minimal `Math` actor with named terms.
+fn make_math_actor() -> Vec<Stmt> {
     vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
@@ -12,59 +12,21 @@ fn make_equation_with_fragment() -> Vec<Stmt> {
             is_anonymous: false,
             label: "eq".to_string(),
             array_index: None,
-            ty: "Equation".to_string(),
-            props: vec![],
-            modifiers: vec![],
-            children: vec![InlineItem::Labeled {
-                span: None,
-                label: "f1".to_string(),
-                array_index: None,
-                ty: "Fragment".to_string(),
-                props: vec![Property::new("text", Expr::Str("x^2".to_string()))],
-                modifiers: vec![],
-                children: vec![],
-            }],
-            span: None,
-        }],
-        span: None,
-    }]
-}
-
-/// Helper: create an Equation track with multiple Fragment children.
-fn make_equation_with_fragments(labels: &[&str]) -> Vec<Stmt> {
-    let children: Vec<InlineItem> = labels
-        .iter()
-        .map(|label| InlineItem::Labeled {
-            span: None,
-            label: label.to_string(),
-            array_index: None,
-            ty: "Fragment".to_string(),
-            props: vec![Property::new("text", Expr::Str("x".to_string()))],
+            ty: "Math".to_string(),
+            props: vec![Property::new(
+                "text",
+                Expr::Str("@f1{x^2} + @f2{y} + @f3{z}".to_string()),
+            )],
             modifiers: vec![],
             children: vec![],
-        })
-        .collect();
-
-    vec![Stmt::Keyframe {
-        cue_group: None,
-        time: Time::Seconds(0.0),
-        body: vec![Stmt::ActorDecl {
-            is_pub: false,
-            is_anonymous: false,
-            label: "eq".to_string(),
-            array_index: None,
-            ty: "Equation".to_string(),
-            props: vec![],
-            modifiers: vec![],
-            children,
             span: None,
         }],
         span: None,
     }]
 }
 
-/// Helper: create two Equations, each with its own Fragments.
-fn make_two_equations() -> Vec<Stmt> {
+/// Helper: create two `Math` actors, each with its own named terms.
+fn make_two_math_actors() -> Vec<Stmt> {
     vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
@@ -74,29 +36,13 @@ fn make_two_equations() -> Vec<Stmt> {
                 is_anonymous: false,
                 label: "eqA".to_string(),
                 array_index: None,
-                ty: "Equation".to_string(),
-                props: vec![],
+                ty: "Math".to_string(),
+                props: vec![Property::new(
+                    "text",
+                    Expr::Str("@fA1{a1} + @fA2{a2}".to_string()),
+                )],
                 modifiers: vec![],
-                children: vec![
-                    InlineItem::Labeled {
-                        span: None,
-                        label: "fA1".to_string(),
-                        array_index: None,
-                        ty: "Fragment".to_string(),
-                        props: vec![Property::new("text", Expr::Str("a1".to_string()))],
-                        modifiers: vec![],
-                        children: vec![],
-                    },
-                    InlineItem::Labeled {
-                        span: None,
-                        label: "fA2".to_string(),
-                        array_index: None,
-                        ty: "Fragment".to_string(),
-                        props: vec![Property::new("text", Expr::Str("a2".to_string()))],
-                        modifiers: vec![],
-                        children: vec![],
-                    },
-                ],
+                children: vec![],
                 span: None,
             },
             Stmt::ActorDecl {
@@ -104,29 +50,13 @@ fn make_two_equations() -> Vec<Stmt> {
                 is_anonymous: false,
                 label: "eqB".to_string(),
                 array_index: None,
-                ty: "Equation".to_string(),
-                props: vec![],
+                ty: "Math".to_string(),
+                props: vec![Property::new(
+                    "text",
+                    Expr::Str("@fB1{b1} + @fB2{b2}".to_string()),
+                )],
                 modifiers: vec![],
-                children: vec![
-                    InlineItem::Labeled {
-                        span: None,
-                        label: "fB1".to_string(),
-                        array_index: None,
-                        ty: "Fragment".to_string(),
-                        props: vec![Property::new("text", Expr::Str("b1".to_string()))],
-                        modifiers: vec![],
-                        children: vec![],
-                    },
-                    InlineItem::Labeled {
-                        span: None,
-                        label: "fB2".to_string(),
-                        array_index: None,
-                        ty: "Fragment".to_string(),
-                        props: vec![Property::new("text", Expr::Str("b2".to_string()))],
-                        modifiers: vec![],
-                        children: vec![],
-                    },
-                ],
+                children: vec![],
                 span: None,
             },
         ],
@@ -134,7 +64,7 @@ fn make_two_equations() -> Vec<Stmt> {
     }]
 }
 
-/// Helper: count opacity keyframes for a track by label.
+/// Helper: count whole-actor highlight opacity keyframes for a track by label.
 fn opacity_keyframe_count(
     report: &crate::diagnostics::BuildReport<Timeline>,
     label: &str,
@@ -149,17 +79,24 @@ fn opacity_keyframe_count(
         .unwrap_or(0)
 }
 
-/// Build a `highlight`/`unhighlight` action with one duration modifier.
-fn highlight_action(verb: &str, targets: &[&str], duration: &str) -> Stmt {
+/// Build a `highlight`/`unhighlight` action with one duration modifier and optional `term`.
+fn highlight_action(verb: &str, targets: &[&str], duration: &str, term: Option<&str>) -> Stmt {
+    let mut modifiers = vec![Modifier {
+        name: None,
+        value: Expr::Ident(duration.to_string()),
+    }];
+    if let Some(term) = term {
+        modifiers.push(Modifier {
+            name: Some("term".to_string()),
+            value: Expr::Str(term.to_string()),
+        });
+    }
     crate::timeline::actions::test_support::invocation_stmt(
         BuiltinInvocation {
             verb: verb.to_string(),
             targets: targets.iter().map(|s| s.to_string()).collect(),
             args: vec![],
-            modifiers: vec![Modifier {
-                name: None,
-                value: Expr::Ident(duration.to_string()),
-            }],
+            modifiers,
             byte_span: None,
             target_index: vec![],
             target_index_position: vec![],
@@ -170,31 +107,24 @@ fn highlight_action(verb: &str, targets: &[&str], duration: &str) -> Stmt {
 
 #[test]
 fn highlight_adds_opacity_keyframes() {
-    let mut ast = make_equation_with_fragment();
-    // Append a highlight action at t=1s
+    let mut ast = make_math_actor();
     if let Stmt::Keyframe { body, .. } = &mut ast[0] {
-        body.push(highlight_action("highlight", &["f1"], "800ms"));
+        body.push(highlight_action("highlight", &["eq"], "800ms", None));
     }
 
     let report = Timeline::build_with_diagnostics(&ast, &std::collections::HashMap::new());
-    let f1_id = report
-        .output
-        .world
-        .get_id("f1")
-        .expect("`f1` should have a track — the Equation's child was never registered");
-    // highlight_opacity should have keyframes
+    let eq_id = report.output.world.get_id("eq").expect("`eq` track");
     assert!(
         report
             .output
             .world
-            .highlight_or_default(f1_id)
+            .highlight_or_default(eq_id)
             .highlight_opacity
             .as_ref()
             .map(|t| !t.keyframes.is_empty())
             .unwrap_or(false),
         "highlight_opacity should have keyframes"
     );
-    // No panics or critical errors
     assert!(
         report
             .diagnostics
@@ -207,51 +137,24 @@ fn highlight_adds_opacity_keyframes() {
 
 #[test]
 fn unhighlight_adds_opacity_keyframes() {
-    let mut ast = make_equation_with_fragment();
+    let mut ast = make_math_actor();
     if let Stmt::Keyframe { body, .. } = &mut ast[0] {
-        body.push(highlight_action("unhighlight", &["f1"], "600ms"));
+        body.push(highlight_action("unhighlight", &["eq"], "600ms", None));
     }
 
     let report = Timeline::build_with_diagnostics(&ast, &std::collections::HashMap::new());
-    if let Some(f1_id) = report.output.world.get_id("f1") {
-        assert!(
-            report
-                .output
-                .world
-                .highlight_or_default(f1_id)
-                .highlight_opacity
-                .as_ref()
-                .map(|t| !t.keyframes.is_empty())
-                .unwrap_or(false),
-            "highlight_opacity should have keyframes for unhighlight"
-        );
-    }
+    let eq_id = report.output.world.get_id("eq").expect("`eq` track");
     assert!(
         report
-            .diagnostics
-            .iter()
-            .all(|d| d.severity != crate::diagnostics::DiagnosticSeverity::Error),
-        "unexpected errors: {:?}",
-        report.diagnostics
+            .output
+            .world
+            .highlight_or_default(eq_id)
+            .highlight_opacity
+            .as_ref()
+            .map(|t| !t.keyframes.is_empty())
+            .unwrap_or(false),
+        "highlight_opacity should have keyframes for unhighlight"
     );
-}
-
-fn assert_exclusive_highlight(highlighted: &[&str]) {
-    let mut ast = make_equation_with_fragments(&["f1", "f2", "f3"]);
-    if let Stmt::Keyframe { body, .. } = &mut ast[0] {
-        body.push(highlight_action("highlight", highlighted, "800ms"));
-    }
-
-    let report = Timeline::build_with_diagnostics(&ast, &std::collections::HashMap::new());
-
-    for fragment in ["f1", "f2", "f3"] {
-        assert_eq!(
-            opacity_keyframe_count(&report, fragment),
-            2,
-            "{fragment} should have 2 opacity keyframes"
-        );
-    }
-
     assert!(
         report
             .diagnostics
@@ -263,66 +166,74 @@ fn assert_exclusive_highlight(highlighted: &[&str]) {
 }
 
 #[test]
-fn exclusive_highlight_unhighlights_siblings() {
-    assert_exclusive_highlight(&["f2"]);
-}
-
-#[test]
-fn multi_target_highlight_exclusive() {
-    assert_exclusive_highlight(&["f1", "f2"]);
-}
-
-#[test]
-fn different_equations_independent() {
-    // Two Equations, each with Fragments. Highlight in eqA should NOT
-    // affect Fragments in eqB.
-    let mut ast = make_two_equations();
+fn highlight_term_writes_only_addressed_term() {
+    let mut ast = make_math_actor();
     if let Stmt::Keyframe { body, .. } = &mut ast[0] {
-        body.push(crate::timeline::actions::test_support::invocation_stmt(
-            BuiltinInvocation {
-                verb: "highlight".to_string(),
-                targets: vec!["fA1".to_string()],
-                args: vec![],
-                modifiers: vec![Modifier {
-                    name: None,
-                    value: Expr::Ident("800ms".to_string()),
-                }],
-                byte_span: None,
-                target_index: vec![],
-                target_index_position: vec![],
-            },
-            None,
-        ));
+        body.push(highlight_action("highlight", &["eq"], "800ms", Some("f2")));
     }
 
     let report = Timeline::build_with_diagnostics(&ast, &std::collections::HashMap::new());
-
-    // fA1 should be highlighted
-    assert_eq!(
-        opacity_keyframe_count(&report, "fA1"),
-        2,
-        "fA1 should have 2 opacity keyframes (highlight in)"
+    let eq_id = report.output.world.get_id("eq").expect("`eq` track");
+    let highlight = report.output.world.highlight_or_default(eq_id);
+    let term = highlight.terms.get("f2").expect("f2 term highlight");
+    assert_eq!(term.cue_times().count(), 2);
+    assert!((term.opacity_at(0) - 0.0).abs() < 1e-6);
+    assert!((term.opacity_at(800) - 1.0).abs() < 1e-6);
+    assert!(!highlight.terms.contains_key("f1"));
+    assert!(!highlight.terms.contains_key("f3"));
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .all(|d| d.severity != crate::diagnostics::DiagnosticSeverity::Error),
+        "unexpected errors: {:?}",
+        report.diagnostics
     );
+}
 
-    // fA2 should be unhighlighted (sibling in same Equation)
-    assert_eq!(
-        opacity_keyframe_count(&report, "fA2"),
-        2,
-        "fA2 should have 2 opacity keyframes (unhighlight sibling)"
-    );
+#[test]
+fn highlight_term_rejects_non_math_actor() {
+    let mut ast = vec![Stmt::Keyframe {
+        cue_group: None,
+        time: Time::Seconds(0.0),
+        body: vec![Stmt::ActorDecl {
+            is_pub: false,
+            is_anonymous: false,
+            label: "box".to_string(),
+            array_index: None,
+            ty: "Rect".to_string(),
+            props: vec![],
+            modifiers: vec![],
+            children: vec![],
+            span: None,
+        }],
+        span: None,
+    }];
+    if let Stmt::Keyframe { body, .. } = &mut ast[0] {
+        body.push(highlight_action("highlight", &["box"], "400ms", Some("x")));
+    }
 
-    // fB1 and fB2 should be UNTOUCHED (different Equation)
-    assert_eq!(
-        opacity_keyframe_count(&report, "fB1"),
-        0,
-        "fB1 should have NO opacity keyframes"
+    let report = Timeline::build_with_diagnostics(&ast, &std::collections::HashMap::new());
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("term selects a named term on a Math actor")),
+        "expected Math target diagnostic, got: {:?}",
+        report.diagnostics
     );
-    assert_eq!(
-        opacity_keyframe_count(&report, "fB2"),
-        0,
-        "fB2 should have NO opacity keyframes"
-    );
+}
 
+#[test]
+fn different_math_actors_are_independent() {
+    let mut ast = make_two_math_actors();
+    if let Stmt::Keyframe { body, .. } = &mut ast[0] {
+        body.push(highlight_action("highlight", &["eqA"], "800ms", None));
+    }
+
+    let report = Timeline::build_with_diagnostics(&ast, &std::collections::HashMap::new());
+    assert_eq!(opacity_keyframe_count(&report, "eqA"), 2);
+    assert_eq!(opacity_keyframe_count(&report, "eqB"), 0);
     assert!(
         report
             .diagnostics
@@ -337,12 +248,12 @@ fn different_equations_independent() {
 fn highlight_with_color_and_blend_no_unsupported_modifier_warning() {
     // `color` and `blend` are action-effect modifiers declared in highlight's signature;
     // parse_timing_modifiers must not emit UnsupportedModifierKey for them.
-    let mut ast = make_equation_with_fragment();
+    let mut ast = make_math_actor();
     if let Stmt::Keyframe { body, .. } = &mut ast[0] {
         body.push(crate::timeline::actions::test_support::invocation_stmt(
             BuiltinInvocation {
                 verb: "highlight".to_string(),
-                targets: vec!["f1".to_string()],
+                targets: vec!["eq".to_string()],
                 args: vec![],
                 modifiers: vec![
                     Modifier {

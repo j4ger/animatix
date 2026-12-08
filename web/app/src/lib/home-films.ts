@@ -129,7 +129,7 @@ export function microScenes(language: Language): MicroSceneEntry[] {
     {
       id: 'micro-formula',
       tab: copy('Math', '公式'),
-      title: copy('Equation terms linked to plot curves', '公式与函数曲线联动'),
+      title: copy('Math terms linked to plot curves', '公式与函数曲线联动'),
       duration: 5,
       controls: [
         {name: 'freq', label: copy('Frequency k', '频率 k'), min: 1, max: 5, step: 0.5, defaultValue: 2},

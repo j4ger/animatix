@@ -273,7 +273,7 @@ gate_feature_contracts() {
   local pkg tree
   tree=$(measure_phase feature-contracts minimal-dependency-graph cargo cargo tree -p animatix --no-default-features -e normal --prefix none --format '{p}')
   if grep -Eq '^(typst([_-][[:alnum:]_-]+)?|syntect) v' <<<"$tree"; then
-    echo "error: minimal engine dependencies include the rich-text stack" >&2
+    echo "error: minimal engine dependencies include retired typst/syntect stack" >&2
     return 1
   fi
   if grep -Eq '^(wgpu([_-][[:alnum:]_-]+)?|vello|vello_gpu|vello_hybrid) v' <<<"$tree"; then
@@ -290,7 +290,7 @@ gate_feature_contracts() {
       return 1
     fi
   done
-  echo "feature-contracts: minimal engine excludes rich text and GPU; default CLI/GUI exclude rsmpeg (video)"
+  echo "feature-contracts: minimal engine excludes typst/syntect and GPU; default CLI/GUI exclude rsmpeg (video)"
 }
 
 gate_canonical_audit() {

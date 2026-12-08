@@ -11,36 +11,35 @@ use crate::timeline::{
 
 use super::commands::RenderCommand;
 use super::{
-    AssignmentCtx, BuildCtx, CaptionCue, EquationFragment, EvaluateCtx, RenderChildrenCtx,
-    RenderCtx, TextCompileCtx,
+    AssignmentCtx, BuildCtx, CaptionCue, EvaluateCtx, RenderChildrenCtx, RenderCtx, TextCompileCtx,
 };
 
 /// One frame's compiled text geometry and its optional clip path.
 type TextPathOutcome = (std::sync::Arc<[crate::renderer::types::TextPath]>, Option<kurbo::BezPath>);
 
 /// Frame-sampled text inputs shared by the compile paths below.
-struct TextFrameValues {
-    content: String,
-    font_family: String,
-    font_size: f32,
-    font_weight: f32,
-    font_style: String,
-    line_height: f32,
-    letter_spacing: f32,
-    word_spacing: f32,
-    max_width: f32,
-    text_align: String,
-    text_anchor: String,
-    overflow: String,
-    color: [f32; 4],
-    language: String,
-    content_override: Option<String>,
+pub(crate) struct TextFrameValues {
+    pub(crate) content: String,
+    pub(crate) font_family: String,
+    pub(crate) font_size: f32,
+    pub(crate) font_weight: f32,
+    pub(crate) font_style: String,
+    pub(crate) line_height: f32,
+    pub(crate) letter_spacing: f32,
+    pub(crate) word_spacing: f32,
+    pub(crate) max_width: f32,
+    pub(crate) text_align: String,
+    pub(crate) text_anchor: String,
+    pub(crate) overflow: String,
+    pub(crate) color: [f32; 4],
+    pub(crate) language: String,
+    pub(crate) content_override: Option<String>,
 }
 
 impl TextFrameValues {
     /// One style for every compile in a frame; the content and wrapping policy
     /// differ per call, typography does not.
-    fn text_style(&self) -> TextStyle<'_> {
+    pub(crate) fn text_style(&self) -> TextStyle<'_> {
         TextStyle {
             font_family: &self.font_family,
             font_size: self.font_size,
@@ -102,7 +101,7 @@ fn samples_text_geometry(
 }
 
 /// Sample the text tracks and modifier overrides for this frame.
-fn text_frame_values(
+pub(crate) fn text_frame_values(
     ctx: &EvaluateCtx,
     text: &crate::timeline::animation_track::TextTracks,
     default_font_size: f32,
@@ -229,7 +228,6 @@ fn crossfade_text_paths(
 
     let mut request = TextCompileRequest {
         code: text.code_options,
-        typst_sources: text.typst_sources.as_ref(),
         kind,
         content: &source_text,
         language: &values.language,
@@ -327,7 +325,6 @@ fn evaluate_uncached_text_paths(
     } else if values.content_override.is_some() || !values.content.is_empty() {
         let request = TextCompileRequest {
             code: text.code_options,
-            typst_sources: text.typst_sources.as_ref(),
             kind,
             content: &values.content,
             language: &values.language,
@@ -364,7 +361,7 @@ fn evaluate_uncached_text_paths(
 }
 
 /// Evaluate text paths for a text primitive at frame time: the single frame-time
-/// text compile path for every text-like primitive (Text, Math, Code, Typst).
+/// text compile path for every text-like primitive (Text, Math, Code).
 pub fn evaluate_text_paths(
     ctx: &EvaluateCtx,
     text_ctx: &mut TextCompileCtx,
@@ -533,11 +530,6 @@ pub trait Primitive: Send + Sync {
             .expect("shape memo requires a world")
             .recycle_shape_commands(ctx.id, commands);
         path
-    }
-
-    /// Data this primitive contributes to a parent `Equation`'s document, if any.
-    fn equation_fragment(&self, _ctx: &EvaluateCtx) -> Option<EquationFragment> {
-        None
     }
 
     /// Data this primitive contributes as a subtitle cue to a parent `Captions` container, if any.

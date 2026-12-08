@@ -132,6 +132,8 @@ fn top_level_completions_include_all_builtin_kinds() {
     assert!(types.contains(&"Ellipse"));
     assert!(types.contains(&"Button"));
     assert!(!types.contains(&"Cue"));
+    assert!(!types.contains(&"Typst"));
+    assert!(!types.contains(&"Equation"));
     assert!(!types.contains(&"Fragment"));
 
     let snippets: Vec<_> = items
@@ -158,8 +160,8 @@ fn top_level_completions_include_all_builtin_kinds() {
 #[test]
 fn child_actor_completions_follow_the_enclosing_parent() {
     for (parent, expected, excluded) in [
-        ("Captions", "Cue", "Fragment"),
-        ("Equation", "Fragment", "Cue"),
+        ("Captions", "Cue", "Cylinder"),
+        ("Group", "Rect", "Cue"),
         ("Stack", "Text", "Cue"),
     ] {
         let source = format!("box: {parent} {{\n  child: {expected}\n}}\n");

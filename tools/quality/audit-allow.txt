@@ -12,5 +12,5 @@
 # A transitive pin lifted by `cargo update` belongs in a commit, not in this file
 # (RUSTSEC-2026-0204/crossbeam-epoch and RUSTSEC-2026-0257/webbrowser were both
 # lifted that way when this list was written).
-RUSTSEC-2026-0194	quick-xml, two copies: 0.38.4 pinned by citationberg 0.7.0 + plist 1.8.0 (the typst text stack) and 0.39.2 pinned by wayland-scanner 0.31.10 (the eframe/Wayland build). The fix is 0.41.0; no requirement in this workspace can widen it, so it lifts when typst and the wayland stack move off 0.38/0.39. Re-check on every typst or eframe upgrade.
-RUSTSEC-2026-0195	quick-xml, same two transitive pins and the same 0.41.0 fix as RUSTSEC-2026-0194. Re-check on every typst or eframe upgrade.
+RUSTSEC-2026-0194	quick-xml 0.39.2 pinned by wayland-scanner 0.31.10 (the eframe/Wayland build). The fix is 0.41.0; no requirement in this workspace can widen it, so it lifts when the wayland stack moves off 0.39. Re-check on every eframe upgrade.
+RUSTSEC-2026-0195	quick-xml, same transitive pin and the same 0.41.0 fix as RUSTSEC-2026-0194. Re-check on every eframe upgrade.

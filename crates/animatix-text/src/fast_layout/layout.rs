@@ -9,7 +9,7 @@ use crate::font_context::bundled_variable_face_data;
 use crate::font_context::{
     FontContext, FontFaceData, bundled_face, bundled_face_data, resolve_font_family,
 };
-use crate::typst_world::{PathBuilder, center_text_paths_with_hardware_center};
+use crate::geometry::{PathBuilder, center_text_paths_with_hardware_center};
 use crate::{CompiledText, TextPath};
 
 use super::fallback::fallback_faces;

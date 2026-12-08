@@ -339,13 +339,15 @@ fn transform_shorthand_forms_are_subtypes_of_expected_type() {
 }
 
 #[test]
-fn typst_shares_common_layout_properties() {
+fn math_and_code_share_common_layout_properties() {
     let properties = known_properties();
-    let typst = properties.get("Typst").expect("Typst property list");
-    for property in [
-        "position", "anchor", "offset", "scale", "rotation", "opacity", "color",
-    ] {
-        assert!(typst.contains(&property.to_string()), "missing common {property}");
+    for actor in ["Math", "Code"] {
+        let props = properties.get(actor).unwrap_or_else(|| panic!("{actor} property list"));
+        for property in [
+            "position", "anchor", "offset", "scale", "rotation", "opacity", "color",
+        ] {
+            assert!(props.contains(&property.to_string()), "{actor} missing common {property}");
+        }
     }
 }
 

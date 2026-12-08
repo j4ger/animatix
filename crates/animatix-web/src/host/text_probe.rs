@@ -1,8 +1,8 @@
 //! Explicit-font text snapshots shared by native and wasm parity runners.
 
 use animatix::renderer::text::{
-    FontContext, TextCompileRequest, TextKind, TextStyle, compile_text_cached,
-    compile_typst_grouped_cached,
+    FontContext, TextCompileRequest, TextKind, TextStyle, compile_math_grouped_cached,
+    compile_text_cached,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -164,17 +164,19 @@ pub fn probe_text(
 
     let mut grouped = Vec::with_capacity(request.grouped.len());
     for case in &request.grouped {
-        let compiled = compile_typst_grouped_cached(
-            &case.markup,
-            case.size,
-            [1.0; 4],
-            &case.family,
+        let style = TextStyle {
+            font_family: &case.family,
+            font_size: case.size,
+            font_weight: case.weight,
+            font_style: "normal",
+            line_height: 1.2,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
+            color: [1.0; 4],
+        };
+        let compiled = compile_math_grouped_cached(
+            &TextCompileRequest::new(TextKind::Math, &case.markup, style),
             &context,
-            case.weight,
-            "normal",
-            1.2,
-            0.0,
-            0.0,
         )
         .map_err(|error| error.to_string())?;
         if let Some(expected) = case.expected_groups

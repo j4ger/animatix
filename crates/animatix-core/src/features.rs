@@ -12,7 +12,8 @@ pub struct FeatureMask(u32);
 impl FeatureMask {
     /// No optional engine feature required.
     pub const NONE: Self = Self(0);
-    /// Typst-backed rich text (`Code`, `Math`, `Typst`).
+    /// Reserved / unused legacy rich-text bit (kept at bit 0 so `IMAGE_DECODE`,
+    /// `SVG`, `RASTER_ENCODE`, and `UNKNOWN` never shift).
     pub const RICH_TEXT: Self = Self(1 << 0);
     /// Raster image decoding (`Image`).
     pub const IMAGE_DECODE: Self = Self(1 << 1);

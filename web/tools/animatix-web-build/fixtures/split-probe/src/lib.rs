@@ -24,7 +24,7 @@ mod probe {
     // Returning a function pointer/backend from the factory can leave its
     // implementation reachable from the main module through that pointer.
     static LOADER: wasm_split::LazyLoader<u32, u32> =
-        wasm_split::lazy_loader!(extern "rich" fn factory(input: u32) -> u32);
+        wasm_split::lazy_loader!(extern "media" fn factory(input: u32) -> u32);
 
     fn factory(pointer: u32) -> u32 {
         // The host allocates this vector in the main module. The lazy export
@@ -49,7 +49,7 @@ mod probe {
 
     #[wasm_bindgen]
     pub async fn activate_capabilities(required: u32) -> Result<(), JsValue> {
-        if required != 1 {
+        if required != 6 {
             return Err(JsValue::from_str("unexpected proof mask"));
         }
         if !LOADER.load().await {

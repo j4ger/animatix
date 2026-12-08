@@ -38,9 +38,6 @@ pub struct TextTracks {
     /// Source-row configuration for Code.
     #[cfg_attr(feature = "serde", serde(default))]
     pub code_options: animatix_text::CodeOptions,
-    /// Immutable declared modules available to Typst recompilation.
-    #[cfg_attr(feature = "serde", serde(default))]
-    pub typst_sources: Option<animatix_text::TypstSources>,
     /// Raw text content.
     pub text_content: Option<PropertyTrack<String>>,
     /// Font family name.
@@ -65,8 +62,8 @@ pub struct TextTracks {
     pub text_anchor: Option<PropertyTrack<String>>,
     /// Overflow behavior ("visible", "clip", "ellipsis").
     pub overflow: Option<PropertyTrack<String>>,
-    /// Syntax-highlighting language tag for `Code` actors (Typst raw fence
-    /// token, e.g. "rust"). `None`/empty = no highlighting.
+    /// Syntax-highlighting language tag for `Code` actors (e.g. `"rust"`).
+    /// `None`/empty = no highlighting.
     pub language: Option<PropertyTrack<String>>,
     /// Pre-built text paths for rendering.
     #[cfg_attr(feature = "serde", serde(skip))]

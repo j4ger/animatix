@@ -299,7 +299,7 @@ fn every_entity_has_required_components() {
     let mut timeline = Timeline::new();
     timeline.world_mut().spawn("a", "Rect");
     timeline.world_mut().spawn("b", "Text");
-    timeline.world_mut().spawn("c", "Equation");
+    timeline.world_mut().spawn("c", "Math");
     let world = timeline.world();
 
     for (label, id) in world.tracks.iter() {

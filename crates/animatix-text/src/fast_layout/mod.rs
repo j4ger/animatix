@@ -7,12 +7,14 @@
 //! around those loops — face resolution, tokenization, glyph emission, and
 //! centering — is shared here so the two paths cannot drift apart.
 
+mod code;
 mod face;
 mod fallback;
 mod layout;
 mod shaping;
 mod wrapped;
 
+pub use code::compile_code_fast;
 pub(crate) use layout::{default_ignorable, resolve_faces};
 pub use shaping::compile_text_fast;
 pub use wrapped::compile_text_fast_wrapped;

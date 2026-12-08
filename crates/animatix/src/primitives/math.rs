@@ -1,4 +1,4 @@
-//! Math formula primitive (first-class Typst math).
+//! Math formula primitive (AsciiMath with `@name{...}` term highlighting).
 
 use crate::ast::{Expr, Property};
 use crate::diagnostics::Diagnostic;

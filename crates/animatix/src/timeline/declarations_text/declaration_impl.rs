@@ -7,7 +7,6 @@ impl TextDeclarationKind {
         match self {
             Self::Text => "unnamed_text",
             Self::Code => "unnamed_code",
-            Self::Typst => "unnamed_typst",
             Self::Math => "unnamed_math",
             Self::Counter => "unnamed_counter",
         }
@@ -18,7 +17,6 @@ impl TextDeclarationKind {
         match self {
             Self::Text => "Text",
             Self::Code => "Code",
-            Self::Typst => "Typst",
             Self::Math => "Math",
             Self::Counter => "Counter",
         }
@@ -28,7 +26,7 @@ impl TextDeclarationKind {
         match self {
             Self::Text | Self::Counter => ModifierHost::Text,
             Self::Code => ModifierHost::Code,
-            Self::Typst | Self::Math => ModifierHost::Typst,
+            Self::Math => ModifierHost::Math,
         }
     }
 
@@ -38,7 +36,6 @@ impl TextDeclarationKind {
             Self::Code => default_font_size(TextKind::Code),
             Self::Counter => crate::primitives::counter::DEFAULT_FONT_SIZE,
             Self::Text => default_font_size(TextKind::Text),
-            Self::Typst => default_font_size(TextKind::Typst),
             Self::Math => default_font_size(TextKind::Math),
         }
     }
@@ -54,12 +51,9 @@ impl TextDeclarationKind {
     pub(super) fn content_matches(self, property_name: &str) -> bool {
         // Uniform content property across text-like kinds: `text`, which the
         // schema lists for every text-like actor. `Code` also accepts its own
-        // spelling. The `content`/`latex`/`math` aliases are absent from the
-        // property table — each was a second name for the same storage field,
-        // so the analyzer warned about the uniform spelling while the runtime
-        // honoured it.
+        // spelling.
         match self {
-            Self::Text | Self::Typst | Self::Math => property_name == "text",
+            Self::Text | Self::Math => property_name == "text",
             Self::Code => matches!(property_name, "text" | "code"),
             Self::Counter => false,
         }
@@ -73,9 +67,6 @@ impl TextDeclarationKind {
             Self::Code => {
                 "Morph-specific modifiers on code declaration require a re-declaration with non-zero duration; ignoring them for now."
             },
-            Self::Typst => {
-                "Morph-specific modifiers on typst declaration require a re-declaration with non-zero duration; ignoring them for now."
-            },
             Self::Math => {
                 "Morph-specific modifiers on math declaration require a re-declaration with non-zero duration; ignoring them for now."
             },
@@ -87,7 +78,7 @@ impl TextDeclarationKind {
 }
 
 impl Timeline {
-    /// Process a text actor declaration (Text, Math, Code, Typst) and add it to the timeline.
+    /// Process a text actor declaration (Text, Math, Code, Counter) and add it to the timeline.
     pub fn process_text_actor_decl(
         &mut self,
         actor_type: &str,
@@ -103,7 +94,6 @@ impl Timeline {
             Some(animatix_core::caps::TextKind::Text) => TextDeclarationKind::Text,
             Some(animatix_core::caps::TextKind::Math) => TextDeclarationKind::Math,
             Some(animatix_core::caps::TextKind::Code) => TextDeclarationKind::Code,
-            Some(animatix_core::caps::TextKind::Typst) => TextDeclarationKind::Typst,
             None => return Ok(()),
         };
         self.process_text_declaration(

@@ -1,19 +1,18 @@
 //! Plain-data text compilation requests.
 //!
 //! A [`TextCompileRequest`] is the complete input to one compilation: content,
-//! kind, typography, wrapping policy, and the fast-path switch. It borrows every
-//! string, so callers build one per compile (including frames) without copying
-//! content.
+//! kind, typography, and wrapping policy. It borrows every string, so callers
+//! build one per compile (including frames) without copying content.
 //!
 //! The memo-table identity is derived from the request instead of restated at
 //! each call site: [`TextCompileRequest::cache_key`] walks the request's fields
 //! plus the font-set identity, so adding a field cannot silently leave the
 //! cache key behind.
 
+use crate::code_highlight::HighlightPalette;
 use crate::compiler::TextKind;
 use crate::f32_color_to_rgba8;
 use crate::font_context::{DEFAULT_FONT_WEIGHT, FontContext, FontSetId};
-use crate::typst_world::HighlightPalette;
 
 /// Presentation settings for a Code actor, independent of source contents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -34,10 +33,6 @@ impl Default for CodeOptions {
         }
     }
 }
-
-/// Explicit virtual sources a Typst actor may import or include.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub struct TypstSources(pub Vec<(String, String)>);
 
 /// Typography and solid fill for one text compilation.
 ///
@@ -83,7 +78,6 @@ impl<'a> TextStyle<'a> {
 #[derive(Clone, Debug)]
 pub struct TextCompileRequest<'a> {
     pub code: CodeOptions,
-    pub typst_sources: Option<&'a TypstSources>,
     /// Which text engine understands `content`.
     pub kind: TextKind,
     /// The text to compile.
@@ -91,7 +85,7 @@ pub struct TextCompileRequest<'a> {
     /// Syntax-highlighting language for `kind == TextKind::Code`; ignored (and
     /// normally empty) for every other kind.
     pub language: &'a str,
-    /// Role palette for `Code` highlighting; `None` keeps Typst's fixed theme.
+    /// Role palette for `Code` highlighting; `None` keeps built-in token colours.
     pub palette: Option<&'a HighlightPalette>,
     /// Typography and fill.
     pub style: TextStyle<'a>,
@@ -103,20 +97,16 @@ pub struct TextCompileRequest<'a> {
     pub text_align: &'a str,
     /// `"visible"`, `"clip"`, or `"ellipsis"`.
     pub overflow: &'a str,
-    /// Whether plain Latin `Text` may take the direct-shaping fast path.
-    ///
-    /// Fast-path and Typst output are visually equivalent but not bit-identical,
-    /// so they are cached under distinct keys.
+    /// Legacy switch retained for request compatibility; all text compiles take
+    /// their direct fast path.
     pub allow_fast_path: bool,
 }
 
 impl<'a> TextCompileRequest<'a> {
-    /// Minimal request: `content` on `kind`'s Typst-equivalent route (no fast
-    /// path), unwrapped, left-aligned, overflow visible, no language or palette.
+    /// Minimal request: unwrapped, left-aligned, overflow visible, no language or palette.
     pub fn new(kind: TextKind, content: &'a str, style: TextStyle<'a>) -> Self {
         Self {
             code: CodeOptions::default(),
-            typst_sources: None,
             kind,
             content,
             language: "",
@@ -149,7 +139,6 @@ impl<'a> TextCompileRequest<'a> {
     pub fn cache_key(&self, font_ctx: &FontContext) -> TextCacheKey {
         TextCacheKey {
             code: self.code,
-            typst_sources: self.typst_sources.cloned(),
             content: self.content.to_string(),
             language: self.language.to_string(),
             palette_bits: self.palette.map(HighlightPalette::cache_bits),
@@ -174,22 +163,11 @@ impl<'a> TextCompileRequest<'a> {
 
 /// Identity of one memoized text compilation, derived from a
 /// [`TextCompileRequest`] plus the font-set content identity.
-///
-/// `f32` inputs are bit-cast to `u32` because floats are not `Hash`. The fields
-/// stay private: the only supported way to build a key is
-/// [`TextCompileRequest::cache_key`], which keeps the key exhaustive.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TextCacheKey {
     code: CodeOptions,
-    typst_sources: Option<TypstSources>,
     content: String,
-    /// Syntax-highlighting language for `TextKind::Code` (part of the key:
-    /// highlighting changes glyph colors, so different languages must not share
-    /// an entry). Empty for every other kind.
     language: String,
-    /// Highlight palette fingerprint (see `HighlightPalette::cache_bits`).
-    /// Two colorschemes recolour the same snippet differently, so they must not
-    /// share a cache entry. `None` for un-highlighted text.
     palette_bits: Option<Vec<u32>>,
     font_family: String,
     font_size_bits: u32,
@@ -201,8 +179,6 @@ pub struct TextCacheKey {
     color: [u8; 4],
     kind: TextKind,
     max_width_bits: u32,
-    /// Wrapped-line cap (`max_lines`). Part of the key: the same text capped at
-    /// two lines must not share an entry with the uncapped compile.
     max_lines: Option<usize>,
     text_align: String,
     overflow: String,

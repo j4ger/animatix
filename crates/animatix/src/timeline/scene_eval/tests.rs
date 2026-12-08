@@ -576,12 +576,11 @@ fn frame_cache_restores_precise_bounds_on_hit() {
 }
 
 #[test]
-fn invalid_equation_is_reported_during_build() {
-    let (statements, errors) =
-        animatix_syntax::parser::parse_source("eq: Equation { term: Fragment, text: \"frac(\" }");
+fn invalid_math_is_reported_during_build() {
+    let (statements, errors) = animatix_syntax::parser::parse_source("eq: Math, text: \"frac(\"");
     assert!(errors.is_empty(), "{errors:?}");
     let report = Timeline::build_with_diagnostics(&statements.unwrap(), &Default::default());
-    assert!(report.diagnostics.iter().any(|d| d.message.contains("Equation 'eq'")));
+    assert!(report.diagnostics.iter().any(|d| d.message.contains("Math 'eq'")));
 }
 
 /// A zero-readback blit always lands on top. Check last-sibling order even at

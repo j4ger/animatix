@@ -230,8 +230,7 @@ pub(crate) fn compute_container_size_with_specs(
 #[derive(Clone, Debug)]
 pub(crate) struct TextChildProps {
     code_options: animatix_text::CodeOptions,
-    typst_sources: Option<animatix_text::TypstSources>,
-    /// Text kind (Text, Typst, Code).
+    /// Text kind (Text, Math, Code).
     pub text_kind: TextKind,
     /// Raw text content.
     pub content: String,
@@ -276,7 +275,7 @@ impl Timeline {
         use crate::timeline::TextKind as CapsText;
         let text_kind = match self.world.caps(child_id).text {
             Some(CapsText::Text | CapsText::Counter) => TextKind::Text,
-            Some(CapsText::Typst) => TextKind::Typst,
+            Some(CapsText::Math) => TextKind::Math,
             Some(CapsText::Code) => TextKind::Code,
             _ => return None,
         };
@@ -297,7 +296,6 @@ impl Timeline {
 
         Some(TextChildProps {
             code_options: text.code_options,
-            typst_sources: text.typst_sources.clone(),
             text_kind,
             content,
             font_family,
@@ -347,18 +345,12 @@ impl Timeline {
             props.existing_max_width
         );
 
-        if matches!(props.text_kind, TextKind::Math) {
-            // Math shouldn't reach here at build time, but handle gracefully
-            return;
-        }
-
         // Rebuilds with unchanged wrap widths reuse the text cache. Keep the fast
         // route disabled here to match the existing compilation behavior.
         let recompiled = {
             let text_compiler = self.text_compiler.borrow();
             let request = TextCompileRequest {
                 code: props.code_options,
-                typst_sources: props.typst_sources.as_ref(),
                 kind: props.text_kind,
                 content: &props.content,
                 language: &props.language,
@@ -505,8 +497,7 @@ impl Timeline {
             return Vec::new();
         };
 
-        // Only definite widths constrain text. Typst ink can be narrower than its
-        // typographic advance, so wrapping to intrinsic ink can add spurious lines.
+        // Only definite widths constrain text; intrinsic sizing avoids spurious line breaks.
         let geometry = self.world.geometry(container_id);
         if metadata.layout_type == super::LayoutType::Col
             && geometry.size_spec.is_none_or(|spec| {

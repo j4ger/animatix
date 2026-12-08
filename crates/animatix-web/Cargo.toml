@@ -8,10 +8,9 @@ rust-version.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["rich-text", "image-decode", "svg", "raster-encode"]
+default = ["image-decode", "svg", "raster-encode"]
 # Optional compilation switches; the shipped SDK includes all capabilities
 # and loads their Wasm partitions on demand.
-rich-text = ["animatix/rich-text"]
 image-decode = ["animatix/image-decode"]
 svg = ["animatix/svg"]
 raster-encode = ["animatix-render/raster-encode"]

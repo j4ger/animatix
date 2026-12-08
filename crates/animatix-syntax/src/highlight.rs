@@ -16,7 +16,7 @@ pub fn lexical_role(token: &Token) -> &'static str {
         | TokenKind::BeatTime { .. }
         | TokenKind::Percent(_) => "number",
         TokenKind::Bool(_) => "boolean",
-        TokenKind::Str(_) | TokenKind::Typst(_) => "string",
+        TokenKind::Str(_) | TokenKind::Math(_) => "string",
         TokenKind::Comment(_) => "comment",
         TokenKind::Null => "keyword",
         TokenKind::Plus

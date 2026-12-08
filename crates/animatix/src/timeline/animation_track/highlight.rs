@@ -127,7 +127,7 @@ pub struct HighlightTracks {
         serde(default, skip_serializing_if = "BTreeMap::is_empty")
     )]
     pub outlines: BTreeMap<u64, f32>,
-    /// Independently cued highlights belonging to named equation_source terms.
+    /// Independently cued highlights belonging to named `@name{...}` Math terms.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "BTreeMap::is_empty")

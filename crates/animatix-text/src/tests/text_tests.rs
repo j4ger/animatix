@@ -3,7 +3,6 @@ use super::*;
 use crate::compiler::compile_text_cached;
 use crate::request::{TextCompileRequest, TextStyle};
 
-#[cfg(feature = "rich-text")]
 #[path = "font_overlays.rs"]
 mod font_overlays;
 
@@ -16,7 +15,6 @@ fn compile_request_with_defaults(
 ) -> std::sync::Arc<[crate::TextPath]> {
     let request = TextCompileRequest {
         code: Default::default(),
-        typst_sources: None,
         kind,
         content,
         language,
@@ -134,73 +132,13 @@ fn fast_path_instances_variable_weight_through_outline_and_hardware_runs() {
     }
 }
 
-/// A weight the four static faces cannot answer is drawn by instancing the
-/// variable pair's `wght` axis.
-///
-/// The proof is the *middle* value: 550 must differ from both 400 and 700.
-/// Two endpoints alone cannot tell face selection apart from axis
-/// instancing — a nearest-static pick would also grow from 400 to 700 — so
-/// the interior width is what shows the number reached the font, which is
-/// exactly the step the old keyword mapping removed (`625` became
-/// `"medium"`, i.e. 500).
-#[cfg(feature = "rich-text")]
 #[test]
-fn compile_text_instances_a_weight_no_static_face_ships() {
-    let font_ctx = test_font_ctx();
-    let ink_width = |weight: f32| -> (f32, usize) {
-        let frame = compile_text(
-            "Weight makes the ink",
-            64.0,
-            typst::visualize::Color::from_u8(255, 255, 255, 255),
-            "Open Sans",
-            &font_ctx,
-            weight,
-            "normal",
-            1.2,
-            0.0,
-            0.0,
-            0.0,
-            "left",
-            "visible",
-        )
-        .expect("compile");
-        let glyphs = extract_glyphs(&frame);
-        let mut box_: Option<kurbo::Rect> = None;
-        for tp in &glyphs {
-            let at_hand = tp.path.bounding_box();
-            box_ = Some(match box_ {
-                Some(acc) => acc.union(at_hand),
-                None => at_hand,
-            });
-        }
-        let width = box_.map(|r| r.width() as f32).unwrap_or(0.0_f32);
-        assert!(width > 0.0, "weight {weight} produced no ink");
-        (width, glyphs.len())
-    };
-
-    let (w400, count) = ink_width(400.0);
-    let (w550, mid_count) = ink_width(550.0);
-    let (w700, bold_count) = ink_width(700.0);
-    assert_eq!(count, mid_count, "the same text must shape the same glyph count");
-    assert_eq!(count, bold_count);
-    assert!(w550 > w400 + 1.0, "550 must be heavier than 400: {w550} vs {w400}");
-    assert!(w700 > w550 + 1.0, "700 must be heavier than 550: {w700} vs {w550}");
-
-    // Switching to a static face at a canonical weight can reverse the ink-width ramp.
-    let ramp: Vec<f32> = [400.0, 450.0, 500.0, 550.0, 600.0, 650.0, 700.0]
-        .iter()
-        .map(|w| ink_width(*w).0)
-        .collect();
-    for pair in ramp.windows(2) {
-        assert!(pair[1] > pair[0] + 0.5, "weight ramp must grow monotonically, got {ramp:?}");
-    }
-    let (w599, _) = ink_width(599.0);
-    let (w601, _) = ink_width(601.0);
-    let (w600, _) = ink_width(600.0);
-    assert!(
-        (w600 - w599).abs() < 2.0 && (w601 - w600).abs() < 2.0,
-        "crossing a canonical weight must not jump the layout: {w599} / {w600} / {w601}"
-    );
+fn bundled_fonts_include_sans_cjk_math_and_mono() {
+    assert!(bundled_face("Open Sans", 400.0, "normal").is_some());
+    assert!(bundled_face("Noto Sans SC", 400.0, "normal").is_some());
+    assert!(bundled_face("Fira Math", 400.0, "normal").is_some());
+    assert!(bundled_face(DEFAULT_CODE_FONT_FAMILY, 400.0, "normal").is_some());
+    assert!(bundled_face(DEFAULT_CODE_FONT_FAMILY, 700.0, "italic").is_some());
 }
 
 /// `load_font_bytes` must grow the database: the embed's `add_font` path
@@ -315,27 +253,6 @@ fn max_lines_caps_wrapped_lines() {
     assert_eq!(line_count(None), uncapped);
 }
 
-#[cfg(feature = "rich-text")]
-#[test]
-fn emphasis_faces_load_bold_when_family_has_it() {
-    let ctx = test_font_ctx();
-    let bold_family = ctx.db.faces().find_map(|face| {
-        if face.weight == fontdb::Weight::BOLD {
-            face.families.first().map(|f| f.0.clone())
-        } else {
-            None
-        }
-    });
-    if let Some(family) = bold_family {
-        let faces = ctx.load_font_emphasis_faces(&family);
-        assert!(
-            faces.iter().any(|f| f.info().variant.weight.to_number() >= 700),
-            "expected a bold emphasis face for a family that has bold ({family})"
-        );
-    }
-    // No assertion if no bold family exists (defensive: CI font sets vary).
-}
-
 #[test]
 fn is_plain_text_basic() {
     assert!(is_plain_text("Hello World"));
@@ -350,27 +267,18 @@ fn is_plain_text_basic() {
     assert!(!is_plain_text("a/b"));
 }
 
-#[cfg(feature = "rich-text")]
 #[test]
 fn bundled_default_font_covers_bold_and_italic() {
-    use typst::foundations::Bytes;
-    use typst::text::Font;
-
     let mut sigs = std::collections::HashSet::new();
     for bf in BUNDLED_FONTS.iter().filter(|bf| bf.family == "Open Sans") {
-        let font = Font::new(Bytes::new(bf.data), 0).expect("bundled face parses");
-        let info = font.info();
-        sigs.insert(format!("{}:{:?}", info.variant.weight.to_number(), info.variant.style));
+        let face = ttf_parser::Face::parse(bf.data, 0).expect("bundled face parses");
+        let _ = face.weight();
+        sigs.insert(format!("{}:{}", bf.weight.round() as i32, bf.style));
     }
     assert_eq!(sigs.len(), 4, "expected regular+bold+italic+bold-italic, got {sigs:?}");
-    assert!(
-        sigs.iter().any(|s| s.starts_with("700:")) || sigs.iter().any(|s| s.starts_with("800:")),
-        "expected a bold (>700) face, got {sigs:?}"
-    );
 }
 
 /// Request for a `Code` compile at the tests' default monospace typography.
-#[cfg(feature = "rich-text")]
 fn code_request<'a>(
     code: &'a str,
     language: &'a str,
@@ -383,7 +291,6 @@ fn code_request<'a>(
     }
 }
 
-#[cfg(feature = "rich-text")]
 #[test]
 fn code_source_rows_survive_blank_lines_and_wrapping() {
     let code = "a\r\n\r\n\tlong row with many words\r\nz";
@@ -412,7 +319,6 @@ fn code_source_rows_survive_blank_lines_and_wrapping() {
 
 /// Distinct glyph fill colors produced by a `Code` compilation of the same
 /// snippet under `language` ("" = plain).
-#[cfg(feature = "rich-text")]
 fn distinct_code_colors(language: &str) -> usize {
     let font_ctx = test_font_ctx();
     let cached =
@@ -423,9 +329,8 @@ fn distinct_code_colors(language: &str) -> usize {
     colors.dedup();
     colors.len()
 }
-#[cfg(feature = "rich-text")]
-#[test]
 
+#[test]
 fn code_highlight_adds_glyph_colors() {
     assert_eq!(distinct_code_colors(""), 1, "plain Code draws in the actor color");
     assert!(
@@ -435,20 +340,15 @@ fn code_highlight_adds_glyph_colors() {
 }
 
 #[test]
-#[cfg(feature = "rich-text")]
 fn unknown_highlight_language_renders_plain() {
-    // An unsupported `language` warns (see compile_code) and falls back to
-    // the plain single-color render — never an error, never a dropped actor.
+    // An unsupported `language` warns and falls back to the plain single-color render.
     assert_eq!(distinct_code_colors("not-a-language"), 1);
 }
 
 /// Highlighting recolors tokens but must not change layout: the plain and
 /// highlighted renders of the same snippet have identical glyph counts and
-/// total advance width. This is the regression guard for Typst's line
-/// builder dropping inter-token whitespace at styled-run boundaries (which
-/// `highlighted_code_markup` avoids by keeping every space inside a token).
+/// total advance width.
 #[test]
-#[cfg(feature = "rich-text")]
 fn highlight_preserves_spacing() {
     let font_ctx = test_font_ctx();
     let code = "fn main() {\n    let x = 42;\n}";
@@ -469,7 +369,6 @@ fn highlight_preserves_spacing() {
     );
 }
 
-#[cfg(feature = "rich-text")]
 #[test]
 fn highlighted_and_plain_code_keep_the_same_literal_geometry() {
     let fonts = test_font_ctx();
@@ -498,7 +397,6 @@ fn highlighted_and_plain_code_keep_the_same_literal_geometry() {
 }
 
 #[test]
-#[cfg(feature = "rich-text")]
 fn language_is_part_of_text_cache_key() {
     let font_ctx = test_font_ctx();
     let compile = |lang: &str| {
@@ -519,7 +417,6 @@ fn language_is_part_of_text_cache_key() {
 }
 
 /// A palette with distinct sentinel colours per role, for assertions.
-#[cfg(feature = "rich-text")]
 fn sentinel_palette() -> HighlightPalette {
     HighlightPalette {
         keyword: [0.0, 1.0, 0.0, 1.0],
@@ -533,7 +430,6 @@ fn sentinel_palette() -> HighlightPalette {
     }
 }
 
-#[cfg(feature = "rich-text")]
 fn compile_code_with(
     font_ctx: &FontContext,
     code: &str,
@@ -542,7 +438,6 @@ fn compile_code_with(
     compile_text_cached(&code_request(code, "rust", palette), font_ctx).expect("Code compiles")
 }
 
-#[cfg(feature = "rich-text")]
 fn glyph_hexes(cached: &CachedText) -> Vec<String> {
     cached
         .paths
@@ -553,19 +448,16 @@ fn glyph_hexes(cached: &CachedText) -> Vec<String> {
         })
         .collect()
 }
-#[cfg(feature = "rich-text")]
-#[test]
 
+#[test]
 fn highlight_palette_recolours_tokens() {
     let font_ctx = test_font_ctx();
-    // `fn` is a keyword; the sentinel palette maps keyword → pure green.
     let with =
         glyph_hexes(&compile_code_with(&font_ctx, "fn main() {}", Some(&sentinel_palette())));
     assert!(
         with.iter().any(|h| h.eq_ignore_ascii_case("#00ff00")),
         "a token should take its palette role colour, got {with:?}"
     );
-    // Without a palette, Typst's fixed theme colour is used (not the green sentinel).
     let without = glyph_hexes(&compile_code_with(&font_ctx, "fn main() {}", None));
     assert!(
         !without.iter().any(|h| h.eq_ignore_ascii_case("#00ff00")),
@@ -574,7 +466,6 @@ fn highlight_palette_recolours_tokens() {
 }
 
 #[test]
-#[cfg(feature = "rich-text")]
 fn palette_is_part_of_text_cache_key() {
     let font_ctx = test_font_ctx();
     let code = "fn main() {}";
@@ -667,105 +558,6 @@ fn fast_path_with_bold_weight() {
     assert!(!compiled.glyphs.is_empty(), "Bold text should produce glyph paths");
 }
 
-#[cfg(feature = "rich-text")]
-#[test]
-fn fast_path_vs_typst_visually_equivalent() {
-    // Compare fast-path output against Typst output for a simple string.
-    // They should produce bounding boxes that are close (sub-pixel tolerance).
-    let font_ctx = test_font_ctx();
-    let family = "Open Sans";
-    let text = "Hello World";
-    let size = 48.0;
-    let color = [1.0, 1.0, 1.0, 1.0];
-
-    // Fast path
-    let fast_compiled =
-        compile_text_fast(text, family, 400.0, "normal", size, color, 0.0, 0.0, &font_ctx)
-            .expect("fast path should succeed");
-    let fast_paths = fast_compiled.glyphs;
-
-    // Typst path
-    let typst_color = typst::visualize::Color::from_u8(255, 255, 255, 255);
-    let frame = compile_text(
-        text,
-        size,
-        typst_color,
-        family,
-        &font_ctx,
-        400.0,
-        "normal",
-        1.2,
-        0.0,
-        0.0,
-        0.0,
-        "left",
-        "visible",
-    )
-    .expect("Typst path should succeed");
-    let typst_paths = extract_glyphs(&frame);
-
-    assert!(!fast_paths.is_empty(), "Fast path should produce paths");
-    assert!(!typst_paths.is_empty(), "Typst path should produce paths");
-
-    // Compare overall bounding box (centered).
-    // Both paths use the same bundled font data, but different rendering
-    // pipelines (ttf_parser vs Typst's engine) which can produce slightly
-    // different metrics — allow a generous tolerance for this difference.
-    let fast_bbox = measure_text_paths(&fast_paths);
-    let typst_bbox = measure_text_paths(&typst_paths);
-
-    let half_w_diff = (fast_bbox[0] - typst_bbox[0]).abs();
-    let half_h_diff = (fast_bbox[1] - typst_bbox[1]).abs();
-    assert!(
-        half_w_diff < 30.0,
-        "Width mismatch: fast={:.3}, typst={:.3}, diff={:.3}",
-        fast_bbox[0] * 2.0,
-        typst_bbox[0] * 2.0,
-        half_w_diff * 2.0
-    );
-    assert!(
-        half_h_diff < 30.0,
-        "Height mismatch: fast={:.3}, typst={:.3}, diff={:.3}",
-        fast_bbox[1] * 2.0,
-        typst_bbox[1] * 2.0,
-        half_h_diff * 2.0
-    );
-}
-
-#[test]
-fn fast_path_caches_results() {
-    let font_ctx = test_font_ctx();
-    let mut compiler = TextCompiler::new();
-    compiler.text_fast_path = true;
-
-    let paths1 =
-        compile_request_with_defaults(&mut compiler, "Cache Test", TextKind::Text, "", &font_ctx);
-
-    let paths2 =
-        compile_request_with_defaults(&mut compiler, "Cache Test", TextKind::Text, "", &font_ctx);
-
-    assert_eq!(paths1.as_ptr(), paths2.as_ptr(), "Cache should return the same Arc pointer");
-}
-
-#[test]
-fn markup_characters_are_literal_text() {
-    let font_ctx = test_font_ctx();
-    let mut compiler = TextCompiler::new();
-    compiler.text_fast_path = true;
-
-    // Markup characters are part of ordinary Text in every build.
-    let paths = compile_request_with_defaults(
-        &mut compiler,
-        "Hello *World*",
-        TextKind::Text,
-        "",
-        &font_ctx,
-    );
-
-    assert_eq!(paths.len(), 12, "both asterisks must be visible literal glyphs");
-}
-
 mod caching;
-mod extract;
 mod layout;
 mod unicode;

@@ -43,7 +43,7 @@ impl World {
     ///
     /// The single identity-initialization path shared by [`World::spawn`],
     /// [`World::spawn_replacing`] and [`World::set_identity`]; it also clears
-    /// any capability override. The `Highlight`/`Equation` tier condition lives
+    /// any capability override. The `Highlight`/`Math` tier condition lives
     /// here once instead of in each caller.
     pub(crate) fn apply_identity(&mut self, id: EntityId, actor_type: &str) {
         self.ensure_len();
@@ -63,10 +63,7 @@ impl World {
         {
             self.ensure_text(id);
         }
-        if actor_type == "Fragment"
-            || actor_type == "Equation"
-            || caps.child_processing == animatix_core::caps::ChildProcessingKind::Equation
-        {
+        if caps.text == Some(crate::timeline::TextKind::Math) {
             self.ensure_highlight(id);
         }
     }

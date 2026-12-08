@@ -589,7 +589,7 @@ cards: Grid, size: ({width}, auto), cols: 2, gap: 18, padding: 12, at: (600, 420
   first: Col, size: fill, padding: 12, gap: 8 {{
     first_body: Col, size: fill, gap: 4 {{
       chinese: Text, text: "嵌套网格中的文字应当根据最终单元格宽度换行，并把真实高度反馈给上层容器。", font_size: 18, transform: (1, 0.15, 0.25, 1, 4, -3)
-      formula: Typst, text: "$x^2 + frac(a, b)$", font_size: 18
+      formula: Math, text: "x^2 + frac(a, b)", font_size: 18
       explicit: Text, text: "Keep the authored width", font_size: 18, text_max_width: 64
       empty: Text, text: "", font_size: 18
     }}
@@ -607,7 +607,7 @@ cards: Grid, size: ({width}, auto), cols: 2, gap: 18, padding: 12, at: (600, 420
         let report = build(&source);
         assert!(
             report.diagnostics.iter().all(|diagnostic| !diagnostic.is_error()),
-            "Typst/math compilation or layout build failed: {:?}",
+            "Math/text compilation or layout build failed: {:?}",
             report.diagnostics
         );
         let timeline = report.output;
@@ -698,7 +698,7 @@ cards: Grid, size: ({width}, auto), cols: 2, gap: 18, padding: 12, at: (600, 420
             fallback_bounds.width(),
             report.diagnostics
         );
-        assert!(glyph_bounds("formula").height() > 0.0, "Typst formula should compile to paths");
+        assert!(glyph_bounds("formula").height() > 0.0, "Math formula should compile to paths");
 
         let text_id = timeline.world.get_id("chinese").expect("CJK text entity");
         assert_eq!(timeline.world.local_bounds(text_id), None);

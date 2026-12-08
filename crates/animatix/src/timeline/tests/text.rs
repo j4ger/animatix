@@ -444,16 +444,16 @@ t: Text, text: "Hardware Stream", at: (300, 200), font_size: 32
 }
 
 #[test]
-fn typst_highlight_emits_a_highlight_layer() {
+fn math_highlight_emits_a_highlight_layer() {
     let source = r#"
 #0s
-t: Typst, text: "$x^2$", at: (100, 100)
+t: Math, text: "x^2", at: (100, 100)
 
 #1s
-highlight(target: t, duration: 1s)
+highlight(target: t, blend: "normal", duration: 1s)
 "#;
     let timeline = build_output(source);
-    let track = timeline.world.tracks.get_id("t").expect("typst track");
+    let track = timeline.world.tracks.get_id("t").expect("math track");
     let asset_cache = crate::timeline::assets::AssetCache::default();
     let ctx = crate::primitives::EvaluateCtx {
         id: track,
@@ -483,7 +483,7 @@ highlight(target: t, duration: 1s)
         legend: None,
     };
 
-    let behavior = timeline.behavior_for_node(track, 2000).expect("typst behavior");
+    let behavior = timeline.behavior_for_node(track, 2000).expect("math behavior");
     let cmds = behavior.evaluate(&ctx, None).expect("eval success").expect("render commands");
 
     assert_eq!(cmds.len(), 2, "Expected HighlightLayer followed by Text command");

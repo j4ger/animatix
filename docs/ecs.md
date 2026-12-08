@@ -172,7 +172,7 @@ Rules:
 | `StyleTracks` | color/opacity/stroke/fill/gradient/blend/morph_options | every entity (`RequiredStore<StyleTracks>`) |
 | `ShapeTracks` | shape type, from/to and named endpoint tracks, arc, points, commands, vector paths | optional (`ComponentStore<ShapeTracks>`; falls back to `default_shape`) |
 | `TextTracks` | text content, typography, paths, metrics, split reveal | optional (`ComponentStore<TextTracks>`; falls back to `default_text`) |
-| `HighlightTracks` | equation highlight color/opacity/padding/radius/blend | optional (`ComponentStore<HighlightTracks>`; falls back to `default_highlight`) |
+| `HighlightTracks` | `Math` highlight color/opacity/padding/radius/blend and per-term highlights | optional (`ComponentStore<HighlightTracks>`; falls back to `default_highlight`) |
 | `PropertyPlan` | extension/registry property slots | every entity (`RequiredStore<PropertyPlan>`) |
 | `TaggedTracksComponent` | tagged-union property tracks by canonical name | every entity (`RequiredStore<TaggedTracksComponent>`) |
 | `PlotPayload` | plot curves, surfaces, fields, domains, axis options | optional (`ComponentStore<PlotPayload>`) |
@@ -202,7 +202,7 @@ scans; `caps_overrides` remains available for extension overrides with `World::s
 providing $O(1)$ indexable lookup of `BehaviorDef` in `BehaviorRegistry`.
 `TextTracks`, `ShapeTracks`, and `HighlightTracks` are optional component stores populated
 only when an entity's behavior family requires them (`ShapeTracks` for vector shapes, `TextTracks`
-for text/code/math/equation/captions, `HighlightTracks` for equation actors). Fallback static default
+for `Text`/`Code`/`Math`/`Counter`/`Captions`, `HighlightTracks` for `Math` actors). Fallback static default
 tracks (`default_shape`, `default_text`, `default_highlight`) serve unchanged read accessors when absent.
 The former monolithic `PrimitivePayload` enum is split into dedicated optional component stores
 (`ComponentStore<PlotPayload>`, `ComponentStore<SvgPayload>`, `ComponentStore<ImagePayload>`),
@@ -291,17 +291,15 @@ The behavior layer decouples actor identity and lifecycle from monolithic trait 
   - `source: BehaviorSource` (`Family(FamilyBehavior)` for built-ins, `Extension(Arc<dyn Primitive>)` for plugins)
 
 #### Family Systems (`timeline/behavior/builtin/`)
-Built-in primitives are organized into family systems under `timeline/behavior/builtin/`:
+Built-in primitives are organized into 8 domain family systems under `timeline/behavior/builtin/`:
 1. **`shape`**: Vector shape geometry rendering and state evaluation (`Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`).
-2. **`text`**: Typographic rendering and font compilation (`Text`, `Code`, `Math`, `Typst`, `Counter`).
-3. **`media`**: Asset and streaming payloads (`Image`, `Svg`, `Audio`).
+2. **`text`**: Typographic rendering, font compilation, `Math` OpenType layout, and `Code` syntax highlighting (`Text`, `Code`, `Math`, `Counter`).
+3. **`media`**: Asset and streaming payloads (`Image`, `Svg`, `Audio`, `Video`, `Snapshot`, `Emitter`).
 4. **`plot`**: Mathematical function and coordinate plotting (`Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`).
-5. **`container`**: Layout-constrained flex containers (`Row`, `Col`, `Grid`, `Stack`) and structural grouping (`Group`).
+5. **`container`**: Layout-constrained flex containers (`Row`, `Col`, `Grid`, `Stack`), structural grouping (`Group`), and `Anchor`.
 6. **`effect`**: GPU shader compositing and offscreen scopes (`Filter`, `Mask`).
-7. **`equation`**: Math equation layout containers and fragment animations (`Equation`, `Fragment`).
-8. **`captions`**: Speech-synchronized subtitles and cues (`Captions`, `Cue`).
-9. **`annotation`**: Targeted UI and diagram elements (`Callout`, `Legend`, `Connector`).
-10. **`group`**: Structural scene-graph hierarchy grouping without layout constraints.
+7. **`captions`**: Speech-synchronized subtitles and cues (`Captions`, `Cue`).
+8. **`annotation`**: Targeted UI and diagram elements (`Callout`, `Legend`, `Connector`).
 
 #### Direct Function Pointers vs. Extension Adapter
 - **Built-in primitives**: Execute via direct, unboxed function pointers stored in `FamilyBehavior`:

@@ -3,8 +3,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
-#[cfg(feature = "rich-text")]
-use super::{Bytes, Font};
 use super::{FontContext, FontSetId};
 
 // System glyph-fallback fonts
@@ -46,8 +44,6 @@ fn cached_source_matches(
 
 const FACE_DATA_CACHE_CAP: usize = 512;
 const CHAR_FACE_CACHE_CAP: usize = 8192;
-#[cfg(feature = "rich-text")]
-const TYPST_FONT_CACHE_CAP: usize = 512;
 
 fn evict_font_cache<K, V>(cache: &mut HashMap<K, V>, cap: usize)
 where
@@ -66,14 +62,6 @@ fn face_data_cache() -> &'static std::sync::Mutex<HashMap<(FontSetId, String), C
     static CACHE: std::sync::OnceLock<
         std::sync::Mutex<HashMap<(FontSetId, String), CachedFaceData>>,
     > = std::sync::OnceLock::new();
-    CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
-}
-
-#[cfg(feature = "rich-text")]
-/// Process-wide cache: content font environment and stable ordered position → Typst font.
-fn typst_font_cache() -> &'static std::sync::Mutex<HashMap<(FontSetId, usize), Font>> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<HashMap<(FontSetId, usize), Font>>> =
-        std::sync::OnceLock::new();
     CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
 }
 
@@ -172,88 +160,6 @@ pub(super) fn probe_char_face(font_ctx: &FontContext, ch: char) -> Option<fontdb
     cache.insert(key, found);
     evict_font_cache(&mut cache, CHAR_FACE_CACHE_CAP);
     found.and_then(|position| db.faces().nth(position).map(|face| face.id))
-}
-
-#[cfg(feature = "rich-text")]
-/// Construct (or fetch from cache) a Typst font for a system face.
-pub(super) fn cached_typst_font(font_ctx: &FontContext, id: fontdb::ID) -> Option<Font> {
-    let mut cache = typst_font_cache().lock().unwrap();
-    let position = font_ctx.db.faces().position(|face| face.id == id)?;
-    let key = (font_ctx.font_set_id, position);
-    if let Some(font) = cache.get(&key) {
-        return Some(font.clone());
-    }
-    let data = cached_face_data(font_ctx, id)?;
-    let index = font_ctx.db.face(id)?.index;
-    let font = Font::new(Bytes::new(data), index)?;
-    cache.insert(key, font.clone());
-    evict_font_cache(&mut cache, TYPST_FONT_CACHE_CAP);
-    let mut retained: usize = cache.values().map(|font| font.data().len()).sum();
-    const BYTE_CAP: usize = 128 * 1024 * 1024;
-    if retained > BYTE_CAP {
-        let keys: Vec<_> = cache.keys().cloned().collect();
-        for key in keys {
-            if retained <= BYTE_CAP {
-                break;
-            }
-            if let Some(font) = cache.remove(&key) {
-                retained -= font.data().len();
-            }
-        }
-    }
-    Some(font)
-}
-
-#[cfg(feature = "rich-text")]
-/// Collect Typst fonts covering characters of `content` the primary family
-/// cannot render (CJK, Cyrillic, ...), without requiring `font_family`.
-/// Bounded at 8 fallback faces per compile; results are cached per face id.
-pub(crate) fn collect_fallback_fonts(
-    font_ctx: &FontContext,
-    content: &str,
-    primary_family: &str,
-    primary_weight: f32,
-    primary_style: &str,
-) -> Vec<Font> {
-    // Resolve the primary face through shared, bounded cached bytes.
-    let fontdb_style = match primary_style {
-        "italic" | "oblique" => fontdb::Style::Italic,
-        _ => fontdb::Style::Normal,
-    };
-    let primary_id = font_ctx.db.query(&fontdb::Query {
-        families: &[fontdb::Family::Name(primary_family)],
-        weight: fontdb::Weight(primary_weight.round() as u16),
-        style: fontdb_style,
-        ..Default::default()
-    });
-    let primary = primary_id.and_then(|id| {
-        let index = font_ctx.db.face(id)?.index;
-        let data = cached_face_data(font_ctx, id)?;
-        Some((data, index))
-    });
-
-    let mut ids: Vec<fontdb::ID> = Vec::new();
-    for ch in content.chars() {
-        if ch.is_whitespace() {
-            continue;
-        }
-        let covered = primary
-            .as_ref()
-            .map(|(data, index)| face_covers_char(data, *index, ch))
-            .unwrap_or(false);
-        if covered {
-            continue;
-        }
-        if let Some(id) = probe_char_face(font_ctx, ch)
-            && !ids.contains(&id)
-        {
-            ids.push(id);
-        }
-        if ids.len() >= 8 {
-            break;
-        }
-    }
-    ids.iter().filter_map(|id| cached_typst_font(font_ctx, *id)).collect()
 }
 
 /// Resolve an entire grapheme against one face. A scalar-by-scalar probe can

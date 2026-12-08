@@ -1,30 +1,31 @@
 use animatix_core::error::RenderError;
 
-use crate::fast_layout::{HardwareTextLayout, compile_text_fast, compile_text_fast_wrapped};
+use crate::code_highlight::HighlightPalette;
+use crate::fast_layout::{
+    HardwareTextLayout, compile_code_fast, compile_text_fast, compile_text_fast_wrapped,
+};
 use crate::font_context::FontContext;
-use crate::request::{TextCacheKey, TextCompileRequest, TextStyle};
-use crate::typst_world::{HighlightPalette, measure_text_paths};
+use crate::geometry::measure_text_paths;
+use crate::math::{compile_math, compile_math_grouped};
+use crate::request::{TextCacheKey, TextCompileRequest};
 use crate::{CompiledText, TextPath};
 
 /// Identifies the kind of text being compiled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TextKind {
-    /// Plain text.
+    /// Plain literal text.
     Text,
-    /// Typst math.
+    /// AsciiMath formula.
     Math,
-    /// Code text.
+    /// Syntax-highlighted code block.
     Code,
-    /// Typst markup.
-    Typst,
 }
 
 /// Default font size used when a text primitive has no `font_size` property.
-/// Code renders smaller by convention; Typst markup and math use the prose size.
 pub fn default_font_size(kind: TextKind) -> f32 {
     match kind {
         TextKind::Code => 24.0,
-        TextKind::Text | TextKind::Math | TextKind::Typst => 48.0,
+        TextKind::Text | TextKind::Math => 48.0,
     }
 }
 
@@ -34,32 +35,39 @@ pub struct CachedText {
     pub layout_metrics: Option<crate::TextLayoutMetrics>,
     /// Glyph paths, centered around the origin.
     pub paths: std::sync::Arc<[TextPath]>,
-    /// Font ascent in scene units (see [`CompiledText::ascent`]).
+    /// Font ascent in scene units.
     pub ascent: f32,
-    /// Font descent in scene units (see [`CompiledText::descent`]).
+    /// Font descent in scene units.
     pub descent: f32,
-    /// Baseline offset from center (see [`CompiledText::baseline_offset`]).
+    /// Baseline offset from center.
     pub baseline_offset: f32,
     /// Half size `[w/2, h/2]` as returned by [`measure_text_paths`].
     pub half_size: [f32; 2],
-    /// Optional hardware glyph layout for direct Vello draw_glyphs execution.
+    /// Optional hardware glyph layout for direct Vello `draw_glyphs` execution.
     pub hardware_layout: Option<std::sync::Arc<HardwareTextLayout>>,
 }
 
-/// Memoized grouped Typst output (the `Equation` path): glyph paths plus one
-/// range per authored fragment.
+/// Memoized grouped AsciiMath output: centered glyph paths plus one range per
+/// authored `@name{...}` term and layout metrics.
 #[derive(Clone)]
 pub struct CachedGroupedText {
-    /// Glyph paths in draw order, as returned by the rich text compiler.
+    /// Glyph paths in draw order.
     pub glyphs: std::sync::Arc<[TextPath]>,
-    /// One range per authored fragment, indexing into [`Self::glyphs`].
+    /// One range per authored `@name{...}` term, indexing into [`Self::glyphs`].
     pub ranges: std::sync::Arc<[std::ops::Range<usize>]>,
-    /// Explicit term names, index-aligned with ranges for a named formula.
+    /// Explicit term names, index-aligned with [`Self::ranges`].
     pub names: std::sync::Arc<[String]>,
+    /// Font ascent in scene units.
+    pub ascent: f32,
+    /// Font descent in scene units.
+    pub descent: f32,
+    /// Baseline offset from center.
+    pub baseline_offset: f32,
+    /// Half size `[w/2, h/2]` as returned by [`measure_text_paths`].
+    pub half_size: [f32; 2],
 }
 
-/// Cache across `Timeline` rebuilds: unchanged GUI text costs a lookup,
-/// not another Typst compilation.
+/// Cache across `Timeline` rebuilds: unchanged GUI text costs a lookup.
 type TextCompileCache = std::collections::HashMap<TextCacheKey, std::sync::Arc<CachedText>>;
 
 #[cfg(not(test))]
@@ -76,8 +84,6 @@ fn with_compile_cache<R>(f: impl FnOnce(&mut TextCompileCache) -> R) -> R {
     f(&mut cache)
 }
 
-// Isolate tests so another test's clear or eviction cannot invalidate Arc
-// identity checks in compile_cache_keys_on_wrapping_params.
 #[cfg(test)]
 thread_local! {
     static TEST_COMPILE_CACHE: std::cell::RefCell<TextCompileCache> =
@@ -89,8 +95,6 @@ fn with_compile_cache<R>(f: impl FnOnce(&mut TextCompileCache) -> R) -> R {
     TEST_COMPILE_CACHE.with(|cache| f(&mut cache.borrow_mut()))
 }
 
-/// Process-wide memo for grouped (Equation) compilations, keyed by the same
-/// [`TextCacheKey`] so the same font-set identity applies to both tables.
 type GroupedTextCache = std::collections::HashMap<TextCacheKey, std::sync::Arc<CachedGroupedText>>;
 
 #[cfg(not(test))]
@@ -119,11 +123,8 @@ fn with_grouped_cache<R>(f: impl FnOnce(&mut GroupedTextCache) -> R) -> R {
     TEST_GROUPED_CACHE.with(|cache| f(&mut cache.borrow_mut()))
 }
 
-/// Upper bound on memoized compilations; exceeding it drops roughly half to
-/// avoid a full-clear spike.
 const TEXT_COMPILE_CACHE_CAP: usize = 1000;
 
-/// Halve a memo table once it exceeds [`TEXT_COMPILE_CACHE_CAP`].
 fn evict_text_compile_cache<K, V>(cache: &mut std::collections::HashMap<K, V>)
 where
     K: Clone + Eq + std::hash::Hash,
@@ -136,9 +137,7 @@ where
     }
 }
 
-/// Drop memoized text compilations (also used by cold-build benchmarks).
-/// Font changes are isolated by content identity and do not require a global
-/// cache clear.
+/// Drop memoized text and grouped math compilations.
 pub fn clear_text_compile_cache() {
     with_compile_cache(|cache| cache.clear());
     with_grouped_cache(|cache| cache.clear());
@@ -149,63 +148,62 @@ pub fn text_compile_cache_len() -> usize {
     with_compile_cache(|cache| cache.len())
 }
 
-/// Number of memoized grouped (Equation) compilations (for tests and diagnostics).
+/// Number of memoized grouped math compilations (for tests and diagnostics).
 pub fn grouped_text_compile_cache_len() -> usize {
     with_grouped_cache(|cache| cache.len())
 }
 
-/// Look up a memoized compilation for `key`, cloning the cached entry.
 fn lookup_cached_text(key: &TextCacheKey) -> Option<std::sync::Arc<CachedText>> {
     with_compile_cache(|cache| cache.get(key).cloned())
 }
 
-/// Compile a request that missed the memo table: pick the fast or Typst route
-/// and produce centered glyph paths plus metrics. The caller memoizes the result.
 fn compile_uncached(
     request: &TextCompileRequest<'_>,
     font_ctx: &FontContext,
 ) -> Result<CompiledText, RenderError> {
-    if request.kind != TextKind::Text {
-        return crate::rich_capability::compile(request, font_ctx);
-    }
-    let style = &request.style;
-    // Ordinary Text is literal on every platform; its per-glyph color is
-    // applied by the engine, independently of geometry and text cache entries.
-    let color = [1.0, 1.0, 1.0, 1.0];
-    if request.max_width > 0.0 || request.max_lines.is_some() || request.content.contains('\n') {
-        compile_text_fast_wrapped(
-            request.content,
-            style.font_family,
-            style.font_weight,
-            style.font_style,
-            style.font_size,
-            style.line_height,
-            color,
-            style.letter_spacing,
-            style.word_spacing,
-            font_ctx,
-            request.max_width,
-            request.max_lines,
-            request.text_align,
-            request.overflow,
-        )
-    } else {
-        compile_text_fast(
-            request.content,
-            style.font_family,
-            style.font_weight,
-            style.font_style,
-            style.font_size,
-            color,
-            style.letter_spacing,
-            style.word_spacing,
-            font_ctx,
-        )
+    match request.kind {
+        TextKind::Code => compile_code_fast(request, font_ctx),
+        TextKind::Math => compile_math(request, font_ctx),
+        TextKind::Text => {
+            let style = &request.style;
+            let color = [1.0, 1.0, 1.0, 1.0];
+            if request.max_width > 0.0
+                || request.max_lines.is_some()
+                || request.content.contains('\n')
+            {
+                compile_text_fast_wrapped(
+                    request.content,
+                    style.font_family,
+                    style.font_weight,
+                    style.font_style,
+                    style.font_size,
+                    style.line_height,
+                    color,
+                    style.letter_spacing,
+                    style.word_spacing,
+                    font_ctx,
+                    request.max_width,
+                    request.max_lines,
+                    request.text_align,
+                    request.overflow,
+                )
+            } else {
+                compile_text_fast(
+                    request.content,
+                    style.font_family,
+                    style.font_weight,
+                    style.font_style,
+                    style.font_size,
+                    color,
+                    style.letter_spacing,
+                    style.word_spacing,
+                    font_ctx,
+                )
+            }
+        },
     }
 }
 
-/// Measure a fresh compilation and memoize it under `key`, evicting when the
-/// table is full. Returns the stored entry.
 fn store_cached_text(key: TextCacheKey, compiled: CompiledText) -> std::sync::Arc<CachedText> {
     let half_size = measure_text_paths(&compiled.glyphs);
     let entry = std::sync::Arc::new(CachedText {
@@ -225,7 +223,7 @@ fn store_cached_text(key: TextCacheKey, compiled: CompiledText) -> std::sync::Ar
     entry
 }
 
-/// Memoize glyph paths and metrics for all text kinds.
+/// Memoize glyph paths and metrics for all text kinds (`Text`, `Code`, `Math`).
 pub fn compile_text_cached(
     request: &TextCompileRequest<'_>,
     font_ctx: &FontContext,
@@ -239,53 +237,18 @@ pub fn compile_text_cached(
     Ok(store_cached_text(key, compile_uncached(request, font_ctx)?))
 }
 
-/// Memoize Equation fragments (~2.5 ms/frame uncached; see
-/// `benches/equation_frame.rs`) using the [`compile_text_cached`] key layout.
-#[allow(clippy::too_many_arguments)] // Mirrors the compile_typst parameter set it wraps.
-pub fn compile_typst_grouped_cached(
-    typst_markup: &str,
-    font_size: f32,
-    color: [f32; 4],
-    font_family: &str,
+/// Memoize AsciiMath compilations with `@name{...}` term ranges and metrics.
+pub fn compile_math_grouped_cached(
+    request: &TextCompileRequest<'_>,
     font_ctx: &FontContext,
-    font_weight: f32,
-    font_style: &str,
-    line_height: f32,
-    letter_spacing: f32,
-    word_spacing: f32,
 ) -> Result<std::sync::Arc<CachedGroupedText>, RenderError> {
-    // Record the Equation path's fixed policy (unwrapped, left-aligned, visible)
-    // in a request so the grouped table shares the flat table's key space.
-    let request = TextCompileRequest {
-        code: Default::default(),
-        typst_sources: None,
-        kind: TextKind::Typst,
-        content: typst_markup,
-        language: "",
-        palette: None,
-        style: TextStyle {
-            font_family,
-            font_size,
-            font_weight,
-            font_style,
-            line_height,
-            letter_spacing,
-            word_spacing,
-            color,
-        },
-        max_width: 0.0,
-        max_lines: None,
-        text_align: "left",
-        overflow: "visible",
-        allow_fast_path: false,
-    };
     let key = request.cache_key(font_ctx);
 
     if let Some(hit) = with_grouped_cache(|cache| cache.get(&key).cloned()) {
         return Ok(hit);
     }
 
-    let entry = std::sync::Arc::new(crate::rich_capability::grouped(&request, font_ctx)?);
+    let entry = std::sync::Arc::new(compile_math_grouped(request, font_ctx)?);
     with_grouped_cache(|cache| {
         cache.insert(key, std::sync::Arc::clone(&entry));
         evict_text_compile_cache(cache);
@@ -297,11 +260,10 @@ pub fn compile_typst_grouped_cached(
 /// inputs survive `Timeline` rebuilds.
 #[derive(Clone)]
 pub struct TextCompiler {
-    /// Whether the plain-text fast path is enabled (default true); can be
-    /// disabled via `config { text_fast_path: false }`.
+    /// Legacy switch retained for `config { text_fast_path }` compatibility.
     pub text_fast_path: bool,
     /// Role→RGBA palette for `Code` syntax highlighting, derived from the active
-    /// colorscheme. `None` keeps Typst's fixed raw theme. Timeline-wide constant.
+    /// colorscheme.
     pub highlight_palette: Option<HighlightPalette>,
 }
 
@@ -315,15 +277,12 @@ impl Default for TextCompiler {
 }
 
 impl TextCompiler {
-    /// Create a new text compiler with fast path enabled.
+    /// Create a new text compiler.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Compile shared glyph paths through the cache. Include timeline policy in
-    /// the request ([`TextCompiler::text_fast_path`],
-    /// [`TextCompiler::highlight_palette`]) so callers share the
-    /// [`compile_text_cached`] key.
+    /// Compile shared glyph paths through the cache.
     pub fn compile_request(
         &self,
         request: &TextCompileRequest<'_>,

@@ -1,4 +1,4 @@
-//! Text family evaluation and build systems (Text, Math, Code, Typst, Counter).
+//! Text family evaluation and build systems (Text, Math, Code, Counter).
 
 use kurbo::Shape;
 
@@ -83,62 +83,243 @@ fn evaluate_text_kind(
             None
         };
 
-        let mut commands = Vec::new();
-        if kind == TextKind::Typst {
-            let hl_opacity =
-                ctx.highlight.map(|h| h.highlight_opacity.get(ctx.time_ms, 0.0)).unwrap_or(0.0);
-            if hl_opacity > 0.001 {
-                let highlight = ctx.highlight.unwrap();
-                let mut min_x = f64::INFINITY;
-                let mut max_x = f64::NEG_INFINITY;
-                let mut min_y = f64::INFINITY;
-                let mut max_y = f64::NEG_INFINITY;
-                for tp in paths.iter() {
-                    let b = tp.bounds;
-                    if b.area() == 0.0 {
-                        continue;
-                    }
-                    min_x = min_x.min(b.x0);
-                    max_x = max_x.max(b.x1);
-                    min_y = min_y.min(b.y0);
-                    max_y = max_y.max(b.y1);
-                }
-                if min_x.is_finite() && max_x.is_finite() {
-                    let hl_color_arr =
-                        highlight.highlight_color.get(ctx.time_ms, [0.3, 0.5, 1.0, 1.0]);
-                    let hl_padding = highlight.highlight_padding.get(ctx.time_ms, 4.0);
-                    let hl_radius = highlight.highlight_radius.get(ctx.time_ms, 3.0);
-                    let hl_blend = highlight.highlight_blend;
-
-                    let pad = hl_padding as f64;
-                    let hl_rect =
-                        kurbo::Rect::new(min_x - pad, min_y - pad, max_x + pad, max_y + pad);
-                    let hl_color = peniko::Color::from_rgba8(
-                        (hl_color_arr[0] * 255.0) as u8,
-                        (hl_color_arr[1] * 255.0) as u8,
-                        (hl_color_arr[2] * 255.0) as u8,
-                        255,
-                    );
-                    commands.push(RenderCommand::HighlightLayer {
-                        outline: f64::from(highlight.outline_at(ctx.time_ms)),
-                        rect: hl_rect,
-                        color: hl_color,
-                        blend: hl_blend,
-                        alpha: hl_opacity,
-                        corner_radius: hl_radius as f64,
-                    });
-                }
-            }
-        }
-        commands.push(RenderCommand::Text {
+        Ok(Some(vec![RenderCommand::Text {
             paths,
             fill_gradient,
             clip_path,
             tint_color,
             hardware_layout,
-        });
-        Ok(Some(commands))
+        }]))
     }
+}
+
+fn anchor_shift_x(anchor: &str, half_width: f32) -> f32 {
+    match anchor {
+        "left" => half_width,
+        "right" => -half_width,
+        _ => 0.0,
+    }
+}
+
+fn evaluate_math_paths_and_terms(
+    ctx: &EvaluateCtx,
+    text_ctx: Option<&mut TextCompileCtx>,
+    text: &crate::timeline::animation_track::TextTracks,
+    term_tracks: Option<&crate::timeline::animation_track::HighlightTracks>,
+    highlights: &mut Vec<RenderCommand>,
+) -> Result<(std::sync::Arc<[crate::renderer::types::TextPath]>, Option<kurbo::BezPath>), RenderError>
+{
+    let Some(text_ctx) = text_ctx else {
+        let (paths, clip) = text.evaluate_paths_and_clip(ctx.style, ctx.time_ms);
+        return Ok((std::sync::Arc::from(paths), clip));
+    };
+
+    let default_size = crate::renderer::text::default_font_size(TextKind::Math);
+    let values = crate::primitives::text_frame_values(ctx, text, default_size);
+    let font_family = if values.font_family.is_empty() {
+        crate::renderer::text::DEFAULT_FONT_FAMILY
+    } else {
+        values.font_family.as_str()
+    };
+    let compile_grouped = |content: &str| {
+        let request = crate::renderer::text::TextCompileRequest {
+            code: text.code_options,
+            kind: TextKind::Math,
+            content,
+            language: "",
+            palette: text_ctx.text_compiler.highlight_palette.as_ref(),
+            style: crate::renderer::text::TextStyle {
+                font_family,
+                font_size: values.font_size,
+                font_weight: values.font_weight,
+                font_style: &values.font_style,
+                line_height: values.line_height,
+                letter_spacing: values.letter_spacing,
+                word_spacing: values.word_spacing,
+                color: values.color,
+            },
+            max_width: values.max_width,
+            max_lines: None,
+            text_align: &values.text_align,
+            overflow: &values.overflow,
+            allow_fast_path: text_ctx.text_compiler.text_fast_path,
+        };
+        animatix_text::compile_math_grouped_cached(&request, text_ctx.font_context)
+    };
+
+    if values.content_override.is_none()
+        && let Some((_, source_text, target_text, raw_progress, easing)) = text
+            .text_content
+            .as_ref()
+            .and_then(|track| track.interpolation_segment(ctx.time_ms))
+            .filter(|(found_time, prev, found, _, _)| *found_time > ctx.time_ms && prev != found)
+    {
+        let progress = f64::from(crate::easing::apply_easing(raw_progress, *easing));
+        let from = compile_grouped(source_text)?;
+        let to = compile_grouped(target_text)?;
+        let anchor_from = anchor_shift_x(&values.text_anchor, from.half_size[0]);
+        let anchor_to = anchor_shift_x(&values.text_anchor, to.half_size[0]);
+        let mut morphed = crate::timeline::morph::tween_formula(
+            &from,
+            &to,
+            progress,
+            anchor_from,
+            anchor_to,
+            |name, glyphs, visibility| {
+                crate::timeline::morph::collect_term_highlight(
+                    name,
+                    glyphs,
+                    visibility,
+                    term_tracks,
+                    ctx.time_ms,
+                    highlights,
+                );
+            },
+        );
+        let clip =
+            crate::timeline::dispatch::apply_split_text_animation(&mut morphed, text, ctx.time_ms);
+        return Ok((std::sync::Arc::from(morphed), clip));
+    }
+
+    if term_tracks.is_some() {
+        if values.content.trim().is_empty() {
+            return Ok((std::sync::Arc::from([]), None));
+        }
+        let compiled = compile_grouped(&values.content)?;
+        let anchor_x = anchor_shift_x(&values.text_anchor, compiled.half_size[0]);
+        if text.char_progress.is_none() {
+            let paths: std::sync::Arc<[crate::renderer::types::TextPath]> = if anchor_x == 0.0 {
+                std::sync::Arc::clone(&compiled.glyphs)
+            } else {
+                let mut shifted = compiled.glyphs.to_vec();
+                for p in &mut shifted {
+                    p.translate((f64::from(anchor_x), 0.0));
+                }
+                std::sync::Arc::from(shifted)
+            };
+            for (index, name) in compiled.names.iter().enumerate() {
+                if let Some(glyphs) = compiled.ranges.get(index).and_then(|r| paths.get(r.clone()))
+                {
+                    crate::timeline::morph::collect_term_highlight(
+                        name,
+                        glyphs,
+                        1.0,
+                        term_tracks,
+                        ctx.time_ms,
+                        highlights,
+                    );
+                }
+            }
+            return Ok((paths, None));
+        }
+        let mut paths_vec = compiled.glyphs.to_vec();
+        if anchor_x != 0.0 {
+            for p in &mut paths_vec {
+                p.translate((f64::from(anchor_x), 0.0));
+            }
+        }
+        let clip = crate::timeline::dispatch::apply_split_text_animation(
+            &mut paths_vec,
+            text,
+            ctx.time_ms,
+        );
+        for (index, name) in compiled.names.iter().enumerate() {
+            if let Some(range) = compiled.ranges.get(index) {
+                let term_glyphs: Vec<_> = paths_vec
+                    .iter()
+                    .filter(|g| range.contains(&(g.char_idx as usize)))
+                    .cloned()
+                    .collect();
+                crate::timeline::morph::collect_term_highlight(
+                    name,
+                    &term_glyphs,
+                    1.0,
+                    term_tracks,
+                    ctx.time_ms,
+                    highlights,
+                );
+            }
+        }
+        return Ok((std::sync::Arc::from(paths_vec), clip));
+    }
+
+    evaluate_text_paths(ctx, text_ctx, TextKind::Math, default_size)
+}
+
+fn evaluate_math_kind(
+    ctx: &EvaluateCtx,
+    text_ctx: Option<&mut TextCompileCtx>,
+) -> Result<Option<Vec<RenderCommand>>, RenderError> {
+    let text = ctx.text.expect("math primitive requires text component");
+    let term_tracks = ctx.highlight.filter(|h| !h.terms.is_empty());
+    let mut highlights = Vec::new();
+    let (paths, clip_path) =
+        evaluate_math_paths_and_terms(ctx, text_ctx, text, term_tracks, &mut highlights)?;
+    if paths.is_empty() {
+        return Ok(None);
+    }
+
+    if let Some(highlight) = ctx.highlight {
+        let hl_opacity = highlight.highlight_opacity.get(ctx.time_ms, 0.0);
+        if hl_opacity > 0.001
+            && let Some(bounds) = paths
+                .iter()
+                .filter(|tp| tp.opacity > 0.0 && tp.color[3] > 0 && tp.bounds.area() > 0.0)
+                .map(|tp| tp.bounds)
+                .reduce(|a, b| a.union(b))
+        {
+            let hl_color_arr = highlight.highlight_color.get(ctx.time_ms, [0.3, 0.5, 1.0, 1.0]);
+            let hl_padding = f64::from(highlight.highlight_padding.get(ctx.time_ms, 4.0).max(0.0));
+            let hl_radius = f64::from(highlight.highlight_radius.get(ctx.time_ms, 3.0).max(0.0));
+            let [r, g, b, a] = animatix_text::f32_color_to_rgba8(&hl_color_arr);
+            highlights.push(RenderCommand::HighlightLayer {
+                outline: f64::from(highlight.outline_at(ctx.time_ms)),
+                rect: bounds.inflate(hl_padding, hl_padding),
+                color: peniko::Color::from_rgba8(r, g, b, a),
+                blend: highlight.highlight_blend,
+                alpha: hl_opacity,
+                corner_radius: hl_radius,
+            });
+        }
+    }
+
+    let fill_gradient = if ctx.style.fill_gradient.is_some() {
+        Some(Box::new(ctx.style.fill_gradient.get(ctx.time_ms, GradientSpec::default())))
+    } else {
+        None
+    };
+
+    let mut commands = Vec::with_capacity(highlights.len() + 1);
+    for cmd in &highlights {
+        if matches!(
+            cmd,
+            RenderCommand::HighlightLayer {
+                blend: peniko::Mix::Normal,
+                ..
+            }
+        ) {
+            commands.push(cmd.clone());
+        }
+    }
+    commands.push(RenderCommand::Text {
+        paths,
+        fill_gradient,
+        clip_path,
+        tint_color: None,
+        hardware_layout: None,
+    });
+    for cmd in highlights {
+        if !matches!(
+            cmd,
+            RenderCommand::HighlightLayer {
+                blend: peniko::Mix::Normal,
+                ..
+            }
+        ) {
+            commands.push(cmd);
+        }
+    }
+    Ok(Some(commands))
 }
 
 fn apply_code_focus(
@@ -190,12 +371,7 @@ pub fn evaluate_math(
     ctx: &EvaluateCtx,
     text_ctx: Option<&mut TextCompileCtx>,
 ) -> Result<Option<Vec<RenderCommand>>, RenderError> {
-    evaluate_text_kind(
-        ctx,
-        text_ctx,
-        TextKind::Math,
-        crate::renderer::text::default_font_size(TextKind::Math),
-    )
+    evaluate_math_kind(ctx, text_ctx)
 }
 
 /// Evaluate draw commands for a `Code` actor.
@@ -208,19 +384,6 @@ pub fn evaluate_code(
         text_ctx,
         TextKind::Code,
         crate::renderer::text::default_font_size(TextKind::Code),
-    )
-}
-
-/// Evaluate draw commands for a `Typst` actor.
-pub fn evaluate_typst(
-    ctx: &EvaluateCtx,
-    text_ctx: Option<&mut TextCompileCtx>,
-) -> Result<Option<Vec<RenderCommand>>, RenderError> {
-    evaluate_text_kind(
-        ctx,
-        text_ctx,
-        TextKind::Typst,
-        crate::renderer::text::default_font_size(TextKind::Typst),
     )
 }
 
@@ -497,7 +660,11 @@ pub fn build_extra_text_named(
             Diagnostic::error(
                 DiagnosticCode::InvalidModifierValue,
                 DiagnosticPhase::Build,
-                format!("{e}"),
+                if ty == "Math" {
+                    format!("Math '{label}': {e}")
+                } else {
+                    format!("{e}")
+                },
             )
             .with_subject(label),
         );

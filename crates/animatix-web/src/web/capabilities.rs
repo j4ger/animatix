@@ -18,14 +18,10 @@ pub extern "C" fn runtime_bootstrap(nonce: u32) -> u32 {
 /// Called by the generated loader only after all requested chunks instantiated.
 #[wasm_bindgen]
 pub async fn activate_capabilities(required: u32) -> Result<(), JsError> {
-    let rich = FeatureMask::RICH_TEXT.bits();
     let media = (FeatureMask::IMAGE_DECODE | FeatureMask::SVG).bits();
     let encode = FeatureMask::RASTER_ENCODE.bits();
-    if required & !(rich | media | encode) != 0 {
+    if required & !(media | encode) != 0 {
         return Err(JsError::new("unsupported capability bits"));
-    }
-    if required & rich != 0 {
-        activate_rich().await.map_err(|error| JsError::new(&error))?;
     }
     if required & media != 0 {
         animatix::timeline::media_capability::activate()
@@ -36,17 +32,6 @@ pub async fn activate_capabilities(required: u32) -> Result<(), JsError> {
         activate_encode().await.map_err(|error| JsError::new(&error))?;
     }
     Ok(())
-}
-
-async fn activate_rich() -> Result<(), String> {
-    #[cfg(feature = "rich-text")]
-    {
-        animatix::renderer::text::activate_rich_capability().await
-    }
-    #[cfg(not(feature = "rich-text"))]
-    {
-        Err("rich text capability is not compiled in".to_string())
-    }
 }
 
 async fn activate_encode() -> Result<(), String> {

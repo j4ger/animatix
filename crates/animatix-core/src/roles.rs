@@ -26,7 +26,7 @@ pub const ROLES: &[(Role, &str)] = &[
 ];
 
 /// Actor types covered by the built-in role property.
-pub const ROLE_ACTORS: &[&str] = &["Text", "Typst", "Math", "Counter", "PlotCurve"];
+pub const ROLE_ACTORS: &[&str] = &["Text", "Math", "Counter", "PlotCurve"];
 
 /// Numeric layout values supplied by every scene style.
 pub const STYLE_TOKENS: &[&str; 4] = &["margin", "gap", "inset", "radius"];

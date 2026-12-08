@@ -30,8 +30,9 @@ GUI / CLI / Web → animatix-render → animatix
 - `animatix-syntax` — the language front-end: tokenizer, parser, AST, module
   system, source write-back, symbol table, semantic diagnostics, and the
   property/type layer. Its contract tables derive from `animatix_core::builtins`.
-- `animatix-text` provides plain text shaping and optional Typst compilation
-  through the engine's `rich-text` feature.
+- `animatix-text` provides unified text shaping (`ttf-parser` + `rustybuzz`),
+  pure-Rust OpenType `MATH` formula layout (`Fira Math`), and lightweight
+  zero-regex syntax highlighting for `Code`.
 - `animatix` — the engine: timeline, build, evaluation, layout, persistence,
   the plugin host, and primitive behaviour. Its `renderer` module holds only
   frame vocabulary (`error`, `types`, `text`). Evaluation emits a
@@ -181,7 +182,7 @@ and rebuild paths do not fall back to those values.
 Actor evaluation and build-time customization are decoupled from monolithic trait objects:
 - **`BehaviorId`**: A compact integer stored on every entity (`RequiredStore<BehaviorId>`). Enabled `BUILT_INS` rows define the initial IDs in canonical order; runtime plugins receive IDs after those rows in registration order.
 - **`BehaviorDef`**: Immutable behavior descriptor registered in `BehaviorRegistry`, containing capability projections (`ActorCaps`), the family function pointers or extension adapter, and the evaluation source.
-- **Family Systems (`timeline/behavior/builtin/`)**: Built-ins are organized into 10 domain family systems (`shape`, `text`, `media`, `plot`, `container`, `effect`, `equation`, `captions`, `annotation`, `group`). Built-in behaviors evaluate through direct, unboxed function pointers (`EvaluateFn`, `BuildExtraFn`), eliminating dynamic dispatch overhead on frame hot paths.
+- **Family Systems (`timeline/behavior/builtin/`)**: Built-ins are organized into 8 domain family systems (`shape`, `text`, `media`, `plot`, `container`, `effect`, `captions`, `annotation`). Built-in behaviors evaluate through direct, unboxed function pointers (`EvaluateFn`, `BuildExtraFn`), eliminating dynamic dispatch overhead on frame hot paths.
 - **Extension Adapter**: Plugins implement `Primitive` and are adapted as `BehaviorSource::Extension(Arc<dyn Primitive>)`, keeping extension build and evaluation calls behind the host-owned behavior descriptor.
 - **Tree Recursion**: Frame evaluation retains hierarchical tree traversal (`render_actor_node_by_id`) to support static subtree caching, hierarchical coordinate/camera accumulation, and offscreen compositing order for content filters, backdrop filters, and masks.
 
@@ -385,7 +386,7 @@ Unorm view; egui's registered texture is updated when the active target changes.
 
 `resource_paths::resource_kind` classifies authored paths for native source
 binding and Web prefetch. A media path uses its source file or the literal
-argument's source. Code, Typst, and project fonts use the project entry even
+argument's source. `Code` source/diff files and project fonts use the project entry even
 through component defaults and forwarding. Native reads files; Web resolves
 URLs and fetches the same references before installing the document.
 
@@ -995,7 +996,7 @@ crates/
 │       ├── walk.rs        # Shared AST traversal primitives
 │       └── module/        # Module system (discovery, expand, rewrite)
 │
-├── animatix-text/         # Typst/fontdb text compilation service
+├── animatix-text/         # Pure-Rust text shaping, OpenType MATH, and Code highlight service
 ├── animatix/              # Runtime engine — timeline, build/evaluate, primitives
 │   └── src/
 │       ├── lib.rs         # Re-exports syntax modules
@@ -1021,8 +1022,9 @@ crates/
 
 The browser player is distributed as one SDK package with a `runtime-manifest.json`
 that identifies the versioned engine modules, font faces, and optional capability
-chunks. Playback loads the shared runtime; rich text, media decoding, and raster
-encoding are activated on demand. This is one runtime with lazy capabilities,
+chunks. Playback loads the shared base runtime (including text shaping, `Math`,
+and `Code`); media decoding (images and SVG) and raster encoding are activated
+on demand. This is one runtime with lazy capabilities,
 not separate slim/assets/full engines. Scene loading prepares imports, assets,
 fonts, and required capabilities before building the replacement document.
 

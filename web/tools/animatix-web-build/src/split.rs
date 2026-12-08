@@ -53,7 +53,6 @@ pub fn emit(
 
 fn capability(name: &str) -> Result<(&'static str, u32), Box<dyn std::error::Error>> {
     match name {
-        "rich" => Ok(("rich_text", FeatureMask::RICH_TEXT.bits())),
         "media" => Ok(("media", (FeatureMask::IMAGE_DECODE | FeatureMask::SVG).bits())),
         "encode" => Ok(("raster_encode", FeatureMask::RASTER_ENCODE.bits())),
         other => Err(format!("unknown capability partition '{other}'").into()),
@@ -89,8 +88,9 @@ mod tests {
 
     #[test]
     fn unknown_and_duplicate_partitions_cannot_silently_ship() {
-        assert_eq!(capability("rich").unwrap(), ("rich_text", 1));
         assert_eq!(capability("media").unwrap(), ("media", 6));
+        assert_eq!(capability("encode").unwrap(), ("raster_encode", 8));
+        assert!(capability("rich").is_err());
         assert!(capability("typo").is_err());
     }
 }

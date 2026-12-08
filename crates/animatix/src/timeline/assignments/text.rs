@@ -40,7 +40,6 @@ pub(crate) fn recompile_text_at_assignment(
             crate::renderer::text::TextKind::Text
         },
         Some(crate::timeline::TextKind::Code) => crate::renderer::text::TextKind::Code,
-        Some(crate::timeline::TextKind::Typst) => crate::renderer::text::TextKind::Typst,
         Some(crate::timeline::TextKind::Math) => crate::renderer::text::TextKind::Math,
         _ => return Ok(()),
     };
@@ -70,7 +69,6 @@ pub(crate) fn recompile_text_at_assignment(
     };
     let request = TextCompileRequest {
         code: text.code_options,
-        typst_sources: text.typst_sources.as_ref(),
         kind: text_kind,
         content: &target_text,
         language: &language,

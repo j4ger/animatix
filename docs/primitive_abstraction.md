@@ -20,11 +20,10 @@ concerns have these current dispatch paths:
 | Concern | Entry point | Notes |
 |---|---|---|
 | Per-actor drawing | `BehaviorDef` family dispatch | `scene_eval::evaluate_node` dispatches; `Primitive::evaluate` serves as the extension-adapter surface. |
-| Child rendering | `ChildProcessing` capability dispatch | `scene_eval::render_node_children` matches the parent capability and routes to the Timeline implementation for content filters, backdrop filters, Mask, Equation, Captions, or generic children. `Primitive::render_children_by_id` remains a public helper, but the scene evaluator does not currently call it. |
+| Child rendering | `ChildProcessing` capability dispatch | `scene_eval::render_node_children` matches the parent capability and routes to the Timeline implementation for content filters, backdrop filters, Mask, Captions, or generic children. `Primitive::render_children_by_id` remains a public helper, but the scene evaluator does not currently call it. |
 | Mask clip geometry | Child `BehaviorDef` evaluation | The current mask path evaluates the clip child, collects path commands, and composes transforms; it does not call `Primitive::clip_path`. That method and its native adapter callback remain available, and the callback has a direct test. |
-| Equation fragments | `BehaviorDef` family dispatch | `Primitive::equation_fragment` serves as the extension-adapter surface. |
 | Identity | `World` component identity | `World::actor_type` plus the `BehaviorId` component; `set_identity` derives the capability projection. No per-actor aggregate struct. |
-| Native extensions | `crates/animatix-plugin-api` + `extension_native_plugin/` | `repr(C)` callbacks: `build`, `evaluate`, `handle_assignment`, `finalize_container_build`, `default_props`, `default_color_key`, `clip_path`, `equation_fragment` (ABI snapshot 10). |
+| Native extensions | `crates/animatix-plugin-api` + `extension_native_plugin/` | `repr(C)` callbacks: `build`, `evaluate`, `handle_assignment`, `finalize_container_build`, `default_props`, `default_color_key`, `clip_path` (ABI snapshot 10). |
 
 Invariants are pinned by tests: `every_built_track_identity_is_consistent`
 (`timeline/tests/build/graph.rs`), `registry_matches_primitives` / `child_processing_capabilities_cover_special_containers`
@@ -47,10 +46,6 @@ them without a concrete driver.
     `wgpu::Texture` / `TextureView`. Trait objects have no stable
     C vtable, and `vello`/`wgpu` ownership, threading, and version coupling
     cannot cross.
-  - **Typst compilation (`Equation`).** `compile_typst_grouped_cached`
-    (`crates/animatix-text/src/lib.rs`) takes a `&FontContext` and returns an
-    `Arc<CachedGroupedText>` from a process-wide memo — all Rust types, and the
-    Typst engine has no C surface.
   - **Sub-scene readback.** The only image the ABI ingests is
     `NativeImageCommand` — a URL resolved from the asset cache
     (`crates/animatix-plugin-api/src/lib.rs`); there is deliberately no
@@ -58,17 +53,16 @@ them without a concrete driver.
     `RenderedFrame` carry `vello` types and a buffer park/reuse protocol.
 
   The host adapter is a hand-written mirror, and every new trait method needs a
-  callback plus an ABI bump. Plugins reuse the host's `Filter`/`Mask`/`Equation`
+  callback plus an ABI bump. Plugins reuse the host's `Filter`/`Mask`
   by declaring `child_processing`. The one route that *does* cross this boundary
   is **source text, not handles**: a plugin can ship WGSL plus a parameter
   schema and let the host compile and run it on its own device (see §6).
 - **Container strategy bodies live in `Timeline`, not the primitive.** The
-  built-in `render_children_by_id` overrides (`primitives/filter.rs`, `mask.rs`,
-  `equation.rs`) are one-line delegations to `Timeline::render_*_children_ctx`
-  (`timeline/scene_eval/containers/`). Moving the bodies into `primitives/*` would pull
-  `filter_backend` (a `&mut Option<&mut dyn FilterBackend>` with a nested
-  lifetime) and the Typst compiler into the primitive layer. The split is
-  intentional.
+  built-in `Filter` and `Mask` `render_children_by_id` paths delegate directly
+  to `Timeline::render_*_children_ctx` (`timeline/scene_eval/containers/`).
+  Moving the bodies into `primitives` would pull `filter_backend` (a
+  `&mut Option<&mut dyn FilterBackend>` with a nested lifetime) into the
+  primitive layer. The split is intentional.
 
 ## 3. Remaining gaps (ranked by leverage)
 
@@ -78,7 +72,7 @@ them without a concrete driver.
 | G2 | **Property system is kind-centric** | `Applicable::includes(&caps, ty)` and `allowed_property_indices(caps, actor_type)` gate applicability by kind; slots/defaults still come from `property_registry/` and `property_engine/`. | Built-in property applicability/defaults declared on the primitive; `kind` reduced to an internal cache key. |
 | G3 | **Overlapping taxonomies** | `ShapeKind`, `ActorCategory`, `PrimitiveCategory` (schema), `ChildProcessing`, `PrimitiveFamily` are mutually mapped and drift-pinned. | One capability description per primitive; the rest derived views. |
 | G4 | **Shape semantics partly outside the trait** | `vector_shape_uses_custom_path` / `exposes_tip_size` are `ShapeType` free functions for the GUI edit-vertices layer (`timeline/shapes/defaults.rs`). | Shape behaviour on the primitive (or `ShapeType` as a primitive view). |
-| G5 | **Child strategy is a closed enum** (declaration, not dispatch) | `ChildProcessingKind::{Generic,Filter,Backdrop,Mask,Equation,Captions}` is a closed set. The native plugin C ABI exposes Generic, Filter, Mask, and Equation. | Open strategy surface. Accepted as-is pending a real plugin need. |
+| G5 | **Child strategy is a closed enum** (declaration, not dispatch) | `ChildProcessingKind::{Generic,Filter,Backdrop,Mask,Captions}` is a closed set. The native plugin C ABI exposes Generic, Filter, and Mask. | Open strategy surface. Accepted as-is pending a real plugin need. |
 | G6 | **`RenderCommand` is a second closed ABI** | `#[non_exhaustive]` enum with manual `execute` / `local_bounds` dispatch (`primitives/mod.rs`). | Extensible draw primitives. |
 | G7 | **FFI mirror surface** (inherent) | See §2. | N/A — bounded by what `repr(C)` can carry. |
 
@@ -96,7 +90,7 @@ Recorded so they are not re-litigated without new evidence:
   strategy, implement the minimal surface — child enumeration + `render_child` +
   a host `push_clip_layer`/`pop_layer` + the existing `append_*` callbacks —
   keep it orthogonal to `child_processing` (so analyzer/manifests are
-  untouched), and document that offscreen GPU and Typst are out of scope.
+  untouched), and document that offscreen GPU strategies are out of scope.
 
 ## 5. If pursued: recommended order
 

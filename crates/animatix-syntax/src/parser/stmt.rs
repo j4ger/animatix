@@ -477,14 +477,14 @@ fn shape_actor_parser<'src>(
         .boxed()
 }
 
-/// `label: $$ … $$` shorthand for a display equation in a `Typst` actor.
-fn typst_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
+/// `label: $$ … $$` shorthand for a `Math` actor.
+fn math_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
     let source = ctx.source.clone();
     ctx.ident
         .clone()
         .map_with(|name, extra| (name, extra.span()))
         .then_ignore(colon())
-        .then(typst())
+        .then(math())
         .then(ctx.modifiers.clone())
         .map_with(move |(((label, span), content), modifiers), extra| Stmt::ActorDecl {
             is_pub: false,
@@ -494,10 +494,10 @@ fn typst_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                 label
             },
             array_index: None,
-            ty: "Typst".to_string(),
+            ty: "Math".to_string(),
             props: vec![Property {
                 name: "text".to_string(),
-                value: Expr::Str(format!("$ {content} $")),
+                value: Expr::Str(content),
                 value_span: None,
                 trailing_comment: None,
             }],
@@ -580,13 +580,6 @@ fn actor_decl_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                     label_span,
                 );
                 lift_duration_suffix_from_actor_props(&mut props, &mut modifiers);
-                if ty == "Fragment" {
-                    for prop in &mut props {
-                        if prop.name == "content" {
-                            prop.name = "text".to_owned();
-                        }
-                    }
-                }
                 Stmt::ActorDecl {
                     is_pub,
                     is_anonymous: false,
@@ -819,7 +812,7 @@ pub(crate) fn parser<'src>(
             stagger_parser(&ctx),
             fn_decl_parser(&ctx),
             component_def_parser(&ctx),
-            typst_shorthand_parser(&ctx),
+            math_shorthand_parser(&ctx),
             text_shorthand_parser(&ctx),
             actor_decl_parser(&ctx),
             // Stored plan values can be mounted with a bare reference, such

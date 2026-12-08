@@ -91,7 +91,7 @@ mod tests {
     #[test]
     fn world_highlight_accessor_reads_the_component() {
         let mut timeline = Timeline::new();
-        let id = timeline.world_mut().spawn("eq", "Equation");
+        let id = timeline.world_mut().spawn("eq", "Math");
         timeline.world_mut().ensure_highlight(id).highlight_opacity.ensure(0.5);
         assert!(timeline.world().highlight(id).unwrap().highlight_opacity.is_some());
     }

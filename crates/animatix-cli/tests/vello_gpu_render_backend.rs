@@ -105,7 +105,7 @@ blue: Rect, size: (32, 32), at: (16, 16), color: (0, 0, 1, 1)
 }
 
 #[test]
-fn image_command_preserves_typst_clip_and_code_highlight_pixels() {
+fn image_command_preserves_text_clip_and_code_highlight_pixels() {
     if OffscreenRenderer::new().is_err() {
         animatix_render::testing::skip_if_no_gpu();
         return;
@@ -115,7 +115,7 @@ fn image_command_preserves_typst_clip_and_code_highlight_pixels() {
         r##"
 config { canvas_size: (520, 240), colorscheme: "editorial-dark" }
 #0s
-rect: Typst, text: "#box(width: 240pt, height: 32pt, fill: red)", text_max_width: 100, overflow: "clip", at: (140, 65)
+rect: Text, text: "MMMMMMMMMMMM", color: red, font_size: 40, text_max_width: 100, overflow: "clip", at: (140, 65)
 code: Code, text: "let answer = 42;", language: "rust", font_size: 40, at: (270, 152)
 "##,
     );
@@ -133,9 +133,17 @@ code: Code, text: "let answer = 42;", language: "rust", font_size: 40, at: (270,
         String::from_utf8_lossy(&result.stderr)
     );
     let image = image::open(output).unwrap().to_rgb8();
-    let inside = image.get_pixel(140, 65).0;
-    assert!(inside[0] > 200 && inside[1] < 100, "Typst red fill was lost: {inside:?}");
-    assert_eq!(image.get_pixel(196, 65), image.get_pixel(4, 4), "Typst clip leaked");
+    let bg = *image.get_pixel(4, 4);
+    let has_red_ink = (95..185).any(|x| {
+        (45..85).any(|y| {
+            let px = image.get_pixel(x, y).0;
+            px[0] > 200 && px[1] < 100
+        })
+    });
+    assert!(has_red_ink, "Text red fill was lost inside clip bounds");
+    for y in 45..85 {
+        assert_eq!(*image.get_pixel(196, y), bg, "Text clip leaked at y={y}");
+    }
     let colors: std::collections::HashSet<_> = image
         .enumerate_pixels()
         .filter(|(_, y, _)| (120..185).contains(y))

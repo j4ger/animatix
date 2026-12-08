@@ -65,15 +65,16 @@ nix develop -c python3 tools/ci/dependency-gates.py --stage wasm-no-legacy --sta
 nix develop -c cargo tree --locked --workspace --all-features --target all -i vello_cpu@0.2.0
 ```
 
-The [local Typst SVG patch](../crates/vendor/typst-svg/README.md) uses Hayro's
-PDF interpreter directly and removes the PDF rasterizer from the rich-text
-dependency graph. On native GUI builds epaint 0.37.0 uses `vello_cpu` for its
-font atlas.
+At the time of this migration handoff, a local `typst-svg` patch used Hayro's
+PDF interpreter directly and removed the PDF rasterizer from the legacy
+typesetting graph (`typst-svg` and Typst have since been retired in favor of
+pure-Rust OpenType `Math` and `Code` highlighting). On native GUI builds epaint
+0.37.0 uses `vello_cpu` for its font atlas.
 
-| Check | Result with the Typst SVG patch |
+| Check | Result at handoff |
 | --- | --- |
 | `minimal-engine` | Pass. The engine without optional features has no graphics device dependencies. |
-| `wasm-no-legacy` | Pass. The shipped Web SDK keeps rich text and has no legacy Vello packages in its graph. |
+| `wasm-no-legacy` | Pass. The shipped Web SDK has no legacy Vello packages in its graph. |
 | `full-no-legacy` | Reports the desktop epaint stack at 0.2.0. |
 
 ## Linux migration verification
@@ -178,7 +179,7 @@ cross-file compositions, transitions and a matrix shear. Fifteen of the 16
 native frame pairs had a mean difference of 0.08 or less.
 
 Chromium with SwiftShader rendered 17 frames on each of the forced candidate
-backends, including a frame with Latin and CJK text, emoji and Typst. Fifteen
+backends, including a frame with Latin and CJK text, emoji and equations (then compiled via Typst). Fifteen
 frame pairs had identical RGBA bytes. The effects catalog and Glass transition
 had a maximum difference of one channel value. The packaged SDK also passed
 the automatic fallback and forced WebGL2 presentation smokes, including edit

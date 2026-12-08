@@ -74,8 +74,8 @@ impl PrimitiveFamilyDescriptor {
     }
 
     /// Container semantics used by group-target expansion: layout containers
-    /// and structural groups recurse into children, while equation containers
-    /// aggregate children into one renderable document.
+    /// and structural groups recurse into children, while leaf actors such as
+    /// `Math` do not.
     #[inline]
     pub fn is_recursive_container(&self) -> bool {
         self.caps.is_recursive_container()
@@ -121,8 +121,8 @@ mod tests {
     }
 
     #[test]
-    fn equation_containers_are_not_recursive_action_targets() {
-        let info = catalog_lookup("Equation").expect("Equation built-in");
+    fn math_actors_are_not_recursive_action_targets() {
+        let info = catalog_lookup("Math").expect("Math built-in");
         let descriptor = PrimitiveFamilyDescriptor::from_info(info);
         assert!(!descriptor.is_recursive_container());
     }

@@ -61,7 +61,7 @@ impl Timeline {
             crate::timeline::scene_stats::bake_scene_stats(&mut timeline);
         }
         super::validate::validate_actors(&mut timeline, &mut diagnostics);
-        timeline.validate_equations(&mut diagnostics);
+        timeline.validate_math(&mut diagnostics);
 
         // 6. Freeze the environment and derive legend/idle/audio state.
         super::finalize::finalize_assets_legend(&mut timeline, &mut diagnostics);

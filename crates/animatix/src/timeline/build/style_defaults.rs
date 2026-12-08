@@ -253,7 +253,7 @@ impl Timeline {
             } else {
                 Role::Body
             }));
-            if role.is_none() && matches!(ty, "Typst" | "Math") {
+            if role.is_none() && ty == "Math" {
                 typography.size = 42.0;
             }
             add("font_size", Expr::Num(typography.size * scale));

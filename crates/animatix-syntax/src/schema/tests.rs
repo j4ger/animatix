@@ -335,7 +335,6 @@ fn child_processing_kind_matches_special_containers() {
     };
     assert_eq!(child_processing_of("Filter"), Some(ChildProcessingKind::Filter));
     assert_eq!(child_processing_of("Mask"), Some(ChildProcessingKind::Mask));
-    assert_eq!(child_processing_of("Equation"), Some(ChildProcessingKind::Equation));
     assert_eq!(child_processing_of("Captions"), Some(ChildProcessingKind::Captions));
     assert_eq!(child_processing_of("Rect"), Some(ChildProcessingKind::Generic));
 }

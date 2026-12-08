@@ -719,7 +719,6 @@ fn parse_child_processing(value: &str) -> Option<ChildProcessingKind> {
         "Filter" => Some(ChildProcessingKind::Filter),
         "Backdrop" => Some(ChildProcessingKind::Backdrop),
         "Mask" => Some(ChildProcessingKind::Mask),
-        "Equation" => Some(ChildProcessingKind::Equation),
         _ => None,
     }
 }
@@ -763,7 +762,6 @@ fn output_child_processing(kind: ChildProcessingKind) -> Option<&'static str> {
         ChildProcessingKind::Filter => Some("Filter"),
         ChildProcessingKind::Backdrop => Some("Backdrop"),
         ChildProcessingKind::Mask => Some("Mask"),
-        ChildProcessingKind::Equation => Some("Equation"),
         ChildProcessingKind::Captions => Some("Captions"),
     }
 }

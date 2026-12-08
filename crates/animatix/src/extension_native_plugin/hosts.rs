@@ -5,7 +5,7 @@ use std::ffi::{c_char, c_void};
 
 use animatix_plugin_api::{
     NATIVE_STATUS_OK, NATIVE_STATUS_TYPE_ERROR, NATIVE_STATUS_UNSUPPORTED, NATIVE_TEXT_KIND_CODE,
-    NATIVE_TEXT_KIND_TYST, NativeChild, NativeHighlightCommand, NativeImageCommand,
+    NATIVE_TEXT_KIND_MATH, NativeChild, NativeHighlightCommand, NativeImageCommand,
     NativeModifierValue, NativePathCommand, NativePropertyValue, NativeTextCommand, NativeValue,
 };
 
@@ -45,27 +45,6 @@ pub(crate) unsafe extern "C" fn native_default_props_append(
         },
         Err(_) => NATIVE_STATUS_TYPE_ERROR,
     }
-}
-
-/// Host collection for a native equation-fragment callback.
-#[derive(Default)]
-pub(crate) struct NativeEquationFragmentHost {
-    pub(crate) content: String,
-}
-
-pub(crate) unsafe extern "C" fn native_write_content(
-    host: *mut c_void,
-    content: *const c_char,
-    content_len: usize,
-) -> i32 {
-    let Some(host) = (unsafe { (host as *mut NativeEquationFragmentHost).as_mut() }) else {
-        return NATIVE_STATUS_TYPE_ERROR;
-    };
-    let Some(text) = (unsafe { read_c_string_len(content, content_len) }) else {
-        return NATIVE_STATUS_TYPE_ERROR;
-    };
-    host.content = text;
-    NATIVE_STATUS_OK
 }
 
 pub(crate) struct NativePrimitiveEvaluateHost<'a> {
@@ -184,12 +163,11 @@ pub(crate) unsafe extern "C" fn native_append_text(
     ];
     let text_kind = match command.kind {
         NATIVE_TEXT_KIND_CODE => crate::renderer::text::TextKind::Code,
-        NATIVE_TEXT_KIND_TYST => crate::renderer::text::TextKind::Typst,
+        NATIVE_TEXT_KIND_MATH => crate::renderer::text::TextKind::Math,
         _ => crate::renderer::text::TextKind::Text,
     };
     let request = TextCompileRequest {
         code: Default::default(),
-        typst_sources: None,
         kind: text_kind,
         content: &content,
         language: "",

@@ -93,7 +93,7 @@ impl ModifierHost {
             ModifierHost::Action => "timeline call",
             ModifierHost::Assignment => "assignment",
             ModifierHost::Text => "text declaration",
-            ModifierHost::Typst => "typst declaration",
+            ModifierHost::Math => "math declaration",
             ModifierHost::Code => "code declaration",
             ModifierHost::ActorDeclaration => "actor declaration",
         }
@@ -103,7 +103,7 @@ impl ModifierHost {
         matches!(
             self,
             ModifierHost::Text
-                | ModifierHost::Typst
+                | ModifierHost::Math
                 | ModifierHost::Code
                 | ModifierHost::ActorDeclaration
         )

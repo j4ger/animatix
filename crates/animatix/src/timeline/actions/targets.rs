@@ -93,8 +93,7 @@ pub(crate) fn expand_group_targets(
 }
 
 /// Returns true if the actor kind is a container whose children should be
-/// expanded by `expand_group_targets`. Equation containers aggregate children
-/// into one renderable document and stay leaf-like for action targeting.
+/// expanded by `expand_group_targets`.
 pub(super) fn is_recursive_container(timeline: &Timeline, id: crate::timeline::EntityId) -> bool {
     timeline
         .primitive_registry
@@ -145,7 +144,7 @@ pub(crate) fn ensure_vector_reveal_target(
         return false;
     }
 
-    // Text/Code/Typst targets are now allowed; draw_in uses char_progress for typewriter effect.
+    // Text/Code/Math targets are now allowed; draw_in uses char_progress for typewriter effect.
 
     if capabilities
         .is_some_and(|info| info.capabilities.is_container || info.capabilities.layout_container)

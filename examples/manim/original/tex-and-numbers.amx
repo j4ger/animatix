@@ -21,8 +21,8 @@ let phase = (time, start, end) => smooth(linear_progress(time, start, end))
       stroke: yellow_ink, stroke_width: 3
   }
 
-  expression: Equation, at: (410, 48), scale: 0.8, equation_transition: 0.12,
-    equation_source: r#"$ abs(x)^#term("px", $2$) + abs(y)^#term("py", $2$) = $"#
+  expression: Math, at: (410, 48), scale: 0.8,
+    text: "abs(x)^@px{2} + abs(y)^@py{2} ="
   rhs: Text, at: (548, 48), text: "4.00", font_size: 29
   radius_note: Text, at: (654, 50), text_anchor: "left", text: "The circle’s radius squared\nsets this value.",
     text_align: "left", font_size: 21
@@ -44,12 +44,12 @@ let phase = (time, start, end) => smooth(linear_progress(time, start, end))
   fade_in(target: power_note, duration: 200ms)
   highlight(target: expression, term: "px", outline: 2.5, padding: 5, radius: 3,
     color: red_ink, blend: normal, duration: 100ms)
-  expression.equation_source = r#"$ abs(x)^#term("px", text(fill: rgb("FC6255"))[$2$]) + abs(y)^#term("py", $2$) = $"#
+  expression.text = "abs(x)^@px{color(#FC6255, 2)} + abs(y)^@py{2} =" [120ms]
 
 #4.2s
   highlight(target: expression, term: "py", outline: 2.5, padding: 5, radius: 3,
     color: red_ink, blend: normal, duration: 100ms)
-  expression.equation_source = r#"$ abs(x)^#term("px", text(fill: rgb("FC6255"))[$2$]) + abs(y)^#term("py", text(fill: rgb("FC6255"))[$2$]) = $"#
+  expression.text = "abs(x)^@px{color(#FC6255, 2)} + abs(y)^@py{color(#FC6255, 2)} =" [120ms]
 
 #4.35s
   unhighlight(target: expression, term: "px", duration: 200ms)
@@ -58,10 +58,10 @@ let phase = (time, start, end) => smooth(linear_progress(time, start, end))
   unhighlight(target: expression, term: "py", duration: 200ms)
 
 #5s
-  expression.equation_source = r#"$ abs(x)^#term("px", text(fill: rgb("FC6255"))[$p$]) + abs(y)^#term("py", text(fill: rgb("FC6255"))[$p$]) = $"#
+  expression.text = "abs(x)^@px{color(#FC6255, p)} + abs(y)^@py{color(#FC6255, p)} =" [120ms]
 
 #5.2s
   axes.reference.opacity = 0.65 [250ms]
 
 #6.2s
-  expression.equation_source = r#"$ abs(x)^#term("px", text(fill: rgb("FC6255"))[$4$]) + abs(y)^#term("py", text(fill: rgb("FC6255"))[$4$]) = $"#
+  expression.text = "abs(x)^@px{color(#FC6255, 4)} + abs(y)^@py{color(#FC6255, 4)} =" [120ms]

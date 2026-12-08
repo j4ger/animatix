@@ -392,11 +392,11 @@ entry and scene files.
 ```html
 <script type="module" src="https://your-host/amx-player.js"></script>
 
-<!-- Plain Text is literal; optional features load when needed. -->
+<!-- Plain Text, Math, and Code run in the base runtime; media/raster capabilities load when needed. -->
 <amx-player src="./figures/tokens.amx" autoplay loop controls
             title="From text to tokens" aspect="16:9" hold="1.5"></amx-player>
 
-<!-- rich text / image scenes request their capabilities as needed -->
+<!-- Math scenes load their fonts (such as Fira Math) from the font manifest -->
 <amx-player src="./figures/equation.amx" quality="production"
             title="Attention as soft maximum"></amx-player>
 ```
@@ -747,11 +747,11 @@ cd web/tools && npm install && npm run build:embed
   stays visible. WOFF2 is not decodable. Browser-installed fonts are not
   scanned; include a supported TTF/OTF face when the SDK faces do not cover the
   scene's text.
-- **Project resources** — `Code` and `Typst` can use `text_file`, and Typst
-  can import the virtual sources in `typst_modules`. The player fetches them
-  before preparing fonts and building the scene. `config { font_files: {...} }`
-  supplies project TTF/OTF fonts. With `font_files_only: true`, the project
-  faces determine the font set and fallback order in every host.
+- **Project resources** — `Code` can use `text_file` and `diff_file`. The player
+  fetches them before preparing fonts and building the scene.
+  `config { font_files: {...} }` supplies project TTF/OTF fonts. With
+  `font_files_only: true`, the project faces determine the font set and fallback
+  order in every host.
 - **Video actors** use the browser's `<video>` decoder for playback and
   scrubbing. A video URL must be same-origin or allow anonymous CORS. For
   paused playback, `await player.seek(seconds)` waits for the sampled picture.
@@ -774,9 +774,9 @@ The browser and desktop share scene evaluation, `FrameGpu` and the
 
 | | Desktop (CLI / GUI) | Web SDK |
 |---|---|---|
-| Rich text (Typst markup, Code highlighting, Math) | ✓ | on-demand capability |
-| `Image` assets | ✓ | on-demand capability |
-| `Svg` actors | ✓ | on-demand capability |
+| `Text`, `Math` (AsciiMath), `Code` highlighting | ✓ | ✓ (base Wasm; manifest fonts) |
+| `Image` assets | ✓ | on-demand capability (`media`) |
+| `Svg` actors | ✓ | on-demand capability (`media`) |
 | Fonts | system scan plus bundled fonts | manifest faces plus optional `data-fonts` |
 | Extensions (`plugin-loading`) | ✓ | ✗ |
 | Audio | muxed at export | not played |
@@ -806,10 +806,12 @@ surface.
 
 The web distribution is one SDK package. Its `runtime-manifest.json` records
 the build identity, versioned modules, build integrity metadata, font faces, and
-capability chunks. The loader fetches the shared runtime once and activates
-rich text, media decoding (images and SVG), or raster encoding only when the
-scene or caller needs them. Text is always literal Unicode; markup belongs in
-`Typst`, `Math`, `Code`, or `Equation`.
+capability chunks. The loader fetches the shared base runtime (including text
+shaping, pure-Rust OpenType `Math` layout, and `Code` syntax highlighting) once,
+loads required font packs on demand, and activates optional media decoding
+(`media`: images and SVG) or raster encoding (`raster_encode`) only when the
+scene or caller needs them. Text is always literal Unicode; formulas belong in
+`Math` and highlighted source belongs in `Code`.
 
 Build with `web/tools/build/build-web.sh`; the assembled package is `web/runtime/`.
 Deploy that directory with the loader. The loader defaults to its sibling

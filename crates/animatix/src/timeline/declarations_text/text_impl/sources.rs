@@ -11,15 +11,13 @@ impl Timeline {
         env: &Environment,
         diagnostics: &mut Vec<Diagnostic>,
         parsed: &mut ParsedTextProperties,
-    ) -> Result<Option<animatix_text::TypstSources>, RenderError> {
+    ) -> Result<(), RenderError> {
         let mut value = |name| {
             props.iter().rev().find(|prop| prop.name == name).and_then(|prop| {
                 evaluate_expr_with_lookup_diagnostic(&prop.value, env, diagnostics, label)
             })
         };
         let entry = value("text_file");
-        let file_backed = matches!(entry, Some(Value::Str(_)));
-        let modules = value("typst_modules");
         let previous = value("diff_from");
         let previous_file = value("diff_file");
         let cache = std::sync::Arc::make_mut(&mut self.asset_cache);
@@ -53,33 +51,7 @@ impl Timeline {
             },
             _ => {}, // Neither diff input is present or its expression already reported a diagnostic.
         }
-        let Some(modules) = modules else {
-            return Ok((kind == TextDeclarationKind::Typst && file_backed)
-                .then(animatix_text::TypstSources::default));
-        };
-        let Value::List(modules) = modules else {
-            return Err(RenderError::TextCompilation(
-                "typst_modules expects a list of {virtual_name, file} pairs".into(),
-            ));
-        };
-        let mut sources = std::collections::BTreeMap::new();
-        for module in modules.iter() {
-            if let Value::List(pair) = module
-                && let [Value::Str(name), Value::Str(path)] = pair.as_ref()
-                && name.ends_with(".typ")
-                && name.split('/').all(|part| !matches!(part, "" | "." | ".."))
-                && !name.contains('\\')
-                && name != "main.typ"
-                && !sources.contains_key(name)
-            {
-                sources.insert(name.clone(), load(path)?);
-            } else {
-                return Err(RenderError::TextCompilation(
-                    "each Typst module needs a unique relative virtual .typ name and a UTF-8 file path".into(),
-                ));
-            }
-        }
-        Ok(Some(animatix_text::TypstSources(sources.into_iter().collect())))
+        Ok(())
     }
 }
 

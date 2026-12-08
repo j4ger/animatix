@@ -274,8 +274,11 @@ test("font selection keeps primary faces, adds only needed glyph fallbacks, and 
   assert.deepEqual(ids({ families: ["Serif"], weights: [400], styles: ["italic"], text: "Hello" }), ["serif-450"]);
   assert.deepEqual(ids({}), []);
   assert.deepEqual(ids({ families: ["Open Sans"], dynamic: true }), ["open-regular", "open-bold", "open-variable", "open-italic", "noto-cjk"]);
-  assert.deepEqual(ids({ families: ["Open Sans"], weights: [400], styles: ["normal"], text: "**bold**", rich_text: true }), [
-    "open-regular", "open-bold", "open-variable", "open-italic", "fira-math",
+  assert.deepEqual(ids({ families: ["Open Sans", "Fira Math"], weights: [400], styles: ["normal"], text: "y = A sin(k x)" }), [
+    "open-regular", "fira-math",
+  ]);
+  assert.deepEqual(ids({ families: ["Open Sans", "Fira Math"], weights: [400], styles: ["normal"], text: "y = x 中文" }), [
+    "open-regular", "noto-cjk", "fira-math",
   ]);
   assert.deepEqual(ids({ families: ["Mono"], weights: [500, 400] }), ["mono-static-first", "mono-variable-first"]);
 });

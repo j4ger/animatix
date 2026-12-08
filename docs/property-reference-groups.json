@@ -105,7 +105,7 @@
     ]
   },
   {
-    "id": "text-typst-code",
+    "id": "text-math-code",
     "properties": [
       "text",
       "code",
@@ -127,7 +127,6 @@
       "fit_max_height",
       "fit_max_lines",
       "text_file",
-      "typst_modules",
       "tab_width",
       "line_numbers",
       "first_line",
@@ -191,16 +190,12 @@
     ]
   },
   {
-    "id": "equation-and-fragment-highlights",
+    "id": "math-highlights",
     "properties": [
       "highlight_color",
       "highlight_opacity",
       "highlight_padding",
-      "highlight_radius",
-      "equation_transition",
-      "equation_source",
-      "fragment_order",
-      "fragment_color"
+      "highlight_radius"
     ]
   },
   {
@@ -209,6 +204,16 @@
       "ascent",
       "descent",
       "baseline"
+    ]
+  },
+  {
+    "id": "retired-descriptors",
+    "properties": [
+      "typst_modules",
+      "equation_transition",
+      "equation_source",
+      "fragment_order",
+      "fragment_color"
     ]
   },
   {

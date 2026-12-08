@@ -228,8 +228,8 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "2e0cb69783a3fb616045205c34accd1b0f22c7472df549947bc44ea5237b2c12",
-      "poster_sha256": "d7e7baad45ff619cb2b40bf451f00714438e0e20d7eb558f511dea3eccfc609b"
+      "source_sha256": "78a30d065a13bae614317ed1cf9a1ce9761ba3c0c76bf5e73b3fd787e80eece0",
+      "poster_sha256": "0b712adb9c67c4245bad2453e37c1c82bebf7172c9ccba7dad4788265abf92c0"
     },
     {
       "id": "micro-section",

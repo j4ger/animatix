@@ -259,7 +259,6 @@ fn register_pulse_primitive(api: &NativePluginApi, host: *mut c_void) -> i32 {
         default_props: None,
         default_color_key: None,
         clip_path: None,
-        equation_fragment: None,
     };
     unsafe { (api.register_primitive)(host, primitive) }
 }

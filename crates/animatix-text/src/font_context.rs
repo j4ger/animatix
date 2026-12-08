@@ -1,18 +1,9 @@
 mod cache;
 
-#[cfg(feature = "rich-text")]
-use cache::cached_typst_font;
-#[cfg(feature = "rich-text")]
-pub(crate) use cache::collect_fallback_fonts;
 use cache::{cached_face_data, probe_char_face};
 
 use std::collections::HashMap;
 use std::sync::Arc;
-
-#[cfg(feature = "rich-text")]
-use typst::foundations::Bytes;
-#[cfg(feature = "rich-text")]
-use typst::text::Font;
 
 // Persistent font database (FontContext)
 
@@ -273,117 +264,6 @@ impl FontContext {
             base_font_digest,
             font_set_id,
         }
-    }
-
-    #[cfg(feature = "rich-text")]
-    /// Load regular, bold, italic, and bold-italic faces when available.
-    /// `with_fonts_and_fallback` alone loads regular, so Typst emphasis and
-    /// authored `font_weight`/`font_style` would otherwise fall back.
-    pub(crate) fn load_font_emphasis_faces(&self, family: &str) -> Vec<Font> {
-        // Explicit faces replace the host family. Reverse insertion order
-        // so Typst's first exact tie matches the fast path's newest face.
-        let registered: Vec<Font> = self
-            .registered_faces
-            .iter()
-            .rev()
-            .filter_map(|id| {
-                let face = self.db.face(*id)?;
-                if !face.families.iter().any(|(name, _)| name.eq_ignore_ascii_case(family)) {
-                    return None;
-                }
-                let data = Self::face_data(&self.db, *id)?;
-                Font::new(Bytes::new(data), face.index)
-            })
-            .collect();
-        if !registered.is_empty() {
-            return registered;
-        }
-
-        let combos = [
-            (fontdb::Weight::NORMAL, fontdb::Style::Normal),
-            (fontdb::Weight::BOLD, fontdb::Style::Normal),
-            (fontdb::Weight::NORMAL, fontdb::Style::Italic),
-            (fontdb::Weight::BOLD, fontdb::Style::Italic),
-        ];
-        let mut out = Vec::with_capacity(combos.len());
-        for (weight, style) in combos {
-            let id = self.db.query(&fontdb::Query {
-                families: &[fontdb::Family::Name(family)],
-                weight,
-                style,
-                ..Default::default()
-            });
-            let Some(id) = id else {
-                continue;
-            };
-            let Some(data) = Self::face_data(&self.db, id) else {
-                continue;
-            };
-            let Some(face) = self.db.face(id) else {
-                continue;
-            };
-            let Some(font) = Font::new(Bytes::new(data), face.index) else {
-                continue;
-            };
-            // De-dup by (family, weight, style) so repeated variants aren't re-imported.
-            if out.iter().any(|f: &Font| {
-                f.info().family == font.info().family
-                    && f.info().variant.weight == font.info().variant.weight
-                    && f.info().variant.style == font.info().variant.style
-            }) {
-                continue;
-            }
-            out.push(font);
-        }
-        out
-    }
-
-    #[cfg(feature = "rich-text")]
-    pub(crate) fn registered_typst_fonts(&self) -> Vec<Font> {
-        let mut families: Vec<(String, Vec<Font>)> = Vec::new();
-        let mut seen_ids = std::collections::HashSet::new();
-        for id in &self.registered_faces {
-            if !seen_ids.insert(*id) {
-                continue;
-            }
-            let Some(font) = cached_typst_font(self, *id) else {
-                continue;
-            };
-            let family = font.info().family.clone();
-            let position = families.iter().position(|(name, _)| name.eq_ignore_ascii_case(&family));
-            let group = match position {
-                Some(position) => &mut families[position].1,
-                None => {
-                    families.push((family, Vec::new()));
-                    &mut families.last_mut().expect("just pushed a family").1
-                },
-            };
-            group.push(font);
-        }
-
-        families
-            .into_iter()
-            .flat_map(|(_, mut faces)| {
-                faces.reverse();
-                faces
-            })
-            .collect()
-    }
-
-    #[cfg(feature = "rich-text")]
-    pub(crate) fn registered_family_names(&self) -> Vec<String> {
-        let mut families = Vec::new();
-        for id in &self.registered_faces {
-            if let Some(face) = self.db.face(*id) {
-                for (name, _) in &face.families {
-                    if !families.iter().any(|existing: &String| existing.eq_ignore_ascii_case(name))
-                    {
-                        families.push(name.clone());
-                    }
-                }
-            }
-        }
-        families
     }
 
     pub(crate) fn has_family(&self, family: &str) -> bool {
@@ -707,35 +587,35 @@ pub(crate) static BUNDLED_FONTS: &[BundledFont] = &[
         weight: 700.0,
         style: "italic",
     },
-    #[cfg(all(feature = "rich-text", feature = "bundled-fonts"))]
+    #[cfg(feature = "bundled-fonts")]
     BundledFont {
         family: "Fira Math",
         data: include_bytes!("../assets/fonts/FiraMath-Regular.otf"),
         weight: 400.0,
         style: "normal",
     },
-    #[cfg(all(feature = "rich-text", feature = "bundled-fonts"))]
+    #[cfg(feature = "bundled-fonts")]
     BundledFont {
         family: DEFAULT_CODE_FONT_FAMILY,
         data: include_bytes!("../assets/fonts/DejaVuSansMono.ttf"),
         weight: 400.0,
         style: "normal",
     },
-    #[cfg(all(feature = "rich-text", feature = "bundled-fonts"))]
+    #[cfg(feature = "bundled-fonts")]
     BundledFont {
         family: DEFAULT_CODE_FONT_FAMILY,
         data: include_bytes!("../assets/fonts/DejaVuSansMono-Bold.ttf"),
         weight: 700.0,
         style: "normal",
     },
-    #[cfg(all(feature = "rich-text", feature = "bundled-fonts"))]
+    #[cfg(feature = "bundled-fonts")]
     BundledFont {
         family: DEFAULT_CODE_FONT_FAMILY,
         data: include_bytes!("../assets/fonts/DejaVuSansMono-Oblique.ttf"),
         weight: 400.0,
         style: "italic",
     },
-    #[cfg(all(feature = "rich-text", feature = "bundled-fonts"))]
+    #[cfg(feature = "bundled-fonts")]
     BundledFont {
         family: DEFAULT_CODE_FONT_FAMILY,
         data: include_bytes!("../assets/fonts/DejaVuSansMono-BoldOblique.ttf"),
@@ -753,33 +633,21 @@ pub const DEFAULT_MATH_FONT_FAMILY: &str = "Fira Math";
 /// The weight a caller that never says otherwise compiles at.
 pub const DEFAULT_FONT_WEIGHT: f32 = 400.0;
 
-/// Parse bundled fonts once; each Typst world clones only their handles.
-#[cfg(feature = "rich-text")]
-pub(crate) static BUNDLED_FONT_FACES: std::sync::LazyLock<Vec<Option<Font>>> =
-    std::sync::LazyLock::new(|| {
-        BUNDLED_FONTS.iter().map(|bf| Font::new(Bytes::new(bf.data), 0)).collect()
-    });
-
-/// The parsed variable pair, built once per process: parsing a 530 KB face per
-/// compile cost +8.3% on `scrub_layout_scene_100frames`. `typst::Font` is refcounted.
-#[cfg(feature = "rich-text")]
-pub(crate) static VARIABLE_FONT_FACES: std::sync::LazyLock<Vec<Font>> = std::sync::LazyLock::new(
-    || {
-        VARIABLE_FONTS
-            .iter()
-            .filter_map(|bf| {
-                let font = Font::new(Bytes::new(bf.data), 0);
-                if font.is_none() {
-                    tracing::error!(
-                        "variable face {} failed to parse; continuous font_weight falls back to the static faces",
-                        bf.family
-                    );
-                }
-                font
-            })
-            .collect()
-    },
-);
+/// Parse a font weight value (numeric or string alias) to f32.
+pub fn parse_font_weight(value: &str) -> f32 {
+    match value {
+        "thin" => 100.0,
+        "extralight" => 200.0,
+        "light" => 300.0,
+        "normal" | "regular" => 400.0,
+        "medium" => 500.0,
+        "semibold" => 600.0,
+        "bold" => 700.0,
+        "extrabold" => 800.0,
+        "black" => 900.0,
+        _ => value.parse::<f32>().unwrap_or(400.0),
+    }
+}
 
 pub(crate) static VARIABLE_FONTS: &[BundledFont] = &[
     #[cfg(feature = "bundled-fonts")]

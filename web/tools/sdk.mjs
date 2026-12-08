@@ -178,11 +178,11 @@ export function verify(directory, { release = false, current = false, commit, ve
     if (info.gzip_url && !gunzipSync(readFileSync(join(directory, info.gzip_url))).equals(bytes)) throw new Error(`gzip twin differs: ${file}`);
   }
   if (allFiles(directory).filter(file => file !== 'runtime-manifest.json').some(file => !manifest.files[file])) throw new Error('SDK contains unlisted files');
-  for (const [name, mask] of Object.entries({ rich_text: 1, media: 6, raster_encode: 8 })) {
+  for (const [name, mask] of Object.entries({ media: 6, raster_encode: 8 })) {
     const capability = manifest.capabilities[name];
     if (!capability || capability.mask !== mask || !Array.isArray(capability.files) || !capability.files.length || capability.files.some(file => !manifest.files[file])) throw new Error(`missing capability: ${name}`);
   }
-  if (Object.keys(manifest.capabilities).sort().join(',') !== 'media,raster_encode,rich_text') throw new Error('unknown SDK capability');
+  if (Object.keys(manifest.capabilities).sort().join(',') !== 'media,raster_encode') throw new Error('unknown SDK capability');
   const faceIds = new Set();
   for (const face of manifest.fonts.faces) {
     if (!face || !/^[0-9a-f]{64}$/.test(face.id) || faceIds.has(face.id) || face.id !== face.sha256 || !manifest.files[face.url] || !Number.isSafeInteger(face.size_bytes) || face.size_bytes < 0) throw new Error('invalid font descriptor');

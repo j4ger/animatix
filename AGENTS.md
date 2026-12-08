@@ -6,7 +6,7 @@ Animatix is a Rust workspace for a layout-first animation DSL (`.amx`). Pipeline
 
 - `crates/animatix-core`: shared capability and effect contracts, the built-in **property descriptor table**, icon glyphs, `RenderError`, and the built-in catalog under `animatix_core::builtins`. The crate has no engine or parser dependencies.
 - `crates/animatix-syntax`: parser, AST, module system, diagnostics, formatter, and property/type layer. Contract tables derive from `animatix_core::builtins`.
-- `crates/animatix-text`: plain text shaping and optional Typst compilation behind `rich-text`. Native builds embed fonts via `bundled-fonts`, and web packages load the `web/fonts` pack.
+- `crates/animatix-text`: direct `ttf-parser`/`rustybuzz` text shaping, pure-Rust OpenType `MATH` layout (`Fira Math`), and the lightweight zero-regex `Code` syntax highlighter. Native builds embed fonts via `bundled-fonts`, and web packages load the `web/fonts` pack.
 - `crates/animatix`: engine — timeline ECS world/stores, build/evaluate, `BehaviorDef` family systems, composition, frame vocabulary.
 - `crates/animatix-render`: GPU presentation above the engine — Vello/wgpu core, filter backend, offscreen frames, transitions, export encoders. One-way: public engine API only.
 - `crates/animatix-cli`, `crates/animatix-gui`: CLI and eframe/egui workbench (source editor, preview, read-only inspector).
@@ -67,7 +67,7 @@ cargo build -p animatix-cli --features video
 cargo build -p animatix-gui --features video   # GUI has no video by default
 ```
 
-Both features forward to `animatix-render/video`; the engine has none. Native CLI/GUI keep rendering, text, and SVG enabled by default; `animatix-web` ships one SDK with on-demand rich text, image/SVG, and raster encoding capability blocks. Other real switches are `perf-tracing` (default-on), `bundled-fonts` (native default; off in web packages), `serde`, `plugin-loading`, and `video` on CLI/GUI. Without FFmpeg, PNG/WebP still export; MP4/WebM/MOV/GIF require `video`.
+Both features forward to `animatix-render/video`; the engine has none. Native CLI/GUI keep rendering, text, and SVG enabled by default; `animatix-web` ships one SDK with on-demand image/SVG (`media`) and raster encoding (`raster_encode`) capability blocks (`Text`, `Math`, and `Code` run in the base Wasm module; `FeatureMask::RICH_TEXT` bit 0 is reserved/unused). Other real switches are `perf-tracing` (default-on), `bundled-fonts` (native default; off in web packages), `serde`, `plugin-loading`, and `video` on CLI/GUI. Without FFmpeg, PNG/WebP still export; MP4/WebM/MOV/GIF require `video`.
 
 ## Adding or Changing a Property
 

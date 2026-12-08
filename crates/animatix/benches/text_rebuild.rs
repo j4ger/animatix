@@ -1,7 +1,7 @@
-//! Benchmark rebuild latency for text-heavy scenes (Text / Code / Typst).
+//! Benchmark rebuild latency for text-heavy scenes (Text / Code / Math).
 //!
 //! The GUI rebuilds the whole `Timeline` on every keystroke, so every Text,
-//! Code, and Typst declaration re-runs a full Typst parse + eval + layout
+//! Code, and Math declaration re-runs parse + eval + layout
 //! unless compiled results are memoized across rebuilds. These benches isolate
 //! `Timeline::build` for a large mixed text scene in two regimes:
 //!
@@ -13,7 +13,7 @@
 use animatix::timeline::Timeline;
 use criterion::Criterion;
 
-/// Generate a scene mixing `n` Text, Code, and Typst declarations with
+/// Generate a scene mixing `n` Text, Code, and Math declarations with
 /// distinct content per actor (realistic: dedup should not collapse them).
 fn text_scene_source(n_per_kind: usize) -> String {
     let mut decls = String::new();
@@ -28,7 +28,7 @@ fn text_scene_source(n_per_kind: usize) -> String {
             y = 100 + i * 30,
         ));
         decls.push_str(&format!(
-            "m{i}: Typst, content: \"$ sum_(k=1)^{n} k = frac({n}({n}+1), 2) $\", font_size: 28, at: (1200, {y})\n",
+            "m{i}: Math, text: \"sum_(k=1)^({n}) k = frac({n}({n}+1), 2)\", font_size: 28, at: (1200, {y})\n",
             n = i + 2,
             y = 100 + i * 30,
         ));

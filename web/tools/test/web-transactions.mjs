@@ -351,7 +351,7 @@ async function browserTests(sources, exerciseInventory, compareFrames) {
       player.remove();
     }
   });
-  await test('literal-english-without-chinese-or-rich-text', async () => {
+  await test('literal-english-without-chinese', async () => {
     const diagnostics = await p.applySource(sources.english);
     check(Array.isArray(diagnostics), 'applySource must resolve diagnostics');
     const frame = await pixels(p);
@@ -367,13 +367,13 @@ async function browserTests(sources, exerciseInventory, compareFrames) {
     check(semiboldFrame.hash !== regularFrame.hash, 'semibold Text rendered identically to regular weight');
     snapshot('english-semibold', semiboldFrame);
   });
-  await test('chinese-counter-prefix-suffix-without-rich-text', async () => {
+  await test('chinese-counter-prefix-suffix', async () => {
     await p.applySource(sources.chineseCounter);
     const frame = await pixels(p);
     check(frame.bytes.some((value, index) => index % 4 === 0 && value > 128 && frame.bytes[index + 1] > 128 && frame.bytes[index + 2] > 128), 'Chinese Counter prefix/suffix rendered no visible glyph pixels');
     snapshot('chinese-counter-prefix-suffix', frame);
   });
-  await test('ordinary-chinese-without-rich-text', async () => {
+  await test('ordinary-chinese', async () => {
     await p.applySource(sources.chinese);
     const frame = await pixels(p);
     check(frame.bytes.some((value, index) => index % 4 === 0 && value > 128 && frame.bytes[index + 1] > 128 && frame.bytes[index + 2] > 128), 'Chinese text rendered no visible glyph pixels');
@@ -401,7 +401,7 @@ async function browserTests(sources, exerciseInventory, compareFrames) {
       check((await pixels(p)).hash === validFrame.hash, `${name} transcript changed the committed caption frame`);
     }
   });
-  await test('unicode-math-text-loads-fira-fallback-without-rich-text', async () => {
+  await test('unicode-math-text-loads-fira-fallback', async () => {
     await p.applySource(sources.unicodeMath);
     const frame = await pixels(p);
     check(frame.bytes.some((value, index) => index % 4 === 0 && value > 128 && frame.bytes[index + 1] > 128 && frame.bytes[index + 2] > 128), 'Unicode math Text rendered no visible glyph pixels');
@@ -704,38 +704,45 @@ ${face(0.25)}`;
     snapshot('overlay-font-a', firstAgain); snapshot('overlay-font-b', secondFrame);
     a.destroy(); b.destroy(); a.remove(); b.remove();
   });
-  await test('rich-text-loads-on-demand', async () => {
-    await p.applySource(sources.rich);
-    check(!p._loadedBundle.analysis.diagnostics.some(diagnostic => diagnostic.code === 'unknown-property'), 'rich-text fixture used an unsupported property');
-    const frame = await pixels(p);
-    check(frame.bytes.some((value, index) => index % 4 === 0 && value > 128 && frame.bytes[index + 1] > 128 && frame.bytes[index + 2] > 128), 'rich text rendered no visible glyph pixels');
-    snapshot('rich-text', frame);
-  });
-  await test('typst-generated-chinese-selects-dynamic-cjk-fallback', async () => {
-    await p.applySource(sources.generatedChineseTypst);
-    const analysis = p._loadedBundle.analysis;
-    check(analysis.fonts.dynamic === true, 'Typst generated text did not request dynamic font coverage');
-    check(!analysis.fonts.text.includes('中'), 'generated Chinese unexpectedly appeared in raw source font text');
+  await test('math-and-code-render-without-capabilities', async () => {
+    await p.applySource(sources.mathAndCode);
+    check(p._loadedBundle.analysis.required_features === 0, 'Math and Code unexpectedly required capability bits');
+    check(!p._loadedBundle.analysis.diagnostics.some(diagnostic => diagnostic.code === 'unknown-property'), 'Math/Code fixture used an unsupported property');
     const fontHashes = await Promise.all(p._loadedBundle.fontBytes.map(async bytes => {
       const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
       return [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
     }));
-    check(fontHashes.includes(sources.cjkFontSha256), 'dynamic Typst font closure omitted the raw Noto Sans SC face');
+    check(fontHashes.includes(sources.mathFontSha256), 'Math omitted the Fira Math face');
+    check(fontHashes.includes(sources.codeFontSha256), 'Code omitted the DejaVu Sans Mono face');
     const frame = await pixels(p);
-    check(frame.bytes.some((value, index) => index % 4 === 0 && value > 128 && frame.bytes[index + 1] > 128 && frame.bytes[index + 2] > 128), 'Typst-generated Chinese rendered no visible glyph pixels');
-    snapshot('typst-generated-chinese', frame);
+    check(frame.bytes.some((value, index) => index % 4 === 0 && value > 128 && frame.bytes[index + 1] > 128 && frame.bytes[index + 2] > 128), 'Math and Code rendered no visible glyph pixels');
+    snapshot('math-and-code', frame);
+  });
+  await test('math-chinese-prose-and-invalid-asciimath-rollback', async () => {
+    await p.applySource(sources.mathChinese);
+    const analysis = p._loadedBundle.analysis;
+    check(analysis.required_features === 0, 'Chinese Math unexpectedly required capability bits');
+    check(analysis.fonts.text.includes('中'), 'Math prose omitted Chinese text from prepared font characters');
+    const fontHashes = await Promise.all(p._loadedBundle.fontBytes.map(async bytes => {
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+      return [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    }));
+    check(fontHashes.includes(sources.cjkFontSha256), 'Math Chinese prose omitted the raw Noto Sans SC face');
+    const frame = await pixels(p);
+    check(frame.bytes.some((value, index) => index % 4 === 0 && value > 128 && frame.bytes[index + 1] > 128 && frame.bytes[index + 2] > 128), 'Math Chinese prose rendered no visible glyph pixels');
+    snapshot('math-chinese', frame);
     const installed = p._loadedSource; const player = p._player;
     const previewResourceCount = () => performance.getEntriesByType('resource').filter(entry => {
       const url = new URL(entry.name, location.href);
       return url.origin === location.origin && url.pathname.startsWith('/preview/');
     }).length;
     const resourceCount = previewResourceCount();
-    const unsupported = await p.applySource(sources.unsupportedTypst).then(() => null, error => error);
-    const unsupportedDiagnostics = (unsupported?.diagnostics ?? []).map(diagnostic => diagnostic.message).join('\n');
-    check(unsupported?.kind === 'build' && /U\+10ffff/i.test(`${unsupported.message}\n${unsupportedDiagnostics}`) && /coverage|unsupported|missing glyph/i.test(`${unsupported.message}\n${unsupportedDiagnostics}`), 'unsupported generated U+10FFFF did not fail with a font coverage diagnostic');
-    check(p._loadedSource === installed && p._player === player, 'unsupported generated glyph replaced the installed document');
-    check((await pixels(p)).hash === frame.hash, 'unsupported generated glyph changed the installed frame');
-    check(previewResourceCount() === resourceCount, 'unsupported generated glyph triggered a network request during rendering');
+    const invalid = await p.applySource(sources.invalidMath).then(() => null, error => error);
+    const invalidDiagnostics = (invalid?.diagnostics ?? []).map(diagnostic => diagnostic.message).join('\n');
+    check(invalid?.kind === 'build' && /unclosed Math term|@broken/i.test(`${invalid.message}\n${invalidDiagnostics}`), 'invalid AsciiMath did not fail as a build diagnostic');
+    check(p._loadedSource === installed && p._player === player, 'invalid AsciiMath replaced the installed document');
+    check((await pixels(p)).hash === frame.hash, 'invalid AsciiMath changed the installed frame');
+    check(previewResourceCount() === resourceCount, 'invalid AsciiMath triggered a network request during rendering');
   });
   await test('overlay-failure-retains-frame-and-retry-recovers', async () => {
     await p.applySource(sources.english);
@@ -924,7 +931,7 @@ function verifyLoading() {
   assert(!graphicsRequests.some(request => request.path.includes('/runtime/fonts/')), 'graphics fetched a font');
   const capabilityFiles = Object.values(manifest.capabilities).flatMap(capability => capability.files);
   assert(!hasRequest(capabilityFiles, graphicsRequests), 'graphics fetched a capability chunk');
-  const englishRequests = requests.filter(request => request.phase === 'literal-english-without-chinese-or-rich-text');
+  const englishRequests = requests.filter(request => request.phase === 'literal-english-without-chinese');
   const chineseFonts = manifest.fonts.faces.filter(face => /NotoSansSC|Noto Sans SC/i.test(`${face.file} ${face.family}`)).map(face => face.url);
   assert(!hasRequest(chineseFonts, englishRequests), 'English fetched Chinese fonts');
   const semiboldRequests = requests.filter(request => request.phase === 'english-semibold-selects-variable-font-and-renders-distinctly');
@@ -932,37 +939,36 @@ function verifyLoading() {
   assert(variableFont, 'Open Sans variable face is missing from the SDK manifest');
   assert(hasRequest([variableFont.url], semiboldRequests), 'semibold English text did not fetch the Open Sans variable face');
   assert(!hasRequest(chineseFonts, semiboldRequests), 'semibold English text fetched a CJK face');
-  const richFiles = manifest.capabilities.rich_text.files;
-  assert(!hasRequest(richFiles, semiboldRequests), 'semibold English text fetched the rich-text capability');
-  const chineseRequests = requests.filter(request => request.phase === 'ordinary-chinese-without-rich-text');
-  assert(!hasRequest(richFiles, chineseRequests), 'ordinary Chinese text fetched the rich-text capability');
+  assert(!hasRequest(capabilityFiles, semiboldRequests), 'semibold English text fetched a capability chunk');
+  const chineseRequests = requests.filter(request => request.phase === 'ordinary-chinese');
+  assert(!hasRequest(capabilityFiles, chineseRequests), 'ordinary Chinese text fetched a capability chunk');
   const transcriptRequests = requests.filter(request => request.phase === 'external-chinese-captions-and-resource-rollback');
-  assert(!hasRequest(manifest.capabilities.rich_text.files, transcriptRequests), 'plain Captions transcript fetched the rich-text capability');
+  assert(!hasRequest(capabilityFiles, transcriptRequests), 'plain Captions transcript fetched a capability chunk');
   for (const [file, status] of [['valid.vtt', 200], ['missing.vtt', 404], ['malformed.vtt', 200]]) {
     const request = transcriptRequests.find(item => item.path === `/preview/__acceptance__/subtitles/${file}`);
     assert.equal(request?.status, status, `external transcript ${file} was not fetched from its declaring module directory`);
   }
-  const unicodeMathRequests = requests.filter(request => request.phase === 'unicode-math-text-loads-fira-fallback-without-rich-text');
+  const unicodeMathRequests = requests.filter(request => request.phase === 'unicode-math-text-loads-fira-fallback');
   const mathFace = manifest.fonts.faces.find(face => /FiraMath-Regular/i.test(face.file || ''));
+  const codeFace = manifest.fonts.faces.find(face => /DejaVuSansMono[.]ttf$/i.test(face.file || ''));
   assert(mathFace, 'Fira Math regular face is missing from the SDK manifest');
+  assert(codeFace, 'DejaVu Sans Mono regular face is missing from the SDK manifest');
   assert(hasRequest([mathFace.url], unicodeMathRequests), 'Unicode math Text did not fetch the Fira Math fallback face');
-  assert(!hasRequest(manifest.capabilities.rich_text.files, unicodeMathRequests), 'Unicode math Text fetched a rich-text capability');
-  const richStart = requests.findIndex(request => request.phase === 'rich-text-loads-on-demand');
-  const preRich = requests.slice(0, richStart < 0 ? requests.length : richStart);
-  const media = new Set(manifest.capabilities.media.files);
-  const richOnly = manifest.capabilities.rich_text.files.filter(file => !media.has(file));
-  const chineseCounterRequests = requests.filter(request => request.phase === 'chinese-counter-prefix-suffix-without-rich-text');
+  assert(!hasRequest(capabilityFiles, unicodeMathRequests), 'Unicode math Text fetched a capability chunk');
+  const chineseCounterRequests = requests.filter(request => request.phase === 'chinese-counter-prefix-suffix');
   assert(hasRequest(chineseFonts, chineseCounterRequests), 'Chinese Counter prefix/suffix did not fetch a CJK font face');
-  assert(!hasRequest(manifest.capabilities.rich_text.files, chineseCounterRequests), 'Chinese Counter prefix/suffix fetched the rich-text capability');
-  assert(!hasRequest(richOnly, preRich), 'ordinary text fetched a rich-text chunk');
-  assert(hasRequest(manifest.capabilities.rich_text.files, requests.filter(request => request.phase === 'rich-text-loads-on-demand')), 'rich text never fetched its capability');
+  assert(!hasRequest(capabilityFiles, chineseCounterRequests), 'Chinese Counter prefix/suffix fetched a capability chunk');
+  const mathAndCodeRequests = requests.filter(request => request.phase === 'math-and-code-render-without-capabilities');
+  assert(hasRequest([codeFace.url], mathAndCodeRequests), 'Math and Code did not fetch DejaVu Sans Mono');
+  assert(!hasRequest(chineseFonts, mathAndCodeRequests), 'ASCII Math and Code unnecessarily fetched a CJK face');
+  assert(!hasRequest(capabilityFiles, mathAndCodeRequests), 'Math and Code fetched a capability chunk');
   const mediaRequests = requests.filter(request => manifest.capabilities.media.files.some(file => request.path === `/preview/runtime/${file}` || request.path === `/preview/runtime/${manifest.files[file]?.gzip_url}`));
   for (const file of manifest.capabilities.media.files) {
     const fileRequests = mediaRequests.filter(request => request.path === `/preview/runtime/${file}` || request.path === `/preview/runtime/${manifest.files[file]?.gzip_url}`);
     assert.equal(fileRequests.length, 1, `media capability payload ${file} was not fetched exactly once`);
     assert(['failed-source-and-asset-retain-last-successful-frame', 'media-actor-kind-and-relative-module-resource-isolation'].includes(fileRequests[0].phase), `media capability payload ${file} loaded before a media-requiring source`);
   }
-  const used = new Set([...manifest.capabilities.rich_text.files, ...manifest.capabilities.media.files]);
+  const used = new Set(manifest.capabilities.media.files);
   assert(!hasRequest(manifest.capabilities.raster_encode.files.filter(file => !used.has(file))), 'unused raster encoder was fetched');
   const baseFiles = [manifest.wasm, manifest.files[manifest.wasm].gzip_url];
   assert.equal(requests.filter(request => baseFiles.some(file => request.path === `/preview/runtime/${file}`)).length, 1, 'page fetched more than one base engine');
@@ -1010,8 +1016,9 @@ async function main() {
       malformedTranscript: `${config}import "./subtitles/malformed-caption.amx"\n#0s\ncaption: MalformedCaptions, at: (0, 0), opacity: 1\n`,
       unicodeMath: `${config}label: Text, text: "𝑥 + 1", font_size: 22, color: (1, 1, 1, 1), at: (64, 36), opacity: 1\n`,
       mathFontSha256: manifest.fonts.faces.find(face => /FiraMath-Regular/i.test(face.file || ''))?.sha256,
-      generatedChineseTypst: `${config}label: Typst, text: "#str.from-unicode(20013)", font_size: 18, color: (1, 1, 1, 1), at: (64, 36), opacity: 1\n`,
-      unsupportedTypst: `${config}label: Typst, text: "#str.from-unicode(1114111)", font_size: 18, color: (1, 1, 1, 1), at: (64, 36), opacity: 1\n`,
+      codeFontSha256: manifest.fonts.faces.find(face => /DejaVuSansMono[.]ttf$/i.test(face.file || ''))?.sha256,
+      mathChinese: `${config}label: Math, text: "y = text(中文)", font_size: 18, color: (1, 1, 1, 1), at: (64, 36), opacity: 1\n`,
+      invalidMath: `${config}label: Math, text: "@broken{x", font_size: 18, color: (1, 1, 1, 1), at: (64, 36), opacity: 1\n`,
       semiboldRegular: `${config}label: Text, text: "Variable weight sample", font_family: "Open Sans", font_size: 32, font_weight: 400, color: (1, 1, 1, 1), at: (64, 36), opacity: 1\n`,
       semibold: `${config}label: Text, text: "Variable weight sample", font_family: "Open Sans", font_size: 32, font_weight: "semibold", color: (1, 1, 1, 1), at: (64, 36), opacity: 1\n`,
       imported: `${config}import "./palette.amx" as palette\nbox: Rect, size: (60, 40), at: (64, 36), color: palette::tint, opacity: 1\n`,
@@ -1020,7 +1027,7 @@ async function main() {
       latest: solid('(0.1, 0.8, 0.2, 1)'),
       missingAsset: `${config}pic: Svg, url: "missing.data", size: (40, 40), at: (64, 36), opacity: 1\n`,
       relativeAssets: `${config}import "./left/module.amx"\nimport "./right/module.amx"\nleft: Left, at: (32, 36), opacity: 1\nright: Right, at: (96, 36), opacity: 1\n`,
-      rich: `${config}label: Typst, text: "Hello *rich*", font_size: 18, color: (1, 1, 1, 1), at: (64, 36), opacity: 1\n`,
+      mathAndCode: `${config}eq: Math, text: "@lhs{E} = @rhs{m c^2}", font_size: 18, color: (1, 1, 1, 1), at: (64, 24), opacity: 1\ncode: Code, text: "let x = 42;", font_size: 14, color: (1, 1, 1, 1), at: (64, 52), opacity: 1\n`,
       media: `${config}pic: Svg, url: "shared.data", size: (40, 40), at: (64, 36), opacity: 1\n`,
       image: `${config}pic: Image, url: "raster.data", size: (40, 40), at: (64, 36), opacity: 1\n`,
       brokenImage: `${config}pic: Image, url: "broken-image.data", size: (40, 40), at: (64, 36), opacity: 1\n`,

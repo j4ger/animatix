@@ -17,77 +17,84 @@ Quick reference for all Animatix primitives. For the full language specification
 **Shorthand:** `title: "Hello World"` desugars to `Text { text: "Hello World", ... }`
 
 `Text` content is always literal Unicode, including markup-looking characters
-such as `$`, `#`, and backticks. Use `Typst`, `Math`, `Code`, or `Equation` for
-formatted or marked-up content. This behavior is the same in native and web builds.
-In the browser, faces come from the SDK font manifest and any TTF/OTF files
-provided by the embedding page; browser-installed fonts are not scanned. The
-player loads required faces before building a scene and reports missing glyphs
-in build diagnostics. Rich text primitives request their optional runtime
-capability as needed; see the [web player guide](../web/README.md).
+such as `$`, `#`, and backticks. Use `Math` for AsciiMath formulas or `Code`
+for monospace/syntax-highlighted source code. This behavior is the same in
+native and web builds. In the browser, faces come from the SDK font manifest and
+any TTF/OTF files provided by the embedding page; browser-installed fonts are
+not scanned. The player loads required faces before building a scene and reports
+missing glyphs in build diagnostics; see the [web player guide](../web/README.md).
 
 **Example:**
 ```animatix
 title: Text { text: "Hello World", font_size: 24, at: (640, 120) }
 ```
 
-Timed `text` assignments cross-fade the source and target glyph sets instead of snapping at the midpoint; `Typst.text` follows the same behavior.
+Timed `text` assignments cross-fade source and target glyph sets on `Text` and
+`Code`, and run smooth term-matched transitions on `Math`.
 
-## Typst
+## Math
 
-`Typst` accepts markup, including inline and display formulas. The legacy
-`Math` primitive takes a bare Typst math expression.
+`Math` renders mathematical formulas using a pure-Rust AsciiMath parser and
+OpenType `MATH` table layout (`Fira Math` bundled by default, shaped directly
+with `ttf-parser` and `rustybuzz`). Supports inline named terms `@name{expr}`,
+inline `color(spec, expr)` / `color(spec)(expr)`, and literal text spans
+`"..."` / `text(...)`. See [Math & Graphs](spec.md#14-math--graphs) for full
+AsciiMath syntax.
 
 **Properties:**
-- `text`: String — Typst markup source
-- `font_size`: Number
+- `text`: String — AsciiMath formula source (supports `@name{expr}` named terms)
+- `font_size`: Number (default `48.0`)
 - `color`: Color
+- `text_max_width`: Number — when positive, proportionally scales the rendered formula down to fit
 - `at`: Tuple `(x, y)`
-- `highlight_color`: Color — color of whole-actor highlight overlay (default `white`)
-- `highlight_opacity`: Number — opacity of highlight, 0 = hidden, 1 = full (default `0.0`)
-- `highlight_blend`: String — blend mode: `difference`, `exclusion`, `normal`, `multiply`, `screen` (default `"difference"`)
-- `highlight_padding`: Number — padding around actor bounding box (default `4.0`)
-- `highlight_radius`: Number — corner radius of highlight rectangle (default `2.0`)
+- `highlight_color`: Color — whole-actor highlight overlay color (action default `white`, behavior fallback blue)
+- `highlight_opacity`: Number — opacity of whole-actor highlight, 0 = hidden, 1 = full (default `0.0`)
+- `highlight_padding`: Number — padding around highlight box in local units (default `4.0`)
+- `highlight_radius`: Number — corner radius of highlight rectangle (default `3.0`, or `2.0` via highlight cues)
 
-**Shorthand:** `$$ ... $$` creates a display equation in a `Typst` actor. A label is required. Modifiers are supported.
-
-The math renderer preserves the vector rules in fractions and radicals,
-including when they occur in an `Equation` fragment.
+**Shorthand:** `$$ ... $$` creates a `Math` actor from the trimmed formula body. A label is required. Modifiers are supported.
 
 ```animatix
-eq: $$ x^2 + y^2 $$                    // desugars to: eq: Typst, text: "$ x^2 + y^2 $"
+eq: $$ x^2 + y^2 $$                    // desugars to: eq: Math, text: "x^2 + y^2"
 eq: $$ x^2 $$ [2s, ease: bounce]       // with modifiers
 ```
 
-**Actions:**
-- `highlight(target: eq, color: C, blend: B, padding: P, radius: R, duration: D, ease: E)` — animate `highlight_opacity` from 0 to 1 (whole-actor highlight)
-- `unhighlight(target: eq, duration: D, ease: E)` — animate `highlight_opacity` from current to 0
-
-This is distinct from Equation+Fragment per-segment highlighting — a Typst actor is highlighted as a single unit.
+**Actions & Transitions:**
+- `highlight(target: eq, color: C, blend: B, padding: P, radius: R, outline: O, duration: D, ease: E)` — highlight the whole `Math` actor (or add `term: "name"` to target a single `@name{expr}` term independently)
+- `unhighlight(target: eq, term: "name", duration: D, ease: E)` — fade out whole-actor highlight (or the named term when `term:` is given)
+- `eq.text = "..." [dur]` — smooth formula morph: matched `@name{expr}` terms translate cleanly to their new positions (and crossfade when their geometry changes), while unmatched terms crossfade
 
 **Example:**
 ```animatix
-eq: Typst, text: "$ x^2 + 3 $", font_size: 18, at: (640, 360)
+eq: Math, text: "E = @mc{m c^2}", font_size: 56, at: (640, 360)
 
 #2s
-  highlight(target: eq, color: yellow, blend: multiply, duration: 800ms)
+  highlight(target: eq, term: "mc", color: yellow, blend: difference, duration: 800ms)
 
 #4s
-  unhighlight(target: eq, duration: 400ms)
+  eq.text = "E = @mc{m c^2} + p c" [600ms]
+
+#5s
+  unhighlight(target: eq, term: "mc", duration: 400ms)
 ```
 
 ## Code
 
-Renders literal code using DejaVu Sans Mono by default. Tabs advance to
-four-column stops. Setting `language` to one of Typst's built-in highlighting
-languages turns on syntax highlighting. A raw multiline string (`r#"..."#`)
-can contain code indentation, quotes and backslashes as written.
-Token colours follow the active colorscheme: each token role is mapped to a
-named scheme colour (keyword→`accent.danger`, function→`accent.primary`,
-string→`accent.success`, number→`accent.secondary`, comment→`text.muted`, …),
-resolved once at build like any other primitive's `color`. The un-highlighted
-text keeps the actor's `color`, and glyph metrics (and thus layout) are
-unchanged. An empty or unrecognized `language` renders plain (a warning is
-logged for the latter, never an error).
+Renders literal code using DejaVu Sans Mono by default (`font_size: 24.0`). Tabs
+advance to four-column stops. Setting `language` to a supported tag activates
+the built-in lightweight zero-regex lexer for syntax highlighting (case-insensitive:
+`"rust"`, `"c"`, `"cpp"`, `"java"`, `"cs"`, `"go"`, `"js"`, `"ts"`, `"jsx"`,
+`"tsx"`, `"swift"`, `"kotlin"`, `"wgsl"`, `"glsl"`, `"amx"`, `"python"`,
+`"sh"`, `"toml"`, `"yaml"`, `"ruby"`, `"json"`, `"html"`, `"css"`, `"sql"`,
+`"diff"`, plus common aliases). A raw multiline string (`r#"..."#`) preserves
+indentation, quotes, and backslashes as written.
+Token colours follow the active colorscheme (`keyword`→`accent.danger`,
+`function`→`accent.primary`, `string`→`accent.success`, `number`→`accent.secondary`,
+`comment`→`text.muted`, `interpolation`→`accent.info`, `escape`→`accent.info`,
+`annotation`→`text.secondary`), resolved at build like any other primitive's
+`color`. Un-highlighted text keeps the actor's `color`, and glyph metrics (and
+thus layout) are unchanged. An empty or unrecognized `language` warns (if
+non-empty) and renders plain without failing the build.
 
 **Properties:**
 - `text`: String — source code to render (`code` is also accepted for compatibility)
@@ -517,7 +524,7 @@ can run alongside a `func` transition, including an opacity blend.
 
 For an ordinary drawing animation, animate `stroke_progress` from 0 to 1.
 For a trace synchronized with a moving point, use a fixed `t_domain` and
-advance the tip with the point’s clock. [Worked example](spec.md#14-typst--graphs)
+advance the tip with the point’s clock. [Worked example](spec.md#14-math--graphs)
 
 **Function Transitions**
 
@@ -699,68 +706,6 @@ The engine builds hosted charts in the Graph's math coordinate frame, and the
 `hosted_bar_chart_spans_graph_axis` regression checks the resulting path extent
 and baseline. The [roadmap](roadmap.md) still tracks end-to-end visual
 validation of this case; the geometry test alone does not retire that review.
-
----
-
-## Equation
-
-Container primitive for typeset equations with individually highlightable fragments.
-Children are `Fragment` primitives whose content is concatenated and compiled as a
-single Typst equation, preserving correct layout and spacing.
-
-**Properties:**
-- `font_size`: Number — font size in points (default 18)
-- `color`: Color — default text color for all fragments (default `text.primary`)
-- `at`: Tuple `(x, y)` — position (default `(0, 0)`)
-
-**Example:**
-```animatix
-eq: Equation, font_size: 22, color: text.muted, at: (0, -230) {
-  pre: Fragment, content: "x(t) = "
-  f1: Fragment, content: "sin(2 pi dot 2t)"
-  mid: Fragment, content: " + "
-  f2: Fragment, content: "sin(2 pi dot 5t)"
-}
-```
-
-In an `Equation` using `equation_source`, use `highlight(target: eq,
-term: "name", outline: 2, color: yellow, blend: normal)` for an outline
-around the named `#term`. Remove it with `unhighlight(target: eq, term: "name")`.
-The border follows the term's typeset ink. Each name has independent cues.
-Outline width, padding and corner radius use the actor's local units.
-[Formula transitions and named highlights](spec.md#formula-transitions)
-
-## Fragment
-
-Child primitive of `Equation`. Represents a named, addressable segment of the equation.
-Does not render independently — the parent Equation handles all rendering.
-
-**Properties:**
-- `text`: String — Typst math content for this segment (default `""`).
-  The legacy declaration spelling `content` is accepted.
-- `highlight_color`: Color — color of highlight overlay rectangle (default `white`)
-- `highlight_opacity`: Number — opacity of highlight, 0 = hidden, 1 = full (default `0.0`)
-- `highlight_blend`: String — blend mode: `difference`, `exclusion`, `normal`, `multiply`, `screen` (default `"difference"`)
-- `highlight_padding`: Number — padding around fragment bounding box (default `4.0`)
-- `highlight_radius`: Number — corner radius of highlight rectangle (default `2.0`)
-
-**Actions:**
-- `highlight(target: fragment, color: C, blend: B, duration: D, ease: E)` — animate the Fragment's highlight from 0 to 1
-- `unhighlight(target: fragment, duration: D, ease: E)` — animate the Fragment's highlight from its current value to 0
-
-The parent Equation draws the Fragment's highlight at its laid-out position.
-Use `fragment_order` to reorder terms and `fragment_color` for the term's own
-fill. An Equation with `equation_transition` animates between keyed layouts by
-fragment identity. See [formula transitions](spec.md#formula-transitions).
-
-**Example:**
-```animatix
-#2s
-  highlight(target: eq.f1, color: white, blend: difference, duration: 800ms)
-
-#4s
-  unhighlight(target: eq.f1, duration: 400ms)
-```
 
 ---
 
@@ -1183,7 +1128,7 @@ rows):
 | `dash_pattern` | stroke paths | Brace list of alternating segment/gap lengths in scene pixels — `dash_pattern: {8, 6}` |
 | `dash_offset` | stroke paths | Phase into the pattern; animating it is the marching-ants idiom |
 | `blend` | everything | CSS mix-blend mode name (`"screen"`, `"multiply"`, …); composites the actor's whole subtree against what is behind it |
-| `fill_gradient` | shapes except `Line`, and text-like actors (`Text`, `Math`, `Typst`, `Code`, `Counter`) | Ramp replacing the solid fill: `linear(angle, stops)`, `radial(center, radius, stops)`, `sweep(angle, stops)` |
+| `fill_gradient` | shapes except `Line`, and text-like actors (`Text`, `Math`, `Code`, `Counter`) | Ramp replacing the solid fill: `linear(angle, stops)`, `radial(center, radius, stops)`, `sweep(angle, stops)` |
 | `stroke_gradient` | stroke paths | Same, on the stroke |
 | `gradient_extend` | shapes, text-like actors, and stroke paths | `"pad"` (default), `"repeat"`, `"reflect"` |
 | `gradient_space` | shapes, text-like actors, and stroke paths | `"oklab"` (default — no dark band across saturated hue ramps) or `"srgb"` |
@@ -1199,7 +1144,7 @@ why a scene that uses neither pays nothing for them.
 length on any shape, not just plots; closed and filled shapes keep the
 fill-reveal semantics instead.
 
-Text/Typst/Code use text-path keyframes; shapes use vector-path keyframes.
+Text/Math/Code use text-path keyframes; shapes use vector-path keyframes.
 
 Nested property targeting via dotted paths works on both sides: `left.badge.color = red`
 (assignment) and `copy.at = left.badge.at` (read). Component reads like `source.at.x`

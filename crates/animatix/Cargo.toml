@@ -18,12 +18,9 @@ path = "tests/engine_contracts.rs"
 [features]
 # Scene evaluation always produces renderer-independent drawing commands.
 # The GPU presentation stack lives in `animatix-render`.
-# Rich text, image decoding, and SVG asset loading are separate capabilities
-# enabled by default below and can be disabled independently.
-default = ["perf-tracing", "rich-text", "image-decode", "svg", "bundled-fonts"]
-# Rich text (Typst markup / Code highlighting / Math). Off in the slim
-# playback-only web profile; Text falls back to the plain fast path.
-rich-text = ["animatix-text/rich-text"]
+# Image decoding, SVG asset loading, tracing, and bundled fonts are separate
+# capabilities enabled by default below and can be disabled independently.
+default = ["perf-tracing", "image-decode", "svg", "bundled-fonts"]
 # Native builds embed the vendored font bytes. Web builds disable this and
 # load the external font pack instead.
 bundled-fonts = ["animatix-text/bundled-fonts"]
@@ -41,8 +38,6 @@ plugin-loading = ["dep:animatix-plugin-api", "dep:libloading"]
 [dependencies]
 animatix-i18n = { path = "../animatix-i18n", default-features = false }
 animatix-core = { path = "../animatix-core" }
-# default-features = false: rich text is opt-in via the engine's own
-# `rich-text` feature (slim playback builds compile without the Typst stack).
 animatix-text = { path = "../animatix-text", default-features = false }
 animatix-plugin-api = { path = "../animatix-plugin-api", optional = true }
 animatix-syntax = { path = "../animatix-syntax" }

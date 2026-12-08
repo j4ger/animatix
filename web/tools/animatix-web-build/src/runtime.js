@@ -65,7 +65,7 @@ function callbackLoader(id) {
 }
 
 export async function ensure_capabilities(required) {
-  if (!Number.isInteger(required) || required < 0 || (required & ~15) !== 0) {
+  if (!Number.isInteger(required) || required < 0 || (required & ~14) !== 0) {
     throw new Error(`unsupported capability mask: ${required}`);
   }
   const needed = Object.entries(manifest.capabilities)

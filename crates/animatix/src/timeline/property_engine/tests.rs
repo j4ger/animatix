@@ -324,7 +324,7 @@ fn test_tagged_auto_transition_snaps_cross_variant() {
 #[test]
 fn test_write_read_roundtrip_highlight_color() {
     let mut timeline = crate::timeline::Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Equation");
+    let id = timeline.world_mut().spawn("test", "Math");
     timeline.world_mut().write_property_field(
         id,
         ActorField::HighlightColor,
@@ -343,7 +343,7 @@ fn test_write_read_roundtrip_highlight_color() {
 #[test]
 fn test_write_read_roundtrip_highlight_opacity() {
     let mut timeline = crate::timeline::Timeline::new();
-    let id = timeline.world_mut().spawn("test", "Equation");
+    let id = timeline.world_mut().spawn("test", "Math");
     timeline.world_mut().write_property_field(
         id,
         ActorField::HighlightOpacity,

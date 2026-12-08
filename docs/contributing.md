@@ -238,8 +238,8 @@ passes. Public API doc comments are required by the affected crates' lint rules.
 
 The `feature-contracts` gate stays in **Check & Lint**. It checks that the
 minimal engine compiles without optional features, that its normal dependency
-graph excludes rich text and GPU renderers, and that the default CLI and GUI
-graphs exclude `rsmpeg`. Rich text enters through `animatix-text/rich-text` only.
+graph excludes GPU renderers and any retired `typst`/`syntect` crates, and
+that the default CLI and GUI graphs exclude `rsmpeg`.
 
 The separate `default-native-build` gate links the default CLI and GUI binaries.
 Selective CI runs it for native entry points, build scripts, linker inputs and

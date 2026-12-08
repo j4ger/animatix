@@ -181,7 +181,12 @@ fn property_reference_matches_descriptors() {
     for (name, actor, _, _) in per_actor_types {
         assert!(actor_rows.contains(&(name, actor)), "missing {actor}.{name} documentation");
     }
-    let missing: Vec<&str> = descriptors.difference(&documented).copied().collect();
+    let active_descriptors: BTreeSet<&str> = PROPERTY_DESCRIPTORS
+        .iter()
+        .filter(|d| !matches!(d.applicable, animatix_core::caps::Applicable::Never))
+        .map(|d| d.name)
+        .collect();
+    let missing: Vec<&str> = active_descriptors.difference(&documented).copied().collect();
     assert!(
         missing.is_empty(),
         "docs/properties.md is missing descriptor rows for: {missing:?}"

@@ -147,7 +147,6 @@ fn all_builtins_have_family_behavior_and_expected_build_extra() {
         "Text",
         "Code",
         "Math",
-        "Typst",
         "Counter",
         "Image",
         "Svg",
@@ -163,7 +162,6 @@ fn all_builtins_have_family_behavior_and_expected_build_extra() {
         "NumberPlane",
         "BarChart",
         "Legend",
-        "Fragment",
         "Cue",
     ];
 

@@ -1,6 +1,6 @@
 //! BehaviorId, BehaviorSource, and BehaviorDef.
 
-use crate::primitives::{CaptionCue, EquationFragment};
+use crate::primitives::CaptionCue;
 use crate::timeline::TrackAccessor as _;
 use animatix_core::caps::ActorCaps;
 
@@ -153,32 +153,6 @@ impl BehaviorDef {
                 }
             },
             BehaviorSource::Extension(ext) => ext.caption_cue(ctx),
-        }
-    }
-
-    /// Return the equation fragment data if this behavior contributes equation fragments.
-    pub fn equation_fragment(
-        &self,
-        ctx: &crate::primitives::EvaluateCtx,
-    ) -> Option<EquationFragment> {
-        match &self.source {
-            BehaviorSource::Family(_) => {
-                if let (Some(text), Some(highlight)) = (ctx.text, ctx.highlight) {
-                    Some(EquationFragment {
-                        content: text.text_content.get(ctx.time_ms, String::new()),
-                        highlight_color: highlight
-                            .highlight_color
-                            .get(ctx.time_ms, [0.3, 0.5, 1.0, 1.0]),
-                        highlight_opacity: highlight.highlight_opacity.get(ctx.time_ms, 0.0),
-                        highlight_padding: highlight.highlight_padding.get(ctx.time_ms, 4.0),
-                        highlight_radius: highlight.highlight_radius.get(ctx.time_ms, 3.0),
-                        highlight_blend: highlight.highlight_blend,
-                    })
-                } else {
-                    None
-                }
-            },
-            BehaviorSource::Extension(ext) => ext.equation_fragment(ctx),
         }
     }
 }

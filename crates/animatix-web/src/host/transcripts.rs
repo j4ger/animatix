@@ -126,7 +126,6 @@ row: Row {
         let prepared = original.with_transcript_sources(&[(id, VTT.into())]).unwrap();
         assert!(prepared.analysis.fonts.text.contains("中文 subtitle"));
         assert!(!original.analysis.fonts.text.contains("中文"));
-        assert!(!prepared.analysis.fonts.rich_text);
         assert!(!prepared.analysis.fonts.dynamic);
     }
 
@@ -139,18 +138,17 @@ row: Row {
         let source = r#"
 config { font_files: {"overlay.ttf"} }
 #0s
-code: Code, text_file: "snippet.rs", line_numbers: true
-equation: Typst, text_file: "equation.typ", typst_modules: {{"lib/shared.typ", "shared.typ"}}
+code: Code, text_file: "snippet.rs", diff_file: "next.rs", line_numbers: true
+formula: Math, text: "y = @x{x}^2"
 "#;
         let url = "https://host.test/project/main.amx";
         let prepared = prepare_document(source, &[], &[], Some(url));
         assert!(prepared.analysis.ok, "{:?}", prepared.analysis.diagnostics);
-        assert_eq!(prepared.analysis.assets.len(), 4, "{:?}", prepared.analysis.assets);
+        assert_eq!(prepared.analysis.assets.len(), 3, "{:?}", prepared.analysis.assets);
         let id = |file| format!("https://host.test/project/{file}");
         let sources = [
             (id("snippet.rs"), "let text = \"字幕\";".into()),
-            (id("equation.typ"), "#import \"lib/shared.typ\": x\n#x".into()),
-            (id("shared.typ"), "#let x = [Typst]".into()),
+            (id("next.rs"), "let next = \"比较\";".into()),
         ];
         let prepared = prepared.with_transcript_sources(&sources).unwrap();
         assert!(prepared.analysis.fonts.text.contains("字幕"));
@@ -244,10 +242,10 @@ group.svgChild.url = "nested.svg"
     #[test]
     fn known_branches_only_collect_selected_font_and_resource_requirements() {
         let conditional = r#"
-let choose_rich = false
+let choose_math = false
 #0.1s
-if choose_rich {
-  rich: Typst, text: "中文"
+if choose_math {
+  math: Math, text: "\"中文\""
   unused: Image, url: unresolved_url
 } else {
   label: Text, text: "English"
@@ -371,7 +369,6 @@ if gate.opacity > 0 {
     }
 }
 
-#[cfg(feature = "rich-text")]
 #[test]
 fn project_text_resources_use_entry_directory_on_both_hosts() {
     use animatix::{
@@ -392,13 +389,7 @@ fn project_text_resources_use_entry_directory_on_both_hosts() {
     let entry = root.join("main.amx");
     let source = std::fs::read_to_string(&entry).unwrap();
     let module = "parts/reader.amx";
-    let sources = [
-        "snippet.rs",
-        "next.rs",
-        "old.rs",
-        "equation.typ",
-        "shared.typ",
-    ];
+    let sources = ["snippet.rs", "next.rs", "old.rs"];
     let modules = [(PathBuf::from(module), std::fs::read_to_string(root.join(module)).unwrap())];
     let base = "https://example.test/project";
     let prepared =

@@ -24,7 +24,7 @@ pub fn hover_at(
     let range = Some(utf16_range_from_index(&index, token.span));
 
     match &token.kind {
-        TokenKind::Str(_) | TokenKind::Typst(_) => {
+        TokenKind::Str(_) | TokenKind::Math(_) => {
             return Some(HoverInfo {
                 contents: format!("**String** `{}`", text),
                 range,

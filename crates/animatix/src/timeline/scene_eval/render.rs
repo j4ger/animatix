@@ -786,9 +786,6 @@ impl Timeline {
             animatix_core::caps::ChildProcessingKind::Mask => {
                 self.render_mask_children_ctx(&mut ctx);
             },
-            animatix_core::caps::ChildProcessingKind::Equation => {
-                self.render_equation_children_ctx(&mut ctx);
-            },
             animatix_core::caps::ChildProcessingKind::Captions => {
                 self.render_captions_children_ctx(&mut ctx);
             },

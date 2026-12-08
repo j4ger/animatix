@@ -140,7 +140,7 @@ if (labRoot) {
           heroApi?.pause();
         }
       }
-    }, {rootMargin: '120px 0px'});
+    }, {threshold: 0.15});
     observer.observe(labRoot);
     if (heroSample) observer.observe(heroSample);
   }

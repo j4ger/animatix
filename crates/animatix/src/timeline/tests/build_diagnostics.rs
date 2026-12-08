@@ -483,21 +483,19 @@ always {
     ));
 }
 
-/// `Equation` aggregates child `Fragment`s and renders math glyphs with `color`,
+/// `Math` renders math glyphs with `color`,
 /// so declaring `color:` must be accepted cleanly without `inapplicable-property`.
 #[test]
-fn equation_accepts_color_without_warning() {
+fn math_accepts_color_without_warning() {
     let warnings = inapplicable_warnings(
         r#"
 config { canvas_size: (320, 180) }
-eq: Equation, font_size: 48, color: (1.0, 0.0, 0.0, 1.0), at: (160, 90) {
-    e: Fragment, text: "E"
-}
+eq: Math, text: "E", font_size: 48, color: (1.0, 0.0, 0.0, 1.0), at: (160, 90)
 "#,
     );
     assert!(
         warnings.is_empty(),
-        "Equation consumes color at evaluate time; it must not warn as inapplicable: {warnings:?}"
+        "Math consumes color at evaluate time; it must not warn as inapplicable: {warnings:?}"
     );
 }
 

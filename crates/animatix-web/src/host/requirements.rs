@@ -499,17 +499,6 @@ impl Requirements<'_> {
             return;
         };
         self.analysis.required_features |= info.required_features.bits();
-        if info.required_features.contains(FeatureMask::RICH_TEXT)
-            || matches!(ty, "Equation" | "Fragment")
-        {
-            self.analysis.fonts.rich_text = true;
-        }
-        if matches!(ty, "Typst" | "Math" | "Equation" | "Fragment") {
-            // A Typst program can generate characters absent from its source
-            // (for example str.from-unicode). Prepare the default fallback book
-            // before compilation; plain Text and literal Code remain demand-led.
-            self.analysis.fonts.dynamic = true;
-        }
         self.has_legend_host |= info.capabilities.legend_host;
         if ty == "Captions" {
             self.caption_sources.insert(label.to_string());
@@ -534,19 +523,13 @@ impl Requirements<'_> {
                     };
                     self.asset(kind, &prop.value, label);
                 },
-                Some(ResourceKind::TypstModules) => {
-                    self.asset_list("source-text", &prop.value, label, true)
-                },
                 Some(ResourceKind::FontList) => self.asset_list("font", &prop.value, label, false),
                 _ if ty == "Captions" && prop.name == "source" => self.caption_source(&prop.value),
                 _ if ty == "Code" && prop.name == "diff_from" => self.text_value(prop),
                 _ => {}, // Audio transport is browser-managed; other properties name no file.
             }
         }
-        if ty == "Equation" || ty == "Fragment" {
-            self.analysis.required_features |= FeatureMask::RICH_TEXT.bits();
-        }
-        if ty == "Math" || ty == "Equation" || ty == "Fragment" {
+        if ty == "Math" {
             push_unique(&mut self.analysis.fonts.families, "Fira Math".to_string());
         }
         if ty == "Code" {

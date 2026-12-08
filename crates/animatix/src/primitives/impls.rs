@@ -108,7 +108,7 @@ pub(crate) fn shape_default_props() -> Vec<crate::ast::Property> {
 }
 
 /// Default properties shared by the text-rendering primitives; `text` is the
-/// per-kind sample content (`Text`, `Math` and `Typst` differ only in it).
+/// per-kind sample content (`Text` and `Math` differ only in it).
 pub(crate) fn text_default_props(
     scene: &crate::timeline::SceneDimensions,
     text: &str,

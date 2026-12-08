@@ -1,4 +1,5 @@
-//! Text and math compilation: the typst/font stack as a pure service.
+//! Text, code, and AsciiMath compilation: direct `rustybuzz` + `ttf-parser`
+//! OpenType `MATH` layout as a pure service.
 //!
 //! Inputs are plain data (content strings, font settings, a font database);
 //! outputs are glyph paths and metrics. No engine types, no scene graph, no
@@ -8,27 +9,24 @@
 
 use kurbo::BezPath;
 
+pub mod code_highlight;
 pub mod compiler;
 pub mod fast_layout;
 pub mod font_context;
+pub mod geometry;
+pub mod math;
+pub mod plain_text;
 pub mod request;
-mod rich_capability;
-#[cfg(target_arch = "wasm32")]
-pub use rich_capability::activate_rich_capability;
 pub mod transcript;
-mod typst_world;
 
+pub use code_highlight::{HighlightPalette, HighlightRole};
 pub use compiler::*;
 pub use fast_layout::*;
 pub use font_context::*;
+pub use geometry::{center_text_paths, compute_split_mask_clip, measure_text_paths};
+pub use math::parser::parse_asciimath;
+pub use plain_text::{is_cjk_char, is_latin_text, is_plain_text, missing_text_glyphs};
 pub use request::*;
-#[cfg(test)]
-#[allow(unused_imports)]
-pub(crate) use typst_world::*;
-pub use typst_world::{
-    HighlightPalette, center_text_paths, compute_split_mask_clip, is_cjk_char, is_latin_text,
-    is_plain_text, measure_text_paths, missing_text_glyphs, parse_font_weight,
-};
 
 pub use kurbo::Shape;
 
@@ -54,8 +52,7 @@ pub struct TextPath {
     pub path: BezPath,
     /// Local-space clips inherited from text layout groups.
     pub clips: Vec<BezPath>,
-    /// The solid glyph fill as RGBA bytes. (Rich-text paints degrade to
-    /// their solid RGBA; gradients already fell back to white.)
+    /// The solid glyph fill as RGBA bytes.
     pub color: [u8; 4],
     /// The opacity of the glyph (0.0–1.0).
     pub opacity: f32,
@@ -159,19 +156,6 @@ pub fn f32_color_to_rgba8(color: &[f32; 4]) -> [u8; 4] {
         (color[2] * 255.0) as u8,
         (color[3] * 255.0) as u8,
     ]
-}
-
-/// Degrade a rich-text paint to solid RGBA bytes (gradients fall back to
-/// white — matching the engine's previous behaviour for non-solid paints).
-#[cfg(feature = "rich-text")]
-pub fn paint_to_rgba(paint: &typst::visualize::Paint) -> [u8; 4] {
-    match paint {
-        typst::visualize::Paint::Solid(c) => {
-            let v = c.to_vec4_u8();
-            [v[0], v[1], v[2], v[3]]
-        },
-        _ => [255, 255, 255, 255],
-    }
 }
 
 /// Compiled text output containing glyph paths and font metrics.

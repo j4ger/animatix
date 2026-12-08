@@ -120,9 +120,9 @@ fn tokenizes_operators_and_punct() {
 }
 
 #[test]
-fn tokenizes_typst_shorthand() {
+fn tokenizes_math_shorthand() {
     let tokens = tokenize("$$ x^2 + y^2 $$");
-    assert_eq!(tokens[0].kind, TokenKind::Typst("x^2 + y^2".to_string()));
+    assert_eq!(tokens[0].kind, TokenKind::Math("x^2 + y^2".to_string()));
 }
 
 #[test]

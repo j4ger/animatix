@@ -66,8 +66,6 @@ try {
   if (typeof engine.initSync !== 'function') throw new Error('SDK entry did not export its engine API');
   const wasmModule = await WebAssembly.compile(await readFile(resolve(manifestDir, manifest.wasm)));
   engine.initSync({ module: wasmModule });
-  // Grouped Equation snapshots require the rich-text split before invoking the probe.
-  await engine.ensure_capabilities(1);
   if (typeof engine.debug_text_probe !== 'function') throw new Error('SDK is missing debug_text_probe');
   const wasmOutput = engine.debug_text_probe(request, fonts.map((bytes) => new Uint8Array(bytes)));
   compare(nativeOutput, wasmOutput, '$');

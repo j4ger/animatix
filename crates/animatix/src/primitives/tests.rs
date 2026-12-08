@@ -142,12 +142,6 @@ fn child_processing_capabilities_cover_special_containers() {
         ChildProcessing::Mask
     );
     assert_eq!(
-        animatix_core::builtins::catalog_lookup("Equation")
-            .expect("Equation built-in")
-            .child_processing,
-        ChildProcessing::Equation
-    );
-    assert_eq!(
         animatix_core::builtins::catalog_lookup("Row")
             .expect("Row built-in")
             .child_processing,

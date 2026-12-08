@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 
 const directory = pathToFileURL(`${resolve(process.argv[2])}/`);
 const mainBytes = readFileSync(new URL('animatix_web_bg.wasm', directory));
-const coldName = readdirSync(directory).find(name => name.startsWith('capability_rich_text') && name.endsWith('.wasm'));
+const coldName = readdirSync(directory).find(name => name.startsWith('capability_media') && name.endsWith('.wasm'));
 const coldBytes = readFileSync(new URL(coldName, directory));
 assert.ok(coldBytes.length > 4096, `cold workload partition is too small (${coldBytes.length} bytes)`);
 // The first eight table entries are a stable, distinctive little-endian
@@ -31,12 +31,13 @@ assert.equal(raw.main(), 42);
 assert.equal(engine.format_probe(70), 'left:70:right', 'main formatting works before any capability loads');
 assert.equal(engine.nested_format_probe(70), 'prefix value70', 'nested main formatting works before capabilities');
 assert.throws(() => engine.call_cold(1));
-await assert.rejects(engine.ensure_capabilities(1), /503/);
+await assert.rejects(engine.ensure_capabilities(6), /503/);
 assert.throws(() => engine.call_cold(1));
-await assert.rejects(engine.ensure_capabilities(1), /capability compile failed/);
+await assert.rejects(engine.ensure_capabilities(6), /capability compile failed/);
 assert.throws(() => engine.call_cold(1));
-await Promise.all([engine.ensure_capabilities(1), engine.ensure_capabilities(1)]);
+await Promise.all([engine.ensure_capabilities(6), engine.ensure_capabilities(6)]);
 assert.equal(fetches.length, 3, 'HTTP failure and corrupt gzip failure are retryable; success is shared');
+await assert.rejects(engine.ensure_capabilities(1), /unsupported/);
 await assert.rejects(engine.ensure_capabilities(16), /unsupported/);
 const memory = raw.memory;
 const table = new Uint32Array(2048);

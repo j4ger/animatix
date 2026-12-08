@@ -108,11 +108,16 @@ impl Timeline {
         if kind == TextDeclarationKind::Text {
             self.fit_text(&label_str, props, &eval_env, diagnostics, &mut parsed)?;
         }
-        let sources = if matches!(kind, TextDeclarationKind::Code | TextDeclarationKind::Typst) {
-            self.prepare_text_sources(kind, &label_str, props, &eval_env, diagnostics, &mut parsed)?
-        } else {
-            None
-        };
+        if kind == TextDeclarationKind::Code {
+            self.prepare_text_sources(
+                kind,
+                &label_str,
+                props,
+                &eval_env,
+                diagnostics,
+                &mut parsed,
+            )?;
+        }
         let spans =
             sources::parse_spans(props, &eval_env, &label_str, &parsed.text_content, diagnostics)?;
 
@@ -195,7 +200,6 @@ impl Timeline {
         if let Some(options) = code_options {
             text.code_options = options;
         }
-        text.typst_sources = sources;
         if parsed.code_diff {
             text.language.ensure(String::new()).add_keyframe(
                 t_end_ms,
@@ -343,7 +347,6 @@ impl Timeline {
         let primitive_type = match kind {
             TextDeclarationKind::Text => "Text",
             TextDeclarationKind::Code => "Code",
-            TextDeclarationKind::Typst => "Typst",
             TextDeclarationKind::Math => "Math",
             TextDeclarationKind::Counter => "Counter",
         };
@@ -811,7 +814,6 @@ impl Timeline {
                 crate::renderer::text::TextKind::Text
             },
             TextDeclarationKind::Code => crate::renderer::text::TextKind::Code,
-            TextDeclarationKind::Typst => crate::renderer::text::TextKind::Typst,
             TextDeclarationKind::Math => crate::renderer::text::TextKind::Math,
         };
 
@@ -845,7 +847,6 @@ impl Timeline {
                 overflow: &parsed.overflow,
                 allow_fast_path: text_compiler.text_fast_path,
                 code: text.code_options,
-                typst_sources: text.typst_sources.as_ref(),
             };
             crate::renderer::text::compile_text_cached(&request, self.font_context.as_ref())?
         };

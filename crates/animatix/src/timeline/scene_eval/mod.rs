@@ -15,6 +15,7 @@ mod render;
 mod snapshot;
 mod solo;
 mod transform;
+mod validate_math;
 
 use super::{
     DEFAULT_LAYOUT_HALF_SIZE, DebugRenderOptions, EntityId, EvalError, PlacementMode,

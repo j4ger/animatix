@@ -308,8 +308,6 @@ pub const NATIVE_PRIMITIVE_CHILD_GENERIC: u32 = 0;
 pub const NATIVE_PRIMITIVE_CHILD_FILTER: u32 = 1;
 /// Child-processing strategy.
 pub const NATIVE_PRIMITIVE_CHILD_MASK: u32 = 2;
-/// Child-processing strategy.
-pub const NATIVE_PRIMITIVE_CHILD_EQUATION: u32 = 3;
 
 /// Primitive capability: emits text glyph paths.
 pub const NATIVE_CAP_TEXT_PATHS: u32 = 1 << 0;
@@ -412,8 +410,8 @@ pub struct NativePathCommand {
 pub const NATIVE_TEXT_KIND_TEXT: u32 = 0;
 /// Text command kind: syntax-highlighted code glyphs.
 pub const NATIVE_TEXT_KIND_CODE: u32 = 1;
-/// Text command kind: Typst/math glyphs.
-pub const NATIVE_TEXT_KIND_TYST: u32 = 2;
+/// Text command kind: AsciiMath glyphs.
+pub const NATIVE_TEXT_KIND_MATH: u32 = 2;
 
 /// Text command emitted by a native primitive during evaluation.
 #[derive(Clone, Copy)]
@@ -531,36 +529,6 @@ pub struct NativeClipPathCtx {
 /// (the host then warns and falls back to a rectangular clip).
 pub type NativeClipPathFn = unsafe extern "C" fn(*mut NativeClipPathCtx) -> i32;
 
-/// Context passed to a native primitive equation-fragment callback.
-///
-/// Write raw fragment markup through [`Self::write_content`] (copied by the
-/// host), fill the style fields, or return [`NATIVE_STATUS_UNSUPPORTED`] to opt out.
-#[repr(C)]
-pub struct NativePrimitiveEquationFragmentCtx {
-    /// `size_of::<NativePrimitiveEquationFragmentCtx>()`.
-    pub size: usize,
-    /// Current evaluation time in milliseconds.
-    pub time_ms: f64,
-    /// Opaque host handle passed back to [`Self::write_content`].
-    pub host: *mut c_void,
-    /// Set the fragment's raw markup (copied by the host).
-    pub write_content: Option<unsafe extern "C" fn(*mut c_void, *const c_char, usize) -> i32>,
-    /// Highlight fill color as RGBA in 0..1.
-    pub highlight_color: [f64; 4],
-    /// Highlight layer opacity (`0.0` = no highlight).
-    pub highlight_opacity: f64,
-    /// Highlight padding around the fragment.
-    pub highlight_padding: f64,
-    /// Highlight corner radius.
-    pub highlight_radius: f64,
-    /// Highlight blend mode code (0=Normal, 1=Multiply, 2=Difference, 3=Screen).
-    pub highlight_blend: u32,
-}
-
-/// Native primitive equation-fragment callback.
-pub type NativePrimitiveEquationFragmentFn =
-    unsafe extern "C" fn(*mut NativePrimitiveEquationFragmentCtx) -> i32;
-
 /// Context passed to a native primitive default-props callback.
 #[repr(C)]
 pub struct NativeDefaultPropsCtx {
@@ -640,8 +608,6 @@ pub struct NativePrimitive {
     pub default_color_key: Option<NativeDefaultColorKeyFn>,
     /// Optional clip-path callback (when used as a `Mask`'s `clip_shape`).
     pub clip_path: Option<NativeClipPathFn>,
-    /// Optional equation-fragment callback (when used inside an `Equation`).
-    pub equation_fragment: Option<NativePrimitiveEquationFragmentFn>,
 }
 
 /// `NativeEffectParam.kind`: a 32-bit float.

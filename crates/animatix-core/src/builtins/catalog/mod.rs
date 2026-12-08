@@ -87,8 +87,6 @@ const SHAPE_CAPS: PrimitiveCapabilities = caps!(vector_paths, is_shape, has_visu
 const TEXT_CAPS: PrimitiveCapabilities = caps!(text_paths, has_visual_content);
 const PLOT_CAPS: PrimitiveCapabilities = caps!(vector_paths, plot_geometry, has_visual_content);
 const CONTAINER_CAPS: PrimitiveCapabilities = caps!(layout_container, is_container);
-const EQUATION_CAPS: PrimitiveCapabilities =
-    caps!(layout_container, is_container, has_visual_content);
 const CAPTIONS_CAPS: PrimitiveCapabilities = caps!(
     text_paths,
     layout_container,

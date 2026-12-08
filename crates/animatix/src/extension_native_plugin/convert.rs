@@ -41,7 +41,7 @@ pub(crate) unsafe fn read_c_string_len(ptr: *const c_char, len: usize) -> Option
     std::str::from_utf8(bytes).ok().map(str::to_owned)
 }
 
-/// Map a `NativeHighlightCommand.blend` / equation-fragment blend code.
+/// Map a `NativeHighlightCommand.blend` code.
 pub(crate) fn native_blend_from_code(code: u32) -> peniko::Mix {
     match code {
         1 => peniko::Mix::Multiply,
@@ -164,14 +164,12 @@ pub(crate) fn native_primitive_category(category: u32) -> Option<ActorCategory> 
 
 pub(crate) fn native_child_processing(kind: u32) -> Option<ChildProcessing> {
     use animatix_plugin_api::{
-        NATIVE_PRIMITIVE_CHILD_EQUATION, NATIVE_PRIMITIVE_CHILD_FILTER,
-        NATIVE_PRIMITIVE_CHILD_GENERIC, NATIVE_PRIMITIVE_CHILD_MASK,
+        NATIVE_PRIMITIVE_CHILD_FILTER, NATIVE_PRIMITIVE_CHILD_GENERIC, NATIVE_PRIMITIVE_CHILD_MASK,
     };
     match kind {
         NATIVE_PRIMITIVE_CHILD_GENERIC => Some(ChildProcessing::Generic),
         NATIVE_PRIMITIVE_CHILD_FILTER => Some(ChildProcessing::Filter),
         NATIVE_PRIMITIVE_CHILD_MASK => Some(ChildProcessing::Mask),
-        NATIVE_PRIMITIVE_CHILD_EQUATION => Some(ChildProcessing::Equation),
         _ => None,
     }
 }

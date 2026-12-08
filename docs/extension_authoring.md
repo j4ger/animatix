@@ -73,9 +73,8 @@ let report = Timeline::build_with_options(
 ```
 
 A custom primitive implements `Primitive`. Its authored `actor_type` lets the
-scene evaluator resolve it through the active registry. Container primitives
-choose a child-processing strategy such as `Generic`, `Filter`, `Mask`, or
-`Equation`.
+scene evaluator resolve it through the active registry. Container primitives choose a child-processing strategy such as `Generic`,
+`Filter`, `Mask`, or `Captions`.
 
 ## Extension Properties and Plans
 
@@ -201,8 +200,8 @@ operations on properties registered by the calling plugin. It does not expose
 validated plan into the current scene after the callback returns.
 
 Primitive callbacks remain a distinct capability: `build`, `evaluate`,
-`handle_assignment`, `finalize_container_build`, `clip_path`, and
-`equation_fragment` operate through their primitive-specific host contexts.
+`handle_assignment`, `finalize_container_build`, and `clip_path` operate
+through their primitive-specific host contexts.
 The primitive assignment writer may update an extension property track. The
 callable plan writer has no track or `write_keyframe` API. Native primitives
 use `NATIVE_CAP_*` flags, declared property names, and
@@ -211,7 +210,7 @@ use `NATIVE_CAP_*` flags, declared property names, and
 
 Evaluation callbacks can read properties and services and append paths, text,
 images, or highlights to host-owned render output. `append_text` chooses
-`Text`, `Code`, or `Typst` with a `NATIVE_TEXT_KIND_*` value. Image URLs
+`Text`, `Code`, or `Math` with a `NATIVE_TEXT_KIND_*` value. Image URLs
 resolve from the timeline's asset cache; explicit uncached URLs fail rather than
 silently falling back to the actor image.
 

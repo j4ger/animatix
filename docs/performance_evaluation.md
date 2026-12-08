@@ -51,7 +51,7 @@ targets, so benchmark IDs and Criterion groups are unchanged:
 | Build/compile | `build` | `build_time.rs` | `Timeline::build` over synthetic workloads |
 | Source-override / file rebuild | `build` | `full_pipeline.rs` | fresh graph → parse → module load → typecheck → expand → build; not the full GUI path |
 | Parse-only / build-only | `build` | `full_pipeline.rs` | parse-only; `*_build_only_v2` builds a pre-parsed AST |
-| Text-heavy rebuild | `text` | `text_rebuild.rs` | `Timeline::build` for a 48-actor mixed Text/Code/Typst scene, warm (cache hits) vs cold (`clear_text_compile_cache` per iter) |
+| Text-heavy rebuild | `text` | `text_rebuild.rs` | `Timeline::build` for a 48-actor mixed `Text`/`Code`/`Math` scene, warm (cache hits) vs cold (`clear_text_compile_cache` per iter) |
 | Code highlight compile | `text` | `code_highlight.rs` | `compile_text_cached` for a `Code` body: plain fence vs highlighted spans vs highlighted with a colorscheme palette (cache cleared per iter — the GUI rebuild-per-keystroke cost) |
 | Per-demo frame cost | `gpu` | `demos_frame_cost.rs` | one steady-state GPU frame per iteration for every example demo (evaluate → vello rasterize → effect chains → readback), loaded through the CLI's module path |
 | Frame evaluation | `frame` | `timeline_eval.rs` | `Timeline::evaluate` at several times (cache hit) |
@@ -62,7 +62,7 @@ targets, so benchmark IDs and Criterion groups are unchanged:
 | Scrubbing | `frame` | `scrubbing.rs` | interactive scrub pattern (GUI-adjacent) |
 | Cost breakdown | `stage` | `cost_breakdown.rs`, `scene_costs.rs` | property sampling and full re-evaluation under miss-frame debug options |
 | Stage tracer | `stage` | `stage_breakdown.rs` | shared stage-tracer names (`build_frame_env`, `modifier_exec`, `sample`, `layout`, `rebuild`) over a dynamic scene |
-| Equation frames | `stage` | `equation_frame.rs` | per-frame Typst recompilation of an `Equation`/`Fragment` subtree (dynamic scene, so the static-subtree cache does not apply) |
+| Math frames | `stage` | `equation_frame.rs` | per-frame dynamic `Math` recompilation with `@name{...}` terms and `always` overrides (dynamic scene, so the static-subtree cache does not apply) |
 | Property interpolation | `vm` | `property_interpolation.rs` | track/existing keyframe sampling + easing lerp |
 | Modifier runtime | `vm` | `modifier_runtime.rs`, `vm_vs_ir.rs`, `vm_regression.rs` | IR executor vs. VM, regression vs. reference |
 | Editor intelligence | `editor_intelligence` | `animatix-analyzer/benches/editor_intelligence.rs` | Source updates, diagnostics and spatial member completion |
@@ -784,7 +784,7 @@ production hot path pays only a thread-local push/pop unless compiled out (see
 > **3.97 MB → 282 KB/frame (−93%), peak 5.9 → 2.3 MB (−61%)**; blocks flat
 > (wgpu internals dominate the count). Second scenario
 > (`fft_explain.amx`, text-heavy): 533 KB/frame remains — next-ranked
-> churn is the Typst/text path (`compile_text_fast`, `TextPath` clones,
+> churn is the text path (`compile_text_fast`, `TextPath` clones,
 > `interpolate_text_paths`) and wgpu-internal bookkeeping, both candidates
 > for a follow-up round.
 
@@ -1761,7 +1761,7 @@ it moves and the **gate** that protects it.
 - **Target:** `rebuild.*`, `full_pipeline.*` — target sub-10 ms for small scenes,
   bounded for large/generated scenes.
 - **Done so far:** process-wide font DB sharing (PF-5, commit `5b12b015`);
-  process-wide memoization of Text/Code/Typst compilation keyed on all inputs
+  process-wide memoization of `Text`/`Code`/`Math` compilation keyed on all inputs
   (font-environment epoch guards staleness); O(1) environment-stamp key for the
   build-time expression cache; and referenced-root filtering of build-env
   injection (`build::referenced_roots` pre-scans the expanded AST, injecting
@@ -1770,7 +1770,8 @@ it moves and the **gate** that protects it.
   49.6 ms → 0.41 ms; `components_full` −58%; lib test suite 58 s → 9 s.
 - **Remaining suspects:** `expand_components` recursion on generated scenes;
   per-rebuild glyph `Vec` clones for text actors (store `Arc<[TextPath]>` in
-  tracks); cold-build Typst compilation cost is now the dominant term.
+  tracks); cold-build text/Math compilation cost (measured at the time against
+  the now-retired Typst path).
 - **Gate:** already partially gated; extend the `extension-bench.sh` pattern to
   the whole `rebuild.*` group.
 

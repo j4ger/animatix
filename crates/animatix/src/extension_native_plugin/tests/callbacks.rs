@@ -72,7 +72,6 @@ fn native_build_through_timeline_processes_children() {
         default_props: None,
         default_color_key: None,
         clip_path: None,
-        equation_fragment: None,
     };
     let adapter = NativePrimitiveAdapter::new(
         primitive,
@@ -129,7 +128,6 @@ fn native_primitive_evaluate_emits_render_commands() {
         default_props: None,
         default_color_key: None,
         clip_path: None,
-        equation_fragment: None,
     };
     let adapter = NativePrimitiveAdapter::new(
         primitive,
@@ -146,10 +144,10 @@ fn native_primitive_evaluate_emits_render_commands() {
 }
 
 #[test]
-fn native_primitive_clip_path_and_equation_fragment_flow_through_adapter() {
+fn native_primitive_clip_path_flows_through_adapter() {
     use animatix_plugin_api::{
         NATIVE_PATH_RECT, NATIVE_PRIMITIVE_CATEGORY_SHAPE, NATIVE_PRIMITIVE_CHILD_GENERIC,
-        NativeClipPathCtx, NativePrimitiveEquationFragmentCtx,
+        NativeClipPathCtx,
     };
 
     use crate::primitives::Primitive;
@@ -195,25 +193,6 @@ fn native_primitive_clip_path_and_equation_fragment_flow_through_adapter() {
         NATIVE_STATUS_OK
     }
 
-    unsafe extern "C" fn pulse_equation_fragment(
-        ctx: *mut NativePrimitiveEquationFragmentCtx,
-    ) -> i32 {
-        let Some(ctx) = (unsafe { ctx.as_mut() }) else {
-            return NATIVE_STATUS_TYPE_ERROR;
-        };
-        let Some(write) = ctx.write_content else {
-            return NATIVE_STATUS_TYPE_ERROR;
-        };
-        let content = c"x^2";
-        let status = unsafe { write(ctx.host, content.as_ptr(), content.to_bytes().len()) };
-        if status != NATIVE_STATUS_OK {
-            return status;
-        }
-        ctx.highlight_color = [1.0, 0.0, 0.0, 1.0];
-        ctx.highlight_opacity = 0.5;
-        NATIVE_STATUS_OK
-    }
-
     let primitive = NativePrimitive {
         type_name: c"Pulse".as_ptr(),
         display_name: c"Pulse".as_ptr(),
@@ -232,7 +211,6 @@ fn native_primitive_clip_path_and_equation_fragment_flow_through_adapter() {
         default_props: None,
         default_color_key: None,
         clip_path: Some(pulse_clip_path),
-        equation_fragment: Some(pulse_equation_fragment),
     };
     let adapter = NativePrimitiveAdapter::new(
         primitive,
@@ -255,11 +233,6 @@ fn native_primitive_clip_path_and_equation_fragment_flow_through_adapter() {
         "clip must contain both rects, got {} elements",
         clip.elements().len()
     );
-
-    let fragment = adapter.equation_fragment(&ctx).expect("native equation fragment");
-    assert_eq!(fragment.content, "x^2");
-    assert_eq!(fragment.highlight_color, [1.0, 0.0, 0.0, 1.0]);
-    assert!((fragment.highlight_opacity - 0.5).abs() < 1e-6);
 }
 
 #[test]
@@ -327,7 +300,6 @@ fn native_primitive_default_props_and_color_key_flow_through_adapter() {
         default_props: Some(pulse_default_props),
         default_color_key: Some(pulse_default_color_key),
         clip_path: None,
-        equation_fragment: None,
     };
     let adapter = NativePrimitiveAdapter::new(
         primitive,
@@ -367,9 +339,8 @@ fn native_primitive_metadata_maps_all_abi_codes() {
         NATIVE_CAP_VECTOR_REVEAL_TARGET, NATIVE_PRIMITIVE_CATEGORY_ANNOTATION,
         NATIVE_PRIMITIVE_CATEGORY_CONTAINER, NATIVE_PRIMITIVE_CATEGORY_MEDIA,
         NATIVE_PRIMITIVE_CATEGORY_PLOT, NATIVE_PRIMITIVE_CATEGORY_SHAPE,
-        NATIVE_PRIMITIVE_CATEGORY_TEXT, NATIVE_PRIMITIVE_CHILD_EQUATION,
-        NATIVE_PRIMITIVE_CHILD_FILTER, NATIVE_PRIMITIVE_CHILD_GENERIC, NATIVE_PRIMITIVE_CHILD_MASK,
-        NATIVE_RESIZE_MODE_SCALE,
+        NATIVE_PRIMITIVE_CATEGORY_TEXT, NATIVE_PRIMITIVE_CHILD_FILTER,
+        NATIVE_PRIMITIVE_CHILD_GENERIC, NATIVE_PRIMITIVE_CHILD_MASK, NATIVE_RESIZE_MODE_SCALE,
     };
 
     assert_eq!(
@@ -409,10 +380,6 @@ fn native_primitive_metadata_maps_all_abi_codes() {
     assert_eq!(
         native_child_processing(NATIVE_PRIMITIVE_CHILD_MASK),
         Some(ChildProcessing::Mask)
-    );
-    assert_eq!(
-        native_child_processing(NATIVE_PRIMITIVE_CHILD_EQUATION),
-        Some(ChildProcessing::Equation)
     );
     assert_eq!(native_child_processing(99), None);
 
@@ -467,7 +434,6 @@ fn native_declared_builtin_properties_use_generic_writer() {
         default_props: None,
         default_color_key: None,
         clip_path: None,
-        equation_fragment: None,
     };
     let adapter = NativePrimitiveAdapter::new(
         primitive,
@@ -538,7 +504,6 @@ fn extension_actor_is_visible_from_declaration_time() {
         default_props: None,
         default_color_key: None,
         clip_path: None,
-        equation_fragment: None,
     };
     let adapter = NativePrimitiveAdapter::new(
         primitive,

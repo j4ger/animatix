@@ -3,4 +3,3 @@ config { canvas_size: (300, 160), duration: 1 }
 #0s
 defaulted: Reader
 forwarded: Forwarded, file: "./next.rs"
-equation: Formula

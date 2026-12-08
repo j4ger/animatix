@@ -10,7 +10,7 @@ Use these rules when generating `.amx` files:
 
 - Start with `config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }` unless the user asks otherwise.
 - Declare actors as `label: Type, prop: value`; animate later with keyframes (`#1s`) and assignments (`label.prop = value [800ms, ease: ease_out]`).
-- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Typst`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Equation`, `Fragment`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
+- Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
 - Avoid common hallucinations: `Circle` (use `Ellipse`), `Triangle` (use `Polygon`), `Chart`/`Diagram` (use `Graph`/`PlotCurve`), and `Group3D` (use `Group` in a `Space3D`).
 - For a fixed custom color use `hex_color("ff2d55")`, or `hex_color("ff2d5580")` with alpha. Use `rgb(...)` or `rgba(...)` to compute a color from expressions. Prefer scheme tokens such as `accent.primary` when following a palette.
 - Timeline operations are ordinary function calls with parentheses: `fade_in(target: title, duration: 1s, ease: ease_out)`. Positional arguments come before named arguments; animation targets are explicit `target:` or `targets:` parameters. `duration`, `delay`, and `ease` are ordinary parameters. Do not add a call-site `[ ... ]` suffix.
@@ -41,9 +41,9 @@ Use these rules when generating `.amx` files:
 | Expressions | Member calls and namespace calls | Yes | Runtime-real | Yes | Yes | Methods use `receiver.method(...)`; imported values/functions use `alias::name` |
 | Expressions | `Expr::Index` | Yes | Runtime-real | Yes | Yes | Array/vector/string index: `items[0]`, `pos[1]`, `text[0]` |
 | Expressions | `Expr::Construct` | Yes | Runtime-real | Yes | Yes | Object construction: `Point { x: 10, y: 20 }` |
-| Primitives | All shapes (`Text`, `Typst`, `Svg`, `Image`, `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Mask`, etc.) | Yes | Runtime-real | Yes | Yes | See the [primitive reference](primitives.md) |
+| Primitives | All shapes (`Text`, `Math`, `Svg`, `Image`, `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Mask`, etc.) | Yes | Runtime-real | Yes | Yes | See the [primitive reference](primitives.md) |
 | Local 3D | `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Tube`, `Plane`, `SurfacePlot`, `Mesh3D` and model-space groups and strokes | Yes | Runtime-real | Yes | Yes | [Local model spaces](#orthographic-model-spaces) with animated orthographic and perspective views, depth-tested plots and mounted 2D artwork |
-| Primitives | `Code` | Yes | Runtime-real | Yes | Yes | `language` selects Typst syntax highlighting; token colours follow the colorscheme (empty/unknown renders plain). See [31_code.amx](https://github.com/j4ger/animatix/blob/fb1aee420f42e86e08f95f3e8e223394d9955056/examples/basics/31_code.amx) |
+| Primitives | `Code` | Yes | Runtime-real | Yes | Yes | `language` activates the built-in lightweight zero-regex syntax highlighter; token colours follow the colorscheme (empty/unknown renders plain). See [31_code.amx](https://github.com/j4ger/animatix/blob/fb1aee420f42e86e08f95f3e8e223394d9955056/examples/basics/31_code.amx) |
 | Plotting | `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane` | Yes | Runtime-real | Yes | Yes | `PlotCurve` with `kind: cartesian|polar|parametric|implicit`. |
 | Post-processing | `Filter` scope + ordered effect chain (14 built-ins) | Yes | Runtime-real | Yes | Yes | Effects are labelled child declarations of a `Filter` scope (`soft: Blur, radius: 10`); animate with `scope.stage.param = value`. GPU-only; no backend means skip + diagnostic. See the [effects reference](effects.md) |
 | Morphing | re-declaration morphing + path/text interpolation | Yes | Runtime-real | Yes | Yes | Core morph path via re-declaration |
@@ -386,7 +386,7 @@ transparent stop reads as emitted light rather than a sticker.
 6. Later timed assignments
 7. Frame-local `always` overrides
 
-**Primitive-type defaults:** Text-like (`Text`, `Typst`, `Code`) → `text.primary`; shape fills → `surface.primary`; shape strokes (`Line`) → `stroke.default`; plot curves → `accent.primary`.
+**Primitive-type defaults:** Text-like (`Text`, `Math`, `Code`) → `text.primary`; shape fills → `surface.primary`; shape strokes (`Line`) → `stroke.default`; plot curves → `accent.primary`.
 
 ```animatix
 config { colorscheme: "editorial-dark" }
@@ -715,7 +715,7 @@ circle: Ellipse, at: (100, 100) [2s]
 
 A timed re-declaration that changes the primitive type (`Rect` → `Ellipse`, `Polygon` → `Path`, …) morphs between the two outlines over its duration: the start and end geometry are sampled into path keyframes and drawn as an interpolated path for the switch window. `strategy: match` additionally aligns closed outlines by bearing, so a square→ellipse transition keeps its width rather than folding through corner-to-axis pairing. Endpoint frames still render the endpoint primitive exactly.
 
-Timed `Text.text` and `Typst.text` assignments cross-fade both endpoint glyph sets by default, so the swap does not hard-cut at the midpoint string snapshot.
+Timed `Text.text` and `Code.text` assignments cross-fade both endpoint glyph sets by default, so the swap does not hard-cut at the midpoint string snapshot. Timed `Math.text` assignments run smooth term-matched morphing over `@name{expr}` terms (see [Formula transitions](#formula-transitions)).
 
 **Instant Change:** Zero duration or property assignment.
 ```animatix
@@ -874,11 +874,9 @@ a: Rect, size: (500, 50), min_width: 100, max_item_width: 300, min_height: 20
 
 **Shapes:** `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`
 
-**Text-like:** `Text`, `Typst` (`Math` alias), `Code`, `Counter`
+**Text-like:** `Text`, `Math`, `Code`, `Counter`
 
 **Media:** `Svg`, `Image`, `Audio`, `Video`. Use `Snapshot` to hold a 2D vector pose.
-
-**Equation:** `Equation` (container), `Fragment` (child) — typeset equations with per-segment highlighting
 
 **Path commands:** `move_to(...)`, `line_to(...)`, `quad_to(...)`, `curve_to(...)`, `close()`
 
@@ -941,7 +939,7 @@ soloed, so it cannot suppress the rest of the scene. `solo` is an authored prope
 | `Legend` | `at` |
 | `Polygon` | `points: {(x, y), ...}` |
 | `Path` | `commands: {move_to(...), line_to(...), curve_to(...), close()}` |
-| `Text` / `Typst` / `Code` | `text`, `font_size`, `font_family`, `font_weight`, `font_style`, `line_height`, `letter_spacing`, `word_spacing`, `text_max_width`, `text_align`, `text_anchor`, `overflow` (`Code.code` is also accepted for compatibility) |
+| `Text` / `Math` / `Code` | `text`, `font_size`, `font_family`, `font_weight`, `font_style`, `line_height`, `letter_spacing`, `word_spacing`, `text_max_width`, `text_align`, `text_anchor`, `overflow` (`Code.code` is also accepted for compatibility; on `Math`, positive `text_max_width` proportionally scales the formula down to fit) |
 | `Image` / `Svg` | `url` |
 | `Filter` | `bounds` (processed region); declares effect children (`Blur`, `ColorGrade`, `Sharpen`, `Vignette`, `MotionBlur`, `Grain`, `Levels`, …) whose parameters animate as `scope.stage.param` |
 | `Graph` / plots | `x_domain`, `y_domain`, `func`, `kind`, `resolution`, `density`, `levels` |
@@ -966,26 +964,24 @@ title: "Hello"                    // desugars to: title: Text, text: "Hello"
 title: "Hello" [2s, ease: expo_out] // with modifiers
 ```
 
-**Typst shorthand:**
+**Math shorthand:**
 ```animatix
-eq: $$ x^2 + y^2 $$                    // desugars to: eq: Typst, text: "$ x^2 + y^2 $"
+eq: $$ x^2 + y^2 $$                    // desugars to: eq: Math, text: "x^2 + y^2"
 eq: $$ x^2 $$ [2s, ease: expo_out]       // with modifiers
 ```
 
-A `$$ ... $$` block produces a `Typst` actor and wraps its body in Typst
-display math delimiters. A label is required. Modifiers are supported.
-Each `Typst` actor must produce a single page. Use `Image` or `Svg` for
-standalone graphics and solid fills and strokes inside Typst markup.
+A `$$ ... $$` block produces a `Math` actor with its trimmed AsciiMath body as
+`text`. A label is required. Modifiers are supported.
 
 Ordinary strings decode `\n`, `\r`, `\t`, `\\` and an escaped closing
-quote. Other backslash escapes, such as Typst's `\$`, survive unchanged.
-Use `r"..."` for literal backslashes or `r#"..."#` to include double quotes.
-Raw strings may span multiple lines. Match the number of `#` characters
-at each end.
+quote. Other backslash sequences stay intact as authored; use `r"..."` for
+literal backslashes (for example AsciiMath `\\` row breaks; set difference uses
+`setminus`) or `r#"..."#` to include double quotes. Raw strings may span multiple
+lines. Match the number of `#` characters at each end.
 
 ### Typography Properties
 
-Text-like primitives (`Text`, `Typst`, `Code`) support typography properties for fine-grained control over text appearance:
+Text-like primitives (`Text`, `Math`, `Code`) support typography properties for fine-grained control over text appearance:
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
@@ -1008,35 +1004,20 @@ label: Text, text: "Typography", font_size: 48,
 
 How a weight becomes a drawing — measured on this repo, not inferred:
 
-- Text on the **Typst path is continuous**: the default family ships a variable
-  pair (`OpenSans-Variable.ttf`, italic) alongside its static faces, Typst reads
-  the `wght` axis off them and instances it while shaping, and its face selection
-  scores an axis-capable face at distance 0 for any in-range request. So
-  `font_weight: 625` draws 625. Measured as compiled ink width for one 64 pt
-  line: 400 → 510.7 px, 450 → 516.4, 500 → 522.1, 550 → 527.7, 600 → 533.4,
-  650 → 544.6, 700 → 555.9 — monotone through the canonical values, which is the
-  part that matters for animation (`compile_text_instances_a_weight_no_static_face_ships`).
-  The axis spans `wght 300–800`; a request outside it clamps to the end.
-- Ordinary `Text` is literal Unicode and uses the lightweight shaper; markup
-  characters such as `$`, `#`, and backticks are drawn as authored. Use
-  `Typst`, `Math`, `Code`, or `Equation` when markup or rich layout is intended.
-- Text on the **plain-text fast path resolves a face, not an axis**: the nearest
-  weight among the statics that family has, style (`normal`/`italic`) deciding
-  first. So `font_weight: 900` draws the 700 face, and animating a weight there
-  moves in steps because the lightweight shaper selects among static faces;
-  variable-font axis interpolation is available on the rich text path.
-- Numbers reach the font stack as authored. The keyword form (`"bold"`,
-  `"medium"`, …) is still accepted at the property and maps to its CSS value;
-  what used to happen *after* that — collapsing every number to one of nine
-  keywords before Typst saw it — is gone, and it was the whole reason continuous
-  weight was unreachable.
-- The default family ships `Regular` and `Bold` statics in every build, including
-  native and web lightweight shaping paths; the variable pair is used by the rich
-  text path.
-- Trading place: the variable pair answers weights the statics could not, at the
-  cost of slightly different advance widths for the ones they could. Measured on
-  a layout scene, the same frame before and after differs in
-  496 of 921,600 pixels (0.054%) — glyph-edge antialiasing, no line rewrapped.
+- **Variable weight axes:** bundled `Open Sans` ships variable pairs
+  (`OpenSans-Variable.ttf` and `OpenSans-Italic-Variable.ttf`, spanning
+  `wght 300–800`) alongside static faces. When shaping variable fonts, the
+  text shaper instances `wght`, `ital`, and `slnt` axes via `ttf-parser` and
+  `rustybuzz`, so `font_weight` animates continuously in-range and clamps at the
+  axis bounds.
+- **Static fallback:** when a requested family only provides static faces (no
+  variable weight axis), selection matches style (`normal`/`italic`) first and
+  picks the nearest available weight.
+- Ordinary `Text` is literal Unicode; markup-looking characters such as `$`,
+  `#`, and backticks are drawn as authored. Use `Math` for AsciiMath formulas
+  or `Code` for syntax-highlighted code.
+- Numeric weights reach the font stack directly, and keyword values
+  (`"normal"`, `"bold"`, …) map to CSS numeric weights.
 
 All typography properties are animatable via keyframes, and `font_weight` is a
 number in the registry, so a weight can tween:
@@ -1050,13 +1031,12 @@ label.font_weight = 700 [1s]
 label.letter_spacing = 4.0 [1s]
 ```
 
-The browser player uses the same language and typography properties, but its
-font inventory comes from the shipped SDK manifest rather than scanning host
-system fonts. Required faces are selected from text analysis and fetched before
-the document build; additional TTF/OTF files can be supplied by the embedding
-page. A missing glyph is reported during build analysis. Rich text primitives
-(`Typst`, `Math`, `Code`, `Equation`) request the web runtime capability they
-need; ordinary `Text` stays on the literal Unicode path. See the
+The browser player uses the same language, text shaper, `Math` engine, and
+`Code` lexer in the base Wasm runtime, loading font faces from the shipped SDK
+manifest rather than scanning
+host system fonts. Required faces are selected from text analysis and fetched
+before building the scene; additional TTF/OTF files can be supplied by the
+embedding page, and missing glyphs are reported during build analysis. See the
 [web player guide](../web/README.md) for deployment and embedding details.
 
 ### Text Wrapping & Overflow
@@ -1079,7 +1059,7 @@ trunc: Text, text: "Very long title that gets truncated",
   text_max_width: 200, overflow: "ellipsis"
 ```
 
-**Automatic container-to-child width propagation:** When a `Text`/`Typst`/`Code` actor is placed as a direct child of a `Col` or `Grid` container (i.e., a container that constrains its children along the cross axis), the child's `text_max_width` is automatically set to the container's content-box width if no explicit `text_max_width` is specified. This enables natural text wrapping inside columns without manual width configuration:
+**Automatic container-to-child width propagation:** When a `Text`/`Math`/`Code` actor is placed as a direct child of a `Col` or `Grid` container (i.e., a container that constrains its children along the cross axis), the child's `text_max_width` is automatically set to the container's content-box width if no explicit `text_max_width` is specified. On `Text` and `Code`, this wraps lines at the container's width without manual configuration; on `Math`, it scales the formula proportionally to fit when wider than the container:
 
 ```animatix
 col: Col, gap: 8, padding: 16 {
@@ -1674,19 +1654,19 @@ The source's local origin becomes the photo's pivot. Its own rotation and scale 
 
 **Shapes:** `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`
 
-**Text-like:** `Text`, `Typst` (`Math` alias), `Code`, `Counter`
+**Text-like:** `Text`, `Math`, `Code`, `Counter`
 
 **Media:** `Svg`, `Image`, `Audio`, `Video`. Use `Snapshot` to hold a 2D vector pose.
 
 **Plotting:** `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`
 
-**Containers:** `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Mask`, `Equation`
+**Containers:** `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Mask`
 
 **Model spaces:** `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Plane`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`
 
 **Annotations:** `Callout`, `Legend`, `Connector`, `Captions`
 
-**Children:** `Fragment` (inside `Equation`), `Cue` (inside `Captions`)
+**Children:** `Cue` (inside `Captions`)
 
 > **Not supported (common LLM hallucinations):**
 > - `Circle` — use `Ellipse` with equal `size`
@@ -2249,7 +2229,7 @@ alias `theme` to another module, add only the unaliased form (two aliases
 with the same name collide).
 
 **Current limitations:**
-- Text/Typst/Code content can be overridden inside `always`; glyph paths are recompiled per frame and explicit empty strings clear the previous content. The actor's `geometry.size`/layout size is not remeasured from the frame-time override, so callout/line anchors and managed-layout slots still use the authored size box.
+- `Text`/`Math`/`Code` content can be overridden inside `always`; glyph paths are recompiled per frame and explicit empty strings clear the previous content. The actor's `geometry.size`/layout size is not remeasured from the frame-time override, so callout/line anchors and managed-layout slots still use the authored size box.
 
 ---
 
@@ -2498,9 +2478,11 @@ name or forms a cycle is still usable as the gradual `Any` type, but produces a
 
 String literals preserve the spelling between the quotes. A backslash followed
 by a quote keeps the quote inside the literal. Both characters remain in the
-value. Ordinary `Text` keeps sequences such as `\n` verbatim, and `Typst`
-receives its markup escapes, such as `\$`, unchanged. The formatter preserves
-those sequences on successive runs.
+value. Ordinary `Text` renders sequences such as `\n` verbatim (from escaped
+literals), while `Math` parses AsciiMath syntax and operators (such as `setminus`
+for `∖`, `\,` spacing, or `\\` row breaks inside `r"..."` / `$$ ... $$`)
+directly from the literal. The formatter preserves those sequences on successive
+runs.
 
 **Properties of `Color`** (inherited from `Vec4`):
 | Accessor | Description |
@@ -2663,7 +2645,7 @@ The `role` property accepts these enum choices:
 
 | Actor family | Roles |
 |---|---|
-| `Text`, `Typst`, `Math`, `Counter` | `title`, `body`, `note`, `formula`, `metric`, `eyebrow` |
+| `Text`, `Math`, `Counter` | `title`, `body`, `note`, `formula`, `metric`, `eyebrow` |
 | `PlotCurve` | `reference`, `focus` |
 
 A bare choice works in the `role:` position. A local value of the same name
@@ -2721,56 +2703,51 @@ config { font_files: {"fonts/Brand.ttf", "fonts/Brand-Bold.ttf"} }
 example: Code, text_file: "examples/current.rs", language: "rust",
   tab_width: 2, line_numbers: true, first_line: 10, focus_lines: (12, 14)
 changes: Code, text_file: "examples/current.rs", diff_file: "examples/previous.rs"
-diagram: Typst, text_file: "math/diagram.typ",
-  typst_modules: {{"lib/shared.typ", "math/shared.typ"}}
 #1s
   example.focus_lines = (15, 16)
 ```
 
 Paths resolve from the entry `.amx` file. `text_file` is a UTF-8 alternative to
-inline source. `Code` uses logical source rows for `focus_lines` even when a row
-wraps, counts blank rows, and dims the remaining rows with
+inline source on `Code`. `Code` uses logical source rows for `focus_lines` even
+when a row wraps, counts blank rows, and dims the remaining rows with
 `unfocused_opacity` (default 0.25). A range of `(0, 0)` clears focus.
 `diff_from` takes inline previous code and `diff_file` reads previous code from
 a file. The unified view compares complete lines and numbers its displayed rows.
 
-`typst_modules` declares pairs of a virtual Typst path and a project file.
-The main source can use `#import "lib/shared.typ"` and relative paths resolve
-within the virtual source set. Native and Web builds resolve these same
-declarations before playback. Project font files overlay the host's font set.
-Set `font_files_only: true` to use the declared font set and its fallback
-order on every host. Include faces for every writing system and math font
-the project uses.
+Native and Web builds resolve these declarations before playback. Project font
+files overlay the host's font set. Set `font_files_only: true` to use the
+declared font set and its fallback order on every host. Include faces for every
+writing system and math font (`Fira Math`) the project uses.
 
 ### Formula transitions
 
-`equation_transition` sets the seconds for interpolating to an authored
-Equation state. `fragment_order` controls placement within the layout, with
-declaration order breaking ties. The actor label identifies the fragment when
-terms reorder, including duplicate visible terms. Assign a new `text` to
-replace a term or an empty string to remove it. `fragment_color` controls
-its fill. Changes to a single formula state should share one keyframe.
+`Math` renders pure AsciiMath formulas with zero external typesetting runtime.
+Mark addressable sub-expressions inline with `@name{expr}` (term names use
+`[A-Za-z0-9_-]`, must be non-empty and unique within each formula, and cannot
+be nested).
 
-Use `equation_source` to write and replace a complete Typst formula. Mark
-terms that should move together between versions with
-`#term("name", $math$)`. Names must be unique within each formula. A matched
-name moves to its new position, and changed, added or removed glyphs fade
-during `equation_transition`. Surrounding unmarked material still renders.
-Use one representation per Equation instance.
+Timed `eq.text = "..." [dur]` assignments morph smoothly between formula states:
+- Matched `@name{expr}` terms with identical geometry translate smoothly to
+  their new positions.
+- Matched `@name{expr}` terms whose content changes translate and cross-fade
+  simultaneously.
+- Unmatched added or removed expressions cross-fade cleanly, while stationary
+  unmarked ink remains solid.
+- Instant assignments (without duration or `[0s]`) snap at the keyframe.
 
 ```animatix
 config { duration: 3 }
 #0s
-eq: Equation, at: (480, 240), equation_transition: 0.6,
-  equation_source: r#"$ #term("sample", $x$) + #term("offset", $a$) $"#
+eq: Math, at: (480, 240), text: "@sample{x} + @offset{a}"
 #1s
-  eq.equation_source = r#"$ #term("offset", $a$) + #term("sample", $x$) $"#
+  eq.text = "@offset{a} + @sample{x}" [600ms]
 ```
 
-Use `term` in a highlight cue to select a name introduced by `#term`.
-Each name has its own highlight. It follows the painted glyphs as the equation
-moves, scales or reorders. When a formula drops the term, its highlight fades
-with the outgoing glyphs. It reappears with the term if the cue is still active.
+Use `term:` in `highlight` / `unhighlight` cues to target a named `@name{expr}`
+span independently (without `term:`, the cue highlights the entire `Math` actor).
+Per-term highlights track their term's motion across formula transitions; if a
+formula drops an active highlighted term, its highlight fades with the outgoing
+glyphs and reappears if the term returns while the cue stays active.
 
 ```animatix
 #0.4s
@@ -2780,12 +2757,12 @@ with the outgoing glyphs. It reappears with the term if the cue is still active.
   unhighlight(target: eq, term: "sample", duration: 200ms)
 ```
 
-The outline width, padding and corner radius use equation-local units before
-the actor's transform. A positive `outline` strokes the padded bounds. The
-default width of zero fills them. Fragment and whole-Typst highlight cues
-also accept `outline`.
+The `outline` width, `padding`, and `radius` use actor-local units before the
+actor's transform. A positive `outline` strokes the padded bounds; the default
+`0` fills them. Valid `blend` modes are `"difference"` (default), `"exclusion"`,
+`"normal"`, `"multiply"`, `"screen"`, and `"overlay"`.
 
-## 14. Typst & Graphs
+## 14. Math & Graphs
 
 **`Graph`**: Container mapping logical domains to physical bounds. Supports axes, optional grid lines, and ticks.
 ```animatix
@@ -3029,28 +3006,48 @@ always {
 }
 ```
 
-### Typst vs LaTeX Cheat Sheet
+### AsciiMath Syntax Reference
 
-The `Typst` primitive uses **Typst** syntax, not LaTeX. Common mistakes:
+The `Math` primitive (and `$$ ... $$` shorthand) parses **pure AsciiMath**
+extended with `@name{expr}` named terms and `color(...)` styling, rendered via
+OpenType `MATH` layout (`Fira Math`). Set difference uses `setminus` (`∖`)
+rather than `\\`, because `\\` now starts a new row in aligned formulas. Common
+syntax vs LaTeX:
 
-| LaTeX | Typst | Notes |
-|-------|-------|-------|
-| `\frac{a}{b}` | `frac(a, b)` | Function call, not command |
-| `\frac{a+b}{c}` | `frac(a + b, c)` | Parentheses required for compound numerators |
-| `\lim_{x \to 1}` | `lim_(x -> 1)` | Underscore + arrow, no braces |
-| `\sum_{i=1}^{n}` | `sum_(i=1)^n` | Same pattern as lim |
-| `\sqrt{x}` | `sqrt(x)` | Function call |
-| `\pi` | `pi` | No backslash |
-| `\alpha` | `alpha` | Greek letters are bare words |
-| `\times` | `times` | Multiplication symbol |
-| `x^2` | `x^2` | Superscripts work the same |
-| `x_{ij}` | `x_(ij)` | Subscripts use parens |
-| `\int_a^b` | `integral_a^b` | Named function |
-| `\infty` | `infinity` | Named constant |
+| LaTeX | Animatix AsciiMath | Notes |
+|-------|--------------------|-------|
+| `\frac{a}{b}` | `a / b` or `frac(a, b)` | Infix `a/b` or `frac a b` / `frac(a, b)`; also `binom(a, b)` |
+| `\frac{a+b}{c}` | `(a + b) / c` or `frac(a + b, c)` | Grouping parens around compound numerator |
+| `\lim_{x \to 1}` | `lim_(x -> 1)` | Subscript with parens and arrow |
+| `\sum_{i=1}^{n}` | `sum_(i=1)^n` | Display limits stack above/below on big limit ops; override with `limits(op)` or `nolimits(op)` / `scripts(op)` |
+| `\displaystyle`, `\textstyle` | `display(expr)`, `inline(expr)` | Force display or inline style; e.g. `limits(int)_0^1`, `nolimits(sum)_(k=1)^n` |
+| `\sqrt{x}`, `\sqrt[n]{x}` | `sqrt(x)`, `root(n, x)` | Also `root n x` |
+| `\pi`, `\alpha` | `pi`, `alpha` | Greek letters (`alpha`..`omega`, `Alpha`..`Omega`) are bare words |
+| `\times`, `\cdot`, `\pm`, `\setminus` | `times`/`xx`, `cdot`/`*`, `pm`/`+-`, `setminus` | `setminus` (`∖`) replaces `\\`; binary/relation aliases include `!=`, `<=`, `>=`, `~=`, `=>`, `<=>`, `\|->`, `mid` (`∣`) |
+| `x^2`, `x_{ij}` | `x^2`, `x_(ij)` | Scripts apply to the next atom or grouped expression |
+| `\int_a^b`, `\infty` | `int_a^b`, `oo` / `infty` / `infinity` | Integrals `int`, `oint`, `iint`, `iiint` |
+| `\begin{pmatrix} a & b \\ c & d \end{pmatrix}` | `mat(a, b; c, d)` or `((a, b), (c, d))` | Also `bmat(...)` / `[[...]]` (`[ ]`), `vmat(...)` / `\|(a, b), (c, d)\|` (`\| \|` determinant), `cases(expr, cond; expr2, cond2)` |
+| `\begin{aligned} a &= b \\ &= c \end{aligned}` | `a &= b \\ &= c` or `aligned(a &= b \\ &= c)` | `\\` row breaks and `&` alignment tabs (top-level or `aligned(...)`, which also accepts `;`; use `r"..."` or `$$ ... $$` for literal `\\`) |
+| `\overbrace{a+b}^{n}`, `\underbrace{a+b}_{n}` | `overbrace(a + b, n)` / `overbrace(a + b)^n`, `underbrace(a + b, n)` / `underbrace(a + b)_n` | Also `overset(top, base)` and `underset(bot, base)` vertical stacks |
+| `\hat{x}`, `\vec{AB}`, `\cancel{x}` | `hat(x)`, `vec(AB)`, `cancel(x)` | Accents (`hat`, `widehat`, `bar`, `tilde`, `widetilde`, `vec`, `overrightarrow`, `dot`, `ddot`, `ul`/`underline`, `overline`, `cancel`); top accents auto-use dotless `ı`/`ȷ` (`hat(i)`, `vec(j)`) and `vec(AB)` widens |
+| `\mathbb{R}`, `\mathbf{x}`, `\texttt{0}` | `bb(R)`, `bf(x)` / `bold(x)`, `tt(0)` | Built-in variants: `bb` (`bbb`), `bf`/`bold`, `rm`, `it`, `sf`, `tt` (subject to font coverage; `Fira Math` covers standard math/bold/italic/blackboard/mono and falls back cleanly) |
+| `\left\| x \right\|`, invisible bracket | `norm(x)` or `\|\|x\|\|`, `{: ... :}` | Also `abs(x)`, `floor(x)`, `ceil(x)`, `(: ... :)` / `<< ... >>` |
+| `\,`, `\:`, `\;`, `\!`, `\quad`, `\qquad` | `\,`, `\:`, `\;`, `\!`, `quad`, `qquad` | Thin, medium, thick, negative thin, 1 em, and 2 em math spacing |
+| `\text{where }` | `"where "` or `text(where )` | Embedded literal text shaped in body font |
+| `\color{red}{x}` | `color(red, x)` or `color("#ff2d55")(x)` | Named (`red`, `blue`, `green`, `yellow`, `orange`, `purple`, `cyan`, `magenta`, `white`, `black`, `gray`, `amber`, `pink`, `teal`, `indigo`) or hex |
+| — | `@term_name{x^2}` | Named sub-expression for smooth `text` morphing and `highlight(..., term: "term_name")` |
 
-**Full Typst math reference:** <https://typst.app/docs/reference/math/>
+**Additional symbols and layout notes:**
 
-> **Typst highlight support:** Typst actors support per-actor highlight properties (`highlight_color`, `highlight_opacity`, `highlight_padding`, `highlight_radius`, `highlight_blend`) and the `highlight`/`unhighlight` built-in callables for whole-actor highlighting. This is distinct from Equation+Fragment per-segment highlighting — a Typst actor is highlighted as a single unit.
+- **Named symbols:** `infinity` (`∞`, alongside `oo`/`infty`), `ell` (`ℓ`), `therefore` (`∴`), `because` (`∵`), `top` (`⊤`), `bot` (`⊥`, alongside `perp`/`_|_`), `square` / `qed` (`□`), `triangle` (`△`), `bullet` (`•`), `diamond` (`⋄`), `longrightarrow` / `-->` (`⟶`), `longleftarrow` / `<--` (`⟵`), `longmapsto` / `|-->` (`⟼`), `dots` (`…`, alongside `...`/`ldots`; plus `cdots`, `vdots`, `ddots`), and `mid` (`∣`).
+- **Matrices & alignment:** `bmat(a, b; c, d)` and `[[a, b], [c, d]]` draw `[ ]`; `vmat(a, b; c, d)` and `|(a, b), (c, d)|` draw `| |` (use `||(a, b), (c, d)||` for `‖ ‖`); multi-line formulas use `\\` row breaks and `&` alignment tabs at top level or inside `aligned(a &= b \\ &= c)`. Remember that inside ordinary `"..."` strings `\\` decodes to a single `\`, so write multi-line formulas with `r"a &= b \\ &= c"`, `$$ a &= b \\ &= c $$`, or `"a &= b \\\\ &= c"`.
+- **Accents & cancellation:** `cancel(expr)` strikes through its body, `widehat(expr)` / `widetilde(expr)` / `overrightarrow(expr)` stretch across wide expressions, `vec(...)` widens across multi-character spans like `vec(AB)`, and top accents (`hat(i)`, `vec(j)`, `dot(i)`, `tilde(j)`, etc.) automatically substitute dotless `ı`/`ȷ`.
+- **Braces, stacks & limit overrides:** `overbrace(expr[, label])` / `overbrace(expr)^label` and `underbrace(expr[, label])` / `underbrace(expr)_label` attach centered horizontal braces with optional labels; `overset(top, base)` and `underset(bot, base)` stack annotations above or below a base; `display(expr)` / `inline(expr)` switch style locally; `limits(op)` (e.g. `limits(int)_0^1`) and `nolimits(op)` / `scripts(op)` (e.g. `nolimits(sum)_(k=1)^n`) control stacked vs side script placement.
+
+> **Math highlight support:** `Math` actors support whole-actor highlight
+> properties (`highlight_color`, `highlight_opacity`, `highlight_padding`,
+> `highlight_radius`) and `highlight`/`unhighlight` callables either on the
+> whole actor or scoped to a `@name{expr}` span via `term: "name"`.
 
 ---
 
@@ -3328,7 +3325,7 @@ Returns a `Value::Object` with typed fields. Field reads (`p.x`, `p.a.b`) are im
 
 ## 16. Known Gaps & Limitations
 
-- **Media source assignment:** `Image.url` and `Svg.url` assignments support timed keyframe animation. Image sources and SVG path sets snap between sources at the midpoint of a timed assignment; SVG assignments also update measured size. Text/Typst/Code assignment recompiles glyph paths at timeline build/assignment time.
+- **Media source assignment:** `Image.url` and `Svg.url` assignments support timed keyframe animation. Image sources and SVG path sets snap between sources at the midpoint of a timed assignment; SVG assignments also update measured size. `Text`/`Code` assignment cross-fades glyph paths, and `Math.text` assignment morphs via `@name{expr}` term matching.
 - **`--set` scope:** build-time overrides reach a single-scene program only; a
   multi-scene composition reports that they are not applied. Names that the file
   never declares also resolve fine at build time, but the analyzer has no way to

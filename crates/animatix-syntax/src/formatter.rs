@@ -671,11 +671,11 @@ mod tests {
     }
 
     #[test]
-    fn raw_multiline_code_and_typst_payloads_survive_formatting() {
+    fn raw_multiline_code_and_math_payloads_survive_formatting() {
         let source = r###"script: Code, text: r#"let path = "C:\tmp";
 // literal \n
 "#
-formula: Typst, text: r"literal \$ currency"
+formula: Math, text: r"literal \$ currency"
 "###;
         let formatter = Formatter::default();
         let original = parse(source);
