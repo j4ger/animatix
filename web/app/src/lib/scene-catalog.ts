@@ -1,4 +1,4 @@
-import {homeFilms, smallExamples} from './home-films';
+import {homeFilms, microScenes, smallExamples} from './home-films';
 import {lessonCopy, techniqueCopy, workCopy} from './catalog-zh';
 import {lessons, works} from './content';
 import {insertionId} from './insertion-steps';
@@ -13,6 +13,7 @@ export function playgroundScenes(language: Language) {
   return [
     {id: insertionId, title: title('Insertion sort', '插入排序')},
     ...homeFilms(language).map(({id, title}) => ({id, title})),
+    ...microScenes(language).map(({id, title}) => ({id, title})),
     ...lessons.map(x => ({id: x.file, title: title(x.title, lessonCopy[x.id].title)})),
     ...works.map(x => ({id: x.id, title: title(x.title, workCopy[x.id].title)})),
     ...techniques.map(x => ({id: x.file, title: title(x.title, techniqueCopy[x.id].title)})),

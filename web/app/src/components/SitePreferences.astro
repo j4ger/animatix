@@ -27,9 +27,9 @@ const path = Astro.props.homeLinks ? '' : sitePagePath(Astro.url.pathname, base)
       <span aria-hidden="true" class="theme-symbol"></span>
     </summary>
     <div class="preference-menu" role="group" aria-label={t('web-preferences-theme')}>
-      <button type="button" data-theme-choice="auto" aria-pressed="true">{t('web-system')}</button>
+      <button type="button" data-theme-choice="dark" aria-pressed="true">{t('web-dark')}</button>
       <button type="button" data-theme-choice="light" aria-pressed="false">{t('web-light')}</button>
-      <button type="button" data-theme-choice="dark" aria-pressed="false">{t('web-dark')}</button>
+      <button type="button" data-theme-choice="auto" aria-pressed="false">{t('web-system')}</button>
     </div>
   </details>
 </div>

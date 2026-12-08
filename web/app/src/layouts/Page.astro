@@ -1,5 +1,5 @@
 ---
-import {github} from '../lib/content';
+import {github, pageUrl, url} from '../lib/content';
 import {pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 import SiteDocument from './SiteDocument.astro';
@@ -9,7 +9,8 @@ import '../styles/project.css';
 import '../styles/theme.css';
 import '../styles/preferences.css';
 const language = pageLanguage(Astro.currentLocale);
-const {t} = ui(language);
+const labels = ui(language);
+const {t} = labels;
 const {
   title = t('web-page-default-title'),
   description = t('web-page-default-description'),
@@ -21,8 +22,40 @@ const {
   <SiteHeader homeLinks={homeLinks}/>
   <main id="main" class:list={['main', {wide}]}><slot/></main>
   <footer class="project-footer">
-    <span>© 2026 j4ger</span>
-    <span aria-hidden="true">·</span>
-    <a href={github+'/blob/main/LICENSE'}>{t('web-mit-licensed')}</a>
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="footer-logo" href={pageUrl(language)}>
+          <img src={url('logo.svg')} width="24" height="24" alt=""/>
+          <span>animatix<b>.</b></span>
+        </a>
+        <p>{t('web-footer-tagline')}</p>
+      </div>
+      <div class="footer-cols">
+        <div class="footer-col">
+          <h3>{t('web-footer-explore')}</h3>
+          <a href={pageUrl(language, 'playground/')}>{labels.playground}</a>
+          <a href={pageUrl(language, 'showcase/')}>{labels.examples}</a>
+          <a href={pageUrl(language, 'journey/')}>{t('web-nav-story')}</a>
+        </div>
+        <div class="footer-col">
+          <h3>{t('web-footer-learn')}</h3>
+          <a href={pageUrl(language, 'docs/')}>{labels.docs}</a>
+          <a href={pageUrl(language, 'docs/quickstart/')}>{labels.quickstart}</a>
+          <a href={pageUrl(language, 'learn/')}>{labels.tutorials}</a>
+          <a href={pageUrl(language, 'docs/web-sdk/')}>{t('web-sdk-guide-title')}</a>
+        </div>
+        <div class="footer-col">
+          <h3>{t('web-footer-project')}</h3>
+          <a href={github}>GitHub</a>
+          <a href={github + '/releases'}>{t('web-github-releases')}</a>
+          <a href={github + '/blob/main/LICENSE'}>{t('web-mit-licensed')}</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2026 j4ger</span>
+      <span aria-hidden="true">·</span>
+      <a href={github + '/blob/main/LICENSE'}>{t('web-mit-licensed')}</a>
+    </div>
   </footer>
 </SiteDocument>

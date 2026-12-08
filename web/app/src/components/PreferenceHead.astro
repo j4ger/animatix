@@ -2,13 +2,13 @@
 import {languagePreference, themePreference} from '../lib/language';
 const {automaticHome = ''} = Astro.props;
 ---
-<meta name="color-scheme" content="light dark"/>
+<meta name="color-scheme" content="dark light"/>
 <script is:inline define:vars={{automaticHome, languagePreference, themePreference}}>
   {
     let language;
     try {
       const theme = localStorage.getItem(themePreference);
-      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      if (theme === 'light' || theme === 'dark' || theme === 'auto') document.documentElement.dataset.theme = theme;
       language = localStorage.getItem(languagePreference);
     } catch {
       // The default preferences also work with storage disabled.

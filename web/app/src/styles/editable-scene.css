@@ -210,3 +210,61 @@
 }
 
 .sample:not([data-source-open]) > .sample-export { display: none; }
+
+/* Borderless editorial presentation (used on homepage without altering /films/* or /playground/) */
+.sample[data-bare] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.sample[data-bare] > figcaption,
+.sample[data-bare] .sample-export,
+.sample[data-bare] .source-footer .sample-downloads {
+  display: none;
+}
+.sample[data-bare] .scene-shell,
+.sample[data-bare][data-source-open] .scene-shell {
+  padding: 0;
+  background: transparent;
+}
+.sample[data-bare][data-autoplay] {
+  --scene-backdrop: var(--bg);
+}
+.sample[data-bare] .scene-surface {
+  background: var(--scene-backdrop, transparent);
+}
+.sample[data-bare] .sample-controls {
+  background: transparent;
+  border-top: 1px solid var(--line);
+  padding-inline: 0;
+}
+.sample[data-bare] .sample-controls .inspect {
+  border-left: 0;
+  padding-left: 8px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.sample[data-bare] .source-panel {
+  border-top: 0;
+  border-left: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.sample[data-bare] .source-editor {
+  background: transparent;
+}
+.sample[data-bare] .source-cell::before {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.sample[data-bare] .source-cell[data-current]::before {
+  border-inline-start: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.sample[data-bare] .source-footer {
+  border-top: 1px solid var(--line);
+  padding-inline: 0;
+  min-height: 36px;
+}

@@ -208,6 +208,50 @@
       "renderer": "native CLI image at authored 1280x720",
       "source_sha256": "30aa349d68157e35c4bcfeb12026cf461f1cf05d20349db335a4e7c031185447",
       "poster_sha256": "ec36516d42644bc57ff2a3ac1844256e88cd17c4cdff92e5259cde6f2f8fce31"
+    },
+    {
+      "id": "micro-rhythm",
+      "source": "scenes/micro-rhythm.amx",
+      "poster": "posters/micro-rhythm.webp",
+      "poster_time_seconds": 3.6,
+      "width": 800,
+      "height": 450,
+      "renderer": "native CLI image at authored 800x450",
+      "source_sha256": "eed7ef4ba6c609bf0907cbbb3e75bb823c2878bcd171a28de62a5b6377578cc8",
+      "poster_sha256": "560ab8eae26e21b4fbbca16d16d20763c59e2684df0a83e2ed483f5f442a1cdc"
+    },
+    {
+      "id": "micro-formula",
+      "source": "scenes/micro-formula.amx",
+      "poster": "posters/micro-formula.webp",
+      "poster_time_seconds": 4.0,
+      "width": 800,
+      "height": 450,
+      "renderer": "native CLI image at authored 800x450",
+      "source_sha256": "2e0cb69783a3fb616045205c34accd1b0f22c7472df549947bc44ea5237b2c12",
+      "poster_sha256": "d7e7baad45ff619cb2b40bf451f00714438e0e20d7eb558f511dea3eccfc609b"
+    },
+    {
+      "id": "micro-section",
+      "source": "scenes/micro-section.amx",
+      "poster": "posters/micro-section.webp",
+      "poster_time_seconds": 4.0,
+      "width": 800,
+      "height": 450,
+      "renderer": "native CLI image at authored 800x450",
+      "source_sha256": "c657e66db00b8c9d6376cc34f3e381a5102bfafa40df2c9c4287688abbcdce84",
+      "poster_sha256": "14ac4718404e29047f3a6b46b8be6419729d5179e7c8d261cdb1d67d4d4e798f"
+    },
+    {
+      "id": "micro-optics",
+      "source": "scenes/micro-optics.amx",
+      "poster": "posters/micro-optics.webp",
+      "poster_time_seconds": 3.6,
+      "width": 800,
+      "height": 450,
+      "renderer": "native CLI image at authored 800x450",
+      "source_sha256": "b5b40d88194e442c5a8dcd5d4e45355baa0904a17d661fec48edbbcd674af911",
+      "poster_sha256": "e23068ed480ab5a07cb710eab8b94381f6e006c3eeb0a80cfbd2c4bd263c3dd3"
     }
   ],
   "source_modules": {
@@ -226,9 +270,41 @@
     "scenes/locales/zh-Hans/wheel.ftl": "6a0712fc49a5815cdb5c5275d132ce8e23728ffd682a540bc6249d27ba109309",
     "templates/paper.amx": "0b8d5fe17490576740f1bae4bc640789edd55c87ba7a3b013fd7121fe4e20ced",
     "scenes/locales/en/rain-umbrella.ftl": "bb4b4eef31bdc7294d53fb50b4ecbb524a5e132f6f4c9a5a0f296b88b88d321c",
-    "scenes/locales/zh-Hans/rain-umbrella.ftl": "80fa97559f032d0ca4bfc601a1a909fae72553c7b2aa94db124be8f76cee8e50"
+    "scenes/locales/zh-Hans/rain-umbrella.ftl": "80fa97559f032d0ca4bfc601a1a909fae72553c7b2aa94db124be8f76cee8e50",
+    "scenes/locales/en/sideways-circle.ftl": "17680c72a5ec57e7ed64d11e17892c1af903f43fc35e07841204c0d343f401f2",
+    "scenes/locales/zh-Hans/sideways-circle.ftl": "87aa4338fdd3e325c5eb5f9c4123d4637edc0de9baa32aaa451415c7003a4c00"
   },
   "films": [
+    {
+      "id": "sideways-circle",
+      "source": "scenes/sideways-circle.amx",
+      "source_sha256": "455a9ebe4c513ac7f3e92086ccf9a64e4a1a5f0168f0b17e64463412e7fecaa4",
+      "poster": "posters/sideways-circle.webp",
+      "poster_sha256": "5c61ae2094f87655e61a0539d8fb115b38a427488e4ca45c8bca6978af4eecad",
+      "recording": "previews/sideways-circle.mp4",
+      "recording_sha256": "480480a81f00294df59e601c160bfcdd757f7539fe4165602fc684f6f8135176",
+      "duration_seconds": 14,
+      "poster_time_seconds": 11.5,
+      "width": 1280,
+      "height": 720,
+      "fps": "30/1",
+      "audio": false
+    },
+    {
+      "id": "sideways-circle-zh-Hans",
+      "source": "scenes/sideways-circle.amx",
+      "source_sha256": "455a9ebe4c513ac7f3e92086ccf9a64e4a1a5f0168f0b17e64463412e7fecaa4",
+      "poster": "posters/sideways-circle-zh-Hans.webp",
+      "poster_sha256": "1465ce89ff2a227cc77984d63b5bded2b424ea82e97fc2339c373a6025de0de9",
+      "recording": "previews/sideways-circle-zh-Hans.mp4",
+      "recording_sha256": "0729f4d511e3d9cd0a4ee3916e79ddf51a7aa9732931ebb40122278142df06fe",
+      "duration_seconds": 14,
+      "poster_time_seconds": 11.5,
+      "width": 1280,
+      "height": 720,
+      "fps": "30/1",
+      "audio": false
+    },
     {
       "id": "wagon-wheel",
       "source": "scenes/wagon-wheel.amx",

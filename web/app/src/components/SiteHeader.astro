@@ -23,6 +23,7 @@ const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.
   </a>
   <nav class="site-nav" aria-label={t('web-main-navigation')}>
     <a href={pageUrl(language, 'docs/')} aria-current={route.startsWith('docs/') || route.startsWith('learn/') ? 'page' : undefined}>{labels.docs}</a>
+    <a href={pageUrl(language, 'showcase/')} aria-current={route.startsWith('showcase/') || route.startsWith('films/') ? 'page' : undefined}>{labels.examples}</a>
     <a href={playgroundUrl} aria-current={route.startsWith('playground/') ? 'page' : undefined}>{labels.playground}</a>
   </nav>
   <div class="site-tools">
@@ -45,9 +46,11 @@ const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.
     align-items: center;
     gap: 12px clamp(12px, 1.8vw, 24px);
     height: auto;
-    min-height: 72px;
+    min-height: 70px;
     padding-block: 12px;
     border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: blur(12px);
   }
   .site-brand {
     grid-area: brand;
@@ -88,8 +91,6 @@ const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.
     display: flex;
     align-items: center;
     gap: 10px;
-    padding-inline-start: clamp(12px, 1.4vw, 20px);
-    border-inline-start: 1px solid var(--line);
   }
   .repo-link {
     display: inline-flex;
@@ -106,10 +107,7 @@ const {id, homeLinks, playgroundUrl = pageUrl(language, 'playground/')} = Astro.
     .site-tools { gap: 5px; }
     .repo-link {
       width: var(--header-control-size);
-      border: 1px solid var(--line);
-      border-radius: 7px;
-      background: var(--raised);
-      color: var(--ink);
+      color: var(--muted);
     }
     .repo-link span { display: none; }
   }

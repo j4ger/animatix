@@ -8,8 +8,7 @@ if (root) {
 
   function remember(key: string, value: string) {
     try {
-      if (value === 'auto') localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
+      localStorage.setItem(key, value);
     } catch {
       // Apply the choice for this page even when storage is unavailable.
     }
@@ -21,12 +20,12 @@ if (root) {
   }
 
   function selectTheme(value: string) {
-    if (value === 'auto') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = value;
+    if (value === 'light' || value === 'dark' || value === 'auto') document.documentElement.dataset.theme = value;
+    else delete document.documentElement.dataset.theme;
     for (const button of themes) button.setAttribute('aria-pressed', String(button.dataset.themeChoice === value));
   }
 
-  selectTheme(document.documentElement.dataset.theme ?? 'auto');
+  selectTheme(document.documentElement.dataset.theme ?? 'dark');
 
   root.addEventListener('click', event => {
     const target = (event.target as Element).closest<HTMLElement>('[data-theme-choice], [data-language]');

@@ -1,31 +1,10 @@
 :root { --mono: 'IBM Plex Mono', ui-monospace, monospace; }
 .header, .main, .project-footer { max-width: 1456px; margin-inline: auto; padding-inline: clamp(20px, 5.3vw, 84px); }
-.project-page { display: flex; flex-direction: column; min-height: 100svh; }
+.project-page { display: flex; flex-direction: column; min-height: 100svh; overflow-x: clip; }
 .project-page > :is(.header, .main, .project-footer) { width: 100%; }
 .project-page > .main { flex: 1; padding-bottom: clamp(36px, 6vw, 72px); }
 .main.wide { max-width: 1610px; }
-.project-hero { display: grid; align-items: center; grid-template-columns: minmax(0,.85fr) minmax(0,1.22fr); gap: clamp(34px, 5vw, 86px); padding: clamp(45px, 5.4vw, 90px) 0; }
-.product-intro { padding-top: clamp(4px, 2vw, 30px); container-type: inline-size; }
-.product-intro h1 { font-family: 'Inter', system-ui, sans-serif; font-size: clamp(2rem, 13.6cqi, 5.4rem); font-weight: 525; line-height: 1.04; letter-spacing: -.03em; margin: 0; }
-.product-intro h1 > * { display: block; }
-.product-intro h1 em { font-family: 'Instrument Serif', Georgia, serif; font-size: 1.14em; font-weight: 400; font-style: italic; letter-spacing: -.018em; color: var(--accent); }
-.product-intro > p { line-height: 1.55; margin: 24px 0 0; font-size: clamp(1rem, 1.22vw, 1.19rem); text-wrap: balance; }
-.product-intro > p span { display: block; }
 .backlink { font-size: .85rem; color: var(--muted); }
-.project-section, .local-run { border-top: 1px solid var(--line); padding: 38px 0 48px; }
-.project-section, .local-run, #insertion-sort { scroll-margin-top: 20px; }
-.project-section h2, .local-run h2 { font-size: clamp(1.65rem, 2.65vw, 2.55rem); margin: 0 0 22px; }
-.examples-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 2vw, 24px); list-style: none; margin: 0; padding: 0; }
-.example-card { display: flex; flex-direction: column; height: 100%; border: 1px solid color-mix(in srgb, var(--example-color) 27%, var(--surface)); border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--example-color) 8%, var(--surface)); }
-.example-card > img { width: 100%; height: auto; aspect-ratio: 16 / 9; display: block; object-fit: cover; }
-.example-card-body { flex: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px; }
-.example-card h3 { margin: 0 0 4px; font-size: clamp(1.05rem, 1.8vw, 1.27rem); line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
-.example-card:hover { border-color: var(--example-color); }
-.feature-film { margin: 0; min-width: 0; }
-.feature-caption { margin: 10px 0 0; font-size: 1.1rem; }
-.project-hero:has(.feature-film .sample[data-source-open]) { grid-template-columns: minmax(0, 1fr); }
-.project-hero:has(.feature-film .sample[data-source-open]) .product-intro h1 { font-size: clamp(2rem, 5vw, 4rem); }
-.project-hero:has(.feature-film .sample[data-source-open]) .product-intro h1 > * { display: inline; }
 .film-story { max-width: 1000px; margin: 34px auto; }
 .film-story h1 { margin: 18px 0 22px; font-size: clamp(2.1rem, 5vw, 4.25rem); text-wrap: balance; }
 @media (min-width: 1020px) {
@@ -33,18 +12,6 @@
   .film-story .sample[data-source-open] { grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); }
 }
 .film-story > .text-link { display: inline-block; margin: 16px 16px 0 0; }
-@media (max-width: 650px) {
-  .examples-gallery { grid-template-columns: 1fr; }
-}
-.local-run { display: grid; grid-template-columns: minmax(210px, .75fr) minmax(0, 1.25fr); align-items: center; gap: clamp(20px, 4vw, 60px); }
-.local-run h2 { margin: 0; }
-.install-panel { min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.install-tabs { display: flex; gap: 4px; padding: 6px 12px 0; border-bottom: 1px solid var(--line); }
-.install-tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); padding: 10px 12px; font-size: .88rem; }
-.install-tabs button[aria-selected=true] { color: var(--accent); border-color: var(--accent); }
-.install-tabs button:hover { color: var(--ink); }
-.install-tabs button:focus-visible { outline-offset: -2px; }
-.install-body { padding: 18px 20px; }
 .guide h1 { font-size: clamp(2.45rem, 4.7vw, 4.7rem); margin: 0; letter-spacing: -.062em; }
 .guide .backlink { display: inline-block; margin-bottom: 23px; }
 .link-list { display: grid; margin-top: 20px; }
@@ -90,27 +57,42 @@
 .quickstart .quickstart-note { font-size: .85rem; margin-bottom: 0; }
 .play-heading { margin: 0; padding: 35px 0 30px; font-size: 40px; }
 .project-footer {
+  display: grid;
+  gap: 28px;
+  padding-block: 44px 32px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .84rem;
+}
+.footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.9fr);
+  gap: clamp(24px, 4vw, 64px);
+  align-items: start;
+}
+.footer-brand { display: grid; gap: 10px; max-width: 34ch; }
+.footer-logo { display: inline-flex; align-items: center; gap: 8px; width: fit-content; color: var(--ink); font-size: 1.2rem; font-weight: 700; letter-spacing: -.045em; }
+.footer-logo b { color: var(--accent); }
+.footer-brand p { margin: 0; font-size: .86rem; line-height: 1.55; }
+.footer-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.footer-col { display: grid; gap: 8px; align-content: start; }
+.footer-col h3 { margin: 0 0 4px; font-size: .76rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+.footer-col a { width: fit-content; }
+.footer-bottom {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
   gap: .6rem;
-  padding-block: 26px;
+  padding-top: 20px;
   border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: .82rem;
+  font-size: .78rem;
 }
 .project-footer a:hover { color: var(--accent); }
 @media(max-width:800px) {
-  .project-hero, .local-run { grid-template-columns: 1fr; }
-  .project-hero { gap: 26px; padding: 36px 0; }
-  .product-intro h1 { font-size: clamp(2rem, 12.6cqi, 4.3rem); }
-  .product-intro { padding-top: 0; }
-  .product-intro > p { max-width: 42ch; margin-top: 16px; }
+  .footer-grid { grid-template-columns: 1fr; }
   .guide { padding-top: 30px; }
 }
 @media(max-width:570px) {
   .header, .main, .project-footer { padding-inline: 18px; }
-  .project-section { padding-top: 25px; }
-  .docs-links { grid-template-columns: 1fr; }
+  .docs-links, .footer-cols { grid-template-columns: 1fr; }
 }

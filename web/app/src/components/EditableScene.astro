@@ -22,12 +22,16 @@ interface Props {
   duration?: number;
   download?: boolean;
   workspace?: boolean;
+  deferred?: boolean;
+  sourceOpen?: boolean;
+  bare?: boolean;
 }
 const {
   id, title, source, posterAlt = '', posterPath = `content/posters/${id}.png`,
   width = 1280, height = 720, autoplay = false,
-  recording = false, recordingPath = `content/previews/${id}.mp4`, project = false, duration, download = false, workspace = false,
+  recording = false, recordingPath = `content/previews/${id}.mp4`, project = false, duration, download = false, workspace = false, deferred = false, sourceOpen = false, bare = false,
 } = Astro.props;
+const openSource = workspace || sourceOpen;
 const sourcePanel = `${id}-source`;
 const sourceStatus = workspace ? 'editor-status' : `${id}-source-status`;
 const sourceUrl = sceneUrl(id);
@@ -35,7 +39,7 @@ const downloadNote = workspace ? 'playground-download-note' : `${id}-download-no
 const poster = url(posterPath);
 ---
 <figure class="sample" id={id} data-sample data-autoplay={autoplay || undefined}
-        data-workspace={workspace || undefined} data-source-open={workspace || undefined} style={`--scene-aspect: ${width}/${height}`}>
+        data-workspace={workspace || undefined} data-source-open={openSource || undefined} data-deferred={deferred || undefined} data-bare={bare || undefined} style={`--scene-aspect: ${width}/${height}`}>
   <figcaption>
     <div class="sample-file"><span class="file-icon" aria-hidden="true"></span><span data-scene-filename>{id}.amx</span></div>
     <slot name="chooser"/>
@@ -80,11 +84,11 @@ const poster = url(posterPath);
       <button type="button" class="sample-play" disabled><i aria-hidden="true"></i><span>{labels.play}</span></button>
       <Timeline label={t('web-scene-time-in-seconds')} max={duration}/>
       <output class="sample-clock amx-time" aria-hidden="true">0.00s</output>
-      <button type="button" class="inspect" aria-expanded={workspace ? 'true' : 'false'} aria-controls={sourcePanel}><b aria-hidden="true">&lt;/&gt;</b> <span>{workspace ? labels.hideSource : labels.viewSource}</span></button>
+      <button type="button" class="inspect" aria-expanded={openSource ? 'true' : 'false'} aria-controls={sourcePanel}><b aria-hidden="true">&lt;/&gt;</b> <span>{openSource ? labels.hideSource : labels.viewSource}</span></button>
     </div>
     <slot name="presets"/>
   </div>
-  <div class="source-panel" id={sourcePanel} role="region" aria-label={labels.amxSource} tabindex="-1" hidden={!workspace}>
+  <div class="source-panel" id={sourcePanel} role="region" aria-label={labels.amxSource} tabindex="-1" hidden={!openSource}>
     <SourceEditor id={workspace ? 'source-code' : `${sourcePanel}-code`} describedBy={sourceStatus} {source}/>
     <div class="source-footer">
       <p id={sourceStatus} class="source-status" role="status"></p>

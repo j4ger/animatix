@@ -51,7 +51,7 @@ function bindEditableScene(sample: HTMLElement) {
   const replayEdit = panel.querySelector<HTMLButtonElement>('[data-replay-edit]');
   const reset = panel.querySelector<HTMLButtonElement>('.reset-source')!;
   const status = panel.querySelector<HTMLElement>('.source-status')!;
-  const preset = sample.querySelector<HTMLSelectElement>('[data-scene-preset]');
+  const presets = [...sample.querySelectorAll<HTMLSelectElement | HTMLButtonElement>('[data-scene-preset]')];
   const presetStatus = sample.querySelector<HTMLElement>('.scene-presets [role=status]');
   const download = sample.querySelector<HTMLAnchorElement>('[data-source-download]');
   const exportPanel = sample.querySelector<HTMLElement>('[data-source-export]');
@@ -286,10 +286,14 @@ function bindEditableScene(sample: HTMLElement) {
     reset.disabled = reading || !id || (editor.value === original && compiled === original);
     editor.readOnly = reading || !id;
     sample.toggleAttribute('data-scene-busy', busy || reading);
-    if (preset) {
-      preset.disabled = busy || !player;
-      const value = String(numericDefault(compiled, preset.name));
-      preset.value = [...preset.options].some(option => option.value === value) ? value : '';
+    for (const control of presets) {
+      control.disabled = busy || !player;
+      const value = String(numericDefault(compiled, control.name));
+      if (control instanceof HTMLSelectElement) {
+        control.value = [...control.options].some(option => option.value === value) ? value : '';
+      } else {
+        control.setAttribute('aria-pressed', String(control.value === value));
+      }
     }
     sample.dispatchEvent(new Event('scene-controls'));
   }
@@ -657,7 +661,7 @@ function bindEditableScene(sample: HTMLElement) {
     return player ? buildDraft() : busy ? Promise.resolve() : start(false);
   }
 
-  if (workspace) highlight.setVisible(true);
+  if (workspace || sample.hasAttribute('data-source-open')) highlight.setVisible(true);
   inspect.addEventListener('click', () => {
     if (panel.hidden) showSource();
     else setPanel(false);
@@ -701,20 +705,23 @@ function bindEditableScene(sample: HTMLElement) {
   });
   editor.addEventListener('compositionstart', cancelQueuedBuild);
   editor.addEventListener('compositionend', queueBuild);
-  preset?.addEventListener('change', () => {
-    if (!player || busy || !presetStatus) return;
-    const hadFocus = document.activeElement === preset;
-    try {
-      void changeParameter(preset.name, Number(preset.value), Number(preset.dataset.replayFrom || 0)).finally(() => {
-        if (hadFocus && !preset.disabled && document.activeElement === document.body) {
-          preset.focus({preventScroll: true});
-        }
-      });
-    } catch (error) {
-      presetStatus.textContent = readableError(error, t);
-      updateControls();
-    }
-  });
+  for (const control of presets) {
+    const eventName = control instanceof HTMLSelectElement ? 'change' : 'click';
+    control.addEventListener(eventName, () => {
+      if (!player || busy) return;
+      const hadFocus = document.activeElement === control;
+      try {
+        void changeParameter(control.name, Number(control.value), Number(control.dataset.replayFrom || 0)).finally(() => {
+          if (hadFocus && !control.disabled && document.activeElement === document.body) {
+            control.focus({preventScroll: true});
+          }
+        });
+      } catch (error) {
+        if (presetStatus) presetStatus.textContent = readableError(error, t);
+        updateControls();
+      }
+    });
+  }
   controls.addEventListener('click', () => {
     signalInteraction();
     if (!id) { sample.dispatchEvent(new Event('scene-retry')); return; }
@@ -744,9 +751,12 @@ function bindEditableScene(sample: HTMLElement) {
   clearDiagnostics();
   updateControls();
   const autoplay = sample.hasAttribute('data-autoplay');
-  if (id) void start(autoplay && !transferred && !media.matches);
+  const deferred = sample.hasAttribute('data-deferred');
+  if (id && !deferred) void start(autoplay && !transferred && !media.matches);
   return {
-    seek, showSource, selectLine, changeParameter, snapshot, hasUnsaved, setReading, sourceError, replaceScene,
+    seek, pause, play, showSource, selectLine, changeParameter, snapshot, hasUnsaved, setReading, sourceError, replaceScene,
+    mount: (auto = false) => player ? Promise.resolve() : start(auto && !media.matches),
+    get loaded() { return Boolean(player); },
     get timelineMarkers() { return player ? player.timelineMarkers ?? [] : undefined; },
   };
 }

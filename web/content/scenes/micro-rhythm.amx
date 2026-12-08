@@ -1,0 +1,28 @@
+// house-style: 7x4 amber-to-cyan grid rippling outward from center with crisp resting pose.
+config { canvas_size: (800, 450), duration: 5 }
+
+let delay = 0.08
+let spin = 45
+let cols = 7
+let rows = 4
+let dist = (i) => hypot((i % cols) - 3, floor(i / cols) - 1.5)
+
+#0s
+  scene.background_color = hex_color("090b0f")
+  frame: Rect, at: (400, 225), size: (760, 410), corner_radius: 20,
+    fill_gradient: linear(135, {hex_color("090b0f"), hex_color("111827")}), stroke: hex_color("1e293b"), stroke_width: 1.5
+  grid: Grid, cols: cols, gap: 26, anchor: scene.center {
+    for i in range(0, cols * rows) {
+      tile[i]: Rect, size: (48, 48), corner_radius: 12,
+        color: lerp_color_oklab(hex_color("ffad08"), hex_color("00cdd6"), dist(i) / 3.4),
+        stroke: hex_color("f5f2eb44"), stroke_width: 1.2
+    }
+  }
+  for i in range(0, cols * rows) {
+    always {
+      let w = exp(0 - ((t - 0.7 - dist(i) * delay) / 0.45)^2) + exp(0 - ((t - 3.35 - dist(i) * delay) / 0.45)^2)
+      tile[i].scale = 0.85 + 0.18 * w
+      tile[i].rotation = (spin * pi / 180) * w
+      tile[i].opacity = 0.78 + 0.22 * w
+    }
+  }

@@ -1,0 +1,380 @@
+// house-style: obsidian optical studio flagship hero; composed at t=0 and rests on full multi-view payoff
+config { canvas_size: (1280, 720), duration: 14, colorscheme: "editorial-dark" }
+copy: FluentResources, source: "sideways-circle.ftl"
+
+// Tunable build-time controls (plain `let` syntax for `withOverride`)
+let view_mode = 0
+let harmonics = 2
+
+// Obsidian optical studio palette (harmonized with web/logo.svg)
+let bg_deep = hex_color("090b0f")
+let bg_mid = hex_color("111827")
+let amber = hex_color("ffad08")
+let amber_bright = hex_color("ffd670")
+let cyan = hex_color("00cdd6")
+let violet = hex_color("a78bfa")
+let ivory = hex_color("f5f2eb")
+let slate = hex_color("94a3b8")
+let grid_ink = hex_color("233044")
+let grid_soft = hex_color("192334")
+let axis_ink = hex_color("3b4d68")
+let floor_fill = hex_color("0d1320")
+let wall_fill = hex_color("0b111d")
+
+// Harmonic weights & 3D helix geometry
+let h_count = clamp(round(harmonics), 1, 3)
+let a1 = 1.0
+let a2 = if h_count >= 2 { 0.45 } else { 0.0 }
+let a3 = if h_count >= 3 { 0.25 } else { 0.0 }
+
+let r_base = 56
+let r2 = r_base * a2
+let r3 = r_base * a3
+let floor_z = -104
+let wall_x = 114
+let half_len = 124
+let turns = 4 * pi
+let theta = (u) => turns * u
+
+// Fundamental circle-extruded helix
+let hx1 = (u) => r_base * cos(theta(u))
+let hz1 = (u) => r_base * sin(theta(u))
+let hy = (u) => (u - 0.5) * 2 * half_len
+let helix1 = (u) => (hx1(u), hy(u), hz1(u))
+
+// Braided multi-harmonic helix
+let hx_full = (u) => r_base * cos(theta(u)) + r2 * cos(2 * theta(u)) + r3 * cos(3 * theta(u))
+let hz_full = (u) => r_base * sin(theta(u)) + r2 * sin(2 * theta(u)) + r3 * sin(3 * theta(u))
+let helix_full = (u) => (hx_full(u), hy(u), hz_full(u))
+
+// Active bead position blends smoothly during Act 2 (5.2s -> 6.8s)
+let harmonic_blend = (time) => linear_progress(time, 5.2, 6.8)
+let bead_x = (u, time) => lerp(hx1(u), hx_full(u), harmonic_blend(time))
+let bead_z = (u, time) => lerp(hz1(u), hz_full(u), harmonic_blend(time))
+let bead_y = (u) => hy(u)
+
+// Continuous C1 parameter trajectory: sweeps 0.14 -> 0.94 in Act 1, then gently oscillates
+let phase_u = (time) => if time < 4.0 {
+  0.14 + 0.80 * ease_in_out(linear_progress(time, 0.25, 4.0))
+} else {
+  0.77 + 0.17 * cos((time - 4.0) * 1.05)
+}
+
+// 2D combined wave function for Graph
+let wave1_2d = (x) => sin(x)
+let wave_full_2d = (x) => sin(x) + a2 * sin(2 * x) + a3 * sin(3 * x)
+let wave_y_at = (x, time) => lerp(wave1_2d(x), wave_full_2d(x), linear_progress(time, 5.8, 7.4))
+
+let harmonic_badge_text = if h_count == 1 {
+  copy.harmonicSingle
+} else {
+  copy.harmonicPlural(count: h_count)
+}
+let view_badge_text = if view_mode == 1 {
+  copy.viewLabel1
+} else {
+  if view_mode == 2 { copy.viewLabel2 } else { copy.viewLabel0 }
+}
+
+#0s
+  // 1. Obsidian backdrop & ambient optical washes
+  backdrop: Rect, at: (640, 360), size: (1280, 720),
+    fill_gradient: linear(135, {bg_deep, hex_color("0d1320"), bg_mid})
+  wash_amber: Ellipse, at: (520, 415), size: (720, 480),
+    fill_gradient: radial((0.5, 0.5), 0.5, {(0%, hex_color("ffad0824")), (55%, hex_color("ffad0809")), (100%, hex_color("ffad0800"))})
+  wash_cyan: Ellipse, at: (890, 290), size: (680, 460),
+    fill_gradient: radial((0.5, 0.5), 0.5, {(0%, hex_color("00cdd620")), (55%, hex_color("00cdd608")), (100%, hex_color("00cdd600"))})
+
+  // Corner optical studio framing brackets
+  bracket_tl: Path, commands: {move_to(26, 54), line_to(26, 26), line_to(54, 26)},
+    stroke: axis_ink, stroke_width: 1.5, fill_opacity: 0
+  bracket_tr: Path, commands: {move_to(1226, 26), line_to(1254, 26), line_to(1254, 54)},
+    stroke: axis_ink, stroke_width: 1.5, fill_opacity: 0
+  bracket_bl: Path, commands: {move_to(26, 666), line_to(26, 694), line_to(54, 694)},
+    stroke: axis_ink, stroke_width: 1.5, fill_opacity: 0
+  bracket_br: Path, commands: {move_to(1226, 694), line_to(1254, 694), line_to(1254, 666)},
+    stroke: axis_ink, stroke_width: 1.5, fill_opacity: 0
+
+  // 2. Editorial left-anchored header (visible at t=0)
+  kicker: Text, at: (54, 46), text_anchor: "left", text: copy.kicker,
+    font_size: 13, font_weight: 700, letter_spacing: 1.8, color: amber
+  studio_tag: Text, at: (1226, 46), text_anchor: "right", text: copy.studioTag,
+    font_size: 13, font_weight: 700, letter_spacing: 1.6, color: slate
+  title: Text, at: (54, 84), text_anchor: "left", text: copy.title,
+    font_size: 46, font_weight: 700, color: ivory
+  subtitle: Text, at: (54, 126), text_anchor: "left", text: copy.subtitle,
+    font_size: 19, color: slate
+  header_rule: Line, from: (54, 148), to: (380, 148), stroke: grid_ink, stroke_width: 1.3
+
+  // 3. 3D Optical Helix Stage with subtle Bloom glow
+  stage_fx: Filter, at: (660, 415) {
+    stage_blur: Blur, radius: 10
+    stage_bloom: Bloom, intensity: 0.65, keep: 1.0, threshold: 0.42
+    stage: Space3D, scale: 1.24,
+      view: perspective(azimuth_deg: -16, pitch_deg: 14, distance: 860),
+      light_dir: (-0.4, 0.7, 0.9) {
+
+      // Floor plane (z = floor_z): Cosine shadow in Amber
+      floor: Plane, mount: "top", xyz: (0, 0, floor_z) {
+        floor_plate: Rect, size: (228, 268), corner_radius: 6, color: floor_fill,
+          stroke: grid_ink, stroke_width: 1.2
+        for x, i in {-80, -40, 0, 40, 80} {
+          floor_gx[i]: Line, from: (x, -134), to: (x, 134), stroke: grid_soft, stroke_width: 0.9
+        }
+        for y, i in {-100, -50, 0, 50, 100} {
+          floor_gy[i]: Line, from: (-114, y), to: (114, y), stroke: grid_soft, stroke_width: 0.9
+        }
+        floor_axis: Line, from: (0, -124), to: (0, 124), stroke: axis_ink, stroke_width: 1.2
+        floor_dot: Ellipse, at: (hx1(0.14), hy(0.14)), size: (10, 10), color: amber_bright
+        // layout: allow-occlusion - 3D Plane label inside Bloom Filter; visually verified unobstructed
+        floor_tag: Text, at: (-102, 114), text_anchor: "left", text: copy.cosAxis,
+          font_size: 15, font_weight: 700, color: amber
+      }
+
+      // Side/back wall plane (x = wall_x): Sine shadow in Cyan
+      wall: Plane, mount: "left", xyz: (wall_x, 0, 0) {
+        wall_plate: Rect, size: (268, 208), corner_radius: 6, color: wall_fill,
+          stroke: grid_ink, stroke_width: 1.2
+        for u_g, i in {-100, -50, 0, 50, 100} {
+          wall_gu[i]: Line, from: (u_g, -104), to: (u_g, 104), stroke: grid_soft, stroke_width: 0.9
+        }
+        for v_g, i in {-80, -40, 0, 40, 80} {
+          wall_gv[i]: Line, from: (-134, v_g), to: (134, v_g), stroke: grid_soft, stroke_width: 0.9
+        }
+        wall_axis: Line, from: (-124, 0), to: (124, 0), stroke: axis_ink, stroke_width: 1.2
+        wall_dot: Ellipse, at: (hy(0.14), -hz1(0.14)), size: (10, 10), color: cyan
+        // layout: allow-occlusion - 3D Plane label inside Bloom Filter; visually verified unobstructed
+        wall_tag: Text, at: (120, -90), text_anchor: "right", text: copy.sinAxis,
+          font_size: 15, font_weight: 700, color: cyan
+      }
+
+      // 3D orthogonal projection traces mounted just above the floor & wall planes
+      floor_cos: PlotCurve, kind: "parametric",
+        func: (u) => (hx1(u), hy(u), floor_z + 0.8),
+        t_domain: (0, 1), stroke: amber, stroke_width: 3.0, stroke_progress: 0.14, tolerance: 0.25
+      wall_sin: PlotCurve, kind: "parametric",
+        func: (u) => (wall_x - 0.8, hy(u), hz1(u)),
+        t_domain: (0, 1), stroke: cyan, stroke_width: 3.0, stroke_progress: 0.14, tolerance: 0.25
+
+      // Front phasor reference circle plane (y = -half_len, facing +Y)
+      phasor_cap: Plane, mount: "back", xyz: (0, -half_len, 0) {
+        cap_ring: Ellipse, size: (2 * r_base, 2 * r_base), color: hex_color("ffad0814"),
+          stroke: hex_color("ffad0877"), stroke_width: 1.6
+        cap_cross_x: Line, from: (-r_base - 14, 0), to: (r_base + 14, 0), stroke: grid_ink, stroke_width: 1.0
+        cap_cross_z: Line, from: (0, -r_base - 14), to: (0, r_base + 14), stroke: grid_ink, stroke_width: 1.0
+      }
+
+      // 3D propagation spine
+      spine_axis: Arrow, from: (0, -half_len - 8, 0), to: (0, half_len + 16, 0),
+        stroke: axis_ink, stroke_width: 1.5, head_size: 8
+
+      // Fundamental carrier helix (ghost reference when harmonics >= 2)
+      carrier_helix: PlotCurve, kind: "parametric", func: helix1, t_domain: (0, 1),
+        stroke: amber, stroke_width: 2.2, stroke_progress: 0.14, tolerance: 0.22,
+        opacity: if h_count == 1 { 0.0 } else { 0.34 }
+
+      // Secondary harmonic strands (revealed in Act 2 when active)
+      // layout: ignore - 2nd harmonic strand only active when harmonics >= 2
+      h2_strand: PlotCurve, kind: "parametric",
+        func: (u) => (r2 * cos(2 * theta(u)), hy(u), r2 * sin(2 * theta(u))),
+        t_domain: (0, 1), stroke: cyan, stroke_width: 1.8, tolerance: 0.25, opacity: 0
+      // layout: ignore - 3rd harmonic strand only active when harmonics >= 3
+      h3_strand: PlotCurve, kind: "parametric",
+        func: (u) => (r3 * cos(3 * theta(u)), hy(u), r3 * sin(3 * theta(u))),
+        t_domain: (0, 1), stroke: violet, stroke_width: 1.8, tolerance: 0.25, opacity: 0
+
+      // Primary / braided resultant helix
+      braided_helix: PlotCurve, kind: "parametric", func: helix1, t_domain: (0, 1),
+        stroke: ivory, stroke_width: 3.8, stroke_progress: 0.14, tolerance: 0.2
+
+      // Live rotating phasor arm & orthogonal projection drop-lines
+      phasor_arm: Arrow, from: (0, bead_y(0.14), 0), to: (hx1(0.14), bead_y(0.14), hz1(0.14)),
+        stroke: ivory, stroke_width: 2.4, head_size: 8
+      drop_floor: Line, from: (hx1(0.14), bead_y(0.14), hz1(0.14)), to: (hx1(0.14), bead_y(0.14), floor_z),
+        stroke: amber, stroke_width: 1.5
+      drop_wall: Line, from: (hx1(0.14), bead_y(0.14), hz1(0.14)), to: (wall_x, bead_y(0.14), hz1(0.14)),
+        stroke: cyan, stroke_width: 1.5
+
+      // Glowing phase bead & 3D Anchor
+      tip_halo: Sphere, xyz: helix1(0.14), radius: 8.5, color: hex_color("ffad0855"), shade: "flat"
+      tip_bead: Sphere, xyz: helix1(0.14), radius: 4.8, color: amber_bright, shade: "flat"
+      tip_anchor: Anchor, xyz: helix1(0.14)
+    }
+  }
+
+  // 4. Right Analytical Panel (hidden until Act 2 at 4.7s)
+  panel: Group, at: (980, 421), opacity: 0 {
+    panel_card: Rect, size: (508, 504), corner_radius: 16, color: hex_color("0c121ed9"),
+      stroke: grid_ink, stroke_width: 1.4
+
+    // 4a. Euler & Harmonic Superposition Formula (pure base-runtime Text + Row)
+    eq_eyebrow: Text, at: (-226, -224), text_anchor: "left", text: copy.eqLabel,
+      font_size: 13, font_weight: 700, letter_spacing: 1.4, color: slate
+    euler_ref: Text, at: (0, -196), text: "e^(i k θ) = cos(kθ) + i sin(kθ)",
+      font_size: 15, color: slate
+    eq: Row, at: (0, -152), gap: 10, scale: if h_count == 3 { 0.78 } else { if h_count == 2 { 0.94 } else { 1.0 } } {
+      f_lhs: Text, text: "ψ(θ) =", font_size: 20, font_weight: 600, color: slate
+      f_h1: Text, text: "e^(iθ)", font_size: 20, font_weight: 700, color: ivory
+      f_h2: Text, text: if h_count >= 2 { "+ 0.45 e^(i2θ)" } else { "" }, font_size: 20, font_weight: 700, color: ivory
+      f_h3: Text, text: if h_count >= 3 { "+ 0.25 e^(i3θ)" } else { "" }, font_size: 20, font_weight: 700, color: ivory
+    }
+    div_1: Line, from: (-226, -118), to: (226, -118), stroke: grid_soft, stroke_width: 1.1
+
+    // 4b. 2D Graph + Combined Waveform PlotCurve
+    wave_eyebrow: Text, at: (-226, -98), text_anchor: "left", text: copy.waveLabel,
+      font_size: 13, font_weight: 700, letter_spacing: 1.4, color: slate
+    wave_graph: Graph, at: (0, -16), size: (440, 134),
+      x_domain: (0, turns), y_domain: (-1.75, 1.75),
+      grid: true, ticks: true, tick_labels: "false",
+      x_ticks: {0, pi, 2 * pi, 3 * pi, 4 * pi}, y_ticks: {-1, 0, 1},
+      stroke: axis_ink {
+      wave_ref: PlotCurve, kind: "cartesian", func: wave1_2d,
+        stroke: hex_color("ffad0855"), stroke_width: 1.6
+      wave_sum: PlotCurve, kind: "cartesian", func: wave1_2d,
+        stroke: cyan, stroke_width: 3.0, stroke_progress: 0
+    }
+    div_2: Line, from: (-226, 68), to: (226, 68), stroke: grid_soft, stroke_width: 1.1
+
+    // 4c. Harmonic Spectrum BarChart
+    spec_eyebrow: Text, at: (-226, 88), text_anchor: "left", text: copy.spectrumLabel,
+      font_size: 13, font_weight: 700, letter_spacing: 1.4, color: slate
+    spectrum: BarChart, at: (0, 168), size: (416, 114),
+      data: {("1ω", a1), ("2ω", 0.0), ("3ω", 0.0)},
+      max_value: 1.15, bar_width: 66, gap: 46,
+      bar_colors: {amber, cyan, violet},
+      show_axis: true, show_labels: true,
+      color: ivory
+  }
+  wave_dot: Ellipse, at: (760, 405), size: (10, 10), color: amber_bright, opacity: 0
+
+  // 5. Frosted Readout Card (BackdropBlur) + Connector tracking 3D Anchor
+  connector: Connector, from: stage_fx.stage.tip_anchor.center, to: readout_card.right,
+    routing: "elbow", corner_radius: 10, arrow: true, stroke: cyan, stroke_width: 1.8
+
+  readout_card: Filter, at: (212, 584), size: (320, 88), corner_radius: 14 {
+    card_frost: BackdropBlur, radius: 16
+    card_plate: Rect, size: (320, 88), corner_radius: 14,
+      color: hex_color("0f172a8c"), stroke: hex_color("00cdd666"), stroke_width: 1.4
+    card_eyebrow: Text, at: (-138, -22), text_anchor: "left", text: copy.phaseLabel,
+      font_size: 12, font_weight: 700, letter_spacing: 1.4, color: cyan
+    view_tag: Text, at: (138, -22), text_anchor: "right", text: view_badge_text,
+      font_size: 12, font_weight: 700, letter_spacing: 1.0, color: slate
+    phase_counter: Counter, at: (-80, 14), value: 101, decimals: 0, suffix: "°",
+      font_size: 30, font_weight: 700, color: ivory
+    harmonic_tag: Text, at: (138, 16), text_anchor: "right", text: harmonic_badge_text,
+      font_size: 15, font_weight: 700, color: amber
+  }
+
+  // Bottom editorial caption
+  caption: Text, at: (54, 684), text_anchor: "left", text: copy.actCaption1,
+    font_size: 19, color: slate
+
+  // Continuous frame-time synchronization
+  always {
+    let u = phase_u(t)
+    let bx = bead_x(u, t)
+    let by = bead_y(u)
+    let bz = bead_z(u, t)
+    let deg = round(u * 720)
+    let wx = turns * u
+    let wy = wave_y_at(wx, t)
+
+    stage_fx.stage.tip_halo.xyz = (bx, by, bz)
+    stage_fx.stage.tip_bead.xyz = (bx, by, bz)
+    stage_fx.stage.tip_anchor.xyz = (bx, by, bz)
+    stage_fx.stage.phasor_arm.from = (0, by, 0)
+    stage_fx.stage.phasor_arm.to = (bx, by, bz)
+    stage_fx.stage.drop_floor.from = (bx, by, bz)
+    stage_fx.stage.drop_floor.to = (bx, by, floor_z)
+    stage_fx.stage.drop_wall.from = (bx, by, bz)
+    stage_fx.stage.drop_wall.to = (wall_x, by, bz)
+    stage_fx.stage.floor.floor_dot.at = (bx, by)
+    stage_fx.stage.wall.wall_dot.at = (by, -bz)
+
+    readout_card.phase_counter.value = deg
+    wave_dot.at = panel.wave_graph.map(wx, wy, space: "scene")
+  }
+
+// Act 1 (0.25s - 4.2s): Trace 3D helix + projections, orbit into 3/4 optical perspective
+#0.25s
+  stage_fx.stage.braided_helix.stroke_progress = 1 [3.75s, ease: linear]
+  stage_fx.stage.carrier_helix.stroke_progress = 1 [3.75s, ease: linear]
+  stage_fx.stage.floor_cos.stroke_progress = 1 [3.75s, ease: linear]
+  stage_fx.stage.wall_sin.stroke_progress = 1 [3.75s, ease: linear]
+  stage_fx.stage.view = perspective(azimuth_deg: -44, pitch_deg: 22, distance: 760) [3.85s, ease: ease_in_out]
+
+// Act 2 (4.5s - 9.5s): Glide 3D stage left, reveal analytical panel, braid harmonics
+#4.5s
+  stage_fx.at = (382, 392) [1.35s, ease: ease_in_out]
+  stage_fx.stage.scale = 1.04 [1.35s, ease: ease_in_out]
+  readout_card.at = (212, 608) [1.35s, ease: ease_in_out]
+  caption.text = copy.actCaption2
+
+#4.7s
+  panel.opacity = 1 [750ms, ease: ease_out]
+  wave_dot.opacity = 1 [750ms, ease: ease_out]
+
+#5.2s
+  panel.wave_graph.wave_sum.stroke_progress = 1 [1.4s, ease: ease_in_out]
+  panel.spectrum.data = {("1ω", a1), ("2ω", a2), ("3ω", a3)} [1.4s, ease: ease_out]
+  stage_fx.stage.braided_helix.func = helix_full [1.6s, ease: linear]
+  stage_fx.stage.floor_cos.func = (u) => (hx_full(u), hy(u), floor_z + 0.8) [1.6s, ease: linear]
+  stage_fx.stage.wall_sin.func = (u) => (wall_x - 0.8, hy(u), hz_full(u)) [1.6s, ease: linear]
+  if h_count >= 2 {
+    stage_fx.stage.h2_strand.opacity = 0.55 [900ms, ease: ease_out]
+  }
+  if h_count >= 3 {
+    stage_fx.stage.h3_strand.opacity = 0.55 [900ms, ease: ease_out]
+  }
+
+#5.6s
+  panel.eq.f_h1.color = amber [450ms, ease: ease_out]
+
+#5.8s
+  panel.wave_graph.wave_sum.func = wave_full_2d [1.6s, ease: linear]
+
+#6.4s
+  if h_count >= 2 {
+    panel.eq.f_h2.color = cyan [450ms, ease: ease_out]
+  }
+
+#7.1s
+  panel.eq.f_h1.color = ivory [450ms, ease: ease_in_out]
+  if h_count >= 3 {
+    panel.eq.f_h3.color = violet [450ms, ease: ease_out]
+  }
+
+#8.1s
+  if h_count >= 2 {
+    panel.eq.f_h2.color = ivory [450ms, ease: ease_in_out]
+  }
+  if h_count >= 3 {
+    panel.eq.f_h3.color = ivory [450ms, ease: ease_in_out]
+  }
+
+// Act 3 (9.5s - 14s): Resolve final viewpoint per view_mode, keep gentle motion, rest on full payoff
+#9.5s
+  caption.text = copy.actCaption3
+  if view_mode == 1 {
+    stage_fx.stage.view = ortho(azimuth_deg: 0, pitch_deg: 0) [1.8s, ease: ease_in_out]
+  } else {
+    if view_mode == 2 {
+      stage_fx.stage.view = ortho(azimuth_deg: -90, pitch_deg: 0) [1.8s, ease: ease_in_out]
+    } else {
+      stage_fx.stage.view = perspective(azimuth_deg: -50, pitch_deg: 24, distance: 740) [1.8s, ease: ease_in_out]
+    }
+  }
+
+#10.8s
+  panel.eq.f_h1.color = amber [450ms, ease: ease_out]
+  if h_count >= 2 {
+    panel.eq.f_h2.color = cyan [450ms, ease: ease_out]
+  }
+
+#12.6s
+  panel.eq.f_h1.color = ivory [500ms, ease: ease_in_out]
+  if h_count >= 2 {
+    panel.eq.f_h2.color = ivory [500ms, ease: ease_in_out]
+  }
+
+#14s

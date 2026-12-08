@@ -1,25 +1,28 @@
 :root {
-  color-scheme: light dark;
-  --bg: light-dark(#f6f5ef, #10130f);
-  --surface: light-dark(#eeeee5, #1b201a);
-  --panel: light-dark(#fcfcf6, #161a15);
-  --raised: light-dark(#f2f2e8, #20251f);
-  --ink: light-dark(#23281e, #f2f2e9);
-  --muted: light-dark(#535e4c, #acb4a7);
-  --line: light-dark(#cbd0c1, #363d32);
-  --edge: light-dark(#a1aa95, #52594c);
-  --accent: light-dark(#395e17, #d0f37d);
-  --on-accent: light-dark(#f9fbf4, #172013);
-  --accent-soft: light-dark(#e1e9d3, #293525);
-  --track: light-dark(#a1aa95, #505749);
-  --error-text: light-dark(#8b2d20, #ffb6a6);
-  --error-surface: light-dark(#f8e5e0, #352221);
-  --shadow: light-dark(#24302120, #0004);
+  color-scheme: dark;
+  --bg: light-dark(#f8f6f0, #090b0f);
+  --surface: light-dark(#efece3, #11151d);
+  --panel: light-dark(#fcfbf7, #0d1118);
+  --raised: light-dark(#f4f1e8, #161b26);
+  --ink: light-dark(#141820, #f5f2eb);
+  --muted: light-dark(#525d6e, #98a2b3);
+  --line: light-dark(rgba(20, 24, 32, 0.12), rgba(255, 255, 255, 0.09));
+  --edge: light-dark(rgba(20, 24, 32, 0.22), rgba(255, 255, 255, 0.16));
+  --accent: light-dark(#b86b00, #ffad08);
+  --accent-2: light-dark(#007c85, #00cdd6);
+  --on-accent: light-dark(#ffffff, #090b0f);
+  --accent-soft: light-dark(rgba(184, 107, 0, 0.12), rgba(255, 173, 8, 0.14));
+  --accent-2-soft: light-dark(rgba(0, 124, 133, 0.12), rgba(0, 205, 214, 0.14));
+  --track: light-dark(#b7becb, #2b3446);
+  --error-text: light-dark(#a62c1c, #ffb6a6);
+  --error-surface: light-dark(#f9e5e2, #361d1c);
+  --shadow: light-dark(rgba(16, 24, 40, 0.12), rgba(0, 0, 0, 0.55));
   background-color: var(--bg);
   color: var(--ink);
 }
 :root[data-theme=light] { color-scheme: light; }
 :root[data-theme=dark] { color-scheme: dark; }
+:root[data-theme=auto] { color-scheme: light dark; }
 body { background-color: var(--bg); }
 
 :root.journey-page {
@@ -45,13 +48,32 @@ body { background-color: var(--bg); }
 }
 
 :root:lang(zh) { font-family: system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; }
-:lang(zh) .product-intro h1 {
+:lang(zh) .hero-title {
   font-family: inherit;
-  font-size: clamp(2.1rem, 13cqi, 5.2rem);
-  font-weight: 700;
-  letter-spacing: -.02em;
-  line-height: 1.14;
+  font-weight: 750;
+  letter-spacing: -.025em;
+  line-height: 1.12;
 }
-:lang(zh) .product-intro h1 em { font-family: inherit; font-size: 1em; font-style: normal; font-weight: inherit; }
+:lang(zh) .hero-title em {
+  font-family: inherit;
+  font-size: 1em;
+  font-style: normal;
+  font-weight: inherit;
+  color: var(--accent);
+}
+@supports (-webkit-background-clip: text) {
+  :root:not([data-theme=light]):lang(zh) .hero-title em {
+    background: linear-gradient(115deg, var(--accent) 0%, #ffd57a 52%, var(--accent-2) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  @media (prefers-color-scheme: light) {
+    :root[data-theme=auto]:lang(zh) .hero-title em {
+      background: none;
+      color: var(--accent);
+    }
+  }
+}
 .journey-page:lang(zh) :is(h1, h2) { font-family: inherit; font-weight: 720; font-size: clamp(2.55rem, 5vw, 5.6rem); letter-spacing: -.02em; line-height: 1.14; }
 .journey-page:lang(zh) :is(h1, h2) em { font-style: normal; }

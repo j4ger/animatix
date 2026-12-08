@@ -1,12 +1,12 @@
 ---
 import EditableScene from './EditableScene.astro';
-import type {homeFilms} from '../lib/home-films';
+import type {FilmEntry} from '../lib/home-films';
 import {choose, pageLanguage} from '../lib/language';
 import {sceneSource} from '../lib/scene-source';
 import {ui} from '../lib/ui';
 
 interface Props {
-  film: ReturnType<typeof homeFilms>[number];
+  film: FilmEntry;
   hero?: boolean;
 }
 const {film, hero = false} = Astro.props;
@@ -15,7 +15,10 @@ const copy = (en: string, zh: string) => choose(language, en, zh);
 const {t} = ui(language);
 const {id, title, width, height, duration} = film;
 const media = film.localized && language === 'zh' ? `${id}-zh-Hans` : id;
-const experiment = id === 'wagon-wheel' ? {
+const experiment = id === 'sideways-circle' ? {
+  token: 'let harmonics = 2', time: 6.5, from: '2', to: '3',
+  prompt: copy('Try adding a third harmonic right in the source.', '试着在源码里把谐波数改成 3，看看 3D 螺旋与频谱怎么变化。'),
+} : id === 'wagon-wheel' ? {
   token: 'sample.band.opacity = 1', time: 14, from: '1', to: '0',
   prompt: copy('Hide the tread strip. Can you still tell which way the spokes seem to move?', '把胎纹带藏起来，还看得出辐条像在往哪边转吗？'),
 } : id === 'three-shadows' ? {
@@ -31,8 +34,9 @@ const preset = id === 'rain-umbrella' ? {
   prompt: copy('Try half strength. Watch what remains in the sum at the ear.', '把反向声波减半，看看耳朵位置还剩多少波动。'),
   items: ['0.5', '1'], defaultValue: '1', unit: '×',
 } : undefined;
+const sidewaysControls = id === 'sideways-circle';
 ---
-<EditableScene {id} {title} {width} {height} {duration} autoplay={hero} project
+<EditableScene {id} {title} {width} {height} {duration} autoplay={hero} bare={hero} project
   source={sceneSource(id)} posterPath={`content/posters/${media}.webp`}
   recording recordingPath={`content/previews/${media}.mp4`}>
   {hero && experiment && <p slot="source-actions" class="hero-experiment">
@@ -45,6 +49,25 @@ const preset = id === 'rain-umbrella' ? {
     <button type="button" class="button" data-experiment-token={experiment.token} data-experiment-time={experiment.time} data-experiment-value={experiment.from}>
       {copy('Find the line', '定位这一行')} <span aria-hidden="true">→</span>
     </button>
+  </div>}
+  {!hero && sidewaysControls && <div slot="presets" class="scene-presets hero-presets">
+    <div class="hero-preset-group" role="group" aria-label={t('web-hero-view-label')}>
+      <span class="preset-label">{t('web-hero-view-label')}</span>
+      <div class="preset-pills">
+        <button type="button" class="preset-pill" data-scene-preset name="view_mode" value="0" data-replay-from="9.5" aria-pressed="true" disabled>{t('web-hero-view-3d')}</button>
+        <button type="button" class="preset-pill" data-scene-preset name="view_mode" value="1" data-replay-from="9.5" aria-pressed="false" disabled>{t('web-hero-view-circle')}</button>
+        <button type="button" class="preset-pill" data-scene-preset name="view_mode" value="2" data-replay-from="9.5" aria-pressed="false" disabled>{t('web-hero-view-wave')}</button>
+      </div>
+    </div>
+    <div class="hero-preset-group" role="group" aria-label={t('web-hero-harmonics-label')}>
+      <span class="preset-label">{t('web-hero-harmonics-label')}</span>
+      <div class="preset-pills">
+        <button type="button" class="preset-pill" data-scene-preset name="harmonics" value="1" data-replay-from="4.5" aria-pressed="false" disabled>1</button>
+        <button type="button" class="preset-pill" data-scene-preset name="harmonics" value="2" data-replay-from="4.5" aria-pressed="true" disabled>2</button>
+        <button type="button" class="preset-pill" data-scene-preset name="harmonics" value="3" data-replay-from="4.5" aria-pressed="false" disabled>3</button>
+      </div>
+    </div>
+    <p class="source-status" role="status"></p>
   </div>}
   {!hero && preset && <div slot="presets" class="scene-presets film-experiment">
     <p>{preset.prompt}</p>
@@ -62,6 +85,33 @@ const preset = id === 'rain-umbrella' ? {
   .film-experiment { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; padding: 12px 16px; border-top: 1px solid var(--line); font-size: .88rem; }
   .hero-experiment { margin: 0; font-size: .84rem; }
   .film-experiment p { margin: 0; line-height: 1.5; }
-  .film-experiment .source-status:empty { display: none; }
+  .film-experiment .source-status:empty,
+  .hero-presets .source-status:empty { display: none; }
   .film-experiment code { white-space: nowrap; }
+  .hero-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 20px;
+    padding: 10px clamp(12px, 1.3vw, 22px);
+    border-top: 1px solid var(--line);
+    background: color-mix(in srgb, var(--panel) 84%, var(--raised));
+  }
+  .hero-preset-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .preset-label { font: .74rem/1 var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .preset-pills { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+  .preset-pill {
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    padding: 5px 10px;
+    font-size: .78rem;
+    font-weight: 550;
+    transition: background-color .15s ease, color .15s ease;
+  }
+  .preset-pill:hover:not(:disabled) { color: var(--ink); }
+  .preset-pill[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+  .hero-presets .source-status { width: 100%; margin: 0; font-size: .8rem; color: var(--error-text); }
 </style>

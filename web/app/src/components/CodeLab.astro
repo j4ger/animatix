@@ -1,0 +1,81 @@
+---
+import EditableScene from './EditableScene.astro';
+import {microScenes} from '../lib/home-films';
+import {pageUrl, sceneUrl} from '../lib/content';
+import {pageLanguage} from '../lib/language';
+import {sceneSource} from '../lib/scene-source';
+import {ui} from '../lib/ui';
+
+const language = pageLanguage(Astro.currentLocale);
+const {t} = ui(language);
+const scenes = microScenes(language);
+const first = scenes[0];
+const payload = JSON.stringify(scenes.map(scene => ({
+  ...scene,
+  path: sceneUrl(scene.id),
+  playgroundUrl: pageUrl(language, `playground/?scene=${scene.id}`),
+  source: sceneSource(scene.id),
+}))).replaceAll('<', '\\u003c');
+---
+<section id="code-lab" class="home-section code-lab" aria-labelledby="lab-title" data-code-lab>
+  <div class="chapter-bar">
+    <div class="chapter-title-wrap">
+      <span class="chapter-index">01</span>
+      <h2 id="lab-title">{t('web-lab-heading')}</h2>
+    </div>
+    <div class="chapter-actions">
+      <div class="lab-tabs" role="tablist" aria-label={t('web-lab-heading')}>
+        {scenes.map((scene, index) => (
+          <button
+            type="button"
+            role="tab"
+            class="lab-tab"
+            data-lab-tab={scene.id}
+            aria-selected={index === 0 ? 'true' : 'false'}
+            tabindex={index === 0 ? 0 : -1}
+          >{scene.tab}</button>
+        ))}
+      </div>
+      <a class="text-link lab-playground-link" data-lab-playground href={pageUrl(language, `playground/?scene=${first.id}`)}>
+        {t('web-lab-open-playground')} <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+  </div>
+
+  <div class="lab-studio">
+    <EditableScene
+      id={first.id}
+      title={first.title}
+      source={sceneSource(first.id)}
+      posterPath={`content/posters/${first.id}.webp`}
+      width={800}
+      height={450}
+      duration={first.duration}
+      bare
+      deferred
+      sourceOpen
+    >
+      <div slot="presets" class="lab-controls" aria-label={t('web-lab-controls')}>
+        {first.controls.map((control, index) => (
+          <label class="lab-slider-field" data-lab-control={index}>
+            <span class="lab-slider-meta">
+              <span data-lab-control-label>{control.label}</span>
+              <output data-lab-control-value>{control.defaultValue}{control.unit ?? ''}</output>
+            </span>
+            <input
+              type="range"
+              data-lab-slider={index}
+              name={control.name}
+              min={control.min}
+              max={control.max}
+              step={control.step}
+              value={control.defaultValue}
+            />
+          </label>
+        ))}
+      </div>
+    </EditableScene>
+  </div>
+  <script is:inline type="application/json" data-lab-scenes set:html={payload}/>
+</section>
+<script src="../scripts/code-lab.ts"></script>

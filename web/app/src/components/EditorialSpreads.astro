@@ -1,0 +1,127 @@
+---
+import {pageUrl, url} from '../lib/content';
+import {pageLanguage} from '../lib/language';
+import {ui} from '../lib/ui';
+
+const language = pageLanguage(Astro.currentLocale);
+const {t} = ui(language);
+const rainMedia = language === 'zh' ? 'rain-umbrella-zh-Hans' : 'rain-umbrella';
+const wheelMedia = language === 'zh' ? 'wagon-wheel-zh-Hans' : 'wagon-wheel';
+---
+<section id="examples" class="home-section editorial-spreads" aria-labelledby="spread-projection-title">
+  <article class="spread-cinema">
+    <a class="spread-media" href={pageUrl(language, 'films/three-shadows/')} aria-label={t('web-spread-projection-title')}>
+      <video
+        muted
+        loop
+        playsinline
+        preload="none"
+        poster={url('content/posters/three-shadows.webp')}
+        data-recording={url('content/previews/three-shadows.mp4')}
+        width="800"
+        height="450"
+        aria-hidden="true"
+      ></video>
+    </a>
+    <div class="spread-copy spread-copy-bottom">
+      <div class="chapter-title-wrap">
+        <span class="chapter-index">02</span>
+        <h2 id="spread-projection-title">{t('web-spread-projection-title')}</h2>
+      </div>
+      <p class="spread-desc">{t('web-spread-projection-desc')}</p>
+      <a class="text-link spread-link" href={pageUrl(language, 'films/three-shadows/')}>
+        {t('web-spread-open')} <span aria-hidden="true">→</span>
+      </a>
+    </div>
+  </article>
+
+  <div class="spread-diptych">
+    <article class="spread-left">
+      <a class="spread-media" href={pageUrl(language, 'films/rain-umbrella/')} aria-label={t('web-spread-vectors-title')}>
+        <video
+          muted
+          loop
+          playsinline
+          preload="none"
+          poster={url(`content/posters/${rainMedia}.webp`)}
+          data-recording={url(`content/previews/${rainMedia}.mp4`)}
+          width="1280"
+          height="720"
+          aria-hidden="true"
+        ></video>
+      </a>
+      <a class="spread-row-link" href={pageUrl(language, 'films/rain-umbrella/')}>
+        <span>{t('web-spread-vectors-title')}</span>
+        <span aria-hidden="true">→</span>
+      </a>
+    </article>
+
+    <article class="spread-right">
+      <a class="spread-media" href={pageUrl(language, 'films/wagon-wheel/')} aria-label={t('web-spread-timing-title')}>
+        <video
+          muted
+          loop
+          playsinline
+          preload="none"
+          poster={url(`content/posters/${wheelMedia}.webp`)}
+          data-recording={url(`content/previews/${wheelMedia}.mp4`)}
+          width="800"
+          height="450"
+          aria-hidden="true"
+        ></video>
+      </a>
+      <a class="spread-row-link" href={pageUrl(language, 'films/wagon-wheel/')}>
+        <span>{t('web-spread-timing-title')}</span>
+        <span aria-hidden="true">→</span>
+      </a>
+    </article>
+  </div>
+
+  <article class="spread-story">
+    <div class="spread-copy">
+      <h2>{t('web-spread-story-title')}</h2>
+      <p class="spread-desc">{t('web-spread-story-desc')}</p>
+      <a class="text-link spread-link" href={pageUrl(language, 'journey/')}>
+        {t('web-spread-story-cta')} <span aria-hidden="true">→</span>
+      </a>
+    </div>
+    <a class="spread-media" href={pageUrl(language, 'journey/')} aria-label={t('web-spread-story-title')}>
+      <video
+        muted
+        loop
+        playsinline
+        preload="none"
+        poster={url('content/posters/quiet-carriage.webp')}
+        data-recording={url('content/previews/quiet-carriage.mp4')}
+        width="960"
+        height="560"
+        aria-hidden="true"
+      ></video>
+    </a>
+  </article>
+
+  <div class="spread-index-row">
+    <a class="text-link" href={pageUrl(language, 'showcase/')}>
+      {t('web-gallery-all')} <span aria-hidden="true">→</span>
+    </a>
+  </div>
+</section>
+
+<script>
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const videos = [...document.querySelectorAll<HTMLVideoElement>('.editorial-spreads video[data-recording]')];
+  if (!reduced.matches && videos.length) {
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const video = entry.target as HTMLVideoElement;
+        if (entry.isIntersecting) {
+          if (!video.src && video.dataset.recording) video.src = video.dataset.recording;
+          void video.play().catch(() => {});
+        } else if (video.src) {
+          video.pause();
+        }
+      }
+    }, {rootMargin: '200px 0px'});
+    for (const video of videos) observer.observe(video);
+  }
+</script>

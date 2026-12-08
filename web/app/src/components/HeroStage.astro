@@ -1,0 +1,45 @@
+---
+import FilmScene from './FilmScene.astro';
+import type {FilmEntry} from '../lib/home-films';
+import {pageUrl} from '../lib/content';
+import {pageLanguage} from '../lib/language';
+import {ui} from '../lib/ui';
+
+interface Props {
+  hero: FilmEntry;
+}
+
+const {hero} = Astro.props;
+const language = pageLanguage(Astro.currentLocale);
+const {t} = ui(language);
+---
+<section class="hero-stage" aria-labelledby="product-title">
+  <div class="hero-ambient" aria-hidden="true">
+    <span class="glow-amber"></span>
+    <span class="glow-cyan"></span>
+  </div>
+  <div class="hero-header">
+    <h1 id="product-title" class="hero-title">
+      {language === 'en'
+        ? <><span>Make animated</span> <em>explainers</em> <span>in code</span></>
+        : <><span>用代码写</span><em>讲解动画</em></>}
+    </h1>
+    <p class="hero-subtitle">{t('web-hero-subtitle')}</p>
+    <div class="hero-actions">
+      <a class="button primary" href={pageUrl(language, 'playground/')}>
+        {t('web-hero-cta-primary')} <span aria-hidden="true">→</span>
+      </a>
+      <a class="text-link hero-quickstart" href={pageUrl(language, 'docs/quickstart/')}>
+        {t('web-hero-cta-secondary')} <span aria-hidden="true">→</span>
+      </a>
+    </div>
+  </div>
+  <div class="feature-film">
+    <div class="hero-stage-media">
+      <FilmScene film={hero} hero/>
+    </div>
+    <p class="feature-meta">
+      <a class="feature-caption" href={pageUrl(language, `films/${hero.id}/`)}>{hero.title} <span aria-hidden="true">→</span></a>
+    </p>
+  </div>
+</section>
