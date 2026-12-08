@@ -122,7 +122,7 @@ and document intact; after `destroy()`, create a new element to mount again.
 Loading and attribute-driven rebuild failures emit a bubbling `amxerror` event
 with `detail: { src, kind, message, error, diagnostics? }`. `kind` is one of
 `resource` (source, import, font or media fetch), `capability` (graphics backend
-or required runtime capability), `version` (manifest, Wasm integrity or runtime
+or required runtime capability), `version` (manifest or runtime
 identity mismatch), or `build` (source analysis or document build). `error` is
 an `Error` carrying the same `kind`; `diagnostics` is present when the build
 produced diagnostics. Superseded or destroyed operations reject with
@@ -203,7 +203,18 @@ current document and its inputs in place. In the [rhythm study](content/scenes/g
 
 ## Run it
 
-From a plain terminal at the repository root:
+For fast local preview from any checkout directory (without rebuilding the Wasm SDK):
+
+```sh
+nix run .#serve
+# http://127.0.0.1:8124/
+# Pass --dev for Astro HMR, --build to force rebuilding web/app/dist,
+# --rebuild-sdk to refresh web/runtime first, or --site to serve _site/.
+```
+
+`nix run .#serve` binds `0.0.0.0:8124` by default (ready for Tailscale/LAN; pass `--host 127.0.0.1` or `SERVE_HOST=127.0.0.1` for loopback-only), builds `web/app/dist` when missing or stale, and serves it through `serve-web.py` overlaid onto live `web/` assets (`/content/`, `/runtime/`, `/assets/`, `/logo.svg`), so edits to `.amx` scenes appear on reload. Override bind/root/prefix with `SERVE_PORT`, `SERVE_HOST`, `SERVE_ROOT`, `SERVE_FALLBACK`, and `SERVE_BASE`.
+
+To assemble and verify the full distribution artifact (`_site/`) from a plain terminal at the repository root:
 
 ```sh
 nix develop .#web-ci
@@ -219,9 +230,10 @@ pages, their content, and real SDK files. Use
 `SITE_BASE=/animatix/ bash web/tools/site/site-artifact.sh _site-pages` for a project-path
 build, served beneath `/animatix/` rather than the host root.
 
-For static UI iteration only, run `npm --prefix web/app ci` once, then
-`npm --prefix web/app run dev` inside the Nix shell. The final assembled-site workflow above is required to test SDK/media
-paths; the UI development server is not a substitute for distribution QA.
+For Astro HMR iteration directly via npm, run `npm --prefix web/app ci` once, then
+`npm --prefix web/app run dev` inside the Nix shell (Vite serves `/content/`, `/runtime/`,
+`/assets/`, `/logo.svg`, `/dev/`, and `/embed/` from `web/` during dev). The final
+assembled-site workflow above is still required for distribution QA (`site-check.py --assembled`).
 
 The `site-build` gate runs locked `npm ci`, Astro type checks, source-preset
 contract tests, root/subpath static generation and nonempty scene/link/media-integrity checks.
@@ -332,11 +344,7 @@ metrics as blockers. Integrity, matching quality/scale/raster dimensions,
 actual draw counts, nonempty output, and proof that each engine-created device
 uses NVIDIA remain hard checks.
 
-Nix users have a lighter option for *serving* — a single static-web-server
-binary, no Python (`nix run .#serve`, port/root overridable via `SERVE_PORT` /
-`SERVE_ROOT`): it sends `application/wasm` for the engine, compresses
-text responses with brotli on demand (the same bytes the prebuilt `.br`
-twins hold), and answers with ETags so scene edits show on reload.
+Nix users can also preview via `nix run .#serve` (binds `0.0.0.0:8124` by default, pass `--host 127.0.0.1` / `SERVE_HOST=127.0.0.1` for loopback-only; supports `--dev` for Astro HMR, `--build`, `--rebuild-sdk`, `--site`, plus `SERVE_PORT`, `SERVE_HOST`, `SERVE_ROOT`, `SERVE_FALLBACK`, and `SERVE_BASE`): in default mode it serves `web/app/dist/` overlaid onto live `web/` runtime/content directories through `web/tools/dev/serve-web.py` with `application/wasm`, precompressed `.br` negotiation, and `no-cache` headers so scene edits show on reload without triggering an implicit Wasm build.
 
 Release builds go through the `wasm-release` profile (root `Cargo.toml`: fat
 LTO, one codegen unit, `panic = "abort"`) with `+simd128` enabled, kept separate
@@ -797,7 +805,7 @@ surface.
 ## Single SDK and runtime manifest
 
 The web distribution is one SDK package. Its `runtime-manifest.json` records
-the build identity, versioned modules, integrity metadata, font faces, and
+the build identity, versioned modules, build integrity metadata, font faces, and
 capability chunks. The loader fetches the shared runtime once and activates
 rich text, media decoding (images and SVG), or raster encoding only when the
 scene or caller needs them. Text is always literal Unicode; markup belongs in

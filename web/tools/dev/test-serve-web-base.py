@@ -15,6 +15,8 @@ class BasePathTests(unittest.TestCase):
     def setUp(self):
         self.base = server.SERVE_BASE
         self.root = server.WEB_DIR
+        self.fallback = server.FALLBACK_DIR
+        server.FALLBACK_DIR = None
         self.tmp = tempfile.TemporaryDirectory()
         server.WEB_DIR = self.tmp.name
         self.handler = object.__new__(server.Handler)
@@ -23,6 +25,7 @@ class BasePathTests(unittest.TestCase):
     def tearDown(self):
         server.SERVE_BASE = self.base
         server.WEB_DIR = self.root
+        server.FALLBACK_DIR = self.fallback
         self.tmp.cleanup()
 
     def test_project_pages_resources_resolve_inside_artifact(self):
@@ -66,6 +69,84 @@ class BasePathTests(unittest.TestCase):
         for base in ['animatix', '/../private', '/a//b', '/%2e', '/a?b']:
             with self.assertRaises(ValueError):
                 server.normalize_base(base)
+
+    def test_fallback_serves_runtime_and_content_while_primary_wins_for_pages(self):
+        primary = Path(self.tmp.name) / 'dist'
+        fallback = Path(self.tmp.name) / 'web'
+        (primary).mkdir()
+        (fallback / 'content/scenes').mkdir(parents=True)
+        (fallback / 'runtime').mkdir(parents=True)
+        (primary / 'index.html').write_text('dist index')
+        (fallback / 'index.html').write_text('fallback index')
+        (fallback / 'logo.svg').write_text('<svg/>')
+        (fallback / 'content/scenes/first-move.amx').write_text('scene')
+        (fallback / 'runtime/amx-player.js').write_text('export {};')
+
+        server.WEB_DIR = str(primary)
+        self.handler.directory = str(primary)
+        server.FALLBACK_DIR = str(fallback)
+
+        for base, prefix in [('/', '/'), ('/animatix/', '/animatix/')]:
+            server.SERVE_BASE = server.normalize_base(base)
+            self.assertEqual(self.handler.translate_path(prefix), str(primary) + '/')
+            self.assertEqual(self.handler.translate_path(prefix + 'index.html'), str(primary / 'index.html'))
+            self.assertEqual(self.handler.translate_path(prefix + 'logo.svg'), str(fallback / 'logo.svg'))
+            self.assertEqual(
+                self.handler.translate_path(prefix + 'content/scenes/first-move.amx'),
+                str(fallback / 'content/scenes/first-move.amx'),
+            )
+            self.assertEqual(
+                self.handler.translate_path(prefix + 'runtime/amx-player.js'),
+                str(fallback / 'runtime/amx-player.js'),
+            )
+            self.assertEqual(self.handler.translate_path(prefix + 'missing.txt'), str(primary / 'missing.txt'))
+
+    def test_fallback_blocks_path_traversal(self):
+        primary = Path(self.tmp.name) / 'dist'
+        fallback = Path(self.tmp.name) / 'web'
+        primary.mkdir()
+        fallback.mkdir()
+        outside = Path(self.tmp.name) / 'outside.txt'
+        outside.write_text('secret')
+
+        server.WEB_DIR = str(primary)
+        self.handler.directory = str(primary)
+        server.FALLBACK_DIR = str(fallback)
+
+        server.SERVE_BASE = server.normalize_base('/')
+        resolved = self.handler.translate_path('/../outside.txt')
+        self.assertNotEqual(resolved, str(outside))
+        self.assertEqual(resolved, str(primary / 'outside.txt'))
+
+        server.SERVE_BASE = server.normalize_base('/animatix/')
+        resolved_prefixed = self.handler.translate_path('/animatix/%2e%2e/outside.txt')
+        self.assertNotEqual(resolved_prefixed, str(outside))
+        self.assertEqual(resolved_prefixed, str(primary / 'outside.txt'))
+
+    def test_check_wasm_staleness_finds_runtime_in_fallback(self):
+        repo = Path(self.tmp.name)
+        (repo / 'Cargo.toml').write_text('[workspace]')
+        (repo / 'web/tools').mkdir(parents=True)
+        (repo / 'web/tools/sdk.mjs').write_text('// verifier')
+        (repo / 'web/runtime').mkdir()
+        (repo / 'web/runtime/runtime-manifest.json').write_text('{}')
+        (repo / 'web/app/dist').mkdir(parents=True)
+
+        with patch.object(server, '__file__', '/nix/store/hash-serve-web.py'), \
+             patch.object(server.subprocess, 'run') as run:
+            result = server.check_wasm_staleness(str(repo / 'web/app/dist'), fallback_dir=str(repo / 'web'))
+        self.assertEqual(result['results'][0][1], 'fresh')
+        self.assertEqual(run.call_args.kwargs['cwd'], str(repo))
+        self.assertIn('--current', run.call_args.args[0])
+        self.assertEqual(run.call_args.args[0][1], str(repo / 'web/tools/sdk.mjs'))
+        self.assertEqual(run.call_args.args[0][2], 'verify')
+        self.assertEqual(run.call_args.args[0][3], str(repo / 'web/runtime'))
+
+    def test_mime_types_cover_site_media_and_locales(self):
+        self.assertEqual(self.handler.guess_type('poster.webp'), 'image/webp')
+        self.assertEqual(self.handler.guess_type('film.mp4'), 'video/mp4')
+        self.assertEqual(self.handler.guess_type('engine.wasm'), 'application/wasm')
+        self.assertEqual(self.handler.guess_type('site.ftl'), 'text/plain; charset=utf-8')
 
 
 if __name__ == '__main__':

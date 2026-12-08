@@ -391,6 +391,7 @@ export class AmxPlayerView extends AmxPlayerBase {
     const sourceUrl = new URL(sceneSrc, document.baseURI).href;
     vars = scalarVars(vars ?? {});
     const previousModules = this._loadedBundle?.sourceUrl === sourceUrl ? this._loadedBundle.modules : null;
+    this._loadStage = "prepare:graph";
     const graph = await prepareSourceGraph(runtime.module, source, sourceUrl, vars, signal, {
       initialModules, previousModules, diagnostics: this.hasAttribute("data-editor-diagnostics"),
     });
@@ -399,12 +400,15 @@ export class AmxPlayerView extends AmxPlayerBase {
 
     const videos = new Map();
     try {
+      this._loadStage = "prepare:capabilities";
       await runtime.ensureCapabilities(Number(analysis.required_features ?? 0) >>> 0);
+      this._loadStage = "prepare:assets";
       const assets = await fetchPreparedAssets(
         runtime, analysis.assets ?? [], signal, videos, this.hasAttribute("data-project-export"),
       );
       const textAssets = (analysis.assets ?? []).filter((asset) => asset?.kind === "text" || asset?.kind === "source-text");
       if (textAssets.length) {
+        this._loadStage = "prepare:transcripts";
         if (typeof prepared.prepare_transcripts !== "function") {
           throw playerError(
             new Error("runtime does not support external transcript preparation; rebuild the SDK"),
@@ -435,6 +439,7 @@ export class AmxPlayerView extends AmxPlayerBase {
           throw playerError(error, "resource");
         }
       }
+      this._loadStage = "prepare:fonts";
       const projectFontsOnly = analysis.fonts?.project_only === true;
       const fontFaces = projectFontsOnly ? [] : selectFontFaces(runtime, analysis.fonts ?? {});
       const defaultFonts = await Promise.all(fontFaces.map((face) => fetchFontFace(runtime, face, signal)));

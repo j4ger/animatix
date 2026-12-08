@@ -62,13 +62,12 @@ try {
     }
   };
   const entryPath = resolve(manifestDir, manifest.entry);
-  await import(pathToFileURL(entryPath).href);
-  const engine = globalThis[Symbol.for(`animatix.sdk.engine.${manifest.build_id}`)];
-  if (!engine) throw new Error('SDK entry did not register its versioned engine symbol');
+  const engine = await import(pathToFileURL(entryPath).href);
+  if (typeof engine.initSync !== 'function') throw new Error('SDK entry did not export its engine API');
   const wasmModule = await WebAssembly.compile(await readFile(resolve(manifestDir, manifest.wasm)));
   engine.initSync({ module: wasmModule });
   // Grouped Equation snapshots require the rich-text split before invoking the probe.
-  await engine.ensure_capabilities(1, manifest.files);
+  await engine.ensure_capabilities(1);
   if (typeof engine.debug_text_probe !== 'function') throw new Error('SDK is missing debug_text_probe');
   const wasmOutput = engine.debug_text_probe(request, fonts.map((bytes) => new Uint8Array(bytes)));
   compare(nativeOutput, wasmOutput, '$');

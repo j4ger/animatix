@@ -1,16 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 const directory = pathToFileURL(`${resolve(process.argv[2])}/`);
-const files = Object.fromEntries(readdirSync(directory).filter(name => name.endsWith('.wasm')).map(name => {
-  const bytes = readFileSync(new URL(name, directory));
-  return [name, {sha256: createHash('sha256').update(bytes).digest('hex'), size_bytes: bytes.length}];
-}));
 const mainBytes = readFileSync(new URL('animatix_web_bg.wasm', directory));
-const coldName = Object.keys(files).find(name => name.startsWith('capability_rich_text'));
+const coldName = readdirSync(directory).find(name => name.startsWith('capability_rich_text') && name.endsWith('.wasm'));
 const coldBytes = readFileSync(new URL(coldName, directory));
 assert.ok(coldBytes.length > 4096, `cold workload partition is too small (${coldBytes.length} bytes)`);
 // The first eight table entries are a stable, distinctive little-endian
@@ -24,10 +19,10 @@ for (let index = 0; index < 8; index++) {
 assert.notEqual(coldBytes.indexOf(fingerprint), -1, 'workload data is absent from the cold module');
 assert.equal(mainBytes.indexOf(fingerprint), -1, 'workload data leaked into the main module');
 const fetches = [];
-let failFirst = true;
 globalThis.fetch = async url => {
   fetches.push(String(url));
-  if (failFirst) { failFirst = false; return new Response('', { status: 503 }); }
+  if (fetches.length === 1) return new Response('', { status: 503 });
+  if (fetches.length === 2) return new Response(readFileSync(url).subarray(0, 16), { headers: { 'Content-Type': 'application/gzip' } });
   return new Response(readFileSync(url), { headers: { 'Content-Type': 'application/gzip' } });
 };
 const engine = await import(new URL('animatix_web.js', directory));
@@ -36,16 +31,13 @@ assert.equal(raw.main(), 42);
 assert.equal(engine.format_probe(70), 'left:70:right', 'main formatting works before any capability loads');
 assert.equal(engine.nested_format_probe(70), 'prefix value70', 'nested main formatting works before capabilities');
 assert.throws(() => engine.call_cold(1));
-await assert.rejects(engine.ensure_capabilities(1, files), /503/);
+await assert.rejects(engine.ensure_capabilities(1), /503/);
 assert.throws(() => engine.call_cold(1));
-const badFiles = structuredClone(files);
-const capability = Object.keys(badFiles).find(name => name.startsWith('capability_rich_text'));
-badFiles[capability].sha256 = '0'.repeat(64);
-await assert.rejects(engine.ensure_capabilities(1, badFiles), /SHA-256 mismatch/);
+await assert.rejects(engine.ensure_capabilities(1), /capability compile failed/);
 assert.throws(() => engine.call_cold(1));
-await Promise.all([engine.ensure_capabilities(1, files), engine.ensure_capabilities(1, files)]);
-assert.equal(fetches.length, 3, 'HTTP failure and integrity failure are retryable; success is shared');
-await assert.rejects(engine.ensure_capabilities(16, files), /unsupported/);
+await Promise.all([engine.ensure_capabilities(1), engine.ensure_capabilities(1)]);
+assert.equal(fetches.length, 3, 'HTTP failure and corrupt gzip failure are retryable; success is shared');
+await assert.rejects(engine.ensure_capabilities(16), /unsupported/);
 const memory = raw.memory;
 const table = new Uint32Array(2048);
 let tableState = 0x6d2b79f5;

@@ -213,35 +213,146 @@
           ] + pkgs.lib.optionalString pkgs.stdenv.isLinux ":/run/opengl-driver/lib";
         };
 
-        # `nix run .#serve` — preview web/ at http://127.0.0.1:8124 with the
-        # things the player needs: application/wasm MIME, package-relative raw
-        # and gzip resources, and cache headers that keep edit/reload honest.
-        # That last point is why this runs web/tools/dev/serve-web.py rather than a
-        # static-web-server binary: SAS's built-in Cache-Control list (no
-        # override flag exists in 2.39.0) gives .css a ONE-YEAR max-age, so a
-        # returning browser renders fresh HTML against a stale cached
-        # stylesheet. Serves the repo's web/ so edits are live; override with
-        # SERVE_PORT and SERVE_ROOT. Resolves repo root dynamically so running
-        # from any subfolder (e.g. `cd web && nix run .#serve`) finds web/.
+        # `nix run .#serve` — preview the Astro website overlaid onto live
+        # web/ runtime/content assets on 0.0.0.0:8124 (for Tailscale/LAN; override
+        # with `--host` / `SERVE_HOST`) without forcing a heavy Rust/Wasm rebuild.
+        # Supports `--dev` (Astro HMR via Vite dev middleware), `--build`,
+        # `--rebuild-sdk`, `--site` (_site/), plus SERVE_PORT, SERVE_HOST,
+        # SERVE_ROOT, SERVE_FALLBACK, and SERVE_BASE.
         apps.serve =
           let
             script = pkgs.writeShellScript "serve-web" ''
-              REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || true)
-              if [ -n "$REPO_ROOT" ] && [ -d "$REPO_ROOT/web" ]; then
-                DEFAULT_ROOT="$REPO_ROOT/web"
-              elif [ -d "$PWD/web" ]; then
+              set -euo pipefail
+              export PATH="${pkgs.nodejs_24}/bin:${pkgs.git}/bin:${pkgs.findutils}/bin:${pkgs.coreutils}/bin:$PATH"
+              export ASTRO_TELEMETRY_DISABLED=1
+
+              MODE=static
+              FORCE_BUILD=0
+              REBUILD_SDK=0
+              HOST="''${SERVE_HOST:-0.0.0.0}"
+              PORT="''${SERVE_PORT:-8124}"
+              EXTRA_ARGS=()
+
+              usage() {
+                cat <<'EOF'
+Usage: nix run .#serve -- [options] [serve-web.py flags]
+
+Options:
+  --dev           Run Astro HMR dev server backed by live web/ runtime/content
+  --build         Rebuild Astro pages (web/app/dist) before serving
+  --rebuild-sdk   Rebuild the Web SDK via ensure-web-pkg.sh before serving
+  --site          Serve assembled _site/ directory instead of web/app/dist overlay
+  --host HOST     Bind address (default: $SERVE_HOST or 0.0.0.0)
+  --port PORT     Listen port (default: $SERVE_PORT or 8124)
+  -h, --help      Show this help message
+
+Environment:
+  SERVE_PORT      Listen port override (default: 8124)
+  SERVE_HOST      Bind address override (default: 0.0.0.0)
+  SERVE_ROOT      Serve an explicit static directory verbatim
+  SERVE_FALLBACK  Optional fallback directory when SERVE_ROOT is set
+  SERVE_BASE      URL base path prefix, e.g. /animatix/ (default: /)
+EOF
+              }
+
+              while [ "$#" -gt 0 ]; do
+                case "$1" in
+                  --dev) MODE=dev; shift ;;
+                  --site) MODE=site; shift ;;
+                  --build) FORCE_BUILD=1; shift ;;
+                  --rebuild-sdk) REBUILD_SDK=1; shift ;;
+                  --host)
+                    if [ "$#" -lt 2 ]; then
+                      echo "error: --host requires a value" >&2
+                      exit 2
+                    fi
+                    HOST="$2"; shift 2 ;;
+                  --host=*) HOST="''${1#--host=}"; shift ;;
+                  --port)
+                    if [ "$#" -lt 2 ]; then
+                      echo "error: --port requires a value" >&2
+                      exit 2
+                    fi
+                    PORT="$2"; shift 2 ;;
+                  --port=*) PORT="''${1#--port=}"; shift ;;
+                  -h|--help) usage; exit 0 ;;
+                  *) EXTRA_ARGS+=("$1"); shift ;;
+                esac
+              done
+
+              REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+              if [ "$REBUILD_SDK" = 1 ]; then
+                if [ -z "$REPO_ROOT" ] || [ ! -f "$REPO_ROOT/web/tools/build/ensure-web-pkg.sh" ]; then
+                  echo "error: cannot locate web/tools/build/ensure-web-pkg.sh from $PWD" >&2
+                  exit 1
+                fi
+                (cd "$REPO_ROOT" && bash "$REPO_ROOT/web/tools/build/ensure-web-pkg.sh")
+              fi
+
+              if [ -n "''${SERVE_ROOT:-}" ] && [ "$MODE" = static ]; then
+                exec ${pkgs.python3}/bin/python3 "${./web/tools/dev/serve-web.py}" \
+                  "$PORT" "$SERVE_ROOT" --host "$HOST" ''${EXTRA_ARGS[@]+"''${EXTRA_ARGS[@]}"}
+              fi
+
+              if [ "$MODE" = site ]; then
+                if [ -z "$REPO_ROOT" ] || [ ! -f "$REPO_ROOT/_site/index.html" ]; then
+                  echo "error: _site/index.html not found; assemble it with: bash web/tools/site/site-artifact.sh _site" >&2
+                  exit 1
+                fi
+                exec ${pkgs.python3}/bin/python3 "${./web/tools/dev/serve-web.py}" \
+                  "$PORT" "$REPO_ROOT/_site" --host "$HOST" ''${EXTRA_ARGS[@]+"''${EXTRA_ARGS[@]}"}
+              fi
+
+              if [ -n "$REPO_ROOT" ] && [ -f "$REPO_ROOT/web/app/package.json" ]; then
+                if [ ! -d "$REPO_ROOT/web/app/node_modules" ]; then
+                  echo "[serve] installing web/app dependencies..." >&2
+                  npm --prefix "$REPO_ROOT/web/app" ci --no-audit --no-fund
+                fi
+
+                if [ "$MODE" = dev ]; then
+                  if [ -f "$REPO_ROOT/web/runtime/runtime-manifest.json" ] && [ -f "$REPO_ROOT/web/tools/sdk.mjs" ]; then
+                    if ! (cd "$REPO_ROOT" && node "$REPO_ROOT/web/tools/sdk.mjs" verify "$REPO_ROOT/web/runtime" --current >/dev/null 2>&1); then
+                      echo "[serve] note: Web SDK in web/runtime is older than current sources; run with --rebuild-sdk to refresh." >&2
+                    fi
+                  else
+                    echo "[serve] note: Web SDK is missing in web/runtime; run with --rebuild-sdk to build." >&2
+                  fi
+                  SITE_BASE="''${SITE_BASE:-''${SERVE_BASE:-/}}"
+                  export SITE_BASE
+                  cd "$REPO_ROOT/web/app"
+                  exec ./node_modules/.bin/astro dev --host "$HOST" --port "$PORT" --allowed-hosts .ts.net --ignore-lock
+                fi
+
+                DIST_INDEX="$REPO_ROOT/web/app/dist/index.html"
+                NEED_BUILD="$FORCE_BUILD"
+                if [ ! -f "$DIST_INDEX" ] || [ "''${SERVE_BASE:-/}" != "/" ]; then
+                  NEED_BUILD=1
+                elif find "$REPO_ROOT/web/app/src" "$REPO_ROOT/web/app/public" \
+                    "$REPO_ROOT/web/app/astro.config.mjs" "$REPO_ROOT/web/app/package.json" \
+                    -type f -newer "$DIST_INDEX" -print -quit 2>/dev/null | grep -q .; then
+                  NEED_BUILD=1
+                fi
+
+                if [ "$NEED_BUILD" = 1 ]; then
+                  echo "[serve] building Astro site into web/app/dist..." >&2
+                  SITE_BASE="''${SERVE_BASE:-/}" npm --prefix "$REPO_ROOT/web/app" run build
+                fi
+
+                exec ${pkgs.python3}/bin/python3 "${./web/tools/dev/serve-web.py}" \
+                  "$PORT" "$REPO_ROOT/web/app/dist" \
+                  --fallback "$REPO_ROOT/web" \
+                  --host "$HOST" ''${EXTRA_ARGS[@]+"''${EXTRA_ARGS[@]}"}
+              fi
+
+              if [ -d "$PWD/web" ]; then
                 DEFAULT_ROOT="$PWD/web"
               elif [ -f "$PWD/index.html" ] && [ -d "$PWD/scenes" ]; then
                 DEFAULT_ROOT="$PWD"
               else
                 DEFAULT_ROOT="$PWD/web"
               fi
-              if [ -n "$REPO_ROOT" ] && [ -f "$REPO_ROOT/web/tools/build/ensure-web-pkg.sh" ]; then
-                bash "$REPO_ROOT/web/tools/build/ensure-web-pkg.sh" --dev
-              fi
               exec ${pkgs.python3}/bin/python3 "${./web/tools/dev/serve-web.py}" \
-                "''${SERVE_PORT:-8124}" \
-                "''${SERVE_ROOT:-$DEFAULT_ROOT}"
+                "$PORT" "$DEFAULT_ROOT" --host "$HOST" ''${EXTRA_ARGS[@]+"''${EXTRA_ARGS[@]}"}
             '';
           in
           { type = "app"; program = toString script; };

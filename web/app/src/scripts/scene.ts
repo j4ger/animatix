@@ -11,6 +11,7 @@ const t = clientUi();
 type Player = HTMLElement & {
   readonly time: number;
   readonly duration: number;
+  readonly loadStage?: string;
   readonly timelineMarkers?: readonly TimelineMarker[];
   play(): void;
   pause(): void;
@@ -98,7 +99,7 @@ async function createPlayer(shell: HTMLElement): Promise<Player> {
     player.setAttribute('src', shell.dataset.source!);
     player.setAttribute('title', shell.dataset.title || t('web-client-player-preview'));
     player.lang = document.documentElement.lang;
-    if (player.lang === 'zh-Hans' && /\/(wagon-wheel|rain-umbrella)\.amx$/.test(shell.dataset.source ?? '')) {
+    if (player.lang === 'zh-Hans' && /\/(sideways-circle|wagon-wheel|rain-umbrella)\.amx$/.test(shell.dataset.source ?? '')) {
       player.setAttribute('data-vars', JSON.stringify({locale: player.lang}));
     }
     player.setAttribute('aspect', shell.dataset.aspect!);
@@ -115,7 +116,19 @@ async function createPlayer(shell: HTMLElement): Promise<Player> {
       }, options);
     });
     mount.append(player);
-    await withTimeout(ready, 60000, t('web-client-player-ready-timeout'));
+    const readyTimeout = t('web-client-player-ready-timeout');
+    const timeoutDetail = () => {
+      const rt = (globalThis as Record<symbol, {selectedBackend?: string; loadStage?: string} | undefined>)[Symbol.for('animatix.sdk.runtime')];
+      const stage = player?.loadStage || rt?.loadStage || 'unknown';
+      const backend = rt?.selectedBackend ?? 'none';
+      const gpu = 'gpu' in navigator ? 'yes' : 'no';
+      const secure = globalThis.isSecureContext ? 'yes' : 'no';
+      return `${readyTimeout} [stage=${stage}, backend=${backend}, gpu=${gpu}, secure=${secure}]`;
+    };
+    await withTimeout(ready, 60000, readyTimeout).catch(err => {
+      if (err instanceof Error && err.message === readyTimeout) throw new Error(timeoutDetail());
+      throw err;
+    });
 
     shell.querySelector<HTMLElement>('.scene-placeholder')!.hidden = true;
     status.textContent = '';

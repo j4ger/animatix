@@ -12,7 +12,7 @@
 - integrity detection: verifies the SDK manifest and source identity at startup.
 
 Usage:
-  python3 web/tools/dev/serve-web.py [port] [root] [--host HOST] [--cache] [--no-cache]
+  python3 web/tools/dev/serve-web.py [port] [root] [--fallback DIR] [--host HOST] [--cache] [--no-cache]
   (default port 8124, host 127.0.0.1, serves web/, no-cache default)
 
   --host 0.0.0.0 exposes the server to the LAN/Tailscale; the default loopback
@@ -58,6 +58,11 @@ def find_default_web_dir():
 
 
 WEB_DIR = find_default_web_dir()
+FALLBACK_DIR = (
+    os.path.abspath(os.environ["SERVE_FALLBACK"])
+    if os.environ.get("SERVE_FALLBACK") and os.path.isdir(os.environ["SERVE_FALLBACK"])
+    else None
+)
 def normalize_base(value):
     """Only URL pathname prefixes, never filesystem paths or encoded segments."""
     if value in ("", "/"):
@@ -87,12 +92,23 @@ MIME = {
     ".mjs": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".json": "application/json",
+    ".map": "application/json",
     ".wasm": "application/wasm",
     ".png": "image/png",
+    ".webp": "image/webp",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".ico": "image/x-icon",
     ".svg": "image/svg+xml",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
     ".amx": "text/plain; charset=utf-8",
+    ".ftl": "text/plain; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+    ".xml": "application/xml",
     ".ttf": "font/ttf",
     ".otf": "font/otf",
+    ".woff2": "font/woff2",
     ".gz": "application/gzip",
 }
 
@@ -103,15 +119,27 @@ NO_CACHE_MODE = True
 WASM_STALENESS = None
 
 
-def check_wasm_staleness(web_dir):
+def _find_sdk_root(web_dir, fallback_dir=None):
+    for root in (web_dir, fallback_dir):
+        if root and os.path.isfile(os.path.join(root, "runtime", "runtime-manifest.json")):
+            return root
+    return None
+
+
+def check_wasm_staleness(web_dir, fallback_dir=None):
     """Verify the SDK by content identity when serving the source checkout."""
-    sdk = os.path.join(web_dir, "runtime")
-    if not os.path.isfile(os.path.join(sdk, "runtime-manifest.json")):
+    sdk_root = _find_sdk_root(web_dir, fallback_dir)
+    if sdk_root is None:
         return {"results": [("runtime", "missing", 0)]}
+    sdk = os.path.join(sdk_root, "runtime")
     # Nix may copy this script alone into /nix/store. Locate the checkout
     # from the served tree first; never assume __file__ retains repo depth.
-    candidates = [Path(web_dir).resolve().parent, Path(REPO_ROOT).resolve(),
-                  *Path(__file__).resolve().parents]
+    candidates = [
+        Path(sdk_root).resolve().parent,
+        Path(web_dir).resolve().parent,
+        Path(REPO_ROOT).resolve(),
+        *Path(__file__).resolve().parents,
+    ]
     repo_path = next((candidate for candidate in candidates
                       if (candidate / "Cargo.toml").is_file()
                       and (candidate / "web/tools/sdk.mjs").is_file()), None)
@@ -119,14 +147,24 @@ def check_wasm_staleness(web_dir):
         return {"results": [("runtime", "stale", 0)]}
     repo = str(repo_path)
     args = ["node", os.path.join(repo, "web/tools/sdk.mjs"), "verify", sdk]
-    if os.path.realpath(web_dir) == os.path.realpath(os.path.join(repo, "web")):
+    if os.path.realpath(sdk_root) == os.path.realpath(os.path.join(repo, "web")):
         args.append("--current")
     try:
         subprocess.run(args, cwd=repo, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         status = "fresh"
-    except (OSError, subprocess.CalledProcessError):
+    except subprocess.CalledProcessError:
         status = "stale"
+    except OSError:
+        status = "unchecked"
     return {"results": [("runtime", status, 0)]}
+
+
+def _has_servable_target(path):
+    if os.path.isfile(path):
+        return True
+    if os.path.isdir(path):
+        return any(os.path.isfile(os.path.join(path, idx)) for idx in ("index.html", "index.htm"))
+    return False
 
 
 def cache_control(path):
@@ -145,18 +183,23 @@ def cache_control(path):
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def __init__(self, *args, **kwargs):
+        self.fallback_directory = FALLBACK_DIR
         super().__init__(*args, directory=WEB_DIR, **kwargs)
 
     def guess_type(self, path):
         ext = os.path.splitext(path)[1].lower()
         return MIME.get(ext, "application/octet-stream")
 
-    def translate_path(self, path):
-        path = strip_base(path)
-        if path is None:
-            return os.path.join(WEB_DIR, "__rejected_path__")
-        translated = super().translate_path(path)
+    def _translate_in(self, directory, stripped_path):
+        previous = self.directory
+        self.directory = directory
+        try:
+            translated = super().translate_path(stripped_path)
+        finally:
+            self.directory = previous
         # Transparently serve web/embed/src/amx-player.js when embed/amx-player.js is requested,
         # so local dev does not require a prebuilt bundle and live edits take effect immediately.
         if translated.endswith(os.path.join("embed", "amx-player.js")):
@@ -165,6 +208,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 if not os.path.exists(translated) or os.path.getmtime(src_candidate) > os.path.getmtime(translated):
                     return src_candidate
         return translated
+
+    def translate_path(self, path):
+        stripped = strip_base(path)
+        if stripped is None:
+            return os.path.join(WEB_DIR, "__rejected_path__")
+        primary = self._translate_in(self.directory, stripped)
+        fallback_dir = getattr(self, "fallback_directory", None) or FALLBACK_DIR
+        if fallback_dir and not _has_servable_target(primary):
+            candidate = self._translate_in(fallback_dir, stripped)
+            if os.path.exists(candidate):
+                return candidate
+        return primary
 
     def do_GET(self):
         request_path = strip_base(self.path)
@@ -208,16 +263,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 def print_staleness_banner(staleness):
-    stale_items = [name for name, status, _ in staleness["results"] if status == "stale"]
-    missing_items = [name for name, status, _ in staleness["results"] if status == "missing"]
-    if not stale_items and not missing_items:
+    statuses = {status for _, status, _ in staleness["results"]}
+    if not ({"missing", "stale", "unchecked"} & statuses):
         return
 
     print("\n" + "=" * 72, file=sys.stderr)
-    if missing_items:
-        print("SDK is missing; run web/tools/build/ensure-web-pkg.sh --dev", file=sys.stderr)
-    if stale_items:
-        print("SDK verification failed or its source identity changed; rebuild it with web/tools/build/ensure-web-pkg.sh --dev", file=sys.stderr)
+    if "missing" in statuses:
+        print(
+            "Web SDK is missing; pages will still serve with posters. "
+            "Build it when needed with: web/tools/build/ensure-web-pkg.sh",
+            file=sys.stderr,
+        )
+    if "stale" in statuses:
+        print(
+            "Web SDK is older than current engine/embed sources; pages will still serve "
+            "using the existing runtime/posters. Rebuild when needed with: "
+            "web/tools/build/ensure-web-pkg.sh",
+            file=sys.stderr,
+        )
+    if "unchecked" in statuses:
+        print(
+            "Could not run Web SDK freshness check (node missing from PATH).",
+            file=sys.stderr,
+        )
     print("=" * 72 + "\n", file=sys.stderr)
 
 
@@ -225,6 +293,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Animatix local web server")
     parser.add_argument("port", nargs="?", type=int, default=8124, help="Port (default: 8124)")
     parser.add_argument("root", nargs="?", type=str, default=None, help="Root directory (default: web/)")
+    parser.add_argument("--fallback", default=os.environ.get("SERVE_FALLBACK") or None,
+                        help="Optional fallback root directory for runtime/content assets")
     parser.add_argument("--host", default=os.environ.get("SERVE_HOST", "127.0.0.1"),
                         help="Bind address (default: 127.0.0.1; use 0.0.0.0 for Tailscale/LAN)")
     parser.add_argument("--cache", action="store_true", help="Enable 5-min caching for .wasm (production simulation)")
@@ -242,16 +312,25 @@ if __name__ == "__main__":
     else:
         WEB_DIR = find_default_web_dir()
 
+    if args.fallback:
+        if os.path.isdir(args.fallback):
+            FALLBACK_DIR = os.path.abspath(args.fallback)
+        else:
+            print(f"error: fallback directory does not exist: {args.fallback}", file=sys.stderr)
+            sys.exit(2)
+
     # By default, use no-cache unless --cache is explicitly set
     NO_CACHE_MODE = not args.cache
 
-    WASM_STALENESS = check_wasm_staleness(WEB_DIR)
+    WASM_STALENESS = check_wasm_staleness(WEB_DIR, fallback_dir=FALLBACK_DIR)
     if WASM_STALENESS:
         print_staleness_banner(WASM_STALENESS)
 
     cache_desc = "disabled (live reload mode)" if NO_CACHE_MODE else "enabled (max-age=300 for wasm)"
     shown_host = "127.0.0.1" if args.host in ("", "0.0.0.0", "::") else args.host
-    print(f"serving {WEB_DIR} at http://{shown_host}:{port}/ (bind {args.host}) [caching: {cache_desc}]")
+    base_path = f"{SERVE_BASE}/" if SERVE_BASE else "/"
+    fallback_desc = f" (fallback {FALLBACK_DIR})" if FALLBACK_DIR else ""
+    print(f"serving {WEB_DIR}{fallback_desc} at http://{shown_host}:{port}{base_path} (bind {args.host}) [caching: {cache_desc}]")
 
     server = http.server.ThreadingHTTPServer((args.host, port), Handler)
     try:

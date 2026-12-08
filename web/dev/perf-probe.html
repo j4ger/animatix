@@ -86,7 +86,7 @@
         .map(Number)
         .filter((s) => s > 0 && s <= 1);
 
-      // Let each SDK initialize via its own integrity-checked player loader.
+      // Let each SDK initialize via its own player loader.
       const started = performance.now();
       const manifestUrl = new URL("runtime-manifest.json", base);
       const sdk = await import(new URL("amx-player.js", base));

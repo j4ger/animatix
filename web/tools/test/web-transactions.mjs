@@ -6,14 +6,13 @@ import { Cdp } from './cdp-client.mjs';
 import {transactionLaunch, transactionPreflight, stopBrowser} from './web-transactions-browser.mjs';
 import {navigationCommitted} from './web-smoke-browser.mjs';
 import { compareRgbaFrames } from './rgba-comparison.mjs';
-import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync, mkdtempSync, readFileSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve, extname, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { deflateSync, gunzipSync, gzipSync, inflateSync } from 'node:zlib';
+import { deflateSync, gunzipSync, inflateSync } from 'node:zlib';
 import { verify } from '../sdk.mjs';
 import { exerciseResourceInventory } from '../resource-inventory-browser.mjs';
 
@@ -144,31 +143,6 @@ const scenarioRequestCounts = new Map();
 let phase = 'bootstrap';
 let invalidOverlayRepaired = false;
 
-function wasmWithChangedCustomName(bytes) {
-  const mutated = Buffer.from(bytes);
-  const readUleb = start => {
-    let value = 0; let shift = 0; let offset = start;
-    while (offset < mutated.length) {
-      const byte = mutated[offset++]; value |= (byte & 0x7f) << shift;
-      if ((byte & 0x80) === 0) return { value: value >>> 0, offset };
-      shift += 7;
-    }
-    throw new Error('truncated wasm section length');
-  };
-  let offset = 8;
-  while (offset < mutated.length) {
-    const id = mutated[offset++]; const section = readUleb(offset); offset = section.offset;
-    const end = offset + section.value;
-    if (end > mutated.length) throw new Error('invalid wasm section bounds');
-    if (id === 0) {
-      const name = readUleb(offset); const byte = name.offset;
-      if (name.value && mutated[byte] < 0x7e) { mutated[byte] += 1; return mutated; }
-    }
-    offset = end;
-  }
-  throw new Error('capability fixture has no mutable custom section');
-}
-
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://localhost');
@@ -197,25 +171,10 @@ const server = createServer(async (request, response) => {
         const manifest = structuredClone(baseManifest);
         if (scenario === 'schema-mismatch') manifest.schema_version = 999;
         if (scenario === 'build-mismatch') manifest.build_id = 'f'.repeat(64);
-        if (scenario === 'build-mismatch') {
-          const entryBytes = readFileSync(join(runtimeRoot, baseManifest.entry), 'utf8');
-          const oldRegistration = `animatix.sdk.engine.${baseManifest.build_id}`;
-          const newRegistration = `animatix.sdk.engine.${manifest.build_id}`;
-          if (!entryBytes.includes(oldRegistration)) throw new Error('entry registration token is missing');
-          const modified = Buffer.from(entryBytes.replace(oldRegistration, newRegistration));
-          manifest.files[manifest.entry].sha256 = createHash('sha256').update(modified).digest('hex');
-          manifest.files[manifest.entry].size_bytes = modified.length;
-        }
         response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(manifest)); return;
       }
-      if (scenario === 'sri-entry' && file === baseManifest.entry) {
-        const corrupt = Buffer.from(readFileSync(path)); corrupt[corrupt.length - 1] ^= 1;
-        response.setHeader('Content-Type', 'text/javascript'); response.end(corrupt); return;
-      }
-      if (scenario === 'build-mismatch' && file === baseManifest.entry) {
-        const source = readFileSync(path, 'utf8');
-        const modified = Buffer.from(source.replace(`animatix.sdk.engine.${baseManifest.build_id}`, `animatix.sdk.engine.${'f'.repeat(64)}`));
-        response.setHeader('Content-Type', 'text/javascript'); response.end(modified); return;
+      if (scenario === 'corrupt-entry' && file === baseManifest.entry) {
+        response.setHeader('Content-Type', 'text/javascript'); response.end('export {'); return;
       }
       if (scenario === 'capability-retry') {
         const mediaFile = baseManifest.capabilities.media.files[0];
@@ -223,8 +182,7 @@ const server = createServer(async (request, response) => {
           const count = scenarioRequestCounts.get(file) || 0; scenarioRequestCounts.set(file, count + 1);
           if (count === 0) {
             entry.corrupted = true;
-            const corrupted = wasmWithChangedCustomName(readFileSync(join(runtimeRoot, mediaFile)));
-            response.setHeader('Content-Type', 'application/gzip'); response.end(gzipSync(corrupted, { level: 9 })); return;
+            response.setHeader('Content-Type', 'application/gzip'); response.end(readFileSync(path).subarray(0, 16)); return;
           }
         }
       }
@@ -898,12 +856,12 @@ ${face(0.25)}`;
     });
     check(window.__deviceRequests === 1, 'inventory cycles created another GPU device');
   });
-  await test('browser-sri-rejects-corrupt-runtime-entry-before-wasm', async () => {
-    const isolated = await isolatedPlayer('sri-entry');
-    const failure = await within(isolated.error, 'corrupt SRI entry did not emit amxerror');
+  await test('browser-rejects-corrupt-runtime-entry-before-wasm', async () => {
+    const isolated = await isolatedPlayer('corrupt-entry');
+    const failure = await within(isolated.error, 'corrupt entry did not emit amxerror');
     await sleep(50);
     check(failure.detail?.kind === 'resource', `corrupt entry error kind was ${failure.detail?.kind}`);
-    check(/integrity|SRI/i.test(failure.detail?.message || ''), 'browser SRI failure was not reported explicitly');
+    check(Boolean(failure.detail?.message), 'corrupt entry error message was empty');
     check(isolated.readyCount() === 0, 'corrupt entry emitted amxready');
     check(!isolated.player._player, 'corrupt entry created a GPU player');
     isolated.frame.remove();
@@ -922,14 +880,14 @@ ${face(0.25)}`;
       isolated.frame.remove();
     }
   });
-  await test('browser-capability-integrity-failure-retains-and-recovers', async () => {
+  await test('browser-capability-failure-retains-and-recovers', async () => {
     const isolated = await isolatedPlayer('capability-retry');
     const player = await within(isolated.ready, 'isolated graphics player did not become ready');
     const before = await pixels(player); const installed = player._loadedSource; const engine = player._player;
     const mediaSource = sources.media;
     const first = await within(player.applySource(mediaSource).then(() => null, error => error), 'corrupt capability did not reject');
     check(first && first.kind === 'capability', `corrupt capability error kind was ${first?.kind}`);
-    check(/SHA-256|size mismatch/i.test(first.message || ''), 'corrupt capability integrity failure was not explicit');
+    check(/capability compile failed/i.test(first.message || ''), 'corrupt capability failure was not explicit');
     check(player._player === engine && player._loadedSource === installed, 'corrupt capability replaced the installed graphic document');
     check((await pixels(player)).hash === before.hash, 'corrupt capability changed the prior graphic frame');
     await player.applySource(mediaSource);
@@ -950,12 +908,12 @@ function hasRequest(files, selected = requests) {
   return selected.some(request => files.some(file => request.path === `/preview/runtime/${file}` || request.path === `/preview/runtime/${manifest.files[file]?.gzip_url}`));
 }
 function verifyLoading() {
-  const sriPhase = requests.filter(request => request.phase === 'browser-sri-rejects-corrupt-runtime-entry-before-wasm');
-  assert(sriPhase.some(request => request.path.endsWith(`/${manifest.entry}`)), 'browser did not request the SRI-protected entry');
-  assert(!sriPhase.some(request => /\.wasm(?:\.gz)?$/.test(request.path)), 'browser fetched Wasm after SRI rejected the entry');
-  const capabilityPhase = requests.filter(request => request.phase === 'browser-capability-integrity-failure-retains-and-recovers');
+  const entryPhase = requests.filter(request => request.phase === 'browser-rejects-corrupt-runtime-entry-before-wasm');
+  assert(entryPhase.some(request => request.path.endsWith(`/${manifest.entry}`)), 'browser did not request the runtime entry');
+  assert(!entryPhase.some(request => /\.wasm(?:\.gz)?$/.test(request.path)), 'browser fetched Wasm after corrupt entry failed');
+  const capabilityPhase = requests.filter(request => request.phase === 'browser-capability-failure-retains-and-recovers');
   const corrupted = capabilityPhase.filter(request => request.corrupted);
-  assert.equal(corrupted.length, 1, 'capability integrity fixture did not corrupt exactly one response');
+  assert.equal(corrupted.length, 1, 'capability failure fixture did not corrupt exactly one response');
   assert.equal(capabilityPhase.filter(request => request.path === corrupted[0].path).length, 2, 'capability retry did not refetch the corrupt gzip payload');
   for (const file of manifest.capabilities.media.files) {
     const path = `/preview/scenario/capability-retry/runtime/${manifest.files[file].gzip_url}`;

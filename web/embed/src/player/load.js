@@ -22,14 +22,18 @@ export class AmxPlayerLoad extends AmxPlayerView {
     let player = null;
     let candidate = null;
     try {
+      this._loadStage = "runtime";
       const runtime = await loadRuntime();
       if (runtime.backendPreference() === "webgpu" && !("gpu" in navigator)) {
         throw playerError(new Error("WebGPU is not supported by this browser"), "capability");
       }
+      this._loadStage = "source";
       const source = await fetchSource(src, controller.signal);
       if (!this._isCurrentOperation(generation)) return;
+      this._loadStage = "prepare";
       candidate = await this._prepareDocument(runtime, source, src, this._varsObject(), controller.signal);
       if (!this._isCurrentOperation(generation)) return;
+      this._loadStage = "backend";
       try {
         player = await runtime.createPlayer(this._canvas, () => this._replaceCanvas());
       } catch (error) {
@@ -40,6 +44,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
       this._player = player;
       this._backendUnregister?.();
       this._backendUnregister = runtime.registerPlayer?.(this) ?? null;
+      this._loadStage = "build";
       const result = this._buildPrepared(player, candidate);
       const diags = mergeSourceDiagnostics(result.diagnostics, candidate.editorDiagnostics);
       const errors = diags.filter((d) => d.severity === "error");
@@ -77,6 +82,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
         ? result.pause_points.slice().sort((a, b) => a - b)
         : [];
 
+      this._loadStage = "first-frame";
       const firstFrame = this._renderScene();
       if (firstFrame instanceof Promise) {
         const presented = await firstFrame;
@@ -143,6 +149,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
 
       this._buildDiagnostics = diags;
       this._state = "ready";
+      this._loadStage = "ready";
       player = null;
       candidate = null;
       // Apply vars changed during loading; the just-built document lacks them.
@@ -173,6 +180,7 @@ export class AmxPlayerLoad extends AmxPlayerView {
         this._loadedSource = null;
       }
       this._state = "error";
+      this._loadStage = "error";
       const normalized = playerError(err, "resource");
       this._settleVarsWaiters?.(normalized);
       console.error(`amx-player: failed to load scene "${src}":`, normalized);

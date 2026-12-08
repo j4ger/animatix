@@ -1,5 +1,5 @@
 import { registerHooks } from "node:module";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { compileLabels } from "./fluent-labels.mjs";
 
 import test from "node:test";
@@ -7,9 +7,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { gzipSync } from "node:zlib";
 import { bundleEngine } from "./bundle-engine.mjs";
 
-import { configureRuntime, createRuntimePlayer, decodedWasmResponse, fetchOverlayFont, fetchPreparedAssets, fetchMissingModules, loadIntegrityModule, runtimeBackend, runtimeBackendGeneration } from "../embed/src/player/runtime.js";
+import { configureRuntime, createRuntimePlayer, decodedWasmResponse, fetchOverlayFont, fetchPreparedAssets, fetchMissingModules, runtimeBackend, runtimeBackendGeneration } from "../embed/src/player/runtime.js";
 import { buildDiagnosticError, cancellationError, dispatchPlayerError, mergeSourceDiagnostics, playerError, playerErrorDetail } from "../embed/src/player/errors.js";
 import { loadVideo } from "../embed/src/player/video.js";
 import { selectFontFaces } from "../embed/src/player/font-selection.js";
@@ -803,32 +804,16 @@ test("runtime inventory reports pending and bounded decoded font bytes", async (
   }
 });
 
-test("integrity module loader sets SRI and resolves the API registered by the executed module", async () => {
-  const buildId = `test-${crypto.randomUUID()}`;
-  const api = { ensure_capabilities() {} };
-  let script;
-  const documentRef = { createElement: () => (script = {}), head: { append(element) {
-    assert.equal(element.type, "module");
-    assert.equal(element.src, "https://cdn.example/sdk/entry.js");
-    assert.equal(element.crossOrigin, "anonymous");
-    assert.match(element.integrity, /^sha256-[A-Za-z0-9+/]+=*$/);
-    globalThis[Symbol.for(`animatix.sdk.engine.${buildId}`)] = api;
-    element.onload();
-  } } };
-  try {
-    assert.equal(await loadIntegrityModule("https://cdn.example/sdk/entry.js", "ab".repeat(32), buildId, documentRef), api);
-    assert.equal(script.onload, null);
-    assert.equal(script.onerror, null);
-  } finally {
-    delete globalThis[Symbol.for(`animatix.sdk.engine.${buildId}`)];
-  }
-});
-
-test("integrity module loader rejects failed SRI/CSP/CORS script loads", async () => {
-  const documentRef = { createElement: () => ({}), head: { append(element) { element.onerror(); } } };
+test("decodedWasmResponse streams gzipped and raw Wasm modules and rejects truncated gzip", async () => {
+  const validWasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  const gz = gzipSync(validWasm);
+  const compiledGz = await WebAssembly.compileStreaming(await decodedWasmResponse(new Response(gz)));
+  assert.ok(compiledGz instanceof WebAssembly.Module);
+  const compiledRaw = await WebAssembly.compileStreaming(await decodedWasmResponse(new Response(validWasm)));
+  assert.ok(compiledRaw instanceof WebAssembly.Module);
+  const truncated = gz.subarray(0, gz.length - 4);
   await assert.rejects(
-    loadIntegrityModule("https://cdn.example/sdk/entry.js", "cd".repeat(32), crypto.randomUUID(), documentRef),
-    /SRI, CSP and CORS/,
+    WebAssembly.compileStreaming(await decodedWasmResponse(new Response(truncated))),
   );
 });
 
@@ -837,20 +822,21 @@ test("SDK entry bundling removes external JS imports and preserves import.meta.u
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "animatix_web.js"), `import { helper } from './__wasm_split.js';\nexport const value = helper();\nexport const wasmUrl = new URL('animatix_web_bg.wasm', import.meta.url).href;\n`);
   writeFileSync(join(dir, "__wasm_split.js"), `export const helper = () => 'ready';\n`);
-  const buildId = "f".repeat(64);
   const other = mkdtempSync(join(tmpdir(), "animatix-sdk-another-stage-"));
   t.after(() => rmSync(other, { recursive: true, force: true }));
   for (const name of ["animatix_web.js", "__wasm_split.js"]) {
     writeFileSync(join(other, name), readFileSync(join(dir, name)));
   }
-  await bundleEngine(dir, buildId);
-  await bundleEngine(other, buildId);
+  await bundleEngine(dir);
+  await bundleEngine(other);
   const bundle = readFileSync(join(dir, "animatix_web.js"), "utf8");
   assert.equal(readFileSync(join(other, "animatix_web.js"), "utf8"), bundle,
-    "same SDK identity must produce the same SRI entry across staging directories");
+    "same SDK source must produce deterministic entry across staging directories");
   assert.doesNotMatch(bundle, /^\s*import\s/m);
   assert.match(bundle, /import\.meta\.url/);
-  assert.ok(bundle.includes(`animatix.sdk.engine.${buildId}`));
+  const mod = await import(pathToFileURL(join(dir, "animatix_web.js")).href);
+  assert.equal(mod.value, "ready");
+  assert.ok(mod.wasmUrl.endsWith("/animatix_web_bg.wasm"));
   assert.equal(readFileSync(join(dir, "__wasm_split.js"), "utf8").includes("helper"), true);
 });
 
@@ -955,4 +941,30 @@ test("page-shared WebGPU initialization is reused for later canvas players", asy
   assert.equal(first.generation, 7);
   assert.equal(second.generation, 7);
   assert.deepEqual(calls, ["init", "player:first", "player:second"]);
+});
+
+test("auto backend selection falls back to WebGL2 when WebGPU initialization stalls and frees late players", async () => {
+  const state = { selectedBackend: null, backendLost: false, backendGeneration: 0, backendSelection: null };
+  let freed = 0;
+  let resolveLateWebgpu;
+  const lateWebgpu = new Promise((resolve) => { resolveLateWebgpu = resolve; });
+  const module = {
+    async create_player() {
+      await lateWebgpu;
+      return { id: "late-webgpu", free() { freed += 1; } };
+    },
+    async create_webgl_player(canvas) {
+      return { id: "webgl2", canvas };
+    },
+  };
+  const originalCanvas = { id: "webgpu" };
+  const replacementCanvas = { id: "webgl2" };
+  const result = await createRuntimePlayer(module, originalCanvas, () => replacementCanvas, "auto", state, null, 25);
+  assert.equal(result.backend, "webgl2");
+  assert.equal(result.player.canvas, replacementCanvas);
+  assert.equal(state.selectedBackend, "webgl2");
+
+  resolveLateWebgpu();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(freed, 1, "late WebGPU player resolving after timeout fallback was not freed");
 });

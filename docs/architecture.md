@@ -1044,13 +1044,16 @@ Detaching an element is a reparentable lifecycle event, while explicit
 `destroy()` invalidates operations and releases player resources.
 
 The SDK manifest describes the entry module, core Wasm, optional capability
-chunks, and font faces with content hashes and sizes. The JavaScript entry is
-loaded through a Subresource Integrity module script. Wasm and capability files
-are size/hash checked before instantiation; font bytes are shared in a bounded
-page cache, with cancellation reference-counted across consumers. Capability
-chunks are page-shared and initialized only after their required files load and
-verify. The build and archive verifiers also reject unlisted SDK files, so the
-same complete package can be staged for a site or shipped as a standalone SDK.
+chunks, and font faces with content hashes and sizes for build and archive
+verification (`sdk.mjs verify`). At runtime, the browser imports the bundled
+entry module via native ESM, stream-compiles the gzipped base Wasm (falling back to
+buffered compilation when needed), decompresses and compiles on-demand capability
+chunks, verifies `runtime_build_id()` against the manifest,
+and shares size-checked font bytes in a bounded page cache with reference-counted
+cancellation across consumers. Capability chunks are page-shared and initialized
+only after their required modules load and compile. The build and archive
+verifiers also reject unlisted SDK files, so the same complete package can be
+staged for a site or shipped as a standalone SDK.
 
 ### Shared Walk Layer
 

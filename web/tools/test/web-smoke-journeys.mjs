@@ -81,18 +81,18 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
   }
   record({kind:'action',action:contract.action,pageTimeMs:await cdp.evaluate('performance.now()')});
   if (contract.action === 'preview') {
-    await until('wheel plays live', () => cdp.evaluate(`
-      document.querySelector('#wagon-wheel amx-player')?.time > 0.1
+    await until('hero plays live', () => cdp.evaluate(`
+      document.querySelector('#sideways-circle amx-player')?.time > 0.1
     `));
     await cdp.evaluate(`(() => {
-      const wheel = document.querySelector('#wagon-wheel');
-      wheel.querySelector('.inspect').click();
-      wheel.querySelector('[data-experiment-token]').click();
-      const editor = wheel.querySelector('textarea');
-      if (wheel.querySelector('.source-panel').hidden || editor.value.slice(editor.selectionStart, editor.selectionEnd) !== '1') {
-        throw Error('Wheel experiment did not select the editable value');
+      const hero = document.querySelector('#sideways-circle');
+      hero.querySelector('.inspect').click();
+      hero.querySelector('[data-experiment-token]').click();
+      const editor = hero.querySelector('textarea');
+      if (hero.querySelector('.source-panel').hidden || editor.value.slice(editor.selectionStart, editor.selectionEnd) !== '2') {
+        throw Error('Hero experiment did not select the editable value');
       }
-      if (document.querySelectorAll('.examples-gallery a').length !== 3) throw Error('Invalid featured gallery');
+      if (document.querySelectorAll('.editorial-spreads a[href*="/films/"], .editorial-spreads a[href*="/journey/"]').length < 4) throw Error('Invalid featured gallery');
       if (performance.getEntriesByType('resource').some(r => r.name.endsWith('.mp4'))) throw Error('Homepage fetched a fallback recording');
     })()`);
   }

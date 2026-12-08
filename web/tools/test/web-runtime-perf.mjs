@@ -184,7 +184,8 @@ export function page(kind) {
       const startupMs=performance.now()-start;
       const manifest=${old?'null':`await fetch('/fresh/runtime/runtime-manifest.json').then(response=>response.json())`};
       if(!window.__engine) {
-        window.__engine=globalThis[Symbol.for('animatix.sdk.engine.'+manifest.build_id)];
+        const runtime=await window[Symbol.for('animatix.sdk.runtime')]?.promise;
+        window.__engine=runtime?.module;
       }
       if(typeof window.__engine?.debug_gpu_drain!=='function')throw Error('runtime does not expose GPU queue drain');
       assertNvidiaDeviceRequests();

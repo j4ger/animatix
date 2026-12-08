@@ -89,9 +89,8 @@ export async function assemble(directory, metadataPath, buildIdentity) {
   const source = join(ROOT, 'crates/animatix-text/assets/fonts');
   const policy = JSON.parse(readFileSync(join(ROOT, 'web/fonts/manifest.json')));
   const metadata = JSON.parse(readFileSync(metadataPath));
-  await bundleEngine(directory, buildIdentity.build_id);
-  // The bundled module includes the split glue; retaining the source glue as a
-  // package file would invite consumers to bypass the integrity-checked entry.
+  await bundleEngine(directory);
+  // The bundled module includes the split glue; remove the standalone glue file.
   const splitGlue = join(directory, '__wasm_split.js');
   if (existsSync(splitGlue)) rmSync(splitGlue);
   const versioned = versionModules(directory, buildIdentity.build_id);
@@ -164,7 +163,7 @@ export function verify(directory, { release = false, current = false, commit, ve
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(manifest.version)) throw new Error('invalid SDK version');
   if (version && manifest.version !== version) throw new Error('SDK version mismatch');
   if (!manifest.files || Array.isArray(manifest.files) || !manifest.capabilities || !Array.isArray(manifest.fonts?.faces) || !Array.isArray(manifest.fonts?.fallbacks)) throw new Error('incomplete SDK manifest');
-  if (manifest.runtime_glue !== manifest.entry) throw new Error('SDK runtime glue must be bundled into the integrity-checked entry');
+  if (manifest.runtime_glue !== manifest.entry) throw new Error('SDK runtime glue must be bundled into the entry module');
   if (release && manifest.build.profile !== 'release') throw new Error('development SDK cannot be published');
   if (current && manifest.build.input_digest !== inputs()) throw new Error('SDK inputs differ from current sources');
   if (commit && manifest.build.source_commit !== commit) throw new Error('SDK commit does not match artifact checkout');

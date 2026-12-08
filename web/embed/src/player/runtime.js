@@ -19,9 +19,15 @@ state.backendLost ??= false;
 state.backendLossCount ??= 0;
 state.players ??= new Set();
 state.lossBridgeInstalled ??= false;
+state.loadStage ??= "idle";
 const manifestPromises = new Map();
 const FONT_BYTES = new Map();
 const BACKENDS = new Set(["auto", "webgpu", "webgl2"]);
+const WEBGPU_INIT_TIMEOUT_MS = 10_000;
+
+export function runtimeLoadStage() {
+  return state.loadStage;
+}
 
 /** Read-only inventory of this page's bounded, decoded font cache. */
 export function debugRuntimeStats() {
@@ -187,7 +193,37 @@ async function createPlayerForMode(module, backend, canvas, pageState = state) {
   return playerFactory(module, backend)(canvas);
 }
 
-async function chooseBackend(module, canvas, replaceCanvas, preference, pageState, availableBackends) {
+function raceBackendTimeout(promise, timeoutMs, message) {
+  let timer = null;
+  let timedOut = false;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      reject(new Error(message));
+    }, timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).then(
+    (result) => result,
+    (error) => {
+      if (timedOut) {
+        Promise.resolve(promise).then((late) => late?.free?.(), () => {});
+      }
+      throw error;
+    },
+  ).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+async function chooseBackend(
+  module,
+  canvas,
+  replaceCanvas,
+  preference,
+  pageState,
+  availableBackends,
+  webgpuTimeoutMs = WEBGPU_INIT_TIMEOUT_MS,
+) {
   const candidates = backendCandidates(preference, availableBackends);
   if (candidates.length === 0) {
     throw new Error(`This SDK was built without the requested ${preference} renderer`);
@@ -198,7 +234,11 @@ async function chooseBackend(module, canvas, replaceCanvas, preference, pageStat
     const backend = candidates[index];
     try {
       const lossCount = pageState.backendLossCount ?? 0;
-      const player = await createPlayerForMode(module, backend, activeCanvas, pageState);
+      const attempt = createPlayerForMode(module, backend, activeCanvas, pageState);
+      const hasFallback = index + 1 < candidates.length;
+      const player = backend === "webgpu" && hasFallback && Number.isFinite(webgpuTimeoutMs) && webgpuTimeoutMs > 0
+        ? await raceBackendTimeout(attempt, webgpuTimeoutMs, "WebGPU initialization timed out")
+        : await attempt;
       if (backend === "webgpu" && (pageState.backendLossCount ?? 0) !== lossCount) {
         player?.free?.();
         throw new Error("WebGPU device was lost during initialization");
@@ -232,6 +272,7 @@ export async function createRuntimePlayer(
   preference = state.backendPreference,
   pageState = state,
   availableBackends = null,
+  webgpuTimeoutMs = WEBGPU_INIT_TIMEOUT_MS,
 ) {
   installBackendLossBridge();
   if (pageState.selectedBackend && !pageState.backendLost) {
@@ -250,7 +291,7 @@ export async function createRuntimePlayer(
 
   if (!pageState.backendSelection) {
     pageState.backendSelection = chooseBackend(
-      module, canvas, replaceCanvas, preference, pageState, availableBackends,
+      module, canvas, replaceCanvas, preference, pageState, availableBackends, webgpuTimeoutMs,
     )
       .finally(() => { pageState.backendSelection = null; });
   }
@@ -317,6 +358,7 @@ export async function loadRuntime() {
   let pending = state.promise;
   if (!pending) {
     pending = (async () => {
+      state.loadStage = "manifest";
       let manifestPromise = manifestPromises.get(manifestUrl);
       if (!manifestPromise) {
         manifestPromise = checkedFetch(manifestUrl, "runtime manifest")
@@ -330,17 +372,45 @@ export async function loadRuntime() {
       }
       const manifest = await manifestPromise;
       const entry = new URL(manifest.entry, manifestUrl).href;
-      const entryInfo = manifest.files[manifest.entry];
-      if (!entryInfo || !/^[0-9a-f]{64}$/.test(entryInfo.sha256)) {
-        throw playerError(new Error("runtime manifest has no valid entry integrity"), "version");
-      }
+      state.loadStage = "entry-script";
       let module;
       try {
-        module = await loadIntegrityModule(entry, entryInfo.sha256, manifest.build_id);
+        module = await import(entry);
       } catch (error) { throw playerError(error, "resource"); }
-      const wasm = await loadWasmResponse(manifest, manifestUrl);
-      const verification = verifyWasm(wasm.clone(), manifest.files[manifest.wasm]);
-      const [compiled] = await Promise.all([WebAssembly.compileStreaming(wasm), verification]);
+      const wasmDescriptor = manifest.files?.[manifest.wasm];
+      if (!wasmDescriptor?.url) {
+        throw playerError(new Error(`runtime manifest has no file '${manifest.wasm}'`), "version");
+      }
+      const wasmUrl = new URL(wasmDescriptor.gzip_url ?? wasmDescriptor.url, manifestUrl).href;
+      state.loadStage = "base-wasm-fetch";
+      const wasmResponse = await checkedFetch(wasmUrl, "runtime wasm");
+      state.loadStage = "base-wasm-compile";
+      let compiled;
+      if (typeof WebAssembly.compileStreaming === "function") {
+        try {
+          const decoded = await decodedWasmResponse(wasmResponse);
+          compiled = await WebAssembly.compileStreaming(decoded);
+        } catch (error) {
+          if (error?.kind === "capability") throw error;
+          try {
+            compiled = await compileWasmBuffered(wasmUrl);
+          } catch (fallbackError) {
+            if (fallbackError?.kind === "capability") throw fallbackError;
+            const detail = fallbackError?.message || fallbackError?.cause?.message || String(fallbackError);
+            throw playerError(new Error(`runtime wasm compile failed: ${detail}`), "resource");
+          }
+        }
+      } else {
+        try {
+          await wasmResponse.body?.cancel?.().catch(() => {});
+          compiled = await compileWasmBuffered(wasmUrl);
+        } catch (error) {
+          if (error?.kind === "capability") throw error;
+          const detail = error?.message || error?.cause?.message || String(error);
+          throw playerError(new Error(`runtime wasm compile failed: ${detail}`), "resource");
+        }
+      }
+      state.loadStage = "base-wasm-init";
       await module.default({ module_or_path: compiled });
       const runtimeBuildId = module.runtime_build_id?.();
       if (runtimeBuildId !== undefined && String(runtimeBuildId) !== manifest.build_id) {
@@ -349,6 +419,7 @@ export async function loadRuntime() {
         ), "version");
       }
       installBackendLossBridge();
+      state.loadStage = "ready";
       return {
         root,
         manifest,
@@ -375,7 +446,7 @@ export async function loadRuntime() {
               if (required) throw new Error("runtime entry does not expose ensure_capabilities");
               return;
             }
-            await module.ensure_capabilities(required, manifest.files);
+            await module.ensure_capabilities(required);
           } catch (error) {
             throw playerError(error, "capability");
           }
@@ -390,6 +461,7 @@ export async function loadRuntime() {
       };
     })().catch((error) => {
       state.promise = null;
+      state.loadStage = `error:${state.loadStage}`;
       throw playerError(error, "version");
     });
     state.promise = pending;
@@ -397,77 +469,57 @@ export async function loadRuntime() {
   return pending;
 }
 
-// A module script with SRI both verifies and executes the exact bytes once.
-// Cross-origin SDK hosts must send Access-Control-Allow-Origin for anonymous
-// CORS; their CSP must permit the SDK host in script-src.
-export function loadIntegrityModule(url, sha256, buildId, documentRef = globalThis.document) {
-  if (!/^[0-9a-f]{64}$/.test(sha256)) return Promise.reject(new Error("invalid runtime entry SHA-256"));
-  if (!documentRef?.createElement) return Promise.reject(new Error("module script loading requires a document"));
-  const integrity = `sha256-${globalThis.btoa(String.fromCharCode(...Uint8Array.from(sha256.match(/../g), byte => parseInt(byte, 16))))}`;
-  const script = documentRef.createElement("script");
-  script.type = "module";
-  script.src = url;
-  script.integrity = integrity;
-  script.crossOrigin = "anonymous";
-  return new Promise((resolve, reject) => {
-    const cleanup = () => {
-      script.onload = null;
-      script.onerror = null;
-      script.remove?.();
-    };
-    script.onload = () => {
-      cleanup();
-      const module = globalThis[Symbol.for(`animatix.sdk.engine.${buildId}`)];
-      if (!module || typeof module !== "object") reject(new Error("integrity-checked runtime did not register its API"));
-      else resolve(module);
-    };
-    script.onerror = () => {
-      cleanup();
-      reject(new Error("integrity-checked runtime module failed to load (check SRI, CSP and CORS)"));
-    };
-    (documentRef.head || documentRef.documentElement).append(script);
-  });
-}
-
-async function verifyWasm(response, descriptor) {
-  if (!descriptor || !/^[0-9a-f]{64}$/.test(descriptor.sha256) || !Number.isSafeInteger(descriptor.size_bytes)) throw playerError(new Error("invalid wasm integrity descriptor"), "version");
-  const bytes = await response.arrayBuffer();
-  if (bytes.byteLength !== descriptor.size_bytes) throw playerError(new Error("wasm size mismatch"), "version");
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  const hash = [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
-  if (hash !== descriptor.sha256) throw playerError(new Error("wasm SHA-256 mismatch"), "version");
-}
-
-async function loadWasmResponse(manifest, manifestUrl) {
-  const descriptor = manifest.files?.[manifest.wasm];
-  if (!descriptor?.url) throw playerError(new Error(`runtime manifest has no file '${manifest.wasm}'`), "version");
-  const primaryUrl = new URL(descriptor.url, manifestUrl).href;
-  const url = descriptor.gzip_url ? new URL(descriptor.gzip_url, manifestUrl).href : primaryUrl;
+async function compileWasmBuffered(url) {
   const response = await checkedFetch(url, "runtime wasm");
-  return decodedWasmResponse(response);
+  const raw = new Uint8Array(await response.arrayBuffer());
+  let bytes = raw;
+  if (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b) {
+    if (typeof DecompressionStream !== "function") {
+      throw playerError(new Error("gzip Wasm decoding is unavailable"), "capability");
+    }
+    const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"));
+    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  return WebAssembly.compile(bytes);
 }
 
 export async function decodedWasmResponse(response) {
   const reader = response.body.getReader();
-  let {value: prefix = new Uint8Array()} = await reader.read();
-  while (prefix.length < 2) {
-    const next = await reader.read(); if (next.done) break;
+  const first = await reader.read();
+  let prefix = first.value || new Uint8Array();
+  let done = first.done;
+  while (prefix.length < 2 && !done) {
+    const next = await reader.read();
+    if (next.done) {
+      done = true;
+      break;
+    }
     const merged = new Uint8Array(prefix.length + next.value.length);
-    merged.set(prefix); merged.set(next.value, prefix.length); prefix = merged;
+    merged.set(prefix);
+    merged.set(next.value, prefix.length);
+    prefix = merged;
   }
   const stream = new ReadableStream({
-    start(controller) { if (prefix.length) controller.enqueue(prefix); },
-    async pull(controller) { const next = await reader.read(); if(next.done) controller.close(); else controller.enqueue(next.value); },
+    start(controller) {
+      if (prefix.length) controller.enqueue(prefix);
+      if (done) controller.close();
+    },
+    async pull(controller) {
+      const next = await reader.read();
+      if (next.done) controller.close();
+      else controller.enqueue(next.value);
+    },
     cancel(reason) { return reader.cancel(reason); },
   });
   let body = stream;
-  if (prefix[0] === 0x1f && prefix[1] === 0x8b) {
+  if (prefix.length >= 2 && prefix[0] === 0x1f && prefix[1] === 0x8b) {
     if (typeof DecompressionStream !== "function") {
+      await reader.cancel().catch(() => {});
       throw playerError(new Error("gzip Wasm decoding is unavailable"), "capability");
     }
     body = stream.pipeThrough(new DecompressionStream("gzip"));
   }
-  return new Response(body, {headers: {"Content-Type": "application/wasm"}});
+  return new Response(body, { headers: { "Content-Type": "application/wasm" } });
 }
 
 function sharedFont(key, signal, load) {
@@ -521,20 +573,20 @@ export async function fetchFontFace(runtime, face, signal) {
     const response = await checkedFetch(url, `font '${id}'`, sharedSignal);
     let buffer;
     try { buffer = await response.arrayBuffer(); } catch (error) { throw playerError(error, "resource"); }
+    const raw = new Uint8Array(buffer);
     let bytes;
-    if (new Uint8Array(buffer)[0] !== 0x1f || new Uint8Array(buffer)[1] !== 0x8b) {
-      bytes = new Uint8Array(buffer);
+    if (raw.length < 2 || raw[0] !== 0x1f || raw[1] !== 0x8b) {
+      bytes = raw;
     } else {
       if (typeof DecompressionStream !== "function") throw playerError(new Error("gzip font decoding is unavailable"), "capability");
-      const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
-      bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+      try {
+        const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"));
+        bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+      } catch (error) {
+        throw playerError(error, "resource");
+      }
     }
     if (face.size_bytes !== undefined && bytes.byteLength !== face.size_bytes) throw playerError(new Error(`font '${id}' size mismatch: expected ${face.size_bytes}, got ${bytes.byteLength}`), "version");
-    if (face.sha256) {
-      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-      const hash = [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
-      if (hash.toLowerCase() !== String(face.sha256).toLowerCase()) throw playerError(new Error(`font '${id}' SHA-256 mismatch`), "version");
-    }
     return bytes;
   });
 }

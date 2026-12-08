@@ -4,31 +4,29 @@ const manifest = __SPLIT_MANIFEST__;
 const chunks = new Map(manifest.chunks.map(chunk => [chunk.id, chunk]));
 const pending = new Map();
 const shared = {};
-let files;
+const errorMessage = err => err?.message || err?.cause?.message || String(err);
 
-async function wasmResponse(file) {
+async function loadWasmBytes(file) {
   const response = await fetch(new URL(`${file}.gz`, import.meta.url));
   if (!response.ok) throw new Error(`capability HTTP ${response.status}: ${file}`);
-  const reader = response.body.getReader();
-  const first = await reader.read();
-  let prefix = first.value || new Uint8Array();
-  while (prefix.length < 2 && !first.done) {
-    const next = await reader.read();
-    if (next.done) break;
-    const merged = new Uint8Array(prefix.length + next.value.length);
-    merged.set(prefix); merged.set(next.value, prefix.length); prefix = merged;
+  let raw;
+  try {
+    raw = new Uint8Array(await response.arrayBuffer());
+  } catch (err) {
+    throw new Error(`capability download failed (${file}): ${errorMessage(err)}`);
   }
-  const stream = new ReadableStream({
-    start(controller) { if (prefix.length) controller.enqueue(prefix); },
-    async pull(controller) {
-      const next = await reader.read();
-      if (next.done) controller.close(); else controller.enqueue(next.value);
-    },
-    cancel(reason) { return reader.cancel(reason); },
-  });
-  const body = prefix[0] === 0x1f && prefix[1] === 0x8b
-    ? stream.pipeThrough(new DecompressionStream('gzip')) : stream;
-  return new Response(body, { headers: { 'Content-Type': 'application/wasm' } });
+  if (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b) {
+    if (typeof DecompressionStream !== 'function') {
+      throw new Error(`gzip capability decoding is unavailable: ${file}`);
+    }
+    try {
+      const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    } catch (err) {
+      throw new Error(`capability compile failed (${file}): ${errorMessage(err)}`);
+    }
+  }
+  return raw;
 }
 
 function load(id) {
@@ -39,15 +37,13 @@ function load(id) {
       await Promise.all(chunk.dependencies.map(load));
       const base = initSync();
       const imports = { env: { memory: base.memory }, __wasm_split: { ...base, ...shared } };
-      const descriptor = files?.[chunk.file];
-      if (!descriptor || !/^[0-9a-f]{64}$/.test(descriptor.sha256) || !Number.isSafeInteger(descriptor.size_bytes)) throw new Error(`missing capability integrity: ${chunk.file}`);
-      const response = await wasmResponse(chunk.file);
-      const integrity = response.clone().arrayBuffer().then(async bytes => {
-        if (bytes.byteLength !== descriptor.size_bytes) throw new Error(`capability size mismatch: ${chunk.file}`);
-        const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('');
-        if (hash !== descriptor.sha256) throw new Error(`capability SHA-256 mismatch: ${chunk.file}`);
-      });
-      const [compiled] = await Promise.all([WebAssembly.compileStreaming(response), integrity]);
+      const bytes = await loadWasmBytes(chunk.file);
+      let compiled;
+      try {
+        compiled = await WebAssembly.compile(bytes);
+      } catch (err) {
+        throw new Error(`capability compile failed (${chunk.file}): ${errorMessage(err)}`);
+      }
       const instance = await WebAssembly.instantiate(compiled, imports);
       Object.assign(shared, instance.exports);
     })().catch(error => { pending.delete(id); throw error; }));
@@ -68,8 +64,7 @@ function callbackLoader(id) {
   };
 }
 
-export async function ensure_capabilities(required, manifestFiles) {
-  if (manifestFiles) files = manifestFiles;
+export async function ensure_capabilities(required) {
   if (!Number.isInteger(required) || required < 0 || (required & ~15) !== 0) {
     throw new Error(`unsupported capability mask: ${required}`);
   }

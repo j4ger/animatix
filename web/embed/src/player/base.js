@@ -1,6 +1,7 @@
 import { releasePreparedBundle } from "./video.js";
 import * as core from "./core.js";
 import { cancellationError, dispatchPlayerError } from "./errors.js";
+import { runtimeLoadStage } from "./runtime.js";
 const { FRAME_RATE, DEBUG_BY_URL, instances, ensureLoop, dequeueLoad, ASPECTS } = core;
 export class AmxPlayerBase extends HTMLElement {
   static observedAttributes = [
@@ -23,6 +24,7 @@ export class AmxPlayerBase extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._state = "idle"; // idle | loading | ready | error
+    this._loadStage = "idle";
     this._player = null;
     this._runtime = null;
     this._playing = false;
@@ -368,6 +370,10 @@ export class AmxPlayerBase extends HTMLElement {
   }
 
   // ── skeleton / surfaces ─────────────────────────────────────────
+
+  get loadStage() {
+    return this._loadStage === "runtime" ? `runtime:${runtimeLoadStage()}` : this._loadStage;
+  }
 
   _aspectRatio() {
     const attr = this.getAttribute("aspect");

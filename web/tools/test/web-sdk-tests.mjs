@@ -106,7 +106,7 @@ test('debug profile, schema, build identity, version and commit mismatches are r
   assert.throws(() => verify(dir, { version: '0.2.0' }), /version mismatch/);
 });
 
-test('runtime glue cannot escape the SRI checked entry module', t => {
+test('runtime glue cannot escape the bundled entry module', t => {
   const { dir, manifest, save } = fixture(t);
   manifest.runtime_glue = 'unverified-glue.js'; save();
   assert.throws(() => verify(dir), /runtime glue must be bundled/);

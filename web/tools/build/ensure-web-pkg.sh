@@ -16,14 +16,24 @@ for arg in "$@"; do
 done
 if ! command -v rustc >/dev/null || ! command -v wasm-bindgen >/dev/null || \
    [ ! -d "$(rustc --print sysroot)/lib/rustlib/wasm32-unknown-unknown" ]; then
-  exec nix develop .#web-build --command bash web/tools/build/ensure-web-pkg.sh "$@"
+  if [ "${ANIMATIX_ENSURE_WEB_PKG_REEXEC:-0}" = 1 ]; then
+    echo 'error: .#web-build did not provide rustc with wasm32-unknown-unknown std' >&2
+    echo '       Exit any active nix develop shell (or use env -i) and retry.' >&2
+    exit 1
+  fi
+  exec env -u LD_LIBRARY_PATH -u RUSTC -u CARGO ANIMATIX_ENSURE_WEB_PKG_REEXEC=1 \
+    nix develop .#web-build --command bash web/tools/build/ensure-web-pkg.sh "$@"
 fi
 if [ "$force" = false ] && [ -f web/runtime/runtime-manifest.json ]; then
   expected=$(node web/tools/sdk.mjs identity "$profile")
   if SDK_EXPECTED="$expected" node --input-type=module -e '
     import {verify} from "./web/tools/sdk.mjs";
-    const actual=verify("web/runtime",{current:true});
-    if(actual.build_id!==JSON.parse(process.env.SDK_EXPECTED).build_id)process.exit(1);
+    try {
+      const actual=verify("web/runtime",{current:true});
+      if(actual.build_id!==JSON.parse(process.env.SDK_EXPECTED).build_id)process.exit(1);
+    } catch {
+      process.exit(1);
+    }
   '; then
     echo 'Web SDK is current.'
     exit 0
