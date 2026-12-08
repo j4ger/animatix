@@ -9,8 +9,8 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["image-decode", "svg", "raster-encode"]
-# Optional compilation switches; the shipped SDK includes all capabilities
-# and loads their Wasm partitions on demand.
+# Optional compilation switches; the shipped SDK compiles all capabilities
+# into a single unified Wasm bundle.
 image-decode = ["animatix/image-decode"]
 svg = ["animatix/svg"]
 raster-encode = ["animatix-render/raster-encode"]

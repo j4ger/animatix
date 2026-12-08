@@ -72,7 +72,7 @@ frame covers initial loading and the player offers a retry after an error.
 | `web/dev/` | Developer probes, outside the showcase |
 
 The SDK is loaded from its external module URL, not bundled by Astro/Vite.
-Its manifest, Wasm partitions and font URLs stay relative to that SDK.
+Its manifest, unified Wasm bundle (`animatix_web_bg.<build_id>.wasm`), and external font URLs (`fonts/<face>.<sha>.gz`) stay relative to that SDK.
 Generated site links use `SITE_BASE` (`/` locally, `/animatix/` on project Pages).
 
 See [the implementation record](../docs/web-reboot.md) for verification limits
@@ -84,8 +84,8 @@ The embed API is independent of the website; examples must publish their own sce
 
 The current Astro Playground provides source editing. The former tour editor
 has been retired. The shared element-level
-`applySource(text)` is asynchronous: it prepares imports, assets, fonts, and
-required runtime capabilities, then replaces the document on success. It
+`applySource(text)` is asynchronous: it prepares imports, assets, and required
+external fonts, then replaces the document on success. It
 resets the clock and landmarks, and returns the build diagnostics. After the
 initial load or a successful edit, `player.buildDiagnostics` is a detached
 copy of that document's diagnostics. A failed build rejects with
@@ -276,8 +276,9 @@ exercise all 15 current demonstration pages. See [browser smoke
 contracts](../docs/web-smoke.md) for assertions, failure evidence and the
 startup-retry policy.
 
-The web build uses the pinned `zopfli` 1.0.3 tool only to create the base
-Wasm's gzip representation. Brotli and gzip capability/font assets have their
+The web build uses the pinned `zopfli` 1.0.3 tool only to create the unified
+Wasm bundle's gzip representation (`animatix_web_bg.<build_id>.wasm.gz`). Brotli
+and gzip font/script assets (`fonts/<face>.<sha>.gz`, JS modules) have their
 own packaging paths; this pin does not imply that every package asset is
 compressed with zopfli.
 
@@ -351,10 +352,11 @@ LTO, one codegen unit, `panic = "abort"`) with `+simd128` enabled, kept separate
 from the `release` profile so tuning it cannot move a native benchmark baseline.
 The compiler profile's earlier A/B measurements are recorded in
 `docs/performance_evaluation.md`; they do not substitute for measurements of
-the current split SDK.
+the current unified SDK.
 
-The SDK package serves all scenes through one runtime; optional capability
-chunks and font faces are fetched only when required.
+The SDK package serves all scenes through one unified Wasm bundle
+(`animatix_web_bg.<build_id>.wasm`); external font faces (`fonts/<face>.<sha>.gz`
+from `web/fonts`) are fetched only when required.
 
 Deploy the assembled `_site/`, not the repository's raw `web/` directory.
 `web/tools/site/site-artifact.sh` validates the SDK manifest and overlays the Astro
@@ -392,7 +394,7 @@ entry and scene files.
 ```html
 <script type="module" src="https://your-host/amx-player.js"></script>
 
-<!-- Plain Text, Math, and Code run in the base runtime; media/raster capabilities load when needed. -->
+<!-- All runtime capabilities (Text, Math, Code, Image, Svg, raster encoding) ship in one unified Wasm bundle. -->
 <amx-player src="./figures/tokens.amx" autoplay loop controls
             title="From text to tokens" aspect="16:9" hold="1.5"></amx-player>
 
@@ -759,7 +761,7 @@ cd web/tools && npm install && npm run build:embed
 - **Audio tracks and the audio in Video actors are muted** (no Web Audio
   wiring yet).
 - **Video export** is native-only and requires FFmpeg. The web SDK exposes
-  on-demand PNG encoding through `encode_rgba_png` for RGBA readbacks; this is
+  PNG encoding through `encode_rgba_png` for RGBA readbacks; this is
   not a browser video-export workflow.
 - Native plugins don't exist on this platform; `libloading`-based extensions
   are desktop-only.
@@ -774,15 +776,15 @@ The browser and desktop share scene evaluation, `FrameGpu` and the
 
 | | Desktop (CLI / GUI) | Web SDK |
 |---|---|---|
-| `Text`, `Math` (AsciiMath), `Code` highlighting | ✓ | ✓ (base Wasm; manifest fonts) |
-| `Image` assets | ✓ | on-demand capability (`media`) |
-| `Svg` actors | ✓ | on-demand capability (`media`) |
-| Fonts | system scan plus bundled fonts | manifest faces plus optional `data-fonts` |
+| `Text`, `Math` (AsciiMath), `Code` highlighting | ✓ | ✓ (unified Wasm; manifest fonts) |
+| `Image` assets | ✓ | ✓ (unified Wasm) |
+| `Svg` actors | ✓ | ✓ (unified Wasm) |
+| Fonts | system scan plus bundled fonts | manifest faces (`web/fonts`) plus optional `data-fonts` |
 | Extensions (`plugin-loading`) | ✓ | ✗ |
 | Audio | muxed at export | not played |
 | Video actor | rsmpeg with the `video` feature | browser playback and scrubbing |
 | Video export | FFmpeg with the `video` feature | not available |
-| Raster export | PNG / WebP | on-demand PNG encoding API |
+| Raster export | PNG / WebP | PNG encoding API (`encode_rgba_png`) |
 | Build quality | `Production` (export), `Draft` (GUI editing) | `quality` attribute: `draft` default, `preview`/`production` opt-in |
 | Build-time vars | `--set NAME=VALUE` | `data-vars` attribute / `setVars()` |
 
@@ -805,13 +807,14 @@ surface.
 ## Single SDK and runtime manifest
 
 The web distribution is one SDK package. Its `runtime-manifest.json` records
-the build identity, versioned modules, build integrity metadata, font faces, and
-capability chunks. The loader fetches the shared base runtime (including text
-shaping, pure-Rust OpenType `Math` layout, and `Code` syntax highlighting) once,
-loads required font packs on demand, and activates optional media decoding
-(`media`: images and SVG) or raster encoding (`raster_encode`) only when the
-scene or caller needs them. Text is always literal Unicode; formulas belong in
-`Math` and highlighted source belongs in `Code`.
+the build identity, the versioned entry module and unified Wasm bundle
+(`animatix_web_bg.<build_id>.wasm`), build integrity metadata, and the external
+font faces (`fonts/<face>.<sha>.gz` from `web/fonts`). The loader fetches and
+compiles the shared unified Wasm runtime once — including text shaping,
+pure-Rust OpenType `Math` layout, `Code` syntax highlighting, `Image` decoding,
+`Svg` loading, and PNG raster encoding — and loads required external font
+faces on demand. Text is always literal Unicode; formulas belong in `Math` and
+highlighted source belongs in `Code`.
 
 Build with `web/tools/build/build-web.sh`; the assembled package is `web/runtime/`.
 Deploy that directory with the loader. The loader defaults to its sibling
@@ -823,8 +826,8 @@ configureRuntime({ manifestUrl: "https://cdn.example/animatix/runtime-manifest.j
 ```
 
 Configuration is page-wide and must be set before loading starts. Font faces
-are described by the manifest and fetched as needed; custom `data-fonts` remain
-available. Build size and capability-split results are generated by the
+are described by the manifest and fetched on demand (`fonts/<face>.<sha>.gz`);
+custom `data-fonts` remain available. Build size reports are generated by the
 distribution scripts and are not asserted here as acceptance evidence.
 
 ## Diagnostics & probes

@@ -1,4 +1,4 @@
-// Tiny fixture bytes test packaging; split-proof and browser gates run code.
+// Tiny fixture bytes test packaging; browser and parity gates run code.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdtempSync, writeFileSync, readFileSync, rmSync, symlinkSync, mkdirSync } from 'node:fs';
@@ -27,13 +27,11 @@ function fixture(t) {
   file('THIRD-PARTY-NOTICES.txt', 'fixture upstream license notice');
   file('THIRD-PARTY-PACKAGES.json', JSON.stringify({ target: 'wasm32-unknown-unknown', packages: [{ name: 'fixture-runtime', version: '1.0.0' }], missingLicenseText: [] }));
   file('THIRD-PARTY-SBOM.spdx.json', JSON.stringify({ spdxVersion: 'SPDX-2.3', packages: [{ name: 'fixture-runtime', versionInfo: '1.0.0' }] }));
-  for (const name of ['media.wasm', 'encode.wasm']) file(name, wasm);
   const font = Buffer.from('fixture font table bytes');
   file('font.gz', gzipSync(font));
   const manifest = { schema_version: 1, version: '0.1.0', build_id: 'a'.repeat(64),
     build: { build_id: 'a'.repeat(64), profile: 'release', source_commit: 'b'.repeat(40), input_digest: 'c'.repeat(64) },
-    entry: 'engine.js', wasm: 'engine.wasm', runtime_glue: 'engine.js', files,
-    capabilities: { media: { mask: 6, files: ['media.wasm'] }, raster_encode: { mask: 8, files: ['encode.wasm'] } },
+    entry: 'engine.js', wasm: 'engine.wasm', files,
     fonts: { faces: [{ id: digest(font), url: 'font.gz', sha256: digest(font), size_bytes: font.length, family: 'Fixture', weight: 400, style: 'normal', axes: [], coverage: [[32, 127]] }], fallbacks: [digest(font)] },
   };
   const save = () => writeFileSync(join(dir, 'runtime-manifest.json'), JSON.stringify(manifest));
@@ -89,11 +87,15 @@ test('SDK payload links cannot depend on files outside the extracted package', t
   assert.throws(() => verify(dir), /symlink/);
 });
 
-test('missing split chunk fails even when other capabilities are complete', t => {
-  const { dir } = fixture(t); rmSync(join(dir, 'media.wasm'));
+test('single unified Wasm module is required and extra Wasm modules are rejected', t => {
+  const { dir } = fixture(t); rmSync(join(dir, 'engine.wasm'));
   assert.throws(() => verify(dir), /ENOENT/);
-  const second = fixture(t); delete second.manifest.files['media.wasm']; second.save();
-  assert.throws(() => verify(second.dir), /unlisted|capability/);
+  const omitted = fixture(t); delete omitted.manifest.files['engine.wasm']; omitted.save();
+  assert.throws(() => verify(omitted.dir), /missing|unlisted/);
+  const extra = fixture(t);
+  extra.file('extra.wasm', [0, 97, 115, 109, 1, 0, 0, 0]);
+  extra.save();
+  assert.throws(() => verify(extra.dir), /exactly one Wasm module/);
 });
 
 test('debug profile, schema, build identity, version and commit mismatches are rejected', t => {
@@ -106,17 +108,9 @@ test('debug profile, schema, build identity, version and commit mismatches are r
   assert.throws(() => verify(dir, { version: '0.2.0' }), /version mismatch/);
 });
 
-test('runtime glue cannot escape the bundled entry module', t => {
+test('escaping gzip and file paths are rejected', t => {
   const { dir, manifest, save } = fixture(t);
-  manifest.runtime_glue = 'unverified-glue.js'; save();
-  assert.throws(() => verify(dir), /runtime glue must be bundled/);
-});
-
-test('missing capability, wrong bit mask, omitted gzip and escaping paths are rejected', t => {
-  const { dir, manifest, save } = fixture(t);
-  delete manifest.capabilities.media; save(); assert.throws(() => verify(dir), /missing capability/);
-  manifest.capabilities.media = { mask: 4, files: ['media.wasm'] }; save(); assert.throws(() => verify(dir), /missing capability/);
-  manifest.capabilities.media.mask = 6; manifest.files['engine.wasm'].gzip_url = '../outside.gz'; save();
+  manifest.files['engine.wasm'].gzip_url = '../outside.gz'; save();
   assert.throws(() => verify(dir), /gzip path/);
   manifest.files['engine.wasm'].gzip_url = 'engine.wasm.gz';
   manifest.files['../escape'] = { url: '../escape', size_bytes: 0, sha256: digest('') }; save();
@@ -137,14 +131,8 @@ test('truncated gzip is rejected even with an internally consistent file hash', 
   assert.throws(() => verify(dir), /unexpected end|buffer error|invalid/i);
 });
 
-test('unknown capabilities and invalid font identities cannot enter an artifact', t => {
+test('invalid font identities cannot enter an artifact', t => {
   const { dir, manifest, save } = fixture(t);
-  manifest.capabilities.unknown = { mask: 16, files: ['media.wasm'] }; save();
-  assert.throws(() => verify(dir), /unknown.*capability/);
-  delete manifest.capabilities.unknown;
-  manifest.capabilities.rich_text = { mask: 1, files: ['media.wasm'] }; save();
-  assert.throws(() => verify(dir), /unknown.*capability/);
-  delete manifest.capabilities.rich_text;
   const font = structuredClone(manifest.fonts.faces[0]);
   manifest.fonts.faces[0].url = '../outside.gz'; save(); assert.throws(() => verify(dir), /font descriptor/);
   manifest.fonts.faces[0] = { ...font, size_bytes: font.size_bytes + 1 }; save();
@@ -191,8 +179,8 @@ test('SDK identity includes relocated patched dependencies', t => {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   execFileSync('git', ['init', '--quiet', root]);
   const before = inputs(root);
-  const source = join(root, 'crates/vendor/wasm-split-cli/src/lib.rs');
-  mkdirSync(join(root, 'crates/vendor/wasm-split-cli/src'), { recursive: true });
+  const source = join(root, 'crates/vendor/example-patch/src/lib.rs');
+  mkdirSync(join(root, 'crates/vendor/example-patch/src'), { recursive: true });
   writeFileSync(source, '// patched source');
   const added = inputs(root);
   assert.notEqual(added, before);

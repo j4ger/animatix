@@ -93,7 +93,6 @@ export function page(fontCount) {
       const prepared=engine.prepare_source(source,{}, {},sceneUrl.href);const analysis=prepared.analysis();
       if(!analysis.ok)throw Error('source analysis failed: '+JSON.stringify(analysis.diagnostics));
       if(analysis.missing_imports?.length)throw Error('visual fixtures may not have unresolved imports: '+analysis.missing_imports.join(', '));
-      await engine.ensure_capabilities(Number(analysis.required_features??0)>>>0);
       await engine.init_engine();
       const canvas=document.getElementById('stage');const player=await engine.create_player(canvas);player.set_render_scale(1);
       const built=prepared.build(player,[],[],fonts,'production');if(!built.ok)throw Error('build failed: '+JSON.stringify(built.diagnostics));

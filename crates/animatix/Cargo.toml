@@ -109,6 +109,3 @@ harness = false
 [[bench]]
 name = "gpu"
 harness = false
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-wasm_split = { workspace = true }

@@ -72,8 +72,8 @@ const readme = github + '/blob/main/web/README.md';
         ? <><code>setVars()</code> rebuilds a scene with new parameters. <code>setInputs()</code> updates declared numeric inputs at frame time without rebuilding. For live editors, <code>applySource()</code> rebuilds from AMX text and keeps the last good scene if the build fails.</>
         : <><code>setVars()</code> 用新参数重编场景；<code>setInputs()</code> 更新场景声明的数字输入，直接用于当前帧，无需重编。在线编辑器可以用 <code>applySource()</code> 从 AMX 文本重编，失败时保留上一次成功的场景。</>}</p>
       <p>{en
-        ? <>For production, <a href={readme + '#single-sdk-and-runtime-manifest'}>build and host a fixed SDK version</a>. Keep the manifest, Wasm files, and fonts together with <code>amx-player.js</code>, then point the script tag at that copy.</>
-        : <>生产环境可以<a href={readme + '#single-sdk-and-runtime-manifest'}>构建并托管固定版本的 SDK</a>。将清单、Wasm 文件和字体与 <code>amx-player.js</code> 一起部署，再把脚本地址改成你的版本。</>}</p>
+        ? <>For production, <a href={readme + '#single-sdk-and-runtime-manifest'}>build and host a fixed SDK version</a>. Keep the manifest, unified Wasm module, and external font pack together with <code>amx-player.js</code>, then point the script tag at that copy.</>
+        : <>生产环境可以<a href={readme + '#single-sdk-and-runtime-manifest'}>构建并托管固定版本的 SDK</a>。将清单、单一 Wasm 模块和外部字体包与 <code>amx-player.js</code> 一起部署，再把脚本地址改成你的版本。</>}</p>
       <p><a href={readme + '#live-figure-editors'}>{en ? 'Live editing and input APIs' : '实时编辑与传参 API'}</a>{' · '}<a href={readme}>{en ? 'Build, self-host, and debug the SDK' : '构建、自托管与诊断'}</a></p>
     </section>
   </article>

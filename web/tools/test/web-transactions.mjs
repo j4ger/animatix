@@ -139,7 +139,6 @@ function widerFontMetrics(font, factor = 1.6) {
 }
 const overlayWide = overlay && widerFontMetrics(overlay);
 const requests = [];
-const scenarioRequestCounts = new Map();
 let phase = 'bootstrap';
 let invalidOverlayRepaired = false;
 
@@ -176,15 +175,9 @@ const server = createServer(async (request, response) => {
       if (scenario === 'corrupt-entry' && file === baseManifest.entry) {
         response.setHeader('Content-Type', 'text/javascript'); response.end('export {'); return;
       }
-      if (scenario === 'capability-retry') {
-        const mediaFile = baseManifest.capabilities.media.files[0];
-        if (file === `${mediaFile}.gz`) {
-          const count = scenarioRequestCounts.get(file) || 0; scenarioRequestCounts.set(file, count + 1);
-          if (count === 0) {
-            entry.corrupted = true;
-            response.setHeader('Content-Type', 'application/gzip'); response.end(readFileSync(path).subarray(0, 16)); return;
-          }
-        }
+      if (scenario === 'corrupt-wasm' && file === `${baseManifest.wasm}.gz`) {
+        entry.corrupted = true;
+        response.setHeader('Content-Type', 'application/gzip'); response.end(readFileSync(path).subarray(0, 16)); return;
       }
       response.setHeader('Content-Type', ({ '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.gz': 'application/gzip' })[extname(path)] || 'application/octet-stream');
       response.end(readFileSync(path)); return;
@@ -322,7 +315,7 @@ async function browserTests(sources, exerciseInventory, compareFrames) {
   const originalDevice = GPUAdapter.prototype.requestDevice;
   GPUAdapter.prototype.requestDevice = function (...args) { window.__deviceRequests += 1; return originalDevice.apply(this, args); };
   const sdk = await import('/preview/runtime/amx-player.js');
-  await test('graphics-no-fonts-or-capabilities', async () => {
+  await test('graphics-no-fonts', async () => {
     const created = await create(); p = await created.ready;
     check(p._state === 'ready' && p._player.has_document(), 'ready fired before a document was installed');
     check(p.time === p.duration, 'paused initial document did not show its completion frame');
@@ -704,7 +697,7 @@ ${face(0.25)}`;
     snapshot('overlay-font-a', firstAgain); snapshot('overlay-font-b', secondFrame);
     a.destroy(); b.destroy(); a.remove(); b.remove();
   });
-  await test('math-and-code-render-without-capabilities', async () => {
+  await test('math-and-code-render-with-minimal-fonts', async () => {
     await p.applySource(sources.mathAndCode);
     check(p._loadedBundle.analysis.required_features === 0, 'Math and Code unexpectedly required capability bits');
     check(!p._loadedBundle.analysis.diagnostics.some(diagnostic => diagnostic.code === 'unknown-property'), 'Math/Code fixture used an unsupported property');
@@ -887,19 +880,14 @@ ${face(0.25)}`;
       isolated.frame.remove();
     }
   });
-  await test('browser-capability-failure-retains-and-recovers', async () => {
-    const isolated = await isolatedPlayer('capability-retry');
-    const player = await within(isolated.ready, 'isolated graphics player did not become ready');
-    const before = await pixels(player); const installed = player._loadedSource; const engine = player._player;
-    const mediaSource = sources.media;
-    const first = await within(player.applySource(mediaSource).then(() => null, error => error), 'corrupt capability did not reject');
-    check(first && first.kind === 'capability', `corrupt capability error kind was ${first?.kind}`);
-    check(/capability compile failed/i.test(first.message || ''), 'corrupt capability failure was not explicit');
-    check(player._player === engine && player._loadedSource === installed, 'corrupt capability replaced the installed graphic document');
-    check((await pixels(player)).hash === before.hash, 'corrupt capability changed the prior graphic frame');
-    await player.applySource(mediaSource);
-    check(player._loadedSource === mediaSource && player._player === engine, 'valid capability retry did not install the new scene on the same player');
-    check((await pixels(player)).hash !== before.hash, 'valid capability retry did not render the media scene');
+  await test('browser-rejects-corrupt-base-wasm', async () => {
+    const isolated = await isolatedPlayer('corrupt-wasm');
+    const failure = await within(isolated.error, 'corrupt base wasm did not emit amxerror');
+    await sleep(50);
+    check(failure.detail?.kind === 'resource', `corrupt base wasm error kind was ${failure.detail?.kind}`);
+    check(Boolean(failure.detail?.message), 'corrupt base wasm error message was empty');
+    check(isolated.readyCount() === 0, 'corrupt base wasm emitted amxready');
+    check(!isolated.player._player, 'corrupt base wasm created a GPU player');
     isolated.frame.remove();
   });
   let fixed = false;
@@ -915,22 +903,21 @@ function hasRequest(files, selected = requests) {
   return selected.some(request => files.some(file => request.path === `/preview/runtime/${file}` || request.path === `/preview/runtime/${manifest.files[file]?.gzip_url}`));
 }
 function verifyLoading() {
+  assert.deepEqual(
+    Object.keys(manifest.files).filter(file => file.endsWith('.wasm')),
+    [manifest.wasm],
+    'unified SDK manifest must contain only the single base Wasm module',
+  );
   const entryPhase = requests.filter(request => request.phase === 'browser-rejects-corrupt-runtime-entry-before-wasm');
   assert(entryPhase.some(request => request.path.endsWith(`/${manifest.entry}`)), 'browser did not request the runtime entry');
   assert(!entryPhase.some(request => /\.wasm(?:\.gz)?$/.test(request.path)), 'browser fetched Wasm after corrupt entry failed');
-  const capabilityPhase = requests.filter(request => request.phase === 'browser-capability-failure-retains-and-recovers');
-  const corrupted = capabilityPhase.filter(request => request.corrupted);
-  assert.equal(corrupted.length, 1, 'capability failure fixture did not corrupt exactly one response');
-  assert.equal(capabilityPhase.filter(request => request.path === corrupted[0].path).length, 2, 'capability retry did not refetch the corrupt gzip payload');
-  for (const file of manifest.capabilities.media.files) {
-    const path = `/preview/scenario/capability-retry/runtime/${manifest.files[file].gzip_url}`;
-    assert.equal(capabilityPhase.filter(request => request.path === path).length,
-      path === corrupted[0].path ? 2 : 1, `capability retry failed to reuse the verified payload ${file}`);
-  }
-  const graphicsRequests = requests.filter(request => request.phase === 'graphics-no-fonts-or-capabilities');
+  const corruptWasmPhase = requests.filter(request => request.phase === 'browser-rejects-corrupt-base-wasm');
+  assert(corruptWasmPhase.some(request => request.corrupted && request.path.endsWith(`/${manifest.wasm}.gz`)),
+    'corrupt base Wasm fixture did not record a corrupted base Wasm response');
+  assert(!corruptWasmPhase.some(request => /\.wasm(?:\.gz)?$/.test(request.path) && !request.corrupted),
+    'corrupt base Wasm fixture unexpectedly served uncorrupted Wasm');
+  const graphicsRequests = requests.filter(request => request.phase === 'graphics-no-fonts');
   assert(!graphicsRequests.some(request => request.path.includes('/runtime/fonts/')), 'graphics fetched a font');
-  const capabilityFiles = Object.values(manifest.capabilities).flatMap(capability => capability.files);
-  assert(!hasRequest(capabilityFiles, graphicsRequests), 'graphics fetched a capability chunk');
   const englishRequests = requests.filter(request => request.phase === 'literal-english-without-chinese');
   const chineseFonts = manifest.fonts.faces.filter(face => /NotoSansSC|Noto Sans SC/i.test(`${face.file} ${face.family}`)).map(face => face.url);
   assert(!hasRequest(chineseFonts, englishRequests), 'English fetched Chinese fonts');
@@ -939,11 +926,7 @@ function verifyLoading() {
   assert(variableFont, 'Open Sans variable face is missing from the SDK manifest');
   assert(hasRequest([variableFont.url], semiboldRequests), 'semibold English text did not fetch the Open Sans variable face');
   assert(!hasRequest(chineseFonts, semiboldRequests), 'semibold English text fetched a CJK face');
-  assert(!hasRequest(capabilityFiles, semiboldRequests), 'semibold English text fetched a capability chunk');
-  const chineseRequests = requests.filter(request => request.phase === 'ordinary-chinese');
-  assert(!hasRequest(capabilityFiles, chineseRequests), 'ordinary Chinese text fetched a capability chunk');
   const transcriptRequests = requests.filter(request => request.phase === 'external-chinese-captions-and-resource-rollback');
-  assert(!hasRequest(capabilityFiles, transcriptRequests), 'plain Captions transcript fetched a capability chunk');
   for (const [file, status] of [['valid.vtt', 200], ['missing.vtt', 404], ['malformed.vtt', 200]]) {
     const request = transcriptRequests.find(item => item.path === `/preview/__acceptance__/subtitles/${file}`);
     assert.equal(request?.status, status, `external transcript ${file} was not fetched from its declaring module directory`);
@@ -954,22 +937,11 @@ function verifyLoading() {
   assert(mathFace, 'Fira Math regular face is missing from the SDK manifest');
   assert(codeFace, 'DejaVu Sans Mono regular face is missing from the SDK manifest');
   assert(hasRequest([mathFace.url], unicodeMathRequests), 'Unicode math Text did not fetch the Fira Math fallback face');
-  assert(!hasRequest(capabilityFiles, unicodeMathRequests), 'Unicode math Text fetched a capability chunk');
   const chineseCounterRequests = requests.filter(request => request.phase === 'chinese-counter-prefix-suffix');
   assert(hasRequest(chineseFonts, chineseCounterRequests), 'Chinese Counter prefix/suffix did not fetch a CJK font face');
-  assert(!hasRequest(capabilityFiles, chineseCounterRequests), 'Chinese Counter prefix/suffix fetched a capability chunk');
-  const mathAndCodeRequests = requests.filter(request => request.phase === 'math-and-code-render-without-capabilities');
+  const mathAndCodeRequests = requests.filter(request => request.phase === 'math-and-code-render-with-minimal-fonts');
   assert(hasRequest([codeFace.url], mathAndCodeRequests), 'Math and Code did not fetch DejaVu Sans Mono');
   assert(!hasRequest(chineseFonts, mathAndCodeRequests), 'ASCII Math and Code unnecessarily fetched a CJK face');
-  assert(!hasRequest(capabilityFiles, mathAndCodeRequests), 'Math and Code fetched a capability chunk');
-  const mediaRequests = requests.filter(request => manifest.capabilities.media.files.some(file => request.path === `/preview/runtime/${file}` || request.path === `/preview/runtime/${manifest.files[file]?.gzip_url}`));
-  for (const file of manifest.capabilities.media.files) {
-    const fileRequests = mediaRequests.filter(request => request.path === `/preview/runtime/${file}` || request.path === `/preview/runtime/${manifest.files[file]?.gzip_url}`);
-    assert.equal(fileRequests.length, 1, `media capability payload ${file} was not fetched exactly once`);
-    assert(['failed-source-and-asset-retain-last-successful-frame', 'media-actor-kind-and-relative-module-resource-isolation'].includes(fileRequests[0].phase), `media capability payload ${file} loaded before a media-requiring source`);
-  }
-  const used = new Set(manifest.capabilities.media.files);
-  assert(!hasRequest(manifest.capabilities.raster_encode.files.filter(file => !used.has(file))), 'unused raster encoder was fetched');
   const baseFiles = [manifest.wasm, manifest.files[manifest.wasm].gzip_url];
   assert.equal(requests.filter(request => baseFiles.some(file => request.path === `/preview/runtime/${file}`)).length, 1, 'page fetched more than one base engine');
   assert.equal(requests.filter(request => request.path.endsWith('/slowfont.ttf')).length, 1, 'overlay download was not shared');

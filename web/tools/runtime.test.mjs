@@ -823,11 +823,11 @@ test("decodedWasmResponse streams gzipped and raw Wasm modules and rejects trunc
 test("SDK entry bundling removes external JS imports and preserves import.meta.url", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "animatix-sdk-bundle-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, "animatix_web.js"), `import { helper } from './__wasm_split.js';\nexport const value = helper();\nexport const wasmUrl = new URL('animatix_web_bg.wasm', import.meta.url).href;\n`);
-  writeFileSync(join(dir, "__wasm_split.js"), `export const helper = () => 'ready';\n`);
+  writeFileSync(join(dir, "animatix_web.js"), `import { helper } from './helper.js';\nexport const value = helper();\nexport const wasmUrl = new URL('animatix_web_bg.wasm', import.meta.url).href;\n`);
+  writeFileSync(join(dir, "helper.js"), `export const helper = () => 'ready';\n`);
   const other = mkdtempSync(join(tmpdir(), "animatix-sdk-another-stage-"));
   t.after(() => rmSync(other, { recursive: true, force: true }));
-  for (const name of ["animatix_web.js", "__wasm_split.js"]) {
+  for (const name of ["animatix_web.js", "helper.js"]) {
     writeFileSync(join(other, name), readFileSync(join(dir, name)));
   }
   await bundleEngine(dir);
@@ -840,7 +840,7 @@ test("SDK entry bundling removes external JS imports and preserves import.meta.u
   const mod = await import(pathToFileURL(join(dir, "animatix_web.js")).href);
   assert.equal(mod.value, "ready");
   assert.ok(mod.wasmUrl.endsWith("/animatix_web_bg.wasm"));
-  assert.equal(readFileSync(join(dir, "__wasm_split.js"), "utf8").includes("helper"), true);
+  assert.equal(readFileSync(join(dir, "helper.js"), "utf8").includes("helper"), true);
 });
 
 

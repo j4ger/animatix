@@ -400,8 +400,6 @@ export class AmxPlayerView extends AmxPlayerBase {
 
     const videos = new Map();
     try {
-      this._loadStage = "prepare:capabilities";
-      await runtime.ensureCapabilities(Number(analysis.required_features ?? 0) >>> 0);
       this._loadStage = "prepare:assets";
       const assets = await fetchPreparedAssets(
         runtime, analysis.assets ?? [], signal, videos, this.hasAttribute("data-project-export"),
@@ -442,8 +440,11 @@ export class AmxPlayerView extends AmxPlayerBase {
       this._loadStage = "prepare:fonts";
       const projectFontsOnly = analysis.fonts?.project_only === true;
       const fontFaces = projectFontsOnly ? [] : selectFontFaces(runtime, analysis.fonts ?? {});
-      const defaultFonts = await Promise.all(fontFaces.map((face) => fetchFontFace(runtime, face, signal)));
-      const overlayFonts = projectFontsOnly ? [] : await Promise.all(this._fontUrls().map((url) => fetchOverlayFont(runtime, url, signal)));
+      const overlayUrls = projectFontsOnly ? [] : this._fontUrls();
+      const [defaultFonts, overlayFonts] = await Promise.all([
+        Promise.all(fontFaces.map((face) => fetchFontFace(runtime, face, signal))),
+        Promise.all(overlayUrls.map((url) => fetchOverlayFont(runtime, url, signal))),
+      ]);
       return { prepared, analysis, editorDiagnostics, assets, videos, fontBytes: [...defaultFonts, ...overlayFonts], sourceUrl, modules, vars };
     } catch (error) {
       releasePreparedBundle({ prepared, videos });

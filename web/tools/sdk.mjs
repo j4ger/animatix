@@ -1,7 +1,7 @@
 // One manifest owns SDK identity, completeness, compression and package layout.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, statSync, lstatSync, mkdirSync, writeFileSync, copyFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, lstatSync, mkdirSync, writeFileSync, copyFileSync, renameSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -31,6 +31,7 @@ export function buildEnvironment(environment = process.env) {
 }
 
 export function identity(profile = 'release') {
+  const isRelease = profile === 'release';
   const data = {
     schema_version: 1, profile, input_digest: inputs(),
     render_backends: RENDER_BACKENDS,
@@ -38,14 +39,21 @@ export function identity(profile = 'release') {
     source_dirty: run('git', ['status', '--porcelain', '--untracked-files=normal']) !== '',
     tools: {
       rustc: run(process.env.RUSTC || 'rustc', ['-vV']), bindgen: run('wasm-bindgen', ['--version']),
-      optimizer: run('wasm-opt', ['--version']), splitter: '0.8.0-alpha.3+animatix.1',
+      optimizer: run('wasm-opt', ['--version']),
       // The flake pins the compressor; fingerprint its executable as the CLI
-      // does not expose a version command. Only the base transfer needs its
-      // slower build-time search to preserve the startup download budget.
+      // does not expose a version command. Only the release Wasm module uses
+      // its slower build-time search to preserve the startup download budget.
       zopfli_sha256: digest(readFileSync(run('sh', ['-c', 'command -v zopfli']))),
       node: process.version, zlib: process.versions.zlib,
     },
-    flags: { simd128: true, lto: 'fat', codegen_units: 1, relocation_graph: true, wasm_bindgen_no_demangle: true, base_gzip: 'zopfli --i100 --gzip -c', environment_digest: digest(JSON.stringify(buildEnvironment())) },
+    flags: {
+      simd128: true,
+      lto: 'fat',
+      codegen_units: 1,
+      wasm_opt: isRelease ? 'Oz+strip-debug+strip-producers+converge' : 'none',
+      base_gzip: isRelease ? 'zopfli --i100 --gzip -c' : 'gzip-level-6',
+      environment_digest: digest(JSON.stringify(buildEnvironment())),
+    },
   };
   // The embedded engine_commit changes with HEAD; dirtiness itself is only
   // provenance, while every relevant edited byte participates in input_digest.
@@ -90,24 +98,7 @@ export async function assemble(directory, metadataPath, buildIdentity) {
   const policy = JSON.parse(readFileSync(join(ROOT, 'web/fonts/manifest.json')));
   const metadata = JSON.parse(readFileSync(metadataPath));
   await bundleEngine(directory);
-  // The bundled module includes the split glue; remove the standalone glue file.
-  const splitGlue = join(directory, '__wasm_split.js');
-  if (existsSync(splitGlue)) rmSync(splitGlue);
   const versioned = versionModules(directory, buildIdentity.build_id);
-  const split = JSON.parse(readFileSync(join(directory, 'split-manifest.json')));
-  for (const [name, capability] of Object.entries(split.capabilities)) {
-    const selected = new Set();
-    const collect = id => {
-      const chunk = split.chunks.find(chunk => chunk.id === id);
-      if (!chunk) throw new Error(`capability dependency is missing: ${id}`);
-      if (selected.has(chunk.file)) return;
-      selected.add(chunk.file);
-      chunk.dependencies.forEach(collect);
-    };
-    collect(name);
-    capability.files = [...selected].sort();
-    delete capability.dependencies;
-  }
   const version = readFileSync(join(ROOT, 'Cargo.toml'), 'utf8').match(/\[workspace.package\][\s\S]*?version = "([^"]+)"/)[1];
   writeThirdPartyLicenses(directory);
   mkdirSync(join(directory, 'fonts'), { recursive: true });
@@ -124,9 +115,9 @@ export async function assemble(directory, metadataPath, buildIdentity) {
   copyFileSync(join(ROOT, 'LICENSE'), join(directory, 'LICENSE'));
   copyFileSync(join(ROOT, 'web/embed/amx-player.js'), join(directory, 'amx-player.js'));
   for (const file of allFiles(directory).filter(file => /\.(?:wasm|js)$/.test(file))) {
-    const compressed = file === versioned['animatix_web_bg.wasm']
+    const compressed = buildIdentity.profile === 'release' && file === versioned['animatix_web_bg.wasm']
       ? execFileSync('zopfli', ['--i100', '--gzip', '-c', join(directory, file)], { maxBuffer: 32 * 1024 * 1024 })
-      : gzipSync(readFileSync(join(directory, file)), { level: 9 });
+      : gzipSync(readFileSync(join(directory, file)), { level: buildIdentity.profile === 'release' ? 9 : 6 });
     writeFileSync(join(directory, `${file}.gz`), compressed);
   }
   const files = {};
@@ -139,7 +130,7 @@ export async function assemble(directory, metadataPath, buildIdentity) {
   }
   const manifest = { schema_version: 1, version, build_id: buildIdentity.build_id, build: buildIdentity,
     render_backends: buildIdentity.render_backends,
-    entry: versioned['animatix_web.js'], wasm: versioned['animatix_web_bg.wasm'], runtime_glue: versioned['animatix_web.js'], files, capabilities: split.capabilities,
+    entry: versioned['animatix_web.js'], wasm: versioned['animatix_web_bg.wasm'], files,
     fonts: { faces, fallbacks: policy.fallbacks.map(file => faces.find(face => face.file === file).id) },
   };
   writeFileSync(join(directory, 'runtime-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -162,8 +153,7 @@ export function verify(directory, { release = false, current = false, commit, ve
   if (current && backends !== currentBackends) throw new Error('current SDK must contain WebGPU and WebGL2');
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(manifest.version)) throw new Error('invalid SDK version');
   if (version && manifest.version !== version) throw new Error('SDK version mismatch');
-  if (!manifest.files || Array.isArray(manifest.files) || !manifest.capabilities || !Array.isArray(manifest.fonts?.faces) || !Array.isArray(manifest.fonts?.fallbacks)) throw new Error('incomplete SDK manifest');
-  if (manifest.runtime_glue !== manifest.entry) throw new Error('SDK runtime glue must be bundled into the entry module');
+  if (!manifest.files || Array.isArray(manifest.files) || !Array.isArray(manifest.fonts?.faces) || !Array.isArray(manifest.fonts?.fallbacks)) throw new Error('incomplete SDK manifest');
   if (release && manifest.build.profile !== 'release') throw new Error('development SDK cannot be published');
   if (current && manifest.build.input_digest !== inputs()) throw new Error('SDK inputs differ from current sources');
   if (commit && manifest.build.source_commit !== commit) throw new Error('SDK commit does not match artifact checkout');
@@ -178,11 +168,8 @@ export function verify(directory, { release = false, current = false, commit, ve
     if (info.gzip_url && !gunzipSync(readFileSync(join(directory, info.gzip_url))).equals(bytes)) throw new Error(`gzip twin differs: ${file}`);
   }
   if (allFiles(directory).filter(file => file !== 'runtime-manifest.json').some(file => !manifest.files[file])) throw new Error('SDK contains unlisted files');
-  for (const [name, mask] of Object.entries({ media: 6, raster_encode: 8 })) {
-    const capability = manifest.capabilities[name];
-    if (!capability || capability.mask !== mask || !Array.isArray(capability.files) || !capability.files.length || capability.files.some(file => !manifest.files[file])) throw new Error(`missing capability: ${name}`);
-  }
-  if (Object.keys(manifest.capabilities).sort().join(',') !== 'media,raster_encode') throw new Error('unknown SDK capability');
+  const wasmFiles = Object.keys(manifest.files).filter(file => file.endsWith('.wasm'));
+  if (wasmFiles.length !== 1 || wasmFiles[0] !== manifest.wasm) throw new Error('SDK must contain exactly one Wasm module');
   const faceIds = new Set();
   for (const face of manifest.fonts.faces) {
     if (!face || !/^[0-9a-f]{64}$/.test(face.id) || faceIds.has(face.id) || face.id !== face.sha256 || !manifest.files[face.url] || !Number.isSafeInteger(face.size_bytes) || face.size_bytes < 0) throw new Error('invalid font descriptor');

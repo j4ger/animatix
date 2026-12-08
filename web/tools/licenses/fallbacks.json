@@ -53,48 +53,6 @@
       ]
     },
     {
-      "name": "wasm-splitter",
-      "version": "0.8.0-alpha.3",
-      "repository": "https://github.com/DioxusLabs/dioxus",
-      "revision": "cb27832398e8a3fa30a0fc8d6917c6d8a86fa71a",
-      "path_in_vcs": "packages/wasm-split/wasm-split",
-      "files": [
-        {
-          "path": "texts/dioxus/LICENSE-MIT",
-          "name": "LICENSE-MIT",
-          "source_url": "https://raw.githubusercontent.com/DioxusLabs/dioxus/cb27832398e8a3fa30a0fc8d6917c6d8a86fa71a/LICENSE-MIT",
-          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
-        },
-        {
-          "path": "texts/dioxus/LICENSE-APACHE",
-          "name": "LICENSE-APACHE",
-          "source_url": "https://raw.githubusercontent.com/DioxusLabs/dioxus/cb27832398e8a3fa30a0fc8d6917c6d8a86fa71a/LICENSE-APACHE",
-          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
-        }
-      ]
-    },
-    {
-      "name": "wasm-split-macro",
-      "version": "0.8.0-alpha.3",
-      "repository": "https://github.com/DioxusLabs/dioxus",
-      "revision": "cb27832398e8a3fa30a0fc8d6917c6d8a86fa71a",
-      "path_in_vcs": "packages/wasm-split/wasm-split-macro",
-      "files": [
-        {
-          "path": "texts/dioxus/LICENSE-MIT",
-          "name": "LICENSE-MIT",
-          "source_url": "https://raw.githubusercontent.com/DioxusLabs/dioxus/cb27832398e8a3fa30a0fc8d6917c6d8a86fa71a/LICENSE-MIT",
-          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
-        },
-        {
-          "path": "texts/dioxus/LICENSE-APACHE",
-          "name": "LICENSE-APACHE",
-          "source_url": "https://raw.githubusercontent.com/DioxusLabs/dioxus/cb27832398e8a3fa30a0fc8d6917c6d8a86fa71a/LICENSE-APACHE",
-          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
-        }
-      ]
-    },
-    {
       "name": "rust-std",
       "version": "1.99.1",
       "repository": "https://github.com/rust-lang/rust",

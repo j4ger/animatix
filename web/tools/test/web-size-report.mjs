@@ -25,13 +25,12 @@ const wasm = wasmFiles.reduce((sum, file) => sum + size(file), 0);
 const fonts = manifest.fonts.faces.reduce((sum, face) => sum + size(face.url), 0);
 const sdkBytes = Object.values(manifest.files).reduce((sum, file) => sum + file.size_bytes, 0)
   + statSync(join(sdk, 'runtime-manifest.json')).size;
-// Preserve the raw module/font/SDK ceilings for the single linked program.
-// Retiring the Typst/syntect stack cut total Wasm from ~27.36 MB (10.66 MB gz)
-// to ~8.73 MB (3.39 MB gz) while folding pure-Rust AsciiMath + OpenType MATH +
-// Code highlighting into base Wasm (measured Dec 2026: primary 7,787,884 B /
-// 2,988,809 B gz, font_gzip 2,740,964 B, sdk 16,480,177 B).
-// Startup and frame performance have separate A/B checks.
-const budgets = { primary: 8_200_000, primary_gzip: 3_150_000, wasm_total: 10_000_000, font_gzip: 2_900_000, sdk: 22_000_000, site: 58_000_000 };
+// Preserve the raw module/font/SDK ceilings for the single unified Wasm bundle
+// (no wasm-split; measured Dec 2026: primary 8,632,631 B / 3,325,195 B gz,
+// font_gzip 2,740,964 B, sdk 16,277,437 B — 69 KB gz smaller than split total
+// while shipping all capabilities in one module). Startup and frame
+// performance have separate A/B checks.
+const budgets = { primary: 9_000_000, primary_gzip: 3_500_000, wasm_total: 9_000_000, font_gzip: 2_900_000, sdk: 17_500_000, site: 58_000_000 };
 const measured = { primary, primary_gzip: transfer, wasm_total: wasm, font_gzip: fonts, sdk: sdkBytes };
 function directoryBytes(directory) {
   return readdirSync(directory).reduce((sum, name) => {

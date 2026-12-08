@@ -1021,12 +1021,14 @@ crates/
 ```
 
 The browser player is distributed as one SDK package with a `runtime-manifest.json`
-that identifies the versioned engine modules, font faces, and optional capability
-chunks. Playback loads the shared base runtime (including text shaping, `Math`,
-and `Code`); media decoding (images and SVG) and raster encoding are activated
-on demand. This is one runtime with lazy capabilities,
-not separate slim/assets/full engines. Scene loading prepares imports, assets,
-fonts, and required capabilities before building the replacement document.
+that identifies the versioned entry module, unified Wasm bundle
+(`animatix_web_bg.<build_id>.wasm`), and external font faces (`fonts/<face>.<sha>.gz`
+from `web/fonts`). Playback loads the single shared Wasm runtime containing all
+built-in capabilities (text shaping, `Math`, `Code`, `Image` decoding, `Svg`
+loading, and PNG raster encoding); this is one unified runtime, not split
+capability chunks or separate slim/assets/full engines. Scene loading prepares
+imports, assets, and required external fonts before building the replacement
+document.
 
 The static Astro site creates a player on an explicit poster click or Playground
 Run. Work, lesson and technique pages retain their poster until the player emits
@@ -1045,15 +1047,14 @@ debounce interval and settles all promises for that batch on success or failure.
 Detaching an element is a reparentable lifecycle event, while explicit
 `destroy()` invalidates operations and releases player resources.
 
-The SDK manifest describes the entry module, core Wasm, optional capability
-chunks, and font faces with content hashes and sizes for build and archive
+The SDK manifest describes the entry module, unified Wasm bundle
+(`animatix_web_bg.<build_id>.wasm`), and external font faces (`fonts/<face>.<sha>.gz`
+from `web/fonts`) with content hashes and sizes for build and archive
 verification (`sdk.mjs verify`). At runtime, the browser imports the bundled
-entry module via native ESM, stream-compiles the gzipped base Wasm (falling back to
-buffered compilation when needed), decompresses and compiles on-demand capability
-chunks, verifies `runtime_build_id()` against the manifest,
-and shares size-checked font bytes in a bounded page cache with reference-counted
-cancellation across consumers. Capability chunks are page-shared and initialized
-only after their required modules load and compile. The build and archive
+entry module via native ESM, stream-compiles the gzipped Wasm bundle (falling back to
+buffered compilation when needed), verifies `runtime_build_id()` against the manifest,
+and shares size-checked font bytes fetched on demand in a bounded page cache with
+reference-counted cancellation across consumers. The build and archive
 verifiers also reject unlisted SDK files, so the same complete package can be
 staged for a site or shipped as a standalone SDK.
 

@@ -1,5 +1,5 @@
-// Shared loader for the single Animatix web SDK. The runtime module and its
-// capability chunks are page scoped; player instances remain element scoped.
+// Shared loader for the single unified Animatix Wasm runtime with on-demand
+// external fonts. The runtime module is page scoped; player instances remain element scoped.
 import { playerError } from "./errors.js";
 import { loadVideo } from "./video.js";
 
@@ -439,17 +439,6 @@ export async function loadRuntime() {
           // The next createPlayer call negotiates once and shares its result
           // among every embed recovering from this loss.
           return null;
-        },
-        ensureCapabilities: async (required) => {
-          try {
-            if (typeof module.ensure_capabilities !== "function") {
-              if (required) throw new Error("runtime entry does not expose ensure_capabilities");
-              return;
-            }
-            await module.ensure_capabilities(required);
-          } catch (error) {
-            throw playerError(error, "capability");
-          }
         },
         initEngine: async () => {
           try {

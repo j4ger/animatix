@@ -507,8 +507,10 @@ does not supply a universal VS Code setting or a built-in nvim-lspconfig entry.
 
 ## Web distribution
 
-The web player and on-demand capabilities ship together as a generated SDK in
-`web/runtime/`. That directory is absent from a clean checkout.
+The web player, unified Wasm bundle (`animatix_web_bg.<build_id>.wasm`), and
+external font pack (`fonts/<face>.<sha>.gz` from `web/fonts`) ship together as
+a generated SDK in `web/runtime/`. That directory is absent from a clean
+checkout.
 
 ```sh
 # From a clean terminal, not another dev shell:
@@ -516,10 +518,11 @@ nix develop .#web-ci --command tools/ci/ci.sh gate web-build web-sdk-integrity w
 ```
 
 Staging, restore, site assembly and packaging verify the manifest against the
-source identity and workspace version. Do not copy only the player script or one
-capability file. Pages uses the verified CI SDK artifact when available, with a
-source-build fallback. See [Web development](../web/README.md) for the SDK and site
-workflows.
+source identity and workspace version. Do not copy only the player script or a
+single runtime file without `runtime-manifest.json`, the unified Wasm bundle,
+and the external font pack. Pages uses the verified CI SDK artifact when
+available, with a source-build fallback. See [Web development](../web/README.md)
+for the SDK and site workflows.
 
 ## Commits and releases
 

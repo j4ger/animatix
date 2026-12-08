@@ -49,11 +49,6 @@ pub fn load_image_file(path: &str) -> Result<SceneImage, String> {
 /// fetches the encoded bytes and hands them over).
 #[cfg(feature = "image-decode")]
 pub fn load_image_from_bytes(bytes: &[u8]) -> Result<SceneImage, String> {
-    super::media_capability::image(bytes)
-}
-
-#[cfg(feature = "image-decode")]
-pub(super) fn decode_bytes(bytes: &[u8]) -> Result<SceneImage, String> {
     let image = image::load_from_memory(bytes).map_err(|error| error.to_string())?;
     Ok(scene_image(image))
 }

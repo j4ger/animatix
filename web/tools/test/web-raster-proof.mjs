@@ -17,15 +17,12 @@ globalThis.fetch = async input => {
 const engine = await import(pathToFileURL(join(directory, manifest.entry)).href);
 assert.equal(typeof engine.initSync, 'function', 'versioned SDK entry did not export initSync');
 engine.initSync({ module: new WebAssembly.Module(readFileSync(join(directory, manifest.wasm))) });
-await engine.ensure_capabilities(8);
 const width = 7; const height = 5;
 const rgba = Uint8Array.from({ length: width * height * 4 }, (_, index) => (index * 37 + 19) % 256);
 const png = engine.encode_rgba_png(rgba, width, height);
 assert.deepEqual(decodeRgbaPng(png, width, height), Buffer.from(rgba));
 assert.deepEqual(engine.encode_rgba_png(rgba, width, height), png, 'repeat encoding changed the PNG');
-await engine.ensure_capabilities(8);
-const expected = manifest.capabilities.raster_encode.files.map(file => join(directory, manifest.files[file].gzip_url));
-assert.deepEqual([...fetched].sort(), expected.sort(), 'encoder loaded an unused capability or downloaded a block twice');
+assert.deepEqual(fetched, [], 'single-Wasm encoder must not fetch additional chunks');
 process.stdout.write(`${JSON.stringify({ passed: true, build_id: manifest.build_id, fetched, png_bytes: png.length })}\n`);
 
 function decodeRgbaPng(bytes, width, height) {

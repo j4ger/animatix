@@ -19,11 +19,12 @@ test('license inventory follows normal runtime dependencies and verifies pinned 
     const rootPkg = pkg('animatix-web', '0.1.0', 'crates/animatix-web');
     const direct = pkg('has-license', '1.0.0', 'registry/has-license-1.0.0');
     writeFileSync(join(root, 'registry/has-license-1.0.0/LICENSE-MIT'), 'MIT license text\n');
-    const split = pkg('wasm-splitter', '0.8.0-alpha.3', 'registry/wasm-splitter-0.8.0-alpha.3');
-    split.repository = 'https://github.com/DioxusLabs/dioxus/';
-    writeFileSync(join(root, 'registry/wasm-splitter-0.8.0-alpha.3/.cargo_vcs_info.json'), JSON.stringify({
-      git: { sha1: 'cb27832398e8a3fa30a0fc8d6917c6d8a86fa71a' },
-      path_in_vcs: 'packages/wasm-split/wasm-split',
+    const fallbackPkg = pkg('fallback-crate', '1.0.0', 'registry/fallback-crate-1.0.0');
+    fallbackPkg.repository = 'https://github.com/example/fallback-crate/';
+    const revision = '0123456789abcdef0123456789abcdef01234567';
+    writeFileSync(join(root, 'registry/fallback-crate-1.0.0/.cargo_vcs_info.json'), JSON.stringify({
+      git: { sha1: revision },
+      path_in_vcs: 'crates/fallback-crate',
     }));
     const fallback = join(root, 'web/tools/licenses/texts');
     mkdirSync(fallback, { recursive: true });
@@ -32,13 +33,12 @@ test('license inventory follows normal runtime dependencies and verifies pinned 
     writeFileSync(join(fallback, 'LICENSE-MIT'), mit);
     writeFileSync(join(fallback, 'LICENSE-APACHE'), apache);
     const sha256 = (text) => createHash('sha256').update(text).digest('hex');
-    const revision = 'cb27832398e8a3fa30a0fc8d6917c6d8a86fa71a';
     mkdirSync(join(root, 'web/tools/licenses'), { recursive: true });
     writeFileSync(join(root, 'web/tools/licenses/fallbacks.json'), JSON.stringify({ schema_version: 1, fallbacks: [{
-      name: 'wasm-splitter', version: '0.8.0-alpha.3', repository: 'https://github.com/DioxusLabs/dioxus', revision,
-      path_in_vcs: 'packages/wasm-split/wasm-split', files: [
-        { path: 'texts/LICENSE-MIT', name: 'LICENSE-MIT', source_url: `https://raw.githubusercontent.com/DioxusLabs/dioxus/${revision}/LICENSE-MIT`, sha256: sha256(mit) },
-        { path: 'texts/LICENSE-APACHE', name: 'LICENSE-APACHE', source_url: `https://raw.githubusercontent.com/DioxusLabs/dioxus/${revision}/LICENSE-APACHE`, sha256: sha256(apache) },
+      name: 'fallback-crate', version: '1.0.0', repository: 'https://github.com/example/fallback-crate', revision,
+      path_in_vcs: 'crates/fallback-crate', files: [
+        { path: 'texts/LICENSE-MIT', name: 'LICENSE-MIT', source_url: `https://raw.githubusercontent.com/example/fallback-crate/${revision}/LICENSE-MIT`, sha256: sha256(mit) },
+        { path: 'texts/LICENSE-APACHE', name: 'LICENSE-APACHE', source_url: `https://raw.githubusercontent.com/example/fallback-crate/${revision}/LICENSE-APACHE`, sha256: sha256(apache) },
       ],
     }] }));
     const missing = pkg('missing-license', '2.0.0', 'registry/missing-license-2.0.0');
@@ -50,17 +50,17 @@ test('license inventory follows normal runtime dependencies and verifies pinned 
     const build = pkg('build-only', '4.0.0', 'registry/build-only-4.0.0');
     writeFileSync(join(root, 'registry/build-only-4.0.0/LICENSE'), 'Build dependency text\n');
     const metadata = {
-      packages: [rootPkg, direct, split, missing, dev],
+      packages: [rootPkg, direct, fallbackPkg, missing, dev],
       workspace_members: [rootPkg.id],
       resolve: { nodes: [
         { id: rootPkg.id, deps: [
           { pkg: direct.id, dep_kinds: [{ kind: null, target: null }] },
-          { pkg: split.id, dep_kinds: [{ kind: null, target: 'cfg(target_arch = "wasm32")' }] },
+          { pkg: fallbackPkg.id, dep_kinds: [{ kind: null, target: 'cfg(target_arch = "wasm32")' }] },
           { pkg: missing.id, dep_kinds: [{ kind: null, target: null }] },
           { pkg: dev.id, dep_kinds: [{ kind: 'dev', target: null }] },
           { pkg: build.id, dep_kinds: [{ kind: 'build', target: null }] },
         ] },
-        { id: direct.id, deps: [] }, { id: split.id, deps: [] },
+        { id: direct.id, deps: [] }, { id: fallbackPkg.id, deps: [] },
         { id: missing.id, deps: [] }, { id: dev.id, deps: [] }, { id: build.id, deps: [] },
       ] },
     };
@@ -73,20 +73,20 @@ test('license inventory follows normal runtime dependencies and verifies pinned 
     const second = buildLicenseArtifacts(metadata, options);
     assert.equal(first.notices, second.notices, 'notice output is deterministic');
     assert.deepEqual(first.spdx, second.spdx, 'SPDX output is deterministic');
-    assert.deepEqual(first.inventory.packages.map(({ name }) => name).sort(), ['has-license', 'missing-license', 'rust-std', 'wasm-splitter']);
+    assert.deepEqual(first.inventory.packages.map(({ name }) => name).sort(), ['fallback-crate', 'has-license', 'missing-license', 'rust-std']);
     assert.equal(first.inventory.missingLicenseText.some(({ name }) => name === 'missing-license'), true);
     assert.equal(first.notices.includes('External symlink text must not ship'), false);
     assert.equal(first.inventory.missingLicenseText.some(({ name }) => name === 'dev-only'), false);
-    const splitRecord = first.inventory.packages.find(({ name }) => name === 'wasm-splitter');
-    assert.equal(splitRecord.licenseFiles.length, 2);
-    assert.match(splitRecord.licenseFiles[0].source, /cb27832398e8a3fa30a0fc8d6917c6d8a86fa71a/);
+    const fallbackRecord = first.inventory.packages.find(({ name }) => name === 'fallback-crate');
+    assert.equal(fallbackRecord.licenseFiles.length, 2);
+    assert.match(fallbackRecord.licenseFiles[0].source, /0123456789abcdef0123456789abcdef01234567/);
     assert.match(first.notices, /missing-license 2\.0\.0/);
     assert.equal(first.spdx.packages.length, 4);
     const missingSpdx = first.spdx.packages.find(({ name }) => name === 'missing-license');
     assert.equal(missingSpdx.licenseDeclared, 'MIT OR Apache-2.0');
     assert.equal(first.notices.includes(root), false, 'generated text does not expose checkout paths');
     writeFileSync(join(fallback, 'LICENSE-MIT'), 'tampered license text\n');
-    assert.throws(() => buildLicenseArtifacts(metadata, options), /License fallback hash mismatch for wasm-splitter/);
+    assert.throws(() => buildLicenseArtifacts(metadata, options), /License fallback hash mismatch for fallback-crate/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -249,9 +249,8 @@ def classify_paths(changed_paths: list[str], roots: dict[str, Path],
             full_reason = reason
             break
 
-        # This path owns the packaged web-build content, including its nested
-        # split-probe workspace member, which has no Cargo dependency edge back
-        # to the web-build tool.
+        # This path owns the packaged web-build content and fixtures, which have
+        # no Cargo dependency edge back to the web-build tool.
         if path.startswith("web/tools/animatix-web-build/"):
             web_build_tool_changed = True
 

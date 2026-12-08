@@ -187,7 +187,7 @@ class PlannerTests(unittest.TestCase):
                     self.assertEqual(plan["candidate_job_ids"], JOB_IDS)
 
     def test_vendor_relocation_keeps_full_dependency_coverage(self):
-        for path in ("crates/vendor/vello/src/lib.rs", "crates/vendor/wasm-split-cli/src/lib.rs"):
+        for path in ("crates/vendor/vello/src/lib.rs", "crates/vendor/example/src/lib.rs"):
             classification, plan = self.plan([path])
             self.assertEqual(classification["full_reason"], "vendored dependency changed")
             self.assertEqual(plan["web_smoke"]["depth"], "deep")
@@ -365,7 +365,7 @@ class PlannerTests(unittest.TestCase):
         self.assertNotIn("web-build", selected)
 
     def test_nested_web_build_fixture_has_its_own_web_build_owner(self):
-        _, plan = self.plan(["web/tools/animatix-web-build/fixtures/split-probe/src/lib.rs"])
+        _, plan = self.plan(["web/tools/animatix-web-build/fixtures/text-parity/request.json"])
         selected = set(plan["candidate_job_ids"])
         self.assertEqual(selected, {
             "doc-links", "fast-checks", "check-lint", "test-examples", "web-build",

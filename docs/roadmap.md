@@ -256,7 +256,7 @@ display-matched raster/quality work, and measured web/native gap are archived in
 | Item | Scope | Status |
 |---|---|---|
 | Refresh current-SDK page measurement | Run `web/tools/test/web-page-perf.mjs` on a hardware GPU in multiple fresh processes. Record raster scale, viewport, load admission, preparation, first completed draw and natural page cadence. Keep the raster configuration consistent for comparisons. The [2026-11-15 snapshot](history/2026-11-15-web-performance-baseline.md) records the earlier SDK. | Current SDK verification and timing probes are in place. Hardware measurements pending. |
-| Rich-content startup attribution | Re-profile current preparation and capability/font loading before changing concurrency. Compare cancellation-safe independent fetch overlap, rich compilation and font selection using paired startup/long-task measurements; preserve coverage and diagnostics. The historical warm rich build cost does not establish the current bottleneck or absence of same-page caches. | Measurement first; no claimed speedup |
+| Rich-content startup attribution | Re-profile current preparation and font loading before changing concurrency. Compare cancellation-safe independent fetch overlap, rich compilation and font selection using paired startup/long-task measurements; preserve coverage and diagnostics. The historical warm rich build cost does not establish the current bottleneck or absence of same-page caches. | Measurement first; no claimed speedup |
 | Revalidate multi-player presentation after later changes | Repeat fixed-raster 1/3/6-player draw/queue measurements and real visible-page cadence on current main, including weaker hardware. Account for the existing shared context, held-frame suppression and submit-scoped presentation bridge rather than proposing them again. Separate CPU, queue completion and actual GPU timestamps; preserve completed-frame semantics. | Current comparative evidence pending |
 | Attribute the GPU-side gap | Narrowed by a WebGPU microbenchmark (§3.7 "Where the gap is not"): not fill rate (a full-target colour write is 0.058 ms vs a 3.42 ms frame), not the present blit (0.003 ms), not pass count (pinned vello uses exactly two compute passes). It sits inside the execution of those passes in the browser — Dawn's dispatch/barrier handling, plus a per-frame encoding upload bounded at ~0.22 ms/MB. JS-side compute timing is unusable (it reports CPU submission), so the next step is a GPU capture: RenderDoc against a `--no-sandbox` Chromium, or Dawn tracing via `--enable-dawn-features`. | Not started |
 | `wasm-opt` speed pass | Release builds are size-optimised (`-Oz`). The build-profile A/B says the whole wasm CPU slice is small and unmeasurable from JS, so this is unlikely to be where the gap is — but it is untested. | Not started |
@@ -381,11 +381,11 @@ The following scenarios still need targeted coverage:
   [Smoke fixture](../web/dev/vello-gpu-backdrop.amx) · [Software baseline](history/2026-11.md#filter-背板输入与空前景合批2026-11-30)
 - **Mixed capabilities on one page.** The current smoke tests exercise
   individual shapes, text/font and SVG fixtures, and the transaction test
-  checks device sharing with two concurrent players. Mount a base-only
-  scene (including `Text`, `Math`, or `Code`) alongside SVG/media and
-  raster-encoding players using the shipped SDK. Record capability and font
-  requests, one shared engine/device, and painted output for all players.
-  Include a hardware WebGPU run.
+  checks device sharing with two concurrent players. Mount mixed plain, `Text`,
+  `Math`, `Code`, `Image`/`Svg`, and raster-encoding players together using the
+  shipped unified SDK. Record single-Wasm and on-demand external font requests,
+  one shared Wasm runtime and engine/device, and painted output for all
+  players. Include a hardware WebGPU run.
 - **Gradient comparison playback, if republished.** Exercise the parameter
   slider and scene replay with a working WebGPU adapter. The archived
   browser check covered controls and layout. See [comparison layout](comparison-layout.md).

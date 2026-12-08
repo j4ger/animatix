@@ -67,7 +67,7 @@ cargo build -p animatix-cli --features video
 cargo build -p animatix-gui --features video   # GUI has no video by default
 ```
 
-Both features forward to `animatix-render/video`; the engine has none. Native CLI/GUI keep rendering, text, and SVG enabled by default; `animatix-web` ships one SDK with on-demand image/SVG (`media`) and raster encoding (`raster_encode`) capability blocks (`Text`, `Math`, and `Code` run in the base Wasm module; `FeatureMask::RICH_TEXT` bit 0 is reserved/unused). Other real switches are `perf-tracing` (default-on), `bundled-fonts` (native default; off in web packages), `serde`, `plugin-loading`, and `video` on CLI/GUI. Without FFmpeg, PNG/WebP still export; MP4/WebM/MOV/GIF require `video`.
+Both features forward to `animatix-render/video`; the engine has none. Native CLI/GUI keep rendering, text, and SVG enabled by default; `animatix-web` compiles one unified Wasm module (`animatix_web_bg.<build_id>.wasm`) with all runtime capabilities (`Text`, `Math`, `Code`, `Image`, `Svg`, `raster-encode`) and loads the external font pack (`web/fonts`) on demand (`FeatureMask::RICH_TEXT` bit 0 remains reserved/unused). Other real switches are `perf-tracing` (default-on), `bundled-fonts` (native default; off in web packages), `serde`, `plugin-loading`, and `video` on CLI/GUI. Without FFmpeg, PNG/WebP still export; MP4/WebM/MOV/GIF require `video`.
 
 ## Adding or Changing a Property
 

@@ -16,7 +16,6 @@ members = [
     "crates/animatix-web",
     "web/tools/animatix-web-build",
     "web/tools/animatix-text-parity",
-    "web/tools/animatix-web-build/fixtures/split-probe",
     "crates/eparts"
 ]
 default-members = [
@@ -35,7 +34,6 @@ default-members = [
     "crates/animatix-web",
     "crates/eparts"
 ]
-exclude = ["crates/vendor/wasm-split-cli"]
 resolver = "2"
 
 # One explicitly chosen version for the whole workspace. Release preparation
@@ -73,9 +71,6 @@ kurbo           = "0.13.0"
 serde           = { version = "1", features = ["derive"] }
 thiserror       = "2.0"
 tracing         = "0.1"
-# The runtime must match the relocation splitter used by animatix-web-build.
-# Upgrade together, after the optimized shared-memory split-proof passes.
-wasm_split = { package = "wasm-splitter", version = "=0.8.0-alpha.3" }
 
 # Profiling support (docs/performance_evaluation.md §7): bench builds keep
 # debug symbols so `perf record`/flamegraph can resolve frames without changing
@@ -133,9 +128,3 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = "symbols"
-
-[patch.crates-io]
-# The alpha splitter drops function-alias relocations and overlapping data
-# ownership. Keep the tested local repairs until upstream incorporates them;
-# crates/vendor/wasm-split-cli/README.md records the revision and boundary tests.
-wasm-split-cli = { path = "crates/vendor/wasm-split-cli" }

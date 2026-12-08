@@ -85,7 +85,6 @@ web-build|web-ci|ubuntu-latest|nix|pr
 web-smoke|web-ci|ubuntu-latest|nix|pr
 web-site-smoke|web-ci|ubuntu-latest|nix|pr
 site-smoke|web-ci|ubuntu-latest|nix|site
-web-split-proof|web-ci|ubuntu-latest|nix|pr
 web-sdk-integrity|web-ci|ubuntu-latest|nix|pr
 text-parity|web-ci|ubuntu-latest|nix|pr
 web-raster-proof|web-ci|ubuntu-latest|nix|pr
@@ -149,7 +148,7 @@ Test & Examples|test examples|nix|ubuntu-latest|nix|pr|test-examples
 Render Smoke & Scenes|render-smoke|nix|ubuntu-latest|nix|pr|render-scenes
 Benchmarks|ext-bench|nix|ubuntu-latest|nix|pr|benchmarks
 Web Check|wasm-check|web|ubuntu-latest|nix|pr|web-check
-Web Build|web-split-proof web-build web-sdk-integrity text-parity web-raster-proof web-smoke web-transactions web-site-smoke|web-ci|ubuntu-latest|nix|pr|web-build
+Web Build|web-build web-sdk-integrity text-parity web-raster-proof web-smoke web-transactions web-site-smoke|web-ci|ubuntu-latest|nix|pr|web-build
 dist-linux|dist-linux|dist-driver|ubuntu-latest|nix|release|dist-linux
 dist-macos|dist-macos|native|macos-latest|rust-stable|release|dist-macos
 dist-windows|dist-windows|native|windows-latest|rust-stable|release|dist-windows
@@ -535,8 +534,7 @@ gate_site_build() {
 
 gate_site_scenes() {
   want_cargo
-  # The SDK contains all capabilities; browser dependency tests prove that only
-  # the required partitions are downloaded. No separate feature-profile run.
+  # Single unified Wasm SDK with on-demand fonts; no separate feature-profile run.
   cargo test -p animatix-web --test site_scenes
 }
 
@@ -618,11 +616,6 @@ gate_perf_policy_tests() {
   python3 crates/animatix-render/tools/test-offscreen-blur-area.py
   python3 tools/quality/test-perf-policy.py
   python3 tools/quality/test-extension-bench.py
-}
-
-gate_web_split_proof() {
-  want_cargo; want_wasm_std 'web-split-proof'; want_nix_shell 'web-split-proof'
-  bash web/tools/build/web-split-proof.sh
 }
 
 gate_web_build() {

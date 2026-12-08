@@ -116,6 +116,7 @@ The standard release SDK builds and verifies successfully. The dev SDK splitter
 was killed with exit 137; optimizing the splitter and removing only debug
 sections did not resolve it. The standard `wasm-release` build did, without a
 production code change. The original Wasm shrank from about 559 MiB to 65 MiB.
+(`wasm-split` has since been retired in favor of a single unified Wasm bundle.)
 
 Live animation remained unverified in that review. The managed browser reported no WebGPU
 adapter. Dedicated software-rendering profiles either have no adapter or fail
