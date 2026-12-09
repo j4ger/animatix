@@ -8,12 +8,14 @@
 mod build_time;
 mod common;
 mod full_pipeline;
+mod storage;
 
 use criterion::{Criterion, criterion_group, criterion_main};
 
 fn bench_build_target(c: &mut Criterion) {
     build_time::bench_build_time(c);
     full_pipeline::bench_full_pipeline(c);
+    storage::bench_storage(c);
 }
 
 criterion_group!(benches, bench_build_target);

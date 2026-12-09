@@ -320,6 +320,40 @@ CPU scene-evaluation measurements, **not isolated layout durations or measured
 cache-hit rates**. See the [frozen input and output contracts](../crates/animatix/benches/fixtures/layout-invalidation-v1/README.md).
 Old rows, saved-baseline policy and CI performance limits are unchanged.
 
+### Timeline storage, build and clone footprint
+
+`crates/animatix/benches/storage.rs` is a module of the `build` target (no new
+bench target). It measures one shared corpus-like mixed scene at 70, 200 and
+1000 actors — ~51% shapes, 22% text, 10% container members, 5% plots, 12% rare
+annotation/data actors — built by
+`crates/animatix/examples/common/mixed_scene.rs`. A representative subset also
+writes a second keyframe at `#2s`, so plan/tier keyframe writes are included.
+
+- `storage/build_only/<n>` — parse hoisted; times `Timeline::build`.
+- `storage/parse_and_build/<n>` — parse plus build from source.
+- `storage/clone/<n>` — `Timeline::clone` footprint (the clone is dropped each
+  iteration).
+- `storage/evaluate/<n>` — one `evaluate(0.5, 1920×1080)`; regression guard.
+- `storage/mutate/1000` — one `world_mut()` on the 1000-actor timeline, i.e. the
+  frame-cache invalidation baseline for a later epoch change.
+
+```bash
+cargo bench --locked -p animatix --bench build -- storage/
+```
+
+`crates/animatix/examples/ecs_alloc_driver.rs` reports the allocation side of
+the same fixture with dhat (build and clone windows in one run; default 200
+actors, `ECS_ALLOC_ACTORS` overrides):
+
+```bash
+RUSTFLAGS="-C force-frame-pointers=yes" \
+  cargo build --profile profiling --example ecs_alloc_driver -p animatix
+target/profiling/examples/ecs_alloc_driver
+```
+
+Run the build inside `nix develop`; the driver prints live/total blocks and
+bytes per window and writes `dhat-heap.json` for site-level ranking.
+
 ### 2.2 CPU guardrails today
 
 `tools/quality/extension-bench.sh` runs the property-plan lookup and timeline evaluation
