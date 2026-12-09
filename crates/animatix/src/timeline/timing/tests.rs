@@ -98,3 +98,151 @@ fade_in(target: box, duration: 500ms)
             .property_keyframe_easing(track, crate::timeline::ActorField::Opacity, 500);
     assert_eq!(easing, Some(Easing::ExpoOut), "the entrance keyframe must carry the default");
 }
+
+#[test]
+fn bare_easing_and_short_aliases_parse_without_ease_prefix() {
+    let timed = |name: Option<&str>, value: Expr| Modifier {
+        name: name.map(str::to_string),
+        value,
+    };
+    for (ident, expected) in [
+        ("in_out", Easing::EaseInOut),
+        ("out", Easing::EaseOut),
+        ("in", Easing::EaseIn),
+        ("linear", Easing::Linear),
+        ("expo_out", Easing::ExpoOut),
+    ] {
+        let mut diagnostics = Vec::new();
+        let parsed = parse_timing_modifiers(
+            &[
+                timed(None, Expr::Duration(1.5)),
+                timed(None, Expr::Ident(ident.to_string())),
+            ],
+            ModifierHost::Assignment,
+            Some("box.at"),
+            &mut diagnostics,
+        );
+        assert!(diagnostics.is_empty(), "bare `{ident}` emitted diagnostics: {diagnostics:?}");
+        assert_eq!(parsed.duration_ms, 1500.0);
+        assert_eq!(parsed.easing, expected, "bare `{ident}` mapped to wrong curve");
+        assert!(parsed.ease_authored);
+    }
+
+    // Named `ease: in_out` also works with short aliases.
+    let mut diagnostics = Vec::new();
+    let named = parse_timing_modifiers(
+        &[
+            timed(None, Expr::Duration(1.0)),
+            timed(Some("ease"), Expr::Ident("in_out".to_string())),
+        ],
+        ModifierHost::Assignment,
+        Some("box.at"),
+        &mut diagnostics,
+    );
+    assert!(diagnostics.is_empty(), "unexpected diagnostics: {diagnostics:?}");
+    assert_eq!(named.easing, Easing::EaseInOut);
+    assert!(named.ease_authored);
+
+    // Conflicting bare easing + named `ease:` emits a duplicate modifier warning.
+    let mut conflict_diags = Vec::new();
+    let conflicted = parse_timing_modifiers(
+        &[
+            timed(None, Expr::Duration(1.0)),
+            timed(None, Expr::Ident("in_out".to_string())),
+            timed(Some("ease"), Expr::Ident("linear".to_string())),
+        ],
+        ModifierHost::Assignment,
+        Some("box.at"),
+        &mut conflict_diags,
+    );
+    assert_eq!(conflicted.easing, Easing::Linear);
+    assert!(
+        conflict_diags
+            .iter()
+            .any(|d| d.code == crate::diagnostics::DiagnosticCode::ConflictingModifierKey),
+        "expected conflicting modifier warning, got: {conflict_diags:?}"
+    );
+}
+
+#[test]
+fn block_timing_defaults_and_config_ease_follow_precedence_chain() {
+    let timed = |name: Option<&str>, value: Expr| Modifier {
+        name: name.map(str::to_string),
+        value,
+    };
+    let mut diagnostics = Vec::new();
+    let block = parse_block_timing_modifiers(
+        &[
+            timed(None, Expr::Duration(1.75)),
+            timed(None, Expr::Ident("in_out".to_string())),
+        ],
+        &mut diagnostics,
+    );
+    assert!(diagnostics.is_empty(), "unexpected diagnostics: {diagnostics:?}");
+    assert_eq!(block.duration_ms, Some(1750.0));
+    assert_eq!(block.easing, Some(Easing::EaseInOut));
+
+    // Statement with no modifiers inherits block duration and block easing.
+    let inherited = resolve_timing_with_defaults(
+        &[],
+        ModifierHost::Assignment,
+        Some("box.at"),
+        None,
+        Some(block),
+        Some(Easing::EaseOut),
+        &mut diagnostics,
+    );
+    assert_eq!(inherited.duration_ms, 1750.0);
+    assert_eq!(inherited.easing, Easing::EaseInOut);
+
+    // Explicit `[0s]` overrides block duration to instant (0ms).
+    let instant = resolve_timing_with_defaults(
+        &[timed(None, Expr::Duration(0.0))],
+        ModifierHost::Assignment,
+        Some("box.at"),
+        None,
+        Some(block),
+        Some(Easing::EaseOut),
+        &mut diagnostics,
+    );
+    assert_eq!(instant.duration_ms, 0.0);
+
+    // Explicit `[out]` keeps block duration while overriding block easing.
+    let overridden_ease = resolve_timing_with_defaults(
+        &[timed(None, Expr::Ident("out".to_string()))],
+        ModifierHost::Assignment,
+        Some("box.at"),
+        None,
+        Some(block),
+        Some(Easing::EaseIn),
+        &mut diagnostics,
+    );
+    assert_eq!(overridden_ease.duration_ms, 1750.0);
+    assert_eq!(overridden_ease.easing, Easing::EaseOut);
+
+    // Without block defaults, timed assignment inherits config easing.
+    let from_config = resolve_timing_with_defaults(
+        &[timed(None, Expr::Duration(0.8))],
+        ModifierHost::Assignment,
+        Some("box.at"),
+        None,
+        None,
+        Some(Easing::EaseInOut),
+        &mut diagnostics,
+    );
+    assert_eq!(from_config.duration_ms, 800.0);
+    assert_eq!(from_config.easing, Easing::EaseInOut);
+
+    // Actor declarations never inherit block duration.
+    let actor_decl = resolve_timing_with_defaults(
+        &[],
+        ModifierHost::ActorDeclaration,
+        Some("box"),
+        None,
+        Some(block),
+        Some(Easing::EaseInOut),
+        &mut diagnostics,
+    );
+    assert_eq!(actor_decl.duration_ms, 0.0);
+    assert!(diagnostics.is_empty(), "unexpected diagnostics: {diagnostics:?}");
+}

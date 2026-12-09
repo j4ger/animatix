@@ -517,6 +517,7 @@ pub(crate) fn wrap_new_statements_with_mask(
         label: mask_label,
         array_index: None,
         ty: "Path".into(),
+        positional_args: Vec::new(),
         props: vec![
             Property::new("commands", parse_svg_path_data(&mask.path_data)),
             Property::new("at", Expr::Tuple(vec![Expr::Num(0.0), Expr::Num(0.0)])),
@@ -538,6 +539,7 @@ pub(crate) fn wrap_new_statements_with_mask(
         label: super::make_label("mask", counter),
         array_index: None,
         ty: "Mask".into(),
+        positional_args: Vec::new(),
         props: Vec::new(),
         modifiers: Vec::new(),
         children,

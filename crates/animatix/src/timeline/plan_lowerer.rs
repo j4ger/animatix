@@ -16,16 +16,20 @@ use crate::timeline::utils::seconds_to_millis;
 
 mod baseline;
 mod depth;
+mod extent;
 mod helpers;
 mod statements;
 pub(crate) use depth::{MAX_PLAN_EXPANSION_DEPTH, PlanExpansionGuard};
+use extent::statement_span_ms_with_defaults;
+pub(crate) use extent::{
+    estimate_block_end_ms, estimate_statements_extent_ms, scale_modifiers, statement_span_ms,
+};
 use helpers::{
     builtin_extent_ms, builtin_invocation, collect_plan_actor_roots, contains_private_actor,
     localize_always_body, plan_contains_audio, plan_timing_error, remap_builtin_call,
     remap_capture_values, remap_instance_methods, remap_statements, remap_value,
     restore_plan_scope,
 };
-pub(crate) use helpers::{estimate_statements_extent_ms, scale_modifiers, statement_span_ms};
 
 static NEXT_MOUNT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
@@ -45,13 +49,16 @@ impl Timeline {
     pub(crate) fn mount_plan_expression(
         &mut self,
         expr: &Expr,
+        modifiers: &[Modifier],
         span: Option<Span>,
         time_ms: f64,
         parent_label: Option<&str>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        let merged = animatix_syntax::call_modifiers::merge_call_modifiers(expr, modifiers, span);
+        diagnostics.extend(merged.diagnostics);
         let env = self.build_eval_env(time_ms.max(0.0) as u64);
-        match evaluate_expr(expr, &env) {
+        match evaluate_expr(&merged.expr, &env) {
             Ok(Value::TimelinePlan(plan)) => {
                 self.mount_plan(
                     &plan,
@@ -232,6 +239,7 @@ impl Timeline {
             .filter(|end| end.is_finite() && *end > 0.0)
         {
             self.local_time_scope_end_ms = self.local_time_scope_end_ms.max(end.ceil() as u64);
+            self.record_block_end_ms(end);
         }
         mounted_extent
     }
@@ -318,14 +326,20 @@ impl Timeline {
                         ));
                         continue;
                     }
-                    self.lower_builtin_call(
+                    let mounted_ms = self.lower_builtin_call(
                         &remapped,
                         origin_ms,
                         inherited_rate,
                         span,
                         diagnostics,
                     );
-                    Some(builtin_extent_ms(call))
+                    let fallback_ms = builtin_extent_ms(call);
+                    let local_ms = if inherited_rate > 0.0 {
+                        (mounted_ms / inherited_rate).max(fallback_ms)
+                    } else {
+                        fallback_ms
+                    };
+                    Some(local_ms)
                 },
                 PlanOp::Property {
                     actor,
@@ -589,9 +603,9 @@ impl Timeline {
         rate: f64,
         span: Option<Span>,
         diagnostics: &mut Vec<Diagnostic>,
-    ) {
-        let Some(action) = builtin_invocation(call, rate, diagnostics, span) else {
-            return;
+    ) -> f64 {
+        let Some(mut action) = builtin_invocation(call, rate, diagnostics, span) else {
+            return 0.0;
         };
         if self.compiling_particle_clip
             && action.targets.iter().any(|target| self.world.get_id(target).is_none())
@@ -600,7 +614,7 @@ impl Timeline {
                 "particle_animation actions require component-local targets",
                 span,
             ));
-            return;
+            return 0.0;
         }
         let targets_plan_owned = action.targets.iter().any(|label| {
             self.world
@@ -613,7 +627,11 @@ impl Timeline {
         {
             diagnostics
                 .push(plan_timing_error("plan-local actors cannot escape through `persist`", span));
-            return;
+            return 0.0;
+        }
+        let descriptor = animatix_core::builtins::callable::callable(&action.verb);
+        if let Some(signature) = descriptor {
+            crate::timeline::actions::apply_action_timing_defaults(self, &mut action, signature);
         }
         let timing = parse_timing_modifiers(
             &action.modifiers,
@@ -622,7 +640,6 @@ impl Timeline {
             diagnostics,
         );
         let duration_ms = timing.duration_ms as u64;
-        let descriptor = animatix_core::builtins::callable::callable(&action.verb);
         let category = match descriptor.map(|entry| entry.category.as_str()) {
             Some("Entrance") => ActionCategory::Entrance,
             Some("Exit") => ActionCategory::Exit,
@@ -642,6 +659,7 @@ impl Timeline {
             });
         }
         crate::timeline::actions::process_action(&action, time_ms, self, diagnostics, span);
+        timing.delay_ms + timing.duration_ms
     }
 }
 

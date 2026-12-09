@@ -29,7 +29,9 @@ impl Primitive for StackPrimitive {
         // A Stack overlaps its layers, so `gap` cannot do anything. Say so as a
         // build warning (it used to be a tracing line nobody saw) so an author
         // does not spend time tuning a value that is dropped.
-        if container.saw_gap {
+        if container.saw_gap
+            && !crate::timeline::relative_layout::has_relative_placement_prop(props)
+        {
             ctx.diagnostics.push(
                 Diagnostic::warning(
                     crate::diagnostics::DiagnosticCode::IgnoredStackGap,

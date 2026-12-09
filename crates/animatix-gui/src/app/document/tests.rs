@@ -98,12 +98,14 @@ fn timeline_keyframe_times_are_sorted_and_deduped() {
         Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: vec![Stmt::ActorDecl {
                 is_pub: false,
                 is_anonymous: false,
                 label: "box".to_string(),
                 array_index: None,
                 ty: "Rect".to_string(),
+                positional_args: vec![],
                 props: vec![Property::new(
                     "size",
                     Expr::Tuple(vec![Expr::Num(100.0), Expr::Num(100.0)]),
@@ -117,6 +119,7 @@ fn timeline_keyframe_times_are_sorted_and_deduped() {
         Stmt::RelativeKeyframe {
             cue_group: None,
             offset: Time::Seconds(1.0),
+            modifiers: vec![],
             body: vec![Stmt::Assignment {
                 target: vec![animatix_syntax::ast::TargetSegment::Static(
                     "box".to_string(),
@@ -133,6 +136,7 @@ fn timeline_keyframe_times_are_sorted_and_deduped() {
         Stmt::RelativeKeyframe {
             cue_group: None,
             offset: Time::Seconds(1.0),
+            modifiers: vec![],
             body: vec![Stmt::Assignment {
                 target: vec![animatix_syntax::ast::TargetSegment::Static(
                     "box".to_string(),
@@ -149,6 +153,7 @@ fn timeline_keyframe_times_are_sorted_and_deduped() {
         Stmt::RelativeKeyframe {
             cue_group: None,
             offset: Time::Seconds(1.5),
+            modifiers: vec![],
             body: vec![Stmt::Assignment {
                 target: vec![animatix_syntax::ast::TargetSegment::Static(
                     "box".to_string(),

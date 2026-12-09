@@ -153,6 +153,13 @@ pub static PROPERTY_REGISTRY: std::sync::LazyLock<Vec<PropertySchema>> =
 /// [`animatix_core::property::PROPERTY_DESCRIPTORS`] and are joined in by
 /// [`PROPERTY_REGISTRY`]; this is the complete, authoritative binding list.
 static BINDINGS: &[PropertyBinding] = &[
+    b!(
+        "above",
+        V::PositionBinding,
+        PositionBindingGroup,
+        val!(str ""),
+        ReadSource::None_
+    ),
     b!("active_color", V::Color, Tagged, val!(color 1.0, 0.8, 0.0, 1.0)),
     b!("align", V::String, ContainerLayoutGroup, val!(str "center")),
     b!(
@@ -187,6 +194,13 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("bar_colors", V::BuildTimeOnly, NoStorage, val!(str "auto")),
     b!("bar_width", V::F32, NoStorage, val!(f32 0.0)),
     b!("baseline", V::F32, Baseline, val!(f32 0.0)),
+    b!(
+        "below",
+        V::PositionBinding,
+        PositionBindingGroup,
+        val!(str ""),
+        ReadSource::None_
+    ),
     // `blend` and `dash_pattern` are deliberately not INJECTABLE: the frame
     // environment injects every INJECTABLE row of every actor every frame, and a
     // blend name / dash list is written and stamped, never read back. See the note
@@ -317,6 +331,13 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(color 1.0, 1.0, 1.0, 1.0)
     ),
     b!("language", V::String, Language, val!(str "")),
+    b!(
+        "left_of",
+        V::PositionBinding,
+        PositionBindingGroup,
+        val!(str ""),
+        ReadSource::None_
+    ),
     b!("legend", V::Sum(LEGEND_SUM_VARIANTS), Tagged, val!(bool true)),
     b!("letter_spacing", V::F32, LetterSpacing, val!(f32 0.0)),
     b!("levels", V::Vec2, PlotDomainGroup, val!(vec2 0.0, 1.0)),
@@ -400,6 +421,13 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("rate", V::F32, NoStorage, val!(f32 0.0), ReadSource::EmitterRate),
     b!("resolution", V::F32, PlotDomainGroup, val!(f32 DEFAULT_PLOT_RESOLUTION as f32)),
+    b!(
+        "right_of",
+        V::PositionBinding,
+        PositionBindingGroup,
+        val!(str ""),
+        ReadSource::None_
+    ),
     b!("role", V::String, Tagged, val!(str "")),
     b!(
         "rotate_deg",

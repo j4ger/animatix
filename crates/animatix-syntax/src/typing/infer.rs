@@ -106,6 +106,38 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
             .or_else(|| env.lookup_path(parts))
             .unwrap_or(Type::Any),
         Expr::Field(receiver, field) => {
+            if let Some(parts) = field_ident_chain(expr)
+                && matches!(parts.first().map(String::as_str), Some("scene" | "theme"))
+                && let Some(ty) = env.lookup_path(&parts)
+            {
+                return ty;
+            }
+            if let Some(parts) = field_ident_chain(expr)
+                && parts.len() >= 2
+                && COLOR_NAMESPACES.contains(&parts[0].as_str())
+                && env.lookup_ident(&parts[0]).is_none()
+            {
+                return Type::Color;
+            }
+            if matches!(field.as_str(), "azimuth_deg" | "pitch_deg" | "distance") {
+                let is_space3d_view = match receiver.as_ref() {
+                    Expr::Field(space, view_field) if view_field == "view" => {
+                        matches!(infer_expr_type(space, env), Type::Actor(ref ty) if ty == "Space3D")
+                    },
+                    Expr::Path(parts)
+                        if parts.len() >= 2 && parts.last().is_some_and(|p| p == "view") =>
+                    {
+                        matches!(
+                            env.lookup_path(&parts[..parts.len() - 1]),
+                            Some(Type::Actor(ref ty)) if ty == "Space3D"
+                        )
+                    },
+                    _ => false,
+                };
+                if is_space3d_view {
+                    return Type::Num;
+                }
+            }
             let receiver_ty = infer_expr_type(receiver, env);
             let authored_child = matches!(receiver_ty, Type::Actor(_) | Type::Component(_))
                 .then(|| callee_name(receiver))
@@ -305,6 +337,19 @@ pub(crate) fn infer_callback_return(callback: &Expr, input: &[Type], env: &TypeE
     match infer_expr_type(callback, env) {
         Type::Function { ret, .. } => *ret,
         _ => Type::Any,
+    }
+}
+
+fn field_ident_chain(expr: &Expr) -> Option<Vec<String>> {
+    match expr {
+        Expr::Ident(name) => Some(vec![name.clone()]),
+        Expr::Path(parts) => Some(parts.clone()),
+        Expr::Field(receiver, field) => {
+            let mut parts = field_ident_chain(receiver)?;
+            parts.push(field.clone());
+            Some(parts)
+        },
+        _ => None,
     }
 }
 

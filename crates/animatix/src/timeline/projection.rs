@@ -57,7 +57,8 @@ pub(crate) struct ProjectedGeometry {
     angles: PropertyTrack<[f32; 3]>,
     dimensions: PropertyTrack<[f32; 3]>,
     radius: PropertyTrack<f32>,
-    view: PropertyTrack<[f32; 2]>,
+    azimuth_deg: PropertyTrack<f32>,
+    pitch_deg: PropertyTrack<f32>,
     mount: String,
     double_sided: bool,
     flat: bool,
@@ -121,6 +122,9 @@ fn spatial_key(n: &str) -> bool {
         "xyz"
             | "rotate_deg"
             | "view"
+            | "view.azimuth_deg"
+            | "view.pitch_deg"
+            | "view.distance"
             | "order"
             | "mount"
             | "double_sided"
@@ -250,6 +254,27 @@ impl ModelSample {
             ("view", value) if kind == Kind::Space => {
                 (self.view, self.inverse_distance) = view_value(value)?;
             },
+            ("view.azimuth_deg", Value::Num(a)) if kind == Kind::Space && finite_f32(*a) => {
+                self.view[0] = *a as f32;
+            },
+            ("view.pitch_deg", Value::Num(p))
+                if kind == Kind::Space && finite_f32(*p) && p.abs() <= 90. =>
+            {
+                self.view[1] = *p as f32;
+            },
+            ("view.distance", Value::Num(d)) if kind == Kind::Space => {
+                self.inverse_distance = view::inverse_distance(*d)
+                    .ok_or("perspective distance must be positive and finite")?;
+            },
+            ("view.azimuth_deg", _) if kind == Kind::Space => {
+                return Err("azimuth_deg must be a finite number");
+            },
+            ("view.pitch_deg", _) if kind == Kind::Space => {
+                return Err("pitch_deg must be a finite number within -90..90");
+            },
+            ("view.distance", _) if kind == Kind::Space => {
+                return Err("perspective distance must be positive and finite");
+            },
             ("section_offset", Value::Num(offset))
                 if matches!(kind, Kind::Space | Kind::Group)
                     && self.section_offset.is_some()
@@ -257,7 +282,11 @@ impl ModelSample {
             {
                 self.section_offset = Some(*offset as f32)
             },
-            ("xyz" | "rotate_deg" | "view" | "radius" | "section_normal" | "section_offset", _) => {
+            (
+                "xyz" | "rotate_deg" | "view" | "view.azimuth_deg" | "view.pitch_deg"
+                | "view.distance" | "radius" | "section_normal" | "section_offset",
+                _,
+            ) => {
                 return Err("invalid spatial override");
             },
             ("size", _) if kind == Kind::Box => {
@@ -294,7 +323,8 @@ fn cylinder_extent(pose: Pose, radius: f64, half_height: f64, v: V3) -> f64 {
 
 enum ModelTrack<'a> {
     Scalar(&'a PropertyTrack<f32>),
-    View(&'a PropertyTrack<[f32; 2]>, Option<&'a PropertyTrack<f32>>),
+    View(&'a PropertyTrack<f32>, &'a PropertyTrack<f32>, Option<&'a PropertyTrack<f32>>),
+    ViewDistance(Option<&'a PropertyTrack<f32>>),
     Vec3(&'a PropertyTrack<[f32; 3]>),
 }
 
@@ -302,35 +332,65 @@ impl ModelTrack<'_> {
     fn times(&self) -> Vec<u64> {
         match self {
             Self::Scalar(t) => t.keyframes.keys().copied().collect(),
-            Self::View(t, _) => t.keyframes.keys().copied().collect(),
+            Self::View(az, pt, dist) => {
+                let mut times: Vec<u64> = az
+                    .keyframes
+                    .keys()
+                    .chain(pt.keyframes.keys())
+                    .chain(dist.into_iter().flat_map(|d| d.keyframes.keys()))
+                    .copied()
+                    .collect();
+                times.sort_unstable();
+                times.dedup();
+                times
+            },
+            Self::ViewDistance(dist) => {
+                dist.map_or_else(Vec::new, |t| t.keyframes.keys().copied().collect())
+            },
             Self::Vec3(t) => t.keyframes.keys().copied().collect(),
         }
     }
     fn easing(&self, t: u64) -> Option<Easing> {
         match self {
             Self::Scalar(track) => track.keyframes.get(&t).map(|k| k.1),
-            Self::View(track, _) => track.keyframes.get(&t).map(|k| k.1),
+            Self::View(az, pt, dist) => az
+                .keyframes
+                .get(&t)
+                .or_else(|| pt.keyframes.get(&t))
+                .or_else(|| dist.and_then(|d| d.keyframes.get(&t)))
+                .map(|k| k.1),
+            Self::ViewDistance(dist) => dist.and_then(|d| d.keyframes.get(&t)).map(|k| k.1),
             Self::Vec3(track) => track.keyframes.get(&t).map(|k| k.1),
         }
     }
     fn animating(&self, time: u64) -> bool {
         match self {
             Self::Scalar(t) => t.is_currently_animating(time),
-            Self::View(t, _) => t.is_currently_animating(time),
+            Self::View(az, pt, dist) => {
+                az.is_currently_animating(time)
+                    || pt.is_currently_animating(time)
+                    || dist.is_some_and(|d| d.is_currently_animating(time))
+            },
+            Self::ViewDistance(dist) => dist.is_some_and(|d| d.is_currently_animating(time)),
             Self::Vec3(t) => t.is_currently_animating(time),
         }
     }
     fn read(&self, time: u64) -> Value {
         match self {
             Self::Scalar(t) => Value::Num(t.evaluate(time) as f64),
-            Self::View(t, distance) => {
-                let [a, p] = t.evaluate(time).map(f64::from);
+            Self::View(az, pt, distance) => {
+                let a = f64::from(az.evaluate(time));
+                let p = f64::from(pt.evaluate(time));
                 let inverse = distance.map_or(0., |track| f64::from(track.evaluate(time)));
                 if inverse > 0. {
                     Value::Vec3([a, p, inverse.recip()])
                 } else {
                     Value::Vec2([a, p])
                 }
+            },
+            Self::ViewDistance(distance) => {
+                let inverse = distance.map_or(0., |track| f64::from(track.evaluate(time)));
+                Value::Num(if inverse > 0. { inverse.recip() } else { 0. })
             },
             Self::Vec3(t) => Value::Vec3(t.evaluate(time).map(f64::from)),
         }
@@ -371,7 +431,9 @@ impl ProjectedGeometry {
             || self.dimensions.keyframes.len() > 1
             || self.radius.keyframes.len() > 1
             || self.height.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.view.keyframes.len() > 1
+            || self.azimuth_deg.keyframes.len() > 1
+            || self.pitch_deg.keyframes.len() > 1
+            || self.inverse_distance.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.section.as_ref().is_some_and(|section| section.offset.keyframes.len() > 1)
     }
     pub(super) fn freeze(&mut self, t: u64) {
@@ -391,7 +453,8 @@ impl ProjectedGeometry {
         if let Some(height) = &mut self.height {
             **height = track(height.evaluate(t));
         }
-        self.view = track(self.view.evaluate(t));
+        self.azimuth_deg = track(self.azimuth_deg.evaluate(t));
+        self.pitch_deg = track(self.pitch_deg.evaluate(t));
         if let Some(distance) = &mut self.inverse_distance {
             **distance = track(distance.evaluate(t));
         }
@@ -404,8 +467,19 @@ impl ProjectedGeometry {
             "xyz" if self.kind != Kind::Space => Some(ModelTrack::Vec3(&self.xyz)),
             "rotate_deg" if self.kind != Kind::Space => Some(ModelTrack::Vec3(&self.angles)),
             "size" if self.kind == Kind::Box => Some(ModelTrack::Vec3(&self.dimensions)),
-            "view" if self.kind == Kind::Space => {
-                Some(ModelTrack::View(&self.view, self.inverse_distance.as_deref()))
+            "view" if self.kind == Kind::Space => Some(ModelTrack::View(
+                &self.azimuth_deg,
+                &self.pitch_deg,
+                self.inverse_distance.as_deref(),
+            )),
+            "view.azimuth_deg" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.azimuth_deg))
+            },
+            "view.pitch_deg" if self.kind == Kind::Space => {
+                Some(ModelTrack::Scalar(&self.pitch_deg))
+            },
+            "view.distance" if self.kind == Kind::Space => {
+                Some(ModelTrack::ViewDistance(self.inverse_distance.as_deref()))
             },
             "section_offset" if matches!(self.kind, Kind::Space | Kind::Group) => {
                 Some(ModelTrack::Scalar(&self.section.as_ref()?.offset))
@@ -457,7 +531,9 @@ impl ProjectedGeometry {
         [
             self.xyz.last_keyframe_time(),
             self.angles.last_keyframe_time(),
-            self.view.last_keyframe_time(),
+            self.azimuth_deg.last_keyframe_time(),
+            self.pitch_deg.last_keyframe_time(),
+            self.inverse_distance.as_ref().and_then(|t| t.last_keyframe_time()),
             self.section.as_ref().and_then(|section| section.offset.last_keyframe_time()),
             self.radius.last_keyframe_time(),
             self.height.as_ref().and_then(|t| t.last_keyframe_time()),
@@ -479,7 +555,8 @@ impl ProjectedGeometry {
             radius: track(1.),
             height: (kind == Kind::Cylinder).then(|| Box::new(track(1.))),
             mesh: None,
-            view: track(ISO),
+            azimuth_deg: track(ISO[0]),
+            pitch_deg: track(ISO[1]),
             inverse_distance: None,
             mount: "top".into(),
             double_sided: true,
@@ -514,15 +591,39 @@ impl ProjectedGeometry {
             ("view", v) if self.kind == Kind::Space => {
                 let (mut view, inverse) = view_value(&v)?;
                 if matches!(v, Value::Str(_)) {
-                    let prev = self.view.evaluate(start)[0];
+                    let prev = self.azimuth_deg.evaluate(start);
                     let d = (view[0] - prev).rem_euclid(360.);
                     view[0] = prev + if d > 180. { d - 360. } else { d };
                 }
-                write(&mut self.view, view, start, end, e);
+                write(&mut self.azimuth_deg, view[0], start, end, e);
+                write(&mut self.pitch_deg, view[1], start, end, e);
                 if inverse > 0. || self.inverse_distance.is_some() {
                     let distance = self.inverse_distance.get_or_insert_with(|| Box::new(track(0.)));
                     write(distance, inverse, start, end, e);
                 }
+            },
+            ("view.azimuth_deg", Value::Num(a)) if self.kind == Kind::Space && finite_f32(a) => {
+                write(&mut self.azimuth_deg, a as f32, start, end, e);
+            },
+            ("view.azimuth_deg", _) if self.kind == Kind::Space => {
+                return Err("azimuth_deg must be a finite number".into());
+            },
+            ("view.pitch_deg", Value::Num(p))
+                if self.kind == Kind::Space && finite_f32(p) && p.abs() <= 90. =>
+            {
+                write(&mut self.pitch_deg, p as f32, start, end, e);
+            },
+            ("view.pitch_deg", _) if self.kind == Kind::Space => {
+                return Err("pitch_deg must be a finite number within -90..90".into());
+            },
+            ("view.distance", Value::Num(d)) if self.kind == Kind::Space => {
+                let inverse = view::inverse_distance(d)
+                    .ok_or("perspective distance must be positive and finite")?;
+                let distance = self.inverse_distance.get_or_insert_with(|| Box::new(track(0.)));
+                write(distance, inverse, start, end, e);
+            },
+            ("view.distance", _) if self.kind == Kind::Space => {
+                return Err("perspective distance must be positive and finite".into());
             },
             ("mount", Value::Str(s))
                 if self.kind == Kind::Plane && (s == "camera" || Pose::face(&s).is_some()) =>
@@ -773,7 +874,7 @@ impl Timeline {
             xyz: g.xyz.evaluate(t).map(f64::from),
             angles: g.angles.evaluate(t).map(f64::from),
             dimensions: g.dimensions.evaluate(t),
-            view: g.view.evaluate(t),
+            view: [g.azimuth_deg.evaluate(t), g.pitch_deg.evaluate(t)],
             inverse_distance: g.inverse_distance.as_ref().map_or(0., |track| track.evaluate(t)),
             radius: g.radius.evaluate(t),
             height: g.height.as_ref().map_or(1., |h| h.evaluate(t)),
@@ -783,7 +884,11 @@ impl Timeline {
             .filter(|m| !m.is_empty())
             .and_then(|m| self.world.label(id).and_then(|label| m.get(label)))
         {
-            for (key, value) in map {
+            // Apply whole-view overrides before sub-field overrides so ordering is deterministic.
+            let ordered = map.get("view").map(|v| ("view", v)).into_iter().chain(
+                map.iter().filter(|(k, _)| k.as_str() != "view").map(|(k, v)| (k.as_str(), v)),
+            );
+            for (key, value) in ordered {
                 if let Err(message) = s.apply(g.kind, key, value) {
                     let diagnostic = Diagnostic::error(
                         DiagnosticCode::InvalidPropertyValue,

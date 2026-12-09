@@ -136,6 +136,13 @@ fn collect_persistent_entries(
     });
 
     let local_bounds = snapshot_local_bounds(&timeline.world, id);
+    let relative_position_target =
+        match geometry.position_binding.as_ref().map(|track| track.evaluate_copy(0)) {
+            Some(crate::timeline::PositionBinding::RelativeTo { target, .. }) => {
+                timeline.world.label(target).map(str::to_string)
+            },
+            _ => None,
+        };
 
     entries.insert(
         label.to_string(),
@@ -169,6 +176,7 @@ fn collect_persistent_entries(
             meta,
             child_order,
             local_bounds,
+            relative_position_target,
         },
     );
 }

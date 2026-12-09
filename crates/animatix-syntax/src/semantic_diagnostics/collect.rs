@@ -131,11 +131,22 @@ impl<'ast> AstVisitor<'ast> for DiagnosticVisitor<'_> {
     }
 
     fn visit_inline_item(&mut self, item: &'ast InlineItem) {
-        if let InlineItem::Labeled { ty, props, .. } | InlineItem::Anonymous { ty, props, .. } =
-            item
+        if let InlineItem::Labeled {
+            ty,
+            positional_args,
+            props,
+            ..
+        }
+        | InlineItem::Anonymous {
+            ty,
+            positional_args,
+            props,
+            ..
+        } = item
         {
             check_actor_properties(
                 ty,
+                positional_args,
                 props,
                 &None,
                 self.symbols,

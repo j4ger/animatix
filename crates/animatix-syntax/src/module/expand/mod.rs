@@ -57,10 +57,12 @@ fn expand_statements_in_context(
 }
 
 use component::*;
+use inline::*;
 use slots::*;
 use stmt::*;
 
 mod component;
+mod inline;
 mod slots;
 mod stmt;
 #[cfg(test)]

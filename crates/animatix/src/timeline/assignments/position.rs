@@ -85,6 +85,30 @@ impl Timeline {
         ) else {
             return;
         };
+        if let Some(prev) = self
+            .pending_relative_bindings
+            .iter()
+            .rev()
+            .find(|p| p.owner_label == plan.target_key)
+            .cloned()
+        {
+            self.pending_relative_bindings.push(
+                crate::timeline::relative_layout::PendingRelativeBinding {
+                    owner_label: plan.target_key.clone(),
+                    target_label: prev.target_label,
+                    edge: prev.edge,
+                    gap: prev.gap,
+                    offset: new_offset,
+                    t_start_ms: plan.t_start_ms,
+                    t_end_ms: plan.t_end_ms,
+                    easing: plan.easing,
+                    is_assignment: true,
+                    subject: plan.subject.clone(),
+                    span: None,
+                },
+            );
+            return;
+        }
         let default_binding = PositionBinding::Absolute;
         let geometry = self.world.geometry.get_mut(plan.track_id);
         let current = geometry.position_binding.get(plan.t_start_ms, default_binding);
@@ -96,6 +120,27 @@ impl Timeline {
             PositionBinding::ScenePercent { x, y, .. } => PositionBinding::ScenePercent {
                 x,
                 y,
+                offset: new_offset,
+            },
+            PositionBinding::AxisPercent {
+                x_pct,
+                x_px,
+                y_pct,
+                y_px,
+                ..
+            } => PositionBinding::AxisPercent {
+                x_pct,
+                x_px,
+                y_pct,
+                y_px,
+                offset: new_offset,
+            },
+            PositionBinding::RelativeTo {
+                target, edge, gap, ..
+            } => PositionBinding::RelativeTo {
+                target,
+                edge,
+                gap,
                 offset: new_offset,
             },
             PositionBinding::Absolute
@@ -115,7 +160,6 @@ impl Timeline {
                 return;
             },
         };
-        preserve_discrete_position_state_before(geometry, plan.t_start_ms);
         mark_track_manual_position(geometry, plan.t_start_ms);
         if plan.duration_ms > 0.0 {
             let start_binding = geometry.position_binding.get(plan.t_start_ms, default_binding);
@@ -130,6 +174,7 @@ impl Timeline {
                 plan.easing,
             );
         } else {
+            preserve_discrete_position_state_before(geometry, plan.t_start_ms);
             set_track_position_binding(geometry, plan.t_start_ms, rebased);
         }
     }

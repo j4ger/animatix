@@ -25,8 +25,8 @@ pub component FrameRateGauge(target_fps: Num, unit_text: Str) {
     unit: Text, at: (82, 89), text_anchor: "left", text: unit_text, font_size: 30, color: ink
   }
   meter: Group {
-    rail: Line, from: (1, 234), to: (284, 234), stroke: mist, stroke_width: 3
-    dot: Ellipse, at: (1, 234), size: (11, 11), color: teal
+    rail: Line((1, 234), (284, 234)), stroke: mist, stroke_width: 3
+    dot: Circle(5.5), at: (1, 234), color: teal
   }
   always {
     let hz = camera_rate(t, target_fps)
@@ -74,12 +74,12 @@ pub fn resume_angle(start_angle: Num, elapsed: Num, speed: Num, last_step: Num) 
 pub component SpokeComparison(old_angle: Num, turn: Num, nearest: Num) {
   let top = old_angle - pitch * round(old_angle / pitch)
   let mark = (delta) => polar(94, top + delta)
-  guide: Line, from:polar(70,top), to:mark(0), stroke:ochre, stroke_width:2
+  guide: Line(polar(70,top), mark(0)), stroke:ochre, stroke_width:2
   forward: Arrow, from:mark(0), to:mark(turn), stroke:signal, stroke_width:3, head_size:7
   if abs(nearest) > 0.1 {
     adjacent: Arrow, from:mark(0), to:mark(nearest), stroke:teal, stroke_width:3, head_size:6
   }
-  origin: Ellipse, at:mark(0), size:(5,5), color:ink
+  origin: Circle(2.5), at:mark(0), color:ink
 }
 
 // The wheel keeps moving while each exposure flies to the mat. The marker is a
@@ -91,8 +91,8 @@ pub let fade_valve_at = 3.45
 
 fn fly_to_mat(target: Actor) {
   return #{
-    target.at = photo_center [480ms, ease: ease_in_out]
-    target.scale = print_scale [480ms, ease: ease_in_out]
+    target.at = photo_center [480ms, in_out]
+    target.scale = print_scale [480ms, in_out]
   }
 }
 

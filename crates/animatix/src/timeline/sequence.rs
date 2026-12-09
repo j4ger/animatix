@@ -210,8 +210,13 @@ impl Timeline {
 
     fn statement_target_actor(&self, stmt: &Stmt) -> Option<String> {
         match stmt {
-            Stmt::Expr(expr, _) => {
-                let value = crate::timeline::evaluate_expr(expr, &self.env).ok()?;
+            Stmt::Expr {
+                expr, modifiers, ..
+            } => {
+                let merged = animatix_syntax::call_modifiers::merge_call_modifiers_best_effort(
+                    expr, modifiers,
+                );
+                let value = crate::timeline::evaluate_expr(&merged, &self.env).ok()?;
                 match value {
                     crate::timeline::Value::TimelinePlan(plan) => {
                         plan.ops().iter().find_map(|op| match op {

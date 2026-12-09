@@ -3,14 +3,14 @@ import "../paper.amx"
 // A roof cut into a cylinder. Each height stays between -radius and +radius.
 let radius = 82
 let roof = (x) => radius - 2 * abs(x)
-let copper = hex_color("cb583e")
-let top = hex_color("ef9366")
-pub let charcoal = hex_color("233033")
-pub let studio = hex_color("f4efdf")
-pub let perspective = ortho(azimuth_deg:36, pitch_deg:25)
-pub let overhead = ortho(azimuth_deg:0, pitch_deg:90)
-pub let end_on = ortho(azimuth_deg:0, pitch_deg:0)
-pub let side_on = ortho(azimuth_deg:90, pitch_deg:0)
+let copper = #cb583e
+let top = #ef9366
+pub let charcoal = #233033
+pub let studio = #f4efdf
+pub let perspective = ortho(36, 25)
+pub let overhead = ortho(0, 90)
+pub let end_on = ortho(0, 0)
+pub let side_on = ortho(90, 0)
 
 component RoofCut {
   sole: SurfacePlot, func:(angle,r) => (r*cos(angle),r*sin(angle),-radius),
@@ -24,17 +24,17 @@ component RoofCut {
 component ProofPrint(label: Str, silhouette: Str) {
   let extent = (136,100)
   edge: EdgeShadow, at:(0,extent[1]/2), width:extent[0], opacity:0
-  board: Rect, size:extent, color:hex_color("e6e1d2")
+  board: Rect(extent), color:#e6e1d2
   if silhouette == "round" {
-    mark: Ellipse, size:(54,54), color:charcoal
+    mark: Circle(27), color:charcoal
   }
   if silhouette == "pointed" {
     mark: Path, color:charcoal, commands:{move_to(0,-27),line_to(27,27),line_to(-27,27),close()}
   }
   if silhouette == "square" {
-    mark: Rect, size:(54,54), color:charcoal
+    mark: Rect((54,54)), color:charcoal
   }
-  name: Text, at:(0,39), text:label, font_size:17, font_weight:650, color:charcoal
+  name: Text(label), at:(0,39), font_size:17, font_weight:650, color:charcoal
 }
 
 pub component ProjectionStudy {
@@ -48,8 +48,8 @@ pub component ProjectionStudy {
   }
   pub fn file_prints(duration: Duration) {
     return fit_duration(animation: #{
-      self.prints.scale = 1 [1s, ease:ease_in_out]
-      self.prints.at = (400,60) [1s, ease:ease_in_out]
+      self.prints.scale = 1 [1s, in_out]
+      self.prints.at = (400,60) [1s, in_out]
       for edge in {self.prints.circle_print.edge, self.prints.triangle_print.edge,
                    self.prints.square_print.edge} {
         lift_edge(edge)
@@ -61,15 +61,15 @@ pub component ProjectionStudy {
   }
   pub fn reveal_solid() {
     return #{
-      self.solid.opacity = 1 [0.65s, ease:ease_in_out]
-      self.solid.scale = model_scale [1s, ease:ease_in_out]
+      self.solid.opacity = 1 [0.65s, in_out]
+      self.solid.scale = model_scale [1s, in_out]
     }
   }
   outline: Group, at:center {
-    circle: Ellipse, size:(2*half,2*half), fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0
+    circle: Circle(half), fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0
     triangle: Path, fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0,
       commands:{move_to(0,-half),line_to(half,half),line_to(-half,half),close()}
-    square: Rect, size:(2*half,2*half), fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0
+    square: Rect((2*half,2*half)), fill_opacity:0, stroke:charcoal, stroke_width:2, opacity:0
   }
-  caption: Text, at:(400,400), text:"Could these be the same object?", font_size:25, font_weight:600, color:charcoal
+  caption: Text("Could these be the same object?"), at:(400,400), font_size:25, font_weight:600, color:charcoal
 }

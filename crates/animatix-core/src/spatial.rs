@@ -103,8 +103,9 @@ impl Domain {
         match (self, property) {
             (
                 Self::Model,
-                "at" | "position" | "offset" | "shift" | "anchor" | "rotation" | "transform"
-                | "scale" | "rotate_x" | "rotate_y" | "elevation",
+                "at" | "position" | "offset" | "shift" | "anchor" | "above" | "below" | "left_of"
+                | "right_of" | "rotation" | "transform" | "scale" | "rotate_x" | "rotate_y"
+                | "elevation",
             ) => Some("Use xyz and rotate_deg to place a model in Space3D"),
             (Self::Model, "blend") => Some("Model-space blending is not implemented"),
             (Self::Canvas | Self::Surface, "hidden_stroke") => {

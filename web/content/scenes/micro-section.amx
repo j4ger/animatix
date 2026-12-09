@@ -1,28 +1,27 @@
 // house-style: Space3D housing slices open on X toward cut while camera orbits.
-config { canvas_size: (800, 450), duration: 5 }
+config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 0.8s }
 
 let cut = 0
 let pitch = 24
-let metal = hex_color("334155")
-let rim = hex_color("64748b")
-let amber = hex_color("ffad08")
+let metal = #334155
+let rim = #64748b
+let amber = #ffad08
 
 #0s
-  scene.background_color = hex_color("090b0f")
-  frame: Rect, at: (400, 225), size: (760, 410), corner_radius: 20,
-    fill_gradient: linear(135, {hex_color("090b0f"), hex_color("111827")}), stroke: hex_color("1e293b"), stroke_width: 1.5
-  rig: Space3D, at: (400, 232), scale: 1.75, view: ortho(azimuth_deg: -24, pitch_deg: pitch),
+  frame: Rect((760, 410)), at: center, corner_radius: 20,
+    fill_gradient: linear(135, {#090b0f, #111827}), stroke: #1e293b, stroke_width: 1.5
+  rig: Space3D, at: (400, 232), scale: 1.75, view: ortho(-24, pitch),
     section_normal: (1, 0, 0), section_offset: -75, light_dir: (-0.45, 0.55, 0.85) {
     base: Box3D, xyz: (0, 0, -56), size: (116, 116, 14), color: metal
     front_wall: Box3D, xyz: (0, -48, 0), size: (116, 16, 98), color: metal
     rear_wall: Box3D, xyz: (0, 48, 0), size: (116, 16, 98), color: metal
     left_wall: Box3D, xyz: (-48, 0, 0), size: (16, 80, 98), color: rim
     right_wall: Box3D, xyz: (48, 0, 0), size: (16, 80, 98), color: rim
-    collar: Cylinder, xyz: (0, 0, -28), radius: 34, height: 14, color: hex_color("00cdd6"), shade: "flat"
+    collar: Cylinder, xyz: (0, 0, -28), radius: 34, height: 14, color: #00cdd6, shade: "flat"
     core: Cylinder, xyz: (0, 0, 4), radius: 22, height: 52, color: amber, shade: "flat"
     orb: Sphere, xyz: (0, 0, 32), radius: 20, color: amber, shade: "flat"
   }
 #0.2s
-  rig.section_offset = cut [1.8s, ease: ease_in_out]
+  rig.section_offset = cut [1.8s]
 #1.6s
-  rig.view = ortho(azimuth_deg: -62, pitch_deg: pitch + 12) [2.6s, ease: ease_in_out]
+  rig.view = ortho(-62, pitch + 12) [2.6s]

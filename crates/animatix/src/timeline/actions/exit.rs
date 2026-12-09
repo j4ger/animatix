@@ -67,6 +67,7 @@ mod tests {
         let ast = vec![Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: vec![
                 text_decl_with("headline", "Bye"),
                 crate::timeline::actions::test_support::invocation_stmt(

@@ -333,6 +333,7 @@ fn test_qualified_play_target_uses_namespace_alias() {
             body: vec![Stmt::Keyframe {
                 cue_group: None,
                 time: crate::ast::Time::Seconds(1.0),
+                modifiers: vec![],
                 body: vec![],
                 span: None,
             }],

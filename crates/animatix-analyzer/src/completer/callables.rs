@@ -155,15 +155,21 @@ fn component_method_completions(
                 target,
                 property,
                 alias,
+                is_default,
                 ..
             } => {
                 let label = alias.as_ref().unwrap_or(property).clone();
                 let target_path =
                     target.iter().map(|seg| seg.label_str()).collect::<Vec<_>>().join(".");
+                let prefix_label = if *is_default {
+                    "default alias for"
+                } else {
+                    "alias for"
+                };
                 Some(CompletionItem {
                     label,
                     kind: CompletionKind::Property,
-                    detail: Some(format!("alias for {target_path}.{property}")),
+                    detail: Some(format!("{prefix_label} {target_path}.{property}")),
                     detail_message: None,
                     documentation: None,
                     insert_text: None,
@@ -224,6 +230,16 @@ pub(super) fn argument_completions(
         return label_completions(symbols);
     };
     let Some(callable) = callable_for(callee, symbols, manifest) else {
+        if let Some(items) = actor_constructor_argument_completions(
+            symbols,
+            manifest,
+            callee,
+            argument_index,
+            current_name,
+            supplied_names,
+        ) {
+            return items;
+        }
         return label_completions(symbols);
     };
     let parameter = current_name
@@ -557,4 +573,84 @@ pub(super) fn actor_completions(symbols: &SymbolTable) -> Vec<CompletionItem> {
             insert_text: None,
         })
         .collect()
+}
+
+fn actor_constructor_argument_completions(
+    symbols: &SymbolTable,
+    manifest: &ExtensionManifest,
+    callee: &str,
+    argument_index: usize,
+    current_name: Option<&str>,
+    supplied_names: &[String],
+) -> Option<Vec<CompletionItem>> {
+    if let Some(component) = symbols.components.get(callee) {
+        if let Some(prop_name) = current_name {
+            let mut items =
+                value_for_property(&Some(prop_name.to_string()), Some(callee), None, symbols);
+            items.extend(label_completions(symbols));
+            return Some(items);
+        }
+        let mut items = Vec::new();
+        for (idx, param) in component.params.iter().enumerate() {
+            if supplied_names.iter().any(|name| name == &param.name) {
+                continue;
+            }
+            let detail = match &param.param_type {
+                Some(ty) if idx == argument_index => format!("{ty:?} (positional #{})", idx + 1),
+                Some(ty) => format!("{ty:?}"),
+                None if idx == argument_index => format!("positional #{}", idx + 1),
+                None => "Parameter".to_string(),
+            };
+            items.push(CompletionItem {
+                label: param.name.clone(),
+                kind: CompletionKind::Parameter,
+                detail: Some(detail),
+                detail_message: None,
+                documentation: None,
+                insert_text: Some(format!("{}: ", param.name)),
+            });
+        }
+        items.extend(label_completions(symbols));
+        return Some(items);
+    }
+
+    if let Some(pos_keys) = animatix_core::builtins::positional_keys_for_type(callee) {
+        if let Some(prop_name) = current_name {
+            let mut items =
+                value_for_property(&Some(prop_name.to_string()), Some(callee), None, symbols);
+            items.extend(label_completions(symbols));
+            return Some(items);
+        }
+        let mut items = Vec::new();
+        if let Some(&key) = pos_keys.get(argument_index)
+            && !supplied_names.iter().any(|name| name == key)
+        {
+            items.push(CompletionItem {
+                label: key.to_string(),
+                kind: CompletionKind::Parameter,
+                detail: Some(format!("Positional argument #{} of {callee}", argument_index + 1)),
+                detail_message: None,
+                documentation: property_documentation(key).map(str::to_string),
+                insert_text: Some(format!("{key}: ")),
+            });
+        }
+        for prop in property_completions(
+            symbols,
+            Some(callee),
+            manifest,
+            None,
+            animatix_core::actor_query::Access::Declare,
+            "",
+        ) {
+            if !supplied_names.iter().any(|name| name == &prop.label)
+                && !items.iter().any(|item| item.label == prop.label)
+            {
+                items.push(prop);
+            }
+        }
+        items.extend(label_completions(symbols));
+        return Some(items);
+    }
+
+    None
 }

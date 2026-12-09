@@ -51,6 +51,7 @@ pub(crate) mod handoff;
 mod targets;
 
 use animatix_core::builtins::callable::TimelineBuiltin as BuiltinActionKind;
+pub(crate) use dispatch::apply_action_timing_defaults;
 use dispatch::execute_action;
 use guards::push_unknown_action_diagnostic;
 #[cfg(test)]

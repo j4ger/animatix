@@ -49,6 +49,7 @@ fn move_animates_motion_offset_to_target_value() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![
             circle_decl("badge"),
             move_action("badge", Expr::Tuple(vec![Expr::Num(120.0), Expr::Num(-30.0)])),
@@ -70,6 +71,7 @@ fn rotate_animates_rotation_track_over_duration() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![
             circle_decl("badge"),
             rotate_action("badge", Expr::Num(std::f64::consts::FRAC_PI_2)),
@@ -91,6 +93,7 @@ fn scale_animates_scale_track_over_duration() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![circle_decl("badge"), scale_action("badge", Expr::Num(1.5))],
         span: None,
     }];
@@ -109,6 +112,7 @@ fn shift_animates_motion_offset_over_duration() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![
             circle_decl("badge"),
             shift_action("badge", Expr::Tuple(vec![Expr::Num(40.0), Expr::Num(-24.0)])),
@@ -139,6 +143,7 @@ fn motion_actions_reject_invalid_modifier_values() {
         let ast = vec![Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: vec![circle_decl("badge"), action("badge", invalid_value)],
             span: None,
         }];
@@ -160,6 +165,7 @@ fn shift_preserves_layout_managed_targets() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![
             Stmt::ActorDecl {
                 is_pub: false,
@@ -167,6 +173,7 @@ fn shift_preserves_layout_managed_targets() {
                 label: "row".to_string(),
                 array_index: None,
                 ty: "Row".to_string(),
+                positional_args: vec![],
                 props: vec![Property {
                     name: "gap".to_string(),
                     value: Expr::Num(20.0),
@@ -179,6 +186,7 @@ fn shift_preserves_layout_managed_targets() {
                     label: "child".to_string(),
                     array_index: None,
                     ty: "Ellipse".to_string(),
+                    positional_args: vec![],
                     props: vec![Property {
                         name: "size".to_string(),
                         value: Expr::Tuple(vec![Expr::Num(40.0), Expr::Num(40.0)]),

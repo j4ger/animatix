@@ -348,10 +348,45 @@ impl<'s> Placement<'s> {
         span: Option<Span>,
         value_span: Option<ByteSpan>,
     ) {
-        let path = target.iter().map(TargetSegment::label_str).collect::<Vec<_>>().join(".");
+        let (path, resolved_prop) = if target.is_empty() {
+            let Some(info) = self.targets.get(property) else {
+                return;
+            };
+            let Some(value_prop) = animatix_core::builtins::value_prop_for_type(&info.ty) else {
+                return;
+            };
+            (property.to_string(), value_prop)
+        } else if property.is_empty() {
+            let path = target.iter().map(TargetSegment::label_str).collect::<Vec<_>>().join(".");
+            let Some(info) = self.targets.get(&path) else {
+                return;
+            };
+            let Some(value_prop) = animatix_core::builtins::value_prop_for_type(&info.ty) else {
+                return;
+            };
+            (path, value_prop)
+        } else {
+            (
+                target.iter().map(TargetSegment::label_str).collect::<Vec<_>>().join("."),
+                property,
+            )
+        };
         let Some(info) = self.targets.get(&path).cloned() else {
+            if let Some(space_path) = path.strip_suffix(".view")
+                && let Some(space_info) = self.targets.get(space_path).cloned()
+            {
+                self.check_view_subfield_assignment(
+                    space_path,
+                    &space_info,
+                    resolved_prop,
+                    value,
+                    span,
+                    value_span,
+                );
+            }
             return;
         };
+        let property = animatix_core::builtins::canonical_property_alias(&info.ty, resolved_prop);
         self.record_property_type(Some(info.domain), &info.ty, property, value_span);
         let actor = Actor::builtin(&info.ty, Some(info.domain));
         let access = if self.in_always {
@@ -438,10 +473,86 @@ impl<'s> Placement<'s> {
             );
         }
     }
+
+    fn check_view_subfield_assignment(
+        &mut self,
+        space_path: &str,
+        info: &Target,
+        subfield: &str,
+        value: &Expr,
+        span: Option<Span>,
+        value_span: Option<ByteSpan>,
+    ) {
+        let subject = format!("{space_path}.view.{subfield}");
+        if info.ty != "Space3D" {
+            self.diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!("view.{subfield} requires a Space3D actor, found {}", info.ty),
+                )
+                .with_subject(subject)
+                .with_ast_span(span)
+                .with_byte_span(value_span),
+            );
+            return;
+        }
+        if !matches!(subfield, "azimuth_deg" | "pitch_deg" | "distance") {
+            self.diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Space3D.view has no sub-field '{subfield}'; expected azimuth_deg, pitch_deg, or distance"
+                    ),
+                )
+                .with_subject(subject)
+                .with_ast_span(span)
+                .with_byte_span(value_span),
+            );
+            return;
+        }
+        if let Some(vspan) = value_span
+            && !self.expanded
+        {
+            self.types.insert(vspan.start, Type::Num);
+        }
+        let message = match subfield {
+            "azimuth_deg" if number(value).is_some_and(|n| !(n as f32).is_finite()) => {
+                Some("Camera azimuth must be finite")
+            },
+            "pitch_deg"
+                if number(value).is_some_and(|n| !(n as f32).is_finite() || n.abs() > 90.) =>
+            {
+                Some("Camera pitch must be within -90..90 degrees")
+            },
+            "distance"
+                if number(value).is_some_and(|n| {
+                    n <= 0. || !(n as f32).is_finite() || !(n.recip() as f32).is_finite()
+                }) =>
+            {
+                Some("Perspective distance must be positive and finite")
+            },
+            _ => None,
+        };
+        if let Some(message) = message {
+            self.diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    message,
+                )
+                .with_subject(subject)
+                .with_ast_span(span)
+                .with_byte_span(value_span),
+            );
+        }
+    }
     fn declaration(
         &mut self,
         label: Option<&str>,
         ty: &str,
+        positional_args: &[crate::ast::PositionalArg],
         props: &[Property],
         children: &[InlineItem],
     ) {
@@ -450,6 +561,7 @@ impl<'s> Placement<'s> {
             let stmt = Stmt::ActorDecl {
                 label: instance.into(),
                 ty: ty.into(),
+                positional_args: positional_args.to_vec(),
                 props: props.to_vec(),
                 children: children.to_vec(),
                 is_pub: false,
@@ -485,6 +597,19 @@ impl<'s> Placement<'s> {
             self.expanded = false;
             return;
         }
+        let (resolved_props, _) = crate::positional::resolve_actor_positional_args(
+            ty,
+            positional_args,
+            props,
+            None,
+            label.unwrap_or(ty),
+            self.span,
+            DiagnosticPhase::Build,
+        );
+        let (canonical_ty, normalized_props) =
+            crate::positional::normalize_actor_decl_type_and_props(ty, resolved_props);
+        let ty = canonical_ty.as_str();
+        let props = normalized_props.as_slice();
         let old = self.domain;
         let known = animatix_core::builtins::caps_for_type(ty).is_some();
         let role = role_for_type(ty);
@@ -596,6 +721,21 @@ impl<'s> Placement<'s> {
             self.path.push(label.into());
         }
         self.domain = role.child_domain().or_else(|| known.then_some(domain).flatten());
+        self.visit_declaration_children(ty, role, domain, children);
+        if label.is_some() {
+            self.path.pop();
+        }
+        self.depth_order = old_order;
+        self.domain = old;
+    }
+
+    fn visit_declaration_children(
+        &mut self,
+        ty: &str,
+        role: SpatialRole,
+        domain: Option<Domain>,
+        children: &[InlineItem],
+    ) {
         let mut seen = HashSet::new();
         let face_slots = role.face_slots();
         for child in children {
@@ -629,11 +769,6 @@ impl<'s> Placement<'s> {
                 self.visit_inline_item(child);
             }
         }
-        if label.is_some() {
-            self.path.pop();
-        }
-        self.depth_order = old_order;
-        self.domain = old;
     }
 }
 impl<'a> AstVisitor<'a> for Placement<'_> {
@@ -642,6 +777,7 @@ impl<'a> AstVisitor<'a> for Placement<'_> {
             Stmt::ActorDecl {
                 label,
                 ty,
+                positional_args,
                 props,
                 children,
                 span,
@@ -649,12 +785,19 @@ impl<'a> AstVisitor<'a> for Placement<'_> {
             } => {
                 let old = self.span;
                 self.span = *span;
-                self.declaration(Some(label), ty, props, children);
+                self.declaration(Some(label), ty, positional_args, props, children);
                 self.span = old;
             },
-            Stmt::Expr(expression, span) => {
+            Stmt::Expr {
+                expr: expression,
+                modifiers,
+                span,
+            } => {
                 let old = std::mem::replace(&mut self.span, *span);
                 self.visit_expr(expression);
+                for modifier in modifiers {
+                    self.visit_modifier(modifier);
+                }
                 self.span = old;
             },
             Stmt::Assignment {
@@ -708,17 +851,19 @@ impl<'a> AstVisitor<'a> for Placement<'_> {
         match item {
             InlineItem::Anonymous {
                 ty,
+                positional_args,
                 props,
                 children,
                 ..
-            } => self.declaration(None, ty, props, children),
+            } => self.declaration(None, ty, positional_args, props, children),
             InlineItem::Labeled {
                 label,
                 ty,
+                positional_args,
                 props,
                 children,
                 ..
-            } => self.declaration(Some(label), ty, props, children),
+            } => self.declaration(Some(label), ty, positional_args, props, children),
             _ => walk_inline_item(self, item),
         }
     }

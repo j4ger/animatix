@@ -118,15 +118,26 @@ pub(super) fn parse_placeholder(template: &str, open: usize) -> Placeholder {
 pub(crate) fn unsupported_specifiers(template: &str) -> Vec<String> {
     let mut issues = Vec::new();
     let mut byte_pos = 0;
-    while let Some(open) = template[byte_pos..].find('{') {
-        let open = byte_pos + open;
-        match parse_placeholder(template, open) {
-            Placeholder::Subst { close, .. } => byte_pos = close + 1,
-            Placeholder::Unsupported { close, spec } => {
-                issues.push(spec);
-                byte_pos = close + 1;
-            },
-            Placeholder::Unterminated => break,
+    let bytes = template.as_bytes();
+    while let Some(offset) = template[byte_pos..].find(['{', '}']) {
+        let brace = byte_pos + offset;
+        if bytes[brace] == b'{' {
+            if bytes.get(brace + 1) == Some(&b'{') {
+                byte_pos = brace + 2;
+                continue;
+            }
+            match parse_placeholder(template, brace) {
+                Placeholder::Subst { close, .. } => byte_pos = close + 1,
+                Placeholder::Unsupported { close, spec } => {
+                    issues.push(spec);
+                    byte_pos = close + 1;
+                },
+                Placeholder::Unterminated => break,
+            }
+        } else if bytes.get(brace + 1) == Some(&b'}') {
+            byte_pos = brace + 2;
+        } else {
+            byte_pos = brace + 1;
         }
     }
     issues
@@ -140,42 +151,57 @@ pub(super) fn eval_format(args: &[Value]) -> Result<Value, EvalError> {
         return Ok(Value::Str(String::new()));
     };
     let template: &str = template;
+    let bytes = template.as_bytes();
     let mut output = String::with_capacity(template.len() + 16);
     let mut byte_pos = 0;
     let mut arg_index = 0;
-    while let Some(open) = template[byte_pos..].find('{') {
-        let open = byte_pos + open;
-        output.push_str(&template[byte_pos..open]);
-        match parse_placeholder(template, open) {
-            Placeholder::Subst { close, spec } if arg_index < rest.len() => {
-                output.push_str(&format_value(&rest[arg_index], spec));
-                arg_index += 1;
-                byte_pos = close + 1;
-            },
-            Placeholder::Subst { close, .. } => {
-                // No value left for this placeholder — keep it literal so
-                // over-`{}`-ing a template is visible rather than silent.
-                output.push_str(&template[open..=close]);
-                byte_pos = close + 1;
-            },
-            Placeholder::Unsupported { close, .. } => {
-                // The build pass warns with the actor and specifier. Render
-                // the value with default formatting instead of leaving brace
-                // syntax in the output; with no value left, keep the braces
-                // visible as the over-placeholder signal.
-                if arg_index < rest.len() {
-                    output.push_str(&format_value(&rest[arg_index], FormatSpec::Default));
+    while let Some(offset) = template[byte_pos..].find(['{', '}']) {
+        let brace = byte_pos + offset;
+        output.push_str(&template[byte_pos..brace]);
+        if bytes[brace] == b'{' {
+            if bytes.get(brace + 1) == Some(&b'{') {
+                output.push('{');
+                byte_pos = brace + 2;
+                continue;
+            }
+            match parse_placeholder(template, brace) {
+                Placeholder::Subst { close, spec } if arg_index < rest.len() => {
+                    output.push_str(&format_value(&rest[arg_index], spec));
                     arg_index += 1;
-                } else {
-                    output.push_str(&template[open..=close]);
-                }
-                byte_pos = close + 1;
-            },
-            Placeholder::Unterminated => {
-                // Unterminated brace: emit the rest of the template literally.
-                output.push_str(&template[open..]);
-                byte_pos = template.len();
-            },
+                    byte_pos = close + 1;
+                },
+                Placeholder::Subst { close, .. } => {
+                    // No value left for this placeholder — keep it literal so
+                    // over-`{}`-ing a template is visible rather than silent.
+                    output.push_str(&template[brace..=close]);
+                    byte_pos = close + 1;
+                },
+                Placeholder::Unsupported { close, .. } => {
+                    // The build pass warns with the actor and specifier. Render
+                    // the value with default formatting instead of leaving brace
+                    // syntax in the output; with no value left, keep the braces
+                    // visible as the over-placeholder signal.
+                    if arg_index < rest.len() {
+                        output.push_str(&format_value(&rest[arg_index], FormatSpec::Default));
+                        arg_index += 1;
+                    } else {
+                        output.push_str(&template[brace..=close]);
+                    }
+                    byte_pos = close + 1;
+                },
+                Placeholder::Unterminated => {
+                    // Unterminated brace: emit the rest of the template literally.
+                    output.push_str(&template[brace..]);
+                    byte_pos = template.len();
+                },
+            }
+        } else {
+            output.push('}');
+            byte_pos = if bytes.get(brace + 1) == Some(&b'}') {
+                brace + 2
+            } else {
+                brace + 1
+            };
         }
     }
     output.push_str(&template[byte_pos..]);

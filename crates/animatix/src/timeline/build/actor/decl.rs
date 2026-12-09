@@ -260,6 +260,9 @@ impl Timeline {
         } = self.seed_declaration_property_state(label, ty, props, &eval_env, &caps, diagnostics);
 
         let timing = self.declaration_timing(label, modifiers, time_ms, diagnostics);
+        if timing.duration_ms > 0.0 || timing.delay_ms > 0.0 {
+            self.record_block_end_ms(time_ms + timing.delay_ms + timing.duration_ms);
+        }
         let (t_start_ms, t_end_ms, easing) = (timing.t_start_ms, timing.t_end_ms, timing.easing);
         self.apply_scheme_default_colors(
             ty,
@@ -317,13 +320,12 @@ impl Timeline {
 
         self.warn_layout_managed_position(label, parent_label, &extracted, props, diagnostics);
 
-        let position_binding = resolve_position_binding_with_lookup_diagnostic(
-            extracted.at_expr.as_ref(),
-            extracted.anchor_expr.as_ref(),
-            extracted.offset_expr.as_ref(),
-            &eval_env,
-            diagnostics,
+        let position_binding = self.resolve_declaration_position_binding(
             label,
+            props,
+            &eval_env,
+            t_start_ms,
+            diagnostics,
         );
 
         let frame = self.begin_actor_decl(label, ty, props, decl_span);
@@ -409,10 +411,11 @@ impl Timeline {
             easing,
             morph_options,
             ..
-        } = parse_timing_modifiers(
+        } = self.resolve_timing_modifiers(
             modifiers,
             ModifierHost::ActorDeclaration,
             Some(label),
+            None,
             diagnostics,
         );
         let t_start_ms = (time_ms + delay_ms) as u64;

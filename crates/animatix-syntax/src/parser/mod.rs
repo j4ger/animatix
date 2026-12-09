@@ -48,6 +48,7 @@
 //! - The parser test corpus lives in `crates/animatix-syntax/src/parser/tests.rs`;
 //!   it is the authority on accepted syntax.
 
+pub(crate) mod actor_args;
 mod api;
 mod comments;
 pub(crate) mod common;
@@ -56,9 +57,12 @@ mod entry;
 mod error;
 pub(crate) mod expr;
 pub(crate) mod inline;
+pub(crate) mod interpolation;
 pub(crate) mod stmt;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_extra;
 pub(crate) mod token_parser;
 pub(crate) mod top_level;
 

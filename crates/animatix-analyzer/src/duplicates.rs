@@ -305,6 +305,7 @@ fn statement_bodies(stmt: &Stmt) -> Option<Vec<&[Stmt]>> {
     use animatix_syntax::ast::Stmt as S;
     match stmt {
         S::RelativeKeyframe { body, .. }
+        | S::RelativeEndKeyframe { body, .. }
         | S::Sequence { body, .. }
         | S::Stagger { body, .. }
         | S::Always { body, .. }

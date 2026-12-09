@@ -570,3 +570,52 @@ component Part(show: Bool) {
         }
     }
 }
+
+#[test]
+fn component_wrapper_size_resolves_body_let_bindings_before_layout_specs() {
+    use crate::timeline::taffy_layout::{ChildSizeSpec, SizeSpec};
+
+    let BuildTarget::SingleScene(timeline) = build(
+        r#"
+config { canvas: (640, 360) }
+component Strip(width: Num, depth: Num = 9) {
+  strip: Rect((width, depth))
+}
+component PrintCard() {
+  let extent = (136, 100)
+  edge: Strip, at: (0, extent[1] / 2), width: extent[0], opacity: 0
+  board: Rect(extent)
+}
+component DirectCard(w: Num) {
+  let extent = (w, 50)
+  board: Rect(extent)
+}
+component OuterCard(w: Num) {
+  inner: DirectCard(w)
+}
+#0s
+  prints: Row, at: center, gap: 16 {
+    first: PrintCard
+    second: PrintCard
+  }
+  direct_a: DirectCard(100)
+  direct_b: DirectCard(200)
+  outer: OuterCard(160)
+"#,
+    ) else {
+        panic!("single scene")
+    };
+
+    let spec_of = |label: &str| {
+        let id = timeline.get_entity_id(label).unwrap_or_else(|| panic!("missing '{label}'"));
+        timeline.world.geometry(id).size_spec
+    };
+    assert_eq!(
+        spec_of("first"),
+        Some(ChildSizeSpec::from_parts(SizeSpec::Fixed(136.0), SizeSpec::Fixed(9.0))),
+    );
+    assert_eq!(spec_of("second"), spec_of("first"));
+    assert_eq!(spec_of("direct_a"), Some(ChildSizeSpec::fixed([50.0, 25.0])));
+    assert_eq!(spec_of("direct_b"), Some(ChildSizeSpec::fixed([100.0, 25.0])));
+    assert_eq!(spec_of("outer"), Some(ChildSizeSpec::fixed([80.0, 25.0])));
+}

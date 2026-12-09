@@ -152,6 +152,21 @@ pub enum LabelKind {
     Component,
 }
 
+/// Information about a `pub` or `pub default` property export on a component.
+#[derive(Debug, Clone)]
+pub struct PublicPropInfo {
+    /// Exported property name (alias if given, otherwise source property name).
+    pub export_name: String,
+    /// Relative part path inside the component (without leading `self`).
+    pub target: Vec<String>,
+    /// Property name on the target part.
+    pub property: String,
+    /// Whether declared with `pub default`.
+    pub is_default: bool,
+    /// Inferred expected type of the exported property, if resolvable.
+    pub ty: Option<typing::Type>,
+}
+
 /// Information about a component definition.
 #[derive(Debug, Clone)]
 pub struct ComponentInfo {
@@ -159,6 +174,10 @@ pub struct ComponentInfo {
     pub name: String,
     /// The list of parameters for this component.
     pub params: Vec<ParamInfo>,
+    /// Exported public properties (`pub [default] self.<child>.<prop> [as <alias>]`).
+    pub public_props: Vec<PublicPropInfo>,
+    /// Explicit default exported property (`pub default ...`), if declared.
+    pub default_prop: Option<PublicPropInfo>,
     /// The 1-based line number of the declaration.
     pub line: usize,
     /// The 1-based UTF-16 column number of the declaration (LSP position).

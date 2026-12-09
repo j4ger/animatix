@@ -1,7 +1,7 @@
 // Insert 3 into the sorted row [2, 4, 5].
 import "../templates/layout.amx"
 
-config { style: "compact", colorscheme: "paper", canvas_size: (960, 540), duration: 12.5 }
+config { style: "compact", colorscheme: "paper", canvas: (960, 540), ease: in_out, tail: 1.85s }
 
 let card_size = (172, 116)
 let spacing = 220
@@ -9,44 +9,44 @@ let row_y = 350
 let compare_y = row_y - card_size[1] - 40
 let sorted_keys = {"2", "4", "5"}
 let slot_count = sorted_keys.length + 1
-let slot = (index, y) => (scene_width / 2 + (index - (slot_count - 1) / 2) * spacing, y)
+let slot = (index, y) => (w / 2 + (index - (slot_count - 1) / 2) * spacing, y)
 
 #0s
   paper: Backdrop, tint: surface.primary, center: (0.25, 0.22), strength: 0.72
-  caption: SceneCaption, level: title, placement: (scene_width / 2, 91), text: "Where does 3 fit?"
+  caption: SceneCaption("Where does 3 fit?"), level: title, placement: (w / 2, 91)
   for i in range(0, slot_count) {
-    let center = slot(i, row_y + card_size[1] / 2 + 18)
+    let slot_center = slot(i, row_y + card_size[1] / 2 + 18)
     let half = card_size[0] / 2 - 6
-    marker[i]: Line, from: center - (half, 0), to: center + (half, 0),
+    marker[i]: Line(slot_center - (half, 0), slot_center + (half, 0)),
       stroke: text.muted, stroke_width: 2, opacity: 0.65
   }
   for value, i in sorted_keys {
-    sorted[i]: SequenceTile, extent: card_size, value: value, at: slot(i, row_y)
+    sorted[i]: SequenceTile(value, card_size), at: slot(i, row_y)
   }
-  key: SequenceTile, extent: card_size, value: "3", at: slot(3, compare_y + 28), face: lerp_color_oklab(surface.primary, accent.success, 0.24)
+  key: SequenceTile("3", card_size), at: slot(3, compare_y + 28), face: lerp_color_oklab(surface.primary, accent.success, 0.24)
 
-#0.7s
-  key.at = slot(3, compare_y) [1s, ease: ease_out]
+#>0.7s
+  key.at = slot(3, compare_y) [1s, out]
 
-#2.2s
-  caption.text = "Compare 3 with 5."
-  key.at = slot(2, compare_y) [1.1s, ease: ease_in_out]
+#>0.5s
+  caption = "Compare 3 with 5."
+  key.at = slot(2, compare_y) [1.1s]
 
-#3.7s
-  caption.text = "5 is larger. Move it right."
-  sorted[2].at = slot(3, row_y) [1.25s, ease: ease_in_out]
+#>0.4s
+  caption = "5 is larger. Move it right."
+  sorted[2].at = slot(3, row_y) [1.25s]
 
-#5.4s
-  caption.text = "Now compare 3 with 4."
-  key.at = slot(1, compare_y) [1.1s, ease: ease_in_out]
+#>0.45s
+  caption = "Now compare 3 with 4."
+  key.at = slot(1, compare_y) [1.1s]
 
-#6.95s
-  caption.text = "4 is larger too. Move it right."
-  sorted[1].at = slot(2, row_y) [1.25s, ease: ease_in_out]
+#>0.45s
+  caption = "4 is larger too. Move it right."
+  sorted[1].at = slot(2, row_y) [1.25s]
 
-#8.7s
-  caption.text = "3 is larger than 2. Fill the gap."
-  key.at = slot(1, row_y) [1.5s, ease: ease_in_out]
+#>0.5s
+  caption = "3 is larger than 2. Fill the gap."
+  key.at = slot(1, row_y) [1.5s]
 
-#10.65s
-  caption.text = "The row is sorted."
+#>0.45s
+  caption = "The row is sorted."

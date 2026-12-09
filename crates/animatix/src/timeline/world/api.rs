@@ -139,6 +139,18 @@ impl World {
             .insert(alias, (target, property));
     }
 
+    /// Register the default direct-assignment target on a component instance entity.
+    pub(crate) fn set_default_public_prop(
+        &mut self,
+        id: EntityId,
+        target: EntityId,
+        property: String,
+    ) {
+        self.public_props
+            .get_or_insert_with(id, PublicPropsComponent::default)
+            .default_prop = Some((target, property));
+    }
+
     /// Borrow an entity's coordinate frame, when it is a plot host.
     #[inline(always)]
     pub fn coordinate_frame(&self, id: EntityId) -> Option<&CoordinateFrameComponent> {

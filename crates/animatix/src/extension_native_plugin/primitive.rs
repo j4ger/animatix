@@ -90,6 +90,8 @@ impl NativePrimitiveAdapter {
             plot: None,
             doc: "",
             default_stub: None,
+            positional_keys: &[],
+            value_prop: None,
         };
         Some(Self {
             type_name,

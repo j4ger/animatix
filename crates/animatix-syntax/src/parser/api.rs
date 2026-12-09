@@ -166,5 +166,13 @@ fn parser_impl<'src>(
         source_index.clone(),
     );
     let transitions = common::modifiers(common::modifier(expr.clone(), common::time(), true));
-    top_level::parser(stmt, property, transitions, common::time_with_expr(expr), source_index)
+    top_level::parser(
+        stmt,
+        property,
+        modifiers,
+        transitions,
+        expr.clone(),
+        common::time_with_expr(expr),
+        source_index,
+    )
 }

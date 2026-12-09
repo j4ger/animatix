@@ -68,7 +68,9 @@ fn drops_when_empty(stmt: &Stmt) -> bool {
 /// hand-written rebuild so diagnostics never point at stale offsets.
 fn clear_span_for_rebuilt(stmt: &mut Stmt, preserve_keyframe_spans: bool) {
     match stmt {
-        Stmt::Keyframe { span, .. } | Stmt::RelativeKeyframe { span, .. }
+        Stmt::Keyframe { span, .. }
+        | Stmt::RelativeKeyframe { span, .. }
+        | Stmt::RelativeEndKeyframe { span, .. }
             if !preserve_keyframe_spans =>
         {
             *span = None

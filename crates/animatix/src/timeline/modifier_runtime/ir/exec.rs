@@ -57,6 +57,7 @@ pub(super) fn write_static_override(
 ) {
     // Object fields take precedence over actor properties. Actor lookup then
     // resolves authored child paths to the ECS label used by frame rendering.
+    let mut effective_property: std::borrow::Cow<'_, str> = std::borrow::Cow::Borrowed(property);
     let label = if let Some((root, rest)) = target_key.split_once('.') {
         let path: Vec<_> = rest.split('.').map(str::to_string).collect();
         if env.set_object_path(&path, root, property, value.clone()) {
@@ -69,7 +70,25 @@ pub(super) fn write_static_override(
             }
             let segments: smallvec::SmallVec<[&str; 4]> =
                 std::iter::once(root).chain(path.iter().map(String::as_str)).collect();
-            world.resolve_path(&segments)
+            if let Some(resolved) = world.resolve_path(&segments) {
+                return Some(resolved);
+            }
+            // Rewrite `<space3d>.view.<sub_field>` onto the Space3D entity.
+            if segments.len() >= 2 && segments.last() == Some(&"view") {
+                let prefix = &segments[..segments.len() - 1];
+                let space_label = (prefix.len() == 1 && world.get_id(prefix[0]).is_some())
+                    .then(|| prefix[0].to_string())
+                    .or_else(|| world.resolve_path(prefix));
+                if let Some(space_label) = space_label
+                    && world
+                        .get_id(&space_label)
+                        .is_some_and(|id| world.actor_type(id) == "Space3D")
+                {
+                    effective_property = std::borrow::Cow::Owned(format!("view.{property}"));
+                    return Some(space_label);
+                }
+            }
+            None
         })
     } else {
         if env.set_object_field(target_key, property, value.clone()) {
@@ -78,8 +97,8 @@ pub(super) fn write_static_override(
         None
     };
     let target = label.as_deref().unwrap_or(target_key);
-    record_override(overrides, target, property, &value);
-    apply_override_incremental(env, target, property, value);
+    record_override(overrides, target, &effective_property, &value);
+    apply_override_incremental(env, target, &effective_property, value);
 }
 
 pub(super) fn evaluate(
@@ -164,6 +183,7 @@ pub(crate) fn execute_stmt(
                     index,
                     property,
                     value,
+                    geometry,
                 );
             }
         },
@@ -219,6 +239,7 @@ pub(super) fn modifier_index(base: &str, index: Value) -> Option<usize> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn write_indexed_override(
     env: &mut Environment,
     overrides: &mut ModifierOverrides,
@@ -227,6 +248,7 @@ pub(super) fn write_indexed_override(
     index: usize,
     property: &str,
     value: Value,
+    geometry: Option<ModifierGeometry<'_>>,
 ) {
     OVERRIDE_LABEL.with_borrow_mut(|label_buf| {
         label_buf.clear();
@@ -240,6 +262,20 @@ pub(super) fn write_indexed_override(
             } else {
                 label_buf.push_str(segment);
             }
+        }
+        if let Some(geometry) = geometry
+            && geometry.timeline.world.get_id(label_buf).is_none()
+            && let Some(space_label) = label_buf.strip_suffix(".view")
+            && geometry
+                .timeline
+                .world
+                .get_id(space_label)
+                .is_some_and(|id| geometry.timeline.world.actor_type(id) == "Space3D")
+        {
+            let sub_prop = format!("view.{property}");
+            record_override(overrides, space_label, &sub_prop, &value);
+            apply_override_incremental(env, space_label, &sub_prop, value);
+            return;
         }
         record_override(overrides, label_buf, property, &value);
         apply_override_incremental(env, label_buf, property, value);

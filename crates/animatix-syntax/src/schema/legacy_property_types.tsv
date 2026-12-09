@@ -219,3 +219,7 @@
 216	unit_scale	Num
 217	node	Str
 218	relative_to	Actor(Actor)
+219	above	Actor(Actor)
+220	below	Actor(Actor)
+221	left_of	Actor(Actor)
+222	right_of	Actor(Actor)

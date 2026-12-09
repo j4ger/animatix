@@ -68,7 +68,7 @@ impl Analyzer {
         // Import spans come from the string literal path token, not an
         // identifier occurrence, so resolve them from the token stream.
         for token in tokens {
-            if let TokenKind::Str(path) = &token.kind {
+            if let TokenKind::Str(path) | TokenKind::RawStr(path) = &token.kind {
                 let span = span_from_index(index, token.span);
                 for info in &mut table.imports {
                     if &info.path == path && info.span.is_none() {

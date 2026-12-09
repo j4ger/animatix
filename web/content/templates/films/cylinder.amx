@@ -1,9 +1,9 @@
-pub let bench = hex_color("14292e")
-let steel = hex_color("89a5ab")
-let shell = hex_color("53828a")
-let brass = hex_color("ffbd65")
-let ivory = hex_color("f8edd0")
-pub let bench_view = ortho(azimuth_deg:-56,pitch_deg:12)
+pub let bench = #14292e
+let steel = #89a5ab
+let shell = #53828a
+let brass = #ffbd65
+let ivory = #f8edd0
+pub let bench_view = ortho(-56, 12)
 pub let model_center = (284,225)
 pub let model_scale = 1.53
 pub let open_cut = 0
@@ -37,24 +37,24 @@ pub component CylinderBench(travel_mm: Num) {
     moving: RodAssembly
   }
   drawing: Group, at:(563,210) {
-    heading: Text, at:(0,-119), text:"SIDE ELEVATION", font_size:16, letter_spacing:2, color:steel
+    heading: Text("SIDE ELEVATION"), at:(0,-119), font_size:16, letter_spacing:2, color:steel
     wall: Path, fill_opacity:0, stroke:steel, stroke_width:2,
       commands:{move_to(-10,-62),line_to(-46,-62),line_to(-46,92),line_to(46,92),line_to(46,-62),line_to(10,-62)}
     original: Group, opacity:0 {
-      stem_trace: Rect, at:(0,-52), size:(18,110), fill_opacity:0, stroke:steel, stroke_width:1
-      disk_trace: Rect, at:(0,9), size:(72,13), fill_opacity:0, stroke:brass, stroke_width:1
+      stem_trace: Rect((18,110)), at:(0,-52), fill_opacity:0, stroke:steel, stroke_width:1
+      disk_trace: Rect((72,13)), at:(0,9), fill_opacity:0, stroke:brass, stroke_width:1
     }
     slider: Group {
-      stem_face: Rect, at:(0,-52), size:(18,110), color:steel
-      disk_face: Rect, at:(0,9), size:(72,13), color:brass, opacity:0
+      stem_face: Rect((18,110)), at:(0,-52), color:steel
+      disk_face: Rect((72,13)), at:(0,9), color:brass, opacity:0
     }
     gauge: Group, at:(68,9), opacity:0 {
       for h,i in {0,travel_mm} {
-        tick[i]: Line, from:(-8,h), to:(8,h), stroke:brass, stroke_width:2
+        tick[i]: Line((-8,h), (8,h)), stroke:brass, stroke_width:2
       }
-      span: Line, from:(0,0), to:(0,travel_mm), stroke:brass, stroke_width:2
-      label: Text, at:(16,travel_mm/2), text_anchor:"left", text:format("{} mm",travel_mm), font_size:24, font_weight:600, color:ivory
+      span: Line((0,0), (0,travel_mm)), stroke:brass, stroke_width:2
+      label: Text("{travel_mm} mm"), at:(16,travel_mm/2), text_anchor:"left", font_size:24, font_weight:600, color:ivory
     }
   }
-  caption: Text, at:(400,408), text:"Push the rod. What moves inside?", font_size:25, font_weight:600, color:ivory
+  caption: Text("Push the rod. What moves inside?"), at:(400,408), font_size:25, font_weight:600, color:ivory
 }

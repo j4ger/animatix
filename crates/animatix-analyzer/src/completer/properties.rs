@@ -166,6 +166,9 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "view" => Some(
             "Named view, ortho(azimuth_deg:…, pitch_deg:…), or perspective(azimuth_deg:…, pitch_deg:…, distance:…)",
         ),
+        "azimuth_deg" => Some("Camera azimuth angle in degrees on Space3D.view"),
+        "pitch_deg" => Some("Camera pitch angle in degrees (-90..90) on Space3D.view"),
+        "distance" => Some("Perspective camera distance (positive) on Space3D.view"),
         "mount" => Some("Face orientation of the Plane"),
         "double_sided" => Some("Draw the Plane when seen from behind"),
         "shade" => Some("Matte lighting or flat actor color"),
@@ -174,6 +177,21 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "position" | "at" => Some("Position as (x, y) coordinates"),
         "anchor" => Some("Anchor point for positioning"),
         "offset" => Some("Offset from position"),
+        "above" => {
+            Some("Place this actor above the target actor's bounds (use `gap:` for spacing)")
+        },
+        "below" => {
+            Some("Place this actor below the target actor's bounds (use `gap:` for spacing)")
+        },
+        "left_of" => Some(
+            "Place this actor to the left of the target actor's bounds (use `gap:` for spacing)",
+        ),
+        "right_of" => Some(
+            "Place this actor to the right of the target actor's bounds (use `gap:` for spacing)",
+        ),
+        "gap" => {
+            Some("Spacing in pixels between container children or between relatively placed actors")
+        },
         "scale" => Some("Scale factor (1.0 = normal)"),
         "rotation" => Some("2D rotation in radians (pi / 2 is a quarter turn)"),
         "opacity" => Some("Opacity (0.0 = transparent, 1.0 = opaque)"),
@@ -197,13 +215,13 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "fill" => Some("Fill color"),
         "stroke" => Some("Stroke color"),
         "stroke_width" => Some("Stroke width in pixels"),
-        "size" => Some("Size as (width, height)"),
+        "size" | "extent" => Some("Size as (width, height)"),
         "bounds" => Some("Region (x, y, width, height) for a content filter"),
         "corner_radius" => Some("Corner radius in pixels. A Filter uses it for its backdrop clip."),
         "radius" => Some("Radius for circles/rounded shapes"),
         "start" => Some("Start point as (x, y)"),
         "end" => Some("End point as (x, y)"),
-        "url" => Some("URL for image/svg"),
+        "url" | "src" => Some("URL for image/svg"),
         "text" => Some("Button text"),
         "x_range" => Some("X axis range"),
         "y_range" => Some("Y axis range"),

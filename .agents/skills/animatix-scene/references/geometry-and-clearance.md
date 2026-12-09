@@ -7,11 +7,11 @@ Choose the two points that should stay together, such as a port and a wire endpo
 - **Label and icon.** The [runnable card example](../assets/attached-status.amx) follows the label's right edge. `card_label` is a child name in this template. Prefer a documented attachment point when available and recheck child references after a template change. The built-in stroke icon uses a [24-unit grid with a top-left origin](../../../../docs/primitives.md#icon-names). Aligning its center vertically takes half its displayed grid height.
 - **Shape and terminal.** For a centered circle touching a right edge from outside, shift its center right by its radius. A wire ending at a named port can use that point directly.
 
-Text anchors follow the layout box. On this engine a string replaced inside `always` can change its painted width while keeping its authored box. Reserve space for the widest live reading and inspect the transition at delivery size.
+Text anchors follow the layout box. On this engine a string replaced inside `always` can change its painted width while keeping its authored box. Reserve space for the widest live reading and inspect the transition at delivery size. Relative placement (`above`, `below`, `left_of`, `right_of` with optional `gap`) aligns static or dynamic siblings without manual pixel arithmetic.
 
 ## Nested or transformed placement
 
-For uncameraed screen pixels, x increases rightward and y downward. A standard centered Rect/Ellipse for bounds `[l,r) × [t,b)` uses center `((l+r)/2,(t+b)/2)` and size `(r-l,b-t)`. For a nested or custom-anchored actor, inspect final screen-space bounds using its named instance path. Do not infer them from local coordinates. Use a shared transform or progress for attached parts. Pass a typed Color to component parameters; use `hex_color(...)` for fixed hex colors or `rgb(...)` / `rgba(...)` for computed ones.
+For uncameraed screen pixels, x increases rightward and y downward. A standard centered Rect/Ellipse for bounds `[l,r) × [t,b)` uses center `((l+r)/2,(t+b)/2)` and size `(r-l,b-t)`. For a nested or custom-anchored actor, inspect final screen-space bounds using its named instance path. Do not infer them from local coordinates. Use a shared transform or progress for attached parts. Pass a typed Color to component parameters; use `#ff2d55` (or legacy `hex_color(...)`) for fixed hex colors or `rgb(...)` / `rgba(...)` for computed ones. Keep a single `.at` track in one coordinate domain (`%` vs pixel expressions) across tweens.
 
 ## Protected marks near motion
 
@@ -21,7 +21,7 @@ For straight monotonic travel, project the mark onto the centerline, clamp to th
 
 ## When depth carries the beat
 
-Place the model in a `Space3D`. A model `Group` moves its parts together. A `Plane` or box face carries flat artwork. Use `view:perspective(azimuth_deg:…,pitch_deg:…,distance:…)` for a perspective camera. Model color alpha shows front and rear surfaces in default depth order. Model group opacity controls the combined visibility. For a path through space use a Vec3 `PlotCurve`; for a surface with one height per location use `SurfacePlot`. [Coordinate reference](../../../../docs/spec.md#orthographic-model-spaces) · [Orbiting lamp](../../../../web/content/scenes/space3d.amx) · [Helix](../../../../web/content/scenes/spatial-plot.amx) · [Saddle](../../../../web/content/scenes/spatial-surface.amx)
+Place the model in a `Space3D`. A model `Group` moves its parts together. A `Plane` or box face carries flat artwork. Use `view: perspective(az, pitch, distance)` or `view: ortho(az, pitch)`, and keyframe `space.view.pitch_deg` / `azimuth_deg` / `distance` individually when only one camera axis changes. Model color alpha shows front and rear surfaces in default depth order. Model group opacity controls the combined visibility. For a path through space use a Vec3 `PlotCurve`; for a surface with one height per location use `SurfacePlot`. [Coordinate reference](../../../../docs/spec.md#orthographic-model-spaces) · [Orbiting lamp](../../../../web/content/scenes/space3d.amx) · [Helix](../../../../web/content/scenes/spatial-plot.amx) · [Saddle](../../../../web/content/scenes/spatial-surface.amx)
 
 Give a camera move a visible purpose. To show a shape changing, hold the view while it changes. If another angle reveals where an edge goes, hold the shape there and move the camera. When a second view or readout represents the same quantity, drive both from that quantity. Scrub partway through its change to check agreement, then through the turn to check what becomes visible.
 

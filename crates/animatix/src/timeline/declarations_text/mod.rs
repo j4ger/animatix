@@ -5,9 +5,8 @@ use super::{
     Expr, Modifier, ModifierHost, MorphOptions, ParsedTimingModifiers, Timeline, TrackAccessor,
     Value, apply_explicit_position_binding, evaluate_expr_with_lookup_diagnostic,
     has_non_default_morph_options, parse_color_in_env_with_lookup_diagnostic,
-    parse_timing_modifiers, preserve_discrete_position_state_before,
-    preserve_instant_delayed_value, push_modifier_diagnostic,
-    resolve_position_binding_with_lookup_diagnostic,
+    preserve_discrete_position_state_before, preserve_instant_delayed_value,
+    push_modifier_diagnostic,
 };
 use crate::ast::Property;
 use crate::renderer::error::RenderError;

@@ -138,7 +138,10 @@ pub(super) fn compile(
                 && !targets.contains(*name)
                 && !timeline.env_base.contains_key(*name)
                 && name.as_str() != crate::timeline::env::FRAME_TIME_IDENT
-                && !matches!(name.as_str(), "t" | "scene_width" | "scene_height")
+                && !matches!(
+                    name.as_str(),
+                    "t" | "scene_width" | "scene_height" | "w" | "h" | "center"
+                )
         })
         .cloned()
         .collect();

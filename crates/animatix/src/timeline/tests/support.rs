@@ -206,6 +206,7 @@ pub(crate) fn actor(label: &str, ty: &str, props: Vec<Property>) -> Stmt {
         label: label.to_string(),
         array_index: None,
         ty: ty.to_string(),
+        positional_args: vec![],
         props,
         modifiers: vec![],
         children: vec![],
@@ -217,6 +218,7 @@ pub(crate) fn keyframe(seconds: f64, body: Vec<Stmt>) -> Stmt {
     Stmt::Keyframe {
         cue_group: None,
         time: crate::ast::Time::Seconds(seconds),
+        modifiers: vec![],
         body,
         span: None,
     }

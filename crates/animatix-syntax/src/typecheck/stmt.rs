@@ -32,16 +32,20 @@ impl<'a> TypeEnv<'a> {
                 label,
                 array_index,
                 ty,
+                positional_args,
                 props,
                 children,
+                span,
                 ..
             } => {
                 self.check_actor_decl(
                     label,
                     array_index.is_some(),
                     ty,
+                    positional_args,
                     props,
                     children,
+                    *span,
                     diagnostics,
                 );
             },
@@ -50,6 +54,7 @@ impl<'a> TypeEnv<'a> {
             } => {
                 let ty = typing::infer_expr_type(value, &self.typed);
                 self.typed.bind(name, ty);
+                self.local_vars.insert(name.clone());
                 if let Some(source_name) = value.callable_name()
                     && matches!(value, Expr::Ident(_) | Expr::Path(_) | Expr::QualifiedPath(_))
                 {
@@ -72,9 +77,25 @@ impl<'a> TypeEnv<'a> {
                 }
                 self.check_spanned_expr(value, *span, None, diagnostics);
             },
-            Stmt::Keyframe { body, .. }
-            | Stmt::RelativeKeyframe { body, .. }
-            | Stmt::Sequence { body, .. }
+            Stmt::Keyframe {
+                time,
+                modifiers,
+                body,
+                ..
+            } => self.check_keyframe_stmt(Some(time), modifiers, body, diagnostics),
+            Stmt::RelativeKeyframe {
+                offset,
+                modifiers,
+                body,
+                ..
+            } => self.check_keyframe_stmt(Some(offset), modifiers, body, diagnostics),
+            Stmt::RelativeEndKeyframe {
+                offset,
+                modifiers,
+                body,
+                ..
+            } => self.check_keyframe_stmt(offset.as_ref(), modifiers, body, diagnostics),
+            Stmt::Sequence { body, .. }
             | Stmt::Stagger { body, .. }
             | Stmt::Always { body, .. }
             | Stmt::Scene { body, .. } => {
@@ -108,10 +129,16 @@ impl<'a> TypeEnv<'a> {
                 self.check_expr_calls(iterable, diagnostics);
                 self.check_for_loop(var, index_var, iterable, body, diagnostics);
             },
-            Stmt::Expr(expr, span) => {
-                self.check_expr_calls(expr, diagnostics);
+            Stmt::Expr {
+                expr,
+                modifiers,
+                span,
+            } => {
+                let merged = crate::call_modifiers::merge_call_modifiers(expr, modifiers, *span);
+                diagnostics.extend(merged.diagnostics);
+                self.check_expr_calls(&merged.expr, diagnostics);
                 if self.function_depth > 0
-                    && typing::infer_expr_type(expr, &self.typed) == TypedType::Timeline
+                    && typing::infer_expr_type(&merged.expr, &self.typed) == TypedType::Timeline
                 {
                     diagnostics.push(
                         Diagnostic::error(
@@ -133,8 +160,22 @@ impl<'a> TypeEnv<'a> {
                 value_span,
                 span,
                 ..
-            }
-            | Stmt::ReactiveBinding {
+            } => {
+                self.check_spanned_expr(value, *span, *value_span, diagnostics);
+                if target.is_empty() || property.is_empty() {
+                    self.check_direct_assignment(
+                        target,
+                        property,
+                        value,
+                        *value_span,
+                        *span,
+                        diagnostics,
+                    );
+                } else {
+                    self.check_color_assignment(target, property, value, *value_span, diagnostics);
+                }
+            },
+            Stmt::ReactiveBinding {
                 target,
                 property,
                 value,
@@ -168,28 +209,31 @@ impl<'a> TypeEnv<'a> {
     fn check_stmt_body(&mut self, body: &[Stmt], diagnostics: &mut Vec<Diagnostic>) {
         let previous_aliases = self.function_aliases.clone();
         let previous_callables = self.callables.clone();
+        let previous_locals = self.local_vars.clone();
         for stmt in body {
             self.check_stmt(stmt, diagnostics);
         }
         self.function_aliases = previous_aliases;
         self.callables = previous_callables;
+        self.local_vars = previous_locals;
     }
 
     /// Check an actor declaration: label/type bookkeeping, component props, children.
+    #[allow(clippy::too_many_arguments)]
     fn check_actor_decl(
         &mut self,
         label: &str,
         has_array_index: bool,
         ty: &str,
+        positional_args: &[crate::ast::PositionalArg],
         props: &[Property],
         children: &[InlineItem],
+        span: Option<crate::ast::Span>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        // Track label → type for actor method lookup.
+        // Track label → type for actor method lookup and direct assignment checks.
         self.labels.insert(label.to_string(), ty.to_string());
-        for prop in props {
-            self.check_spanned_expr(&prop.value, None, prop.value_span, diagnostics);
-        }
+        self.local_vars.remove(label);
         if has_array_index {
             self.typed.declare_array(label, TypedType::Actor(ty.to_string()));
         } else if self.components.contains_key(ty) {
@@ -197,12 +241,7 @@ impl<'a> TypeEnv<'a> {
         } else {
             self.typed.declare_actor(label, ty);
         }
-        // Check if this actor decl instantiates a component
-        if let Some(entry) = self.components.get(ty) {
-            self.check_component_props(ty, &entry.definition, props, diagnostics);
-        } else {
-            self.check_primitive_props(ty, props, diagnostics);
-        }
+        self.check_actor_args_and_props(label, ty, positional_args, props, span, diagnostics);
         // Recurse into children
         for child in children {
             self.check_inline_item(child, diagnostics);
@@ -244,18 +283,22 @@ impl<'a> TypeEnv<'a> {
             _ => TypedType::Any,
         };
         self.typed.push_scope();
+        let previous_locals = self.local_vars.clone();
         match var {
             LoopPattern::Single(name) => {
                 self.typed.bind(name, element_ty.clone());
+                self.local_vars.insert(name.clone());
             },
             LoopPattern::Tuple(names) => {
                 for name in names {
                     self.typed.bind(name, element_ty.clone());
+                    self.local_vars.insert(name.clone());
                 }
             },
         }
         if let Some(index_var) = index_var {
             self.typed.bind(index_var, TypedType::Num);
+            self.local_vars.insert(index_var.clone());
         }
         let previous_aliases = self.function_aliases.clone();
         let previous_callables = self.callables.clone();
@@ -264,6 +307,7 @@ impl<'a> TypeEnv<'a> {
         }
         self.function_aliases = previous_aliases;
         self.callables = previous_callables;
+        self.local_vars = previous_locals;
         self.typed.pop_scope();
     }
 
@@ -280,10 +324,13 @@ impl<'a> TypeEnv<'a> {
                     .with_subject(format!("{}.{}",def.name,param.name)));
             }
         }
+        self.check_component_public_props(def, diagnostics);
         self.typed.push_scope();
         self.typed.bind("self", TypedType::Component(def.name.clone()));
         let previous_aliases = self.function_aliases.clone();
         let previous_callables = self.callables.clone();
+        let previous_labels = self.labels.clone();
+        let previous_locals = self.local_vars.clone();
         for param in &def.params {
             let ty = param
                 .param_type
@@ -294,6 +341,7 @@ impl<'a> TypeEnv<'a> {
                 })
                 .unwrap_or(TypedType::Any);
             self.typed.bind(&param.name, ty);
+            self.local_vars.insert(param.name.clone());
         }
         for stmt in &def.body {
             self.check_stmt(stmt, diagnostics);
@@ -301,6 +349,8 @@ impl<'a> TypeEnv<'a> {
         self.typed.pop_scope();
         self.function_aliases = previous_aliases;
         self.callables = previous_callables;
+        self.labels = previous_labels;
+        self.local_vars = previous_locals;
     }
 
     /// Check a function declaration: parameters, body and declared result.
@@ -319,6 +369,7 @@ impl<'a> TypeEnv<'a> {
         self.typed.push_scope();
         let previous_aliases = self.function_aliases.clone();
         let previous_callables = self.callables.clone();
+        let previous_locals = self.local_vars.clone();
         for param in params {
             let ty = param
                 .param_type
@@ -329,6 +380,7 @@ impl<'a> TypeEnv<'a> {
                 })
                 .unwrap_or(TypedType::Any);
             self.typed.bind(&param.name, ty);
+            self.local_vars.insert(param.name.clone());
         }
         self.function_depth += 1;
         for stmt in body {
@@ -345,6 +397,7 @@ impl<'a> TypeEnv<'a> {
         self.typed.pop_scope();
         self.function_aliases = previous_aliases;
         self.callables = previous_callables;
+        self.local_vars = previous_locals;
     }
 
     /// Validate the inferred reachable result against the declared annotation.
@@ -715,27 +768,28 @@ impl<'a> TypeEnv<'a> {
         match item {
             crate::ast::InlineItem::Anonymous {
                 ty,
+                positional_args,
                 props,
                 children,
                 ..
             } => {
-                if let Some(entry) = self.components.get(ty) {
-                    self.check_component_props(ty, &entry.definition, props, diagnostics);
-                } else {
-                    self.check_primitive_props(ty, props, diagnostics);
-                }
+                self.check_actor_args_and_props(ty, ty, positional_args, props, None, diagnostics);
                 for child in children {
                     self.check_inline_item(child, diagnostics);
                 }
             },
             crate::ast::InlineItem::Labeled {
+                span,
                 label,
                 array_index,
                 ty,
+                positional_args,
                 props,
                 children,
                 ..
             } => {
+                self.labels.insert(label.clone(), ty.clone());
+                self.local_vars.remove(label);
                 if array_index.is_some() {
                     self.typed.declare_array(label, TypedType::Actor(ty.clone()));
                 } else if self.components.contains_key(ty) {
@@ -743,11 +797,14 @@ impl<'a> TypeEnv<'a> {
                 } else {
                     self.typed.declare_actor(label, ty);
                 }
-                if let Some(entry) = self.components.get(ty) {
-                    self.check_component_props(ty, &entry.definition, props, diagnostics);
-                } else {
-                    self.check_primitive_props(ty, props, diagnostics);
-                }
+                self.check_actor_args_and_props(
+                    label,
+                    ty,
+                    positional_args,
+                    props,
+                    *span,
+                    diagnostics,
+                );
                 for child in children {
                     self.check_inline_item(child, diagnostics);
                 }
@@ -763,6 +820,21 @@ impl<'a> TypeEnv<'a> {
             _ => {},
         }
     }
+    fn check_keyframe_stmt(
+        &mut self,
+        time: Option<&crate::ast::Time>,
+        modifiers: &[crate::ast::Modifier],
+        body: &[Stmt],
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        if let Some(crate::ast::Time::Expression(expr)) = time {
+            self.check_expr_calls(expr, diagnostics);
+        }
+        for modifier in modifiers {
+            self.check_expr_calls(&modifier.value, diagnostics);
+        }
+        self.check_stmt_body(body, diagnostics);
+    }
 }
 
 fn ordinary_fn_statement_violation(
@@ -772,6 +844,7 @@ fn ordinary_fn_statement_violation(
         Stmt::ActorDecl { span, .. } => Some(("Actor declaration", *span)),
         Stmt::Keyframe { span, .. } => Some(("Keyframe", *span)),
         Stmt::RelativeKeyframe { span, .. } => Some(("Relative keyframe", *span)),
+        Stmt::RelativeEndKeyframe { span, .. } => Some(("Relative-end keyframe", *span)),
         Stmt::Assignment { span, .. } => Some(("Property assignment", *span)),
         Stmt::ReactiveBinding { span, .. } => Some(("Reactive binding", *span)),
         Stmt::PublicProp { span, .. } => Some(("Public property export", *span)),
@@ -915,7 +988,7 @@ fn infer_body(body: &[Stmt], env: &mut typing::TypeEnv) -> FunctionFlow {
                 flow.falls_through = inner.falls_through;
                 flow.last_span = inner.last_span;
             },
-            Stmt::Expr(_expr, span) => {
+            Stmt::Expr { span, .. } => {
                 flow.last_span = *span;
             },
             _ => {},

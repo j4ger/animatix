@@ -4,7 +4,7 @@
     {
       "id": "ripple-and-cascade",
       "source": "scenes/ripple-and-cascade.amx",
-      "source_sha256": "559463693b72b99d5f3f8364edd6e62826a029429b2c6d9dcca3ae5e0d631974",
+      "source_sha256": "d7954c485c32aa6f6395c938ebd69ea9dc9ddc1bb4a4bd0b158da3093dfb667e",
       "poster": "posters/ripple-and-cascade.png",
       "poster_time_seconds": 6.5,
       "poster_sha256": "04ec2488fcf177af6e1bd4174f8bebbea9a77193d12cb580d2392c7d45d47550",
@@ -21,7 +21,7 @@
     {
       "id": "when-waves-meet",
       "source": "scenes/when-waves-meet.amx",
-      "source_sha256": "74e20a3907fe691fa2ea758a613fae1e440c0ea0a33154ccda40b533e1502e0b",
+      "source_sha256": "21dde14a56d8aa7625389bfcad78e1e5560137a4cedbff52f6ccacb07b0ed179",
       "poster": "posters/when-waves-meet.png",
       "poster_time_seconds": 15,
       "poster_sha256": "007cb10c4a7b4e2abcaca23b975fc52fe4ef7e383d04324d7097a02591a8ff14",
@@ -38,7 +38,7 @@
     {
       "id": "words-keep-time",
       "source": "scenes/words-keep-time.amx",
-      "source_sha256": "d197c9a9471d1b79e2b42237c104f7b9c1c44e0a0e12c797169fc6761f3ae6b9",
+      "source_sha256": "af68cec33f9890509af376536067586d43f86501959756dd53534722b0a07327",
       "poster": "posters/words-keep-time.png",
       "poster_time_seconds": 20,
       "poster_sha256": "32d6175120284a8192f983931b0c5d6db5f8c53aadbc3da5f87e3b1e91d523da",
@@ -65,7 +65,7 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "fa3f558f80b39b8d03b56dec18e49673a93c2733b5a1749f3e678fc97de55672",
+      "source_sha256": "24d5e407494b432b2d39af13884f3ae10b0b1e5125ee8d53263d330039333b35",
       "poster_sha256": "a3e6f327f0421e50af642fbcae0ae24b78d5f4719047a6d8069c586eade37a26",
       "recording_sha256": "5dd0d691cdb09e2fd528fcd9decdef946fa8391cf91ff325d91e018b2fb1b486"
     },
@@ -82,7 +82,7 @@
       "audio": false,
       "parameters": "authored defaults",
       "renderer": "native CLI video at authored 1280x720; H.264 24 fps, fast-start MP4",
-      "source_sha256": "b0347fa8cf1c029c3d62a144f3bad1780e3fe7ea82e1ca84f0cee61eb00a39e4",
+      "source_sha256": "26c55b1bf901161fff4480871af305c5431a1c7d69774b587c610ac064927773",
       "poster_sha256": "cb80670df0dc50354d210d8870a6300310505c888c753a00ea636c0fe1205e80",
       "recording_sha256": "6bff9aef4434cc026be082cfb22efe552cbfbcda995b3bd4b47bfcd3dc00cb93"
     }
@@ -96,7 +96,7 @@
       "width": 960,
       "height": 540,
       "renderer": "native CLI image at authored 960x540",
-      "source_sha256": "4060dfe67a1171b50e67f0a61ebe5fd708a0e859e349dc5bf36e5842b2bffd04",
+      "source_sha256": "2109c382b11a513bbd62edcb12fa588f0a0e3ef99c957079cccec4caf53d453c",
       "poster_sha256": "88841e256eb710095e5c7c1066c6741f22a50705ddd3e2614b982173b77be3c1"
     },
     {
@@ -107,7 +107,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image with SwiftShader",
-      "source_sha256": "b261e3fce00c411254de346c8cd217f0850682e276e3cda0a6bf0572ed1e93da",
+      "source_sha256": "694806069699b21b657da15696a5ec921eb72c8b3bc2ed802f54974a59ebe81e",
       "poster_sha256": "0bfe1b20a22f216d62bbaca6529415c1795457d18502e41fcf9218b2187b71e2"
     },
     {
@@ -118,7 +118,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image with SwiftShader",
-      "source_sha256": "dd41a466e1be96ba3ba78308dcd67dd97278e68ddde110983fdebd40aad55db7",
+      "source_sha256": "ca7f61fe3a6a134c673ca798ebee4bb4d1eca8c73b84bfef2f354bffb585a3a6",
       "poster_sha256": "798af5babd9da2ebc8326d0f17c553c40976574200243cf8dd6dda9e24fd039e"
     },
     {
@@ -129,7 +129,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "c06f416c44e4a154f865595080698fb1b8c0cee7f843b4a7693d45ebfe17ef1f",
+      "source_sha256": "f76c6dfab3140a95a8ea3450279b1b71489ec358485d233ad7d3f0e1706b9134",
       "poster_sha256": "c7ce8b3b3875db0c26e3e999d57dd4f8a76705ccc95cd251325c2f51b337fdaf"
     },
     {
@@ -140,7 +140,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "ed5a690e61e66643b283ab4a3140c7427d8b4e209700ddb6709c1b8909a09abc",
+      "source_sha256": "859ce13952c51d2737e1cc0484173ea2fd8beb7494b4368058efe8287464ec21",
       "poster_sha256": "0362c0b0945f6d67b65923b7892b940bed41e97f30a0d27c4ed2abf560d9cd01"
     },
     {
@@ -151,7 +151,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image with SwiftShader",
-      "source_sha256": "91e1e3deb1d4d6be6b3c49d70b4d629c951fd619a1e3ce0aa8fea920fb4dd5fd",
+      "source_sha256": "6aab470821eb55a5baf0919ef0207d9e28e84522ea4007868813dba646dd9a84",
       "poster_sha256": "b55a8a21a7e5f160c0a3ae79ebca5f38f9120a49bdce5425764fa44bf1bcc465"
     },
     {
@@ -162,7 +162,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "c36b28a64d8ecda792b45b31ef888f7cc41039f431f385a291bf290003ab7add",
+      "source_sha256": "f8da129d9437b348fbd99c1ee24e089809807cc0dc8ad652df896a1e5d56fb80",
       "poster_sha256": "c6429093bad4f8e6b5757473fe0edc246b03eadedf45cc7b9786caa04fc4a852"
     },
     {
@@ -173,7 +173,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "c50e020bfec1923980c09de5174b5b764843d7571380a83e603380154b651283",
+      "source_sha256": "f4ce29adab7b0a2010221fabb9044ed241da8da282fb65de16e2374329cc77d0",
       "poster_sha256": "7959e053e21759664ceba95564713492261a8e00783124ce8b48d58358801d7a"
     },
     {
@@ -184,7 +184,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "be99a6a07f73c1afc58c622d8b62d772c9df220e379a2f30023ec83996fe99da",
+      "source_sha256": "2277b0ea1f8b749c28c85154c1916b8f6011c78f7a7fd54bb20eea2e24a7a038",
       "poster_sha256": "092c478560ebeec1a1131d08b8384092238ccec8031898c491e8bc8cadd3c459"
     },
     {
@@ -195,7 +195,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "dea96b5556dbaa3bc55639218a105a9c96e180fbaf2c378593489c36ed1c36bf",
+      "source_sha256": "bca182c55d21034650820259a7371cb62c6725b613a6ac7ce55fad02f30143a6",
       "poster_sha256": "a3f23917a1ca66f216e8e34e37be87799cb39bd3b50bdf1f157b63b562236800"
     },
     {
@@ -206,7 +206,7 @@
       "width": 1280,
       "height": 720,
       "renderer": "native CLI image at authored 1280x720",
-      "source_sha256": "30aa349d68157e35c4bcfeb12026cf461f1cf05d20349db335a4e7c031185447",
+      "source_sha256": "480ab7eb86e69bab2df2676594a4073b61a7b7acdc9c047c7ec4aa7ca33edccb",
       "poster_sha256": "ec36516d42644bc57ff2a3ac1844256e88cd17c4cdff92e5259cde6f2f8fce31"
     },
     {
@@ -217,7 +217,7 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "eed7ef4ba6c609bf0907cbbb3e75bb823c2878bcd171a28de62a5b6377578cc8",
+      "source_sha256": "f34589347a18d136f1f3955b267b706aa3ff53a8f55d62bbf0e3ed9acb57f0fe",
       "poster_sha256": "560ab8eae26e21b4fbbca16d16d20763c59e2684df0a83e2ed483f5f442a1cdc"
     },
     {
@@ -228,7 +228,7 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "78a30d065a13bae614317ed1cf9a1ce9761ba3c0c76bf5e73b3fd787e80eece0",
+      "source_sha256": "376c2e0b100ebaf1b6a2f926e8c2d7c856f42b5d05c02041cc96bf859a8c9b03",
       "poster_sha256": "0b712adb9c67c4245bad2453e37c1c82bebf7172c9ccba7dad4788265abf92c0"
     },
     {
@@ -239,7 +239,7 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "c657e66db00b8c9d6376cc34f3e381a5102bfafa40df2c9c4287688abbcdce84",
+      "source_sha256": "79053e516edc60311200ec90a481a39fc390ac3d2fceb2ec417eb82146b7bd3b",
       "poster_sha256": "14ac4718404e29047f3a6b46b8be6419729d5179e7c8d261cdb1d67d4d4e798f"
     },
     {
@@ -250,25 +250,25 @@
       "width": 800,
       "height": 450,
       "renderer": "native CLI image at authored 800x450",
-      "source_sha256": "b5b40d88194e442c5a8dcd5d4e45355baa0904a17d661fec48edbbcd674af911",
+      "source_sha256": "4e5d9daf6ac8b70b7a28b0086309293773acbcc1e108123e23597b6ae59de7ce",
       "poster_sha256": "e23068ed480ab5a07cb710eab8b94381f6e006c3eeb0a80cfbd2c4bd263c3dd3"
     }
   ],
   "source_modules": {
-    "templates/layout.amx": "89512400817c255b32bb5c574b1cf5d9576c34574ca17935db52b348cdc76ee0",
-    "templates/films/carriage.amx": "29a9e49eee2ca931a345f30db54c912abc93072c31992dd923abfd1be2ffd6d9",
-    "templates/films/cylinder.amx": "4b9905189dcae439bfe126221a5533657ac97a5c29aa3c508cae1e85b80ccef0",
-    "templates/films/projections.amx": "681a11c9d207fd7113843942a1f2e121cc6cb7609c22c4e61b2bc93f24352606",
-    "templates/films/ticket.amx": "21525a509098b1ffcb88754f51c594c5ce66d69d2983cc86c7efc7163926d08b",
-    "scenes/wagon-wheel/camera.amx": "1a068451cbedf2228cfdd91cae0d329a4edd8e61ae6553dd8c938fa9872e4df2",
-    "scenes/wagon-wheel/layout.amx": "bd46dcb6de76440a505432a0eb23cda5c2e39fdac2dba1ac53f2ac89d271abbd",
-    "scenes/wagon-wheel/ride.amx": "e5b7b43a64f3d04de15084ef65f8851820bbf97c0f02efeed46b0a57596dbfad",
-    "scenes/wagon-wheel/wheel.amx": "0e40ef1c8d5b2f2e4e41b4e26490d4af868371c8ef1583b5db64e99c1310532d",
+    "templates/layout.amx": "55aafe919b4c9d77d960bae661193444696f5f4a37c9aeb15564603555d0653d",
+    "templates/films/carriage.amx": "6e0a8fb12f3717c4f25455fc2b2e185cbcc83cee3382501245474022d9f1f23c",
+    "templates/films/cylinder.amx": "edbdfe358cf32a6dbdcca3ddc42e6d86725e21a6bf7c58555f44ae02225be754",
+    "templates/films/projections.amx": "d8612a9a44155be7f5a00ae4e38c53473e6555354224bfe6119b106b332394af",
+    "templates/films/ticket.amx": "12ef80dce99a706d4d99b9f70245de8f35cbd25ed9b0ffec3c08008ecad13897",
+    "scenes/wagon-wheel/camera.amx": "e61a7116129de0915a083e536228c7b2469555baeb3cadd67c392f398e30cdc6",
+    "scenes/wagon-wheel/layout.amx": "bac35b9dde928b6bb195161cdda2a139e742bcd56b053d163d62d248f15c4bf2",
+    "scenes/wagon-wheel/ride.amx": "76037d82523f65d90beecdc65bfbcc853c46a9de313e017052c3b73979dc19cc",
+    "scenes/wagon-wheel/wheel.amx": "91f0c8f9b6b8ff0678240adf6f022fe0c11707984be743214e72ed709843329a",
     "scenes/locales/en/units.ftl": "fcb1c75acf044db62e391a295154157f4d32492bff7772a5d333c327dd329699",
     "scenes/locales/en/wheel.ftl": "8f0031af72b8704dfbcde92777a772aeb9324fd670f193bc6f2ecbd41d564959",
     "scenes/locales/zh-Hans/units.ftl": "bb85f1a6587ce30cb4385e342e2ee0b9859b1b3af5ee05b4ec96df42a65105e9",
     "scenes/locales/zh-Hans/wheel.ftl": "6a0712fc49a5815cdb5c5275d132ce8e23728ffd682a540bc6249d27ba109309",
-    "templates/paper.amx": "0b8d5fe17490576740f1bae4bc640789edd55c87ba7a3b013fd7121fe4e20ced",
+    "templates/paper.amx": "52165df0fc6430b3c94a37f6657973f87c56259a0672f507358ea7625eb46c08",
     "scenes/locales/en/rain-umbrella.ftl": "bb4b4eef31bdc7294d53fb50b4ecbb524a5e132f6f4c9a5a0f296b88b88d321c",
     "scenes/locales/zh-Hans/rain-umbrella.ftl": "80fa97559f032d0ca4bfc601a1a909fae72553c7b2aa94db124be8f76cee8e50",
     "scenes/locales/en/sideways-circle.ftl": "17680c72a5ec57e7ed64d11e17892c1af903f43fc35e07841204c0d343f401f2",
@@ -278,7 +278,7 @@
     {
       "id": "sideways-circle",
       "source": "scenes/sideways-circle.amx",
-      "source_sha256": "455a9ebe4c513ac7f3e92086ccf9a64e4a1a5f0168f0b17e64463412e7fecaa4",
+      "source_sha256": "c03936d8f3404fbb0ac888512394498a6195b4142bcb6c4d0e4b7e12c0954155",
       "poster": "posters/sideways-circle.webp",
       "poster_sha256": "5c61ae2094f87655e61a0539d8fb115b38a427488e4ca45c8bca6978af4eecad",
       "recording": "previews/sideways-circle.mp4",
@@ -293,7 +293,7 @@
     {
       "id": "sideways-circle-zh-Hans",
       "source": "scenes/sideways-circle.amx",
-      "source_sha256": "455a9ebe4c513ac7f3e92086ccf9a64e4a1a5f0168f0b17e64463412e7fecaa4",
+      "source_sha256": "c03936d8f3404fbb0ac888512394498a6195b4142bcb6c4d0e4b7e12c0954155",
       "poster": "posters/sideways-circle-zh-Hans.webp",
       "poster_sha256": "1465ce89ff2a227cc77984d63b5bded2b424ea82e97fc2339c373a6025de0de9",
       "recording": "previews/sideways-circle-zh-Hans.mp4",
@@ -308,7 +308,7 @@
     {
       "id": "wagon-wheel",
       "source": "scenes/wagon-wheel.amx",
-      "source_sha256": "e3e5d987eb2f014223902489a7f1b51f87e2435566590f48f83fe0936bc33782",
+      "source_sha256": "0b160c5e139b6150868817311494cc6563791a1a9d6f89a12b0ec0e8ba6fb58e",
       "poster": "posters/wagon-wheel.webp",
       "poster_sha256": "0149c3fd6e3eb9294c9a42dc45c1ddedbcefe3eb41194f95e1ca538b258f270a",
       "recording": "previews/wagon-wheel.mp4",
@@ -323,7 +323,7 @@
     {
       "id": "wagon-wheel-zh-Hans",
       "source": "scenes/wagon-wheel.amx",
-      "source_sha256": "e3e5d987eb2f014223902489a7f1b51f87e2435566590f48f83fe0936bc33782",
+      "source_sha256": "0b160c5e139b6150868817311494cc6563791a1a9d6f89a12b0ec0e8ba6fb58e",
       "poster": "posters/wagon-wheel-zh-Hans.webp",
       "poster_sha256": "ec5efd5fa4cc5f512d3dcde4451799845c04c3083731d5b8f09a9ac4a4ac2952",
       "recording": "previews/wagon-wheel-zh-Hans.mp4",
@@ -338,7 +338,7 @@
     {
       "id": "three-shadows",
       "source": "scenes/three-shadows.amx",
-      "source_sha256": "f3046e7b90d2b02a23da4c349c823267d0b22c26d9702fdfc74cc0f5e999eac6",
+      "source_sha256": "f5ce0cc7b798991a61ff4d6b818dcbe5106f0e7f3491642e5704fbb45913035f",
       "poster": "posters/three-shadows.webp",
       "poster_sha256": "55090aa651b916c7fb614f84c04033b90dbe962ae73f8b66a8fa6bcd19e32274",
       "recording": "previews/three-shadows.mp4",
@@ -353,7 +353,7 @@
     {
       "id": "torn-ticket",
       "source": "scenes/torn-ticket.amx",
-      "source_sha256": "70e419a1529987073a3910811746655a2395a709c95e5d660621946a71484f99",
+      "source_sha256": "37671484c0d65887211a76053f878731f000c6b1575135e0af91cefcbf21c353",
       "poster": "posters/torn-ticket.webp",
       "poster_sha256": "d78f8945f0ac8ee325cb85f9b77a8ef17faaeeb43fc3f075bb955e4e7c9794db",
       "recording": "previews/torn-ticket.mp4",
@@ -368,7 +368,7 @@
     {
       "id": "quiet-carriage",
       "source": "scenes/quiet-carriage.amx",
-      "source_sha256": "4277a71e5a7c21afc279a542a34bb2baf7710b94b9b21d144122e81b4f705a4d",
+      "source_sha256": "6445664d664dbb073706e40987c44ca146dc8fb13134d5b59000159933de24d1",
       "poster": "posters/quiet-carriage.webp",
       "poster_sha256": "bcd302deb01bbb1df2015a4b1de38bc36394618c60ec00a3ccc539d5e7f8950c",
       "recording": "previews/quiet-carriage.mp4",
@@ -383,7 +383,7 @@
     {
       "id": "piston-stroke",
       "source": "scenes/piston-stroke.amx",
-      "source_sha256": "f092a1b147277845096b5f4b7ca3b6f3790d6632c3f4fae787a9885dca5153ea",
+      "source_sha256": "b2dec21e0c606655292dbbcf6c6e49749e4a9ff69a1b9b253109ca9bdd5cbd70",
       "poster": "posters/piston-stroke.webp",
       "poster_sha256": "aecccf512c7e6ffbc795c192205687396b9f9bf6074b6188544ca7b68f032eeb",
       "recording": "previews/piston-stroke.mp4",
@@ -398,7 +398,7 @@
     {
       "id": "rain-umbrella",
       "source": "scenes/rain-umbrella.amx",
-      "source_sha256": "5f0f555960bb7b1f2fc493f42c5d1d410290f958d9e7aaf28fff4924169f9521",
+      "source_sha256": "7e2eb46d9391a941a4ada074fe69404935864724d095911bea68d12e3f5e57b3",
       "poster": "posters/rain-umbrella.webp",
       "poster_sha256": "a8d52d910b6b5a1f95c70b314f44429e4873fee5fd29104f6087c3aca4969206",
       "recording": "previews/rain-umbrella.mp4",
@@ -413,7 +413,7 @@
     {
       "id": "rain-umbrella-zh-Hans",
       "source": "scenes/rain-umbrella.amx",
-      "source_sha256": "5f0f555960bb7b1f2fc493f42c5d1d410290f958d9e7aaf28fff4924169f9521",
+      "source_sha256": "7e2eb46d9391a941a4ada074fe69404935864724d095911bea68d12e3f5e57b3",
       "poster": "posters/rain-umbrella-zh-Hans.webp",
       "poster_sha256": "4c96d13744a234afff4f7d22689925c56a35d8361b6aa0e015cd41da357d9a16",
       "recording": "previews/rain-umbrella-zh-Hans.mp4",

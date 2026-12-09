@@ -44,6 +44,7 @@ fn circle_decl(label: &str) -> Stmt {
         label: label.to_string(),
         array_index: None,
         ty: "Ellipse".to_string(),
+        positional_args: vec![],
         props: vec![
             Property::new(
                 "size",
@@ -73,6 +74,7 @@ fn image_decl(label: &str) -> Stmt {
         label: label.to_string(),
         array_index: None,
         ty: "Image".to_string(),
+        positional_args: vec![],
         props: vec![
             Property::new("url", Expr::Str("../../examples/checker.png".to_string())),
             Property::new("at", Expr::Tuple(vec![Expr::Num(320.0), Expr::Num(240.0)])),
@@ -107,6 +109,7 @@ fn draw_in_sets_stroke_progress_and_delays_fill_until_end() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![circle_decl("shape"), action_stmt("draw_in", "shape", 1.0)],
         span: None,
     }];
@@ -130,6 +133,7 @@ fn vector_reveal_lifts_hidden_by_default_opacity() {
             Stmt::Keyframe {
                 cue_group: None,
                 time: Time::Seconds(0.5),
+                modifiers: vec![],
                 body: vec![action_stmt(verb, "shape", 0.7)],
                 span: None,
             },
@@ -161,6 +165,7 @@ fn draw_in_typewriter_lifts_hidden_by_default_opacity() {
         Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.5),
+            modifiers: vec![],
             body: vec![action_stmt("draw_in", "headline", 0.7)],
             span: None,
         },
@@ -180,6 +185,7 @@ fn wipe_out_reports_unsupported_image_targets() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![image_decl("photo"), action_stmt("wipe_out", "photo", 1.0)],
         span: None,
     }];
@@ -199,6 +205,7 @@ fn reveal_out_hides_fill_then_erases_stroke() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![
             circle_decl("shape"),
             action_stmt("reveal_out", "shape", 1.0),
@@ -223,6 +230,7 @@ fn reveal_out_preserves_prior_state_for_delayed_instant_change() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![
             circle_decl("shape"),
             crate::timeline::actions::test_support::invocation_stmt(
@@ -267,6 +275,7 @@ fn text_vector_reveal_proceeds_without_diagnostics() {
         let ast = vec![Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: vec![text_decl("headline"), action_stmt(verb, "headline", 1.0)],
             span: None,
         }];
@@ -293,6 +302,7 @@ fn draw_out_keeps_fill_until_the_end() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![circle_decl("shape"), action_stmt("draw_out", "shape", 1.0)],
         span: None,
     }];
@@ -317,6 +327,7 @@ fn draw_in_on_text_animates_char_progress() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![
             text_decl("headline"),
             action_stmt("draw_in", "headline", 2.0),
@@ -348,6 +359,7 @@ fn draw_in_on_text_does_not_set_stroke_progress() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![text_decl("msg"), action_stmt("draw_in", "msg", 1.0)],
         span: None,
     }];
@@ -381,6 +393,7 @@ fn draw_in_on_regular_shape_still_animates_stroke_progress() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![circle_decl("shape"), action_stmt("draw_in", "shape", 1.0)],
         span: None,
     }];
@@ -407,6 +420,7 @@ fn reveal_in_draws_stroke_then_pops_fill() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![circle_decl("shape"), action_stmt("reveal_in", "shape", 1.0)],
         span: None,
     }];

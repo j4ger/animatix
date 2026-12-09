@@ -123,6 +123,7 @@ pub(in crate::timeline) fn face_slots<'a>(
                 label: format!("{label}.faces.{slot}"),
                 array_index: None,
                 ty: "Plane".into(),
+                positional_args: vec![],
                 props: vec![
                     Property::new("mount", Expr::Str(slot.into())),
                     Property::new("size", Expr::Tuple(vec![Expr::Num(width), Expr::Num(height)])),

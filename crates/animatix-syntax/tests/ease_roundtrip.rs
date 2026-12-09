@@ -16,7 +16,9 @@ fn first_easing(stmts: &[Stmt]) -> Option<Easing> {
     for stmt in stmts {
         match stmt {
             Stmt::Assignment { easing, .. } => return *easing,
-            Stmt::Keyframe { body, .. } | Stmt::RelativeKeyframe { body, .. } => {
+            Stmt::Keyframe { body, .. }
+            | Stmt::RelativeKeyframe { body, .. }
+            | Stmt::RelativeEndKeyframe { body, .. } => {
                 if let Some(e) = first_easing(body) {
                     return Some(e);
                 }

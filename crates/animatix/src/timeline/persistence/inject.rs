@@ -80,11 +80,18 @@ fn reroot_carried_geometry(
         .map(|pt| pt.evaluate(0))
         .unwrap_or(PositionBinding::Absolute);
 
+    let parent_percent = matches!(
+        binding,
+        PositionBinding::ScenePercent { .. } | PositionBinding::AxisPercent { .. }
+    ) && source_timeline.world.get_id(label).is_some_and(|id| {
+        source_timeline.parent_percent_basis(id, source_duration_ms) != [None, None]
+    });
     let needs_reroot = placement_mode == PlacementMode::LayoutManaged
         || matches!(
             binding,
             PositionBinding::ContainerDefault { .. } | PositionBinding::ContainerPercent { .. }
-        );
+        )
+        || parent_percent;
 
     if needs_reroot {
         let scene_dims = SceneDimensions {
@@ -226,6 +233,81 @@ fn remap_carried_child_order(
     world.child_order.insert(id, ChildOrderComponent { track });
 }
 
+/// Remap carried `PositionBinding::RelativeTo` entity IDs to the destination
+/// world via their recorded target labels, or bake to `Absolute` when the
+/// target actor was not carried into the successor scene.
+fn remap_carried_relative_bindings(
+    dest: &mut Timeline,
+    entries: &BTreeMap<String, CarryEntry>,
+    source_timeline: &Timeline,
+    source_duration_ms: u64,
+    dims: [f64; 2],
+) {
+    let scene_dims = SceneDimensions {
+        width: dims[0] as u32,
+        height: dims[1] as u32,
+    };
+    for (label, entry) in entries {
+        remap_carried_relative_bindings(
+            dest,
+            &entry.children,
+            source_timeline,
+            source_duration_ms,
+            dims,
+        );
+        let Some(target_label) = entry.relative_position_target.as_deref() else {
+            continue;
+        };
+        let Some(id) = dest.world.get_id(label) else {
+            continue;
+        };
+        if let Some(new_target) = dest.world.get_id(target_label) {
+            if let Some(track) = dest.world_mut().geometry_mut(id).position_binding.as_mut() {
+                if let PositionBinding::RelativeTo { target, .. } = &mut track.default_value {
+                    *target = new_target;
+                }
+                for entry in track.keyframes.as_mut_slice() {
+                    if let PositionBinding::RelativeTo { target, .. } = &mut entry.payload.0 {
+                        *target = new_target;
+                    }
+                }
+            }
+        } else {
+            let mut baked_pos = [0.0f32, 0.0f32];
+            if let Some(world_affine) =
+                source_timeline.actor_world_affine(label, source_duration_ms, scene_dims)
+            {
+                let mut pt =
+                    kurbo::Point::new(world_affine.translation().x, world_affine.translation().y);
+                if let Some(parent_id) = dest.world.hierarchy(id).parent
+                    && let Some(parent_label) = dest.world.label(parent_id)
+                    && let Some(parent_affine) = source_timeline.actor_world_affine(
+                        parent_label,
+                        source_duration_ms,
+                        scene_dims,
+                    )
+                    && parent_affine.determinant().abs() > 1e-12
+                {
+                    pt = parent_affine.inverse() * pt;
+                }
+                baked_pos = [pt.x as f32, pt.y as f32];
+            }
+            let geometry = dest.world_mut().geometry_mut(id);
+            let pos_track = geometry.position.ensure([0.0, 0.0]);
+            pos_track.keyframes.clear();
+            pos_track.add_keyframe(0, baked_pos, Easing::Linear);
+
+            let bind_track = geometry.position_binding.ensure(PositionBinding::Absolute);
+            bind_track.keyframes.clear();
+            bind_track.add_keyframe(0, PositionBinding::Absolute, Easing::Linear);
+
+            let mode_track = geometry.placement_mode.ensure(PlacementMode::Manual);
+            mode_track.keyframes.clear();
+            mode_track.add_keyframe(0, PlacementMode::Manual, Easing::Linear);
+        }
+    }
+}
+
 /// Carry the entity-level side data that lives outside `World` components.
 fn carry_auxiliary_state(
     dest: &mut Timeline,
@@ -294,6 +376,13 @@ impl Timeline {
                 diagnostics,
             );
         }
+        remap_carried_relative_bindings(
+            self,
+            &carry.entries,
+            source_timeline,
+            source_duration_ms,
+            dims,
+        );
         // Seed the camera at zero so later authored writes take over. Skip identity
         // axes to keep empty carry off the per-frame camera path.
         if let Some(camera) = carry.camera {

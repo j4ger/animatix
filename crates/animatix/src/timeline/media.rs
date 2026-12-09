@@ -1,9 +1,8 @@
 use super::property_engine::parse_property_value;
 use super::property_registry::lookup_property;
 use super::{
-    AudioSegment, DEFAULT_LAYOUT_HALF_SIZE, Diagnostic, Easing, EntityId, Expr, Timeline,
-    TrackAccessor, World, apply_explicit_position_binding, evaluate_expr_with_lookup_diagnostic,
-    resolve_position_binding_with_lookup_diagnostic,
+    AudioSegment, DEFAULT_LAYOUT_HALF_SIZE, Diagnostic, Easing, EntityId, Timeline, TrackAccessor,
+    World, apply_explicit_position_binding, evaluate_expr_with_lookup_diagnostic,
 };
 use crate::ast::Property;
 use crate::diagnostics::{DiagnosticCode, DiagnosticPhase};
@@ -196,9 +195,6 @@ impl Timeline {
         let mut url = String::new();
         let mut scale = 1.0f32;
         let mut authored_size: Option<[f32; 2]> = None;
-        let mut at_expr: Option<Expr> = None;
-        let mut anchor_expr: Option<Expr> = None;
-        let mut offset_expr: Option<Expr> = None;
 
         for prop in props {
             let prop_subject = format!("{}.{}", label, prop.name);
@@ -235,20 +231,16 @@ impl Timeline {
                         authored_size = Some([width as f32 / 2.0, height as f32 / 2.0]);
                     }
                 },
-                "at" => at_expr = Some(prop.value.clone()),
-                "anchor" => anchor_expr = Some(prop.value.clone()),
-                "offset" => offset_expr = Some(prop.value.clone()),
-                _ => {}, // Non-position properties on media actors are handled by property plan.
+                _ => {}, // Position and remaining properties are handled below.
             }
         }
 
-        if let Some((binding, position)) = resolve_position_binding_with_lookup_diagnostic(
-            at_expr.as_ref(),
-            anchor_expr.as_ref(),
-            offset_expr.as_ref(),
-            &eval_env,
-            diagnostics,
+        if let Some((binding, position)) = self.resolve_declaration_position_binding(
             label,
+            props,
+            &eval_env,
+            time_ms as u64,
+            diagnostics,
         ) {
             apply_explicit_position_binding(
                 self.world.geometry_mut(track_id),
@@ -262,13 +254,15 @@ impl Timeline {
             crate::timeline::property_registry::ActorField,
             crate::timeline::property_engine::PropertyValue,
         )> = Vec::new();
+        let has_relative = crate::timeline::relative_layout::has_relative_placement_prop(props);
         // Dispatch remaining (unhandled) properties through the generic engine so
         // universal properties like rotation and opacity work on media actors.
         for prop in props {
             let already_handled = match prop.name.as_str() {
                 "url" | "size" => true,
                 "scale" if is_svg => true, // Pre-parse scale, not transform scale
-                "at" | "anchor" | "offset" => true,
+                "at" | "anchor" | "offset" | "above" | "below" | "left_of" | "right_of" => true,
+                "gap" if has_relative => true,
                 _ => false,
             };
             if already_handled {

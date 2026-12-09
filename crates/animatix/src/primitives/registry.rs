@@ -240,6 +240,8 @@ mod tests {
             plot: None,
             doc: "",
             default_stub: None,
+            positional_keys: &[],
+            value_prop: None,
         }
     }
 
@@ -320,6 +322,8 @@ mod tests {
                     plot: None,
                     doc: "",
                     default_stub: None,
+                    positional_keys: &[],
+                    value_prop: None,
                 },
             )
             .expect("register Gauge");

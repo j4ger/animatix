@@ -70,6 +70,7 @@ pub(super) fn resolve_slots(
                 label,
                 array_index,
                 ty,
+                positional_args,
                 props,
                 modifiers,
                 children,
@@ -102,6 +103,7 @@ pub(super) fn resolve_slots(
                         label: label.clone(),
                         array_index: array_index.clone(),
                         ty: ty.clone(),
+                        positional_args: positional_args.clone(),
                         props: props.clone(),
                         modifiers: modifiers.clone(),
                         children: replacement,
@@ -124,6 +126,7 @@ pub(super) fn resolve_slots(
             | Stmt::PublicProp { .. }
             | Stmt::Keyframe { .. }
             | Stmt::RelativeKeyframe { .. }
+            | Stmt::RelativeEndKeyframe { .. }
             | Stmt::Always { .. }
             | Stmt::Conditional { .. }
             | Stmt::Match { .. }
@@ -133,7 +136,7 @@ pub(super) fn resolve_slots(
             | Stmt::FnDecl { .. }
             | Stmt::Block { .. }
             | Stmt::Return { .. }
-            | Stmt::Expr(..)
+            | Stmt::Expr { .. }
             | Stmt::Config { .. }
             | Stmt::Step { .. }
             | Stmt::Import { .. }
@@ -162,6 +165,7 @@ pub(super) fn resolve_slots_in_items(
                 label,
                 array_index,
                 ty,
+                positional_args,
                 props,
                 modifiers,
                 children,
@@ -181,6 +185,7 @@ pub(super) fn resolve_slots_in_items(
                         label: label.clone(),
                         array_index: array_index.clone(),
                         ty: ty.clone(),
+                        positional_args: positional_args.clone(),
                         props: props.clone(),
                         modifiers: modifiers.clone(),
                         children: replacement,
@@ -192,6 +197,7 @@ pub(super) fn resolve_slots_in_items(
                         label: label.clone(),
                         array_index: array_index.clone(),
                         ty: ty.clone(),
+                        positional_args: positional_args.clone(),
                         props: props.clone(),
                         modifiers: modifiers.clone(),
                         children,
@@ -204,11 +210,13 @@ pub(super) fn resolve_slots_in_items(
             }],
             InlineItem::Anonymous {
                 ty,
+                positional_args,
                 props,
                 modifiers,
                 children,
             } => vec![InlineItem::Anonymous {
                 ty: ty.clone(),
+                positional_args: positional_args.clone(),
                 props: props.clone(),
                 modifiers: modifiers.clone(),
                 children: resolve_slots_in_items(children, slot_fills),

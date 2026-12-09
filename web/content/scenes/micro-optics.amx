@@ -1,27 +1,26 @@
 // house-style: Emitter particles bloom behind a frosted BackdropBlur glass card.
-config { canvas_size: (800, 450), duration: 5 }
+config { canvas: (800, 450), bg: #090b0f, duration: 5 }
 let glow = 0.75
 let frost = 8
-let amber = hex_color("ffad08")
-let cyan = hex_color("00cdd6")
+let amber = #ffad08
+let cyan = #00cdd6
 #0s
-  scene.background_color = hex_color("090b0f")
-  bg: Rect, at: (400, 225), size: (760, 410), corner_radius: 20, fill_gradient: linear(135, {hex_color("090b0f"), hex_color("111827")}), stroke: hex_color("1e293b"), stroke_width: 1.5
+  bg: Rect((760, 410)), at: center, corner_radius: 20, fill_gradient: linear(135, {#090b0f, #111827}), stroke: #1e293b, stroke_width: 1.5
   fx: Filter, bounds: (0, 0, 800, 450) {
     halo: Blur, radius: 12
     bloom: Bloom, intensity: glow
     orbs: Group {
-      orb_a: Ellipse, at: (-205, -72), size: (88, 88), color: amber, opacity: 0.38
-      orb_b: Ellipse, at: (210, 74), size: (84, 84), color: cyan, opacity: 0.38
+      orb_a: Circle(44), at: (-205, -72), color: amber, opacity: 0.38
+      orb_b: Circle(42), at: (210, 74), color: cyan, opacity: 0.38
     }
     sparks: Emitter, at: (0, 165), particle_style: "spark", rate: 34, lifetime: 2.5, speed: 205, heading: -90, spread: 140, seed: 7, particle_size: 7, color: amber, motion: "linear"
     drift: Emitter, at: (0, 0), particle_style: "bubble", rate: 18, lifetime: 2.8, speed: 130, heading: -90, spread: 360, seed: 19, particle_size: 11, color: cyan, motion: "drift"
   }
-  burst(target: fx.sparks, count: 24, track: "s")
-  card: Filter, at: (400, 225), size: (460, 184), corner_radius: 20 {
+  burst(fx.sparks, count: 24, track: "s")
+  card: Filter, at: center, size: (460, 184), corner_radius: 20 {
     glass: BackdropBlur, radius: frost
-    pane: Rect, size: (460, 184), corner_radius: 20, color: hex_color("0b101b88"), stroke: hex_color("f5f2eb44"), stroke_width: 1.5
-    eyebrow: Text, at: (0, -40), text: "OPTICS  ·  GPU PIPELINE", font_size: 13, color: cyan
-    title: Text, at: (0, 2), text: "Frosted Glass", font_size: 36, font_weight: 700, color: hex_color("f5f2eb")
-    note: Text, at: (0, 44), text: "Bloom particles behind BackdropBlur", font_size: 15, color: hex_color("94a3b8")
+    pane: Rect((460, 184)), corner_radius: 20, color: #0b101b88, stroke: #f5f2eb44, stroke_width: 1.5
+    eyebrow: Text("OPTICS  ·  GPU PIPELINE"), at: (0, -40), font_size: 13, color: cyan
+    title: Text("Frosted Glass"), at: (0, 2), font_size: 36, font_weight: 700, color: #f5f2eb
+    note: Text("Bloom particles behind BackdropBlur"), at: (0, 44), font_size: 15, color: #94a3b8
   }

@@ -1,17 +1,16 @@
-config { canvas_size:(640,360), duration:5 }
+config { canvas: (640, 360), bg: #202c39, ease: in_out, tail: 1.6s }
 let pitch = 90
-let helix = (u) => (83*cos(u),83*sin(u),15*u-70)
+let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
 
 #0s
-  scene.background_color = hex_color("202c39")
-  coil: Space3D, anchor:scene.center, view:ortho(azimuth_deg:0,pitch_deg:0) {
-    wire: Tube, func:helix, t_domain:(0,3*tau/2), radius:5, color:hex_color("f9b980")
+  coil: Space3D, anchor: center, view: ortho(0, 0) {
+    wire: Tube(helix, (0, 3*tau/2)), radius: 5, color: #f9b980
   }
-  angle: Text, at:(320,306), text:format("View elevation  {}°",pitch), font_size:22, color:hex_color("c4d2df"), opacity:0
-#0.7s
+  angle: Text("View elevation  {pitch}°"), at: (50%, 85%), font_size: 22, color: #c4d2df, opacity: 0
+#>0.7s
   // Let the viewer read the depth before the turns collapse into the end view.
-  coil.view = ortho(azimuth_deg:0,pitch_deg:pitch*0.36) [0.85s, ease:ease_in_out]
-#2.15s
-  coil.view = ortho(azimuth_deg:0,pitch_deg:pitch) [0.95s, ease:ease_in_out]
-#3.1s
+  coil.view.pitch_deg = pitch * 0.36 [0.85s]
+#>0.6s
+  coil.view.pitch_deg = pitch [0.95s]
+#>
   angle.opacity = 1 [0.3s]

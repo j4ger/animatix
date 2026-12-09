@@ -6,6 +6,7 @@ pub(super) struct Lexer<'a> {
     pos: usize,
     tokens: Vec<Token>,
     issues: Vec<TokenIssue>,
+    start_in_expr: bool,
 }
 
 impl<'a> Lexer<'a> {
@@ -16,6 +17,14 @@ impl<'a> Lexer<'a> {
             pos: 0,
             tokens: Vec::new(),
             issues: Vec::new(),
+            start_in_expr: false,
+        }
+    }
+
+    pub(super) fn new_expr(src: &'a str) -> Self {
+        Lexer {
+            start_in_expr: true,
+            ..Self::new(src)
         }
     }
 
@@ -195,7 +204,11 @@ impl<'a> Lexer<'a> {
                 },
             });
         }
-        TokenKind::Str(text)
+        if quote == b'\'' {
+            TokenKind::RawStr(text)
+        } else {
+            TokenKind::Str(text)
+        }
     }
 
     fn raw_string_end_delimiter(&self) -> Option<usize> {
@@ -211,7 +224,7 @@ impl<'a> Lexer<'a> {
         if let Some(length) = self.src[start..].find(&delimiter) {
             let end = start + length;
             self.pos = end + delimiter.len();
-            TokenKind::Str(self.src[start..end].to_owned())
+            TokenKind::RawStr(self.src[start..end].to_owned())
         } else {
             self.pos = self.bytes.len();
             self.issues.push(TokenIssue {
@@ -221,7 +234,7 @@ impl<'a> Lexer<'a> {
                     end: self.pos,
                 },
             });
-            TokenKind::Str(self.src[start..].to_owned())
+            TokenKind::RawStr(self.src[start..].to_owned())
         }
     }
 
@@ -292,7 +305,7 @@ impl<'a> Lexer<'a> {
                 TokenKind::Or
             },
             b'|' => self.advance(TokenKind::Pipe),
-            b'#' => self.advance(TokenKind::Hash),
+            b'#' => self.lex_hash_or_hex_color(),
             b'@' if self.peek_n(1) == b's'
                 && self.peek_n(2) == b'l'
                 && self.peek_n(3) == b'o'
@@ -314,6 +327,77 @@ impl<'a> Lexer<'a> {
                 }
                 TokenKind::Ident(self.src[start..self.pos].to_string())
             },
+        }
+    }
+
+    fn lex_hash_or_hex_color(&mut self) -> TokenKind {
+        if self.is_hex_color_expr_context() {
+            let hex_start = self.pos + 1;
+            let mut hex_end = hex_start;
+            while hex_end < self.bytes.len() && self.bytes[hex_end].is_ascii_hexdigit() {
+                hex_end += 1;
+            }
+            let hex_len = hex_end - hex_start;
+            let after = self.bytes.get(hex_end).copied().unwrap_or(0);
+            let followed_by_disqualifier =
+                after.is_ascii_alphanumeric() || matches!(after, b'_' | b'@' | b'[');
+            if matches!(hex_len, 3 | 4 | 6 | 8) && !followed_by_disqualifier {
+                let digits = self.src[hex_start..hex_end].to_owned();
+                self.pos = hex_end;
+                return TokenKind::HexColor(digits);
+            }
+        }
+        self.advance(TokenKind::Hash)
+    }
+
+    fn is_hex_color_expr_context(&self) -> bool {
+        let code: Vec<&TokenKind> = self
+            .tokens
+            .iter()
+            .filter(|t| !matches!(t.kind, TokenKind::Comment(_)))
+            .map(|t| &t.kind)
+            .collect();
+        let Some(&prev) = code.last() else {
+            return self.start_in_expr;
+        };
+        match prev {
+            TokenKind::Colon
+            | TokenKind::Assign
+            | TokenKind::ReactiveAssign
+            | TokenKind::LParen
+            | TokenKind::Comma
+            | TokenKind::Arrow
+            | TokenKind::LBracket
+            | TokenKind::Plus
+            | TokenKind::Minus
+            | TokenKind::Star
+            | TokenKind::Slash
+            | TokenKind::PercentOp
+            | TokenKind::Caret
+            | TokenKind::Eq
+            | TokenKind::Neq
+            | TokenKind::Lt
+            | TokenKind::Gt
+            | TokenKind::Le
+            | TokenKind::Ge
+            | TokenKind::And
+            | TokenKind::Or
+            | TokenKind::Not => true,
+            TokenKind::Keyword(k) if matches!(k.as_str(), "return" | "if" | "else") => true,
+            TokenKind::LBrace => {
+                let before = code.len().checked_sub(2).map(|i| code[i]);
+                match before {
+                    Some(TokenKind::Hash) => false,
+                    Some(TokenKind::Keyword(k)) if matches!(k.as_str(), "sequence" | "stagger") => {
+                        false
+                    },
+                    Some(TokenKind::RBracket) => {
+                        !is_stagger_modifier_close(&code[..code.len() - 1])
+                    },
+                    _ => true,
+                }
+            },
+            _ => false,
         }
     }
 
@@ -366,8 +450,34 @@ impl<'a> Lexer<'a> {
     }
 }
 
+/// Whether `tokens` ends with `[...]` immediately following a `stagger` keyword.
+fn is_stagger_modifier_close(tokens: &[&TokenKind]) -> bool {
+    let mut depth = 0usize;
+    for (idx, kind) in tokens.iter().enumerate().rev() {
+        match kind {
+            TokenKind::RBracket => depth += 1,
+            TokenKind::LBracket => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return idx.checked_sub(1).is_some_and(
+                        |prev| matches!(tokens[prev], TokenKind::Keyword(k) if k == "stagger"),
+                    );
+                }
+            },
+            _ => {},
+        }
+    }
+    false
+}
+
 /// Tokenize in source order without whitespace or an explicit EOF token.
 /// Recover unrecognized runs as [`TokenKind::Ident`].
 pub fn tokenize(source: &str) -> Vec<Token> {
     Lexer::new(source).run().0
+}
+
+/// Tokenize a standalone expression snippet (e.g. inside string interpolation),
+/// treating index 0 as expression position so leading `#RGB`/`#RRGGBB` lex as hex colors.
+pub(crate) fn tokenize_expr_with_issues(source: &str) -> (Vec<Token>, Vec<TokenIssue>) {
+    Lexer::new_expr(source).run()
 }

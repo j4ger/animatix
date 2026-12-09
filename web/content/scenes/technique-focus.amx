@@ -1,37 +1,35 @@
 // Emphasis changes contrast, not layout. Neighbours stay visible as context.
 import "../templates/layout.amx"
 
-config { style: "editorial", colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 7 }
+config { style: "editorial", colorscheme: "editorial-dark", canvas: (1280, 720), tail: 2.5s }
 
 let count = 3
 let tile_size = 150
 let tile_gap = 90
-let center = (scene_width / 2, scene_height / 2) + (0, -10)
-let marker_at = (i) => center + ((i - (count - 1) / 2) * (tile_size + tile_gap), tile_size / 2 + 30)
+let stage = center + (0, -10)
+let marker_at = (i) => stage + ((i - (count - 1) / 2) * (tile_size + tile_gap), tile_size / 2 + 30)
 let dimmed = 0.25
 
 #0s
   floor: Backdrop, strength: 0.28
   head: ChapterHeader, eyebrow: "EMPHASIS", heading: "Keep the context. Change the focus."
-  takeaway: SceneCaption, text: "The arrangement does not have to move."
-  row: Row, at: center, gap: tile_gap, align: "center" {
+  takeaway: SceneCaption("The arrangement does not have to move.")
+  row: Row, at: stage, gap: tile_gap, align: "center" {
     for i in range(0, count) {
-      tile[i]: Rect, size: (tile_size, tile_size), corner_radius: theme.radius, color: accent.primary
+      tile[i]: Rect((tile_size, tile_size)), corner_radius: theme.radius, color: accent.primary
     }
   }
-  marker: Rect, at: marker_at(1), size: (48, 4), color: accent.warning, opacity: 0
+  marker: Rect((48, 4)), at: marker_at(1), color: accent.warning, opacity: 0
 
 #1.5s
   row.tile[0].opacity = dimmed [500ms]
   row.tile[2].opacity = dimmed [500ms]
   row.tile[1].color = accent.warning [500ms]
-  fade_in(target: marker, duration: 500ms)
+  fade_in(marker) [500ms]
 
-#4s
+#>2s
   row.tile[1].opacity = dimmed [500ms]
   row.tile[1].color = accent.primary [500ms]
   row.tile[2].opacity = 1 [500ms]
   row.tile[2].color = accent.warning [500ms]
-  marker.at = marker_at(2) [500ms, ease: ease_in_out]
-
-#7s
+  marker.at = marker_at(2) [500ms, in_out]

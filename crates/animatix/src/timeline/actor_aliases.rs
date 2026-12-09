@@ -135,15 +135,29 @@ impl AstFolder for ActorAliases {
             },
             stmt => {
                 let mut stmt = walk_fold_stmt(self, stmt);
-                if let Stmt::Assignment { target, .. } | Stmt::ReactiveBinding { target, .. } =
-                    &mut stmt
-                    && let Some(first) = target.first_mut()
+                if let Stmt::Assignment {
+                    target, property, ..
+                }
+                | Stmt::ReactiveBinding {
+                    target, property, ..
+                } = &mut stmt
                 {
-                    match first {
-                        crate::ast::TargetSegment::Static(label)
-                        | crate::ast::TargetSegment::Indexed { base: label, .. } => {
-                            *label = self.resolve(std::mem::take(label));
-                        },
+                    if let Some(first) = target.first_mut() {
+                        match first {
+                            crate::ast::TargetSegment::Static(label)
+                            | crate::ast::TargetSegment::Indexed { base: label, .. } => {
+                                *label = self.resolve(std::mem::take(label));
+                            },
+                        }
+                    } else if !property.is_empty() {
+                        let resolved = self.resolve(property.clone());
+                        if resolved != *property {
+                            *target = resolved
+                                .split('.')
+                                .map(|part| crate::ast::TargetSegment::Static(part.to_string()))
+                                .collect();
+                            property.clear();
+                        }
                     }
                 }
                 stmt

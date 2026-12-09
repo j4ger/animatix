@@ -1,13 +1,13 @@
 // A saddle sampled on the XY plane. Two perpendicular cuts expose opposite bends.
-config { canvas_size:(864,486), duration:6 }
+config { canvas: (864, 486), ease: in_out, tail: 0.9s }
 
-let ink = hex_color("161b31")
-let paper = hex_color("f4f1fa")
-let muted = hex_color("bdb6da")
-let frame = hex_color("4b4869")
-let surface = hex_color("8e80c1")
-let climb = hex_color("ffe2a9")
-let dip = hex_color("8eeee4")
+let ink = #161b31
+let paper = #f4f1fa
+let muted = #bdb6da
+let frame = #4b4869
+let surface = #8e80c1
+let climb = #ffe2a9
+let dip = #8eeee4
 
 let span = 119
 let edge_height = 55
@@ -15,26 +15,26 @@ let height_at = (x, y) => edge_height * ((x / span)^2 - (y / span)^2)
 let deck_z = -57
 
 #0s
-  backdrop: Rect, at:(432,243), size:(864,486),
-    fill_gradient:linear(135,{ink,hex_color("363057"),hex_color("12172d")})
-  title: Text, at:(52,87), text_anchor:"left", text:"A saddle surface",
+  backdrop: Rect((864,486)), at: center,
+    fill_gradient:linear(135,{ink,#363057,#12172d})
+  title: Text("A saddle surface"), at:(52,87), text_anchor:"left",
     font_size:38, font_weight:700, color:paper
-  intro: Text, at:(54,132), text_anchor:"left", text:"Two cuts through the center",
+  intro: Text("Two cuts through the center"), at:(54,132), text_anchor:"left",
     font_size:18, color:muted
-  rise_key: Line, from:(55,211), to:(87,211), stroke:climb, stroke_width:3
-  rise_note: Text, at:(102,211), text_anchor:"left", text:"X bends upward",
+  rise_key: Line((55,211), (87,211)), stroke:climb, stroke_width:3
+  rise_note: Text("X bends upward"), at:(102,211), text_anchor:"left",
     font_size:17, color:paper
-  fall_key: Line, from:(55,253), to:(87,253), stroke:dip, stroke_width:3
-  fall_note: Text, at:(102,253), text_anchor:"left", text:"Y bends downward",
+  fall_key: Line((55,253), (87,253)), stroke:dip, stroke_width:3
+  fall_note: Text("Y bends downward"), at:(102,253), text_anchor:"left",
     font_size:17, color:paper
 
-  model: Space3D, at:(557,258), scale:1.29, view:ortho(azimuth_deg:26,pitch_deg:34),
+  model: Space3D, at:(557,258), scale:1.29, view:ortho(26,34),
     light_dir:(-0.5,0.55,1) {
     grid: Plane, mount:"top", xyz:(0,0,deck_z) {
-      bed: Rect, size:(274,274), color:hex_color("262240"), stroke:frame, stroke_width:1
+      bed: Rect((274,274)), color:#262240, stroke:frame, stroke_width:1
       for n, i in {-102,-68,-34,0,34,68,102} {
-        row[i]: Line, from:(-137,n), to:(137,n), stroke:frame, stroke_width:0.72
-        col[i]: Line, from:(n,-137), to:(n,137), stroke:frame, stroke_width:0.72
+        row[i]: Line((-137,n), (137,n)), stroke:frame, stroke_width:0.72
+        col[i]: Line((n,-137), (n,137)), stroke:frame, stroke_width:0.72
       }
     }
     saddle: SurfacePlot, func:height_at, x_domain:(-span,span), y_domain:(-span,span),
@@ -48,12 +48,10 @@ let deck_z = -57
   }
 
 #0.35s
-  model.along_x.stroke_progress = 1 [1.15s, ease:ease_in_out]
+  model.along_x.stroke_progress = 1 [1.15s]
 
-#1.5s
-  model.along_y.stroke_progress = 1 [1.15s, ease:ease_in_out]
+#>
+  model.along_y.stroke_progress = 1 [1.15s]
 
 #2.55s
-  model.view = ortho(azimuth_deg:123,pitch_deg:30) [2.55s, ease:ease_in_out]
-
-#6s
+  model.view = ortho(123,30) [2.55s]

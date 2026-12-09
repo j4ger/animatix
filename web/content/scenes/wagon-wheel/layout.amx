@@ -22,24 +22,24 @@ pub let header_rule_end = (760, 82)
 
 pub component OpeningTitles(headline: Str, question: Str) {
   titles: Col, at: (338, 75), size: (600, 110), align: "start", gap: 16 {
-    title: Text, text: headline, font_size: 39, font_weight: 700, color: ink
-    subtitle: Text, text: question, font_size: 21, color: teal
+    title: Text(headline), font_size: 39, font_weight: 700, color: ink
+    subtitle: Text(question), font_size: 21, color: teal
   }
 }
 
 // Text positions are offsets from the same origin as the counter and meter.
 pub component SideNotes(eyebrow: Str, primary: Str, footer: Str,
                         headline: Str = "", secondary: Str = "") {
-  rule: Line, from: column_origin + (0, 28), to: column_origin + (300, 28),
+  rule: Line(column_origin + (0, 28), column_origin + (300, 28)),
     stroke: ochre, stroke_width: 1.5
   lead: Group, at: column_origin {
-    tag: Text, at: (0, 0), text: eyebrow, text_anchor: "left", font_size: 19, color: teal
-    heading: Text, at: (-4, 86), text: headline, text_anchor: "left",
+    tag: Text(eyebrow), at: (0, 0), text_anchor: "left", font_size: 19, color: teal
+    heading: Text(headline), at: (-4, 86), text_anchor: "left",
       font_size: 43, font_weight: 700, color: ink
-    body: Text, at: (0, 156), text: primary, text_anchor: "left", font_size: 23, color: ink
-    follow: Text, at: (0, 197), text: secondary, text_anchor: "left", font_size: 21, color: ink
+    body: Text(primary), at: (0, 156), text_anchor: "left", font_size: 23, color: ink
+    follow: Text(secondary), at: (0, 197), text_anchor: "left", font_size: 21, color: ink
   }
-  foot: Text, at: column_origin + (0, 284), text: footer, text_anchor: "left",
+  foot: Text(footer), at: column_origin + (0, 284), text_anchor: "left",
     font_size: 17, color: teal
 }
 
@@ -53,14 +53,14 @@ pub component ExposurePage(heading_text: Str, rate_text: Str, photo_label: Str, 
   pub self.rate.text as rate_text
   pub self.photo.label.text as photo_label
   pub self.caption.text as caption_text
-  heading: Text, at: header_rule_start + (0, -33), text: heading_text, text_anchor: "left",
+  heading: Text(heading_text), at: header_rule_start + (0, -33), text_anchor: "left",
     font_size: 32, font_weight: 700, color: ink
-  rate: Text, at: header_rule_end + (-15, -33), text: rate_text, text_anchor: "right",
+  rate: Text(rate_text), at: header_rule_end + (-15, -33), text_anchor: "right",
     font_size: 18, color: teal
-  rule: Line, from: header_rule_start, to: header_rule_end, stroke: ochre, stroke_width: 1.4
+  rule: Line(header_rule_start, header_rule_end), stroke: ochre, stroke_width: 1.4
   photo: Group, at: photo_center, opacity: 0 {
-    mat: Rect, size: (216, 216), color: hex_color("f4ead6"), stroke: ochre, stroke_width: 1.2
-    label: Text, at: (0, 128), text: photo_label, font_size: 18, color: teal
+    mat: Rect((216, 216)), color: #f4ead6, stroke: ochre, stroke_width: 1.2
+    label: Text(photo_label), at: (0, 128), font_size: 18, color: teal
   }
-  caption: Text, at: (40, 429), text: caption_text, text_anchor: "left", font_size: 21, color: ink, opacity: 0
+  caption: Text(caption_text), at: (40, 429), text_anchor: "left", font_size: 21, color: ink, opacity: 0
 }

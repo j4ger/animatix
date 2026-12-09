@@ -500,6 +500,8 @@ impl PropertySchema {
             ActorField::Tagged("legend_text_max_width")
         } else if self.name == "source" && actor_type == "Captions" {
             ActorField::Tagged("source")
+        } else if self.name == "radius" && actor_type == "Ellipse" {
+            ActorField::Size
         } else {
             self.field
         }

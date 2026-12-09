@@ -145,15 +145,22 @@ impl Timeline {
             return;
         }
 
-        // Position/offset need compound-binding handling, then the actor's
-        // primitive gets first refusal on the property, and the registry engine
-        // handles everything else.
+        // Position/offset/relative-layout need compound-binding handling, then
+        // the actor's primitive gets first refusal on the property, and the
+        // registry engine handles everything else.
         if matches!(property, "position" | "at") {
             self.assign_position(&plan, value, diagnostics);
             return;
         }
+        if let Some(edge) = crate::timeline::RelativeEdge::from_prop_name(property) {
+            self.assign_relative_position(&plan, edge, value, span, diagnostics);
+            return;
+        }
         if property == "offset" {
             self.assign_offset(&plan, value, diagnostics);
+            return;
+        }
+        if property == "gap" && self.assign_relative_gap(&plan, value, diagnostics) {
             return;
         }
         if matches!(
@@ -213,12 +220,35 @@ impl Timeline {
                     .split('.')
                     .map(|part| TargetSegment::Static(part.to_string()))
                     .collect(),
+                _ if target.len() >= 2
+                    && target.last().is_some_and(|s| s.label_str() == "view") =>
+                {
+                    let prefix_key = target[..target.len() - 1]
+                        .iter()
+                        .map(TargetSegment::label_str)
+                        .collect::<Vec<_>>()
+                        .join(".");
+                    match eval_env.get_path(&prefix_key) {
+                        Some(Value::ActorRef(actor)) => actor
+                            .label()
+                            .split('.')
+                            .map(|part| TargetSegment::Static(part.to_string()))
+                            .chain(std::iter::once(TargetSegment::Static("view".to_string())))
+                            .collect(),
+                        _ => target.to_vec(),
+                    }
+                },
                 _ => target.to_vec(),
             }
         };
-        let assignment_subject = format!("{}.{}", assignment_target_key(&target), property);
+        let is_direct = property.is_empty();
+        let assignment_subject = if is_direct {
+            assignment_target_key(&target)
+        } else {
+            format!("{}.{}", assignment_target_key(&target), property)
+        };
         if self.compiling_particle_clip
-            && (!super::super::particles::local_property(property)
+            && ((!is_direct && !super::super::particles::local_property(property))
                 || self.resolve_hierarchical_target(&target).is_none())
         {
             diagnostics.push(Diagnostic::error(
@@ -228,94 +258,82 @@ impl Timeline {
             ).with_ast_span(span));
             return None;
         }
-        if let Some(diagnostic) = relative_size_assignment_diagnostic(property, value, span) {
+        let check_rel_prop = animatix_core::builtins::canonical_property_alias("", property);
+        if let Some(diagnostic) = relative_size_assignment_diagnostic(check_rel_prop, value, span) {
             diagnostics.push(diagnostic.with_subject(&assignment_subject));
         }
         let ParsedTimingModifiers {
             duration_ms,
             delay_ms,
-            easing: modifier_easing,
+            easing,
             func_blend_mode,
             ..
-        } = parse_timing_modifiers(
+        } = self.resolve_timing_modifiers(
             modifiers,
             ModifierHost::Assignment,
             Some(&assignment_subject),
+            explicit_easing,
             diagnostics,
         );
-        let easing = explicit_easing.unwrap_or(modifier_easing);
 
+        let end_ms = time_ms + delay_ms + duration_ms;
         let t_start_ms = (time_ms + delay_ms) as u64;
-        let t_end_ms = (time_ms + delay_ms + duration_ms) as u64;
+        let t_end_ms = end_ms as u64;
         let instant_delayed = delay_ms > 0.0 && duration_ms == 0.0;
 
-        if self.assign_effect_or_scene(
-            &target,
-            property,
-            value,
-            &eval_env,
-            t_start_ms,
-            t_end_ms,
-            duration_ms,
-            instant_delayed,
-            easing,
-            diagnostics,
-            &assignment_subject,
-        ) {
+        if !is_direct
+            && self.assign_effect_or_scene(
+                &target,
+                property,
+                value,
+                &eval_env,
+                t_start_ms,
+                t_end_ms,
+                duration_ms,
+                instant_delayed,
+                easing,
+                diagnostics,
+                &assignment_subject,
+            )
+        {
+            self.record_block_end_ms(end_ms);
             return None;
         }
-        if self.assign_variable_or_camera(
-            &target,
-            property,
-            value,
-            modifiers,
-            &eval_env,
-            time_ms,
-            t_start_ms,
-            t_end_ms,
-            easing,
-            span,
-            diagnostics,
-            &assignment_subject,
-        ) {
+        if !is_direct
+            && self.assign_variable_or_camera(
+                &target,
+                property,
+                value,
+                modifiers,
+                &eval_env,
+                time_ms,
+                t_start_ms,
+                t_end_ms,
+                easing,
+                span,
+                diagnostics,
+                &assignment_subject,
+            )
+        {
+            self.record_block_end_ms(end_ms);
             return None;
         }
-        let target_key = match self.resolve_hierarchical_target(&target) {
-            Some(key) => key,
-            None => {
-                let suggestion = best_path_suggestion(
-                    &assignment_target_key(&target),
-                    self.world.tracks.keys().map(String::as_str),
-                );
-                push_unknown_target_path_diagnostic(
-                    diagnostics,
-                    &assignment_subject,
-                    &assignment_target_key(&target),
-                    suggestion,
-                    span,
-                );
-                return None;
-            },
-        };
-
-        let Some(initial_id) = self.world.get_id(&target_key) else {
-            tracing::warn!("assignment target '{target_key}' has no track; skipping");
-            return None;
-        };
-        let (track_id, target_key, resolved_property) = self.resolve_public_prop_alias(
-            initial_id,
-            target_key,
-            property,
-            span,
-            &assignment_subject,
-            diagnostics,
-        )?;
+        let (track_id, target_key, actor_type, resolved_property) = self
+            .resolve_assignment_entity_and_property(
+                &target,
+                property,
+                is_direct,
+                span,
+                &assignment_subject,
+                diagnostics,
+            )?;
         let property = resolved_property.as_str();
 
         // The target was resolved above, so its track must exist; never create
         // one with no primitive identity. Child labels are collected before the
         // mutable borrow because the Graph size path rewrites child tracks.
-        let is_size_property = matches!(property, "size" | "radius_x" | "radius_y");
+        let is_size_property = matches!(property, "size" | "radius_x" | "radius_y")
+            || (property == "radius" && actor_type == "Ellipse");
         let child_labels: Vec<String> = if is_size_property {
             self.child_labels(&target_key).map(str::to_string).collect()
         } else {
@@ -326,7 +344,7 @@ impl Timeline {
             .then(|| self.coordinate_frame_for(&target_key).cloned())
             .flatten();
         let caps = self.world.caps(track_id);
-        let actor_type = self.world.actor_type(track_id).to_string();
+        self.record_block_end_ms(end_ms);
 
         Some(AssignmentPlan {
             target_key,
@@ -347,6 +365,154 @@ impl Timeline {
             actor_type,
             track_id,
         })
+    }
+
+    fn resolve_assignment_entity_and_property(
+        &self,
+        target: &[TargetSegment],
+        property: &str,
+        is_direct: bool,
+        span: Option<crate::ast::Span>,
+        assignment_subject: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> Option<(EntityId, String, String, String)> {
+        let target_key = match self.resolve_hierarchical_target(target) {
+            Some(key) => key,
+            None => {
+                if !is_direct
+                    && target.len() >= 2
+                    && matches!(target.last(), Some(TargetSegment::Static(s)) if s == "view")
+                    && let Some(space_key) =
+                        self.resolve_hierarchical_target(&target[..target.len() - 1])
+                    && let Some(space_id) = self.world.get_id(&space_key)
+                {
+                    let actor_type = self.world.actor_type(space_id).to_string();
+                    if actor_type != "Space3D" {
+                        diagnostics.push(
+                            Diagnostic::error(
+                                DiagnosticCode::InvalidPropertyValue,
+                                DiagnosticPhase::Build,
+                                format!(
+                                    "view.{property} requires a Space3D actor, found {actor_type}"
+                                ),
+                            )
+                            .with_subject(assignment_subject)
+                            .with_ast_span(span),
+                        );
+                        return None;
+                    }
+                    if !matches!(property, "azimuth_deg" | "pitch_deg" | "distance") {
+                        diagnostics.push(
+                            Diagnostic::error(
+                                DiagnosticCode::InvalidPropertyValue,
+                                DiagnosticPhase::Build,
+                                format!(
+                                    "Space3D.view has no sub-field '{property}'; expected azimuth_deg, pitch_deg, or distance"
+                                ),
+                            )
+                            .with_subject(assignment_subject)
+                            .with_ast_span(span),
+                        );
+                        return None;
+                    }
+                    return Some((space_id, space_key, actor_type, format!("view.{property}")));
+                }
+                let suggestion = best_path_suggestion(
+                    &assignment_target_key(target),
+                    self.world.tracks.keys().map(String::as_str),
+                );
+                push_unknown_target_path_diagnostic(
+                    diagnostics,
+                    assignment_subject,
+                    &assignment_target_key(target),
+                    suggestion,
+                    span,
+                );
+                return None;
+            },
+        };
+        let Some(initial_id) = self.world.get_id(&target_key) else {
+            tracing::warn!("assignment target '{target_key}' has no track; skipping");
+            return None;
+        };
+        let (track_id, target_key, resolved_property) = if is_direct {
+            self.resolve_direct_assignment_target(
+                initial_id,
+                target_key,
+                span,
+                assignment_subject,
+                diagnostics,
+            )?
+        } else {
+            self.resolve_public_prop_alias(
+                initial_id,
+                target_key,
+                property,
+                span,
+                assignment_subject,
+                diagnostics,
+            )?
+        };
+        let actor_type = self.world.actor_type(track_id).to_string();
+        let canonical =
+            animatix_core::builtins::canonical_property_alias(&actor_type, &resolved_property)
+                .to_string();
+        if self.compiling_particle_clip && !super::super::particles::local_property(&canonical) {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "particle_animation can only write component-local appearance properties, found {assignment_subject}"
+                    ),
+                )
+                .with_ast_span(span),
+            );
+            return None;
+        }
+        Some((track_id, target_key, actor_type, canonical))
+    }
+
+    pub(in crate::timeline) fn resolve_direct_assignment_target(
+        &self,
+        initial_id: EntityId,
+        initial_key: String,
+        span: Option<crate::ast::Span>,
+        subject: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> Option<(EntityId, String, String)> {
+        if let Some(public_props) = self.world.public_props(initial_id)
+            && let Some((next_id, next_prop)) = &public_props.default_prop
+        {
+            let next_label = self.world.label(*next_id)?.to_string();
+            return self.resolve_public_prop_alias(
+                *next_id,
+                next_label,
+                next_prop,
+                span,
+                subject,
+                diagnostics,
+            );
+        }
+        let actor_type = self.world.actor_type(initial_id);
+        if let Some(value_prop) = animatix_core::builtins::value_prop_for_type(actor_type) {
+            return Some((initial_id, initial_key, value_prop.to_string()));
+        }
+        let is_component = self.world.public_props(initial_id).is_some()
+            || self.world.method_table_id(initial_id).is_some();
+        diagnostics.push(
+            Diagnostic::error(
+                DiagnosticCode::InvalidAssignmentTarget,
+                DiagnosticPhase::Build,
+                animatix_syntax::positional::direct_assign_unsupported_message(
+                    subject,
+                    is_component,
+                ),
+            )
+            .with_subject(subject)
+            .with_ast_span(span),
+        );
+        None
     }
 
     pub(in crate::timeline) fn resolve_public_prop_alias(

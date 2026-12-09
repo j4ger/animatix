@@ -125,13 +125,14 @@ impl SymbolTable {
             } => {
                 self.collect_let_decl(*is_pub, name, value, *span);
             },
-            Stmt::Expr(expr, _) => self.collect_expr_plans(expr, component_depth),
+            Stmt::Expr { expr, .. } => self.collect_expr_plans(expr, component_depth),
 
             Stmt::ActorDecl {
                 is_pub,
                 label,
                 array_index,
                 ty,
+                positional_args,
                 span,
                 children,
                 props,
@@ -142,6 +143,7 @@ impl SymbolTable {
                     label,
                     array_index.is_some(),
                     ty,
+                    positional_args,
                     *span,
                     children,
                     props,
@@ -188,6 +190,7 @@ impl SymbolTable {
             // Recurse into blocks
             Stmt::Keyframe { body, .. }
             | Stmt::RelativeKeyframe { body, .. }
+            | Stmt::RelativeEndKeyframe { body, .. }
             | Stmt::Sequence { body, .. }
             | Stmt::Stagger { body, .. }
             | Stmt::Always { body, .. } => {
@@ -270,12 +273,22 @@ impl SymbolTable {
         label: &str,
         has_array_index: bool,
         ty: &str,
+        positional_args: &[PositionalArg],
         span: Option<Span>,
         children: &[InlineItem],
         props: &[Property],
         component_depth: usize,
     ) {
-        let plot_params = crate::semantic_diagnostics::plot_runtime_params(ty, props);
+        let (resolved_props, _) = crate::positional::resolve_actor_positional_args(
+            ty,
+            positional_args,
+            props,
+            None,
+            label,
+            span,
+            crate::diagnostics::DiagnosticPhase::Parse,
+        );
+        let plot_params = crate::semantic_diagnostics::plot_runtime_params(ty, &resolved_props);
         let inferred = if self.components.contains_key(ty) {
             typing::Type::Component(ty.to_string())
         } else {
@@ -322,6 +335,58 @@ impl SymbolTable {
     ) {
         self.types.insert(def.name.clone());
         self.component_defs.insert(def.name.clone(), def.clone());
+        let body_members =
+            declared_actor_members(&def.body, &|ty| self.components.contains_key(ty));
+        let mut public_props = Vec::new();
+        let mut default_prop = None;
+        for stmt in &def.body {
+            if let Stmt::PublicProp {
+                is_default,
+                target,
+                property,
+                alias,
+                ..
+            } = stmt
+            {
+                let rel_target: Vec<String> = target
+                    .iter()
+                    .map(|seg| seg.label_str().to_string())
+                    .skip_while(|seg| seg == "self")
+                    .collect();
+                let export_name = alias.clone().unwrap_or_else(|| property.clone());
+                let resolved_ty = body_members.get(&rel_target.join(".")).and_then(|member_ty| {
+                    let inner = match member_ty {
+                        typing::Type::List(elem) => elem.as_ref(),
+                        other => other,
+                    };
+                    match inner {
+                        typing::Type::Actor(actor_ty) => typing::property_type(actor_ty, property),
+                        typing::Type::Component(comp_ty) => self
+                            .components
+                            .get(comp_ty)
+                            .and_then(|c| {
+                                c.public_props
+                                    .iter()
+                                    .find(|p| p.export_name == *property)
+                                    .and_then(|p| p.ty.clone())
+                            })
+                            .or_else(|| typing::property_type("Group", property)),
+                        _ => None,
+                    }
+                });
+                let info = PublicPropInfo {
+                    export_name,
+                    target: rel_target,
+                    property: property.clone(),
+                    is_default: *is_default,
+                    ty: resolved_ty,
+                };
+                if *is_default && default_prop.is_none() {
+                    default_prop = Some(info.clone());
+                }
+                public_props.push(info);
+            }
+        }
         self.components.insert(
             def.name.clone(),
             ComponentInfo {
@@ -335,6 +400,8 @@ impl SymbolTable {
                         default: p.default.as_ref().map(|e| e.to_source()),
                     })
                     .collect(),
+                public_props,
+                default_prop,
                 line: 0,
                 col: 0,
                 span,

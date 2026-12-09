@@ -23,6 +23,11 @@ impl SymbolTable {
 
     /// Retrieve author-facing documentation for this type.
     pub fn doc_of(&self, ty: &str) -> Option<&str> {
+        if let Some(alias) = animatix_core::builtins::actor_alias_lookup(ty)
+            && !alias.doc.is_empty()
+        {
+            return Some(alias.doc);
+        }
         animatix_core::builtins::catalog_lookup(ty).and_then(|info| {
             if info.doc.is_empty() {
                 None

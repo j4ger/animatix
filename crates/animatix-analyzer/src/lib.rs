@@ -23,6 +23,8 @@ mod extension_discovery;
 mod extension_manifest;
 mod fixes;
 mod hover;
+#[cfg(test)]
+mod p1_tests;
 mod positions;
 mod queries;
 mod references;

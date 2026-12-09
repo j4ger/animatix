@@ -211,7 +211,7 @@ fn inject_carried_state(
             .extend(build_report.diagnostics.into_iter().map(|d| d.with_scene(&scene_name)));
 
         let new_timeline = build_report.output;
-        let inferred = new_timeline.duration_seconds();
+        let inferred = new_timeline.playback_duration_seconds();
 
         if let Some(scene) = state.scenes.get_mut(&scene_name) {
             let duration_s = scene.explicit_duration_s.unwrap_or_else(|| {

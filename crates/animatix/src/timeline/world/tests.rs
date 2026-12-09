@@ -77,6 +77,10 @@ fn plan_ownership_is_slot_aligned_cloned_and_cleared_on_replacement() {
         caller,
         "value".to_string(),
     );
+    world
+        .view_mut(private)
+        .unwrap()
+        .set_default_public_prop(caller, "value".to_string());
 
     assert_eq!(world.plan_ownership(private), Some(ownership));
     assert_eq!(world.view(private).unwrap().plan_ownership(), Some(ownership));
@@ -84,6 +88,10 @@ fn plan_ownership_is_slot_aligned_cloned_and_cleared_on_replacement() {
     assert_eq!(world.view(private).unwrap().method_table_id(), Some(methods));
     assert_eq!(
         world.public_props(private).and_then(|p| p.aliases.get("reading")),
+        Some(&(caller, "value".to_string()))
+    );
+    assert_eq!(
+        world.public_props(private).and_then(|p| p.default_prop.as_ref()),
         Some(&(caller, "value".to_string()))
     );
     assert_eq!(world.plan_ownership(caller), None);
@@ -96,6 +104,10 @@ fn plan_ownership_is_slot_aligned_cloned_and_cleared_on_replacement() {
     assert_eq!(snapshot.method_table_id(private), Some(methods));
     assert_eq!(
         snapshot.public_props(private).and_then(|p| p.aliases.get("reading")),
+        Some(&(caller, "value".to_string()))
+    );
+    assert_eq!(
+        snapshot.public_props(private).and_then(|p| p.default_prop.as_ref()),
         Some(&(caller, "value".to_string()))
     );
     assert_eq!(snapshot.plan_ownership(caller), None);

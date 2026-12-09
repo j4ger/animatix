@@ -1,63 +1,61 @@
-config { canvas_size:(960,540), duration:7 }
+config { canvas: (960, 540), bg: #121820, ease: in_out, tail: 0.7s }
 
-let ink = hex_color("121820")
-let field = hex_color("1b2530")
-let edge = hex_color("374753")
-let paper = hex_color("faf4e4")
-let quiet = hex_color("b4c0c1")
-let clay = hex_color("a2bac9")
-let lime = hex_color("ceea8b")
-let peach = hex_color("ffc4a0")
-let beam_ink = hex_color("ffd66e")
+let field = #1b2530
+let edge = #374753
+let paper = #faf4e4
+let quiet = #b4c0c1
+let clay = #a2bac9
+let lime = #ceea8b
+let peach = #ffc4a0
+let beam_ink = #ffd66e
 
 #0s
-  background: Rect, at:(480,270), size:(960,540), color:ink
-  title: Text, at:(34,53), text_anchor:"left", text:"One model, three looks",
+  title: Text("One model, three looks"), at:(34,53), text_anchor:"left",
     font_size:39, font_weight:700, color:paper
-  subtitle: Text, at:(36,94), text_anchor:"left", text:"External mesh import into Space3D",
+  subtitle: Text("External mesh import into Space3D"), at:(36,94), text_anchor:"left",
     font_size:17, color:quiet
   for x, i in {177,480,783} {
-    panel[i]: Rect, at:(x,299), size:(286,350), corner_radius:18,
-      fill_gradient:linear(130,{field,hex_color("253542"),field}), stroke:edge, stroke_width:1
-    rule[i]: Line, from:(x-118,399), to:(x+118,399), stroke:edge, stroke_width:1
+    panel[i]: Rect((286,350)), at:(x,299), corner_radius:18,
+      fill_gradient:linear(130,{field,#253542,field}), stroke:edge, stroke_width:1
+    rule[i]: Line((x-118,399), (x+118,399)), stroke:edge, stroke_width:1
   }
 
-  geometry: Space3D, at:(177,362), view:ortho(azimuth_deg:159,pitch_deg:12), light_dir:(0.3,-1,0.9) {
-    geometry_base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:hex_color("374d5a")
+  geometry: Space3D, at:(177,362), view:ortho(159, 12), light_dir:(0.3,-1,0.9) {
+    geometry_base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:#374d5a
     geometry_model: Mesh3D, source:"mesh-assets/avocado.stl", unit_scale:2900, color:clay
     geometry_beam: Line, from:(-105,9,84), to:(105,9,84), stroke:beam_ink, stroke_width:3, stroke_progress:0
   }
-  original: Space3D, at:(480,362), view:ortho(azimuth_deg:159,pitch_deg:12), light_dir:(0.3,-1,0.9) {
-    original_base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:hex_color("374d5a")
+  original: Space3D, at:(480,362), view:ortho(159, 12), light_dir:(0.3,-1,0.9) {
+    original_base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:#374d5a
     original_model: Mesh3D, source:"mesh-assets/avocado.glb", unit_scale:2900
     original_beam: Line, from:(-105,9,84), to:(105,9,84), stroke:beam_ink, stroke_width:3, stroke_progress:0
   }
-  custom: Space3D, at:(783,362), view:ortho(azimuth_deg:159,pitch_deg:12), light_dir:(0.3,-1,0.9) {
-    custom_base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:hex_color("374d5a")
+  custom: Space3D, at:(783,362), view:ortho(159, 12), light_dir:(0.3,-1,0.9) {
+    custom_base: Box3D, xyz:(0,0,-7), size:(179,118,10), color:#374d5a
     custom_model: Mesh3D, source:"mesh-assets/avocado.glb", texture:"mesh-assets/contours.png", unit_scale:2900
     custom_beam: Line, from:(-105,9,84), to:(105,9,84), stroke:beam_ink, stroke_width:3, stroke_progress:0
   }
 
-  stl_title: Text, at:(59,426), text_anchor:"left", text:"STL mesh", font_size:18, font_weight:700, color:clay
-  glb_title: Text, at:(362,426), text_anchor:"left", text:"GLB model", font_size:18, font_weight:700, color:lime
-  png_title: Text, at:(665,426), text_anchor:"left", text:"GLB + PNG", font_size:18, font_weight:700, color:peach
-  stl_detail: Text, at:(59,451), text_anchor:"left", text:"Solid color", font_size:15, color:quiet
-  glb_detail: Text, at:(362,451), text_anchor:"left", text:"Embedded texture", font_size:15, color:quiet
-  png_detail: Text, at:(665,451), text_anchor:"left", text:"Replacement texture", font_size:15, color:quiet
-  cue: Text, at:(36,508), text_anchor:"left", text:"Synchronized orbit", font_size:15, color:quiet
-  credit: Text, at:(924,508), text_anchor:"right", text:"Avocado by Microsoft · CC0", font_size:14, color:quiet
+  stl_title: Text("STL mesh"), at:(59,426), text_anchor:"left", font_size:18, font_weight:700, color:clay
+  glb_title: Text("GLB model"), at:(362,426), text_anchor:"left", font_size:18, font_weight:700, color:lime
+  png_title: Text("GLB + PNG"), at:(665,426), text_anchor:"left", font_size:18, font_weight:700, color:peach
+  stl_detail: Text("Solid color"), at:(59,451), text_anchor:"left", font_size:15, color:quiet
+  glb_detail: Text("Embedded texture"), at:(362,451), text_anchor:"left", font_size:15, color:quiet
+  png_detail: Text("Replacement texture"), at:(665,451), text_anchor:"left", font_size:15, color:quiet
+  cue: Text("Synchronized orbit"), at:(36,508), text_anchor:"left", font_size:15, color:quiet
+  credit: Text("Avocado by Microsoft · CC0"), at:(924,508), text_anchor:"right", font_size:14, color:quiet
 
 #0.6s
-  geometry.view = ortho(azimuth_deg:519,pitch_deg:12) [3.85s, ease:ease_in_out]
-  original.view = ortho(azimuth_deg:519,pitch_deg:12) [3.85s, ease:ease_in_out]
-  custom.view = ortho(azimuth_deg:519,pitch_deg:12) [3.85s, ease:ease_in_out]
-#4.55s
-  cue.text = "Depth test · the line passes behind each mesh"
+  geometry.view = ortho(519, 12) [3.85s]
+  original.view = ortho(519, 12) [3.85s]
+  custom.view = ortho(519, 12) [3.85s]
+#>0.1s
+  cue = "Depth test · the line passes behind each mesh"
   cue.color = beam_ink
-  geometry_beam.stroke_progress = 1 [0.8s, ease:ease_in_out]
-  original_beam.stroke_progress = 1 [0.8s, ease:ease_in_out]
-  custom_beam.stroke_progress = 1 [0.8s, ease:ease_in_out]
-#5.45s
-  geometry.view = ortho(azimuth_deg:540,pitch_deg:18) [0.85s, ease:ease_in_out]
-  original.view = ortho(azimuth_deg:540,pitch_deg:18) [0.85s, ease:ease_in_out]
-  custom.view = ortho(azimuth_deg:540,pitch_deg:18) [0.85s, ease:ease_in_out]
+  geometry_beam.stroke_progress = 1 [0.8s]
+  original_beam.stroke_progress = 1 [0.8s]
+  custom_beam.stroke_progress = 1 [0.8s]
+#>0.1s
+  geometry.view = ortho(540, 18) [0.85s]
+  original.view = ortho(540, 18) [0.85s]
+  custom.view = ortho(540, 18) [0.85s]

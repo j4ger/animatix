@@ -66,6 +66,59 @@ fn expand_time(
     }
 }
 
+fn expand_modifiers(
+    modifiers: &[Modifier],
+    components: &HashMap<String, ComponentEntry>,
+    ctx: &mut ExpansionCtx,
+) -> Vec<Modifier> {
+    modifiers
+        .iter()
+        .map(|modifier| Modifier {
+            name: modifier.name.clone(),
+            value: expand_expr(&modifier.value, components, ctx),
+        })
+        .collect()
+}
+
+fn expand_cue_group(
+    cue_group: &Option<Box<crate::ast::CueGroup>>,
+    components: &HashMap<String, ComponentEntry>,
+    ctx: &mut ExpansionCtx,
+) -> Option<Box<crate::ast::CueGroup>> {
+    cue_group.as_ref().map(|group| {
+        Box::new(crate::ast::CueGroup {
+            preceding: group
+                .preceding
+                .iter()
+                .map(|header| match header {
+                    crate::ast::CueHeader::Absolute { time, modifiers } => {
+                        crate::ast::CueHeader::Absolute {
+                            time: expand_time(time, components, ctx),
+                            modifiers: expand_modifiers(modifiers, components, ctx),
+                        }
+                    },
+                    crate::ast::CueHeader::Relative { offset, modifiers } => {
+                        crate::ast::CueHeader::Relative {
+                            offset: expand_time(offset, components, ctx),
+                            modifiers: expand_modifiers(modifiers, components, ctx),
+                        }
+                    },
+                    crate::ast::CueHeader::RelativeEnd {
+                        offset,
+                        negative,
+                        modifiers,
+                    } => crate::ast::CueHeader::RelativeEnd {
+                        offset: offset.as_ref().map(|t| expand_time(t, components, ctx)),
+                        negative: *negative,
+                        modifiers: expand_modifiers(modifiers, components, ctx),
+                    },
+                })
+                .collect(),
+            names: group.names.clone(),
+        })
+    })
+}
+
 pub(super) fn expand_stmt_into(
     stmt: &Stmt,
     components: &HashMap<String, ComponentEntry>,
@@ -93,34 +146,9 @@ struct StmtExpander<'a> {
 impl<'a> StmtExpander<'a> {
     fn expand(&mut self, stmt: &Stmt) {
         match stmt {
-            Stmt::Keyframe {
-                time,
-                cue_group,
-                body,
-                span,
-            } => {
-                let expanded_body = self.expand_body(body);
-                self.output.push(Stmt::Keyframe {
-                    time: expand_time(time, self.components, self.ctx),
-                    cue_group: cue_group.clone(),
-                    body: expanded_body,
-                    span: *span,
-                });
-            },
-            Stmt::RelativeKeyframe {
-                offset,
-                cue_group,
-                body,
-                span,
-            } => {
-                let expanded_body = self.expand_body(body);
-                self.output.push(Stmt::RelativeKeyframe {
-                    offset: expand_time(offset, self.components, self.ctx),
-                    cue_group: cue_group.clone(),
-                    body: expanded_body,
-                    span: *span,
-                });
-            },
+            Stmt::Keyframe { .. }
+            | Stmt::RelativeKeyframe { .. }
+            | Stmt::RelativeEndKeyframe { .. } => self.expand_keyframe(stmt),
             Stmt::Always { body, span, .. } => {
                 let expanded_body = self.expand_body(body);
                 self.output.push(Stmt::Always {
@@ -224,6 +252,7 @@ impl<'a> StmtExpander<'a> {
                 label,
                 array_index,
                 ty,
+                positional_args,
                 props,
                 modifiers,
                 children,
@@ -232,6 +261,13 @@ impl<'a> StmtExpander<'a> {
             } => {
                 let array_index =
                     array_index.as_ref().map(|index| expand_expr(index, self.components, self.ctx));
+                let positional_args = positional_args
+                    .iter()
+                    .map(|arg| crate::ast::PositionalArg {
+                        value: expand_expr(&arg.value, self.components, self.ctx),
+                        span: arg.span,
+                    })
+                    .collect::<Vec<_>>();
                 let props = props
                     .iter()
                     .map(|property| Property {
@@ -264,6 +300,7 @@ impl<'a> StmtExpander<'a> {
                     label,
                     &array_index,
                     ty,
+                    &positional_args,
                     &props,
                     &modifiers,
                     &children,
@@ -271,6 +308,62 @@ impl<'a> StmtExpander<'a> {
                 );
             },
             _ => self.expand_leaf(stmt),
+        }
+    }
+
+    fn expand_keyframe(&mut self, stmt: &Stmt) {
+        match stmt {
+            Stmt::Keyframe {
+                time,
+                modifiers,
+                cue_group,
+                body,
+                span,
+            } => {
+                let expanded_body = self.expand_body(body);
+                self.output.push(Stmt::Keyframe {
+                    time: expand_time(time, self.components, self.ctx),
+                    modifiers: expand_modifiers(modifiers, self.components, self.ctx),
+                    cue_group: expand_cue_group(cue_group, self.components, self.ctx),
+                    body: expanded_body,
+                    span: *span,
+                });
+            },
+            Stmt::RelativeKeyframe {
+                offset,
+                modifiers,
+                cue_group,
+                body,
+                span,
+            } => {
+                let expanded_body = self.expand_body(body);
+                self.output.push(Stmt::RelativeKeyframe {
+                    offset: expand_time(offset, self.components, self.ctx),
+                    modifiers: expand_modifiers(modifiers, self.components, self.ctx),
+                    cue_group: expand_cue_group(cue_group, self.components, self.ctx),
+                    body: expanded_body,
+                    span: *span,
+                });
+            },
+            Stmt::RelativeEndKeyframe {
+                offset,
+                negative,
+                modifiers,
+                cue_group,
+                body,
+                span,
+            } => {
+                let expanded_body = self.expand_body(body);
+                self.output.push(Stmt::RelativeEndKeyframe {
+                    offset: offset.as_ref().map(|t| expand_time(t, self.components, self.ctx)),
+                    negative: *negative,
+                    modifiers: expand_modifiers(modifiers, self.components, self.ctx),
+                    cue_group: expand_cue_group(cue_group, self.components, self.ctx),
+                    body: expanded_body,
+                    span: *span,
+                });
+            },
+            _ => {},
         }
     }
 
@@ -300,6 +393,7 @@ impl<'a> StmtExpander<'a> {
                 span: *span,
             }),
             Stmt::PublicProp {
+                is_default,
                 target,
                 property,
                 alias,
@@ -332,6 +426,7 @@ impl<'a> StmtExpander<'a> {
                             .collect()
                     };
                     self.output.push(Stmt::PublicProp {
+                        is_default: *is_default,
                         target: expand_segments(target),
                         property: property.clone(),
                         alias: alias.clone(),
@@ -421,9 +516,15 @@ impl<'a> StmtExpander<'a> {
                 value: value.as_ref().map(|value| expand_expr(value, self.components, self.ctx)),
                 span: *span,
             }),
-            Stmt::Expr(expr, span) => self
-                .output
-                .push(Stmt::Expr(expand_expr(expr, self.components, self.ctx), *span)),
+            Stmt::Expr {
+                expr,
+                modifiers,
+                span,
+            } => self.output.push(Stmt::Expr {
+                expr: expand_expr(expr, self.components, self.ctx),
+                modifiers: expand_modifiers(modifiers, self.components, self.ctx),
+                span: *span,
+            }),
             Stmt::Config { settings, span } => self.output.push(Stmt::Config {
                 settings: settings
                     .iter()
@@ -510,23 +611,35 @@ impl<'a> StmtExpander<'a> {
         });
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn expand_actor_decl(
         &mut self,
         is_pub: bool,
         label: &str,
         array_index: &Option<Expr>,
         ty: &str,
+        positional_args: &[crate::ast::PositionalArg],
         props: &[Property],
         modifiers: &[Modifier],
         children: &[InlineItem],
         span: Option<Span>,
     ) {
         if let Some(component) = self.components.get(ty) {
+            let (resolved_props, pos_diags) = crate::positional::resolve_actor_positional_args(
+                ty,
+                positional_args,
+                props,
+                Some(&component.definition.params),
+                label,
+                span,
+                crate::diagnostics::DiagnosticPhase::Build,
+            );
+            self.ctx.diagnostics.extend(pos_diags);
             let first_diagnostic = self.ctx.diagnostics.len();
             let (instance_stmts, instance_registry) = expand_component_instance(
                 label,
                 array_index,
-                props,
+                &resolved_props,
                 children,
                 component,
                 self.components,
@@ -543,15 +656,38 @@ impl<'a> StmtExpander<'a> {
             merge_registry(self.registry, instance_registry);
             self.output.extend(instance_stmts);
         } else {
-            let (expanded_children, hoisted) =
-                expand_actor_children(ty, children, self.components, self.registry, self.ctx);
+            let (resolved_props, pos_diags) = crate::positional::resolve_actor_positional_args(
+                ty,
+                positional_args,
+                props,
+                None,
+                label,
+                span,
+                crate::diagnostics::DiagnosticPhase::Build,
+            );
+            self.ctx.diagnostics.extend(pos_diags);
+            let (canonical_ty, normalized_props) =
+                crate::positional::normalize_actor_decl_type_and_props(ty, resolved_props);
+            let (expanded_children, hoisted) = expand_actor_children(
+                &canonical_ty,
+                children,
+                self.components,
+                self.registry,
+                self.ctx,
+            );
             self.output.push(Stmt::ActorDecl {
                 is_pub,
                 is_anonymous: false,
                 label: label.to_string(),
                 array_index: array_index.clone(),
-                ty: ty.to_string(),
-                props: expand_particle_shape(ty, props, self.components, self.ctx),
+                ty: canonical_ty.clone(),
+                positional_args: Vec::new(),
+                props: expand_particle_shape(
+                    &canonical_ty,
+                    &normalized_props,
+                    self.components,
+                    self.ctx,
+                ),
                 modifiers: modifiers.to_vec(),
                 children: expanded_children,
                 span,

@@ -72,12 +72,14 @@ pub(super) fn check_stmt(
         Stmt::ActorDecl {
             label,
             ty,
+            positional_args,
             props,
             span,
             ..
         } => check_actor_decl(
             label,
             ty,
+            positional_args,
             props,
             span,
             symbols,
@@ -129,6 +131,11 @@ fn check_assignment(
                 .with_subject(label.to_string()),
             );
         }
+    }
+
+    if target.is_empty() || property.is_empty() {
+        check_direct_assignment(target, property, value, span, symbols, diagnostics);
+        return;
     }
 
     if let Some(expected) = value_span.and_then(|span| contextual_types.get(&span.start)) {
@@ -229,61 +236,216 @@ fn check_assignment(
         // size against Filter.size's Vec2).
         let _ = stage_label;
     } else {
-        let label = target.last().map(|seg| seg.label_str()).unwrap_or("");
-        let resolved = symbols.labels.get(label);
-        let ty = resolved
-            .and_then(|info| info.ty.as_ref())
-            .or_else(|| symbols.inline_child_types.get(label));
-        if let Some(ty) = ty
-            && let Some(known_props) = symbols.properties.get(ty)
-        {
-            if !known_props.iter().any(|p| p == property)
-                && !resolved.is_some_and(|info| info.plot_params.iter().any(|p| p == property))
-            {
-                diagnostics.push(
-                    span_diagnostic(
-                        DiagnosticSeverity::Info,
-                        DiagnosticCode::UnknownProperty,
-                        format!(
-                            "Property '{}' not commonly used on {} (may still be valid)",
-                            property, ty
-                        ),
-                        line,
-                        col,
-                        end_col,
-                    )
-                    .with_presentation(
-                        DiagnosticPresentation::UncommonProperty {
-                            actor_type: ty.to_string(),
-                            property: property.to_owned(),
-                        },
-                    ),
-                );
-            }
+        check_actor_property_assignment(target, property, value, span, symbols, diagnostics);
+    }
+}
 
-            let key = (ty.clone(), property.to_string());
-            if let Some(expected_type) = symbols.property_types.get(&key) {
-                let actual_type = actual_property_type(expected_type, value, symbols);
-                if !crate::typing::is_subtype(&actual_type, expected_type) {
+fn check_direct_assignment(
+    target: &[TargetSegment],
+    property: &str,
+    value: &Expr,
+    span: &Option<Span>,
+    symbols: &SymbolTable,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let (line, col, _end_line, end_col) = span_positions(span);
+    let (display_label, ty) = if target.is_empty() {
+        let Some(info) = symbols.labels.get(property) else {
+            return;
+        };
+        if info.kind != crate::symbol_table::LabelKind::Actor {
+            return;
+        }
+        (property, info.ty.as_deref())
+    } else {
+        let label = target.last().map(TargetSegment::label_str).unwrap_or("");
+        let base = is_array_member_label(label).unwrap_or(label);
+        let ty = symbols
+            .labels
+            .get(label)
+            .or_else(|| symbols.labels.get(base))
+            .and_then(|info| info.ty.as_deref())
+            .or_else(|| symbols.inline_child_types.get(label).map(String::as_str))
+            .or_else(|| symbols.inline_child_types.get(base).map(String::as_str));
+        (label, ty)
+    };
+    if let Some(ty) = ty
+        && let Some((eff_prop, expected_type)) = direct_assign_expected_type(ty, symbols)
+    {
+        let actual_type = actual_property_type(&expected_type, value, symbols);
+        if !crate::typing::is_subtype(&actual_type, &expected_type) {
+            diagnostics.push(type_mismatch_diagnostic(
+                display_label,
+                eff_prop,
+                &expected_type,
+                &actual_type,
+                line,
+                col,
+                end_col,
+            ));
+        }
+    }
+}
+
+fn check_actor_property_assignment(
+    target: &[TargetSegment],
+    property: &str,
+    value: &Expr,
+    span: &Option<Span>,
+    symbols: &SymbolTable,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let (line, col, _end_line, end_col) = span_positions(span);
+    let label = target.last().map(|seg| seg.label_str()).unwrap_or("");
+    let base = is_array_member_label(label).unwrap_or(label);
+    let resolved = symbols.labels.get(label).or_else(|| symbols.labels.get(base));
+    let ty = resolved
+        .and_then(|info| info.ty.as_ref())
+        .or_else(|| symbols.inline_child_types.get(label))
+        .or_else(|| symbols.inline_child_types.get(base));
+    if ty.is_none() && target.len() >= 2 && label == "view" {
+        let parent_label = target[target.len() - 2].label_str();
+        let parent_base = is_array_member_label(parent_label).unwrap_or(parent_label);
+        let parent_ty = symbols
+            .labels
+            .get(parent_label)
+            .or_else(|| symbols.labels.get(parent_base))
+            .and_then(|info| info.ty.as_ref())
+            .or_else(|| symbols.inline_child_types.get(parent_label))
+            .or_else(|| symbols.inline_child_types.get(parent_base));
+        if parent_ty.is_some_and(|t| t == "Space3D") {
+            if matches!(property, "azimuth_deg" | "pitch_deg" | "distance") {
+                let actual_type = actual_property_type(&typing::Type::Num, value, symbols);
+                if !crate::typing::is_subtype(&actual_type, &typing::Type::Num) {
                     diagnostics.push(type_mismatch_diagnostic(
-                        label,
-                        property,
-                        expected_type,
+                        parent_label,
+                        &format!("view.{property}"),
+                        &typing::Type::Num,
                         &actual_type,
                         line,
                         col,
                         end_col,
                     ));
                 }
+            } else {
+                diagnostics.push(
+                    span_diagnostic(
+                        DiagnosticSeverity::Error,
+                        DiagnosticCode::UnknownProperty,
+                        format!(
+                            "Unknown Space3D.view sub-field '{property}'; expected one of: azimuth_deg, pitch_deg, distance"
+                        ),
+                        line,
+                        col,
+                        end_col,
+                    )
+                    .with_subject(format!("{parent_label}.view.{property}")),
+                );
+            }
+            return;
+        }
+    }
+    if let Some(ty) = ty
+        && let Some(comp) =
+            symbols.components.get(ty).or_else(|| symbols.resolve_namespaced_component(ty))
+        && let Some(pub_prop) = comp.public_props.iter().find(|p| p.export_name == property)
+    {
+        if let Some(expected_type) = &pub_prop.ty {
+            let actual_type = actual_property_type(expected_type, value, symbols);
+            if !crate::typing::is_subtype(&actual_type, expected_type) {
+                diagnostics.push(type_mismatch_diagnostic(
+                    label,
+                    property,
+                    expected_type,
+                    &actual_type,
+                    line,
+                    col,
+                    end_col,
+                ));
+            }
+        }
+        return;
+    }
+    if let Some(ty) = ty
+        && let Some(known_props) = symbols.properties.get(ty)
+    {
+        let is_relative_gap =
+            property == "gap" && !animatix_core::spatial::role_for_type(ty).model_only();
+        if !known_props.iter().any(|p| p == property)
+            && !resolved.is_some_and(|info| info.plot_params.iter().any(|p| p == property))
+            && !is_relative_gap
+        {
+            diagnostics.push(
+                span_diagnostic(
+                    DiagnosticSeverity::Info,
+                    DiagnosticCode::UnknownProperty,
+                    format!(
+                        "Property '{}' not commonly used on {} (may still be valid)",
+                        property, ty
+                    ),
+                    line,
+                    col,
+                    end_col,
+                )
+                .with_presentation(DiagnosticPresentation::UncommonProperty {
+                    actor_type: ty.to_string(),
+                    property: property.to_owned(),
+                }),
+            );
+        }
+
+        let key = (ty.clone(), property.to_string());
+        if let Some(expected_type) = symbols.property_types.get(&key) {
+            let actual_type = actual_property_type(expected_type, value, symbols);
+            if !crate::typing::is_subtype(&actual_type, expected_type) {
+                diagnostics.push(type_mismatch_diagnostic(
+                    label,
+                    property,
+                    expected_type,
+                    &actual_type,
+                    line,
+                    col,
+                    end_col,
+                ));
+            }
+        } else if is_relative_gap {
+            let actual_type = actual_property_type(&typing::Type::Num, value, symbols);
+            if !crate::typing::is_subtype(&actual_type, &typing::Type::Num) {
+                diagnostics.push(type_mismatch_diagnostic(
+                    label,
+                    property,
+                    &typing::Type::Num,
+                    &actual_type,
+                    line,
+                    col,
+                    end_col,
+                ));
             }
         }
     }
 }
 
+fn direct_assign_expected_type<'a>(
+    ty: &str,
+    symbols: &'a SymbolTable,
+) -> Option<(&'a str, typing::Type)> {
+    if let Some(comp) =
+        symbols.components.get(ty).or_else(|| symbols.resolve_namespaced_component(ty))
+    {
+        let default_prop = comp.default_prop.as_ref()?;
+        return default_prop.ty.clone().map(|t| (default_prop.export_name.as_str(), t));
+    }
+    let prop_name = animatix_core::builtins::value_prop_for_type(ty)?;
+    let expected = symbols.property_types.get(&(ty.to_string(), prop_name.to_string()))?;
+    Some((prop_name, expected.clone()))
+}
+
 /// Check an actor declaration's type and each of its properties.
+#[allow(clippy::too_many_arguments)]
 fn check_actor_decl(
     label: &str,
     ty: &str,
+    positional_args: &[crate::ast::PositionalArg],
     props: &[Property],
     span: &Option<Span>,
     symbols: &SymbolTable,
@@ -321,11 +483,22 @@ fn check_actor_decl(
         );
     }
 
-    check_actor_properties(ty, props, span, symbols, source, contextual_types, diagnostics);
+    check_actor_properties(
+        ty,
+        positional_args,
+        props,
+        span,
+        symbols,
+        source,
+        contextual_types,
+        diagnostics,
+    );
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn check_actor_properties(
     ty: &str,
+    positional_args: &[crate::ast::PositionalArg],
     props: &[Property],
     span: &Option<Span>,
     symbols: &SymbolTable,
@@ -334,12 +507,29 @@ pub(super) fn check_actor_properties(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     if let Some(known_props) = symbols.properties.get(ty) {
+        let (resolved_props, _) = crate::positional::resolve_actor_positional_args(
+            ty,
+            positional_args,
+            props,
+            None,
+            ty,
+            *span,
+            crate::diagnostics::DiagnosticPhase::Build,
+        );
+        let props = resolved_props.as_slice();
         let (line, col, _, end_col) = span_positions(span);
         let plot_params = plot_runtime_params(ty, props);
+        let has_relative_placement = props
+            .iter()
+            .any(|p| matches!(p.name.as_str(), "above" | "below" | "left_of" | "right_of"));
         for prop in props {
             let (prop_line, prop_col, prop_end_line, prop_end_col) =
                 property_positions(prop, source, line, col, end_col);
-            if !known_props.contains(&prop.name) && !plot_params.contains(&prop.name) {
+            let is_relative_gap = has_relative_placement && prop.name == "gap";
+            if !known_props.contains(&prop.name)
+                && !plot_params.contains(&prop.name)
+                && !is_relative_gap
+            {
                 diagnostics.push(
                     span_diagnostic(
                         DiagnosticSeverity::Info,
@@ -368,7 +558,8 @@ pub(super) fn check_actor_properties(
             let expected_type = prop
                 .value_span
                 .and_then(|span| contextual_types.get(&span.start))
-                .or_else(|| symbols.property_types.get(&key));
+                .or_else(|| symbols.property_types.get(&key))
+                .or_else(|| is_relative_gap.then_some(&typing::Type::Num));
             if let Some(expected_type) = expected_type {
                 let actual_type = actual_property_type(expected_type, &prop.value, symbols);
                 if !crate::typing::is_subtype(&actual_type, expected_type) {

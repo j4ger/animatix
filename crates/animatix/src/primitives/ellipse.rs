@@ -55,6 +55,13 @@ impl Primitive for EllipsePrimitive {
             return false;
         };
         match name {
+            "radius" => {
+                let v = evaluate_expr_with_lookup_diagnostic(value, env, diagnostics, subject)
+                    .unwrap_or(Value::Num(ellipse.size[0] as f64));
+                let r = v.as_num() as f32;
+                ellipse.size = [r, r];
+                true
+            },
             "radius_x" => {
                 let v = evaluate_expr_with_lookup_diagnostic(value, env, diagnostics, subject)
                     .unwrap_or(Value::Num(ellipse.size[0] as f64));

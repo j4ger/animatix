@@ -1,17 +1,16 @@
-config { canvas_size: (960, 600) }
+config { canvas: (960, 600), bg: #191816 }
 
 let origin = (3.5, 2.5)
 let tile_center = (col, row) => (95 + 110 * col, 74 + 90 * row)
 
 #0s
-  scene.background_color = hex_color("191816")
   for row in range(0, 6) {
     for col in range(0, 8) {
       let i = row * 8 + col
       let delay = hypot(col - origin[0], row - origin[1]) * 220ms
-      tile[i]: Rect, at: tile_center(col, row), size: (62, 43), corner_radius: 4, color: hex_color("fb794e")
-      pulse(target: tile[i], delay: delay, duration: 500ms, intensity: 0.48)
+      tile[i]: Rect((62, 43)), at: tile_center(col, row), corner_radius: 4, color: #fb794e
+      pulse(tile[i], delay: delay, intensity: 0.48) [500ms]
     }
   }
-  seed: Ellipse, at: tile_center(origin[0], origin[1]), size: (16, 16),
-    color: hex_color("fff4c4"), stroke: hex_color("191816"), stroke_width: 2
+  seed: Circle(8), at: tile_center(origin[0], origin[1]),
+    color: #fff4c4, stroke: #191816, stroke_width: 2

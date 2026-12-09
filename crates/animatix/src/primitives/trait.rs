@@ -424,7 +424,7 @@ pub(crate) fn resolve_half_size(
         return track_half;
     };
     let mut half = track_half;
-    match overrides.get("size") {
+    match overrides.get("size").or_else(|| overrides.get("extent")) {
         Some(Value::Vec2([w, h])) => half = [*w as f32 / 2.0, *h as f32 / 2.0],
         Some(other) => {
             tracing::debug!(
@@ -432,6 +432,9 @@ pub(crate) fn resolve_half_size(
             );
         },
         None => {},
+    }
+    if let Some(Value::Num(r)) = overrides.get("radius") {
+        half = [*r as f32, *r as f32];
     }
     if let Some(Value::Num(r)) = overrides.get("radius_x") {
         half[0] = *r as f32;

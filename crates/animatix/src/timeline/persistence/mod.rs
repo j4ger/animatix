@@ -125,6 +125,11 @@ pub struct CarryEntry {
     /// Precomputed or cached local-space bounding box for an entity.
     #[cfg_attr(feature = "serde", serde(default))]
     pub local_bounds: Option<kurbo::Rect>,
+    /// Label of the target actor when `geometry.position_binding` is
+    /// `PositionBinding::RelativeTo`; scene-local `EntityId`s are remapped
+    /// through this label on injection.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub relative_position_target: Option<String>,
 }
 
 /// The `EntityMeta` subset that survives a carry (see [`CarryEntry::meta`]).

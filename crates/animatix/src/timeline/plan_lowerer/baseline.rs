@@ -18,6 +18,11 @@ use crate::timeline::property_registry::{ActorField, PropertyFlags, PropertySche
 use crate::timeline::utils::seconds_to_millis;
 use crate::timeline::{Timeline, evaluate_expr};
 
+mod snapshot;
+#[cfg(test)]
+use snapshot::is_array_suffix;
+use snapshot::{is_plan_local_label, resolve_target_label, snapshot_field};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct FieldKey {
     entity: crate::timeline::EntityId,
@@ -142,6 +147,7 @@ fn collect_statement_fields(
         seen,
         fenced_fields,
         pending,
+        block_defaults: None,
     };
     scanner.collect(statements, env, local_clock_ms);
 }
@@ -154,13 +160,89 @@ struct FieldScanner<'a, 'roots> {
     seen: &'a mut HashSet<FieldKey>,
     fenced_fields: &'a mut HashSet<FieldKey>,
     pending: &'a mut Vec<PendingField>,
+    block_defaults: Option<crate::timeline::BlockTimingDefaults>,
 }
 
 impl FieldScanner<'_, '_> {
     fn collect(&mut self, statements: &[Stmt], env: &mut Environment, local_clock_ms: f64) {
+        let mut cursor_ms = local_clock_ms;
+        let mut prev_block_end_ms = local_clock_ms;
         for statement in statements {
-            self.collect_statement(statement, env, local_clock_ms);
+            match statement {
+                Stmt::Keyframe {
+                    time,
+                    modifiers,
+                    body,
+                    ..
+                } => {
+                    if let Some(marker_ms) = time_to_ms(time, env, self.timeline) {
+                        cursor_ms = marker_ms;
+                        prev_block_end_ms =
+                            self.collect_keyframe_block(cursor_ms, modifiers, body, env);
+                    }
+                },
+                Stmt::RelativeKeyframe {
+                    offset,
+                    modifiers,
+                    body,
+                    ..
+                } => {
+                    if let Some(marker_ms) = time_to_ms(offset, env, self.timeline) {
+                        cursor_ms += marker_ms;
+                        prev_block_end_ms =
+                            self.collect_keyframe_block(cursor_ms, modifiers, body, env);
+                    }
+                },
+                Stmt::RelativeEndKeyframe {
+                    offset,
+                    negative,
+                    modifiers,
+                    body,
+                    ..
+                } => {
+                    let offset_ms = match offset {
+                        Some(time) => time_to_ms(time, env, self.timeline),
+                        None => Some(0.0),
+                    };
+                    if let Some(offset_ms) = offset_ms {
+                        cursor_ms = if *negative {
+                            (prev_block_end_ms - offset_ms).max(0.0)
+                        } else {
+                            prev_block_end_ms + offset_ms
+                        };
+                        prev_block_end_ms =
+                            self.collect_keyframe_block(cursor_ms, modifiers, body, env);
+                    }
+                },
+                _ => {
+                    self.collect_statement(statement, env, cursor_ms);
+                    if let Some(span) =
+                        super::statement_span_ms_with_defaults(statement, env, self.block_defaults)
+                    {
+                        prev_block_end_ms = prev_block_end_ms.max(cursor_ms + span);
+                    }
+                },
+            }
         }
+    }
+
+    fn collect_keyframe_block(
+        &mut self,
+        clock_ms: f64,
+        modifiers: &[animatix_syntax::ast::Modifier],
+        body: &[Stmt],
+        env: &mut Environment,
+    ) -> f64 {
+        let previous = self.block_defaults;
+        self.block_defaults = if modifiers.is_empty() {
+            None
+        } else {
+            let parsed = crate::timeline::parse_block_timing_modifiers(modifiers, &mut Vec::new());
+            (!parsed.is_empty()).then_some(parsed)
+        };
+        self.collect(body, env, clock_ms);
+        self.block_defaults = previous;
+        super::estimate_block_end_ms(clock_ms, modifiers, body, env).unwrap_or(clock_ms)
     }
 
     fn collect_statement(&mut self, statement: &Stmt, env: &mut Environment, local_clock_ms: f64) {
@@ -177,7 +259,12 @@ impl FieldScanner<'_, '_> {
                 property,
                 *span,
                 self.plan_span,
-                assignment_has_start_fence(modifiers, env, local_clock_ms == 0.0),
+                assignment_has_start_fence(
+                    modifiers,
+                    self.block_defaults,
+                    env,
+                    local_clock_ms == 0.0,
+                ),
                 env,
                 self.time_ms,
                 self.local_roots,
@@ -185,12 +272,6 @@ impl FieldScanner<'_, '_> {
                 self.fenced_fields,
                 self.pending,
             ),
-            Stmt::Keyframe { time, body, .. } => {
-                self.collect_marker(time, body, env, local_clock_ms, false)
-            },
-            Stmt::RelativeKeyframe { offset, body, .. } => {
-                self.collect_marker(offset, body, env, local_clock_ms, true)
-            },
             Stmt::Sequence { body, .. } => self.collect_sequence(body, env, local_clock_ms),
             Stmt::Stagger {
                 modifiers, body, ..
@@ -239,8 +320,15 @@ impl FieldScanner<'_, '_> {
                 let mut block_env = env.clone();
                 self.collect(body, &mut block_env, local_clock_ms);
             },
-            Stmt::Expr(expression, _) if local_clock_ms == 0.0 => {
-                if let Ok(Value::TimelinePlan(plan)) = evaluate_expr(expression, env) {
+            Stmt::Expr {
+                expr: expression,
+                modifiers,
+                ..
+            } if local_clock_ms == 0.0 => {
+                let merged = animatix_syntax::call_modifiers::merge_call_modifiers_best_effort(
+                    expression, modifiers,
+                );
+                if let Ok(Value::TimelinePlan(plan)) = evaluate_expr(&merged, env) {
                     collect_plan_start_fences(
                         self.timeline,
                         &plan,
@@ -259,30 +347,13 @@ impl FieldScanner<'_, '_> {
         }
     }
 
-    fn collect_marker(
-        &mut self,
-        marker: &Time,
-        body: &[Stmt],
-        env: &mut Environment,
-        local_clock_ms: f64,
-        relative: bool,
-    ) {
-        let Some(marker_ms) = time_to_ms(marker, env, self.timeline) else {
-            return;
-        };
-        let clock_ms = if relative {
-            local_clock_ms + marker_ms
-        } else {
-            marker_ms
-        };
-        self.collect(body, env, clock_ms);
-    }
-
     fn collect_sequence(&mut self, body: &[Stmt], env: &mut Environment, local_clock_ms: f64) {
         let mut cursor_ms = local_clock_ms;
         for statement in body {
             self.collect(std::slice::from_ref(statement), env, cursor_ms);
-            cursor_ms += super::statement_span_ms(statement, env).unwrap_or(0.0);
+            cursor_ms +=
+                super::statement_span_ms_with_defaults(statement, env, self.block_defaults)
+                    .unwrap_or(0.0);
         }
     }
 
@@ -671,7 +742,8 @@ fn collect_target_fields(
     // `size` writes both the authored geometry size and the layout size.
     // Anchoring each storage field independently preserves an existing size
     // override or layout result without converting through source dimensions.
-    if field == ActorField::Size && matches!(property, "size" | "radius_x" | "radius_y") {
+    if field == ActorField::Size && matches!(property, "size" | "radius" | "radius_x" | "radius_y")
+    {
         add_pending_field(
             entity,
             ActorField::LayoutSize,
@@ -715,15 +787,26 @@ fn collect_target_fields(
 
 fn assignment_has_start_fence(
     modifiers: &[animatix_syntax::ast::Modifier],
+    block_defaults: Option<crate::timeline::BlockTimingDefaults>,
     env: &Environment,
     at_origin: bool,
 ) -> bool {
     let mut delay_ms = 0.0;
     let mut duration_ms = 0.0;
+    let mut saw_delay = false;
+    let mut saw_duration = false;
     for modifier in modifiers {
-        let target = match modifier.name.as_deref() {
-            Some("delay") => &mut delay_ms,
-            Some("duration") | None => &mut duration_ms,
+        let is_delay = match modifier.name.as_deref() {
+            Some("delay") => true,
+            Some("duration") => false,
+            None => {
+                if crate::timeline::timing::duration_expr_to_ms(&modifier.value).is_none()
+                    && crate::easing::parse_easing_expr(&modifier.value).is_some()
+                {
+                    continue;
+                }
+                false
+            },
             _ => continue,
         };
         let milliseconds =
@@ -737,7 +820,21 @@ fn assignment_has_start_fence(
         else {
             continue;
         };
-        *target = milliseconds;
+        if is_delay {
+            delay_ms = milliseconds;
+            saw_delay = true;
+        } else {
+            duration_ms = milliseconds;
+            saw_duration = true;
+        }
+    }
+    if let Some(defaults) = block_defaults {
+        if !saw_delay && let Some(ms) = defaults.delay_ms {
+            delay_ms = ms;
+        }
+        if !saw_duration && let Some(ms) = defaults.duration_ms {
+            duration_ms = ms;
+        }
     }
     (at_origin && delay_ms == 0.0) || delay_ms > 0.0 || duration_ms > 0.0
 }
@@ -776,152 +873,6 @@ fn add_pending_field(
             schema,
         });
     }
-}
-
-fn snapshot_field(
-    timeline: &Timeline,
-    pending: PendingField,
-    time_ms: u64,
-    diagnostics: &mut Vec<Diagnostic>,
-) -> Option<Snapshot> {
-    if timeline
-        .world
-        .property_has_keyframe_at(pending.key.entity, pending.key.field, time_ms)
-    {
-        // An explicit keyframe already fences the mount clock. This commonly
-        // occurs for a native property/action writer's authored delay start.
-        return None;
-    }
-
-    let value = timeline
-        .world
-        .read_property_value(pending.key.entity, pending.key.field, time_ms)
-        .or_else(|| {
-            // These two fields have actor-specific defaults. Other field
-            // defaults are needed for aliases such as a numeric width backed
-            // by a two-component size track.
-            match pending.key.field {
-                ActorField::StrokeWidth | ActorField::FontSize => None,
-                field => field.default_value(),
-            }
-        })
-        .or_else(|| Some((pending.schema.default_value)(&timeline.world.caps(pending.key.entity))));
-    let Some(value) = value else {
-        diagnostics.push(
-            Diagnostic::error(
-                DiagnosticCode::InvalidPropertyValue,
-                DiagnosticPhase::Build,
-                format!(
-                    "no current value is available to preserve {}.{} before reusable-plan writes",
-                    pending.label, pending.property
-                ),
-            )
-            .with_ast_span(pending.span),
-        );
-        return None;
-    };
-    if !is_interpolated_value(&value) {
-        // Discrete strings, booleans, enums and resource payloads take effect
-        // at their own authored keyframe and do not need a numeric hold.
-        return None;
-    }
-    Some(Snapshot { pending, value })
-}
-
-fn is_interpolated_value(value: &PropertyValue) -> bool {
-    matches!(
-        value,
-        PropertyValue::F32(_)
-            | PropertyValue::Vec2(_)
-            | PropertyValue::Vec4(_)
-            | PropertyValue::Color(_)
-            | PropertyValue::Transform(_)
-            | PropertyValue::PointList(_)
-            | PropertyValue::F32List(_)
-            | PropertyValue::Gradient(_)
-    )
-}
-
-fn resolve_target_label(
-    timeline: &Timeline,
-    target: &[TargetSegment],
-    env: &Environment,
-) -> Option<String> {
-    let mut resolved = Vec::with_capacity(target.len());
-    for segment in target {
-        match segment {
-            TargetSegment::Static(label) => resolved.push(label.clone()),
-            TargetSegment::Indexed { base, index } => {
-                let Ok(Value::Num(index)) = evaluate_expr(index, env) else {
-                    // The ordinary build path diagnoses a non-constant or
-                    // invalid index; a dynamic modifier target is not a
-                    // compile-time keyframe and needs no mount hold here.
-                    return None;
-                };
-                if !index.is_finite() || index < 0.0 || index != index.floor() {
-                    return None;
-                }
-                let index = index as usize;
-                let indexed = match env.get_path(base) {
-                    Some(Value::ActorRef(actor)) => Some(actor.indexed(index)),
-                    Some(Value::List(items)) => items.get(index).and_then(|item| match item {
-                        Value::ActorRef(actor) => Some(actor.clone()),
-                        _ => None,
-                    }),
-                    _ => None,
-                };
-                if let Some(actor) = indexed {
-                    let authored_prefix = resolved.join(".");
-                    if !authored_prefix.is_empty()
-                        && actor
-                            .label()
-                            .strip_prefix(&authored_prefix)
-                            .is_some_and(|suffix| suffix.starts_with('.'))
-                    {
-                        resolved.clear();
-                    }
-                    resolved.extend(actor.label().split('.').map(str::to_string));
-                } else {
-                    resolved.push(animatix_syntax::ast::array_actor_label(base, index));
-                }
-            },
-        }
-    }
-
-    if resolved.is_empty() {
-        return None;
-    }
-    let authored = resolved.join(".");
-    if let Some(Value::ActorRef(actor)) = env.get_path(&authored) {
-        return Some(actor.label().to_string());
-    }
-    let segments = resolved.iter().map(String::as_str).collect::<Vec<_>>();
-    timeline.world.resolve_path(&segments).or_else(|| {
-        timeline
-            .world
-            .get_id(&authored)
-            .and_then(|id| timeline.world.label(id).map(str::to_string))
-    })
-}
-
-fn is_plan_local_label(label: &str, local_roots: &[&str]) -> bool {
-    local_roots.iter().any(|root| {
-        if label == *root {
-            return true;
-        }
-        let Some(suffix) = label.strip_prefix(root) else {
-            return false;
-        };
-        suffix.starts_with('.') || is_array_suffix(suffix)
-    })
-}
-
-fn is_array_suffix(suffix: &str) -> bool {
-    let Some(suffix) = suffix.strip_prefix("__") else {
-        return false;
-    };
-    let digits = suffix.bytes().take_while(u8::is_ascii_digit).count();
-    digits > 0 && (digits == suffix.len() || suffix[digits..].starts_with('.'))
 }
 
 #[cfg(test)]

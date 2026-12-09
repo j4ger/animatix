@@ -18,6 +18,7 @@ mod finalize;
 mod format_specs;
 mod impl_mod;
 mod layout;
+mod modifier_rewrite;
 mod options;
 mod project_fonts;
 mod seed;

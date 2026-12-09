@@ -301,6 +301,7 @@ mod tests {
         let ast = vec![Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: vec![circle_decl("badge"), shake_action("badge", 15.0)],
             span: None,
         }];
@@ -325,6 +326,7 @@ mod tests {
         let ast = vec![Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: vec![
                 circle_decl("badge"),
                 crate::timeline::actions::test_support::invocation_stmt(

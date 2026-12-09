@@ -341,9 +341,25 @@ impl Timeline {
         if let Some(cached) = self.eval_caches.transform_static(id) {
             return cached;
         }
+        let parent_percent_animated = self.world.exists(id)
+            && self.world.geometry(id).position_binding.as_ref().is_some_and(|track| {
+                track.keyframes.values().any(|(binding, _)| {
+                    matches!(
+                        binding,
+                        PositionBinding::ScenePercent { .. } | PositionBinding::AxisPercent { .. }
+                    )
+                })
+            })
+            && self
+                .world
+                .hierarchy(id)
+                .parent
+                .is_some_and(|parent| self.world.has_any_keyframes(parent));
         let is_static = self.world.exists(id)
             && self.world.geometry(id).projection.is_none()
-            && !self.world.has_any_keyframes(id);
+            && !self.world.has_any_keyframes(id)
+            && !parent_percent_animated
+            && !self.has_relative_position_binding(id);
         self.eval_caches.set_transform_static(id, is_static);
         is_static
     }
@@ -383,6 +399,7 @@ impl Timeline {
             || self.world.has_any_keyframes(id)
             || self.world.procedural_plot(id).is_some()
             || self.has_external_paint_target(id)
+            || self.has_relative_position_binding(id)
             || self.world.shape.get(id).is_some_and(|shape| shape.from_anchor.is_some())
             || self.world.shape.get(id).is_some_and(|shape| shape.to_anchor.is_some())
         {

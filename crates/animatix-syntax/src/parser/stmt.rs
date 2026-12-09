@@ -18,7 +18,7 @@ type StmtBoxed<'src, T> = Boxed<'src, 'src, StrInput<'src>, T, ParserExtra<'src>
 
 pub(super) type TypeAnnotationParser<'src> = StmtBoxed<'src, TypeAnnotation>;
 
-type TargetParser<'src> = StmtBoxed<'src, Vec<TargetSegment>>;
+type TargetParser<'src> = StmtBoxed<'src, Vec<(TargetSegment, bool)>>;
 
 /// Parsers shared by several statement builders, built once per recursion.
 struct StmtCtx<'src> {
@@ -52,7 +52,7 @@ impl<'src> StmtCtx<'src> {
         let ident = common::ident();
         let type_annotation = type_annotation_parser();
         let param_def = param_def_parser(expr.clone(), type_annotation.clone());
-        let target = common::indexed_dotted_ident_with_expr(expr.clone()).boxed();
+        let target = common::indexed_dotted_ident_with_meta(expr.clone()).boxed();
         let block_props = property
             .clone()
             .separated_by(comma())
@@ -316,14 +316,15 @@ fn public_prop_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
     let source = ctx.source.clone();
     let dot = punct(crate::token::TokenKind::Dot);
     keyword("pub")
-        .ignore_then(
+        .ignore_then(common::ident().filter(|s: &String| s == "default").or_not())
+        .then(
             common::ident()
                 .filter(|s: &String| s == "self")
                 .then_ignore(dot.clone())
                 .then(common::ident().separated_by(dot).at_least(1).collect::<Vec<_>>()),
         )
         .then(keyword("as").ignore_then(common::ident()).or_not())
-        .map_with(move |((root, rest), alias), extra| {
+        .map_with(move |((default_kw, (root, rest)), alias), extra| {
             let mut segments = Vec::with_capacity(1 + rest.len());
             segments.push(TargetSegment::Static(root));
             for seg in rest {
@@ -334,6 +335,7 @@ fn public_prop_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                 _ => unreachable!("at_least(1) guarantees at least two segments"),
             };
             Stmt::PublicProp {
+                is_default: default_kw.is_some(),
                 target: segments,
                 property,
                 alias,
@@ -361,33 +363,46 @@ fn assignment_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
             if path.is_empty() {
                 Err(rule_error(span, "diagnostic-parse-assignment-target", "assignment target must be a property name or actor.property path", None))
             } else if path.len() == 1 {
-                let property = match &path[0] {
-                    TargetSegment::Static(s) => s.clone(),
-                    TargetSegment::Indexed { .. } => {
-                        return Err(rule_error(span, "diagnostic-parse-indexed-property", "indexed target cannot be a property name", None));
-                    },
-                };
+                let (seg, has_index) = path.into_iter().next().unwrap();
                 let easing = common::extract_easing(&mut modifiers);
-                Ok(Stmt::Assignment {
-                    target: vec![],
-                    property,
-                    value,
-                    modifiers,
-                    easing,
-                    value_span: Some(value_span),
-                    span: common::source_span(&source, span),
-                })
+                if has_index {
+                    Ok(Stmt::Assignment {
+                        target: vec![seg],
+                        property: String::new(),
+                        value,
+                        modifiers,
+                        easing,
+                        value_span: Some(value_span),
+                        span: common::source_span(&source, span),
+                    })
+                } else {
+                    let property = match seg {
+                        TargetSegment::Static(s) => s,
+                        TargetSegment::Indexed { .. } => {
+                            return Err(rule_error(span, "diagnostic-parse-indexed-property", "indexed target cannot be a property name", None));
+                        },
+                    };
+                    Ok(Stmt::Assignment {
+                        target: vec![],
+                        property,
+                        value,
+                        modifiers,
+                        easing,
+                        value_span: Some(value_span),
+                        span: common::source_span(&source, span),
+                    })
+                }
             } else {
                 let property = match path.last() {
-                    Some(TargetSegment::Static(s)) => s.clone(),
-                    Some(TargetSegment::Indexed { .. }) => {
+                    Some((TargetSegment::Static(s), false)) => s.clone(),
+                    Some((_, true)) | Some((TargetSegment::Indexed { .. }, _)) => {
                         return Err(rule_error(span, "diagnostic-parse-index-on-property", "array index cannot appear on the property segment (e.g. use bars[i].color, not a.b[i])", None));
                     },
                     None => {
                         return Err(rule_error(span, "diagnostic-parse-assignment-property", "assignment target must include a property name", None));
                     },
                 };
-                let target = path[..path.len() - 1].to_vec();
+                let target = path[..path.len() - 1].iter().map(|(seg, _)| seg.clone()).collect();
                 let easing = common::extract_easing(&mut modifiers);
                 Ok(Stmt::Assignment {
                     target,
@@ -419,15 +434,15 @@ fn reactive_binding_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                 Err(rule_error(span, "diagnostic-parse-reactive-target", "reactive binding target must include an actor label and a property (e.g. 'actor.prop := expr')", None))
             } else {
                 let property = match path.last() {
-                    Some(TargetSegment::Static(s)) => s.clone(),
-                    Some(TargetSegment::Indexed { .. }) => {
+                    Some((TargetSegment::Static(s), false)) => s.clone(),
+                    Some((_, true)) | Some((TargetSegment::Indexed { .. }, _)) => {
                         return Err(rule_error(span, "diagnostic-parse-index-on-property", "array index cannot appear on the property segment (e.g. use bars[i].color, not a.b[i])", None));
                     },
                     None => {
                         return Err(rule_error(span, "diagnostic-parse-reactive-property", "reactive binding target must include a property name", None));
                     },
                 };
-                let target = path[..path.len() - 1].to_vec();
+                let target = path[..path.len() - 1].iter().map(|(seg, _)| seg.clone()).collect();
                 Ok(Stmt::ReactiveBinding {
                     target,
                     property,
@@ -469,6 +484,7 @@ fn shape_actor_parser<'src>(
                 .unwrap_or_else(|| default_label.to_string()),
             array_index: None,
             ty: ty.to_string(),
+            positional_args: vec![],
             props,
             modifiers: vec![],
             children: vec![],
@@ -495,6 +511,7 @@ fn math_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
             },
             array_index: None,
             ty: "Math".to_string(),
+            positional_args: vec![],
             props: vec![Property {
                 name: "text".to_string(),
                 value: Expr::Str(content),
@@ -515,7 +532,7 @@ fn text_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
         .clone()
         .map_with(|name, extra| (name, extra.span()))
         .then_ignore(colon())
-        .then(common::string_literal())
+        .then(common::interpolated_string_literal())
         .then(ctx.modifiers.clone())
         .map_with(move |(((label, span), text), modifiers), extra| Stmt::ActorDecl {
             is_pub: false,
@@ -526,6 +543,7 @@ fn text_shorthand_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
             },
             array_index: None,
             ty: "Text".to_string(),
+            positional_args: vec![],
             props: vec![Property {
                 name: "text".to_string(),
                 value: text,
@@ -548,12 +566,14 @@ fn actor_decl_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
         .at_least(1)
         .collect::<Vec<_>>()
         .map(|parts| parts.join("::"));
+    let actor_args = super::actor_args::actor_args(ctx.expr.clone());
     keyword("pub")
         .or_not()
         .map(|p| p.is_some())
         .then(label_expr)
         .then_ignore(colon())
         .then(actor_type)
+        .then(actor_args)
         .then(
             comma()
                 .ignore_then(ctx.property.clone().separated_by(comma()).collect::<Vec<_>>())
@@ -570,7 +590,16 @@ fn actor_decl_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
         )
         .map_with(
             move |(
-                ((((is_pub, (label, array_index, label_span)), ty), mut props), mut modifiers),
+                (
+                    (
+                        (
+                            ((is_pub, (label, array_index, label_span)), ty),
+                            (positional_args, mut paren_props),
+                        ),
+                        mut trailing_props,
+                    ),
+                    mut modifiers,
+                ),
                 children,
             ),
                   extra| {
@@ -579,14 +608,16 @@ fn actor_decl_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                     label.clone(),
                     label_span,
                 );
-                lift_duration_suffix_from_actor_props(&mut props, &mut modifiers);
+                lift_duration_suffix_from_actor_props(&mut trailing_props, &mut modifiers);
+                paren_props.extend(trailing_props);
                 Stmt::ActorDecl {
                     is_pub,
                     is_anonymous: false,
                     label,
                     array_index,
                     ty,
-                    props,
+                    positional_args,
+                    props: paren_props,
                     modifiers,
                     children,
                     span: common::source_span(&source, extra.span()),
@@ -663,7 +694,11 @@ fn fn_body_parser<'src>(ctx: &StmtCtx<'src>) -> StmtBoxed<'src, Vec<Stmt>> {
             .map_with(
                 move |expr, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
                     let span = common::source_span(&source, extra.span());
-                    Stmt::Expr(expr, span)
+                    Stmt::Expr {
+                        expr,
+                        modifiers: Vec::new(),
+                        span,
+                    }
                 },
             )
             .boxed(),
@@ -675,10 +710,20 @@ fn fn_body_parser<'src>(ctx: &StmtCtx<'src>) -> StmtBoxed<'src, Vec<Stmt>> {
     // Expression statements are legal between statements, but the last
     // bare expression in a function body is its inferred return value.
     .map(|mut body| {
-        if let Some(Stmt::Expr(expr, span)) = body.last().cloned() {
+        if let Some(Stmt::Expr {
+            expr,
+            modifiers,
+            span,
+        }) = body.last().cloned()
+        {
+            let value = if modifiers.is_empty() {
+                expr
+            } else {
+                crate::call_modifiers::merge_call_modifiers_best_effort(&expr, &modifiers)
+            };
             body.pop();
             body.push(Stmt::Return {
-                value: Some(expr),
+                value: Some(value),
                 span,
             });
         }
@@ -820,24 +865,44 @@ pub(crate) fn parser<'src>(
             // checked when the expression is built.
             {
                 let source = ctx.source.clone();
-                ctx.expr.clone().try_map(move |expr, byte_span| match expr {
-                    Expr::Call(..)
-                    | Expr::Timeline(..)
-                    | Expr::Sequence(..)
-                    | Expr::Stagger { .. }
-                    | Expr::Ident(..)
-                    | Expr::QualifiedPath(..)
-                    | Expr::Field(..)
-                    | Expr::Index(..) => {
-                        Ok(Stmt::Expr(expr, common::source_span(&source, byte_span)))
-                    },
-                    _ => Err(rule_error(
-                        byte_span,
-                        "diagnostic-parse-expression-statement",
-                        "expression statements must be calls or timeline-plan values",
-                        None,
-                    )),
-                })
+                ctx.expr
+                    .clone()
+                    .then(ctx.modifiers.clone().map_with(|mods, e| (mods, e.span())))
+                    .try_map(move |(expr, (modifiers, mod_span)), byte_span| match expr {
+                        Expr::Call(..)
+                        | Expr::Timeline(..)
+                        | Expr::Sequence(..)
+                        | Expr::Stagger { .. }
+                        | Expr::Ident(..)
+                        | Expr::QualifiedPath(..)
+                        | Expr::Field(..)
+                        | Expr::Index(..) => Ok((expr, modifiers, mod_span, byte_span)),
+                        _ => Err(rule_error(
+                            byte_span,
+                            "diagnostic-parse-expression-statement",
+                            "expression statements must be calls or timeline-plan values",
+                            None,
+                        )),
+                    })
+                    .validate(move |(expr, modifiers, mod_span, byte_span), _, emitter| {
+                        let modifiers = if !modifiers.is_empty() && !matches!(expr, Expr::Call(..))
+                        {
+                            emitter.emit(rule_error(
+                                mod_span,
+                                "diagnostic-parse-call-modifier-target",
+                                "timing modifiers `[...]` on an expression statement require a call",
+                                None,
+                            ));
+                            Vec::new()
+                        } else {
+                            modifiers
+                        };
+                        Stmt::Expr {
+                            expr,
+                            modifiers,
+                            span: common::source_span(&source, byte_span),
+                        }
+                    })
             },
         ))
         .labelled("statement")

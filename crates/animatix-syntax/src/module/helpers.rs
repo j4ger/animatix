@@ -47,6 +47,7 @@ pub(super) fn collect_pub_lets_inner(statements: &[Stmt], result: &mut HashMap<S
             },
             Stmt::Keyframe { body, .. }
             | Stmt::RelativeKeyframe { body, .. }
+            | Stmt::RelativeEndKeyframe { body, .. }
             | Stmt::Sequence { body, .. }
             | Stmt::Stagger { body, .. } => {
                 collect_pub_lets_inner(body, result);

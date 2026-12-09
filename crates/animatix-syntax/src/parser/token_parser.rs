@@ -100,9 +100,33 @@ pub fn ident_span<'a>() -> impl Parser<'a, TokInput<'a>, (String, ByteSpan), Tok
     })
 }
 
-/// Match a string literal.
+/// Match any string literal (double-quoted, single-quoted, or raw) without interpolation.
 pub fn string<'a>() -> impl Parser<'a, TokInput<'a>, String, TokErr<'a>> + Clone {
-    select! { TokenKind::Str(s) => s }
+    select! {
+        TokenKind::Str(s) | TokenKind::RawStr(s) => s,
+    }
+}
+
+/// Match any string literal along with whether double-quoted interpolation applies.
+pub fn string_with_kind<'a>() -> impl Parser<'a, TokInput<'a>, (String, bool), TokErr<'a>> + Clone {
+    select! {
+        TokenKind::Str(s) => (s, true),
+        TokenKind::RawStr(s) => (s, false),
+    }
+}
+
+/// Match a native hex color literal token (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`).
+pub fn hex_color_lit<'a>() -> impl Parser<'a, TokInput<'a>, String, TokErr<'a>> + Clone {
+    select! { TokenKind::HexColor(hex) => hex }
+}
+
+/// Match only standard time or beat literals (`2s`, `500ms`, `2b`), excluding speech cues.
+pub fn standard_time<'a>() -> impl Parser<'a, TokInput<'a>, crate::ast::Time, TokErr<'a>> + Clone {
+    select! {
+        TokenKind::Time { value, ms } if ms => crate::ast::Time::Milliseconds(value as u64),
+        TokenKind::Time { value, ms: false } => crate::ast::Time::Seconds(value),
+        TokenKind::BeatTime { value } => crate::ast::Time::Beats(value),
+    }
 }
 
 /// Match a boolean literal.

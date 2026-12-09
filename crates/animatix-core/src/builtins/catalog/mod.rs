@@ -66,6 +66,28 @@ pub struct PrimitiveInfo {
     pub doc: &'static str,
     /// Default snippet / property stub when inserting or stubbing this primitive.
     pub default_stub: Option<&'static str>,
+    /// Ordered property names bound by positional constructor arguments `Type(arg0, arg1)`.
+    pub positional_keys: &'static [&'static str],
+    /// Primary property targeted by direct actor assignment `actor = expr`, if any.
+    pub value_prop: Option<&'static str>,
+}
+
+/// Built-in actor type alias (e.g. `Circle` -> `Ellipse`) with its own positional
+/// schema and documentation while lowering to a canonical built-in primitive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActorAliasInfo {
+    /// Authored alias type name (e.g. `"Circle"`).
+    pub alias_name: &'static str,
+    /// Canonical built-in primitive type name (e.g. `"Ellipse"`).
+    pub target_type: &'static str,
+    /// Ordered property names bound by positional constructor arguments.
+    pub positional_keys: &'static [&'static str],
+    /// Primary property targeted by direct actor assignment, if any.
+    pub value_prop: Option<&'static str>,
+    /// Author-facing documentation for hover and completions.
+    pub doc: &'static str,
+    /// Default snippet / property stub for completions.
+    pub default_stub: Option<&'static str>,
 }
 
 /// Build a [`PrimitiveCapabilities`] set from the fields that are `true`;
@@ -113,4 +135,7 @@ mod lookup;
 mod tests;
 
 pub use info_impl::*;
-pub use lookup::{caps_for_type, caps_from_info, catalog_lookup};
+pub use lookup::{
+    actor_alias_lookup, canonical_actor_type, canonical_property_alias, caps_for_type,
+    caps_from_info, catalog_lookup, positional_keys_for_type, value_prop_for_type,
+};

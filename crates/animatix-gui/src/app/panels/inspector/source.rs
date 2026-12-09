@@ -44,7 +44,9 @@ fn collect(
                 span,
                 ..
             } if scene.is_none() && declared == label && ty == actor_type => found.push(*span),
-            Stmt::Keyframe { body, .. } | Stmt::RelativeKeyframe { body, .. }
+            Stmt::Keyframe { body, .. }
+            | Stmt::RelativeKeyframe { body, .. }
+            | Stmt::RelativeEndKeyframe { body, .. }
                 if scene.is_none() =>
             {
                 collect(body, None, label, actor_type, found)

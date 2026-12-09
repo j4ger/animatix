@@ -113,10 +113,10 @@ pub(crate) fn dotted_ident_occ<'src>(
 // Indexed dotted identifier parser (for targets/assignments)
 
 /// Parse a dotted path where each segment may carry a static integer array
-/// index or a runtime index expression.
-pub(crate) fn indexed_dotted_ident_with_expr<'src>(
+/// index or a runtime index expression, returning `(segment, was_indexed)`.
+pub(crate) fn indexed_dotted_ident_with_meta<'src>(
     expr: ExprParser<'src>,
-) -> impl Parser<'src, StrInput<'src>, Vec<TargetSegment>, ParserExtra<'src>> + Clone {
+) -> impl Parser<'src, StrInput<'src>, Vec<(TargetSegment, bool)>, ParserExtra<'src>> + Clone {
     let segment = ident()
         .map_with(|name, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
             (name, extra.span())
@@ -139,16 +139,18 @@ pub(crate) fn indexed_dotted_ident_with_expr<'src>(
                 .into_iter()
                 .enumerate()
                 .map(|(idx, (name, span, index))| {
-                    // A single-segment assignment (`scale = 1`) targets a
-                    // property; dotted targets start with a label and finish
-                    // with the property being assigned.
-                    let kind = if count == 1 || idx > 0 {
+                    let has_index = index.is_some();
+                    // A single unindexed segment (`scale = 1`) targets a
+                    // property/variable; an indexed single segment
+                    // (`sorted[0] = "9"`) targets an actor label; dotted
+                    // targets start with a label and finish with the property.
+                    let kind = if (count == 1 && !has_index) || idx > 0 {
                         crate::occurrence::OccurrenceKind::Property
                     } else {
                         crate::occurrence::OccurrenceKind::Label
                     };
                     crate::occurrence::record(kind, name.clone(), span);
-                    match index {
+                    let seg = match index {
                         Some(Expr::Num(n)) if n.trunc() == n && n >= 0.0 => {
                             TargetSegment::Static(format!("{}__{}", name, n as usize))
                         },
@@ -157,7 +159,8 @@ pub(crate) fn indexed_dotted_ident_with_expr<'src>(
                             index: Box::new(e),
                         },
                         None => TargetSegment::Static(name),
-                    }
+                    };
+                    (seg, has_index)
                 })
                 .collect()
         })
@@ -203,12 +206,137 @@ pub(crate) fn label_expr<'src>(
         .boxed()
 }
 
-// String literal parser
+// String literal parsers
 
-/// Parse a quoted string literal, returning `Expr::Str`.
+/// Parse a quoted string literal without interpolation, returning `Expr::Str`.
+/// Used in pattern positions (`match` arms) where interpolation is not allowed.
 pub(crate) fn string_literal<'src>()
 -> impl Parser<'src, StrInput<'src>, Expr, ParserExtra<'src>> + Clone {
     token_parser::string().map(Expr::Str)
+}
+
+/// Parse an expression-position string literal: double-quoted strings undergo
+/// `{expr}` interpolation lowering; single-quoted and raw strings stay literal.
+pub(crate) fn interpolated_string_literal<'src>()
+-> impl Parser<'src, StrInput<'src>, Expr, ParserExtra<'src>> + Clone {
+    token_parser::string_with_kind().map(|(raw, interpolate)| {
+        if interpolate {
+            super::interpolation::lower_interpolated_string(&raw)
+        } else {
+            Expr::Str(raw)
+        }
+    })
+}
+
+/// Parsed keyframe header before cues and body statements are attached.
+#[derive(Clone, Debug)]
+pub(crate) enum ParsedKeyframeHeader {
+    Absolute {
+        time: Time,
+        modifiers: Vec<Modifier>,
+    },
+    Relative {
+        offset: Time,
+        modifiers: Vec<Modifier>,
+    },
+    RelativeEnd {
+        offset: Option<Time>,
+        negative: bool,
+        modifiers: Vec<Modifier>,
+    },
+}
+
+/// Parse an absolute (`#2s`), relative-start (`#+1s`), or relative-end (`#>`,
+/// `#>0.4s`, `#>-0.2s`, `#>(expr)`) keyframe header with optional trailing
+/// block modifiers (`[1.75s, in_out]`). Records `header_kind` on the time
+/// header span before `[modifiers]`.
+pub(crate) fn keyframe_header<'src>(
+    expr: ExprParser<'src>,
+    time_with_expr: TimeParser<'src>,
+    modifiers: ModifiersParser<'src>,
+    header_kind: crate::highlight::HeaderKind,
+) -> Boxed<'src, 'src, StrInput<'src>, ParsedKeyframeHeader, ParserExtra<'src>> {
+    let hash_gt = token_parser::hash()
+        .map_with(|(), extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+            extra.span()
+        })
+        .then(token_parser::gt().map_with(
+            |(), extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| extra.span(),
+        ))
+        .filter(|(hash_span, gt_span)| hash_span.end == gt_span.start)
+        .map(|(_, gt_span)| gt_span);
+
+    let computed_with_start = token_parser::lparen()
+        .map_with(|(), extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+            extra.span().start
+        })
+        .then(expr.then_ignore(token_parser::rparen()).map(|e| Time::Expression(Box::new(e))));
+
+    let relative_end_offset = {
+        let neg_time = token_parser::minus()
+            .map_with(|(), extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+                extra.span()
+            })
+            .then(choice((
+                token_parser::standard_time().map(|t| (t, None)),
+                computed_with_start.clone().map(|(start, t)| (t, Some(start))),
+            )))
+            .filter(|(minus_span, (_, expr_start))| {
+                expr_start.is_none_or(|start| minus_span.end == start)
+            })
+            .map(|(_, (t, _))| (Some(t), true, None));
+        let pos_time = token_parser::standard_time().map(|t| (Some(t), false, None));
+        let pos_expr = computed_with_start.map(|(start, t)| (Some(t), false, Some(start)));
+        choice((neg_time, pos_time, pos_expr)).or_not()
+    };
+
+    let relative_end = hash_gt
+        .then(relative_end_offset)
+        .filter(|(gt_span, offset)| {
+            offset
+                .as_ref()
+                .and_then(|(_, _, expr_start)| *expr_start)
+                .is_none_or(|s| gt_span.end == s)
+        })
+        .then_ignore(token_parser::colon().or_not())
+        .map_with(move |(_, offset), extra| {
+            crate::occurrence::record_header(extra.span(), header_kind);
+            match offset {
+                Some((t, negative, _)) => (t, negative),
+                None => (None, false),
+            }
+        })
+        .then(modifiers.clone())
+        .map(|((offset, negative), mods)| ParsedKeyframeHeader::RelativeEnd {
+            offset,
+            negative,
+            modifiers: mods,
+        });
+
+    let abs_or_rel = token_parser::hash()
+        .ignore_then(token_parser::plus().or_not())
+        .then(time_with_expr)
+        .then_ignore(token_parser::colon().or_not())
+        .map_with(move |header, extra| {
+            crate::occurrence::record_header(extra.span(), header_kind);
+            header
+        })
+        .then(modifiers)
+        .map(|((is_relative, time), mods)| {
+            if is_relative.is_some() {
+                ParsedKeyframeHeader::Relative {
+                    offset: time,
+                    modifiers: mods,
+                }
+            } else {
+                ParsedKeyframeHeader::Absolute {
+                    time,
+                    modifiers: mods,
+                }
+            }
+        });
+
+    choice((relative_end, abs_or_rel)).boxed()
 }
 
 // Time literal parser
@@ -220,9 +348,9 @@ pub(crate) fn time<'src>() -> TimeParser<'src> {
 
 /// Parse a keyframe time literal or a computed parenthesized expression.
 pub(crate) fn time_with_expr<'src>(expr: ExprParser<'src>) -> TimeParser<'src> {
-    let computed = token_parser::punct(crate::token::TokenKind::LParen)
-        .rewind()
-        .ignore_then(expr.map(|expr| Time::Expression(Box::new(expr))));
+    let computed = expr
+        .delimited_by(token_parser::lparen(), token_parser::rparen())
+        .map(|expr| Time::Expression(Box::new(expr)));
     token_parser::time().or(computed).boxed()
 }
 
@@ -247,7 +375,36 @@ pub(crate) fn property<'src>(
     let property_name = dotted_ident_occ(crate::occurrence::OccurrenceKind::Property)
         .map(|parts: Vec<String>| parts.join("."));
 
-    property_name
+    let in_keyword = select! {
+        crate::token::TokenKind::Keyword(k) if k == "in" => Expr::Ident("in".to_string())
+    };
+
+    let ease_property = select! {
+        crate::token::TokenKind::Ident(name) if name == "ease" => name
+    }
+    .map_with(|name, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+        crate::occurrence::record(
+            crate::occurrence::OccurrenceKind::Property,
+            name.clone(),
+            extra.span(),
+        );
+        name
+    })
+    .then_ignore(token_parser::colon())
+    .then(expr_with_span(in_keyword.or(expr.clone())))
+    .map(|(name, (value, value_span))| {
+        if parse_easing_expr(&value).is_some() {
+            crate::occurrence::mark_enum_value(&value, value_span);
+        }
+        Property {
+            name,
+            value,
+            value_span: Some(value_span),
+            trailing_comment: None,
+        }
+    });
+
+    let general_property = property_name
         .then_ignore(token_parser::colon())
         .then(expr_with_span(expr))
         .map(|(name, (value, value_span))| Property {
@@ -255,19 +412,23 @@ pub(crate) fn property<'src>(
             value,
             value_span: Some(value_span),
             trailing_comment: None,
-        })
-        .labelled("property")
-        .boxed()
+        });
+
+    choice((ease_property, general_property)).labelled("property").boxed()
 }
 
 // Modifier parser
 
-/// Parse a single modifier: `name: value`, `2s`, or any expression.
+/// Parse a single modifier: `name: value`, `2s`, bare easing (including `in`), or any expression.
 pub(crate) fn modifier<'src>(
     expr: impl Parser<'src, StrInput<'src>, Expr, ParserExtra<'src>> + Clone + 'src,
     time: impl Parser<'src, StrInput<'src>, Time, ParserExtra<'src>> + Clone + 'src,
     play_transition: bool,
 ) -> ModifierParser<'src> {
+    let in_keyword = select! {
+        crate::token::TokenKind::Keyword(k) if k == "in" => Expr::Ident("in".to_string())
+    };
+
     choice((
         ident().or(select! { crate::token::TokenKind::Keyword(k) => k })
             .map_with(|name, extra| (name, extra.span()))
@@ -284,8 +445,11 @@ pub(crate) fn modifier<'src>(
             name: None,
             value: time_to_expr(t),
         }),
-        expr_with_span(expr.clone()).map(move |(value, span)| {
-            if play_transition && matches!(&value, Expr::Ident(name) if crate::transition_registry::find(name).is_some()) {
+        expr_with_span(in_keyword.or(expr.clone())).map(move |(value, span)| {
+            if (play_transition
+                && matches!(&value, Expr::Ident(name) if crate::transition_registry::find(name).is_some()))
+                || parse_easing_expr(&value).is_some()
+            {
                 crate::occurrence::mark_enum_value(&value, span);
             }
             Modifier { name: None, value }
@@ -325,18 +489,17 @@ pub(crate) fn modifiers<'src>(
 
 // Easing extraction
 
-/// Consume a valid `ease:` modifier, bare (`expo-out`) or parameterized
-/// (`cubic-bezier(0.16, 1, 0.3, 1)`). [`parse_easing_call`] owns arity.
+/// Consume a valid `ease:` or bare easing modifier (`in_out`, `expo_out`,
+/// `cubic_bezier(0.16, 1, 0.3, 1)`). [`parse_easing_call`] owns arity.
 /// Keep unknown values for build's `parse_timing_modifiers` diagnostics.
 pub(crate) fn extract_easing(modifiers: &mut Vec<Modifier>) -> Option<crate::easing::Easing> {
     let mut easing = None;
     modifiers.retain(|m| {
-        if m.name.as_deref() == Some("ease") {
-            if let Some(parsed) = parse_easing_expr(&m.value) {
-                easing = Some(parsed);
-                return false;
-            }
-            return true;
+        if (m.name.as_deref() == Some("ease") || m.name.is_none())
+            && let Some(parsed) = parse_easing_expr(&m.value)
+        {
+            easing = Some(parsed);
+            return false;
         }
         true
     });

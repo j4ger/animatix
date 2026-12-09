@@ -21,7 +21,10 @@ fn snippet_call(snippet: &str) -> Expr {
     snippet_body(snippet)
         .into_iter()
         .find_map(|stmt| match stmt {
-            Stmt::Expr(expr @ Expr::Call(..), _) => Some(expr),
+            Stmt::Expr {
+                expr: expr @ Expr::Call(..),
+                ..
+            } => Some(expr),
             _ => None,
         })
         .expect("expected a function call statement")
@@ -394,7 +397,12 @@ fn expression_statement_and_inline_expression_capture_source_spans() {
     let Stmt::FnDecl { body, .. } = &statements[0] else {
         panic!("expected function declaration");
     };
-    let Stmt::Expr(Expr::Call(..), Some(call_span)) = &body[0] else {
+    let Stmt::Expr {
+        expr: Expr::Call(..),
+        span: Some(call_span),
+        ..
+    } = &body[0]
+    else {
         panic!("non-tail call should retain its source span: {:?}", body[0]);
     };
     assert_eq!((call_span.start_line, call_span.start_col), (2, 3));
@@ -433,7 +441,11 @@ fn expression_statement_and_inline_expression_capture_source_spans() {
     assert_eq!((keyframe_span.start_line, keyframe_span.start_col), (1, 1));
     assert!(matches!(
         &body[0],
-        Stmt::Expr(Expr::Call(..), Some(span))
+        Stmt::Expr {
+            expr: Expr::Call(..),
+            span: Some(span),
+            ..
+        }
             if (span.start_line, span.start_col) == (2, 3)
     ));
 
@@ -660,7 +672,13 @@ fn named_cue_headers_round_trip_with_their_order() {
         panic!("expected two cue groups: {parsed:?}");
     };
     assert!(matches!(time, Time::SpeechMarker { marker, .. } if marker == "intro"));
-    assert_eq!(group.preceding, vec![(false, Time::Seconds(1.0))]);
+    assert_eq!(
+        group.preceding,
+        vec![CueHeader::Absolute {
+            time: Time::Seconds(1.0),
+            modifiers: vec![],
+        }]
+    );
     assert_eq!(group.names, ["start", "also"]);
     assert_eq!(body.len(), 1);
     assert!(end.is_cue_only_keyframe());
@@ -736,7 +754,13 @@ fn function_call_arguments_are_parenthesized_before_next_assignment() {
         panic!("expected keyframe");
     };
     assert_eq!(body.len(), 2);
-    assert!(matches!(&body[0], Stmt::Expr(Expr::Call(..), _)));
+    assert!(matches!(
+        &body[0],
+        Stmt::Expr {
+            expr: Expr::Call(..),
+            ..
+        }
+    ));
     assert!(matches!(&body[1], Stmt::Assignment { .. }));
 }
 
@@ -1331,7 +1355,13 @@ fn test_sequence_parse() {
     );
     if let Stmt::Sequence { body, .. } = stmt {
         assert_eq!(body.len(), 2);
-        assert!(matches!(&body[0], Stmt::Expr(Expr::Call(..), _)));
+        assert!(matches!(
+            &body[0],
+            Stmt::Expr {
+                expr: Expr::Call(..),
+                ..
+            }
+        ));
         assert!(matches!(&body[1], Stmt::Assignment { .. }));
     } else {
         panic!("expected Sequence, got {stmt:?}");
@@ -1919,75 +1949,4 @@ always {
     }
 
     assert!(parse_err("always { r.color = match floor(t) % 2 { 0 => red \n _ => blue } }"));
-}
-
-#[test]
-fn test_rejected_syntax() {
-    assert!(parse_err("on appear { fade_in(target: btn, duration: 1s) }"));
-    assert!(parse_err("on disappear { fade_out(target: btn, duration: 1s) }"));
-    assert!(parse_err("loop { move(target: btn, to: (10, 20), duration: 1s) }"));
-    assert!(parse_err("loop 5s { fade(target: btn, duration: 1s) }"));
-    assert!(parse_err("yield"));
-    assert!(parse_err("stop job"));
-    assert!(parse_err("pause job"));
-    assert!(parse_err("resume job"));
-}
-
-#[test]
-fn parser_recovers_each_invalid_run_and_keeps_following_declarations() {
-    let source = "title: Text, text: \"before\"\n\n@@@ total garbage @@@\n\nsubtitle: Text, text: \"after\"\n#0s\nfade_in(target: title, duration: 1s)\n";
-    let parsed = parse_source_complete(source);
-    let error_positions: Vec<(usize, usize)> =
-        parsed.errors.iter().map(|error| (error.line - 1, error.column - 1)).collect();
-    assert_eq!(error_positions, vec![(2, 0), (2, 18)]);
-
-    let statements = parsed.ast.expect("recovery should retain later statements");
-    assert!(statements.iter().any(|statement| matches!(
-        statement,
-        Stmt::ActorDecl { label, .. } if label == "subtitle"
-    )));
-}
-
-#[test]
-fn test_parse_public_prop_exports() {
-    let source = "pub component Meter {\n    pub self.legend.text\n    pub self.digits.value as reading\n    legend: Text, text: \"0\"\n    digits: Counter, value: 0\n}\n";
-    let stmts = parse_ok(source);
-    let Stmt::ComponentDef(def, _) = &stmts[0] else {
-        panic!("expected ComponentDef");
-    };
-    assert_eq!(
-        def.body[0],
-        Stmt::PublicProp {
-            target: vec![
-                TargetSegment::Static("self".into()),
-                TargetSegment::Static("legend".into())
-            ],
-            property: "text".into(),
-            alias: None,
-            owner: vec![],
-            span: match &def.body[0] {
-                Stmt::PublicProp { span, .. } => *span,
-                _ => None,
-            },
-        }
-    );
-    assert_eq!(
-        def.body[1],
-        Stmt::PublicProp {
-            target: vec![
-                TargetSegment::Static("self".into()),
-                TargetSegment::Static("digits".into())
-            ],
-            property: "value".into(),
-            alias: Some("reading".into()),
-            owner: vec![],
-            span: match &def.body[1] {
-                Stmt::PublicProp { span, .. } => *span,
-                _ => None,
-            },
-        }
-    );
-    let formatted = crate::format_core::format_stmt_raw(&stmts[0], 0, 4);
-    assert!(formatted.contains("pub self.legend.text"));
-    assert!(formatted.contains("pub self.digits.value as reading"));
 }

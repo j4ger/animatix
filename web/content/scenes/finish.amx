@@ -1,19 +1,19 @@
-config { style: "compact", colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 5 }
+config { style: "compact", colorscheme: "editorial-dark", canvas: (1280, 720), duration: 5 }
 
 #0s
   // A silent complete composition: explicit resolution, duration and held ending.
-  card: Col, anchor: scene.center, size: (440, 220), gap: theme.gap, align: "center",
+  card: Col, anchor: center, size: (440, 220), gap: theme.gap, align: "center",
     backdrop: true, backdrop_color: surface.primary, backdrop_radius: theme.radius,
     backdrop_stroke: stroke.default {
-    mark: Ellipse, size: (54, 54), color: accent.primary, opacity: 0
-    label: Text, text: "Made to move.", role: title, opacity: 0
+    mark: Circle(27), color: accent.primary, opacity: 0
+    label: Text("Made to move."), role: title, opacity: 0
   }
 
 #0.5s
-  fade_in(target: card.mark, duration: 0.7s)
+  fade_in(card.mark) [0.7s]
 
-#1.2s
-  fade_in(target: card.label, duration: 0.7s)
+#>
+  fade_in(card.label) [0.7s]
 
 #2s
 // Hold intact through 5 s; image export at 5 s remains a complete poster.

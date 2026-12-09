@@ -22,7 +22,7 @@ a passing `check` or structure-only audit does not prove rendered output.
 
 ## Choose what to reuse
 
-Look up the element by its job before drawing it. If the project already has a materials index or README, check it for that job and try a matching export at its existing import path. Check the scene's imports, then the [shared layout components](../../../web/content/templates/layout.amx) and [native primitives](../../../docs/primitives.md). The layout module includes `MetricCard`, `CaptionPlate` and `SignalLane`. For small marks such as arrows and checks, use a `Path` with a [supported icon name](../../../docs/primitives.md#icon-names). [Public scenes](../../../web/content/scenes/) show the imports and styling in context.
+Look up the element by its job before drawing it. If the project already has a materials index or README, check it for that job and try a matching export at its existing import path. Check the scene's imports, then the [shared layout components](../../../web/content/templates/layout.amx) and [native primitives](../../../docs/primitives.md). The layout module includes `MetricCard`, `SceneCaption`, `SequenceTile`, `CaptionPlate`, `NarrationStep`, `MetricNumber`, and `SignalLane` (components with `pub default` support concise direct assignment like `caption = "..."`). For small marks such as arrows and checks, use a `Path` with a [supported icon name](../../../docs/primitives.md#icon-names). [Public scenes](../../../web/content/scenes/) show the imports and styling in context.
 
 The [component import example](assets/attached-status.amx) runs in this checkout. Resolve its import relative to the scene when moving it.
 

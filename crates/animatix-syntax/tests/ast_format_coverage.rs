@@ -45,6 +45,7 @@ fn variant_of(stmt: &Stmt) -> &'static str {
         Stmt::Import { .. } => "Import",
         Stmt::Keyframe { .. } => "Keyframe",
         Stmt::RelativeKeyframe { .. } => "RelativeKeyframe",
+        Stmt::RelativeEndKeyframe { .. } => "RelativeEndKeyframe",
         Stmt::Assignment { .. } => "Assignment",
         Stmt::Sequence { .. } => "Sequence",
         Stmt::Stagger { .. } => "Stagger",
@@ -58,7 +59,7 @@ fn variant_of(stmt: &Stmt) -> &'static str {
         Stmt::FnDecl { .. } => "FnDecl",
         Stmt::Block { .. } => "Block",
         Stmt::Return { .. } => "Return",
-        Stmt::Expr(..) => "Expr",
+        Stmt::Expr { .. } => "Expr",
         Stmt::Config { .. } => "Config",
         Stmt::Scene { .. } => "Scene",
         Stmt::Play { .. } => "Play",
@@ -124,6 +125,7 @@ fn scrub_in_place(stmts: &mut [Stmt]) {
             },
             Stmt::Keyframe { body, span, .. }
             | Stmt::RelativeKeyframe { body, span, .. }
+            | Stmt::RelativeEndKeyframe { body, span, .. }
             | Stmt::Sequence { body, span, .. }
             | Stmt::Stagger { body, span, .. }
             | Stmt::Always { body, span, .. }
@@ -164,7 +166,7 @@ fn scrub_in_place(stmts: &mut [Stmt]) {
                 *span = None;
                 scrub_in_place(&mut def.body);
             },
-            Stmt::Expr(_expr, span) => *span = None,
+            Stmt::Expr { span, .. } => *span = None,
             Stmt::Config { settings, span } => {
                 *span = None;
                 scrub_props(settings);
@@ -194,7 +196,13 @@ struct CallArgumentSpanScrubber;
 impl AstFolder for CallArgumentSpanScrubber {
     fn fold_stmt(&mut self, stmt: Stmt) -> Stmt {
         match stmt {
-            Stmt::Expr(expr, _) => Stmt::Expr(self.fold_expr(expr), None),
+            Stmt::Expr {
+                expr, modifiers, ..
+            } => Stmt::Expr {
+                expr: self.fold_expr(expr),
+                modifiers: modifiers.into_iter().map(|m| self.fold_modifier(m)).collect(),
+                span: None,
+            },
             Stmt::Return { value, .. } => Stmt::Return {
                 value: value.map(|expr| self.fold_expr(expr)),
                 span: None,
@@ -251,7 +259,7 @@ fn collect_variants(stmts: &[Stmt], out: &mut Vec<&'static str>) {
             | Stmt::ReactiveBinding { .. }
             | Stmt::PublicProp { .. }
             | Stmt::Return { .. }
-            | Stmt::Expr(..)
+            | Stmt::Expr { .. }
             | Stmt::Config { .. }
             | Stmt::Play { .. }
             | Stmt::Comment(..)
@@ -259,6 +267,7 @@ fn collect_variants(stmts: &[Stmt], out: &mut Vec<&'static str>) {
             | Stmt::ActorDecl { .. } => {},
             Stmt::Keyframe { body, .. }
             | Stmt::RelativeKeyframe { body, .. }
+            | Stmt::RelativeEndKeyframe { body, .. }
             | Stmt::Sequence { body, .. }
             | Stmt::Stagger { body, .. }
             | Stmt::Always { body, .. }
@@ -347,8 +356,19 @@ b: Rect, size: (20, 20), color: (1.0, 0.5, 0.2, 1.0), at: (60, 90)
     Probe {
         variant: "RelativeKeyframe",
         source: "\
-#+0.5s
+#+0.5s [1s, in_out]
   b.opacity = 0.25
+",
+    },
+    Probe {
+        variant: "RelativeEndKeyframe",
+        source: "\
+#>0.4s [1.1s]
+  b.opacity = 0.5
+#>
+  b.opacity = 0.75
+#>-200ms
+  b.opacity = 1.0
 ",
     },
     Probe {
@@ -510,6 +530,7 @@ const ALL_VARIANTS: &[&str] = &[
     "Import",
     "Keyframe",
     "RelativeKeyframe",
+    "RelativeEndKeyframe",
     "Assignment",
     "Sequence",
     "Stagger",
@@ -677,18 +698,20 @@ fn probes_expr() -> Vec<(&'static str, Expr, &'static str)> {
         ),
         (
             "Timeline",
-            Expr::Timeline(animatix_syntax::ast::PlanBody::new(vec![Stmt::Expr(
-                Expr::call("fade_in", vec![Expr::Ident("box".into())]),
-                None,
-            )])),
+            Expr::Timeline(animatix_syntax::ast::PlanBody::new(vec![Stmt::Expr {
+                expr: Expr::call("fade_in", vec![Expr::Ident("box".into())]),
+                modifiers: Vec::new(),
+                span: None,
+            }])),
             "",
         ),
         (
             "Sequence",
-            Expr::Sequence(animatix_syntax::ast::PlanBody::new(vec![Stmt::Expr(
-                Expr::call("remove", vec![Expr::Ident("box".into())]),
-                None,
-            )])),
+            Expr::Sequence(animatix_syntax::ast::PlanBody::new(vec![Stmt::Expr {
+                expr: Expr::call("remove", vec![Expr::Ident("box".into())]),
+                modifiers: Vec::new(),
+                span: None,
+            }])),
             "",
         ),
         (
@@ -698,10 +721,11 @@ fn probes_expr() -> Vec<(&'static str, Expr, &'static str)> {
                     name: Some("each".into()),
                     value: Expr::Duration(0.1),
                 }],
-                plan: animatix_syntax::ast::PlanBody::new(vec![Stmt::Expr(
-                    Expr::call("remove", vec![Expr::Ident("box".into())]),
-                    None,
-                )]),
+                plan: animatix_syntax::ast::PlanBody::new(vec![Stmt::Expr {
+                    expr: Expr::call("remove", vec![Expr::Ident("box".into())]),
+                    modifiers: Vec::new(),
+                    span: None,
+                }]),
             },
             "",
         ),
@@ -869,6 +893,7 @@ fn every_inline_item_variant_round_trips() {
     let items = vec![
         InlineItem::Anonymous {
             ty: "Rect".into(),
+            positional_args: vec![],
             props: vec![Property::new(
                 "size",
                 Expr::Tuple(vec![Expr::Num(6.0), Expr::Num(8.0)]),
@@ -881,6 +906,7 @@ fn every_inline_item_variant_round_trips() {
             label: "chip".into(),
             array_index: None,
             ty: "Text".into(),
+            positional_args: vec![],
             props: vec![Property::new("text", Expr::Str("hello".into()))],
             modifiers: vec![],
             children: vec![],
@@ -891,6 +917,7 @@ fn every_inline_item_variant_round_trips() {
             iterable: Expr::List(vec![Expr::Num(1.0), Expr::Num(2.0)]),
             body: vec![InlineItem::Anonymous {
                 ty: "Rect".into(),
+                positional_args: vec![],
                 props: vec![Property::new("size", Expr::Num(4.0))],
                 modifiers: vec![],
                 children: vec![],
@@ -901,6 +928,7 @@ fn every_inline_item_variant_round_trips() {
             slot: "header".into(),
             items: vec![InlineItem::Anonymous {
                 ty: "Text".into(),
+                positional_args: vec![],
                 props: vec![Property::new("text", Expr::Str("titled".into()))],
                 modifiers: vec![],
                 children: vec![],

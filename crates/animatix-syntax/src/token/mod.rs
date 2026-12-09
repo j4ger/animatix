@@ -34,8 +34,13 @@ pub enum TokenKind {
     },
     /// A percentage literal such as `50%`.
     Percent(f64),
-    /// A string literal (without quotes).
+    /// A double-quoted string literal (without quotes); supports `{expr}` interpolation.
     Str(String),
+    /// A single-quoted (`'...'`) or raw (`r"..."`, `r#"..."#`) string literal without interpolation.
+    RawStr(String),
+    /// A native hex color literal in expression position (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`),
+    /// storing the hex digits without the leading `#`.
+    HexColor(String),
     /// A `//` line comment (without the leading `//`).
     Comment(String),
     /// A `$$ ... $$` math shorthand body (without the delimiters).
@@ -136,6 +141,7 @@ mod tests;
 
 pub use issues::{TokenIssue, TokenIssueKind, tokenize_with_issues};
 pub use lexer::tokenize;
+pub(crate) use lexer::tokenize_expr_with_issues;
 pub use positions::{
     LineIndex, byte_to_line_col, line_col_to_byte, line_col_to_byte_utf16, token_at_byte,
 };

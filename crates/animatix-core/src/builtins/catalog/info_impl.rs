@@ -36,6 +36,8 @@ impl PrimitiveInfo {
             connector: false,
             doc: "",
             default_stub: None,
+            positional_keys: &[],
+            value_prop: None,
         }
     }
 
@@ -67,6 +69,8 @@ impl PrimitiveInfo {
             connector: false,
             doc: "",
             default_stub: None,
+            positional_keys: &[],
+            value_prop: None,
         }
     }
 
@@ -94,6 +98,8 @@ impl PrimitiveInfo {
             connector: false,
             doc: "",
             default_stub: None,
+            positional_keys: &[],
+            value_prop: None,
         }
     }
 
@@ -106,6 +112,18 @@ impl PrimitiveInfo {
     /// Attach a default snippet/stub to this primitive card.
     pub const fn with_stub(mut self, stub: &'static str) -> Self {
         self.default_stub = Some(stub);
+        self
+    }
+
+    /// Declare the ordered property keys accepted positionally by `Type(...)`.
+    pub const fn with_positional_keys(mut self, keys: &'static [&'static str]) -> Self {
+        self.positional_keys = keys;
+        self
+    }
+
+    /// Declare the primary property targeted by direct assignment `actor = expr`.
+    pub const fn with_value_prop(mut self, prop: &'static str) -> Self {
+        self.value_prop = Some(prop);
         self
     }
 
@@ -185,20 +203,24 @@ impl PrimitiveInfo {
 pub static RECT: PrimitiveInfo =
     PrimitiveInfo::shape("Rect", "Rectangle", icon_glyphs::SQUARE, ShapeKind::Rect)
         .with_doc("Rectangle shape with fill and stroke.")
-        .with_stub("size: (100, 100)");
+        .with_stub("size: (100, 100)")
+        .with_positional_keys(&["size"]);
 pub static ELLIPSE: PrimitiveInfo =
     PrimitiveInfo::shape("Ellipse", "Ellipse", icon_glyphs::CIRCLE_NOTCH, ShapeKind::Ellipse)
         .with_doc("Ellipse, circle, arc, or dot shape.")
-        .with_stub("size: (100, 100)");
+        .with_stub("size: (100, 100)")
+        .with_positional_keys(&["size"]);
 pub static LINE: PrimitiveInfo =
     PrimitiveInfo::shape("Line", "Line", icon_glyphs::MINUS, ShapeKind::Line)
         .with_doc("Line segment or arrow with optional head.")
         .with_stub("from: (0, 0), to: (100, 0)")
+        .with_positional_keys(&["from", "to"])
         .with_spatial(SpatialRole::Line);
 pub static ARROW: PrimitiveInfo =
     PrimitiveInfo::shape("Arrow", "Arrow", icon_glyphs::ARROW_RIGHT, ShapeKind::Arrow)
         .with_doc("Directional arrow with customizable head and shaft.")
         .with_stub("from: (0, 0), to: (100, 0)")
+        .with_positional_keys(&["from", "to"])
         .with_spatial(SpatialRole::Arrow);
 pub static POLYGON: PrimitiveInfo =
     PrimitiveInfo::shape("Polygon", "Polygon", icon_glyphs::POLYGON, ShapeKind::Polygon)
@@ -213,13 +235,17 @@ pub static PATH: PrimitiveInfo =
 pub static TEXT: PrimitiveInfo =
     PrimitiveInfo::text("Text", "Text", icon_glyphs::TEXT_T, TextKind::Text)
         .with_doc("Text element with content and styling properties.")
-        .with_stub("text: \"Hello\"");
+        .with_stub("text: \"Hello\"")
+        .with_positional_keys(&["text"])
+        .with_value_prop("text");
 pub static CODE: PrimitiveInfo =
     PrimitiveInfo::text("Code", "Code", icon_glyphs::CODE, TextKind::Code)
         .requires(FeatureMask::NONE)
         .advanced()
         .with_doc("Code block with syntax highlighting.")
-        .with_stub("code: \"let x = 1;\", language: \"rust\"");
+        .with_stub("code: \"let x = 1;\", language: \"rust\"")
+        .with_positional_keys(&["text"])
+        .with_value_prop("text");
 pub static MATH: PrimitiveInfo =
     PrimitiveInfo::text("Math", "Math", icon_glyphs::FUNCTION, TextKind::Math)
         .requires(FeatureMask::NONE)
@@ -227,24 +253,32 @@ pub static MATH: PrimitiveInfo =
         .with_doc(
             "Mathematical formula using AsciiMath notation (supports inline @name{...} terms).",
         )
-        .with_stub("text: \"E = m @c2{c^2}\"");
+        .with_stub("text: \"E = m @c2{c^2}\"")
+        .with_positional_keys(&["text"])
+        .with_value_prop("text");
 pub static COUNTER: PrimitiveInfo =
     PrimitiveInfo::text("Counter", "Counter", icon_glyphs::HASH, TextKind::Counter)
         .with_doc("Animated numerical counter with formatting and decimals.")
-        .with_stub("value: 100");
+        .with_stub("value: 100")
+        .with_positional_keys(&["value"])
+        .with_value_prop("value");
 
 // Media
 pub static IMAGE: PrimitiveInfo =
     PrimitiveInfo::new("Image", "Image", icon_glyphs::IMAGE, ActorCategory::Media, IMAGE_CAPS)
         .requires(FeatureMask::IMAGE_DECODE)
         .with_doc("Raster image element.")
-        .with_stub("url: \"image.png\"");
+        .with_stub("url: \"image.png\"")
+        .with_positional_keys(&["url"])
+        .with_value_prop("url");
 pub static SVG: PrimitiveInfo =
     PrimitiveInfo::new("Svg", "SVG", icon_glyphs::VECTOR_THREE, ActorCategory::Media, SVG_CAPS)
         .requires(FeatureMask::SVG)
         .advanced()
         .with_doc("SVG image element.")
-        .with_stub("url: \"graphic.svg\"");
+        .with_stub("url: \"graphic.svg\"")
+        .with_positional_keys(&["url"])
+        .with_value_prop("url");
 pub static AUDIO: PrimitiveInfo = PrimitiveInfo::new(
     "Audio",
     "Audio",
@@ -285,6 +319,7 @@ pub static PLOT_CURVE: PrimitiveInfo = PrimitiveInfo::new(
 .stroke_primary()
 .with_doc("Plot curve with configurable sampling kind.")
 .with_stub("func: (x) => sin(x)")
+.with_positional_keys(&["func", "t_domain"])
 .with_spatial(SpatialRole::Curve);
 pub static VECTOR_FIELD: PrimitiveInfo = PrimitiveInfo::new(
     "VectorField",
@@ -444,6 +479,7 @@ pub static TUBE: PrimitiveInfo = PrimitiveInfo::new(
 )
 .with_doc("A circular solid swept along a parametric model-space curve in Space3D.")
 .with_stub("func: (u) => (cos(u) * 16, sin(u) * 16, u * 2), t_domain: (0, 12.56), radius: 2")
+.with_positional_keys(&["func", "t_domain"])
 .with_spatial(SpatialRole::Tube);
 pub static SURFACE_PLOT: PrimitiveInfo = PrimitiveInfo::new(
     "SurfacePlot",
@@ -617,3 +653,16 @@ pub static CATALOG: &[&PrimitiveInfo] = &[
     &ANCHOR,
     &MESH3D,
 ];
+
+/// Built-in actor type aliases that lower to canonical [`CATALOG`] primitives.
+pub static CIRCLE_ALIAS: ActorAliasInfo = ActorAliasInfo {
+    alias_name: "Circle",
+    target_type: "Ellipse",
+    positional_keys: &["radius"],
+    value_prop: None,
+    doc: "Circle shape (alias of Ellipse; accepts positional radius).",
+    default_stub: Some("radius: 50"),
+};
+
+/// All built-in actor type aliases.
+pub static ACTOR_ALIASES: &[&ActorAliasInfo] = &[&CIRCLE_ALIAS];

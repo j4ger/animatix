@@ -553,6 +553,7 @@ impl ModuleGraph {
             },
             Stmt::Keyframe { body, .. }
             | Stmt::RelativeKeyframe { body, .. }
+            | Stmt::RelativeEndKeyframe { body, .. }
             | Stmt::Sequence { body, .. }
             | Stmt::Stagger { body, .. }
             | Stmt::Always { body, .. }

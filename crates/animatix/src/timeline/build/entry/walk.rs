@@ -7,6 +7,7 @@ use super::*;
 struct WalkState {
     has_seen_keyframe: bool,
     current_build_time_ms: f64,
+    prev_block_max_end_ms: f64,
 }
 
 /// Walk the (speech-lowered) AST, lowering actor declarations, keyframes and
@@ -24,6 +25,7 @@ pub(super) fn walk_statements(
     let mut state = WalkState {
         has_seen_keyframe: false,
         current_build_time_ms: 0.0,
+        prev_block_max_end_ms: 0.0,
     };
     walk_statements_inner(timeline, ast, &mut state, diagnostics);
 
@@ -70,15 +72,19 @@ fn walk_statements_inner(
             Stmt::Config { .. } => {},
             Stmt::Keyframe {
                 time,
+                modifiers,
                 cue_group,
                 body,
                 span,
+                ..
             }
             | Stmt::RelativeKeyframe {
                 offset: time,
+                modifiers,
                 cue_group,
                 body,
                 span,
+                ..
             } => {
                 let base = if matches!(stmt, Stmt::RelativeKeyframe { .. }) {
                     state.current_build_time_ms
@@ -87,21 +93,65 @@ fn walk_statements_inner(
                 };
                 let resolved =
                     timeline.resolve_marker_time(time, *span, diagnostics).map(|time| base + time);
-                if let (Some(group), Some(time)) = (cue_group, resolved) {
-                    for name in &group.names {
-                        timeline.named_cues.insert(name.clone(), (time / 1000.0, *span));
+                run_keyframe_block(
+                    timeline,
+                    state,
+                    resolved,
+                    modifiers,
+                    cue_group.as_deref(),
+                    stmt.is_cue_only_keyframe(),
+                    body,
+                    *span,
+                    diagnostics,
+                );
+            },
+            Stmt::RelativeEndKeyframe {
+                offset,
+                negative,
+                modifiers,
+                cue_group,
+                body,
+                span,
+                ..
+            } => {
+                let offset_ms = match offset {
+                    Some(time) => timeline.resolve_marker_time(time, *span, diagnostics),
+                    None => Some(0.0),
+                };
+                let resolved = offset_ms.map(|offset_ms| {
+                    let raw = if *negative {
+                        state.prev_block_max_end_ms - offset_ms
+                    } else {
+                        state.prev_block_max_end_ms + offset_ms
+                    };
+                    if raw < 0.0 {
+                        diagnostics.push(
+                            Diagnostic::warning(
+                                DiagnosticCode::InvalidModifierValue,
+                                DiagnosticPhase::Build,
+                                format!(
+                                    "Relative-end keyframe resolved to {:.3}s before 0s; clamping to 0s.",
+                                    raw / 1000.0
+                                ),
+                            )
+                            .with_ast_span(*span),
+                        );
+                        0.0
+                    } else {
+                        raw
                     }
-                }
-                if stmt.is_cue_only_keyframe() {
-                    continue;
-                }
-                state.has_seen_keyframe = true;
-                timeline.default_opacity = 1.0;
-                if let Some(time_ms) = resolved {
-                    state.current_build_time_ms = time_ms;
-                    timeline.record_resolved_marker(*span, time_ms);
-                }
-                timeline.process_body(state.current_build_time_ms, body, None, diagnostics);
+                });
+                run_keyframe_block(
+                    timeline,
+                    state,
+                    resolved,
+                    modifiers,
+                    cue_group.as_deref(),
+                    stmt.is_cue_only_keyframe(),
+                    body,
+                    *span,
+                    diagnostics,
+                );
             },
             Stmt::Conditional {
                 condition,
@@ -168,12 +218,14 @@ fn walk_statements_inner(
             | Stmt::PublicProp { .. }
             | Stmt::Sequence { .. }
             | Stmt::Stagger { .. }
-            | Stmt::Expr(..)
+            | Stmt::Expr { .. }
             | Stmt::LetDecl { .. }
             | Stmt::Always { .. }
             | Stmt::ForLoop { .. }
             | Stmt::Step { .. } => {
                 let saved_opacity = timeline.default_opacity;
+                let prev_block_end = timeline.current_block_max_end_ms;
+                timeline.current_block_max_end_ms = state.current_build_time_ms;
                 if !state.has_seen_keyframe {
                     timeline.default_opacity = 0.0;
                 }
@@ -183,11 +235,60 @@ fn walk_statements_inner(
                     None,
                     diagnostics,
                 );
+                if !state.has_seen_keyframe {
+                    state.prev_block_max_end_ms =
+                        state.prev_block_max_end_ms.max(timeline.current_block_max_end_ms);
+                }
+                timeline.current_block_max_end_ms = prev_block_end;
                 timeline.default_opacity = saved_opacity;
             },
             _ => {}, // Config/import/type aliases are handled by earlier phases
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)] // Shared keyframe block execution across absolute, relative, and relative-end markers.
+fn run_keyframe_block(
+    timeline: &mut Timeline,
+    state: &mut WalkState,
+    resolved: Option<f64>,
+    modifiers: &[Modifier],
+    cue_group: Option<&crate::ast::CueGroup>,
+    is_cue_only: bool,
+    body: &[Stmt],
+    span: Option<crate::ast::Span>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if let (Some(group), Some(time)) = (cue_group, resolved) {
+        for name in &group.names {
+            timeline.named_cues.insert(name.clone(), (time / 1000.0, span));
+        }
+    }
+    if is_cue_only {
+        return;
+    }
+    state.has_seen_keyframe = true;
+    timeline.default_opacity = 1.0;
+    if let Some(time_ms) = resolved {
+        state.current_build_time_ms = time_ms;
+        timeline.record_resolved_marker(span, time_ms);
+        timeline.max_authored_marker_ms =
+            timeline.max_authored_marker_ms.max(time_ms.round().max(0.0) as u64);
+    }
+    let block_timing = if modifiers.is_empty() {
+        None
+    } else {
+        let parsed = parse_block_timing_modifiers(modifiers, diagnostics);
+        (!parsed.is_empty()).then_some(parsed)
+    };
+    let prev_block_end = timeline.current_block_max_end_ms;
+    let prev_block_timing = timeline.active_block_timing;
+    timeline.current_block_max_end_ms = state.current_build_time_ms;
+    timeline.active_block_timing = block_timing;
+    timeline.process_body(state.current_build_time_ms, body, None, diagnostics);
+    state.prev_block_max_end_ms = timeline.current_block_max_end_ms;
+    timeline.current_block_max_end_ms = prev_block_end;
+    timeline.active_block_timing = prev_block_timing;
 }
 
 /// Lower the collected `always` bodies into IR for frame-time interpretation.
@@ -201,19 +302,10 @@ pub(super) fn lower_modifiers(
     cached: &[std::sync::Arc<crate::timeline::modifier_runtime::ir::ModifierIrCache>],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    // Resolve component public-property aliases once at build time so `always`
-    // and `:=` reactive bindings incur zero frame-time lookup overhead.
-    if !timeline.modifiers.is_empty() && timeline.world.public_props.present() > 0 {
-        let modifiers = std::mem::take(&mut timeline.modifiers);
-        let rewritten = {
-            let mut resolver = PublicPropModifierResolver {
-                timeline,
-                diagnostics,
-            };
-            animatix_syntax::visit::AstFolder::fold_stmts(&mut resolver, modifiers)
-        };
-        timeline.modifiers = rewritten;
-    }
+    // Resolve component public-property aliases and direct `value_prop` /
+    // `pub default` assignments once at build time so `always` and `:=`
+    // reactive bindings incur zero frame-time lookup overhead.
+    super::modifier_rewrite::rewrite_modifiers(timeline, diagnostics);
 
     // Skip lowering when no modifiers exist to avoid empty programs.
     if !timeline.modifiers.is_empty() {
@@ -249,7 +341,16 @@ pub(super) fn lower_modifiers(
         .filter(|label| label.contains('.'))
         .filter_map(|label| {
             let segments: smallvec::SmallVec<[&str; 4]> = label.split('.').collect();
-            timeline.world.resolve_path(&segments)
+            timeline.world.resolve_path(&segments).or_else(|| {
+                if segments.len() >= 2 && segments.last() == Some(&"view") {
+                    let prefix = &segments[..segments.len() - 1];
+                    let direct = (prefix.len() == 1 && timeline.world.get_id(prefix[0]).is_some())
+                        .then(|| prefix[0].to_string());
+                    direct.or_else(|| timeline.world.resolve_path(prefix))
+                } else {
+                    None
+                }
+            })
         })
         .collect();
     timeline.modifier_written_targets.extend(resolved_targets);
@@ -296,74 +397,6 @@ pub(super) fn lower_modifiers(
                 )
                 .with_subject(label),
             );
-        }
-    }
-}
-
-struct PublicPropModifierResolver<'a> {
-    timeline: &'a Timeline,
-    diagnostics: &'a mut Vec<Diagnostic>,
-}
-
-impl animatix_syntax::visit::AstFolder for PublicPropModifierResolver<'_> {
-    fn fold_stmt(&mut self, stmt: Stmt) -> Stmt {
-        match stmt {
-            Stmt::Assignment {
-                target,
-                property,
-                value,
-                modifiers,
-                easing,
-                value_span,
-                span,
-            } if !target.is_empty()
-                && target.iter().all(|seg| matches!(seg, crate::ast::TargetSegment::Static(_))) =>
-            {
-                if let Some(label) = self.timeline.resolve_hierarchical_target(&target)
-                    && let Some(id) = self.timeline.world.get_id(&label)
-                {
-                    let subject = format!(
-                        "{}.{}",
-                        crate::timeline::lookup::assignment_target_key(&target),
-                        property
-                    );
-                    if let Some((resolved_id, resolved_label, resolved_prop)) =
-                        self.timeline.resolve_public_prop_alias(
-                            id,
-                            label,
-                            &property,
-                            span,
-                            &subject,
-                            self.diagnostics,
-                        )
-                        && (resolved_id != id || resolved_prop != property)
-                    {
-                        let resolved_target = resolved_label
-                            .split('.')
-                            .map(|seg| crate::ast::TargetSegment::Static(seg.to_string()))
-                            .collect();
-                        return Stmt::Assignment {
-                            target: resolved_target,
-                            property: resolved_prop,
-                            value,
-                            modifiers,
-                            easing,
-                            value_span,
-                            span,
-                        };
-                    }
-                }
-                Stmt::Assignment {
-                    target,
-                    property,
-                    value,
-                    modifiers,
-                    easing,
-                    value_span,
-                    span,
-                }
-            },
-            other => animatix_syntax::visit::walk_fold_stmt(self, other),
         }
     }
 }

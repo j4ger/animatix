@@ -1,7 +1,7 @@
 // Adapted from WarpSquare in Manim Community's example_scenes/basic.py.
 // https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/example_scenes/basic.py#L87
 // Upstream MIT notices are in LICENSE and LICENSE.community.
-config { canvas_size: (960, 540), duration: 4 }
+config { canvas: (960, 540), bg: #000000, duration: 4 }
 
 let square = {move_to(1, 1), line_to(-1, 1), line_to(-1, -1), line_to(1, -1), close()}
 let complex_exp = (p) => (exp(p.x) * cos(p.y), exp(p.x) * sin(p.y))
@@ -13,9 +13,8 @@ let sigmoid = (u) => 1 / (1 + exp(-10 * (u - 0.5)))
 let smooth = (u) => (sigmoid(u) - sigmoid(0)) / (sigmoid(1) - sigmoid(0))
 
 #0s
-  scene.background_color = hex_color("000000")
-  shape: Path, at: (480, 270), commands: outline(0), fill_opacity: 0,
-    stroke: hex_color("ffffff"), stroke_width: 2.7
+  shape: Path, at: center, commands: outline(0), fill_opacity: 0,
+    stroke: #ffffff, stroke_width: 2.7
   always {
     shape.commands = outline(smooth(clamp(t / 3, 0, 1)))
   }

@@ -1,44 +1,44 @@
 config {
-  canvas_size: (640, 360),
+  canvas: (640, 360),
   duration: 4,
   colorscheme: "editorial-dark"
 }
 
 #0s
-  title: Text, opacity:1, text:"A section stays in model space", at:(34,28), text_anchor:"left", font_size:25,
-    color:hex_color("eef0e4")
-  detail: Text, opacity:1, text:"Cutting direction follows the housing’s X axis", at:(35,57), text_anchor:"left", font_size:11,
-    color:hex_color("8ea6b2")
+  title: Text("A section stays in model space"), opacity:1, at:(34,28), text_anchor:"left", font_size:25,
+    color:#eef0e4
+  detail: Text("Cutting direction follows the housing’s X axis"), opacity:1, at:(35,57), text_anchor:"left", font_size:11,
+    color:#8ea6b2
   assembly: Space3D, at:(320,201), scale:1.19,
-    view:ortho(azimuth_deg:-12,pitch_deg:22),
+    view:ortho(-12, 22),
     section_normal:(1,0,0), section_offset:-54,
     light_dir:(-0.45,0.55,0.8) {
     rear_wall: Box3D, xyz:(0,34,0), size:(82,10,144),
-      color:hex_color("557b8d")
+      color:#557b8d
     front_wall: Box3D, xyz:(0,-34,0), size:(82,10,144),
-      color:hex_color("557b8d")
+      color:#557b8d
     left_wall: Box3D, xyz:(-36,0,0), size:(10,58,144),
-      color:hex_color("69889a")
+      color:#69889a
     right_wall: Box3D, xyz:(36,0,0), size:(10,58,144),
-      color:hex_color("69889a")
+      color:#69889a
     foot: Box3D, xyz:(0,0,-75), size:(82,78,10),
-      color:hex_color("344f60")
+      color:#344f60
     piston: Cylinder, xyz:(0,0,-20), radius:25, height:16,
-      color:hex_color("d7dfd5")
+      color:#d7dfd5
     seal_a: Cylinder, xyz:(0,0,-28), radius:28, height:3,
-      color:hex_color("e8a958"), shade:"flat"
+      color:#e8a958, shade:"flat"
     seal_b: Cylinder, xyz:(0,0,-12), radius:28, height:3,
-      color:hex_color("e8a958"), shade:"flat"
+      color:#e8a958, shade:"flat"
     rod: Cylinder, xyz:(0,0,39), radius:8, height:105,
-      color:hex_color("e8a958")
+      color:#e8a958
     guide: Cylinder, xyz:(0,0,82), radius:13, height:10,
-      color:hex_color("d7dfd5")
+      color:#d7dfd5
   }
 
 #0.4s
   assembly.section_offset = 0 [1.4s]
 
 #2s
-  assembly.view = ortho(azimuth_deg:-56,pitch_deg:22) [1.8s]
-  note: Text, text:"The cut holds its position while the camera turns.",
-    at:(34,318), text_anchor:"left", font_size:14, color:hex_color("58cdb5")
+  assembly.view = ortho(-56, 22) [1.8s]
+  note: Text("The cut holds its position while the camera turns."),
+    at:(34,318), text_anchor:"left", font_size:14, color:#58cdb5

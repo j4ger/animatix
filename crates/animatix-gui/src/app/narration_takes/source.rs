@@ -165,6 +165,9 @@ impl SourceEdits {
             }
             | Stmt::RelativeKeyframe {
                 span: Some(span), ..
+            }
+            | Stmt::RelativeEndKeyframe {
+                span: Some(span), ..
             } => Some(lines.line_col_to_byte(span.start_line.saturating_sub(1), 0)),
             _ => None,
         });

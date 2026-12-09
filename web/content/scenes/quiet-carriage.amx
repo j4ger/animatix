@@ -1,6 +1,6 @@
 import "../templates/films/carriage.amx"
 
-config { canvas_size:(960,560), duration:16 }
+config { canvas: (960, 560), ease: in_out, duration: 16 }
 let speaker_level = 1
 let window_center = (243,248)
 
@@ -10,38 +10,38 @@ let window_center = (243,248)
   shot: Group, at:window_center {
     seat: WindowSeat
   }
-  signal: PressureScope, at:(711,244), level:speaker_level, opacity:0
+  signal: PressureScope(speaker_level), at:(711,244), opacity:0
   trace: Line, stroke:mint, stroke_width:2, stroke_progress:0
   always {
     trace.from = shot.seat.view.phones.pickup.mic.center
     trace.to = signal.ear_port.center
   }
-  caption: Text, camera_follow:false, at:(480,502), text:"A low note follows the train.", font_size:30,
-    font_weight:650, color:hex_color("fff2d9")
+  caption: Text("A low note follows the train."), camera_follow:false, at:(480,502), font_size:30,
+    font_weight:650, color:#fff2d9
   camera.zoom = 1.42
   camera.follow = shot.seat.view.phones.pickup.mic.center [1.1s, anchor:(0.615,0.55)]
 #1.1s
-  camera.zoom = 1.54 [0.95s, ease:ease_in_out]
+  camera.zoom = 1.54 [0.95s]
   camera.follow = shot.seat.view.phones.pickup.mic.center [1.1s,
-    anchor:(0.615,0.55), anchor_to:(0.57,0.535), ease:ease_in_out]
+    anchor:(0.615,0.55), anchor_to:(0.57,0.535), ease:in_out]
   shot.seat.view.phones.pickup.ring.opacity = 1 [0.45s]
 #2.2s
   // Land on the mic's wide-shot position before drawing the signal path.
-  camera.zoom = 1 [1.65s, ease:ease_in_out]
+  camera.zoom = 1 [1.65s]
   camera.follow = shot.seat.view.phones.pickup.mic.center [1.65s,
-    anchor:(0.57,0.535), ease:ease_in_out,
-    anchor_to:((window_center.x + pickup_at.x)/scene_width, (window_center.y + pickup_at.y)/scene_height)]
+    anchor:(0.57,0.535), ease:in_out,
+    anchor_to:((window_center.x + pickup_at.x)/w, (window_center.y + pickup_at.y)/h)]
 #3.85s
-  trace.stroke_progress = 1 [0.65s, ease:ease_out]
-  signal.opacity = 1 [0.65s, delay:0.2s, ease:ease_in_out]
+  trace.stroke_progress = 1 [0.65s, out]
+  signal.opacity = 1 [0.65s, delay:0.2s, in_out]
 #4.8s
-  caption.text = "The speaker pushes when the rumble pulls."
+  caption = "The speaker pushes when the rumble pulls."
   signal.input.graph.anti.opacity = 1 [0.5s]
   signal.driver.opacity = 1 [0.5s]
 #8s
 #cue:speaker
-  caption.text = "Peaks meet troughs. The wave at your ear shrinks."
+  caption = "Peaks meet troughs. The wave at your ear shrinks."
 #12s
-  caption.text = if speaker_level == 1 { "The train keeps moving. This tone cancels." } else { "Unequal waves leave some rumble." }
+  caption = if speaker_level == 1 { "The train keeps moving. This tone cancels." } else { "Unequal waves leave some rumble." }
 #16s
 #cue:ear

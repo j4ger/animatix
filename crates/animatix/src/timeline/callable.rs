@@ -10,6 +10,16 @@ pub(crate) fn bind_descriptor_arguments(
     params: &[CallableParam],
     arguments: Vec<(Option<String>, Value)>,
 ) -> Result<Vec<Value>, EvalError> {
+    bind_descriptor_arguments_with_authored(name, params, arguments).map(|(values, _)| values)
+}
+
+/// Bind already evaluated arguments into descriptor order and record which
+/// parameters were explicitly supplied by the caller (versus defaulted).
+pub(crate) fn bind_descriptor_arguments_with_authored(
+    name: &str,
+    params: &[CallableParam],
+    arguments: Vec<(Option<String>, Value)>,
+) -> Result<(Vec<Value>, Vec<bool>), EvalError> {
     use animatix_core::callable::{ArgumentParameter, ArgumentSlot, bind_arguments};
     let parameters = params
         .iter()
@@ -19,36 +29,40 @@ pub(crate) fn bind_descriptor_arguments(
         })
         .collect::<Vec<_>>();
     let slots = bind_arguments(name, &parameters, arguments).map_err(EvalError::TypeMismatch)?;
-    params
-        .iter()
-        .zip(slots)
-        .map(|(param, slot)| {
-            let subject = format!("parameter '{}' of '{name}'", param.name);
-            let value = match slot {
-                ArgumentSlot::Variadic(values) => {
-                    let values = values
-                        .into_iter()
-                        .map(|value| coerce_value(&param.ty, value, &subject))
-                        .collect::<Result<Vec<_>, _>>()?;
-                    return Ok(Value::List(values.into()));
-                },
-                ArgumentSlot::Single(Some(value)) => value,
-                ArgumentSlot::Single(None) => {
-                    if let Some(default) = &param.default {
-                        default_value(default, &param.ty)
-                    } else if param.optional {
-                        return Ok(Value::Null);
-                    } else {
-                        return Err(EvalError::TypeMismatch(format!(
-                            "call to '{name}' is missing required parameter '{}'",
-                            param.name
-                        )));
-                    }
-                },
-            };
-            coerce_value(&param.ty, value, &subject)
-        })
-        .collect()
+    let mut values = Vec::with_capacity(params.len());
+    let mut authored = Vec::with_capacity(params.len());
+    for (param, slot) in params.iter().zip(slots) {
+        let subject = format!("parameter '{}' of '{name}'", param.name);
+        match slot {
+            ArgumentSlot::Variadic(items) => {
+                authored.push(!items.is_empty());
+                let coerced = items
+                    .into_iter()
+                    .map(|value| coerce_value(&param.ty, value, &subject))
+                    .collect::<Result<Vec<_>, _>>()?;
+                values.push(Value::List(coerced.into()));
+            },
+            ArgumentSlot::Single(Some(value)) => {
+                authored.push(true);
+                values.push(coerce_value(&param.ty, value, &subject)?);
+            },
+            ArgumentSlot::Single(None) => {
+                authored.push(false);
+                if let Some(default) = &param.default {
+                    let value = default_value(default, &param.ty);
+                    values.push(coerce_value(&param.ty, value, &subject)?);
+                } else if param.optional {
+                    values.push(Value::Null);
+                } else {
+                    return Err(EvalError::TypeMismatch(format!(
+                        "call to '{name}' is missing required parameter '{}'",
+                        param.name
+                    )));
+                }
+            },
+        }
+    }
+    Ok((values, authored))
 }
 
 /// Validate a function result against the callable's declared result type.

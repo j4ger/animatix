@@ -83,6 +83,7 @@ fn actor(label: &str, ty: &str, props: &[(&str, Expr)]) -> Stmt {
         label: label.to_string(),
         array_index: None,
         ty: ty.to_string(),
+        positional_args: vec![],
         props: props
             .iter()
             .map(|(name, value)| Property {
@@ -399,6 +400,7 @@ fn modifier_ir_can_lower_post_expansion_program() {
         Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: always(vec![assignment(
                 static_target(&["pulse"]),
                 "opacity",
@@ -569,6 +571,7 @@ fn ir_nested_modifier_targets_execute() {
     let ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![
             actor(
                 "panel.badge",

@@ -5,6 +5,8 @@
 pub mod ast;
 /// Single registry of built-in names, types, and documentation.
 pub mod builtins;
+/// Validation and lowering for trailing `[...]` timing modifiers on call statements.
+pub mod call_modifiers;
 pub mod config_keys;
 /// Error and warning reporting types for the animation pipeline.
 pub mod diagnostics;
@@ -22,6 +24,8 @@ pub mod module;
 pub mod narration;
 pub mod occurrence;
 pub mod parser;
+/// Shared actor positional-argument resolution and alias normalization.
+pub mod positional;
 /// Shared actor/property schema for runtime, analyzer, LSP, and GUI.
 pub mod schema;
 /// Re-export of chumsky for integration tests that need `chumsky::Parser`.

@@ -12,20 +12,27 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
     ) -> Option<f64> {
         let mut extent = local_extent_ms.unwrap_or(0.0);
+        let mut prev_block_max_end_local_ms = cursor_local_ms;
         for statement in body {
             let first_new_entity_index = self.world.len();
             match statement {
                 Stmt::Keyframe {
-                    time, body, span, ..
+                    time,
+                    modifiers,
+                    body,
+                    span,
+                    ..
                 }
                 | Stmt::RelativeKeyframe {
                     offset: time,
+                    modifiers,
                     body,
                     span,
                     ..
                 } => {
-                    if let Some((marker, nested_extent)) = self.mount_plan_marker(
+                    if let Some((marker, block_end, nested_extent)) = self.mount_plan_marker(
                         time,
+                        modifiers,
                         body,
                         *span,
                         matches!(statement, Stmt::RelativeKeyframe { .. }),
@@ -37,6 +44,35 @@ impl Timeline {
                         diagnostics,
                     ) {
                         cursor_local_ms = marker;
+                        prev_block_max_end_local_ms = block_end;
+                        extent = extent.max(nested_extent);
+                    }
+                },
+                Stmt::RelativeEndKeyframe {
+                    offset,
+                    negative,
+                    modifiers,
+                    body,
+                    span,
+                    ..
+                } => {
+                    if let Some((marker, block_end, nested_extent)) = self
+                        .mount_plan_relative_end_marker(
+                            offset.as_ref(),
+                            *negative,
+                            modifiers,
+                            body,
+                            *span,
+                            origin_ms,
+                            rate,
+                            local_extent_ms,
+                            parent_label,
+                            prev_block_max_end_local_ms,
+                            diagnostics,
+                        )
+                    {
+                        cursor_local_ms = marker;
+                        prev_block_max_end_local_ms = block_end;
                         extent = extent.max(nested_extent);
                     }
                 },
@@ -73,119 +109,18 @@ impl Timeline {
                         diagnostics,
                     );
                 },
-                Stmt::Sequence { body, .. } => {
-                    extent = extent.max(self.mount_plan_sequence(
-                        body,
-                        origin_ms,
-                        rate,
-                        local_extent_ms,
-                        parent_label,
-                        cursor_local_ms,
-                        diagnostics,
-                    ));
-                },
-                Stmt::Stagger {
-                    modifiers, body, ..
-                } => {
-                    extent = extent.max(self.mount_plan_stagger(
-                        modifiers,
-                        body,
-                        origin_ms,
-                        rate,
-                        local_extent_ms,
-                        parent_label,
-                        cursor_local_ms,
-                        diagnostics,
-                    ));
-                },
-                Stmt::ForLoop {
-                    var,
-                    index_var,
-                    iterable,
-                    body,
-                    modifiers,
-                    ..
-                } => {
-                    if let Some(loop_extent) = self.mount_plan_for_loop(
-                        var,
-                        index_var.as_ref(),
-                        iterable,
-                        body,
-                        modifiers,
-                        origin_ms,
-                        rate,
-                        local_extent_ms,
-                        parent_label,
-                        cursor_local_ms,
-                        diagnostics,
-                    ) {
-                        extent = extent.max(loop_extent);
-                    }
-                },
-                Stmt::Conditional {
-                    condition,
-                    then_branch,
-                    else_branch,
-                    ..
-                } => {
-                    if let Some(branch_extent) = self.mount_plan_conditional(
-                        condition,
-                        then_branch,
-                        else_branch.as_deref(),
-                        origin_ms,
-                        rate,
-                        local_extent_ms,
-                        parent_label,
-                        cursor_local_ms,
-                        diagnostics,
-                    ) {
-                        extent = extent.max(branch_extent);
-                    }
-                },
-                Stmt::Match {
-                    scrutinee, arms, ..
-                } => {
-                    if let Some(branch_extent) = self.mount_plan_match(
-                        scrutinee,
-                        arms,
-                        origin_ms,
-                        rate,
-                        local_extent_ms,
-                        parent_label,
-                        cursor_local_ms,
-                        diagnostics,
-                    ) {
-                        extent = extent.max(branch_extent);
-                    }
-                },
-                Stmt::Block {
-                    body,
-                    instance_scope: None,
-                    ..
-                } => {
-                    if let Some(block_extent) = self.mount_plan_block(
-                        body,
-                        origin_ms,
-                        rate,
-                        local_extent_ms,
-                        parent_label,
-                        cursor_local_ms,
-                        diagnostics,
-                    ) {
-                        extent = extent.max(block_extent);
-                    }
-                },
                 _ => {
-                    let global_ms = origin_ms + cursor_local_ms * rate;
-                    self.process_body(
-                        global_ms,
-                        std::slice::from_ref(statement),
+                    self.mount_plan_body_statement(
+                        statement,
+                        origin_ms,
+                        rate,
+                        local_extent_ms,
                         parent_label,
+                        cursor_local_ms,
+                        &mut prev_block_max_end_local_ms,
+                        &mut extent,
                         diagnostics,
                     );
-                    if let Some(span) = statement_span_ms(statement, &self.env) {
-                        extent = extent.max(cursor_local_ms + span);
-                    }
                 },
             }
             self.mark_new_plan_actors(first_new_entity_index);
@@ -193,10 +128,149 @@ impl Timeline {
         Some(extent)
     }
 
+    #[allow(clippy::too_many_arguments)] // Non-keyframe plan statements share placement context and cursor accumulators.
+    fn mount_plan_body_statement(
+        &mut self,
+        statement: &Stmt,
+        origin_ms: f64,
+        rate: f64,
+        local_extent_ms: Option<f64>,
+        parent_label: Option<&str>,
+        cursor_local_ms: f64,
+        prev_block_max_end_local_ms: &mut f64,
+        extent: &mut f64,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        match statement {
+            Stmt::Sequence { body, .. } => {
+                *extent = extent.max(self.mount_plan_sequence(
+                    body,
+                    origin_ms,
+                    rate,
+                    local_extent_ms,
+                    parent_label,
+                    cursor_local_ms,
+                    diagnostics,
+                ));
+            },
+            Stmt::Stagger {
+                modifiers, body, ..
+            } => {
+                *extent = extent.max(self.mount_plan_stagger(
+                    modifiers,
+                    body,
+                    origin_ms,
+                    rate,
+                    local_extent_ms,
+                    parent_label,
+                    cursor_local_ms,
+                    diagnostics,
+                ));
+            },
+            Stmt::ForLoop {
+                var,
+                index_var,
+                iterable,
+                body,
+                modifiers,
+                ..
+            } => {
+                if let Some(loop_extent) = self.mount_plan_for_loop(
+                    var,
+                    index_var.as_ref(),
+                    iterable,
+                    body,
+                    modifiers,
+                    origin_ms,
+                    rate,
+                    local_extent_ms,
+                    parent_label,
+                    cursor_local_ms,
+                    diagnostics,
+                ) {
+                    *extent = extent.max(loop_extent);
+                }
+            },
+            Stmt::Conditional {
+                condition,
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                if let Some(branch_extent) = self.mount_plan_conditional(
+                    condition,
+                    then_branch,
+                    else_branch.as_deref(),
+                    origin_ms,
+                    rate,
+                    local_extent_ms,
+                    parent_label,
+                    cursor_local_ms,
+                    diagnostics,
+                ) {
+                    *extent = extent.max(branch_extent);
+                }
+            },
+            Stmt::Match {
+                scrutinee, arms, ..
+            } => {
+                if let Some(branch_extent) = self.mount_plan_match(
+                    scrutinee,
+                    arms,
+                    origin_ms,
+                    rate,
+                    local_extent_ms,
+                    parent_label,
+                    cursor_local_ms,
+                    diagnostics,
+                ) {
+                    *extent = extent.max(branch_extent);
+                }
+            },
+            Stmt::Block {
+                body,
+                instance_scope: None,
+                ..
+            } => {
+                if let Some(block_extent) = self.mount_plan_block(
+                    body,
+                    origin_ms,
+                    rate,
+                    local_extent_ms,
+                    parent_label,
+                    cursor_local_ms,
+                    diagnostics,
+                ) {
+                    *extent = extent.max(block_extent);
+                }
+            },
+            _ => {
+                let global_ms = origin_ms + cursor_local_ms * rate;
+                self.process_body(
+                    global_ms,
+                    std::slice::from_ref(statement),
+                    parent_label,
+                    diagnostics,
+                );
+                let local_defaults = self
+                    .active_block_timing
+                    .map(|d| if rate > 0.0 { d.scale(1.0 / rate) } else { d });
+                if let Some(span) =
+                    statement_span_ms_with_defaults(statement, &self.env, local_defaults)
+                {
+                    let end_local = cursor_local_ms + span;
+                    *extent = extent.max(end_local);
+                    *prev_block_max_end_local_ms = prev_block_max_end_local_ms.max(end_local);
+                }
+            },
+        }
+    }
+
     #[allow(clippy::too_many_arguments)] // Keyframe marker and body share the active placement context.
     fn mount_plan_marker(
         &mut self,
         time: &Time,
+        modifiers: &[Modifier],
         body: &[Stmt],
         span: Option<Span>,
         relative: bool,
@@ -206,13 +280,100 @@ impl Timeline {
         parent_label: Option<&str>,
         cursor_local_ms: f64,
         diagnostics: &mut Vec<Diagnostic>,
-    ) -> Option<(f64, f64)> {
+    ) -> Option<(f64, f64, f64)> {
         let marker_ms = self.resolve_marker_time(time, span, diagnostics)?;
         let cursor = if relative {
             cursor_local_ms + marker_ms
         } else {
             marker_ms
         };
+        self.mount_plan_block_at_cursor(
+            cursor,
+            modifiers,
+            body,
+            origin_ms,
+            rate,
+            local_extent_ms,
+            parent_label,
+            diagnostics,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)] // Relative-end marker shares the active placement context.
+    fn mount_plan_relative_end_marker(
+        &mut self,
+        offset: Option<&Time>,
+        negative: bool,
+        modifiers: &[Modifier],
+        body: &[Stmt],
+        span: Option<Span>,
+        origin_ms: f64,
+        rate: f64,
+        local_extent_ms: Option<f64>,
+        parent_label: Option<&str>,
+        prev_block_max_end_local_ms: f64,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> Option<(f64, f64, f64)> {
+        let offset_ms = match offset {
+            Some(time) => self.resolve_marker_time(time, span, diagnostics)?,
+            None => 0.0,
+        };
+        let raw = if negative {
+            prev_block_max_end_local_ms - offset_ms
+        } else {
+            prev_block_max_end_local_ms + offset_ms
+        };
+        let cursor = if raw < 0.0 {
+            diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InvalidModifierValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Relative-end keyframe resolved to {:.3}s before 0s; clamping to 0s.",
+                        raw / 1000.0
+                    ),
+                )
+                .with_ast_span(span),
+            );
+            0.0
+        } else {
+            raw
+        };
+        self.mount_plan_block_at_cursor(
+            cursor,
+            modifiers,
+            body,
+            origin_ms,
+            rate,
+            local_extent_ms,
+            parent_label,
+            diagnostics,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)] // Keyframe block lowers under scaled header timing defaults.
+    fn mount_plan_block_at_cursor(
+        &mut self,
+        cursor: f64,
+        modifiers: &[Modifier],
+        body: &[Stmt],
+        origin_ms: f64,
+        rate: f64,
+        local_extent_ms: Option<f64>,
+        parent_label: Option<&str>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> Option<(f64, f64, f64)> {
+        let block_timing = if modifiers.is_empty() {
+            None
+        } else {
+            let parsed = parse_block_timing_modifiers(modifiers, diagnostics).scale(rate);
+            (!parsed.is_empty()).then_some(parsed)
+        };
+        let prev_block_end = self.current_block_max_end_ms;
+        let prev_block_timing = self.active_block_timing;
+        let block_global_start = origin_ms + cursor * rate;
+        self.current_block_max_end_ms = block_global_start;
+        self.active_block_timing = block_timing;
         let extent = self.mount_statements_from(
             body,
             origin_ms,
@@ -221,8 +382,16 @@ impl Timeline {
             parent_label,
             cursor,
             diagnostics,
-        )?;
-        Some((cursor, extent))
+        );
+        let block_end_global = self.current_block_max_end_ms;
+        self.current_block_max_end_ms = prev_block_end.max(block_end_global);
+        self.active_block_timing = prev_block_timing;
+        let block_end_local = if rate > 0.0 {
+            ((block_end_global - origin_ms) / rate).max(cursor)
+        } else {
+            cursor
+        };
+        Some((cursor, block_end_local, extent?.max(block_end_local)))
     }
 
     #[allow(clippy::too_many_arguments)] // Reactive shorthand shares the plan-local clock of always.
@@ -589,6 +758,7 @@ impl Timeline {
             self.env.has_authored_t_binding(),
         );
         self.local_time_scope_end_ms = self.local_time_scope_end_ms.max(global_end.ceil() as u64);
+        self.record_block_end_ms(global_end);
         self.process_body(global_start, &[Stmt::Always { body, span }], parent_label, diagnostics);
     }
 }

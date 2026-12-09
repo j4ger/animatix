@@ -166,7 +166,11 @@ fn collect_scope(
 
 fn action_span(stmt: &Stmt) -> Option<Span> {
     match stmt {
-        Stmt::Expr(Expr::Call(..), span) => *span,
+        Stmt::Expr {
+            expr: Expr::Call(..),
+            span,
+            ..
+        } => *span,
         Stmt::Assignment { span, target, .. }
             if target.iter().all(|segment| segment.as_static_str().is_some()) =>
         {
@@ -265,7 +269,8 @@ fn timing_header(tokens: &[Token], start: usize, end: usize, time: &Time) -> Opt
         },
         (TokenKind::Ident(_), Time::SpeechWord { .. }) => {
             header.next_if(|token| token.kind == TokenKind::LBracket)?;
-            header.next_if(|token| matches!(token.kind, TokenKind::Str(_)))?;
+            header
+                .next_if(|token| matches!(token.kind, TokenKind::Str(_) | TokenKind::RawStr(_)))?;
             if header.next_if(|token| token.kind == TokenKind::Comma).is_some() {
                 header.next_if(|token| matches!(token.kind, TokenKind::Number(_)))?;
             }

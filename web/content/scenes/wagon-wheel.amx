@@ -3,7 +3,7 @@ import "wagon-wheel/ride.amx"
 import "wagon-wheel/layout.amx"
 import "wagon-wheel/camera.amx"
 
-config { canvas_size: (800, 450) }
+config { canvas: (800, 450) }
 pub let step_angle = rpm * 6 / fps
 pub let apparent = step_angle - pitch * round(step_angle / pitch)
 copy: FluentResources, source: "wheel.ftl"
@@ -16,36 +16,36 @@ config { duration: 7 }
 #0s
   scene.background_color = paper
   landscape: Group, parallax: 0.32 { scenery: Roadside }
-  road: RoadSurface, dash_speed: 2 * pi * 50 * ride_scale * rpm / 60 - travel_speed
+  road: RoadSurface(2 * pi * 50 * ride_scale * rpm / 60 - travel_speed)
   bike: Group, at: ride_start, scale: ride_scale { rider: Bicycle }
   titles: Group, camera_follow: false {
-    intro: OpeningTitles, headline: copy.openingTitle, question: copy.openingQuestion
+    intro: OpeningTitles(copy.openingTitle, copy.openingQuestion)
     card: SideNotes, eyebrow: copy.closeUp, headline: copy.followDot,
       primary: copy.valve, secondary: copy.clockwise,
       footer: units.wheelSpeed(rpm: rpm), opacity: 0
   }
-  bike.at = ride_end [7s, ease: linear]
+  bike.at = ride_end [7s, linear]
   camera.follow = bike.origin [2.4s,
-    anchor: ride_anchor, anchor_to: approach_anchor, ease: ease_in_out]
+    anchor: ride_anchor, anchor_to: approach_anchor, ease: in_out]
 
 // Briefly pick out the valve while the viewer can still see the entire bike.
 #1.8s
-  bike.rider.front.rotor.valve.cap.scale = 1.65 [0.6s, ease: ease_in_out]
+  bike.rider.front.rotor.valve.cap.scale = 1.65 [0.6s, in_out]
 
 #2.2s
-  intro.opacity = 0 [0.55s, ease: ease_in_out]
+  intro.opacity = 0 [0.55s, in_out]
 
 #2.4s
   camera.follow = bike.origin [3s,
-    anchor: approach_anchor, anchor_to: detail_anchor, ease: ease_in_out]
-  camera.zoom = closeup_scale / ride_scale [3s, ease: ease_in_out]
+    anchor: approach_anchor, anchor_to: detail_anchor, ease: in_out]
+  camera.zoom = closeup_scale / ride_scale [3s, in_out]
 
 #3.1s
-  bike.rider.front.rotor.valve.cap.scale = 1 [1.5s, ease: ease_in_out]
-  fade_out(targets: {landscape, road}, duration: 1.7s, ease: ease_in_out)
+  bike.rider.front.rotor.valve.cap.scale = 1 [1.5s, in_out]
+  fade_out(targets: {landscape, road}) [1.7s, in_out]
 
 #5s
-  card.opacity = 1 [0.55s, ease: ease_in_out]
+  card.opacity = 1 [0.55s, in_out]
 
 #5.4s
   camera.follow = bike.origin [1.6s, anchor: detail_anchor]
@@ -54,7 +54,7 @@ config { duration: 7 }
   bike.rider.chassis.opacity = 0 [0.5s]
 
 #6.55s
-  fade_out(target: card.lead, duration: 0.45s, ease: ease_in_out)
+  fade_out(card.lead) [0.45s, in_out]
 
 #7s
 play Shutter [cut, 0s]
@@ -69,12 +69,12 @@ config { duration: 12 }
   gauge: FrameRateGauge, at: column_origin, target_fps: fps, unit_text: units.fps
   pointer: WheelIndex, opacity: 0
 
-  fade_in(targets: {notes.lead.tag, gauge.readout, notes.lead.body, gauge.meter},
-    duration: 0.48s, ease: ease_in_out)
+  fade_in(targets: {notes.lead.tag, gauge.readout, notes.lead.body, gauge.meter})
+    [0.48s, in_out]
   pointer.opacity = 1 [0.4s]
 
 #5.7s
-  fade_out(targets: {notes.lead.body, notes.foot, gauge.meter}, duration: 0.3s, ease: ease_in_out)
+  fade_out(targets: {notes.lead.body, notes.foot, gauge.meter}) [0.3s, in_out]
 
 #6s
   notes.lead.body.text = copy.valveRight
@@ -84,15 +84,15 @@ config { duration: 12 }
     if apparent > 0 { copy.spokesRight } else { copy.spokesStill }
   }
   notes.foot.text = copy["tread-strip"]
-  notes.lead.body.opacity = 1 [0.35s, ease: ease_in_out]
-  notes.foot.opacity = 1 [0.35s, ease: ease_in_out]
-  fade_in(target: notes.lead.follow, duration: 0.35s, ease: ease_in_out)
+  notes.lead.body.opacity = 1 [0.35s, in_out]
+  notes.foot.opacity = 1 [0.35s, in_out]
+  fade_in(notes.lead.follow) [0.35s, in_out]
   sample.band.opacity = 1 [0.3s]
 
 #11.38s
-  fade_out(targets: {notes.lead, notes.foot, gauge.readout, sample.band, pointer}, duration: 0.58s, ease: ease_in_out)
-  notes.rule.from = header_rule_start [0.62s, ease: ease_in_out]
-  notes.rule.to = header_rule_end [0.62s, ease: ease_in_out]
+  fade_out(targets: {notes.lead, notes.foot, gauge.readout, sample.band, pointer}) [0.58s, in_out]
+  notes.rule.from = header_rule_start [0.62s, in_out]
+  notes.rule.to = header_rule_end [0.62s, in_out]
 
 #12s
 play Exposure [cut, 0s]
@@ -109,17 +109,17 @@ let start_angle = angle_at(19) % 360
     rate_text: units.exposureRate(fps: fps, slowdown: slowdown),
     photo_label: copy.cameraFrame, caption_text: copy.snapshot
   real: Group, at: closeup_center, scale: closeup_scale { physical: Wheel }
-  real.at = study_center [0.5s, ease: ease_in_out]
-  fade_in(targets: {page.heading, page.rate}, duration: 0.48s, ease: ease_in_out)
+  real.at = study_center [0.5s, in_out]
+  fade_in(targets: {page.heading, page.rate}) [0.48s, in_out]
   always {
     real.physical.rotor.rotation = deg_to_rad(resume_angle(start_angle, t, slow_speed, step_angle))
   }
 
 #0.1s
-  page.photo.opacity = 1 [0.52s, ease: ease_in_out]
+  page.photo.opacity = 1 [0.52s, in_out]
 
 #0.24s
-  fade_in(target: page.caption, duration: 0.46s, ease: ease_in_out)
+  fade_in(page.caption) [0.46s, in_out]
 
 #(first_shot * 1s)
   for i in range(0, shot_count) [step: shot_spacing * 1s] {

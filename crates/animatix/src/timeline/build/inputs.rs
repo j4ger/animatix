@@ -78,6 +78,7 @@ pub fn prepare_input_environment(
         .map_or_else(SceneDimensions::default, |(width, height)| SceneDimensions { width, height });
     env.set_host_global("scene_width", Value::Num(dims.width as f64));
     env.set_host_global("scene_height", Value::Num(dims.height as f64));
+    env.set_canvas_defaults(dims.width, dims.height);
     let external_colorschemes =
         super::color_inputs::load_colorscheme_declarations(statements, &mut diagnostics);
     for (alias, namespace) in namespaces {

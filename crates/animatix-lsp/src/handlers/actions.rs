@@ -27,13 +27,24 @@ pub(crate) async fn code_action(
 
     let diagnostics = analyzer.diagnostics();
     for diagnostic in &diagnostics {
-        let Some(name) = diagnostic.subject.as_deref().filter(|s| !s.is_empty()) else {
-            continue;
-        };
         let range = diagnostic_range(&index, diagnostic);
+        if diagnostic.code.as_deref() == Some("bracket-list-literal") {
+            if range.end < requested.start || requested.end < range.start {
+                continue;
+            }
+            if let Some(action) =
+                replace_bracket_list_action(analyzer.source(), &url, diagnostic, &index)
+            {
+                actions.push(action.into());
+            }
+            continue;
+        }
         if range.start < requested.start || requested.end < range.end {
             continue;
         }
+        let Some(name) = diagnostic.subject.as_deref().filter(|s| !s.is_empty()) else {
+            continue;
+        };
 
         match diagnostic.code.as_deref() {
             Some(code @ ("undefined-label" | "unknown-callable")) => {
@@ -86,6 +97,34 @@ fn quick_fix(title: String, url: &Url, edit: TextEdit, preferred: Option<bool>) 
         is_preferred: preferred,
         ..CodeAction::default()
     }
+}
+
+fn replace_bracket_list_action(
+    source: &str,
+    url: &Url,
+    diagnostic: &animatix_analyzer::Diagnostic,
+    index: &LineIndex<'_>,
+) -> Option<CodeAction> {
+    let start_byte = index.line_col_to_byte(diagnostic.line, diagnostic.col);
+    let end_byte = index.line_col_to_byte(diagnostic.end_line, diagnostic.end_col);
+    let bytes = source.as_bytes();
+    if end_byte < start_byte + 2
+        || bytes.get(start_byte) != Some(&b'[')
+        || bytes.get(end_byte - 1) != Some(&b']')
+    {
+        return None;
+    }
+    let edits = vec![
+        TextEdit::new(byte_range(index, end_byte - 1, end_byte), "}".to_string()),
+        TextEdit::new(byte_range(index, start_byte, start_byte + 1), "{".to_string()),
+    ];
+    Some(CodeAction {
+        title: "Replace '[...]' with '{...}'".to_string(),
+        kind: Some(CodeActionKind::QUICKFIX),
+        edit: Some(single_file_edit(url, edits)),
+        is_preferred: Some(true),
+        ..CodeAction::default()
+    })
 }
 
 fn declare_actor_action(source: &str, url: &Url, name: &str) -> CodeAction {

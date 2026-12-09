@@ -42,10 +42,14 @@ pub fn types() -> &'static [String] {
             .iter()
             .map(|spec| spec.type_name.clone())
             .collect();
+        for alias in animatix_core::builtins::ACTOR_ALIASES {
+            names.push(alias.alias_name.to_string());
+        }
         // Built-in component, handled by the component system rather than a
         // primitive.
         names.push("Button".to_string());
         names.sort();
+        names.dedup();
         names
     })
 }

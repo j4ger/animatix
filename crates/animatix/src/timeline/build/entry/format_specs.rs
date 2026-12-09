@@ -18,6 +18,7 @@ fn visit_stmts(stmts: &[Stmt], actor: Option<&str>, diagnostics: &mut Vec<Diagno
         match stmt {
             Stmt::ActorDecl {
                 label,
+                positional_args,
                 props,
                 modifiers,
                 children,
@@ -28,6 +29,15 @@ fn visit_stmts(stmts: &[Stmt], actor: Option<&str>, diagnostics: &mut Vec<Diagno
                 } else {
                     Some(label.as_str())
                 };
+                for arg in positional_args {
+                    visit_expr(
+                        &arg.value,
+                        current,
+                        current.unwrap_or("actor"),
+                        arg.span,
+                        diagnostics,
+                    );
+                }
                 visit_props(props, current, diagnostics);
                 visit_modifiers(modifiers, current, diagnostics);
                 visit_inline_items(children, current, diagnostics);
@@ -61,6 +71,7 @@ fn visit_stmts(stmts: &[Stmt], actor: Option<&str>, diagnostics: &mut Vec<Diagno
             },
             Stmt::Keyframe { body, .. }
             | Stmt::RelativeKeyframe { body, .. }
+            | Stmt::RelativeEndKeyframe { body, .. }
             | Stmt::Sequence { body, .. }
             | Stmt::Always { body, .. }
             | Stmt::Block { body, .. } => visit_stmts(body, actor, diagnostics),
@@ -106,9 +117,16 @@ fn visit_stmts(stmts: &[Stmt], actor: Option<&str>, diagnostics: &mut Vec<Diagno
             Stmt::Config { settings, .. } => visit_props(settings, actor, diagnostics),
             Stmt::Return {
                 value: Some(value), ..
-            }
-            | Stmt::Expr(value, _) => {
+            } => {
                 visit_expr(value, actor, actor.unwrap_or("expression"), None, diagnostics);
+            },
+            Stmt::Expr {
+                expr: value,
+                modifiers,
+                ..
+            } => {
+                visit_expr(value, actor, actor.unwrap_or("expression"), None, diagnostics);
+                visit_modifiers(modifiers, actor, diagnostics);
             },
             Stmt::Return { value: None, .. }
             | Stmt::TypeAlias { .. }
@@ -143,22 +161,30 @@ fn visit_inline_items(
     for item in items {
         match item {
             InlineItem::Anonymous {
+                positional_args,
                 props,
                 modifiers,
                 children,
                 ..
             } => {
+                for arg in positional_args {
+                    visit_expr(&arg.value, actor, actor.unwrap_or("actor"), arg.span, diagnostics);
+                }
                 visit_props(props, actor, diagnostics);
                 visit_modifiers(modifiers, actor, diagnostics);
                 visit_inline_items(children, actor, diagnostics);
             },
             InlineItem::Labeled {
                 label,
+                positional_args,
                 props,
                 modifiers,
                 children,
                 ..
             } => {
+                for arg in positional_args {
+                    visit_expr(&arg.value, Some(label), label, arg.span, diagnostics);
+                }
                 visit_props(props, Some(label), diagnostics);
                 visit_modifiers(modifiers, Some(label), diagnostics);
                 visit_inline_items(children, Some(label), diagnostics);

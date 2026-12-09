@@ -17,6 +17,7 @@ pub(crate) fn sequence_stmt_kind(stmt: &Stmt) -> &'static str {
         Stmt::Import { .. } => "import",
         Stmt::Keyframe { .. } => "keyframe",
         Stmt::RelativeKeyframe { .. } => "relative keyframe",
+        Stmt::RelativeEndKeyframe { .. } => "relative-end keyframe",
         Stmt::Always { .. } => "always block",
         Stmt::ReactiveBinding { .. } => "reactive binding",
         Stmt::PublicProp { .. } => "public property",
@@ -27,7 +28,7 @@ pub(crate) fn sequence_stmt_kind(stmt: &Stmt) -> &'static str {
         Stmt::FnDecl { .. } => "function",
         Stmt::Block { .. } => "block",
         Stmt::Return { .. } => "return",
-        Stmt::Expr(..) => "expression",
+        Stmt::Expr { .. } => "expression",
         Stmt::Config { .. } => "config block",
         Stmt::Comment(..) => "comment",
         Stmt::Scene { .. } => "scene declaration",
@@ -92,6 +93,7 @@ impl ModifierHost {
         match self {
             ModifierHost::Action => "timeline call",
             ModifierHost::Assignment => "assignment",
+            ModifierHost::Keyframe => "keyframe",
             ModifierHost::Text => "text declaration",
             ModifierHost::Math => "math declaration",
             ModifierHost::Code => "code declaration",
@@ -107,6 +109,37 @@ impl ModifierHost {
                 | ModifierHost::Code
                 | ModifierHost::ActorDeclaration
         )
+    }
+}
+
+/// Convert a resolved [`crate::easing::Easing`] back into an AST expression
+/// accepted by [`crate::easing::parse_easing_expr`].
+pub(crate) fn easing_to_expr(easing: crate::easing::Easing) -> Expr {
+    use crate::easing::Easing;
+    let call =
+        |name: &str, args: Vec<f64>| Expr::call(name, args.into_iter().map(Expr::Num).collect());
+    match easing {
+        Easing::Linear => Expr::Ident("linear".to_string()),
+        Easing::EaseIn => Expr::Ident("ease_in".to_string()),
+        Easing::EaseOut => Expr::Ident("ease_out".to_string()),
+        Easing::EaseInOut => Expr::Ident("ease_in_out".to_string()),
+        Easing::Bounce => Expr::Ident("bounce_in".to_string()),
+        Easing::Elastic => Expr::Ident("elastic".to_string()),
+        Easing::Back => Expr::Ident("back".to_string()),
+        Easing::Expo => Expr::Ident("expo".to_string()),
+        Easing::ExpoOut => Expr::Ident("expo_out".to_string()),
+        Easing::ExpoInOut => Expr::Ident("expo_in_out".to_string()),
+        Easing::Spring { damping, frequency } => {
+            call("spring", vec![f64::from(damping), f64::from(frequency)])
+        },
+        Easing::SpringV0 {
+            damping,
+            frequency,
+            v0,
+        } => call("spring_v0", vec![f64::from(damping), f64::from(frequency), f64::from(v0)]),
+        Easing::CubicBezier([x1, y1, x2, y2]) => {
+            call("cubic_bezier", vec![f64::from(x1), f64::from(y1), f64::from(x2), f64::from(y2)])
+        },
     }
 }
 
@@ -164,6 +197,39 @@ pub(crate) fn parse_duration_literal(raw: &str) -> Option<f64> {
     } else {
         None
     }
+}
+
+/// Block-level timing defaults authored on a keyframe header (`#0.25s [1.75s, in_out]`).
+/// Inherited by child assignments and actions that omit the corresponding modifier.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct BlockTimingDefaults {
+    pub duration_ms: Option<f64>,
+    pub delay_ms: Option<f64>,
+    pub easing: Option<crate::easing::Easing>,
+}
+
+impl BlockTimingDefaults {
+    pub(crate) fn scale(self, rate: f64) -> Self {
+        Self {
+            duration_ms: self.duration_ms.map(|ms| ms * rate),
+            delay_ms: self.delay_ms.map(|ms| ms * rate),
+            easing: self.easing,
+        }
+    }
+
+    pub(crate) fn is_empty(self) -> bool {
+        self.duration_ms.is_none() && self.delay_ms.is_none() && self.easing.is_none()
+    }
+}
+
+/// Resolve a statically written duration expression to milliseconds.
+pub(crate) fn duration_expr_to_ms(expression: &Expr) -> Option<f64> {
+    let milliseconds = match expression {
+        Expr::Duration(seconds) => seconds * 1000.0,
+        Expr::Ident(raw) => parse_duration_literal(raw)?,
+        _ => return None,
+    };
+    (milliseconds.is_finite() && milliseconds >= 0.0).then_some(milliseconds)
 }
 
 pub(crate) fn push_conflicting_modifier_diagnostic(

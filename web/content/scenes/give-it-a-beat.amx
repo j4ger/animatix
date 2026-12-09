@@ -1,4 +1,4 @@
-config { canvas_size: (960, 600), duration: 4.5, runtime_inputs: {"beat", "diagonal", "stress", "onion_skin"} }
+config { canvas: (960, 600), duration: 4.5, runtime_inputs: {"beat", "diagonal", "stress", "onion_skin"} }
 let beat = 0.12
 let diagonal = 0
 let stress = 0
@@ -15,16 +15,16 @@ let tile_path = (i, progress) => {
 }
 
 #0s
-  ground: Rect, at: (480, 300), size: (960, 600)
+  ground: Rect((960, 600)), at: center
   always {
-    ground.color = lerp_color_oklab(hex_color("191816"), hex_color("f5eedf"), linear_progress(t, 1.72, 2.46))
+    ground.color = lerp_color_oklab(#191816, #f5eedf, linear_progress(t, 1.72, 2.46))
   }
 
   // Reveal the sentence, with the chosen word set in italic.
   for text, i in words {
     let pos = (centres[i], 176 + 213 * floor(i / 2))
-    word[i]: Text, at: pos, text: text, font_size: 125, color: hex_color("302b23")
-    accent[i]: Text, at: pos, text: text, font_size: 125, font_style: "italic", color: hex_color("ad3a27")
+    word[i]: Text(text), at: pos, font_size: 125, color: #302b23
+    accent[i]: Text(text), at: pos, font_size: 125, font_style: "italic", color: #ad3a27
     always {
       let ink = linear_progress(t - 8 * beat, 2.34, 2.69)
       word[i].opacity = if i == stress { 0 } else { ink }
@@ -34,7 +34,7 @@ let tile_path = (i, progress) => {
 
   // Sample one tile's path seven times for the light table.
   for j in range(0, 7) {
-    ghost[j]: Rect, size: (22, 18), corner_radius: 2, fill_opacity: 0, stroke: hex_color("78897e"), stroke_width: 2
+    ghost[j]: Rect((22, 18)), corner_radius: 2, fill_opacity: 0, stroke: #78897e, stroke_width: 2
     always {
       ghost[j].at = tile_path(stress * 12 + 7, smoothstep(0, 6, j))
       ghost[j].opacity = onion_skin * 0.55
@@ -54,8 +54,8 @@ let tile_path = (i, progress) => {
         tile[i].at = tile_path(i, fold)
         tile[i].size = lerp_vec2((62 + 12 * pulse, 43 + 27 * pulse), (widths[floor(i / 12)] / 12 - 1, 28), fold)
         tile[i].rotation = (0.1 + 1.2 * pulse) * (1 - fold)
-        let clay = lerp_color_oklab(hex_color("b44d32"), hex_color("ffa875"), pulse)
-        tile[i].color = lerp_color_oklab(clay, hex_color("af4834"), fold)
+        let clay = lerp_color_oklab(#b44d32, #ffa875, pulse)
+        tile[i].color = lerp_color_oklab(clay, #af4834, fold)
       }
     }
   }

@@ -101,6 +101,16 @@ impl<'a> TypeEnv<'a> {
         }
     }
 
+    pub(super) fn check_color_value_public(
+        &self,
+        property: &str,
+        value: &Expr,
+        value_span: Option<ByteSpan>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        self.check_color_value(property, value, value_span, diagnostics);
+    }
+
     fn check_color_value(
         &self,
         property: &str,

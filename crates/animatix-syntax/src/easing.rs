@@ -288,13 +288,13 @@ fn cubic_bezier_y(t: f32, cp: [f32; 4]) -> f32 {
     3.0 * omt * omt * t * cp[1] + 3.0 * omt * t * t * cp[3] + t * t * t
 }
 
-/// Parse a canonical snake_case easing name.
+/// Parse a canonical snake_case easing name or P0 shorthand (`in`, `out`, `in_out`).
 /// Argument-taking names resolve to defaults; see [`parse_easing_call`].
 pub fn parse_easing_name(raw: &str) -> Option<Easing> {
     match raw {
-        "ease_in" => Some(Easing::EaseIn),
-        "ease_out" => Some(Easing::EaseOut),
-        "ease_in_out" => Some(Easing::EaseInOut),
+        "in" | "ease_in" => Some(Easing::EaseIn),
+        "out" | "ease_out" => Some(Easing::EaseOut),
+        "in_out" | "ease_in_out" => Some(Easing::EaseInOut),
         "expo_out" => Some(Easing::ExpoOut),
         "expo_in_out" => Some(Easing::ExpoInOut),
         "spring" => Some(Easing::Spring {

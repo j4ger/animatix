@@ -184,6 +184,43 @@ impl Interpolate for SceneAnchor {
     }
 }
 
+/// Edge on a target actor's bounding box for declarative relative placement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum RelativeEdge {
+    /// Place above the target actor's top edge.
+    Above,
+    /// Place below the target actor's bottom edge.
+    Below,
+    /// Place to the left of the target actor's left edge.
+    LeftOf,
+    /// Place to the right of the target actor's right edge.
+    RightOf,
+}
+
+impl RelativeEdge {
+    /// Parse from property name (`above`, `below`, `left_of`, `right_of`).
+    pub fn from_prop_name(name: &str) -> Option<Self> {
+        match name {
+            "above" => Some(Self::Above),
+            "below" => Some(Self::Below),
+            "left_of" => Some(Self::LeftOf),
+            "right_of" => Some(Self::RightOf),
+            _ => None,
+        }
+    }
+
+    /// Canonical property name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Above => "above",
+            Self::Below => "below",
+            Self::LeftOf => "left_of",
+            Self::RightOf => "right_of",
+        }
+    }
+}
+
 /// Strategy for binding an actor's position to a reference frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -206,6 +243,19 @@ pub enum PositionBinding {
         /// Pixel offset from the computed position.
         offset: [f32; 2],
     },
+    /// Per-axis percentage and/or pixel coordinates relative to parent or scene, plus offset.
+    AxisPercent {
+        /// Horizontal percentage (0-1), when that axis uses `%`.
+        x_pct: Option<f32>,
+        /// Horizontal pixel offset component on this axis.
+        x_px: f32,
+        /// Vertical percentage (0-1), when that axis uses `%`.
+        y_pct: Option<f32>,
+        /// Vertical pixel offset component on this axis.
+        y_px: f32,
+        /// Pixel offset from `offset:`.
+        offset: [f32; 2],
+    },
     /// Default position inside a container, anchored at a [`SceneAnchor`].
     ContainerDefault {
         /// Anchor point within the container.
@@ -217,6 +267,17 @@ pub enum PositionBinding {
         x: f32,
         /// Vertical percentage (0-1).
         y: f32,
+    },
+    /// Bounds-relative placement against another actor in the same scene.
+    RelativeTo {
+        /// Target entity whose evaluated bounds anchor this actor.
+        target: crate::timeline::EntityId,
+        /// Edge on the target actor's bounds.
+        edge: RelativeEdge,
+        /// Spacing in logical pixels between the adjacent edges.
+        gap: f32,
+        /// Additional `(x, y)` pixel offset after relative placement.
+        offset: [f32; 2],
     },
 }
 
@@ -254,6 +315,66 @@ impl Interpolate for PositionBinding {
                 offset: start_offset.interpolate(&end_offset, t),
             },
             (
+                Self::AxisPercent {
+                    x_pct: sxp,
+                    x_px: sx,
+                    y_pct: syp,
+                    y_px: sy,
+                    offset: so,
+                },
+                Self::AxisPercent {
+                    x_pct: exp,
+                    x_px: ex,
+                    y_pct: eyp,
+                    y_px: ey,
+                    offset: eo,
+                },
+            ) if sxp.is_some() == exp.is_some() && syp.is_some() == eyp.is_some() => {
+                Self::AxisPercent {
+                    x_pct: sxp.zip(exp).map(|(a, b)| a.interpolate(&b, t)),
+                    x_px: sx.interpolate(&ex, t),
+                    y_pct: syp.zip(eyp).map(|(a, b)| a.interpolate(&b, t)),
+                    y_px: sy.interpolate(&ey, t),
+                    offset: so.interpolate(&eo, t),
+                }
+            },
+            (
+                Self::ScenePercent { x, y, offset },
+                Self::AxisPercent {
+                    x_pct: Some(ex),
+                    x_px,
+                    y_pct: Some(ey),
+                    y_px,
+                    offset: eo,
+                },
+            ) => Self::AxisPercent {
+                x_pct: Some(x.interpolate(&ex, t)),
+                x_px: 0.0f32.interpolate(&x_px, t),
+                y_pct: Some(y.interpolate(&ey, t)),
+                y_px: 0.0f32.interpolate(&y_px, t),
+                offset: offset.interpolate(&eo, t),
+            },
+            (
+                Self::AxisPercent {
+                    x_pct: Some(sx),
+                    x_px,
+                    y_pct: Some(sy),
+                    y_px,
+                    offset,
+                },
+                Self::ScenePercent {
+                    x: ex,
+                    y: ey,
+                    offset: eo,
+                },
+            ) => Self::AxisPercent {
+                x_pct: Some(sx.interpolate(&ex, t)),
+                x_px: x_px.interpolate(&0.0f32, t),
+                y_pct: Some(sy.interpolate(&ey, t)),
+                y_px: y_px.interpolate(&0.0f32, t),
+                offset: offset.interpolate(&eo, t),
+            },
+            (
                 Self::ContainerDefault { anchor },
                 Self::ContainerDefault {
                     anchor: other_anchor,
@@ -264,6 +385,25 @@ impl Interpolate for PositionBinding {
                     x: x1.interpolate(&x2, t),
                     y: y1.interpolate(&y2, t),
                 }
+            },
+            (
+                Self::RelativeTo {
+                    target: t0,
+                    edge: e0,
+                    gap: g0,
+                    offset: o0,
+                },
+                Self::RelativeTo {
+                    target: t1,
+                    edge: e1,
+                    gap: g1,
+                    offset: o1,
+                },
+            ) if t0 == t1 && e0 == e1 => Self::RelativeTo {
+                target: t0,
+                edge: e0,
+                gap: g0.interpolate(&g1, t),
+                offset: o0.interpolate(&o1, t),
             },
             _ => {
                 if t < 0.5 {

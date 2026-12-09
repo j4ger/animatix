@@ -25,6 +25,9 @@ pub(crate) struct Cell {
 fn time_kind(stmt: &Stmt) -> Option<Kind> {
     match stmt {
         Stmt::RelativeKeyframe { .. } => Some(Kind::Relative),
+        Stmt::RelativeEndKeyframe { .. } => {
+            (!stmt.is_cue_only_keyframe()).then_some(Kind::Relative)
+        },
         Stmt::Keyframe { .. } if stmt.is_cue_only_keyframe() => None,
         Stmt::Keyframe {
             time: Time::Seconds(_) | Time::Milliseconds(_) | Time::Beats(_) | Time::Expression(_),
@@ -49,6 +52,9 @@ pub(crate) fn authored_headers(stmts: &[Stmt]) -> BTreeMap<usize, Kind> {
                     span: Some(span), ..
                 }
                 | Stmt::RelativeKeyframe {
+                    span: Some(span), ..
+                }
+                | Stmt::RelativeEndKeyframe {
                     span: Some(span), ..
                 } => {
                     if let Some(kind) = time_kind(stmt) {

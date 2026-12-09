@@ -425,9 +425,16 @@ fn align_code_tokens(source: &[&Token], formatted: &[&Token]) -> Vec<usize> {
 }
 
 /// Compare token kinds without comparing literal values (formatting may
-/// normalise `1.0` to `1` while keeping the token sequence aligned).
+/// normalise `1.0` to `1` or raw strings to double-quoted strings while keeping
+/// the token sequence aligned).
 fn same_token_kind(left: &Token, right: &Token) -> bool {
-    std::mem::discriminant(&left.kind) == std::mem::discriminant(&right.kind)
+    matches!(
+        (&left.kind, &right.kind),
+        (
+            TokenKind::Str(_) | TokenKind::RawStr(_),
+            TokenKind::Str(_) | TokenKind::RawStr(_)
+        )
+    ) || std::mem::discriminant(&left.kind) == std::mem::discriminant(&right.kind)
 }
 
 /// The formatted token index for a source token, falling back to the next

@@ -10,6 +10,7 @@
 //! `standard_callables`, and expression summaries in `expr`. This module holds the
 //! environment type and the public entry point.
 
+mod direct_assign;
 mod env;
 mod expr;
 mod members;
@@ -19,7 +20,7 @@ mod stmt;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::typing::TypeEnv as TypedEnv;
 pub(super) use standard_callables::{CallableParamType, standard_callable_signature};
@@ -38,6 +39,9 @@ pub struct TypeEnv<'a> {
     function_aliases: HashMap<String, String>,
     /// Actor label → component type name (accumulated during AST walk).
     labels: HashMap<String, String>,
+    /// Local variable, parameter, and loop binding names in scope (distinguishes
+    /// `let x = 1; always { x = x + 1 }` from actor direct assignments).
+    local_vars: HashSet<String>,
     /// Symbol-aware type environment used for expression inference.
     typed: TypedEnv,
     /// When true, unannotated parameters produce warnings.

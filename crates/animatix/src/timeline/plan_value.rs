@@ -306,6 +306,10 @@ pub struct BoundBuiltinCall {
     pub name: String,
     /// Bound parameter names and values, in descriptor order.
     pub args: Vec<(String, Value)>,
+    /// Whether the caller explicitly supplied `duration` (rather than relying on the descriptor default).
+    pub duration_authored: bool,
+    /// Whether the caller explicitly supplied `delay` (rather than relying on the descriptor default).
+    pub delay_authored: bool,
     /// Source-facing call span, when available.
     pub byte_span: Option<animatix_syntax::ast::ByteSpan>,
 }
@@ -818,6 +822,7 @@ fn collect_actor_labels(statements: &[Stmt], output: &mut Vec<String>) {
             },
             Stmt::Keyframe { body, .. }
             | Stmt::RelativeKeyframe { body, .. }
+            | Stmt::RelativeEndKeyframe { body, .. }
             | Stmt::Sequence { body, .. }
             | Stmt::Stagger { body, .. }
             | Stmt::Always { body, .. }
@@ -840,13 +845,18 @@ fn collect_actor_labels(statements: &[Stmt], output: &mut Vec<String>) {
                     collect_actor_labels(body, output);
                 }
             },
-            Stmt::Expr(crate::ast::Expr::Timeline(plan), ..)
-            | Stmt::Expr(crate::ast::Expr::Sequence(plan), ..) => {
-                collect_actor_labels(&plan.statements, output)
-            },
-            Stmt::Expr(crate::ast::Expr::Stagger { plan, .. }, ..) => {
-                collect_actor_labels(&plan.statements, output)
-            },
+            Stmt::Expr {
+                expr: crate::ast::Expr::Timeline(plan),
+                ..
+            }
+            | Stmt::Expr {
+                expr: crate::ast::Expr::Sequence(plan),
+                ..
+            } => collect_actor_labels(&plan.statements, output),
+            Stmt::Expr {
+                expr: crate::ast::Expr::Stagger { plan, .. },
+                ..
+            } => collect_actor_labels(&plan.statements, output),
             _ => {},
         }
     }

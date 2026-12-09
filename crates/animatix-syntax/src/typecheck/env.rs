@@ -82,6 +82,7 @@ impl<'a> TypeEnv<'a> {
             callables: HashMap::new(),
             function_aliases: HashMap::new(),
             labels: HashMap::new(),
+            local_vars: HashSet::new(),
             typed,
             strict_types: false,
             function_depth: 0,

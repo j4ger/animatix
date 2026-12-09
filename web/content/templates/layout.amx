@@ -45,7 +45,7 @@ pub fn soft_entrance(target: Actor, motion: Str = "subtle", delay: Duration = 0m
   return #{
     if motion != "none" {
       target.opacity = 0
-      fade_in(target: target, duration: 200ms, delay: delay, ease: ease_out)
+      fade_in(target) [200ms, delay: delay, out]
     }
   }
 }
@@ -58,7 +58,7 @@ pub component ChapterHeader(eyebrow: Str, heading: Str, title_id: Str = "") {
       if motion != "none" {
         soft_entrance(self.category)
         self.heading_ink.at = (0, heading_y() + 6 * unit())
-        self.heading_ink.at = (0, heading_y()) [220ms, delay: 60ms, ease: ease_out]
+        self.heading_ink.at = (0, heading_y()) [220ms, delay: 60ms, out]
         soft_entrance(self.heading_ink, delay: 60ms)
       }
     }
@@ -87,7 +87,7 @@ pub component Panel(size: Any = (auto, auto), face: Color = surface.primary, bor
 }
 
 pub component CaptionPlate(text: Str, level: Str = roles::body, width: Num = content_width()) {
-  pub self.label.text
+  pub default self.label.text
   label: Text, text: text, role: level, text_align: "center",
     text_max_width: max(1, width - 2 * theme.inset), fit_min_size: 20 * unit(), fit_max_lines: 3, backdrop: true,
     backdrop_color: surface.primary, backdrop_radius: theme.radius,
@@ -114,7 +114,7 @@ pub component MetricCard(label: Str, value: Str, detail: Str, width: Num, height
 
 pub component SceneCaption(text: Str, level: Str = roles::body, plate: Bool = false,
   placement: Vec2 = (scene_width / 2, takeaway_y())) {
-  pub self.caption.text
+  pub default self.caption.text
   pub fn enter(motion: Str = "subtle") {
     return #{ soft_entrance(self.caption, motion: motion) }
   }
@@ -126,7 +126,7 @@ pub component SceneCaption(text: Str, level: Str = roles::body, plate: Bool = fa
 }
 
 pub component SequenceTile(value: Str, extent: Vec2, face: Color = surface.primary) {
-  pub self.digit.text as value
+  pub default self.digit.text as value
   pub self.tile.color as face
   tile: Rect, size: extent, corner_radius: theme.radius, color: face,
     stroke: lerp_color(face, text.secondary, 0.48), stroke_width: 2 * unit()
@@ -144,7 +144,7 @@ pub component SignalKey(label: Str, ink: Color) {
   pub self.name.text as label
   pub self.dot.color as ink
   key: Row, align: "center", gap: theme.gap * 0.45 {
-    dot: Ellipse, size: (14 * unit(), 14 * unit()), color: ink
+    dot: Circle(7 * unit()), color: ink
     name: Text, text: label, role: roles::body
   }
 }
@@ -196,7 +196,7 @@ pub component ExplainerLayout(eyebrow: Str, heading: Str, takeaway: Str, with_no
 }
 
 pub component NarrationStep(label: Str, width: Num) {
-  pub self.step_label.text as label
+  pub default self.step_label.text as label
   tile: Stack, size: (width, 68 * unit()) {
     plate: Rect, size: (width, 68 * unit()), color: surface.primary, corner_radius: theme.radius
     step_label: Text, text: label, role: roles::body
@@ -215,7 +215,7 @@ pub component TechniqueStage(topic: Str, heading: Str, takeaway: Str = "") {
 }
 
 pub component MetricNumber(initial: Num = 0, places: Num = 0, ink: Color = text.primary) {
-  pub self.amount.value
+  pub default self.amount.value
   pub self.amount.color as ink
   amount: Counter, value: initial, decimals: places, role: roles::metric, color: ink
 }

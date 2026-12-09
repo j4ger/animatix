@@ -164,20 +164,24 @@ pub struct Actor<'a> {
 
 impl<'a> Actor<'a> {
     pub fn builtin(ty: &'a str, domain: Option<Domain>) -> Self {
+        let canonical = crate::builtins::canonical_actor_type(ty);
         Self {
-            ty,
+            ty: canonical,
             domain,
-            caps: crate::builtins::caps_for_type(ty),
+            caps: crate::builtins::caps_for_type(canonical),
         }
     }
 
     pub fn supports(self, operation: Operation<'_>) -> Support {
         match operation {
             Operation::Property(name, access) => {
-                if let Some(message) = self.domain.and_then(|domain| domain.property_error(name)) {
+                let canonical = crate::builtins::canonical_property_alias(self.ty, name);
+                if let Some(message) =
+                    self.domain.and_then(|domain| domain.property_error(canonical))
+                {
                     return Support::Denied(Restriction::Spatial(message));
                 }
-                let Some(property) = crate::property::descriptor(name) else {
+                let Some(property) = crate::property::descriptor(canonical) else {
                     return Support::Unknown;
                 };
                 self.property_support(property, access)

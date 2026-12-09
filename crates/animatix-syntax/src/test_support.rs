@@ -29,6 +29,7 @@ pub(crate) fn actor_with_props(label: &str, ty: &str, props: Vec<Property>) -> S
         label: label.to_string(),
         array_index: None,
         ty: ty.to_string(),
+        positional_args: vec![],
         props,
         modifiers: vec![],
         children: vec![],

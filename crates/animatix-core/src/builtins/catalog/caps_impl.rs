@@ -24,6 +24,8 @@ impl PrimitiveInfo {
             connector: false,
             doc: "",
             default_stub: None,
+            positional_keys: &[],
+            value_prop: None,
         }
     }
 }

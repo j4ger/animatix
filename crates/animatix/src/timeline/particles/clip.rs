@@ -114,9 +114,10 @@ pub(in crate::timeline) fn local_property(property: &str) -> bool {
 fn validate_statements(body: &[Stmt]) -> Result<(), String> {
     for stmt in body {
         match stmt {
-            Stmt::Assignment { .. } | Stmt::Expr(..) | Stmt::LetDecl { .. } => {},
+            Stmt::Assignment { .. } | Stmt::Expr { .. } | Stmt::LetDecl { .. } => {},
             Stmt::Keyframe { body, .. }
             | Stmt::RelativeKeyframe { body, .. }
+            | Stmt::RelativeEndKeyframe { body, .. }
             | Stmt::Stagger { body, .. }
             | Stmt::Sequence { body, .. }
             | Stmt::Block { body, .. } => validate_statements(body)?,

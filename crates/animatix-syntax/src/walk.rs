@@ -110,6 +110,7 @@ pub fn collect_stmt_bodies_mut(stmt: &mut Stmt) -> Vec<&mut Vec<Stmt>> {
     match stmt {
         Stmt::Keyframe { body, .. }
         | Stmt::RelativeKeyframe { body, .. }
+        | Stmt::RelativeEndKeyframe { body, .. }
         | Stmt::Sequence { body, .. }
         | Stmt::Stagger { body, .. }
         | Stmt::Always { body, .. }
@@ -143,6 +144,7 @@ pub fn recurse_stmt_bodies(stmt: &Stmt, f: &mut dyn FnMut(&[Stmt])) {
     match stmt {
         Stmt::Keyframe { body, .. }
         | Stmt::RelativeKeyframe { body, .. }
+        | Stmt::RelativeEndKeyframe { body, .. }
         | Stmt::Sequence { body, .. }
         | Stmt::Stagger { body, .. }
         | Stmt::Always { body, .. }
@@ -302,6 +304,7 @@ fn find_stmt_in_bodies<'a>(
     match stmt {
         Stmt::Keyframe { body, .. }
         | Stmt::RelativeKeyframe { body, .. }
+        | Stmt::RelativeEndKeyframe { body, .. }
         | Stmt::Sequence { body, .. }
         | Stmt::Stagger { body, .. }
         | Stmt::Always { body, .. }
@@ -339,6 +342,7 @@ fn find_stmt_in_bodies_mut<'a>(
     match stmt {
         Stmt::Keyframe { body, .. } => f(body),
         Stmt::RelativeKeyframe { body, .. } => f(body),
+        Stmt::RelativeEndKeyframe { body, .. } => f(body),
         Stmt::Sequence { body, .. } => f(body),
         Stmt::Stagger { body, .. } => f(body),
         Stmt::Always { body, .. } => f(body),

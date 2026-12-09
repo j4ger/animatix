@@ -128,6 +128,7 @@ impl IndexPath {
                 index,
                 property,
                 value,
+                Some(geometry),
             );
         }
     }
@@ -152,7 +153,10 @@ impl Target {
             .unwrap_or(&self.label);
         record_override(overrides, label, property, &value);
         match value {
-            Value::Vec2(_) | Value::Color(_) => {
+            Value::Vec2(_) | Value::Vec3(_) | Value::Color(_) => {
+                apply_override_incremental(env, label, property, value)
+            },
+            value if property == "view" || property.starts_with("view.") => {
                 apply_override_incremental(env, label, property, value)
             },
             value => env.set(&self.env_key, value),

@@ -33,6 +33,7 @@ impl AstFolder for ModuleRewriter<'_> {
                 label,
                 array_index,
                 ty,
+                positional_args,
                 props,
                 modifiers,
                 children,
@@ -43,6 +44,10 @@ impl AstFolder for ModuleRewriter<'_> {
                 label: rewrite_label(&label, self.prefix, self.root_label, self.known_labels),
                 array_index: array_index.map(|idx| self.fold_expr(idx)),
                 ty,
+                positional_args: positional_args
+                    .into_iter()
+                    .map(|a| self.fold_positional_arg(a))
+                    .collect(),
                 props: props.into_iter().map(|p| self.fold_property(p)).collect(),
                 modifiers: modifiers.into_iter().map(|m| self.fold_modifier(m)).collect(),
                 children: children.into_iter().map(|c| self.fold_inline_item(c)).collect(),
@@ -56,19 +61,46 @@ impl AstFolder for ModuleRewriter<'_> {
                 easing,
                 value_span,
                 span,
-            } => Stmt::Assignment {
-                target: rewrite_label_path(
-                    &target,
-                    self.prefix,
-                    self.root_label,
-                    self.known_labels,
-                ),
-                property,
-                value: self.fold_expr(value),
-                modifiers: modifiers.into_iter().map(|m| self.fold_modifier(m)).collect(),
-                easing,
-                value_span,
-                span,
+            } => {
+                let (target, property) = if target.is_empty()
+                    && (property == "self"
+                        || self.known_labels.contains(&property)
+                        || crate::ast::is_array_member_label(&property)
+                            .is_some_and(|base| self.known_labels.contains(base)))
+                {
+                    let rewritten = rewrite_label_ref(
+                        &property,
+                        self.prefix,
+                        self.root_label,
+                        self.known_labels,
+                    );
+                    (
+                        split_rewritten_label(&rewritten)
+                            .into_iter()
+                            .map(TargetSegment::Static)
+                            .collect(),
+                        String::new(),
+                    )
+                } else {
+                    (
+                        rewrite_label_path(
+                            &target,
+                            self.prefix,
+                            self.root_label,
+                            self.known_labels,
+                        ),
+                        property,
+                    )
+                };
+                Stmt::Assignment {
+                    target,
+                    property,
+                    value: self.fold_expr(value),
+                    modifiers: modifiers.into_iter().map(|m| self.fold_modifier(m)).collect(),
+                    easing,
+                    value_span,
+                    span,
+                }
             },
             Stmt::ReactiveBinding {
                 target,
@@ -89,12 +121,14 @@ impl AstFolder for ModuleRewriter<'_> {
                 span,
             },
             Stmt::PublicProp {
+                is_default,
                 target,
                 property,
                 alias,
                 owner,
                 span,
             } => Stmt::PublicProp {
+                is_default,
                 target: rewrite_label_path(
                     &target,
                     self.prefix,
@@ -132,6 +166,7 @@ impl AstFolder for ModuleRewriter<'_> {
                 label,
                 array_index,
                 ty,
+                positional_args,
                 props,
                 modifiers,
                 children,
@@ -140,6 +175,10 @@ impl AstFolder for ModuleRewriter<'_> {
                 label: rewrite_label(&label, self.prefix, self.root_label, self.known_labels),
                 array_index: array_index.map(|idx| self.fold_expr(idx)),
                 ty,
+                positional_args: positional_args
+                    .into_iter()
+                    .map(|a| self.fold_positional_arg(a))
+                    .collect(),
                 props: props.into_iter().map(|p| self.fold_property(p)).collect(),
                 modifiers: modifiers.into_iter().map(|m| self.fold_modifier(m)).collect(),
                 children: children.into_iter().map(|c| self.fold_inline_item(c)).collect(),

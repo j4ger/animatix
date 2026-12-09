@@ -1,13 +1,12 @@
 // Adapted from SineCurveUnitCircle by heejin_park, Manim Community gallery.
 // https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/docs/source/examples.rst#L762
 // Upstream MIT notices are in LICENSE and LICENSE.community.
-config { canvas_size: (960, 540), duration: 9.5 }
+config { canvas: (960, 540), bg: #000000, duration: 9.5 }
 
 let unit = 67.5
-let center = (480, 270)
-let canvas = (x, y) => center + (x * unit, -y * unit)
-let origin = canvas(-4, 0)
-let white_ink = hex_color("ffffff")
+let px = (x, y) => center + (x * unit, -y * unit)
+let origin = px(-4, 0)
+let white_ink = #ffffff
 let period = 4
 let orbit_duration = 8.5
 let elapsed = 0
@@ -15,37 +14,36 @@ let wave_x = (time) => -3 + 4 * time / period
 let wave_y = (time) => sin(2 * pi * time / period)
 
 #0s
-  scene.background_color = hex_color("000000")
-  axis_x: Line, from: canvas(-6, 0), to: canvas(6, 0), stroke: white_ink, stroke_width: 2.7
-  axis_y: Line, from: canvas(-4, -2), to: canvas(-4, 2), stroke: white_ink, stroke_width: 2.7
+  axis_x: Line(px(-6, 0), px(6, 0)), stroke: white_ink, stroke_width: 2.7
+  axis_y: Line(px(-4, -2), px(-4, 2)), stroke: white_ink, stroke_width: 2.7
   for formula, i in {"pi", "2 pi", "3 pi", "4 pi"} {
-    label[i]: Math, text: formula, at: canvas(-1 + 2 * i, if i == 0 { -0.36 } else { -0.43 }), font_size: 33, color: white_ink
+    label[i]: Math, text: formula, at: px(-1 + 2 * i, if i == 0 { -0.36 } else { -0.43 }), font_size: 33, color: white_ink
   }
-  orbit: Ellipse, at: origin, size: (2 * unit, 2 * unit), fill_opacity: 0,
-    stroke: hex_color("fc6255"), stroke_width: 2.7
-  dot: Ellipse, at: canvas(-3, 0), size: (0.16 * unit, 0.16 * unit), color: hex_color("f7d96f")
-  radius_line: Line, from: origin, to: canvas(-3, 0), stroke: hex_color("58c4dd"), stroke_width: 2.7
-  projection: Line, from: canvas(-3, 0), to: canvas(-3, 0), stroke: hex_color("fff1b6"), stroke_width: 1.35
+  orbit: Circle(unit), at: origin, fill_opacity: 0,
+    stroke: #fc6255, stroke_width: 2.7
+  dot: Circle(0.08 * unit), at: px(-3, 0), color: #f7d96f
+  radius_line: Line(origin, px(-3, 0)), stroke: #58c4dd, stroke_width: 2.7
+  projection: Line(px(-3, 0), px(-3, 0)), stroke: #fff1b6, stroke_width: 1.35
 
   // Keep the earlier samples fixed as the projected endpoint advances.
   plot: Graph, at: center, size: (12 * unit, 4 * unit), x_domain: (-6, 6), y_domain: (-2, 2),
-    padding: 0, grid: false, ticks: false, tick_labels: "none", stroke: hex_color("00000000") {
+    padding: 0, grid: false, ticks: false, tick_labels: "none", stroke: #00000000 {
     wave: PlotCurve, kind: "parametric", t_domain: (0, orbit_duration),
       func: (u) => (wave_x(min(u, elapsed)), wave_y(min(u, elapsed))),
-      stroke: hex_color("f4d345"), stroke_width: 2.7, tolerance: 0.15
+      stroke: #f4d345, stroke_width: 2.7, tolerance: 0.15
   }
-  tip: Ellipse, size: (6, 6), color: hex_color("f4d345")
+  tip: Circle(3), color: #f4d345
   always {
     elapsed = min(t, orbit_duration)
     let angle = 2 * pi * elapsed / period
-    let point = canvas(-4 + cos(angle), wave_y(elapsed))
+    let point = px(-4 + cos(angle), wave_y(elapsed))
     dot.at = point
     radius_line.to = point
     projection.from = point
-    let endpoint = canvas(wave_x(elapsed), wave_y(elapsed))
+    let endpoint = px(wave_x(elapsed), wave_y(elapsed))
     tip.at = endpoint
     projection.to = endpoint
   }
 
 #0s
-  camera.frame = {orbit, dot, tip} [9.5s, padding: 48, max_zoom: 1.8, smooth: 900ms, ramp: 0.08, ease: ease_in_out]
+  camera.frame = {orbit, dot, tip} [9.5s, padding: 48, max_zoom: 1.8, smooth: 900ms, ramp: 0.08, ease: in_out]

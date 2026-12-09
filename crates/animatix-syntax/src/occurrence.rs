@@ -186,6 +186,23 @@ pub(crate) fn mark_enum_value(value: &crate::ast::Expr, span: ByteSpan) {
                 .min_by_key(|item| item.span.start)
             {
                 item.kind = OccurrenceKind::EnumMember;
+            } else if matches!(value, Expr::Ident(_)) {
+                // Keyword-spelled enum values (e.g. `in`) have no prior
+                // identifier occurrence; record one so highlighting overrides
+                // the keyword role.
+                let (scope_id, parent_scope_id) = state
+                    .scope_stack
+                    .last()
+                    .map(|frame| (Some(frame.id), frame.parent))
+                    .unwrap_or((None, None));
+                state.occurrences.push(Occurrence {
+                    span,
+                    name: name.clone(),
+                    kind: OccurrenceKind::EnumMember,
+                    scope_id,
+                    parent_scope_id,
+                    declaration: false,
+                });
             }
         }
     });

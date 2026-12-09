@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use tracing::instrument;
 
 use super::*;
-use crate::ast::{InlineItem, LoopPattern, MatchPattern, Property, Span};
+use crate::ast::{InlineItem, LoopPattern, MatchPattern, PositionalArg, Property, Span};
 
 mod indexed_children;
 mod indexed_component;
@@ -75,6 +75,7 @@ impl Timeline {
                     label,
                     array_index,
                     ty,
+                    positional_args,
                     props,
                     modifiers,
                     children,
@@ -85,6 +86,7 @@ impl Timeline {
                     *is_anonymous,
                     array_index,
                     ty,
+                    positional_args,
                     props,
                     modifiers,
                     children,
@@ -101,29 +103,16 @@ impl Timeline {
                     easing,
                     span,
                     ..
-                } => {
-                    if target.is_empty() {
-                        diagnostics.push(Diagnostic::error(
-                            DiagnosticCode::InvalidAssignmentTarget,
-                            DiagnosticPhase::Build,
-                            format!("Assignment '{property} = ...' must include an actor label.",),
-                        ));
-                    } else {
-                        self.process_assignment_statement(
-                            target,
-                            property,
-                            value,
-                            &crate::timeline::plan_lowerer::scale_modifiers(
-                                modifiers,
-                                self.plan_clock_rate,
-                            ),
-                            *easing,
-                            time_ms,
-                            *span,
-                            diagnostics,
-                        );
-                    }
-                },
+                } => self.process_assignment_stmt(
+                    target,
+                    property,
+                    value,
+                    modifiers,
+                    *easing,
+                    time_ms,
+                    *span,
+                    diagnostics,
+                ),
                 Stmt::Always { body, .. } => {
                     self.collect_scoped_modifiers(body.clone(), diagnostics);
                 },
@@ -148,6 +137,7 @@ impl Timeline {
                     );
                 },
                 Stmt::PublicProp {
+                    is_default,
                     target,
                     property,
                     alias,
@@ -155,6 +145,7 @@ impl Timeline {
                     span,
                 } => {
                     self.process_public_prop_stmt(
+                        *is_default,
                         target,
                         property,
                         alias.as_deref(),
@@ -220,6 +211,7 @@ impl Timeline {
                 },
                 Stmt::Keyframe { .. }
                 | Stmt::RelativeKeyframe { .. }
+                | Stmt::RelativeEndKeyframe { .. }
                 | Stmt::Comment(..)
                 | Stmt::Import { .. }
                 | Stmt::TypeAlias { .. }
@@ -249,16 +241,77 @@ impl Timeline {
                         "'return' is only valid inside a pure function body".to_string(),
                     ));
                 },
-                Stmt::Expr(expr, span) => {
-                    self.mount_plan_expression(expr, *span, time_ms, parent_label, diagnostics);
+                Stmt::Expr {
+                    expr,
+                    modifiers,
+                    span,
+                } => {
+                    self.mount_plan_expression(
+                        expr,
+                        modifiers,
+                        *span,
+                        time_ms,
+                        parent_label,
+                        diagnostics,
+                    );
                 },
             }
         }
     }
 
     #[allow(clippy::too_many_arguments)]
+    fn process_assignment_stmt(
+        &mut self,
+        target: &[crate::ast::TargetSegment],
+        property: &str,
+        value: &Expr,
+        modifiers: &[Modifier],
+        easing: Option<Easing>,
+        time_ms: f64,
+        span: Option<Span>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let scaled =
+            crate::timeline::plan_lowerer::scale_modifiers(modifiers, self.plan_clock_rate);
+        if target.is_empty() {
+            if self.world.get_id(property).is_some()
+                || matches!(self.env.get(property), Some(Value::ActorRef(_)))
+            {
+                self.process_assignment_statement(
+                    &[crate::ast::TargetSegment::Static(property.to_string())],
+                    "",
+                    value,
+                    &scaled,
+                    easing,
+                    time_ms,
+                    span,
+                    diagnostics,
+                );
+            } else {
+                diagnostics.push(Diagnostic::error(
+                    DiagnosticCode::InvalidAssignmentTarget,
+                    DiagnosticPhase::Build,
+                    format!("Assignment '{property} = ...' must include an actor label."),
+                ));
+            }
+        } else {
+            self.process_assignment_statement(
+                target,
+                property,
+                value,
+                &scaled,
+                easing,
+                time_ms,
+                span,
+                diagnostics,
+            );
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn process_public_prop_stmt(
         &mut self,
+        is_default: bool,
         target: &[crate::ast::TargetSegment],
         property: &str,
         alias: Option<&str>,
@@ -300,8 +353,34 @@ impl Timeline {
             return;
         };
         let export_name = alias.unwrap_or(property).to_string();
+        let canonical_prop = {
+            let ty = self.world.actor_type(target_id);
+            animatix_core::builtins::canonical_property_alias(ty, property).to_string()
+        };
+        let already_has_default = is_default
+            && self
+                .world
+                .public_props(owner_id)
+                .and_then(|props| props.default_prop.as_ref())
+                .is_some();
+        if already_has_default {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Component '{}' already declares a `pub default` property; at most one is allowed",
+                        self.world.label(owner_id).unwrap_or("component")
+                    ),
+                )
+                .with_ast_span(span),
+            );
+        }
         if let Some(mut entity) = self.entity_by_id_mut(owner_id) {
-            entity.set_public_prop(export_name, target_id, property.to_string());
+            entity.set_public_prop(export_name, target_id, canonical_prop.clone());
+            if is_default && !already_has_default {
+                entity.set_default_public_prop(target_id, canonical_prop);
+            }
         }
     }
 
@@ -313,6 +392,7 @@ impl Timeline {
         is_anonymous: bool,
         array_index: &Option<Expr>,
         ty: &str,
+        positional_args: &[PositionalArg],
         props: &[Property],
         modifiers: &[Modifier],
         children: &[InlineItem],
@@ -359,15 +439,29 @@ impl Timeline {
         let qualified_label = parent_label
             .map(|parent| indexed_component::qualify_child(label, parent))
             .unwrap_or_else(|| label.to_string());
-        let qualified_props = match parent_label.and_then(indexed_component::alias) {
-            Some((source_prefix, concrete_prefix)) => {
-                Cow::Owned(indexed_component::specialize_property_paths(
-                    props,
-                    &source_prefix,
-                    &concrete_prefix,
-                ))
-            },
-            None => Cow::Borrowed(props),
+        let (resolved_props, pos_diagnostics) = if positional_args.is_empty() {
+            (props.to_vec(), Vec::new())
+        } else {
+            animatix_syntax::positional::resolve_actor_positional_args(
+                ty,
+                positional_args,
+                props,
+                None,
+                &qualified_label,
+                span,
+                DiagnosticPhase::Build,
+            )
+        };
+        diagnostics.extend(pos_diagnostics);
+        let (canonical_ty, normalized_props) =
+            animatix_syntax::positional::normalize_actor_decl_type_and_props(ty, resolved_props);
+        let qualified_props: Vec<Property> = match parent_label.and_then(indexed_component::alias) {
+            Some((source_prefix, concrete_prefix)) => indexed_component::specialize_property_paths(
+                &normalized_props,
+                &source_prefix,
+                &concrete_prefix,
+            ),
+            None => normalized_props,
         };
         let resolved_label = resolve_array_index(
             &qualified_label,
@@ -383,8 +477,8 @@ impl Timeline {
         };
         self.process_actor_decl(
             &resolved_label,
-            ty,
-            qualified_props.as_ref(),
+            &canonical_ty,
+            &qualified_props,
             modifiers,
             scoped_children.as_ref(),
             time_ms,
@@ -394,7 +488,7 @@ impl Timeline {
         );
         // Apply camera settings before returning, including families that bypass
         // the generic property walk (`Timeline::apply_camera_follow_decl`).
-        self.apply_camera_follow_decl(&resolved_label, qualified_props.as_ref(), diagnostics);
+        self.apply_camera_follow_decl(&resolved_label, &qualified_props, diagnostics);
     }
 
     /// Lower one `let` declaration: a `--set` override, then a build-time

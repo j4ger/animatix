@@ -1,11 +1,11 @@
 import "../layout.amx"
 
-pub let dusk = hex_color("182a37")
-let glass = hex_color("e3ad82")
-let amber = hex_color("ffc27a")
-pub let mint = hex_color("9de8bd")
-let ice = hex_color("81c5e1")
-let foam = hex_color("17242d")
+pub let dusk = #182a37
+let glass = #e3ad82
+let amber = #ffc27a
+pub let mint = #9de8bd
+let ice = #81c5e1
+let foam = #17242d
 
 pub let pickup_at = (77,42)
 
@@ -15,37 +15,37 @@ component Headset {
   piping: Path, fill_opacity:0, stroke:ice, stroke_width:3,
     commands:{move_to(-86,-11),quad_to(-87,-101,0,-105),quad_to(85,-101,87,-11)}
   for x,i in {-77,77} {
-    yoke[i]: Rect, at:(x,4), size:(14,58), corner_radius:6, color:ice
-    pad[i]: Rect, at:(x,43), size:(48,93), corner_radius:22, color:foam
-    seam[i]: Rect, at:(x,43), size:(33,80), corner_radius:16, fill_opacity:0, stroke:ice, stroke_width:2
+    yoke[i]: Rect((14,58)), at:(x,4), corner_radius:6, color:ice
+    pad[i]: Rect((48,93)), at:(x,43), corner_radius:22, color:foam
+    seam[i]: Rect((33,80)), at:(x,43), corner_radius:16, fill_opacity:0, stroke:ice, stroke_width:2
   }
   pickup: Group, at:pickup_at {
-    mic: Ellipse, size:(13,13), color:mint
-    ring: Ellipse, size:(32,32), fill_opacity:0, stroke:mint, stroke_width:3, opacity:0
+    mic: Circle(6.5), color:mint
+    ring: Circle(16), fill_opacity:0, stroke:mint, stroke_width:3, opacity:0
   }
 }
 
 pub component WindowSeat {
-  frame: Rect, size:(414,274), corner_radius:20, color:hex_color("42616a")
+  frame: Rect((414,274)), corner_radius:20, color:#42616a
   view: Mask, size:(394,254) {
-    sky: Rect, size:(394,254), fill_gradient:linear(90,{hex_color("a5cace"),glass})
-    sun: Ellipse, at:(95,-59), size:(62,62), color:hex_color("ffdc9c")
+    sky: Rect((394,254)), fill_gradient:linear(90,{#a5cace,glass})
+    sun: Circle(31), at:(95,-59), color:#ffdc9c
     hillside: Group {
       for i in range(0,4) {
-        hill[i]: Path, at:(i*180-270,0), color:hex_color("738d89"),
+        hill[i]: Path, at:(i*180-270,0), color:#738d89,
           commands:{move_to(-95,64),line_to(-41,-15),quad_to(-31,-27,-16,-9),line_to(28,24),line_to(54,2),line_to(96,47),line_to(96,129),line_to(-95,129),close()}
       }
     }
-    track: Rect, at:(0,94), size:(394,66), color:hex_color("526d69")
+    track: Rect((394,66)), at:(0,94), color:#526d69
     poles: Group {
       for i in range(0,5) {
-        post[i]: Line, from:(i*116-238,60), to:(i*116-238,128), stroke:dusk, stroke_width:5
+        post[i]: Line((i*116-238,60), (i*116-238,128)), stroke:dusk, stroke_width:5
       }
     }
-    wire: Line, from:(-200,69), to:(200,69), stroke:dusk, stroke_width:3
+    wire: Line((-200,69), (200,69)), stroke:dusk, stroke_width:3
     reflection: Group {
-      streak: Line, from:(18,-140), to:(-58,140), stroke:hex_color("fff2d9"), stroke_width:23, opacity:0.19
-      rim: Line, from:(39,-140), to:(-37,140), stroke:hex_color("fff2d9"), stroke_width:3, opacity:0.27
+      streak: Line((18,-140), (-58,140)), stroke:#fff2d9, stroke_width:23, opacity:0.19
+      rim: Line((39,-140), (-37,140)), stroke:#fff2d9, stroke_width:3, opacity:0.27
     }
     phones: Headset
   }
@@ -65,8 +65,8 @@ pub component PressureScope(level: Num) {
   let extent = (340,108)
   let domain = (0,4*pi)
   let span = (-1.25,1.25)
-  sources: Text, at:(-170,-127), text_anchor:"left", text:"Train rumble", font_size:20, color:amber
-  driver: Text, at:(4,-127), text_anchor:"left", text:"+ speaker", font_size:20, color:ice, opacity:0
+  sources: Text("Train rumble"), at:(-170,-127), text_anchor:"left", font_size:20, color:amber
+  driver: Text("+ speaker"), at:(4,-127), text_anchor:"left", font_size:20, color:ice, opacity:0
   input: SignalLane, at:(0,-55), extent:extent, domain:domain, span:span {
     @graph {
       noise: PlotCurve, func:(x)=>wave(x), stroke:amber, stroke_width:4
@@ -74,7 +74,7 @@ pub component PressureScope(level: Num) {
     }
   }
   ear_port: Anchor, at:(-187,28)
-  ear: Text, at:(-170,28), text_anchor:"left", text:"At your ear", font_size:20, color:mint
+  ear: Text("At your ear"), at:(-170,28), text_anchor:"left", font_size:20, color:mint
   output: SignalLane, at:(0,95), extent:extent, domain:domain, span:span {
     @graph { heard: PlotCurve, func:(x)=>(1-gain)*wave(x), stroke:mint, stroke_width:4 }
   }

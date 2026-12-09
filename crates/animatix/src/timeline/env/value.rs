@@ -335,6 +335,14 @@ impl Value {
             (Self::Vec3([x, ..]), "x") | (Self::Vec2([x, _]), "x") => Some(Self::Num(*x)),
             (Self::Vec3([_, y, _]), "y") | (Self::Vec2([_, y]), "y") => Some(Self::Num(*y)),
             (Self::Vec3([_, _, z]), "z") => Some(Self::Num(*z)),
+            (Self::Vec3([a, ..]), "azimuth_deg") | (Self::Vec2([a, _]), "azimuth_deg") => {
+                Some(Self::Num(*a))
+            },
+            (Self::Vec3([_, p, _]), "pitch_deg") | (Self::Vec2([_, p]), "pitch_deg") => {
+                Some(Self::Num(*p))
+            },
+            (Self::Vec3([_, _, d]), "distance") => Some(Self::Num(*d)),
+            (Self::Vec2(_), "distance") => Some(Self::Num(0.0)),
             _ => self.get_field(name).cloned(),
         }
     }

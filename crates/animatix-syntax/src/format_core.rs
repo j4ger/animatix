@@ -201,8 +201,11 @@ pub fn format_expr(expr: &Expr) -> String {
         Expr::Num(n) => n.to_string(),
         Expr::Percent(n) => format!("{}%", n),
         Expr::Str(s) => {
-            let escaped = escape_string(s);
-            format!("\"{}\"", escaped)
+            if crate::parser::interpolation::would_transform_double_quoted(s) {
+                format!("'{}'", escape_string(s, '\''))
+            } else {
+                format!("\"{}\"", escape_string(s, '"'))
+            }
         },
         Expr::Color([r, g, b, 255]) => format!("hex_color(\"{r:02x}{g:02x}{b:02x}\")"),
         Expr::Color([r, g, b, a]) => format!("hex_color(\"{r:02x}{g:02x}{b:02x}{a:02x}\")"),
@@ -315,14 +318,19 @@ pub fn format_expr(expr: &Expr) -> String {
     }
 }
 
-/// Encode an AST string as an ordinary double-quoted source literal.
-fn escape_string(value: &str) -> String {
+/// Encode an AST string as a quoted source literal using `quote` (`"` or `'`).
+fn escape_string(value: &str, quote: char) -> String {
     let mut escaped = String::with_capacity(value.len());
     let mut chars = value.chars().peekable();
     while let Some(character) = chars.next() {
         match character {
-            '"' => escaped.push_str("\\\""),
-            '\\' if matches!(chars.peek(), None | Some('\\' | '"' | 'n' | 'r' | 't')) => {
+            c if c == quote => {
+                escaped.push('\\');
+                escaped.push(quote);
+            },
+            '\\' if matches!(chars.peek(), None | Some('\\' | 'n' | 'r' | 't'))
+                || chars.peek() == Some(&quote) =>
+            {
                 escaped.push_str("\\\\");
             },
             '\n' => escaped.push_str("\\n"),
@@ -365,11 +373,13 @@ pub fn format_match_pat(pat: &MatchPattern) -> String {
 }
 
 /// Serialize an actor-like declaration (shared by `Stmt::ActorDecl` and `InlineItem`).
+#[allow(clippy::too_many_arguments)]
 pub fn format_actor_like(
     label: Option<&str>,
     array_index: Option<&Expr>,
     is_anonymous: bool,
     ty: &str,
+    positional_args: &[PositionalArg],
     props: &[Property],
     modifiers: &[Modifier],
     children: &[InlineItem],
@@ -384,6 +394,14 @@ pub fn format_actor_like(
     } else {
         ty.to_string()
     };
+    if !positional_args.is_empty() {
+        let args = positional_args
+            .iter()
+            .map(|arg| format_expr(&arg.value))
+            .collect::<Vec<_>>()
+            .join(", ");
+        actor.push_str(&format!("({args})"));
+    }
     for prop in props {
         actor.push_str(", ");
         actor.push_str(&format_property(prop));
@@ -416,16 +434,27 @@ pub fn format_inline_item(item: &InlineItem, depth: usize, indent_size: usize) -
     let body = match item {
         InlineItem::Anonymous {
             ty,
+            positional_args,
             props,
             modifiers,
             children,
-        } => {
-            format_actor_like(None, None, true, ty, props, modifiers, children, depth, indent_size)
-        },
+        } => format_actor_like(
+            None,
+            None,
+            true,
+            ty,
+            positional_args,
+            props,
+            modifiers,
+            children,
+            depth,
+            indent_size,
+        ),
         InlineItem::Labeled {
             label,
             array_index,
             ty,
+            positional_args,
             props,
             modifiers,
             children,
@@ -435,6 +464,7 @@ pub fn format_inline_item(item: &InlineItem, depth: usize, indent_size: usize) -
             array_index.as_ref(),
             false,
             ty,
+            positional_args,
             props,
             modifiers,
             children,
@@ -511,6 +541,7 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
             label,
             array_index,
             ty,
+            positional_args,
             props,
             modifiers,
             children,
@@ -521,6 +552,7 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
             label,
             array_index.as_ref(),
             ty,
+            positional_args,
             props,
             modifiers,
             children,
@@ -533,16 +565,48 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
         },
         Stmt::Keyframe {
             time,
+            modifiers,
             cue_group,
             body,
             ..
-        } => format_keyframe(time, false, cue_group.as_deref(), body, depth, indent_size),
+        } => format_keyframe(
+            CueHeaderRef::Absolute { time, modifiers },
+            cue_group.as_deref(),
+            body,
+            depth,
+            indent_size,
+        ),
         Stmt::RelativeKeyframe {
             offset,
+            modifiers,
             cue_group,
             body,
             ..
-        } => format_keyframe(offset, true, cue_group.as_deref(), body, depth, indent_size),
+        } => format_keyframe(
+            CueHeaderRef::Relative { offset, modifiers },
+            cue_group.as_deref(),
+            body,
+            depth,
+            indent_size,
+        ),
+        Stmt::RelativeEndKeyframe {
+            offset,
+            negative,
+            modifiers,
+            cue_group,
+            body,
+            ..
+        } => format_keyframe(
+            CueHeaderRef::RelativeEnd {
+                offset: offset.as_ref(),
+                negative: *negative,
+                modifiers,
+            },
+            cue_group.as_deref(),
+            body,
+            depth,
+            indent_size,
+        ),
         Stmt::Assignment {
             target,
             property,
@@ -569,6 +633,7 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
             ..
         } => format_reactive_binding(target, property, value),
         Stmt::PublicProp {
+            is_default,
             target,
             property,
             alias,
@@ -579,9 +644,10 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
             } else {
                 format!("{}.{}", format_target_segments(target, format_expr), property)
             };
+            let default_kw = if *is_default { "default " } else { "" };
             match alias {
-                Some(alias) => format!("pub {base} as {alias}"),
-                None => format!("pub {base}"),
+                Some(alias) => format!("pub {default_kw}{base} as {alias}"),
+                None => format!("pub {default_kw}{base}"),
             }
         },
         Stmt::Conditional {
@@ -616,7 +682,9 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
             Some(expr) => format!("return {}", format_expr(expr)),
             None => "return".to_string(),
         },
-        Stmt::Expr(expr, ..) => format_expr(expr),
+        Stmt::Expr {
+            expr, modifiers, ..
+        } => format!("{}{}", format_expr(expr), format_modifiers(modifiers, None)),
         Stmt::Config { settings, .. } => {
             let inner = settings.iter().map(format_property).collect::<Vec<_>>().join(", ");
             format!("config {{ {} }}", inner)
@@ -640,12 +708,14 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn format_actor_decl(
     is_pub: bool,
     is_anonymous: bool,
     label: &str,
     array_index: Option<&Expr>,
     ty: &str,
+    positional_args: &[PositionalArg],
     props: &[Property],
     modifiers: &[Modifier],
     children: &[InlineItem],
@@ -657,6 +727,7 @@ fn format_actor_decl(
         array_index,
         is_anonymous,
         ty,
+        positional_args,
         props,
         modifiers,
         children,
@@ -666,16 +737,81 @@ fn format_actor_decl(
     if is_pub { format!("pub {}", s) } else { s }
 }
 
+enum CueHeaderRef<'a> {
+    Absolute {
+        time: &'a Time,
+        modifiers: &'a [Modifier],
+    },
+    Relative {
+        offset: &'a Time,
+        modifiers: &'a [Modifier],
+    },
+    RelativeEnd {
+        offset: Option<&'a Time>,
+        negative: bool,
+        modifiers: &'a [Modifier],
+    },
+}
+
+impl<'a> From<&'a CueHeader> for CueHeaderRef<'a> {
+    fn from(header: &'a CueHeader) -> Self {
+        match header {
+            CueHeader::Absolute { time, modifiers } => Self::Absolute { time, modifiers },
+            CueHeader::Relative { offset, modifiers } => Self::Relative { offset, modifiers },
+            CueHeader::RelativeEnd {
+                offset,
+                negative,
+                modifiers,
+            } => Self::RelativeEnd {
+                offset: offset.as_ref(),
+                negative: *negative,
+                modifiers,
+            },
+        }
+    }
+}
+
+fn write_cue_header(output: &mut String, header: CueHeaderRef<'_>) {
+    match header {
+        CueHeaderRef::Absolute { time, modifiers } => {
+            output.push('#');
+            output.push_str(&format_time(time));
+            output.push_str(&format_modifiers(modifiers, None));
+        },
+        CueHeaderRef::Relative { offset, modifiers } => {
+            output.push_str("#+");
+            output.push_str(&format_time(offset));
+            output.push_str(&format_modifiers(modifiers, None));
+        },
+        CueHeaderRef::RelativeEnd {
+            offset,
+            negative,
+            modifiers,
+        } => {
+            output.push_str("#>");
+            if negative {
+                output.push('-');
+            }
+            if let Some(time) = offset {
+                output.push_str(&format_time(time));
+            }
+            output.push_str(&format_modifiers(modifiers, None));
+        },
+    }
+}
+
 fn format_keyframe(
-    time: &Time,
-    relative: bool,
+    primary: CueHeaderRef<'_>,
     cue_group: Option<&CueGroup>,
     body: &[Stmt],
     depth: usize,
     indent_size: usize,
 ) -> String {
-    if !relative
-        && let Time::SpeechMarker { marker, .. } = time
+    if let CueHeaderRef::Absolute {
+        time: Time::SpeechMarker { marker, .. },
+        modifiers,
+    } = primary
+        && modifiers.is_empty()
         && crate::narration::is_implicit_anchor(marker)
     {
         let statements = format_stmts_raw(body, depth, indent_size);
@@ -688,13 +824,9 @@ fn format_keyframe(
     let mut output = String::new();
     let headers = cue_group
         .into_iter()
-        .flat_map(|group| group.preceding.iter().map(|(relative, time)| (*relative, time)));
-    for (relative, time) in headers.chain(std::iter::once((relative, time))) {
-        output.push('#');
-        if relative {
-            output.push('+');
-        }
-        output.push_str(&format_time(time));
+        .flat_map(|group| group.preceding.iter().map(CueHeaderRef::from));
+    for header in headers.chain(std::iter::once(primary)) {
+        write_cue_header(&mut output, header);
         output.push('\n');
     }
     if let Some(group) = cue_group {
@@ -717,6 +849,8 @@ fn format_assignment(
 ) -> String {
     let lhs = if target.is_empty() {
         property.to_owned()
+    } else if property.is_empty() {
+        format_target_segments(target, format_expr)
     } else {
         format!("{}.{property}", format_target_segments(target, format_expr))
     };

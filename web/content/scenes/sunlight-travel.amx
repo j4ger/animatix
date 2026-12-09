@@ -1,4 +1,4 @@
-config { canvas_size:(640,360), duration:4 }
+config { canvas: (640, 360), bg: #152f38, duration: 4 }
 
 // Approximate orbital semimajor axes in AU, from JPL's planetary elements.
 let orbit_au = {0.387, 0.723, 1.000, 1.524}
@@ -6,27 +6,26 @@ let planets = {"Mercury", "Venus", "Earth", "Mars"}
 let longest = max(max(orbit_au[0], orbit_au[1]), max(orbit_au[2], orbit_au[3]))
 let minutes_per_au = 499.0 / 60
 let light_front = (elapsed) => longest * linear_progress(elapsed,0.3,2.9)
-let light = hex_color("ffcf79")
-let ink = hex_color("eff5e6")
+let light = #ffcf79
+let ink = #eff5e6
 
 #0s
-  scene.background_color = hex_color("152f38")
-  title: Text, at:(38,51), text_anchor:"left", text:"Light from the Sun", font_size:36, font_weight:700, color:ink
-  sun: Text, at:(142,85), text:"Sun", font_size:18, color:light
-  axis: Line, from:(142,100), to:(142,307), stroke:hex_color("56737a"), stroke_width:2
+  title: Text("Light from the Sun"), at:(38,51), text_anchor:"left", font_size:36, font_weight:700, color:ink
+  sun: Text("Sun"), at:(142,85), font_size:18, color:light
+  axis: Line((142,100), (142,307)), stroke:#56737a, stroke_width:2
   for au,i in orbit_au {
     let width = 324 * au / longest
     row[i]: Group, at:(142,119+i*58) {
-      name: Text, at:(-17,0), text_anchor:"right", text:planets[i], font_size:21, color:ink
-      path: Line, from:(0,0), to:(width,0), stroke:hex_color("56737a"), stroke_width:3
-      ray: Line, from:(0,0), to:(width,0), stroke:light, stroke_width:5
-      planet: Ellipse, at:(width,0), size:(11,11), color:ink
-      time: Text, at:(width+15,0), text_anchor:"left", text:format("{:.1} min",au*minutes_per_au), font_size:20, color:light
+      name: Text(planets[i]), at:(-17,0), text_anchor:"right", font_size:21, color:ink
+      path: Line((0,0), (width,0)), stroke:#56737a, stroke_width:3
+      ray: Line((0,0), (width,0)), stroke:light, stroke_width:5
+      planet: Circle(5.5), at:(width,0), color:ink
+      time: Text("{au*minutes_per_au:.1} min"), at:(width+15,0), text_anchor:"left", font_size:20, color:light
     }
     always {
       let reached = light_front(t) >= au
       row[i].ray.stroke_progress = if au > 0 { min(1,light_front(t)/au) } else { 0 }
       row[i].planet.color = if reached { light } else { ink }
-      row[i].time.color = if reached { light } else { hex_color("9fb6b8") }
+      row[i].time.color = if reached { light } else { #9fb6b8 }
     }
   }

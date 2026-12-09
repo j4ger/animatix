@@ -70,8 +70,19 @@ impl World {
             };
         }
         let caps = self.caps(id);
-        let field = schema.field_for_actor(&caps, self.actor_type(id));
+        let actor_type = self.actor_type(id);
+        let field = schema.field_for_actor(&caps, actor_type);
         self.read_property_value(id, field, time_ms)
+            .map(|value| {
+                if schema.name == "radius"
+                    && actor_type == "Ellipse"
+                    && let crate::timeline::PropertyValue::Vec2([rx, ry]) = value
+                {
+                    crate::timeline::PropertyValue::F32(rx.min(ry))
+                } else {
+                    value
+                }
+            })
             .or_else(|| match schema.name {
                 "bar_width" => self.bar_layout(id)?.spacing_property(schema.name),
                 "gap" => self

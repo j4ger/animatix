@@ -474,6 +474,10 @@ declare_property_descriptors! {
     // Optional exact GLB node selector stored with the imported Mesh3D asset.
     "node" => (Applicable::Actors(&["Mesh3D"]), String),
     "relative_to" => (Applicable::Actors(&["Snapshot"]), Generic, Actor),
+    "above" => (Applicable::Everything, Generic, Actor); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
+    "below" => (Applicable::Everything, Generic, Actor); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
+    "left_of" => (Applicable::Everything, Generic, Actor); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
+    "right_of" => (Applicable::Everything, Generic, Actor); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
 }
 
 /// The descriptor for `name`, when it is a built-in property.

@@ -111,12 +111,17 @@ pub struct TypeEnv {
 static STDLIB_BUILTINS: LazyLock<HashMap<&'static str, Type>> = LazyLock::new(|| {
     let mut table: HashMap<&'static str, Type> =
         NAMED_COLOR_NAMES.iter().map(|name| (*name, Type::Color)).collect();
-    // Numeric constants used as bare identifiers, plus the frame-time variable.
+    // Numeric constants used as bare identifiers, frame time, and canvas shortcuts.
     table.extend([
         ("pi", Type::Num),
         ("tau", Type::Num),
         ("e", Type::Num),
         ("t", Type::Num),
+        ("scene_width", Type::Num),
+        ("scene_height", Type::Num),
+        ("w", Type::Num),
+        ("h", Type::Num),
+        ("center", Type::Vec2),
     ]);
     table
 });

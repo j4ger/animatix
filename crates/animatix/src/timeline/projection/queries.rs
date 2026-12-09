@@ -60,13 +60,14 @@ impl Timeline {
             return false;
         };
         if !overrides.is_empty()
-            && let Some(value) = self
-                .world
-                .label(space)
-                .and_then(|label| overrides.get(label))
-                .and_then(|props| props.get("view"))
+            && let Some(props) = self.world.label(space).and_then(|label| overrides.get(label))
         {
-            return view_value(value).is_ok_and(|(_, inverse)| inverse > 0.);
+            if let Some(value) = props.get("view.distance") {
+                return matches!(value, Value::Num(d) if view::inverse_distance(*d).is_some());
+            }
+            if let Some(value) = props.get("view") {
+                return view_value(value).is_ok_and(|(_, inverse)| inverse > 0.);
+            }
         }
         self.world
             .geometry(space)

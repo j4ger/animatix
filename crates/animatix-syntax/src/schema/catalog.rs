@@ -3,6 +3,11 @@ use super::{
     PropertyValueKind, raw_property_types,
 };
 
+/// Built-in actor type aliases (e.g. `Circle` -> `Ellipse`).
+pub fn builtin_actor_aliases() -> &'static [&'static animatix_core::builtins::ActorAliasInfo] {
+    animatix_core::builtins::ACTOR_ALIASES
+}
+
 /// Built-in primitive metadata shared by runtime, GUI, and LSP tooling, derived
 /// from the `animatix-core::builtins` catalog.
 pub fn builtin_primitive_specs() -> Vec<PrimitiveSpec> {
@@ -143,8 +148,10 @@ pub fn property_specs() -> Vec<PropertySpec> {
 /// them so the analyzer does not flag `at`, `opacity`, `color`, etc. as unknown.
 pub fn common_property_names() -> &'static [&'static str] {
     &[
+        "above",
         "anchor",
         "at",
+        "below",
         "blend",
         "camera_follow",
         "contact_shadow",
@@ -152,6 +159,7 @@ pub fn common_property_names() -> &'static [&'static str] {
         "color",
         "height",
         "idle",
+        "left_of",
         "legend",
         "max_height",
         "max_item_width",
@@ -161,6 +169,7 @@ pub fn common_property_names() -> &'static [&'static str] {
         "opacity",
         "parallax",
         "position",
+        "right_of",
         "rotate_x",
         "rotate_y",
         "rotation",

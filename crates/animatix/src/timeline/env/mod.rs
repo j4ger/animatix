@@ -79,6 +79,7 @@ pub struct CapturedEnv(pub Arc<HashMap<String, Value>>);
 
 mod actor_bindings;
 mod actor_capture_value;
+mod canvas_builtins;
 mod captured;
 mod environment;
 mod errors;
@@ -87,6 +88,7 @@ mod object_path;
 mod value;
 
 pub(crate) use actor_capture_value::ActorCaptureRebinder;
+pub(crate) use canvas_builtins::CanvasBuiltinValues;
 pub use environment::Environment;
 pub(crate) use loop_scope::LoopScope;
 pub(crate) use value::ComponentMethodScope;

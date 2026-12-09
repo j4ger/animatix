@@ -53,8 +53,10 @@ impl CompletionContext {
                         _ => None,
                     });
                 let known_label = name.is_some_and(|name| symbols.labels.contains_key(name));
-                let property =
-                    name.is_some_and(|name| animatix_core::property::descriptor(name).is_some());
+                let property = name.is_some_and(|name| {
+                    animatix_core::property::descriptor(name).is_some()
+                        || matches!(name.as_str(), "src" | "extent")
+                });
                 if known_label
                     || !property && can_declare_child(tokens, byte, symbols, parent.as_deref())
                 {

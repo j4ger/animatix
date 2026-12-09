@@ -17,7 +17,9 @@ fn fresh_env_instance() -> u32 {
 pub struct Environment {
     pub(crate) overrides: EnvMap,
     /// Actor handles predeclared before the statement walk. Local writes shadow this layer.
-    seeded_actors: Option<Arc<EnvMap>>,
+    pub(super) seeded_actors: Option<Arc<EnvMap>>,
+    /// Low-priority built-in canvas geometry (`w`, `h`, `center`, `scene.*`).
+    pub(crate) canvas_defaults: Option<Arc<super::CanvasBuiltinValues>>,
     /// Reusable operand storage for the active prepared modifier program.
     pub(crate) modifier_locals: Vec<Option<Value>>,
     /// Read-only numeric input layer. It sits above global mutable overrides
@@ -36,7 +38,7 @@ pub struct Environment {
     /// function environments. Lookups filter this base to ActorRef values, so
     /// module functions can resolve authored scene actors without inheriting
     /// caller locals or copying the scene environment.
-    actor_ref_base: Option<Arc<EnvMap>>,
+    pub(super) actor_ref_base: Option<Arc<EnvMap>>,
     /// Callable contracts visible in this lexical environment. The shared
     /// table avoids cloning descriptor metadata into every frame environment.
     pub(crate) callable_descriptors:
@@ -90,6 +92,7 @@ impl Clone for Environment {
         Self {
             overrides: self.overrides.clone(),
             seeded_actors: self.seeded_actors.clone(),
+            canvas_defaults: self.canvas_defaults.clone(),
             modifier_locals: Vec::new(),
             runtime_inputs: self.runtime_inputs.clone(),
             base: self.base.clone(),
@@ -131,6 +134,7 @@ impl Environment {
         Environment {
             overrides: EnvMap::default(),
             seeded_actors: None,
+            canvas_defaults: None,
             modifier_locals: Vec::new(),
             runtime_inputs: None,
             base: None,
@@ -162,6 +166,7 @@ impl Environment {
         Environment {
             overrides: HashMap::with_capacity_and_hasher(capacity, Default::default()),
             seeded_actors: None,
+            canvas_defaults: None,
             modifier_locals: Vec::new(),
             runtime_inputs: None,
             base: None,
@@ -193,6 +198,7 @@ impl Environment {
         Environment {
             overrides: EnvMap::default(),
             seeded_actors: None,
+            canvas_defaults: None,
             modifier_locals: Vec::new(),
             runtime_inputs: None,
             base: Some(base),
@@ -365,6 +371,7 @@ impl Environment {
         self.host_globals = Arc::clone(&source.host_globals);
         self.component_method_tables = Arc::clone(&source.component_method_tables);
         self.actor_ref_base = source.actor_ref_base.clone();
+        self.canvas_defaults = source.canvas_defaults.clone();
         self.function_context = source.function_context.clone();
         self.source_path = source.source_path.clone();
         self.active_component_scope = None;
@@ -525,6 +532,7 @@ impl Environment {
             self.set(&name, value);
         }
         self.set_runtime_inputs(source.runtime_inputs.clone());
+        self.canvas_defaults = source.canvas_defaults.clone();
         self.frame_time_seconds = source.frame_time_seconds;
     }
 
@@ -584,6 +592,7 @@ impl Environment {
         self.spatial_domain = source.spatial_domain;
         self.component_method_tables = Arc::clone(&source.component_method_tables);
         self.actor_ref_base = source.actor_ref_base.clone().or_else(|| source.base.clone());
+        self.canvas_defaults = source.canvas_defaults.clone();
         self.active_component_scope = source.active_component_scope.clone();
         let mut callables = Vec::new();
         for (name, value) in &source.overrides {
@@ -661,6 +670,7 @@ impl Environment {
         self.bindings = [None, None];
         self.runtime_inputs = None;
         self.actor_ref_base = None;
+        self.canvas_defaults = None;
         self.frame_time_seconds = None;
         self.authored_t_binding = false;
         self.let_scopes.borrow_mut().clear();
@@ -756,71 +766,21 @@ impl Environment {
 
     /// Look up a variable by name, returning a clone.
     /// Checks lexical scopes → bindings → runtime inputs → overrides →
-    /// actor-only frozen base → general base, in that order.
+    /// actor-only frozen base → general base → canvas geometry defaults, in that order.
     pub fn get(&self, name: &str) -> Option<Value> {
-        {
-            let scopes = self.let_scopes.borrow();
-            for scope in scopes.iter().rev() {
-                for (k, v) in scope.iter().rev() {
-                    if k == name {
-                        return Some(v.clone());
-                    }
-                }
-            }
-        }
-        for binding in self.bindings.iter().flatten() {
-            if binding.0 == name {
-                return Some(binding.1.clone());
-            }
-        }
-        if let Some(value) = self.runtime_inputs.as_ref().and_then(|inputs| inputs.get(name)) {
-            return Some(value.clone());
-        }
-        self.overrides
-            .get(name)
-            .or_else(|| self.seeded_actors.as_ref().and_then(|actors| actors.get(name)))
-            .cloned()
-            .or_else(|| {
-                self.actor_ref_base
-                    .as_ref()
-                    .and_then(|base| base.get(name))
-                    .filter(|value| matches!(value, Value::ActorRef(_)))
-                    .cloned()
-            })
-            .or_else(|| self.base.as_ref().and_then(|base| base.get(name).cloned()))
+        self.get_excluding_canvas(name)
+            .or_else(|| self.canvas_defaults.as_ref().and_then(|canvas| canvas.get(name)).cloned())
     }
 
     /// Look up a variable by name, returning a reference (zero-copy).
     /// Checks bindings → runtime inputs → overrides → actor-only frozen base
-    /// → general base, in that order.
+    /// → general base → canvas geometry defaults, in that order.
     ///
     /// NOTE: LetChain scopes (`push_let_scope`) are deliberately invisible
-    /// here — this method cannot return a reference into the `RefCell`. All
-    /// current callers are presence-only tests that run strictly outside any
-    /// active LetChain scope; the tripwire below keeps that invariant loud.
+    /// here — this method cannot return a reference into the `RefCell`.
     pub fn get_ref(&self, name: &str) -> Option<&Value> {
-        debug_assert!(
-            self.let_scopes.borrow().is_empty(),
-            "get_ref called while a LetChain scope is active — scoped values are              invisible by reference; use get() instead (looking up '{name}')"
-        );
-        for binding in self.bindings.iter().flatten() {
-            if binding.0 == name {
-                return Some(&binding.1);
-            }
-        }
-        if let Some(value) = self.runtime_inputs.as_ref().and_then(|inputs| inputs.get(name)) {
-            return Some(value);
-        }
-        self.overrides
-            .get(name)
-            .or_else(|| self.seeded_actors.as_ref().and_then(|actors| actors.get(name)))
-            .or_else(|| {
-                self.actor_ref_base
-                    .as_ref()
-                    .and_then(|base| base.get(name))
-                    .filter(|value| matches!(value, Value::ActorRef(_)))
-            })
-            .or_else(|| self.base.as_ref().and_then(|b| b.get(name)))
+        self.get_ref_excluding_canvas(name)
+            .or_else(|| self.canvas_defaults.as_ref().and_then(|canvas| canvas.get(name)))
     }
 
     /// Look up a dotted path like `p.x`, first as an injected key and then by

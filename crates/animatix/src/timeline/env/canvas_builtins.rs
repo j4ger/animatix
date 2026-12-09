@@ -1,0 +1,138 @@
+//! Low-priority built-in canvas geometry globals (`w`, `h`, `center`, and
+//! `scene.<anchor>`). Any `let`, parameter, actor, CLI override, or
+//! `runtime_inputs` binding shadows these cleanly.
+
+use std::sync::Arc;
+
+use super::{Environment, Value};
+
+/// Precomputed logical canvas values for a fixed `(width, height)`.
+#[derive(Clone, Debug)]
+pub(crate) struct CanvasBuiltinValues {
+    w: Value,
+    h: Value,
+    center: Value,
+    top_left: Value,
+    top: Value,
+    top_right: Value,
+    left: Value,
+    right: Value,
+    bottom_left: Value,
+    bottom: Value,
+    bottom_right: Value,
+}
+
+impl CanvasBuiltinValues {
+    /// Construct canvas geometry values for logical pixel dimensions `(width, height)`.
+    pub(crate) fn new(width: u32, height: u32) -> Self {
+        let w = f64::from(width);
+        let h = f64::from(height);
+        let cx = w / 2.0;
+        let cy = h / 2.0;
+        Self {
+            w: Value::Num(w),
+            h: Value::Num(h),
+            center: Value::Vec2([cx, cy]),
+            top_left: Value::Vec2([0.0, 0.0]),
+            top: Value::Vec2([cx, 0.0]),
+            top_right: Value::Vec2([w, 0.0]),
+            left: Value::Vec2([0.0, cy]),
+            right: Value::Vec2([w, cy]),
+            bottom_left: Value::Vec2([0.0, h]),
+            bottom: Value::Vec2([cx, h]),
+            bottom_right: Value::Vec2([w, h]),
+        }
+    }
+
+    /// Look up one built-in canvas geometry value by name.
+    pub(crate) fn get(&self, name: &str) -> Option<&Value> {
+        Some(match name {
+            "w" => &self.w,
+            "h" => &self.h,
+            "center" | "scene.center" => &self.center,
+            "scene.top_left" => &self.top_left,
+            "scene.top" => &self.top,
+            "scene.top_right" => &self.top_right,
+            "scene.left" => &self.left,
+            "scene.right" => &self.right,
+            "scene.bottom_left" => &self.bottom_left,
+            "scene.bottom" => &self.bottom,
+            "scene.bottom_right" => &self.bottom_right,
+            _ => return None,
+        })
+    }
+}
+
+impl Environment {
+    /// Install default `w`, `h`, `center`, and `scene.*` geometry values for `(width, height)`.
+    pub(crate) fn set_canvas_defaults(&mut self, width: u32, height: u32) {
+        self.canvas_defaults = Some(Arc::new(CanvasBuiltinValues::new(width, height)));
+        self.mark_mutated();
+    }
+
+    /// Look up a variable by name across authored/host layers, skipping low-priority canvas defaults.
+    pub(crate) fn get_excluding_canvas(&self, name: &str) -> Option<Value> {
+        {
+            let scopes = self.let_scopes.borrow();
+            for scope in scopes.iter().rev() {
+                for (k, v) in scope.iter().rev() {
+                    if k == name {
+                        return Some(v.clone());
+                    }
+                }
+            }
+        }
+        for binding in self.bindings.iter().flatten() {
+            if binding.0 == name {
+                return Some(binding.1.clone());
+            }
+        }
+        if let Some(value) = self.runtime_inputs.as_ref().and_then(|inputs| inputs.get(name)) {
+            return Some(value.clone());
+        }
+        self.overrides
+            .get(name)
+            .or_else(|| self.seeded_actors.as_ref().and_then(|actors| actors.get(name)))
+            .cloned()
+            .or_else(|| {
+                self.actor_ref_base
+                    .as_ref()
+                    .and_then(|base| base.get(name))
+                    .filter(|value| matches!(value, Value::ActorRef(_)))
+                    .cloned()
+            })
+            .or_else(|| self.base.as_ref().and_then(|base| base.get(name).cloned()))
+    }
+
+    /// Borrow a variable by name across authored/host layers, skipping low-priority canvas defaults.
+    pub(crate) fn get_ref_excluding_canvas(&self, name: &str) -> Option<&Value> {
+        debug_assert!(
+            self.let_scopes.borrow().is_empty(),
+            "get_ref called while a LetChain scope is active — scoped values are \
+             invisible by reference; use get() instead (looking up '{name}')"
+        );
+        for binding in self.bindings.iter().flatten() {
+            if binding.0 == name {
+                return Some(&binding.1);
+            }
+        }
+        if let Some(value) = self.runtime_inputs.as_ref().and_then(|inputs| inputs.get(name)) {
+            return Some(value);
+        }
+        self.overrides
+            .get(name)
+            .or_else(|| self.seeded_actors.as_ref().and_then(|actors| actors.get(name)))
+            .or_else(|| {
+                self.actor_ref_base
+                    .as_ref()
+                    .and_then(|base| base.get(name))
+                    .filter(|value| matches!(value, Value::ActorRef(_)))
+            })
+            .or_else(|| self.base.as_ref().and_then(|b| b.get(name)))
+    }
+
+    /// Whether a built-in canvas variable name (`w`, `h`, `center`) is shadowed by an authored binding.
+    pub(crate) fn is_canvas_builtin_shadowed(&self, name: &str) -> bool {
+        self.get_excluding_canvas(name).is_some()
+    }
+}

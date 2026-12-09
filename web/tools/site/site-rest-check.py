@@ -92,15 +92,32 @@ def timeline_info(path: pathlib.Path) -> tuple[float, list[tuple[float, float, i
     and sampling the cross-fade would call the walkthrough's densest act the
     closing scene's plateau.
     """
-    out = subprocess.run(
-        [str(BIN), "timeline", str(path)], capture_output=True, text=True
-    ).stdout
+    out = (
+        subprocess.run([str(BIN), "timeline", str(path)], capture_output=True, text=True).stdout
+        if BIN.is_file()
+        else ""
+    )
     total = 0.0
     if m := re.search(r"total:\s*([\d.]+)s", out):
         total = float(m.group(1))
+    if total <= 0 and BIN.is_file():
+        proc = subprocess.run(
+            [str(BIN), "measure", str(path), "--format", "json", "--render", "never", "--times", "0"],
+            capture_output=True, text=True,
+        )
+        if proc.returncode == 0 and proc.stdout:
+            try:
+                data = json.loads(proc.stdout)
+                dur = (data.get("target") or {}).get("duration_s")
+                if isinstance(dur, (int, float)) and dur > 0:
+                    total = float(dur)
+            except ValueError:
+                pass
     if total <= 0:
-        m = re.search(r"duration:\s*([0-9.]+)", path.read_text())
-        total = float(m.group(1)) if m else 0.0
+        m = re.search(r"\bduration:\s*([0-9.]+)\s*(ms|s)?\b", path.read_text())
+        if m:
+            val = float(m.group(1))
+            total = val / 1000.0 if m.group(2) == "ms" else val
     scenes = []
     for start, length, tail in re.findall(
         r"(?m)^\s*\d+\s+\S+\s+([\d.]+)\s+([\d.]+)\s+(.*)$", out
@@ -110,8 +127,150 @@ def timeline_info(path: pathlib.Path) -> tuple[float, list[tuple[float, float, i
     return total, scenes
 
 
+_CUE_ABS_RE = re.compile(r"^\s*#((?:\d+(?:\.\d+)?|\.\d+)(ms|s))\b(?:\s*\[([^\]]*)\])?\s*(?://.*)?$")
+_CUE_REL_PREV_RE = re.compile(r"^\s*#\+(\d+(?:\.\d+)?|\.\d+)(ms|s)\b(?:\s*\[([^\]]*)\])?\s*(?://.*)?$")
+_CUE_REL_END_RE = re.compile(r"^\s*#>(?:(-)?((?:\d+(?:\.\d+)?|\.\d+)(ms|s)))?(?:\s*\[([^\]]*)\])?\s*(?://.*)?$")
+_DUR_TOKEN_RE = re.compile(r"^((?:\d+(?:\.\d+)?|\.\d+))(ms|s)$")
+
+
+def _to_ms(raw: str, unit: str) -> int:
+    return round(float(raw) * (1 if unit == "ms" else 1000))
+
+
+def _strip_comment(line: str) -> str:
+    quote: str | None = None
+    escaped = False
+    for idx, ch in enumerate(line):
+        if quote is not None:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch in ('"', "'"):
+            quote = ch
+        elif ch == "/" and line[idx + 1 : idx + 2] == "/":
+            return line[:idx]
+    return line
+
+
+def _parse_modifier_bracket(bracket: str) -> tuple[int | None, int]:
+    dur_ms: int | None = None
+    delay_ms = 0
+    for part in bracket.split(","):
+        item = part.strip()
+        if not item:
+            continue
+        if ":" in item:
+            key, val = (s.strip() for s in item.split(":", 1))
+            if key == "duration" and (m := _DUR_TOKEN_RE.match(val)):
+                dur_ms = _to_ms(m.group(1), m.group(2))
+            elif key == "delay" and (m := _DUR_TOKEN_RE.match(val)):
+                delay_ms = _to_ms(m.group(1), m.group(2))
+        elif dur_ms is None and (m := _DUR_TOKEN_RE.match(item)):
+            dur_ms = _to_ms(m.group(1), m.group(2))
+    return dur_ms, delay_ms
+
+
+def _extract_statement_timing(line: str, block_default_dur_ms: int | None) -> tuple[int, int] | None:
+    code = _strip_comment(line).strip()
+    if not code:
+        return None
+    if code.endswith("]"):
+        depth = 0
+        quote: str | None = None
+        escaped = False
+        open_idx = -1
+        for idx, ch in enumerate(code):
+            if quote is not None:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == quote:
+                    quote = None
+            elif ch in ('"', "'"):
+                quote = ch
+            elif ch == "[":
+                if depth == 0:
+                    open_idx = idx
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+        if depth == 0 and open_idx >= 0:
+            before = code[:open_idx].rstrip()
+            if "=" in before or before.endswith(")"):
+                dur_ms, delay_ms = _parse_modifier_bracket(code[open_idx + 1 : -1])
+                return (dur_ms if dur_ms is not None else (block_default_dur_ms or 0)), delay_ms
+    dur_m = re.search(r"\bduration\s*:\s*((?:\d+(?:\.\d+)?|\.\d+))(ms|s)\b", code)
+    delay_m = re.search(r"\bdelay\s*:\s*((?:\d+(?:\.\d+)?|\.\d+))(ms|s)\b", code)
+    if dur_m or delay_m:
+        dur_ms = _to_ms(dur_m.group(1), dur_m.group(2)) if dur_m else (block_default_dur_ms or 0)
+        delay_ms = _to_ms(delay_m.group(1), delay_m.group(2)) if delay_m else 0
+        return dur_ms, delay_ms
+    if block_default_dur_ms is not None and ("=" in code or code.endswith(")")):
+        return block_default_dur_ms, 0
+    return None
+
+
 def beats(path: pathlib.Path) -> list[float]:
-    return sorted({float(t) for t in re.findall(r"(?m)^#([0-9.]+)s", path.read_text())})
+    times: set[float] = set()
+    prev_start_ms = 0
+    prev_max_end_ms = 0
+    active_start_ms: int | None = None
+    active_max_end_ms = 0
+    active_default_dur_ms: int | None = None
+    in_multiline: str | None = None
+
+    for line in path.read_text().splitlines():
+        stripped = line.strip()
+        if in_multiline is not None:
+            if in_multiline in stripped:
+                in_multiline = None
+            continue
+        if "$$" in stripped and stripped.count("$$") % 2 == 1:
+            in_multiline = "$$"
+        elif 'r#"' in stripped and '"#' not in stripped:
+            in_multiline = '"#'
+
+        start_ms: int | None = None
+        bracket: str | None = None
+        if m := _CUE_ABS_RE.match(line):
+            raw = m.group(1)
+            unit = m.group(2)
+            start_ms = _to_ms(raw[: -len(unit)], unit)
+            bracket = m.group(3)
+        elif m := _CUE_REL_PREV_RE.match(line):
+            start_ms = prev_start_ms + _to_ms(m.group(1), m.group(2))
+            bracket = m.group(3)
+        elif m := _CUE_REL_END_RE.match(line):
+            prev_end = active_max_end_ms if active_start_ms is not None else prev_max_end_ms
+            if m.group(2):
+                raw = m.group(2)
+                unit = m.group(3)
+                offset_ms = _to_ms(raw[: -len(unit)], unit)
+                start_ms = max(0, prev_end + (-offset_ms if m.group(1) == "-" else offset_ms))
+            else:
+                start_ms = max(0, prev_end)
+            bracket = m.group(4)
+
+        if start_ms is not None:
+            if active_start_ms is not None:
+                prev_start_ms = active_start_ms
+                prev_max_end_ms = active_max_end_ms
+            active_start_ms = start_ms
+            active_max_end_ms = start_ms
+            active_default_dur_ms = _parse_modifier_bracket(bracket)[0] if bracket else None
+            times.add(round(start_ms / 1000.0, 4))
+            continue
+
+        if active_start_ms is not None:
+            if timing := _extract_statement_timing(line, active_default_dur_ms):
+                dur_ms, delay_ms = timing
+                active_max_end_ms = max(active_max_end_ms, active_start_ms + delay_ms + dur_ms)
+
+    return sorted(times)
 
 
 def measure(path: pathlib.Path, times: list[float]) -> dict[float, float]:

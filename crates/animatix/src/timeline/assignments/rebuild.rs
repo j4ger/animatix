@@ -32,6 +32,15 @@ pub(super) fn handle_size_assignment(
                 None => geometry.size.last(default_size),
             }
         },
+        "radius" => {
+            let mut s = geometry.size.last(default_size);
+            if let Some(v) = evaluate_expr_with_lookup_diagnostic(value, env, diagnostics, subject)
+            {
+                let r = v.as_num() as f32;
+                s = [r, r];
+            }
+            s
+        },
         "radius_x" => {
             let mut s = geometry.size.last(default_size);
             s[0] = evaluate_expr_with_lookup_diagnostic(value, env, diagnostics, subject)

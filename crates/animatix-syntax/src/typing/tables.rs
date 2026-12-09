@@ -33,9 +33,13 @@ fn function_type(arity: usize, result: Type) -> Type {
 /// `rect.code` or `rect.standoff` must not type-check. It also keeps the type
 /// the table declares, such as `Color` for `color` and `stroke`.
 pub fn property_type(actor_type: &str, property: &str) -> Option<Type> {
-    known_property_types()
-        .get(&(actor_type.to_string(), property.to_string()))
-        .cloned()
+    let table = known_property_types();
+    if let Some(ty) = table.get(&(actor_type.to_string(), property.to_string())) {
+        return Some(ty.clone());
+    }
+    let canonical_ty = animatix_core::builtins::canonical_actor_type(actor_type);
+    let canonical_prop = animatix_core::builtins::canonical_property_alias(actor_type, property);
+    table.get(&(canonical_ty.to_string(), canonical_prop.to_string())).cloned()
 }
 
 /// Known property types per `(actor_type, property)` pair.
@@ -67,6 +71,30 @@ pub fn known_property_types() -> &'static HashMap<(String, String), Type> {
                 map.insert((actor_type.to_string(), spec.name.to_string()), ty);
             }
         }
+        // Property aliases (`src` -> `url` on Image/Svg, `extent` -> `size` on Rect/Ellipse).
+        for (actor_ty, alias_prop, canonical_prop) in [
+            ("Image", "src", "url"),
+            ("Svg", "src", "url"),
+            ("Rect", "extent", "size"),
+            ("Ellipse", "extent", "size"),
+        ] {
+            if let Some(ty) = map.get(&(actor_ty.to_string(), canonical_prop.to_string())).cloned()
+            {
+                map.insert((actor_ty.to_string(), alias_prop.to_string()), ty);
+            }
+        }
+        // Built-in actor type aliases (e.g. `Circle` -> `Ellipse`) inherit all properties.
+        for alias in animatix_core::builtins::ACTOR_ALIASES {
+            let inherited: Vec<(String, Type)> = map
+                .iter()
+                .filter_map(|((ty, prop), prop_ty)| {
+                    (ty == alias.target_type).then(|| (prop.clone(), prop_ty.clone()))
+                })
+                .collect();
+            for (prop, prop_ty) in inherited {
+                map.insert((alias.alias_name.to_string(), prop), prop_ty);
+            }
+        }
         map
     })
 }
@@ -85,6 +113,22 @@ pub fn known_properties() -> &'static HashMap<String, Vec<String>> {
                 if !properties.iter().any(|existing| existing == spec.name) {
                     properties.push(spec.name.to_string());
                 }
+            }
+        }
+        for (actor_ty, alias_prop) in [
+            ("Image", "src"),
+            ("Svg", "src"),
+            ("Rect", "extent"),
+            ("Ellipse", "extent"),
+        ] {
+            let properties = map.entry(actor_ty.to_string()).or_default();
+            if !properties.iter().any(|existing| existing == alias_prop) {
+                properties.push(alias_prop.to_string());
+            }
+        }
+        for alias in animatix_core::builtins::ACTOR_ALIASES {
+            if let Some(target_props) = map.get(alias.target_type).cloned() {
+                map.insert(alias.alias_name.to_string(), target_props);
             }
         }
         map

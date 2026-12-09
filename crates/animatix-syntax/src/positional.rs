@@ -1,0 +1,135 @@
+//! Shared actor positional-argument resolution, actor/property alias
+//! normalization, and direct-assignment error wording.
+//!
+//! Used uniformly by component expansion, type checking, semantic diagnostics,
+//! and the timeline builder so positional binding rules cannot drift across
+//! compiler layers.
+
+use crate::ast::{ParamDef, PositionalArg, Property, Span};
+use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+
+/// Resolve an actor declaration's positional arguments against either a custom
+/// component's declared parameters or the built-in schema's `positional_keys`.
+///
+/// Returns `(resolved_props, diagnostics)` where positional-derived properties
+/// precede authored named properties.
+pub fn resolve_actor_positional_args(
+    ty: &str,
+    positional_args: &[PositionalArg],
+    named_props: &[Property],
+    component_params: Option<&[ParamDef]>,
+    subject: &str,
+    decl_span: Option<Span>,
+    phase: DiagnosticPhase,
+) -> (Vec<Property>, Vec<Diagnostic>) {
+    if positional_args.is_empty() {
+        return (named_props.to_vec(), Vec::new());
+    }
+
+    let keys: Option<Vec<&str>> = if let Some(params) = component_params {
+        Some(params.iter().map(|param| param.name.as_str()).collect())
+    } else {
+        animatix_core::builtins::positional_keys_for_type(ty).map(|keys| keys.to_vec())
+    };
+
+    let Some(keys) = keys else {
+        return (named_props.to_vec(), Vec::new());
+    };
+
+    let mut diagnostics = Vec::new();
+    let mut resolved = Vec::with_capacity(positional_args.len() + named_props.len());
+
+    if positional_args.len() > keys.len() {
+        let message = if keys.is_empty() {
+            format!("'{ty}' does not accept positional arguments; pass named properties instead")
+        } else {
+            format!(
+                "'{ty}' accepts at most {} positional argument(s) ({}), got {}",
+                keys.len(),
+                keys.join(", "),
+                positional_args.len()
+            )
+        };
+        let extra_span = positional_args.get(keys.len()).and_then(|arg| arg.span);
+        diagnostics.push(
+            Diagnostic::error(DiagnosticCode::InvalidPropertyValue, phase, message)
+                .with_subject(subject.to_string())
+                .with_ast_span(decl_span)
+                .with_byte_span(extra_span),
+        );
+    }
+
+    for (idx, arg) in positional_args.iter().enumerate() {
+        let Some(&key) = keys.get(idx) else {
+            break;
+        };
+        let canonical_key = if component_params.is_some() {
+            key
+        } else {
+            animatix_core::builtins::canonical_property_alias(ty, key)
+        };
+        if let Some(duplicate) = named_props.iter().find(|prop| {
+            let prop_canonical = if component_params.is_some() {
+                prop.name.as_str()
+            } else {
+                animatix_core::builtins::canonical_property_alias(ty, &prop.name)
+            };
+            prop_canonical == canonical_key
+        }) {
+            let message = if duplicate.name == key {
+                format!("Property '{key}' on '{ty}' is specified both positionally and by name")
+            } else {
+                format!(
+                    "Property '{key}' on '{ty}' is specified both positionally and by alias '{}'",
+                    duplicate.name
+                )
+            };
+            diagnostics.push(
+                Diagnostic::error(DiagnosticCode::InvalidPropertyValue, phase, message)
+                    .with_subject(format!("{subject}.{key}"))
+                    .with_ast_span(decl_span)
+                    .with_byte_span(duplicate.value_span.or(arg.span)),
+            );
+        }
+        resolved.push(Property {
+            name: key.to_string(),
+            value: arg.value.clone(),
+            value_span: arg.span,
+            trailing_comment: None,
+        });
+    }
+
+    resolved.extend(named_props.iter().cloned());
+    (resolved, diagnostics)
+}
+
+/// Lower built-in actor aliases (e.g. `Circle` -> `Ellipse`) and canonicalize
+/// property aliases (`src` -> `url`, `extent` -> `size`) for a built-in actor
+/// declaration.
+pub fn normalize_actor_decl_type_and_props(
+    ty: &str,
+    mut props: Vec<Property>,
+) -> (String, Vec<Property>) {
+    for prop in &mut props {
+        let canonical = animatix_core::builtins::canonical_property_alias(ty, &prop.name);
+        if canonical != prop.name {
+            prop.name = canonical.to_string();
+        }
+    }
+    let canonical_ty = animatix_core::builtins::canonical_actor_type(ty).to_string();
+    (canonical_ty, props)
+}
+
+/// Format the canonical PRD R3.3 diagnostic for direct assignment to an actor
+/// or component without a default `value_prop`.
+pub fn direct_assign_unsupported_message(target_key: &str, is_component: bool) -> String {
+    if is_component {
+        format!(
+            "{target_key} does not support direct assignment; specify a property like {target_key}.at or {target_key}.size, or declare `pub default` on its component"
+        )
+    } else {
+        format!(
+            "{target_key} does not support direct assignment; specify a property like {target_key}.at or {target_key}.size"
+        )
+    }
+}

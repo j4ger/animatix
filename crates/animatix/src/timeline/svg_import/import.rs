@@ -200,6 +200,7 @@ pub(crate) fn children_stmts_to_inline(stmts: &[Stmt]) -> Vec<crate::ast::Inline
             if let Stmt::ActorDecl {
                 label,
                 ty,
+                positional_args,
                 props,
                 modifiers,
                 children,
@@ -212,6 +213,7 @@ pub(crate) fn children_stmts_to_inline(stmts: &[Stmt]) -> Vec<crate::ast::Inline
                     label: label.clone(),
                     array_index: None,
                     ty: ty.clone(),
+                    positional_args: positional_args.clone(),
                     props: props.clone(),
                     modifiers: modifiers.clone(),
                     children: children.clone(),

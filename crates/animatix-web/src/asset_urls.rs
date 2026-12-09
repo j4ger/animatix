@@ -6,7 +6,7 @@
 //! recursion to [`animatix_syntax::walk`] so new body-bearing statements are
 //! covered automatically; only inline container items need the extra walker.
 
-use animatix_syntax::ast::{Expr, InlineItem, Property, Stmt};
+use animatix_syntax::ast::{Expr, InlineItem, PositionalArg, Property, Stmt};
 use animatix_syntax::parser::parse_source;
 use animatix_syntax::walk::{walk_inline_items, walk_stmts};
 
@@ -17,19 +17,30 @@ pub fn collect_asset_urls(stmts: &[Stmt]) -> Vec<String> {
     walk_stmts(stmts, &mut |stmt| {
         if let Stmt::ActorDecl {
             ty,
+            positional_args,
             props,
             children,
             ..
         } = stmt
         {
-            push_actor_url(ty, props, &mut urls);
+            push_actor_url(ty, positional_args, props, &mut urls);
             // `walk_stmts` only descends into statement bodies; container
             // children are an inline-item tree of their own.
             walk_inline_items(children, &mut |item| {
-                if let InlineItem::Anonymous { ty, props, .. }
-                | InlineItem::Labeled { ty, props, .. } = item
+                if let InlineItem::Anonymous {
+                    ty,
+                    positional_args,
+                    props,
+                    ..
+                }
+                | InlineItem::Labeled {
+                    ty,
+                    positional_args,
+                    props,
+                    ..
+                } = item
                 {
-                    push_actor_url(ty, props, &mut urls);
+                    push_actor_url(ty, positional_args, props, &mut urls);
                 }
             });
         }
@@ -45,14 +56,21 @@ pub fn collect_asset_urls_from_source(source: &str) -> Vec<String> {
     ast.as_deref().map(collect_asset_urls).unwrap_or_default()
 }
 
-fn push_actor_url(ty: &str, props: &[Property], urls: &mut Vec<String>) {
+fn push_actor_url(
+    ty: &str,
+    positional_args: &[PositionalArg],
+    props: &[Property],
+    urls: &mut Vec<String>,
+) {
     if !matches!(ty, "Image" | "Svg") {
         return;
     }
-    let Some(prop) = props.iter().find(|prop| prop.name == "url") else {
-        return;
-    };
-    let Expr::Str(url) = &prop.value else {
+    let expr = props
+        .iter()
+        .find(|prop| matches!(prop.name.as_str(), "url" | "src"))
+        .map(|prop| &prop.value)
+        .or_else(|| positional_args.first().map(|arg| &arg.value));
+    let Some(Expr::Str(url)) = expr else {
         return;
     };
     if !url.is_empty() && !urls.iter().any(|seen| seen == url) {

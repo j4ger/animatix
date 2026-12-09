@@ -1,46 +1,46 @@
 import "../templates/films/cylinder.amx"
 
-config { canvas_size:(800,450), duration:16 }
+config { canvas: (800, 450), duration: 16 }
 let stroke_mm = 42
 
 #0s
   scene.background_color = bench
-  press: CylinderBench, travel_mm:stroke_mm
+  press: CylinderBench(stroke_mm)
 
 fn move_to_depth(depth: Num, travel: Duration) {
   return fit_duration(animation: #{
-    press.model.moving.xyz = (0,0,-depth) [1s, ease:ease_in_out]
-    press.drawing.slider.at = (0,depth) [1s, ease:ease_in_out]
+    press.model.moving.xyz = (0,0,-depth) [1s, in_out]
+    press.drawing.slider.at = (0,depth) [1s, in_out]
   }, duration:travel)
 }
 
 #0.8s
-  move_to_depth(depth:stroke_mm, travel:1.25s)
+  move_to_depth(stroke_mm, 1.25s)
 #2.8s
-  move_to_depth(depth:0, travel:1.25s)
+  move_to_depth(0, 1.25s)
 #4.5s
   // Turn toward the open side while the sleeve is being sectioned.
-  press.model.view = ortho(azimuth_deg:-77,pitch_deg:8) [1.8s, ease:ease_in_out]
-  press.model.scale = 1.82 [1.8s, ease:ease_in_out]
-  press.model.at = (302,228) [1.8s, ease:ease_in_out]
-  press.drawing.opacity = 0.56 [0.65s, ease:ease_in_out]
+  press.model.view = ortho(-77, 8) [1.8s, in_out]
+  press.model.scale = 1.82 [1.8s, in_out]
+  press.model.at = (302,228) [1.8s, in_out]
+  press.drawing.opacity = 0.56 [0.65s, in_out]
   press.caption.text = "Cut the housing open."
   press.drawing.slider.disk_face.opacity = 1 [1.8s]
-  press.model.section_offset = open_cut [1.8s, ease:ease_in_out]
+  press.model.section_offset = open_cut [1.8s, in_out]
 #7s
   press.caption.text = "The piston is fixed to the rod."
-  move_to_depth(depth:stroke_mm, travel:1.8s)
+  move_to_depth(stroke_mm, 1.8s)
 #9s
-  press.model.view = bench_view [1.65s, ease:ease_in_out]
-  press.model.scale = model_scale [1.65s, ease:ease_in_out]
-  press.model.at = model_center [1.65s, ease:ease_in_out]
-  press.drawing.opacity = 1 [0.8s, ease:ease_in_out]
+  press.model.view = bench_view [1.65s, in_out]
+  press.model.scale = model_scale [1.65s, in_out]
+  press.model.at = model_center [1.65s, in_out]
+  press.drawing.opacity = 1 [0.8s, in_out]
 #10s
-  move_to_depth(depth:0, travel:1.4s)
-#11.4s
+  move_to_depth(0, 1.4s)
+#>
   press.drawing.original.opacity = 1 [0.4s]
 #12.5s
-  move_to_depth(depth:stroke_mm, travel:1.5s)
-#14s
+  move_to_depth(stroke_mm, 1.5s)
+#>
   press.drawing.gauge.opacity = 1 [0.3s]
-  press.caption.text = format("Both travel the same {} mm.",stroke_mm)
+  press.caption.text = "Both travel the same {stroke_mm} mm."

@@ -24,9 +24,15 @@ pub fn hover_at(
     let range = Some(utf16_range_from_index(&index, token.span));
 
     match &token.kind {
-        TokenKind::Str(_) | TokenKind::Math(_) => {
+        TokenKind::Str(_) | TokenKind::RawStr(_) | TokenKind::Math(_) => {
             return Some(HoverInfo {
                 contents: format!("**String** `{}`", text),
+                range,
+            });
+        },
+        TokenKind::HexColor(_) => {
+            return Some(HoverInfo {
+                contents: format!("**Color** `{}`", text),
                 range,
             });
         },
@@ -77,6 +83,37 @@ pub fn hover_at(
             range,
         });
     }
+    if let Some(info) = symbols.components.get(text) {
+        let params_str = info
+            .params
+            .iter()
+            .map(|p| match &p.param_type {
+                Some(ty) => format!("{}: {:?}", p.name, ty),
+                None => p.name.clone(),
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut contents = format!("**Component** `{}`\n\nParameters: ({})", text, params_str);
+        if let Some(default_prop) = &info.default_prop {
+            contents.push_str(&format!("\n\nDefault property: `{}`", default_prop.export_name));
+        }
+        if !info.public_props.is_empty() {
+            let exports = info
+                .public_props
+                .iter()
+                .map(|p| {
+                    if p.is_default {
+                        format!("`{}` (default)", p.export_name)
+                    } else {
+                        format!("`{}`", p.export_name)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            contents.push_str(&format!("\n\nPublic properties: {}", exports));
+        }
+        return Some(HoverInfo { contents, range });
+    }
     if symbols.types.contains(text) {
         if let Some(primitive) =
             manifest.primitives.iter().find(|primitive| primitive.type_name == text)
@@ -92,8 +129,17 @@ pub fn hover_at(
             });
         }
         let doc = symbols.doc_of(text).unwrap_or("Unknown type.");
+        let mut details = vec![format!("**Type** `{}`\n\n{}", text, doc)];
+        if let Some(keys) = animatix_core::builtins::positional_keys_for_type(text)
+            && !keys.is_empty()
+        {
+            details.push(format!("Positional: `{}({})`", text, keys.join(", ")));
+        }
+        if let Some(prop) = animatix_core::builtins::value_prop_for_type(text) {
+            details.push(format!("Primary property: `{}`", prop));
+        }
         return Some(HoverInfo {
-            contents: format!("**Type** `{}`\n\n{}", text, doc),
+            contents: details.join("\n\n"),
             range,
         });
     }
@@ -127,22 +173,6 @@ pub fn hover_at(
                 text,
                 animatix_syntax::builtins::keyword_documentation(text)
             ),
-            range,
-        });
-    }
-    if symbols.components.contains_key(text) {
-        let info = &symbols.components[text];
-        let params_str = info
-            .params
-            .iter()
-            .map(|p| match &p.param_type {
-                Some(ty) => format!("{}: {:?}", p.name, ty),
-                None => p.name.clone(),
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Some(HoverInfo {
-            contents: format!("**Component** `{}`\n\nParameters: ({})", text, params_str),
             range,
         });
     }

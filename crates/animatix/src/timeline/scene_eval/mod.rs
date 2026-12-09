@@ -19,8 +19,7 @@ mod validate_math;
 
 use super::{
     DEFAULT_LAYOUT_HALF_SIZE, DebugRenderOptions, EntityId, EvalError, PlacementMode,
-    PositionBinding, SceneDimensions, Timeline, TrackAccessor, Value, VelloPath,
-    resolve_bound_position,
+    SceneDimensions, Timeline, TrackAccessor, Value, VelloPath,
 };
 use crate::renderer::types::TextPath;
 

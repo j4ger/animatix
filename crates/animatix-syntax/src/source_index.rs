@@ -213,7 +213,11 @@ mod tests {
                 value: Expr::Num(0.0),
                 span: None,
             },
-            Stmt::Expr(crate::ast::Expr::call("move", vec![Expr::Ident("btn".to_string())]), None),
+            Stmt::Expr {
+                expr: crate::ast::Expr::call("move", vec![Expr::Ident("btn".to_string())]),
+                modifiers: Vec::new(),
+                span: None,
+            },
         ];
 
         let index = SourceIndex::build(&stmts);
@@ -262,6 +266,7 @@ mod tests {
         let stmts = vec![Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: vec![actor_with_props(
                 "card",
                 "Rect",

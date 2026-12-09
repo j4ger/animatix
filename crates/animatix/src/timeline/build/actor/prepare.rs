@@ -298,6 +298,21 @@ impl Timeline {
         };
         let props_ref: &[Property] = &mapped_props;
 
+        let defer_extract =
+            !primitive.is_graph_host() && ty == "Group" && has_component_body(children);
+        if defer_extract {
+            return Some(self.prepare_component_group_actor_build(
+                label,
+                ty,
+                caps,
+                primitive,
+                props_ref,
+                children,
+                time_ms,
+                diagnostics,
+            ));
+        }
+
         let extracted = self.extract_actor_properties(label, ty, props_ref, time_ms, diagnostics);
 
         if primitive.is_graph_host() {
@@ -327,6 +342,17 @@ impl Timeline {
             );
         }
 
+        self.spawn_actor_children_host(label, ty, children);
+        self.process_inline_items(time_ms, children, label, diagnostics);
+        let caps = self.resolve_filter_caps(label, ty, caps, &mut primitive);
+        Some(ActorPrep {
+            caps,
+            primitive,
+            extracted,
+        })
+    }
+
+    fn spawn_actor_children_host(&mut self, label: &str, ty: &str, children: &[InlineItem]) {
         // Set parent identity before checking layout children. Do not create a
         // childless actor early; that would hide its first-declaration status.
         if !children.is_empty() {
@@ -341,9 +367,16 @@ impl Timeline {
                 self.world.property_plan.get_mut(track_id).rebuild_for(&track_caps, ty);
             }
         }
+    }
 
-        self.process_inline_items(time_ms, children, label, diagnostics);
-        let caps = if ty == "Filter"
+    fn resolve_filter_caps(
+        &self,
+        label: &str,
+        ty: &str,
+        caps: animatix_core::caps::ActorCaps,
+        primitive: &mut PrimitiveFamilyDescriptor,
+    ) -> animatix_core::caps::ActorCaps {
+        if ty == "Filter"
             && let Some(id) = self.world.get_id(label)
             && self.world.actor_type(id) == ty
         {
@@ -352,13 +385,58 @@ impl Timeline {
             resolved
         } else {
             caps
-        };
-        Some(ActorPrep {
+        }
+    }
+
+    /// Component wrapper Groups can promote `size` from a part whose expression
+    /// references a `let` in `InlineItem::ComponentBody`, so extract after
+    /// component statements run. Kept out-of-line so deep Group recursion does
+    /// not enlarge every `prepare_actor_build` frame.
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn prepare_component_group_actor_build(
+        &mut self,
+        label: &str,
+        ty: &str,
+        caps: animatix_core::caps::ActorCaps,
+        mut primitive: PrimitiveFamilyDescriptor,
+        props_ref: &[Property],
+        children: &[InlineItem],
+        time_ms: f64,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> ActorPrep {
+        self.spawn_actor_children_host(label, ty, children);
+        self.process_inline_items(time_ms, children, label, diagnostics);
+        let extracted = self.extract_actor_properties(label, ty, props_ref, time_ms, diagnostics);
+        let caps = self.resolve_filter_caps(label, ty, caps, &mut primitive);
+        ActorPrep {
             caps,
             primitive,
             extracted,
-        })
+        }
     }
+}
+
+/// Whether a wrapper Group's subtree executes expanded component statements
+/// (`InlineItem::ComponentBody`), including via nested wrapper Groups whose
+/// `size` may have been promoted onto the outer wrapper.
+fn has_component_body(items: &[InlineItem]) -> bool {
+    let mut stack = vec![items];
+    while let Some(slice) = stack.pop() {
+        for item in slice {
+            match item {
+                InlineItem::ComponentBody(_) => return true,
+                InlineItem::Labeled { ty, children, .. }
+                | InlineItem::Anonymous { ty, children, .. }
+                    if ty == "Group" =>
+                {
+                    stack.push(children);
+                },
+                _ => {},
+            }
+        }
+    }
+    false
 }
 
 pub(super) fn apply_position_binding(

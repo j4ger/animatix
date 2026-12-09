@@ -178,6 +178,11 @@ fn append_cue_markers(
                     cue_group: Some(group),
                     span: Some(span),
                     ..
+                }
+                | Stmt::RelativeEndKeyframe {
+                    cue_group: Some(group),
+                    span: Some(span),
+                    ..
                 } => (group, span),
                 _ => continue,
             };
@@ -262,6 +267,33 @@ fn collect_scope(
                 previous = local;
                 out.push(TimingMarker {
                     expression: format!("#{}{}", if relative { "+" } else { "" }, time.to_source()),
+                    line: span.map(|span| span.start_line.saturating_sub(1)),
+                    scene: scene.map(str::to_owned),
+                    time_s: global_offset
+                        .zip(local)
+                        .map(|(a, b)| animatix::time::add_seconds(a, b)),
+                    action_count: body.len(),
+                    named_cue: false,
+                });
+            },
+            Stmt::RelativeEndKeyframe {
+                offset,
+                negative,
+                body,
+                span,
+                ..
+            } => {
+                let local = span.and_then(|span| timeline?.marker_time(span)).map(|ms| ms / 1000.0);
+                previous = local;
+                let mut expression = String::from("#>");
+                if *negative {
+                    expression.push('-');
+                }
+                if let Some(time) = offset {
+                    expression.push_str(&time.to_source());
+                }
+                out.push(TimingMarker {
+                    expression,
                     line: span.map(|span| span.start_line.saturating_sub(1)),
                     scene: scene.map(str::to_owned),
                     time_s: global_offset

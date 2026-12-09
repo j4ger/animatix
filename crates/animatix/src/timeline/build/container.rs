@@ -22,6 +22,7 @@ impl Timeline {
             match item {
                 crate::ast::InlineItem::Anonymous {
                     ty,
+                    positional_args,
                     props,
                     modifiers,
                     children,
@@ -47,6 +48,7 @@ impl Timeline {
                         label: id.clone(),
                         array_index: None,
                         ty: ty.clone(),
+                        positional_args: positional_args.clone(),
                         props: props.clone(),
                         modifiers: modifiers.clone(),
                         children: children.clone(),
@@ -59,6 +61,7 @@ impl Timeline {
                     span,
                     array_index,
                     ty,
+                    positional_args,
                     props,
                     modifiers,
                     children,
@@ -83,6 +86,7 @@ impl Timeline {
                         label: label.clone(),
                         array_index: array_index.clone(),
                         ty: ty.clone(),
+                        positional_args: positional_args.clone(),
                         props: props.clone(),
                         modifiers: modifiers.clone(),
                         children: children.clone(),
@@ -110,6 +114,7 @@ impl Timeline {
                 crate::ast::InlineItem::Expr(expr, span) => {
                     self.mount_plan_expression(
                         expr,
+                        &[],
                         *span,
                         time_ms,
                         Some(parent_label),

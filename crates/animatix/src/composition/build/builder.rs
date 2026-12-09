@@ -122,7 +122,8 @@ impl Composition {
         // Only top-level `play` creates an edge; diagnose nested calls.
         for stmt in body {
             if let Stmt::Keyframe { body: kf_body, .. }
-            | Stmt::RelativeKeyframe { body: kf_body, .. } = stmt
+            | Stmt::RelativeKeyframe { body: kf_body, .. }
+            | Stmt::RelativeEndKeyframe { body: kf_body, .. } = stmt
             {
                 for inner in kf_body {
                     if matches!(inner, Stmt::Play { .. }) {
@@ -142,6 +143,7 @@ impl Composition {
             }
         }
         let mut standalone_marker = None;
+        let mut prev_block_max_end_s: f64 = 0.0;
         for stmt in body.iter().filter(|s| !matches!(s, Stmt::Comment(..))) {
             let preceding_marker = standalone_marker.take();
             match stmt {
@@ -154,52 +156,118 @@ impl Composition {
                 },
                 Stmt::Keyframe {
                     time,
+                    modifiers,
                     body,
                     span,
                     cue_group,
+                    ..
                 }
                 | Stmt::RelativeKeyframe {
                     offset: time,
+                    modifiers,
                     body,
                     span,
                     cue_group,
+                    ..
                 } => {
                     if cue_group.is_none() && body.iter().all(|s| matches!(s, Stmt::Comment(..))) {
                         standalone_marker = *span;
                     }
                     if let Some(resolved) = span.and_then(|span| timeline.marker_time(span)) {
                         current_time = resolved / 1000.0;
-                        continue;
-                    }
-                    let relative = matches!(stmt, Stmt::RelativeKeyframe { .. });
-                    let value = match time {
-                        crate::ast::Time::Seconds(s) => *s,
-                        crate::ast::Time::Milliseconds(ms) => *ms as f64 / 1000.0,
-                        crate::ast::Time::Beats(b) => {
-                            b * crate::ast::beat_seconds(crate::ast::DEFAULT_BPM)
-                        },
-                        crate::ast::Time::Expression(_) => {
-                            diagnostics.push(
-                                Diagnostic::error(
-                                    DiagnosticCode::InvalidModifierValue,
-                                    DiagnosticPhase::Build,
-                                    "Cannot resolve the timeline marker preceding play.",
-                                )
-                                .with_subject(scene_name)
-                                .with_ast_span(*span),
-                            );
-                            continue;
-                        },
-                        crate::ast::Time::SpeechMarker { offset_ms, .. }
-                        | crate::ast::Time::SpeechWord { offset_ms, .. } => {
-                            *offset_ms as f64 / 1000.0
-                        },
-                    };
-                    current_time = if relative {
-                        current_time + value
                     } else {
-                        value
-                    };
+                        let relative = matches!(stmt, Stmt::RelativeKeyframe { .. });
+                        let value = match time {
+                            crate::ast::Time::Seconds(s) => *s,
+                            crate::ast::Time::Milliseconds(ms) => *ms as f64 / 1000.0,
+                            crate::ast::Time::Beats(b) => {
+                                b * crate::ast::beat_seconds(crate::ast::DEFAULT_BPM)
+                            },
+                            crate::ast::Time::Expression(_) => {
+                                diagnostics.push(
+                                    Diagnostic::error(
+                                        DiagnosticCode::InvalidModifierValue,
+                                        DiagnosticPhase::Build,
+                                        "Cannot resolve the timeline marker preceding play.",
+                                    )
+                                    .with_subject(scene_name)
+                                    .with_ast_span(*span),
+                                );
+                                continue;
+                            },
+                            crate::ast::Time::SpeechMarker { offset_ms, .. }
+                            | crate::ast::Time::SpeechWord { offset_ms, .. } => {
+                                *offset_ms as f64 / 1000.0
+                            },
+                        };
+                        current_time = if relative {
+                            current_time + value
+                        } else {
+                            value
+                        };
+                    }
+                    prev_block_max_end_s = crate::timeline::plan_lowerer::estimate_block_end_ms(
+                        current_time * 1000.0,
+                        modifiers,
+                        body,
+                        &timeline.env,
+                    )
+                    .map(|ms| ms / 1000.0)
+                    .unwrap_or(current_time);
+                },
+                Stmt::RelativeEndKeyframe {
+                    offset,
+                    negative,
+                    modifiers,
+                    body,
+                    span,
+                    cue_group,
+                    ..
+                } => {
+                    if cue_group.is_none() && body.iter().all(|s| matches!(s, Stmt::Comment(..))) {
+                        standalone_marker = *span;
+                    }
+                    if let Some(resolved) = span.and_then(|span| timeline.marker_time(span)) {
+                        current_time = resolved / 1000.0;
+                    } else {
+                        let offset_s = match offset {
+                            None => 0.0,
+                            Some(crate::ast::Time::Seconds(s)) => *s,
+                            Some(crate::ast::Time::Milliseconds(ms)) => *ms as f64 / 1000.0,
+                            Some(crate::ast::Time::Beats(b)) => {
+                                b * crate::ast::beat_seconds(crate::ast::DEFAULT_BPM)
+                            },
+                            Some(crate::ast::Time::Expression(_)) => {
+                                diagnostics.push(
+                                    Diagnostic::error(
+                                        DiagnosticCode::InvalidModifierValue,
+                                        DiagnosticPhase::Build,
+                                        "Cannot resolve the timeline marker preceding play.",
+                                    )
+                                    .with_subject(scene_name)
+                                    .with_ast_span(*span),
+                                );
+                                continue;
+                            },
+                            Some(
+                                crate::ast::Time::SpeechMarker { offset_ms, .. }
+                                | crate::ast::Time::SpeechWord { offset_ms, .. },
+                            ) => *offset_ms as f64 / 1000.0,
+                        };
+                        current_time = if *negative {
+                            (prev_block_max_end_s - offset_s).max(0.0)
+                        } else {
+                            prev_block_max_end_s + offset_s
+                        };
+                    }
+                    prev_block_max_end_s = crate::timeline::plan_lowerer::estimate_block_end_ms(
+                        current_time * 1000.0,
+                        modifiers,
+                        body,
+                        &timeline.env,
+                    )
+                    .map(|ms| ms / 1000.0)
+                    .unwrap_or(current_time);
                 },
                 Stmt::Play {
                     scene_name: target,
@@ -238,7 +306,9 @@ impl Composition {
     fn extract_duration_from_config(config: &[Property]) -> Option<f64> {
         for prop in config {
             if prop.name == "duration"
-                && let Expr::Num(val) = prop.value
+                && let Expr::Num(val) | Expr::Duration(val) = prop.value
+                && val.is_finite()
+                && val > 0.0
             {
                 return Some(val);
             }
@@ -364,7 +434,8 @@ fn collect_scenes(
                 // Hot inputs belong to single scenes, not the composition clock.
                 timeline.runtime_input_names.clear();
                 let explicit_duration_s = Composition::extract_duration_from_config(config);
-                let duration_s = explicit_duration_s.unwrap_or_else(|| timeline.duration_seconds());
+                let duration_s =
+                    explicit_duration_s.unwrap_or_else(|| timeline.playback_duration_seconds());
                 if let Some(target) = play_target {
                     state.play_targets.insert(name.clone(), target);
                 }
@@ -536,7 +607,8 @@ fn collect_cross_file_scenes(
                 &timeline,
                 &mut state.diagnostics,
             );
-            let duration_s = explicit_duration_s.unwrap_or_else(|| timeline.duration_seconds());
+            let duration_s =
+                explicit_duration_s.unwrap_or_else(|| timeline.playback_duration_seconds());
             state.scenes.insert(
                 target.clone(),
                 CompositionScene {

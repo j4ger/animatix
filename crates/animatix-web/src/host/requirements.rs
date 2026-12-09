@@ -645,7 +645,9 @@ impl<'ast> AstVisitor<'ast> for Requirements<'_> {
                 return;
             },
             Stmt::FnDecl { .. } => return, // Definitions are inert until called.
-            Stmt::Expr(expression, _) => {
+            Stmt::Expr {
+                expr: expression, ..
+            } => {
                 self.mounted_expression(expression);
                 return;
             },

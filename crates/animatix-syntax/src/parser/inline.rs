@@ -21,10 +21,19 @@ use crate::occurrence::OccurrenceKind;
 /// Internal flat representation of items parsed inside an actor block.
 #[derive(Clone)]
 pub(crate) enum FlatItem {
-    /// `label: Type [modifiers] [{ children }]`
-    Labeled(String, Option<Expr>, String, Vec<Modifier>, Vec<InlineItem>, Option<Span>),
-    /// `Type [modifiers] [{ children }]`
-    Anonymous(String, Vec<Modifier>, Vec<InlineItem>),
+    /// `label: Type(args...) [modifiers] [{ children }]`
+    Labeled(
+        String,
+        Option<Expr>,
+        String,
+        Vec<PositionalArg>,
+        Vec<Property>,
+        Vec<Modifier>,
+        Vec<InlineItem>,
+        Option<Span>,
+    ),
+    /// `Type(args...) [modifiers] [{ children }]`
+    Anonymous(String, Vec<PositionalArg>, Vec<Property>, Vec<Modifier>, Vec<InlineItem>),
     /// `name: value`
     Prop(Property, ByteSpan),
     /// `{ children }` — attaches to preceding item
@@ -47,8 +56,9 @@ pub(crate) fn parser<'src>(
     warnings: Rc<RefCell<Vec<Diagnostic>>>,
     source: common::SourceIndex<'src>,
 ) -> InlineItemsParser<'src> {
-    let type_ident = common::type_ident();
+    let type_ident = super::actor_args::qualified_type_ident();
     let label_expr = common::label_expr(expr.clone());
+    let actor_args = super::actor_args::actor_args(expr.clone());
 
     let inline_items = recursive(|inline_items| {
         let label_source = source.clone();
@@ -92,28 +102,39 @@ pub(crate) fn parser<'src>(
                 .clone()
                 .then_ignore(colon())
                 .then(type_ident.clone())
+                .then(actor_args.clone())
                 .then(modifiers.clone())
                 .then(children_block.clone())
-                .map(move |((((label, array_index, label_span), ty), mods), children)| {
-                    crate::occurrence::record_declaration(
-                        OccurrenceKind::Label,
-                        label.clone(),
-                        label_span,
-                    );
-                    FlatItem::Labeled(
-                        label,
-                        array_index,
-                        ty,
-                        mods,
+                .map(
+                    move |(
+                        ((((label, array_index, label_span), ty), (positional_args, props)), mods),
                         children,
-                        common::source_span(&label_source, label_span),
-                    )
-                }),
+                    )| {
+                        crate::occurrence::record_declaration(
+                            OccurrenceKind::Label,
+                            label.clone(),
+                            label_span,
+                        );
+                        FlatItem::Labeled(
+                            label,
+                            array_index,
+                            ty,
+                            positional_args,
+                            props,
+                            mods,
+                            children,
+                            common::source_span(&label_source, label_span),
+                        )
+                    },
+                ),
             type_ident
                 .clone()
+                .then(actor_args.clone())
                 .then(modifiers.clone())
                 .then(children_block.clone())
-                .map(|((ty, mods), children)| FlatItem::Anonymous(ty, mods, children)),
+                .map(|(((ty, (positional_args, props)), mods), children)| {
+                    FlatItem::Anonymous(ty, positional_args, props, mods, children)
+                }),
             property.clone().map_with(
                 |p, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
                     FlatItem::Prop(p, extra.span())
@@ -137,108 +158,99 @@ pub(crate) fn parser<'src>(
             .separated_by(comma().or_not())
             .allow_trailing()
             .collect::<Vec<_>>()
-            .map(move |items| {
-                let mut result = Vec::new();
-                for item in items {
-                    match item {
-                        FlatItem::Labeled(label, array_index, ty, mods, children, span) => {
-                            result.push(InlineItem::Labeled {
-                                label,
-                                span,
-                                array_index,
-                                ty,
-                                props: Vec::new(),
-                                modifiers: mods,
-                                children,
-                            });
-                        },
-                        FlatItem::Anonymous(ty, mods, children) => {
-                            result.push(InlineItem::Anonymous {
-                                ty,
-                                props: Vec::new(),
-                                modifiers: mods,
-                                children,
-                            });
-                        },
-                        FlatItem::Prop(p, span) => {
-                            if let Some(last) = result.last_mut() {
-                                match last {
-                                    InlineItem::Labeled { props, .. } => props.push(p),
-                                    InlineItem::Anonymous { props, .. } => props.push(p),
-                                    _ => {
-                                        let prop_name = p.name.clone();
-                                        let location_span = p.value_span.unwrap_or(span);
-                                        w.borrow_mut().push(
-                                            Diagnostic::warning(
-                                                DiagnosticCode::BracedPropertySilentDrop,
-                                                DiagnosticPhase::Parse,
-                                                format!(
-                                                    "property '{prop_name}' inside braces has no \
-                                                 preceding actor to attach to; properties must \
-                                                 be declared before the children block, e.g. \
-                                                 'Type, {prop_name}: value'"
-                                                ),
-                                            )
-                                            .with_location(
-                                                0,
-                                                0,
-                                                location_span.start..location_span.end,
-                                            ),
-                                        );
-                                    },
-                                }
-                            } else {
-                                let prop_name = p.name.clone();
-                                let location_span = p.value_span.unwrap_or(span);
-                                w.borrow_mut().push(
-                                    Diagnostic::warning(
-                                        DiagnosticCode::BracedPropertySilentDrop,
-                                        DiagnosticPhase::Parse,
-                                        format!(
-                                            "property '{prop_name}' inside braces has no preceding \
-                                         actor to attach to; properties must be declared before \
-                                         the children block, e.g. 'Type, {prop_name}: value'"
-                                        ),
-                                    )
-                                    .with_location(
-                                        0,
-                                        0,
-                                        location_span.start..location_span.end,
-                                    ),
-                                );
-                            }
-                        },
-                        FlatItem::Children(children) => {
-                            if let Some(last) = result.last_mut() {
-                                match last {
-                                    InlineItem::Labeled { children: c, .. } => *c = children,
-                                    InlineItem::Anonymous { children: c, .. } => *c = children,
-                                    _ => {},
-                                }
-                            }
-                        },
-                        FlatItem::SlotMarker => {
-                            result.push(InlineItem::SlotMarker);
-                        },
-                        FlatItem::ForLoop(var, index_var, iterable, body) => {
-                            result.push(InlineItem::ForLoop {
-                                var,
-                                index_var,
-                                iterable,
-                                body,
-                            });
-                        },
-                        FlatItem::SlotFill(name, items) => {
-                            result.push(InlineItem::SlotFill { slot: name, items });
-                        },
-                        FlatItem::Expr(expr, span) => result.push(InlineItem::Expr(expr, span)),
-                    }
-                }
-                result
-            })
+            .map(move |items| collect_inline_items(items, &w))
     });
 
     inline_items.boxed()
+}
+
+fn collect_inline_items(
+    items: Vec<FlatItem>,
+    warnings: &Rc<RefCell<Vec<Diagnostic>>>,
+) -> Vec<InlineItem> {
+    let mut result = Vec::new();
+    for item in items {
+        match item {
+            FlatItem::Labeled(
+                label,
+                array_index,
+                ty,
+                positional_args,
+                props,
+                mods,
+                children,
+                span,
+            ) => {
+                result.push(InlineItem::Labeled {
+                    label,
+                    span,
+                    array_index,
+                    ty,
+                    positional_args,
+                    props,
+                    modifiers: mods,
+                    children,
+                });
+            },
+            FlatItem::Anonymous(ty, positional_args, props, mods, children) => {
+                result.push(InlineItem::Anonymous {
+                    ty,
+                    positional_args,
+                    props,
+                    modifiers: mods,
+                    children,
+                });
+            },
+            FlatItem::Prop(p, span) => match result.last_mut() {
+                Some(InlineItem::Labeled { props, .. } | InlineItem::Anonymous { props, .. }) => {
+                    props.push(p);
+                },
+                _ => push_braced_property_warning(&p, span, warnings),
+            },
+            FlatItem::Children(children) => {
+                if let Some(
+                    InlineItem::Labeled { children: c, .. }
+                    | InlineItem::Anonymous { children: c, .. },
+                ) = result.last_mut()
+                {
+                    *c = children;
+                }
+            },
+            FlatItem::SlotMarker => result.push(InlineItem::SlotMarker),
+            FlatItem::ForLoop(var, index_var, iterable, body) => {
+                result.push(InlineItem::ForLoop {
+                    var,
+                    index_var,
+                    iterable,
+                    body,
+                });
+            },
+            FlatItem::SlotFill(name, items) => {
+                result.push(InlineItem::SlotFill { slot: name, items });
+            },
+            FlatItem::Expr(expr, span) => result.push(InlineItem::Expr(expr, span)),
+        }
+    }
+    result
+}
+
+fn push_braced_property_warning(
+    prop: &Property,
+    span: ByteSpan,
+    warnings: &Rc<RefCell<Vec<Diagnostic>>>,
+) {
+    let prop_name = &prop.name;
+    let location_span = prop.value_span.unwrap_or(span);
+    warnings.borrow_mut().push(
+        Diagnostic::warning(
+            DiagnosticCode::BracedPropertySilentDrop,
+            DiagnosticPhase::Parse,
+            format!(
+                "property '{prop_name}' inside braces has no preceding actor to attach to; properties must be declared before the children block, e.g. 'Type, {prop_name}: value'"
+            ),
+        )
+        .with_location(0, 0, location_span.start..location_span.end),
+    );
 }
 
 fn container_body_expr<'src>(

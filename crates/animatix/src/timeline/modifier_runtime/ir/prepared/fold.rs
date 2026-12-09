@@ -112,7 +112,7 @@ impl<'a> Folder<'a> {
     }
 
     fn global(&mut self, name: &str) -> Option<Value> {
-        if matches!(name, "t" | "scene_width" | "scene_height")
+        if matches!(name, "t" | "scene_width" | "scene_height" | "w" | "h" | "center")
             || name.contains('.')
             || self.shadowed.contains(name)
         {

@@ -8,7 +8,10 @@ impl Timeline {
 
     pub(super) fn apply_colorscheme(&mut self, colorscheme: ResolvedColorscheme) {
         colorscheme.seed_environment(&mut self.env);
-        let background = colorscheme.color("scene.background").unwrap_or([0.0, 0.0, 0.0, 1.0]);
+        let background = self
+            .configured_bg_color
+            .or_else(|| colorscheme.color("scene.background"))
+            .unwrap_or([0.0, 0.0, 0.0, 1.0]);
         let mut bg_track = PropertyTrack::new(background);
         bg_track.add_keyframe(0, background, Easing::Linear);
         self.background_color = bg_track;
@@ -41,6 +44,7 @@ impl Timeline {
         settings: &[crate::ast::Property],
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        let mut deferred_bg: Vec<&Expr> = Vec::new();
         for setting in settings {
             if setting.name == "style" {
                 self.apply_style_config(&setting.value, diagnostics);
@@ -113,26 +117,29 @@ impl Timeline {
                 continue;
             }
 
-            if matches!(setting.name.as_str(), "canvas_size" | "resolution") {
+            if matches!(setting.name.as_str(), "canvas_size" | "canvas" | "resolution") {
                 continue; // Validated together before build-time expressions are seeded.
             }
 
             if setting.name == "duration" {
-                self.declared_duration_s = match &setting.value {
-                    Expr::Num(seconds) if *seconds > 0.0 => Some(*seconds),
-                    _ => {
-                        diagnostics.push(
-                            Diagnostic::warning(
-                                DiagnosticCode::InvalidConfigValue,
-                                DiagnosticPhase::Build,
-                                "Config key 'duration' expects a positive number of seconds."
-                                    .to_string(),
-                            )
-                            .with_subject("duration"),
-                        );
-                        None
-                    },
-                };
+                self.apply_duration_config(&setting.value, diagnostics);
+                continue;
+            }
+
+            if setting.name == "tail" {
+                self.apply_tail_config(&setting.value, diagnostics);
+                continue;
+            }
+
+            if setting.name == "ease" {
+                self.apply_ease_config(&setting.value, diagnostics);
+                continue;
+            }
+
+            if setting.name == "bg" {
+                // Defer until after `colorscheme` in this block so `bg` always wins
+                // and can reference palette tokens such as `surface.primary`.
+                deferred_bg.push(&setting.value);
                 continue;
             }
 
@@ -160,37 +167,128 @@ impl Timeline {
                 continue;
             }
 
-            let Some(raw_name) = config_string_value(&setting.value) else {
+            self.apply_colorscheme_config(&setting.value, diagnostics);
+        }
+
+        for bg_expr in deferred_bg {
+            self.apply_bg_config(bg_expr, diagnostics);
+        }
+    }
+
+    fn apply_duration_config(&mut self, value: &Expr, diagnostics: &mut Vec<Diagnostic>) {
+        self.declared_duration_s = match value {
+            Expr::Num(seconds) | Expr::Duration(seconds)
+                if seconds.is_finite() && *seconds > 0.0 =>
+            {
+                Some(*seconds)
+            },
+            _ => {
                 diagnostics.push(
                     Diagnostic::warning(
                         DiagnosticCode::InvalidConfigValue,
                         DiagnosticPhase::Build,
-                        "Config key 'colorscheme' expects a built-in scheme name string such as \"editorial-dark\"."
+                        "Config key 'duration' expects a positive number of seconds or duration literal (e.g. 3 or 3s)."
                             .to_string(),
                     )
-                    .with_subject("colorscheme"),
+                    .with_subject("duration"),
                 );
-                continue;
-            };
+                None
+            },
+        };
+    }
 
-            if let Some(colorscheme) =
-                super::color_inputs::select_colorscheme(&raw_name, &self.external_colorschemes)
+    fn apply_tail_config(&mut self, value: &Expr, diagnostics: &mut Vec<Diagnostic>) {
+        match value {
+            Expr::Duration(seconds) | Expr::Num(seconds)
+                if seconds.is_finite() && *seconds >= 0.0 =>
             {
-                self.apply_colorscheme(colorscheme);
-                continue;
-            }
+                self.tail_seconds = Some(*seconds);
+            },
+            _ => diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InvalidConfigValue,
+                    DiagnosticPhase::Build,
+                    "Config key 'tail' expects a non-negative duration (e.g. 0.5s or 500ms)."
+                        .to_string(),
+                )
+                .with_subject("tail"),
+            ),
+        }
+    }
 
+    fn apply_ease_config(&mut self, value: &Expr, diagnostics: &mut Vec<Diagnostic>) {
+        let parsed = crate::easing::parse_easing_expr(value).or_else(|| match value {
+            Expr::Str(raw) => crate::easing::parse_easing_name(raw),
+            _ => None,
+        });
+        if let Some(easing) = parsed {
+            self.default_easing = Some(easing);
+        } else {
             diagnostics.push(
                 Diagnostic::warning(
-                    DiagnosticCode::UnknownColorscheme,
+                    DiagnosticCode::InvalidConfigValue,
                     DiagnosticPhase::Build,
                     format!(
-                        "Unknown colorscheme '{raw_name}'; using the default-dark built-in scheme instead."
+                        "Config key 'ease' expects a valid easing curve (e.g. in_out, out, cubic_bezier(…)), got {value:?}."
                     ),
+                )
+                .with_subject("ease"),
+            );
+        }
+    }
+
+    fn apply_bg_config(&mut self, bg_expr: &Expr, diagnostics: &mut Vec<Diagnostic>) {
+        match resolve_color_in_env(bg_expr, &self.env) {
+            Ok(Some(color)) => {
+                let mut bg_track = PropertyTrack::new(color);
+                bg_track.add_keyframe(0, color, Easing::Linear);
+                self.background_color = bg_track;
+                self.configured_bg_color = Some(color);
+            },
+            Ok(None) | Err(_) => diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InvalidConfigValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "Config key 'bg' expects a color value (e.g. #202c39, rgb(…), or a palette token), got {bg_expr:?}."
+                    ),
+                )
+                .with_subject("bg"),
+            ),
+        }
+    }
+
+    fn apply_colorscheme_config(&mut self, value: &Expr, diagnostics: &mut Vec<Diagnostic>) {
+        let Some(raw_name) = config_string_value(value) else {
+            diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::InvalidConfigValue,
+                    DiagnosticPhase::Build,
+                    "Config key 'colorscheme' expects a built-in scheme name string such as \"editorial-dark\"."
+                        .to_string(),
                 )
                 .with_subject("colorscheme"),
             );
+            return;
+        };
+
+        if let Some(colorscheme) =
+            super::color_inputs::select_colorscheme(&raw_name, &self.external_colorschemes)
+        {
+            self.apply_colorscheme(colorscheme);
+            return;
         }
+
+        diagnostics.push(
+            Diagnostic::warning(
+                DiagnosticCode::UnknownColorscheme,
+                DiagnosticPhase::Build,
+                format!(
+                    "Unknown colorscheme '{raw_name}'; using the default-dark built-in scheme instead."
+                ),
+            )
+            .with_subject("colorscheme"),
+        );
     }
 
     pub(crate) fn auto_color_for_label(&mut self, label: &str) -> Option<[f32; 4]> {

@@ -56,6 +56,47 @@ pub(crate) fn apply_override_incremental(
             crate::timeline::env_keys::property_into(label, "radius_y", key);
             env.set(key, Value::Num(h / 2.0));
         }
+
+        // Keep Space3D view and view.{azimuth_deg, pitch_deg, distance} synchronized in env.
+        if property == "view" {
+            let parts = match &value {
+                Value::Vec2([a, p]) => Some((*a, *p, 0.0)),
+                Value::Vec3([a, p, d]) => Some((*a, *p, *d)),
+                _ => None,
+            };
+            if let Some((a, p, d)) = parts {
+                for (sub, val) in [
+                    ("view.azimuth_deg", a),
+                    ("view.pitch_deg", p),
+                    ("view.distance", d),
+                ] {
+                    crate::timeline::env_keys::property_into(label, sub, key);
+                    env.set(key, Value::Num(val));
+                }
+            }
+        } else if let Value::Num(n) = value
+            && matches!(property, "view.azimuth_deg" | "view.pitch_deg" | "view.distance")
+        {
+            crate::timeline::env_keys::property_into(label, "view", key);
+            if let Some(existing) = env.get_ref(key).cloned() {
+                let updated = match (existing, property) {
+                    (Value::Vec2([_, p]), "view.azimuth_deg") => Some(Value::Vec2([n, p])),
+                    (Value::Vec3([_, p, d]), "view.azimuth_deg") => Some(Value::Vec3([n, p, d])),
+                    (Value::Vec2([a, _]), "view.pitch_deg") => Some(Value::Vec2([a, n])),
+                    (Value::Vec3([a, _, d]), "view.pitch_deg") => Some(Value::Vec3([a, n, d])),
+                    (Value::Vec2([a, p]), "view.distance") if n > 0.0 => {
+                        Some(Value::Vec3([a, p, n]))
+                    },
+                    (Value::Vec3([a, p, _]), "view.distance") if n > 0.0 => {
+                        Some(Value::Vec3([a, p, n]))
+                    },
+                    _ => None,
+                };
+                if let Some(updated) = updated {
+                    env.set(key, updated);
+                }
+            }
+        }
     });
 }
 
@@ -149,7 +190,7 @@ impl Timeline {
         }))
     }
 
-    pub(super) fn build_eval_env(&self, time_ms: u64) -> Environment {
+    pub(crate) fn build_eval_env(&self, time_ms: u64) -> Environment {
         self.build_eval_env_scoped(time_ms, None)
     }
 
@@ -279,6 +320,7 @@ impl Timeline {
         env.set("t", Value::Num(time_ms as f64 / 1000.0));
         env.set("scene_width", Value::Num(scene_dimensions.width as f64));
         env.set("scene_height", Value::Num(scene_dimensions.height as f64));
+        env.set_canvas_defaults(scene_dimensions.width, scene_dimensions.height);
         // Remove stale variable keys when seeking before their first keyframe.
         for (name, track) in &self.variable_tracks {
             if self.env.numeric_closures.as_ref().is_some_and(|plans| plans.contains_key(name)) {

@@ -45,7 +45,7 @@ pub(super) fn validate_runtime_input_values(
             invalid.insert(name.clone(), "actor label".to_string());
             continue;
         }
-        if let Some(value) = timeline.env.get_ref(name)
+        if let Some(value) = timeline.env.get_ref_excluding_canvas(name)
             && !matches!(value, Value::Num(_))
         {
             invalid.insert(name.clone(), format!("build-time value {value:?}"));
@@ -226,11 +226,20 @@ fn scan_runtime_input_inline_items(
         match item {
             crate::ast::InlineItem::Anonymous {
                 ty,
+                positional_args,
                 props,
                 modifiers,
                 children,
             } => {
                 let label = format!("{context}.{ty}");
+                for (index, arg) in positional_args.iter().enumerate() {
+                    scan_runtime_input_expr(
+                        &arg.value,
+                        configured,
+                        &format!("positional argument #{} of `{label}`", index + 1),
+                        invalid,
+                    );
+                }
                 scan_runtime_input_props(props, &label, configured, invalid);
                 scan_runtime_input_modifiers(modifiers, &label, configured, invalid);
                 scan_runtime_input_inline_items(children, &label, configured, invalid);
@@ -238,6 +247,7 @@ fn scan_runtime_input_inline_items(
             crate::ast::InlineItem::Labeled {
                 label,
                 array_index,
+                positional_args,
                 props,
                 modifiers,
                 children,
@@ -247,6 +257,14 @@ fn scan_runtime_input_inline_items(
                     scan_runtime_input_expr(index, configured, "an actor array index", invalid);
                 }
                 let label = format!("{context}.{label}");
+                for (index, arg) in positional_args.iter().enumerate() {
+                    scan_runtime_input_expr(
+                        &arg.value,
+                        configured,
+                        &format!("positional argument #{} of `{label}`", index + 1),
+                        invalid,
+                    );
+                }
                 scan_runtime_input_props(props, &label, configured, invalid);
                 scan_runtime_input_modifiers(modifiers, &label, configured, invalid);
                 scan_runtime_input_inline_items(children, &label, configured, invalid);
@@ -290,6 +308,34 @@ fn scan_runtime_input_inline_items(
     }
 }
 
+fn scan_runtime_input_for_loop(
+    var: &crate::ast::LoopPattern,
+    index_var: Option<&str>,
+    iterable: &crate::ast::Expr,
+    body: &[Stmt],
+    modifiers: &[crate::ast::Modifier],
+    configured: &std::collections::HashSet<String>,
+    invalid: &mut std::collections::BTreeMap<String, String>,
+) {
+    scan_runtime_input_expr(iterable, configured, "a build-time `for` iterable", invalid);
+    scan_runtime_input_modifiers(modifiers, "a build-time `for` loop", configured, invalid);
+    let mut body_inputs = configured.clone();
+    match var {
+        crate::ast::LoopPattern::Single(name) => {
+            body_inputs.remove(name);
+        },
+        crate::ast::LoopPattern::Tuple(names) => {
+            for name in names {
+                body_inputs.remove(name);
+            }
+        },
+    }
+    if let Some(index_var) = index_var {
+        body_inputs.remove(index_var);
+    }
+    scan_runtime_input_stmts(body, &body_inputs, invalid);
+}
+
 fn scan_runtime_input_stmts(
     statements: &[Stmt],
     configured: &std::collections::HashSet<String>,
@@ -306,6 +352,7 @@ fn scan_runtime_input_stmts(
             Stmt::ActorDecl {
                 label,
                 array_index,
+                positional_args,
                 props,
                 modifiers,
                 children,
@@ -313,6 +360,14 @@ fn scan_runtime_input_stmts(
             } => {
                 if let Some(index) = array_index {
                     scan_runtime_input_expr(index, configured, "an actor array index", invalid);
+                }
+                for (index, arg) in positional_args.iter().enumerate() {
+                    scan_runtime_input_expr(
+                        &arg.value,
+                        configured,
+                        &format!("positional argument #{} of `{label}`", index + 1),
+                        invalid,
+                    );
                 }
                 scan_runtime_input_props(props, label, configured, invalid);
                 scan_runtime_input_modifiers(
@@ -323,13 +378,34 @@ fn scan_runtime_input_stmts(
                 );
                 scan_runtime_input_inline_items(children, label, configured, invalid);
             },
-            Stmt::Keyframe { time, body, .. }
+            Stmt::Keyframe {
+                time,
+                modifiers,
+                body,
+                ..
+            }
             | Stmt::RelativeKeyframe {
-                offset: time, body, ..
+                offset: time,
+                modifiers,
+                body,
+                ..
             } => {
                 if let crate::ast::Time::Expression(expr) = time {
                     scan_runtime_input_expr(expr, configured, "a time marker", invalid);
                 }
+                scan_runtime_input_modifiers(modifiers, "a keyframe header", configured, invalid);
+                scan_runtime_input_stmts(body, configured, invalid);
+            },
+            Stmt::RelativeEndKeyframe {
+                offset,
+                modifiers,
+                body,
+                ..
+            } => {
+                if let Some(crate::ast::Time::Expression(expr)) = offset {
+                    scan_runtime_input_expr(expr, configured, "a time marker", invalid);
+                }
+                scan_runtime_input_modifiers(modifiers, "a keyframe header", configured, invalid);
                 scan_runtime_input_stmts(body, configured, invalid);
             },
             Stmt::Sequence { body, .. } => scan_runtime_input_stmts(body, configured, invalid),
@@ -396,35 +472,15 @@ fn scan_runtime_input_stmts(
                 body,
                 modifiers,
                 ..
-            } => {
-                scan_runtime_input_expr(
-                    iterable,
-                    configured,
-                    "a build-time `for` iterable",
-                    invalid,
-                );
-                scan_runtime_input_modifiers(
-                    modifiers,
-                    "a build-time `for` loop",
-                    configured,
-                    invalid,
-                );
-                let mut body_inputs = configured.clone();
-                match var {
-                    crate::ast::LoopPattern::Single(name) => {
-                        body_inputs.remove(name);
-                    },
-                    crate::ast::LoopPattern::Tuple(names) => {
-                        for name in names {
-                            body_inputs.remove(name);
-                        }
-                    },
-                }
-                if let Some(index_var) = index_var {
-                    body_inputs.remove(index_var);
-                }
-                scan_runtime_input_stmts(body, &body_inputs, invalid);
-            },
+            } => scan_runtime_input_for_loop(
+                var,
+                index_var.as_deref(),
+                iterable,
+                body,
+                modifiers,
+                configured,
+                invalid,
+            ),
             Stmt::Config { settings, .. } => {
                 for setting in settings.iter().filter(|setting| setting.name != "runtime_inputs") {
                     scan_runtime_input_expr(
@@ -441,12 +497,24 @@ fn scan_runtime_input_stmts(
             },
             // Declaring these bodies does not evaluate their expressions.
             Stmt::Always { .. } | Stmt::ReactiveBinding { .. } | Stmt::FnDecl { .. } => {},
-            Stmt::Expr(value, _) => scan_runtime_input_expr(
-                value,
-                configured,
-                "a build-time timeline expression",
-                invalid,
-            ),
+            Stmt::Expr {
+                expr: value,
+                modifiers,
+                ..
+            } => {
+                scan_runtime_input_expr(
+                    value,
+                    configured,
+                    "a build-time timeline expression",
+                    invalid,
+                );
+                scan_runtime_input_modifiers(
+                    modifiers,
+                    "a build-time call modifier",
+                    configured,
+                    invalid,
+                );
+            },
             Stmt::TypeAlias { .. }
             | Stmt::PublicProp { .. }
             | Stmt::Import { .. }
@@ -830,8 +898,8 @@ mod runtime_input_structure_tests {
             "stagger_gap",
         ];
         let statements = vec![
-            Stmt::Expr(
-                Expr::Call(
+            Stmt::Expr {
+                expr: Expr::Call(
                     Box::new(Expr::Ident("stretch".into())),
                     vec![
                         CallArgument::named(
@@ -841,10 +909,11 @@ mod runtime_input_structure_tests {
                         CallArgument::named("factor", Expr::Ident("speed".into())),
                     ],
                 ),
-                None,
-            ),
-            Stmt::Expr(
-                Expr::Call(
+                modifiers: Vec::new(),
+                span: None,
+            },
+            Stmt::Expr {
+                expr: Expr::Call(
                     Box::new(Expr::Ident("fit_duration".into())),
                     vec![
                         CallArgument::named(
@@ -854,18 +923,20 @@ mod runtime_input_structure_tests {
                         CallArgument::named("duration", Expr::Ident("clip".into())),
                     ],
                 ),
-                None,
-            ),
-            Stmt::Expr(
-                Expr::Call(
+                modifiers: Vec::new(),
+                span: None,
+            },
+            Stmt::Expr {
+                expr: Expr::Call(
                     Box::new(Expr::Ident("move".into())),
                     vec![
                         CallArgument::named("target", Expr::Ident("box".into())),
                         CallArgument::named("duration", Expr::Ident("action_duration".into())),
                     ],
                 ),
-                None,
-            ),
+                modifiers: Vec::new(),
+                span: None,
+            },
             Stmt::ForLoop {
                 var: LoopPattern::Single("item".to_string()),
                 index_var: None,

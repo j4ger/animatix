@@ -2,19 +2,18 @@
 // https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/manim/animation/rotation.py#L68-L81
 import "../../../web/content/templates/spatial-arrow.amx"
 
-config { canvas_size:(960,540), duration:5 }
+config { canvas: (960, 540), bg: black, tail: 0.5s }
 
 // The original frame is eight units tall. Manim's +Y maps to model -Y.
-let unit = scene_height / 8
+let unit = h / 8
 let model_point = (x,y,z) => (x*unit,-y*unit,z*unit)
-let silver = hex_color("eeeeee")
-let blue_fill = hex_color("6ce7ffbf")
-let gold = hex_color("e8c11c")
+let silver = #eeeeee
+let blue_fill = #6ce7ffbf
+let gold = #e8c11c
 
 #0s
-  scene.background_color = black
-  world: Space3D, at:(scene_width/2,scene_height/2),
-    view:perspective(azimuth_deg:130,pitch_deg:50,distance:20*unit), light_dir:(0.6,-0.8,0.08) {
+  world: Space3D, at: center,
+    view: perspective(130, 50, 20 * unit), light_dir: (0.6,-0.8,0.08) {
     // Each number line maps its head and shaft through the same camera.
     x_axis: PlanarArrow3D, length:10.5, head_length:0.35, head_width:0.35,
       on_plane:(s,w)=>model_point(s-5.25,w,0), ink:silver, shaft_width:1.3, shaft_to_tip:true
@@ -23,13 +22,13 @@ let gold = hex_color("e8c11c")
     z_axis: PlanarArrow3D, length:6.5, head_length:0.35, head_width:0.35,
       on_plane:(s,w)=>model_point(w,0,s-3.25), ink:silver, shaft_width:1.3, shaft_to_tip:true
     for n,i in {-6,-5,-4,-3,-2,-1,1,2,3,4,5} {
-      x_tick[i]: Line, from:model_point(n*5.25/6,-0.1,0), to:model_point(n*5.25/6,0.1,0), stroke:silver, stroke_width:1.3
+      x_tick[i]: Line(model_point(n*5.25/6,-0.1,0), model_point(n*5.25/6,0.1,0)), stroke:silver, stroke_width:1.3
     }
     for n,i in {-5,-4,-3,-2,-1,1,2,3,4} {
-      y_tick[i]: Line, from:model_point(-0.1,n*5.25/5,0), to:model_point(0.1,n*5.25/5,0), stroke:silver, stroke_width:1.3
+      y_tick[i]: Line(model_point(-0.1,n*5.25/5,0), model_point(0.1,n*5.25/5,0)), stroke:silver, stroke_width:1.3
     }
     for n,i in {-4,-3,-2,-1,1,2,3} {
-      z_tick[i]: Line, from:model_point(-0.1,0,n*3.25/4), to:model_point(0.1,0,n*3.25/4), stroke:silver, stroke_width:1.3
+      z_tick[i]: Line(model_point(-0.1,0,n*3.25/4), model_point(0.1,0,n*3.25/4)), stroke:silver, stroke_width:1.3
     }
 
     // Nest turns from last to first so each rotates the preceding pose in world space.
@@ -44,9 +43,8 @@ let gold = hex_color("e8c11c")
       }
     }
   }
-  turn_z.rotate_deg = (0,0,-180) [1.5s, ease:linear]
-#1.5s
-  turn_y.rotate_deg = (0,180,0) [1.5s, ease:linear]
-#3s
-  turn_x.rotate_deg = (-180,0,0) [1.5s, ease:linear]
-#5s
+  turn_z.rotate_deg = (0,0,-180) [1.5s, linear]
+#>
+  turn_y.rotate_deg = (0,180,0) [1.5s, linear]
+#>
+  turn_x.rotate_deg = (-180,0,0) [1.5s, linear]

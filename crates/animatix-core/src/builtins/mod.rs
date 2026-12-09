@@ -21,7 +21,11 @@ pub mod catalog;
 pub mod effects;
 pub mod members;
 
-pub use catalog::{CATALOG, PrimitiveInfo, caps_for_type, caps_from_info, catalog_lookup};
+pub use catalog::{
+    ACTOR_ALIASES, ActorAliasInfo, CATALOG, PrimitiveInfo, actor_alias_lookup,
+    canonical_actor_type, canonical_property_alias, caps_for_type, caps_from_info, catalog_lookup,
+    positional_keys_for_type, value_prop_for_type,
+};
 pub use effects::{
     BLOOM, BLUR, CHROMATIC_ABERRATION, COLOR_GRADE, DROP_SHADOW, DUOTONE, EDGE, GRAIN,
     LENS_DISTORTION, LEVELS, MOTION_BLUR, POSTERIZE, SHARPEN, VIGNETTE,

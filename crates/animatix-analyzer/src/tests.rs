@@ -1372,3 +1372,52 @@ fn section_plane_is_declared_in_model_coordinates_and_only_its_distance_animates
         assert!(messages.iter().any(|m| m.contains(reason)), "{messages:?}");
     }
 }
+
+#[test]
+fn p0_conciseness_features_emit_no_false_warnings_and_detect_duplicates() {
+    let source = r#"
+config {
+    canvas: (640, 360),
+    bg: #202c39,
+    ease: in_out,
+    tail: 0.5s,
+}
+
+#0s
+box: Rect, size: (100, 100), at: (100, 180), color: #4ecdc4
+label: Text, text: "Hello {{world}}!", at: (320, 40)
+
+#>0.5s [1.2s, in_out]
+box.at = (320, 180)
+
+#>
+box.opacity = 0.5 [0.4s, out]
+label.text = "Done {{ok}}"
+
+#>-0.1s
+box.scale = 1.2 [0.3s, in]
+"#;
+    let analyzer = Analyzer::new(source);
+    let diagnostics = analyzer.diagnostics();
+    assert!(
+        diagnostics.is_empty(),
+        "P0 features must produce no analyzer diagnostics, got: {diagnostics:?}"
+    );
+
+    // Duplicate actor labels inside `#>` blocks are still caught.
+    let dup_source = r#"
+#0s
+a: Rect, size: (40, 40)
+#>0.5s
+a: Rect, size: (50, 50)
+b: Rect, size: (20, 20)
+b: Rect, size: (30, 30)
+"#;
+    let dup_analyzer = Analyzer::new(dup_source);
+    let dup_msgs = messages_for_code(&dup_analyzer, "duplicate-label");
+    assert!(
+        !dup_msgs.is_empty(),
+        "duplicate labels inside `#>` blocks must still be diagnosed, got: {:?}",
+        dup_analyzer.diagnostics()
+    );
+}

@@ -250,6 +250,12 @@ impl<'w> EntityMut<'w> {
         self.world.set_public_prop(self.id, alias, target, property);
     }
 
+    /// Register the default direct-assignment target on this component instance.
+    #[inline(always)]
+    pub(crate) fn set_default_public_prop(&mut self, target: EntityId, property: String) {
+        self.world.set_default_public_prop(self.id, target, property);
+    }
+
     /// The entity's visibility/lock/camera metadata.
     #[inline(always)]
     pub fn meta(&self) -> &super::EntityMeta {

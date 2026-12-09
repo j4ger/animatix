@@ -36,6 +36,7 @@ fn keyframe(body: Vec<Stmt>) -> Stmt {
     Stmt::Keyframe {
         cue_group: None,
         time: crate::ast::Time::Seconds(0.0),
+        modifiers: vec![],
         body,
         span: None,
     }

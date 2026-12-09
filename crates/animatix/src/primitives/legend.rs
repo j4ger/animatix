@@ -256,7 +256,32 @@ pub fn build_extra_legend(
     }
 
     // Legend is an annotation primitive, so it bypasses the generic actor
-    // build path and must resolve its own `at` position.
+    // build path and must resolve its own position binding.
+    let eval_env = timeline.build_eval_env(time_ms_u64);
+    if let Some((binding, bound_pos)) = timeline.resolve_declaration_position_binding(
+        label,
+        props,
+        &eval_env,
+        time_ms_u64,
+        diagnostics,
+    ) {
+        let geometry = timeline.world.geometry_mut(track_id);
+        geometry
+            .position_binding
+            .ensure(crate::timeline::PositionBinding::Absolute)
+            .add_keyframe(time_ms_u64, binding, crate::easing::Easing::Linear);
+        geometry
+            .placement_mode
+            .ensure(crate::timeline::PlacementMode::LayoutManaged)
+            .add_keyframe(
+                time_ms_u64,
+                crate::timeline::PlacementMode::Manual,
+                crate::easing::Easing::Linear,
+            );
+        if let Some(bound_pos) = bound_pos {
+            at = bound_pos;
+        }
+    }
     timeline.world.geometry_mut(track_id).position.ensure([0.0, 0.0]).add_keyframe(
         time_ms_u64,
         at,

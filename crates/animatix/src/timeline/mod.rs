@@ -31,7 +31,7 @@ mod camera_smoothing;
 pub mod colorscheme;
 pub mod components;
 mod contact_shadow;
-mod plan_lowerer;
+pub(crate) mod plan_lowerer;
 mod projection;
 pub use components::{
     AutoColorComponent, ChildOrderComponent, CoordinateContext, CoordinateFrameComponent,
@@ -88,6 +88,7 @@ mod position;
 pub(crate) mod property_engine;
 pub mod property_registry;
 pub mod property_track;
+pub(crate) mod relative_layout;
 pub(crate) mod scene_stats;
 pub(crate) mod taffy_layout;
 pub(crate) mod value_parser;
@@ -172,8 +173,8 @@ pub(crate) use position::preserve_instant_delayed_value;
 pub use position::scene_anchor_point;
 use position::{
     apply_explicit_position_binding, mark_track_manual_position,
-    preserve_discrete_position_state_before, resolve_bound_position,
-    resolve_position_binding_with_lookup_diagnostic, set_track_position_binding,
+    preserve_discrete_position_state_before, resolve_position_binding_with_lookup_diagnostic,
+    set_track_position_binding,
 };
 pub(crate) use primitive::PrimitiveFamilyDescriptor;
 pub use shapes::{
@@ -187,8 +188,9 @@ pub use svg::parse_svg;
 #[cfg(feature = "svg")]
 pub use svg_import::{SvgImportError, import_svg};
 pub(crate) use timing::{
-    ModifierHost, ParsedTimingModifiers, config_string_value, parse_duration_literal,
-    parse_timing_modifiers,
+    BlockTimingDefaults, ModifierHost, ParsedTimingModifiers, config_string_value, easing_to_expr,
+    parse_block_timing_modifiers, parse_duration_literal, parse_timing_modifiers,
+    resolve_timing_with_defaults,
 };
 
 use crate::diagnostics::{BuildReport, Diagnostic, DiagnosticCode, DiagnosticPhase};
@@ -196,8 +198,8 @@ use crate::diagnostics::{BuildReport, Diagnostic, DiagnosticCode, DiagnosticPhas
 pub use actor_caps::{ActorCaps, ActorCategory, ShapeKind, TextKind};
 pub use animation_track::{
     ActionCategory, ActionEvent, ConnectorEndpoint, ConnectorRouting, DEFAULT_LAYOUT_HALF_SIZE,
-    DEFAULT_WHITE, GeometryTracks, PlacementMode, PositionBinding, ResizeMode, SceneAnchor,
-    ShapeTracks, StyleTracks, TextTracks,
+    DEFAULT_WHITE, GeometryTracks, PlacementMode, PositionBinding, RelativeEdge, ResizeMode,
+    SceneAnchor, ShapeTracks, StyleTracks, TextTracks,
 };
 pub use animatix_core::builtins::{caps_for_type, caps_from_info};
 pub use dispatch::{TrackFieldMut, TrackFieldRef};
@@ -258,6 +260,9 @@ pub struct Timeline {
     /// Typed placement requests awaiting the scene's completed authored tracks.
     snapshot_ids: Vec<EntityId>,
     pending_handoffs: Vec<actions::handoff::PendingHandoff>,
+    /// Build-only deferred relative-position bindings (forward declarations or
+    /// missing targets resolved during `finalize_assets_legend`).
+    pub(crate) pending_relative_bindings: Vec<relative_layout::PendingRelativeBinding>,
     /// Runtime primitive registry used by builds that supply extensions.
     pub(crate) primitive_registry: std::sync::Arc<crate::primitives::PrimitiveRegistry>,
     /// Dense, O(1) indexable behavior registry for built-ins and extensions.
@@ -284,12 +289,28 @@ pub struct Timeline {
     style_preset: build::StylePreset,
     external_colorschemes: std::collections::HashMap<String, ResolvedColorscheme>,
     pub(crate) export_preset: Option<String>,
+    /// `config { bg: color }` override preserved even when `colorscheme` is also set.
+    pub(crate) configured_bg_color: Option<[f32; 4]>,
     /// `config { canvas_size: (w, h) }`, which supplies the document layout coordinate space.
     pub(crate) canvas_size: Option<(u32, u32)>,
     /// `config { duration: N }` in seconds. It *overrides* the keyframe-inferred
     /// length rather than extending it, so the timeline ends there even if
     /// keyframes continue past it — see [`Timeline::playback_duration_seconds`].
     pub(crate) declared_duration_s: Option<f64>,
+    /// `config { tail: Ns }` in seconds, appended to auto-derived playback duration
+    /// when `config { duration }` is omitted.
+    pub(crate) tail_seconds: Option<f64>,
+    /// Latest authored keyframe marker timestamp in milliseconds, so auto-derived
+    /// duration reaches even empty/hold tail markers.
+    pub(crate) max_authored_marker_ms: u64,
+    /// Build-only maximum end time (in ms) of animations scheduled inside the
+    /// currently executing keyframe block; drives `#>` / `#>Ns` resolution.
+    pub(crate) current_block_max_end_ms: f64,
+    /// `config { ease: ... }` scene-wide default easing for timed animations.
+    pub(crate) default_easing: Option<Easing>,
+    /// Build-only block-level timing defaults from the enclosing keyframe header
+    /// (e.g. `#0.25s [1.75s, in_out]`).
+    pub(crate) active_block_timing: Option<BlockTimingDefaults>,
     /// Latest finite end of a lowered local time scope. Reactive `always`
     /// bodies do not create ordinary keyframes, but their scope still extends
     /// the inferred content duration so playback reaches its end boundary.

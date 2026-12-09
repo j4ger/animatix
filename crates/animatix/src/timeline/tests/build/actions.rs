@@ -221,7 +221,10 @@ fn every_documented_config_key_is_recognised() {
 config {
     colorscheme: "editorial-dark",
     canvas_size: (1280, 720),
-    duration: 8.0,
+    bg: #1e2430,
+    ease: in_out,
+    duration: 8s,
+    tail: 0.5s,
     dynamic_layout: true,
     strict_types: false,
     text_fast_path: true,
@@ -241,6 +244,22 @@ fade_in(target: r, duration: 500ms)
         "every documented config key must be recognised, got: {:?}",
         report.diagnostics
     );
+
+    let canvas_alias = build(
+        r#"
+config { canvas: (640, 360), duration: 3s }
+r: Rect, size: (100, 100), color: accent.primary, at: (320, 180)
+"#,
+    );
+    assert!(
+        !canvas_alias
+            .diagnostics
+            .iter()
+            .any(|d| d.code == crate::diagnostics::DiagnosticCode::UnknownConfigKey),
+        "canvas alias must be recognised, got: {:?}",
+        canvas_alias.diagnostics
+    );
+    assert_eq!(canvas_alias.output.declared_duration_seconds(), Some(3.0));
 }
 
 #[test]

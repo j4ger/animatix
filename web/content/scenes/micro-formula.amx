@@ -1,22 +1,21 @@
 // house-style: Math terms highlight synchronously with live Graph plot.
-config { canvas_size: (800, 450), duration: 5 }
+config { canvas: (800, 450), bg: #090b0f, ease: in_out, tail: 1.3s }
 let freq = 2
 let amp = 1.2
-let amber = hex_color("ffad08")
-let cyan = hex_color("00cdd6")
+let amber = #ffad08
+let cyan = #00cdd6
 #0s
-  scene.background_color = hex_color("090b0f")
-  frame: Rect, at: (400, 225), size: (760, 410), corner_radius: 20, fill_gradient: linear(135, {hex_color("090b0f"), hex_color("111827")}), stroke: hex_color("1e293b"), stroke_width: 1.5
-  eq: Math, text: "y = @amp{A} sin(@freq{k} x)", at: (400, 74), font_size: 30, color: hex_color("f5f2eb")
+  frame: Rect((760, 410)), at: center, corner_radius: 20, fill_gradient: linear(135, {#090b0f, #111827}), stroke: #1e293b, stroke_width: 1.5
+  eq: Math, text: "y = @amp{A} sin(@freq{k} x)", at: (400, 74), font_size: 30, color: #f5f2eb
   graph: Graph, at: (400, 272), size: (640, 240), x_domain: (-3.14, 3.14), y_domain: (-2.2, 2.2), grid: true, ticks: true, tick_labels: "both" {
-    base: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke: hex_color("94a3b8"), stroke_width: 1.5, opacity: 0.45
+    base: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke: #94a3b8, stroke_width: 1.5, opacity: 0.45
     wave: PlotCurve, kind: "cartesian", func: (x) => sin(x), stroke: amber, stroke_width: 3.5
   }
 #0.3s
-  highlight(target: eq, term: "amp", color: amber, blend: screen, padding: 5, radius: 4, duration: 500ms)
-  graph.wave.func = (x) => amp * sin(x) [1.3s, ease: ease_in_out]
-#1.9s
-  unhighlight(target: eq, term: "amp", duration: 350ms)
-  highlight(target: eq, term: "freq", color: cyan, blend: screen, padding: 5, radius: 4, duration: 500ms)
-  graph.wave.func = (x) => amp * sin(freq * x) [1.8s, ease: ease_in_out]
+  highlight(eq, term: "amp", color: amber, blend: screen, padding: 5, radius: 4) [500ms]
+  graph.wave.func = (x) => amp * sin(x) [1.3s]
+#>0.3s
+  unhighlight(eq, term: "amp") [350ms]
+  highlight(eq, term: "freq", color: cyan, blend: screen, padding: 5, radius: 4) [500ms]
+  graph.wave.func = (x) => amp * sin(freq * x) [1.8s]
   graph.wave.stroke = cyan [800ms]

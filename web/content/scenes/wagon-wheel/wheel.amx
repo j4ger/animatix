@@ -3,14 +3,14 @@ pub let rpm = 66
 pub let spokes = 8
 pub let pitch = 360/spokes
 
-pub let paper = hex_color("faf2df")
-pub let ink = hex_color("183a40")
-pub let teal = hex_color("237977")
-pub let blade = hex_color("194f54")
-pub let mist = hex_color("b8ccc0")
-pub let ochre = hex_color("c19455")
-pub let signal = hex_color("f05c21")
-pub let skin = hex_color("bc8062")
+pub let paper = #faf2df
+pub let ink = #183a40
+pub let teal = #237977
+pub let blade = #194f54
+pub let mist = #b8ccc0
+pub let ochre = #c19455
+pub let signal = #f05c21
+pub let skin = #bc8062
 
 pub fn polar(radius: Num, angle: Num) -> Vec2 {
   (radius*sin(deg_to_rad(angle)), -radius*cos(deg_to_rad(angle)))
@@ -19,24 +19,24 @@ pub fn angle_at(s: Num) -> Num { 144+rpm*6*s }
 
 pub component Spokes {
   for i in range(0, spokes) {
-    spoke[i]: Line, from: polar(3, i*pitch), to: polar(46, i*pitch), stroke: blade, stroke_width: 2.6
-    paddle[i]: Line, from: polar(32, i*pitch), to: polar(46, i*pitch), stroke: blade, stroke_width: 5.4
+    spoke[i]: Line(polar(3, i*pitch), polar(46, i*pitch)), stroke: blade, stroke_width: 2.6
+    paddle[i]: Line(polar(32, i*pitch), polar(46, i*pitch)), stroke: blade, stroke_width: 5.4
   }
 }
 component Valve(marked: Bool) {
-  stem: Line, from: (0, -46), to: (0, -39), stroke: ink, stroke_width: 2
+  stem: Line((0, -46), (0, -39)), stroke: ink, stroke_width: 2
   if marked {
-    cap: Ellipse, at: (0, -42), size: (6.8, 6.8), color: signal, stroke: paper, stroke_width: 1
+    cap: Circle(3.4), at: (0, -42), color: signal, stroke: paper, stroke_width: 1
   }
 }
 
 pub component Wheel(mark_valve: Bool = true) {
   rotor: Group {
     inkwork: Group {
-      tire: Ellipse, size: (100, 100), fill_opacity: 0, stroke: ink, stroke_width: 5
-      rim: Ellipse, size: (93, 93), fill_opacity: 0, stroke: ochre, stroke_width: 1.6
+      tire: Circle(50), fill_opacity: 0, stroke: ink, stroke_width: 5
+      rim: Circle(46.5), fill_opacity: 0, stroke: ochre, stroke_width: 1.6
       pattern: Spokes
-      hub: Ellipse, size: (8, 8), color: ink
+      hub: Circle(4), color: ink
     }
     valve: Valve, marked:mark_valve
   }

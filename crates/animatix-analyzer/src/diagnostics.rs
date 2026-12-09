@@ -190,6 +190,14 @@ pub fn collect_diagnostics_with_config(
 
     for error in parse_errors {
         let end_span = Span::from_range(source, error.span.clone());
+        let code = match &error.presentation {
+            Some(animatix_syntax::diagnostics::ParsePresentation::Rule { id, .. })
+                if id == "diagnostic-parse-bracket-list" =>
+            {
+                "bracket-list-literal"
+            },
+            _ => "parse-error",
+        };
         diagnostics.push(Diagnostic {
             severity: DiagnosticSeverity::Error,
             line: error.line.saturating_sub(1),
@@ -199,7 +207,7 @@ pub fn collect_diagnostics_with_config(
             message: error.message.clone(),
             // One stable code so `lint-disable: parse-error` works regardless
             // of how many errors a file has.
-            code: Some("parse-error".into()),
+            code: Some(code.into()),
             subject: None,
         });
     }

@@ -227,6 +227,9 @@ fn function_module_environment(
     if !env.has_host_global("scene_height") {
         env.set_host_global("scene_height", Value::Num(dims.height as f64));
     }
+    if env.canvas_defaults.is_none() {
+        env.set_canvas_defaults(dims.width, dims.height);
+    }
     seed_component_methods(&mut env, component_scope, Some(Arc::clone(context)));
     env.set_active_component_scope(component_scope.cloned());
     seed_referenced_module_lets(module, &mut env, params, body)?;
@@ -805,8 +808,13 @@ fn exec_block_scoped(
                 };
                 return Ok(Flow::Return(value));
             },
-            Stmt::Expr(expr, ..) => {
-                let value = utils::evaluate_expr_with_points(expr, env, points)?;
+            Stmt::Expr {
+                expr, modifiers, ..
+            } => {
+                let merged = animatix_syntax::call_modifiers::merge_call_modifiers_best_effort(
+                    expr, modifiers,
+                );
+                let value = utils::evaluate_expr_with_points(&merged, env, points)?;
                 if !matches!(value, Value::Unit) {
                     return Err(EvalError::UnsupportedConstruct(format!(
                         "function expression statements must return Unit; bind or return {value:?}"
@@ -831,6 +839,7 @@ fn exec_block_scoped(
             | Stmt::Always { .. }
             | Stmt::Keyframe { .. }
             | Stmt::RelativeKeyframe { .. }
+            | Stmt::RelativeEndKeyframe { .. }
             | Stmt::Sequence { .. }
             | Stmt::Stagger { .. }
             | Stmt::Step { .. }

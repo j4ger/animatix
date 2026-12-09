@@ -16,24 +16,12 @@ impl Timeline {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         let eval_env = self.build_eval_env(time_ms as u64);
-        let mut at_expr: Option<crate::ast::Expr> = None;
-        let mut anchor_expr: Option<crate::ast::Expr> = None;
-        let mut offset_expr: Option<crate::ast::Expr> = None;
-        for prop in props {
-            match prop.name.as_str() {
-                "at" => at_expr = Some(prop.value.clone()),
-                "anchor" => anchor_expr = Some(prop.value.clone()),
-                "offset" => offset_expr = Some(prop.value.clone()),
-                _ => {}, // Non-position properties are handled by plan slots and style passes.
-            }
-        }
-        if let Some((binding, bound_position)) = resolve_position_binding_with_lookup_diagnostic(
-            at_expr.as_ref(),
-            anchor_expr.as_ref(),
-            offset_expr.as_ref(),
-            &eval_env,
-            diagnostics,
+        if let Some((binding, bound_position)) = self.resolve_declaration_position_binding(
             label,
+            props,
+            &eval_env,
+            time_ms as u64,
+            diagnostics,
         ) && let Some(id) = self.world.get_id(label)
         {
             let t_start_ms = time_ms as u64;
@@ -111,12 +99,19 @@ impl Timeline {
             delay_ms,
             easing,
             ..
-        } = parse_timing_modifiers(
+        } = self.resolve_timing_modifiers(
             modifiers,
             ModifierHost::ActorDeclaration,
             Some(label),
+            None,
             diagnostics,
         );
+        if duration_ms > 0.0 || delay_ms > 0.0 {
+            let end_ms = time_ms + delay_ms + duration_ms;
+            if end_ms.is_finite() {
+                self.current_block_max_end_ms = self.current_block_max_end_ms.max(end_ms);
+            }
+        }
         let t_start_ms = (time_ms + delay_ms) as u64;
         let t_end_ms = (time_ms + delay_ms + duration_ms) as u64;
         let eval_env = self.build_eval_env(time_ms as u64);
@@ -398,8 +393,14 @@ impl Timeline {
             }
         }
 
-        // Use the common binding path so plots honor scene anchors and offsets.
-        let position_binding = plot_dispatch_position_binding(props, &eval_env, diagnostics, label);
+        // Use the common binding path so plots honor scene anchors, offsets, and relative placement.
+        let position_binding = self.resolve_declaration_position_binding(
+            label,
+            props,
+            &eval_env,
+            time_ms as u64,
+            diagnostics,
+        );
         let size = initial_size;
         // Explicit opacity wins. Otherwise default only on first declaration;
         // re-declarations keep prior opacity, including values such as 0.05.
@@ -422,12 +423,19 @@ impl Timeline {
             delay_ms,
             easing,
             ..
-        } = parse_timing_modifiers(
+        } = self.resolve_timing_modifiers(
             modifiers,
             ModifierHost::ActorDeclaration,
             Some(label),
+            None,
             diagnostics,
         );
+        if duration_ms > 0.0 || delay_ms > 0.0 {
+            let end_ms = time_ms + delay_ms + duration_ms;
+            if end_ms.is_finite() {
+                self.current_block_max_end_ms = self.current_block_max_end_ms.max(end_ms);
+            }
+        }
         let t_start_ms = (time_ms + delay_ms) as u64;
         let t_end_ms = (time_ms + delay_ms + duration_ms) as u64;
 
@@ -607,33 +615,4 @@ impl Timeline {
             diagnostics,
         );
     }
-}
-
-/// Collect a plot declaration's `at`/`position`, `anchor` and `offset`
-/// expressions and resolve the shared position binding.
-fn plot_dispatch_position_binding(
-    props: &[Property],
-    eval_env: &Environment,
-    diagnostics: &mut Vec<Diagnostic>,
-    label: &str,
-) -> Option<(crate::timeline::PositionBinding, Option<[f32; 2]>)> {
-    let mut at_expr: Option<&Expr> = None;
-    let mut anchor_expr: Option<&Expr> = None;
-    let mut offset_expr: Option<&Expr> = None;
-    for prop in props {
-        match prop.name.as_str() {
-            "at" | "position" => at_expr = Some(&prop.value),
-            "anchor" => anchor_expr = Some(&prop.value),
-            "offset" => offset_expr = Some(&prop.value),
-            _ => {}, // Not a position property.
-        }
-    }
-    resolve_position_binding_with_lookup_diagnostic(
-        at_expr,
-        anchor_expr,
-        offset_expr,
-        eval_env,
-        diagnostics,
-        label,
-    )
 }

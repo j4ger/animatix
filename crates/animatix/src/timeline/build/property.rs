@@ -173,6 +173,7 @@ impl PlotPropBag {
                 let v = evaluate().unwrap_or(Value::Num(0.0));
                 let r = v.as_num() as f32;
                 self.initial_size = [r, r];
+                self.numeric_size_axes = [true, true];
             },
             "x_domain" => set_domain(&mut self.x_domain),
             "y_domain" => set_domain(&mut self.y_domain),
@@ -519,11 +520,12 @@ impl Timeline {
             // properties` already consults.
             return;
         };
+        let has_relative = crate::timeline::relative_layout::has_relative_placement_prop(props);
         for prop in props {
             let Some(descriptor) = animatix_core::property::descriptor(&prop.name) else {
                 continue; // an unknown name is the other warning's subject
             };
-            if descriptor.applicable.includes(&caps, ty) {
+            if descriptor.applicable.includes(&caps, ty) || (has_relative && prop.name == "gap") {
                 continue;
             }
             diagnostics.push(

@@ -25,6 +25,7 @@ impl Timeline {
         let changed = overrides.is_some_and(|m| {
             !m.is_empty()
                 && (self.world.geometry(id).projection.is_some()
+                    || self.has_relative_position_binding(id)
                     || self.world.label(id).is_some_and(|l| m.contains_key(l)))
         });
         let parent_coeffs = parent_transform.as_coeffs();
@@ -124,16 +125,6 @@ impl Timeline {
             base_position = layout_pos;
         }
 
-        // When an override position is set, always use Absolute binding
-        // so the modifier value is used directly (skips anchor resolution).
-        let binding = if override_position.is_some() {
-            PositionBinding::Absolute
-        } else {
-            self.world.geometry(id).position_binding.get(time_ms, PositionBinding::Absolute)
-        };
-        let position =
-            resolve_bound_position(binding, base_position, parent_transform, scene_dimensions);
-
         // Shift uses the Vec2 motion-offset track; node overrides take precedence.
         let motion_offset =
             if let Some(Value::Vec2(v)) = node_overrides.and_then(|ov| ov.get("shift")) {
@@ -228,16 +219,34 @@ impl Timeline {
             kurbo::Affine::IDENTITY
         };
 
+        let own_linear = transform_affine
+            * tilt_affine
+            * kurbo::Affine::rotate(rotation)
+            * kurbo::Affine::scale(scale);
+
+        // When an override position is set, always use Absolute binding
+        // so the modifier value is used directly (skips anchor/relative resolution).
+        let position = if override_position.is_some() {
+            base_position
+        } else {
+            self.resolve_entity_position(
+                id,
+                base_position,
+                time_ms,
+                parent_transform,
+                own_linear,
+                scene_dimensions,
+                overrides,
+            )
+        };
+
         let local_transform = parent_transform
             * kurbo::Affine::translate((
                 position[0] as f64 + motion_offset[0] as f64,
                 position[1] as f64 + motion_offset[1] as f64
                     - self.elevation(id, time_ms, node_overrides),
             ))
-            * transform_affine
-            * tilt_affine
-            * kurbo::Affine::rotate(rotation)
-            * kurbo::Affine::scale(scale);
+            * own_linear;
 
         NodeTransform {
             half_size,
@@ -268,6 +277,35 @@ impl Timeline {
         }
 
         local_bounds
+    }
+
+    /// Return the parent container's 2D `[Option<width>, Option<height>]` when
+    /// `id`'s percentage coordinates normalize against a sized parent container
+    /// rather than the whole scene.
+    pub(crate) fn parent_percent_basis(&self, id: EntityId, time_ms: u64) -> [Option<f32>; 2] {
+        let Some(parent_id) = self.world.hierarchy(id).parent else {
+            return [None, None];
+        };
+        let parent_type = self.world.actor_type(parent_id);
+        if parent_type == "Space3D"
+            || animatix_core::spatial::role_for_type(parent_type).model_only()
+        {
+            return [None, None];
+        }
+        let parent_geom = self.world.geometry(parent_id);
+        let has_box = parent_geom.size_spec.is_some()
+            || self.world.container_layout.get(parent_id).is_some()
+            || self.world.caps(parent_id).is_shape;
+        if !has_box {
+            return [None, None];
+        }
+        let half = parent_geom
+            .layout_size_get(time_ms)
+            .unwrap_or_else(|| parent_geom.size.get(time_ms, [0.0, 0.0]));
+        [
+            (half[0] > 0.0).then_some(half[0] * 2.0),
+            (half[1] > 0.0).then_some(half[1] * 2.0),
+        ]
     }
 }
 

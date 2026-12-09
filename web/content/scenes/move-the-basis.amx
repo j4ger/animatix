@@ -1,7 +1,7 @@
 // Shear maps (x, y) to (x + k*y, y). The reference axes stay fixed.
 import "../templates/layout.amx"
 
-config { style: "editorial", colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 24 }
+config { style: "editorial", colorscheme: "editorial-dark", canvas: (1280, 720), ease: in_out, duration: 24 }
 
 let basis_unit = 85 * unit()
 let grid_radius = 2
@@ -15,36 +15,36 @@ let ambient_strength = 0.08
   plane: Group, at: (35%, 53%) {
     lattice: Group, opacity: 0 {
       for n, i in range(-grid_radius, grid_radius + 1) {
-        vertical[i]: Line, from: project(n, -grid_radius, 0), to: project(n, grid_radius, 0), opacity: 0.26
-        horizontal[i]: Line, from: project(-grid_radius, n, 0), to: project(grid_radius, n, 0), opacity: 0.26
+        vertical[i]: Line(project(n, -grid_radius, 0), project(n, grid_radius, 0)), opacity: 0.26
+        horizontal[i]: Line(project(-grid_radius, n, 0), project(grid_radius, n, 0)), opacity: 0.26
       }
     }
-    x_axis: Line, from: project(-3.4, 0, 0), to: project(3.4, 0, 0), opacity: 0.55
-    y_axis: Line, from: project(0, -2.6, 0), to: project(0, 2.6, 0), opacity: 0.55
-    x_label: Text, at: project(3.6, 0, 0), text: "x", role: body
-    y_label: Text, at: project(0, 2.85, 0), text: "y", role: body
+    x_axis: Line(project(-3.4, 0, 0), project(3.4, 0, 0)), opacity: 0.55
+    y_axis: Line(project(0, -2.6, 0), project(0, 2.6, 0)), opacity: 0.55
+    x_label: Text("x"), at: project(3.6, 0, 0), role: body
+    y_label: Text("y"), at: project(0, 2.85, 0), role: body
     e1: Arrow, from: (0, 0), to: project(1, 0, 0), stroke: accent.primary, stroke_width: 4
     e2: Arrow, from: (0, 0), to: project(0, 1, 0), stroke: accent.warning, stroke_width: 4
-    top_edge: Line, from: project(0, 1, 0), to: project(1, 1, 0), stroke: accent.primary, stroke_width: 3, opacity: 0
-    right_edge: Line, from: project(1, 0, 0), to: project(1, 1, 0), stroke: accent.primary, stroke_width: 3, opacity: 0
-    point: Ellipse, size: (14, 14), color: accent.danger, opacity: 0
+    top_edge: Line(project(0, 1, 0), project(1, 1, 0)), stroke: accent.primary, stroke_width: 3, opacity: 0
+    right_edge: Line(project(1, 0, 0), project(1, 1, 0)), stroke: accent.primary, stroke_width: 3, opacity: 0
+    point: Circle(7), color: accent.danger, opacity: 0
   }
   readout: Panel, at: (81%, 52%), align: "start", gap: theme.gap * 0.7 {
     @content {
-      equation: Text, text: "(x, y) → (x + ky, y)", role: body
+      equation: Text("(x, y) → (x + ky, y)"), role: body
       shear: Row, align: "center", gap: theme.gap * 0.35 {
-        symbol: Text, text: "k =", role: body, color: text.secondary
+        symbol: Text("k ="), role: body, color: text.secondary
         amount: Counter, decimals: 2, role: metric, color: accent.warning
       }
-      area: Text, text: "Area = 1", role: note, opacity: 0
+      area: Text("Area = 1"), role: note, opacity: 0
     }
   }
-  caption: SceneCaption, text: "Two basis vectors describe the original space."
+  caption: SceneCaption("Two basis vectors describe the original space.")
 
   always {
     let tip = e2.to
     let k = tip[0] / basis_unit
-    ambient_light.light.at = (scene_width * (0.35 + 0.03 * clamp(k, -1, 1)), scene_height * 0.48)
+    ambient_light.light.at = (w * (0.35 + 0.03 * clamp(k, -1, 1)), h * 0.48)
     lattice.transform = (1, 0, -k, 1, 0, 0)
     let corner = project(1, 1, k)
     point.at = corner
@@ -55,22 +55,22 @@ let ambient_strength = 0.08
   }
 
 #3s
-  caption.text = "Slide the second basis vector sideways."
-  plane.e2.to = project(0, 1, 1) [4s, ease: ease_in_out]
+  caption = "Slide the second basis vector sideways."
+  plane.e2.to = project(0, 1, 1) [4s]
 
-#8s
-  caption.text = "Apply the same rule to the grid."
-  fade_in(targets: {plane.lattice, plane.point}, duration: 0.6s)
+#>1s
+  caption = "Apply the same rule to the grid."
+  fade_in(targets: {plane.lattice, plane.point}) [0.6s]
 
-#10s
-  plane.e2.to = project(0, 1, -0.6) [4s, ease: ease_in_out]
+#>1.4s
+  plane.e2.to = project(0, 1, -0.6) [4s]
 
-#14s
-  caption.text = "The unit square becomes a parallelogram."
-  fade_in(targets: {plane.top_edge, plane.right_edge, readout.content.area}, duration: 0.6s)
+#>
+  caption = "The unit square becomes a parallelogram."
+  fade_in(targets: {plane.top_edge, plane.right_edge, readout.content.area}) [0.6s]
 
-#17s
-  plane.e2.to = project(0, 1, 1) [4s, ease: ease_in_out]
+#>2.4s
+  plane.e2.to = project(0, 1, 1) [4s]
 
 #19s
-  caption.text = "Area stays fixed. Lengths and angles change."
+  caption = "Area stays fixed. Lengths and angles change."

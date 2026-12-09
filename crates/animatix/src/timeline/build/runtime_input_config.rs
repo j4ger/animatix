@@ -59,7 +59,7 @@ pub(super) fn parse_runtime_input_names(
             );
             continue;
         }
-        if env.get_ref(name).is_some() {
+        if env.get_ref_excluding_canvas(name).is_some() {
             diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::InvalidConfigValue,

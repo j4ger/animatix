@@ -188,7 +188,8 @@ impl TypeEnv {
         if parts.first().map(String::as_str) == Some("scene") {
             return match parts.get(1).map(String::as_str) {
                 Some("center") | Some("dimensions") | Some("top") | Some("bottom")
-                | Some("left") | Some("right") => {
+                | Some("left") | Some("right") | Some("top_left") | Some("top_right")
+                | Some("bottom_left") | Some("bottom_right") => {
                     if parts.len() > 2 && matches!(parts[2].as_str(), "x" | "y") {
                         Some(Type::Num)
                     } else {
@@ -196,7 +197,7 @@ impl TypeEnv {
                     }
                 },
                 Some("width") | Some("height") => Some(Type::Num),
-                Some("background") => Some(Type::Color),
+                Some("background") | Some("background_color") => Some(Type::Color),
                 Some("stats") => Some(Type::List(Box::new(Type::Num))),
                 _ => None,
             };
@@ -252,6 +253,14 @@ impl TypeEnv {
             return Some(receiver);
         };
         match receiver {
+            Type::Actor(ref actor_ty)
+                if actor_ty == "Space3D"
+                    && first == "view"
+                    && parts.len() == 2
+                    && matches!(parts[1].as_str(), "azimuth_deg" | "pitch_deg" | "distance") =>
+            {
+                Some(Type::Num)
+            },
             Type::Actor(_) | Type::FaceSet(_) => {
                 let ty = self.lookup_property(&receiver, first)?;
                 self.lookup_type_path(ty, first, &parts[1..])

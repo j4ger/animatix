@@ -14,6 +14,7 @@ pub(crate) fn text_decl_with(label: &str, text: &str) -> Stmt {
         label: label.to_string(),
         array_index: None,
         ty: "Text".to_string(),
+        positional_args: vec![],
         props: vec![
             Property {
                 name: "text".to_string(),
@@ -47,6 +48,7 @@ pub(crate) fn circle_decl(label: &str) -> Stmt {
         label: label.to_string(),
         array_index: None,
         ty: "Ellipse".to_string(),
+        positional_args: vec![],
         props: vec![Property {
             name: "size".to_string(),
             value: Expr::Tuple(vec![Expr::Num(40.0), Expr::Num(40.0)]),
@@ -110,5 +112,9 @@ pub(crate) fn invocation_stmt(
         };
         args.push(CallArgument::named(name, value));
     }
-    Stmt::Expr(Expr::Call(Box::new(Expr::Ident(call.verb)), args), span)
+    Stmt::Expr {
+        expr: Expr::Call(Box::new(Expr::Ident(call.verb)), args),
+        modifiers: Vec::new(),
+        span,
+    }
 }

@@ -1,18 +1,17 @@
 // ManimGL TexAndNumbersExample · 3Blue1Brown LLC · MIT (see LICENSE).
-config { style: "math-explainer", canvas_size: (960, 540), duration: 7.5 }
+config { style: "math-explainer", canvas: (960, 540), bg: #333333, duration: 7.5 }
 
-let yellow_ink = hex_color("FFFF00")
-let red_ink = hex_color("FC6255")
+let yellow_ink = #FFFF00
+let red_ink = #FC6255
 let radius = 2
 let exponent = 2
 let smooth = (u) => u^3 * (10 - 15*u + 6*u^2)
 let phase = (time, start, end) => smooth(linear_progress(time, start, end))
 
 #0s
-  scene.background_color = hex_color("333333")
   axes: Graph, at: (480, 305), size: (405, 405), padding: 0,
     x_domain: (-3, 3), y_domain: (-3, 3), grid: false, ticks: true, tick_labels: "both",
-    x_ticks: {-3, -2, -1, 1, 2, 3}, y_ticks: {-3, -2, -1, 1, 2, 3}, stroke: hex_color("ABABAB") {
+    x_ticks: {-3, -2, -1, 1, 2, 3}, y_ticks: {-3, -2, -1, 1, 2, 3}, stroke: #ABABAB {
     reference: PlotCurve, kind: "polar", t_domain: (0, tau), func: (angle) => 2,
       stroke: yellow_ink, stroke_width: 1.5, opacity: 0
     // Absolute values keep the curve real and symmetric at noninteger powers.
@@ -23,39 +22,39 @@ let phase = (time, start, end) => smooth(linear_progress(time, start, end))
 
   expression: Math, at: (410, 48), scale: 0.8,
     text: "abs(x)^@px{2} + abs(y)^@py{2} ="
-  rhs: Text, at: (548, 48), text: "4.00", font_size: 29
-  radius_note: Text, at: (654, 50), text_anchor: "left", text: "The circle’s radius squared\nsets this value.",
+  rhs: Text("4.00"), at: (548, 48), font_size: 29
+  radius_note: Text("The circle’s radius squared\nsets this value."), at: (654, 50), text_anchor: "left",
     text_align: "left", font_size: 21
   pointer: Arrow, from: (637, 48), to: (591, 48), stroke: white, stroke_width: 2, head_size: 9
-  power_note: Text, at: (654, 48), text_anchor: "left", text: "Exponent p = 2.00",
+  power_note: Text("Exponent p = 2.00"), at: (654, 48), text_anchor: "left",
     font_size: 23, color: red_ink, opacity: 0
 
   always {
     radius = 2 - phase(t, 0, 2) + phase(t, 2, 4)
     exponent = 2 + 2 * phase(t, 5.2, 6.2)
-    rhs.text = format("{:.2}", radius^2)
-    power_note.text = format("Exponent p = {:.2}", exponent)
+    rhs = "{radius^2:.2}"
+    power_note = "Exponent p = {exponent:.2}"
   }
 
 #3.85s
-  fade_out(targets: {radius_note, pointer}, duration: 150ms)
+  fade_out(targets: {radius_note, pointer}) [150ms]
 
 #4s
-  fade_in(target: power_note, duration: 200ms)
-  highlight(target: expression, term: "px", outline: 2.5, padding: 5, radius: 3,
-    color: red_ink, blend: normal, duration: 100ms)
+  fade_in(power_note) [200ms]
+  highlight(expression, term: "px", outline: 2.5, padding: 5, radius: 3,
+    color: red_ink, blend: normal) [100ms]
   expression.text = "abs(x)^@px{color(#FC6255, 2)} + abs(y)^@py{2} =" [120ms]
 
 #4.2s
-  highlight(target: expression, term: "py", outline: 2.5, padding: 5, radius: 3,
-    color: red_ink, blend: normal, duration: 100ms)
+  highlight(expression, term: "py", outline: 2.5, padding: 5, radius: 3,
+    color: red_ink, blend: normal) [100ms]
   expression.text = "abs(x)^@px{color(#FC6255, 2)} + abs(y)^@py{color(#FC6255, 2)} =" [120ms]
 
 #4.35s
-  unhighlight(target: expression, term: "px", duration: 200ms)
+  unhighlight(expression, term: "px") [200ms]
 
 #4.55s
-  unhighlight(target: expression, term: "py", duration: 200ms)
+  unhighlight(expression, term: "py") [200ms]
 
 #5s
   expression.text = "abs(x)^@px{color(#FC6255, p)} + abs(y)^@py{color(#FC6255, p)} =" [120ms]

@@ -1,13 +1,12 @@
 // https://github.com/ManimCommunity/manim/blob/637c86fd63af247eee6adde55fb9280a8e2ac422/manim/scene/moving_camera_scene.py#L48-L63
 // Adapted from Manim Community's MovingCameraOnGraph. The two marked
 // endpoints and the sine curve stay in one coordinate system for the whole shot.
-config { canvas_size: (960, 540), duration: 12 }
+config { canvas: (960, 540), bg: #102729, duration: 12 }
 
-let paper = hex_color("102729")
-let ink = hex_color("edf3e9")
-let axis = hex_color("6e9290")
-let wave = hex_color("94dfcb")
-let marker = hex_color("ffc382")
+let ink = #edf3e9
+let axis = #6e9290
+let wave = #94dfcb
+let marker = #ffc382
 
 let graph_width = 780
 let graph_y = 282
@@ -15,14 +14,13 @@ let end_x = 3 * pi
 let margin = 0.6
 let px_per_radian = graph_width / (end_x + 2 * margin)
 let plot_size = (graph_width, 2.3 * px_per_radian)
-let x_on_screen = (x) => scene_width / 2 + (x - end_x / 2) * px_per_radian
+let x_on_screen = (x) => w / 2 + (x - end_x / 2) * px_per_radian
 let left_dot = (x_on_screen(0), graph_y)
 let right_dot = (x_on_screen(end_x), graph_y)
 let magnification = 2
 
 #0s
-  scene.background_color = paper
-  plane: Graph, at: (scene_width / 2, graph_y), size: plot_size,
+  plane: Graph, at: (w / 2, graph_y), size: plot_size,
     x_domain: (-margin, end_x + margin), y_domain: (-1.15, 1.15), padding: 0,
     stroke: axis, ticks: true, grid: false, tick_labels: "none",
     x_ticks: {0, pi, 2 * pi, end_x}, y_ticks: {-1, 1} {
@@ -30,12 +28,12 @@ let magnification = 2
       func: (u) => (u, sin(u)), tolerance: 0.15, stroke: wave, stroke_width: 3
   }
 
-  zero: Text, at: (x_on_screen(0) - 18, graph_y + 19), text: "0", font_size: 18, color: ink
-  one_pi: Text, at: (x_on_screen(pi) - 16, graph_y + 19), text: "π", font_size: 18, color: ink
-  two_pi: Text, at: (x_on_screen(2 * pi) + 18, graph_y + 19), text: "2π", font_size: 18, color: ink
-  three_pi: Text, at: (x_on_screen(end_x) + 12, graph_y + 24), text: "3π", font_size: 18, color: ink
+  zero: Text("0"), at: (x_on_screen(0) - 18, graph_y + 19), font_size: 18, color: ink
+  one_pi: Text("π"), at: (x_on_screen(pi) - 16, graph_y + 19), font_size: 18, color: ink
+  two_pi: Text("2π"), at: (x_on_screen(2 * pi) + 18, graph_y + 19), font_size: 18, color: ink
+  three_pi: Text("3π"), at: (x_on_screen(end_x) + 12, graph_y + 24), font_size: 18, color: ink
 
-  tracer: Ellipse, at: left_dot, size: (12, 12), color: marker
+  tracer: Circle(6), at: left_dot, color: marker
   always {
     let u = clamp((t - 4.5) / 3, 0, 1)
     let x = end_x * u
@@ -45,38 +43,38 @@ let magnification = 2
     camera.at = (drift * noise(2 * t), drift * seeded_noise(9, 2.3 * t))
   }
 
-  start_dot: Ellipse, at: left_dot, size: (9, 9), color: marker
-  end_dot: Ellipse, at: right_dot, size: (9, 9), color: marker
-  start_ring: Ellipse, at: left_dot, size: (22, 22), fill_opacity: 0, stroke: marker, stroke_width: 1.5, opacity: 0
-  end_ring: Ellipse, at: right_dot, size: (22, 22), scale: 1.5, fill_opacity: 0, stroke: marker, stroke_width: 1.5, opacity: 0
+  start_dot: Circle(4.5), at: left_dot, color: marker
+  end_dot: Circle(4.5), at: right_dot, color: marker
+  start_ring: Circle(11), at: left_dot, fill_opacity: 0, stroke: marker, stroke_width: 1.5, opacity: 0
+  end_ring: Circle(11), at: right_dot, scale: 1.5, fill_opacity: 0, stroke: marker, stroke_width: 1.5, opacity: 0
 
-  title: Text, at: (480, 58), text: "The sine curve from 0 to 3π", font_size: 34, color: ink, camera_follow: false
-  rising: Text, at: (480, 480), text: "At 0, the curve rises.", font_size: 22, color: marker, camera_follow: false, opacity: 0
-  falling: Text, at: (480, 480), text: "At 3π, the curve falls.", font_size: 22, color: marker, camera_follow: false, opacity: 0
+  title: Text("The sine curve from 0 to 3π"), at: (480, 58), font_size: 34, color: ink, camera_follow: false
+  rising: Text("At 0, the curve rises."), at: (480, 480), font_size: 22, color: marker, camera_follow: false, opacity: 0
+  falling: Text("At 3π, the curve falls."), at: (480, 480), font_size: 22, color: marker, camera_follow: false, opacity: 0
 
 #0.7s
-  fade_in(target: start_ring, duration: 0.35s)
+  fade_in(start_ring) [0.35s]
 
 #1.45s
-  camera.zoom = magnification [1.4s, ease: ease_in_out]
+  camera.zoom = magnification [1.4s, in_out]
   // Ease into the moving point, hold through both marked zeros, then release.
-  camera.follow = tracer.center [9.5s, anchor: (0.5, 0.5), ramp: 0.15, lead: (96, 0), smooth: 1.2s, ease: ease_in_out]
+  camera.follow = tracer.center [9.5s, anchor: (0.5, 0.5), ramp: 0.15, lead: (96, 0), smooth: 1.2s, ease: in_out]
 
 #2.9s
-  fade_in(target: rising, duration: 0.3s)
+  fade_in(rising) [0.3s]
 
 #4.15s
-  fade_out(target: rising, duration: 0.3s)
+  fade_out(rising) [0.3s]
 
 #7.1s
-  fade_in(target: end_ring, duration: 0.25s)
-  end_ring.scale = 1 [0.4s, ease: ease_out]
+  fade_in(end_ring) [0.25s]
+  end_ring.scale = 1 [0.4s, out]
 
 #7.5s
-  fade_in(target: falling, duration: 0.3s)
+  fade_in(falling) [0.3s]
 
 #9s
-  fade_out(target: falling, duration: 0.3s)
+  fade_out(falling) [0.3s]
 
 #9.35s
-  camera.zoom = 1 [1.6s, ease: ease_in_out]
+  camera.zoom = 1 [1.6s, in_out]

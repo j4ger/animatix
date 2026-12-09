@@ -7,12 +7,14 @@ fn make_math_actor() -> Vec<Stmt> {
     vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![Stmt::ActorDecl {
             is_pub: false,
             is_anonymous: false,
             label: "eq".to_string(),
             array_index: None,
             ty: "Math".to_string(),
+            positional_args: vec![],
             props: vec![Property::new(
                 "text",
                 Expr::Str("@f1{x^2} + @f2{y} + @f3{z}".to_string()),
@@ -30,6 +32,7 @@ fn make_two_math_actors() -> Vec<Stmt> {
     vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![
             Stmt::ActorDecl {
                 is_pub: false,
@@ -37,6 +40,7 @@ fn make_two_math_actors() -> Vec<Stmt> {
                 label: "eqA".to_string(),
                 array_index: None,
                 ty: "Math".to_string(),
+                positional_args: vec![],
                 props: vec![Property::new(
                     "text",
                     Expr::Str("@fA1{a1} + @fA2{a2}".to_string()),
@@ -51,6 +55,7 @@ fn make_two_math_actors() -> Vec<Stmt> {
                 label: "eqB".to_string(),
                 array_index: None,
                 ty: "Math".to_string(),
+                positional_args: vec![],
                 props: vec![Property::new(
                     "text",
                     Expr::Str("@fB1{b1} + @fB2{b2}".to_string()),
@@ -196,12 +201,14 @@ fn highlight_term_rejects_non_math_actor() {
     let mut ast = vec![Stmt::Keyframe {
         cue_group: None,
         time: Time::Seconds(0.0),
+        modifiers: vec![],
         body: vec![Stmt::ActorDecl {
             is_pub: false,
             is_anonymous: false,
             label: "box".to_string(),
             array_index: None,
             ty: "Rect".to_string(),
+            positional_args: vec![],
             props: vec![],
             modifiers: vec![],
             children: vec![],

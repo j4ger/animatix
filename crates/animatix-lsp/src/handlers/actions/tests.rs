@@ -89,3 +89,59 @@ async fn unused_cleanup_preserves_the_scene_and_removes_only_complete_private_bi
     backend.analyzers.lock().await.insert(sine.to_string(), Analyzer::new(SCENE));
     assert!(actions(backend, &sine).await.iter().all(|a| !a.title.starts_with("Remove")));
 }
+
+#[tokio::test]
+async fn bracket_list_literal_offers_preferred_quickfix_replacing_delimiters_only() {
+    let (service, _socket) = LspService::new(Backend::new);
+    let backend = service.inner();
+    let url = Url::parse("file:///lists.amx").unwrap();
+
+    // Single-line list literal: cursor inside `[1, 2, 3]` triggers preferred quickfix.
+    let single = "let nums = [1, 2, 3]\n#0s\na: Text(\"{nums}\")\n";
+    backend.analyzers.lock().await.insert(url.to_string(), Analyzer::new(single));
+    let cursor_inside = Range::new(Position::new(0, 14), Position::new(0, 14));
+    let offered: Vec<CodeAction> = backend
+        .code_action(CodeActionParams {
+            text_document: TextDocumentIdentifier::new(url.clone()),
+            range: cursor_inside,
+            context: CodeActionContext::default(),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        })
+        .await
+        .unwrap()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|a| match a {
+            CodeActionOrCommand::CodeAction(action) => Some(action),
+            CodeActionOrCommand::Command(_) => None,
+        })
+        .collect();
+
+    let fix = offered
+        .iter()
+        .find(|a| a.title == "Replace '[...]' with '{...}'")
+        .expect("bracket-list quickfix");
+    assert_eq!(fix.kind, Some(CodeActionKind::QUICKFIX));
+    assert_eq!(fix.is_preferred, Some(true));
+    let changes = fix.edit.as_ref().unwrap().changes.as_ref().unwrap();
+    let edited = apply(single, &changes[&url]);
+    assert_eq!(edited, "let nums = {1, 2, 3}\n#0s\na: Text(\"{nums}\")\n");
+    assert!(Analyzer::new(&edited).parse_errors().is_empty());
+
+    // Multiline list literal preserves inner whitespace and formatting verbatim.
+    let multi = "let pts = [\n  (0, 0),\n  (10, 10),\n]\n#0s\np: Path, points: pts\n";
+    backend.analyzers.lock().await.insert(url.to_string(), Analyzer::new(multi));
+    let offered_multi = actions(backend, &url).await;
+    let multi_fix = offered_multi
+        .iter()
+        .find(|a| a.title == "Replace '[...]' with '{...}'")
+        .expect("multiline bracket-list quickfix");
+    let multi_changes = multi_fix.edit.as_ref().unwrap().changes.as_ref().unwrap();
+    let multi_edited = apply(multi, &multi_changes[&url]);
+    assert_eq!(
+        multi_edited,
+        "let pts = {\n  (0, 0),\n  (10, 10),\n}\n#0s\np: Path, points: pts\n"
+    );
+    assert!(Analyzer::new(&multi_edited).parse_errors().is_empty());
+}

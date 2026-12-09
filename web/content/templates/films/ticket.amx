@@ -1,8 +1,8 @@
-pub let desk = hex_color("e6dccb")
-let stock = hex_color("fff9e9")
-let black = hex_color("1e2420")
-let vermilion = hex_color("b63722")
-let green = hex_color("1e7151")
+pub let desk = #e6dccb
+let stock = #fff9e9
+let black = #1e2420
+let vermilion = #b63722
+let green = #1e7151
 
 // Version 1-H, alphanumeric ADMIT ONE. Bit zero is the leftmost module.
 component TicketCode {
@@ -12,7 +12,7 @@ component TicketCode {
   for bits,y in rows {
     for x in range(0,21) {
       if floor(bits / (2^x)) % 2 == 1 {
-        cell[y*21+x]: Rect, at:((x-10)*10,(y-10)*10), size:(10,10), color:black
+        cell[y*21+x]: Rect((10,10)), at:((x-10)*10,(y-10)*10), color:black
       }
     }
   }
@@ -30,12 +30,12 @@ let damaged_bytes = {0,1,4,5,6,11}
 pub component ErasedBytes {
   for b,i in damaged_bytes {
     let module_center = ticket_center + (lost_cells[i]-(10,10))*10
-    mark[i]: Rect, at:module_center, size:(10,10), color:vermilion, stroke:stock, stroke_width:1
+    mark[i]: Rect((10,10)), at:module_center, color:vermilion, stroke:stock, stroke_width:1
   }
   pub fn gather() {
     return #{
       for b,i in damaged_bytes [step:60ms] {
-        self.mark[i].at = reader_center + grid_origin + byte_slot(b) [0.84s, ease:ease_in_out]
+        self.mark[i].at = reader_center + grid_origin + byte_slot(b) [0.84s, in_out]
       }
     }
   }
@@ -45,16 +45,16 @@ pub let small_tear = (61,61)
 pub let large_tear = (0,0)
 pub component PaperTicket {
   body: Mask, size:(308,362) {
-    paper: Rect, size:(308,362), color:stock
-    rail: Rect, at:(0,-154), size:(308,54), color:vermilion
-    venue: Text, at:(0,-153), text:"NIGHT SCREENING", font_size:23, font_weight:750, letter_spacing:2, color:stock
+    paper: Rect((308,362)), color:stock
+    rail: Rect((308,54)), at:(0,-154), color:vermilion
+    venue: Text("NIGHT SCREENING"), at:(0,-153), font_size:23, font_weight:750, letter_spacing:2, color:stock
     qr: TicketCode
-    serial: Text, at:(-130,153), text_anchor:"left", text:"SEAT  08   /   ROW  C", font_size:13, letter_spacing:1.4, color:black
+    serial: Text("SEAT  08   /   ROW  C"), at:(-130,153), text_anchor:"left", font_size:13, letter_spacing:1.4, color:black
     // The torn edge covers the scanner light wherever the paper is missing.
     scan: Group, opacity:0 {
-      afterglow: Rect, at:(0,-10), size:(220,20),
-        fill_gradient:linear(180,{hex_color("46ac9500"),hex_color("46ac9566")})
-      beam: Line, from:(-110,0), to:(110,0), stroke:hex_color("26866e"), stroke_width:2.5
+      afterglow: Rect((220,20)), at:(0,-10),
+        fill_gradient:linear(180,{#46ac9500,#46ac9566})
+      beam: Line((-110,0), (110,0)), stroke:#26866e, stroke_width:2.5
     }
     rip: Path, at:(180,180), color:desk, commands:{
       move_to(-240,240),line_to(-70,70),line_to(-62,68),line_to(-45,44),line_to(-37,45),
@@ -66,8 +66,8 @@ pub component PaperTicket {
     return #{
       self.body.scan.at = (0,-108)
       self.body.scan.opacity = 1 [100ms]
-      self.body.scan.at = (0,108) [0.8s, ease:ease_in_out]
-      #0.8s
+      self.body.scan.at = (0,108) [0.8s, in_out]
+      #>
       self.body.scan.opacity = 0 [150ms]
     }
   }
@@ -87,18 +87,18 @@ pub component CodeNotes {
       self.detail.text = scan[1]
     }
   }
-  kicker: Text, at:(0,-110), text_anchor:"left", text:"TICKET READER", font_size:16, letter_spacing:2, color:vermilion
-  result: Text, at:(0,-56), text_anchor:"left", text:"One torn ticket.", font_size:34, font_weight:700, color:black
-  detail: Text, at:(0,-9), text_anchor:"left", text:"Will it still scan?", font_size:21, color:black
+  kicker: Text("TICKET READER"), at:(0,-110), text_anchor:"left", font_size:16, letter_spacing:2, color:vermilion
+  result: Text("One torn ticket."), at:(0,-56), text_anchor:"left", font_size:34, font_weight:700, color:black
+  detail: Text("Will it still scan?"), at:(0,-9), text_anchor:"left", font_size:21, color:black
   bytes: Group, at:grid_origin, opacity:0 {
-    legend: Text, text_anchor:"left", text:"9 data  +  17 check bytes", font_size:17, color:black
+    legend: Text("9 data  +  17 check bytes"), text_anchor:"left", font_size:17, color:black
     checks: Group, opacity:0 {
       for i in range(9,26) {
-        border[i]: Rect, at:byte_slot(i), size:(16,14), fill_opacity:0, stroke:green, stroke_width:1.5
+        border[i]: Rect((16,14)), at:byte_slot(i), fill_opacity:0, stroke:green, stroke_width:1.5
       }
     }
     for i in range(0,26) {
-      byte[i]: Rect, at:byte_slot(i), size:(14,12),
+      byte[i]: Rect((14,12)), at:byte_slot(i),
         color:if i < 9 { black } else { green }
     }
   }

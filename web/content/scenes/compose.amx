@@ -1,17 +1,17 @@
-config { style: "compact", colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 4 }
+config { style: "compact", colorscheme: "editorial-dark", canvas: (1280, 720), ease: in_out, tail: 1s }
 
 #0s
   // Row owns alignment; Group applies one transform to the composition.
-  cluster: Group, opacity: 1, anchor: scene.center {
+  cluster: Group, opacity: 1, anchor: center {
     row: Row, opacity: 1, gap: theme.gap, align: "center" {
-      circle: Ellipse, opacity: 1, size: (100, 100), color: accent.primary
-      square: Rect, opacity: 1, size: (100, 100), corner_radius: theme.radius, color: accent.info
-      small: Rect, opacity: 1, size: (64, 64), corner_radius: theme.radius, color: accent.warning
+      circle: Circle(50), opacity: 1, color: accent.primary
+      square: Rect((100, 100)), opacity: 1, corner_radius: theme.radius, color: accent.info
+      small: Rect((64, 64)), opacity: 1, corner_radius: theme.radius, color: accent.warning
     }
   }
 
 #1s
-  cluster.rotation = 0.15 [1s, ease: ease_in_out]
+  cluster.rotation = 0.15 [1s]
 
-#2s
-  cluster.rotation = 0 [1s, ease: ease_in_out]
+#>
+  cluster.rotation = 0 [1s]

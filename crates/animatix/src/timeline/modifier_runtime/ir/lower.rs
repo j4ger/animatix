@@ -18,7 +18,9 @@ fn lower_modifier_roots(stmt: &Stmt, output: &mut Vec<ModifierIrStmt>) -> Result
         Stmt::Always { body, .. } => {
             output.extend(lower_modifier_block(body)?);
         },
-        Stmt::Keyframe { body, .. } | Stmt::RelativeKeyframe { body, .. } => {
+        Stmt::Keyframe { body, .. }
+        | Stmt::RelativeKeyframe { body, .. }
+        | Stmt::RelativeEndKeyframe { body, .. } => {
             for stmt in body {
                 lower_modifier_roots(stmt, output)?;
             }
@@ -165,6 +167,7 @@ fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError>
         | Stmt::TypeAlias { .. }
         | Stmt::Keyframe { .. }
         | Stmt::RelativeKeyframe { .. }
+        | Stmt::RelativeEndKeyframe { .. }
         | Stmt::Sequence { .. }
         | Stmt::Stagger { .. }
         | Stmt::Always { .. }
@@ -174,7 +177,7 @@ fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError>
         | Stmt::FnDecl { .. }
         | Stmt::Block { .. }
         | Stmt::Return { .. }
-        | Stmt::Expr(..)
+        | Stmt::Expr { .. }
         | Stmt::Config { .. }
         | Stmt::Scene { .. }
         | Stmt::Step { .. }

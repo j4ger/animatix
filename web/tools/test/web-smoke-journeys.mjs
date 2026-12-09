@@ -123,13 +123,13 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
     if (contract.name === 'cues') await cueJourney(cdp, record);
     if (contract.action === 'edit') {
       await diagnosticWarningJourney(cdp);
-    await cdp.evaluate(`(() => {
+      await cdp.evaluate(`(() => {
         const code = document.querySelector('#source-code');
         if (!code.value.includes('color: accent.primary')) throw Error('Unexpected first-move dot color');
         const source = code.value
-          .replace('color: accent.primary', 'color: hex_color("f46ea0")')
-          .replace('duration: 3', 'duration: 4').replace('#0.5s', '#0.25s')
-          .replace('#3s', '#1.9s\\n\\n#3s');
+          .replace('color: accent.primary', 'color: #f46ea0')
+          .replace('tail: 1s', 'duration: 4')
+          .replace('#>0.5s', '#>0.25s') + '\\n\\n#1.9s';
         if (source === code.value) throw Error('Unexpected first-move source');
         code.value = source;
         code.dispatchEvent(new Event('input', {bubbles: true}));
@@ -206,13 +206,13 @@ export async function journey(cdp, contract, capture, record, checkErrors) {
   if (contract.action === 'edit') {
     await cdp.evaluate(`(() => {
       const code = document.querySelector('#source-code');
-      code.value = code.value.replace('#1.9s\\n\\n', '') + '\\nthis is deliberately invalid ???';
+      code.value = code.value.replace('\\n\\n#1.9s', '') + '\\nthis is deliberately invalid ???';
       window.__submitted = code.value;
       code.dispatchEvent(new Event('input', {bubbles: true}));
     })()`);
     await until('removed timestamp merged its cell', () => cdp.evaluate(`
       document.querySelector('.playground .source-editor[data-highlighted]') &&
-      Array.from(document.querySelectorAll('.source-cell .keyframe-line')).map(line => line.textContent).join(',') === '#0s,#0.25s,#3s'
+      Array.from(document.querySelectorAll('.source-cell .keyframe-line')).map(line => line.textContent).join(',') === '#0s,#>0.25s'
     `));
     await until('visible build diagnostic', () => cdp.evaluate(`document.querySelector('#editor-status').textContent.startsWith('Not built:')`));
     if (!await cdp.evaluate(`document.querySelector('#source-code').value===window.__submitted`)) throw new Error('Failed build changed source');

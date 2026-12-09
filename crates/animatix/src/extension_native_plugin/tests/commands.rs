@@ -407,6 +407,7 @@ fn native_build_exposes_props_modifiers_and_children() {
         label: "kid".to_string(),
         array_index: None,
         ty: "Rect".to_string(),
+        positional_args: Vec::new(),
         props: vec![Property::new(
             "size",
             Expr::Tuple(vec![Expr::Num(10.0), Expr::Num(10.0)]),

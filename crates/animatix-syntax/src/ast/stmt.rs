@@ -1,5 +1,16 @@
 use super::*;
 
+/// A single positional argument in an actor declaration (e.g. `Text("Hello")`).
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub struct PositionalArg {
+    /// Positional argument expression.
+    pub value: Expr,
+    /// Optional byte span for diagnostics and source indexing.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub span: Option<ByteSpan>,
+}
+
 /// Item declared inside a container (Row, Col, Grid): anonymous or labeled.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -8,6 +19,9 @@ pub enum InlineItem {
     Anonymous {
         /// Actor type name.
         ty: String,
+        /// Positional constructor arguments (`Type(a, b)`).
+        #[cfg_attr(feature = "serde", serde(default))]
+        positional_args: Vec<PositionalArg>,
         /// Properties for actor configuration.
         props: Vec<Property>,
         /// Modifiers applied to the item.
@@ -25,6 +39,9 @@ pub enum InlineItem {
         array_index: Option<Expr>,
         /// Actor type name.
         ty: String,
+        /// Positional constructor arguments (`label: Type(a, b)`).
+        #[cfg_attr(feature = "serde", serde(default))]
+        positional_args: Vec<PositionalArg>,
         /// Properties for actor configuration.
         props: Vec<Property>,
         /// Modifiers applied to the item.
@@ -130,12 +147,45 @@ pub fn is_array_member_label(s: &str) -> Option<&str> {
     }
 }
 
+/// One authored time header inside a [`CueGroup`].
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+pub enum CueHeader {
+    /// Absolute time header (`#2s`, `#2s [1s]`).
+    Absolute {
+        /// Keyframe time.
+        time: Time,
+        /// Optional block modifiers attached to this header.
+        #[cfg_attr(feature = "serde", serde(default))]
+        modifiers: Vec<Modifier>,
+    },
+    /// Relative-to-previous-start header (`#+1s`, `#+1s [1s]`).
+    Relative {
+        /// Time offset from the previous keyframe start.
+        offset: Time,
+        /// Optional block modifiers attached to this header.
+        #[cfg_attr(feature = "serde", serde(default))]
+        modifiers: Vec<Modifier>,
+    },
+    /// Relative-to-previous-end header (`#>`, `#>0.4s`, `#>-0.2s`, `#> [1s]`).
+    RelativeEnd {
+        /// Optional time offset from the previous block's max end.
+        offset: Option<Time>,
+        /// Whether `offset` is negative (e.g. `#>-0.2s`, `#>-200ms`).
+        #[cfg_attr(feature = "serde", serde(default))]
+        negative: bool,
+        /// Optional block modifiers attached to this header.
+        #[cfg_attr(feature = "serde", serde(default))]
+        modifiers: Vec<Modifier>,
+    },
+}
+
 /// Authored time headers superseded by the last header of a named keyframe.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct CueGroup {
     /// Preceding headers in source order, kept for formatting.
-    pub preceding: Vec<(bool, Time)>,
+    pub preceding: Vec<CueHeader>,
     /// Names assigned to the effective header.
     pub names: Vec<String>,
 }
@@ -176,6 +226,9 @@ pub enum Stmt {
         array_index: Option<Expr>,
         /// Actor type name.
         ty: String,
+        /// Positional constructor arguments (`label: Type(a, b)`).
+        #[cfg_attr(feature = "serde", serde(default))]
+        positional_args: Vec<PositionalArg>,
         /// Properties for actor configuration.
         props: Vec<Property>,
         /// Modifiers applied to the actor.
@@ -208,10 +261,13 @@ pub enum Stmt {
         span: Option<Span>,
     },
 
-    /// Absolute keyframe: `#2s { ... }`
+    /// Absolute keyframe: `#2s { ... }` or `#2s [1s, in_out]`
     Keyframe {
         /// Keyframe time.
         time: Time,
+        /// Optional block modifiers (default duration/easing for body statements).
+        #[cfg_attr(feature = "serde", serde(default))]
+        modifiers: Vec<Modifier>,
         /// Optional named anchors on this header.
         #[cfg_attr(
             feature = "serde",
@@ -224,10 +280,35 @@ pub enum Stmt {
         span: Option<Span>,
     },
 
-    /// Relative keyframe: `#+1s { ... }`
+    /// Relative keyframe: `#+1s { ... }` or `#+1s [1s, in_out]`
     RelativeKeyframe {
         /// Time offset from the previous keyframe.
         offset: Time,
+        /// Optional block modifiers (default duration/easing for body statements).
+        #[cfg_attr(feature = "serde", serde(default))]
+        modifiers: Vec<Modifier>,
+        /// Optional named anchors on this header.
+        #[cfg_attr(
+            feature = "serde",
+            serde(default, skip_serializing_if = "Option::is_none")
+        )]
+        cue_group: Option<Box<CueGroup>>,
+        /// Body statements at this keyframe.
+        body: Vec<Stmt>,
+        /// Source span for this keyframe.
+        span: Option<Span>,
+    },
+
+    /// Relative-to-previous-end keyframe: `#>`, `#>0.4s`, `#>-0.2s`, `#> [1s]`
+    RelativeEndKeyframe {
+        /// Optional time offset from the previous block's max end (`None` for bare `#>`).
+        offset: Option<Time>,
+        /// Whether `offset` is negative (e.g. `#>-0.2s`, `#>-200ms`, `#>-1b`).
+        #[cfg_attr(feature = "serde", serde(default))]
+        negative: bool,
+        /// Optional block modifiers (default duration/easing for body statements).
+        #[cfg_attr(feature = "serde", serde(default))]
+        modifiers: Vec<Modifier>,
         /// Optional named anchors on this header.
         #[cfg_attr(
             feature = "serde",
@@ -303,6 +384,10 @@ pub enum Stmt {
     /// public name that callers can assign (`meter.reading = 70 [1s]`).
     /// The part stays reachable by its own path; this adds an alias only.
     PublicProp {
+        /// Whether this export is marked as the component's default property
+        /// (`pub default self.<child>.<prop> [as <alias>]`) for direct assignment.
+        #[cfg_attr(feature = "serde", serde(default))]
+        is_default: bool,
         /// Path to the part followed by nothing else: `self.digits` in source;
         /// expansion rewrites it to start with the instance path.
         target: Vec<TargetSegment>,
@@ -397,9 +482,17 @@ pub enum Stmt {
         span: Option<Span>,
     },
 
-    /// A bare expression statement; a final expression in a pure function body is
-    /// the return value (Rust-style tail expression), rejected elsewhere.
-    Expr(Expr, Option<Span>),
+    /// An expression statement (action/method call or timeline plan), with
+    /// optional trailing `[...]` timing modifiers on call statements.
+    Expr {
+        /// Call or timeline-plan expression.
+        expr: Expr,
+        /// Optional trailing `[...]` timing modifiers (`fade_in(a) [1s, out]`).
+        #[cfg_attr(feature = "serde", serde(default))]
+        modifiers: Vec<Modifier>,
+        /// Source span for this expression statement.
+        span: Option<Span>,
+    },
 
     /// Config block: `config { canvas_size: (1920, 1080) }`
     Config {
@@ -446,8 +539,22 @@ pub enum Stmt {
 impl Stmt {
     /// Whether a time header only names a point and leaves the build clock untouched.
     pub fn is_cue_only_keyframe(&self) -> bool {
-        matches!(self, Self::Keyframe { cue_group: Some(_), body, .. }
-            | Self::RelativeKeyframe { cue_group: Some(_), body, .. } if body.is_empty())
+        matches!(
+            self,
+            Self::Keyframe {
+                cue_group: Some(_),
+                body,
+                ..
+            } | Self::RelativeKeyframe {
+                cue_group: Some(_),
+                body,
+                ..
+            } | Self::RelativeEndKeyframe {
+                cue_group: Some(_),
+                body,
+                ..
+            } if body.is_empty()
+        )
     }
 }
 

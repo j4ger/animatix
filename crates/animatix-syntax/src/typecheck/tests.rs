@@ -507,13 +507,14 @@ fn typecheck_component_method_param_types() {
 
         let stmts = vec![
             actor("btn", "Button"),
-            Stmt::Expr(
-                Expr::Call(
+            Stmt::Expr {
+                expr: Expr::Call(
                     Box::new(Expr::Field(Box::new(Expr::Ident("btn".into())), "pulse".into())),
                     vec![crate::ast::CallArgument::named("scale", value)],
                 ),
-                None,
-            ),
+                modifiers: Vec::new(),
+                span: None,
+            },
         ];
         let diagnostics = env.check_statements(&stmts);
         if expected_mismatch {

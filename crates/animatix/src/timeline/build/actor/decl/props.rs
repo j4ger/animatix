@@ -206,7 +206,7 @@ impl Timeline {
         for prop in props {
             let prop_subject = format!("{}.{}", label, prop.name);
             match prop.name.as_str() {
-                "at" | "anchor" | "offset" => {},
+                "at" | "anchor" | "offset" | "above" | "below" | "left_of" | "right_of" => {},
                 "color" => {
                     if matches!(&prop.value, Expr::Ident(name) if name == "auto") {
                         if let Some(actor_color) = self.auto_color_for_label(label) {
@@ -577,6 +577,7 @@ impl Timeline {
             let has_at = extracted.at_expr.is_some();
             let has_position = props.iter().any(|p| p.name == "position");
             let has_anchor = extracted.anchor_expr.is_some();
+            let has_relative = crate::timeline::relative_layout::has_relative_placement_prop(props);
             if has_at || has_position {
                 diagnostics.push(
                             Diagnostic::warning(
@@ -589,10 +590,15 @@ impl Timeline {
                             .with_subject(label),
                         );
             }
-            // `offset` only modifies an `at`/`anchor` binding. With
-            // neither, the child stays layout-managed and the offset is
+            // `offset` only modifies an `at`/`anchor`/relative binding. With
+            // none, the child stays layout-managed and the offset is
             // dropped silently, so name the child and the property.
-            if extracted.offset_expr.is_some() && !has_at && !has_position && !has_anchor {
+            if extracted.offset_expr.is_some()
+                && !has_at
+                && !has_position
+                && !has_anchor
+                && !has_relative
+            {
                 diagnostics.push(
                             Diagnostic::warning(
                                 crate::diagnostics::DiagnosticCode::IgnoredOffset,

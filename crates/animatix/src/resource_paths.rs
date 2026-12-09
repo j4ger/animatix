@@ -2,14 +2,16 @@
 //! resource properties turn strings into paths; component parameters remain
 //! ordinary values when used for anything else.
 
+use std::collections::HashSet;
 use std::path::Path;
 
-use animatix_syntax::ast::{Expr, InlineItem, Property, Stmt};
+use animatix_syntax::ast::{Expr, InlineItem, PositionalArg, Property, Stmt};
 use animatix_syntax::module::{
     LoadedProgram, ModuleError, ModuleGraph,
     resource_markers::{ARGUMENT, LIST, PATH, PROJECT_PATH},
 };
 use animatix_syntax::visit::{AstFolder, walk_fold_inline_item, walk_fold_stmt};
+use animatix_syntax::walk::{walk_inline_items, walk_stmts};
 use url::Url;
 
 use crate::timeline::{EvalError, Value};
@@ -34,10 +36,12 @@ pub fn load(
                 (path.to_string_lossy().into_owned(), String::new(), false)
             },
         };
+        let url_actors = collect_url_actors(&statements);
         Origin {
             base: Expr::Str(base),
             project: Expr::Str(project),
             web,
+            url_actors,
         }
         .fold_stmts(statements)
     })
@@ -80,8 +84,8 @@ pub enum ResourceKind {
 pub fn resource_kind(actor: Option<&str>, property: &str) -> Option<ResourceKind> {
     use ResourceKind::*;
     Some(match (actor, property) {
-        (Some("Image"), "url") => Image,
-        (Some("Svg"), "url") => Svg,
+        (Some("Image"), "url" | "src") => Image,
+        (Some("Svg"), "url" | "src") => Svg,
         (Some("Video"), "source") => Video,
         (Some("Mesh3D"), "source") => Model,
         (Some("Mesh3D"), "texture") => Image,
@@ -94,10 +98,41 @@ pub fn resource_kind(actor: Option<&str>, property: &str) -> Option<ResourceKind
     })
 }
 
+fn collect_url_actors(statements: &[Stmt]) -> HashSet<String> {
+    let mut url_actors = HashSet::new();
+    walk_stmts(statements, &mut |stmt| {
+        if let Stmt::ActorDecl {
+            label,
+            ty,
+            children,
+            ..
+        } = stmt
+        {
+            if matches!(ty.as_str(), "Image" | "Svg") {
+                url_actors.insert(label.clone());
+            }
+            collect_inline_url_actors(children, label, &mut url_actors);
+        }
+    });
+    url_actors
+}
+
+fn collect_inline_url_actors(items: &[InlineItem], parent: &str, url_actors: &mut HashSet<String>) {
+    walk_inline_items(items, &mut |item| {
+        if let InlineItem::Labeled { label, ty, .. } = item
+            && matches!(ty.as_str(), "Image" | "Svg")
+        {
+            url_actors.insert(label.clone());
+            url_actors.insert(format!("{parent}.{label}"));
+        }
+    });
+}
+
 struct Origin {
     base: Expr,
     project: Expr,
     web: bool,
+    url_actors: HashSet<String>,
 }
 
 impl Origin {
@@ -114,34 +149,89 @@ impl Origin {
         }
     }
 
+    fn bind_resource_value(
+        &self,
+        ty: Option<&str>,
+        name: &str,
+        value: Expr,
+        arguments: bool,
+    ) -> Expr {
+        match resource_kind(ty, name) {
+            Some(
+                ResourceKind::Image
+                | ResourceKind::Svg
+                | ResourceKind::Video
+                | ResourceKind::Model
+                | ResourceKind::Audio
+                | ResourceKind::Transcript
+                | ResourceKind::FluentResources,
+            ) => self.path(value),
+            Some(ResourceKind::SourceText) if self.web => {
+                Expr::call(PROJECT_PATH, vec![self.project.clone(), value])
+            },
+            Some(ResourceKind::FontList) if self.web => {
+                Expr::call(LIST, vec![self.project.clone(), value, Expr::Bool(false)])
+            },
+            _ if arguments => self.argument(value),
+            _ => value, // Native resolves project files through the project loader.
+        }
+    }
+
     fn declaration(&self, ty: &str, properties: &mut [Property]) {
         let built_in = animatix_core::builtins::catalog::catalog_lookup(ty).is_some();
+        self.properties(Some(ty), properties, !built_in);
+    }
+
+    fn declaration_with_positional(
+        &self,
+        ty: &str,
+        positional_args: &mut [PositionalArg],
+        properties: &mut [Property],
+    ) {
+        let built_in = animatix_core::builtins::catalog::catalog_lookup(ty).is_some();
+        if built_in {
+            if let Some(keys) = animatix_core::builtins::positional_keys_for_type(ty) {
+                for (idx, arg) in positional_args.iter_mut().enumerate() {
+                    if let Some(&key) = keys.get(idx) {
+                        let value = std::mem::replace(&mut arg.value, Expr::Unit);
+                        arg.value = self.bind_resource_value(Some(ty), key, value, false);
+                    }
+                }
+            }
+        } else {
+            for arg in positional_args {
+                let value = std::mem::replace(&mut arg.value, Expr::Unit);
+                arg.value = self.argument(value);
+            }
+        }
         self.properties(Some(ty), properties, !built_in);
     }
 
     fn properties(&self, ty: Option<&str>, properties: &mut [Property], arguments: bool) {
         for prop in properties {
             let value = std::mem::replace(&mut prop.value, Expr::Unit);
-            prop.value = match resource_kind(ty, &prop.name) {
-                Some(
-                    ResourceKind::Image
-                    | ResourceKind::Svg
-                    | ResourceKind::Video
-                    | ResourceKind::Model
-                    | ResourceKind::Audio
-                    | ResourceKind::Transcript
-                    | ResourceKind::FluentResources,
-                ) => self.path(value),
-                Some(ResourceKind::SourceText) if self.web => {
-                    Expr::call(PROJECT_PATH, vec![self.project.clone(), value])
-                },
-                Some(ResourceKind::FontList) if self.web => {
-                    Expr::call(LIST, vec![self.project.clone(), value, Expr::Bool(false)])
-                },
-                _ if arguments => self.argument(value),
-                _ => value, // Native resolves project files through the project loader.
-            };
+            prop.value = self.bind_resource_value(ty, &prop.name, value, arguments);
         }
+    }
+
+    fn is_direct_url_assignment(
+        &self,
+        target: &[animatix_syntax::ast::TargetSegment],
+        property: &str,
+    ) -> bool {
+        if target.is_empty() {
+            return self.url_actors.contains(property);
+        }
+        if !property.is_empty() {
+            return false;
+        }
+        let full_target = target
+            .iter()
+            .map(animatix_syntax::ast::TargetSegment::label_str)
+            .collect::<Vec<_>>()
+            .join(".");
+        self.url_actors.contains(&full_target)
+            || target.last().is_some_and(|seg| self.url_actors.contains(seg.label_str()))
     }
 }
 
@@ -149,8 +239,13 @@ impl AstFolder for Origin {
     fn fold_stmt(&mut self, statement: Stmt) -> Stmt {
         let mut statement = walk_fold_stmt(self, statement);
         match &mut statement {
-            Stmt::ActorDecl { ty, props, .. } => {
-                self.declaration(ty, props);
+            Stmt::ActorDecl {
+                ty,
+                positional_args,
+                props,
+                ..
+            } => {
+                self.declaration_with_positional(ty, positional_args, props);
             },
             Stmt::ComponentDef(component, _) => {
                 for param in &mut component.params {
@@ -158,8 +253,13 @@ impl AstFolder for Origin {
                 }
             },
             Stmt::Assignment {
-                property, value, ..
-            } if matches!(property.as_str(), "url" | "transcript") => {
+                target,
+                property,
+                value,
+                ..
+            } if matches!(property.as_str(), "url" | "src" | "transcript")
+                || self.is_direct_url_assignment(target, property) =>
+            {
                 *value = self.path(std::mem::replace(value, Expr::Unit));
             },
             Stmt::Config { settings, .. }
@@ -185,10 +285,20 @@ impl AstFolder for Origin {
 
     fn fold_inline_item(&mut self, item: InlineItem) -> InlineItem {
         let mut item = walk_fold_inline_item(self, item);
-        if let InlineItem::Labeled { ty, props, .. } | InlineItem::Anonymous { ty, props, .. } =
-            &mut item
+        if let InlineItem::Labeled {
+            ty,
+            positional_args,
+            props,
+            ..
+        }
+        | InlineItem::Anonymous {
+            ty,
+            positional_args,
+            props,
+            ..
+        } = &mut item
         {
-            self.declaration(ty, props);
+            self.declaration_with_positional(ty, positional_args, props);
         }
         item
     }

@@ -119,6 +119,8 @@ fn context_registers_capabilities() {
             plot: None,
             doc: "",
             default_stub: None,
+            positional_keys: &[],
+            value_prop: None,
         },
     )
     .expect("register primitive");
@@ -235,6 +237,8 @@ fn context_can_dispose_registered_capabilities() {
             plot: None,
             doc: "",
             default_stub: None,
+            positional_keys: &[],
+            value_prop: None,
         },
     )
     .expect("register primitive");
@@ -394,6 +398,8 @@ fn build_with_context_writes_extension_properties() {
             plot: None,
             doc: "",
             default_stub: None,
+            positional_keys: &[],
+            value_prop: None,
         },
     )
     .expect("register Gauge");
@@ -511,6 +517,8 @@ fn extension_property_survives_carry_bag_serde() {
             plot: None,
             doc: "",
             default_stub: None,
+            positional_keys: &[],
+            value_prop: None,
         },
     )
     .expect("register Gauge");

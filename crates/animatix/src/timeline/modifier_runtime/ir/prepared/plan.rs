@@ -194,21 +194,38 @@ impl Planner<'_> {
                 value,
             } => {
                 let value = self.folder.expression(value, locals);
-                let base = self.path(base, *index_position, property);
+                let mut effective_property = property.clone();
+                let mut bound_base = self.path(base, *index_position, property);
+                if bound_base.targets.is_empty()
+                    && let Some(space_base) = base.strip_suffix(".view")
+                    && space_base.split('.').count() > *index_position
+                {
+                    let sub_prop = format!("view.{property}");
+                    let candidate = self.path(space_base, *index_position, &sub_prop);
+                    if !candidate.targets.is_empty()
+                        && candidate.targets.values().all(|target| {
+                            self.timeline.world.actor_type(target.entity) == "Space3D"
+                        })
+                    {
+                        bound_base = candidate;
+                        effective_property = sub_prop;
+                    }
+                }
                 let index = match self.folder.expression(index, locals) {
                     CompiledExpr::Const(Value::Num(n))
                         if n.is_finite() && n >= 0.0 && n == n.floor() =>
                     {
                         let index = n as usize;
-                        base.targets
+                        bound_base
+                            .targets
                             .get(&index)
                             .map_or(Index::Fixed(index), |target| Index::Bound(Arc::clone(target)))
                     },
                     expression => Index::Dynamic(expression),
                 };
                 Statement::Indexed {
-                    base,
-                    property: property.clone(),
+                    base: bound_base,
+                    property: effective_property,
                     index,
                     value,
                 }

@@ -61,6 +61,75 @@ impl BuiltinAction for BuiltinActionKind {
     }
 }
 
+/// Merge active keyframe-block timing defaults and `config { ease }` into an
+/// action invocation before validation and execution.
+pub(crate) fn apply_action_timing_defaults(
+    timeline: &Timeline,
+    action: &mut BuiltinInvocation,
+    signature: &CallableDescriptor,
+) {
+    if matches!(action.verb.as_str(), "persist" | "burst" | "emit_pulse" | "capture")
+        || (action.verb == "remove"
+            && action.targets.len() == 1
+            && action.targets[0] == crate::timeline::camera::CAMERA_TARGET)
+        || !signature.params.iter().any(|p| p.name == "duration")
+    {
+        return;
+    }
+
+    let mut has_duration = false;
+    let mut has_delay = false;
+    let mut has_ease = false;
+    let mut authored_duration_ms = None;
+    for modifier in &action.modifiers {
+        match modifier.name.as_deref() {
+            Some("duration") => {
+                has_duration = true;
+                authored_duration_ms =
+                    crate::timeline::timing::duration_expr_to_ms(&modifier.value);
+            },
+            Some("delay") => has_delay = true,
+            Some("ease") => has_ease = true,
+            None => {
+                if let Some(ms) = crate::timeline::timing::duration_expr_to_ms(&modifier.value) {
+                    has_duration = true;
+                    authored_duration_ms = Some(ms);
+                } else if crate::easing::parse_easing_expr(&modifier.value).is_some() {
+                    has_ease = true;
+                }
+            },
+            _ => {},
+        }
+    }
+
+    let block_defaults = timeline.active_block_timing;
+    if !has_duration && let Some(dur_ms) = block_defaults.and_then(|d| d.duration_ms) {
+        action.modifiers.push(crate::ast::Modifier {
+            name: Some("duration".to_string()),
+            value: crate::ast::Expr::Duration(dur_ms / 1000.0),
+        });
+    }
+    if !has_delay && let Some(delay_ms) = block_defaults.and_then(|d| d.delay_ms) {
+        action.modifiers.push(crate::ast::Modifier {
+            name: Some("delay".to_string()),
+            value: crate::ast::Expr::Duration(delay_ms / 1000.0),
+        });
+    }
+
+    let effective_duration_ms = authored_duration_ms
+        .or_else(|| block_defaults.and_then(|d| d.duration_ms))
+        .unwrap_or(0.0);
+    if !has_ease
+        && effective_duration_ms > 0.0
+        && let Some(easing) = block_defaults.and_then(|d| d.easing).or(timeline.default_easing)
+    {
+        action.modifiers.push(crate::ast::Modifier {
+            name: Some("ease".to_string()),
+            value: crate::timeline::easing_to_expr(easing),
+        });
+    }
+}
+
 pub(super) fn execute_action<H: BuiltinAction + ?Sized>(
     action: &BuiltinInvocation,
     time_ms: f64,
@@ -108,15 +177,21 @@ pub(super) fn execute_action<H: BuiltinAction + ?Sized>(
     let mut expanded_action = action.clone();
     expanded_action.targets = expanded_targets;
     let signature = handler.signature();
+    apply_action_timing_defaults(timeline, &mut expanded_action, &signature);
     validate_action_modifiers(&expanded_action, &signature, diagnostics);
     handler.execute(&expanded_action, time_ms, timeline, diagnostics);
 
+    let resolved_timing = super::ActionTiming::parse(&expanded_action, time_ms, &mut Vec::new());
+    if resolved_timing.duration_ms > 0.0 || resolved_timing.delay_ms > 0.0 {
+        timeline
+            .record_block_end_ms(time_ms + resolved_timing.delay_ms + resolved_timing.duration_ms);
+    }
+
     if signature.category == "Entrance" {
         use crate::timeline::property_track::TrackAccessor;
-        let timing = super::ActionTiming::parse(action, time_ms, diagnostics);
-        let t_start_ms = timing.t_start_ms;
-        let t_end_ms = timing.t_end_ms;
-        let easing = timing.easing;
+        let t_start_ms = resolved_timing.t_start_ms;
+        let t_end_ms = resolved_timing.t_end_ms;
+        let easing = resolved_timing.easing;
 
         for orig_target in &targets {
             lift_container_and_intermediate_containers(

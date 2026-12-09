@@ -1,13 +1,13 @@
-config { style: "compact", colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 6 }
+config { style: "compact", colorscheme: "editorial-dark", canvas: (1280, 720), duration: 6 }
 
 let inks = {accent.primary, accent.info, accent.warning}
 let tile_size = 100
 
 #0s
   // Three absolute # markers: no hidden cumulative timing.
-  strip: Row, anchor: scene.center, gap: 80, align: "center" {
+  strip: Row, anchor: center, gap: 80, align: "center" {
     for ink, i in inks {
-      tile[i]: Rect, size: (tile_size, tile_size), corner_radius: theme.radius,
+      tile[i]: Rect((tile_size, tile_size)), corner_radius: theme.radius,
         color: ink, opacity: 0.2
     }
   }

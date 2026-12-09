@@ -781,3 +781,58 @@ camera.zoom = 2 [0.5s, ease: linear]
     assert_eq!(timeline.camera.values_at(1500), ([0., 0.], 6., 0.));
     assert_eq!(timeline.camera.values_at(2250).1, 4.);
 }
+
+#[test]
+fn root_scene_bindings_follow_camera_while_hud_stays_viewport_fixed() {
+    let dims = SceneDimensions {
+        width: 360,
+        height: 640,
+    };
+    let timeline = build_timeline(
+        r#"
+config { canvas: (360, 640) }
+#0s
+pct: Rect, size: (40, 20), at: (22%, 68%), color: #ffffff
+centered: Rect, size: (20, 20), anchor: center, color: #ffffff
+hud: Rect, size: (60, 20), at: (50%, 10%), color: #ffffff, camera_follow: false
+#1s
+camera.at = (25, -40) [0.5s, ease: linear]
+camera.zoom = 1.5 [0.5s, ease: linear]
+"#,
+    );
+
+    let frame = timeline.evaluate_program_with_debug(1.5, dims, Default::default(), &mut None);
+    let cam = timeline.camera.affine(1500, dims, None);
+
+    let center_of = |label: &str| {
+        let b = frame.precise_bounds[label];
+        Point::new((b.x0 + b.x1) * 0.5, (b.y0 + b.y1) * 0.5)
+    };
+
+    let pct_expected = cam * Point::new(0.22 * 360.0, 0.68 * 640.0);
+    let pct_actual = center_of("pct");
+    assert!(
+        (pct_actual.x - pct_expected.x).abs() < 0.05
+            && (pct_actual.y - pct_expected.y).abs() < 0.05,
+        "pct expected {:?}, got {:?}",
+        pct_expected,
+        pct_actual
+    );
+
+    let centered_expected = cam * Point::new(180.0, 320.0);
+    let centered_actual = center_of("centered");
+    assert!(
+        (centered_actual.x - centered_expected.x).abs() < 0.05
+            && (centered_actual.y - centered_expected.y).abs() < 0.05,
+        "centered expected {:?}, got {:?}",
+        centered_expected,
+        centered_actual
+    );
+
+    let hud_actual = center_of("hud");
+    assert!(
+        (hud_actual.x - 180.0).abs() < 0.05 && (hud_actual.y - 64.0).abs() < 0.05,
+        "hud expected (180, 64), got {:?}",
+        hud_actual
+    );
+}

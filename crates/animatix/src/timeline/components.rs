@@ -188,4 +188,7 @@ pub struct LocalBoundsComponent(pub kurbo::Rect);
 pub struct PublicPropsComponent {
     /// Alias -> `(target_entity_id, target_property_name)`.
     pub aliases: std::collections::BTreeMap<String, (crate::timeline::EntityId, String)>,
+    /// Optional default direct-assignment target `(target_entity_id, target_property_name)`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub default_prop: Option<(crate::timeline::EntityId, String)>,
 }

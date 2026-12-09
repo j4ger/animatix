@@ -86,3 +86,54 @@ fn preserves_header_roles_comments_and_recovered_call() {
         assert!(tokens.contains(&expected), "{expected:?} in {tokens:?}");
     }
 }
+
+#[test]
+fn preserves_relative_end_keyframe_header_roles() {
+    let source = concat!(
+        "fn show() -> Timeline { return #{\n",
+        "#>\n",
+        "local: Rect\n",
+        "} }\n",
+        "#0s\n",
+        "a: Rect\n",
+        "#>\n",
+        "a.opacity = 1\n",
+        "#>0.5s\n",
+        "a.opacity = 0.5\n",
+        "#>-0.2s [1.5s, in_out]\n",
+        "a.opacity = 1\n",
+    );
+    let parsed = parse_source_complete(source);
+    assert!(
+        parsed.errors.is_empty() && parsed.token_issues.is_empty(),
+        "{:?}",
+        parsed.errors
+    );
+    let tokens: Vec<_> = ranges(&parsed.tokens, &parsed.occurrences, &parsed.headers)
+        .into_iter()
+        .map(|(a, b, role)| (a, &source[a..b], role))
+        .collect();
+    for expected in [
+        ("#>", "keyframe.local"),
+        ("#>", "keyframe"),
+        ("#>0.5s", "keyframe"),
+        ("#>-0.2s", "keyframe"),
+    ] {
+        assert!(
+            tokens.iter().any(|(_, text, role)| (*text, *role) == expected),
+            "missing {expected:?} in {tokens:?}"
+        );
+    }
+    // Verify each `#>` header starts cleanly at `#` so sourceCells splits on the line start.
+    for (line_idx, line_text) in source.lines().enumerate() {
+        if line_text.starts_with("#>") && line_idx > 1 {
+            let line_offset: usize = source.lines().take(line_idx).map(|l| l.len() + 1).sum();
+            assert!(
+                tokens
+                    .iter()
+                    .any(|(start, _, role)| *start == line_offset && *role == "keyframe"),
+                "expected keyframe role at offset {line_offset} for line {line_text:?} in {tokens:?}"
+            );
+        }
+    }
+}

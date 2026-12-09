@@ -14,10 +14,10 @@ Quick reference for all Animatix primitives. For the full language specification
 - `color`: Color
 - `at`: Tuple `(x, y)`
 
-**Shorthand:** `title: "Hello World"` desugars to `Text { text: "Hello World", ... }`
+**Shorthand:** `title: Text("Hello World")` (positional constructor) and `title: "Hello World"` both set `text: "Hello World"`; direct assignment `title = "Updated"` updates `text` (`value_prop: text`).
 
 `Text` content is always literal Unicode, including markup-looking characters
-such as `$`, `#`, and backticks. Use `Math` for AsciiMath formulas or `Code`
+such as `$`, `#`, and backticks (except double-quoted string interpolation `{expr}` in source literals; escape literal braces as `{{` / `}}`). Use `Math` for AsciiMath formulas or `Code`
 for monospace/syntax-highlighted source code. This behavior is the same in
 native and web builds. In the browser, faces come from the SDK font manifest and
 any TTF/OTF files provided by the embedding page; browser-installed fonts are
@@ -26,7 +26,7 @@ missing glyphs in build diagnostics; see the [web player guide](../web/README.md
 
 **Example:**
 ```animatix
-title: Text { text: "Hello World", font_size: 24, at: (640, 120) }
+title: Text("Hello World"), font_size: 24, at: (640, 120)
 ```
 
 Timed `text` assignments cross-fade source and target glyph sets on `Text` and
@@ -133,16 +133,16 @@ Counter glyphs in the destination timeline, including subsequent affix updates.
 
 **Example:**
 ```animatix
-kpi: Counter, value: 1250, font_size: 48, color: accent.primary, suffix: " req/s", comma: true, at: (640, 360)
+kpi: Counter(1250), font_size: 48, color: accent.primary, suffix: " req/s", comma: true, at: center
 
 #2s
-kpi.value = 8490 [3s, ease: ease_in_out]
+kpi = 8490 [3s, in_out]   // `value_prop: value` also accepts `kpi.value = 8490`
 ```
 
 ## Svg
 
 **Properties:**
-- `url`: String
+- `url` (alias `src`): String — positional constructor `Svg(src)`
 - `scale`: Number
 - `at`: Tuple `(x, y)` or scene-relative percent tuple `(72%, 38%)`
 - `anchor`: Scene anchor
@@ -150,7 +150,7 @@ kpi.value = 8490 [3s, ease: ease_in_out]
 
 **Example:**
 ```animatix
-icon: Svg { url: "web/logo.svg", scale: 1.5, at: (640, 600) }
+icon: Svg("web/logo.svg"), scale: 1.5, at: (640, 600)
 ```
 
 Note: Missing files or invalid SVG contents report build diagnostics. Source changes require re-declaration at a keyframe (assignment not yet supported).
@@ -158,15 +158,15 @@ Note: Missing files or invalid SVG contents report build diagnostics. Source cha
 ## Image
 
 **Properties:**
-- `url`: String
+- `url` (alias `src`): String — positional constructor `Image(src)`
 - `at`: Tuple `(x, y)` or percent tuple `(30%, 38%)`
 - `anchor`: Scene anchor
 - `offset`: Tuple `(x, y)`
-- `size`: Optional tuple `(width, height)` — defaults to intrinsic pixel size
+- `size` (alias `extent`): Optional tuple `(width, height)` — defaults to intrinsic pixel size
 
 **Example:**
 ```animatix
-photo: Image { url: "checker.png", at: (640, 360), size: (180, 180) }
+photo: Image("checker.png"), at: center, size: (180, 180)
 ```
 
 Note: Missing files report build diagnostics. Source changes are discrete (crossfade requires manual opacity layering).
@@ -232,7 +232,7 @@ voice: Audio, source: "voiceover.mp3", transcript: "voiceover.speech.json", volu
 ## Rect
 
 **Properties:**
-- `size`: Tuple `(width, height)` — general rectangle dimensions
+- `size` (alias `extent`): Tuple `(width, height)` — general rectangle dimensions (positional `Rect((width, height))`)
 - `color`: Color
 - `stroke` / `stroke_color`: Color
 - `stroke_width`: Number
@@ -243,16 +243,17 @@ voice: Audio, source: "voiceover.mp3", transcript: "voiceover.speech.json", volu
 **Examples:**
 ```animatix
 # Rectangle with explicit size
-r: Rect, size: (160, 80), color: blue, at: (400, 300)
+r: Rect((160, 80)), color: blue, at: (400, 300)
 
 # Square
-sq: Rect, size: (120, 120), color: green, at: (400, 500)
+sq: Rect((120, 120)), color: green, at: (400, 500)
 ```
 
-## Ellipse
+## Ellipse (and `Circle` shorthand)
 
 **Properties:**
-- `size`: Tuple `(width, height)` — bounding box dimensions, converted to `radius_x = width / 2`, `radius_y = height / 2`
+- `size` (alias `extent`): Tuple `(width, height)` — bounding box dimensions, converted to `radius_x = width / 2`, `radius_y = height / 2`
+- `radius`: Number — equal horizontal & vertical radius (`Circle(r)` expands to `Ellipse` with `radius: r`)
 - `radius_x`: Number — horizontal radius
 - `radius_y`: Number — vertical radius
 - `color`: Color
@@ -264,8 +265,8 @@ sq: Rect, size: (120, 120), color: green, at: (400, 500)
 
 **Examples:**
 ```animatix
-# Circle
-c: Ellipse, size: (100, 100), color: red, at: (200, 200)
+# Circle shorthand (radius 50 => 100x100 diameter)
+c: Circle(50), color: red, at: (200, 200)
 
 # Ellipse with explicit radii
 halo: Ellipse, radius_x: 90, radius_y: 40, color: cyan, at: (640, 360)
@@ -274,12 +275,12 @@ halo: Ellipse, radius_x: 90, radius_y: 40, color: cyan, at: (640, 360)
 halo: Ellipse, size: (180, 80), color: cyan, at: (640, 360)
 
 # Dot
-dot: Ellipse, size: (6, 6), color: gold, at: (320, 240)
+dot: Circle(3), color: gold, at: (320, 240)
 ```
 
 ## Line
 
-Stroke-oriented — no fill property.
+Stroke-oriented — no fill property. Supports positional `Line(from, to)`.
 
 **Properties:**
 - `from`: Tuple `(x, y)` in local actor coordinates
@@ -291,7 +292,7 @@ Stroke-oriented — no fill property.
 **Examples:**
 ```animatix
 # Plain line
-axis: Line, from: (-120, 0), to: (120, 0), stroke: white, stroke_width: 4, at: (640, 360)
+axis: Line((-120, 0), (120, 0)), stroke: white, stroke_width: 4, at: center
 ```
 
 ## Arrow
@@ -784,7 +785,7 @@ Planar actors such as Text can be used both on the canvas and on a surface.
 
 ## Space3D
 
-A model space placed inside the 2D scene. Place and scale it like a Group. Set `view:"iso"`, a named face, `ortho(azimuth_deg:…, pitch_deg:…)`, or `perspective(azimuth_deg:…, pitch_deg:…, distance:…)` to choose its camera. Perspective distance uses model units. A model color with alpha contributes each visible surface in default depth order. Inside it, a Group moves its children with `xyz` and `rotate_deg`. Declare `section_normal` on the space or a model Group to cut its descendants. Animate `section_offset` to move the cut in local model units. [Moving section](../examples/spatial/section.amx) · [Perspective and material alpha](../examples/manim/community/rotating-different-axis.amx)
+A model space placed inside the 2D scene. Place and scale it like a Group. Set `view:"iso"`, a named face, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`) to choose its camera; sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can be animated individually. Perspective distance uses model units. A model color with alpha contributes each visible surface in default depth order. Inside it, a Group moves its children with `xyz` and `rotate_deg`. Declare `section_normal` on the space or a model Group to cut its descendants. Animate `section_offset` to move the cut in local model units. [Moving section](../examples/spatial/section.amx) · [Perspective and material alpha](../examples/manim/community/rotating-different-axis.amx)
 
 ## Anchor
 
@@ -873,7 +874,7 @@ Inside Space3D or a model-space Group, Line and Arrow use Vec3 `from` and `to` c
 
 ## Tube
 
-Sweep a circle along a model-space centerline. The centerline function accepts one parameter and returns a finite Vec3. `radius` sets the cross-section in model units. Sampling uses the PlotCurve model sampler (32 seed intervals, at most five subdivision levels: 1,024 segments); the sweep uses 12 sides. `stroke_progress` trims by sampled centerline arc length and caps the advancing end. The generated model mesh is cached across camera changes while its samples, radius and progress stay the same. [Tube example](../examples/spatial/tube.amx)
+Sweep a circle along a model-space centerline. Supports positional `Tube(func, t_domain)` (`func` and optional `t_domain`). The centerline function accepts one parameter and returns a finite Vec3. `radius` sets the cross-section in model units. Sampling uses the PlotCurve model sampler (32 seed intervals, at most five subdivision levels: 1,024 segments); the sweep uses 12 sides. `stroke_progress` trims by sampled centerline arc length and caps the advancing end. The generated model mesh is cached across camera changes while its samples, radius and progress stay the same. [Tube example](../examples/spatial/tube.amx)
 
 ## SurfacePlot
 
@@ -1117,8 +1118,8 @@ legend: Legend, at: (320, 100), title: "Series", swatch_size: 16, gap: 8, text_m
 # 5. Common Animated Properties
 
 Runtime supports explicit assignment for: `color`, `stroke`, `stroke_width`, `stroke_progress`,
-`fill_opacity`, `size`, `at`/`position`, `radius_x`, `radius_y`, `from`, `to`, `scene.background_color`,
-and the paint/compositing set below.
+`fill_opacity`, `size`, `at`/`position`, `radius_x`, `radius_y`, `from`, `to`, `scene.background_color`, `Space3D.view.{pitch_deg, azimuth_deg, distance}`,
+direct value assignment (`value_prop` on built-ins like `Text`/`Counter`/`Image` and `pub default` on components), and the paint/compositing set below. Relative layout properties `above`, `below`, `left_of`, `right_of` (with `gap`) place an actor next to another actor without manual pixel arithmetic.
 
 **Stroke and compositing vocabulary** (see [`properties.md`](properties.md#style) for the full
 rows):

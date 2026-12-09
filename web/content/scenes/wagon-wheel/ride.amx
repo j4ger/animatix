@@ -4,9 +4,9 @@ fn foot_at(s: Num) -> Vec2 { (-87, -2)+polar(13, 210*s) }
 
 // Each leg follows the same crank, half a revolution apart.
 component PedalingLeg(far_side: Bool = false) {
-  thigh: Line, from: (-114, -76), stroke: if far_side { hex_color("405958") } else { ink },
+  thigh: Line, from: (-114, -76), stroke: if far_side { #405958 } else { ink },
     stroke_width: if far_side { 11 } else { 15 }
-  calf: Line, stroke: if far_side { hex_color("98735d") } else { skin },
+  calf: Line, stroke: if far_side { #98735d } else { skin },
     stroke_width: if far_side { 7 } else { 8 }
   shoe: Line, stroke: ink, stroke_width: if far_side { 4 } else { 5 }
   always {
@@ -45,8 +45,8 @@ pub component Bicycle {
       }
     post: Line, from: (-113, -59), to: (-119, -76), stroke: ink, stroke_width: 4
     seat: Line, from: (-130, -77), to: (-106, -77), stroke: ink, stroke_width: 6
-    crank: Ellipse, at: (-87, -2), size: (17, 17), color: ink
-    arm: Line, from: (-87, -2), to: (-82, 10), stroke: ochre, stroke_width: 3
+    crank: Circle(8.5), at: (-87, -2), color: ink
+    arm: Line((-87, -2), (-82, 10)), stroke: ochre, stroke_width: 3
     near_leg: PedalingLeg
     jacket: Path, color: teal,
       commands: {
@@ -78,7 +78,7 @@ pub component Bicycle {
 }
 
 pub component Roadside {
-  disk: Ellipse, at: (671, 96), size: (119, 119), color: hex_color("efc577")
+  disk: Circle(59.5), at: (671, 96), color: #efc577
   far: Path, at: (400, 225), color: mist,
     commands: {
       move_to(-450, 17), quad_to(-286, -61, -199, -27), quad_to(-119, -12, -38, -65),
@@ -86,7 +86,7 @@ pub component Roadside {
       quad_to(281, -154, 359, -108), quad_to(485, -56, 560, -87), line_to(830, -40), line_to(830, 205),
       line_to(-450, 175), close()
     }
-  near: Path, at: (400, 225), color: hex_color("97b4a3"),
+  near: Path, at: (400, 225), color: #97b4a3,
     commands: {
       move_to(-435, 80), quad_to(-337, 14, -249, 31), quad_to(-191, 44, -98, 12),
       quad_to(-5, -22, 83, 7), quad_to(149, 33, 243, -8),
@@ -101,11 +101,11 @@ pub component Roadside {
 
 // The road shares the wheel's camera transform so the tire stays on the seam.
 pub component RoadSurface(dash_speed: Num) {
-  road: Rect, at: (680, 480), size: (1600, 214), color: hex_color("e3d2ad")
-  seam: Line, from: (-120, 373), to: (1480, 373), stroke: ochre, stroke_width: 2
+  road: Rect((1600, 214)), at: (680, 480), color: #e3d2ad
+  seam: Line((-120, 373), (1480, 373)), stroke: ochre, stroke_width: 2
   verges: Group {
     for i in range(0, 16) {
-      dash[i]: Line, from: (i*110, 400), to: (i*110+32, 400), stroke: paper, stroke_width: 3
+      dash[i]: Line((i*110, 400), (i*110+32, 400)), stroke: paper, stroke_width: 3
     }
   }
   always { self.verges.at = (-110 * fract(t * dash_speed / 110), 0) }

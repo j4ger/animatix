@@ -50,6 +50,12 @@ pub(super) fn needs_speech_transcript_prepass(ast: &[Stmt]) -> bool {
                 Stmt::RelativeKeyframe { offset, .. } => {
                     self.has_anchor |= is_speech_anchor(offset);
                 },
+                Stmt::RelativeEndKeyframe {
+                    offset: Some(offset),
+                    ..
+                } => {
+                    self.has_anchor |= is_speech_anchor(offset);
+                },
                 _ => {},
             }
             if let Stmt::ActorDecl { ty, props, .. } = stmt {
@@ -148,6 +154,7 @@ impl SpeechScan<'_> {
         env: &mut crate::timeline::Environment,
         mut time_ms: Option<f64>,
     ) -> Option<f64> {
+        let mut prev_block_end_ms = time_ms;
         for stmt in ast {
             match stmt {
                 Stmt::LetDecl { name, value, .. } if !self.overridden.contains(name) => {
@@ -180,13 +187,61 @@ impl SpeechScan<'_> {
                 },
                 Stmt::Keyframe { time, body, .. } if is_script_only(time, body) => {},
                 stmt if stmt.is_cue_only_keyframe() => {},
-                Stmt::Keyframe { time, body, .. } => {
+                Stmt::Keyframe {
+                    time,
+                    modifiers,
+                    body,
+                    ..
+                } => {
                     time_ms = self.timestamp(time, env);
                     self.walk(body, env, time_ms);
+                    prev_block_end_ms = time_ms.map(|start| {
+                        crate::timeline::plan_lowerer::estimate_block_end_ms(
+                            start, modifiers, body, env,
+                        )
+                        .unwrap_or(start)
+                    });
                 },
-                Stmt::RelativeKeyframe { offset, body, .. } => {
+                Stmt::RelativeKeyframe {
+                    offset,
+                    modifiers,
+                    body,
+                    ..
+                } => {
                     time_ms = time_ms.zip(self.timestamp(offset, env)).map(|(t, step)| t + step);
                     self.walk(body, env, time_ms);
+                    prev_block_end_ms = time_ms.map(|start| {
+                        crate::timeline::plan_lowerer::estimate_block_end_ms(
+                            start, modifiers, body, env,
+                        )
+                        .unwrap_or(start)
+                    });
+                },
+                Stmt::RelativeEndKeyframe {
+                    offset,
+                    negative,
+                    modifiers,
+                    body,
+                    ..
+                } => {
+                    let offset_ms = match offset {
+                        Some(time) => self.timestamp(time, env),
+                        None => Some(0.0),
+                    };
+                    time_ms = prev_block_end_ms.zip(offset_ms).map(|(end, off)| {
+                        if *negative {
+                            (end - off).max(0.0)
+                        } else {
+                            end + off
+                        }
+                    });
+                    self.walk(body, env, time_ms);
+                    prev_block_end_ms = time_ms.map(|start| {
+                        crate::timeline::plan_lowerer::estimate_block_end_ms(
+                            start, modifiers, body, env,
+                        )
+                        .unwrap_or(start)
+                    });
                 },
                 Stmt::Sequence { body, .. } | Stmt::Stagger { body, .. } => {
                     // The mounted plan determines the final placement of its actors.
@@ -601,22 +656,41 @@ fn lower_stmt(
     match stmt {
         Stmt::Keyframe {
             time,
+            modifiers,
             cue_group,
             body,
             span,
         } => Stmt::Keyframe {
             time: lower_time(time, context, *span, diagnostics),
+            modifiers: modifiers.clone(),
             cue_group: cue_group.clone(),
             body: lower_speech_block(body, context, diagnostics),
             span: *span,
         },
         Stmt::RelativeKeyframe {
             offset,
+            modifiers,
             cue_group,
             body,
             span,
         } => Stmt::RelativeKeyframe {
             offset: lower_time(offset, context, *span, diagnostics),
+            modifiers: modifiers.clone(),
+            cue_group: cue_group.clone(),
+            body: lower_speech_block(body, context, diagnostics),
+            span: *span,
+        },
+        Stmt::RelativeEndKeyframe {
+            offset,
+            negative,
+            modifiers,
+            cue_group,
+            body,
+            span,
+        } => Stmt::RelativeEndKeyframe {
+            offset: offset.as_ref().map(|t| lower_time(t, context, *span, diagnostics)),
+            negative: *negative,
+            modifiers: modifiers.clone(),
             cue_group: cue_group.clone(),
             body: lower_speech_block(body, context, diagnostics),
             span: *span,

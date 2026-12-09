@@ -221,12 +221,14 @@ mod tests {
             Stmt::Keyframe {
                 cue_group: None,
                 time: Time::Seconds(4.0),
+                modifiers: vec![],
                 body: vec![],
                 span: None,
             },
             Stmt::RelativeKeyframe {
                 cue_group: None,
                 offset: Time::Seconds(-1.0),
+                modifiers: vec![],
                 body: vec![],
                 span: None,
             },
@@ -361,18 +363,21 @@ mod tests {
             Stmt::Keyframe {
                 cue_group: None,
                 time: Time::Beats(2.0),
+                modifiers: vec![],
                 body: vec![],
                 span: None,
             },
             Stmt::RelativeKeyframe {
                 cue_group: None,
                 offset: Time::Seconds(1.0),
+                modifiers: vec![],
                 body: vec![],
                 span: None,
             },
             Stmt::Keyframe {
                 cue_group: None,
                 time: Time::Seconds(4.0),
+                modifiers: vec![],
                 body: vec![],
                 span: None,
             },

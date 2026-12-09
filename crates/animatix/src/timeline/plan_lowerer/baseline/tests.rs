@@ -39,6 +39,7 @@ fn always_only_plan_does_not_add_a_world_track_baseline() {
         Stmt::Keyframe {
             cue_group: None,
             time: animatix_syntax::ast::Time::Seconds(1.0),
+            modifiers: vec![],
             body: Vec::new(),
             span: None,
         },

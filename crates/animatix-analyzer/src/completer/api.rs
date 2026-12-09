@@ -86,60 +86,17 @@ pub fn completions_at(
             );
         },
         Some(CompletionContext::MethodPosition { receiver }) => {
-            let access = member_access(tokens, byte, source);
-            if receiver == animatix_core::property::CAMERA_TARGET {
-                let line = source[..context_byte].rsplit('\n').next().unwrap_or_default().trim();
-                let writing = matches!(access, Access::KeyframeWrite | Access::FrameWrite)
-                    || line == "camera.";
-                if writing {
-                    for name in ["at", "zoom", "rotation", "focus", "follow", "frame"] {
-                        if name.starts_with(prefix)
-                            && !(spatial::inside_always(tokens, byte)
-                                && matches!(name, "focus" | "follow" | "frame"))
-                        {
-                            items.push(CompletionItem {
-                                label: name.into(),
-                                kind: CompletionKind::Property,
-                                detail: None,
-                                detail_message: None,
-                                documentation: None,
-                                insert_text: Some(name.into()),
-                            });
-                        }
-                    }
-                }
-                return items;
-            }
-            if let Some((ty, domain)) = space.target {
-                let mut properties =
-                    property_completions(symbols, Some(ty), manifest, domain, access, prefix);
-                for member in &mut properties {
-                    member.insert_text = Some(member.label.clone());
-                    if let Some(ty) = domain.and_then(|domain| {
-                        animatix_syntax::typing::spatial_property_type(domain, ty, &member.label)
-                    }) {
-                        member.detail = Some(ty.to_string());
-                    }
-                }
-                items.extend(properties);
-            }
-            if matches!(access, Access::BuildRead | Access::FrameRead) {
-                items.extend(face_members(symbols, &receiver));
-                for member in member_completions(symbols, &receiver) {
-                    if !items.iter().any(|item| item.label == member.label) {
-                        items.push(member);
-                    }
-                }
-                items.extend(method_completions(
-                    symbols,
-                    &receiver,
-                    space.target.and_then(|(_, d)| d),
-                    space.target.map(|(ty, _)| ty),
-                    prefix,
-                    access == Access::FrameRead,
-                ));
-            }
-            items.retain(|item| item.label.starts_with(prefix));
+            return method_position_completions(
+                symbols,
+                manifest,
+                tokens,
+                byte,
+                context_byte,
+                source,
+                &receiver,
+                prefix,
+                space.target,
+            );
         },
         Some(CompletionContext::CallArgument {
             callee,
@@ -180,6 +137,125 @@ pub fn completions_at(
         },
     }
 
+    items
+}
+
+#[allow(clippy::too_many_arguments)]
+fn method_position_completions(
+    symbols: &SymbolTable,
+    manifest: &ExtensionManifest,
+    tokens: &[Token],
+    byte: usize,
+    context_byte: usize,
+    source: &str,
+    receiver: &str,
+    prefix: &str,
+    space_target: Option<(&str, Option<animatix_core::spatial::Domain>)>,
+) -> Vec<CompletionItem> {
+    let mut items = Vec::new();
+    let access = member_access(tokens, byte, source);
+    if receiver == animatix_core::property::CAMERA_TARGET {
+        let line = source[..context_byte].rsplit('\n').next().unwrap_or_default().trim();
+        let writing =
+            matches!(access, Access::KeyframeWrite | Access::FrameWrite) || line == "camera.";
+        if writing {
+            for name in ["at", "zoom", "rotation", "focus", "follow", "frame"] {
+                if name.starts_with(prefix)
+                    && !(spatial::inside_always(tokens, byte)
+                        && matches!(name, "focus" | "follow" | "frame"))
+                {
+                    items.push(CompletionItem {
+                        label: name.into(),
+                        kind: CompletionKind::Property,
+                        detail: None,
+                        detail_message: None,
+                        documentation: None,
+                        insert_text: Some(name.into()),
+                    });
+                }
+            }
+        }
+        return items;
+    }
+    if let Some(space_receiver) = receiver.strip_suffix(".view") {
+        let is_space3d = super::callables::receiver_type(symbols, space_receiver).as_deref()
+            == Some("Space3D")
+            || spatial::CursorSpace::at(tokens, byte, symbols, Some(space_receiver))
+                .target
+                .is_some_and(|(ty, _)| ty == "Space3D");
+        if is_space3d {
+            for name in ["azimuth_deg", "pitch_deg", "distance"] {
+                if name.starts_with(prefix) {
+                    items.push(CompletionItem {
+                        label: name.into(),
+                        kind: CompletionKind::Property,
+                        detail: Some("Num".into()),
+                        detail_message: None,
+                        documentation: property_documentation(name).map(str::to_string),
+                        insert_text: Some(name.into()),
+                    });
+                }
+            }
+            return items;
+        }
+    }
+    if let Some((ty, domain)) = space_target {
+        let mut properties =
+            property_completions(symbols, Some(ty), manifest, domain, access, prefix);
+        for member in &mut properties {
+            member.insert_text = Some(member.label.clone());
+            if let Some(ty) = domain.and_then(|domain| {
+                animatix_syntax::typing::spatial_property_type(domain, ty, &member.label)
+            }) {
+                member.detail = Some(ty.to_string());
+            }
+        }
+        items.extend(properties);
+        if let Some(component) = symbols.components.get(ty) {
+            for public_prop in &component.public_props {
+                if !items.iter().any(|item| item.label == public_prop.export_name) {
+                    let prefix_label = if public_prop.is_default {
+                        "default alias for"
+                    } else {
+                        "alias for"
+                    };
+                    let target_path = public_prop.target.join(".");
+                    items.push(CompletionItem {
+                        label: public_prop.export_name.clone(),
+                        kind: CompletionKind::Property,
+                        detail: Some(format!(
+                            "{prefix_label} {target_path}.{}",
+                            public_prop.property
+                        )),
+                        detail_message: None,
+                        documentation: None,
+                        insert_text: Some(public_prop.export_name.clone()),
+                    });
+                }
+            }
+        }
+    }
+    if matches!(access, Access::BuildRead | Access::FrameRead) {
+        items.extend(face_members(symbols, receiver));
+        for member in member_completions(symbols, receiver) {
+            if !items.iter().any(|item| item.label == member.label) {
+                items.push(member);
+            }
+        }
+        for method in method_completions(
+            symbols,
+            receiver,
+            space_target.and_then(|(_, d)| d),
+            space_target.map(|(ty, _)| ty),
+            prefix,
+            access == Access::FrameRead,
+        ) {
+            if !items.iter().any(|item| item.label == method.label) {
+                items.push(method);
+            }
+        }
+    }
+    items.retain(|item| item.label.starts_with(prefix));
     items
 }
 

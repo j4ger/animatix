@@ -269,7 +269,9 @@ pub(super) fn rewrite_label(
 ) -> String {
     if root_label == Some(label) {
         prefix.to_string()
-    } else if known_labels.contains(label) {
+    } else if known_labels.contains(label)
+        || crate::ast::is_array_member_label(label).is_some_and(|base| known_labels.contains(base))
+    {
         format!("{}.{}", prefix, label)
     } else {
         label.to_string()

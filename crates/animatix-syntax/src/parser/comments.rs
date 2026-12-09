@@ -70,6 +70,7 @@ fn collect_stmt_property_spans<'a>(stmt: &'a mut Stmt, out: &mut Vec<&'a mut Pro
         },
         Stmt::Keyframe { body, .. }
         | Stmt::RelativeKeyframe { body, .. }
+        | Stmt::RelativeEndKeyframe { body, .. }
         | Stmt::Sequence { body, .. }
         | Stmt::Always { body, .. } => collect_property_spans(body, out),
         Stmt::Stagger { body, .. } => collect_property_spans(body, out),

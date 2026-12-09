@@ -203,6 +203,7 @@ pub(super) fn seed_environment(
 fn seed_canvas_globals(env: &mut Environment, width: u32, height: u32) {
     env.set_host_global("scene_width", Value::Num(f64::from(width)));
     env.set_host_global("scene_height", Value::Num(f64::from(height)));
+    env.set_canvas_defaults(width, height);
 }
 
 fn namespace_has_functions(namespace: &crate::module::Namespace) -> bool {
@@ -332,6 +333,7 @@ fn seed_host_actor_references(env: &mut Environment, ast: &[Stmt]) {
                 },
                 Stmt::Keyframe { body, .. }
                 | Stmt::RelativeKeyframe { body, .. }
+                | Stmt::RelativeEndKeyframe { body, .. }
                 | Stmt::Always { body, .. }
                 | Stmt::ForLoop { body, .. }
                 | Stmt::Scene { body, .. }
@@ -355,9 +357,18 @@ fn seed_host_actor_references(env: &mut Environment, ast: &[Stmt]) {
                 Stmt::Sequence { .. }
                 | Stmt::Stagger { .. }
                 | Stmt::FnDecl { .. }
-                | Stmt::Expr(crate::ast::Expr::Timeline(_), ..)
-                | Stmt::Expr(crate::ast::Expr::Sequence(_), ..)
-                | Stmt::Expr(crate::ast::Expr::Stagger { .. }, ..) => {},
+                | Stmt::Expr {
+                    expr: crate::ast::Expr::Timeline(_),
+                    ..
+                }
+                | Stmt::Expr {
+                    expr: crate::ast::Expr::Sequence(_),
+                    ..
+                }
+                | Stmt::Expr {
+                    expr: crate::ast::Expr::Stagger { .. },
+                    ..
+                } => {},
                 _ => {},
             }
         }

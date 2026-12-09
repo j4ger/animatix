@@ -9,6 +9,8 @@ impl std::fmt::Display for TokenKind {
             TokenKind::BeatTime { value } => write!(f, "{value}b"),
             TokenKind::Percent(n) => write!(f, "{n}%"),
             TokenKind::Str(s) => write!(f, "\"{s}\""),
+            TokenKind::RawStr(s) => write!(f, "'{s}'"),
+            TokenKind::HexColor(hex) => write!(f, "#{hex}"),
             TokenKind::Comment(_) => write!(f, "comment"),
             TokenKind::Math(s) => write!(f, "$$ {s} $$"),
             TokenKind::Bool(b) => write!(f, "{b}"),

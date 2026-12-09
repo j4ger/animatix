@@ -14,7 +14,7 @@ use crate::occurrence::OccurrenceKind;
 use crate::token::TokenKind;
 
 enum PlanItem {
-    Keyframe { relative: bool, time: Time },
+    Keyframe(common::ParsedKeyframeHeader),
     Statement(Stmt),
 }
 
@@ -70,7 +70,9 @@ fn atom_parsers<'src>(
 
     let num = number().map(Expr::Num);
     let percent = percent().map(Expr::Percent);
-    let str_val = common::string_literal();
+    let str_val = common::interpolated_string_literal();
+    let math_val = math().map(Expr::Str);
+    let native_hex_color = hex_color_lit().map(|hex| Expr::Color(parse_native_hex_color(&hex)));
     let hex_color = hex_color_parser(expr.clone());
     let bool_val = bool_lit().map(Expr::Bool);
     let null_val = null().to(Expr::Null);
@@ -99,6 +101,23 @@ fn atom_parsers<'src>(
         .collect::<Vec<_>>()
         .delimited_by(lbrace(), rbrace())
         .map(Expr::List)
+        .boxed();
+
+    let bracket_list = expr
+        .clone()
+        .separated_by(comma())
+        .allow_trailing()
+        .collect::<Vec<_>>()
+        .delimited_by(lbracket(), rbracket())
+        .validate(|items, extra, emitter| {
+            emitter.emit(rule_error(
+                extra.span(),
+                "diagnostic-parse-bracket-list",
+                "Animatix uses `{...}` for list literals, not `[...]`; replace `[...]` with `{...}`",
+                None,
+            ));
+            Expr::List(items)
+        })
         .boxed();
 
     let duration = select! {
@@ -144,7 +163,7 @@ fn atom_parsers<'src>(
         .map(|(label, prop)| Expr::Unary(UnaryOp::Ref, Box::new(Expr::Path(vec![label, prop]))))
         .labelled("property reference");
 
-    let plan_body = plan_body_parser(expr.clone(), stmt.clone());
+    let plan_body = plan_body_parser(expr.clone(), stmt.clone(), modifiers.clone());
     let timeline = hash()
         .ignore_then(plan_body.clone())
         .try_map(|body, span| {
@@ -183,6 +202,8 @@ fn atom_parsers<'src>(
         duration,
         num,
         str_val,
+        math_val,
+        native_hex_color,
         hex_color,
         bool_val,
         null_val,
@@ -191,6 +212,7 @@ fn atom_parsers<'src>(
         stagger,
         tuple,
         array,
+        bracket_list,
         construct,
         variable_ident.map(Expr::Ident),
     ))
@@ -277,21 +299,56 @@ fn parse_hex_color<'src>(
     Ok(rgba.to_be_bytes())
 }
 
+fn parse_native_hex_color(digits: &str) -> [u8; 4] {
+    let bytes = digits.as_bytes();
+    let nibble = |b: u8| match b {
+        b'0'..=b'9' => b - b'0',
+        b'a'..=b'f' => b - b'a' + 10,
+        b'A'..=b'F' => b - b'A' + 10,
+        _ => 0,
+    };
+    let pair = |hi: u8, lo: u8| (nibble(hi) << 4) | nibble(lo);
+    match bytes.len() {
+        3 => [
+            nibble(bytes[0]) * 17,
+            nibble(bytes[1]) * 17,
+            nibble(bytes[2]) * 17,
+            255,
+        ],
+        4 => [
+            nibble(bytes[0]) * 17,
+            nibble(bytes[1]) * 17,
+            nibble(bytes[2]) * 17,
+            nibble(bytes[3]) * 17,
+        ],
+        6 => [
+            pair(bytes[0], bytes[1]),
+            pair(bytes[2], bytes[3]),
+            pair(bytes[4], bytes[5]),
+            255,
+        ],
+        8 => [
+            pair(bytes[0], bytes[1]),
+            pair(bytes[2], bytes[3]),
+            pair(bytes[4], bytes[5]),
+            pair(bytes[6], bytes[7]),
+        ],
+        _ => [0, 0, 0, 255],
+    }
+}
+
 fn plan_body_parser<'src>(
     expr: ExprParser<'src>,
     stmt: super::common::StmtParser<'src>,
+    modifiers: super::common::ModifiersParser<'src>,
 ) -> impl Parser<'src, StrInput<'src>, Vec<Stmt>, ParserExtra<'src>> + Clone {
-    let keyframe = hash()
-        .ignore_then(plus().or_not())
-        .then(common::time_with_expr(expr.clone()))
-        .then_ignore(colon().or_not())
-        .map_with(|(relative, time), extra| {
-            crate::occurrence::record_header(extra.span(), crate::highlight::HeaderKind::Local);
-            PlanItem::Keyframe {
-                relative: relative.is_some(),
-                time,
-            }
-        });
+    let keyframe = common::keyframe_header(
+        expr.clone(),
+        common::time_with_expr(expr),
+        modifiers,
+        crate::highlight::HeaderKind::Local,
+    )
+    .map(PlanItem::Keyframe);
     let item = choice((keyframe, stmt.clone().map(PlanItem::Statement)));
     item.repeated()
         .collect::<Vec<_>>()
@@ -299,34 +356,51 @@ fn plan_body_parser<'src>(
         .map(group_plan_items)
 }
 
+fn build_plan_keyframe(header: common::ParsedKeyframeHeader, body: Vec<Stmt>) -> Stmt {
+    match header {
+        common::ParsedKeyframeHeader::Absolute { time, modifiers } => Stmt::Keyframe {
+            time,
+            modifiers,
+            cue_group: None,
+            body,
+            span: None,
+        },
+        common::ParsedKeyframeHeader::Relative { offset, modifiers } => Stmt::RelativeKeyframe {
+            offset,
+            modifiers,
+            cue_group: None,
+            body,
+            span: None,
+        },
+        common::ParsedKeyframeHeader::RelativeEnd {
+            offset,
+            negative,
+            modifiers,
+        } => Stmt::RelativeEndKeyframe {
+            offset,
+            negative,
+            modifiers,
+            cue_group: None,
+            body,
+            span: None,
+        },
+    }
+}
+
 fn group_plan_items(items: Vec<PlanItem>) -> Vec<Stmt> {
     let mut body = Vec::new();
-    let mut keyframe: Option<(bool, Time, Vec<Stmt>)> = None;
+    let mut keyframe: Option<(common::ParsedKeyframeHeader, Vec<Stmt>)> = None;
 
     for item in items {
         match item {
-            PlanItem::Keyframe { relative, time } => {
-                if let Some((was_relative, old_time, statements)) = keyframe.take() {
-                    body.push(if was_relative {
-                        Stmt::RelativeKeyframe {
-                            offset: old_time,
-                            cue_group: None,
-                            body: statements,
-                            span: None,
-                        }
-                    } else {
-                        Stmt::Keyframe {
-                            time: old_time,
-                            cue_group: None,
-                            body: statements,
-                            span: None,
-                        }
-                    });
+            PlanItem::Keyframe(header) => {
+                if let Some((old_header, statements)) = keyframe.take() {
+                    body.push(build_plan_keyframe(old_header, statements));
                 }
-                keyframe = Some((relative, time, Vec::new()));
+                keyframe = Some((header, Vec::new()));
             },
             PlanItem::Statement(statement) => {
-                if let Some((_, _, statements)) = keyframe.as_mut() {
+                if let Some((_, statements)) = keyframe.as_mut() {
                     statements.push(statement);
                 } else {
                     body.push(statement);
@@ -335,22 +409,8 @@ fn group_plan_items(items: Vec<PlanItem>) -> Vec<Stmt> {
         }
     }
 
-    if let Some((relative, time, statements)) = keyframe {
-        body.push(if relative {
-            Stmt::RelativeKeyframe {
-                offset: time,
-                cue_group: None,
-                body: statements,
-                span: None,
-            }
-        } else {
-            Stmt::Keyframe {
-                time,
-                cue_group: None,
-                body: statements,
-                span: None,
-            }
-        });
+    if let Some((header, statements)) = keyframe {
+        body.push(build_plan_keyframe(header, statements));
     }
     body
 }
@@ -358,75 +418,142 @@ fn group_plan_items(items: Vec<PlanItem>) -> Vec<Stmt> {
 /// Field/method/index access chain applied to `base_atom`.
 fn access_parser<'src>(expr: ExprParser<'src>, base_atom: ExprParser<'src>) -> ExprParser<'src> {
     let ident = common::ident();
-
-    #[derive(Clone)]
-    enum PostfixStep {
-        Field(String),
-        Qualified(String),
-        Call(Vec<CallArgument>, ByteSpan),
-        Index(Expr),
-    }
     let field_segment = ident.clone().map_with(
         |seg, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
             (seg, extra.span())
         },
     );
-    let postfix_step = choice((
-        dot().ignore_then(field_segment.clone()).map(|(seg, span)| {
-            crate::occurrence::record(OccurrenceKind::Property, seg.clone(), span);
-            PostfixStep::Field(seg)
-        }),
-        colon_colon().ignore_then(field_segment.clone()).map(|(seg, span)| {
-            crate::occurrence::record(OccurrenceKind::Variable, seg.clone(), span);
-            PostfixStep::Qualified(seg)
-        }),
-        call_arguments(expr.clone())
-            .delimited_by(
-                lparen(),
-                rparen().or(hash().rewind().or(end()).validate(|(), extra, emitter| {
-                    emitter.emit(Rich::custom(extra.span(), "expected ')' to close call"));
-                })),
-            )
-            // A following arrow means these parentheses start a closure, not
-            // call arguments. This lets a closure tail follow a let-binding
-            // expression such as `let scale = x * 10\n(y) => y + scale`.
-            .then_ignore(arrow().not())
-            .map_with(|args, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
-                PostfixStep::Call(args, extra.span())
-            }),
-        lbracket()
-            // Leave duration brackets (opacity = 0.5 [250ms]) for the
-            // statement modifier parser: durations cannot be indices.
-            .ignore_then(expr.clone().filter(|index| !matches!(index, Expr::Duration(_))))
-            .then_ignore(rbracket())
-            .map(PostfixStep::Index),
-    ));
+    let field_step = dot().ignore_then(field_segment.clone()).map(|(seg, span)| {
+        crate::occurrence::record(OccurrenceKind::Property, seg.clone(), span);
+        seg
+    });
+    let qual_step = colon_colon().ignore_then(field_segment).map(|(seg, span)| {
+        crate::occurrence::record(OccurrenceKind::Variable, seg.clone(), span);
+        seg
+    });
+    let call_step = call_arguments(expr.clone())
+        .delimited_by(
+            lparen(),
+            rparen().or(hash().rewind().or(end()).validate(|(), extra, emitter| {
+                emitter.emit(Rich::custom(extra.span(), "expected ')' to close call"));
+            })),
+        )
+        // A following arrow means these parentheses start a closure, not
+        // call arguments. This lets a closure tail follow a let-binding
+        // expression such as `let scale = x * 10\n(y) => y + scale`.
+        .then_ignore(arrow().not())
+        .map_with(|args, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+            (args, extra.span())
+        });
+    let lbracket_spanned = lbracket().map_with(
+        |(), extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| extra.span(),
+    );
+    let index_step = lbracket_spanned
+        // Leave duration brackets (opacity = 0.5 [250ms]) for the
+        // statement modifier parser: durations cannot be indices.
+        .then(expr.clone().filter(|index| !matches!(index, Expr::Duration(_))))
+        .then_ignore(rbracket());
 
-    base_atom
-        .foldl(postfix_step.repeated(), |base, step| match step {
-            PostfixStep::Field(segment) => Expr::Field(Box::new(base), segment),
-            PostfixStep::Qualified(segment) => match base {
-                Expr::Ident(name) => Expr::QualifiedPath(vec![name, segment]),
-                Expr::QualifiedPath(mut parts) => {
-                    parts.push(segment);
-                    Expr::QualifiedPath(parts)
+    custom(move |inp| {
+        let start = inp.cursor();
+        let mut base = inp.parse(&base_atom)?;
+        let mut last_end = inp.span_since(&start).end;
+
+        loop {
+            let step_start = inp.cursor();
+            let checkpoint = inp.save();
+            match inp.peek() {
+                Some(TokenKind::Dot) => match inp.parse(&field_step) {
+                    Ok(seg) => {
+                        base = Expr::Field(Box::new(base), seg);
+                        last_end = inp.span_since(&step_start).end;
+                    },
+                    Err(_) => {
+                        inp.rewind(checkpoint);
+                        break;
+                    },
                 },
-                other => Expr::Field(Box::new(other), segment),
-            },
-            PostfixStep::Call(args, span) => {
-                if let Some(name) = callee_occurrence(&base) {
-                    crate::occurrence::mark_call_callee(&name, span.start);
-                }
-                Expr::Call(Box::new(base), args)
-            },
-            PostfixStep::Index(index_expr) => Expr::Index(Box::new(base), Box::new(index_expr)),
-        })
-        .boxed()
+                Some(TokenKind::ColonColon) => match inp.parse(&qual_step) {
+                    Ok(seg) => {
+                        base = match base {
+                            Expr::Ident(name) => Expr::QualifiedPath(vec![name, seg]),
+                            Expr::QualifiedPath(mut parts) => {
+                                parts.push(seg);
+                                Expr::QualifiedPath(parts)
+                            },
+                            other => Expr::Field(Box::new(other), seg),
+                        };
+                        last_end = inp.span_since(&step_start).end;
+                    },
+                    Err(_) => {
+                        inp.rewind(checkpoint);
+                        break;
+                    },
+                },
+                Some(TokenKind::LParen) => match inp.parse(&call_step) {
+                    Ok((args, span)) => {
+                        if let Some(name) = callee_occurrence(&base) {
+                            crate::occurrence::mark_call_callee(&name, span.start);
+                        }
+                        base = Expr::Call(Box::new(base), args);
+                        last_end = inp.span_since(&step_start).end;
+                    },
+                    Err(_) => {
+                        inp.rewind(checkpoint);
+                        break;
+                    },
+                },
+                Some(TokenKind::LBracket) => match inp.parse(&index_step) {
+                    Ok((lbracket_span, index_expr)) => {
+                        // A space before `[easing]` marks a trailing statement
+                        // modifier (`a.x = target [out]`), whereas adjacent
+                        // `arr[out]` stays a postfix index expression.
+                        let separated = lbracket_span.start > last_end;
+                        if separated && crate::easing::parse_easing_expr(&index_expr).is_some() {
+                            inp.rewind(checkpoint);
+                            break;
+                        }
+                        base = Expr::Index(Box::new(base), Box::new(index_expr));
+                        last_end = inp.span_since(&step_start).end;
+                    },
+                    Err(_) => {
+                        inp.rewind(checkpoint);
+                        break;
+                    },
+                },
+                _ => break,
+            }
+        }
+
+        Ok(base)
+    })
+    .boxed()
 }
 
 fn call_arguments<'src>(
     expr: ExprParser<'src>,
 ) -> impl Parser<'src, StrInput<'src>, Vec<CallArgument>, ParserExtra<'src>> + Clone {
+    let in_keyword = select! {
+        TokenKind::Keyword(k) if k == "in" => Expr::Ident("in".to_string())
+    };
+    let ease_named = select! { TokenKind::Ident(name) if name == "ease" => name }
+        .map_with(|name, extra| (name, extra.span()))
+        .then_ignore(colon())
+        .map(|(name, span)| {
+            crate::occurrence::record(OccurrenceKind::Parameter, name.clone(), span);
+            name
+        })
+        .then(common::expr_with_span(in_keyword.or(expr.clone())))
+        .map(|(name, (value, byte_span))| {
+            if crate::easing::parse_easing_expr(&value).is_some() {
+                crate::occurrence::mark_enum_value(&value, byte_span);
+            }
+            CallArgument {
+                name: Some(name),
+                value,
+                byte_span: Some(byte_span),
+            }
+        });
     let named = common::ident()
         .or(select! { TokenKind::Keyword(name) => name })
         .map_with(|name, extra| (name, extra.span()))
@@ -446,7 +573,7 @@ fn call_arguments<'src>(
         value,
         byte_span: Some(byte_span),
     });
-    choice((named, positional))
+    choice((ease_named, named, positional))
         .separated_by(comma())
         .allow_trailing()
         .collect::<Vec<_>>()

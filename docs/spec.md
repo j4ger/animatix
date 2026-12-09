@@ -8,14 +8,15 @@
 
 Use these rules when generating `.amx` files:
 
-- Start with `config { colorscheme: "editorial-dark", canvas_size: (1280, 720) }` unless the user asks otherwise.
-- Declare actors as `label: Type, prop: value`; animate later with keyframes (`#1s`) and assignments (`label.prop = value [800ms, ease: ease_out]`).
+- Start with `config { colorscheme: "editorial-dark", canvas: (1280, 720), ease: in_out }` unless the user asks otherwise (`canvas_size`, `duration`, `scene.background_color`, and `ease_in_out` remain supported legacy forms; when `duration` is omitted, timeline duration derives from the latest action + optional `tail`).
+- Declare actors with `label: Type(pos...), prop: value` or `label: Type, prop: value`; animate later with keyframes (`#1s`, `#+1s`, `#>` / `#>0.5s` / `#>-0.2s` relative to previous block end) and assignments (`label.prop = value [800ms, out]` or `label = value [800ms]`).
 - Use supported primitives only: `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`, `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Space3D`, `Plane`, `Box3D`, `Sphere`, `Cylinder`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`, `Filter`, `Mask`, `Callout`, `Legend`, `Connector`, `Counter`, `Captions`, `Cue`.
-- Avoid common hallucinations: `Circle` (use `Ellipse`), `Triangle` (use `Polygon`), `Chart`/`Diagram` (use `Graph`/`PlotCurve`), and `Group3D` (use `Group` in a `Space3D`).
-- For a fixed custom color use `hex_color("ff2d55")`, or `hex_color("ff2d5580")` with alpha. Use `rgb(...)` or `rgba(...)` to compute a color from expressions. Prefer scheme tokens such as `accent.primary` when following a palette.
-- Timeline operations are ordinary function calls with parentheses: `fade_in(target: title, duration: 1s, ease: ease_out)`. Positional arguments come before named arguments; animation targets are explicit `target:` or `targets:` parameters. `duration`, `delay`, and `ease` are ordinary parameters. Do not add a call-site `[ ... ]` suffix.
+- `Circle(r)` is a built-in shorthand alias for `Ellipse` (`radius: r`). Avoid common hallucinations: `Triangle` (use `Polygon`), `Chart`/`Diagram` (use `Graph`/`PlotCurve`), and `Group3D` (use `Group` in a `Space3D`).
+- For a fixed custom color use hex literals `#ff2d55` or `#ff2d5580` (with alpha; `hex_color("...")` remains supported). Use `rgb(...)` or `rgba(...)` to compute a color from expressions. Prefer scheme tokens such as `accent.primary` when following a palette.
+- Timeline operations use parentheses with positional or named arguments and accept optional trailing `[dur, ease]` modifiers: `fade_in(title) [1s, out]` or `title.fade_in() [1s, out]` (legacy `fade_in(target: title, duration: 1s, ease: ease_out)` remains supported).
+- Double-quoted strings interpolate `{expr}` / `{expr:.2}` directly (`{{` / `}}` escape braces); `format(...)` remains supported. Logical dimensions `w`, `h`, and `center`, plus scene-root `%` coordinates `(50%, 85%)`, are built in.
 - Use `sequence { ... }` to order plan statements and `stagger [150ms] { ... }` to offset them. A `#{ ... }` expression builds a local plan; actor declarations inside it belong to each plan mount.
-- Identifiers use `snake_case`; hyphens remain available inside strings such as colorscheme names, display text, and paths. Parameter types use `name: Type`, and defaults use `name: Type = value`.
+- List literals use braces `{a, b, c}` (not `[a, b, c]`, which triggers a `{...}` fix-it diagnostic). Identifiers use `snake_case`; hyphens remain available inside strings such as colorscheme names, display text, and paths. Parameter types use `name: Type`, and defaults use `name: Type = value`.
 - Relative media paths (`Image.url`, `Svg.url`, `Audio.source`, `Video.source`, and `transcript`) use the file that declares the property. From `scenes/`, a sibling asset is written `../assets/checker.png`.
 - A string literal passed as a component argument uses the caller's file when forwarded directly into a media path. A literal parameter default uses the defining file. The parameter name has no effect. A computed path uses the file of the media property that consumes it.
 - Absolute paths and `http(s)://` / `data:` URLs are used verbatim.
@@ -83,17 +84,17 @@ containing backslashes is a known limitation tracked in the roadmap.
 | Symbol | Use | Example |
 |--------|-----|---------|
 | `let` | Variable/actor declaration | `let x = 0` |
-| `hex_color` | Compile-time RGB or RGBA color | `hex_color("fff1d6")` |
-| `:` | Actor binding + scene placement | `label: Text, text: "OK"` |
-| `#` | Keyframe (`#0s`, `#+1s`, `#2b`, `#voice@marker`, `#voice["word"]`) or scene declaration (`# SceneName`) | `#2.5s`, `#+1s`, `#voice@intro`, `# Intro` |
+| `#hex` / `hex_color` | Compile-time RGB or RGBA color (`#RGB`, `#RRGGBB`, `#RRGGBBAA`) | `#fff1d6`, `hex_color("fff1d6")` |
+| `:` | Actor binding + scene placement | `label: Text("OK")` |
+| `#` | Keyframe (`#0s`, `#+1s`, `#>`, `#>0.5s`, `#>-0.2s`, `#2b`, `#voice@marker`, `#voice["word"]`) or scene declaration (`# SceneName`) | `#2.5s`, `#+1s`, `#>0.5s`, `# Intro` |
 | `///` | Standalone narration paragraph and implicit timing | `/// Look at the card.` |
 | `play` | Scene transition envelope | `play Diagram [fade, 300ms]` |
-| `{ }` | Container children, arrays, block scopes | `Row { Item1, Item2 }` |
+| `{ }` | Container children, list literals, string interpolation, block scopes | `Row { Item1, Item2 }`, `"{x:.1}"` |
 | `@` | Slot marker / slot fill prefix | `@slot` (definition), `@header { ... }` (fill) |
-| `[ ]` | Assignment timing, `for [step:]`, `stagger` interval, and scene transition envelope | `value = 2 [1s]`, `stagger [150ms] { ... }` |
-| `=` | Property assignment (instant or animated) | `btn.color = red` |
-| `,` | Separates object properties | `Type, prop: val` |
-| `()` | Callable argument list | `fade_in(target: btn, duration: 1s)` |
+| `[ ]` | Assignment/block/action timing, `for [step:]`, `stagger` interval, and scene transition envelope | `value = 2 [1s, out]`, `fade_in(card) [500ms]`, `#> [1s]` |
+| `=` | Property or direct actor assignment (instant or animated) | `btn.color = red`, `caption = "Next"` |
+| `,` | Separates object properties | `Type(arg), prop: val` |
+| `()` | Constructor positional/named args, callable argument list | `Circle(40)`, `fade_in(btn) [1s]` |
 | `.` | Member selection and method receiver | `container.child`, `button.pulse()` |
 | `::` | Module namespace qualification | `theme::accent`, `alias::entrance()` |
 
@@ -104,7 +105,9 @@ containing backslashes is a known limitation tracked in the roadmap.
 **Actor Declaration** (rendered objects):
 ```animatix
 label: Type, property: value
+label: Type(pos_arg, named: value), extra_prop: value
 ```
+Built-in primitives and user components accept positional arguments matching their documented constructor parameter order (`Text("Hello")`, `Rect((160, 80))`, `Circle(44)`, `Line(a, b)`, `Image("pic.png")`, `Tube(helix, (0, tau))`). Aliases `Circle(r)` (for `Ellipse` with `radius: r`), `src` (for `url` on `Image`/`Svg`), and `extent` (for `size`) expand to canonical properties at build time. Primitives with a primary value property (and components declaring `pub default`) also support direct value assignment (`title = "Done"`, `tile[0] = "3"`).
 
 **Variable Declaration** (computed, non-rendered):
 ```animatix
@@ -176,8 +179,11 @@ scene.background_color = white [2s]
 ## 4. Timeline & Keyframes
 
 **Absolute:** `#0s`, `#2.5s`, `#500ms`  
-**Relative:** `#+1s`  
+**Relative-previous:** `#+1s` (from the previous effective keyframe's start)  
+**Relative-end:** `#>`, `#>0.5s`, `#>500ms`, `#>-0.2s` (from the previous effective keyframe's **max action/animation end**, including statement `[dur]`/`delay:` and block default `[dur]`, clamped at `0s`)  
 **Musical:** `#2b`, `#0.5b` — beats, resolved by `config { bpm: … }`
+
+**Block defaults and automatic duration:** A keyframe header may carry a default timing modifier `[dur]` / `[dur, ease]` (for example `#>0.5s [0.8s, in_out]`), which supplies defaults to animated statements in that block unless overridden per statement. When `config { duration }` is omitted, scene duration is auto-derived from the latest ending animation/keyframe plus `config { tail: ... }` (default `0s`). Legacy explicit `duration:` always takes precedence and caps playback.
 
 Equivalent whole-millisecond stamps such as `#8.04s` and `#8040ms` land
 on the same timeline tick. A discrete change is visible on a frame sampled
@@ -317,23 +323,18 @@ Colorscheme v1 surface:
 - `color: auto` for deterministic automatic colorscheme assignment
 - Primitive-type defaults when no explicit color/stroke provided
 
-**Fixed colors.** `hex_color("ff2d55")` produces a `Color` constant. The
-constructor takes one quoted literal with six RGB digits or eight RGBA digits,
-with alpha last. Digits may be uppercase or lowercase. Omit the leading `#`.
-Six digits imply full opacity. The compiler reports invalid digits, lengths,
-and computed arguments before frame evaluation. `hex_color` is a reserved
-constructor keyword. Use its parenthesized form wherever a `Color` value goes.
+**Fixed colors.** Hex literals `#ff2d55` (RGB) and `#ff2d5580` (RGBA, alpha last), as well as 3-digit shorthand `#f55`, produce a `Color` constant directly. Legacy `hex_color("ff2d55")` (6 or 8 hex digits without `#`, one quoted literal) remains supported for backwards compatibility. Digits may be uppercase or lowercase. Invalid hex literals report errors at parse/build time.
 
 **Computed colors.** `rgb(1, 0.2, 0.35)` and `rgba(1, 0.2, 0.35, 0.5)`
 produce `Color` values and accept expressions such as `sin(t)`. All channels,
 including alpha, must be in `0..1` (inclusive). No scale is inferred from channel
 values. Divide computed byte channels by `255` before passing them, or use
-`hex_color("ff2d55")` for a fixed byte color. Out-of-range inputs are evaluation
+`#ff2d55` for a fixed byte color. Out-of-range inputs are evaluation
 errors; clamp expressions explicitly if they can overshoot.
 
 ```amx
-let ink = hex_color("fff1d6")
-packet: Rect, size: (80, 48), color: ink, opacity: 1
+let ink = #fff1d6
+packet: Rect((80, 48)), color: ink, opacity: 1
 
 #0s
   always {
@@ -344,9 +345,8 @@ packet: Rect, size: (80, 48), color: ink, opacity: 1
 Use `Color` values for color properties, gradient stops, and color
 interpolation. Scheme tokens such as `accent.primary` and bare names such as
 `red` and `WHITE` also produce `Color` values. Color properties accept
-normalized RGB and RGBA tuples. A standalone quoted hex value has type `Str`
-and causes a type error where a color is expected. When migrating a scene,
-replace `"#f55"` with `hex_color("ff5555")`.
+normalized RGB and RGBA tuples. A standalone quoted string `"#f55"` has type `Str`
+and causes a type error where a `Color` is expected — write bare `#f55` (or `#ff5555`).
 
 **Built-in schemes.** Six ship with the engine; a scene can also declare its own.
 Each resolves the same twelve keys (`scene.background`, `text.primary` /
@@ -435,29 +435,34 @@ to the current scene or local plan.
 
 ```animatix
 #0s
-fade_in(target: title, duration: 800ms, ease: ease_out)
-move(target: badge, to: (120, -30), duration: 1s)
-shift(target: badge, by: (40, -24), duration: 600ms)
-rotate(target: badge, by: deg(90), duration: 500ms)
+fade_in(title) [800ms, out]
+move(badge, (120, -30)) [1s]
+shift(badge, by: (40, -24)) [600ms]
+rotate(badge, by: deg(90)) [500ms]
 ```
 
 A function call always has parentheses. Positional arguments may precede named
 arguments; each positional argument binds by declaration order and each named
 argument binds by parameter name. Named arguments may appear in any order.
-Prefer named arguments for timeline functions because it makes the actor and
-timing parameters explicit. Function calls do not accept a trailing
-modifier list. Square brackets remain for property transitions, loop step size,
-and stagger interval:
+Built-in timeline action calls and component method calls written as timeline
+statements also accept trailing `[dur]` / `[dur, ease]` / `[dur, delay: ..., ease: ...]`
+timing modifiers (`title.fade_in() [800ms, out]`), equivalent to passing named
+`duration:` / `ease:` / `delay:` parameters (duplicate named + trailing timing
+specifications are diagnosed as errors). Square brackets also control property
+transitions, keyframe block defaults, loop step size, and stagger interval:
 
 ```animatix
-badge.opacity = 1 [400ms, ease: ease_out]
+badge.opacity = 1 [400ms, out]
+fade_in(title) [800ms, out]
+#>0.5s [600ms, in_out]
 for i in range(0, 4) [step: 100ms] { ... }
 stagger [150ms] { ... }
 ```
 
-`duration`, `ease`, and `delay` are ordinary parameters in callable signatures.
-Their values are checked like other arguments, and no call-site modifier can
-replace values authored inside a returned plan.
+`duration`, `ease`, and `delay` remain valid as ordinary named parameters in callable
+signatures (for example `fade_in(target: title, duration: 800ms, ease: ease_out)` or
+inside expression lambdas such as `(d) => fade_in(d, duration: 500ms)`).
+No call-site modifier overrides internal timing inside an opaque returned `Timeline` plan unless wrapped by `fit_duration` / `stretch`.
 
 **Standard timeline functions.** Single-target operations accept exactly one
 of `target: Actor` or `targets: List<Actor>`. `swap` takes `a` and `b`; `reorder`
@@ -534,14 +539,16 @@ handoff.
 An easing is a scalar map over progress between two values. It modulates travel
 along that segment; it cannot create a separate trajectory. Use a timeline
 function or a `motion_offset` effect for arcs, orbits, and gravity. Easing values
-use snake_case identifiers.
+accept concise short aliases (`in`, `out`, `in_out`, `linear`) as well as the full
+`ease_in`, `ease_out`, `ease_in_out` identifiers. Inside `[...]`, a bare easing
+after duration (`[1s, in_out]`) is shorthand for `[1s, ease: in_out]`.
 
 | `ease` | Shape | Use it for |
 |---|---|---|
 | `linear` | constant | clocks and stroke draws |
-| `ease_in` | accelerates | exits |
-| `ease_out` | decelerates | arrivals |
-| `ease_in_out` | eases at both ends | travel between on-screen places |
+| `in` (`ease_in`) | accelerates | exits |
+| `out` (`ease_out`) | decelerates | arrivals |
+| `in_out` (`ease_in_out`) | eases at both ends | travel between on-screen places |
 | `expo_out` | leaves fast, settles long | snappy arrivals |
 | `expo_in_out` | exponential at both ends | deliberate transitions |
 | `spring(damping, frequency)` | overshoots once, rings down | objects coming to rest |
@@ -802,8 +809,9 @@ badge_row: Row, vertical_align: "baseline" {
 }
 ```
 
-**Scene anchors:** `scene.top_left`, `scene.top`, `scene.center`, etc.  
-**Percentage placement:** `at: (82%, 76%)`
+**Scene anchors:** `center` (shorthand for `(w / 2, h / 2)`), `scene.top_left`, `scene.top`, `scene.center`, etc.  
+**Percentage placement:** `at: (82%, 76%)` (resolved relative to logical canvas `(w, h)` at scene root, or container cell when nested).  
+**Relative placement:** Actors can position relative to another sibling or named actor using `above: target`, `below: target`, `left_of: target`, or `right_of: target` with an optional `gap: <Num>` (default `0`, e.g., `caption: Text("Note"), below: card, gap: 16`). Do not combine `%` scene bindings and pixel expressions on the same `.at` track across a tween if continuous interpolation in one coordinate system is desired.
 
 ### Phase 7: Percentage & Intrinsic Sizing
 
@@ -872,7 +880,7 @@ a: Rect, size: (500, 50), min_width: 100, max_item_width: 300, min_height: 20
 
 ## 9. Primitive Types
 
-**Shapes:** `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`
+**Shapes:** `Rect`, `Ellipse` (`Circle` alias for equal radii), `Line`, `Arrow`, `Polygon`, `Path`
 
 **Text-like:** `Text`, `Math`, `Code`, `Counter`
 
@@ -1160,13 +1168,14 @@ including `Text` with the same `at` syntax used on the canvas.
     }
   }
 #1s
-  bench.view = ortho(azimuth_deg:75, pitch_deg:20) [1s]
+  bench.view = ortho(75, 20) [1s]
+  bench.view.pitch_deg = 32 [1s]
   assembly.rotate_deg = (0,0,30) [1s]
 ```
 
 | Actor | Geometry and rendering |
 |---|---|
-| Space3D | `view` accepts `"iso"`, the six face names, `ortho(azimuth_deg:…, pitch_deg:…)`, or `perspective(azimuth_deg:…, pitch_deg:…, distance:…)`. Pitch ranges from −90° to 90°. Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
+| Space3D | `view` accepts `"iso"`, the six face names, `ortho(az, pitch)` (`ortho(azimuth_deg:…, pitch_deg:…)`), or `perspective(az, pitch, distance)` (`perspective(azimuth_deg:…, pitch_deg:…, distance:…)`). Pitch ranges from −90° to 90°. Sub-fields `space.view.pitch_deg`, `space.view.azimuth_deg`, and `space.view.distance` can also be keyframed individually (`coil.view.pitch_deg = 32 [0.85s]`). Named destinations take the shortest azimuth turn. Numeric azimuths allow multiple revolutions. Each space has its own depth domain. |
 | Group | Uses `at` on a 2D canvas or surface and `xyz` inside a model. Descendants inherit the group's pose. |
 | Anchor | A named point. Use `at:(x,y)` on Canvas or Surface and `xyz:(x,y,z)` in Model. Read its projected scene-space `.center` to drive a canvas annotation. |
 | Plane | `mount` selects top (default), bottom, front, back, left, right or camera. A camera-mounted plane follows its projected anchor and faces the active camera. Local artwork uses 2D actors. For fixed mounts, set `double_sided:false` to hide the back. Edge-on surfaces disappear. |
@@ -1652,7 +1661,7 @@ The source's local origin becomes the photo's pivot. Its own rotation and scale 
 
 ### Available Primitives & Common Confusions
 
-**Shapes:** `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`
+**Shapes:** `Rect`, `Ellipse` (`Circle` alias for equal radii), `Line`, `Arrow`, `Polygon`, `Path`
 
 **Text-like:** `Text`, `Math`, `Code`, `Counter`
 
@@ -1668,8 +1677,8 @@ The source's local origin becomes the photo's pivot. Its own rotation and scale 
 
 **Children:** `Cue` (inside `Captions`)
 
-> **Not supported (common LLM hallucinations):**
-> - `Circle` — use `Ellipse` with equal `size`
+> **Not supported (common LLM hallucinations) & Aliases:**
+> - `Circle` — built-in shorthand alias for `Ellipse` (`Circle(r)` sets `radius: r`; use `Ellipse` directly for unequal axes or `size`)
 > - `Triangle` — use `Polygon` with 3 points
 > - `Graph3D`, `Line3D`, `Polyhedron` — see the supported [orthographic model primitives](#orthographic-model-spaces)
 > - `Chart`, `Diagram` — use `Graph`, `PlotCurve`, or `BarChart`
@@ -1780,8 +1789,9 @@ The following variables are automatically available in `always` blocks and expre
 | Variable | Type | Description |
 |----------|------|-------------|
 | `t` | `Num` | Scene-local time in **seconds**, starting at `0.0` when the scene begins. In multi-scene compositions, `t` resets to `0` at each scene boundary; it does **not** accumulate across scenes. |
-| `scene_width` | `Num` | Logical canvas width in scene units. |
-| `scene_height` | `Num` | Logical canvas height in scene units. |
+| `w` / `scene_width` | `Num` | Logical canvas width in scene units (`w` is the short alias; both can be shadowed locally by `let w = ...`). |
+| `h` / `scene_height` | `Num` | Logical canvas height in scene units (`h` is the short alias; both can be shadowed locally by `let h = ...`). |
+| `center` / `scene.center` | `Vec2` | Scene midpoint `(w / 2, h / 2)` (`center` is also usable directly for `at:` / `anchor:` or expressions, and may be shadowed by `let center = ...`). |
 
 **Scene anchor points** (available as `Vec2`):
 ```animatix
@@ -1825,7 +1835,7 @@ trigonometry you would expect:
 | `seeded_fbm` | `(seed, x, octaves) -> Num` | `fbm` with an explicit seed |
 | `lerp_color` | `(from, to, t) -> Color` | Channel-wise sRGB mix — the historical default |
 | `lerp_color_oklab` | `(from, to, t) -> Color` | The same ramp interpolated perceptually: no dark band between two saturated hues, and the midpoint of red→green keeps its brightness instead of dropping |
-| `format` | `(template, …) -> Str` | `{}`-style interpolation, the string half of a count-up ticker |
+| `format` | `(template, …) -> Str` | Legacy explicit `{}` formatting helper. Double-quoted string literals also interpolate expressions inline directly (`"View elevation {pitch}°"`, `"{radius^2:.2}"`, `"{{"` / `"}}"` to escape literal braces) in both build-time and `always` expressions |
 
 Noise is deterministic and pure: the same arguments always give the same value,
 on every platform and every frame, which is what keeps `always`-driven motion
@@ -2267,14 +2277,14 @@ btn: Button, text: "Submit"
 
 **Shipped behavior:**
 - `pub` required for cross-file visibility
-- Instance props bind to component params by name
+- Instance positional arguments bind to component parameters in declaration order, followed by named parameter/forwarded props (`Comp("hello", width: 240)` or `Comp, label: "hello", width: 240`)
 - Every instance has its own placement and transform (`at`/`anchor`/`offset` in 2D; `xyz`/`rotate_deg` in model space). These compose with each part’s local transform.
 - Instance `opacity` is a group opacity: it multiplies into the component subtree, including the root's own authored opacity (`0.5` on both renders at `0.25`)
 - A component-body `let` can derive geometry from its instance parameters. Later actor declarations can use the value, including when the instance is a container child. A caller can use the same variable name independently.
 - Named parts keep their names in the instance scope, even when the component has only one part. For example, `press.xyz` places the assembly, while `press.piston.stem.xyz` moves its rod locally. `self` names the instance; `self.stem` names the part. Adding another part does not change these paths.
 - External dotted assignment: `left.badge.color = red`
 - RHS dotted lookup: `echo.at = right.badge.at`
-- Public property aliases: `pub self.legend.text` and `pub self.digits.value as reading` at the top level of a component body expose part properties as assignable instance properties (`meter.text = "Power"`, `meter.reading = 70 [1s, ease: linear]`) without hiding direct part access (`meter.digits.value`). Alias names cannot duplicate another export, shadow a component parameter, or collide with built-in `Group` properties.
+- Public property aliases & defaults: `pub self.legend.text` and `pub self.digits.value as reading` at the top level of a component body expose part properties as assignable instance properties (`meter.text = "Power"`, `meter.reading = 70 [1s, linear]`) without hiding direct part access (`meter.digits.value`). Declare at most one `pub default self.<child>.<prop> [as <alias>]` per component to enable concise direct instance assignment (`caption = "Next"`, `tile[0] = "9"`). Alias names cannot duplicate another export, shadow a component parameter, or collide with built-in `Group` properties.
 
 **Non-existent nested targets** report `UnknownTargetPath` diagnostics and are ignored (no orphaned tracks).
 
@@ -3063,7 +3073,7 @@ Animatix distinguishes between **fixed-size tuples** `(...)` and **variable-leng
 | `{a, b, c}`, `{1, 4, 9}` | List | Points, commands, levels, data, for-iterables (variadic) |
 
 Tuples of length 2 are inferred as `Vec2`, length 4 as `Vec4`. All other tuples produce a generic tuple type.
-Lists are always inferred as `List<T>` and can be empty `{}` or single-element `{42}`.
+Lists always use brace syntax `{a, b, c}` and are inferred as `List<T>` (empty `{}` or single-element `{42}`). Writing `[a, b, c]` in an expression position where a list literal is intended produces a diagnostic with a `{...}` fix-it hint (`[...] ` is reserved for timing/loop modifiers and indexing).
 
 This distinction holds at frame time too: brace lists keep their elements as
 a `Value::List` (never coerced to a vector), while paren tuples of 2-4
@@ -3640,12 +3650,16 @@ config { colorscheme: "editorial-dark" }  // overrides prelude colorscheme
 | Key | Scope | Scene override? | Notes |
 |-----|-------|----------------|-------|
 | `canvas_size` | Composition | ❌ No | Logical width and height as positive integer literals. Defaults to `(1920, 1080)`. Set once in the top-level config. |
+| `canvas` | Composition | ❌ No | Short alias for `canvas_size`. Logical width and height as positive integer literals; declare either `canvas` or `canvas_size` at most once in the top-level config. |
 | `strict_types` | Program | ❌ No | Enables strict type checking for the entire file. Scene-level `strict_types` is ignored. |
 | `text_fast_path` | Program | ❌ No | Accepted for compatibility; ordinary Text always uses the literal text path. |
 | `font_files` | Program | ❌ No | Ordered project font files, resolved before any text is shaped. Later files take precedence over earlier faces of the same family. |
 | `font_files_only` | Program | ❌ No | Restricts font resolution to the declared project font files. |
+| `bg` | Scene | ✅ Yes | Scene background color (e.g. `#202c39`). Scene-level overrides prelude. |
 | `colorscheme` | Scene | ✅ Yes | Scene-level overrides prelude. Each scene can have a different colorscheme. |
+| `ease` | Scene | ✅ Yes | Default easing curve for animations in this scene (e.g. `in_out`, `out`). Scene-level overrides prelude. |
 | `style` | Scene | ✅ Yes | Selects `"editorial"`, `"compact"`, `"math-explainer"`, or `"default"`. |
+| `tail` | Scene | ✅ Yes | Extra hold time appended after the scene's last animation finishes. Scene-level overrides prelude. |
 | `dynamic_layout` | Scene | ✅ Yes | Scene-level overrides prelude. Enables per-frame layout recomputation. |
 | `duration` | Scene | ✅ Yes | Scene-only; sets explicit scene duration (overrides keyframe-inferred duration). A timeline never plays past it: keyframes beyond it are unreachable, and the build warns with `duration-shorter-than-content`. |
 | `runtime_inputs` | Scene | ✅ Yes | Single-scene only; a brace-list of names that callers may override with finite numbers during frame evaluation. Runtime overrides are read-only and take precedence over global tracks and `always` assignments, while closure parameters and local `let` bindings still shadow them; clearing restores the frame's authored value. Direct use in a build-time `let`, branch/loop selector, actor property, or static config value is an error because those values are fixed during compilation. |

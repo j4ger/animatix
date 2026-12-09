@@ -89,7 +89,16 @@ impl Timeline {
             easing,
             morph_options,
             ..
-        } = parse_timing_modifiers(modifiers, kind.modifier_host(), Some(&label_str), diagnostics);
+        } = self.resolve_timing_modifiers(
+            modifiers,
+            kind.modifier_host(),
+            Some(&label_str),
+            None,
+            diagnostics,
+        );
+        if duration_ms > 0.0 || delay_ms > 0.0 {
+            self.record_block_end_ms(time_ms + delay_ms + duration_ms);
+        }
         let t_start_ms = (time_ms + delay_ms) as u64;
         let t_end_ms = (time_ms + delay_ms + duration_ms) as u64;
         let supports_morph_options = had_text_paths && duration_ms > 0.0;
@@ -159,13 +168,12 @@ impl Timeline {
                 .add_keyframe(t_start_ms, track_color, Easing::Linear);
         }
 
-        if let Some((binding, position)) = resolve_position_binding_with_lookup_diagnostic(
-            parsed.at_expr.as_ref(),
-            parsed.anchor_expr.as_ref(),
-            parsed.offset_expr.as_ref(),
-            &eval_env,
-            diagnostics,
+        if let Some((binding, position)) = self.resolve_declaration_position_binding(
             &label_str,
+            props,
+            &eval_env,
+            t_start_ms,
+            diagnostics,
         ) {
             let geometry = self.world.geometry.get_mut(track_id);
             if delay_ms > 0.0 && duration_ms == 0.0 {
@@ -547,13 +555,15 @@ impl Timeline {
         )> = Vec::new();
         let actor_caps = self.world.caps(track_id);
         let actor_type = kind.type_name();
+        let has_relative = crate::timeline::relative_layout::has_relative_placement_prop(props);
         for prop in props {
             let already_handled = match prop.name.as_str() {
                 name if kind.content_matches(name) => true,
                 "font_family" | "font_size" | "font_weight" | "font_style" | "line_height"
                 | "letter_spacing" | "word_spacing" | "max_width" | "text_max_width"
                 | "text_align" | "text_anchor" | "overflow" | "color" | "at" | "anchor"
-                | "offset" => true,
+                | "offset" | "above" | "below" | "left_of" | "right_of" => true,
+                "gap" if has_relative => true,
                 _ => false,
             };
             if already_handled {

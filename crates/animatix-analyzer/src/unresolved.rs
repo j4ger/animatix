@@ -162,6 +162,8 @@ static STATIC_EXEMPT: LazyLock<HashSet<String>> = LazyLock::new(|| {
         // The scene dimensions, readable from `always` and reactive expressions.
         "scene_width",
         "scene_height",
+        "w",
+        "h",
         "theme",
         // The scene camera — a reserved assignment target, not a declared actor.
         "camera",
@@ -183,11 +185,13 @@ static STATIC_EXEMPT: LazyLock<HashSet<String>> = LazyLock::new(|| {
     ] {
         exempt.insert(name.to_string());
     }
-    // Canonical easing identifiers are snake_case.
+    // Canonical easing identifiers are snake_case, plus the P0 short aliases.
     for (key, _) in easing::EASING_REGISTRY {
         exempt.insert(key.to_string());
     }
-    exempt.insert("linear".to_string());
+    for alias in ["linear", "in", "out", "in_out"] {
+        exempt.insert(alias.to_string());
+    }
     // Transition ids used bare inside modifier lists (`[fade, 300ms]`).
     exempt.extend(animatix_syntax::transition_registry::all_ids().iter().map(|s| (*s).to_string()));
     exempt
@@ -342,11 +346,54 @@ fn namespace_exports_value(namespaces: &HashMap<String, Namespace>, path: &str) 
 
 /// Walk all actor declarations, collecting plot runtime-parameter names.
 fn collect_plot_params(stmts: &[Stmt], exempt: &mut HashSet<String>) {
-    animatix_syntax::walk::walk_stmts(stmts, &mut |stmt| {
-        if let Stmt::ActorDecl { ty, props, .. } = stmt {
+    let collect_actor = |ty: &str,
+                         positional_args: &[animatix_syntax::ast::PositionalArg],
+                         props: &[animatix_syntax::ast::Property],
+                         exempt: &mut HashSet<String>| {
+        if positional_args.is_empty() {
             for param in animatix_syntax::semantic_diagnostics::plot_runtime_params(ty, props) {
                 exempt.insert(param);
             }
+        } else {
+            let (resolved, _) = animatix_syntax::positional::resolve_actor_positional_args(
+                ty,
+                positional_args,
+                props,
+                None,
+                "",
+                None,
+                animatix_syntax::diagnostics::DiagnosticPhase::Build,
+            );
+            for param in animatix_syntax::semantic_diagnostics::plot_runtime_params(ty, &resolved) {
+                exempt.insert(param);
+            }
+        }
+    };
+    animatix_syntax::walk::walk_stmts(stmts, &mut |stmt| {
+        if let Stmt::ActorDecl {
+            ty,
+            positional_args,
+            props,
+            children,
+            ..
+        } = stmt
+        {
+            collect_actor(ty, positional_args, props, exempt);
+            animatix_syntax::walk::walk_inline_items(children, &mut |item| match item {
+                animatix_syntax::ast::InlineItem::Anonymous {
+                    ty,
+                    positional_args,
+                    props,
+                    ..
+                }
+                | animatix_syntax::ast::InlineItem::Labeled {
+                    ty,
+                    positional_args,
+                    props,
+                    ..
+                } => collect_actor(ty, positional_args, props, exempt),
+                _ => {},
+            });
         }
     });
 }

@@ -67,160 +67,6 @@ pub(super) fn expand_statements_inner(
     (expanded, registry)
 }
 
-pub(super) fn expand_actor_children(
-    ty: &str,
-    items: &[InlineItem],
-    components: &HashMap<String, ComponentEntry>,
-    registry: &mut InstanceFnRegistry,
-    ctx: &mut ExpansionCtx,
-) -> (Vec<InlineItem>, Vec<Stmt>) {
-    ctx.in_domain(ctx.domain.children(ty), |ctx| {
-        expand_inline_items(items, components, registry, ctx)
-    })
-}
-
-/// Expand inline components. Append hoisted behavior (`always`, assignments,
-/// reactive bindings) to the outer statement list: it has no inline form and
-/// already targets the instance's dotted labels.
-fn expand_inline_items(
-    items: &[InlineItem],
-    components: &HashMap<String, ComponentEntry>,
-    registry: &mut InstanceFnRegistry,
-    ctx: &mut ExpansionCtx,
-) -> (Vec<InlineItem>, Vec<Stmt>) {
-    let mut result = Vec::new();
-    let mut hoisted = Vec::new();
-    for item in items {
-        match item {
-            InlineItem::Labeled {
-                span,
-                label,
-                array_index,
-                ty,
-                props,
-                modifiers,
-                children,
-            } => {
-                if let Some(component) = components.get(ty) {
-                    let (instance_stmts, instance_registry) = expand_component_instance(
-                        label,
-                        array_index,
-                        props,
-                        children,
-                        component,
-                        components,
-                        ctx,
-                    );
-                    let instance_stmts =
-                        carry_instance_declaration(instance_stmts, array_index, *span);
-                    merge_registry(registry, instance_registry);
-                    for stmt in instance_stmts {
-                        if matches!(stmt, Stmt::PublicProp { .. }) {
-                            result.push(InlineItem::ComponentBody(vec![stmt]));
-                        } else {
-                            match stmt_to_inline_item(&stmt) {
-                                Some(inline) => result.push(inline),
-                                None => hoisted.push(stmt),
-                            }
-                        }
-                    }
-                } else {
-                    let (expanded_children, nested_hoisted) =
-                        expand_actor_children(ty, children, components, registry, ctx);
-                    hoisted.extend(nested_hoisted);
-                    result.push(InlineItem::Labeled {
-                        span: *span,
-                        label: label.clone(),
-                        array_index: array_index.clone(),
-                        ty: ty.clone(),
-                        props: expand_particle_shape(ty, props, components, ctx),
-                        modifiers: modifiers.clone(),
-                        children: expanded_children,
-                    });
-                }
-            },
-            InlineItem::Anonymous {
-                ty,
-                props,
-                modifiers,
-                children,
-            } => {
-                if let Some(component) = components.get(ty) {
-                    let anon_label = ctx.next_anon_label();
-                    let (instance_stmts, instance_registry) = expand_component_instance(
-                        &anon_label,
-                        &None,
-                        props,
-                        children,
-                        component,
-                        components,
-                        ctx,
-                    );
-                    merge_registry(registry, instance_registry);
-                    for stmt in instance_stmts {
-                        if matches!(stmt, Stmt::PublicProp { .. }) {
-                            result.push(InlineItem::ComponentBody(vec![stmt]));
-                        } else {
-                            match stmt_to_inline_item(&stmt) {
-                                Some(inline) => result.push(inline),
-                                None => hoisted.push(stmt),
-                            }
-                        }
-                    }
-                } else {
-                    let (expanded_children, nested_hoisted) =
-                        expand_actor_children(ty, children, components, registry, ctx);
-                    hoisted.extend(nested_hoisted);
-                    result.push(InlineItem::Anonymous {
-                        ty: ty.clone(),
-                        props: expand_particle_shape(ty, props, components, ctx),
-                        modifiers: modifiers.clone(),
-                        children: expanded_children,
-                    });
-                }
-            },
-            InlineItem::ForLoop {
-                var,
-                index_var,
-                iterable,
-                body,
-            } => {
-                let (expanded_body, nested_hoisted) =
-                    expand_inline_items(body, components, registry, ctx);
-                // Inline loops cannot contain these statements. Hoist them
-                // to the enclosing list, where they run once at build time.
-                hoisted.extend(nested_hoisted);
-                result.push(InlineItem::ForLoop {
-                    var: var.clone(),
-                    index_var: index_var.clone(),
-                    iterable: iterable.clone(),
-                    body: expanded_body,
-                });
-            },
-            InlineItem::ComponentBody(_) | InlineItem::SlotMarker => result.push(item.clone()),
-            InlineItem::SlotFill { slot, items } => {
-                let (expanded, nested_hoisted) = ctx.in_domain(
-                    if ctx.domain == Domain::Model {
-                        Domain::Surface
-                    } else {
-                        ctx.domain
-                    },
-                    |ctx| expand_inline_items(items, components, registry, ctx),
-                );
-                hoisted.extend(nested_hoisted);
-                result.push(InlineItem::SlotFill {
-                    slot: slot.clone(),
-                    items: expanded,
-                });
-            },
-            InlineItem::Expr(expr, span) => {
-                result.push(InlineItem::Expr(expr.clone(), *span));
-            },
-        }
-    }
-    (result, hoisted)
-}
-
 /// The wrapper represents the caller's declaration, including its source and deferred index.
 pub(super) fn carry_instance_declaration(
     mut statements: Vec<Stmt>,
@@ -296,12 +142,14 @@ impl AstFolder for ComponentIndexFolder<'_> {
                 span,
             },
             Stmt::PublicProp {
+                is_default,
                 target,
                 property,
                 alias,
                 owner,
                 span,
             } => Stmt::PublicProp {
+                is_default,
                 target: self.specialize_target_path(target),
                 property,
                 alias,
@@ -355,13 +203,14 @@ fn is_inline_structure(stmt: &Stmt) -> bool {
 }
 
 /// Preserve structural loops in the instance's coordinate domain.
-fn stmt_to_inline_item(stmt: &Stmt) -> Option<InlineItem> {
+pub(super) fn stmt_to_inline_item(stmt: &Stmt) -> Option<InlineItem> {
     match stmt {
         Stmt::ActorDecl {
             span,
             label,
             array_index,
             ty,
+            positional_args,
             props,
             modifiers,
             children,
@@ -371,6 +220,7 @@ fn stmt_to_inline_item(stmt: &Stmt) -> Option<InlineItem> {
             label: label.clone(),
             array_index: array_index.clone(),
             ty: ty.clone(),
+            positional_args: positional_args.clone(),
             props: props.clone(),
             modifiers: modifiers.clone(),
             children: children.clone(),
@@ -399,6 +249,11 @@ pub(crate) const INSTANCE_FORWARDED_PROPS: &[&str] = &[
     "at",
     "anchor",
     "offset",
+    "above",
+    "below",
+    "left_of",
+    "right_of",
+    "gap",
     "elevation",
     "contact_shadow",
     "xyz",
@@ -536,6 +391,7 @@ pub(super) fn expand_component_instance(
 
     let mut instance_methods: HashMap<String, crate::module::FnTemplate> = HashMap::new();
     let mut exported_aliases: HashSet<String> = HashSet::new();
+    let mut has_default_export = false;
     let filtered: Vec<Stmt> = rewritten
         .into_iter()
         .filter_map(|stmt| match stmt {
@@ -571,12 +427,14 @@ pub(super) fn expand_component_instance(
                 None
             },
             Stmt::PublicProp {
+                is_default,
                 target,
                 property,
                 alias,
                 owner,
                 span,
             } if owner.is_empty() => validate_and_bind_public_prop(
+                is_default,
                 target,
                 property,
                 alias,
@@ -585,6 +443,7 @@ pub(super) fn expand_component_instance(
                 &known_labels,
                 component,
                 &mut exported_aliases,
+                &mut has_default_export,
                 ctx,
             ),
             other => Some(other),
@@ -649,12 +508,29 @@ fn assemble_component_instance(
             continue;
         }
         if domain != Domain::Model
-            && let Stmt::ActorDecl { label, props, .. } = &mut stmt
+            && let Stmt::ActorDecl {
+                label, ty, props, ..
+            } = &mut stmt
             && first_part.as_ref() == Some(label)
-            && let Some(size) = props.iter().find(|p| p.name == "size").cloned()
         {
-            group_props.push(size);
-            normalize_group_root_size(props);
+            if let Some(size) = props.iter().find(|p| p.name == "size").cloned() {
+                group_props.push(size);
+                normalize_group_root_size(props);
+            } else if ty == "Ellipse"
+                && let Some(radius) = props.iter().find(|p| p.name == "radius")
+            {
+                let diameter = Expr::Binary(
+                    Box::new(Expr::Num(2.0)),
+                    crate::ast::BinaryOp::Mul,
+                    Box::new(radius.value.clone()),
+                );
+                group_props.push(Property {
+                    name: "size".to_string(),
+                    value: Expr::Tuple(vec![diameter.clone(), diameter]),
+                    trailing_comment: None,
+                    value_span: radius.value_span,
+                });
+            }
         }
         if let Some(inline) = stmt_to_inline_item(&stmt) {
             children.push(inline);
@@ -668,6 +544,7 @@ fn assemble_component_instance(
         label: instance_label.to_string(),
         array_index: None,
         ty: "Group".to_string(),
+        positional_args: Vec::new(),
         props: group_props,
         modifiers: vec![],
         children,
@@ -780,7 +657,9 @@ pub(super) fn first_labeled_stmt(body: &[Stmt]) -> Option<String> {
     None
 }
 
+#[allow(clippy::too_many_arguments)]
 fn validate_and_bind_public_prop(
+    is_default: bool,
     target: Vec<TargetSegment>,
     property: String,
     alias: Option<String>,
@@ -789,6 +668,7 @@ fn validate_and_bind_public_prop(
     known_labels: &HashSet<String>,
     component: &ComponentEntry,
     exported_aliases: &mut HashSet<String>,
+    has_default_export: &mut bool,
     ctx: &mut ExpansionCtx,
 ) -> Option<Stmt> {
     use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
@@ -814,7 +694,12 @@ fn validate_and_bind_public_prop(
         return None;
     }
 
-    let conflict_reason = if !exported_aliases.insert(export_name.to_string()) {
+    let conflict_reason = if is_default && *has_default_export {
+        Some(format!(
+            "Component '{}' can declare at most one `pub default` property",
+            component.definition.name
+        ))
+    } else if !exported_aliases.insert(export_name.to_string()) {
         Some(format!(
             "Duplicate public property alias '{export_name}' on component '{}'",
             component.definition.name
@@ -843,11 +728,16 @@ fn validate_and_bind_public_prop(
         return None;
     }
 
+    if is_default {
+        *has_default_export = true;
+    }
+
     let owner = instance_label
         .split('.')
         .map(|segment| TargetSegment::Static(segment.to_string()))
         .collect();
     Some(Stmt::PublicProp {
+        is_default,
         target,
         property,
         alias,

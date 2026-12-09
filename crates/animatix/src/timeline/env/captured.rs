@@ -50,7 +50,7 @@ impl CapturedEnv {
     pub fn merge_missing_into(&self, env: &mut Environment) -> Vec<String> {
         let mut inserted = Vec::new();
         for (k, v) in self.0.iter() {
-            if env.get_ref(k).is_none() {
+            if env.get_ref_excluding_canvas(k).is_none() {
                 env.set(k, v.clone());
                 inserted.push(k.clone());
             }

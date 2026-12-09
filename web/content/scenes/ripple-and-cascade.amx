@@ -1,7 +1,7 @@
 // 0 starts with a ripple, 1 starts with a cascade. Both patterns play.
 import "../templates/layout.amx"
 
-config { style: "editorial", colorscheme: "vivid", canvas_size: (1280, 720), duration: 20 }
+config { style: "editorial", colorscheme: "vivid", canvas: (1280, 720), duration: 20 }
 
 let start_pattern = 0
 let starts_with_cascade = start_pattern == 1
@@ -18,14 +18,14 @@ let pulse_at = (time, center) => exp(0 - ((time - center) / 0.65) ^ 2)
 
 #0s
   backdrop: Backdrop, center: (0.5, 0.5), radius: 0.68, strength: 1
-  seed: Rect, anchor: scene.center, size: cell, corner_radius: theme.radius, color: accent.primary
-  field: Grid, cols: columns, gap: theme.gap, anchor: scene.center {
+  seed: Rect(cell), anchor: center, corner_radius: theme.radius, color: accent.primary
+  field: Grid, cols: columns, gap: theme.gap, anchor: center {
     for mix, i in linspace(0, 1, count) {
-      tile[i]: Rect, size: cell, corner_radius: theme.radius, opacity: 0,
+      tile[i]: Rect(cell), corner_radius: theme.radius, opacity: 0,
         color: lerp_color_oklab(accent.primary, accent.info, mix)
     }
   }
-  caption: SceneCaption, placement: (scene_width / 2, scene_height - theme.margin), text: format("One tile becomes {}.", count)
+  caption: SceneCaption("One tile becomes {count}.", placement: (w / 2, h - theme.margin))
 
   for i in tile_indices {
     always {
@@ -46,10 +46,10 @@ let pulse_at = (time, center) => exp(0 - ((time - center) / 0.65) ^ 2)
   }
 
 #1.7s
-  fade_out(target: seed, duration: 0.4s)
+  fade_out(seed) [0.4s]
 
 #4.5s
-  caption.text = if starts_with_cascade { cascade_caption } else { ripple_caption }
+  caption = if starts_with_cascade { cascade_caption } else { ripple_caption }
 
 #10s
-  caption.text = if starts_with_cascade { ripple_caption } else { cascade_caption }
+  caption = if starts_with_cascade { ripple_caption } else { cascade_caption }

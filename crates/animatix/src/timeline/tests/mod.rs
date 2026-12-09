@@ -99,3 +99,11 @@ mod shape_bounds;
 
 #[cfg(test)]
 mod instant_compound_assignments;
+#[cfg(test)]
+mod p0_runtime;
+#[cfg(test)]
+mod p1_conciseness;
+#[cfg(test)]
+mod p2_runtime;
+#[cfg(test)]
+mod prd_backwards_compat;

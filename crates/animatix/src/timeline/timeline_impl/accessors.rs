@@ -41,14 +41,21 @@ impl Timeline {
             style_preset: Default::default(),
             external_colorschemes: std::collections::HashMap::new(),
             export_preset: None,
+            configured_bg_color: None,
             canvas_size: None,
             declared_duration_s: None,
+            tail_seconds: None,
+            max_authored_marker_ms: 0,
+            current_block_max_end_ms: 0.0,
+            default_easing: None,
+            active_block_timing: None,
             local_time_scope_end_ms: 0,
             plan_clock_rate: 1.0,
             compiling_particle_clip: false,
             build_plan_ownership: Vec::new(),
             snapshot_ids: Vec::new(),
             pending_handoffs: Vec::new(),
+            pending_relative_bindings: Vec::new(),
             next_auto_color_index: 0,
             layout_children_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
             layout_engine: LayoutEngine::new(),
@@ -195,7 +202,8 @@ impl Timeline {
             )
             // The scene camera is not a track, but its stamps are content: a
             // scene whose only motion is a push-in ends at the push, not at zero.
-            .max(self.camera.max_keyframe_time_ms());
+            .max(self.camera.max_keyframe_time_ms())
+            .max(self.max_authored_marker_ms);
         self.world
             .video_clips
             .iter()
@@ -287,6 +295,40 @@ impl Timeline {
         self.declared_duration_s
     }
 
+    /// Trailing hold declared by `config { tail: Ns }`, if any.
+    pub fn tail_seconds(&self) -> Option<f64> {
+        self.tail_seconds
+    }
+
+    /// Record the end timestamp (in milliseconds) of an animation scheduled inside
+    /// the active keyframe block, driving subsequent `#>` / `#>Ns` resolution.
+    pub(crate) fn record_block_end_ms(&mut self, end_ms: f64) {
+        if end_ms.is_finite() {
+            self.current_block_max_end_ms = self.current_block_max_end_ms.max(end_ms);
+        }
+    }
+
+    /// Parse statement timing modifiers and apply active keyframe-block and
+    /// scene-level `config { ease }` defaults.
+    pub(crate) fn resolve_timing_modifiers(
+        &self,
+        modifiers: &[Modifier],
+        host: ModifierHost,
+        subject: Option<&str>,
+        explicit_easing: Option<Easing>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> ParsedTimingModifiers {
+        resolve_timing_with_defaults(
+            modifiers,
+            host,
+            subject,
+            explicit_easing,
+            self.active_block_timing,
+            self.default_easing,
+            diagnostics,
+        )
+    }
+
     /// Interactive pause points in milliseconds marked by `#step` or `pause`.
     pub fn pause_points(&self) -> &[u64] {
         &self.pause_points
@@ -344,7 +386,8 @@ impl Timeline {
     /// the keyframe table — keep using [`Timeline::duration_seconds`], which
     /// stays the inferred extent.
     pub fn playback_duration_seconds(&self) -> f64 {
-        self.declared_duration_s.unwrap_or_else(|| self.duration_seconds())
+        self.declared_duration_s
+            .unwrap_or_else(|| self.duration_seconds() + self.tail_seconds.unwrap_or(0.0))
     }
 
     /// Resolved anchor names and scene-local times, in seconds.

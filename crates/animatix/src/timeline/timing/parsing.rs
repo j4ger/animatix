@@ -20,6 +20,61 @@ pub(crate) fn parse_timing_modifiers(
     state.parsed
 }
 
+/// Parse block-level timing defaults authored on a keyframe header (`#0.25s [1.75s, in_out]`).
+pub(crate) fn parse_block_timing_modifiers(
+    modifiers: &[Modifier],
+    diagnostics: &mut Vec<Diagnostic>,
+) -> BlockTimingDefaults {
+    let parsed = parse_timing_modifiers(modifiers, ModifierHost::Keyframe, None, diagnostics);
+    BlockTimingDefaults {
+        duration_ms: parsed.duration_authored.then_some(parsed.duration_ms),
+        delay_ms: parsed.delay_authored.then_some(parsed.delay_ms),
+        easing: parsed.ease_authored.then_some(parsed.easing),
+    }
+}
+
+/// Parse statement modifiers and merge block-level and scene-level timing defaults.
+///
+/// Precedence: statement-level explicit modifier (including `[0s]`) > keyframe
+/// block default > `config { ease }` > role default (`default_easing_for`).
+pub(crate) fn resolve_timing_with_defaults(
+    modifiers: &[Modifier],
+    host: ModifierHost,
+    subject: Option<&str>,
+    explicit_easing: Option<Easing>,
+    block_defaults: Option<BlockTimingDefaults>,
+    scene_default_easing: Option<Easing>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> ParsedTimingModifiers {
+    let mut parsed = parse_timing_modifiers(modifiers, host, subject, diagnostics);
+    if matches!(host, ModifierHost::Assignment | ModifierHost::Action)
+        && let Some(defaults) = block_defaults
+    {
+        if !parsed.duration_authored
+            && let Some(duration_ms) = defaults.duration_ms
+        {
+            parsed.duration_ms = duration_ms;
+        }
+        if !parsed.delay_authored
+            && let Some(delay_ms) = defaults.delay_ms
+        {
+            parsed.delay_ms = delay_ms;
+        }
+    }
+    if let Some(easing) = explicit_easing {
+        parsed.easing = easing;
+        parsed.ease_authored = true;
+    } else if !parsed.ease_authored && parsed.duration_ms > 0.0 {
+        if let Some(easing) = block_defaults.and_then(|d| d.easing).or(scene_default_easing) {
+            parsed.easing = easing;
+            parsed.ease_authored = true;
+        } else {
+            parsed.easing = default_easing_for(host, subject);
+        }
+    }
+    parsed
+}
+
 /// Accumulated parse state for [`parse_timing_modifiers`]: the result being
 /// built plus one saw-a-value flag per modifier family. The flags drive the
 /// conflicting-modifier diagnostic. Holding them in a struct lets each
@@ -41,6 +96,8 @@ impl TimingModifierState {
             parsed: ParsedTimingModifiers {
                 duration_ms: 0.0,
                 delay_ms: 0.0,
+                duration_authored: false,
+                delay_authored: false,
                 easing: Easing::Linear,
                 ease_authored: false,
                 anticipate_ms: 0.0,
@@ -72,7 +129,9 @@ impl TimingModifierState {
             Some("padding" | "max_zoom" | "ramp" | "smooth") if subject == Some("camera.frame") => {
             },
             Some("delay") => self.apply_delay(modifier, host, subject, diagnostics),
-            Some("anticipate") => self.apply_anticipate(modifier, host, subject, diagnostics),
+            Some("anticipate") if host != ModifierHost::Keyframe => {
+                self.apply_anticipate(modifier, host, subject, diagnostics)
+            },
             Some("ease") => self.apply_ease(modifier, host, subject, diagnostics),
             Some("strategy") => self.apply_strategy(modifier, host, subject, diagnostics),
             Some("path_arc") => self.apply_path_arc(modifier, host, subject, diagnostics),
@@ -80,7 +139,7 @@ impl TimingModifierState {
             Some("blend") if host == ModifierHost::Assignment => {
                 self.apply_blend(modifier, host, subject, diagnostics)
             },
-            Some("duration") => self.apply_duration_shorthand(modifier, host, subject, diagnostics),
+            Some("duration") => self.apply_duration(modifier, host, subject, diagnostics),
             // Action-specific effect modifiers are declared in
             // ActionSignature.modifiers and consumed by the action itself
             // (after this parser runs, validate_action_modifiers does the
@@ -102,7 +161,7 @@ impl TimingModifierState {
                 ),
                 subject,
             ),
-            None => self.apply_duration_shorthand(modifier, host, subject, diagnostics),
+            None => self.apply_bare_modifier(modifier, host, subject, diagnostics),
         }
     }
 
@@ -119,6 +178,7 @@ impl TimingModifierState {
                 push_conflicting_modifier_diagnostic(diagnostics, "delay", host, subject);
             }
             self.parsed.delay_ms = delay_ms;
+            self.parsed.delay_authored = true;
             self.saw_delay = true;
         } else {
             let raw = match &modifier.value {
@@ -381,8 +441,8 @@ impl TimingModifierState {
         }
     }
 
-    /// A bare (unnamed) modifier: duration shorthand such as `[2s]`/`[500ms]`.
-    fn apply_duration_shorthand(
+    /// Named `[duration: 2s]` modifier.
+    fn apply_duration(
         &mut self,
         modifier: &Modifier,
         host: ModifierHost,
@@ -394,37 +454,72 @@ impl TimingModifierState {
                 push_conflicting_modifier_diagnostic(diagnostics, "duration", host, subject);
             }
             self.parsed.duration_ms = duration_ms;
+            self.parsed.duration_authored = true;
             self.saw_duration = true;
             return;
         }
-        if let Expr::Ident(raw) = &modifier.value {
-            if parse_easing_name(raw).is_some() {
-                push_modifier_diagnostic(
-                    diagnostics,
-                    DiagnosticCode::InvalidModifierValue,
-                    format!(
-                        "Use named syntax like [ease: {raw}] on {}; bare modifiers are reserved for duration values such as 2s or 500ms.",
-                        host.display_name()
-                    ),
-                    subject,
-                );
-            } else {
-                push_modifier_diagnostic(
-                    diagnostics,
-                    DiagnosticCode::InvalidModifierValue,
-                    format!(
-                        "Unsupported duration shorthand '{raw}' on {}; expected a bare time literal such as 2s or 500ms.",
-                        host.display_name()
-                    ),
-                    subject,
-                );
+        let raw = match &modifier.value {
+            Expr::Ident(raw) => format!("'{raw}'"),
+            other => format!("{other:?}"),
+        };
+        push_modifier_diagnostic(
+            diagnostics,
+            DiagnosticCode::InvalidModifierValue,
+            format!(
+                "Unsupported duration value {raw} on {}; expected a time literal such as 2s or 500ms.",
+                host.display_name()
+            ),
+            subject,
+        );
+    }
+
+    /// A bare (unnamed) modifier: duration shorthand (`[2s]`/`[500ms]`) or bare
+    /// easing (`[in_out]`/`[out]`/`[cubic_bezier(…)]`).
+    fn apply_bare_modifier(
+        &mut self,
+        modifier: &Modifier,
+        host: ModifierHost,
+        subject: Option<&str>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        if let Some(duration_ms) = duration_expr_to_ms(&modifier.value) {
+            if self.saw_duration {
+                push_conflicting_modifier_diagnostic(diagnostics, "duration", host, subject);
             }
+            self.parsed.duration_ms = duration_ms;
+            self.parsed.duration_authored = true;
+            self.saw_duration = true;
+            return;
+        }
+        if parse_easing_expr(&modifier.value).is_some()
+            || matches!(
+                &modifier.value,
+                Expr::Call(callee, _)
+                    if callee
+                        .callable_name()
+                        .as_deref()
+                        .is_some_and(|name| easing_expects_args(name).is_some())
+            )
+        {
+            self.apply_ease(modifier, host, subject, diagnostics);
+            return;
+        }
+        if let Expr::Ident(raw) = &modifier.value {
+            push_modifier_diagnostic(
+                diagnostics,
+                DiagnosticCode::InvalidModifierValue,
+                format!(
+                    "Unsupported bare modifier '{raw}' on {}; expected a duration like 2s/500ms or an easing like in_out/out.",
+                    host.display_name()
+                ),
+                subject,
+            );
         } else {
             push_modifier_diagnostic(
                 diagnostics,
                 DiagnosticCode::InvalidModifierValue,
                 format!(
-                    "Unsupported positional modifier value {:?} on {}; expected a bare duration like 2s or 500ms.",
+                    "Unsupported positional modifier value {:?} on {}; expected a bare duration like 2s/500ms or an easing like in_out/out.",
                     modifier.value,
                     host.display_name()
                 ),

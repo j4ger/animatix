@@ -2,6 +2,7 @@
 //! otherwise be duplicated in runtime or analyzer-specific tables. No runtime
 //! logic, so analyzer/LSP can consume it without Vello/WGPU.
 
+pub use animatix_core::builtins::ActorAliasInfo;
 pub use animatix_core::caps::Applicable;
 pub use animatix_core::property::{PropertyId, PropertyValueKind};
 
@@ -153,6 +154,7 @@ mod property_types;
 mod tests;
 
 pub use catalog::{
-    builtin_primitive_specs, common_property_names, effect_spec, effect_specs, property_specs,
+    builtin_actor_aliases, builtin_primitive_specs, common_property_names, effect_spec,
+    effect_specs, property_specs,
 };
 pub(crate) use property_types::raw_property_types;

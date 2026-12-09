@@ -58,6 +58,23 @@ pub(crate) fn inject_property_into_env(
                     key.push_str(field);
                     env.set(key, Value::Num(value));
                 }
+                key.truncate(end);
+            }
+            if schema.name == "view" {
+                let end = key.len();
+                for (suffix, prop) in [
+                    (".azimuth_deg", "view.azimuth_deg"),
+                    (".pitch_deg", "view.pitch_deg"),
+                    (".distance", "view.distance"),
+                ] {
+                    if let Some(sub_val) =
+                        world.geometry(id).projection.as_ref().and_then(|g| g.read(prop, time_ms))
+                    {
+                        key.truncate(end);
+                        key.push_str(suffix);
+                        env.set(key, sub_val);
+                    }
+                }
             }
             if inject_animating_flags {
                 let animating = world

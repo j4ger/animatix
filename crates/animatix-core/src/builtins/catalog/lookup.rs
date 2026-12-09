@@ -1,7 +1,45 @@
 use super::*;
 
+pub fn actor_alias_lookup(name: &str) -> Option<&'static ActorAliasInfo> {
+    ACTOR_ALIASES.iter().copied().find(|alias| alias.alias_name == name)
+}
+
+/// Resolve built-in actor type aliases (e.g. `"Circle"` -> `"Ellipse"`).
+pub fn canonical_actor_type(ty: &str) -> &str {
+    actor_alias_lookup(ty).map_or(ty, |alias| alias.target_type)
+}
+
+/// Ordered positional constructor keys for a built-in actor type or alias.
+pub fn positional_keys_for_type(ty: &str) -> Option<&'static [&'static str]> {
+    if let Some(alias) = actor_alias_lookup(ty) {
+        return Some(alias.positional_keys);
+    }
+    catalog_lookup(ty).map(|info| info.positional_keys)
+}
+
+/// Primary property targeted by direct assignment (`actor = expr`) for a built-in actor type or alias.
+pub fn value_prop_for_type(ty: &str) -> Option<&'static str> {
+    if let Some(alias) = actor_alias_lookup(ty) {
+        return alias.value_prop;
+    }
+    catalog_lookup(ty).and_then(|info| info.value_prop)
+}
+
+/// Normalize built-in property aliases for an actor type.
+///
+/// - `Image` / `Svg`: `"src"` -> `"url"`
+/// - `Rect` / `Ellipse` / `Circle`: `"extent"` -> `"size"`
+pub fn canonical_property_alias<'a>(actor_ty: &str, prop_name: &'a str) -> &'a str {
+    match (canonical_actor_type(actor_ty), prop_name) {
+        ("Image" | "Svg", "src") => "url",
+        ("Rect" | "Ellipse", "extent") => "size",
+        _ => prop_name,
+    }
+}
+
 pub fn catalog_lookup(name: &str) -> Option<&'static PrimitiveInfo> {
-    CATALOG.iter().copied().find(|info| info.type_name.as_ref() == name)
+    let canonical = canonical_actor_type(name);
+    CATALOG.iter().copied().find(|info| info.type_name.as_ref() == canonical)
 }
 
 /// Derive the engine's capability projection from a catalog row.

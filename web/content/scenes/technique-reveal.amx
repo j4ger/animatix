@@ -1,33 +1,30 @@
 // Reveal meaning in an order: object, name, then relationship.
 import "../templates/layout.amx"
 
-config { style: "editorial", colorscheme: "editorial-dark", canvas_size: (1280, 720), duration: 7 }
+config { style: "editorial", colorscheme: "editorial-dark", canvas: (1280, 720), tail: 2.1s }
 
-let start = (scene_width / 2, scene_height / 2) + (-210, -10)
-let endpoint = (scene_width / 2, scene_height / 2) + (210, -10)
+let start = center + (-210, -10)
+let endpoint = center + (210, -10)
 let label_offset = (0, 115)
 
 #0s
   floor: Backdrop, strength: 0.28
   head: ChapterHeader, eyebrow: "REVEAL", heading: "Give the eye a first step."
-  dot: Ellipse, at: start, size: (112, 112), color: accent.primary, opacity: 0
-  name: Text, text: "A point", at: start + label_offset, role: note, opacity: 0
-  link: Line, from: start + (80, 0), to: endpoint - (40, 0), stroke: accent.primary, stroke_width: 3, opacity: 0
-  end: Ellipse, at: endpoint, size: (30, 30), color: accent.warning, opacity: 0
-  meaning: CaptionPlate, text: "Then a connection.", at: endpoint + label_offset, level: note, opacity: 0
+  dot: Circle(56), at: start, color: accent.primary, opacity: 0
+  name: Text("A point"), at: start + label_offset, role: note, opacity: 0
+  link: Line(start + (80, 0), endpoint - (40, 0)), stroke: accent.primary, stroke_width: 3, opacity: 0
+  end: Circle(15), at: endpoint, color: accent.warning, opacity: 0
+  meaning: CaptionPlate("Then a connection."), at: endpoint + label_offset, level: note, opacity: 0
 
 #0.5s
-  fade_in(target: dot, duration: 0.6s)
+  fade_in(dot) [0.6s]
 
-#1.5s
-  wipe_in(target: name, direction: bottom, duration: 320ms, ease: ease_out)
+#>0.4s
+  wipe_in(name, direction: bottom) [320ms, out]
 
 #3s
-  draw_in(target: link, duration: 0.8s)
-  fade_in(target: end, duration: 0.4s, delay: 0.6s)
+  draw_in(link) [0.8s]
+  fade_in(end) [0.4s, delay: 0.6s]
 
-#4.5s
-  fade_in(target: meaning, duration: 0.4s)
-
-// Leave the completed relationship visible for two seconds.
-#7s
+#>0.5s
+  fade_in(meaning) [0.4s]

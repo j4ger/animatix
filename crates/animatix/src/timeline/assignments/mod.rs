@@ -4,7 +4,7 @@ use super::{
     ParsedTimingModifiers, PositionBinding, ShapeType, Timeline, Value, VectorShapeState,
     VectorShapeStyle, assignment_target_key, best_path_suggestion, build_shape_vello_path,
     build_vector_shape_vello_path, evaluate_expr, evaluate_expr_with_lookup_diagnostic,
-    mark_track_manual_position, parse_color_in_env_with_lookup_diagnostic, parse_timing_modifiers,
+    mark_track_manual_position, parse_color_in_env_with_lookup_diagnostic,
     preserve_discrete_position_state_before, preserve_instant_delayed_value,
     push_unknown_target_path_diagnostic, resolve_position_binding_with_lookup_diagnostic,
     set_track_position_binding,
@@ -55,26 +55,26 @@ pub(super) fn relative_size_assignment_diagnostic(
 
 /// Build-fixed inputs of one assignment statement, resolved once before any
 /// mutable component borrow by [`Timeline::prepare_assignment`].
-struct AssignmentPlan {
-    target_key: String,
+pub(crate) struct AssignmentPlan {
+    pub(crate) target_key: String,
     property: String,
-    subject: String,
-    eval_env: Environment,
+    pub(crate) subject: String,
+    pub(crate) eval_env: Environment,
     /// Build time of the statement in milliseconds (the un-offset clock the
     /// primitive context carries alongside `t_start_ms`).
     time_ms: u64,
     func_blend_mode: crate::timeline::plot::FuncBlendMode,
-    t_start_ms: u64,
-    t_end_ms: u64,
+    pub(crate) t_start_ms: u64,
+    pub(crate) t_end_ms: u64,
     duration_ms: f64,
     instant_delayed: bool,
-    easing: Easing,
+    pub(crate) easing: Easing,
     is_size_property: bool,
     child_labels: Vec<String>,
     coordinate_frame: Option<crate::timeline::CoordinateFrameComponent>,
     caps: animatix_core::caps::ActorCaps,
-    actor_type: String,
-    track_id: crate::timeline::EntityId,
+    pub(crate) actor_type: String,
+    pub(crate) track_id: crate::timeline::EntityId,
 }
 
 // Helper: text / math / code assignments → text paths

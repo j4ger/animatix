@@ -203,16 +203,23 @@ impl Timeline {
                 base_position = *layout_pos;
             }
 
-            let binding = self
-                .world
-                .geometry(node_id)
-                .position_binding
-                .get(time_ms, PositionBinding::Absolute);
-            let position =
-                resolve_bound_position(binding, base_position, parent_transform, scene_dimensions);
             let motion_offset = self.world.geometry(node_id).motion_offset.get(time_ms, [0.0, 0.0]);
             let rotation = self.world.geometry(node_id).rotation.get(time_ms, 0.0) as f64;
             let scale = self.world.geometry(node_id).scale.get(time_ms, 1.0) as f64;
+            let own_linear = self
+                .spatial_local_affine(node_id, time_ms, None)
+                .unwrap_or(kurbo::Affine::IDENTITY)
+                * kurbo::Affine::rotate(rotation)
+                * kurbo::Affine::scale(scale);
+            let position = self.resolve_entity_position(
+                node_id,
+                base_position,
+                time_ms,
+                parent_transform,
+                own_linear,
+                scene_dimensions,
+                None,
+            );
 
             parent_transform = parent_transform
                 * kurbo::Affine::translate((
@@ -220,11 +227,7 @@ impl Timeline {
                     position[1] as f64 + motion_offset[1] as f64
                         - self.elevation(node_id, time_ms, None),
                 ))
-                * self
-                    .spatial_local_affine(node_id, time_ms, None)
-                    .unwrap_or(kurbo::Affine::IDENTITY)
-                * kurbo::Affine::rotate(rotation)
-                * kurbo::Affine::scale(scale);
+                * own_linear;
 
             // Compute layout positions for this node's children (needed for next iteration)
             if self.dynamic_layout {

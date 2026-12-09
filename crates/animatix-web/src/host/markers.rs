@@ -28,6 +28,11 @@ impl EntryHeaders {
                         span: Some(span),
                         body,
                         ..
+                    }
+                    | Stmt::RelativeEndKeyframe {
+                        span: Some(span),
+                        body,
+                        ..
                     } => {
                         headers.0.entry(scene.cloned()).or_default().insert(position(*span));
                         collect_into(headers, body, scene);
@@ -151,7 +156,9 @@ fn collect_keyframe_stmt_times(
     for stmt in stmts {
         match stmt {
             stmt if stmt.is_cue_only_keyframe() => {},
-            Stmt::Keyframe { body, span, .. } | Stmt::RelativeKeyframe { body, span, .. } => {
+            Stmt::Keyframe { body, span, .. }
+            | Stmt::RelativeKeyframe { body, span, .. }
+            | Stmt::RelativeEndKeyframe { body, span, .. } => {
                 if let Some(span) = span
                     && let Some(time) = timeline.marker_time(*span)
                 {

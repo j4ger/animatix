@@ -8,7 +8,7 @@
 use super::*;
 use crate::timeline::effects::{Effect, EffectStage, identity_to_property, value_to_property};
 use crate::timeline::property_engine::PropertyValue;
-use crate::timeline::timing::{ModifierHost, ParsedTimingModifiers, parse_timing_modifiers};
+use crate::timeline::timing::{ModifierHost, ParsedTimingModifiers};
 use animatix_core::builtins::EffectInput;
 use animatix_core::caps::ChildProcessingKind;
 
@@ -61,12 +61,16 @@ impl Timeline {
             delay_ms,
             easing,
             ..
-        } = parse_timing_modifiers(
+        } = self.resolve_timing_modifiers(
             modifiers,
             ModifierHost::ActorDeclaration,
             Some(label),
+            None,
             diagnostics,
         );
+        if duration_ms > 0.0 || delay_ms > 0.0 {
+            self.record_block_end_ms(time_ms + delay_ms + duration_ms);
+        }
         let t_start_ms = (time_ms + delay_ms) as u64;
         let t_end_ms = (time_ms + delay_ms + duration_ms) as u64;
         let eval_env = self.build_eval_env(time_ms as u64);

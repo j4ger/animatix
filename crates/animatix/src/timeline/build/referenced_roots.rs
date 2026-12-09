@@ -208,11 +208,15 @@ fn collect_inline_item_roots(items: &[InlineItem], scan: &mut ReferenceScan) {
     for item in items {
         match item {
             InlineItem::Anonymous {
+                positional_args,
                 props,
                 modifiers,
                 children,
                 ..
             } => {
+                for arg in positional_args {
+                    collect_expr_roots(&arg.value, scan);
+                }
                 collect_property_roots(props, scan);
                 for modifier in modifiers {
                     collect_expr_roots(&modifier.value, scan);
@@ -221,6 +225,7 @@ fn collect_inline_item_roots(items: &[InlineItem], scan: &mut ReferenceScan) {
             },
             InlineItem::Labeled {
                 array_index,
+                positional_args,
                 props,
                 modifiers,
                 children,
@@ -228,6 +233,9 @@ fn collect_inline_item_roots(items: &[InlineItem], scan: &mut ReferenceScan) {
             } => {
                 if let Some(index) = array_index {
                     collect_expr_roots(index, scan);
+                }
+                for arg in positional_args {
+                    collect_expr_roots(&arg.value, scan);
                 }
                 collect_property_roots(props, scan);
                 for modifier in modifiers {
@@ -256,6 +264,7 @@ fn collect_stmt_roots(stmts: &[Stmt], scan: &mut ReferenceScan) {
             Stmt::LetDecl { value, .. } => collect_expr_roots(value, scan),
             Stmt::ActorDecl {
                 array_index,
+                positional_args,
                 props,
                 modifiers,
                 children,
@@ -263,6 +272,9 @@ fn collect_stmt_roots(stmts: &[Stmt], scan: &mut ReferenceScan) {
             } => {
                 if let Some(index) = array_index {
                     collect_expr_roots(index, scan);
+                }
+                for arg in positional_args {
+                    collect_expr_roots(&arg.value, scan);
                 }
                 collect_property_roots(props, scan);
                 for modifier in modifiers {
@@ -276,22 +288,51 @@ fn collect_stmt_roots(stmts: &[Stmt], scan: &mut ReferenceScan) {
             | Stmt::PublicProp { .. }
             | Stmt::Import { .. }
             | Stmt::Comment(..) => {},
-            Stmt::Keyframe { time, body, .. }
+            Stmt::Keyframe {
+                time,
+                modifiers,
+                body,
+                ..
+            }
             | Stmt::RelativeKeyframe {
-                offset: time, body, ..
+                offset: time,
+                modifiers,
+                body,
+                ..
             } => {
                 if let animatix_syntax::ast::Time::Expression(expr) = time {
                     collect_expr_roots(expr, scan);
+                }
+                for modifier in modifiers {
+                    collect_expr_roots(&modifier.value, scan);
+                }
+                collect_stmt_roots(body, scan);
+            },
+            Stmt::RelativeEndKeyframe {
+                offset,
+                modifiers,
+                body,
+                ..
+            } => {
+                if let Some(animatix_syntax::ast::Time::Expression(expr)) = offset {
+                    collect_expr_roots(expr, scan);
+                }
+                for modifier in modifiers {
+                    collect_expr_roots(&modifier.value, scan);
                 }
                 collect_stmt_roots(body, scan);
             },
             Stmt::Assignment {
                 target,
+                property,
                 value,
                 modifiers,
                 ..
             } => {
                 collect_target_roots(target, scan);
+                if target.is_empty() && !property.is_empty() {
+                    scan.roots.insert(normalize_root(property));
+                }
                 collect_expr_roots(value, scan);
                 for modifier in modifiers {
                     collect_expr_roots(&modifier.value, scan);
@@ -358,7 +399,14 @@ fn collect_stmt_roots(stmts: &[Stmt], scan: &mut ReferenceScan) {
                     collect_expr_roots(value, scan);
                 }
             },
-            Stmt::Expr(expr, _) => collect_expr_roots(expr, scan),
+            Stmt::Expr {
+                expr, modifiers, ..
+            } => {
+                collect_expr_roots(expr, scan);
+                for modifier in modifiers {
+                    collect_expr_roots(&modifier.value, scan);
+                }
+            },
             Stmt::Config { settings, .. } => collect_property_roots(settings, scan),
             Stmt::Scene { config, body, .. } => {
                 collect_property_roots(config, scan);

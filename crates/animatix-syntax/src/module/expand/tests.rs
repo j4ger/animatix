@@ -799,3 +799,50 @@ bad: Bad
     );
     assert_eq!(bad_diagnostics.len(), 4, "{:?}", bad_diagnostics);
 }
+
+#[test]
+fn component_first_child_circle_promotes_diameter_size_to_wrapper_group() {
+    let source = r#"
+component Badge(r: Num) {
+    disk: Circle(r), color: #ff0000
+}
+badge: Badge(r: 25)
+"#;
+    let stmts = crate::parser::parse_source(source).0.expect("parse badge");
+    let mut components = HashMap::new();
+    for stmt in &stmts {
+        if let Stmt::ComponentDef(def, _) = stmt {
+            components.insert(
+                def.name.clone(),
+                ComponentEntry {
+                    definition: def.clone(),
+                    methods: Default::default(),
+                    source_path: std::path::PathBuf::new(),
+                },
+            );
+        }
+    }
+    let mut diagnostics = Vec::new();
+    let expanded = expand_statements_with_component_scopes(
+        &stmts,
+        &components,
+        &HashMap::new(),
+        &mut diagnostics,
+    );
+    assert!(diagnostics.is_empty(), "{:?}", diagnostics);
+    let wrapper = expanded
+        .statements
+        .iter()
+        .find_map(|stmt| match stmt {
+            Stmt::ActorDecl {
+                label, ty, props, ..
+            } if label == "badge" && ty == "Group" => Some(props),
+            _ => None,
+        })
+        .expect("wrapper group");
+    let size_prop = wrapper
+        .iter()
+        .find(|p| p.name == "size")
+        .expect("promoted size prop on wrapper Group");
+    assert!(matches!(&size_prop.value, Expr::Tuple(items) if items.len() == 2));
+}

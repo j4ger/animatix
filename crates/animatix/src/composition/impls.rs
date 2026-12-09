@@ -103,7 +103,7 @@ impl BuildTarget {
         match self {
             Self::SingleScene(timeline) => {
                 let end = timeline.declared_duration_seconds().unwrap_or_else(|| {
-                    timeline.duration_seconds().max(timeline.caption_end_seconds())
+                    timeline.playback_duration_seconds().max(timeline.caption_end_seconds())
                 });
                 timeline.subtitle_cues(end, track)
             },

@@ -16,7 +16,8 @@ fn statements(source: &str) -> Vec<Stmt> {
                 },
                 Stmt::Scene { body, .. }
                 | Stmt::Keyframe { body, .. }
-                | Stmt::RelativeKeyframe { body, .. } => add_fixture_spans(body, line),
+                | Stmt::RelativeKeyframe { body, .. }
+                | Stmt::RelativeEndKeyframe { body, .. } => add_fixture_spans(body, line),
                 _ => {},
             }
         }

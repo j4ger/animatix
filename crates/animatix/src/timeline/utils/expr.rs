@@ -447,7 +447,7 @@ pub(crate) fn evaluate_call_arguments(
                 descriptor.qualified_name()
             )));
         }
-        let args = crate::timeline::callable::bind_descriptor_arguments(
+        let (args, authored) = crate::timeline::callable::bind_descriptor_arguments_with_authored(
             unqualified,
             &descriptor.params,
             arg_values,
@@ -462,6 +462,16 @@ pub(crate) fn evaluate_call_arguments(
                     descriptor.qualified_name()
                 )));
             }
+            let duration_authored = descriptor
+                .params
+                .iter()
+                .zip(&authored)
+                .any(|(param, was_authored)| param.name == "duration" && *was_authored);
+            let delay_authored = descriptor
+                .params
+                .iter()
+                .zip(&authored)
+                .any(|(param, was_authored)| param.name == "delay" && *was_authored);
             let call = crate::timeline::plan_value::BoundBuiltinCall {
                 name: kind.descriptor().name.clone(),
                 args: descriptor
@@ -470,6 +480,8 @@ pub(crate) fn evaluate_call_arguments(
                     .zip(args)
                     .map(|(param, value)| (param.name.clone(), value))
                     .collect(),
+                duration_authored,
+                delay_authored,
                 byte_span: None,
             };
             return Ok(Value::TimelinePlan(std::sync::Arc::new(
@@ -604,11 +616,22 @@ pub(crate) fn call_with_points(
                 && let Some(kind) =
                     animatix_core::builtins::callable::TimelineBuiltin::from_name(&descriptor.name)
             {
-                let values = crate::timeline::callable::bind_descriptor_arguments(
-                    &descriptor.qualified_name(),
-                    &descriptor.params,
-                    arguments,
-                )?;
+                let (values, authored) =
+                    crate::timeline::callable::bind_descriptor_arguments_with_authored(
+                        &descriptor.qualified_name(),
+                        &descriptor.params,
+                        arguments,
+                    )?;
+                let duration_authored = descriptor
+                    .params
+                    .iter()
+                    .zip(&authored)
+                    .any(|(param, was_authored)| param.name == "duration" && *was_authored);
+                let delay_authored = descriptor
+                    .params
+                    .iter()
+                    .zip(&authored)
+                    .any(|(param, was_authored)| param.name == "delay" && *was_authored);
                 let call = crate::timeline::plan_value::BoundBuiltinCall {
                     name: kind.descriptor().name.clone(),
                     args: descriptor
@@ -617,6 +640,8 @@ pub(crate) fn call_with_points(
                         .zip(values)
                         .map(|(param, value)| (param.name.clone(), value))
                         .collect(),
+                    duration_authored,
+                    delay_authored,
                     byte_span: None,
                 };
                 return Ok(Value::TimelinePlan(std::sync::Arc::new(

@@ -1,6 +1,6 @@
 import "../templates/films/projections.amx"
 
-config { canvas_size:(800,450), duration:18 }
+config { canvas: (800, 450), duration: 18 }
 
 #0s
   scene.background_color = studio
@@ -10,7 +10,7 @@ fn explain_after_turn(outline: Actor, print: Actor, caption: Str) {
   return #{
     study.caption.opacity = 0 [0.2s]
     #1.6s
-    print.opacity = 1 [0.25s, ease:ease_out]
+    print.opacity = 1 [0.25s, out]
     study.caption.text = caption
     study.caption.opacity = 1 [0.22s]
     #1.95s
@@ -19,7 +19,7 @@ fn explain_after_turn(outline: Actor, print: Actor, caption: Str) {
 }
 
 #2s
-  study.file_prints(duration:0.9s)
+  study.file_prints(0.9s)
 #2.85s
   study.reveal_solid()
   study.caption.text = "One cylinder, cut to a ridge."
@@ -27,23 +27,23 @@ fn explain_after_turn(outline: Actor, print: Actor, caption: Str) {
   study.prints.circle_print.opacity = 0.32 [0.35s]
   study.prints.triangle_print.opacity = 0.32 [0.35s]
   study.prints.square_print.opacity = 0.32 [0.35s]
-  study.solid.view = overhead [1.6s, ease:ease_in_out]
+  study.solid.view = overhead [1.6s, in_out]
   explain_after_turn(study.outline.circle, study.prints.circle_print, "From above, the rim stays round.")
 #7.5s
   study.prints.circle_print.opacity = 0.32 [0.35s]
   study.outline.circle.opacity = 0 [0.2s]
-  study.solid.view = end_on [1.6s, ease:ease_in_out]
+  study.solid.view = end_on [1.6s, in_out]
   explain_after_turn(study.outline.triangle, study.prints.triangle_print, "End on, the two slopes meet.")
 #11s
   study.prints.triangle_print.opacity = 0.32 [0.35s]
   study.outline.triangle.opacity = 0 [0.2s]
-  study.solid.view = side_on [1.6s, ease:ease_in_out]
+  study.solid.view = side_on [1.6s, in_out]
   explain_after_turn(study.outline.square, study.prints.square_print, "From the side, height equals width.")
 #14.5s
   study.caption.opacity = 0 [0.2s]
   study.outline.square.opacity = 0 [0.2s]
-  study.solid.view = perspective [1.5s, ease:ease_in_out]
-#16s
+  study.solid.view = perspective [1.5s, in_out]
+#>
   study.prints.triangle_print.opacity = 1 [0.35s]
   study.prints.circle_print.opacity = 1 [0.35s]
   study.caption.text = "Three views. One solid."

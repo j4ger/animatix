@@ -12,10 +12,14 @@ impl SymbolTable {
         match stmt {
             Stmt::ActorDecl {
                 ty,
+                positional_args,
                 props,
                 children,
                 ..
             } => {
+                for arg in positional_args {
+                    self.collect_refs_from_expr(&arg.value);
+                }
                 for prop in props {
                     if ty == "Callout" && prop.name == "target" {
                         self.collect_callout_target_ref(&prop.value);
@@ -32,8 +36,13 @@ impl SymbolTable {
                     self.collect_refs_from_stmt(stmt);
                 }
             },
-            Stmt::Expr(expr, ..) => {
+            Stmt::Expr {
+                expr, modifiers, ..
+            } => {
                 self.collect_refs_from_expr(expr);
+                for modifier in modifiers {
+                    self.collect_refs_from_expr(&modifier.value);
+                }
             },
             Stmt::Assignment {
                 target,
@@ -41,10 +50,16 @@ impl SymbolTable {
                 value,
                 ..
             } => {
+                if target.is_empty() && self.labels.contains_key(property) {
+                    self.referenced_labels.insert(property.clone());
+                }
                 for seg in target {
                     match seg {
                         TargetSegment::Static(label) => {
                             self.referenced_labels.insert(label.clone());
+                            if let Some(base) = is_array_member_label(label) {
+                                self.referenced_labels.insert(base.to_string());
+                            }
                         },
                         TargetSegment::Indexed { base, index } => {
                             self.referenced_labels.insert(base.clone());
@@ -63,11 +78,27 @@ impl SymbolTable {
                 self.referenced_labels.insert(scene_name.clone());
             },
             // Recurse into blocks
-            Stmt::Keyframe { body, .. } | Stmt::RelativeKeyframe { body, .. } => {
-                for stmt in body {
-                    self.collect_refs_from_stmt(stmt);
-                }
-            },
+            Stmt::Keyframe {
+                time,
+                modifiers,
+                cue_group,
+                body,
+                ..
+            } => self.collect_keyframe_refs(Some(time), modifiers, cue_group.as_deref(), body),
+            Stmt::RelativeKeyframe {
+                offset,
+                modifiers,
+                cue_group,
+                body,
+                ..
+            } => self.collect_keyframe_refs(Some(offset), modifiers, cue_group.as_deref(), body),
+            Stmt::RelativeEndKeyframe {
+                offset,
+                modifiers,
+                cue_group,
+                body,
+                ..
+            } => self.collect_keyframe_refs(offset.as_ref(), modifiers, cue_group.as_deref(), body),
             Stmt::Sequence { body, .. }
             | Stmt::Stagger { body, .. }
             | Stmt::Always { body, .. } => {
@@ -165,6 +196,43 @@ impl SymbolTable {
         }
     }
 
+    fn collect_keyframe_refs(
+        &mut self,
+        time: Option<&Time>,
+        modifiers: &[Modifier],
+        cue_group: Option<&CueGroup>,
+        body: &[Stmt],
+    ) {
+        if let Some(Time::Expression(expr)) = time {
+            self.collect_refs_from_expr(expr);
+        }
+        for modifier in modifiers {
+            self.collect_refs_from_expr(&modifier.value);
+        }
+        if let Some(group) = cue_group {
+            for header in &group.preceding {
+                let (header_time, header_mods) = match header {
+                    CueHeader::Absolute { time, modifiers } => (Some(time), modifiers.as_slice()),
+                    CueHeader::Relative { offset, modifiers } => {
+                        (Some(offset), modifiers.as_slice())
+                    },
+                    CueHeader::RelativeEnd {
+                        offset, modifiers, ..
+                    } => (offset.as_ref(), modifiers.as_slice()),
+                };
+                if let Some(Time::Expression(expr)) = header_time {
+                    self.collect_refs_from_expr(expr);
+                }
+                for modifier in header_mods {
+                    self.collect_refs_from_expr(&modifier.value);
+                }
+            }
+        }
+        for stmt in body {
+            self.collect_refs_from_stmt(stmt);
+        }
+    }
+
     fn target_is_callout(&self, target: &[TargetSegment]) -> bool {
         target.first().is_some_and(|seg| {
             self.labels
@@ -219,8 +287,14 @@ impl SymbolTable {
     fn collect_inline_references(&mut self, item: &InlineItem) {
         match item {
             InlineItem::Labeled {
-                props, children, ..
+                positional_args,
+                props,
+                children,
+                ..
             } => {
+                for arg in positional_args {
+                    self.collect_refs_from_expr(&arg.value);
+                }
                 for prop in props {
                     self.collect_refs_from_expr(&prop.value);
                 }
@@ -228,7 +302,18 @@ impl SymbolTable {
                     self.collect_inline_references(child);
                 }
             },
-            InlineItem::Anonymous { children, .. } => {
+            InlineItem::Anonymous {
+                positional_args,
+                props,
+                children,
+                ..
+            } => {
+                for arg in positional_args {
+                    self.collect_refs_from_expr(&arg.value);
+                }
+                for prop in props {
+                    self.collect_refs_from_expr(&prop.value);
+                }
                 for child in children {
                     self.collect_inline_references(child);
                 }

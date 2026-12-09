@@ -13,7 +13,9 @@ use crate::token::TokenKind;
 pub(crate) fn parser<'src>(
     stmt: common::StmtParser<'src>,
     property: PropertyParser<'src>,
-    modifiers: ModifiersParser<'src>,
+    keyframe_modifiers: ModifiersParser<'src>,
+    transitions: ModifiersParser<'src>,
+    expr: common::ExprParser<'src>,
     time: TimeParser<'src>,
     source: common::SourceIndex<'src>,
 ) -> Boxed<'src, 'src, common::StrInput<'src>, Vec<Stmt>, common::ParserExtra<'src>> {
@@ -41,7 +43,7 @@ pub(crate) fn parser<'src>(
 
     let play_stmt = keyword("play")
         .ignore_then(scene_ref)
-        .then(modifiers.clone())
+        .then(transitions)
         .map(|(scene_name, mut mods)| {
             let transition = parse_transition_from_modifiers(&mut mods);
             Stmt::Play {
@@ -73,18 +75,17 @@ pub(crate) fn parser<'src>(
             crate::occurrence::record_header(extra.span(), crate::highlight::HeaderKind::Cue);
             name
         });
-    let keyframe = hash()
-        .ignore_then(plus().or_not())
-        .then(time)
-        .then_ignore(colon().or_not())
-        .map_with(|header, extra| {
-            crate::occurrence::record_header(extra.span(), crate::highlight::HeaderKind::Keyframe);
-            header
-        })
+    let keyframe =
+        common::keyframe_header(
+            expr,
+            time,
+            keyframe_modifiers,
+            crate::highlight::HeaderKind::Keyframe,
+        )
         .then(cue_name.repeated().collect::<Vec<_>>())
         .then(common::scoped(stmt.clone().repeated().collect::<Vec<_>>()))
         .map_with(
-            move |(((is_relative, t), names), body),
+            move |((header, names), body),
                   extra: &mut MapExtra<
                 'src,
                 '_,
@@ -98,20 +99,35 @@ pub(crate) fn parser<'src>(
                         names,
                     })
                 });
-                if is_relative.is_some() {
-                    Stmt::RelativeKeyframe {
-                        offset: t,
+                match header {
+                    common::ParsedKeyframeHeader::Absolute { time, modifiers } => Stmt::Keyframe {
+                        time,
+                        modifiers,
                         cue_group,
                         body,
                         span,
-                    }
-                } else {
-                    Stmt::Keyframe {
-                        time: t,
+                    },
+                    common::ParsedKeyframeHeader::Relative { offset, modifiers } => {
+                        Stmt::RelativeKeyframe {
+                            offset,
+                            modifiers,
+                            cue_group,
+                            body,
+                            span,
+                        }
+                    },
+                    common::ParsedKeyframeHeader::RelativeEnd {
+                        offset,
+                        negative,
+                        modifiers,
+                    } => Stmt::RelativeEndKeyframe {
+                        offset,
+                        negative,
+                        modifiers,
                         cue_group,
                         body,
                         span,
-                    }
+                    },
                 }
             },
         )
@@ -126,6 +142,7 @@ pub(crate) fn parser<'src>(
                 marker,
                 offset_ms: 0,
             },
+            modifiers: Vec::new(),
             cue_group: None,
             body,
             span,
@@ -149,13 +166,17 @@ pub(crate) fn parser<'src>(
         play_stmt,
         config_stmt,
         stmt.map(|s| match s {
-            Stmt::Expr(Expr::Call(..), _) | Stmt::Sequence { .. } | Stmt::Stagger { .. } => {
-                Stmt::Keyframe {
-                    time: Time::Seconds(0.0),
-                    cue_group: None,
-                    body: vec![s],
-                    span: None,
-                }
+            Stmt::Expr {
+                expr: Expr::Call(..),
+                ..
+            }
+            | Stmt::Sequence { .. }
+            | Stmt::Stagger { .. } => Stmt::Keyframe {
+                time: Time::Seconds(0.0),
+                modifiers: Vec::new(),
+                cue_group: None,
+                body: vec![s],
+                span: None,
             },
             other => other,
         }),
@@ -178,10 +199,14 @@ fn group_cue_headers(flat: Vec<Stmt>) -> Vec<Stmt> {
         | Stmt::RelativeKeyframe {
             cue_group: Some(group),
             ..
+        }
+        | Stmt::RelativeEndKeyframe {
+            cue_group: Some(group),
+            ..
         } = &mut stmt
         {
-            while let Some((relative, time)) = result.last().and_then(empty_time_header) {
-                group.preceding.push((relative, time.clone()));
+            while let Some(header) = result.last().and_then(empty_time_header) {
+                group.preceding.push(header);
                 result.pop();
             }
             group.preceding.reverse();
@@ -191,24 +216,44 @@ fn group_cue_headers(flat: Vec<Stmt>) -> Vec<Stmt> {
     result
 }
 
-fn empty_time_header(stmt: &Stmt) -> Option<(bool, &Time)> {
+fn empty_time_header(stmt: &Stmt) -> Option<CueHeader> {
     match stmt {
         Stmt::Keyframe {
             time,
+            modifiers,
             body,
             cue_group: None,
             ..
         } if body.is_empty()
             && !matches!(time, Time::SpeechMarker { marker, .. } if crate::narration::is_implicit_anchor(marker)) =>
         {
-            Some((false, time))
+            Some(CueHeader::Absolute {
+                time: time.clone(),
+                modifiers: modifiers.clone(),
+            })
         },
         Stmt::RelativeKeyframe {
             offset,
+            modifiers,
             body,
             cue_group: None,
             ..
-        } if body.is_empty() => Some((true, offset)),
+        } if body.is_empty() => Some(CueHeader::Relative {
+            offset: offset.clone(),
+            modifiers: modifiers.clone(),
+        }),
+        Stmt::RelativeEndKeyframe {
+            offset,
+            negative,
+            modifiers,
+            body,
+            cue_group: None,
+            ..
+        } if body.is_empty() => Some(CueHeader::RelativeEnd {
+            offset: offset.clone(),
+            negative: *negative,
+            modifiers: modifiers.clone(),
+        }),
         _ => None,
     }
 }
@@ -228,7 +273,9 @@ fn prefer_explicit_keyframes(flat: Vec<Stmt>) -> Vec<Stmt> {
                 Stmt::Keyframe { time, body, .. } if !matches!(&*time, Time::SpeechMarker { marker, .. } if crate::narration::is_implicit_anchor(marker)) => {
                     Some(body)
                 },
-                Stmt::RelativeKeyframe { body, .. } => Some(body),
+                Stmt::RelativeKeyframe { body, .. } | Stmt::RelativeEndKeyframe { body, .. } => {
+                    Some(body)
+                },
                 _ => None,
             };
             if let Some(previous_body) = previous_body.filter(|body| body.is_empty()) {

@@ -105,6 +105,7 @@ pub(crate) fn declared_actor_members(
                     },
                     Stmt::Keyframe { body, .. }
                     | Stmt::RelativeKeyframe { body, .. }
+                    | Stmt::RelativeEndKeyframe { body, .. }
                     | Stmt::Scene { body, .. }
                     | Stmt::ForLoop { body, .. }
                     | Stmt::Sequence { body, .. }

@@ -32,11 +32,11 @@ pub fn configured_canvas_size(
                 "resolution" => {
                     (removed_resolution_message(), DiagnosticPresentation::RemovedResolution)
                 },
-                "canvas_size" if seen => (
+                "canvas_size" | "canvas" if seen => (
                     "Declare 'canvas_size' only once per document.",
                     DiagnosticPresentation::DuplicateCanvasSize,
                 ),
-                "canvas_size" => {
+                "canvas_size" | "canvas" => {
                     seen = true;
                     size = canvas_size_literal(&property.value);
                     if size.is_some() {
@@ -93,10 +93,10 @@ pub fn scene_canvas_diagnostic(property: &Property, scene: &str) -> Option<Diagn
             DiagnosticPhase::Build,
             removed_resolution_message(),
         ).with_presentation(DiagnosticPresentation::RemovedResolution).with_subject("resolution"),
-        "canvas_size" => Diagnostic::warning(
+        "canvas_size" | "canvas" => Diagnostic::warning(
             DiagnosticCode::InvalidConfigValue,
             DiagnosticPhase::Build,
-            format!("Config key 'canvas_size' in scene '{scene}' is composition-scoped and will be ignored; set it in the top-level config block instead."),
+            format!("Config key '{}' in scene '{scene}' is composition-scoped and will be ignored; set it in the top-level config block instead.", property.name),
         ).with_presentation(DiagnosticPresentation::SceneCanvasSize).with_subject(scene),
         _ => return None,
     };
@@ -127,6 +127,8 @@ pub enum ConfigValueKind {
     Size,
     /// A brace-list of quoted strings or bare identifiers.
     Names,
+    /// A color literal or color expression (e.g. `#202c39`).
+    Color,
 }
 
 /// One `config` key: its name, where it applies, what it accepts.
@@ -157,10 +159,22 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         summary: "Ordered project font files",
     },
     ConfigKeyInfo {
+        name: "bg",
+        scope: ConfigScope::Scene,
+        value: ConfigValueKind::Color,
+        summary: "Scene background color (e.g. #202c39).",
+    },
+    ConfigKeyInfo {
         name: "bpm",
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Number,
         summary: "Tempo that resolves beat stamps (`#2b`, `[4b]`) into time.",
+    },
+    ConfigKeyInfo {
+        name: "canvas",
+        scope: ConfigScope::Composition,
+        value: ConfigValueKind::Size,
+        summary: "Alias for `canvas_size`: logical canvas width and height; set once at the top level.",
     },
     ConfigKeyInfo {
         name: "colorscheme",
@@ -179,6 +193,12 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Number,
         summary: "Overrides the keyframe-inferred scene length; content past it never plays.",
+    },
+    ConfigKeyInfo {
+        name: "ease",
+        scope: ConfigScope::Scene,
+        value: ConfigValueKind::Text,
+        summary: "Default easing curve for animations in this scene (e.g. in_out, out).",
     },
     ConfigKeyInfo {
         name: "export_preset",
@@ -215,6 +235,12 @@ pub static CONFIG_KEYS: &[ConfigKeyInfo] = &[
         scope: ConfigScope::Scene,
         value: ConfigValueKind::Text,
         summary: "Scene style (default, editorial, compact, or math-explainer).",
+    },
+    ConfigKeyInfo {
+        name: "tail",
+        scope: ConfigScope::Scene,
+        value: ConfigValueKind::Number,
+        summary: "Extra hold time appended after the scene's last animation finishes.",
     },
     ConfigKeyInfo {
         name: "text_fast_path",

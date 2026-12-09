@@ -182,6 +182,7 @@ mod tests {
             label: label.to_string(),
             array_index: None,
             ty: "Rect".to_string(),
+            positional_args: vec![],
             props: vec![
                 Property {
                     name: "size".to_string(),
@@ -225,6 +226,7 @@ mod tests {
         let ast = vec![Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: vec![
                 Stmt::ActorDecl {
                     is_pub: false,
@@ -232,6 +234,7 @@ mod tests {
                     label: "headline".to_string(),
                     array_index: None,
                     ty: "Text".to_string(),
+                    positional_args: vec![],
                     props: vec![
                         Property {
                             name: "text".to_string(),
@@ -290,6 +293,7 @@ mod tests {
         let ast = vec![Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: vec![rect_decl("panel"), action_stmt("wipe_in", "panel", 1.0)],
             span: None,
         }];
@@ -329,6 +333,7 @@ mod tests {
         let ast = vec![Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: vec![
                 rect_decl_with_opacity("panel", 0.25),
                 action_stmt("fade_in", "panel", 1.0),
@@ -355,6 +360,7 @@ mod tests {
             let ast = vec![Stmt::Keyframe {
                 cue_group: None,
                 time: Time::Seconds(0.0),
+                modifiers: vec![],
                 body: vec![
                     rect_decl_with_opacity("panel", 0.0),
                     action_stmt(verb, "panel", 1.0),
@@ -380,6 +386,7 @@ mod tests {
         let ast = vec![Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: vec![
                 rect_decl_with_opacity("panel", 0.25),
                 action_stmt("wipe_in", "panel", 1.0),
@@ -400,6 +407,7 @@ mod tests {
         let ast = vec![Stmt::Keyframe {
             cue_group: None,
             time: Time::Seconds(0.0),
+            modifiers: vec![],
             body: vec![
                 text_decl("headline"),
                 action_stmt("wipe_in", "headline", 1.0),
@@ -426,6 +434,7 @@ mod tests {
             Stmt::Keyframe {
                 cue_group: None,
                 time: Time::Seconds(0.5),
+                modifiers: vec![],
                 body: vec![action_stmt("wipe_in", "panel", 0.7)],
                 span: None,
             },
@@ -462,6 +471,7 @@ mod tests {
             Stmt::Keyframe {
                 cue_group: None,
                 time: Time::Seconds(0.5),
+                modifiers: vec![],
                 body: vec![action_stmt("wipe_in", "panel", 0.7)],
                 span: None,
             },
