@@ -2,6 +2,8 @@
 
 use super::*;
 
+use crate::timeline::animation_track::bundle::collapse_property_track;
+
 // snapshot_track_at
 
 /// Snapshot a primitive payload at `time_ms` (plot params collapsed, live
@@ -13,7 +15,7 @@ pub fn snapshot_payload_at(
     let mut snapshot = payload.clone();
     if let crate::primitives::PrimitivePayload::Plot(plot) = &mut snapshot {
         for pt in plot.plot_param_tracks.values_mut() {
-            collapse_property_track_inner(pt, time_ms);
+            collapse_property_track(pt, time_ms);
         }
         plot.func_transitions.clear();
         if !plot.bar_data_transitions.is_empty() {
@@ -65,101 +67,6 @@ fn collapse_dyn_track(track: &mut crate::timeline::DynTrack, time_ms: u64) {
 
 // Per-tier collapse helpers
 
-// Every animated geometry field must be collapsed here; a later visitor/macro
-// task will replace this hand-maintained list.
-fn collapse_geometry_tracks(tracks: &mut GeometryTracks, time_ms: u64) {
-    collapse_optional_track(&mut tracks.position, time_ms);
-    collapse_optional_track(&mut tracks.motion_offset, time_ms);
-    collapse_optional_track(&mut tracks.rotation, time_ms);
-    collapse_optional_track(&mut tracks.scale, time_ms);
-    collapse_optional_track(&mut tracks.transform, time_ms);
-    collapse_optional_track(&mut tracks.placement_mode, time_ms);
-    collapse_optional_track(&mut tracks.position_binding, time_ms);
-    collapse_optional_track(&mut tracks.size, time_ms);
-    collapse_optional_track(&mut tracks.layout_size, time_ms);
-    collapse_optional_track(&mut tracks.min_width, time_ms);
-    collapse_optional_track(&mut tracks.min_height, time_ms);
-    collapse_optional_track(&mut tracks.max_item_width, time_ms);
-    collapse_optional_track(&mut tracks.max_height, time_ms);
-    collapse_optional_track(&mut tracks.label_at, time_ms);
-    collapse_optional_track(&mut tracks.callout_target, time_ms);
-    collapse_optional_track(&mut tracks.callout_place, time_ms);
-    collapse_optional_track(&mut tracks.callout_standoff, time_ms);
-    collapse_optional_track(&mut tracks.callout_to_offset, time_ms);
-    collapse_optional_track(&mut tracks.connector_from, time_ms);
-    collapse_optional_track(&mut tracks.connector_to, time_ms);
-    collapse_optional_track(&mut tracks.connector_routing, time_ms);
-    collapse_optional_track(&mut tracks.connector_arrow, time_ms);
-    collapse_optional_track(&mut tracks.volume, time_ms);
-    // size_spec is non-animated configuration, keep as-is
-    // projection is frozen separately in snapshot_geometry_at
-}
-
-// Every animated style field must be collapsed here; a later visitor/macro
-// task will replace this hand-maintained list.
-fn collapse_style_tracks(tracks: &mut StyleTracks, time_ms: u64) {
-    collapse_optional_track(&mut tracks.color, time_ms);
-    collapse_optional_track(&mut tracks.opacity, time_ms);
-    collapse_optional_track(&mut tracks.stroke_width, time_ms);
-    collapse_optional_track(&mut tracks.stroke_color, time_ms);
-    collapse_optional_track(&mut tracks.hidden_stroke, time_ms);
-    collapse_optional_track(&mut tracks.stroke_progress, time_ms);
-    collapse_optional_track(&mut tracks.fill_opacity, time_ms);
-    collapse_optional_track(&mut tracks.line_cap, time_ms);
-    collapse_optional_track(&mut tracks.line_join, time_ms);
-    collapse_optional_track(&mut tracks.dash_pattern, time_ms);
-    collapse_optional_track(&mut tracks.dash_offset, time_ms);
-    collapse_optional_track(&mut tracks.blend, time_ms);
-    collapse_optional_track(&mut tracks.fill_gradient, time_ms);
-    collapse_optional_track(&mut tracks.stroke_gradient, time_ms);
-    collapse_optional_track(&mut tracks.gradient_extend, time_ms);
-    collapse_optional_track(&mut tracks.gradient_space, time_ms);
-    collapse_optional_track(&mut tracks.morph_options, time_ms);
-}
-
-// Every animated shape field must be collapsed here; a later visitor/macro
-// task will replace this hand-maintained list.
-fn collapse_shape_tracks(tracks: &mut ShapeTracks, time_ms: u64) {
-    collapse_optional_track(&mut tracks.shape_type, time_ms);
-    collapse_optional_track(&mut tracks.line_from, time_ms);
-    collapse_optional_track(&mut tracks.line_to, time_ms);
-    collapse_boxed_track(&mut tracks.from_anchor, time_ms);
-    collapse_boxed_track(&mut tracks.to_anchor, time_ms);
-    collapse_optional_track(&mut tracks.head_size, time_ms);
-    collapse_optional_track(&mut tracks.arc_angles, time_ms);
-    collapse_optional_track(&mut tracks.corner_radius, time_ms);
-    collapse_optional_track(&mut tracks.points, time_ms);
-    collapse_optional_track(&mut tracks.commands, time_ms);
-    // vector_paths is preserved unchanged per spec
-}
-
-// Every animated text field must be collapsed here; a later visitor/macro
-// task will replace this hand-maintained list.
-fn collapse_text_tracks(tracks: &mut TextTracks, time_ms: u64) {
-    collapse_optional_track(&mut tracks.text_content, time_ms);
-    collapse_optional_track(&mut tracks.font_family, time_ms);
-    collapse_optional_track(&mut tracks.font_size, time_ms);
-    collapse_optional_track(&mut tracks.font_weight, time_ms);
-    collapse_optional_track(&mut tracks.font_style, time_ms);
-    collapse_optional_track(&mut tracks.line_height, time_ms);
-    collapse_optional_track(&mut tracks.letter_spacing, time_ms);
-    collapse_optional_track(&mut tracks.word_spacing, time_ms);
-    collapse_optional_track(&mut tracks.text_max_width, time_ms);
-    collapse_optional_track(&mut tracks.text_align, time_ms);
-    collapse_optional_track(&mut tracks.text_anchor, time_ms);
-    collapse_optional_track(&mut tracks.overflow, time_ms);
-    collapse_optional_track(&mut tracks.language, time_ms);
-    collapse_optional_track(&mut tracks.split_by, time_ms);
-    collapse_optional_track(&mut tracks.split_stagger, time_ms);
-    collapse_optional_track(&mut tracks.split_offset_y, time_ms);
-    collapse_optional_track(&mut tracks.split_mask, time_ms);
-    // Preserve text_paths and the associated reveal tracks (char_progress,
-    // wipe_reveal, wipe_direction, split_reverse) on the same time axis.
-    collapse_optional_track(&mut tracks.ascent, time_ms);
-    collapse_optional_track(&mut tracks.descent, time_ms);
-    collapse_optional_track(&mut tracks.baseline, time_ms);
-}
-
 // Every animated highlight field must be collapsed here; a later visitor/macro
 // task will replace this hand-maintained list.
 fn collapse_highlight_tracks(tracks: &mut HighlightTracks, time_ms: u64) {
@@ -186,29 +93,8 @@ fn collapse_optional_track<T: crate::timeline::property_track::Interpolate>(
     time_ms: u64,
 ) {
     if let Some(pt) = track.as_mut() {
-        collapse_property_track_inner(pt, time_ms);
+        collapse_property_track(pt, time_ms);
     }
-}
-
-/// Collapse a boxed `Option<Box<PropertyTrack<T>>>` to a single keyframe at
-/// t=0 holding the sampled value at `time_ms`.
-fn collapse_boxed_track<T: crate::timeline::property_track::Interpolate>(
-    track: &mut Option<Box<PropertyTrack<T>>>,
-    time_ms: u64,
-) {
-    if let Some(pt) = track.as_deref_mut() {
-        collapse_property_track_inner(pt, time_ms);
-    }
-}
-
-/// Collapse a `PropertyTrack<T>` to a single keyframe at t=0.
-fn collapse_property_track_inner<T: crate::timeline::property_track::Interpolate>(
-    pt: &mut PropertyTrack<T>,
-    time_ms: u64,
-) {
-    let value = pt.evaluate(time_ms);
-    pt.keyframes.clear();
-    pt.keyframes.insert(0, (value, Easing::Linear));
 }
 
 /// Snapshot a property plan at `time_ms`, collapsing each slot track.
@@ -230,7 +116,7 @@ pub fn snapshot_tagged_at(
 ) -> crate::timeline::world::TaggedTracksComponent {
     let mut snapshot = tagged.clone();
     for track in snapshot.0.values_mut().flatten() {
-        collapse_property_track_inner(track, time_ms);
+        collapse_property_track(track, time_ms);
     }
     snapshot
 }
@@ -241,7 +127,7 @@ pub fn snapshot_shape_at(
     time_ms: u64,
 ) -> crate::timeline::animation_track::ShapeTracks {
     let mut snapshot = shape.clone();
-    collapse_shape_tracks(&mut snapshot, time_ms);
+    snapshot.collapse_tracks_at(time_ms);
     snapshot
 }
 
@@ -251,7 +137,7 @@ pub fn snapshot_text_at(
     time_ms: u64,
 ) -> crate::timeline::animation_track::TextTracks {
     let mut snapshot = text.clone();
-    collapse_text_tracks(&mut snapshot, time_ms);
+    snapshot.collapse_tracks_at(time_ms);
     snapshot
 }
 
@@ -261,7 +147,7 @@ pub fn snapshot_geometry_at(
     time_ms: u64,
 ) -> crate::timeline::animation_track::GeometryTracks {
     let mut snapshot = geometry.clone();
-    collapse_geometry_tracks(&mut snapshot, time_ms);
+    snapshot.collapse_tracks_at(time_ms);
     if let Some(g) = &mut snapshot.projection {
         g.freeze(time_ms);
     }
@@ -274,7 +160,7 @@ pub fn snapshot_style_at(
     time_ms: u64,
 ) -> crate::timeline::animation_track::StyleTracks {
     let mut snapshot = style.clone();
-    collapse_style_tracks(&mut snapshot, time_ms);
+    snapshot.collapse_tracks_at(time_ms);
     snapshot
 }
 
@@ -291,11 +177,13 @@ mod tests {
     use super::*;
     use crate::renderer::types::GradientStop;
     use crate::timeline::actor_points::track::PointValue;
-    use crate::timeline::animation_track::CalloutPlace;
+    use crate::timeline::animation_track::{CalloutPlace, PlacementMode, PositionBinding};
+    use crate::timeline::morph::MorphOptions;
     use crate::timeline::property_track::Interpolate;
+    use crate::timeline::shapes::ShapeType;
     use crate::timeline::{
-        ConnectorEndpoint, ConnectorRouting, GradientExtend, GradientShape, GradientSpace,
-        GradientSpec, SceneAnchor,
+        ConnectorEndpoint, ConnectorRouting, GeometryTracks, GradientExtend, GradientShape,
+        GradientSpace, GradientSpec, SceneAnchor, ShapeTracks, StyleTracks, TextTracks,
     };
 
     const SAMPLE_MS: u64 = 500;
@@ -307,34 +195,10 @@ mod tests {
         track
     }
 
-    /// Install a two-keyframe track and return its value at `SAMPLE_MS`, which
-    /// is what the collapse must preserve at t=0.
-    macro_rules! tracked {
-        ($field:expr, $start:expr, $end:expr) => {{
-            let track = two_keyframe($start, $end);
-            let expected = track.evaluate(SAMPLE_MS);
-            $field = Some(track);
-            expected
-        }};
-    }
-
-    macro_rules! tracked_boxed {
-        ($field:expr, $start:expr, $end:expr) => {{
-            let track = two_keyframe($start, $end);
-            let expected = track.evaluate(SAMPLE_MS);
-            $field = Some(Box::new(track));
-            expected
-        }};
-    }
-
-    macro_rules! assert_collapsed {
-        ($field:expr, $expected:expr) => {{
-            let track = $field.as_ref().expect("track must survive the collapse");
-            assert_eq!(track.keyframes.len(), 1, "track must collapse to one keyframe");
-            let (time, (value, _)) = track.keyframes.iter().next().expect("collapsed keyframe");
-            assert_eq!(*time, 0, "collapsed keyframe must sit at t=0");
-            assert_eq!(*value, $expected, "collapsed keyframe must hold the sampled value");
-        }};
+    /// A populated slot: two keyframes, so the track is animated and its lane
+    /// reports both timestamps.
+    fn t<T: Interpolate>(start: T, end: T) -> Option<PropertyTrack<T>> {
+        Some(two_keyframe(start, end))
     }
 
     fn gradient(angle: f32) -> GradientSpec {
@@ -355,102 +219,161 @@ mod tests {
         }
     }
 
-    #[test]
-    fn collapse_geometry_tracks_covers_every_animated_field() {
-        let mut tracks = GeometryTracks::default();
-        let max_item_width = tracked!(tracks.max_item_width, 10.0_f32, 30.0_f32);
-        let callout_target = tracked!(tracks.callout_target, "a".to_string(), "b".to_string());
-        let callout_place = tracked!(tracks.callout_place, CalloutPlace::Right, CalloutPlace::Auto);
-        let callout_standoff = tracked!(tracks.callout_standoff, 4.0_f32, 12.0_f32);
-        let callout_to_offset = tracked!(tracks.callout_to_offset, [0.0_f32, 0.0], [8.0, 16.0]);
-        let connector_from = tracked!(
-            tracks.connector_from,
-            ConnectorEndpoint::Point([0.0, 0.0]),
-            ConnectorEndpoint::Point([10.0, 20.0])
-        );
-        let connector_to = tracked!(
-            tracks.connector_to,
-            ConnectorEndpoint::Point([0.0, 0.0]),
-            ConnectorEndpoint::Point([-10.0, -20.0])
-        );
-        let connector_routing =
-            tracked!(tracks.connector_routing, ConnectorRouting::Elbow, ConnectorRouting::Straight);
-        let connector_arrow = tracked!(tracks.connector_arrow, true, false);
-        let volume = tracked!(tracks.volume, 0.0_f32, 1.0_f32);
+    fn populated_geometry() -> GeometryTracks {
+        GeometryTracks {
+            position: t([0.0, 0.0], [10.0, 20.0]),
+            motion_offset: t([0.0, 0.0], [4.0, 8.0]),
+            rotation: t(0.0, 1.0),
+            scale: t(1.0, 2.0),
+            transform: t([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], [2.0, 0.0, 0.0, 2.0, 1.0, 2.0]),
+            placement_mode: t(PlacementMode::LayoutManaged, PlacementMode::Manual),
+            position_binding: t(
+                PositionBinding::Absolute,
+                PositionBinding::ContainerDefault {
+                    anchor: SceneAnchor::Center,
+                },
+            ),
+            size: t([10.0, 10.0], [20.0, 20.0]),
+            layout_size: t([10.0, 10.0], [30.0, 30.0]),
+            min_width: t(0.0, 10.0),
+            min_height: t(0.0, 12.0),
+            max_item_width: t(100.0, 200.0),
+            max_height: t(100.0, 240.0),
+            label_at: t([0.0, 0.0], [6.0, 12.0]),
+            callout_target: t("a".to_string(), "b".to_string()),
+            callout_place: t(CalloutPlace::Right, CalloutPlace::Auto),
+            callout_standoff: t(4.0, 12.0),
+            callout_to_offset: t([0.0, 0.0], [8.0, 16.0]),
+            connector_from: t(
+                ConnectorEndpoint::Point([0.0, 0.0]),
+                ConnectorEndpoint::Point([10.0, 20.0]),
+            ),
+            connector_to: t(
+                ConnectorEndpoint::Point([0.0, 0.0]),
+                ConnectorEndpoint::Point([-10.0, -20.0]),
+            ),
+            connector_routing: t(ConnectorRouting::Elbow, ConnectorRouting::Straight),
+            connector_arrow: t(true, false),
+            volume: t(0.0, 1.0),
+            ..GeometryTracks::default()
+        }
+    }
 
-        collapse_geometry_tracks(&mut tracks, SAMPLE_MS);
+    fn populated_style() -> StyleTracks {
+        StyleTracks {
+            color: t([0.0, 0.0, 0.0, 1.0], [1.0, 1.0, 1.0, 1.0]),
+            opacity: t(0.0, 1.0),
+            stroke_width: t(1.0, 4.0),
+            stroke_color: t([0.0, 0.0, 0.0, 1.0], [1.0, 0.5, 0.0, 1.0]),
+            hidden_stroke: t([0.0; 4], [1.0, 0.5, 0.25, 1.0]),
+            stroke_progress: t(0.0, 1.0),
+            fill_opacity: t(0.0, 1.0),
+            line_cap: t(0, 2),
+            line_join: t(0, 2),
+            dash_pattern: t(vec![4.0, 2.0], vec![8.0, 6.0]),
+            dash_offset: t(0.0, 10.0),
+            blend: t("normal".to_string(), "multiply".to_string()),
+            fill_gradient: t(gradient(0.0), gradient(180.0)),
+            stroke_gradient: t(gradient(90.0), gradient(270.0)),
+            gradient_extend: t("pad".to_string(), "repeat".to_string()),
+            gradient_space: t("oklab".to_string(), "srgb".to_string()),
+            morph_options: t(MorphOptions::default(), MorphOptions::default()),
+            ..StyleTracks::default()
+        }
+    }
 
-        assert_collapsed!(tracks.max_item_width, max_item_width);
-        assert_collapsed!(tracks.callout_target, callout_target);
-        assert_collapsed!(tracks.callout_place, callout_place);
-        assert_collapsed!(tracks.callout_standoff, callout_standoff);
-        assert_collapsed!(tracks.callout_to_offset, callout_to_offset);
-        assert_collapsed!(tracks.connector_from, connector_from);
-        assert_collapsed!(tracks.connector_to, connector_to);
-        assert_collapsed!(tracks.connector_routing, connector_routing);
-        assert_collapsed!(tracks.connector_arrow, connector_arrow);
-        assert_collapsed!(tracks.volume, volume);
+    fn populated_shape() -> ShapeTracks {
+        ShapeTracks {
+            shape_type: t(ShapeType::Rect, ShapeType::Ellipse),
+            line_from: t([0.0, 0.0], [1.0, 2.0]),
+            line_to: t([5.0, 5.0], [6.0, 7.0]),
+            from_anchor: Some(Box::new(two_keyframe(
+                PointValue::Literal([0.0, 0.0]),
+                PointValue::Literal([10.0, 20.0]),
+            ))),
+            to_anchor: Some(Box::new(two_keyframe(
+                PointValue::Scene(SceneAnchor::Center),
+                PointValue::Scene(SceneAnchor::BottomRight),
+            ))),
+            head_size: t(4.0, 8.0),
+            arc_angles: t([0.0, 1.0], [0.0, 2.0]),
+            corner_radius: t(0.0, 4.0),
+            points: t(vec![[0.0, 0.0]], vec![[1.0, 1.0]]),
+            commands: t("M0 0".to_string(), "M1 1".to_string()),
+            vector_paths: t(Vec::new(), Vec::new()),
+            ..ShapeTracks::default()
+        }
+    }
+
+    fn populated_text() -> TextTracks {
+        TextTracks {
+            text_content: t("a".to_string(), "b".to_string()),
+            font_family: t("sans".to_string(), "serif".to_string()),
+            font_size: t(12.0, 16.0),
+            font_weight: t(400.0, 700.0),
+            font_style: t("normal".to_string(), "italic".to_string()),
+            line_height: t(1.0, 1.5),
+            letter_spacing: t(0.0, 1.0),
+            word_spacing: t(0.0, 2.0),
+            text_max_width: t(100.0, 200.0),
+            text_align: t("left".to_string(), "center".to_string()),
+            text_anchor: t("left".to_string(), "right".to_string()),
+            overflow: t("visible".to_string(), "clip".to_string()),
+            language: t("rust".to_string(), "python".to_string()),
+            text_paths: t(Vec::new(), Vec::new()),
+            char_progress: t(0.0, 1.0),
+            wipe_reveal: t(false, true),
+            wipe_direction: t("left".to_string(), "top".to_string()),
+            split_reverse: t(false, true),
+            ascent: t(8.0, 10.0),
+            descent: t(2.0, 3.0),
+            baseline: t(0.0, -2.0),
+            split_by: t("char".to_string(), "word".to_string()),
+            split_stagger: t(0.05, 0.25),
+            split_offset_y: t(0.0, 32.0),
+            split_mask: t(false, true),
+            ..TextTracks::default()
+        }
+    }
+
+    /// Every macro-listed lane is populated by the tier fixture, reports the
+    /// bundled timestamps, and collapses to exactly one keyframe at t=0.
+    macro_rules! assert_tier_bundle {
+        ($tier:expr) => {{
+            let mut tier = $tier;
+            tier.for_each_track_lane(&mut |name, times| {
+                assert!(!times.is_empty(), "fixture must populate lane '{name}'");
+                assert_eq!(
+                    times.to_vec(),
+                    vec![0u64, 1000],
+                    "lane '{name}' keeps both authored keyframes"
+                );
+            });
+            assert_eq!(tier.tracks_max_keyframe_time(), Some(1000));
+            assert!(tier.tracks_has_any_keyframes());
+
+            tier.collapse_tracks_at(SAMPLE_MS);
+            tier.for_each_track_lane(&mut |name, times| {
+                assert_eq!(times.len(), 1, "lane '{name}' must collapse to one keyframe");
+                assert_eq!(times[0], 0, "lane '{name}' collapsed keyframe must sit at t=0");
+            });
+            assert_eq!(
+                tier.tracks_max_keyframe_time(),
+                Some(0),
+                "a collapsed tier only has keyframes at t=0"
+            );
+            assert!(
+                !tier.tracks_has_any_keyframes(),
+                "a fully collapsed tier is effectively static"
+            );
+        }};
     }
 
     #[test]
-    fn collapse_style_tracks_covers_every_animated_field() {
-        let mut tracks = StyleTracks::default();
-        let hidden_stroke = tracked!(tracks.hidden_stroke, [0.0_f32; 4], [1.0_f32, 0.5, 0.25, 1.0]);
-        let dash_pattern = tracked!(tracks.dash_pattern, vec![4.0_f32, 2.0], vec![8.0_f32, 6.0]);
-        let dash_offset = tracked!(tracks.dash_offset, 0.0_f32, 10.0_f32);
-        let blend = tracked!(tracks.blend, "normal".to_string(), "multiply".to_string());
-        let fill_gradient = tracked!(tracks.fill_gradient, gradient(0.0), gradient(180.0));
-        let stroke_gradient = tracked!(tracks.stroke_gradient, gradient(90.0), gradient(270.0));
-        let gradient_extend =
-            tracked!(tracks.gradient_extend, "pad".to_string(), "repeat".to_string());
-        let gradient_space =
-            tracked!(tracks.gradient_space, "oklab".to_string(), "srgb".to_string());
-
-        collapse_style_tracks(&mut tracks, SAMPLE_MS);
-
-        assert_collapsed!(tracks.hidden_stroke, hidden_stroke);
-        assert_collapsed!(tracks.dash_pattern, dash_pattern);
-        assert_collapsed!(tracks.dash_offset, dash_offset);
-        assert_collapsed!(tracks.blend, blend);
-        assert_collapsed!(tracks.fill_gradient, fill_gradient);
-        assert_collapsed!(tracks.stroke_gradient, stroke_gradient);
-        assert_collapsed!(tracks.gradient_extend, gradient_extend);
-        assert_collapsed!(tracks.gradient_space, gradient_space);
-    }
-
-    #[test]
-    fn collapse_shape_tracks_covers_anchor_fields() {
-        let mut tracks = ShapeTracks::default();
-        let from_anchor = tracked_boxed!(
-            tracks.from_anchor,
-            PointValue::Literal([0.0, 0.0]),
-            PointValue::Literal([10.0, 20.0])
-        );
-        let to_anchor = tracked_boxed!(
-            tracks.to_anchor,
-            PointValue::Scene(SceneAnchor::Center),
-            PointValue::Scene(SceneAnchor::BottomRight)
-        );
-
-        collapse_shape_tracks(&mut tracks, SAMPLE_MS);
-
-        assert_collapsed!(tracks.from_anchor, from_anchor);
-        assert_collapsed!(tracks.to_anchor, to_anchor);
-    }
-
-    #[test]
-    fn collapse_text_tracks_covers_split_fields() {
-        let mut tracks = TextTracks::default();
-        let split_by = tracked!(tracks.split_by, "char".to_string(), "word".to_string());
-        let split_stagger = tracked!(tracks.split_stagger, 0.05_f32, 0.25_f32);
-        let split_offset_y = tracked!(tracks.split_offset_y, 0.0_f32, 32.0_f32);
-        let split_mask = tracked!(tracks.split_mask, false, true);
-
-        collapse_text_tracks(&mut tracks, SAMPLE_MS);
-
-        assert_collapsed!(tracks.split_by, split_by);
-        assert_collapsed!(tracks.split_stagger, split_stagger);
-        assert_collapsed!(tracks.split_offset_y, split_offset_y);
-        assert_collapsed!(tracks.split_mask, split_mask);
+    fn collapse_tracks_keep_one_keyframe_per_lane() {
+        assert_tier_bundle!(populated_geometry());
+        assert_tier_bundle!(populated_style());
+        assert_tier_bundle!(populated_shape());
+        assert_tier_bundle!(populated_text());
     }
 }

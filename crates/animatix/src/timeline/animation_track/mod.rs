@@ -1,4 +1,5 @@
 mod actions;
+pub(crate) mod bundle;
 mod geometry;
 mod highlight;
 mod shape;
@@ -9,6 +10,7 @@ mod text;
 
 pub use super::dispatch::{TrackFieldMut, TrackFieldRef};
 pub use actions::{ActionCategory, ActionEvent};
+pub(crate) use bundle::track_bundle;
 pub use geometry::{
     CalloutPlace, ConnectorEndpoint, ConnectorRouting, DEFAULT_LAYOUT_HALF_SIZE, DEFAULT_WHITE,
     GeometryTracks, MaskClip, PlacementMode, PositionBinding, RelativeEdge, ResizeMode,

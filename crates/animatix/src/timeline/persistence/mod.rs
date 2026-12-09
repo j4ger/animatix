@@ -13,9 +13,7 @@ use animatix_text::transcript::SpeechTranscript;
 
 use crate::diagnostics::Diagnostic;
 use crate::easing::Easing;
-use crate::timeline::animation_track::{
-    GeometryTracks, HighlightTracks, ShapeTracks, StyleTracks, TextTracks,
-};
+use crate::timeline::animation_track::HighlightTracks;
 use crate::timeline::effects::EffectChainTrack;
 use crate::timeline::property_track::{PropertyTrack, TrackAccessor};
 use crate::timeline::{

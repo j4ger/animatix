@@ -4,6 +4,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::style::StyleTracks;
+use super::track_bundle;
 use crate::renderer::types::VelloPath;
 use crate::timeline::Easing;
 use crate::timeline::actor_points::track::{PointValue, write_point};
@@ -80,6 +81,21 @@ pub struct ShapeTracks {
     )]
     pub(crate) to_anchor: Option<Box<PropertyTrack<PointValue>>>,
 }
+
+// every animated track field must be listed here
+track_bundle!(ShapeTracks {
+    shape_type,
+    line_from,
+    line_to,
+    from_anchor: boxed,
+    to_anchor: boxed,
+    head_size,
+    arc_angles,
+    corner_radius,
+    points,
+    commands,
+    vector_paths,
+});
 
 impl ShapeTracks {
     pub(crate) fn write_endpoint(
@@ -300,49 +316,12 @@ impl ShapeTracks {
 
     /// Latest keyframe across the shape property tracks.
     pub fn max_keyframe_time(&self) -> Option<u64> {
-        macro_rules! latest {
-            ($($field:ident),* $(,)?) => {
-                [$(self.$field.as_ref().and_then(|t| t.last_keyframe_time())),*]
-                    .into_iter()
-                    .flatten()
-                    .max()
-            };
-        }
-        latest!(
-            shape_type,
-            line_from,
-            line_to,
-            from_anchor,
-            to_anchor,
-            head_size,
-            arc_angles,
-            corner_radius,
-            points,
-            commands,
-            vector_paths,
-        )
+        self.tracks_max_keyframe_time()
     }
 
     /// Whether any shape property track has animated keyframes.
     pub fn has_any_keyframes(&self) -> bool {
-        macro_rules! any_animated {
-            ($($field:ident),* $(,)?) => {
-                false $(|| self.$field.as_ref().is_some_and(|t| !t.is_effectively_static()))*
-            };
-        }
-        self.from_anchor.is_some()
-            || self.to_anchor.is_some()
-            || any_animated!(
-                shape_type,
-                line_from,
-                line_to,
-                head_size,
-                arc_angles,
-                corner_radius,
-                points,
-                commands,
-                vector_paths,
-            )
+        self.tracks_has_any_keyframes()
     }
 }
 

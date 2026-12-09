@@ -23,51 +23,21 @@ pub(crate) fn collect_per_property_keyframes(
     effects: Option<&animatix::timeline::effects::EffectChainTrack>,
 ) -> Vec<(String, Vec<u64>)> {
     let mut result = Vec::new();
-    use animatix::timeline::{Interpolate, PropertyTrack};
-    fn push<T: Interpolate>(
-        result: &mut Vec<(String, Vec<u64>)>,
-        opt: &Option<PropertyTrack<T>>,
-        name: &'static str,
-    ) {
-        if let Some(pt) = opt
-            && !pt.keyframes().is_empty()
-        {
-            result.push((name.to_string(), pt.keyframes().keys().copied().collect()));
-        }
-    }
     result.extend(
         geometry
             .model_keyframes()
             .filter(|(_, v)| !v.is_empty())
             .map(|(n, v)| (n.to_string(), v)),
     );
-    push(&mut result, &geometry.position, "position");
-    push(&mut result, &geometry.motion_offset, "motion_offset");
-    push(&mut result, &geometry.rotation, "rotation");
-    push(&mut result, &geometry.scale, "scale");
-    push(&mut result, &geometry.size, "size");
-    push(&mut result, &geometry.layout_size, "layout_size");
-    push(&mut result, &style.color, "color");
-    push(&mut result, &style.opacity, "opacity");
-    push(&mut result, &style.stroke_width, "stroke_width");
-    push(&mut result, &style.stroke_color, "stroke_color");
-    push(&mut result, &style.stroke_progress, "stroke_progress");
-    push(&mut result, &style.fill_opacity, "fill_opacity");
-    push(&mut result, &style.line_cap, "line_cap");
-    push(&mut result, &style.line_join, "line_join");
-    // Text
-    push(&mut result, &text.text_content, "text_content");
-    push(&mut result, &text.font_family, "font_family");
-    push(&mut result, &text.font_size, "font_size");
-    // Shape
-    push(&mut result, &shape.shape_type, "shape_type");
-    push(&mut result, &shape.line_from, "line_from");
-    push(&mut result, &shape.line_to, "line_to");
-    push(&mut result, &shape.arc_angles, "arc_angles");
-    push(&mut result, &shape.points, "points");
-    push(&mut result, &shape.commands, "commands");
-    push(&mut result, &shape.vector_paths, "vector_paths");
-    push(&mut result, &shape.head_size, "head_size");
+    let mut collect = |name: &'static str, times: &[u64]| {
+        if !times.is_empty() {
+            result.push((name.to_string(), times.to_vec()));
+        }
+    };
+    geometry.for_each_track_lane(&mut collect);
+    style.for_each_track_lane(&mut collect);
+    shape.for_each_track_lane(&mut collect);
+    text.for_each_track_lane(&mut collect);
     // Effect stages: one lane per declared parameter plus the implicit `enabled`.
     if let Some(effects) = effects {
         for stage in &effects.stages {
@@ -589,7 +559,9 @@ mod tests {
         names.dedup();
         assert_eq!(names.len(), lane_count, "lane names must be unique");
 
-        // Every keyframed property has a lane matching the typed collector.
+        // Every keyframed property that owns a display lane matches the typed
+        // collector. Keyframed tier fields outside `PROPERTY_LANES` (e.g.
+        // `dash_pattern`) have no display lane by design.
         for (property, times) in collect_per_property_keyframes(
             timeline.world().geometry(id),
             timeline.world().style(id),
@@ -597,6 +569,9 @@ mod tests {
             timeline.world().text_or_default(id),
             None,
         ) {
+            if !PROPERTY_LANES.iter().any(|(name, _)| *name == property) {
+                continue;
+            }
             let lane = lanes
                 .iter()
                 .find(|(name, _)| *name == property)

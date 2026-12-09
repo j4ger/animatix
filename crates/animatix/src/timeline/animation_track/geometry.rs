@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::timeline::property_track::{Interpolate, PropertyTrack};
 
+use super::track_bundle;
+
 /// Default half-size for layout bounds (`[50.0, 50.0]`).
 pub const DEFAULT_LAYOUT_HALF_SIZE: [f32; 2] = [50.0, 50.0];
 /// Default white color in RGBA (`[1.0, 1.0, 1.0, 1.0]`).
@@ -498,6 +500,33 @@ pub struct GeometryTracks {
     pub isolate_opacity: bool,
 }
 
+// every animated track field must be listed here
+track_bundle!(GeometryTracks {
+    position,
+    motion_offset,
+    rotation,
+    scale,
+    transform,
+    placement_mode,
+    position_binding,
+    size,
+    layout_size,
+    min_width,
+    min_height,
+    max_item_width,
+    max_height,
+    label_at,
+    callout_target,
+    callout_place,
+    callout_standoff,
+    callout_to_offset,
+    connector_from,
+    connector_to,
+    connector_routing,
+    connector_arrow,
+    volume,
+});
+
 /// A Mask's explicit clip provider. Entity identity is resolved per scene.
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -600,77 +629,13 @@ impl GeometryTracks {
     }
     /// Latest keyframe across the geometry property tracks.
     pub fn max_keyframe_time(&self) -> Option<u64> {
-        macro_rules! latest {
-            ($($field:ident),* $(,)?) => {
-                [$(self.$field.as_ref().and_then(|t| t.last_keyframe_time())),*]
-                    .into_iter()
-                    .flatten()
-                    .max()
-            };
-        }
-        latest!(
-            position,
-            motion_offset,
-            rotation,
-            scale,
-            transform,
-            placement_mode,
-            position_binding,
-            size,
-            layout_size,
-            min_width,
-            min_height,
-            max_item_width,
-            max_height,
-            label_at,
-            callout_target,
-            callout_place,
-            callout_standoff,
-            callout_to_offset,
-            connector_from,
-            connector_to,
-            connector_routing,
-            connector_arrow,
-            volume,
-        )
-        .max(self.projection.as_ref().and_then(|g| g.latest()))
+        self.tracks_max_keyframe_time()
+            .max(self.projection.as_ref().and_then(|g| g.latest()))
     }
 
     /// Whether any geometry property track has animated keyframes.
     pub fn has_any_keyframes(&self) -> bool {
-        if self.projection.as_ref().is_some_and(|g| g.animated()) {
-            return true;
-        }
-        macro_rules! any_animated {
-            ($($field:ident),* $(,)?) => {
-                false $(|| self.$field.as_ref().is_some_and(|t| !t.is_effectively_static()))*
-            };
-        }
-        any_animated!(
-            position,
-            motion_offset,
-            rotation,
-            scale,
-            transform,
-            placement_mode,
-            position_binding,
-            size,
-            layout_size,
-            min_width,
-            min_height,
-            max_item_width,
-            max_height,
-            label_at,
-            callout_target,
-            callout_place,
-            callout_standoff,
-            callout_to_offset,
-            connector_from,
-            connector_to,
-            connector_routing,
-            connector_arrow,
-            volume,
-        )
+        self.projection.as_ref().is_some_and(|g| g.animated()) || self.tracks_has_any_keyframes()
     }
 }
 

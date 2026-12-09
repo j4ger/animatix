@@ -9,6 +9,7 @@ use crate::timeline::morph;
 use crate::timeline::property_track::{PropertyTrack, TrackAccessor};
 
 use super::style::StyleTracks;
+use super::track_bundle;
 
 /// An authored paint style attached to a literal text source range.
 #[derive(Clone, Debug)]
@@ -112,6 +113,35 @@ pub struct TextTracks {
     pub hardware_layout: Option<std::sync::Arc<animatix_text::HardwareTextLayout>>,
 }
 
+// every animated track field must be listed here
+track_bundle!(TextTracks {
+    text_content,
+    font_family,
+    font_size,
+    font_weight,
+    font_style,
+    line_height,
+    letter_spacing,
+    word_spacing,
+    text_max_width,
+    text_align,
+    text_anchor,
+    overflow,
+    language,
+    text_paths,
+    char_progress,
+    wipe_reveal,
+    wipe_direction,
+    split_reverse,
+    ascent,
+    descent,
+    baseline,
+    split_by,
+    split_stagger,
+    split_offset_y,
+    split_mask,
+});
+
 impl TextTracks {
     /// Evaluate `baseline` at `time_ms`.
     /// This is the offset of the baseline from the text center (0,0) after centering paths.
@@ -169,77 +199,12 @@ impl TextTracks {
 
     /// Latest keyframe across the text property tracks.
     pub fn max_keyframe_time(&self) -> Option<u64> {
-        macro_rules! latest {
-            ($($field:ident),* $(,)?) => {
-                [$(self.$field.as_ref().and_then(|t| t.last_keyframe_time())),*]
-                    .into_iter()
-                    .flatten()
-                    .max()
-            };
-        }
-        latest!(
-            text_content,
-            font_family,
-            font_size,
-            font_weight,
-            font_style,
-            line_height,
-            letter_spacing,
-            word_spacing,
-            text_max_width,
-            text_align,
-            text_anchor,
-            overflow,
-            language,
-            text_paths,
-            char_progress,
-            wipe_reveal,
-            wipe_direction,
-            split_reverse,
-            ascent,
-            descent,
-            baseline,
-            split_by,
-            split_stagger,
-            split_offset_y,
-            split_mask,
-        )
+        self.tracks_max_keyframe_time()
     }
 
     /// Whether any text property track has animated keyframes.
     pub fn has_any_keyframes(&self) -> bool {
-        macro_rules! any_animated {
-            ($($field:ident),* $(,)?) => {
-                false $(|| self.$field.as_ref().is_some_and(|t| !t.is_effectively_static()))*
-            };
-        }
-        any_animated!(
-            text_content,
-            font_family,
-            font_size,
-            font_weight,
-            font_style,
-            line_height,
-            letter_spacing,
-            word_spacing,
-            text_max_width,
-            text_align,
-            text_anchor,
-            overflow,
-            language,
-            text_paths,
-            char_progress,
-            wipe_reveal,
-            wipe_direction,
-            split_reverse,
-            ascent,
-            descent,
-            baseline,
-            split_by,
-            split_stagger,
-            split_offset_y,
-            split_mask,
-        )
+        self.tracks_has_any_keyframes()
     }
 }
 
