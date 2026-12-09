@@ -234,13 +234,6 @@ impl Primitive for PlotExt {
         plot.density = 0;
         plot.fill_color = [0.0, 0.0, 0.0, 0.0];
         ctx.timeline.world.ensure_plot_payload(track_id).procedural_plot = Some(plot);
-        let caps = ctx.timeline.world.caps(track_id);
-        let actor_type = ctx.timeline.world.actor_type(track_id).to_string();
-        ctx.timeline
-            .world
-            .property_plan
-            .get_mut(track_id)
-            .rebuild_for(&caps, &actor_type);
         Ok(())
     }
 

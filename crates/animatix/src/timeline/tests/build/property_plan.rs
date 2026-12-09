@@ -1,8 +1,9 @@
 //! Regression tests: a re-declaration must not drop authored plan tracks.
 //!
-//! Every plan rebuild pre-creates an empty slot per applicable built-in
-//! property, so only copying extension slots silently discarded keyframes
-//! authored on plan-backed (`ActorField::Tagged`) properties.
+//! Plan slots are lazy now: a write creates the slot and later declarations
+//! leave it in place, so re-declaration preserves every authored keyframe by
+//! construction. These tests pin that contract for the properties that used to
+//! be silently discarded when a rebuilt plan replaced the old one.
 
 use super::support::build_clean;
 

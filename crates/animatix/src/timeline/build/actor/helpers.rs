@@ -73,9 +73,9 @@ impl Timeline {
     /// Shared declaration prologue for the generic and plot actor paths.
     ///
     /// Captures first-declaration status before creating the track, refreshes
-    /// caps from the declaration, rebuilds the property plan, records the span and
-    /// seeds the hidden-by-default opacity. The seed lands at t=0 so a start
-    /// snapshot taken later in [`Self::finish_actor_decl`] reads it.
+    /// caps from the declaration, records the span and seeds the
+    /// hidden-by-default opacity. The seed lands at t=0 so a start snapshot
+    /// taken later in [`Self::finish_actor_decl`] reads it.
     pub(super) fn begin_actor_decl(
         &mut self,
         label: &str,

@@ -595,8 +595,8 @@ frame cost. Use the text benchmarks described in
 
 ### 3b. Timeline storage follow-ups (trigger-gated)
 
-The 2026-12 storage tightening left three refactors unstarted because their
-triggers did not fire:
+The 2026-12 storage tightening left three follow-ups because their triggers did
+not fire:
 
 - Split `GeometryTracks`/`StyleTracks` into sparse components only when a real
   scene shows those tiers above 30% of live heap bytes. In the mixed storage

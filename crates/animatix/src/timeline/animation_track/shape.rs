@@ -58,6 +58,7 @@ pub struct ShapeTracks {
     #[cfg_attr(feature = "serde", serde(skip))]
     pub vector_paths_memo: std::cell::RefCell<Option<(u64, Arc<Vec<VelloPath>>)>>,
     /// Local polygon centroid for a single, unchanged geometry keyframe.
+    /// Keyed by the World-level shape epoch; cleared when that epoch moves.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) polygon_centroid_memo: std::cell::Cell<Option<(u64, Option<kurbo::Point>)>>,
     /// Memoized "does this track's `shape_type` value ever change" verdict,
@@ -87,8 +88,8 @@ track_bundle!(ShapeTracks {
     shape_type,
     line_from,
     line_to,
-    from_anchor: boxed,
-    to_anchor: boxed,
+    from_anchor,
+    to_anchor,
     head_size,
     arc_angles,
     corner_radius,
@@ -359,5 +360,16 @@ mod tests {
 
         // The invalidation bump recomputes the verdict.
         assert_eq!(shape.render_type_name("Rect", 1000, 1), "Ellipse");
+    }
+
+    #[test]
+    fn a_single_static_anchor_is_not_animated_but_has_a_keyframe_time() {
+        let mut shape = ShapeTracks::default();
+        let mut anchor = PropertyTrack::new(PointValue::Literal([0.0, 0.0]));
+        anchor.add_keyframe(0, PointValue::Literal([10.0, 20.0]), Easing::Linear);
+        shape.from_anchor = Some(Box::new(anchor));
+
+        assert!(!shape.has_any_keyframes(), "one keyframe is static, matching every other track");
+        assert_eq!(shape.max_keyframe_time(), Some(0), "the lane still reports its keyframe");
     }
 }

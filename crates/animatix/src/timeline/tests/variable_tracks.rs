@@ -736,8 +736,7 @@ fn extension_actor_at_position_regression() {
             _modifiers: &[animatix_syntax::ast::Modifier],
             _children: &[animatix_syntax::ast::InlineItem],
         ) -> Result<(), Vec<animatix_syntax::diagnostics::Diagnostic>> {
-            let track_id = ctx.timeline.world.spawn(label, "StubPulse");
-            ctx.timeline.world.rebuild_property_plan(track_id);
+            ctx.timeline.world.spawn(label, "StubPulse");
             Ok(())
         }
     }

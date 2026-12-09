@@ -364,8 +364,7 @@ fn native_get_property_reads_extension_slot() {
     let id = ctx
         .register_property("Pulse", "glow", animatix_syntax::schema::PropertyValueKind::F32, true)
         .expect("register property");
-    let caps = animatix_core::builtins::caps_for_type("Rect").unwrap_or_default();
-    let mut plan = crate::timeline::plan::PropertyPlan::for_actor(&caps, "Rect");
+    let mut plan = crate::timeline::plan::PropertyPlan::default();
     crate::timeline::property_engine::write_property_plan_slot(
         &mut plan,
         id,

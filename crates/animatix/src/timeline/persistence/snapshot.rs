@@ -67,8 +67,9 @@ fn collapse_dyn_track(track: &mut crate::timeline::DynTrack, time_ms: u64) {
 
 // Per-tier collapse helpers
 
-// Every animated highlight field must be collapsed here; a later visitor/macro
-// task will replace this hand-maintained list.
+// The highlight tier keeps a hand list because `outlines` and `terms` are
+// maps, not track slots; its four track fields could move to `track_bundle!`
+// if that mixed storage is ever split.
 fn collapse_highlight_tracks(tracks: &mut HighlightTracks, time_ms: u64) {
     collapse_optional_track(&mut tracks.highlight_color, time_ms);
     collapse_optional_track(&mut tracks.highlight_opacity, time_ms);
@@ -128,6 +129,13 @@ pub fn snapshot_shape_at(
 ) -> crate::timeline::animation_track::ShapeTracks {
     let mut snapshot = shape.clone();
     snapshot.collapse_tracks_at(time_ms);
+    // Memo cells are copied by `Clone`. A destination World can coincidentally
+    // share the source's shape epoch (both start at 0 after a fresh build), so
+    // drop the carried memos rather than rely on the epoch key alone.
+    snapshot.shape_path_memo.borrow_mut().take();
+    snapshot.vector_paths_memo.borrow_mut().take();
+    snapshot.shape_type_switches.set(None);
+    snapshot.polygon_centroid_memo.set(None);
     snapshot
 }
 
@@ -278,7 +286,6 @@ mod tests {
             gradient_extend: t("pad".to_string(), "repeat".to_string()),
             gradient_space: t("oklab".to_string(), "srgb".to_string()),
             morph_options: t(MorphOptions::default(), MorphOptions::default()),
-            ..StyleTracks::default()
         }
     }
 
@@ -375,5 +382,32 @@ mod tests {
         assert_tier_bundle!(populated_style());
         assert_tier_bundle!(populated_shape());
         assert_tier_bundle!(populated_text());
+    }
+
+    #[test]
+    fn snapshot_shape_drops_carried_memos() {
+        let shape = ShapeTracks::default();
+        shape.shape_path_memo.borrow_mut().replace((
+            crate::timeline::kurbo_shapes::KurboShape::Rect {
+                x0: 0.0,
+                y0: 0.0,
+                x1: 10.0,
+                y1: 10.0,
+            },
+            std::sync::Arc::new(kurbo::BezPath::new()),
+        ));
+        shape
+            .vector_paths_memo
+            .borrow_mut()
+            .replace((0, std::sync::Arc::new(Vec::new())));
+        shape.shape_type_switches.set(Some((0, true)));
+        shape.polygon_centroid_memo.set(Some((0, None)));
+
+        let snapshot = snapshot_shape_at(&shape, 0);
+
+        assert!(snapshot.shape_path_memo.borrow().is_none());
+        assert!(snapshot.vector_paths_memo.borrow().is_none());
+        assert!(snapshot.shape_type_switches.get().is_none());
+        assert!(snapshot.polygon_centroid_memo.get().is_none());
     }
 }

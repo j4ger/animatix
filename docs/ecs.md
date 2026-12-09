@@ -100,7 +100,8 @@ inspection and review.
 sentinel when absent). `len()` is the slot count (grown by `ensure_len`/`insert`/
 `get_or_insert_with`/`reset_at`, never shrunk except by `clear`), `present()` is
 the number of components actually carried, `iter()`/`iter_mut()` walk the dense
-values in insertion order, and `iter_by_id()` returns `(EntityId, &C)` sorted
+values in dense order (insertion order until a removal swaps the last entry into
+the hole), and `iter_by_id()` returns `(EntityId, &C)` sorted
 ascending by id for cold, order-observed callers.
 
 An entity's identity *is* its slot index: a label is live exactly while its
@@ -157,10 +158,12 @@ Rules:
   `vector_paths_memo`/`shape_path_memo`/`polygon_centroid_memo`/
   `shape_type_switches` on `ShapeTracks`) must be reachable from `&World`,
   because frame-path systems write memos through a shared borrow — so they sit
-  next to the data they memoize as interior-mutable cells. The shape memos key
-  on the single `World::shape_epoch`, bumped once per
-  `invalidate_frame_cache`; the per-entity `ShapeTracks::vector_paths_epoch`
-  cell is gone (no per-entity invalidation loop). A component is authored/build
+  next to the data they memoize as interior-mutable cells. The shape memos
+  that depend on track content (`vector_paths_memo`, `polygon_centroid_memo`,
+  `shape_type_switches`) key on the single `World::shape_epoch`, bumped once
+  per `invalidate_frame_cache`; `shape_path_memo` is self-validating on the
+  sampled `KurboShape`. The per-entity `ShapeTracks::vector_paths_epoch` cell is
+  gone (no per-entity invalidation loop). A component is authored/build
   data; a cache or memo cell is disposable state invalidated by
   `invalidate_frame_cache`. Consequence: `Timeline::clone` copies the memo
   cells with the `World` (unlike `EvalCaches`, which resets). Measured
@@ -183,7 +186,7 @@ Rules:
 | `ShapeTracks` | shape type, from/to and named endpoint tracks, arc, points, commands, vector paths | optional (`ComponentStore<ShapeTracks>`; falls back to `default_shape`) |
 | `TextTracks` | text content, typography, paths, metrics, split reveal | optional (`ComponentStore<TextTracks>`; falls back to `default_text`) |
 | `HighlightTracks` | `Math` highlight color/opacity/padding/radius/blend and per-term highlights | optional (`ComponentStore<HighlightTracks>`; falls back to `default_highlight`) |
-| `PropertyPlan` | plan-backed (`Tagged`) property slots, created on first write; an absent slot reads the schema default | every entity (`RequiredStore<PropertyPlan>`) |
+| `PropertyPlan` | plan-backed built-in (`Tagged`) and extension property slots, created on first write; an absent slot reads the schema default | every entity (`RequiredStore<PropertyPlan>`) |
 | `TaggedTracksComponent` | tagged-union property tracks by canonical name | every entity (`RequiredStore<TaggedTracksComponent>`) |
 | `PlotPayload` | plot curves, surfaces, fields, domains, axis options | optional (`ComponentStore<PlotPayload>`) |
 | `SvgPayload` | parsed SVG tree and asset source metadata | optional (`ComponentStore<SvgPayload>`) |
@@ -475,7 +478,8 @@ remain the label→id boundary views for call sites outside `world/`.
    (`Clone`, `Debug`; `Serialize/Deserialize` behind `feature = "serde"` when
    it belongs in a snapshot).
 2. Choose the store: `RequiredStore<X>` if every entity must have it, otherwise
-   `ComponentStore<X>`. Add it to `World` and to `World::spawn` resize/populate.
+   `ComponentStore<X>`. Add it to `World` and to `for_each_store!` (the single
+   registration list used by `ensure_len`, `clear` and `spawn_replacing`).
 3. Add `EntityRef::x()` (and `EntityMut::x_mut()` when writable). Keep the
    accessor `#[inline]`.
 4. Remove the old field/table and its label lookup in the same change; update

@@ -252,6 +252,7 @@ claims compilation in an environment with FFmpeg uninstalled.
 | --- | --- |
 | Syntax or highlighting | Use the lossless tokenizer for lexical roles and the parser for contextual identifier and time-header ranges. Test the shared ranges, GUI, web UTF-16 offsets and LSP multiline tokens together. |
 | Runtime, layout or rendering | Render representative frames and review a storyboard; run the relevant render and example gates. |
+| Public engine API, benches or examples | Run `lint`, `ext-bench` and `examples` alongside `check`; `check` only compiles benches and examples, it does not execute their setup code. |
 | Demo or site scene | Review composition, clipping, cue timing and the final held frame. Use `check`, `storyboard`, `audit` and regression baselines; see [scene audit](audit.md). |
 | Site playback or fallback UI | Run `site-build` and `web-site-smoke` in their listed shells. Use `SMOKE_DEPTH=deep` for changes shared across work, lesson and technique pages. |
 | Hot path | Record `tools/quality/perf-bench.sh compare` evidence. This is a manual measurement, not a PR gate; see [performance evaluation](performance_evaluation.md). |

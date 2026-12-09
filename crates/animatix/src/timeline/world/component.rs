@@ -123,7 +123,8 @@ impl<C: Default + Clone> RequiredStore<C> {
 ///
 /// `sparse` maps an `EntityId` index to a position in `dense`/`ids`
 /// (`EMPTY` when absent). `dense` holds the values and `ids` the owning
-/// entity, both kept in insertion order so `iter()`/`iter_mut()` walk them
+/// entity. Both store entries in dense order: insertion order until `remove`
+/// swaps the last entry into the hole, so `iter()`/`iter_mut()` walk them
 /// directly. The sparse index stays aligned with `EntityStore` slots (grown by
 /// `ensure_len`, never shrunk except by `clear`), so `len()` is the slot count
 /// and `present()` is the number of components actually carried.
@@ -251,25 +252,28 @@ impl<C> ComponentStore<C> {
         self.sparse.get(id.index()).is_some_and(|&pos| pos != EMPTY)
     }
 
-    /// Iterate over `(EntityId, &C)` for present components, in insertion
-    /// order (not entity-id order). Use [`Self::iter_by_id`] when ascending id
-    /// order is required.
+    /// Iterate over `(EntityId, &C)` for present components, in dense order:
+    /// insertion order until a removal swaps the last entry into the hole (see
+    /// [`Self::remove`]). Use [`Self::iter_by_id`] when ascending id order is
+    /// required.
     pub fn iter(&self) -> impl Iterator<Item = (EntityId, &C)> + '_ {
         self.ids.iter().copied().zip(self.dense.iter())
     }
 
-    /// Iterate over `(EntityId, &mut C)` for present components, in insertion
-    /// order.
+    /// Iterate over `(EntityId, &mut C)` for present components, in dense order
+    /// (see [`Self::iter`]).
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (EntityId, &mut C)> + '_ {
         self.ids.iter().copied().zip(self.dense.iter_mut())
     }
 
     /// Iterate over `(EntityId, &C)` sorted ascending by entity id.
     ///
-    /// Allocates, so prefer [`Self::iter`] on hot paths; this is for cold,
-    /// order-observed callers.
-    pub fn iter_by_id(&self) -> Vec<(EntityId, &C)> {
-        let mut pairs: Vec<(EntityId, &C)> =
+    /// Returns a `SmallVec` so the common few-entry stores (transcripts,
+    /// containers, shadows) do not allocate per call; larger stores fall back to
+    /// the heap. Prefer [`Self::iter`] on engine frame paths; this is for
+    /// order-observed callers (carry, diagnostics, GUI lanes).
+    pub fn iter_by_id(&self) -> smallvec::SmallVec<[(EntityId, &C); 8]> {
+        let mut pairs: smallvec::SmallVec<[(EntityId, &C); 8]> =
             self.ids.iter().copied().zip(self.dense.iter()).collect();
         pairs.sort_by_key(|&(id, _)| id);
         pairs

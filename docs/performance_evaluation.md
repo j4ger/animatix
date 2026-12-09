@@ -335,7 +335,7 @@ writes a second keyframe at `#2s`, so plan/tier keyframe writes are included.
   iteration).
 - `storage/evaluate/<n>` — one `evaluate(0.5, 1920×1080)`; regression guard.
 - `storage/mutate/1000` — one `world_mut()` on the 1000-actor timeline, i.e. the
-  frame-cache invalidation baseline for a later epoch change.
+  frame-cache and shape-epoch invalidation path.
 
 ```bash
 cargo bench --locked -p animatix --bench build -- storage/
@@ -632,7 +632,9 @@ production hot path pays only a thread-local push/pop unless compiled out (see
 >    the layout positions).
 
 > **Round 2 (2026-09-04, later the same day): items 4/5 fixed + a real leak
-> found.** (a) **Vector-path Arc memo**: `evaluate_vector_paths` returns
+> found.** (The per-track `vector_paths_epoch` named in this historical round is
+> now the World-level `World::shape_epoch`; the measurements are unchanged.)
+> (a) **Vector-path Arc memo**: `evaluate_vector_paths` returns
 > `Arc<Vec<VelloPath>>` and memoizes the time-independent region (no
 > keyframes, or past the last keyframe where the evaluator returns the frozen
 > `last_value`) per track, guarded by a `vector_paths_epoch` bumped by

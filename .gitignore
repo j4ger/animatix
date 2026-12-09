@@ -27,6 +27,7 @@ target/
 *.pdb
 mutants.out*/
 /dhat-export.json
+/dhat-heap.json
 
 # Python and Node tooling caches.
 __pycache__/

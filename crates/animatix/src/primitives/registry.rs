@@ -208,8 +208,7 @@ mod tests {
             _modifiers: &[Modifier],
             _children: &[InlineItem],
         ) -> Result<(), Vec<Diagnostic>> {
-            let track_id = ctx.timeline.world.spawn(label, "Text");
-            ctx.timeline.world.rebuild_property_plan(track_id);
+            ctx.timeline.world.spawn(label, "Text");
             Ok(())
         }
 

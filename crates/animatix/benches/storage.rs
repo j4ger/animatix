@@ -4,8 +4,9 @@
 //! `benches/build_time.rs` builds four actors and `scaling.rs` measures
 //! evaluation, so neither sees the storage/build cost of a large mixed scene.
 //! These rows fill that gap. `storage/clone` is the clone footprint exposed to
-//! `Timeline: Clone`, and `storage/mutate/1000` is the invalidation baseline
-//! (one `world_mut` drops the frame cache) for a later epoch change.
+//! `Timeline: Clone`, and `storage/mutate/1000` guards the epoch-keyed memo
+//! invalidation path (one `world_mut` drops the frame cache and bumps the shape
+//! epoch).
 
 use std::hint::black_box;
 

@@ -44,6 +44,15 @@ fn carried_text_with_a_reveal_shows_its_final_state_at_the_next_scene_start() {
         panic!("fixture must build as a multi-scene composition");
     };
 
+    let scene_a = composition.scenes.get("SceneA").expect("SceneA exists");
+    let dims_a = scene_a.timeline.canvas_dimensions();
+    let pre_reveal = render(&mut renderer, &scene_a.timeline, 0.0, dims_a);
+    let pre_ink = dark_ink_in(&pre_reveal, 120, 140, dims_a.width.saturating_sub(120), 220);
+    assert!(
+        pre_ink < 10,
+        "the probe must read an unrevealed caption as empty; pre_ink={pre_ink}"
+    );
+
     let scene_b = composition.scenes.get("SceneB").expect("SceneB exists");
     let carried = scene_b.timeline.world().get_id("caption").expect("caption is carried");
     let text = scene_b.timeline.world().text(carried).expect("carried text tier");

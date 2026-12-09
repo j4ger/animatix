@@ -206,7 +206,6 @@ impl Primitive for NativePrimitiveAdapter {
         timeline
             .world
             .set_caps(track_id, animatix_core::builtins::caps_from_info(&self.info));
-        timeline.world.rebuild_property_plan(track_id);
         let Some(build) = self.build else {
             return Ok(());
         };

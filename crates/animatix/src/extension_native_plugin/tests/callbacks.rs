@@ -9,8 +9,7 @@ fn native_assignment_write_keyframe_writes_extension_slot() {
     let property_ids = HashMap::from([("glow".to_string(), id)]);
     let property_kinds =
         HashMap::from([("glow".to_string(), animatix_syntax::schema::PropertyValueKind::F32)]);
-    let caps = animatix_core::builtins::caps_for_type("Rect").unwrap_or_default();
-    let mut plan = crate::timeline::plan::PropertyPlan::for_actor(&caps, "Rect");
+    let mut plan = crate::timeline::plan::PropertyPlan::default();
     let mut host = NativeAssignmentHost {
         plan: &mut plan,
         property_ids: &property_ids,

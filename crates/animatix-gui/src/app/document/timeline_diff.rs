@@ -62,8 +62,11 @@ pub(crate) fn collect_per_property_keyframes(
     }
     result
 }
-/// Property lanes in display order, one per storage field, named as in
-/// [`collect_per_property_keyframes`].
+/// Property lanes in display order: a curated subset of the tier tracks, one
+/// per storage field. Completeness for keyframe ids comes from each tier's
+/// `for_each_track_lane`; adding a field here only adds a GUI lane.
+/// [`collect_per_property_keyframes`] is the source for the emitted keyframe
+/// times.
 const PROPERTY_LANES: &[(&str, ActorField)] = &[
     ("position", ActorField::Position),
     ("motion_offset", ActorField::MotionOffset),
@@ -90,6 +93,65 @@ const PROPERTY_LANES: &[(&str, ActorField)] = &[
     ("text_content", ActorField::TextContent),
     ("font_family", ActorField::FontFamily),
     ("font_size", ActorField::FontSize),
+];
+
+/// Tier tracks with no GUI display lane by design (internal geometry, gradients,
+/// reveal lanes, …). Every lane emitted by `for_each_track_lane` must appear
+/// here or in [`PROPERTY_LANES`]; `every_track_lane_is_classified_for_display`
+/// fails otherwise, so a new field cannot silently miss a decision.
+#[cfg(test)]
+const NO_DISPLAY_LANES: &[&str] = &[
+    "transform",
+    "placement_mode",
+    "position_binding",
+    "min_width",
+    "min_height",
+    "max_item_width",
+    "max_height",
+    "label_at",
+    "callout_target",
+    "callout_place",
+    "callout_standoff",
+    "callout_to_offset",
+    "connector_from",
+    "connector_to",
+    "connector_routing",
+    "connector_arrow",
+    "volume",
+    "hidden_stroke",
+    "dash_pattern",
+    "dash_offset",
+    "blend",
+    "fill_gradient",
+    "stroke_gradient",
+    "gradient_extend",
+    "gradient_space",
+    "morph_options",
+    "from_anchor",
+    "to_anchor",
+    "corner_radius",
+    "font_weight",
+    "font_style",
+    "line_height",
+    "letter_spacing",
+    "word_spacing",
+    "text_max_width",
+    "text_align",
+    "text_anchor",
+    "overflow",
+    "language",
+    "text_paths",
+    "char_progress",
+    "wipe_reveal",
+    "wipe_direction",
+    "split_reverse",
+    "ascent",
+    "descent",
+    "baseline",
+    "split_by",
+    "split_stagger",
+    "split_offset_y",
+    "split_mask",
 ];
 /// Read keyframe times from the supplied World tiers, or the entity field view
 /// for other fields.
@@ -560,8 +622,21 @@ mod tests {
         assert_eq!(names.len(), lane_count, "lane names must be unique");
 
         // Every keyframed property that owns a display lane matches the typed
-        // collector. Keyframed tier fields outside `PROPERTY_LANES` (e.g.
-        // `dash_pattern`) have no display lane by design.
+        // collector. Projection/effect lanes are not tier tracks; tier fields
+        // outside `PROPERTY_LANES` must be classified in `NO_DISPLAY_LANES`.
+        let mut tier_lanes = std::collections::BTreeSet::new();
+        timeline.world().geometry(id).for_each_track_lane(&mut |name, _| {
+            tier_lanes.insert(name);
+        });
+        timeline.world().style(id).for_each_track_lane(&mut |name, _| {
+            tier_lanes.insert(name);
+        });
+        timeline.world().shape_or_default(id).for_each_track_lane(&mut |name, _| {
+            tier_lanes.insert(name);
+        });
+        timeline.world().text_or_default(id).for_each_track_lane(&mut |name, _| {
+            tier_lanes.insert(name);
+        });
         for (property, times) in collect_per_property_keyframes(
             timeline.world().geometry(id),
             timeline.world().style(id),
@@ -569,7 +644,14 @@ mod tests {
             timeline.world().text_or_default(id),
             None,
         ) {
+            if !tier_lanes.contains(property.as_str()) {
+                continue;
+            }
             if !PROPERTY_LANES.iter().any(|(name, _)| *name == property) {
+                assert!(
+                    NO_DISPLAY_LANES.contains(&property.as_str()),
+                    "keyframed property '{property}' has no display lane and is not classified internal"
+                );
                 continue;
             }
             let lane = lanes
@@ -585,6 +667,41 @@ mod tests {
             .find(|(name, _)| *name == "rotation")
             .expect("rotation lane must exist for a Rect");
         assert!(rotation.1.is_empty(), "unkeyframed rotation lane must be empty");
+    }
+
+    #[test]
+    fn every_track_lane_is_classified_for_display() {
+        use std::collections::BTreeSet;
+
+        let mut seen = BTreeSet::new();
+        animatix::timeline::animation_track::GeometryTracks::default().for_each_track_lane(
+            &mut |name, _| {
+                seen.insert(name);
+            },
+        );
+        animatix::timeline::animation_track::StyleTracks::default().for_each_track_lane(
+            &mut |name, _| {
+                seen.insert(name);
+            },
+        );
+        animatix::timeline::animation_track::ShapeTracks::default().for_each_track_lane(
+            &mut |name, _| {
+                seen.insert(name);
+            },
+        );
+        animatix::timeline::animation_track::TextTracks::default().for_each_track_lane(
+            &mut |name, _| {
+                seen.insert(name);
+            },
+        );
+
+        for name in seen {
+            assert!(
+                PROPERTY_LANES.iter().any(|(property, _)| *property == name)
+                    || NO_DISPLAY_LANES.contains(&name),
+                "track lane '{name}' must get a display lane or be classified in NO_DISPLAY_LANES"
+            );
+        }
     }
 
     #[test]

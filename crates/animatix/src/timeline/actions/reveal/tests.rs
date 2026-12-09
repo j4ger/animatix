@@ -31,8 +31,7 @@ impl Primitive for TextExt {
         _modifiers: &[crate::ast::Modifier],
         _children: &[crate::ast::InlineItem],
     ) -> Result<(), Vec<Diagnostic>> {
-        let track_id = ctx.timeline.world.spawn(label, "Rect");
-        ctx.timeline.world.rebuild_property_plan(track_id);
+        ctx.timeline.world.spawn(label, "Rect");
         Ok(())
     }
 }

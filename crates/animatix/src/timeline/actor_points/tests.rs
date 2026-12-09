@@ -125,6 +125,50 @@ fn anchor_center_is_zero_extent_in_canvas_and_projected_through_model_spaces() {
 }
 
 #[test]
+fn polygon_centroid_memo_is_dropped_when_the_world_epoch_moves() {
+    use crate::timeline::Easing;
+
+    let source = r#"
+#0s
+tri: Polygon, points: {(-30, 0), (30, 0), (0, 30)}, at: (0, 0)
+tri.points = {(-30, 0), (30, 0), (0, 30)}
+"#;
+    let (ast, errors) = animatix_syntax::parser::parse_source(source);
+    assert!(errors.is_empty(), "{errors:?}");
+    let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
+    assert!(
+        !report.diagnostics.iter().any(|diag| diag.is_error()),
+        "{:?}",
+        report.diagnostics
+    );
+    let mut timeline = report.output;
+    let id = timeline.world.get_id("tri").expect("tri");
+    assert_eq!(
+        timeline.world.caps(id).shape,
+        Some(crate::timeline::ShapeKind::Polygon),
+        "fixture must be a polygon"
+    );
+    let shape = timeline.world.shape(id).expect("shape tier");
+    assert!(shape.points.is_some(), "fixture must carry a points track");
+
+    let before = timeline.local_area_centroid(id, 0).expect("centroid");
+    // `world_mut()` bumps the shape epoch before the write, so the memo below
+    // must be recomputed rather than served from the old epoch.
+    timeline
+        .world_mut()
+        .shape
+        .get_mut(id)
+        .expect("shape tier")
+        .points
+        .as_mut()
+        .expect("points track")
+        .add_keyframe(0, vec![[-60.0, 0.0], [60.0, 0.0], [0.0, 60.0]], Easing::Linear);
+    let after = timeline.local_area_centroid(id, 0).expect("centroid");
+
+    assert_ne!(before, after, "the polygon centroid memo must follow the world epoch");
+}
+
+#[test]
 fn polygon_centroid_is_area_weighted_and_independent_of_winding() {
     let triangle = [[0.0, 0.0], [90.0, 0.0], [0.0, 60.0]];
     let reverse = [triangle[0], triangle[2], triangle[1]];

@@ -33,7 +33,6 @@ fn enum_boundary_callout_place_roundtrips() {
 fn tagged_property_routes_through_actor_plan() {
     let mut timeline = crate::timeline::Timeline::new();
     let id = timeline.world_mut().spawn("test", "Rect");
-    timeline.world_mut().rebuild_property_plan(id);
     let field = ActorField::Tagged("legend_title");
     timeline.world_mut().write_property_field(
         id,
@@ -70,7 +69,6 @@ fn tagged_property_routes_through_actor_plan() {
 fn property_plan_slot_writes_and_reads_without_string_lookup() {
     let mut timeline = crate::timeline::Timeline::new();
     let id = timeline.world_mut().spawn("test", "Rect");
-    timeline.world_mut().rebuild_property_plan(id);
     let position = crate::timeline::property_id("position").expect("position is registered");
 
     assert!(write_property_plan_slot(

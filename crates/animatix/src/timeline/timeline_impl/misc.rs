@@ -89,10 +89,10 @@ impl Timeline {
         // every mutation funnels through here, so this single line restores
         // fresh-build semantics for the env pool.
         *self.env_pool.borrow_mut() = None;
-        // Shape memos (vector-path Arc sharing, the polygon centroid and the
-        // `shape_type` switch verdict) key on one World epoch: every mutation
-        // funnels through this invalidation, so the single bump is the whole
-        // memo-invalidation point (no per-entity loop).
+        // Shape memos (vector-path Arc sharing, the polygon centroid, the
+        // `shape_type` switch verdict and the shape-command memo) key on one
+        // World epoch: every mutation funnels through this invalidation, so the
+        // single bump is the whole memo-invalidation point (no per-entity loop).
         self.world.bump_shape_epoch();
     }
 

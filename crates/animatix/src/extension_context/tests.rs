@@ -43,12 +43,12 @@ impl Primitive for Gauge {
         _children: &[crate::ast::InlineItem],
     ) -> Result<(), Vec<Diagnostic>> {
         let track_id = ctx.timeline.world.spawn(label, "Gauge");
-        // The fixture historically claimed the `Text` kind so its plan carries
-        // text slots; override caps while keeping the extension's own actor type.
+        // The fixture claims the `Text` caps so text-kind properties remain
+        // applicable (and get their text defaults) on the extension actor; the
+        // plan itself is lazy and only stores slots that are actually written.
         ctx.timeline
             .world
             .set_caps(track_id, animatix_core::builtins::caps_for_type("Text").unwrap_or_default());
-        ctx.timeline.world.rebuild_property_plan(track_id);
         Ok(())
     }
 

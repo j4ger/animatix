@@ -524,6 +524,23 @@ mod tests {
         );
     }
 
+    #[test]
+    fn type_change_does_not_prune_a_written_slot() {
+        let mut plan = PropertyPlan::default();
+        let id = animatix_syntax::schema::PropertyId(999);
+        plan.ensure_slot(id, PropertyKind::String)
+            .track
+            .add_keyframe(0, PropertyValue::String("kept".to_string()));
+        let caps = animatix_core::builtins::caps_for_type("Ellipse").expect("Ellipse is built in");
+
+        plan.rebuild_for(&caps, "Ellipse");
+
+        assert!(
+            plan.get(id).is_some(),
+            "a type change must not prune authored data; the schema decides whether it is read"
+        );
+    }
+
     #[cfg(feature = "serde")]
     #[test]
     fn property_plan_serde_round_trip() {
