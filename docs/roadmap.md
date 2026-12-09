@@ -593,6 +593,19 @@ frame cost. Use the text benchmarks described in
   cache already proves the required vello pattern (render each subtree into a
   temp scene, append in authored order).
 
+### 3b. Timeline storage follow-ups (trigger-gated)
+
+The 2026-12 storage tightening left three refactors unstarted because their
+triggers did not fire:
+
+- Split `GeometryTracks`/`StyleTracks` into sparse components only when a real
+  scene shows those tiers above 30% of live heap bytes. In the mixed storage
+  fixture they are far below that; text and plot caches dominate.
+- Move `shape_memos` off `World` only if allocation profiling shows the
+  per-entity `Box` is material (roughly 200 B × N on the current fixture).
+- `World: Sync` and frame-parallel evaluation stay deferred under section 3;
+  do not separate the shape epoch from `World` before that trigger fires.
+
 ### 4. Slot-table frame environment for arbitrary values (deep IR change)
 
 - **Scope**: `modifier_runtime/ir` lowering, `env/`, `property_engine`.

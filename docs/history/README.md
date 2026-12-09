@@ -26,6 +26,7 @@ mixed history and open work). Split into monthly volumes on 2026-10-29; the old
 | [`2026-09.md`](2026-09.md) | September 2026 | 21 entries |
 | [`2026-10.md`](2026-10.md) | October 2026 | 31 entries |
 | [`2026-11.md`](2026-11.md) | November 2026 | 21 sections |
+| [`2026-12.md`](2026-12.md) | December 2026 | 1 entry |
 
 ## August 2026 — [`2026-08.md`](2026-08.md)
 
@@ -115,6 +116,10 @@ mixed history and open work). Split into monthly volumes on 2026-10-29; the old
 The dated focused records in `history/2026-11-15-*.md` and
 `history/2026-11-16-*.md` are additional evidence files; they are not headings
 inside the monthly volume.
+
+## December 2026 — [`2026-12.md`](2026-12.md)
+
+- Timeline storage tightening after the ECS v2 review (2026-12-09)
 
 ## Themes
 
