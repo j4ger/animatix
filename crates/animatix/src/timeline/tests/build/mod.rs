@@ -7,6 +7,7 @@ mod declaration_tail;
 mod format;
 mod graph;
 mod opacity_lifecycle;
+mod property_plan;
 mod ranges;
 mod sequences;
 mod support;

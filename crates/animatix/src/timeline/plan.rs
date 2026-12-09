@@ -58,14 +58,27 @@ impl PropertyPlan {
         self.slots.is_empty()
     }
 
-    /// Copy slots that are not part of a freshly rebuilt built-in plan.
+    /// Merge authored tracks from a previous plan into this freshly rebuilt one.
     ///
-    /// Actor re-declarations rebuild the common-property plan, but extension
-    /// properties must survive so keyframes and always-blocks keep working.
-    pub fn preserve_extension_slots(&mut self, previous: &PropertyPlan) {
+    /// Actor re-declarations rebuild the common-property plan. The rebuild
+    /// pre-creates an empty slot for every applicable property, so copying only
+    /// missing slots would drop every authored keyframe on a plan-backed
+    /// built-in property. Instead, non-empty previous tracks are carried over:
+    /// into an existing empty slot, or into a new extension slot when the id is
+    /// absent from the rebuilt plan. A track the rebuild already populated wins.
+    pub fn merge_previous_tracks(&mut self, previous: &PropertyPlan) {
         for slot in &previous.slots {
-            if self.get(slot.id).is_none() {
-                self.ensure_slot(slot.id, slot.kind).track = slot.track.clone();
+            if slot.track.is_empty() {
+                continue;
+            }
+            match self.get_mut(slot.id) {
+                Some(current) if current.track.is_empty() => {
+                    current.track = slot.track.clone();
+                },
+                Some(_) => {}, // The rebuilt track already has authored keyframes.
+                None => {
+                    self.ensure_slot(slot.id, slot.kind).track = slot.track.clone();
+                },
             }
         }
     }
@@ -73,7 +86,8 @@ impl PropertyPlan {
     /// Build the default plan for an actor from the property registry.
     ///
     /// A slot's kind comes from the registry binding; slots are appended for
-    /// every applicable property and addressed by `PropertyId`.
+    /// every applicable property and addressed by `PropertyId`. Re-declaration
+    /// merges existing tracks in afterwards via [`Self::merge_previous_tracks`].
     ///
     /// `legend` and `callout_place` are skipped: neither is stored in a plan
     /// slot (the former lives in the tagged tier as a sum, the latter in the
@@ -431,6 +445,11 @@ impl DynTrack {
         insert_dyn_track!(self, time_ms, value, easing)
     }
 
+    /// Returns `true` when the track has no storage or no keyframes.
+    pub fn is_empty(&self) -> bool {
+        with_dyn_track!(self, true, |track| track.keyframes.is_empty())
+    }
+
     /// Sample the track at `time_ms`, or `None` when the track has no storage.
     pub fn sample(&self, time_ms: u64) -> Option<PropertyValue> {
         sample_dyn_track!(self, time_ms)
@@ -477,14 +496,15 @@ impl DynTrack {
 }
 
 impl PropertyPlan {
-    /// Rebuild in place from an actor identity, preserving extension slots.
+    /// Rebuild in place from an actor identity, merging existing tracks.
     ///
     /// This is the storage-independent form of the rebuild: callers that own a
-    /// `PropertyPlan` directly can refresh it after a capability/type change.
+    /// `PropertyPlan` directly can refresh it after a capability/type change
+    /// without losing keyframes already authored on the actor.
     pub fn rebuild_for(&mut self, caps: &animatix_core::caps::ActorCaps, actor_type: &str) {
         let previous = std::mem::take(self);
         *self = Self::for_actor(caps, actor_type);
-        self.preserve_extension_slots(&previous);
+        self.merge_previous_tracks(&previous);
     }
 }
 
@@ -535,6 +555,25 @@ mod tests {
         assert_eq!(
             plan.get(id).and_then(|slot| slot.track.sample(0)),
             Some(PropertyValue::String("ext".to_string()))
+        );
+    }
+
+    #[test]
+    fn rebuild_for_keeps_extension_slot_track() {
+        let mut timeline = crate::timeline::Timeline::new();
+        let entity = timeline.world_mut().spawn("box", "Rect");
+        let caps = timeline.world().caps(entity);
+        let mut plan = PropertyPlan::for_actor(&caps, "Rect");
+        let id = animatix_syntax::schema::PropertyId(999);
+        let slot = plan.ensure_slot(id, PropertyKind::String);
+        assert!(slot.track.add_keyframe(0, PropertyValue::String("ext".to_string())).is_some());
+
+        plan.rebuild_for(&caps, "Rect");
+
+        assert_eq!(
+            plan.get(id).and_then(|slot| slot.track.sample(0)),
+            Some(PropertyValue::String("ext".to_string())),
+            "extension keyframes must survive a plan rebuild"
         );
     }
 
