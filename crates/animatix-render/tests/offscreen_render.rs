@@ -24,6 +24,9 @@ mod filter_region_contract;
 #[path = "offscreen_render/audit_paint_contract.rs"]
 mod audit_paint_contract;
 
+#[path = "offscreen_render/carried_text_reveal.rs"]
+mod carried_text_reveal;
+
 #[path = "offscreen_render/paint_picking.rs"]
 mod paint_picking;
 #[path = "offscreen_render/spatial_depth.rs"]
