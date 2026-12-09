@@ -153,6 +153,23 @@ fn test_keyframe_times_s_includes_plot_param_tracks() {
     assert!(times.contains(&2.0));
 }
 
+/// `max_item_width` is a geometry lane; an actor animated only through it must
+/// still report a duration and count as animated.
+#[test]
+fn test_max_item_width_drives_keyframe_time_and_animation_scan() {
+    let timeline = build_timeline(
+        r#"
+#0s
+box: Rect, size: (100, 40)
+#2s
+box: Rect, max_item_width: 300
+"#,
+    );
+    let id = timeline.world.get_id("box").expect("box");
+    assert_eq!(timeline.world().max_keyframe_time(id), Some(2000));
+    assert!(timeline.world().has_any_keyframes(id));
+}
+
 #[test]
 fn test_keyframe_times_s_empty_when_no_keyframes() {
     let timeline = keyframe_times_s_timeline();
