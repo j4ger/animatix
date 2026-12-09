@@ -778,6 +778,105 @@ fn legacy_carry_bag_without_tagged_key_deserializes() {
     );
 }
 
+/// Every carried tier track must hold exactly one keyframe at t=0, otherwise a
+/// tracked value keeps replaying from its source keyframes in the successor.
+fn assert_carried_single_keyframe_at_zero<T: crate::timeline::property_track::Interpolate>(
+    track: &Option<PropertyTrack<T>>,
+    label: &str,
+) {
+    let track = track.as_ref().unwrap_or_else(|| panic!("{label} must be carried"));
+    assert_eq!(track.keyframes.len(), 1, "{label} must collapse to one keyframe");
+    assert_eq!(
+        track.keyframes.iter().next().map(|(time, _)| *time),
+        Some(0),
+        "{label} must sit at t=0"
+    );
+}
+
+/// End-to-end carry over the lanes whose animation used to survive the
+/// collapse as multiple keyframes: gradients, connector endpoints, the layout
+/// item cap and the text split stagger.
+#[test]
+fn carry_collapses_gradient_connector_layout_and_split_tracks() {
+    let report = crate::test_support::build(
+        r##"
+config { canvas_size: (640, 360) }
+#0s
+a: Rect, size: (40, 40), at: (100, 180)
+b: Rect, size: (40, 40), at: (500, 180)
+card: Rect, size: (200, 100), at: (320, 80), max_item_width: 100,
+  fill_gradient: linear(90, {hex_color("ff0000"), hex_color("0000ff")})
+wire: Connector, from: a.right, to: b.left, routing: "elbow", arrow: true
+caption: Text, text: "one two", font_size: 24, at: (320, 260)
+#1s
+card.max_item_width = 300 [1s]
+card.fill_gradient = radial((0.5, 0.5), 0.4, {(0%, hex_color("ff0000")), (100%, hex_color("0000ff"))}) [1s]
+wire.from = b.left
+wire.to = a.right
+reveal_in(target: caption, by: word, stagger: 200ms, ease: ease_out, duration: 1s)
+"##,
+    );
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    let mut source = report.output;
+    for label in ["card", "wire", "caption"] {
+        source.set_persistence_flag(label, true);
+    }
+
+    // The values really are away from their t=0 state at the carry time.
+    let card_id = source.world.get_id("card").expect("card");
+    let card_geometry = source.world.geometry(card_id);
+    let max_item_width = card_geometry.max_item_width.as_ref().expect("max_item_width");
+    assert_ne!(max_item_width.evaluate(1500), max_item_width.evaluate(0));
+    let wire_id = source.world.get_id("wire").expect("wire");
+    let wire_geometry = source.world.geometry(wire_id);
+    let connector_from = wire_geometry.connector_from.as_ref().expect("connector_from");
+    assert_ne!(connector_from.evaluate(1500), connector_from.evaluate(0));
+    let caption_id = source.world.get_id("caption").expect("caption");
+    let caption_text = source.world.text(caption_id).expect("text tier");
+    let split_stagger = caption_text.split_stagger.as_ref().expect("split_stagger");
+    assert_ne!(split_stagger.evaluate(1500), split_stagger.evaluate(0));
+
+    let bag = source.compute_carry_bag(1500, true);
+
+    let card = bag.entries.get("card").expect("card carried");
+    assert_carried_single_keyframe_at_zero(&card.geometry.max_item_width, "max_item_width");
+    assert_carried_single_keyframe_at_zero(&card.style.fill_gradient, "fill_gradient");
+
+    let wire = bag.entries.get("wire").expect("wire carried");
+    assert_carried_single_keyframe_at_zero(&wire.geometry.connector_from, "connector_from");
+    assert_carried_single_keyframe_at_zero(&wire.geometry.connector_to, "connector_to");
+
+    let caption = bag.entries.get("caption").expect("caption carried");
+    assert_carried_single_keyframe_at_zero(&caption.text.split_stagger, "split_stagger");
+
+    let mut dest = Timeline::new();
+    dest.inject_carry_bag(&bag, &source, 0, [1280.0, 720.0], &mut Vec::new());
+
+    let card_id = dest.world.get_id("card").expect("card injected");
+    assert_carried_single_keyframe_at_zero(
+        &dest.world.geometry(card_id).max_item_width,
+        "injected max_item_width",
+    );
+    assert_carried_single_keyframe_at_zero(
+        &dest.world.style(card_id).fill_gradient,
+        "injected fill_gradient",
+    );
+
+    let wire_id = dest.world.get_id("wire").expect("wire injected");
+    assert_carried_single_keyframe_at_zero(
+        &dest.world.geometry(wire_id).connector_from,
+        "injected connector_from",
+    );
+    assert_carried_single_keyframe_at_zero(
+        &dest.world.geometry(wire_id).connector_to,
+        "injected connector_to",
+    );
+
+    let caption_id = dest.world.get_id("caption").expect("caption injected");
+    let caption_text = dest.world.text(caption_id).expect("injected text tier");
+    assert_carried_single_keyframe_at_zero(&caption_text.split_stagger, "injected split_stagger");
+}
+
 #[test]
 fn carry_bag_carries_caps_meta_and_child_order() {
     use crate::timeline::{ContainerMetadata, LayoutType, PropertyTrack};
