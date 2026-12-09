@@ -131,9 +131,6 @@ card: Filter, corner_radius: 20
     let ids: Vec<_> = chain.stages.iter().map(|stage| stage.kind.as_str()).collect();
     assert_eq!(ids, ["ColorGrade", "Blur"]);
     assert_eq!(chain.build_chain(0).instances.len(), 1);
-    let plan = timeline.world.property_plan(card);
-    assert!(plan.get(crate::timeline::property_id("corner_radius").unwrap()).is_some());
-    assert!(plan.get(crate::timeline::property_id("bounds").unwrap()).is_none());
 
     timeline.set_persistence_flag("card", true);
     let bag = timeline.compute_carry_bag(1000, true);

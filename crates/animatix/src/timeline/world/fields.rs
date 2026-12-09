@@ -57,7 +57,7 @@ pub struct TrackFieldsMut<'a> {
     /// Image payload.
     pub image_payload: Option<&'a mut ImagePayload>,
     /// Actor label (diagnostics).
-    pub label: String,
+    pub label: &'a str,
     /// Capability projection for this entity.
     pub caps: ActorCaps,
     /// Registry-derived property plan for this entity.
@@ -87,12 +87,11 @@ impl World {
 
     /// Assemble the mutable tier bundle for `id`, when the entity exists.
     pub fn fields_mut(&mut self, id: EntityId) -> Option<TrackFieldsMut<'_>> {
-        self.ensure_len();
-        let label = self.label(id).unwrap_or("").to_string();
-        let caps = self.caps(id);
         if !self.tracks.exists(id) {
             return None;
         }
+        let label = self.tracks.get_label(id).unwrap_or("");
+        let caps = self.caps(id);
         Some(TrackFieldsMut {
             geometry: self.geometry.try_get_mut(id),
             style: self.style.try_get_mut(id),

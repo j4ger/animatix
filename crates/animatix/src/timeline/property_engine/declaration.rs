@@ -304,6 +304,11 @@ fn write_tagged_plan_slot(
         let kind = plan
             .get(id)
             .map(|slot| slot.kind)
+            .or_else(|| {
+                crate::timeline::property_registry::property_schema_by_id(id).map(|schema| {
+                    crate::timeline::plan::property_kind_from_value_type(schema.value_type)
+                })
+            })
             .unwrap_or(crate::timeline::PropertyKind::Generic);
         // A first lift interpolates from the receiving plane even when its
         // declaration omitted elevation. Allocate this seed only on first use.

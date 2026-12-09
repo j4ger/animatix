@@ -181,7 +181,8 @@ pub(crate) fn transform_property_reads() -> &'static TransformPropertyReads {
 ///
 /// Mirrors the guard in [`crate::timeline::World::read_property_value`]:
 /// `legend` and `callout_place` are tagged but have dedicated storage, so they
-/// are deliberately excluded from plan reads (see `PropertyPlan::for_actor`).
+/// are deliberately excluded from plan reads (and plan writes skip them too,
+/// so they never gain a slot).
 fn plan_slot_id(
     field: &ActorField,
     ids: &std::collections::HashMap<&'static str, animatix_syntax::schema::PropertyId>,

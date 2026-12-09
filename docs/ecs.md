@@ -173,7 +173,7 @@ Rules:
 | `ShapeTracks` | shape type, from/to and named endpoint tracks, arc, points, commands, vector paths | optional (`ComponentStore<ShapeTracks>`; falls back to `default_shape`) |
 | `TextTracks` | text content, typography, paths, metrics, split reveal | optional (`ComponentStore<TextTracks>`; falls back to `default_text`) |
 | `HighlightTracks` | `Math` highlight color/opacity/padding/radius/blend and per-term highlights | optional (`ComponentStore<HighlightTracks>`; falls back to `default_highlight`) |
-| `PropertyPlan` | extension/registry property slots | every entity (`RequiredStore<PropertyPlan>`) |
+| `PropertyPlan` | plan-backed (`Tagged`) property slots, created on first write; an absent slot reads the schema default | every entity (`RequiredStore<PropertyPlan>`) |
 | `TaggedTracksComponent` | tagged-union property tracks by canonical name | every entity (`RequiredStore<TaggedTracksComponent>`) |
 | `PlotPayload` | plot curves, surfaces, fields, domains, axis options | optional (`ComponentStore<PlotPayload>`) |
 | `SvgPayload` | parsed SVG tree and asset source metadata | optional (`ComponentStore<SvgPayload>`) |

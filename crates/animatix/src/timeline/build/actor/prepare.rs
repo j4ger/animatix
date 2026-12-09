@@ -356,16 +356,8 @@ impl Timeline {
         // Set parent identity before checking layout children. Do not create a
         // childless actor early; that would hide its first-declaration status.
         if !children.is_empty() {
-            let new_filter = ty == "Filter"
-                && self.world.get_id(label).is_none_or(|id| self.world.actor_type(id) != ty);
             let track_id = self.world.spawn(label, ty);
             self.world.set_declared_identity(track_id, ty);
-            // A new Filter's child declarations can select backdrop input
-            // before the mode-specific plan is installed.
-            if !new_filter {
-                let track_caps = self.world.caps(track_id);
-                self.world.property_plan.get_mut(track_id).rebuild_for(&track_caps, ty);
-            }
         }
     }
 

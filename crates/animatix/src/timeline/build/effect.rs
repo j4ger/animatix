@@ -177,7 +177,6 @@ impl Timeline {
             let caps = animatix_core::builtins::backdrop_filter_caps();
             self.world.set_caps(id, caps);
             self.world.ensure_shape(id);
-            self.world.property_plan.get_mut(id).rebuild_for(&caps, "Filter");
             return true;
         };
         diagnostics.push(

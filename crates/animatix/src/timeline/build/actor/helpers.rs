@@ -98,7 +98,6 @@ impl Timeline {
         }
         self.world.set_declared_identity(track_id, ty);
         let caps = self.world.caps(track_id);
-        self.world.property_plan.get_mut(track_id).rebuild_for(&caps, ty);
         if let Some(span) = decl_span
             && self.world.decl_span.get(track_id).is_none()
         {

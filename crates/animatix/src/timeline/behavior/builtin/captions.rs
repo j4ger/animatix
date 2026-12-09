@@ -44,11 +44,9 @@ pub fn build_extra_cue(
     timeline.add_node(label.to_string(), parent_label);
     let track_id = timeline.world.spawn(label, "Cue");
     timeline.world.set_first_seen(track_id, time_ms as u64);
-    // `Cue` bypasses the generic actor-declaration path, so its property plan
-    // is still empty. Rebuild it before writing, or `caption_cue` samples every
-    // property from a missing slot and start/end stay at their 0 defaults.
-    let caps = timeline.world.caps(track_id);
-    timeline.world.property_plan.get_mut(track_id).rebuild_for(&caps, "Cue");
+    // `Cue` bypasses the generic actor-declaration path. Its plan is lazy:
+    // the `start`/`end` writes below create the slots that `caption_cue`
+    // samples.
     timeline.world.ensure_text(track_id);
 
     for prop in props {

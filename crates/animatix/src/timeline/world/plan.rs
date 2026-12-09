@@ -15,14 +15,12 @@ impl World {
         self.property_plan.get_mut(id)
     }
 
-    /// Rebuild an entity's plan from its identity, merging existing tracks.
-    pub fn rebuild_property_plan(&mut self, id: EntityId) {
-        let caps = self.caps(id);
-        let actor_type = self.actor_types.get(id).clone();
-        let mut plan = crate::timeline::plan::PropertyPlan::for_actor(&caps, &actor_type);
-        plan.merge_previous_tracks(self.property_plan.get(id));
-        *self.property_plan.get_mut(id) = plan;
-    }
+    /// Rebuild an entity's plan from its identity.
+    ///
+    /// The plan is lazy: slots are created on the first write, so there is
+    /// nothing to project or merge here. This is a no-op; previously written
+    /// slots persist unchanged.
+    pub fn rebuild_property_plan(&mut self, _id: EntityId) {}
 }
 
 #[cfg(test)]
@@ -33,13 +31,24 @@ mod tests {
     fn world_property_plan_rebuilds() {
         let mut timeline = Timeline::new();
         let id = timeline.world_mut().spawn("box", "Rect");
-        timeline.world_mut().rebuild_property_plan(id);
         assert!(
-            timeline
-                .world()
-                .property_plan(id)
-                .get(crate::timeline::property_registry::property_id("opacity").expect("opacity"))
-                .is_some()
+            timeline.world().property_plan(id).is_empty(),
+            "a freshly spawned actor's plan starts empty"
+        );
+
+        timeline.world_mut().rebuild_property_plan(id);
+
+        // A write creates exactly the slot for the written property.
+        let opacity = crate::timeline::property_registry::property_id("opacity").expect("opacity");
+        timeline
+            .world_mut()
+            .property_plan_mut(id)
+            .ensure_slot(opacity, crate::timeline::PropertyKind::F32)
+            .track
+            .add_keyframe(0, crate::timeline::PropertyValue::F32(0.5));
+        assert!(
+            timeline.world().property_plan(id).get(opacity).is_some(),
+            "a write creates the slot"
         );
     }
 }

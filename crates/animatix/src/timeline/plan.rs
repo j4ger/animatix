@@ -10,7 +10,7 @@ use animatix_syntax::schema::{PropertyId, PropertyValueKind};
 use serde::{Deserialize, Serialize};
 
 use crate::easing::Easing;
-use crate::timeline::property_registry::{PROPERTY_REGISTRY, ValueType};
+use crate::timeline::property_registry::ValueType;
 use crate::timeline::property_track::PropertyTrack;
 use crate::timeline::{ActorCaps, PropertyValue};
 
@@ -34,7 +34,7 @@ pub struct PropertySlot {
     pub track: DynTrack,
 }
 
-/// A compact per-actor property plan built once at compile time.
+/// A compact per-actor property plan, populated lazily on first write.
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct PropertyPlan {
@@ -58,63 +58,15 @@ impl PropertyPlan {
         self.slots.is_empty()
     }
 
-    /// Merge authored tracks from a previous plan into this freshly rebuilt one.
+    /// Build the default (empty) plan for an actor.
     ///
-    /// Actor re-declarations rebuild the common-property plan. The rebuild
-    /// pre-creates an empty slot for every applicable property, so copying only
-    /// missing slots would drop every authored keyframe on a plan-backed
-    /// built-in property. Instead, non-empty previous tracks are carried over:
-    /// into an existing empty slot, or into a new extension slot when the id is
-    /// absent from the rebuilt plan. A track the rebuild already populated wins.
-    pub fn merge_previous_tracks(&mut self, previous: &PropertyPlan) {
-        for slot in &previous.slots {
-            if slot.track.is_empty() {
-                continue;
-            }
-            match self.get_mut(slot.id) {
-                Some(current) if current.track.is_empty() => {
-                    current.track = slot.track.clone();
-                },
-                Some(_) => {}, // The rebuilt track already has authored keyframes.
-                None => {
-                    self.ensure_slot(slot.id, slot.kind).track = slot.track.clone();
-                },
-            }
-        }
-    }
-
-    /// Build the default plan for an actor from the property registry.
-    ///
-    /// A slot's kind comes from the registry binding; slots are appended for
-    /// every applicable property and addressed by `PropertyId`. Re-declaration
-    /// merges existing tracks in afterwards via [`Self::merge_previous_tracks`].
-    ///
-    /// `legend` and `callout_place` are skipped: neither is stored in a plan
-    /// slot (the former lives in the tagged tier as a sum, the latter in the
-    /// typed `CalloutPlace` track), so a slot for them would stay empty forever
-    /// and be serialized into every persisted plan.
-    pub fn for_actor(caps: &ActorCaps, actor_type: &str) -> Self {
-        let slots = PROPERTY_REGISTRY
-            .iter()
-            .filter(|schema| schema.applicable.includes(caps, actor_type))
-            .filter(|schema| {
-                !matches!(
-                    schema.field_for_actor(caps, actor_type),
-                    crate::timeline::property_registry::ActorField::Tagged("legend")
-                        | crate::timeline::property_registry::ActorField::Tagged("callout_place")
-                )
-            })
-            .filter_map(|schema| {
-                let id = crate::timeline::property_id(schema.name)?;
-                let kind = property_kind_from_value_type(schema.value_type);
-                Some(PropertySlot {
-                    id,
-                    kind,
-                    track: DynTrack::empty(kind),
-                })
-            })
-            .collect();
-        Self::new(slots)
+    /// The plan is lazy: a slot is created on the first write to a property (via
+    /// [`Self::ensure_slot`]), and an absent slot reads that property's schema
+    /// default at frame time. There is therefore nothing to project from the
+    /// registry here — a freshly spawned actor starts empty, and re-declaration
+    /// needs no merge step because previously written slots simply persist.
+    pub fn for_actor(_caps: &ActorCaps, _actor_type: &str) -> Self {
+        Self::default()
     }
 
     /// Look up a slot by stable id.
@@ -135,8 +87,8 @@ impl PropertyPlan {
 
     /// Get a slot by id, creating it with the requested kind if missing.
     ///
-    /// This is the extension entry point for properties that are not present
-    /// in the built-in registry.
+    /// This is the write entry point: built-in tagged properties and extension
+    /// properties both create their slot here on first write.
     pub fn ensure_slot(&mut self, id: PropertyId, kind: PropertyKind) -> &mut PropertySlot {
         match self.slots.binary_search_by_key(&id, |slot| slot.id) {
             Ok(index) => &mut self.slots[index],
@@ -250,7 +202,7 @@ impl PropertyPlan {
 }
 
 /// Map a registry value type to the finite dynamic track kind.
-fn property_kind_from_value_type(value_type: ValueType) -> PropertyKind {
+pub(crate) fn property_kind_from_value_type(value_type: ValueType) -> PropertyKind {
     match value_type {
         ValueType::F32 => PropertyKind::F32,
         ValueType::U32 => PropertyKind::U32,
@@ -445,11 +397,6 @@ impl DynTrack {
         insert_dyn_track!(self, time_ms, value, easing)
     }
 
-    /// Returns `true` when the track has no storage or no keyframes.
-    pub fn is_empty(&self) -> bool {
-        with_dyn_track!(self, true, |track| track.keyframes.is_empty())
-    }
-
     /// Sample the track at `time_ms`, or `None` when the track has no storage.
     pub fn sample(&self, time_ms: u64) -> Option<PropertyValue> {
         sample_dyn_track!(self, time_ms)
@@ -496,16 +443,13 @@ impl DynTrack {
 }
 
 impl PropertyPlan {
-    /// Rebuild in place from an actor identity, merging existing tracks.
+    /// Rebuild in place from an actor identity.
     ///
-    /// This is the storage-independent form of the rebuild: callers that own a
-    /// `PropertyPlan` directly can refresh it after a capability/type change
-    /// without losing keyframes already authored on the actor.
-    pub fn rebuild_for(&mut self, caps: &animatix_core::caps::ActorCaps, actor_type: &str) {
-        let previous = std::mem::take(self);
-        *self = Self::for_actor(caps, actor_type);
-        self.merge_previous_tracks(&previous);
-    }
+    /// Slots are created on write (see [`Self::for_actor`]), so there is nothing
+    /// to project or merge here: previously written slots persist unchanged.
+    /// This is kept as a no-op so callers that refresh a plan after a
+    /// capability/type change need no special-casing.
+    pub fn rebuild_for(&mut self, _caps: &animatix_core::caps::ActorCaps, _actor_type: &str) {}
 }
 
 #[cfg(test)]
@@ -564,10 +508,13 @@ mod tests {
         let entity = timeline.world_mut().spawn("box", "Rect");
         let caps = timeline.world().caps(entity);
         let mut plan = PropertyPlan::for_actor(&caps, "Rect");
+        assert!(plan.is_empty(), "for_actor starts empty; slots are created on write");
         let id = animatix_syntax::schema::PropertyId(999);
         let slot = plan.ensure_slot(id, PropertyKind::String);
         assert!(slot.track.add_keyframe(0, PropertyValue::String("ext".to_string())).is_some());
 
+        // `rebuild_for` is a no-op: slots are created on write, so there is
+        // nothing to project or merge. The written keyframe must stay readable.
         plan.rebuild_for(&caps, "Rect");
 
         assert_eq!(
@@ -603,40 +550,74 @@ mod tests {
             &animatix_core::builtins::caps_for_type("Rect").expect("Rect is a built-in"),
             "Rect",
         );
+        assert!(plan.is_empty(), "for_actor starts empty; slots are created on write");
         let position = property_id("position").expect("position is registered");
+        assert!(plan.get(position).is_none(), "no slot until a write");
 
-        let slot = plan.get(position).expect("position is applicable to Rect");
+        // A write resolves the slot kind from the registry schema, then creates
+        // exactly the slot it addresses.
+        let schema = crate::timeline::property_registry::property_schema_by_id(position)
+            .expect("position has a registry schema");
+        let kind = crate::timeline::plan::property_kind_from_value_type(schema.value_type);
+        let slot = plan.ensure_slot(position, kind);
         assert_eq!(slot.kind, PropertyKind::Vec2);
-
-        let slot = plan.get_mut(position).expect("mutable position slot");
         assert_eq!(slot.track.add_keyframe(0, PropertyValue::Vec2([10.0, 20.0])), Some(()));
         assert_eq!(slot.track.sample(0), Some(PropertyValue::Vec2([10.0, 20.0])));
+        assert_eq!(plan.len(), 1, "a write creates exactly the slot it addresses");
     }
 
     #[test]
     fn graph_grid_and_ticks_use_boolean_plan_slots() {
+        // `grid`/`ticks` are `PlotDomainGroup` properties stored on the plot
+        // host's coordinate frame, not plan-backed: `for_actor` never prebuilds
+        // a slot for them, and writing them must not create one either.
         let plan = PropertyPlan::for_actor(
             &animatix_core::builtins::caps_for_type("Graph").expect("Graph is a built-in"),
             "Graph",
         );
+        assert!(plan.is_empty(), "for_actor starts empty; no prebuilt slots");
         for name in ["grid", "ticks"] {
             let id = property_id(name).expect("Graph flag has a descriptor id");
-            assert_eq!(plan.get(id).map(|slot| slot.kind), Some(PropertyKind::Bool));
+            assert!(plan.get(id).is_none(), "`{name}` must not get a plan slot");
         }
+
+        let mut timeline = crate::timeline::Timeline::new();
+        let id = timeline.world_mut().spawn("graph", "Graph");
+        let frame = crate::timeline::CoordinateFrameComponent {
+            grid: true,
+            ticks: true,
+            ..Default::default()
+        };
+        assert!(timeline.set_coordinate_frame(id, frame), "coordinate frame is written");
+        let stored = timeline.coordinate_frame(id).expect("plot host coordinate frame");
+        assert!(stored.grid && stored.ticks, "grid/ticks live on the coordinate frame");
+        let grid_id = property_id("grid").expect("grid descriptor id");
+        assert!(
+            timeline.world().property_plan(id).get(grid_id).is_none(),
+            "writing the coordinate frame must not create a plan slot"
+        );
     }
 
     /// `legend` (tagged sum) and `callout_place` (typed `CalloutPlace` track)
-    /// have no plan storage; a generated slot for them would always be empty.
+    /// have dedicated storage, so they are never routed through the plan. With
+    /// a lazy plan nothing is prebuilt: only a write creates a slot.
     #[test]
     fn actor_plan_skips_tagged_only_properties() {
-        let plan = PropertyPlan::for_actor(
+        let mut plan = PropertyPlan::for_actor(
             &animatix_core::builtins::caps_for_type("Callout").expect("Callout is a built-in"),
             "Callout",
         );
+        assert!(plan.is_empty(), "for_actor starts empty; no prebuilt slots");
         for name in ["legend", "place"] {
             let id = property_id(name).expect("registered property");
-            assert!(plan.get(id).is_none(), "`{name}` must not get an empty plan slot");
+            assert!(plan.get(id).is_none(), "`{name}` must not get a plan slot");
         }
-        assert!(plan.get(property_id("position").expect("position")).is_some());
+        assert!(plan.get(property_id("position").expect("position")).is_none());
+
+        // A write creates exactly the slot it addresses.
+        let position = property_id("position").expect("position");
+        plan.ensure_slot(position, PropertyKind::Vec2);
+        assert_eq!(plan.len(), 1, "only the written slot exists");
+        assert!(plan.get(position).is_some());
     }
 }
