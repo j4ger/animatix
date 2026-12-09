@@ -237,9 +237,10 @@ single-crate check is not evidence that the GUI, analyzer, LSP or wasm build
 passes. Public API doc comments are required by the affected crates' lint rules.
 
 The `feature-contracts` gate stays in **Check & Lint**. It checks that the
-minimal engine compiles without optional features, that its normal dependency
-graph excludes GPU renderers and any retired `typst`/`syntect` crates, and
-that the default CLI and GUI graphs exclude `rsmpeg`.
+minimal engine compiles and passes clippy with `--all-targets` without optional
+features, that its normal dependency graph excludes GPU renderers and any
+retired `typst`/`syntect` crates, and that the default CLI and GUI graphs
+exclude `rsmpeg`.
 
 The separate `default-native-build` gate links the default CLI and GUI binaries.
 Selective CI runs it for native entry points, build scripts, linker inputs and
@@ -292,13 +293,11 @@ SDK; `publish_web` only permits the existing main-push signer, never PR or
 release/reusable runs. No cross-run SDK substitution is introduced.
 
 The extension benchmark measures VM/property lookup and timeline evaluation.
-Selective CI blocks on it for engine, shared engine input and extension package
-changes; a post-evaluation renderer-only change still runs correctness and
-render checks, not this timing threshold. Full/release validation still runs the
-benchmark. The independent **Extension Benchmarks** workflow also records the
-same health check on a schedule and by manual dispatch, without publishing a
-package or blocking the native Nightly. Workspace correctness tests remain
-part of ordinary code CI.
+It is not part of the pull-request matrix: the independent **Extension
+Benchmarks** workflow records the health check on a schedule and by manual
+dispatch, without publishing a package or blocking the native Nightly. Run
+`tools/ci/ci.sh gate ext-bench` locally when working on that path. Workspace
+correctness tests remain part of ordinary code CI.
 
 PR selection starts in
 selective mode after the twelve representative shadow cases recorded in
@@ -314,10 +313,11 @@ Run `tools/ci/ci.sh plan --event pull_request --base <sha> --head <sha>` to insp
 a plan. Gates write exit-preserving measurements to `target/ci/timings.jsonl`;
 `ANIMATIX_GATE_TIMINGS` can select another evidence path. For phase boundaries and
 controlled local comparisons, see [CI measurement](ci-measurement.md). `doc-links` checks
-handwritten documentation without compiling Rust. Its job keeps Nix, but skips
-the large runner disk cleanup and Rust cache restore/save. Other preparation
-remains unchanged. `doc` checks Rustdoc and the
-generated property reference. The workspace test gate includes the native
+handwritten documentation without compiling Rust. **Docs & Policy** runs
+`doc-links`, `ci-policy-tests`, `structure`, `workflows` and `content-sync` with
+`shell=none`: they use the runner's bash, python3, git, perl and node directly,
+so the job skips Nix, Cachix, runner disk cleanup and Rust cache restore/save.
+`doc` checks Rustdoc and the generated property reference. The workspace test gate includes the native
 `site_scenes` target; its standalone gate remains available for manual site builds.
 
 The `test` gate builds the workspace once with Cargo's existing feature union,

@@ -372,10 +372,8 @@ selects that source revision, and Pages verifies the SDK and builds Astro.
 See [Pages operations](../docs/cloudflare-pages.md) for branch ownership,
 configuration, recovery and custom-domain responsibilities.
 
-[The GitHub Pages workflow](../.github/workflows/pages.yml) is a manual fallback,
-not an automatic main deployment. It requires
-`ANIMATIX_GH_PAGES_FALLBACK=enabled` plus GitHub Pages configuration; the production
-GitHub Pages host is disabled. Do not enable two publishers for the same domain.
+GitHub Pages is disabled and has no repository fallback workflow. The
+journal-backed Cloudflare Pages publisher is the only production path.
 
 Site links also support a configured subpath such as `/animatix/`. Keep the
 assembly and test `SITE_BASE` values identical. See the hosting requirements below

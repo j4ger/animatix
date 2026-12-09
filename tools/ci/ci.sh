@@ -42,7 +42,7 @@ cd "$root"
 #   release   build-only: the distribution jobs that produce the binaries.
 #   site      composite gates: site-artifact/dist-site/dist-web-sdk need the
 #             gitignored web/runtime SDK in the same job that built them, so
-#             they are run by name from pages.yml and release.yml and are not
+#             they are run by name from the Pages jobs and release.yml and are not
 #             matrix rows.
 #   control   orchestration gates, never matrix jobs.
 #
@@ -58,10 +58,10 @@ default-native-build|nix|ubuntu-latest|nix|pr
 renderer-dependencies|nix|ubuntu-latest|nix|pr
 render-smoke|nix|ubuntu-latest|nix|pr
 examples|nix|ubuntu-latest|nix|pr
-ext-bench|nix|ubuntu-latest|nix|pr
+ext-bench|nix|ubuntu-latest|nix|control
 doc|nix|ubuntu-latest|nix|pr
-doc-links|nix|ubuntu-latest|nix|pr
-ci-policy-tests|nix|ubuntu-latest|nix|pr
+doc-links|none|ubuntu-latest|none|pr
+ci-policy-tests|none|ubuntu-latest|none|pr
 site-scenes|nix|ubuntu-latest|nix|site
 site-build|nix|ubuntu-latest|nix|pr
 embed-build|nix|ubuntu-latest|nix|pr
@@ -69,10 +69,10 @@ web-runtime-tests|nix|ubuntu-latest|nix|pr
 web-sdk-tests|nix|ubuntu-latest|nix|pr
 native-package-tests|nix|ubuntu-latest|nix|pr
 perf-policy-tests|nix|ubuntu-latest|nix|pr
-content-sync|nix|ubuntu-latest|nix|pr
-structure|nix|ubuntu-latest|nix|pr
+content-sync|none|ubuntu-latest|none|pr
+structure|none|ubuntu-latest|none|pr
 meta-version|nix|ubuntu-latest|nix|pr
-workflows|nix|ubuntu-latest|nix|pr
+workflows|none|ubuntu-latest|none|pr
 eparts|nix|ubuntu-latest|nix|pr
 eparts|native|macos-latest|rust-stable|pr
 eparts|native|windows-latest|rust-stable|pr
@@ -80,7 +80,7 @@ audit|nix|ubuntu-latest|nix|pr
 scene-audit|nix|ubuntu-latest|nix|pr
 canonical-audit|nix|ubuntu-latest|nix|pr
 budget-audit|nix|ubuntu-latest|nix|pr
-wasm-check|web|ubuntu-latest|nix|pr
+wasm-check|web-ci|ubuntu-latest|nix|pr
 web-build|web-ci|ubuntu-latest|nix|pr
 web-smoke|web-ci|ubuntu-latest|nix|pr
 web-site-smoke|web-ci|ubuntu-latest|nix|pr
@@ -103,8 +103,6 @@ cloudflare-pages-publish|none|ubuntu-latest|none|control
 cloudflare-pages-build|none|ubuntu-latest|none|control
 cloudflare-pages-release|none|ubuntu-latest|none|control
 cloudflare-pages-initialize|none|ubuntu-latest|none|control
-cloudflare-sdk-publish|none|ubuntu-latest|none|control
-cloudflare-sdk-dispatch|none|ubuntu-latest|none|control
 text-visual-parity|web-ci|ubuntu-latest|nix|site
 web-performance|web-ci|ubuntu-latest|nix|site
 dist-linux|dist-driver|ubuntu-latest|nix|release
@@ -136,19 +134,15 @@ release-publish|none|ubuntu-latest|none|control
 # each job's shell/os/stage/setup against every gate it lists, so a job cannot
 # silently run a gate in the wrong environment.
 JOB_TABLE='
-Fast Checks|fmt structure workflows site-build content-sync meta-version embed-build web-runtime-tests web-sdk-tests native-package-tests perf-policy-tests|nix|ubuntu-latest|nix|pr|fast-checks
-Documentation Links|doc-links ci-policy-tests|nix|ubuntu-latest|nix|pr|doc-links
-eparts|eparts|nix|ubuntu-latest|nix|pr|eparts-linux
-eparts|eparts|native|macos-latest|rust-stable|pr|eparts-macos
-eparts|eparts|native|windows-latest|rust-stable|pr|eparts-windows
+Fast Checks|fmt site-build meta-version embed-build web-runtime-tests web-sdk-tests native-package-tests perf-policy-tests|nix|ubuntu-latest|nix|pr|fast-checks
+Docs & Policy|doc-links ci-policy-tests structure workflows content-sync|none|ubuntu-latest|none|pr|docs-policy
 Security Audit|audit|nix|ubuntu-latest|nix|pr|security-audit
 Check & Lint|renderer-dependencies scene-audit budget-audit canonical-audit check lint doc feature-contracts|nix|ubuntu-latest|nix|pr|check-lint
-Default Native Build|default-native-build|nix|ubuntu-latest|nix|pr|default-native-build
-Test & Examples|test examples|nix|ubuntu-latest|nix|pr|test-examples
-Render Smoke & Scenes|render-smoke|nix|ubuntu-latest|nix|pr|render-scenes
-Benchmarks|ext-bench|nix|ubuntu-latest|nix|pr|benchmarks
-Web Check|wasm-check|web|ubuntu-latest|nix|pr|web-check
-Web Build|web-build web-sdk-integrity text-parity web-raster-proof web-smoke web-transactions web-site-smoke|web-ci|ubuntu-latest|nix|pr|web-build
+Native Build & Smoke|default-native-build render-smoke|nix|ubuntu-latest|nix|pr|native-build-smoke
+Test & Examples|test examples eparts|nix|ubuntu-latest|nix|pr|test-examples
+eparts|eparts|native|macos-latest|rust-stable|pr|eparts-macos
+eparts|eparts|native|windows-latest|rust-stable|pr|eparts-windows
+Web Build|wasm-check web-build web-sdk-integrity text-parity web-raster-proof web-smoke web-transactions web-site-smoke|web-ci|ubuntu-latest|nix|pr|web-build
 dist-linux|dist-linux|dist-driver|ubuntu-latest|nix|release|dist-linux
 dist-macos|dist-macos|native|macos-latest|rust-stable|release|dist-macos
 dist-windows|dist-windows|native|windows-latest|rust-stable|release|dist-windows
@@ -269,6 +263,7 @@ gate_feature_contracts() {
   # Keep the cheap feature checks with ordinary native validation. FFmpeg in
   # the dev shell is not proof that the default Cargo graph leaves video off.
   measure_phase feature-contracts minimal-engine cargo cargo check -p animatix --no-default-features
+  measure_phase feature-contracts minimal-engine-clippy cargo cargo clippy --locked -p animatix --no-default-features --all-targets -- -D warnings
   local pkg tree
   tree=$(measure_phase feature-contracts minimal-dependency-graph cargo cargo tree -p animatix --no-default-features -e normal --prefix none --format '{p}')
   if grep -Eq '^(typst([_-][[:alnum:]_-]+)?|syntect) v' <<<"$tree"; then
@@ -493,15 +488,6 @@ gate_cloudflare_pages_build() {
   python3 web/tools/deploy/cloudflare-pages.py build
 }
 
-gate_cloudflare_sdk_publish() {
-  want_node
-  python3 web/tools/deploy/cloudflare-sdk-publisher.py
-}
-
-gate_cloudflare_sdk_dispatch() {
-  python3 web/tools/deploy/cloudflare-sdk-dispatch.py
-}
-
 gate_cloudflare_prepare() {
   want_nix_shell 'cloudflare-prepare'
   python3 web/tools/deploy/cloudflare-deploy-test.py
@@ -522,7 +508,6 @@ gate_site_build() {
   python3 web/tools/deploy/cloudflare-pages-test.py
   python3 web/tools/deploy/cloudflare-pages-release-test.py
   python3 web/tools/deploy/cloudflare-permit-test.py
-  python3 web/tools/deploy/cloudflare-sdk-dispatch-test.py
   python3 web/tools/deploy/cloudflare-sdk-consumer-test.py
   python3 web/tools/deploy/cloudflare-nix-portable-test.py
   python3 web/tools/deploy/cloudflare-build-experiment-test.py
@@ -750,7 +735,6 @@ gate_wasm_check() {
   # break the site. This is the check that looks at it.
   cargo check --locked -p animatix-web --target wasm32-unknown-unknown
   cargo check --locked -p animatix-web --target wasm32-unknown-unknown --no-default-features
-  cargo clippy --locked -p animatix --no-default-features --all-targets -- -D warnings
 }
 
 gate_content_sync() {
@@ -919,7 +903,7 @@ gate_release_publish() {
 
 # ── release-stage gates ───────────────────────────────────────────────────────
 gate_site_artifact() {
-  # Assemble only — pages.yml deploys this directory, and it owes nobody a zip.
+  # Assemble only — the Pages release job deploys this directory, and it owes nobody a zip.
   # Packaging the same tree into a release asset is dist-site.
   bash web/tools/site/site-artifact.sh _site
 }
