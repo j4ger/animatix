@@ -409,7 +409,11 @@ impl Timeline {
                 Some(ShapeKind::Path | ShapeKind::Polygon | ShapeKind::Line | ShapeKind::Arrow)
             )
         {
-            let paths = shape.evaluate_vector_paths(self.world.style(id), time_ms);
+            let paths = shape.evaluate_vector_paths(
+                self.world.style(id),
+                time_ms,
+                self.world.shape_epoch(),
+            );
             if let Some(bounds) = node_local_bounds(&paths, &[], &[], None) {
                 return bounds;
             }

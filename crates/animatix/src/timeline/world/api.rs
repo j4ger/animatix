@@ -234,3 +234,16 @@ impl World {
         self.hierarchy(id).children.iter().filter_map(|child| self.label(*child))
     }
 }
+
+impl World {
+    /// The World-level shape epoch shared by every shape memo.
+    #[inline(always)]
+    pub fn shape_epoch(&self) -> u64 {
+        self.shape_epoch.get()
+    }
+
+    /// Advance the shape memo epoch after a document mutation.
+    pub(crate) fn bump_shape_epoch(&self) {
+        self.shape_epoch.set(self.shape_epoch.get().wrapping_add(1));
+    }
+}

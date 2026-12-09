@@ -559,8 +559,8 @@ fn vector_track_alignment_resamples_after_outlining_the_same_keyframe_again() {
         ..Default::default()
     };
     let style = StyleTracks::default();
-    let first = shape.evaluate_vector_paths(&style, 750);
-    let backwards = shape.evaluate_vector_paths(&style, 250);
+    let first = shape.evaluate_vector_paths(&style, 750, 0);
+    let backwards = shape.evaluate_vector_paths(&style, 250, 0);
     assert_ne!(first[0].path, backwards[0].path);
 
     shape
@@ -568,7 +568,7 @@ fn vector_track_alignment_resamples_after_outlining_the_same_keyframe_again() {
         .as_mut()
         .unwrap()
         .add_keyframe(1000, vec![outline(200.0)], Easing::Linear);
-    let edited = shape.evaluate_vector_paths(&style, 750);
+    let edited = shape.evaluate_vector_paths(&style, 750, 0);
     assert_ne!(first[0].path, edited[0].path);
     assert_eq!(edited[0].path, shape.evaluate_vector_paths_value(&style, 750)[0].path);
 }

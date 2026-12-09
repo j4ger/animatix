@@ -49,14 +49,13 @@ pub struct ShapeTracks {
     pub shape_path_memo: std::cell::RefCell<Option<(KurboShape, Arc<kurbo::BezPath>)>>,
     /// Shared memo of the last `evaluate_vector_paths` result: a static track
     /// would re-clone its whole path `Vec` every frame, so the result is shared
-    /// as an `Arc` instead. Guarded by [`Self::vector_paths_epoch`], which
-    /// `invalidate_frame_cache` bumps because every keyframe/assignment/action
-    /// mutation funnels through it. Never serialized (recomputed on demand).
+    /// as an `Arc` instead. Keyed by the World-level shape epoch
+    /// ([`crate::timeline::World::shape_epoch`]), which
+    /// `invalidate_frame_cache` bumps once because every keyframe/assignment/
+    /// action mutation funnels through it. Never serialized (recomputed on
+    /// demand).
     #[cfg_attr(feature = "serde", serde(skip))]
     pub vector_paths_memo: std::cell::RefCell<Option<(u64, Arc<Vec<VelloPath>>)>>,
-    /// Mutation counter matched with the memo; see [`Self::vector_paths_memo`].
-    #[cfg_attr(feature = "serde", serde(skip))]
-    pub vector_paths_epoch: std::cell::Cell<u64>,
     /// Local polygon centroid for a single, unchanged geometry keyframe.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) polygon_centroid_memo: std::cell::Cell<Option<(u64, Option<kurbo::Point>)>>,
@@ -64,10 +63,11 @@ pub struct ShapeTracks {
     /// guarding the per-frame primitive switch in
     /// `Self::render_type_name` (cross-type morphs): a constant
     /// shape-type track pays one `Cell` read per frame instead of re-scanning
-    /// the keyframe map. `invalidate_frame_cache` clears it in the same funnel
-    /// that bumps [`Self::vector_paths_epoch`]. Never serialized.
+    /// the keyframe map. Keyed by the World-level shape epoch, so a differing
+    /// keyframe added by `invalidate_frame_cache`'s single bump invalidates it.
+    /// Never serialized.
     #[cfg_attr(feature = "serde", serde(skip))]
-    pub shape_type_switches: std::cell::Cell<Option<bool>>,
+    pub shape_type_switches: std::cell::Cell<Option<(u64, bool)>>,
 
     #[cfg_attr(
         feature = "serde",
@@ -125,7 +125,7 @@ impl ShapeTracks {
     /// the primitive instead; every other identity keeps its type, including
     /// non-shape actors whose plan carries only a vestigial constant
     /// `shape_type` (inserted by the generic morph build path).
-    pub fn render_type_name<'a>(&self, actor_type: &'a str, time_ms: u64) -> &'a str {
+    pub fn render_type_name<'a>(&self, actor_type: &'a str, time_ms: u64, epoch: u64) -> &'a str {
         const VECTOR_SHAPES: [&str; 6] = ["Rect", "Ellipse", "Line", "Arrow", "Polygon", "Path"];
         if !VECTOR_SHAPES.contains(&actor_type) {
             return actor_type;
@@ -134,28 +134,27 @@ impl ShapeTracks {
             return actor_type;
         };
         // Only a track whose value actually changes may switch the primitive.
-        // The verdict is memoized (`shape_type_switches`, cleared by
-        // `invalidate_frame_cache`): constant tracks — every non-morph
-        // vector shape — pay one `Cell` read per frame instead of re-walking
-        // the keyframe map.
+        // The verdict is memoized (`shape_type_switches`) under the World-level
+        // shape epoch: constant tracks — every non-morph vector shape — pay one
+        // `Cell` read per frame instead of re-walking the keyframe map.
         let switches = match self.shape_type_switches.get() {
-            Some(verdict) => verdict,
-            None => {
+            Some((memo_epoch, verdict)) if memo_epoch == epoch => verdict,
+            _ => {
                 let mut values = shape_track.keyframes.values();
                 let Some((first, _)) = values.next() else {
-                    self.shape_type_switches.set(Some(false));
+                    self.shape_type_switches.set(Some((epoch, false)));
                     return actor_type;
                 };
                 let changed = values.any(|(v, _)| v != first);
-                self.shape_type_switches.set(Some(changed));
+                self.shape_type_switches.set(Some((epoch, changed)));
                 changed
             },
         };
         if !switches {
             return actor_type;
         }
-        // A `switches == true` verdict implies a non-empty map; emptiness
-        // returns through `invalidate_frame_cache`'s memo clear, so this
+        // A `switches == true` verdict implies a non-empty map; an edition that
+        // empties the map bumps the epoch and recomputes to `false`, so this
         // guard is belt-and-braces, not a live path.
         if shape_track.keyframes.is_empty() {
             return actor_type;
@@ -218,10 +217,15 @@ impl ShapeTracks {
     /// Returns a shared `Arc`: when the track is time-independent (no
     /// keyframes, or `time_ms` past the last keyframe, where the evaluator
     /// returns the frozen `last_value`) the value is memoized and re-clones
-    /// become refcount bumps. The memo is guarded by `vector_paths_epoch`
-    /// (bumped by `invalidate_frame_cache`, the funnel every mutation goes
+    /// become refcount bumps. The memo is keyed by the World-level shape epoch
+    /// (bumped once by `invalidate_frame_cache`, the funnel every mutation goes
     /// through) and must never observe a track mutated without that bump.
-    pub fn evaluate_vector_paths(&self, style: &StyleTracks, time_ms: u64) -> Arc<Vec<VelloPath>> {
+    pub fn evaluate_vector_paths(
+        &self,
+        style: &StyleTracks,
+        time_ms: u64,
+        epoch: u64,
+    ) -> Arc<Vec<VelloPath>> {
         if let Some(paths_track) = self.vector_paths.as_ref() {
             let constant = paths_track
                 .keyframes
@@ -230,7 +234,6 @@ impl ShapeTracks {
                 .map(|&last| time_ms > last)
                 .unwrap_or(true);
             if constant {
-                let epoch = self.vector_paths_epoch.get();
                 if let Some((memo_epoch, shared)) = self.vector_paths_memo.borrow().as_ref()
                     && *memo_epoch == epoch
                 {
@@ -340,5 +343,42 @@ impl ShapeTracks {
                 commands,
                 vector_paths,
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A differing `shape_type` keyframe only invalidates the memoized switch
+    /// verdict at the next World shape epoch: the pre-bump epoch still serves
+    /// the stale constant verdict, the bumped one recomputes and switches.
+    #[test]
+    fn shape_type_switch_verdict_follows_the_world_epoch() {
+        let mut track = PropertyTrack::new(ShapeType::Rect);
+        track.add_keyframe(0, ShapeType::Rect, Easing::Linear);
+        let mut shape = ShapeTracks {
+            shape_type: Some(track),
+            ..Default::default()
+        };
+
+        // Warm the memoized verdict for a constant track.
+        assert_eq!(shape.render_type_name("Rect", 500, 0), "Rect");
+        assert_eq!(shape.render_type_name("Rect", 500, 0), "Rect");
+
+        // A differing keyframe lands, but the epoch has not moved yet.
+        shape
+            .shape_type
+            .as_mut()
+            .unwrap()
+            .add_keyframe(1000, ShapeType::Ellipse, Easing::Linear);
+        assert_eq!(
+            shape.render_type_name("Rect", 1000, 0),
+            "Rect",
+            "the stale epoch must still serve the memoized constant verdict"
+        );
+
+        // The invalidation bump recomputes the verdict.
+        assert_eq!(shape.render_type_name("Rect", 1000, 1), "Ellipse");
     }
 }

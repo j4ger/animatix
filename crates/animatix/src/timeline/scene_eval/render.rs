@@ -660,10 +660,11 @@ impl Timeline {
         if !def.caps.is_shape {
             return None;
         }
-        let vector_paths = self
-            .world
-            .shape_or_default(child_id)
-            .evaluate_vector_paths(self.world.style(child_id), time_ms);
+        let vector_paths = self.world.shape_or_default(child_id).evaluate_vector_paths(
+            self.world.style(child_id),
+            time_ms,
+            self.world.shape_epoch(),
+        );
         self.world.begin_shape_commands(child_id);
         let payload = self.world.payload(child_id);
         let ctx = crate::primitives::EvaluateCtx {

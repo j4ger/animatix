@@ -283,7 +283,11 @@ impl Timeline {
         let shape = self.world.shape(id)?;
         match self.world.caps(id).shape? {
             ShapeKind::Path | ShapeKind::Polygon => {
-                let paths = shape.evaluate_vector_paths(self.world.style(id), time_ms);
+                let paths = shape.evaluate_vector_paths(
+                    self.world.style(id),
+                    time_ms,
+                    self.world.shape_epoch(),
+                );
                 super::scene_eval::node_local_bounds(&paths, &[], &[], None)
             },
             _ => None,
@@ -299,7 +303,7 @@ impl Timeline {
                 let points = shape.points.as_ref()?;
                 let keys = points.keyframes.as_slice();
                 if keys.len() < 2 {
-                    let epoch = shape.vector_paths_epoch.get();
+                    let epoch = self.world.shape_epoch();
                     if let Some((cached_epoch, centroid)) = shape.polygon_centroid_memo.get()
                         && cached_epoch == epoch
                     {

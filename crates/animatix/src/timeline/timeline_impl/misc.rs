@@ -89,16 +89,11 @@ impl Timeline {
         // every mutation funnels through here, so this single line restores
         // fresh-build semantics for the env pool.
         *self.env_pool.borrow_mut() = None;
-        // Per-track hot-path memos (vector-path Arc sharing) key on this
-        // epoch: every mutation funnels through this invalidation, so the
-        // bump is the single memo-invalidation point.
-        for (_, id) in self.world.tracks.iter() {
-            let Some(shape) = self.world.shape.get(id) else {
-                continue;
-            };
-            shape.vector_paths_epoch.set(shape.vector_paths_epoch.get().wrapping_add(1));
-            shape.shape_type_switches.set(None);
-        }
+        // Shape memos (vector-path Arc sharing, the polygon centroid and the
+        // `shape_type` switch verdict) key on one World epoch: every mutation
+        // funnels through this invalidation, so the single bump is the whole
+        // memo-invalidation point (no per-entity loop).
+        self.world.bump_shape_epoch();
     }
 
     /// The document's mutation epoch, current for this timeline. Two reads with

@@ -105,6 +105,11 @@ pub struct World {
     pub(crate) pending_auto_color: Option<(String, usize)>,
     /// Build-time root order for labels whose entity does not exist yet.
     pub(crate) pending_roots: Vec<String>,
+    /// One mutation epoch for every shape memo in this world: `Timeline::
+    /// invalidate_frame_cache` bumps it once instead of walking every entity.
+    /// Memos key on it and ride with `World` on clone. Not a component store,
+    /// so it stays out of `for_each_store!`.
+    pub(crate) shape_epoch: std::cell::Cell<u64>,
 }
 
 /// Every slot-aligned component store on [`World`], in one list: the single

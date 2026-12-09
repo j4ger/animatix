@@ -13,10 +13,11 @@ impl Timeline {
         overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
         frame_env: Option<&crate::timeline::env::Environment>,
     ) -> std::sync::Arc<Vec<VelloPath>> {
-        let mut vector_paths = self
-            .world
-            .shape_or_default(node_id)
-            .evaluate_vector_paths(self.world.style(node_id), time_ms);
+        let mut vector_paths = self.world.shape_or_default(node_id).evaluate_vector_paths(
+            self.world.style(node_id),
+            time_ms,
+            self.world.shape_epoch(),
+        );
         // Rebuild bars only after a data assignment supersedes their declaration.
         if self
             .world

@@ -104,7 +104,7 @@ pub(crate) fn baked_paths(timeline: &Timeline, label: &str) -> Vec<VelloPath> {
     timeline
         .world
         .shape_or_default(id)
-        .evaluate_vector_paths(timeline.world.style(id), 0)
+        .evaluate_vector_paths(timeline.world.style(id), 0, timeline.world.shape_epoch())
         .to_vec()
 }
 

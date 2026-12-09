@@ -311,7 +311,11 @@ pub fn evaluate_polygon(
     let shape = ctx.shape.expect("polygon primitive requires shape component");
     let points = shape.points.get(ctx.time_ms, Vec::new());
     let rot = geometry.rotation.get(ctx.time_ms, 0.0);
-    let vector_paths = shape.evaluate_vector_paths(ctx.style, ctx.time_ms);
+    let vector_paths = shape.evaluate_vector_paths(
+        ctx.style,
+        ctx.time_ms,
+        ctx.world.map_or(0, |world| world.shape_epoch()),
+    );
 
     let mut state = PolygonState {
         size: half_size,

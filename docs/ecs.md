@@ -154,11 +154,14 @@ Rules:
   precise-bounds table, env-injection plan, layout caches) belong to
   `EvalCaches` and reset on `Clone`. Per-node memo cells (`bounds_slots`,
   `shape_memos`, `pending_shape_bounds` on `World`;
-  `vector_paths_epoch`/`shape_path_memo`/`shape_type_switches` on
-  `ShapeTracks`) must be reachable from `&World`, because frame-path systems
-  write memos through a shared borrow — so they sit next to the data they
-  memoize as interior-mutable cells. A component is authored/build data; a
-  cache or memo cell is disposable state invalidated by
+  `vector_paths_memo`/`shape_path_memo`/`polygon_centroid_memo`/
+  `shape_type_switches` on `ShapeTracks`) must be reachable from `&World`,
+  because frame-path systems write memos through a shared borrow — so they sit
+  next to the data they memoize as interior-mutable cells. The shape memos key
+  on the single `World::shape_epoch`, bumped once per
+  `invalidate_frame_cache`; the per-entity `ShapeTracks::vector_paths_epoch`
+  cell is gone (no per-entity invalidation loop). A component is authored/build
+  data; a cache or memo cell is disposable state invalidated by
   `invalidate_frame_cache`. Consequence: `Timeline::clone` copies the memo
   cells with the `World` (unlike `EvalCaches`, which resets). Measured
   callers are cold paths only (composition's per-scene snapshot, GUI

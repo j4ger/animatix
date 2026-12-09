@@ -297,9 +297,26 @@ box: Ellipse, size: (140, 140), color: accent.success [900ms, strategy: match]
     );
 
     // Sample shape_type by frame; track identity is last-write-wins.
-    assert_eq!(shape.render_type_name(timeline.world.actor_type(track), 500), "Rect");
-    assert_eq!(shape.render_type_name(timeline.world.actor_type(track), 1_400), "Rect");
-    assert_eq!(shape.render_type_name(timeline.world.actor_type(track), 2_400), "Ellipse");
+    assert_eq!(
+        shape.render_type_name(timeline.world.actor_type(track), 500, timeline.world.shape_epoch()),
+        "Rect"
+    );
+    assert_eq!(
+        shape.render_type_name(
+            timeline.world.actor_type(track),
+            1_400,
+            timeline.world.shape_epoch()
+        ),
+        "Rect"
+    );
+    assert_eq!(
+        shape.render_type_name(
+            timeline.world.actor_type(track),
+            2_400,
+            timeline.world.shape_epoch()
+        ),
+        "Ellipse"
+    );
 
     // Draw interpolated paths only inside the interval, never at its endpoints.
     assert!(!shape.cross_type_morph_at(500));
