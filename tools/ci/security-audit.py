@@ -218,6 +218,8 @@ def main():
         print("security audit: evidence finalization failed", file=sys.stderr)
         return 2
     print(f"security audit: {summary['verdict']} ({summary['reason']})")
+    if summary["advisory_ids"]:
+        print("  advisories: " + ", ".join(summary["advisory_ids"]))
     return status
 
 

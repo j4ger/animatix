@@ -130,6 +130,7 @@ class SecurityAuditTests(unittest.TestCase):
         self.assertEqual(summary["verdict"], "vulnerability")
         self.assertEqual(summary["vulnerability_count"], 2)
         self.assertEqual(summary["advisory_ids"], [FOUND])
+        self.assertIn(f"advisories: {FOUND}", logs)
         self.assertNotIn("secret-source-path", logs + json.dumps(summary))
 
     def test_zero_exit_does_not_hide_reported_vulnerabilities(self):
