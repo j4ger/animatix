@@ -82,7 +82,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 - `--fail-on error|warning|never`: Exit 1 判定阈值。
 - `--render auto|always|never`: 渲染策略。无 GPU 时 `auto` 会自动降级，`evidence` 为 `unavailable`。
 
-## Schema v3
+## Schema v4
 
 `audit`、`audit.brief`、`measure` 输出使用 `schema_version: 4`，其中 `target.canvas_size` 是逻辑画布。
 
@@ -97,13 +97,57 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 ## 规则目录
 
-| Severity | Code | 可豁免 |
-|---|---|---|
-| **Error** | `build.error`, `build.never-revealed`, `scene.duration`, `actor.draw-missing`, `actor.ink-missing` | 否（`NON_WAIVABLE`） |
-| **Warning** | `frame.blank`（**所有**采样帧都空白时）, `entrance.not-visible`（入场结束后从未可见）, `actor.never-on-frame`, `actor.opacity-never-positive`, `actor.reveal-missing`, `text.occluded`（覆盖率 ≥25%）, `text.occluded-full`（≥95%）, `text.overflow`, `layout.marker-invalid`, `layout.marker-abuse`, `rest.*`（`--policy site`） | `frame.blank` / `text.occluded-full` / `layout.marker-invalid` 否，其余是 |
-| **Info** | `overlap.undeclared`, `overlap.cluster`, `overlap.explained`, `actor.clipped`（非文本/Plot）, `keyframe.redundant`, `beat.static`, `transition.endpoint`, `layout.marker-unused` | 是 |
+严重级别、成本档位和豁免资格由
+`crates/animatix-cli/src/review/rule_meta.rs` 的 `RULE_META` 单一维护；本节由测试对照，禁止只改一侧。
 
-*注意：`actor.opacity-never-positive` / `actor.reveal-missing` / `actor.never-on-frame` 会跳过背景层与 `for` 循环生成的子 actor（label 含 `__`）；`actor.clipped` 仅对文本/Plot 保持 Warning，其余降为 Info 观察。*
+| Severity | Code | 可豁免 | 档位 |
+|---|---|---|---|
+| **Error** | `build.error` | 否（gate） | - |
+| **Error** | `scene.duration` | 否 | fast |
+| **Error** | `actor.draw-missing` | 否 | fast |
+| **Error** | `actor.ink-missing` | 否 | deep |
+| **Error** | `baseline.mismatch` | 否（gate） | - |
+| **Warning** | `build.never-revealed` | 否 | fast |
+| **Warning** | `actor.opacity-never-positive` | 是 | fast |
+| **Warning** | `actor.never-on-frame` | 是 | fast |
+| **Warning** | `text.overflow` | 是 | fast |
+| **Warning** | `entrance.not-visible` | 是 | fast |
+| **Info** | `beat.static-structural` | 否 | fast |
+| **Warning** | `layout.marker-invalid` | 否 | fast |
+| **Warning** | `layout.marker-abuse` | 否 | fast |
+| **Warning** | `frame.blank` | 否 | visual |
+| **Warning** | `transition.endpoint` | 否 | visual |
+| **Warning** | `rest.ink-floor` | 否 | visual（site） |
+| **Warning** | `rest.cast-erased` | 否 | visual（site） |
+| **Warning** | `actor.reveal-missing` | 是 | deep |
+| **Warning** | `text.occluded` | 是 | deep |
+| **Warning** | `text.occluded-full` | 否 | deep |
+| **Info** | `text.small-at-display` | 是 | fast |
+| **Info** | `plot.empty-path` | 是 | fast |
+| **Info** | `actor.clipped` | 是 | fast |
+| **Info** | `overlap.undeclared` | 是 | fast |
+| **Info** | `overlap.cluster` | 否 | fast |
+| **Info** | `overlap.explained` | 是 | fast |
+| **Info** | `keyframe.redundant` | 是 | fast |
+| **Info** | `beat.static` | 否 | visual |
+| **Info** | `layout.marker-unused` | 否 | fast |
+
+`fast` 只依赖求值后的结构事实；`visual` 需要一次有效渲染；`deep` 还需要省略对象重绘的显隐/遮挡复核。
+
+*动态级别：`actor.clipped` 对文本/Plot 仍为 Warning，其余保持 Info；`text.overflow` 在 `overflow: visible` 时为 Warning，其余 Info。任何 finding 被 waiver 命中后都会降为 Info。*
+
+*注意：`actor.opacity-never-positive` / `actor.reveal-missing` / `actor.never-on-frame` 会跳过背景层与 `for` 循环生成的子 actor（label 含 `__`）。*
+
+*`beat.static-structural` 按平台合并：同一场景内连续等状态采样只报一条，尾部静止的 held frame（嵌入循环的 resting composition）不报；相邻 cue 间 ≤0.3s 的间隙视为刻意节奏。*
+
+### 根因抑制
+
+以下根因会抑制同一 actor 的下游 finding，避免一次结构错误刷出多行：
+
+- `build.never-revealed` / `actor.draw-missing` → 同 actor 的 `actor.opacity-never-positive`、`actor.never-on-frame`、`entrance.not-visible`、`actor.ink-missing`、`actor.reveal-missing`。
+- `frame.blank`（所有渲染采样都空白）→ `actor.ink-missing`。
+
+抑制发生在 waiver 与 persistence 计算之前，被抑制项不进入 `findings` / `anchors`。
 
 显隐和文字遮挡只有在渲染档才会做像素复核。审查保持同一采样时刻与
 场景属性不变，只省略指定对象的绘制，再走原有的合成路径。带 `shared_id`
@@ -121,6 +165,8 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 badge: Rect, size: (40, 40)
 ```
 - **原则**: 标记传播至子树；应用至最小元素（禁止场景根节点标记）。
+- **绑定**: 标记绑定到最近的 actor 声明，只能豁免带 actor 的 findings；场景级或无 actor 的 findings（`overlap.cluster`、`beat.static`、`beat.static-structural`、`transition.endpoint`、`rest.*` 等）不接受 audit 豁免。
+- **旧语法**: 已移除 `rest-check: exempt` 与 `layout: allow-rest`；`rest.*` 由 `--policy site` 门禁报告，不能通过源码标记豁免。
 - **卫生**: `layout.marker-unused` 会在标记不再匹配任何问题时生成 Info 提示。
 
 ## 预算与增量

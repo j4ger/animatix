@@ -1,0 +1,369 @@
+//! Static audit rule metadata shared by evaluation, waivers, and docs checks.
+
+use crate::review::types::{Policy, Severity};
+
+/// Cost tier for one rule. The command layer maps render modes onto these
+/// tiers; rule evaluation only needs the availability boundary for now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AuditTier {
+    Fast,
+    Visual,
+    Deep,
+}
+
+/// One row in the audit rule registry.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RuleMeta {
+    pub id: &'static str,
+    pub default_severity: Severity,
+    pub tier: AuditTier,
+    pub waivable: bool,
+    /// Policy profile that enables this rule, or `None` for every profile.
+    pub policy: Option<Policy>,
+}
+
+/// Every rule emitted by `review::rules::evaluate`.
+///
+/// Keep this list in sync with `docs/audit.md`; the test below parses the
+/// documented catalog so a severity or naming change cannot drift silently.
+pub(crate) static RULE_META: &[RuleMeta] = &[
+    RuleMeta {
+        id: "build.never-revealed",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Fast,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "scene.duration",
+        default_severity: Severity::Error,
+        tier: AuditTier::Fast,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "actor.draw-missing",
+        default_severity: Severity::Error,
+        tier: AuditTier::Fast,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "text.small-at-display",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "plot.empty-path",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "actor.opacity-never-positive",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "actor.never-on-frame",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "actor.clipped",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "overlap.undeclared",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "overlap.cluster",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "overlap.explained",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "text.overflow",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "entrance.not-visible",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "keyframe.redundant",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "beat.static-structural",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "layout.marker-invalid",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Fast,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "layout.marker-abuse",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Fast,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "layout.marker-unused",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "frame.blank",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Visual,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "beat.static",
+        default_severity: Severity::Info,
+        tier: AuditTier::Visual,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "transition.endpoint",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Visual,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "rest.ink-floor",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Visual,
+        waivable: false,
+        policy: Some(Policy::Site),
+    },
+    RuleMeta {
+        id: "rest.cast-erased",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Visual,
+        waivable: false,
+        policy: Some(Policy::Site),
+    },
+    RuleMeta {
+        id: "actor.ink-missing",
+        default_severity: Severity::Error,
+        tier: AuditTier::Deep,
+        waivable: false,
+        policy: None,
+    },
+    RuleMeta {
+        id: "actor.reveal-missing",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Deep,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "text.occluded",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Deep,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "text.occluded-full",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Deep,
+        waivable: false,
+        policy: None,
+    },
+];
+
+/// Codes that are gates rather than evaluator findings. They are still
+/// non-waivable, but they do not participate in rule coverage counts.
+pub(crate) const GATE_CODES: &[&str] = &["build.error", "baseline.mismatch"];
+
+pub(crate) fn rule_meta(id: &str) -> Option<&'static RuleMeta> {
+    RULE_META.iter().find(|meta| meta.id == id)
+}
+
+/// Severity from the registry. Every emitted rule must have a metadata row;
+/// an unknown id is a programming error rather than a silent severity change.
+pub(crate) fn rule_severity(id: &'static str) -> Severity {
+    rule_meta(id)
+        .unwrap_or_else(|| panic!("audit rule `{id}` is missing from RULE_META"))
+        .default_severity
+}
+
+/// Whether a waiver may target this code. Gate codes are always non-waivable.
+pub(crate) fn is_waivable(code: &str) -> bool {
+    rule_meta(code).is_some_and(|meta| meta.waivable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[derive(Debug)]
+    struct DocumentedRule {
+        severity: Severity,
+        waivable: bool,
+        tier: Option<AuditTier>,
+    }
+
+    fn documented_rules() -> BTreeMap<String, DocumentedRule> {
+        let docs = include_str!("../../../../docs/audit.md");
+        let section = docs
+            .split("## 规则目录")
+            .nth(1)
+            .expect("docs/audit.md must contain the rule catalog");
+        let section = section.split("\n## ").next().expect("rule catalog section");
+        let mut rules = BTreeMap::new();
+        for line in section.lines().filter(|line| line.starts_with("| **")) {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            let severity = if cells.get(1) == Some(&"**Error**") {
+                Severity::Error
+            } else if cells.get(1) == Some(&"**Warning**") {
+                Severity::Warning
+            } else if cells.get(1) == Some(&"**Info**") {
+                Severity::Info
+            } else {
+                continue;
+            };
+            let waivable = cells.get(3) == Some(&"是");
+            let tier = match cells.get(4).copied().unwrap_or_default() {
+                "-" => None,
+                tier if tier.starts_with("fast") => Some(AuditTier::Fast),
+                tier if tier.starts_with("visual") => Some(AuditTier::Visual),
+                tier if tier.starts_with("deep") => Some(AuditTier::Deep),
+                tier => panic!("unknown audit tier in docs/audit.md: {tier}"),
+            };
+            let code_cell = cells.get(2).copied().unwrap_or_default();
+            for code in code_cell.split('`').skip(1).step_by(2) {
+                let code = code.trim();
+                if is_rule_code(code) {
+                    rules.insert(
+                        code.to_string(),
+                        DocumentedRule {
+                            severity,
+                            waivable,
+                            tier,
+                        },
+                    );
+                }
+            }
+        }
+        rules
+    }
+
+    fn is_rule_code(code: &str) -> bool {
+        code.contains('.')
+            && code
+                .chars()
+                .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '.' | '-'))
+    }
+
+    #[test]
+    fn registry_ids_are_unique() {
+        let mut ids = std::collections::BTreeSet::new();
+        for meta in RULE_META {
+            assert!(ids.insert(meta.id), "duplicate rule id {}", meta.id);
+        }
+    }
+
+    #[test]
+    fn registry_metadata_matches_the_audit_guide() {
+        let documented = documented_rules();
+        for meta in RULE_META {
+            let doc = documented
+                .get(meta.id)
+                .unwrap_or_else(|| panic!("docs/audit.md is missing {}", meta.id));
+            assert_eq!(doc.severity, meta.default_severity, "severity for {}", meta.id);
+            assert_eq!(doc.waivable, meta.waivable, "waivable for {}", meta.id);
+            assert_eq!(doc.tier, Some(meta.tier), "tier for {}", meta.id);
+            assert!(!GATE_CODES.contains(&meta.id), "{} is a gate code", meta.id);
+        }
+        for gate in GATE_CODES {
+            let doc = documented
+                .get(*gate)
+                .unwrap_or_else(|| panic!("docs/audit.md is missing gate {gate}"));
+            assert_eq!(doc.tier, None, "gate {gate} must not have a tier");
+            assert!(!doc.waivable, "gate {gate} must not be waivable");
+            assert_eq!(doc.severity, Severity::Error, "gate {gate} must be an error");
+        }
+        for code in documented.keys() {
+            assert!(
+                rule_meta(code).is_some() || GATE_CODES.contains(&code.as_str()),
+                "documented rule {code} is missing from RULE_META"
+            );
+        }
+    }
+
+    #[test]
+    fn non_waivable_rules_are_registered_as_such() {
+        for id in [
+            "build.never-revealed",
+            "scene.duration",
+            "actor.draw-missing",
+            "frame.blank",
+            "actor.ink-missing",
+            "text.occluded-full",
+            "layout.marker-invalid",
+            "layout.marker-abuse",
+            "layout.marker-unused",
+            "overlap.cluster",
+            "beat.static",
+            "beat.static-structural",
+            "transition.endpoint",
+            "rest.ink-floor",
+            "rest.cast-erased",
+            "build.error",
+            "baseline.mismatch",
+        ] {
+            assert!(!is_waivable(id), "{id} must not accept a waiver");
+        }
+        for id in ["overlap.undeclared", "text.occluded", "text.overflow"] {
+            assert!(is_waivable(id), "{id} must accept a waiver");
+        }
+    }
+}

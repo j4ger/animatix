@@ -163,6 +163,39 @@ fn never_on_frame_flags_fully_off_canvas_bounds() {
 }
 
 #[test]
+fn never_revealed_suppresses_never_on_frame_for_the_same_actor() {
+    let mut facts = base_facts();
+    facts.actors = vec![actor("ghost"), actor("offscreen")];
+    facts.build_diagnostics = vec![BuildDiagnosticFact {
+        code: "never-revealed".into(),
+        severity: Severity::Warning,
+        message: "Actor `ghost` is declared before any keyframe".into(),
+        scene: Some("main".into()),
+        actor: Some("ghost".into()),
+        source_line: None,
+    }];
+    facts.frames = vec![frame(
+        0.0,
+        vec![
+            actor_frame("ghost", 1.0, Some(Box2::new(200.0, 200.0, 250.0, 250.0))),
+            actor_frame("offscreen", 1.0, Some(Box2::new(200.0, 200.0, 250.0, 250.0))),
+        ],
+    )];
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    assert!(
+        run.issues.iter().any(|issue| issue.rule_id == "build.never-revealed"
+            && issue.actor.as_deref() == Some("ghost"))
+    );
+    assert!(
+        !run.issues.iter().any(|issue| issue.rule_id == "actor.never-on-frame"
+            && issue.actor.as_deref() == Some("ghost"))
+    );
+    assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.never-on-frame"
+        && issue.actor.as_deref() == Some("offscreen")));
+}
+
+#[test]
 fn clipped_rule_prefers_warning_for_text() {
     let mut facts = base_facts();
     let mut text = actor("caption");
@@ -181,6 +214,9 @@ fn clipped_rule_prefers_warning_for_text() {
         .find(|issue| issue.rule_id == "actor.clipped")
         .expect("clipped issue");
     assert_eq!(issue.severity, Severity::Warning);
+    let fix = issue.fix_hint.as_ref().expect("clipped fix");
+    assert_eq!(fix.kind, "reposition");
+    assert!(fix.snippet.as_deref().is_some_and(|snippet| snippet.contains("left +10px")));
 }
 
 #[test]
@@ -203,7 +239,9 @@ fn overlap_rule_skips_ancestor_and_same_stack_pairs() {
         ],
     )];
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
-    assert!(!run.issues.iter().any(|issue| issue.rule_id == "overlap.candidates"));
+    assert!(!run.issues.iter().any(|issue| issue.rule_id == "overlap.undeclared"));
+    assert!(!run.issues.iter().any(|issue| issue.rule_id == "overlap.cluster"));
+    assert!(run.issues.iter().any(|issue| issue.rule_id == "overlap.explained"));
 }
 
 #[test]
@@ -227,7 +265,14 @@ fn overlap_rule_flags_independent_content() {
         ),
     ];
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
-    assert!(run.issues.iter().any(|issue| issue.rule_id == "overlap.undeclared"));
+    let issue = run
+        .issues
+        .iter()
+        .find(|issue| issue.rule_id == "overlap.undeclared")
+        .expect("overlap issue");
+    let fix = issue.fix_hint.as_ref().expect("overlap fix");
+    assert_eq!(fix.kind, "separate_or_waive");
+    assert_eq!(fix.marker.as_deref(), Some("// layout: allow-overlap - <reason>"));
 }
 
 #[test]
@@ -251,6 +296,45 @@ fn text_overflow_rule_uses_max_width_and_overflow_mode() {
         .find(|issue| issue.rule_id == "text.overflow")
         .expect("text overflow");
     assert_eq!(issue.severity, Severity::Warning);
+    let fix = issue.fix_hint.as_ref().expect("overflow fix");
+    assert_eq!(fix.kind, "resize_or_wrap");
+    let snippet = fix.snippet.as_deref().expect("overflow snippet");
+    for expected in [
+        "text box",
+        "200.0x20.0px",
+        "text_max_width",
+        "font_size",
+        "container",
+    ] {
+        assert!(snippet.contains(expected), "snippet missing `{expected}`: {snippet}");
+    }
+    assert_eq!(issue.evidence["text_box_width_px"], 200.0);
+    assert_eq!(issue.evidence["text_box_height_px"], 20.0);
+    assert_eq!(issue.evidence["text_max_width"], 100.0);
+    assert_eq!(issue.evidence["overflow_px"], 100.0);
+    assert!(issue.suggestion.contains("font_size"));
+}
+
+#[test]
+fn text_overflow_within_a_non_visible_overflow_mode_is_info() {
+    let mut facts = base_facts();
+    let mut text = actor("title");
+    text.is_text = true;
+    facts.actors = vec![text];
+    let mut frame_actor = actor_frame("title", 1.0, Some(Box2::new(0.0, 0.0, 200.0, 20.0)));
+    frame_actor.text_max_width = Some(100.0);
+    frame_actor.text_overflow = Some("clip".into());
+    frame_actor.measured_text_width = Some(200.0);
+    facts.frames = vec![frame(1.0, vec![frame_actor])];
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let issue = run
+        .issues
+        .iter()
+        .find(|issue| issue.rule_id == "text.overflow")
+        .expect("text overflow");
+    assert_eq!(issue.severity, Severity::Info);
+    assert_eq!(issue.evidence["overflow"], "clip");
 }
 
 #[test]
@@ -270,7 +354,12 @@ fn entrance_rule_flags_actor_not_visible_after_action() {
         frame(1.05, vec![actor_frame("title", 0.0, None)]),
     ];
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
-    assert!(run.issues.iter().any(|issue| issue.rule_id == "entrance.not-visible"));
+    let issue = run
+        .issues
+        .iter()
+        .find(|issue| issue.rule_id == "entrance.not-visible")
+        .expect("entrance issue");
+    assert_eq!(issue.fix_hint.as_ref().expect("entrance fix").kind, "adjust_timing");
 }
 
 #[test]
@@ -280,27 +369,194 @@ fn never_revealed_rule_maps_build_diagnostic() {
         code: "never-revealed".into(),
         severity: Severity::Warning,
         message: "Actor `ghost` is declared before any keyframe".into(),
+        scene: Some("main".into()),
         actor: Some("ghost".into()),
         source_line: None,
     }];
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
-    assert!(run.issues.iter().any(|issue| issue.rule_id == "build.never-revealed"));
+    let issue = run
+        .issues
+        .iter()
+        .find(|issue| issue.rule_id == "build.never-revealed")
+        .expect("never-revealed issue");
+    let fix = issue.fix_hint.as_ref().expect("reveal fix");
+    assert_eq!(fix.kind, "add_reveal");
+    assert_eq!(fix.target.as_deref(), Some("ghost"));
+}
+
+#[test]
+fn never_revealed_suppresses_same_actor_visibility_noise() {
+    let mut facts = base_facts();
+    facts.actors = vec![actor("ghost"), actor("title")];
+    facts.build_diagnostics = vec![BuildDiagnosticFact {
+        code: "never-revealed".into(),
+        severity: Severity::Warning,
+        message: "Actor `ghost` is declared before any keyframe".into(),
+        scene: Some("main".into()),
+        actor: Some("ghost".into()),
+        source_line: None,
+    }];
+    let entrance = |target: &str| crate::review::facts::ActionFact {
+        scene: "main".into(),
+        verb: "fade-in".into(),
+        targets: vec![target.into()],
+        start_s: 0.0,
+        duration_s: 1.0,
+        category: animatix::timeline::ActionCategory::Entrance,
+    };
+    facts.actions = vec![entrance("ghost"), entrance("title")];
+    facts.frames = vec![
+        frame(
+            0.0,
+            vec![
+                actor_frame("ghost", 0.0, None),
+                actor_frame("title", 0.0, None),
+            ],
+        ),
+        frame(
+            1.05,
+            vec![
+                actor_frame("ghost", 0.0, None),
+                actor_frame("title", 0.0, None),
+            ],
+        ),
+    ];
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    assert!(
+        run.issues.iter().any(|issue| issue.rule_id == "build.never-revealed"
+            && issue.actor.as_deref() == Some("ghost"))
+    );
+    assert!(!run.issues.iter().any(|issue| {
+        issue.actor.as_deref() == Some("ghost")
+            && matches!(issue.rule_id, "actor.opacity-never-positive" | "entrance.not-visible")
+    }));
+    assert!(run.issues.iter().any(|issue| {
+        issue.rule_id == "actor.opacity-never-positive" && issue.actor.as_deref() == Some("title")
+    }));
+    assert!(run.issues.iter().any(|issue| {
+        issue.rule_id == "entrance.not-visible" && issue.actor.as_deref() == Some("title")
+    }));
+}
+
+#[test]
+fn never_revealed_does_not_suppress_a_same_label_in_another_scene() {
+    let mut facts = base_facts();
+    let mut intro = actor("title");
+    intro.scene = "intro".into();
+    let mut outro = actor("title");
+    outro.scene = "outro".into();
+    facts.actors = vec![intro, outro];
+    facts.build_diagnostics = vec![BuildDiagnosticFact {
+        code: "never-revealed".into(),
+        severity: Severity::Warning,
+        message: "Actor `title` is declared before any keyframe".into(),
+        scene: Some("intro".into()),
+        actor: Some("title".into()),
+        source_line: None,
+    }];
+    let entrance = |scene: &str| crate::review::facts::ActionFact {
+        scene: scene.into(),
+        verb: "fade-in".into(),
+        targets: vec!["title".into()],
+        start_s: 0.0,
+        duration_s: 1.0,
+        category: animatix::timeline::ActionCategory::Entrance,
+    };
+    facts.actions = vec![entrance("intro"), entrance("outro")];
+    let mut intro_frames: Vec<FrameFact> = [0.0, 1.05]
+        .into_iter()
+        .map(|time_s| {
+            let mut actor_frame = actor_frame("title", 0.0, None);
+            actor_frame.scene = "intro".into();
+            frame(time_s, vec![actor_frame])
+        })
+        .collect();
+    for frame in &mut intro_frames {
+        frame.scene = "intro".into();
+    }
+    let mut outro_frames: Vec<FrameFact> = [0.0, 1.05]
+        .into_iter()
+        .map(|time_s| {
+            let mut actor_frame = actor_frame("title", 0.0, None);
+            actor_frame.scene = "outro".into();
+            frame(time_s, vec![actor_frame])
+        })
+        .collect();
+    for frame in &mut outro_frames {
+        frame.scene = "outro".into();
+    }
+    facts.frames = intro_frames.into_iter().chain(outro_frames).collect();
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    assert!(run.issues.iter().any(|issue| {
+        issue.rule_id == "build.never-revealed"
+            && issue.scene.as_deref() == Some("intro")
+            && issue.actor.as_deref() == Some("title")
+    }));
+    assert!(!run.issues.iter().any(|issue| {
+        issue.scene.as_deref() == Some("intro")
+            && issue.actor.as_deref() == Some("title")
+            && matches!(issue.rule_id, "actor.opacity-never-positive" | "entrance.not-visible")
+    }));
+    for rule_id in ["actor.opacity-never-positive", "entrance.not-visible"] {
+        assert!(
+            run.issues.iter().any(|issue| {
+                issue.rule_id == rule_id
+                    && issue.scene.as_deref() == Some("outro")
+                    && issue.actor.as_deref() == Some("title")
+            }),
+            "outro `title` must keep {rule_id}: {:?}",
+            run.issues
+        );
+    }
+}
+
+#[test]
+fn draw_missing_suppresses_ink_missing_for_same_actor() {
+    let mut facts = base_facts();
+    facts.actors = vec![actor("box")];
+    let mut box_frame = actor_frame("box", 1.0, Some(Box2::new(0.0, 0.0, 50.0, 50.0)));
+    box_frame.draw_commands = Some(0);
+    facts.frames = vec![frame(0.0, vec![box_frame])];
+    facts.render = Some(render_facts(RenderStatus::Rendered, vec![render_sample(0.0, 0.01)]));
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.draw-missing"));
+    assert!(!run.issues.iter().any(|issue| issue.rule_id == "actor.ink-missing"));
+}
+
+#[test]
+fn blank_frame_suppresses_actor_ink_missing() {
+    let mut facts = base_facts();
+    facts.actors = vec![actor("box")];
+    let mut box_frame = actor_frame("box", 1.0, Some(Box2::new(0.0, 0.0, 50.0, 50.0)));
+    box_frame.draw_commands = None;
+    facts.frames = vec![frame(0.0, vec![box_frame])];
+    facts.render = Some(render_facts(RenderStatus::Rendered, vec![render_sample(0.0, 0.0)]));
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    assert!(run.issues.iter().any(|issue| issue.rule_id == "frame.blank"));
+    assert!(!run.issues.iter().any(|issue| issue.rule_id == "actor.ink-missing"));
 }
 
 #[test]
 fn render_rules_skip_without_render_facts() {
     let facts = base_facts();
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
-    assert_eq!(run.skipped, 6);
+    assert_eq!(run.skipped, 8);
+    assert_eq!(run.checked, 17);
     assert_eq!(
         run.skipped_rules,
         vec![
-            "actor.ink-missing",
-            "actor.reveal-missing",
+            "text.small-at-display",
             "frame.blank",
             "beat.static",
             "transition.endpoint",
+            "actor.ink-missing",
+            "actor.reveal-missing",
             "text.occluded",
+            "text.occluded-full",
         ]
     );
     assert!(run.issues.iter().all(|issue| !issue.rule_id.starts_with("frame.")));
@@ -311,7 +567,48 @@ fn frame_blank_rule_uses_render_ink() {
     let mut facts = base_facts();
     facts.render = Some(render_facts(RenderStatus::Rendered, vec![render_sample(1.0, 0.0)]));
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
-    assert!(run.issues.iter().any(|issue| issue.rule_id == "frame.blank"));
+    let issue = run
+        .issues
+        .iter()
+        .find(|issue| issue.rule_id == "frame.blank")
+        .expect("frame blank issue");
+    assert_eq!(issue.fix_hint.as_ref().expect("blank fix").kind, "check_visibility");
+}
+
+#[test]
+fn text_occluded_rule_emits_reposition_hint() {
+    let mut facts = base_facts();
+    let mut text = actor("caption");
+    text.is_text = true;
+    facts.actors = vec![text];
+    facts.frames = vec![frame(
+        0.0,
+        vec![actor_frame(
+            "caption",
+            1.0,
+            Some(Box2::new(0.0, 0.0, 80.0, 20.0)),
+        )],
+    )];
+    let mut sample = render_sample(0.0, 0.01);
+    sample.occlusions.push(crate::review::probe::OcclusionFact {
+        scene: "main".into(),
+        label: "caption".into(),
+        occluder: Some("card".into()),
+        probe_coverage: 0.6,
+        probed_points: 100,
+        covered_points: 60,
+    });
+    facts.render = Some(render_facts(RenderStatus::Rendered, vec![sample]));
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let issue = run
+        .issues
+        .iter()
+        .find(|issue| issue.rule_id == "text.occluded")
+        .expect("occlusion issue");
+    let fix = issue.fix_hint.as_ref().expect("occlusion fix");
+    assert_eq!(fix.kind, "reposition_or_zorder");
+    assert!(fix.snippet.as_deref().is_some_and(|snippet| snippet.contains("card")));
 }
 
 #[test]
@@ -448,16 +745,69 @@ g: Graph, at: (50, 50), size: (100, 100), y_domain: (-1, 1) {
     assert_eq!(issue.actor.as_deref(), Some("curve"));
 }
 
+fn frame_with_digest(time_s: f64, digest: u64) -> FrameFact {
+    let mut frame = frame(
+        time_s,
+        vec![actor_frame(
+            "box",
+            1.0,
+            Some(Box2::new(0.0, 0.0, 10.0, 10.0)),
+        )],
+    );
+    frame.state_digest = Some(digest);
+    frame
+}
+
+#[test]
+fn beat_static_structural_merges_a_plateau_into_one_finding() {
+    let mut facts = base_facts();
+    facts.frames = vec![
+        frame_with_digest(0.0, 1),
+        frame_with_digest(0.4, 2),
+        frame_with_digest(0.7, 2),
+        frame_with_digest(1.0, 2),
+        frame_with_digest(1.3, 3),
+    ];
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let findings: Vec<_> = run
+        .issues
+        .iter()
+        .filter(|issue| issue.rule_id == "beat.static-structural")
+        .collect();
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0].time_s, Some(1.0));
+    assert_eq!(findings[0].evidence["from_s"], 0.4);
+    assert_eq!(findings[0].evidence["to_s"], 1.0);
+}
+
+#[test]
+fn beat_static_structural_skips_a_resting_hold() {
+    let mut facts = base_facts();
+    facts.frames = vec![
+        frame_with_digest(0.0, 1),
+        frame_with_digest(0.4, 2),
+        frame_with_digest(0.7, 2),
+        frame_with_digest(1.0, 2),
+    ];
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    assert!(
+        !run.issues.iter().any(|issue| issue.rule_id == "beat.static-structural"),
+        "{:?}",
+        run.issues
+    );
+}
+
 #[test]
 fn verify_ink_missing_flags_positive_opacity_without_ink() {
     let mut facts = base_facts();
     facts.actors = vec![actor("box")];
     let mut box_frame = actor_frame("box", 1.0, Some(Box2::new(0.0, 0.0, 50.0, 50.0)));
-    // Engine emitted no draw commands: this is the "declared but paints
-    // nothing" case the rule exists for (a drawing actor is trusted instead).
-    box_frame.draw_commands = Some(0);
+    // No draw telemetry: only pixel ink can decide this actor paints nothing.
+    // A zero draw-command count is a distinct root cause handled by
+    // `actor.draw-missing`, which suppresses ink-missing for the same actor.
+    box_frame.draw_commands = None;
     facts.frames = vec![frame(0.0, vec![box_frame])];
-    facts.render = Some(render_facts(RenderStatus::Rendered, vec![render_sample(0.0, 0.0)]));
+    facts.render = Some(render_facts(RenderStatus::Rendered, vec![render_sample(0.0, 0.01)]));
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.ink-missing"));
 }

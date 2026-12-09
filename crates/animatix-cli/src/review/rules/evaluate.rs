@@ -1,5 +1,6 @@
 use crate::review::facts::ReviewFacts;
 use crate::review::markers::{MarkerSet, waiver_for};
+use crate::review::rule_meta::{AuditTier, RULE_META, rule_severity};
 use crate::review::rules::{basic::*, render_dependent::*, structural::*, time_key};
 use crate::review::types::{Persistence, Policy, RenderStatus, RuleIssue, Severity};
 use std::collections::BTreeMap;
@@ -21,8 +22,34 @@ pub(crate) fn evaluate(
     min_text_height: Option<f64>,
 ) -> RuleRun {
     let mut issues = Vec::new();
-    let mut skipped = 0usize;
+    let render_ready = facts
+        .render
+        .as_ref()
+        .is_some_and(|render| render.status == RenderStatus::Rendered);
+    let active_rules: Vec<_> = RULE_META
+        .iter()
+        .filter(|meta| meta.policy.is_none_or(|required| required == policy))
+        .collect();
     let mut skipped_rules = Vec::new();
+    for meta in &active_rules {
+        let needs_display = meta.id == "text.small-at-display";
+        let needs_site_rest = matches!(meta.id, "rest.ink-floor" | "rest.cast-erased");
+        let needs_modifier_free = matches!(meta.id, "beat.static" | "beat.static-structural");
+        let tier_unavailable = match meta.tier {
+            AuditTier::Fast => false,
+            AuditTier::Visual | AuditTier::Deep => !render_ready,
+        };
+        if tier_unavailable
+            || (needs_display && facts.display_width.is_none())
+            || (needs_site_rest && facts.site_rest.is_none())
+            || (needs_modifier_free && facts.has_modifier_programs)
+        {
+            skipped_rules.push(meta.id.to_string());
+        }
+    }
+    let skipped = skipped_rules.len();
+    let checked = active_rules.len() - skipped;
+
     rule_build_never_revealed(facts, &mut issues);
     rule_opacity_never_positive(facts, &mut issues);
     rule_never_on_frame(facts, &mut issues);
@@ -41,7 +68,7 @@ pub(crate) fn evaluate(
     for invalid in &markers.invalid {
         issues.push(RuleIssue {
             rule_id: "layout.marker-invalid",
-            severity: Severity::Warning,
+            severity: rule_severity("layout.marker-invalid"),
             persistence: Persistence::Held,
             scene: None,
             time_s: None,
@@ -66,7 +93,7 @@ pub(crate) fn evaluate(
     if visual_count > 0 && waived_labels.len() * 2 > visual_count {
         issues.push(RuleIssue {
             rule_id: "layout.marker-abuse",
-            severity: Severity::Warning,
+            severity: rule_severity("layout.marker-abuse"),
             persistence: Persistence::Held,
             scene: None,
             time_s: None,
@@ -90,37 +117,20 @@ pub(crate) fn evaluate(
         });
     }
 
-    let render_ready = facts
-        .render
-        .as_ref()
-        .is_some_and(|render| render.status == RenderStatus::Rendered);
+    rule_beat_static_structural(facts, &mut issues);
     if render_ready {
         rule_frame_blank(facts, &mut issues);
-        rule_beat_static(facts, &mut issues, &mut skipped);
+        rule_beat_static(facts, &mut issues);
         rule_transition_endpoint(facts, &mut issues);
         rule_text_occluded(facts, &mut issues);
         rule_actor_ink_missing(facts, &mut issues);
         rule_actor_reveal_missing(facts, &mut issues);
-        rule_beat_static_structural(facts, &mut issues, &mut skipped);
-    } else {
-        skipped += 6;
-        skipped_rules.extend([
-            "actor.ink-missing".to_string(),
-            "actor.reveal-missing".to_string(),
-            "frame.blank".to_string(),
-            "beat.static".to_string(),
-            "transition.endpoint".to_string(),
-            "text.occluded".to_string(),
-        ]);
     }
-    if policy == Policy::Site {
-        if render_ready && facts.site_rest.is_some() {
-            rule_site_rest(facts, &mut issues);
-        } else {
-            skipped += 2;
-            skipped_rules.extend(["rest.ink-floor".to_string(), "rest.cast-erased".to_string()]);
-        }
+    if policy == Policy::Site && render_ready && facts.site_rest.is_some() {
+        rule_site_rest(facts, &mut issues);
     }
+
+    let issues = suppress_root_causes(issues);
 
     let mut history: History = BTreeMap::new();
     for issue in &issues {
@@ -150,9 +160,48 @@ pub(crate) fn evaluate(
     RuleRun {
         issues: final_issues,
         skipped,
-        checked: 16 + usize::from(facts.display_width.is_some()) + if render_ready { 7 } else { 0 },
+        checked,
         skipped_rules,
     }
+}
+
+const ROOT_CAUSE_RULES: &[&str] = &["build.never-revealed", "actor.draw-missing"];
+const ROOT_SUPPRESSED_RULES: &[&str] = &[
+    "actor.opacity-never-positive",
+    "actor.never-on-frame",
+    "entrance.not-visible",
+    "actor.ink-missing",
+    "actor.reveal-missing",
+];
+
+fn suppress_root_causes(issues: Vec<RuleIssue>) -> Vec<RuleIssue> {
+    let blank_frame = issues.iter().any(|issue| issue.rule_id == "frame.blank");
+    // Only a fully-scoped (scene, actor) root may suppress: an unknown scene
+    // must never act as a wildcard across scenes that reuse a label.
+    let roots: Vec<(String, String)> = issues
+        .iter()
+        .filter(|issue| ROOT_CAUSE_RULES.contains(&issue.rule_id))
+        .filter_map(|issue| Some((issue.scene.clone()?, issue.actor.clone()?)))
+        .collect();
+
+    issues
+        .into_iter()
+        .filter(|issue| {
+            if blank_frame && issue.rule_id == "actor.ink-missing" {
+                return false;
+            }
+            if !ROOT_SUPPRESSED_RULES.contains(&issue.rule_id) {
+                return true;
+            }
+            let (Some(actor), Some(scene)) = (issue.actor.as_deref(), issue.scene.as_deref())
+            else {
+                return true;
+            };
+            !roots
+                .iter()
+                .any(|(root_scene, root_actor)| root_scene == scene && root_actor == actor)
+        })
+        .collect()
 }
 
 fn apply_waivers_and_persistence(
@@ -215,7 +264,7 @@ fn collect_unused_markers(issues: &[RuleIssue], markers: &MarkerSet) -> Vec<Rule
         if !waived_by_set.contains(&waiver.raw) {
             out.push(RuleIssue {
                 rule_id: "layout.marker-unused",
-                severity: Severity::Info,
+                severity: rule_severity("layout.marker-unused"),
                 persistence: Persistence::Held,
                 scene: None,
                 time_s: None,

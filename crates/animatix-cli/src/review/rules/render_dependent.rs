@@ -1,6 +1,7 @@
 use crate::review::facts::ReviewFacts;
+use crate::review::rule_meta::rule_severity;
 use crate::review::rules::{BLANK_INK_FRACTION, STATIC_BEAT_FRACTION, source_line};
-use crate::review::types::{Persistence, RenderStatus, RuleIssue, Severity};
+use crate::review::types::{FixHint, Persistence, RenderStatus, RuleIssue};
 use std::collections::BTreeMap;
 
 type OcclusionKey = (String, String, Option<String>);
@@ -13,7 +14,7 @@ pub(crate) fn rule_frame_blank(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     let Some(render) = &facts.render else {
         return;
     };
-    let samples: Vec<_> = render.samples.iter().take(12).collect();
+    let samples: Vec<_> = render.samples.iter().collect();
     if samples.is_empty() {
         return;
     }
@@ -31,9 +32,20 @@ pub(crate) fn rule_frame_blank(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
         .expect("samples is non-empty");
     out.push(RuleIssue {
         rule_id: "frame.blank",
-        severity: Severity::Warning,
+        severity: rule_severity("frame.blank"),
         persistence: Persistence::Held,
-        fix_hint: None,
+        fix_hint: Some(FixHint {
+            kind: "check_visibility",
+            target: None,
+            source_line: None,
+            snippet: Some(format!(
+                "// max ink {:.3}% across {} samples; check entrance calls and opacity",
+                max_ink * 100.0,
+                samples.len()
+            )),
+            marker: None,
+            applicability: Some("maybe"),
+        }),
         waived_by: None,
         scene: None,
         time_s: Some(blankest.time_s),
@@ -57,12 +69,11 @@ pub(crate) fn rule_frame_blank(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     });
 }
 
-pub(crate) fn rule_beat_static(facts: &ReviewFacts, out: &mut Vec<RuleIssue>, skipped: &mut usize) {
+pub(crate) fn rule_beat_static(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     if facts.render.as_ref().is_none_or(|r| r.status != RenderStatus::Rendered) {
         return;
     }
     if facts.has_modifier_programs {
-        *skipped += 1;
         return;
     }
     let Some(render) = &facts.render else {
@@ -79,7 +90,7 @@ pub(crate) fn rule_beat_static(facts: &ReviewFacts, out: &mut Vec<RuleIssue>, sk
         }
         out.push(RuleIssue {
             rule_id: "beat.static",
-            severity: Severity::Info,
+            severity: rule_severity("beat.static"),
             persistence: Persistence::Held,
             fix_hint: None,
             waived_by: None,
@@ -126,7 +137,7 @@ pub(crate) fn rule_transition_endpoint(facts: &ReviewFacts, out: &mut Vec<RuleIs
         }
         out.push(RuleIssue {
             rule_id: "transition.endpoint",
-            severity: Severity::Warning,
+            severity: rule_severity("transition.endpoint"),
             persistence: Persistence::Held,
             fix_hint: None,
             waived_by: None,
@@ -160,7 +171,7 @@ pub(crate) fn rule_site_rest(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     if rest.held_ink_fraction < BLANK_INK_FRACTION {
         out.push(RuleIssue {
             rule_id: "rest.ink-floor",
-            severity: Severity::Warning,
+            severity: rule_severity("rest.ink-floor"),
             persistence: Persistence::Held,
             fix_hint: None,
             waived_by: None,
@@ -189,7 +200,7 @@ pub(crate) fn rule_site_rest(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     {
         out.push(RuleIssue {
             rule_id: "rest.cast-erased",
-            severity: Severity::Warning,
+            severity: rule_severity("rest.cast-erased"),
             persistence: Persistence::Held,
             fix_hint: None,
             waived_by: None,
@@ -259,19 +270,33 @@ pub(crate) fn rule_text_occluded(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) 
         } else {
             "text.occluded"
         };
+        let occluder_label = occluder.as_deref().unwrap_or("overlapping layers");
+        let line = source_line(facts, &scene, &label);
+        let marker = (rule_id == "text.occluded")
+            .then(|| "// layout: allow-occlusion - <reason>".to_string());
         out.push(RuleIssue {
             rule_id,
-            severity: Severity::Warning,
+            severity: rule_severity(rule_id),
             persistence: Persistence::Held,
-            fix_hint: None,
+            fix_hint: Some(FixHint {
+                kind: "reposition_or_zorder",
+                target: Some(label.clone()),
+                source_line: line,
+                snippet: Some(format!(
+                    "move `{label}` away from `{occluder_label}` ({:.1}% covered), or declare it after the occluder",
+                    coverage * 100.0
+                )),
+                marker,
+                applicability: Some("maybe"),
+            }),
             waived_by: None,
             scene: Some(scene.clone()),
             time_s: Some(time_s),
             actor: Some(label.clone()),
-            source_line: source_line(facts, &scene, &label),
+            source_line: line,
             message: format!(
                 "`{label}` is occluded by {} (coverage {:.1}%).",
-                occluder.as_deref().unwrap_or("overlapping layers"),
+                occluder_label,
                 coverage * 100.0
             ),
             evidence: serde_json::json!({

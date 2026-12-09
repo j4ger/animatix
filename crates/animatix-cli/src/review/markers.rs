@@ -1,12 +1,13 @@
 use animatix_analyzer::Analyzer;
 use std::collections::BTreeMap;
 
+use crate::review::rule_meta::is_waivable;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WaiverKind {
     AllowOverlap,
     AllowOcclusion,
     AllowOverflow,
-    AllowRest,
     Ignore,
 }
 
@@ -16,16 +17,9 @@ impl WaiverKind {
             WaiverKind::AllowOverlap => code == "overlap.undeclared",
             WaiverKind::AllowOcclusion => code == "text.occluded",
             WaiverKind::AllowOverflow => matches!(code, "actor.clipped" | "text.overflow"),
-            WaiverKind::AllowRest => matches!(code, "rest.ink-floor" | "rest.cast-erased"),
-            WaiverKind::Ignore => matches!(
-                code,
-                "overlap.explained"
-                    | "overlap.undeclared"
-                    | "text.occluded"
-                    | "actor.clipped"
-                    | "text.overflow"
-                    | "actor.opacity-never-positive"
-            ),
+            // The generic marker silences any code the registry allows; the
+            // specific markers below stay narrow to their own category.
+            WaiverKind::Ignore => is_waivable(code),
         }
     }
 }
@@ -51,15 +45,6 @@ pub(crate) struct MarkerSet {
     pub notes: Vec<(usize, String)>,
     pub invalid: Vec<MarkerIssue>,
 }
-
-pub(crate) const NON_WAIVABLE: &[&str] = &[
-    "build.error",
-    "build.never-revealed",
-    "frame.blank",
-    "text.occluded-full",
-    "baseline.mismatch",
-    "layout.marker-invalid",
-];
 
 pub(crate) fn parse_markers(source: &str) -> MarkerSet {
     let mut set = MarkerSet::default();
@@ -100,7 +85,6 @@ pub(crate) fn parse_markers(source: &str) -> MarkerSet {
                 "allow-overlap" => WaiverKind::AllowOverlap,
                 "allow-occlusion" => WaiverKind::AllowOcclusion,
                 "allow-overflow" => WaiverKind::AllowOverflow,
-                "allow-rest" => WaiverKind::AllowRest,
                 "ignore" => WaiverKind::Ignore,
                 _ => {
                     set.invalid.push(MarkerIssue {
@@ -118,24 +102,11 @@ pub(crate) fn parse_markers(source: &str) -> MarkerSet {
                 line: line_num,
                 raw: trimmed.to_string(),
             });
-        } else if let Some(rest) = comment.strip_prefix("rest-check: exempt") {
-            let rest = rest.trim();
-            let reason = rest.strip_prefix('-').unwrap_or(rest).trim();
-
-            if reason.is_empty() {
-                set.invalid.push(MarkerIssue {
-                    line: line_num,
-                    message: "Invalid old marker syntax: empty reason".to_string(),
-                });
-                continue;
-            }
-
-            set.waivers.push(Waiver {
-                kind: WaiverKind::AllowRest,
-                label: String::new(),
-                reason: reason.to_string(),
+        } else if comment.strip_prefix("rest-check:").is_some() {
+            set.invalid.push(MarkerIssue {
                 line: line_num,
-                raw: trimmed.to_string(),
+                message: "Resting-composition findings are not waivable; remove the legacy `rest-check:` marker."
+                    .to_string(),
             });
         } else if let Some(reason) = comment.strip_prefix("house-style:") {
             set.notes.push((line_num, reason.trim().to_string()));
@@ -194,7 +165,7 @@ pub(crate) fn waiver_for<'a>(
     ancestors: &[String],
     code: &str,
 ) -> Option<&'a Waiver> {
-    if NON_WAIVABLE.contains(&code) {
+    if !is_waivable(code) {
         return None;
     }
 
@@ -233,16 +204,27 @@ mod tests {
     fn test_parse_markers() {
         let source = concat!(
             "// layout: allow-overlap - reason 1\n",
-            "// rest-check: exempt - reason 2\n",
-            "// rest-check: exempt - \n",
             "// house-style: some explanation\n",
             "// layout: unknown - reason 3\n",
             "// layout: allow-overlap - \n",
         );
         let set = parse_markers(source);
-        assert_eq!(set.waivers.len(), 2);
+        assert_eq!(set.waivers.len(), 1);
         assert_eq!(set.notes.len(), 1);
-        assert_eq!(set.invalid.len(), 3);
+        assert_eq!(set.invalid.len(), 2);
+    }
+
+    #[test]
+    fn legacy_rest_exemptions_are_rejected_instead_of_silenced() {
+        let source = concat!(
+            "// rest-check: exempt - old syntax\n",
+            "// layout: allow-rest - old syntax\n",
+        );
+        let set = parse_markers(source);
+        assert!(set.waivers.is_empty());
+        assert_eq!(set.invalid.len(), 2);
+        assert!(set.invalid[0].message.contains("not waivable"));
+        assert!(set.invalid[1].message.contains("Unknown marker kind: allow-rest"));
     }
 
     /// Regression: every kind is hyphenated (`allow-*`), so a bare '-' split
@@ -253,7 +235,6 @@ mod tests {
             "// layout: allow-overlap - r\n",
             "// layout: allow-occlusion - r\n",
             "// layout: allow-overflow - r\n",
-            "// layout: allow-rest - r\n",
             "// layout: ignore - r\n",
         );
         let set = parse_markers(source);
@@ -265,7 +246,6 @@ mod tests {
                 WaiverKind::AllowOverlap,
                 WaiverKind::AllowOcclusion,
                 WaiverKind::AllowOverflow,
-                WaiverKind::AllowRest,
                 WaiverKind::Ignore,
             ]
         );

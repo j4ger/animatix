@@ -1,7 +1,8 @@
 use super::{OVERLAP_RATIO_FLOOR, source_line};
 use crate::frame_source::{BOUNDS_PAD, Box2};
 use crate::review::facts::{ActorFact, FrameFact, ReviewFacts};
-use crate::review::types::{Persistence, RuleIssue, Severity};
+use crate::review::rule_meta::rule_severity;
+use crate::review::types::{FixHint, Persistence, RuleIssue, Severity};
 use std::collections::BTreeMap;
 
 pub(crate) fn rule_build_never_revealed(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
@@ -9,20 +10,44 @@ pub(crate) fn rule_build_never_revealed(facts: &ReviewFacts, out: &mut Vec<RuleI
         if diagnostic.code != "never-revealed" {
             continue;
         }
+        // The diagnostic may omit its scene in a single-scene build; resolve a
+        // unique actor label so suppression and the source line stay scoped.
+        let scene = diagnostic.scene.clone().or_else(|| {
+            let label = diagnostic.actor.as_deref()?;
+            let mut scenes = facts
+                .actors
+                .iter()
+                .filter(|actor| actor.label == label)
+                .map(|actor| actor.scene.clone());
+            let first = scenes.next()?;
+            scenes.next().is_none().then_some(first)
+        });
         let line = diagnostic.source_line.or_else(|| {
-            diagnostic
-                .actor
-                .as_deref()
-                .and_then(|label| facts.actors.iter().find(|actor| actor.label == label))
-                .and_then(|actor| actor.source_line)
+            diagnostic.actor.as_deref().and_then(|label| {
+                facts
+                    .actors
+                    .iter()
+                    .find(|actor| {
+                        actor.label == label
+                            && scene.as_deref().is_none_or(|scene| actor.scene == scene)
+                    })
+                    .and_then(|actor| actor.source_line)
+            })
         });
         out.push(RuleIssue {
             rule_id: "build.never-revealed",
-            severity: diagnostic.severity,
+            severity: rule_severity("build.never-revealed"),
             persistence: Persistence::Held,
-            fix_hint: None,
+            fix_hint: diagnostic.actor.as_ref().map(|actor| FixHint {
+                kind: "add_reveal",
+                target: Some(actor.clone()),
+                source_line: line,
+                snippet: Some(format!("fade_in(target: {actor}, duration: 400ms)")),
+                marker: None,
+                applicability: Some("machine"),
+            }),
             waived_by: None,
-            scene: None,
+            scene: scene.clone(),
             time_s: None,
             actor: diagnostic.actor.clone(),
             source_line: line,
@@ -83,11 +108,11 @@ pub(crate) fn rule_opacity_never_positive(facts: &ReviewFacts, out: &mut Vec<Rul
         let line = source_line(facts, &scene, &label);
         out.push(RuleIssue {
             rule_id: "actor.opacity-never-positive",
-            severity: Severity::Warning,
+            severity: rule_severity("actor.opacity-never-positive"),
             persistence: Persistence::Held,
             fix_hint: None,
             waived_by: None,
-            scene: None,
+            scene: Some(scene.clone()),
             time_s: None,
             actor: Some(label.clone()),
             source_line: line,
@@ -169,11 +194,11 @@ pub(crate) fn rule_never_on_frame(facts: &ReviewFacts, out: &mut Vec<RuleIssue>)
         let line = source_line(facts, &scene, &label);
         out.push(RuleIssue {
             rule_id: "actor.never-on-frame",
-            severity: Severity::Warning,
+            severity: rule_severity("actor.never-on-frame"),
             persistence: Persistence::Held,
             fix_hint: None,
             waived_by: None,
-            scene: None,
+            scene: Some(scene.clone()),
             time_s: first_time,
             actor: Some(label.clone()),
             source_line: line,
@@ -228,20 +253,27 @@ pub(crate) fn rule_clipped(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
         }
     }
     for ((scene, label), (fraction, bounds, time_s, emphasis)) in worst {
+        let line = source_line(facts, &scene, &label);
         out.push(RuleIssue {
             rule_id: "actor.clipped",
             severity: if emphasis {
                 Severity::Warning
             } else {
-                Severity::Info
+                rule_severity("actor.clipped")
             },
             persistence: Persistence::Held,
-            fix_hint: None,
+            fix_hint: Some(clipped_fix(
+                label.clone(),
+                line,
+                bounds,
+                facts.target.width,
+                facts.target.height,
+            )),
             waived_by: None,
-            scene: None,
+            scene: Some(scene.clone()),
             time_s: Some(time_s),
             actor: Some(label.clone()),
-            source_line: source_line(facts, &scene, &label),
+            source_line: line,
             message: format!(
                 "`{label}` is {:.1}% on frame at {time_s:.2}s ({:.1}% of its bounds is clipped).",
                 fraction * 100.0,
@@ -273,6 +305,39 @@ struct PairCandidate {
     label_a: String,
     label_b: String,
     candidate: OverlapCandidate,
+}
+
+fn overlap_fix(facts: &ReviewFacts, scene: &str, pair: &PairCandidate) -> FixHint {
+    let bounds_a = pair.candidate.bounds_a;
+    let bounds_b = pair.candidate.bounds_b;
+    let overlap_x = (bounds_a.x1.min(bounds_b.x1) - bounds_a.x0.max(bounds_b.x0)).max(0.0);
+    let overlap_y = (bounds_a.y1.min(bounds_b.y1) - bounds_a.y0.max(bounds_b.y0)).max(0.0);
+    let (dx, dy) = if overlap_x <= overlap_y {
+        let sign = if bounds_a.x0 + bounds_a.x1 <= bounds_b.x0 + bounds_b.x1 {
+            -1.0
+        } else {
+            1.0
+        };
+        (sign * overlap_x, 0.0)
+    } else {
+        let sign = if bounds_a.y0 + bounds_a.y1 <= bounds_b.y0 + bounds_b.y1 {
+            -1.0
+        } else {
+            1.0
+        };
+        (0.0, sign * overlap_y)
+    };
+    FixHint {
+        kind: "separate_or_waive",
+        target: Some(format!("{}, {}", pair.label_a, pair.label_b)),
+        source_line: source_line(facts, scene, &pair.label_a),
+        snippet: Some(format!(
+            "// move `{}` by offset: ({dx:.0}, {dy:.0}); overlap area {:.0}px²",
+            pair.label_a, pair.candidate.area
+        )),
+        marker: Some("// layout: allow-overlap - <reason>".to_string()),
+        applicability: Some("maybe"),
+    }
 }
 
 /// Largest overlap per unordered actor pair, grouped per scene into
@@ -382,15 +447,15 @@ fn push_overlap_pair(
     scene: &str,
     pair: &PairCandidate,
     rule_id: &'static str,
-    severity: Severity,
     out: &mut Vec<RuleIssue>,
 ) {
     let relation = pair.candidate.relation;
+    let fix_hint = (rule_id == "overlap.undeclared").then(|| overlap_fix(facts, scene, pair));
     out.push(RuleIssue {
         rule_id,
-        severity,
+        severity: rule_severity(rule_id),
         persistence: Persistence::Held,
-        fix_hint: None,
+        fix_hint,
         waived_by: None,
         scene: Some(scene.to_string()),
         time_s: Some(pair.candidate.time_s),
@@ -425,7 +490,7 @@ fn push_overlap_cluster(
 ) {
     out.push(RuleIssue {
         rule_id: "overlap.cluster",
-        severity: Severity::Info,
+        severity: rule_severity("overlap.cluster"),
         persistence: Persistence::Held,
         fix_hint: None,
         waived_by: None,
@@ -460,12 +525,12 @@ pub(crate) fn rule_overlap_candidates(facts: &ReviewFacts, out: &mut Vec<RuleIss
             independent.truncate(24);
             let max_time_s = independent.iter().map(|p| p.candidate.time_s).fold(0.0_f64, f64::max);
             for pair in &independent {
-                push_overlap_pair(facts, &scene, pair, "overlap.undeclared", Severity::Info, out);
+                push_overlap_pair(facts, &scene, pair, "overlap.undeclared", out);
             }
             push_overlap_cluster(&scene, independent_total, sample_pairs, max_time_s, out);
         } else {
             for pair in &independent {
-                push_overlap_pair(facts, &scene, pair, "overlap.undeclared", Severity::Info, out);
+                push_overlap_pair(facts, &scene, pair, "overlap.undeclared", out);
             }
         }
 
@@ -474,7 +539,7 @@ pub(crate) fn rule_overlap_candidates(facts: &ReviewFacts, out: &mut Vec<RuleIss
             explained.truncate(24);
         }
         for pair in &explained {
-            push_overlap_pair(facts, &scene, pair, "overlap.explained", Severity::Info, out);
+            push_overlap_pair(facts, &scene, pair, "overlap.explained", out);
         }
     }
 }
@@ -538,11 +603,51 @@ pub(crate) fn box_intersection_area(a: Box2, b: Box2) -> f64 {
     width * height
 }
 
+fn clipped_fix(
+    label: String,
+    line: Option<usize>,
+    bounds: Box2,
+    width: u32,
+    height: u32,
+) -> FixHint {
+    let canvas_width = f64::from(width);
+    let canvas_height = f64::from(height);
+    let mut overflow = Vec::new();
+    if bounds.x0 < 0.0 {
+        overflow.push(format!("left +{:.0}px", -bounds.x0));
+    }
+    if bounds.y0 < 0.0 {
+        overflow.push(format!("top +{:.0}px", -bounds.y0));
+    }
+    if bounds.x1 > canvas_width {
+        overflow.push(format!("right +{:.0}px", bounds.x1 - canvas_width));
+    }
+    if bounds.y1 > canvas_height {
+        overflow.push(format!("bottom +{:.0}px", bounds.y1 - canvas_height));
+    }
+    let direction = if overflow.is_empty() {
+        "outside the canvas".to_string()
+    } else {
+        overflow.join(", ")
+    };
+    FixHint {
+        kind: "reposition",
+        target: Some(label.clone()),
+        source_line: line,
+        snippet: Some(format!(
+            "// `{label}` clips {direction}; pull it inside or check camera.zoom"
+        )),
+        marker: None,
+        applicability: Some("maybe"),
+    }
+}
+
 pub(crate) fn rule_text_overflow(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     struct Candidate {
         time_s: f64,
         measured: f32,
         max_width: f32,
+        text_box_height: f64,
         overflow: String,
     }
     let mut worst: BTreeMap<(String, String), Candidate> = BTreeMap::new();
@@ -563,6 +668,8 @@ pub(crate) fn rule_text_overflow(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) 
                 continue;
             }
             let overflow = actor_frame.text_overflow.clone().unwrap_or_else(|| "visible".into());
+            let text_box_height =
+                actor_frame.bounds.map(|bounds| (bounds.y1 - bounds.y0).max(0.0)).unwrap_or(0.0);
             let key = (actor_frame.scene.clone(), actor_frame.label.clone());
             let replace = worst.get(&key).is_none_or(|candidate| {
                 measured / max_width > candidate.measured / candidate.max_width
@@ -574,6 +681,7 @@ pub(crate) fn rule_text_overflow(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) 
                         time_s: frame.time_s,
                         measured,
                         max_width,
+                        text_box_height,
                         overflow,
                     },
                 );
@@ -584,14 +692,30 @@ pub(crate) fn rule_text_overflow(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) 
         out.push(RuleIssue {
             rule_id: "text.overflow",
             severity: if candidate.overflow == "visible" {
-                Severity::Warning
+                rule_severity("text.overflow")
             } else {
                 Severity::Info
             },
             persistence: Persistence::Held,
-            fix_hint: None,
+            fix_hint: Some(FixHint {
+                kind: "resize_or_wrap",
+                target: Some(label.clone()),
+                source_line: source_line(facts, &scene, &label),
+                snippet: Some(format!(
+                    "// text box {:.1}x{:.1}px exceeds text_max_width {:.1}px by {:.1}px \
+                     horizontally; raise text_max_width to at least {:.0}, reduce font_size, \
+                     shorten the text, or widen the container",
+                    candidate.measured,
+                    candidate.text_box_height,
+                    candidate.max_width,
+                    candidate.measured - candidate.max_width,
+                    candidate.measured.ceil()
+                )),
+                marker: None,
+                applicability: Some("maybe"),
+            }),
             waived_by: None,
-            scene: None,
+            scene: Some(scene.clone()),
             time_s: Some(candidate.time_s),
             actor: Some(label.clone()),
             source_line: source_line(facts, &scene, &label),
@@ -602,11 +726,17 @@ pub(crate) fn rule_text_overflow(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) 
             ),
             evidence: serde_json::json!({
                 "measured_width": candidate.measured,
+                "text_box_width_px": candidate.measured,
+                "text_box_height_px": candidate.text_box_height,
                 "text_max_width": candidate.max_width,
+                "overflow_px": candidate.measured - candidate.max_width,
                 "overflow": candidate.overflow,
             }),
-            suggestion: "Raise `text_max_width`, shorten the text, or use `overflow: ellipsis`."
-                .to_string(),
+            suggestion: format!(
+                "Raise `text_max_width` to at least {:.0}px, reduce `font_size`, shorten the \
+                 text, or widen the container; `overflow: ellipsis` can cap visible text.",
+                candidate.measured.ceil()
+            ),
             baseline_state: None,
         });
     }
@@ -618,15 +748,6 @@ pub(crate) fn rule_entrance_not_visible(facts: &ReviewFacts, out: &mut Vec<RuleI
             continue;
         }
         let after_s = action.start_s + action.duration_s;
-        let Some(frame) = facts
-            .frames
-            .iter()
-            .chain(facts.probe_frames.iter())
-            .filter(|frame| frame.time_s + 0.005 >= after_s)
-            .min_by(|a, b| a.time_s.total_cmp(&b.time_s))
-        else {
-            continue;
-        };
         for target in &action.targets {
             let actor = facts.actor(&action.scene, target);
             if target.contains("__")
@@ -634,6 +755,18 @@ pub(crate) fn rule_entrance_not_visible(facts: &ReviewFacts, out: &mut Vec<RuleI
             {
                 continue;
             }
+            let Some(frame) = facts
+                .frames
+                .iter()
+                .chain(facts.probe_frames.iter())
+                .filter(|frame| {
+                    frame.time_s + 0.005 >= after_s
+                        && facts.actor_frame(frame, &action.scene, target).is_some()
+                })
+                .min_by(|a, b| a.time_s.total_cmp(&b.time_s))
+            else {
+                continue;
+            };
             // `delay` and easing are not part of `start_s + duration_s`, so a
             // correctly authored entrance can still be invisible at that exact
             // instant. Only report actors that never become visible at or after
@@ -657,16 +790,27 @@ pub(crate) fn rule_entrance_not_visible(facts: &ReviewFacts, out: &mut Vec<RuleI
                 continue;
             };
             let opacity = actor_frame.opacity.unwrap_or(0.0);
+            let line = source_line(facts, &action.scene, target);
             out.push(RuleIssue {
                 rule_id: "entrance.not-visible",
-                severity: Severity::Warning,
+                severity: rule_severity("entrance.not-visible"),
                 persistence: Persistence::Held,
-                fix_hint: None,
+                fix_hint: Some(FixHint {
+                    kind: "adjust_timing",
+                    target: Some(target.clone()),
+                    source_line: line,
+                    snippet: Some(format!(
+                        "// `{}` ends at {:.2}s; check parent opacity or extend the entrance",
+                        action.verb, after_s
+                    )),
+                    marker: None,
+                    applicability: Some("maybe"),
+                }),
                 waived_by: None,
-                scene: None,
+                scene: Some(action.scene.clone()),
                 time_s: Some(frame.time_s),
                 actor: Some(target.clone()),
-                source_line: source_line(facts, &action.scene, target),
+                source_line: line,
                 message: format!(
                     "`{target}` is still not visible at {:.2}s after `{}` (opacity {:.2}).",
                     frame.time_s, action.verb, opacity
@@ -693,11 +837,11 @@ pub(crate) fn rule_keyframe_redundant(facts: &ReviewFacts, out: &mut Vec<RuleIss
     for fact in facts.redundant_keyframes.iter().take(40) {
         out.push(RuleIssue {
             rule_id: "keyframe.redundant",
-            severity: Severity::Info,
+            severity: rule_severity("keyframe.redundant"),
             persistence: Persistence::Held,
             fix_hint: None,
             waived_by: None,
-            scene: None,
+            scene: Some(fact.scene.clone()),
             time_s: Some(fact.time_s),
             actor: Some(fact.label.clone()),
             source_line: source_line(facts, &fact.scene, &fact.label),

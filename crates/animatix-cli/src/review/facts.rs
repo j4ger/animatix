@@ -125,6 +125,8 @@ pub(crate) struct BuildDiagnosticFact {
     pub code: String,
     pub severity: Severity,
     pub message: String,
+    /// Scene whose build emitted the diagnostic, when known.
+    pub scene: Option<String>,
     /// Actor label quoted by the diagnostic, when present.
     pub actor: Option<String>,
     /// 1-based line, when the diagnostic carried one.
@@ -311,6 +313,7 @@ pub(crate) fn collect_facts(
                 DiagnosticSeverity::Info | DiagnosticSeverity::Hint => Severity::Info,
             },
             message: diagnostic.message.clone(),
+            scene: diagnostic.scene.clone(),
             actor: build_diagnostic_actor(diagnostic).map(std::borrow::Cow::into_owned),
             source_line: diagnostic.location.line,
         })
