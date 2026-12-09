@@ -94,7 +94,14 @@ inspection and review.
 |---|---|---|
 | `EntityStore` | `HashMap<String, EntityId>` + `Vec<String>` | entity identity (label ↔ id); append-only |
 | `RequiredStore<C>` | `Vec<C>` | components every entity has (default-initialised on spawn) |
-| `ComponentStore<C>` | `Vec<Option<C>>` | components only some entities have |
+| `ComponentStore<C>` | sparse set (`sparse` index + dense values/ids) | components only some entities have |
+
+`ComponentStore<C>` maps an entity's slot index to a dense position (or a
+sentinel when absent). `len()` is the slot count (grown by `ensure_len`/`insert`/
+`get_or_insert_with`/`reset_at`, never shrunk except by `clear`), `present()` is
+the number of components actually carried, `iter()`/`iter_mut()` walk the dense
+values in insertion order, and `iter_by_id()` returns `(EntityId, &C)` sorted
+ascending by id for cold, order-observed callers.
 
 An entity's identity *is* its slot index: a label is live exactly while its
 index is below `EntityStore::len()`, so there is no dense element to keep in

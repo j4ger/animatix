@@ -141,8 +141,12 @@ impl Timeline {
 
     pub(super) fn index_contact_shadows(&mut self, diagnostics: &mut Vec<Diagnostic>) {
         let world = &self.world;
-        let links: Vec<_> =
-            world.contact_shadows.iter().map(|(caster, c)| (caster, c.receiver)).collect();
+        let links: Vec<_> = world
+            .contact_shadows
+            .iter_by_id()
+            .into_iter()
+            .map(|(caster, c)| (caster, c.receiver))
+            .collect();
         if links.is_empty() {
             return;
         }

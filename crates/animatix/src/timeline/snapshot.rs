@@ -162,7 +162,7 @@ pub(crate) fn capture(
 
 impl Timeline {
     pub(crate) fn validate_snapshot_sources(&self, diagnostics: &mut Vec<Diagnostic>) {
-        for (id, photo) in self.world.snapshots.iter() {
+        for (id, photo) in self.world.snapshots.iter_by_id() {
             let label = self.world.label(id).unwrap_or("Snapshot");
             if self.world.placement_domain(photo.source)
                 != Some(animatix_core::spatial::Domain::Canvas)

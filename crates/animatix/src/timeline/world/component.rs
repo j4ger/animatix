@@ -4,12 +4,14 @@
 //!
 //! - [`RequiredStore<C>`] is a dense `Vec<C>`. `World::spawn` fills it with
 //!   `C::default()`, so an existing entity is guaranteed to have a value.
-//! - [`ComponentStore<C>`] is a `Vec<Option<C>>`. Only some entities carry the
-//!   component (a `Filter` chain, a `Graph` coordinate frame, …).
+//! - [`ComponentStore<C>`] is a sparse set (`sparse` index + dense values/ids).
+//!   Only some entities carry the component (a `Filter` chain, a `Graph`
+//!   coordinate frame, …).
 //!
-//! Both are aligned with `EntityStore` slots: `values[EntityId::index()]` is
-//! that entity's component. Entities are append-only (see `docs/ecs.md` §3), so
-//! an index never moves and the stores never need a free list or generation.
+//! Both are aligned with `EntityStore` slots: `sparse[EntityId::index()]` is
+//! that entity's dense position (`EMPTY` when absent). Entities are append-only
+//! (see `docs/ecs.md` §3), so an index never moves and the stores never need a
+//! free list or generation.
 
 use super::super::entity::EntityId;
 
@@ -117,15 +119,31 @@ impl<C: Default + Clone> RequiredStore<C> {
     }
 }
 
-/// A component only some entities own.
+/// A component only some entities own, stored as a sparse set.
+///
+/// `sparse` maps an `EntityId` index to a position in `dense`/`ids`
+/// (`EMPTY` when absent). `dense` holds the values and `ids` the owning
+/// entity, both kept in insertion order so `iter()`/`iter_mut()` walk them
+/// directly. The sparse index stays aligned with `EntityStore` slots (grown by
+/// `ensure_len`, never shrunk except by `clear`), so `len()` is the slot count
+/// and `present()` is the number of components actually carried.
 #[derive(Clone, Debug)]
 pub struct ComponentStore<C> {
-    values: Vec<Option<C>>,
+    sparse: Vec<u32>,
+    dense: Vec<C>,
+    ids: Vec<EntityId>,
 }
+
+/// Sentinel marking an absent slot in `sparse` (matches `EntityId::INVALID.0`).
+const EMPTY: u32 = u32::MAX;
 
 impl<C> Default for ComponentStore<C> {
     fn default() -> Self {
-        Self { values: Vec::new() }
+        Self {
+            sparse: Vec::new(),
+            dense: Vec::new(),
+            ids: Vec::new(),
+        }
     }
 }
 
@@ -138,98 +156,150 @@ impl<C> ComponentStore<C> {
     /// Number of entity slots in the store (present components included).
     #[inline(always)]
     pub fn len(&self) -> usize {
-        self.values.len()
+        self.sparse.len()
     }
 
     /// True when no entity slot has been allocated yet.
     #[inline(always)]
     pub fn is_empty(&self) -> bool {
-        self.values.is_empty()
+        self.sparse.is_empty()
     }
 
     /// Number of entities that actually carry the component.
     #[inline(always)]
     pub fn present(&self) -> usize {
-        self.values.iter().filter(|value| value.is_some()).count()
+        self.dense.len()
     }
 
     /// Borrow an entity's component.
     #[inline(always)]
     pub fn get(&self, id: EntityId) -> Option<&C> {
-        self.values.get(id.index())?.as_ref()
+        let pos = *self.sparse.get(id.index())?;
+        if pos == EMPTY {
+            return None;
+        }
+        let pos = pos as usize;
+        debug_assert_eq!(self.ids[pos], id);
+        Some(&self.dense[pos])
     }
 
     /// Mutably borrow an entity's component.
     #[inline(always)]
     pub fn get_mut(&mut self, id: EntityId) -> Option<&mut C> {
-        self.values.get_mut(id.index())?.as_mut()
+        let pos = *self.sparse.get(id.index())?;
+        if pos == EMPTY {
+            return None;
+        }
+        let pos = pos as usize;
+        debug_assert_eq!(self.ids[pos], id);
+        Some(&mut self.dense[pos])
     }
 
     /// Mutably borrow an entity's component, inserting `default()` if absent.
     pub fn get_or_insert_with<F: FnOnce() -> C>(&mut self, id: EntityId, default: F) -> &mut C {
         let index = id.index();
-        if self.values.len() <= index {
-            self.values.resize_with(index + 1, || None);
+        self.ensure_len(index + 1);
+        let pos = self.sparse[index];
+        if pos == EMPTY {
+            let pos = self.dense.len() as u32;
+            self.dense.push(default());
+            self.ids.push(id);
+            self.sparse[index] = pos;
+            return &mut self.dense[pos as usize];
         }
-        self.values[index].get_or_insert_with(default)
+        &mut self.dense[pos as usize]
     }
 
     /// Insert (or replace) an entity's component, returning the previous value.
     pub fn insert(&mut self, id: EntityId, value: C) -> Option<C> {
         let index = id.index();
-        if self.values.len() <= index {
-            self.values.resize_with(index + 1, || None);
+        self.ensure_len(index + 1);
+        let pos = self.sparse[index];
+        if pos == EMPTY {
+            let pos = self.dense.len() as u32;
+            self.dense.push(value);
+            self.ids.push(id);
+            self.sparse[index] = pos;
+            None
+        } else {
+            Some(std::mem::replace(&mut self.dense[pos as usize], value))
         }
-        self.values[index].replace(value)
     }
 
     /// Remove an entity's component, returning it.
     pub fn remove(&mut self, id: EntityId) -> Option<C> {
-        self.values.get_mut(id.index())?.take()
+        let index = id.index();
+        let pos = *self.sparse.get(index)?;
+        if pos == EMPTY {
+            return None;
+        }
+        let pos = pos as usize;
+        let removed = self.dense.swap_remove(pos);
+        let removed_id = self.ids.swap_remove(pos);
+        debug_assert_eq!(removed_id, id);
+        if pos < self.ids.len() {
+            // The id that swapped into the vacated slot now lives at `pos`.
+            self.sparse[self.ids[pos].index()] = pos as u32;
+        }
+        self.sparse[index] = EMPTY;
+        Some(removed)
     }
 
     /// Whether the entity carries the component.
     #[inline(always)]
     pub fn contains(&self, id: EntityId) -> bool {
-        self.get(id).is_some()
+        self.sparse.get(id.index()).is_some_and(|&pos| pos != EMPTY)
     }
 
-    /// Iterate over `(EntityId, &C)` for present components, in slot order.
+    /// Iterate over `(EntityId, &C)` for present components, in insertion
+    /// order (not entity-id order). Use [`Self::iter_by_id`] when ascending id
+    /// order is required.
     pub fn iter(&self) -> impl Iterator<Item = (EntityId, &C)> + '_ {
-        self.values.iter().enumerate().filter_map(|(index, value)| {
-            value.as_ref().map(|value| (EntityId(index as u32), value))
-        })
+        self.ids.iter().copied().zip(self.dense.iter())
     }
 
-    /// Iterate over `(EntityId, &mut C)` for present components.
+    /// Iterate over `(EntityId, &mut C)` for present components, in insertion
+    /// order.
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (EntityId, &mut C)> + '_ {
-        self.values.iter_mut().enumerate().filter_map(|(index, value)| {
-            value.as_mut().map(|value| (EntityId(index as u32), value))
-        })
+        self.ids.iter().copied().zip(self.dense.iter_mut())
     }
 
-    /// Grow the store to `len` empty slots.
+    /// Iterate over `(EntityId, &C)` sorted ascending by entity id.
+    ///
+    /// Allocates, so prefer [`Self::iter`] on hot paths; this is for cold,
+    /// order-observed callers.
+    pub fn iter_by_id(&self) -> Vec<(EntityId, &C)> {
+        let mut pairs: Vec<(EntityId, &C)> =
+            self.ids.iter().copied().zip(self.dense.iter()).collect();
+        pairs.sort_by_key(|&(id, _)| id);
+        pairs
+    }
+
+    /// Grow the store to `len` empty slots without constructing any `C`.
     pub fn ensure_len(&mut self, len: usize) {
-        if self.values.len() < len {
-            self.values.resize_with(len, || None);
+        if self.sparse.len() < len {
+            self.sparse.resize(len, EMPTY);
         }
     }
 
     /// Clear one entity's component, keeping the slots aligned.
     pub fn reset_at(&mut self, id: EntityId) {
         self.ensure_len(id.index() + 1);
-        self.values[id.index()] = None;
+        let _ = self.remove(id);
     }
 
     /// Drop every slot.
     pub fn clear(&mut self) {
-        self.values.clear();
+        self.sparse.clear();
+        self.dense.clear();
+        self.ids.clear();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[derive(Clone, Debug, Default, PartialEq, Eq)]
     struct Health(u32);
@@ -275,6 +345,80 @@ mod tests {
         assert_eq!(store.len(), 5);
         assert!(!store.contains(EntityId(4)));
         assert_eq!(store.present(), 0);
+    }
+
+    #[test]
+    fn component_store_out_of_order_inserts_iterate_by_insertion_and_id() {
+        let mut store = ComponentStore::<u32>::new();
+        store.insert(EntityId(5), 50);
+        store.insert(EntityId(2), 20);
+        assert_eq!(store.present(), 2);
+        assert_eq!(store.len(), 6);
+
+        let insertion: Vec<_> = store.iter().map(|(id, value)| (id.0, *value)).collect();
+        assert_eq!(insertion, vec![(5, 50), (2, 20)]);
+
+        let by_id: Vec<_> =
+            store.iter_by_id().into_iter().map(|(id, value)| (id.0, *value)).collect();
+        assert_eq!(by_id, vec![(2, 20), (5, 50)]);
+    }
+
+    #[test]
+    fn component_store_remove_middle_entry_keeps_id_order() {
+        let mut store = ComponentStore::<u32>::new();
+        store.insert(EntityId(5), 50);
+        store.insert(EntityId(2), 20);
+        store.insert(EntityId(7), 70);
+
+        // Remove the middle dense entry (id 2); id 7 swaps into its slot.
+        assert_eq!(store.remove(EntityId(2)), Some(20));
+        assert!(!store.contains(EntityId(2)));
+        assert_eq!(store.present(), 2);
+        // The id that moved (7) still resolves through its sparse entry.
+        assert_eq!(store.get(EntityId(7)), Some(&70));
+        assert_eq!(store.get(EntityId(5)), Some(&50));
+
+        let by_id: Vec<_> =
+            store.iter_by_id().into_iter().map(|(id, value)| (id.0, *value)).collect();
+        assert_eq!(by_id, vec![(5, 50), (7, 70)]);
+    }
+
+    #[test]
+    fn component_store_ensure_len_allocates_slots_without_values() {
+        let mut store = ComponentStore::<String>::new();
+        store.ensure_len(4);
+        assert_eq!(store.len(), 4);
+        assert_eq!(store.present(), 0);
+        assert!(store.get(EntityId(3)).is_none());
+    }
+
+    #[test]
+    fn component_store_constructs_defaults_only_when_present() {
+        static DEFAULTS: AtomicUsize = AtomicUsize::new(0);
+
+        #[derive(Clone, Debug, PartialEq)]
+        struct Counted(u32);
+
+        impl Default for Counted {
+            fn default() -> Self {
+                DEFAULTS.fetch_add(1, Ordering::SeqCst);
+                Counted(0)
+            }
+        }
+
+        DEFAULTS.store(0, Ordering::SeqCst);
+        let mut store = ComponentStore::<Counted>::new();
+        store.ensure_len(8);
+        assert_eq!(store.len(), 8);
+        assert_eq!(DEFAULTS.load(Ordering::SeqCst), 0);
+
+        let first = store.get_or_insert_with(EntityId(3), Counted::default);
+        assert_eq!(DEFAULTS.load(Ordering::SeqCst), 1);
+        first.0 = 42;
+
+        let second = store.get_or_insert_with(EntityId(3), Counted::default);
+        assert_eq!(second.0, 42);
+        assert_eq!(DEFAULTS.load(Ordering::SeqCst), 1);
     }
 
     #[test]

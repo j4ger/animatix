@@ -135,7 +135,11 @@ impl Timeline {
     pub fn transcripts_iter(
         &self,
     ) -> impl Iterator<Item = (EntityId, &animatix_text::transcript::SpeechTranscript)> + '_ {
-        self.world.transcript.iter().map(|(id, component)| (id, &component.0))
+        self.world
+            .transcript
+            .iter_by_id()
+            .into_iter()
+            .map(|(id, component)| (id, &component.0))
     }
 
     /// Attach a parsed speech transcript to `label`.
@@ -192,9 +196,10 @@ impl Timeline {
     /// "never persisted" from "explicitly removed") and the reserved `camera`
     /// target when it is marked persistent.
     pub fn persistence_flags_iter(&self) -> impl Iterator<Item = (&str, bool)> + '_ {
-        let actors = self.world.persistence.iter().filter_map(|(id, component)| {
-            self.world.label(id).map(|label| (label, component.persistent))
-        });
+        let actors =
+            self.world.persistence.iter_by_id().into_iter().filter_map(|(id, component)| {
+                self.world.label(id).map(|label| (label, component.persistent))
+            });
         let camera = self.camera_persistent.then_some((camera::CAMERA_TARGET, true));
         actors.chain(camera)
     }
@@ -287,15 +292,15 @@ impl Timeline {
 
     /// Iterate every container's layout metadata, keyed by entity id.
     ///
-    /// Slot order (insertion order), not label order: callers that need a
-    /// label map ids through [`Timeline::get_entity_label`].
+    /// Ascending entity-id order, not label order: callers that need a label
+    /// map ids through [`Timeline::get_entity_label`].
     pub fn container_layouts(&self) -> impl Iterator<Item = (EntityId, &ContainerMetadata)> + '_ {
-        self.world.container_layout.iter()
+        self.world.container_layout.iter_by_id().into_iter()
     }
 
-    /// Entity ids of every container, in slot order.
+    /// Entity ids of every container, in ascending entity-id order.
     pub fn container_layout_ids(&self) -> Vec<EntityId> {
-        self.world.container_layout.iter().map(|(id, _)| id).collect()
+        self.world.container_layout.iter_by_id().into_iter().map(|(id, _)| id).collect()
     }
 
     /// Returns a reference to the asset cache.
