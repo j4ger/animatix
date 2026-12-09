@@ -3,7 +3,10 @@
 
 use std::path::Path;
 
+// These three items are only needed by the `image-decode`-gated test below.
+#[cfg(feature = "image-decode")]
 use animatix_syntax::diagnostics::DiagnosticSeverity;
+#[cfg(feature = "image-decode")]
 use animatix_syntax::module::{ModuleGraph, SourceAccess};
 
 use super::support::{build_clean, text_at};
@@ -29,6 +32,8 @@ fn opacity_at(timeline: &Timeline, label: &str, ms: u64) -> f32 {
     timeline.world.style(id).opacity.get(ms, 1.0)
 }
 
+/// Only the `image-decode`-gated test below measures `size`.
+#[cfg(feature = "image-decode")]
 fn size_at(timeline: &Timeline, label: &str, ms: u64) -> [f32; 2] {
     let id = timeline.world.get_id(label).unwrap_or_else(|| panic!("no actor '{label}'"));
     timeline.world.geometry(id).size.get(ms, [0.0; 2])
@@ -40,6 +45,8 @@ fn repo_scene_source(rel_path: &str) -> String {
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()))
 }
 
+/// needs the `image-decode` feature: it writes real PNGs through the `image` crate
+#[cfg(feature = "image-decode")]
 #[test]
 fn legacy_syntax_forms_and_shadowed_builtins_build_cleanly() {
     let temp = crate::test_support::temp_dir("prd-legacy-compat");

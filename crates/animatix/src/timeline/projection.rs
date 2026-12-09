@@ -337,7 +337,7 @@ impl ModelTrack<'_> {
                     .keyframes
                     .keys()
                     .chain(pt.keyframes.keys())
-                    .chain(dist.into_iter().flat_map(|d| d.keyframes.keys()))
+                    .chain(dist.iter().flat_map(|d| d.keyframes.keys()))
                     .copied()
                     .collect();
                 times.sort_unstable();

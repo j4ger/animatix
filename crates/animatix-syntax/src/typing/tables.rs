@@ -87,9 +87,8 @@ pub fn known_property_types() -> &'static HashMap<(String, String), Type> {
         for alias in animatix_core::builtins::ACTOR_ALIASES {
             let inherited: Vec<(String, Type)> = map
                 .iter()
-                .filter_map(|((ty, prop), prop_ty)| {
-                    (ty == alias.target_type).then(|| (prop.clone(), prop_ty.clone()))
-                })
+                .filter(|((ty, _), _)| ty == alias.target_type)
+                .map(|((_, prop), prop_ty)| (prop.clone(), prop_ty.clone()))
                 .collect();
             for (prop, prop_ty) in inherited {
                 map.insert((alias.alias_name.to_string(), prop), prop_ty);

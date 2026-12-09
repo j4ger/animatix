@@ -108,6 +108,8 @@ always {
     );
 }
 
+/// needs the `image-decode` feature: it writes real PNGs through the `image` crate
+#[cfg(feature = "image-decode")]
 #[test]
 fn positional_constructors_and_src_extent_aliases_work_including_resource_paths() {
     let temp = crate::test_support::temp_dir("p1-positional-media");

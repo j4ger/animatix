@@ -295,6 +295,10 @@ fn universal_applier(property: &str) -> Option<&'static str> {
         "offset" => "build: `build/actor/extensions.rs` offset application",
         "camera_follow" => "build: `build/entry/impl_mod.rs` camera participant set",
         "parallax" => "build: `build/actor/helpers.rs` camera parallax factor",
+        "above" | "below" | "left_of" | "right_of" => {
+            "build: `resolve_declaration_position_binding` binds the edge, \
+             `finalize_relative_bindings` resolves the reference"
+        },
 
         // Declared for the planned 2.5D tilt; `unimplemented-property` warns.
         "perspective" => "deferred: focal length, warns when authored",
