@@ -82,6 +82,130 @@ WINDOWS_WORKSPACE_RE = re.compile(
     re.IGNORECASE,
 )
 
+TRACE_MARKER = ".omf-trace"
+TRACE_FILENAME = "trace.jsonl"
+
+# The wrapper is written verbatim into ``bin/animatix``. It must stay
+# self-contained, stdlib-only, and free of development-checkout paths.
+TRACE_WRAPPER = r'''#!/usr/bin/env python3
+"""Trace-enabled launcher for the packaged Animatix binary (benchmark only)."""
+
+import json
+import os
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+
+def _trace_disabled():
+    value = os.environ.get("ANIMATIX_TRACE_DISABLE")
+    if value is None:
+        return False
+    return value.strip().lower() not in {"", "0", "false", "no", "off"}
+
+
+def _trace_destination(cwd):
+    configured = os.environ.get("ANIMATIX_TRACE_LOG")
+    if configured:
+        return os.path.abspath(os.path.expanduser(configured))
+    markers = (".omf-trace", ".omf-trace-enabled", ".animatix_omf_workspace", "trace.jsonl")
+    if any(os.path.exists(os.path.join(cwd, marker)) for marker in markers):
+        return os.path.join(cwd, "trace.jsonl")
+    return None
+
+
+def _sanitize(value, cwd):
+    package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for root, label in ((package_root, "<package>"), (cwd, "<cwd>")):
+        if not root:
+            continue
+        if value == root:
+            return label
+        prefix = root + os.sep
+        if value.startswith(prefix):
+            return label + value[len(root):]
+    return value
+
+
+def _parse_receipt(stdout):
+    text = stdout.decode("utf-8", errors="replace").strip()
+    if not text:
+        return False
+    candidates = [text]
+    candidates.extend(text[index:] for index, character in enumerate(text) if character == "{")
+    for candidate in candidates:
+        try:
+            value = json.loads(candidate)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            receipt = value.get("receipt_path")
+            if isinstance(receipt, str) and receipt:
+                return receipt
+            return False
+    return False
+
+
+def _append_trace(path, record):
+    try:
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, sort_keys=True) + "\n")
+    except OSError:
+        pass
+
+
+def main():
+    args = sys.argv[1:]
+    cwd = os.getcwd()
+    real = os.path.join(os.path.dirname(os.path.abspath(__file__)), "animatix.real")
+    log_path = None if _trace_disabled() else _trace_destination(cwd)
+    try:
+        completed = subprocess.run([real] + args, cwd=cwd, capture_output=True)
+        stdout = completed.stdout
+        stderr = completed.stderr
+        returncode = completed.returncode
+    except OSError as error:
+        stdout = b""
+        stderr = str(error).encode("utf-8", errors="replace")
+        returncode = 127
+    sys.stdout.buffer.write(stdout)
+    sys.stdout.buffer.flush()
+    sys.stderr.buffer.write(stderr)
+    sys.stderr.buffer.flush()
+    if log_path is not None:
+        is_audit = bool(args) and args[0] == "audit"
+        used_brief = "--brief" in args
+        used_json = "--json" in args or any(
+            arg == "--format=json"
+            or (arg == "--format" and index + 1 < len(args) and args[index + 1] == "json")
+            for index, arg in enumerate(args)
+        )
+        record = {
+            "timestamp_utc": datetime.now(timezone.utc)
+            .isoformat(timespec="seconds")
+            .replace("+00:00", "Z"),
+            "cwd": cwd,
+            "argv": [_sanitize(arg, cwd) for arg in args],
+            "returncode": returncode,
+            "stdout_bytes": len(stdout),
+            "stderr_bytes": len(stderr),
+            "estimated_stdout_tokens": (len(stdout) + 3) // 4,
+            "is_audit": is_audit,
+            "used_brief": used_brief,
+            "used_json": used_json,
+            "receipt_path_emitted": _parse_receipt(stdout) if used_brief else False,
+        }
+        _append_trace(log_path, record)
+    return returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+
 
 class HarnessError(RuntimeError):
     """A user-correctable harness failure."""
@@ -321,6 +445,7 @@ def package_skills(
     binary: Path | None = None,
     repo_root: Path = DEFAULT_REPO_ROOT,
     skills_source: Path | None = None,
+    trace_bin: bool = False,
 ) -> dict[str, Any]:
     repo_root = Path(repo_root).resolve()
     source_skills = Path(skills_source).resolve() if skills_source else repo_root / ".agents" / "skills"
@@ -366,14 +491,34 @@ def package_skills(
         else:
             shutil.copy2(source, destination)
 
+    if trace_bin and binary is None:
+        raise HarnessError("trace packaging requires --bin <animatix>")
     if binary is not None:
         binary = Path(binary).resolve()
         if not binary.is_file():
             raise HarnessError(f"animatix binary does not exist: {binary}")
-        destination = output_dir / "bin" / "animatix"
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(binary, destination)
-        destination.chmod(destination.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        bin_dir = output_dir / "bin"
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        if trace_bin:
+            real_destination = bin_dir / "animatix.real"
+            shutil.copy2(binary, real_destination)
+            real_destination.chmod(
+                real_destination.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+            )
+            wrapper_destination = bin_dir / "animatix"
+            wrapper_destination.write_text(TRACE_WRAPPER, encoding="utf-8")
+            wrapper_destination.chmod(
+                wrapper_destination.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+            )
+            for forbidden in (str(repo_root), str(source_skills)):
+                if forbidden in TRACE_WRAPPER:
+                    raise HarnessError("trace wrapper contains a development-checkout path")
+        else:
+            destination = bin_dir / "animatix"
+            shutil.copy2(binary, destination)
+            destination.chmod(
+                destination.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+            )
 
     for path in sorted(package_skills_dir.rglob("*")):
         if path.is_file():
@@ -402,6 +547,7 @@ def package_skills(
             "leaked_workspace_paths": 0,
         },
         "has_binary": (output_dir / "bin" / "animatix").is_file(),
+        "trace_enabled": trace_bin,
         "files": file_rows,
     }
     write_json(output_dir / "manifest.json", manifest)
@@ -418,6 +564,7 @@ def make_prompt_text(
     spec: dict[str, Any],
     package_dir: Path,
     workspace: Path,
+    trace: bool = False,
 ) -> str:
     elements = "\n".join(
         f"- `{element['id']}`: {element['requirement']}"
@@ -425,6 +572,13 @@ def make_prompt_text(
     )
     scene_name = spec.get("scene_filename", "out.amx")
     delivery = spec["delivery_filename"]
+    trace_section = ""
+    if trace:
+        trace_section = f"""## Command tracing
+
+Every invocation of `{package_dir / 'bin' / 'animatix'}` appends a JSONL record to `{workspace / TRACE_FILENAME}`. Do not edit, truncate, or delete that file. If you run the binary from a different directory, set `ANIMATIX_TRACE_LOG={workspace / TRACE_FILENAME}` explicitly.
+
+"""
     return f"""# {spec['title']}
 
 ## Isolated inputs
@@ -447,7 +601,7 @@ These are the only guidance and executable inputs for this task. Do not read or 
 
 {elements}
 
-## Delivery
+{trace_section}## Delivery
 
 - Write the scene to `{scene_name}` in the working directory.
 - Canvas size: `{spec['canvas'][0]} x {spec['canvas'][1]}`.
@@ -460,7 +614,12 @@ The independent visual-review verdict is supplied by the benchmark coordinator. 
 """
 
 
-def prepare_prompts(package_dir: Path, work_root: Path, model_id: str) -> list[Path]:
+def prepare_prompts(
+    package_dir: Path,
+    work_root: Path,
+    model_id: str,
+    trace: bool = False,
+) -> list[Path]:
     package_dir = Path(package_dir).resolve()
     if not (package_dir / "skills" / "animatix-scene" / "SKILL.md").is_file():
         raise HarnessError(f"package has no packaged scene skill: {package_dir}")
@@ -474,8 +633,13 @@ def prepare_prompts(package_dir: Path, work_root: Path, model_id: str) -> list[P
     for spec in load_task_specs():
         workspace = work_root / model_id / spec["id"]
         workspace.mkdir(parents=True, exist_ok=True)
+        if trace:
+            (workspace / TRACE_FILENAME).touch()
+            (workspace / TRACE_MARKER).touch()
         prompt_path = workspace / "PROMPT.md"
-        prompt_path.write_text(make_prompt_text(spec, package_dir, workspace), encoding="utf-8")
+        prompt_path.write_text(
+            make_prompt_text(spec, package_dir, workspace, trace=trace), encoding="utf-8"
+        )
         write_json(workspace / "task.json", spec)
         prompts.append(prompt_path)
     return prompts
@@ -486,6 +650,10 @@ def _run_command(argv: list[str], cwd: Path) -> dict[str, Any]:
         "argv": argv,
         "cwd": str(cwd),
     }
+    environment = os.environ.copy()
+    # Evaluation commands are harness evidence, not author commands. Keep the
+    # deep audit and resting render out of the author's trace log.
+    environment["ANIMATIX_TRACE_DISABLE"] = "1"
     try:
         completed = subprocess.run(
             argv,
@@ -493,6 +661,7 @@ def _run_command(argv: list[str], cwd: Path) -> dict[str, Any]:
             check=False,
             capture_output=True,
             text=True,
+            env=environment,
         )
     except OSError as error:
         command.update(
@@ -811,6 +980,107 @@ def _rest_time(spec: dict[str, Any], audit_report: Any) -> float:
     return max(0.0, round(float(requested), 3))
 
 
+def _load_file_reads(work_dir: Path) -> list[dict[str, Any]]:
+    path = work_dir / "meta.json"
+    if not path.is_file():
+        return []
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise HarnessError(f"cannot read meta.json {path}: {error}") from error
+    if not isinstance(value, dict):
+        return []
+    reads = value.get("file_reads")
+    if not isinstance(reads, list):
+        return []
+    return [item for item in reads if isinstance(item, dict)]
+
+
+def _read_trace_records(trace_path: Path) -> list[dict[str, Any]]:
+    try:
+        text = trace_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise HarnessError(f"cannot read trace log {trace_path}: {error}") from error
+    records: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            value = json.loads(line)
+        except json.JSONDecodeError:
+            continue  # A partially written final line is not a command record.
+        if isinstance(value, dict):
+            records.append(value)
+    return records
+
+
+def _trace_int(record: dict[str, Any], key: str) -> int:
+    value = record.get(key)
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return 0
+
+
+def _is_receipt_read(entry: dict[str, Any]) -> bool:
+    raw = entry.get("path")
+    if not isinstance(raw, str):
+        return False
+    normalized = raw.replace("\\", "/").rstrip("/")
+    return normalized.endswith("receipt.json")
+
+
+def _summarize_trace(
+    trace_path: Path | None,
+    work_dir: Path,
+    file_reads: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    records = (
+        _read_trace_records(trace_path)
+        if trace_path is not None and Path(trace_path).is_file()
+        else []
+    )
+    receipt_reads = [entry for entry in file_reads if _is_receipt_read(entry)]
+    if not records and not file_reads:
+        return None
+    receipt_reads_bytes = 0
+    for entry in receipt_reads:
+        value = entry.get("bytes")
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+            receipt_reads_bytes += value
+    audit_records = [record for record in records if record.get("is_audit") is True]
+    brief_audit_count = sum(1 for record in audit_records if record.get("used_brief") is True)
+    non_brief_audit_count = sum(
+        1 for record in audit_records if record.get("used_brief") is not True
+    )
+    trace_display: str | None = None
+    if trace_path is not None:
+        tracked = Path(trace_path)
+        try:
+            trace_display = tracked.resolve().relative_to(work_dir.resolve()).as_posix()
+        except (OSError, ValueError):
+            trace_display = str(tracked)
+    return {
+        "command_count": len(records),
+        "audit_command_count": len(audit_records),
+        "brief_audit_count": brief_audit_count,
+        "non_brief_audit_count": non_brief_audit_count,
+        "traced_stdout_bytes": sum(_trace_int(record, "stdout_bytes") for record in records),
+        "traced_stderr_bytes": sum(_trace_int(record, "stderr_bytes") for record in records),
+        "traced_estimated_tokens": sum(
+            _trace_int(record, "estimated_stdout_tokens") for record in records
+        ),
+        "receipt_reads_count": len(receipt_reads),
+        "receipt_reads_bytes": receipt_reads_bytes,
+        "brief_only_compliant": (
+            len(audit_records) > 0
+            and non_brief_audit_count == 0
+            and len(receipt_reads) == 0
+        ),
+        "trace_path": trace_display,
+    }
+
+
 def evaluate_task(
     task_id: str,
     model_id: str,
@@ -822,6 +1092,7 @@ def evaluate_task(
     visual_path: Path | None = None,
     rounds: int = 1,
     tokens: int = 0,
+    trace_path: Path | None = None,
 ) -> dict[str, Any]:
     specs = task_spec_map()
     if task_id not in specs:
@@ -832,6 +1103,15 @@ def evaluate_task(
     scene_path = Path(scene_path).resolve()
     if not scene_path.is_file():
         raise HarnessError(f"scene does not exist: {scene_path}")
+    work_dir = scene_path.parent
+    if trace_path is None:
+        candidate = work_dir / TRACE_FILENAME
+        if candidate.is_file():
+            trace_path = candidate
+    else:
+        trace_path = Path(trace_path).resolve()
+    file_reads = _load_file_reads(work_dir)
+    trace_summary = _summarize_trace(trace_path, work_dir, file_reads)
     out_path = Path(out_path).resolve()
     if run_dir is None:
         run_dir = Path(tempfile.mkdtemp(prefix=f"animatix-omf-{model_id}-{task_id}-"))
@@ -1030,6 +1310,7 @@ def evaluate_task(
         "delivery": delivery,
         "rounds": rounds,
         "tokens": tokens,
+        "trace_summary": trace_summary,
     }
     write_json(out_path, result)
     return result
@@ -1087,6 +1368,41 @@ def _task_order(results: list[dict[str, Any]]) -> list[str]:
     return [task_id for task_id in known if task_id in present] + sorted(present - set(known))
 
 
+TRACE_INT_FIELDS = (
+    "command_count",
+    "audit_command_count",
+    "brief_audit_count",
+    "non_brief_audit_count",
+    "traced_stdout_bytes",
+    "traced_stderr_bytes",
+    "traced_estimated_tokens",
+    "receipt_reads_count",
+    "receipt_reads_bytes",
+)
+
+
+def _normalize_trace_summary(value: Any) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise HarnessError("result trace_summary must be an object or null")
+    normalized: dict[str, Any] = {}
+    for field in TRACE_INT_FIELDS:
+        raw = value.get(field, 0)
+        if not isinstance(raw, int) or isinstance(raw, bool) or raw < 0:
+            raise HarnessError(f"result trace_summary.{field} must be a non-negative integer")
+        normalized[field] = raw
+    compliant = value.get("brief_only_compliant")
+    if not isinstance(compliant, bool):
+        raise HarnessError("result trace_summary.brief_only_compliant must be a boolean")
+    normalized["brief_only_compliant"] = compliant
+    trace_path = value.get("trace_path")
+    if trace_path is not None and not isinstance(trace_path, str):
+        raise HarnessError("result trace_summary.trace_path must be a string or null")
+    normalized["trace_path"] = trace_path
+    return normalized
+
+
 def aggregate_results(results_dir: Path, out_json: Path, out_md: Path) -> tuple[dict[str, Any], str]:
     results = _load_run_results(Path(results_dir))
     rows: list[dict[str, Any]] = []
@@ -1107,18 +1423,20 @@ def aggregate_results(results_dir: Path, out_json: Path, out_md: Path) -> tuple[
             raise HarnessError(f"result has invalid rounds: {rounds!r}")
         if not isinstance(tokens, int) or isinstance(tokens, bool) or tokens < 0:
             raise HarnessError(f"result has invalid tokens: {tokens!r}")
-        rows.append(
-            {
-                "model": result.get("model_id") or result.get("model"),
-                "task": result.get("task_id") or (result.get("task") or {}).get("id"),
-                "gates": gates,
-                "first_pass_usable": computed,
-                "failure_cluster": result.get("failure_cluster", "none"),
-                "rounds": rounds,
-                "tokens": tokens,
-                "result_path": result["_result_path"],
-            }
-        )
+        row = {
+            "model": result.get("model_id") or result.get("model"),
+            "task": result.get("task_id") or (result.get("task") or {}).get("id"),
+            "gates": gates,
+            "first_pass_usable": computed,
+            "failure_cluster": result.get("failure_cluster", "none"),
+            "rounds": rounds,
+            "tokens": tokens,
+            "result_path": result["_result_path"],
+        }
+        trace_summary = _normalize_trace_summary(result.get("trace_summary"))
+        if trace_summary is not None:
+            row["trace_summary"] = trace_summary
+        rows.append(row)
     rows.sort(key=lambda row: (row["model"], row["task"]))
     models = sorted({row["model"] for row in rows})
     tasks = _task_order(results)
@@ -1176,6 +1494,13 @@ def aggregate_results(results_dir: Path, out_json: Path, out_md: Path) -> tuple[
             "tokens": sum(row["tokens"] for row in rows),
         },
     }
+    trace_rows = [
+        {"model": row["model"], "task": row["task"], **row["trace_summary"]}
+        for row in rows
+        if row.get("trace_summary") is not None
+    ]
+    if trace_rows:
+        baseline["runs"] = trace_rows
     markdown = render_baseline_markdown(baseline)
     write_json(Path(out_json), baseline)
     Path(out_md).parent.mkdir(parents=True, exist_ok=True)
@@ -1251,6 +1576,30 @@ def render_baseline_markdown(baseline: dict[str, Any]) -> str:
             "",
         ]
     )
+    trace_rows = [
+        row
+        for row in baseline.get("per_task", [])
+        if isinstance(row.get("trace_summary"), dict)
+    ]
+    if trace_rows:
+        lines.extend(
+            [
+                "## Trace Summary",
+                "",
+                "| model | task | commands | audit_calls | brief_calls | non_brief_calls | traced_stdout_tokens | receipt_reads | receipt_read_bytes | brief_only_compliant |",
+                "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
+            ]
+        )
+        for row in trace_rows:
+            trace = row["trace_summary"]
+            lines.append(
+                f"| {_md(row['model'])} | {_md(row['task'])} | {trace['command_count']} | "
+                f"{trace['audit_command_count']} | {trace['brief_audit_count']} | "
+                f"{trace['non_brief_audit_count']} | {trace['traced_estimated_tokens']} | "
+                f"{trace['receipt_reads_count']} | {trace['receipt_reads_bytes']} | "
+                f"{'yes' if trace['brief_only_compliant'] else 'no'} |"
+            )
+        lines.append("")
     return "\n".join(lines)
 
 
@@ -1270,11 +1619,21 @@ def build_parser() -> argparse.ArgumentParser:
     package = subparsers.add_parser("package", help="copy and isolate the authoring skills")
     package.add_argument("--out", required=True, type=Path, help="package output directory")
     package.add_argument("--bin", type=Path, help="optional animatix binary to copy into the package")
+    package.add_argument(
+        "--trace",
+        action="store_true",
+        help="install a stdlib-only bin/animatix wrapper that logs command usage",
+    )
 
     prepare = subparsers.add_parser("prepare-prompts", help="create isolated task workspaces and prompts")
     prepare.add_argument("--package-dir", required=True, type=Path)
     prepare.add_argument("--work-root", required=True, type=Path)
     prepare.add_argument("--model", required=True, help="model/session id")
+    prepare.add_argument(
+        "--trace",
+        action="store_true",
+        help="enable per-workspace command tracing for the packaged binary",
+    )
 
     evaluate = subparsers.add_parser("evaluate", help="evaluate one authored scene with all three gates")
     evaluate.add_argument("--task", required=True)
@@ -1287,6 +1646,11 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--visual-json", type=Path)
     evaluate.add_argument("--rounds", type=_non_negative_int, default=1)
     evaluate.add_argument("--tokens", type=_non_negative_int, default=0)
+    evaluate.add_argument(
+        "--trace",
+        type=Path,
+        help="trace.jsonl path (default: <scene dir>/trace.jsonl when it exists)",
+    )
 
     aggregate = subparsers.add_parser("aggregate", help="aggregate per-run JSON into a baseline")
     aggregate.add_argument("--results-dir", required=True, type=Path)
@@ -1300,14 +1664,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "package":
-            manifest = package_skills(args.out, args.bin)
+            manifest = package_skills(args.out, args.bin, trace_bin=args.trace)
             print(
                 f"packaged {manifest['file_count']} files ({manifest['skills_file_count']} skill files) "
                 f"aggregate_sha256={manifest['aggregate_sha256']}"
             )
             print(f"manifest: {Path(args.out).resolve() / 'manifest.json'}")
         elif args.command == "prepare-prompts":
-            prompts = prepare_prompts(args.package_dir, args.work_root, args.model)
+            prompts = prepare_prompts(
+                args.package_dir, args.work_root, args.model, trace=args.trace
+            )
             print(f"prepared {len(prompts)} prompt(s) under {Path(args.work_root).resolve() / args.model}")
         elif args.command == "evaluate":
             result = evaluate_task(
@@ -1321,6 +1687,7 @@ def main(argv: list[str] | None = None) -> int:
                 visual_path=args.visual_json,
                 rounds=args.rounds,
                 tokens=args.tokens,
+                trace_path=args.trace,
             )
             print(
                 f"wrote {Path(args.out).resolve()} firstPassUsable={str(result['firstPassUsable']).lower()} "

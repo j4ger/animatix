@@ -69,13 +69,43 @@ and aggregate SHA-256. Every copied text file is sanitized:
 The package is verified with a zero-leak scan before the manifest is written.
 Choose a destination outside the repository.
 
+### Command tracing
+
+Add `--trace` to install a stdlib-only Python wrapper at `bin/animatix` and
+keep the real executable beside it at `bin/animatix.real`:
+
+```bash
+python3 benchmarks/ordinary-model-floor/harness.py package \
+  --out /tmp/omf-package \
+  --bin target/release/animatix \
+  --trace
+```
+
+The wrapper is a transparent launcher: it forwards stdin and every CLI
+argument, preserves stdout, stderr, and the exit code byte-for-byte, and
+appends one JSONL record per call. Tracing activates when
+`ANIMATIX_TRACE_LOG` names a log path, or when the current directory contains
+`.omf-trace`, `.omf-trace-enabled`, or a `trace.jsonl` file. The fallback log
+is `./trace.jsonl`.
+
+Each record includes `timestamp_utc`, `cwd`, `argv` (with the package and
+working-directory prefixes replaced by `<package>` and `<cwd>`), `returncode`,
+`stdout_bytes`, `stderr_bytes`, `estimated_stdout_tokens`,
+`is_audit`, `used_brief`, `used_json`, and `receipt_path_emitted` (the receipt
+path parsed from brief JSON, or `false`). Set `ANIMATIX_TRACE_DISABLE=1` to
+run the real binary without logging.
+
+With `--trace` the manifest also records `"trace_enabled": true` and still
+reports `has_binary: true`; isolation scanning remains `0/0`.
+
 ## Prepare isolated prompts
 
 ```bash
 python3 benchmarks/ordinary-model-floor/harness.py prepare-prompts \
   --package-dir /tmp/omf-package \
   --work-root /tmp/omf-work \
-  --model codex-local
+  --model codex-local \
+  --trace
 ```
 
 This creates `/tmp/omf-work/<model>/<task_id>/PROMPT.md` and `task.json` for all
@@ -83,6 +113,11 @@ five tasks. Each prompt names only the package and its own workspace, repeats
 the task brief and required elements, and requires `out.amx` plus `out.png`.
 Hand the prompt directory to the model runner; do not let it read the
 development checkout.
+
+`prepare-prompts --trace` creates an empty `trace.jsonl` and an `.omf-trace`
+marker in every workspace, and documents `ANIMATIX_TRACE_LOG` in `PROMPT.md`.
+The wrapper therefore traces direct `./bin/animatix ...` calls even when the
+model runner does not export any environment variables.
 
 ## Evaluate a run
 
@@ -111,6 +146,23 @@ animatix render SCENE --time REST_TIME -o RUN_DIR/delivery.png
 If rendering produces no file, delivery falls back to the audit storyboard and
 records `delivery.source = "audit_storyboard_fallback"`. The fallback is
 evidence for a visual reviewer, not a gate bypass.
+
+`evaluate` auto-detects `<scene dir>/trace.jsonl`; use `--trace PATH` to select
+a different log. It also reads optional `file_reads` from
+`<scene dir>/meta.json`:
+
+```json
+{"file_reads": [{"path": ".animatix-runs/run/round-1/receipt.json", "bytes": 120}]}
+```
+
+When trace or file-read data exists, the result records `trace_summary` with
+`command_count`, `audit_command_count`, `brief_audit_count`,
+`non_brief_audit_count`, `traced_stdout_bytes`, `traced_stderr_bytes`,
+`traced_estimated_tokens`, `receipt_reads_count`, `receipt_reads_bytes`,
+`brief_only_compliant`, and `trace_path`. `brief_only_compliant` is true only
+when at least one audit ran, every audit used `--brief`, and no `receipt.json`
+was read. The evaluator sets `ANIMATIX_TRACE_DISABLE=1` for its own audit and
+render commands, so verification never pollutes the author's trace.
 
 The per-run JSON records the exact audit and render argv, exit codes, stdout
 byte counts, input SHA-256 values, parsed audit fields, narrative and visual
@@ -172,15 +224,18 @@ directory. It rejects duplicate model/task pairs and any run whose declared
   `total_tokens`;
 - a failure-cluster breakdown with counts, models, and tasks;
 - per-task detail that shows `passed`, `failed`, and `skipped` separately;
+- a `## Trace Summary` table when any run has trace data, plus normalized
+  trace metrics under `runs` in `baseline.json`; untraced baselines keep their
+  previous shape;
 - deterministic JSON and Markdown for the same results directory.
 
 ## Example workflow
 
 ```bash
 python3 benchmarks/ordinary-model-floor/harness.py package \
-  --out /tmp/omf-package --bin target/release/animatix
+  --out /tmp/omf-package --bin target/release/animatix --trace
 python3 benchmarks/ordinary-model-floor/harness.py prepare-prompts \
-  --package-dir /tmp/omf-package --work-root /tmp/omf-work --model codex-local
+  --package-dir /tmp/omf-package --work-root /tmp/omf-work --model codex-local --trace
 # Run the model on each PROMPT.md, then collect the narrative and visual verdicts.
 python3 benchmarks/ordinary-model-floor/harness.py evaluate --task 01_flow_2d ...
 python3 benchmarks/ordinary-model-floor/harness.py aggregate \
@@ -195,5 +250,8 @@ python3 -m unittest discover -s benchmarks/ordinary-model-floor -p 'test_*.py' -
 
 The suite exercises package isolation and manifest hashing, prompt isolation,
 the hard gate rules (including skipped visual review and GPU unavailability),
+the trace wrapper's exact output forwarding and `ANIMATIX_TRACE_DISABLE`
+handling, brief-only compliance versus non-brief audits and receipt reads,
 failure clustering, end-to-end audit/render invocation, and deterministic
-aggregation with explicit `skipped` handling.
+aggregation with explicit `skipped` handling and backwards-compatible trace
+summaries.
