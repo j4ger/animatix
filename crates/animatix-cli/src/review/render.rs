@@ -13,29 +13,34 @@ use crate::frame_source::{
 };
 use crate::review::facts::{ReviewFacts, evaluate_frame};
 
-use super::types::{
-    Policy, RenderFacts, RenderMode, RenderSampleFacts, RenderStatus, SiteRestFacts,
-};
+use super::rule_meta::AuditTier;
+use super::types::{Policy, RenderFacts, RenderSampleFacts, RenderStatus, SiteRestFacts};
 
-/// Run the requested render tier. Structural results survive an auto-mode
-/// adapter/frame failure; `--render always` turns either into a hard error.
+/// Run the requested render tier. A missing adapter degrades visual/deep to
+/// fast and is recorded in the report instead of claiming an unavailable tier.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_render_tier(
     target: &BuildTarget,
     dimensions: SceneDimensions,
     sample_times: &[f64],
     policy: Policy,
-    mode: RenderMode,
+    requested_tier: AuditTier,
     frames_dir: Option<&Path>,
     facts: &ReviewFacts,
     check_paint: bool,
 ) -> Result<RenderFacts, String> {
-    if mode == RenderMode::Never {
+    if requested_tier == AuditTier::Fast {
         return Ok(RenderFacts {
             status: RenderStatus::Skipped,
-            reason: "--render never".to_string(),
+            reason: "fast tier: GPU pass skipped".to_string(),
             samples: Vec::new(),
             site_rest: None,
+            requested_tier,
+            tier: AuditTier::Fast,
+            gpu_unavailable: false,
+            frames: Vec::new(),
+            deep_probes_used: 0,
+            deep_probes_budget: super::probe::MAX_VARIANTS,
         });
     }
 
@@ -54,23 +59,22 @@ pub(crate) fn run_render_tier(
     let mut renderer = match animatix_render::offscreen::OffscreenRenderer::new() {
         Ok(renderer) => renderer,
         Err(error) => {
-            if mode == RenderMode::Always {
-                return Err(format!("cannot initialize offscreen renderer: {error}"));
-            }
             return Ok(RenderFacts {
                 status: RenderStatus::Skipped,
-                reason: format!("no render adapter: {error}"),
+                reason: format!("GPU unavailable; degraded to fast: {error}"),
                 samples: Vec::new(),
                 site_rest: None,
+                requested_tier,
+                tier: AuditTier::Fast,
+                gpu_unavailable: true,
+                frames: Vec::new(),
+                deep_probes_used: 0,
+                deep_probes_budget: super::probe::MAX_VARIANTS,
             });
         },
     };
 
-    if let Some(dir) = frames_dir {
-        std::fs::create_dir_all(dir).map_err(|error| {
-            format!("cannot create frames directory {}: {error}", dir.display())
-        })?;
-    }
+    prepare_frames_dir(frames_dir)?;
 
     let reveals = if check_paint {
         super::probe::reveal_candidates(facts)
@@ -79,6 +83,7 @@ pub(crate) fn run_render_tier(
     };
     let mut paint_budget = super::probe::AuditPaintProbes::default();
     let mut samples = Vec::new();
+    let mut frames = Vec::new();
     let mut previous: Option<(f64, animatix_render::offscreen::RenderedFrame)> = None;
     for (index, &time_s) in all_times.iter().enumerate() {
         let site_frame;
@@ -117,6 +122,12 @@ pub(crate) fn run_render_tier(
                     reason: format!("render failed at {time_s:.3}s: {error}"),
                     samples,
                     site_rest,
+                    requested_tier,
+                    tier: requested_tier,
+                    gpu_unavailable: false,
+                    frames,
+                    deep_probes_used: paint_budget.used(),
+                    deep_probes_budget: super::probe::MAX_VARIANTS,
                 });
             },
         };
@@ -180,6 +191,7 @@ pub(crate) fn run_render_tier(
             occlusions: paint.occlusions,
             missed_reveals: paint.missed_reveals,
         });
+        frames.push((time_s, rendered.frame.clone()));
         previous = Some((time_s, rendered.frame));
     }
 
@@ -196,7 +208,21 @@ pub(crate) fn run_render_tier(
         reason,
         samples,
         site_rest,
+        requested_tier,
+        tier: requested_tier,
+        gpu_unavailable: false,
+        frames,
+        deep_probes_used: paint_budget.used(),
+        deep_probes_budget: super::probe::MAX_VARIANTS,
     })
+}
+
+fn prepare_frames_dir(frames_dir: Option<&Path>) -> Result<(), String> {
+    let Some(dir) = frames_dir else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(dir)
+        .map_err(|error| format!("cannot create frames directory {}: {error}", dir.display()))
 }
 
 fn save_png(frame: &animatix_render::offscreen::RenderedFrame, path: &Path) -> Result<(), String> {

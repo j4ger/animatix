@@ -99,7 +99,7 @@ pub(crate) fn reveal_candidates(facts: &ReviewFacts) -> Vec<RevealCandidate> {
 }
 
 /// Cap extra readbacks for large documents. A skipped probe is not evidence.
-const MAX_VARIANTS: usize = 96;
+pub(crate) const MAX_VARIANTS: usize = 96;
 
 pub(crate) struct AuditPaintProbes {
     remaining: usize,
@@ -116,6 +116,10 @@ impl Default for AuditPaintProbes {
 }
 
 impl AuditPaintProbes {
+    pub(crate) fn used(&self) -> usize {
+        MAX_VARIANTS.saturating_sub(self.remaining)
+    }
+
     fn reserve(&mut self, n: usize) -> bool {
         if n > self.remaining {
             self.inconclusive += 1;
@@ -434,5 +438,20 @@ mod tests {
         assert_eq!(check(&under, &under), (1, 1));
         assert_eq!(check(&rect, &rect), (1, 1));
         assert_eq!(check(&visible, &under), (1, 0));
+    }
+
+    #[test]
+    fn paint_probe_budget_never_exceeds_96_frames() {
+        let mut budget = AuditPaintProbes::default();
+        let mut reserved = 0;
+        for _ in 0..120 {
+            if budget.reserve(1) {
+                reserved += 1;
+            }
+        }
+        assert_eq!(reserved, MAX_VARIANTS);
+        assert_eq!(budget.used(), MAX_VARIANTS);
+        assert_eq!(budget.remaining, 0);
+        assert_eq!(budget.inconclusive, 120 - MAX_VARIANTS);
     }
 }

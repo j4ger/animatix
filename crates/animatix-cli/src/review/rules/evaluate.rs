@@ -2,7 +2,9 @@ use crate::review::facts::ReviewFacts;
 use crate::review::markers::{MarkerSet, waiver_for};
 use crate::review::rule_meta::{AuditTier, RULE_META, rule_severity};
 use crate::review::rules::{basic::*, render_dependent::*, structural::*, time_key};
-use crate::review::types::{Persistence, Policy, RenderStatus, RuleIssue, Severity};
+use crate::review::types::{
+    Persistence, Policy, RenderStatus, RuleIssue, Severity, SuppressedFinding,
+};
 use std::collections::BTreeMap;
 
 type HistoryKey = (String, Option<String>, Option<String>);
@@ -13,6 +15,7 @@ pub(crate) struct RuleRun {
     pub skipped: usize,
     pub checked: usize,
     pub skipped_rules: Vec<String>,
+    pub suppressed: Vec<SuppressedFinding>,
 }
 
 pub(crate) fn evaluate(
@@ -20,6 +23,7 @@ pub(crate) fn evaluate(
     markers: &MarkerSet,
     policy: Policy,
     min_text_height: Option<f64>,
+    tier: AuditTier,
 ) -> RuleRun {
     let mut issues = Vec::new();
     let render_ready = facts
@@ -35,10 +39,8 @@ pub(crate) fn evaluate(
         let needs_display = meta.id == "text.small-at-display";
         let needs_site_rest = matches!(meta.id, "rest.ink-floor" | "rest.cast-erased");
         let needs_modifier_free = matches!(meta.id, "beat.static" | "beat.static-structural");
-        let tier_unavailable = match meta.tier {
-            AuditTier::Fast => false,
-            AuditTier::Visual | AuditTier::Deep => !render_ready,
-        };
+        let tier_unavailable =
+            !tier.includes(meta.tier) || (meta.tier != AuditTier::Fast && !render_ready);
         if tier_unavailable
             || (needs_display && facts.display_width.is_none())
             || (needs_site_rest && facts.site_rest.is_none())
@@ -118,19 +120,23 @@ pub(crate) fn evaluate(
     }
 
     rule_beat_static_structural(facts, &mut issues);
-    if render_ready {
+    let visual_ready = tier.includes(AuditTier::Visual) && render_ready;
+    let deep_ready = tier.includes(AuditTier::Deep) && render_ready;
+    if visual_ready {
         rule_frame_blank(facts, &mut issues);
         rule_beat_static(facts, &mut issues);
         rule_transition_endpoint(facts, &mut issues);
+    }
+    if deep_ready {
         rule_text_occluded(facts, &mut issues);
         rule_actor_ink_missing(facts, &mut issues);
         rule_actor_reveal_missing(facts, &mut issues);
     }
-    if policy == Policy::Site && render_ready && facts.site_rest.is_some() {
+    if policy == Policy::Site && visual_ready && facts.site_rest.is_some() {
         rule_site_rest(facts, &mut issues);
     }
 
-    let issues = suppress_root_causes(issues);
+    let (issues, suppressed) = suppress_root_causes(issues);
 
     let mut history: History = BTreeMap::new();
     for issue in &issues {
@@ -162,6 +168,7 @@ pub(crate) fn evaluate(
         skipped,
         checked,
         skipped_rules,
+        suppressed,
     }
 }
 
@@ -174,7 +181,7 @@ const ROOT_SUPPRESSED_RULES: &[&str] = &[
     "actor.reveal-missing",
 ];
 
-fn suppress_root_causes(issues: Vec<RuleIssue>) -> Vec<RuleIssue> {
+fn suppress_root_causes(issues: Vec<RuleIssue>) -> (Vec<RuleIssue>, Vec<SuppressedFinding>) {
     let blank_frame = issues.iter().any(|issue| issue.rule_id == "frame.blank");
     // Only a fully-scoped (scene, actor) root may suppress: an unknown scene
     // must never act as a wildcard across scenes that reuse a label.
@@ -184,24 +191,36 @@ fn suppress_root_causes(issues: Vec<RuleIssue>) -> Vec<RuleIssue> {
         .filter_map(|issue| Some((issue.scene.clone()?, issue.actor.clone()?)))
         .collect();
 
-    issues
-        .into_iter()
-        .filter(|issue| {
-            if blank_frame && issue.rule_id == "actor.ink-missing" {
-                return false;
+    let mut kept = Vec::new();
+    let mut suppressed = Vec::new();
+    for issue in issues {
+        let reason = if blank_frame && issue.rule_id == "actor.ink-missing" {
+            Some("root:blank-frame")
+        } else if ROOT_SUPPRESSED_RULES.contains(&issue.rule_id) {
+            match (issue.actor.as_deref(), issue.scene.as_deref()) {
+                (Some(actor), Some(scene))
+                    if roots.iter().any(|(root_scene, root_actor)| {
+                        root_scene == scene && root_actor == actor
+                    }) =>
+                {
+                    Some("root:upstream-finding")
+                },
+                _ => None,
             }
-            if !ROOT_SUPPRESSED_RULES.contains(&issue.rule_id) {
-                return true;
-            }
-            let (Some(actor), Some(scene)) = (issue.actor.as_deref(), issue.scene.as_deref())
-            else {
-                return true;
-            };
-            !roots
-                .iter()
-                .any(|(root_scene, root_actor)| root_scene == scene && root_actor == actor)
-        })
-        .collect()
+        } else {
+            None
+        };
+        match reason {
+            Some(reason) => suppressed.push(SuppressedFinding {
+                code: issue.rule_id.to_string(),
+                scene: issue.scene,
+                target: issue.actor,
+                reason: reason.to_string(),
+            }),
+            None => kept.push(issue),
+        }
+    }
+    (kept, suppressed)
 }
 
 fn apply_waivers_and_persistence(

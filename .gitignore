@@ -65,3 +65,5 @@ node_modules/
 
 # Project-local voiceover recordings and take history.
 *.amxn
+
+.animatix-runs/

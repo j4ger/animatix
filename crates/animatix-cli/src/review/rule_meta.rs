@@ -2,13 +2,42 @@
 
 use crate::review::types::{Policy, Severity};
 
-/// Cost tier for one rule. The command layer maps render modes onto these
-/// tiers; rule evaluation only needs the availability boundary for now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Cost tier selected by `audit --tier`.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Default,
+    clap::ValueEnum,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
 pub(crate) enum AuditTier {
     Fast,
+    #[default]
     Visual,
     Deep,
+}
+
+impl AuditTier {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Fast => "fast",
+            Self::Visual => "visual",
+            Self::Deep => "deep",
+        }
+    }
+
+    pub(crate) fn includes(self, rule_tier: Self) -> bool {
+        match self {
+            Self::Fast => rule_tier == Self::Fast,
+            Self::Visual => rule_tier != Self::Deep,
+            Self::Deep => true,
+        }
+    }
 }
 
 /// One row in the audit rule registry.

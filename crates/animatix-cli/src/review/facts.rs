@@ -190,6 +190,22 @@ pub(crate) struct TargetFacts {
     pub duration_s: f64,
     pub width: u32,
     pub height: u32,
+    /// Scene timing used by facts-only and timeline consumers.
+    pub scenes: Vec<TargetSceneFacts>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct TargetSceneFacts {
+    pub name: String,
+    pub start_s: f64,
+    pub duration_s: f64,
+    pub transition: Option<TargetTransitionFacts>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct TargetTransitionFacts {
+    pub id: String,
+    pub duration_ms: u64,
 }
 
 /// Complete structural fact set handed to the rule engine.
@@ -331,6 +347,7 @@ pub(crate) fn collect_facts(
             duration_s: super::samples::target_duration_s(target),
             width: dimensions.width,
             height: dimensions.height,
+            scenes: collect_target_scenes(target),
         },
         frames,
         probe_frames,
@@ -342,6 +359,37 @@ pub(crate) fn collect_facts(
         render: None,
         site_rest: None,
     })
+}
+
+pub(crate) fn collect_target_scenes(target: &BuildTarget) -> Vec<TargetSceneFacts> {
+    match target {
+        BuildTarget::SingleScene(timeline) => vec![TargetSceneFacts {
+            name: "main".to_string(),
+            start_s: 0.0,
+            duration_s: timeline.playback_duration_seconds(),
+            transition: None,
+        }],
+        BuildTarget::MultiScene(composition) => {
+            let mut scenes: Vec<_> = composition
+                .scenes
+                .keys()
+                .filter_map(|name| {
+                    Some(TargetSceneFacts {
+                        name: name.clone(),
+                        start_s: *composition.scene_start_times.get(name)?,
+                        duration_s: composition.scenes.get(name)?.duration_s,
+                        transition: composition.edges.get(name).map(|edge| TargetTransitionFacts {
+                            id: edge.transition.id.clone(),
+                            duration_ms: edge.transition.duration_ms,
+                        }),
+                    })
+                })
+                .collect();
+            scenes
+                .sort_by(|a, b| a.start_s.total_cmp(&b.start_s).then_with(|| a.name.cmp(&b.name)));
+            scenes
+        },
+    }
 }
 
 fn collect_actors_from_timeline(

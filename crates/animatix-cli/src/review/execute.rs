@@ -1,0 +1,544 @@
+//! Single-pass audit execution: one build, one timeline evaluation, one GPU
+//! pass. Rendered readbacks feed evidence crops and the storyboard directly.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use animatix::composition::BuildTarget;
+use animatix_syntax::diagnostics::Diagnostic;
+use animatix_syntax::module::ModuleGraph;
+
+use crate::build::{print_build_diagnostics, try_load_and_build_in};
+use crate::extensions::CliExtensions;
+
+use super::facts::{
+    ReviewFacts, TargetFacts, collect_camera_shots, collect_facts, collect_target_scenes,
+};
+use super::render::run_render_tier;
+use super::report::{AuditReport, Coverage, Summary, write_evidence};
+use super::rule_meta::AuditTier;
+use super::rules::{self, RuleRun};
+use super::run_state::{RunOutcome, RunRound, RunWorkspace, hash_bytes, hash_imports};
+use super::samples;
+use super::types::{
+    Detail, PipelineCounters, RenderFacts, RenderStatus, ReviewOptions, RuleIssue, Severity,
+    TargetKind,
+};
+
+/// Run one review with a single build, one timeline evaluation, and one GPU
+/// pass. The rendered readbacks feed evidence crops and the storyboard without
+/// a second render.
+pub(crate) fn run_review(
+    input: &Path,
+    set: &[(String, String)],
+    extensions: &CliExtensions,
+    options: &ReviewOptions,
+    kind: &'static str,
+    brief: bool,
+    evidence_dir: Option<&Path>,
+) -> Result<AuditReport, String> {
+    let _ = brief;
+    let kind = if options.facts_only {
+        "audit.facts"
+    } else {
+        kind
+    };
+    let entry_source = std::fs::read_to_string(input)
+        .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
+    let mut workspace =
+        RunWorkspace::prepare(input, options.run_dir.as_deref(), !options.facts_only)?;
+
+    let mut pipeline = PipelineCounters {
+        builds: 1,
+        ..PipelineCounters::default()
+    };
+    let mut graph = ModuleGraph::new();
+    let build = try_load_and_build_in(&mut graph, input, extensions, set);
+    let loaded_paths: Vec<PathBuf> = graph.loaded_paths().map(Path::to_path_buf).collect();
+    let (source_sha256, imports_sha256) =
+        source_hashes(input, &entry_source, loaded_paths, &workspace)?;
+
+    let (target, diagnostics) = match build {
+        Ok(built) => built,
+        Err(error) => {
+            let report = build_failure_report(
+                input,
+                kind,
+                options,
+                None,
+                &[],
+                Some(&error),
+                source_sha256,
+                imports_sha256,
+                workspace.take(),
+            )?;
+            return Ok(report);
+        },
+    };
+    if diagnostics.iter().any(Diagnostic::is_error) {
+        print_build_diagnostics(&diagnostics);
+        return build_failure_report(
+            input,
+            kind,
+            options,
+            Some(&target),
+            &diagnostics,
+            None,
+            source_sha256,
+            imports_sha256,
+            workspace.take(),
+        );
+    }
+
+    let dimensions = target.canvas_dimensions();
+    let base_times = options.times.clone().unwrap_or_else(|| {
+        samples::compute_sample_times(&target, &options.samples, options.max_frames)
+    });
+    let mut facts =
+        collect_facts(&target, dimensions, base_times, &diagnostics, options.display_width)?;
+    pipeline.timeline_evals = 1;
+
+    let analyzer = animatix_analyzer::Analyzer::new_with_path_and_manifest(
+        &entry_source,
+        Some(input.to_path_buf()),
+        extensions.merged_manifest(),
+    );
+    resolve_actor_source_lines(&analyzer, &mut facts);
+    let mut markers = crate::review::markers::parse_markers(&entry_source);
+    let labels: Vec<String> = facts.actors.iter().map(|actor| actor.label.clone()).collect();
+    crate::review::markers::bind_markers(&mut markers, &labels, &analyzer);
+
+    let sample_times: Vec<f64> = facts.frames.iter().map(|frame| frame.time_s).collect();
+    let render = run_render_tier(
+        &target,
+        dimensions,
+        &sample_times,
+        options.policy,
+        options.tier,
+        options.frames_dir.as_deref(),
+        &facts,
+        options.tier == AuditTier::Deep,
+    )?;
+    pipeline.gpu_renders = usize::from(render.status != RenderStatus::Skipped);
+    pipeline.deep_probe_renders = render.deep_probes_used;
+    apply_render_facts(&mut facts, &render);
+
+    let rule_run = if options.facts_only {
+        RuleRun {
+            issues: Vec::new(),
+            skipped: 0,
+            checked: 0,
+            skipped_rules: Vec::new(),
+            suppressed: Vec::new(),
+        }
+    } else {
+        rules::evaluate(&facts, &markers, options.policy, options.min_text_height, options.tier)
+    };
+    let RuleRun {
+        issues: mut findings,
+        skipped,
+        checked,
+        skipped_rules,
+        suppressed,
+    } = rule_run;
+
+    let delta = apply_delta(&options.delta, &mut findings)?;
+    let budget_report = apply_budget(options, input, &findings)?;
+
+    let crops_dir = workspace
+        .as_ref()
+        .map(|workspace| workspace.round_dir.join("crops"))
+        .or_else(|| evidence_dir.map(Path::to_path_buf));
+    if let Some(dir) = &crops_dir {
+        write_evidence(dir, &mut findings, &render, options.candidates);
+    }
+
+    let storyboard = write_storyboard(
+        &render.frames,
+        facts.target.duration_s,
+        workspace.as_ref().map(|workspace| workspace.round_dir.join("storyboard.png")),
+        options.storyboard.as_deref(),
+    )?;
+    let summary = collect_summary(&findings, skipped);
+    let coverage = collect_coverage(&render, crops_dir.as_deref(), skipped_rules, checked, skipped);
+    let report = AuditReport {
+        input: input.display().to_string(),
+        kind,
+        target: facts.target.clone(),
+        render,
+        sample_times_s: facts.frames.iter().map(|frame| frame.time_s).collect(),
+        frames: facts.frames.clone(),
+        findings,
+        summary,
+        skipped,
+        suppressed,
+        coverage,
+        failed_stage: None,
+        pipeline,
+        source_sha256,
+        imports_sha256,
+        run: None,
+        storyboard,
+        delta,
+        budget: budget_report,
+    };
+    finish_run(report, workspace)
+}
+
+fn source_hashes(
+    input: &Path,
+    entry_source: &str,
+    loaded_paths: Vec<PathBuf>,
+    workspace: &Option<RunWorkspace>,
+) -> Result<(String, BTreeMap<String, String>), String> {
+    if let Some(workspace) = workspace {
+        return workspace.snapshot_sources(input, entry_source, loaded_paths);
+    }
+    let source = hash_bytes(entry_source.as_bytes());
+    let imports = hash_imports(input, loaded_paths)?;
+    Ok((source, imports))
+}
+
+fn apply_delta(
+    path: &Option<PathBuf>,
+    findings: &mut [RuleIssue],
+) -> Result<Option<crate::review::delta::DeltaReport>, String> {
+    let Some(path) = path else {
+        return Ok(None);
+    };
+    let baseline = crate::review::delta::load_baseline(path)?;
+    Ok(Some(crate::review::delta::apply(
+        findings,
+        &baseline,
+        &path.display().to_string(),
+    )))
+}
+
+fn apply_budget(
+    options: &ReviewOptions,
+    input: &Path,
+    findings: &[RuleIssue],
+) -> Result<Option<crate::review::budget::BudgetReport>, String> {
+    let Some(path) = &options.budget else {
+        return Ok(None);
+    };
+    if options.update_budget {
+        crate::review::budget::update(
+            path,
+            input.to_str().unwrap_or(""),
+            findings,
+            options.policy,
+            options.tier,
+        )?;
+        return Ok(Some(crate::review::budget::BudgetReport {
+            path: path.to_string_lossy().into(),
+            exceeded: Vec::new(),
+            updated: true,
+        }));
+    }
+    let budget = crate::review::budget::load(path)?;
+    let mut report = crate::review::budget::check(
+        &budget,
+        input.to_str().unwrap_or(""),
+        findings,
+        options.policy,
+        options.tier,
+    )?;
+    report.path = path.display().to_string();
+    Ok(Some(report))
+}
+
+fn collect_summary(findings: &[RuleIssue], skipped: usize) -> Summary {
+    let mut summary = Summary {
+        errors: 0,
+        warnings: 0,
+        infos: 0,
+        candidates: 0,
+        waived: 0,
+        skipped,
+    };
+    for finding in findings {
+        if finding.waived_by.is_some() {
+            summary.waived += 1;
+            continue;
+        }
+        match finding.severity {
+            Severity::Error => summary.errors += 1,
+            Severity::Warning => summary.warnings += 1,
+            Severity::Info => {
+                summary.infos += 1;
+                summary.candidates += 1;
+            },
+        }
+    }
+    summary
+}
+
+fn collect_coverage(
+    render: &RenderFacts,
+    evidence_dir: Option<&Path>,
+    skipped_rules: Vec<String>,
+    checks_run: usize,
+    checks_skipped: usize,
+) -> Coverage {
+    let render_status = match render.status {
+        RenderStatus::Rendered => "complete",
+        RenderStatus::Skipped => "skipped",
+        RenderStatus::Failed => "failed",
+    };
+    let evidence = if evidence_dir.is_none() {
+        "skipped"
+    } else if render.status == RenderStatus::Rendered {
+        "complete"
+    } else {
+        "unavailable"
+    };
+    Coverage {
+        structural: "complete",
+        render: render_status,
+        evidence,
+        complete: render_status == "complete",
+        skipped_rules,
+        checks_run,
+        checks_skipped,
+    }
+}
+
+fn write_storyboard(
+    frames: &[(f64, animatix_render::offscreen::RenderedFrame)],
+    duration_s: f64,
+    round_path: Option<PathBuf>,
+    external: Option<&Path>,
+) -> Result<Option<PathBuf>, String> {
+    if frames.is_empty() {
+        return Ok(None);
+    }
+    let settings = animatix_render::encode::StoryboardSettings::default();
+    let mut primary = None;
+    if let Some(path) = round_path {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
+        }
+        animatix_render::encode::save_storyboard_from_frames(frames, duration_s, &settings, &path)
+            .map_err(|error| format!("cannot write storyboard {}: {error}", path.display()))?;
+        primary = Some(path);
+    }
+    if let Some(destination) = external {
+        if let Some(source) = &primary {
+            std::fs::copy(source, destination).map_err(|error| {
+                format!(
+                    "cannot copy storyboard {} to {}: {error}",
+                    source.display(),
+                    destination.display()
+                )
+            })?;
+        } else {
+            if let Some(parent) = destination.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                std::fs::create_dir_all(parent)
+                    .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
+            }
+            animatix_render::encode::save_storyboard_from_frames(
+                frames,
+                duration_s,
+                &settings,
+                destination,
+            )
+            .map_err(|error| {
+                format!("cannot write storyboard {}: {error}", destination.display())
+            })?;
+        }
+        primary.get_or_insert_with(|| destination.to_path_buf());
+    }
+    Ok(primary)
+}
+
+fn finish_run(
+    mut report: AuditReport,
+    workspace: Option<RunWorkspace>,
+) -> Result<AuditReport, String> {
+    let Some(mut workspace) = workspace else {
+        return Ok(report);
+    };
+    let round = RunRound {
+        round: workspace.round,
+        errors: report.summary.errors,
+        warnings: report.summary.warnings,
+        round_dir: workspace.round_dir.display().to_string(),
+        source_snapshot: workspace.snapshot_dir.display().to_string(),
+        source_sha256: report.source_sha256.clone(),
+        imports_sha256: report.imports_sha256.clone(),
+    };
+    let best = workspace.best_round(&round);
+    report.run = Some(RunOutcome {
+        run_dir: workspace.root().to_path_buf(),
+        receipt_path: workspace.receipt_path.clone(),
+        round: workspace.round,
+        best_round: best.clone(),
+    });
+    workspace.write_receipt(&report.to_json(Detail::Full))?;
+    workspace.commit_round(round, best)?;
+    Ok(report)
+}
+
+fn build_failure_report(
+    input: &Path,
+    kind: &'static str,
+    options: &ReviewOptions,
+    target: Option<&BuildTarget>,
+    diagnostics: &[Diagnostic],
+    error: Option<&str>,
+    source_sha256: String,
+    imports_sha256: BTreeMap<String, String>,
+    workspace: Option<RunWorkspace>,
+) -> Result<AuditReport, String> {
+    let findings = build_issues(diagnostics, error);
+    let render = RenderFacts {
+        status: RenderStatus::Skipped,
+        reason: "build failed before render".to_string(),
+        samples: Vec::new(),
+        site_rest: None,
+        requested_tier: options.tier,
+        tier: AuditTier::Fast,
+        gpu_unavailable: false,
+        frames: Vec::new(),
+        deep_probes_used: 0,
+        deep_probes_budget: super::probe::MAX_VARIANTS,
+    };
+    let summary = collect_summary(&findings, 0);
+    let report = AuditReport {
+        input: input.display().to_string(),
+        kind,
+        target: target.map(build_target_facts).unwrap_or_else(empty_target_facts),
+        render,
+        sample_times_s: Vec::new(),
+        frames: Vec::new(),
+        findings,
+        summary,
+        skipped: 0,
+        suppressed: Vec::new(),
+        coverage: Coverage {
+            structural: "failed",
+            render: "skipped",
+            evidence: "skipped",
+            complete: false,
+            skipped_rules: Vec::new(),
+            checks_run: 0,
+            checks_skipped: 0,
+        },
+        failed_stage: Some("build"),
+        pipeline: PipelineCounters {
+            builds: 1,
+            ..PipelineCounters::default()
+        },
+        source_sha256,
+        imports_sha256,
+        run: None,
+        storyboard: None,
+        delta: None,
+        budget: None,
+    };
+    finish_run(report, workspace)
+}
+
+fn build_issues(diagnostics: &[Diagnostic], error: Option<&str>) -> Vec<RuleIssue> {
+    let mut issues: Vec<RuleIssue> = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.is_error())
+        .map(|diagnostic| RuleIssue {
+            rule_id: "build.error",
+            severity: Severity::Error,
+            persistence: crate::review::types::Persistence::Transient,
+            scene: diagnostic.scene.clone(),
+            time_s: None,
+            actor: crate::diagnostics::build_diagnostic_actor(diagnostic)
+                .map(std::borrow::Cow::into_owned),
+            source_line: diagnostic.location.line,
+            message: diagnostic.message.clone(),
+            evidence: serde_json::json!({
+                "code": diagnostic.code.to_string(),
+                "phase": format!("{:?}", diagnostic.phase),
+            }),
+            fix_hint: None,
+            waived_by: None,
+            suggestion: "Fix the build error before audit can evaluate the scene.".to_string(),
+            baseline_state: None,
+        })
+        .collect();
+    if issues.is_empty()
+        && let Some(error) = error
+    {
+        issues.push(RuleIssue {
+            rule_id: "build.error",
+            severity: Severity::Error,
+            persistence: crate::review::types::Persistence::Transient,
+            scene: None,
+            time_s: None,
+            actor: None,
+            source_line: None,
+            message: error.to_string(),
+            evidence: serde_json::json!({}),
+            fix_hint: None,
+            waived_by: None,
+            suggestion: "Fix the build error before audit can evaluate the scene.".to_string(),
+            baseline_state: None,
+        });
+    }
+    issues
+}
+
+fn build_target_facts(target: &BuildTarget) -> TargetFacts {
+    let dimensions = target.canvas_dimensions();
+    TargetFacts {
+        camera_shots: collect_camera_shots(target),
+        kind: match target {
+            BuildTarget::SingleScene(_) => TargetKind::SingleScene,
+            BuildTarget::MultiScene(_) => TargetKind::MultiScene,
+        },
+        duration_s: samples::target_duration_s(target),
+        width: dimensions.width,
+        height: dimensions.height,
+        scenes: collect_target_scenes(target),
+    }
+}
+
+fn empty_target_facts() -> TargetFacts {
+    TargetFacts {
+        camera_shots: Vec::new(),
+        kind: TargetKind::SingleScene,
+        duration_s: 0.0,
+        width: 0,
+        height: 0,
+        scenes: Vec::new(),
+    }
+}
+
+/// The analyzer can locate expanded actors whose built entity lost its source span.
+pub(crate) fn resolve_actor_source_lines(
+    analyzer: &animatix_analyzer::Analyzer,
+    facts: &mut ReviewFacts,
+) {
+    for actor in &mut facts.actors {
+        if actor.source_line.is_some() {
+            continue;
+        }
+        if let Some((line, _, _, _)) = analyzer.declaration_range(&actor.label) {
+            actor.source_line = Some(line + 1);
+        }
+    }
+}
+
+/// Attach render measurements to structural frames and site facts.
+fn apply_render_facts(facts: &mut ReviewFacts, render: &RenderFacts) {
+    facts.site_rest = render.site_rest.clone();
+    facts.render = Some(render.clone());
+    for frame in &mut facts.frames {
+        frame.ink_fraction = render
+            .samples
+            .iter()
+            .find(|sample| sample.time_s == frame.time_s)
+            .map(|sample| sample.ink_fraction);
+    }
+}

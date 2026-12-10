@@ -379,8 +379,8 @@ fn audit_cli_parses_every_documented_flag() {
             samples,
             "--max-frames",
             &max_frames.to_string(),
-            "--render",
-            "never",
+            "--tier",
+            "fast",
             "--detail",
             "full",
             "--storyboard",
@@ -403,7 +403,7 @@ fn audit_cli_parses_every_documented_flag() {
                 assert_eq!(args.policy, crate::review::Policy::Site);
                 assert_eq!(args.samples, expected);
                 assert_eq!(args.max_frames, max_frames);
-                assert_eq!(args.render, crate::review::RenderMode::Never);
+                assert_eq!(args.tier, crate::review::AuditTier::Fast);
                 assert_eq!(args.detail, crate::review::Detail::Full);
                 assert_eq!(args.storyboard, Some(PathBuf::from("board.png")));
                 assert_eq!(args.frames_dir, Some(PathBuf::from("frames")));

@@ -50,9 +50,15 @@ pub(crate) fn load_baseline(path: &Path) -> Result<Vec<BaselineFinding>, String>
         std::fs::read_to_string(path).map_err(|e| format!("failed to read baseline: {}", e))?;
     let json: serde_json::Value =
         serde_json::from_str(&content).map_err(|e| format!("failed to parse baseline: {}", e))?;
+    let schema = json["schema_version"].as_u64().unwrap_or(0);
+    if schema != 5 {
+        return Err(format!("baseline schema_version must be 5, got {schema}"));
+    }
     let kind = json["kind"].as_str().unwrap_or_default();
-    if !matches!(kind, "audit" | "audit.brief") {
-        return Err(format!("baseline must be an audit or audit.brief report, got kind '{kind}'"));
+    if !matches!(kind, "audit" | "audit.facts" | "audit.brief") {
+        return Err(format!(
+            "baseline must be a schema v5 audit, audit.facts, or audit.brief report, got kind '{kind}'"
+        ));
     }
 
     let entries = json["findings"]
@@ -64,7 +70,7 @@ pub(crate) fn load_baseline(path: &Path) -> Result<Vec<BaselineFinding>, String>
         .map(|entry| BaselineFinding {
             code: entry["code"].as_str().unwrap_or_default().to_string(),
             scene: entry["scene"].as_str().map(str::to_string),
-            actor: entry["actor"].as_str().map(str::to_string),
+            actor: entry["actor"].as_str().or_else(|| entry["target"].as_str()).map(str::to_string),
             source_line: entry["source_line"].as_u64().map(|line| line as usize),
             time_s: entry["time_s"].as_f64(),
             message: entry["message"].as_str().unwrap_or_default().to_string(),

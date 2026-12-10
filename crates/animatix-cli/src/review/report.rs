@@ -1,17 +1,17 @@
 //! Audit orchestration and report serialization.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::build::{print_build_diagnostics, try_load_and_build};
-use crate::extensions::CliExtensions;
-
-use super::facts::{FrameFact, ReviewFacts, TargetFacts, collect_facts};
-use super::render::run_render_tier;
-use super::rules::{self, RuleRun};
-use super::samples;
+use super::facts::{FrameFact, TargetFacts};
+use super::rule_meta::AuditTier;
+use super::run_state::{BestRound, RunOutcome};
 use super::types::{
-    Detail, FailOn, FixHint, RenderFacts, RenderStatus, ReviewOptions, RuleIssue, Severity,
+    Detail, FailOn, FixHint, PipelineCounters, RenderFacts, RenderStatus, RuleIssue, Severity,
+    SuppressedFinding,
 };
+
+const DOC_HINT: &str = "docs/audit.md";
 
 fn fix_json(fix: &FixHint) -> serde_json::Value {
     serde_json::json!({
@@ -21,6 +21,36 @@ fn fix_json(fix: &FixHint) -> serde_json::Value {
         "snippet": fix.snippet,
         "marker": fix.marker,
         "applicability": fix.applicability.unwrap_or("none"),
+    })
+}
+
+fn scene_json(scene: &super::facts::TargetSceneFacts) -> serde_json::Value {
+    serde_json::json!({
+        "name": scene.name,
+        "start_s": scene.start_s,
+        "duration_s": scene.duration_s,
+        "transition": scene.transition.as_ref().map(|transition| serde_json::json!({
+            "id": transition.id,
+            "duration_ms": transition.duration_ms,
+        })),
+    })
+}
+
+fn best_round_json(best: &BestRound) -> serde_json::Value {
+    serde_json::json!({
+        "round": best.round,
+        "errors": best.errors,
+        "warnings": best.warnings,
+        "source_snapshot": best.source_snapshot,
+    })
+}
+
+fn suppressed_json(finding: &SuppressedFinding) -> serde_json::Value {
+    serde_json::json!({
+        "code": finding.code,
+        "scene": finding.scene,
+        "target": finding.target,
+        "reason": finding.reason,
     })
 }
 
@@ -37,13 +67,25 @@ pub(crate) struct AuditReport {
     pub summary: Summary,
     /// Rule checks skipped because a tier was unavailable.
     pub skipped: usize,
+    /// Findings withheld by root-cause suppression.
+    pub suppressed: Vec<SuppressedFinding>,
     pub coverage: Coverage,
+    /// Stage that stopped the pipeline before evaluation, if any.
+    pub failed_stage: Option<&'static str>,
+    pub pipeline: PipelineCounters,
+    pub source_sha256: String,
+    pub imports_sha256: BTreeMap<String, String>,
+    pub run: Option<RunOutcome>,
+    pub storyboard: Option<PathBuf>,
     pub delta: Option<crate::review::delta::DeltaReport>,
     pub budget: Option<crate::review::budget::BudgetReport>,
 }
 
 impl AuditReport {
     pub(crate) fn exit_code(&self, fail_on: FailOn) -> i32 {
+        if self.failed_stage.is_some() {
+            return 2;
+        }
         if self.budget.as_ref().is_some_and(|budget| !budget.exceeded.is_empty()) {
             return 1;
         }
@@ -56,6 +98,45 @@ impl AuditReport {
             FailOn::Error if errors > 0 => 1,
             FailOn::Warning if errors + warnings > 0 => 1,
             FailOn::Error | FailOn::Warning | FailOn::Never => 0,
+        }
+    }
+
+    /// True when the run produced no errors or warnings (delta-aware).
+    pub(crate) fn passed(&self) -> bool {
+        if self.failed_stage.is_some() {
+            return false;
+        }
+        let (errors, warnings) = self.effective_counts();
+        errors == 0 && warnings == 0
+    }
+
+    fn effective_counts(&self) -> (usize, usize) {
+        match &self.delta {
+            Some(delta) => (delta.new_errors, delta.new_warnings),
+            None => (self.summary.errors, self.summary.warnings),
+        }
+    }
+
+    /// Concise machine/agent directive for the next repair step.
+    pub(crate) fn next_action(&self) -> &'static str {
+        if self.failed_stage.is_some() {
+            return "fix_build";
+        }
+        if let Some(run) = &self.run
+            && (self.summary.errors, self.summary.warnings)
+                > (run.best_round.errors, run.best_round.warnings)
+        {
+            return "rollback_best_round";
+        }
+        let (errors, warnings) = self.effective_counts();
+        if errors > 0 {
+            "fix_errors"
+        } else if warnings > 0 {
+            "fix_warnings"
+        } else if self.render.gpu_unavailable || self.render.tier != AuditTier::Deep {
+            "visual_review"
+        } else {
+            "pass"
         }
     }
 
@@ -96,19 +177,29 @@ impl AuditReport {
         let frames: Vec<serde_json::Value> =
             self.frames.iter().map(|f| frame_json(f, Some(&self.render))).collect();
         serde_json::json!({
-            "schema_version": 4,
+            "schema_version": 5,
             "kind": self.kind,
             "input": self.input,
+            "passed": self.passed(),
+            "failed_stage": self.failed_stage,
+            "next_action": self.next_action(),
             "target": {
                 "kind": self.target.kind.as_str(),
                 "duration_s": self.target.duration_s,
                 "canvas_size": [self.target.width, self.target.height],
                 "camera_shots": self.target.camera_shots.iter().map(camera_shot_json).collect::<Vec<_>>(),
+                "scenes": self.target.scenes.iter().map(scene_json).collect::<Vec<_>>(),
             },
             "render": {
                 "status": self.render.status.as_str(),
                 "reason": self.render.reason,
+                "requested_tier": self.render.requested_tier.as_str(),
+                "tier": self.render.tier.as_str(),
+                "gpu_unavailable": self.render.gpu_unavailable,
+                "deep_probes_used": self.render.deep_probes_used,
+                "deep_probes_budget": self.render.deep_probes_budget,
             },
+            "pipeline": self.pipeline.json(),
             "sample_times_s": self.sample_times_s,
             "frames": frames,
             "coverage": {
@@ -120,6 +211,15 @@ impl AuditReport {
                 "checks_skipped": self.coverage.checks_skipped,
                 "evidence": self.coverage.evidence,
             },
+            "source_sha256": self.source_sha256,
+            "imports_sha256": self.imports_sha256,
+            "run": self.run.as_ref().map(|run| serde_json::json!({
+                "run_dir": run.run_dir.display().to_string(),
+                "receipt_path": run.receipt_path.display().to_string(),
+                "round": run.round,
+                "best_round": best_round_json(&run.best_round),
+            })),
+            "storyboard": self.storyboard.as_ref().map(|path| path.display().to_string()),
             "findings": findings,
             "summary": {
                 "errors": self.summary.errors,
@@ -128,7 +228,10 @@ impl AuditReport {
                 "candidates": self.summary.candidates,
                 "skipped": self.skipped,
                 "waived": self.summary.waived,
+                "suppressed": self.suppressed.len(),
+                "new_since_prev": self.delta.as_ref().map_or(0, |delta| delta.new),
             },
+            "suppressed": self.suppressed.iter().map(suppressed_json).collect::<Vec<_>>(),
             "delta": self.delta.as_ref().map(|d| serde_json::json!({
                 "baseline": d.baseline,
                 "new": d.new,
@@ -148,20 +251,6 @@ impl AuditReport {
                 "updated": b.updated,
             })),
         })
-    }
-
-    fn verdict(&self) -> &'static str {
-        let (errors, warnings) = match &self.delta {
-            Some(delta) => (delta.new_errors, delta.new_warnings),
-            None => (self.summary.errors, self.summary.warnings),
-        };
-        if errors > 0 {
-            "fail"
-        } else if warnings > 0 {
-            "warn"
-        } else {
-            "pass"
-        }
     }
 
     /// Serialize the brief JSON report schema: bounded "where to look" anchors.
@@ -193,23 +282,35 @@ impl AuditReport {
                 serde_json::json!({
                     "code": issue.rule_id,
                     "severity": issue.severity.as_str(),
+                    "target": issue.actor,
                     "scene": issue.scene,
                     "time_s": issue.time_s,
-                    "actor": issue.actor,
                     "source_line": issue.source_line,
                     "message": issue.message,
-                    "frame_path": issue.evidence.get("frame_path"),
-                    "crop_path": issue.evidence.get("crop_path"),
-                    "annotated_path": issue.evidence.get("annotated_path"),
+                    "frame": issue.evidence.get("frame_path"),
+                    "crop": issue.evidence.get("crop_path"),
+                    "annotated": issue.evidence.get("annotated_path"),
+                    "doc_hint": DOC_HINT,
                     "waived_by": issue.waived_by,
                     "fix": issue.fix_hint.as_ref().map(fix_json),
                 })
             })
             .collect();
         serde_json::json!({
-            "schema_version": 4,
+            "schema_version": 5,
             "kind": "audit.brief",
-            "verdict": self.verdict(),
+            "passed": self.passed(),
+            "failed_stage": self.failed_stage,
+            "tier": self.render.tier.as_str(),
+            "requested_tier": self.render.requested_tier.as_str(),
+            "gpu_unavailable": self.render.gpu_unavailable,
+            "pipeline": self.pipeline.json(),
+            "round": self.run.as_ref().map_or(0, |run| run.round),
+            "run_dir": self.run.as_ref().map(|run| run.run_dir.display().to_string()),
+            "receipt_path": self.run.as_ref().map(|run| run.receipt_path.display().to_string()),
+            "source_sha256": self.source_sha256,
+            "imports_sha256": self.imports_sha256,
+            "best_round": self.run.as_ref().map(|run| best_round_json(&run.best_round)),
             "summary": {
                 "errors": self.summary.errors,
                 "warnings": self.summary.warnings,
@@ -217,9 +318,15 @@ impl AuditReport {
                 "candidates": self.summary.candidates,
                 "skipped": self.skipped,
                 "waived": self.summary.waived,
+                "suppressed": self.suppressed.len(),
+                "new_since_prev": self.delta.as_ref().map_or(0, |delta| delta.new),
             },
+            "storyboard": self.storyboard.as_ref().map(|path| path.display().to_string()),
             "anchors": anchors,
             "omitted": total.saturating_sub(anchors_limit),
+            "next_action": self.next_action(),
+            "suppressed_count": self.suppressed.len(),
+            "suppressed": self.suppressed.iter().map(suppressed_json).collect::<Vec<_>>(),
             "delta": self.delta.as_ref().map(|d| serde_json::json!({
                 "baseline": d.baseline,
                 "new": d.new,
@@ -251,15 +358,36 @@ impl AuditReport {
             self.target.width,
             self.target.height
         );
-        println!("render: {} ({})", self.render.status.as_str(), self.render.reason);
         println!(
-            "summary: {} error(s), {} warning(s), {} info(s), {} skipped, {} waived",
+            "render: {} (requested {}, executed {}) ({})",
+            self.render.status.as_str(),
+            self.render.requested_tier.as_str(),
+            self.render.tier.as_str(),
+            self.render.reason
+        );
+        if let Some(stage) = self.failed_stage {
+            println!("failed_stage: {stage}");
+        }
+        println!(
+            "summary: {} error(s), {} warning(s), {} info(s), {} skipped, {} waived, {} suppressed",
             self.summary.errors,
             self.summary.warnings,
             self.summary.infos,
             self.skipped,
-            self.summary.waived
+            self.summary.waived,
+            self.suppressed.len()
         );
+        println!("next_action: {}", self.next_action());
+        if let Some(run) = &self.run {
+            println!(
+                "run: {} round {} (best round {}: {} error(s), {} warning(s))",
+                run.run_dir.display(),
+                run.round,
+                run.best_round.round,
+                run.best_round.errors,
+                run.best_round.warnings
+            );
+        }
         if let Some(delta) = &self.delta {
             println!(
                 "delta: new={}, resolved={}, unchanged={}",
@@ -332,7 +460,7 @@ fn write_display_evidence(
     display.save(&path).ok().map(|()| path)
 }
 
-fn write_evidence(
+pub(crate) fn write_evidence(
     dir: &Path,
     findings: &mut [RuleIssue],
     render: &RenderFacts,
@@ -341,7 +469,13 @@ fn write_evidence(
     if render.status != RenderStatus::Rendered {
         return;
     }
+    if std::fs::create_dir_all(dir).is_err() {
+        tracing::warn!("cannot create evidence directory {}", dir.display());
+        return;
+    }
     let mut display_paths = std::collections::HashMap::new();
+    let mut frame_paths: std::collections::HashMap<usize, PathBuf> =
+        std::collections::HashMap::new();
     for (finding_index, finding) in findings.iter_mut().enumerate() {
         // Include Info crops only when --candidates is requested.
         if finding.severity < Severity::Warning && !include_candidates {
@@ -358,17 +492,26 @@ fn write_evidence(
         let Some((idx, sample)) = nearest else {
             continue;
         };
-        let frame_time_s = sample.time_s;
-        let frame_path = dir.join(format!("review_{idx:04}_{frame_time_s:.2}s.png"));
-        if !frame_path.exists() {
-            continue;
-        }
-
-        let img = image::open(&frame_path);
-        let Ok(img) = img else {
+        let Some((_, rendered)) = render.frames.get(idx) else {
             continue;
         };
-        let mut img = img.to_rgba8();
+        let frame_time_s = sample.time_s;
+        let frame_path = if let Some(path) = frame_paths.get(&idx) {
+            path.clone()
+        } else {
+            let Some(frame_image) = frame_image(rendered) else {
+                continue;
+            };
+            let path = dir.join(format!("review_{idx:04}_{frame_time_s:.2}s.png"));
+            if frame_image.save(&path).is_err() {
+                continue;
+            }
+            frame_paths.insert(idx, path.clone());
+            path
+        };
+        let Some(img) = frame_image(rendered) else {
+            continue;
+        };
 
         if finding.rule_id == "text.small-at-display"
             && let Some(width) =
@@ -384,9 +527,10 @@ fn write_evidence(
         let bounds = crop_bounds(&finding.evidence);
 
         if let Some([x0, y0, x1, y1]) = bounds {
+            let mut annotated = img.clone();
             let red = image::Rgba([255, 59, 48, 255]);
-            let w = img.width() as i32;
-            let h = img.height() as i32;
+            let w = annotated.width() as i32;
+            let h = annotated.height() as i32;
 
             for thickness in 0..2 {
                 for x in x0.saturating_sub(thickness).max(0)..x1.saturating_add(thickness).min(w) {
@@ -395,7 +539,7 @@ fn write_evidence(
                         y1.saturating_add(thickness).saturating_sub(1),
                     ] {
                         if y >= 0 && y < h {
-                            img.put_pixel(x as u32, y as u32, red);
+                            annotated.put_pixel(x as u32, y as u32, red);
                         }
                     }
                 }
@@ -405,7 +549,7 @@ fn write_evidence(
                         x1.saturating_add(thickness).saturating_sub(1),
                     ] {
                         if x >= 0 && x < w {
-                            img.put_pixel(x as u32, y as u32, red);
+                            annotated.put_pixel(x as u32, y as u32, red);
                         }
                     }
                 }
@@ -415,14 +559,11 @@ fn write_evidence(
             let annotated_name =
                 format!("{safe_code}_{finding_index:04}_{frame_time_s:.2}s.annotated.png");
             let annotated_path = dir.join(&annotated_name);
-            if img.save(&annotated_path).is_ok()
+            if annotated.save(&annotated_path).is_ok()
                 && let serde_json::Value::Object(ref mut map) = finding.evidence
             {
                 map.insert("annotated_path".to_string(), serde_json::json!(annotated_path));
             }
-
-            // Evidence crops should not include the annotation border.
-            let img = image::open(&frame_path).unwrap().to_rgba8();
 
             let cx0 = x0.saturating_sub(16).max(0) as u32;
             let cy0 = y0.saturating_sub(16).max(0) as u32;
@@ -446,6 +587,10 @@ fn write_evidence(
             }
         }
     }
+}
+
+fn frame_image(frame: &animatix_render::offscreen::RenderedFrame) -> Option<image::RgbaImage> {
+    image::RgbaImage::from_raw(frame.width, frame.height, frame.rgba.to_vec())
 }
 
 pub(crate) fn camera_shot_json(entry: &super::facts::ReviewCameraShot) -> serde_json::Value {
@@ -501,196 +646,6 @@ fn frame_json(frame: &FrameFact, render: Option<&RenderFacts>) -> serde_json::Va
             })),
         })).collect::<Vec<_>>(),
     })
-}
-
-/// Run one review.
-pub(crate) fn run_review(
-    input: &Path,
-    set: &[(String, String)],
-    extensions: &CliExtensions,
-    options: &ReviewOptions,
-    kind: &'static str,
-    brief: bool,
-    evidence_dir: Option<&Path>,
-) -> Result<AuditReport, String> {
-    let (target, diagnostics) = try_load_and_build(input, extensions, set)?;
-    if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
-        print_build_diagnostics(&diagnostics);
-        let errors = diagnostics.iter().filter(|diagnostic| diagnostic.is_error()).count();
-        return Err(format!("build produced {errors} error diagnostic(s)"));
-    }
-
-    let dimensions = target.canvas_dimensions();
-    let base_times = options.times.clone().unwrap_or_else(|| {
-        samples::compute_sample_times(&target, &options.samples, options.max_frames)
-    });
-    let mut facts =
-        collect_facts(&target, dimensions, base_times, &diagnostics, options.display_width)?;
-    resolve_actor_source_lines(input, &mut facts);
-
-    let _ = brief;
-    let source = std::fs::read_to_string(input).unwrap_or_default();
-    let mut markers = crate::review::markers::parse_markers(&source);
-    let analyzer = animatix_analyzer::Analyzer::new_with_path(&source, Some(input.to_path_buf()));
-    let labels: Vec<String> = facts.actors.iter().map(|a| a.label.clone()).collect();
-    crate::review::markers::bind_markers(&mut markers, &labels, &analyzer);
-
-    let render = run_render_tier(
-        &target,
-        dimensions,
-        &facts.frames.iter().map(|frame| frame.time_s).collect::<Vec<_>>(),
-        options.policy,
-        options.render,
-        evidence_dir.or(options.frames_dir.as_deref()),
-        &facts,
-        kind != "measure",
-    )?;
-
-    apply_render_facts(&mut facts, &render);
-    let RuleRun {
-        issues: mut findings,
-        skipped,
-        checked,
-        skipped_rules,
-    } = if kind == "measure" {
-        RuleRun {
-            issues: Vec::new(),
-            skipped: 0,
-            checked: 0,
-            skipped_rules: Vec::new(),
-        }
-    } else {
-        rules::evaluate(&facts, &markers, options.policy, options.min_text_height)
-    };
-
-    let mut delta = None;
-    if let Some(path) = &options.delta {
-        let baseline = crate::review::delta::load_baseline(path)?;
-        let d = crate::review::delta::apply(&mut findings, &baseline, &path.display().to_string());
-        delta = Some(d);
-    }
-
-    let mut budget_report = None;
-    if let Some(path) = &options.budget {
-        if options.update_budget {
-            crate::review::budget::update(
-                path,
-                input.to_str().unwrap_or(""),
-                &findings,
-                options.policy,
-                options.render,
-            )?;
-            budget_report = Some(crate::review::budget::BudgetReport {
-                path: path.to_string_lossy().into(),
-                exceeded: Vec::new(),
-                updated: true,
-            });
-        } else {
-            let budget = crate::review::budget::load(path)?;
-            let mut b = crate::review::budget::check(
-                &budget,
-                input.to_str().unwrap_or(""),
-                &findings,
-                options.policy,
-                options.render,
-            )?;
-            b.path = path.display().to_string();
-            budget_report = Some(b);
-        }
-    }
-
-    if let Some(dir) = evidence_dir {
-        write_evidence(dir, &mut findings, &render, options.candidates);
-    }
-
-    let render_status_str = match render.status {
-        RenderStatus::Rendered => "complete",
-        RenderStatus::Skipped => "skipped",
-        RenderStatus::Failed => "failed",
-    };
-    let evidence_str = if evidence_dir.is_none() {
-        "skipped"
-    } else if render.status == RenderStatus::Rendered {
-        "complete"
-    } else {
-        "unavailable"
-    };
-    let coverage = Coverage {
-        structural: "complete",
-        render: render_status_str,
-        evidence: evidence_str,
-        complete: render_status_str == "complete",
-        skipped_rules,
-        checks_run: checked,
-        checks_skipped: skipped,
-    };
-
-    let mut summary = Summary {
-        errors: 0,
-        warnings: 0,
-        infos: 0,
-        candidates: 0,
-        waived: 0,
-        skipped,
-    };
-    for finding in &findings {
-        if finding.waived_by.is_some() {
-            summary.waived += 1;
-        } else {
-            match finding.severity {
-                Severity::Error => summary.errors += 1,
-                Severity::Warning => summary.warnings += 1,
-                Severity::Info => {
-                    summary.infos += 1;
-                    summary.candidates += 1;
-                },
-            }
-        }
-    }
-
-    Ok(AuditReport {
-        input: input.display().to_string(),
-        kind,
-        target: facts.target.clone(),
-        render,
-        sample_times_s: facts.frames.iter().map(|frame| frame.time_s).collect(),
-        frames: facts.frames.clone(),
-        findings,
-        summary,
-        skipped,
-        coverage,
-        delta,
-        budget: budget_report,
-    })
-}
-
-/// The analyzer can locate expanded actors whose built entity lost its source span.
-pub(crate) fn resolve_actor_source_lines(input: &Path, facts: &mut ReviewFacts) {
-    let Ok(source) = std::fs::read_to_string(input) else {
-        return;
-    };
-    let analyzer = animatix_analyzer::Analyzer::new_with_path(&source, Some(input.to_path_buf()));
-    for actor in &mut facts.actors {
-        if actor.source_line.is_some() {
-            continue;
-        }
-        if let Some((line, _, _, _)) = analyzer.declaration_range(&actor.label) {
-            actor.source_line = Some(line + 1);
-        }
-    }
-}
-
-/// Attach render measurements to structural frames and site facts.
-fn apply_render_facts(facts: &mut ReviewFacts, render: &RenderFacts) {
-    facts.site_rest = render.site_rest.clone();
-    facts.render = Some(render.clone());
-    for frame in &mut facts.frames {
-        frame.ink_fraction = render
-            .samples
-            .iter()
-            .find(|sample| sample.time_s == frame.time_s)
-            .map(|sample| sample.ink_fraction);
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -759,12 +714,19 @@ mod tests {
                 duration_s: 1.0,
                 width: 64,
                 height: 32,
+                scenes: Vec::new(),
             },
             render: RenderFacts {
                 status: RenderStatus::Skipped,
-                reason: "--render never".into(),
+                reason: "fast tier: GPU pass skipped".into(),
                 samples: Vec::new(),
                 site_rest: None,
+                requested_tier: AuditTier::Fast,
+                tier: AuditTier::Fast,
+                gpu_unavailable: false,
+                frames: Vec::new(),
+                deep_probes_used: 0,
+                deep_probes_budget: super::super::probe::MAX_VARIANTS,
             },
             sample_times_s: vec![0.0, 1.0],
             frames: vec![FrameFact {
@@ -802,6 +764,7 @@ mod tests {
                 waived: 0,
             },
             skipped: 3,
+            suppressed: Vec::new(),
             coverage: Coverage {
                 structural: "complete",
                 render: "skipped",
@@ -811,6 +774,12 @@ mod tests {
                 checks_run: 10,
                 checks_skipped: 3,
             },
+            failed_stage: None,
+            pipeline: PipelineCounters::default(),
+            source_sha256: String::new(),
+            imports_sha256: BTreeMap::new(),
+            run: None,
+            storyboard: None,
             delta: None,
             budget: None,
         }
@@ -834,7 +803,7 @@ mod tests {
         ] {
             assert!(json.get(key).is_some(), "missing {key}");
         }
-        assert_eq!(json["schema_version"], 4);
+        assert_eq!(json["schema_version"], 5);
         assert_eq!(json["summary"]["warnings"], 1);
         assert_eq!(json["frames"].as_array().expect("frames array").len(), 1);
         let full = report.to_json(Detail::Full);
