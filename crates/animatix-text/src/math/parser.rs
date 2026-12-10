@@ -42,6 +42,10 @@ fn node_limits(node: &MathNode) -> bool {
     }
 }
 
+fn brace_grouping_guidance() -> &'static str {
+    " (AsciiMath uses '(...)' for invisible grouping; '{...}' is only for visible set braces or '@name{...}' term highlights)"
+}
+
 fn is_closing_position(items: &[MathNode]) -> bool {
     let last = items.iter().rev().find(|n| !matches!(n, MathNode::Space(_)));
     match last {
@@ -277,7 +281,20 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_scripted(&mut self, unary_pos: bool) -> Result<MathNode, RenderError> {
-        let mut base = self.parse_atom(unary_pos)?;
+        // A leading `_`/`^` is only meaningful when it introduces an explicitly
+        // delimited group, as in `_({1, 2})`; otherwise keep the "missing base"
+        // diagnostic for forms such as `_x`.
+        let leading_script_group =
+            matches!(self.peek_kind(), Some(MathToken::Underscore | MathToken::Caret))
+                && matches!(
+                    self.tokens.get(self.pos + 1).map(|t| &t.kind),
+                    Some(MathToken::Open(_))
+                );
+        let mut base = if leading_script_group {
+            MathNode::Row(Vec::new())
+        } else {
+            self.parse_atom(unary_pos)?
+        };
         let (mut sub, mut sup): (Option<Box<MathNode>>, Option<Box<MathNode>>) = (None, None);
         while let Some(kind @ (MathToken::Underscore | MathToken::Caret)) =
             self.peek_kind().cloned()
@@ -316,6 +333,11 @@ impl<'a> Parser<'a> {
     fn parse_script_arg(&mut self) -> Result<MathNode, RenderError> {
         if self.peek().is_none() || self.is_delimiter_closer() {
             return Err(err("expected subscript/superscript expression after '_'/'^'"));
+        }
+        if matches!(self.peek_kind(), Some(MathToken::Open(Delim::Brace))) {
+            return Err(err(
+                "LaTeX-style '{...}' script grouping is not valid in AsciiMath: '{}' renders visible literal curly braces. Use '(...)' after '_' or '^' instead, for example 'lim_(h->0)' or 'x^(n+1)'.",
+            ));
         }
         if let Some(sign) = self.take_optional_sign()? {
             return Ok(MathNode::Row(vec![sign, strip_outer_parens(self.parse_atom(true)?)]));
@@ -359,7 +381,12 @@ impl<'a> Parser<'a> {
             MathToken::RowBreak => Err(err("unexpected '\\\\' in math expression")),
             MathToken::AlignTab => Err(err("unexpected '&' in math expression")),
             MathToken::Close(c) => {
-                Err(err(format!("unexpected {} in math expression", c.info().2)))
+                let guidance = if c == Delim::Brace {
+                    brace_grouping_guidance()
+                } else {
+                    ""
+                };
+                Err(err(format!("unexpected {} in math expression{guidance}", c.info().2)))
             },
             MathToken::DoubleGt => {
                 self.advance();
@@ -406,7 +433,17 @@ impl<'a> Parser<'a> {
             (Delim::Brace | Delim::Invisible, Some(MathToken::Close(Delim::Invisible))) => None,
             (Delim::Angle, Some(MathToken::Close(Delim::Angle))) => Some('⟩'),
             (Delim::DoubleAngle, Some(MathToken::DoubleGt)) => Some('⟩'),
-            _ => return Err(err(format!("unclosed {} in math expression", open.info().1))),
+            _ => {
+                let guidance = if open == Delim::Brace {
+                    brace_grouping_guidance()
+                } else {
+                    ""
+                };
+                return Err(err(format!(
+                    "unclosed {} in math expression{guidance}",
+                    open.info().1
+                )));
+            },
         };
         self.advance();
         let left = open.info().0;
@@ -727,7 +764,16 @@ pub fn parse_asciimath(input: &str) -> Result<MathNode, RenderError> {
     };
     let mut parsed = parser.parse_aligned_rows(None, RowBreakMode::TopLevel)?;
     if let Some(tok) = parser.peek() {
-        return Err(err(format!("unexpected '{}' in math expression", &input[tok.start..tok.end])));
+        let guidance =
+            if matches!(tok.kind, MathToken::Open(Delim::Brace) | MathToken::Close(Delim::Brace)) {
+                brace_grouping_guidance()
+            } else {
+                ""
+            };
+        return Err(err(format!(
+            "unexpected '{}' in math expression{guidance}",
+            &input[tok.start..tok.end]
+        )));
     }
     if !parsed.saw_separator {
         return Ok(parsed

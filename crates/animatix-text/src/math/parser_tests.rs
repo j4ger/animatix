@@ -53,6 +53,13 @@ fn expect_compile_err(input: &str, needle: &str) {
     }
 }
 
+fn compile_error_message(input: &str) -> String {
+    match parse_asciimath(input).expect_err(&format!("expected error for: {input}")) {
+        RenderError::TextCompilation(msg) => msg,
+        other => panic!("expected TextCompilation, got {other:?}"),
+    }
+}
+
 #[test]
 fn symbol_table_covers_greek_ops_relations_arrows_and_functions() {
     let alpha = lookup_symbol("alpha").unwrap();
@@ -827,6 +834,79 @@ fn rejects_invalid_terms_delimiters_colors_and_arities() {
     expect_compile_err("x^", "expected subscript/superscript");
     expect_compile_err("hat", "expected argument");
     expect_compile_err("text x", "expected '(' after 'text'");
+}
+
+#[test]
+fn rejects_latex_commands_with_asciimath_replacements() {
+    for (input, replacement) in [
+        (r"\frac{a}{b}", "frac(a, b)"),
+        (r"\lim_{h \to 0}", "lim_(x->0)"),
+        (r"x \to 0", "->"),
+        (r"\sqrt{x}", "sqrt(x)"),
+        (r"\alpha + \beta", "{alpha}"),
+        (r"\text{hi}", "text(...)"),
+        (r"\mathbf{x}", "bf(...)"),
+        (r"\left(x\right)", r"omit '\left'"),
+    ] {
+        let message = compile_error_message(input);
+        assert!(message.contains("AsciiMath"), "missing AsciiMath guidance: {message}");
+        assert!(
+            message.contains(replacement),
+            "missing replacement '{replacement}' in: {message}"
+        );
+    }
+}
+
+#[test]
+fn rejects_latex_script_brace_grouping() {
+    for input in [r"lim_{h->0}", r"x^{2}", r"a_{i+1}", r"sum_{k=1}^{n}"] {
+        let message = compile_error_message(input);
+        assert!(
+            message.contains("visible literal curly braces"),
+            "missing visible-brace explanation for '{input}': {message}"
+        );
+        assert!(
+            message.contains("lim_(h->0)") && message.contains("x^(n+1)"),
+            "missing parenthesized script examples for '{input}': {message}"
+        );
+    }
+}
+
+#[test]
+fn unbalanced_braces_explain_asciimath_grouping() {
+    for input in ["{x + y", "x + y}"] {
+        let message = compile_error_message(input);
+        assert!(
+            message.contains("invisible grouping"),
+            "missing grouping guidance for '{input}': {message}"
+        );
+        assert!(
+            message.contains("visible set braces"),
+            "missing set-brace explanation for '{input}': {message}"
+        );
+    }
+    expect_compile_err("{x + y", "unclosed '{'");
+    expect_compile_err("x + y}", "unexpected '}'");
+}
+
+#[test]
+fn accepts_valid_asciimath_forms_instead_of_latex() {
+    for input in [
+        "lim_(h->0) frac(f(x+h)-f(x), h)",
+        "|x|^@px{2}",
+        "x_(@idx{k})",
+        "_({1, 2})",
+        "{1, 2, 3}",
+        "{: x :}",
+        r"a \\ b",
+        r"a \, b \: c \; d \! e",
+        r#""\frac{1}{2}""#,
+        r"text(\frac)",
+    ] {
+        parse_asciimath(input).unwrap_or_else(|error| {
+            panic!("expected valid AsciiMath for '{input}', got {error:?}")
+        });
+    }
 }
 
 #[test]

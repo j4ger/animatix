@@ -442,6 +442,13 @@ impl<'a> Lexer<'a> {
                         prev,
                     );
                     self.pos += 2;
+                } else if self
+                    .input
+                    .as_bytes()
+                    .get(self.pos + 1)
+                    .is_some_and(|b| b.is_ascii_alphabetic())
+                {
+                    return Err(reject_latex_command(self.input, self.pos));
                 } else {
                     let end = self.pos + 1;
                     self.push(scan_single_char('\\'), self.pos, end, prev);
@@ -494,4 +501,68 @@ fn scan_backslash_space(rest: &str) -> Option<i16> {
     } else {
         None
     }
+}
+
+fn reject_latex_command(input: &str, slash_start: usize) -> RenderError {
+    let bytes = input.as_bytes();
+    let mut end = slash_start + 1;
+    while end < bytes.len() && bytes[end].is_ascii_alphabetic() {
+        end += 1;
+    }
+    let ident = &input[slash_start + 1..end];
+    let message = if let Some(replacement) = latex_command_replacement(ident) {
+        format!(
+            "LaTeX command '\\{ident}' is not valid in Animatix Math. Use AsciiMath spelling instead: {replacement}."
+        )
+    } else if lookup_symbol(ident).is_some() {
+        format!(
+            "LaTeX command '\\{ident}' is not valid in Animatix Math. Animatix uses AsciiMath (not LaTeX); write '{{{ident}}}' without the leading backslash."
+        )
+    } else {
+        format!(
+            "LaTeX command '\\{ident}' is not valid in Animatix Math. Animatix uses AsciiMath (not LaTeX); write '{ident}' without the backslash or use AsciiMath syntax."
+        )
+    };
+    err(message)
+}
+
+fn latex_command_replacement(ident: &str) -> Option<&'static str> {
+    Some(match ident {
+        "frac" => "frac(a, b) or 'a / b'",
+        "lim" => "lim_(x->0)",
+        "to" | "rightarrow" => "->",
+        "leftarrow" => "<-",
+        "leftrightarrow" => "<->",
+        "Rightarrow" | "implies" => "=>",
+        "Leftrightarrow" | "iff" => "<=>",
+        "sqrt" => "sqrt(x) or 'root(n)(x)'",
+        "sum" => "sum",
+        "prod" => "prod",
+        "int" => "int",
+        "cdot" => "cdot or '*'",
+        "times" => "xx",
+        "div" => "-:",
+        "pm" => "+-",
+        "infty" => "oo",
+        "approx" => "~~",
+        "neq" | "ne" => "!=",
+        "leq" | "le" => "<=",
+        "geq" | "ge" => ">=",
+        "partial" => "del",
+        "nabla" => "grad",
+        "in" => "in",
+        "notin" => "!in",
+        "subset" => "sub",
+        "subseteq" => "sube",
+        "cup" => "uu",
+        "cap" => "nn",
+        "mathbb" => "bb(...)",
+        "mathbf" | "textbf" => "bf(...)",
+        "mathrm" | "textrm" => "rm(...)",
+        "text" => "text(...) or \"...\"",
+        "left" | "right" => {
+            "omit '\\left' / '\\right' and use plain '(...)', '[...]', or '{: ... :}'"
+        },
+        _ => return None,
+    })
 }

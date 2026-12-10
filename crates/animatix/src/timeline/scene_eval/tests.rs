@@ -583,6 +583,72 @@ fn invalid_math_is_reported_during_build() {
     assert!(report.diagnostics.iter().any(|d| d.message.contains("Math 'eq'")));
 }
 
+#[test]
+fn latex_math_build_errors_name_the_label_and_asciimath_spelling() {
+    use crate::diagnostics::{DiagnosticCode, DiagnosticPhase};
+
+    for (source, label, replacement) in [
+        (r#"eq: Math, text: "lim_{h->0} f(h)""#, "eq", "lim_(h->0)"),
+        (r#"fraction: Math, text: r"\frac{a}{b}""#, "fraction", "frac(a, b)"),
+    ] {
+        let (statements, parse_errors) = animatix_syntax::parser::parse_source(source);
+        assert!(parse_errors.is_empty(), "parse errors: {parse_errors:?}");
+        let report =
+            Timeline::build_with_diagnostics(&statements.expect("AST"), &Default::default());
+        let math_error = report
+            .diagnostics
+            .iter()
+            .find(|diagnostic| {
+                diagnostic.is_error() && diagnostic.message.contains(&format!("Math '{label}'"))
+            })
+            .unwrap_or_else(|| panic!("missing Math '{label}' error: {:?}", report.diagnostics));
+        assert!(
+            matches!(
+                math_error.code,
+                DiagnosticCode::InvalidPropertyValue | DiagnosticCode::InvalidModifierValue
+            ),
+            "unexpected diagnostic code: {:?} ({})",
+            math_error.code,
+            math_error.message
+        );
+        assert_eq!(math_error.phase, DiagnosticPhase::Build);
+        assert!(
+            math_error.message.contains("AsciiMath"),
+            "missing AsciiMath guidance: {}",
+            math_error.message
+        );
+        assert!(
+            math_error.message.contains(replacement),
+            "missing '{replacement}' guidance: {}",
+            math_error.message
+        );
+    }
+}
+
+#[test]
+fn ordinary_text_keeps_backslashes_and_braces_without_math_validation() {
+    use crate::timeline::TrackAccessor;
+
+    let source = r#"plain: Text, text: r"\frac{a}{b} {h->0}""#;
+    let (statements, parse_errors) = animatix_syntax::parser::parse_source(source);
+    assert!(parse_errors.is_empty(), "parse errors: {parse_errors:?}");
+    let report = Timeline::build_with_diagnostics(&statements.expect("AST"), &Default::default());
+    assert!(
+        !report.diagnostics.iter().any(|diagnostic| diagnostic.is_error()),
+        "ordinary Text should not receive Math validation: {:?}",
+        report.diagnostics
+    );
+
+    let track = report.output.world.tracks.get_id("plain").expect("plain track");
+    let content = report
+        .output
+        .world
+        .text(track)
+        .map(|text| text.text_content.get(0, String::new()))
+        .expect("plain text content");
+    assert_eq!(content, r"\frac{a}{b} {h->0}");
+}
+
 /// A zero-readback blit always lands on top. Check last-sibling order even at
 /// root level so a post-composited filter cannot cover a later sibling.
 #[test]
