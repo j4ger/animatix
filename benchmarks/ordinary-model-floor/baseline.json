@@ -1,0 +1,188 @@
+{
+  "failure_clusters": [
+    {
+      "cluster": "narrative_incomplete",
+      "count": 4,
+      "models": [
+        "codex-local",
+        "hydrogen-flash-lite"
+      ],
+      "tasks": [
+        "02_math_derivation",
+        "04_mechanism_3d",
+        "05_multi_scene_transition"
+      ]
+    }
+  ],
+  "kind": "ordinary_model_floor.baseline",
+  "matrix": [
+    {
+      "audit_deep_passed": 5,
+      "first_pass_usable": 2,
+      "mean_rounds": 3.6,
+      "model": "codex-local",
+      "narrative_passed": 2,
+      "tasks_total": 5,
+      "total_tokens": 5800,
+      "visual_passed": 2,
+      "visual_skipped": 0
+    },
+    {
+      "audit_deep_passed": 2,
+      "first_pass_usable": 2,
+      "mean_rounds": 2.5,
+      "model": "hydrogen-flash",
+      "narrative_passed": 2,
+      "tasks_total": 2,
+      "total_tokens": 1260,
+      "visual_passed": 2,
+      "visual_skipped": 0
+    },
+    {
+      "audit_deep_passed": 1,
+      "first_pass_usable": 0,
+      "mean_rounds": 3.0,
+      "model": "hydrogen-flash-lite",
+      "narrative_passed": 0,
+      "tasks_total": 1,
+      "total_tokens": 54739,
+      "visual_passed": 0,
+      "visual_skipped": 0
+    }
+  ],
+  "models": [
+    "codex-local",
+    "hydrogen-flash",
+    "hydrogen-flash-lite"
+  ],
+  "per_task": [
+    {
+      "failure_cluster": "none",
+      "first_pass_usable": true,
+      "gates": {
+        "audit_deep_gate": "passed",
+        "narrative_gate": "passed",
+        "visual_review_gate": "passed"
+      },
+      "model": "codex-local",
+      "result_path": "/tmp/omf-run/results/codex-local_01_flow_2d.json",
+      "rounds": 2,
+      "task": "01_flow_2d",
+      "tokens": 493
+    },
+    {
+      "failure_cluster": "narrative_incomplete",
+      "first_pass_usable": false,
+      "gates": {
+        "audit_deep_gate": "passed",
+        "narrative_gate": "failed",
+        "visual_review_gate": "failed"
+      },
+      "model": "codex-local",
+      "result_path": "/tmp/omf-run/results/codex-local_02_math_derivation.json",
+      "rounds": 5,
+      "task": "02_math_derivation",
+      "tokens": 1692
+    },
+    {
+      "failure_cluster": "none",
+      "first_pass_usable": true,
+      "gates": {
+        "audit_deep_gate": "passed",
+        "narrative_gate": "passed",
+        "visual_review_gate": "passed"
+      },
+      "model": "codex-local",
+      "result_path": "/tmp/omf-run/results/codex-local_03_data_chart.json",
+      "rounds": 3,
+      "task": "03_data_chart",
+      "tokens": 1492
+    },
+    {
+      "failure_cluster": "narrative_incomplete",
+      "first_pass_usable": false,
+      "gates": {
+        "audit_deep_gate": "passed",
+        "narrative_gate": "failed",
+        "visual_review_gate": "failed"
+      },
+      "model": "codex-local",
+      "result_path": "/tmp/omf-run/results/codex-local_04_mechanism_3d.json",
+      "rounds": 4,
+      "task": "04_mechanism_3d",
+      "tokens": 1006
+    },
+    {
+      "failure_cluster": "narrative_incomplete",
+      "first_pass_usable": false,
+      "gates": {
+        "audit_deep_gate": "passed",
+        "narrative_gate": "failed",
+        "visual_review_gate": "failed"
+      },
+      "model": "codex-local",
+      "result_path": "/tmp/omf-run/results/codex-local_05_multi_scene_transition.json",
+      "rounds": 4,
+      "task": "05_multi_scene_transition",
+      "tokens": 1117
+    },
+    {
+      "failure_cluster": "none",
+      "first_pass_usable": true,
+      "gates": {
+        "audit_deep_gate": "passed",
+        "narrative_gate": "passed",
+        "visual_review_gate": "passed"
+      },
+      "model": "hydrogen-flash",
+      "result_path": "/tmp/omf-run/results/hydrogen-flash_01_flow_2d.json",
+      "rounds": 1,
+      "task": "01_flow_2d",
+      "tokens": 250
+    },
+    {
+      "failure_cluster": "none",
+      "first_pass_usable": true,
+      "gates": {
+        "audit_deep_gate": "passed",
+        "narrative_gate": "passed",
+        "visual_review_gate": "passed"
+      },
+      "model": "hydrogen-flash",
+      "result_path": "/tmp/omf-run/results/hydrogen-flash_03_data_chart.json",
+      "rounds": 4,
+      "task": "03_data_chart",
+      "tokens": 1010
+    },
+    {
+      "failure_cluster": "narrative_incomplete",
+      "first_pass_usable": false,
+      "gates": {
+        "audit_deep_gate": "passed",
+        "narrative_gate": "failed",
+        "visual_review_gate": "failed"
+      },
+      "model": "hydrogen-flash-lite",
+      "result_path": "/tmp/omf-run/results/hydrogen-flash-lite_02_math_derivation.json",
+      "rounds": 3,
+      "task": "02_math_derivation",
+      "tokens": 54739
+    }
+  ],
+  "schema_version": 1,
+  "tasks": [
+    "01_flow_2d",
+    "02_math_derivation",
+    "03_data_chart",
+    "04_mechanism_3d",
+    "05_multi_scene_transition"
+  ],
+  "totals": {
+    "first_pass_usable": 4,
+    "models": 3,
+    "rounds": 26,
+    "runs": 8,
+    "tasks_per_model": 5,
+    "tokens": 61799
+  }
+}
