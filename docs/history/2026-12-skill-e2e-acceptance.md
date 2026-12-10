@@ -17,8 +17,8 @@ blind-review PNGs are staged for the coordinator's clean-context review.
 | `audit` | passed | Scene visual and deep audits: `schema_version: 5`, `passed: true`, `errors: 0`, `warnings: 0`, `gpu_unavailable: false`. Component visual audit: `passed: true`, `errors: 0`, `warnings: 0`. |
 | `verify_frames` | passed | `status: passed`, five frames at `30000/1001` fps; receipt and per-frame SHA-256 values written. |
 | `rollback_and_cap` | passed | Rollback restored source hash `8f8287...` in round 3 with zero errors and warnings; a persistent `text.overflow` on `label` was tracked identically in rounds 1 and 2, then stopped at the two-round cap. |
-| `visual_review` | pending_coordinator | Not run here. The coordinator should inspect the scene and component evidence. |
-| `blind_review` | pending_coordinator | Three PNGs staged in `/tmp/animatix-skill-e2e-blind/`; no review was performed or claimed. |
+| `visual_review` | partial_fail | Coordinator visually inspected all 3 staged PNGs: `cache_flow.png` and `cache_flow_storyboard.png` passed with minor polish notes; `caller.png` failed (connector arrow slashes through `Synced` text and inner status dot remained green). |
+| `blind_review` | partial_fail | Zero-context `research` subagent (`c2e64153-8788-4d35-93ca-4294f805b089`) inspected ONLY the 3 staged PNGs with no `.amx`/script context: `cache_flow` concept and text read verbatim (`passed with notes`); `caller.png` failed for severe arrow-across-`Synced` overlap and dot-color inconsistency. |
 
 ## Environment and isolated package layout
 
@@ -651,3 +651,35 @@ Results:
 table above. The acceptance page was the only worktree change staged for the
 commit; the isolated `/tmp` evidence and blind-review staging are external
 artifacts.
+
+## Coordinator visual review and clean-context blind review
+
+After `b2d1d03f` staged `/tmp/animatix-skill-e2e-blind/`, the coordinator visually
+inspected all three PNGs and launched a clean-context `research` subagent
+(`c2e64153-8788-4d35-93ca-4294f805b089`) with **only** the three PNG paths and
+neutral comprehension questions (zero `.amx` source, storyboard card, or
+expected answer).
+
+### Findings
+
+1. **`cache_flow.png` & `cache_flow_storyboard.png` (`passed with notes`)**:
+   - **Comprehension**: Blind reviewer accurately identified the three-stage cache
+     lookup pipeline and transcribed every label verbatim (`Request → Cache → Response`,
+     `A three-stage cache lookup path`, `1 Request`, `2 Cache Check`,
+     `3 Response`, `A cache miss continues upstream; a hit returns immediately.`).
+   - **Notes**: `Start: 0.00s` opens completely blank; `t = 2.15s` renders the
+     second connector arrow before `3 Response` reveals; `2 Cache Check` sits
+     slightly lower vertically than `1 Request` / `3 Response`; and the footer
+     describes hit/miss branching while the graphic only depicts one linear path.
+2. **`caller.png` (`failed` visual and blind review despite `audit: passed`)**:
+   - **Severe overlap**: The connector arrow starts at `Ready`'s right-edge
+     anchor, slants upward, and **passes straight through the `Synced` badge and
+     across the lower half of the `Synced` label** to terminate at the yellow
+     right-edge anchor dot instead of attaching to `Synced`'s left edge.
+   - **State/alignment defects**: `Synced`'s outer border and right-edge anchor
+     changed to yellow/gold while its inner status dot stayed mint-green, and
+     the right pill sits slightly higher than the left pill.
+   - **Takeaway**: Confirms why `audit` (`errors: 0, warnings: 0`) and visual/blind
+     review must remain strictly separate gates; component anchor design should
+     pair `left` / `right` ports so connecting `a.right -> b.left` never crosses
+     the target pill.
