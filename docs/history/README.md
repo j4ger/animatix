@@ -17,6 +17,8 @@ mixed history and open work). Split into monthly volumes on 2026-10-29; the old
 - [Test maintenance and isolation audit](test-maintenance-audit.md) — workspace-wide ownership inventory and fixture changes; this is not executed-coverage evidence.
 - [Vello GPU migration baseline](2026-11-19-vello-gpu-migration-baseline.md) — committed source identities, native gate snapshot harness, and the `animatix-std` → `animatix-core` merge inventory.
 - [Vello GPU Linux acceptance](2026-11-19-vello-gpu-linux-acceptance.md) — immutable release SDKs, RTX 4060 browser and native measurements, video exports, and locked dependency checks.
+- [Packaged skill E2E acceptance](2026-12-skill-e2e-acceptance.md) — out-of-repo 18-file skill tree verification across scene, component, rollback, two-round cap, and independent blind review.
+- [Exploratory extension experiments: offline HTML and vertical skills](2026-12-extension-experiments.md) — single-file HTML bundle size/fidelity measurements and benchmark-driven verdicts for vertical skills and skill installation.
 
 ## Volumes
 
