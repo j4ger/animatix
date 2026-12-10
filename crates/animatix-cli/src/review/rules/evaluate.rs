@@ -1,7 +1,9 @@
 use crate::review::facts::ReviewFacts;
 use crate::review::markers::{MarkerSet, waiver_for};
 use crate::review::rule_meta::{AuditTier, RULE_META, rule_severity};
-use crate::review::rules::{basic::*, render_dependent::*, structural::*, time_key};
+use crate::review::rules::{
+    basic::*, render_dependent::*, spatial::*, structural::*, time_key, transition::*,
+};
 use crate::review::types::{
     Persistence, Policy, RenderStatus, RuleIssue, Severity, SuppressedFinding,
 };
@@ -63,6 +65,8 @@ pub(crate) fn evaluate(
     rule_scene_duration(facts, &mut issues);
     rule_actor_draw_missing(facts, &mut issues);
     rule_plot_empty_path(facts, &mut issues);
+    rule_transition_overlap(facts, &mut issues);
+    rule_spatial_clearance(facts, &mut issues);
     if facts.display_width.is_some() {
         rule_text_size_at_display(facts, min_text_height, &mut issues);
     }

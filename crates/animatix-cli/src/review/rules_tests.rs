@@ -55,6 +55,7 @@ fn actor(label: &str) -> ActorFact {
         is_non_content: false,
         is_background: false,
         in_stack: false,
+        in_space3d: false,
     }
 }
 
@@ -73,6 +74,7 @@ fn actor_frame(label: &str, opacity: f32, bounds: Option<Box2>) -> ActorFrameFac
         text_overflow: None,
         measured_text_width: None,
         text_at_display: None,
+        spatial: None,
     }
 }
 
@@ -553,7 +555,7 @@ fn render_rules_skip_without_render_facts() {
     let facts = base_facts();
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert_eq!(run.skipped, 8);
-    assert_eq!(run.checked, 17);
+    assert_eq!(run.checked, 19);
     assert_eq!(
         run.skipped_rules,
         vec![

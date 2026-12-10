@@ -19,15 +19,15 @@ nix develop --command python3 benchmarks/repair-rounds/run.py \
 | total cases | 12 |
 | first-round exposure rate | 91.67% |
 | late discovery rate | 0.00% |
-| rule actionability rate | 66.67% |
+| rule actionability rate | 75.00% |
 | message-derived repairs | 3 |
-| convergence rate | 91.67% |
-| mean convergence rounds | 2.0909 |
+| convergence rate | 100.00% |
+| mean convergence rounds | 2.0833 |
 | max rounds | 3 |
-| total brief bytes | 44320 |
-| total estimated tokens | 12029 |
-| mean brief bytes / case | 3693.33 |
-| mean estimated tokens / case | 1002.42 |
+| total brief bytes | 45776 |
+| total estimated tokens | 12449 |
+| mean brief bytes / case | 3814.67 |
+| mean estimated tokens / case | 1037.42 |
 
 ## Defect coverage
 
@@ -51,7 +51,7 @@ nix develop --command python3 benchmarks/repair-rounds/run.py \
 | `actor_clipped_05` | `scenes/05_callout_card.amx` | `actor.clipped` | 2 | converged | 2 | no |
 | `frame_blank_04` | `scenes/04_data_chart.amx` | `frame.blank` | 2 | converged | 2 | no |
 | `never_revealed_03` | `scenes/03_math_steps.amx` | `build.never-revealed` | 2 | converged | 2 | no |
-| `opacity_never_positive_06` | `scenes/06_timeline_beats.amx` | `actor.opacity-never-positive` | 1 | failed | - | no |
+| `opacity_never_positive_06` | `scenes/06_timeline_beats.amx` | `actor.opacity-never-positive` | 2 | converged | 2 | no |
 | `overlap_undeclared_03` | `scenes/03_math_steps.amx` | `overlap.undeclared` | 3 | converged | 3 | no |
 | `prop_undefined_01` | `scenes/01_flow_pipeline.amx` | `prop.undefined` | 2 | converged | 2 | no |
 | `prop_undefined_05` | `scenes/05_callout_card.amx` | `prop.undefined` | 2 | converged | 2 | no |
@@ -62,7 +62,7 @@ nix develop --command python3 benchmarks/repair-rounds/run.py \
 
 ## Known non-converged cases
 
-- `opacity_never_positive_06`: blocking findings remained after mechanical rules (first blocking round 1).
+- None.
 
 Only the `overlap.undeclared` case requests candidate anchors (`--candidates`)
 so Info-level overlap findings are observable without adding unrelated candidate

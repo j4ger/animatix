@@ -1,4 +1,6 @@
 //! Model-space bounds and canvas coordinates for actor queries.
+use super::face_size;
+use super::math::{box_corners, dot};
 use super::*;
 
 impl Timeline {
@@ -173,5 +175,193 @@ impl Timeline {
             let [x, y] = cam.project(pose.o)?;
             Some(Affine::translate((x, y)))
         }
+    }
+}
+
+/// Model-space and camera-depth extents of one solid actor inside a `Space3D`.
+///
+/// Bounds are an axis-aligned box in the owning space's model coordinates, not
+/// in the actor's local frame. Thin faces (`Plane`) keep a zero-thickness box at
+/// their pose so callers can distinguish coplanar layering from solid overlap.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpatialActorBox {
+    /// Label of the owning `Space3D`.
+    pub space: String,
+    /// `box`, `sphere`, `cylinder`, `plane`, `mesh`, or `tube`.
+    pub kind: &'static str,
+    /// Minimum corner of the world-axis AABB in the space's model coordinates.
+    pub model_min: [f64; 3],
+    /// Maximum corner of the world-axis AABB in the space's model coordinates.
+    pub model_max: [f64; 3],
+    /// Smaller camera depth (`dot(camera.eye, point)`) of the box; farther from the eye.
+    pub camera_depth_min: f64,
+    /// Larger camera depth of the box; nearer the eye.
+    pub camera_depth_max: f64,
+}
+
+impl Timeline {
+    /// Whether `label` is a `Space3D` or lives anywhere beneath one.
+    pub fn is_in_space3d(&self, label: &str) -> bool {
+        let Some(mut id) = self.world.get_id(label) else {
+            return false;
+        };
+        loop {
+            if self
+                .world
+                .geometry(id)
+                .projection
+                .as_ref()
+                .is_some_and(|g| g.kind == Kind::Space)
+            {
+                return true;
+            }
+            let Some(parent) = self.world.hierarchy(id).parent else {
+                return false;
+            };
+            id = parent;
+        }
+    }
+
+    /// Solid extents for one spatial actor at `time_ms`.
+    ///
+    /// Returns `None` for non-spatial actors and for containers
+    /// (`Space3D`, `Group`, `Anchor`) or strokes (`Line`, `Arrow`, `Curve`)
+    /// that must not participate in solid collision checks.
+    pub fn spatial_actor_box(&self, label: &str, time_ms: u64) -> Option<SpatialActorBox> {
+        let id = self.world.get_id(label)?;
+        let g = self.world.geometry(id).projection.as_ref()?;
+        let kind = match g.kind {
+            Kind::Box => "box",
+            Kind::Sphere => "sphere",
+            Kind::Cylinder => "cylinder",
+            Kind::Plane => "plane",
+            Kind::Mesh | Kind::HeightField => "mesh",
+            Kind::Tube => "tube",
+            Kind::Space | Kind::Group | Kind::Anchor | Kind::Line | Kind::Arrow | Kind::Curve => {
+                return None;
+            },
+        };
+        let (space_id, _) = self.enclosing_model(id)?;
+        let space = self.world.label(space_id)?.to_string();
+        let (camera, pose, _) = self.model_pose_at(id, time_ms, None)?;
+        let sample = self.model_sample(id, time_ms, None)?;
+        let (model_min, model_max, depth_min, depth_max) = match g.kind {
+            Kind::Sphere => {
+                let radius = f64::from(sample.radius).abs();
+                let center = pose.o;
+                let min = std::array::from_fn(|axis| center[axis] - radius);
+                let max = std::array::from_fn(|axis| center[axis] + radius);
+                let depth = dot(camera.eye, center);
+                (min, max, depth - radius, depth + radius)
+            },
+            Kind::Box | Kind::Cylinder => {
+                let half = if g.kind == Kind::Box {
+                    sample.dimensions.map(|value| f64::from(value) * 0.5)
+                } else {
+                    [
+                        f64::from(sample.radius).abs(),
+                        f64::from(sample.radius).abs(),
+                        f64::from(sample.height).abs() * 0.5,
+                    ]
+                };
+                self.spatial_corners_box(box_corners(pose, half), camera)
+            },
+            Kind::Mesh => {
+                let mesh = g.mesh.as_deref()?;
+                let [lower, upper] = mesh.scaled_bounds();
+                self.spatial_local_bounds_box(pose, lower, upper, camera)
+            },
+            Kind::Plane => {
+                let (half_w, half_h) = self.spatial_plane_half_size(id, &g.mount, time_ms);
+                let corners = [
+                    [-half_w, -half_h, 0.0],
+                    [half_w, -half_h, 0.0],
+                    [half_w, half_h, 0.0],
+                    [-half_w, half_h, 0.0],
+                ]
+                .map(|point| add(pose.o, pose.vector(point)));
+                self.spatial_corners_box(corners, camera)
+            },
+            Kind::Tube | Kind::HeightField => {
+                // Swept strokes and height fields can extend beyond their
+                // anchor; use the sampled radius as a conservative local box.
+                let radius = f64::from(sample.radius).abs().max(0.01);
+                let half = [radius, radius, radius];
+                self.spatial_corners_box(box_corners(pose, half), camera)
+            },
+            _ => return None,
+        };
+        Some(SpatialActorBox {
+            space,
+            kind,
+            model_min,
+            model_max,
+            camera_depth_min: depth_min,
+            camera_depth_max: depth_max,
+        })
+    }
+
+    fn spatial_plane_half_size(&self, id: EntityId, mount: &str, time_ms: u64) -> (f64, f64) {
+        if mount == "camera" {
+            return (0.0, 0.0);
+        }
+        let Some(parent) = self.world.hierarchy(id).parent else {
+            return (0.0, 0.0);
+        };
+        let Some(parent_geometry) = self.world.geometry(parent).projection.as_ref() else {
+            return (0.0, 0.0);
+        };
+        if !parent_geometry.kind.has_faces() {
+            return (0.0, 0.0);
+        }
+        let Some(dimensions) = self
+            .model_sample(parent, time_ms, None)
+            .and_then(|sample| sample.face_owner(parent_geometry.kind))
+        else {
+            return (0.0, 0.0);
+        };
+        let [width, height] = face_size(mount, dimensions.map(f64::from));
+        (width * 0.5, height * 0.5)
+    }
+
+    fn spatial_local_bounds_box(
+        &self,
+        pose: Pose,
+        lower: [f64; 3],
+        upper: [f64; 3],
+        camera: Camera,
+    ) -> ([f64; 3], [f64; 3], f64, f64) {
+        let corners: [V3; 8] = std::array::from_fn(|index| {
+            let point = [0, 1, 2].map(|axis| {
+                if index & (1 << axis) == 0 {
+                    lower[axis]
+                } else {
+                    upper[axis]
+                }
+            });
+            add(pose.o, pose.vector(point))
+        });
+        self.spatial_corners_box(corners, camera)
+    }
+
+    fn spatial_corners_box(
+        &self,
+        corners: impl IntoIterator<Item = V3>,
+        camera: Camera,
+    ) -> ([f64; 3], [f64; 3], f64, f64) {
+        let mut min = [f64::INFINITY; 3];
+        let mut max = [f64::NEG_INFINITY; 3];
+        let mut depth_min = f64::INFINITY;
+        let mut depth_max = f64::NEG_INFINITY;
+        for corner in corners {
+            for axis in 0..3 {
+                min[axis] = min[axis].min(corner[axis]);
+                max[axis] = max[axis].max(corner[axis]);
+            }
+            let depth = dot(camera.eye, corner);
+            depth_min = depth_min.min(depth);
+            depth_max = depth_max.max(depth);
+        }
+        (min, max, depth_min, depth_max)
     }
 }

@@ -114,9 +114,11 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | **Warning** | `build.never-revealed` | 否 | fast |
 | **Warning** | `actor.opacity-never-positive` | 是 | fast |
 | **Warning** | `actor.never-on-frame` | 是 | fast |
+| **Warning** | `transition.overlap` | 是 | fast |
 | **Warning** | `text.overflow` | 是 | fast |
 | **Warning** | `entrance.not-visible` | 是 | fast |
 | **Info** | `beat.static-structural` | 否 | fast |
+| **Info** | `spatial.clearance` | 是 | fast |
 | **Warning** | `layout.marker-invalid` | 否 | fast |
 | **Warning** | `layout.marker-abuse` | 否 | fast |
 | **Warning** | `frame.blank` | 否 | visual |

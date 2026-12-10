@@ -106,11 +106,23 @@ pub(crate) fn rule_opacity_never_positive(facts: &ReviewFacts, out: &mut Vec<Rul
             continue;
         }
         let line = source_line(facts, &scene, &label);
+        // Generated chart/plot labels have no declaration line of their own.
+        // A `fade_in(target: ...)` for them cannot be placed mechanically, and
+        // the owning actor carries the opacity seed; keep the warning but do
+        // not advertise a machine edit that would land before the label exists.
+        let fix_hint = line.map(|line| FixHint {
+            kind: "add_reveal",
+            target: Some(label.clone()),
+            source_line: Some(line),
+            snippet: Some(format!("fade_in(target: {label}, duration: 400ms)")),
+            marker: None,
+            applicability: Some("machine"),
+        });
         out.push(RuleIssue {
             rule_id: "actor.opacity-never-positive",
             severity: rule_severity("actor.opacity-never-positive"),
             persistence: Persistence::Held,
-            fix_hint: None,
+            fix_hint,
             waived_by: None,
             scene: Some(scene.clone()),
             time_s: None,
@@ -123,9 +135,12 @@ pub(crate) fn rule_opacity_never_positive(facts: &ReviewFacts, out: &mut Vec<Rul
                 "max_effective_opacity": max_opacity,
                 "scene": scene,
             }),
-            suggestion: "Check the actor's opacity and its ancestors' opacity; an actor seeded \
-                         hidden needs an entrance or an explicit opacity."
-                .to_string(),
+            suggestion: concat!(
+                "Add an entrance callable (`fade_in`, `wipe_in`, `draw_in`, `reveal_in`) that ",
+                "lifts the seeded opacity, or assign an explicit positive opacity; also check ",
+                "ancestor opacities."
+            )
+            .to_string(),
             baseline_state: None,
         });
     }

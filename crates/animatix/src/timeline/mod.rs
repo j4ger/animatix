@@ -38,6 +38,7 @@ pub use components::{
     CoordinateFrameTarget, GraphAxisOptions, LocalBoundsComponent, PersistenceComponent,
     TranscriptComponent,
 };
+pub use projection::SpatialActorBox;
 mod declarations_text;
 /// Post-processing effects, chain storage, and the compositing backend boundary.
 pub mod effects;

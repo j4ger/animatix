@@ -134,6 +134,68 @@ class RepairHelperTests(unittest.TestCase):
         message = "expected property, found '{'"
         self.assertEqual(run._fix_build_error(source, message), self.SCENE)
 
+    def test_insert_reveal_after_later_keyframe_declaration(self) -> None:
+        source = (
+            "#0s\n"
+            '  title: Text("Three beats"), at: (480, 128), font_size: 34\n'
+            "#>0.5s\n"
+            "  finish_dot: Circle(14), at: (740, 300), opacity: 0\n"
+            '  caption: Text("Done"), at: (480, 372), font_size: 18\n'
+        )
+        snippet = "fade_in(target: finish_dot, duration: 400ms)"
+        edited = run._insert_reveal_after_declaration(source, "finish_dot", snippet)
+        self.assertIsNotNone(edited)
+        needle = f"  {snippet}\n"
+        self.assertIn(needle, edited)
+        self.assertGreater(edited.index(needle), edited.index("finish_dot:"))
+        self.assertLess(edited.index(needle), edited.index("caption:"))
+        self.assertIsNone(run._insert_reveal_after_declaration(edited, "finish_dot", snippet))
+        self.assertIsNone(
+            run._insert_reveal_after_declaration(source, "throughput_bar_label_0", snippet)
+        )
+
+    def test_apply_rules_repairs_opacity_with_a_declaration_local_reveal(self) -> None:
+        source = (
+            "#0s\n"
+            '  title: Text("Three beats"), at: (480, 128), font_size: 34\n'
+            "#>0.5s\n"
+            "  finish_dot: Circle(14), at: (740, 300), opacity: 0\n"
+        )
+        snippet = "fade_in(target: finish_dot, duration: 400ms)"
+        brief = make_brief(
+            anchors=[
+                {
+                    "code": "actor.opacity-never-positive",
+                    "severity": "warning",
+                    "target": "finish_dot",
+                    "source_line": 4,
+                    "fix": {
+                        "kind": "add_reveal",
+                        "target": "finish_dot",
+                        "applicability": "machine",
+                        "snippet": snippet,
+                    },
+                }
+            ]
+        )
+        edited, consumed, message_derived = run.apply_rules(brief, source)
+        self.assertIn(f"  {snippet}\n", edited)
+        self.assertEqual(
+            consumed,
+            [
+                {
+                    "code": "actor.opacity-never-positive",
+                    "target": "finish_dot",
+                    "kind": "add_reveal",
+                    "applicability": "machine",
+                }
+            ],
+        )
+        self.assertEqual(message_derived, [])
+        again, consumed_again, _ = run.apply_rules(brief, edited)
+        self.assertEqual(again, edited)
+        self.assertEqual(consumed_again, [])
+
     def test_repair_relevance_ignores_waived_anchors(self) -> None:
         brief = make_brief(
             anchors=[

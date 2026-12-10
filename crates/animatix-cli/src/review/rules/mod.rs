@@ -1,7 +1,9 @@
 pub(crate) mod basic;
 pub(crate) mod evaluate;
 pub(crate) mod render_dependent;
+pub(crate) mod spatial;
 pub(crate) mod structural;
+pub(crate) mod transition;
 
 #[cfg(test)]
 #[path = "../rules_tests.rs"]

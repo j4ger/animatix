@@ -106,6 +106,20 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         policy: None,
     },
     RuleMeta {
+        id: "transition.overlap",
+        default_severity: Severity::Warning,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "spatial.clearance",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
         id: "actor.clipped",
         default_severity: Severity::Info,
         tier: AuditTier::Fast,
