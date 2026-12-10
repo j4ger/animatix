@@ -20,7 +20,8 @@ Pick the peak and closest-pass times from the motion, then render each exact pos
 
 ```sh
 animatix render boom.amx --time 2.4 -o peak.png
+animatix audit boom.amx --candidates --brief --run-dir review
 animatix audit boom.amx --verify-frames clearance-plan.json --run-dir review --brief
 ```
 
-`spatial.clearance` names the checked solid pair, its sampled time, and the nearest separation or overlap it measured. Use it to locate risky frames, then inspect the rendered frame at delivery size. It is sampled evidence, not proof that every in-between pose is clear.
+`spatial.clearance` is Info-level and surfaced when passing `--candidates` to `animatix audit` on 3D scenes; it names the checked solid pair, its sampled time, and the nearest separation or overlap it measured. Use it to locate risky frames, then inspect the rendered frame at delivery size. It is sampled evidence, not proof that every in-between pose is clear.
