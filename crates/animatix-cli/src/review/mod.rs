@@ -14,6 +14,7 @@ pub(crate) mod rules;
 pub(crate) mod run_state;
 pub(crate) mod samples;
 pub(crate) mod types;
+pub(crate) mod verify_frames;
 
 pub(crate) use execute::run_review;
 pub(crate) use rule_meta::AuditTier;
