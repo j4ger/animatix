@@ -1,0 +1,26 @@
+config { canvas: (960, 540), colorscheme: "editorial-dark", duration: 5 }
+
+component Step(label: Str, tone: Color) {
+  plate: Rect((208, 92)), color: surface.primary, stroke: tone, stroke_width: 2, corner_radius: 14
+  name: Text(label), font_size: 25, color: text.primary
+}
+
+#0s
+title: Text("From idea to release"), at: (480, 76), font_size: 38, color: text.primary
+flow: Row, at: (480, 292), gap: 90 {
+  discover: Step("Discover", accent.info), opacity: 0
+  design: Step("Design", accent.primary), opacity: 0
+  ship: Step("Ship", accent.success), opacity: 0
+}
+to_design: Arrow, from: (300, 292), to: (370, 292), stroke: text.muted, stroke_width: 3, opacity: 0
+to_ship: Arrow, from: (590, 292), to: (660, 292), stroke: text.muted, stroke_width: 3, opacity: 0
+note: Text("Each step earns the next reveal."), at: (480, 450), font_size: 20, color: text.secondary
+
+#0.4s
+fade_in(discover) [350ms]
+#1s
+fade_in(targets: {to_design, design}) [350ms]
+#1.8s
+fade_in(targets: {to_ship, ship}) [350ms]
+#2.6s
+fade_in(note) [400ms]

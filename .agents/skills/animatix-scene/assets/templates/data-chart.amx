@@ -1,0 +1,17 @@
+config { canvas: (960, 540), colorscheme: "editorial-dark", duration: 5 }
+
+let labels = {"Q1", "Q2", "Q3", "Q4"}
+let values = {38, 54, 71, 63}
+
+#0s
+title: Text("Quarterly signal"), at: (480, 68), font_size: 36, color: text.primary
+panel: Rect((760, 390)), at: (480, 315), color: surface.primary,
+  stroke: stroke.default, stroke_width: 1, corner_radius: 18
+chart: BarChart, data: zip(labels, values), size: (620, 240), at: (480, 318),
+  bar_colors: {accent.info, accent.primary, accent.success, accent.warning},
+  show_axis: true, show_labels: true
+caption: Text("One measure per quarter, on the same baseline."), at: (480, 478),
+  font_size: 19, color: text.secondary
+
+#2s
+chart.data = {("Q1", 42), ("Q2", 61), ("Q3", 74), ("Q4", 69)} [1s]

@@ -1,0 +1,17 @@
+config { canvas: (900, 520), colorscheme: "editorial-dark", duration: 5 }
+
+#0s
+heading: Text("Pythagorean result"), at: (450, 86), font_size: 34, color: text.primary
+given: Math, text: "a^2 + b^2 = c^2", at: (450, 205), font_size: 46, color: text.primary
+result: Math, text: "c = sqrt(@sum{a^2 + b^2})", at: (450, 350), font_size: 46,
+  color: text.primary, opacity: 0
+note: Text("Square both legs, add, then take the root."), at: (450, 452), font_size: 20,
+  color: text.secondary
+
+#0.6s
+fade_in(result) [450ms]
+#1.4s
+highlight(target: result, term: "sum", color: accent.primary, blend: screen,
+  padding: 6, radius: 5) [700ms]
+#2.6s
+result.text = "c = sqrt(9 + 16) = 5" [700ms]
