@@ -19,7 +19,8 @@ fn export_and_correct_subtitles_without_a_renderer() {
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     };
     run(&[
-        "transcript",
+        "narration",
+        "normalize",
         "raw.json",
         "--edits",
         "edits.json",
@@ -41,6 +42,7 @@ subs: Captions, transcript: "words.speech.json"
     )
     .unwrap();
     run(&[
+        "narration",
         "subtitles",
         "scene.amx",
         "--track",
@@ -52,9 +54,66 @@ subs: Captions, transcript: "words.speech.json"
         fs::read_to_string(root.join("words.srt")).unwrap(),
         "1\n00:00:00,300 --> 00:00:02,000\nhello\n\n"
     );
-    run(&["subtitles", "scene.amx", "-o", "words.vtt"]);
+    run(&["narration", "subtitles", "scene.amx", "-o", "words.vtt"]);
     assert_eq!(
         fs::read_to_string(root.join("words.vtt")).unwrap(),
         "WEBVTT\n\n00:00:00.300 --> 00:00:02.000\nhello\n\n"
     );
+}
+
+/// A short silent PCM16 mono WAV, enough to exercise audio mixing.
+#[cfg(feature = "video")]
+fn write_silence_wav(path: &std::path::Path, seconds: f64) {
+    let sample_rate = 8_000u32;
+    let samples = (seconds * f64::from(sample_rate)) as u32;
+    let data_len = samples * 2;
+    let mut bytes = Vec::with_capacity(44 + data_len as usize);
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEfmt ");
+    bytes.extend_from_slice(&16u32.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&sample_rate.to_le_bytes());
+    bytes.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    bytes.extend_from_slice(&2u16.to_le_bytes());
+    bytes.extend_from_slice(&16u16.to_le_bytes());
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data_len.to_le_bytes());
+    bytes.resize(44 + data_len as usize, 0);
+    std::fs::write(path, bytes).unwrap();
+}
+
+#[cfg(feature = "video")]
+#[test]
+fn narration_audio_mixes_only_the_audio_track() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    write_silence_wav(&root.join("voice.wav"), 0.5);
+    fs::write(
+        root.join("scene.amx"),
+        r#"
+config { duration: 1 }
+voice: Audio, source: "voice.wav"
+"#,
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_animatix"))
+        .current_dir(root)
+        .args([
+            "--no-color",
+            "narration",
+            "audio",
+            "scene.amx",
+            "--duration",
+            "0.5",
+            "-o",
+        ])
+        .arg(root.join("voice.m4a"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let bytes = fs::read(root.join("voice.m4a")).unwrap();
+    assert!(bytes.len() > 16, "the m4a should have an encoded payload");
+    assert_eq!(&bytes[4..8], b"ftyp", "the output should be an MP4 container");
 }

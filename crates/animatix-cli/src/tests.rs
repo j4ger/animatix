@@ -173,21 +173,6 @@ fn plugin_paths_are_classified() {
 }
 
 #[test]
-fn relative_path_uses_common_ancestor() {
-    let dir = tempfile::tempdir().expect("create temp dir");
-    let from = dir.path().join("nested");
-    let target = dir.path().join("libs").join("libdemo.so");
-    std::fs::create_dir_all(&from).expect("create from dir");
-    std::fs::create_dir_all(target.parent().expect("target parent")).expect("create target dir");
-    std::fs::write(&target, b"demo").expect("write target");
-
-    assert_eq!(
-        animatix_plugin_tooling::relative_path(&from, &target),
-        Some(PathBuf::from("../libs/libdemo.so"))
-    );
-}
-
-#[test]
 fn load_cli_extensions_reads_manifest_without_native_library() {
     let dir = tempfile::tempdir().expect("create temp dir");
 
@@ -371,27 +356,6 @@ fn set_overrides_evaluate_against_the_extension_context() {
             .any(|d| d.code == DiagnosticCode::InvalidPropertyValue),
         "the override must evaluate with the extension context: {:?}",
         report.diagnostics
-    );
-}
-
-#[test]
-fn ast_force_prints_partial_ast_when_parse_errors_occur() {
-    let dir = tempfile::tempdir().expect("create temp dir");
-
-    let path = dir.path().join("broken.amx");
-    std::fs::write(&path, "#0s\nbox: Rect\n#1s\nbox.color = \n#2s\ncircle: Ellipse\n")
-        .expect("write malformed source");
-
-    assert!(
-        crate::commands::ast::load_ast(&path, false).is_err(),
-        "without --force a parse failure must stay an error"
-    );
-    let ast =
-        crate::commands::ast::load_ast(&path, true).expect("--force must recover a partial AST");
-    let rendered = crate::commands::ast::format_ast(&ast, false);
-    assert!(
-        rendered.contains("box") && rendered.contains("Ellipse"),
-        "partial AST should retain statements on both sides of the error: {rendered}"
     );
 }
 

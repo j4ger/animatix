@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use animatix::extension_plugin::{NativePlugin, PluginDisposer, PluginLoader};
+#[cfg(feature = "plugin-loading")]
+use animatix::extension_plugin::NativePlugin;
+use animatix::extension_plugin::{PluginDisposer, PluginLoader};
 use animatix_analyzer::ExtensionManifest;
 pub use animatix_analyzer::is_manifest_filename as is_manifest_path;
 
@@ -47,13 +49,11 @@ pub fn load_cli_extensions(paths: &[PathBuf]) -> Result<CliExtensions, String> {
                 .map_err(|err| format!("Invalid manifest {}: {err}", path.display()))?;
             if let Some(library) = manifest.library.as_deref() {
                 let library_path = path.parent().unwrap_or_else(|| Path::new(".")).join(library);
-                let plugin = NativePlugin::load(&library_path).map_err(|err| err.to_string())?;
-                extensions.loader.register(Box::new(plugin));
+                extensions.loader.register(load_native_plugin(&library_path)?);
             }
             extensions.manifests.push(manifest);
         } else if is_native_library_path(path) {
-            let plugin = NativePlugin::load(path).map_err(|err| err.to_string())?;
-            extensions.loader.register(Box::new(plugin));
+            extensions.loader.register(load_native_plugin(path)?);
         } else {
             return Err(format!(
                 "Unsupported plugin path '{}': expected a .amx-plugin.toml manifest or native library",
@@ -62,6 +62,23 @@ pub fn load_cli_extensions(paths: &[PathBuf]) -> Result<CliExtensions, String> {
         }
     }
     Ok(extensions)
+}
+
+#[cfg(feature = "plugin-loading")]
+fn load_native_plugin(
+    path: &Path,
+) -> Result<Box<dyn animatix::extension_plugin::ExtensionPlugin>, String> {
+    NativePlugin::load(path)
+        .map(|plugin| Box::new(plugin) as Box<dyn animatix::extension_plugin::ExtensionPlugin>)
+        .map_err(|err| err.to_string())
+}
+
+#[cfg(not(feature = "plugin-loading"))]
+fn load_native_plugin(
+    _path: &Path,
+) -> Result<Box<dyn animatix::extension_plugin::ExtensionPlugin>, String> {
+    Err("native plugin loading is unavailable in this build; rebuild with the `plugin-loading` feature"
+        .to_string())
 }
 
 pub fn is_native_library_path(path: &Path) -> bool {

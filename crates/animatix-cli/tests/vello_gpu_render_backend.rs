@@ -17,7 +17,7 @@ fn image_command_renders_with_vello_gpu_by_default() {
     );
     let output = project.path().join("candidate.png");
     let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
-        .args(["--no-color", "image"])
+        .args(["--no-color", "render", "image"])
         .arg(input)
         .args(["--time", "0", "-o"])
         .arg(&output)
@@ -64,7 +64,7 @@ blue: Rect, size: (32, 32), at: (16, 16), color: (0, 0, 1, 1)
     for (output, grayscale) in [(&color_output, false), (&gray_output, true)] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_animatix"));
         command
-            .args(["--no-color", "image"])
+            .args(["--no-color", "render", "image"])
             .arg(&input)
             .args(["--time", "0.75", "-o"])
             .arg(output);
@@ -121,7 +121,7 @@ code: Code, text: "let answer = 42;", language: "rust", font_size: 40, at: (270,
     );
     let output = project.path().join("text.png");
     let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
-        .args(["--no-color", "image"])
+        .args(["--no-color", "render", "image"])
         .arg(input)
         .args(["--time", "0", "-o"])
         .arg(&output)

@@ -1,0 +1,44 @@
+//! Workspace developer tooling, invoked as `cargo xtask <command>`.
+//!
+//! Baseline snapshot generation and comparison keep their full visual-review
+//! behavior here rather than in the public `animatix` CLI.
+
+use clap::{Parser, Subcommand};
+use tracing_subscriber::EnvFilter;
+
+mod baseline;
+
+#[derive(Parser, Debug)]
+#[command(name = "xtask", about = "Animatix workspace developer tooling")]
+struct Args {
+    /// Increase verbosity (-v for debug, -vv for trace)
+    #[arg(short, long, action = clap::ArgAction::Count)]
+    verbose: u8,
+
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand, Debug)]
+enum Command {
+    /// Generate or compare visual regression snapshots.
+    Baseline(baseline::BaselineArgs),
+}
+
+fn main() {
+    let args = Args::parse();
+    let filter = match args.verbose {
+        0 => EnvFilter::new("warn"),
+        1 => EnvFilter::new("info"),
+        _ => EnvFilter::new("trace"),
+    };
+    let filter = std::env::var("RUST_LOG").map(|env| EnvFilter::new(env)).unwrap_or(filter);
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .init();
+
+    match args.command {
+        Command::Baseline(baseline) => baseline::run(baseline),
+    }
+}

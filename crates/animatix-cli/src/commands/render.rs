@@ -3,10 +3,248 @@ use std::path::{Path, PathBuf};
 use animatix::composition::BuildTarget;
 use animatix::timeline::DebugRenderOptions;
 use animatix_render::encode as export;
+use clap::Args as ClapArgs;
+use clap::Subcommand;
 use tracing::{error, info};
 
-use crate::build::load_and_build_for_export;
+use crate::build::{SetArgs, load_and_build_for_export};
 use crate::extensions::CliExtensions;
+
+/// CLI argument bundle for `animatix render`.
+#[derive(ClapArgs, Debug)]
+pub struct RenderArgs {
+    #[command(subcommand)]
+    pub kind: RenderKind,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum RenderKind {
+    /// Render a specific frame to an image file (PNG/WebP)
+    Image(ImageArgs),
+    /// Render a scene to a video file
+    #[cfg(feature = "video")]
+    Video(VideoArgs),
+    /// Render a scene to an animated GIF file
+    #[cfg(feature = "video")]
+    Gif(GifArgs),
+}
+
+#[derive(ClapArgs, Debug)]
+pub struct ImageArgs {
+    /// The input Animatix scene file (.amx)
+    pub input: PathBuf,
+    #[command(flatten)]
+    pub set: SetArgs,
+
+    /// Output image width (defaults to the configured canvas size, else 1280)
+    #[arg(long)]
+    pub width: Option<u32>,
+
+    /// Output image height (defaults to the configured canvas size, else 720)
+    #[arg(long)]
+    pub height: Option<u32>,
+
+    /// Render time in seconds
+    #[arg(long, default_value_t = 0.0)]
+    pub time: f64,
+
+    /// Output filename
+    #[arg(short, long)]
+    pub output: Option<PathBuf>,
+
+    /// Draw per-node content bounding boxes for debugging
+    #[arg(long)]
+    pub debug_bounds: bool,
+
+    /// Convert the final rendered RGB image to grayscale, preserving alpha
+    #[arg(long)]
+    pub grayscale: bool,
+}
+
+#[cfg(feature = "video")]
+#[derive(ClapArgs, Debug)]
+pub struct VideoArgs {
+    /// The input Animatix scene file (.amx)
+    pub input: PathBuf,
+    #[command(flatten)]
+    pub set: SetArgs,
+
+    /// Export a named chapter from a multi-scene composition
+    #[arg(long, value_name = "NAME")]
+    pub scene: Option<String>,
+
+    /// Omit the audio track
+    #[arg(long)]
+    pub no_audio: bool,
+
+    /// Output video width (defaults to the configured canvas size, else 1280)
+    #[arg(long)]
+    pub width: Option<u32>,
+
+    /// Output video height (defaults to the configured canvas size, else 720)
+    #[arg(long)]
+    pub height: Option<u32>,
+
+    /// Output framerate
+    #[arg(long, default_value_t = 30)]
+    pub fps: u32,
+
+    /// Full export duration in seconds. If omitted, auto-detects from timeline length.
+    #[arg(long)]
+    pub duration: Option<f64>,
+
+    /// Seconds to hold the last frame after the last animation ends. Applied only when
+    /// --duration is omitted.
+    #[arg(long, default_value_t = animatix_render::encode::DEFAULT_HOLD_SECONDS)]
+    pub hold: f64,
+
+    /// Output filename
+    #[arg(short, long)]
+    pub output: Option<PathBuf>,
+
+    /// Draw per-node content bounding boxes for debugging
+    #[arg(long)]
+    pub debug_bounds: bool,
+
+    /// Maximum render threads (auto or a number)
+    #[arg(short = 'j', long, default_value = "auto")]
+    pub threads: export::MaxRenderThreads,
+
+    /// Video codec: auto, libx264, h264_nvenc, h264_vaapi, vp9
+    #[arg(long, default_value = "auto")]
+    pub codec: export::VideoCodec,
+
+    /// libx264 preset: ultrafast, superfast, veryfast, faster, fast, medium, slow, slower,
+    /// veryslow
+    #[arg(long, default_value = "medium")]
+    pub preset: export::H264Preset,
+
+    /// Named export preset (720p30, 1080p30, 1080p60, 4k30). Overrides
+    /// width/height/fps/codec/preset.
+    #[arg(long)]
+    pub export_preset: Option<String>,
+
+    /// Render only changed chapters into the cache, then assemble the full MP4
+    #[arg(long)]
+    pub incremental: bool,
+
+    /// Chapter/audio cache directory (default: `.animatix-chapters` beside the source)
+    #[arg(long, value_name = "DIR")]
+    pub cache_dir: Option<PathBuf>,
+
+    /// Additional file that affects rendering, such as an installed font (repeatable)
+    #[arg(long = "dependency", value_name = "FILE")]
+    pub dependency: Vec<PathBuf>,
+}
+
+#[cfg(feature = "video")]
+#[derive(ClapArgs, Debug)]
+pub struct GifArgs {
+    /// The input Animatix scene file (.amx)
+    pub input: PathBuf,
+    #[command(flatten)]
+    pub set: SetArgs,
+
+    /// Output GIF width (defaults to the configured canvas size, else 640)
+    #[arg(long)]
+    pub width: Option<u32>,
+
+    /// Output GIF height (defaults to the configured canvas size, else 360)
+    #[arg(long)]
+    pub height: Option<u32>,
+
+    /// Output framerate
+    #[arg(long, default_value_t = 15)]
+    pub fps: u32,
+
+    /// Render duration in seconds. If omitted, auto-detects from timeline length.
+    #[arg(long)]
+    pub duration: Option<f64>,
+
+    /// Seconds to hold the last frame after the last animation ends. Applied only when
+    /// --duration is omitted.
+    #[arg(long, default_value_t = 1.0)]
+    pub hold: f64,
+
+    /// Output filename
+    #[arg(short, long)]
+    pub output: Option<PathBuf>,
+
+    /// Draw per-node content bounding boxes for debugging
+    #[arg(long)]
+    pub debug_bounds: bool,
+
+    /// Maximum render threads (auto or a number)
+    #[arg(short = 'j', long, default_value = "auto")]
+    pub threads: export::MaxRenderThreads,
+
+    /// Named export preset (720p30, 1080p30, 1080p60, 4k30). Overrides width/height/fps.
+    #[arg(long)]
+    pub export_preset: Option<String>,
+}
+
+pub fn dispatch(args: RenderArgs, extensions: &CliExtensions) {
+    match args.kind {
+        RenderKind::Image(args) => run_image(
+            &args.input,
+            args.width,
+            args.height,
+            args.time,
+            args.output,
+            args.debug_bounds,
+            args.grayscale,
+            &args.set.overrides(),
+            extensions,
+        ),
+        #[cfg(feature = "video")]
+        RenderKind::Video(args) => run_video(
+            &args.input,
+            args.scene.as_deref(),
+            args.no_audio,
+            args.width,
+            args.height,
+            args.fps,
+            args.duration,
+            args.hold,
+            args.output,
+            args.debug_bounds,
+            export::ExportSettings {
+                max_render_threads: args.threads,
+                video_codec: args.codec,
+                h264_preset: args.preset,
+            },
+            args.export_preset.as_deref(),
+            &args.set.overrides(),
+            extensions,
+            args.incremental.then_some(IncrementalRequest {
+                cache_dir: args.cache_dir.clone(),
+                dependencies: args.dependency.clone(),
+            }),
+        ),
+        #[cfg(feature = "video")]
+        RenderKind::Gif(args) => run_gif(
+            &args.input,
+            args.width,
+            args.height,
+            args.fps,
+            args.duration,
+            args.hold,
+            args.output,
+            args.debug_bounds,
+            args.threads,
+            args.export_preset.as_deref(),
+            &args.set.overrides(),
+            extensions,
+        ),
+    }
+}
+
+/// Incremental chapter export request attached to `render video --incremental`.
+#[cfg(feature = "video")]
+pub struct IncrementalRequest {
+    pub cache_dir: Option<PathBuf>,
+    pub dependencies: Vec<PathBuf>,
+}
 
 pub fn run_image(
     input: &Path,
@@ -53,6 +291,7 @@ pub fn run_image(
 }
 
 #[cfg(feature = "video")]
+#[allow(clippy::too_many_arguments)]
 pub fn run_video(
     input: &Path,
     scene: Option<&str>,
@@ -68,7 +307,36 @@ pub fn run_video(
     export_preset: Option<&str>,
     set: &[(String, String)],
     extensions: &CliExtensions,
+    incremental: Option<IncrementalRequest>,
 ) {
+    if let Some(request) = incremental {
+        let Some(output_file) = output else {
+            error!("render video --incremental requires -o/--output ending in .mp4");
+            std::process::exit(2);
+        };
+        let options = super::chapters::IncrementalOptions {
+            input: input.to_path_buf(),
+            output: output_file,
+            scene: scene.map(str::to_owned),
+            no_audio,
+            width,
+            height,
+            fps,
+            duration,
+            hold,
+            debug_bounds,
+            settings,
+            export_preset: export_preset.map(str::to_owned),
+            defines: set.to_vec(),
+            cache_dir: request.cache_dir,
+            dependencies: request.dependencies,
+        };
+        if let Err(err) = super::chapters::run_incremental(options, extensions) {
+            error!("{err}");
+            std::process::exit(1);
+        }
+        return;
+    }
     info!("Rendering Animatix video: {}", input.display());
     let target = load_and_build_for_export(input, extensions, set);
     let (width, height, fps, settings) =
@@ -166,6 +434,7 @@ pub(super) fn effective_video_settings(
 }
 
 #[cfg(feature = "video")]
+#[allow(clippy::too_many_arguments)]
 pub fn run_gif(
     input: &Path,
     width: Option<u32>,

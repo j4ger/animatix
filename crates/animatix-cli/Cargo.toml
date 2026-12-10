@@ -14,10 +14,9 @@ video = ["animatix-render/video"]
 animatix = { path = "../animatix" }
 animatix-render = { path = "../animatix-render" }
 animatix-analyzer = { path = "../animatix-analyzer" }
-animatix-plugin-tooling = { path = "../animatix-plugin-tooling" }
 animatix-syntax = { path = "../animatix-syntax" }
 base64 = "0.22"
-clap = { version = "4.5.0", features = ["derive"] }
+clap = { workspace = true }
 image = { workspace = true, features = ["png"] }
 indexmap = "2"
 serde_json = "1"

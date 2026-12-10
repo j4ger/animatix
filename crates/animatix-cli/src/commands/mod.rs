@@ -1,15 +1,9 @@
-pub mod ast;
 pub mod audit;
-pub mod baseline;
 #[cfg(feature = "video")]
 pub mod chapters;
 pub mod check;
+pub mod doctor;
 pub mod fmt;
-pub mod lint;
-pub mod measure;
-pub mod plugin;
+pub mod narration;
 pub mod render;
 pub mod storyboard;
-pub mod subtitles;
-pub mod timeline;
-pub mod transcript;

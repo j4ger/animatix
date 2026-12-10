@@ -16,7 +16,8 @@ members = [
     "crates/animatix-web",
     "web/tools/animatix-web-build",
     "web/tools/animatix-text-parity",
-    "crates/eparts"
+    "crates/eparts",
+    "xtask"
 ]
 default-members = [
     "crates/animatix",
@@ -46,6 +47,7 @@ edition = "2024"
 rust-version = "1.95"
 
 [workspace.dependencies]
+clap            = { version = "4.5.0", features = ["derive"] }
 # egui stack — single source of truth, shared by eparts + animatix-gui.
 # egui-phosphor is aliased to egui-pop-phosphor: the maintained fork of
 # egui-phosphor that supports egui 0.37 (upstream 0.14 still pins egui 0.36).

@@ -8,6 +8,11 @@ description = "Shared native plugin manifest generation for Animatix CLI and GUI
 [dependencies]
 animatix = { path = "../animatix", features = ["plugin-loading"] }
 animatix-analyzer = { path = "../animatix-analyzer" }
+clap = { workspace = true }
+
+[[bin]]
+name = "animatix-plugin"
+path = "src/main.rs"
 
 [dev-dependencies]
 tempfile = "3"

@@ -119,17 +119,73 @@ fn write_project(directory: &Path, files: &[(&str, &[u8])]) -> io::Result<PathBu
     result
 }
 
-fn doctor() -> [(&'static str, Result<(), String>); 4] {
-    use animatix::renderer::text::{FontContext, compile_text_fast};
+/// One capability probed by `doctor`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoctorCheck {
+    /// Stable machine-readable identifier.
+    pub id: &'static str,
+    /// Human-readable check name.
+    pub name: &'static str,
+    /// Whether the capability is available.
+    pub ok: bool,
+    /// Failure explanation, or an optional success note.
+    pub detail: Option<String>,
+}
 
-    let gpu = crate::offscreen::OffscreenRenderer::new().map(|_| ()).map_err(|err| {
+impl DoctorCheck {
+    fn from_result(id: &'static str, name: &'static str, result: Result<(), String>) -> Self {
+        match result {
+            Ok(()) => Self {
+                id,
+                name,
+                ok: true,
+                detail: None,
+            },
+            Err(detail) => Self {
+                id,
+                name,
+                ok: false,
+                detail: Some(detail),
+            },
+        }
+    }
+}
+
+/// Runtime environment facts reported alongside the capability checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoctorEnvironment {
+    /// Operating system name (`std::env::consts::OS`).
+    pub os: &'static str,
+    /// CPU architecture (`std::env::consts::ARCH`).
+    pub arch: &'static str,
+    /// Whether this build includes the optional video feature.
+    pub video_feature: bool,
+    /// Configured GPU backend request, or `auto` when no override is set.
+    pub gpu_backend: String,
+}
+
+/// Result of every diagnostic probe. `ok` is true only when every check passed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoctorReport {
+    pub ok: bool,
+    pub environment: DoctorEnvironment,
+    pub checks: Vec<DoctorCheck>,
+}
+
+fn gpu_check() -> Result<(), String> {
+    crate::offscreen::OffscreenRenderer::new().map(|_| ()).map_err(|err| {
         if cfg!(target_os = "linux") {
             format!("{err}. Install a compatible graphics driver, or Mesa lavapipe for headless rendering (Debian/Ubuntu: libvulkan1 and mesa-vulkan-drivers).")
         } else {
             format!("{err}. Install or update a compatible graphics driver and run in a graphics-capable session.")
         }
-    });
-    let fonts = compile_text_fast(
+    })
+}
+
+fn font_check() -> Result<(), String> {
+    use animatix::renderer::text::{FontContext, compile_text_fast};
+
+    compile_text_fast(
         "Animatix",
         "Open Sans",
         400.0,
@@ -148,13 +204,44 @@ fn doctor() -> [(&'static str, Result<(), String>); 4] {
             Ok(())
         }
     })
-    .map_err(|err| format!("{err}. Reinstall the Animatix package or install Open Sans."));
-    [
-        ("GPU preview and rendering", gpu),
-        ("Text shaping", fonts),
-        ("AAC audio encoder", ffmpeg_encoder(c"aac")),
-        ("H.264 video encoder", ffmpeg_encoder(c"libx264")),
-    ]
+    .map_err(|err| format!("{err}. Reinstall the Animatix package or install Open Sans."))
+}
+
+fn vp9_check() -> Result<(), String> {
+    let primary = ffmpeg_encoder(c"libvpx-vp9");
+    match primary {
+        Ok(()) => Ok(()),
+        Err(primary_error) => match ffmpeg_encoder(c"vp9") {
+            Ok(()) => Ok(()),
+            Err(_) => Err(primary_error),
+        },
+    }
+}
+
+/// Probe every capability and return a stable, serialization-free report.
+///
+/// The CLI owns JSON formatting so this crate stays usable on wasm targets
+/// without adding a `serde` dependency.
+pub fn doctor_report() -> DoctorReport {
+    let checks = vec![
+        DoctorCheck::from_result("gpu", "GPU preview and rendering", gpu_check()),
+        DoctorCheck::from_result("text-shaping", "Text shaping", font_check()),
+        DoctorCheck::from_result("audio-aac", "AAC audio encoder", ffmpeg_encoder(c"aac")),
+        DoctorCheck::from_result("video-h264", "H.264 video encoder", ffmpeg_encoder(c"libx264")),
+        DoctorCheck::from_result("video-vp9", "VP9 video encoder", vp9_check()),
+    ];
+    let ok = checks.iter().all(|check| check.ok);
+    let gpu_backend = std::env::var("WGPU_BACKEND").unwrap_or_else(|_| "auto".to_string());
+    DoctorReport {
+        ok,
+        environment: DoctorEnvironment {
+            os: std::env::consts::OS,
+            arch: std::env::consts::ARCH,
+            video_feature: cfg!(feature = "video"),
+            gpu_backend,
+        },
+        checks,
+    }
 }
 
 #[cfg(feature = "video")]
@@ -177,15 +264,18 @@ fn ffmpeg_encoder(_: &std::ffi::CStr) -> Result<(), String> {
 /// Print the capability check for the CLI and for workbench startup diagnosis.
 /// Returns whether all prerequisites are ready.
 pub fn print_doctor() -> bool {
-    let mut ready = true;
-    for (name, result) in doctor() {
-        match result {
-            Ok(()) => println!("OK      {name}"),
-            Err(err) => {
-                println!("MISSING {name}: {err}");
-                ready = false;
+    let report = doctor_report();
+    for check in &report.checks {
+        match &check.detail {
+            None if check.ok => println!("OK      {}", check.name),
+            detail => {
+                println!(
+                    "MISSING {}: {}",
+                    check.name,
+                    detail.as_deref().unwrap_or("not available")
+                );
             },
         }
     }
-    ready
+    report.ok
 }

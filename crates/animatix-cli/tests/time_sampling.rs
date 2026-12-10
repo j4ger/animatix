@@ -39,7 +39,7 @@ fn still_image_keeps_the_same_boundary_as_storyboard() {
         let new = [92, 222, 171, 255];
         let times = [boundary.next_down(), boundary, boundary.next_up()].map(|t| t.to_string());
         for (time, expected) in times.iter().zip([old, new, new]) {
-            assert_eq!(run(&["image", "--time", time]).get_pixel(32, 32).0, expected);
+            assert_eq!(run(&["render", "image", "--time", time]).get_pixel(32, 32).0, expected);
         }
         let sheet = run(&[
             "storyboard",
@@ -112,7 +112,7 @@ fn cut_sheet_shows_the_rendered_boundary_and_both_chapter_midpoints() {
         (200, 204, "1.1"),
     ];
     for (x, y, time) in samples {
-        let still = run(&["image", "--time", time]);
+        let still = run(&["render", "image", "--time", time]);
         // A 64px square canvas fits the 120x64 tile between two 28px side bars.
         for sy in 1..63 {
             for sx in 0..64 {
@@ -178,46 +178,6 @@ fn default_cut_review_includes_a_subframe_terminal_chapter_visible_during_the_ho
     assert_eq!(unheld.get_pixel(72, 88), before);
 }
 
-#[test]
-fn an_explicit_review_preserves_sub_millisecond_samples_and_local_state() {
-    let source = r#"
-config { canvas_size: (64,64) }
-# Lead
-config { duration: 1 }
-#0s
-lead: Rect
-# Body
-config { duration: 2 }
-#0s
-signal: Rect
-#880ms
-signal.opacity = 0
-"#;
-    let (_directory, input) = common::temp_project("exact-review", source);
-    let boundary = 1.88_f64;
-    let times = [boundary.next_down(), boundary, boundary.next_up()]
-        .map(|t| t.to_string())
-        .join(",");
-    let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
-        .args(["measure", "--render", "never", "--times", &times])
-        .arg(input)
-        .output()
-        .unwrap();
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
-    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
-    let frames = report["frames"].as_array().unwrap();
-    assert_eq!(frames.len(), 3);
-    for (frame, opacity) in frames.iter().zip([1.0, 0.0, 0.0]) {
-        let signal = frame["actors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|actor| actor["label"] == "signal")
-            .unwrap();
-        assert_eq!(signal["opacity"], opacity);
-    }
-}
-
 #[cfg(feature = "video")]
 #[test]
 fn gif_uses_the_export_grid_without_accumulating_delay_error() {
@@ -239,6 +199,7 @@ fn gif_uses_the_export_grid_without_accumulating_delay_error() {
     for fps in [24, 25, 30] {
         let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
             .args([
+                "render",
                 "gif",
                 "--duration",
                 "2",

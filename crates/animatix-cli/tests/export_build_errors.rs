@@ -21,7 +21,7 @@ fn invalid_scene_diagnostics_do_not_create_or_replace_visual_exports() {
                 std::fs::write(&output, b"previous export").unwrap();
             }
             let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
-                .args(["--no-color", subcommand])
+                .args(["--no-color", "render", subcommand])
                 .arg(&source)
                 .arg("-o")
                 .arg(&output)
@@ -67,7 +67,7 @@ fn invalid_late_frame_does_not_create_or_replace_visual_exports() {
     );
     let early = project.path().join("early.png");
     let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
-        .args(["--no-color", "image", "--time", "0.75"])
+        .args(["--no-color", "render", "image", "--time", "0.75"])
         .arg(&source)
         .arg("-o")
         .arg(&early)
@@ -77,11 +77,23 @@ fn invalid_late_frame_does_not_create_or_replace_visual_exports() {
     assert!(image::open(early).is_ok());
 
     for (args, file_name) in [
-        (&["image", "--time", "1.25"][..], "output.png"),
+        (&["render", "image", "--time", "1.25"][..], "output.png"),
         #[cfg(feature = "video")]
-        (&["video", "--fps", "4", "--duration", "2", "-j", "1"][..], "output.mp4"),
+        (
+            &[
+                "render",
+                "video",
+                "--fps",
+                "4",
+                "--duration",
+                "2",
+                "-j",
+                "1",
+            ][..],
+            "output.mp4",
+        ),
         #[cfg(feature = "video")]
-        (&["gif", "--fps", "4", "--duration", "2", "-j", "1"][..], "output.gif"),
+        (&["render", "gif", "--fps", "4", "--duration", "2", "-j", "1"][..], "output.gif"),
     ] {
         let output = project.path().join(file_name);
         for existing in [false, true] {
@@ -99,7 +111,7 @@ fn invalid_late_frame_does_not_create_or_replace_visual_exports() {
             assert_eq!(result.status.code(), Some(1), "{args:?}: {result:?}");
             let message = String::from_utf8_lossy(&result.stderr);
             assert!(message.contains("unknown face"), "{message}");
-            let timestamp = if args[0] == "image" {
+            let timestamp = if args[1] == "image" {
                 "t=1250ms"
             } else {
                 "t=1000ms"
@@ -130,7 +142,7 @@ fn image_export_checks_errors_on_the_incoming_transition_side() {
     let output = project.path().join("output.png");
     let run = |time| {
         Command::new(env!("CARGO_BIN_EXE_animatix"))
-            .args(["--no-color", "image", "--time", time])
+            .args(["--no-color", "render", "image", "--time", time])
             .arg(&source)
             .arg("-o")
             .arg(&output)

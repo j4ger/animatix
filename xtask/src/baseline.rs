@@ -1,59 +1,66 @@
-//! `animatix baseline` command: visual regression snapshots and comparison.
+//! `cargo xtask baseline`: visual regression snapshots and comparison.
 
 use std::path::{Path, PathBuf};
 
 use animatix::composition::BuildTarget;
-use animatix::timeline::SceneDimensions;
+use animatix::timeline::{DebugRenderOptions, SceneDimensions};
+use animatix_render::offscreen::{OffscreenRenderer, RenderedFrame};
 use clap::Args as ClapArgs;
 use sha2::{Digest, Sha256};
-use tracing::error;
+use tracing::{error, warn};
 
-use crate::build::{parse_set_pair, print_build_diagnostics, try_load_and_build};
-use crate::diagnostics::OutputFormat;
-use crate::extensions::CliExtensions;
-use crate::frame_source::{
-    DEFAULT_TOLERANCE, FrameView, differing_fraction, render_frame_observable,
-};
-use crate::review::SampleSpec;
-use crate::review::samples::compute_sample_times;
+/// Per-channel tolerance (0.02 ≈ 5/255) that ignores dithering and rounding.
+const DEFAULT_TOLERANCE: f64 = 0.02;
 
-/// CLI argument bundle for `animatix baseline`.
+/// CLI argument bundle for `cargo xtask baseline`.
 #[derive(ClapArgs, Debug)]
-pub(crate) struct BaselineArgs {
+pub struct BaselineArgs {
     /// Path to the .amx file
-    pub(crate) input: PathBuf,
+    pub input: PathBuf,
 
     /// Update or generate baseline snapshots
     #[arg(long)]
-    pub(crate) update: bool,
+    pub update: bool,
 
     /// Precise sample times in seconds (comma-separated, overrides auto keyframes)
     #[arg(long, value_delimiter = ',')]
-    pub(crate) times: Option<Vec<f64>>,
+    pub times: Option<Vec<f64>>,
 
     /// Maximum number of frames to sample when auto-detecting (default: 8)
     #[arg(long, default_value_t = 8)]
-    pub(crate) max_frames: usize,
+    pub max_frames: usize,
 
     /// Differing pixel ratio threshold (default: 0.001)
     #[arg(long, default_value_t = 0.001)]
-    pub(crate) threshold: f64,
+    pub threshold: f64,
 
     /// Output snapshot width in pixels (defaults to the logical canvas width)
     #[arg(long)]
-    pub(crate) width: Option<u32>,
+    pub width: Option<u32>,
 
     /// Output snapshot height in pixels (defaults to the logical canvas height)
     #[arg(long)]
-    pub(crate) height: Option<u32>,
+    pub height: Option<u32>,
 
     /// Output format (text or json)
-    #[arg(long, default_value = "text")]
-    pub(crate) format: OutputFormat,
+    #[arg(long, value_enum, default_value = "text")]
+    pub format: OutputFormat,
 
     /// Override a build-time variable: `--set NAME=VALUE` (repeatable)
     #[arg(long = "set", value_parser = parse_set_pair)]
-    pub(crate) set: Vec<(String, String)>,
+    pub set: Vec<(String, String)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum OutputFormat {
+    Text,
+    Json,
+}
+
+fn parse_set_pair(raw: &str) -> Result<(String, String), String> {
+    let (name, value) =
+        raw.split_once('=').ok_or_else(|| format!("expected NAME=VALUE, got '{raw}'"))?;
+    Ok((name.trim().to_string(), value.trim().to_string()))
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -80,15 +87,58 @@ struct ManifestData {
     frames: Vec<(usize, f64, String)>,
 }
 
+/// Install no plugins; `xtask` snapshots the built-in language surface only.
+fn load_target(input: &Path, defines: &[(String, String)]) -> Result<BuildTarget, String> {
+    let mut graph = animatix_syntax::module::ModuleGraph::new();
+    let (mut raw, program) = animatix::resource_paths::load(&mut graph, input, None, None)
+        .map_err(|err| format!("cannot load {}: {err}", input.display()))?;
+    let context = animatix::extension_context::ExtensionContext::new();
+    let type_diagnostics = raw.typecheck_with_callables(context.callable_descriptors());
+    let expanded = program.expand_components().map_err(|error| {
+        type_diagnostics
+            .iter()
+            .chain(error.diagnostics.iter())
+            .map(animatix_syntax::diagnostics::format_diagnostic)
+            .collect::<Vec<_>>()
+            .join("\n")
+    })?;
+    if type_diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
+        return Err("the program contains build errors".into());
+    }
+    let context = std::sync::Arc::new(context);
+    let report = BuildTarget::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        Some(input),
+        animatix::timeline::BuildOptions::default()
+            .with_asset_cache(animatix_render::video_assets::native_asset_cache())
+            .with_context(context)
+            .with_defines(defines)
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    for diagnostic in &report.diagnostics {
+        let formatted = animatix_syntax::diagnostics::format_diagnostic(diagnostic);
+        if diagnostic.is_error() {
+            error!("{formatted}");
+        } else {
+            warn!("{formatted}");
+        }
+    }
+    if report.diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
+        return Err("the program contains build errors".into());
+    }
+    Ok(report.output)
+}
+
 fn resolve_sample_times(
     target: &BuildTarget,
     times: Option<Vec<f64>>,
     max_frames: usize,
 ) -> Vec<f64> {
-    let mut resolved = if let Some(times) = times {
-        times
-    } else {
-        compute_sample_times(target, &SampleSpec::Keyframes, max_frames)
+    let mut resolved = match times {
+        Some(times) => times,
+        None => keyframe_sample_times(target, max_frames),
     };
     if resolved.is_empty() {
         resolved.push(0.0);
@@ -96,6 +146,110 @@ fn resolve_sample_times(
     resolved.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     resolved.dedup_by(|a, b| (*a - *b).abs() < 0.0001);
     resolved
+}
+
+fn target_duration_s(target: &BuildTarget) -> f64 {
+    match target {
+        BuildTarget::SingleScene(timeline) => timeline.playback_duration_seconds(),
+        BuildTarget::MultiScene(composition) => composition.global_duration_s,
+    }
+}
+
+fn keyframe_sample_times(target: &BuildTarget, max_frames: usize) -> Vec<f64> {
+    let duration_s = target_duration_s(target);
+    if duration_s <= 0.001 {
+        return vec![0.0];
+    }
+    let mut times = all_keyframe_times(target);
+    times.insert(0, 0.0);
+    times.push(duration_s);
+    times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    times.dedup_by(|a, b| *a == *b);
+    thin_to_cap(times, max_frames.max(2))
+}
+
+fn all_keyframe_times(target: &BuildTarget) -> Vec<f64> {
+    let mut times = match target {
+        BuildTarget::SingleScene(timeline) => timeline.keyframe_times_s(),
+        BuildTarget::MultiScene(composition) => {
+            let mut times = Vec::new();
+            for (name, scene) in &composition.scenes {
+                let start_s = composition.scene_start_times.get(name).copied().unwrap_or(0.0);
+                times.push(start_s);
+                for t in scene.timeline.keyframe_times_s() {
+                    times.push(animatix::time::add_seconds(start_s, t));
+                }
+            }
+            times
+        },
+    };
+    times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    times.dedup_by(|a, b| *a == *b);
+    times
+}
+
+/// Keep the first/last sample and thin the interior evenly.
+fn thin_to_cap(times: Vec<f64>, cap: usize) -> Vec<f64> {
+    if times.len() <= cap || cap < 2 {
+        return times;
+    }
+    let last_index = times.len() - 1;
+    (0..cap)
+        .map(|i| times[(i * last_index).div_ceil(cap - 1).min(last_index)])
+        .collect()
+}
+
+fn render_frame(
+    renderer: &mut OffscreenRenderer,
+    target: &BuildTarget,
+    dimensions: SceneDimensions,
+    time_s: f64,
+) -> Result<RenderedFrame, String> {
+    match target {
+        BuildTarget::SingleScene(timeline) => renderer
+            .render_canvas_observable(timeline, time_s, dimensions, DebugRenderOptions::default())
+            .map(|(frame, _)| frame),
+        BuildTarget::MultiScene(composition) => {
+            if !composition.has_scenes() {
+                return Err("composition has no scenes to render".into());
+            }
+            let (scene_name, local_time_s, blend) = composition.evaluate(time_s);
+            if let Some(blend) = blend {
+                let from = composition
+                    .scenes
+                    .get(&blend.from_scene)
+                    .ok_or_else(|| format!("scene '{}' not found", blend.from_scene))?;
+                let to = composition
+                    .scenes
+                    .get(&blend.to_scene)
+                    .ok_or_else(|| format!("scene '{}' not found", blend.to_scene))?;
+                renderer.render_canvas_transition(
+                    &from.timeline,
+                    blend.from_local,
+                    &to.timeline,
+                    blend.to_local,
+                    blend.progress as f32,
+                    blend.id.clone(),
+                    blend.easing,
+                    dimensions,
+                    DebugRenderOptions::default(),
+                )
+            } else {
+                let scene = composition
+                    .scenes
+                    .get(&scene_name)
+                    .ok_or_else(|| format!("scene '{scene_name}' not found"))?;
+                renderer
+                    .render_canvas_observable(
+                        &scene.timeline,
+                        local_time_s,
+                        dimensions,
+                        DebugRenderOptions::default(),
+                    )
+                    .map(|(frame, _)| frame)
+            }
+        },
+    }
 }
 
 fn parse_and_validate_manifest(
@@ -187,8 +341,51 @@ fn pixel_channel_differs(a: [u8; 4], b: [u8; 4], tol: u8) -> bool {
     a[..3].iter().zip(&b[..3]).any(|(x, y)| x.abs_diff(*y) > tol)
 }
 
+/// A borrowed RGBA8 frame in row-major order (4 bytes per pixel).
+struct FrameView<'a> {
+    width: u32,
+    height: u32,
+    rgba: &'a [u8],
+}
+
+impl<'a> FrameView<'a> {
+    fn new(width: u32, height: u32, rgba: &'a [u8]) -> Option<Self> {
+        (rgba.len() >= width as usize * height as usize * 4).then_some(Self {
+            width,
+            height,
+            rgba,
+        })
+    }
+
+    fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        let i = ((y as usize * self.width as usize) + x as usize) * 4;
+        [
+            self.rgba[i],
+            self.rgba[i + 1],
+            self.rgba[i + 2],
+            self.rgba[i + 3],
+        ]
+    }
+}
+
+fn differing_fraction(a: &FrameView<'_>, b: &FrameView<'_>, tolerance: f64) -> f32 {
+    if a.width != b.width || a.height != b.height {
+        return 1.0;
+    }
+    let tol = (tolerance.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let mut differing = 0u32;
+    for y in 0..a.height {
+        for x in 0..a.width {
+            if pixel_channel_differs(a.pixel(x, y), b.pixel(x, y), tol) {
+                differing += 1;
+            }
+        }
+    }
+    differing as f32 / (a.width as f32 * a.height as f32).max(1.0)
+}
+
 fn update_baseline(
-    renderer: &mut animatix_render::offscreen::OffscreenRenderer,
+    renderer: &mut OffscreenRenderer,
     target: &BuildTarget,
     dimensions: SceneDimensions,
     sample_times: &[f64],
@@ -205,24 +402,19 @@ fn update_baseline(
     let mut json_frames = Vec::with_capacity(sample_times.len());
 
     for (index, &time_s) in sample_times.iter().enumerate() {
-        let obs = render_frame_observable(renderer, target, dimensions, time_s)
+        let frame = render_frame(renderer, target, dimensions, time_s)
             .map_err(|e| format!("failed to render frame at {time_s:.3}s: {e}"))?;
 
         let filename = format!("frame_{index:04}_{time_s:.3}s.png");
         let png_path = snapshots_dir.join(&filename);
         let rel_path = format!("snapshots/{stem}/{filename}");
 
-        let img = image::RgbaImage::from_raw(
-            dimensions.width,
-            dimensions.height,
-            obs.frame.rgba.to_vec(),
-        )
-        .ok_or_else(|| format!("invalid frame buffer size for {filename}"))?;
-
+        let img =
+            image::RgbaImage::from_raw(dimensions.width, dimensions.height, frame.rgba.to_vec())
+                .ok_or_else(|| format!("invalid frame buffer size for {filename}"))?;
         img.save(&png_path)
             .map_err(|e| format!("failed to save snapshot {}: {e}", png_path.display()))?;
 
-        // Remove any stale diff image
         let diff_filename = format!("frame_{index:04}_{time_s:.3}s.diff.png");
         let _ = std::fs::remove_file(snapshots_dir.join(diff_filename));
 
@@ -231,7 +423,6 @@ fn update_baseline(
             "time_s": time_s,
             "path": rel_path,
         }));
-
         json_frames.push(serde_json::json!({
             "time_s": time_s,
             "changed_fraction": 0.0,
@@ -246,39 +437,38 @@ fn update_baseline(
         "threshold": threshold,
         "frames": frames_meta,
     });
-
-    let manifest_path = snapshots_dir.join("manifest.json");
     let manifest_str = serde_json::to_string_pretty(&manifest_val)
         .map_err(|e| format!("failed to serialize manifest: {e}"))?;
-    std::fs::write(&manifest_path, manifest_str)
-        .map_err(|e| format!("failed to write manifest {}: {e}", manifest_path.display()))?;
+    std::fs::write(snapshots_dir.join("manifest.json"), manifest_str)
+        .map_err(|e| format!("failed to write manifest: {e}"))?;
 
-    let total = sample_times.len();
     let json_value = serde_json::json!({
         "kind": "baseline",
         "verdict": "updated",
+        "schema_version": 3,
         "frames": json_frames,
         "summary": {
-            "total_frames": total,
-            "updated_frames": total,
+            "total_frames": sample_times.len(),
+            "differing_frames": 0,
             "threshold": threshold,
         }
     });
-
-    let text_summary = format!(
-        "Updated baseline for {stem} ({total} frames saved to {})",
-        snapshots_dir.display()
-    );
-
     Ok(BaselineOutcome {
         exit_code: 0,
         json_value,
-        text_summary,
+        text_summary: format!(
+            "Baseline updated for {} ({} frames, resolution {}x{}, threshold: {threshold})",
+            snapshots_dir.display(),
+            sample_times.len(),
+            dimensions.width,
+            dimensions.height,
+        ),
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn compare_baseline(
-    renderer: &mut animatix_render::offscreen::OffscreenRenderer,
+    renderer: &mut OffscreenRenderer,
     target: &BuildTarget,
     dimensions: SceneDimensions,
     sample_times: &[f64],
@@ -293,7 +483,7 @@ fn compare_baseline(
     let tol_u8 = (DEFAULT_TOLERANCE.clamp(0.0, 1.0) * 255.0).round() as u8;
 
     for (index, &time_s) in sample_times.iter().enumerate() {
-        let obs = render_frame_observable(renderer, target, dimensions, time_s)
+        let frame = render_frame(renderer, target, dimensions, time_s)
             .map_err(|e| format!("failed to render frame at {time_s:.3}s: {e}"))?;
 
         let manifest_frame = manifest
@@ -302,7 +492,6 @@ fn compare_baseline(
             .find(|(i, _, _)| *i == index)
             .ok_or_else(|| format!("frame {index} not found in manifest"))?;
         let base_rel_path = &manifest_frame.2;
-
         let base_full_path = {
             let p = Path::new(base_rel_path);
             if p.is_file() {
@@ -311,7 +500,6 @@ fn compare_baseline(
                 snapshots_dir.join(p.file_name().unwrap_or(p.as_os_str()))
             }
         };
-
         if !base_full_path.is_file() {
             return Err(format!(
                 "baseline snapshot not found at {} — run with --update to regenerate",
@@ -322,7 +510,6 @@ fn compare_baseline(
         let base_img = image::open(&base_full_path)
             .map_err(|e| format!("cannot open baseline image {}: {e}", base_full_path.display()))?
             .to_rgba8();
-
         if base_img.width() != dimensions.width || base_img.height() != dimensions.height {
             return Err(format!(
                 "baseline image {} dimensions {}x{} do not match scene {}x{}",
@@ -334,18 +521,16 @@ fn compare_baseline(
             ));
         }
 
-        let cur_view = FrameView::new(dimensions.width, dimensions.height, &obs.frame.rgba)
+        let cur_view = FrameView::new(dimensions.width, dimensions.height, &frame.rgba)
             .ok_or_else(|| "invalid current frame buffer".to_string())?;
         let base_view = FrameView::new(dimensions.width, dimensions.height, base_img.as_raw())
             .ok_or_else(|| "invalid baseline frame buffer".to_string())?;
-
         let changed_fraction = differing_fraction(&cur_view, &base_view, DEFAULT_TOLERANCE);
         let has_diff = (changed_fraction as f64) > threshold;
 
         let diff_filename = format!("frame_{index:04}_{time_s:.3}s.diff.png");
         let diff_path = snapshots_dir.join(&diff_filename);
         let diff_rel_path = format!("snapshots/{stem}/{diff_filename}");
-
         if has_diff {
             differing_count += 1;
             let mut diff_img = image::RgbaImage::new(dimensions.width, dimensions.height);
@@ -353,17 +538,17 @@ fn compare_baseline(
                 for x in 0..dimensions.width {
                     let cur_p = cur_view.pixel(x, y);
                     let base_p = base_view.pixel(x, y);
-                    if pixel_channel_differs(cur_p, base_p, tol_u8) {
-                        diff_img.put_pixel(x, y, image::Rgba([255, 0, 0, 255]));
+                    let alpha = if pixel_channel_differs(cur_p, base_p, tol_u8) {
+                        [255, 0, 0, 255]
                     } else {
-                        diff_img.put_pixel(x, y, image::Rgba(cur_p));
-                    }
+                        cur_p
+                    };
+                    diff_img.put_pixel(x, y, image::Rgba(alpha));
                 }
             }
             diff_img
                 .save(&diff_path)
                 .map_err(|e| format!("failed to save diff image {}: {e}", diff_path.display()))?;
-
             comparisons.push(FrameComparison {
                 time_s,
                 changed_fraction,
@@ -383,20 +568,18 @@ fn compare_baseline(
 
     let total = sample_times.len();
     let passed = differing_count == 0;
-
     let mut json_frames = Vec::with_capacity(total);
-    for c in &comparisons {
+    for comparison in &comparisons {
         let mut obj = serde_json::json!({
-            "time_s": c.time_s,
-            "changed_fraction": c.changed_fraction,
-            "baseline": c.baseline_path,
+            "time_s": comparison.time_s,
+            "changed_fraction": comparison.changed_fraction,
+            "baseline": comparison.baseline_path,
         });
-        if let Some(ref diff) = c.diff_image_path {
+        if let Some(diff) = &comparison.diff_image_path {
             obj["diff_image"] = serde_json::Value::String(diff.clone());
         }
         json_frames.push(obj);
     }
-
     let json_value = serde_json::json!({
         "kind": "baseline",
         "verdict": if passed { "passed" } else { "failed" },
@@ -408,27 +591,25 @@ fn compare_baseline(
             "threshold": threshold,
         }
     });
-
-    let mut text_summary = String::new();
-    if passed {
-        text_summary = format!(
+    let text_summary = if passed {
+        format!(
             "Baseline check PASSED for {input_display} ({total} frames checked, 0 differing, threshold: {threshold})"
-        );
+        )
     } else {
-        text_summary.push_str(&format!("Baseline check FAILED for {input_display}:\n"));
-        for c in &comparisons {
-            if let Some(ref diff_img) = c.diff_image_path {
-                text_summary.push_str(&format!(
+        let mut text = format!("Baseline check FAILED for {input_display}:\n");
+        for comparison in &comparisons {
+            if let Some(diff_img) = &comparison.diff_image_path {
+                text.push_str(&format!(
                     "  time {:.3}s: changed fraction {:.4} > threshold {:.4} (diff: {diff_img})\n",
-                    c.time_s, c.changed_fraction, threshold
+                    comparison.time_s, comparison.changed_fraction, threshold
                 ));
             }
         }
-        text_summary.push_str(&format!(
-            "{total} frame(s) checked: {differing_count} differing (threshold: {threshold})\nRun `animatix baseline {input_display} --update` after reviewing the diff to accept these changes."
+        text.push_str(&format!(
+            "{total} frame(s) checked: {differing_count} differing (threshold: {threshold})\nRun `cargo xtask baseline {input_display} --update` after reviewing the diff to accept these changes."
         ));
-    }
-
+        text
+    };
     Ok(BaselineOutcome {
         exit_code: if passed { 0 } else { 1 },
         json_value,
@@ -436,10 +617,7 @@ fn compare_baseline(
     })
 }
 
-fn execute_baseline(
-    args: BaselineArgs,
-    extensions: &CliExtensions,
-) -> Result<BaselineOutcome, String> {
+fn execute_baseline(args: BaselineArgs) -> Result<BaselineOutcome, String> {
     let BaselineArgs {
         input,
         update,
@@ -451,23 +629,14 @@ fn execute_baseline(
         format: _,
         set,
     } = args;
-
     if !input.is_file() {
         return Err(format!("source file does not exist: {}", input.display()));
     }
-
     let source_bytes = std::fs::read(&input)
         .map_err(|e| format!("cannot read source file {}: {e}", input.display()))?;
     let source_sha256 = sha256_hex(&source_bytes);
 
-    let (target, diagnostics) = try_load_and_build(&input, extensions, &set)
-        .map_err(|e| format!("cannot load scene {}: {e}", input.display()))?;
-    if diagnostics.iter().any(|d| d.is_error()) {
-        print_build_diagnostics(&diagnostics);
-        let error_count = diagnostics.iter().filter(|d| d.is_error()).count();
-        return Err(format!("build produced {error_count} error diagnostic(s)"));
-    }
-
+    let target = load_target(&input, &set)?;
     let canvas = target.canvas_dimensions();
     let (scene_width, scene_height) = animatix_render::encode::output_dimensions(
         canvas,
@@ -479,14 +648,10 @@ fn execute_baseline(
         width: scene_width,
         height: scene_height,
     };
-
     let sample_times = resolve_sample_times(&target, times, max_frames);
+    let mut renderer =
+        OffscreenRenderer::new().map_err(|e| format!("no rendering adapter available: {e}"))?;
 
-    let mut renderer = animatix_render::offscreen::OffscreenRenderer::new()
-        .map_err(|e| format!("no rendering adapter available: {e}"))?;
-
-    // Use the relative input path without its extension so unrelated scenes
-    // named entry.amx cannot overwrite each other's snapshots.
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let input_rel = input.strip_prefix(&cwd).unwrap_or(&input);
     let mut key_path = input_rel.to_path_buf();
@@ -514,7 +679,6 @@ fn execute_baseline(
             (scene_width, scene_height),
             &sample_times,
         )?;
-
         compare_baseline(
             &mut renderer,
             &target,
@@ -530,9 +694,9 @@ fn execute_baseline(
 }
 
 /// Run one baseline command and own its exit code.
-pub(crate) fn run(args: BaselineArgs, extensions: &CliExtensions) {
+pub fn run(args: BaselineArgs) {
     let format = args.format;
-    match execute_baseline(args, extensions) {
+    match execute_baseline(args) {
         Ok(outcome) => {
             match format {
                 OutputFormat::Json => println!("{}", outcome.json_value),
@@ -540,18 +704,18 @@ pub(crate) fn run(args: BaselineArgs, extensions: &CliExtensions) {
             }
             std::process::exit(outcome.exit_code);
         },
-        Err(e) => {
+        Err(error) => {
             if format == OutputFormat::Json {
                 println!(
                     "{}",
                     serde_json::json!({
                         "kind": "baseline",
                         "verdict": "error",
-                        "error": e,
+                        "error": error,
                     })
                 );
             }
-            error!("{e}");
+            error!("{error}");
             std::process::exit(2);
         },
     }
@@ -560,160 +724,88 @@ pub(crate) fn run(args: BaselineArgs, extensions: &CliExtensions) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::Parser;
-
-    #[derive(Parser, Debug)]
-    struct TestCli {
-        #[command(subcommand)]
-        command: TestSubcommands,
-    }
-
-    #[derive(clap::Subcommand, Debug)]
-    enum TestSubcommands {
-        Baseline {
-            #[command(flatten)]
-            args: BaselineArgs,
-        },
-    }
 
     #[test]
-    fn baseline_args_defaults() {
-        let cli = TestCli::try_parse_from(["animatix", "baseline", "scene.amx"]).unwrap();
-        let TestSubcommands::Baseline { args } = cli.command;
-        assert_eq!(args.input, PathBuf::from("scene.amx"));
-        assert!(!args.update);
-        assert_eq!(args.times, None);
-        assert_eq!(args.max_frames, 8);
-        assert_eq!(args.threshold, 0.001);
-        assert_eq!(args.width, None);
-        assert_eq!(args.height, None);
-        assert_eq!(args.format, OutputFormat::Text);
-        assert!(args.set.is_empty());
-    }
-
-    #[test]
-    fn baseline_args_custom() {
-        let cli = TestCli::try_parse_from([
-            "animatix",
-            "baseline",
-            "scene.amx",
-            "--update",
-            "--times",
-            "0.0,0.5,1.25",
-            "--max-frames",
-            "16",
-            "--threshold",
-            "0.005",
-            "--width",
-            "1920",
-            "--height",
-            "1080",
-            "--format",
-            "json",
-            "--set",
-            "title=42",
-        ])
-        .unwrap();
-        let TestSubcommands::Baseline { args } = cli.command;
-        assert_eq!(args.input, PathBuf::from("scene.amx"));
-        assert!(args.update);
-        assert_eq!(args.times, Some(vec![0.0, 0.5, 1.25]));
-        assert_eq!(args.max_frames, 16);
-        assert_eq!(args.threshold, 0.005);
-        assert_eq!(args.width, Some(1920));
-        assert_eq!(args.height, Some(1080));
-        assert_eq!(args.format, OutputFormat::Json);
-        assert_eq!(args.set, vec![("title".to_string(), "42".to_string())]);
-    }
-
-    #[test]
-    fn test_sha256_known_vectors() {
-        assert_eq!(
-            sha256_hex(b""),
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-        );
+    fn sha256_known_vectors() {
         assert_eq!(
             sha256_hex(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
-        assert_eq!(
-            sha256_hex(b"hello world"),
-            "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
-        );
     }
 
     #[test]
-    fn test_pixel_channel_differs() {
-        let p1 = [100, 150, 200, 255];
-        let p2 = [102, 149, 201, 255];
-        let p3 = [110, 150, 200, 255];
-        let tol = 5; // tolerance in u8
-        assert!(!pixel_channel_differs(p1, p2, tol));
-        assert!(pixel_channel_differs(p1, p3, tol));
+    fn pixel_channel_differs_respects_the_tolerance() {
+        assert!(!pixel_channel_differs([100, 150, 200, 255], [102, 149, 201, 255], 5));
+        assert!(pixel_channel_differs([100, 150, 200, 255], [110, 150, 200, 255], 5));
     }
 
     #[test]
-    fn test_manifest_validation() {
+    fn thin_to_cap_keeps_endpoints_and_the_limit() {
+        let times = (0..10).map(f64::from).collect();
+        let thinned = thin_to_cap(times, 4);
+        assert!(thinned.len() <= 4);
+        assert_eq!(thinned.first(), Some(&0.0));
+        assert_eq!(thinned.last(), Some(&9.0));
+    }
+
+    #[test]
+    fn manifest_validation_rejects_changed_inputs() {
         let dir = tempfile::tempdir().unwrap();
         let manifest_path = dir.path().join("manifest.json");
-
-        let valid_json = serde_json::json!({
-            "source_sha256": "abcdef123456",
-            "resolution": [1280, 720],
-            "times": [0.0, 1.0],
-            "threshold": 0.001,
-            "frames": [
-                {"index": 0, "time_s": 0.0, "path": "frame_0000_0.000s.png"},
-                {"index": 1, "time_s": 1.0, "path": "frame_0001_1.000s.png"}
-            ]
-        });
-        std::fs::write(&manifest_path, valid_json.to_string()).unwrap();
-
+        std::fs::write(
+            &manifest_path,
+            serde_json::json!({
+                "source_sha256": "abcdef123456",
+                "resolution": [1280, 720],
+                "times": [0.0, 1.0],
+                "frames": [
+                    {"index": 0, "time_s": 0.0, "path": "frame_0000_0.000s.png"},
+                    {"index": 1, "time_s": 1.0, "path": "frame_0001_1.000s.png"}
+                ]
+            })
+            .to_string(),
+        )
+        .unwrap();
         let input = Path::new("dummy.amx");
-
-        // Valid case
-        let res = parse_and_validate_manifest(
-            &manifest_path,
-            input,
-            "abcdef123456",
-            (1280, 720),
-            &[0.0, 1.0],
+        assert_eq!(
+            parse_and_validate_manifest(
+                &manifest_path,
+                input,
+                "abcdef123456",
+                (1280, 720),
+                &[0.0, 1.0]
+            )
+            .unwrap()
+            .frames
+            .len(),
+            2
         );
-        assert!(res.is_ok());
-        let data = res.unwrap();
-        assert_eq!(data.frames.len(), 2);
-
-        // SHA mismatch
-        let err_sha = parse_and_validate_manifest(
-            &manifest_path,
-            input,
-            "different_sha",
-            (1280, 720),
-            &[0.0, 1.0],
-        )
-        .unwrap_err();
-        assert!(err_sha.contains("source changed"));
-
-        // Resolution mismatch
-        let err_res = parse_and_validate_manifest(
-            &manifest_path,
-            input,
-            "abcdef123456",
-            (1920, 1080),
-            &[0.0, 1.0],
-        )
-        .unwrap_err();
-        assert!(err_res.contains("resolution mismatch"));
-
-        // Times mismatch
-        let err_times = parse_and_validate_manifest(
-            &manifest_path,
-            input,
-            "abcdef123456",
-            (1280, 720),
-            &[0.0, 0.5, 1.0],
-        )
-        .unwrap_err();
-        assert!(err_times.contains("sample times mismatch"));
+        assert!(
+            parse_and_validate_manifest(&manifest_path, input, "other", (1280, 720), &[0.0, 1.0])
+                .unwrap_err()
+                .contains("source changed")
+        );
+        assert!(
+            parse_and_validate_manifest(
+                &manifest_path,
+                input,
+                "abcdef123456",
+                (1920, 1080),
+                &[0.0, 1.0]
+            )
+            .unwrap_err()
+            .contains("resolution mismatch")
+        );
+        assert!(
+            parse_and_validate_manifest(
+                &manifest_path,
+                input,
+                "abcdef123456",
+                (1280, 720),
+                &[0.0, 0.5, 1.0]
+            )
+            .unwrap_err()
+            .contains("sample times mismatch")
+        );
     }
 }

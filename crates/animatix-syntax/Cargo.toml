@@ -12,3 +12,7 @@ animatix-core = { path = "../animatix-core" }
 chumsky = "0.12.0"
 tracing = { workspace = true }
 serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+clap = { workspace = true }
+tempfile = "3"

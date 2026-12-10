@@ -2,11 +2,10 @@
 // the bin and the test-library target; items reachable only
 // from the latter are intentionally unused here (mirrors lib.rs).
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 pub use animatix::composition::BuildTarget;
-#[cfg(feature = "video")]
-use animatix_render::encode as export;
 use clap::{Parser as ClapParser, Subcommand};
 use tracing::error;
 use tracing_subscriber::EnvFilter;
@@ -21,109 +20,18 @@ mod review;
 #[cfg(test)]
 mod tests;
 
-use build::SetArgs;
 pub use build::parse_set_pair;
 pub use diagnostics::OutputFormat;
 use extensions::{CliExtensions, load_cli_extensions};
 
-#[derive(clap::Args, Debug)]
-struct ImageArgs {
-    /// The input Animatix scene file (.amx)
-    input: PathBuf,
-    #[command(flatten)]
-    set: SetArgs,
-
-    /// Output image width (defaults to the configured canvas size, else 1280)
-    #[arg(long)]
-    width: Option<u32>,
-
-    /// Output image height (defaults to the configured canvas size, else 720)
-    #[arg(long)]
-    height: Option<u32>,
-
-    /// Render time in seconds
-    #[arg(long, default_value_t = 0.0)]
-    time: f64,
-
-    /// Output filename
-    #[arg(short, long)]
-    output: Option<PathBuf>,
-
-    /// Draw per-node content bounding boxes for debugging
-    #[arg(long)]
-    debug_bounds: bool,
-
-    /// Convert the final rendered RGB image to grayscale, preserving alpha
-    #[arg(long)]
-    grayscale: bool,
-}
-
-#[cfg(feature = "video")]
-#[derive(clap::Args, Debug)]
-struct VideoArgs {
-    /// The input Animatix scene file (.amx)
-    input: PathBuf,
-    #[command(flatten)]
-    set: SetArgs,
-
-    /// Export a named chapter from a multi-scene composition
-    #[arg(long, value_name = "NAME")]
-    scene: Option<String>,
-
-    /// Omit the audio track
-    #[arg(long)]
-    no_audio: bool,
-
-    /// Output video width (defaults to the configured canvas size, else 1280)
-    #[arg(long)]
-    width: Option<u32>,
-
-    /// Output video height (defaults to the configured canvas size, else 720)
-    #[arg(long)]
-    height: Option<u32>,
-
-    /// Output framerate
-    #[arg(long, default_value_t = 30)]
-    fps: u32,
-
-    /// Full export duration in seconds. If omitted, auto-detects from timeline length.
-    #[arg(long)]
-    duration: Option<f64>,
-
-    /// Seconds to hold the last frame after the last animation ends. Applied only when
-    /// --duration is omitted.
-    #[arg(long, default_value_t = animatix_render::encode::DEFAULT_HOLD_SECONDS)]
-    hold: f64,
-
-    /// Output filename
-    #[arg(short, long)]
-    output: Option<PathBuf>,
-
-    /// Draw per-node content bounding boxes for debugging
-    #[arg(long)]
-    debug_bounds: bool,
-
-    /// Maximum render threads (auto or a number)
-    #[arg(short = 'j', long, default_value = "auto")]
-    threads: export::MaxRenderThreads,
-
-    /// Video codec: auto, libx264, h264_nvenc, h264_vaapi, vp9
-    #[arg(long, default_value = "auto")]
-    codec: export::VideoCodec,
-
-    /// libx264 preset: ultrafast, superfast, veryfast, faster, fast, medium, slow, slower,
-    /// veryslow
-    #[arg(long, default_value = "medium")]
-    preset: export::H264Preset,
-
-    /// Named export preset (720p30, 1080p30, 1080p60, 4k30). Overrides
-    /// width/height/fps/codec/preset.
-    #[arg(long)]
-    export_preset: Option<String>,
-}
-
 #[derive(ClapParser, Debug)]
-#[command(author, version, about, long_about = "Animatix CLI Tool")]
+#[command(
+    author,
+    version,
+    about,
+    long_about = "Animatix CLI Tool",
+    disable_help_subcommand = true
+)]
 struct Args {
     /// Increase verbosity (-v for debug, -vv for trace)
     #[arg(short, long, action = clap::ArgAction::Count)]
@@ -155,159 +63,8 @@ enum Commands {
         #[arg(long, default_value = "narrated", value_parser = clap::builder::PossibleValuesParser::new(template_ids()))]
         template: String,
     },
-    /// Diagnose GPU, font, audio muxing, and MP4 encoder availability.
-    Doctor,
-    /// Export caption cues to an SRT or WebVTT file without rendering.
-    Subtitles {
-        input: PathBuf,
-        #[command(flatten)]
-        set: SetArgs,
-        /// Select a Captions actor by label.
-        #[arg(long)]
-        track: Option<String>,
-        /// Destination ending in .srt or .vtt.
-        #[arg(short, long)]
-        output: PathBuf,
-    },
-    /// Normalize transcript output from an external recognizer and apply optional corrections.
-    Transcript {
-        /// Whisper JSON, speech JSON, SRT, or WebVTT.
-        input: PathBuf,
-        /// JSON document with corrections by segment ID and word index.
-        #[arg(long)]
-        edits: Option<PathBuf>,
-        /// Destination .speech.json file.
-        #[arg(short, long)]
-        output: PathBuf,
-    },
-    /// Inspect the frame ranges and dependencies for incremental chapter video export.
-    #[cfg(feature = "video")]
-    ChapterPlan(commands::chapters::PlanArgs),
-    /// Export the timeline's mixed audio to M4A without rendering video frames.
-    #[cfg(feature = "video")]
-    Audio {
-        /// Input Animatix scene file (.amx).
-        input: PathBuf,
-        /// Audio duration in seconds; defaults to the video export duration.
-        #[arg(long)]
-        duration: Option<f64>,
-        /// Output M4A filename.
-        #[arg(short, long)]
-        output: PathBuf,
-    },
-    /// Print the scene table for a multi-scene file (name/start/duration/transitions)
-    Timeline {
-        /// The input Animatix scene file (.amx)
-        input: PathBuf,
-    },
-    /// Parse and display the AST for a given file
-    Ast {
-        /// The input Animatix scene file (.amx)
-        input: PathBuf,
-
-        /// Format AST output on a single line instead of pretty-printing
-        #[arg(short, long)]
-        compact: bool,
-
-        /// Print AST even if parsing errors occurred
-        #[arg(short, long)]
-        force: bool,
-    },
-
-    /// Inspect extension libraries and generated analyzer metadata
-    Plugin {
-        #[command(subcommand)]
-        command: PluginCommands,
-    },
-
-    /// Render a specific frame to an image file (PNG/WebP)
-    Image(ImageArgs),
-
-    /// Render a storyboard contact sheet or an interactive HTML review
-    Storyboard(commands::storyboard::StoryboardArgs),
-    /// Render a scene to a video file
-    #[cfg(feature = "video")]
-    Video(VideoArgs),
-    /// Render a scene to an animated GIF file
-    #[cfg(feature = "video")]
-    Gif {
-        /// The input Animatix scene file (.amx)
-        input: PathBuf,
-        #[command(flatten)]
-        set: SetArgs,
-
-        /// Output GIF width (defaults to the configured canvas size, else 640)
-        #[arg(long)]
-        width: Option<u32>,
-
-        /// Output GIF height (defaults to the configured canvas size, else 360)
-        #[arg(long)]
-        height: Option<u32>,
-
-        /// Output framerate
-        #[arg(long, default_value_t = 15)]
-        fps: u32,
-
-        /// Render duration in seconds. If omitted, auto-detects from timeline length.
-        #[arg(long)]
-        duration: Option<f64>,
-
-        /// Seconds to hold the last frame after the last animation ends. Applied only when
-        /// --duration is omitted.
-        #[arg(long, default_value_t = 1.0)]
-        hold: f64,
-
-        /// Output filename
-        #[arg(short, long)]
-        output: Option<PathBuf>,
-
-        /// Draw per-node content bounding boxes for debugging
-        #[arg(long)]
-        debug_bounds: bool,
-
-        /// Maximum render threads (auto or a number)
-        #[arg(short = 'j', long, default_value = "auto")]
-        threads: export::MaxRenderThreads,
-
-        /// Named export preset (720p30, 1080p30, 1080p60, 4k30). Overrides width/height/fps.
-        #[arg(long)]
-        export_preset: Option<String>,
-    },
-    /// Parse an .amx file and print build diagnostics
-    Check {
-        /// Path to the .amx file (use "-" for stdin)
-        file: String,
-        #[command(flatten)]
-        set: SetArgs,
-
-        /// Render sample frames (default: 0 seconds) to catch renderer bugs
-        #[arg(long)]
-        render_smoke: bool,
-
-        /// Smoke-test time in seconds on the document timeline (repeatable)
-        #[arg(long = "time", value_name = "SECONDS", requires = "render_smoke",
-              allow_negative_numbers = true, value_parser = commands::check::parse_sample_time)]
-        sample_times: Vec<f64>,
-
-        /// Output format (text or json)
-        #[arg(long, default_value = "text")]
-        format: OutputFormat,
-    },
-    /// Automatically audit a scene for layout, visibility, timing and ink defects
-    Audit {
-        #[command(flatten)]
-        args: commands::audit::AuditArgs,
-    },
-    /// Emit measured scene facts as JSON, with no rule verdicts
-    Measure {
-        #[command(flatten)]
-        args: commands::measure::MeasureArgs,
-    },
-    /// Compare or update visual regression baseline PNG snapshots
-    Baseline {
-        #[command(flatten)]
-        args: commands::baseline::BaselineArgs,
-    },
+    /// Diagnose GPU, font, audio muxing, and video encoder availability.
+    Doctor(commands::doctor::DoctorArgs),
     /// Format .amx files in-place
     Fmt {
         /// Files or directories to format (default: current directory)
@@ -322,44 +79,27 @@ enum Commands {
         #[arg(long, default_value_t = 2)]
         indent: usize,
     },
-    /// Run linter on .amx files
-    Lint {
-        /// Files or directories to lint (default: current directory)
-        #[arg(default_value = ".")]
-        paths: Vec<PathBuf>,
-
-        /// Output format
-        #[arg(long, default_value = "text")]
-        format: OutputFormat,
-
-        /// Treat warnings as errors
-        #[arg(long)]
-        deny_warnings: bool,
-
-        /// Path to .amx.toml config file
-        #[arg(long)]
-        config: Option<PathBuf>,
+    /// Parse, analyze, and optionally smoke-render .amx files or directories
+    Check(commands::check::CheckArgs),
+    /// Automatically audit a scene for layout, visibility, timing and ink defects
+    Audit {
+        #[command(flatten)]
+        args: commands::audit::AuditArgs,
     },
-}
-
-#[derive(Subcommand, Debug)]
-enum PluginCommands {
-    /// Load a native plugin and print its runtime descriptors as TOML
-    Describe {
-        /// Native plugin library to inspect
-        library: PathBuf,
-
-        /// Write the manifest to this path instead of stdout
-        #[arg(short, long)]
-        output: Option<PathBuf>,
-    },
+    /// Render a storyboard contact sheet or an interactive HTML review
+    Storyboard(commands::storyboard::StoryboardArgs),
+    /// Render a frame, video, or animated GIF (route by output extension)
+    Render(commands::render::RenderArgs),
+    /// Normalize transcripts, export subtitles, or mix narration audio
+    Narration(commands::narration::NarrationArgs),
 }
 
 fn main() {
+    let raw = normalize_argv(std::env::args_os().collect());
     #[cfg(feature = "video")]
-    let args = Args::parse();
+    let args = Args::parse_from(raw);
     #[cfg(not(feature = "video"))]
-    let args = parse_args_with_feature_help();
+    let args = parse_args_with_feature_help(raw);
 
     let filter = match args.verbose {
         0 => EnvFilter::new("warn"),
@@ -389,26 +129,106 @@ fn main() {
     dispatch(args.command, &extensions);
 }
 
+/// Route `render <input> -o <output>` into the explicit subcommand named by
+/// the output extension. Explicit `render image|video|gif` invocations pass
+/// through untouched.
+fn normalize_argv(mut args: Vec<OsString>) -> Vec<OsString> {
+    let Some(command_index) = top_level_command_index(&args) else {
+        return args;
+    };
+    if args[command_index] != "render" {
+        return args;
+    }
+    let Some(next) = args.get(command_index + 1).and_then(|arg| arg.to_str()) else {
+        return args;
+    };
+    if matches!(next, "image" | "video" | "gif") || next.starts_with('-') {
+        return args;
+    }
+    let input_like = next == "-"
+        || std::path::Path::new(next).extension().is_some_and(|ext| ext == "amx")
+        || std::path::Path::new(next).exists();
+    if !input_like {
+        return args;
+    }
+    let Some(extension) = output_extension(&args[command_index + 1..]) else {
+        eprintln!(
+            "error: `animatix render <input>` needs -o/--output ending in .png, .webp, .mp4, .webm, .mov, or .gif"
+        );
+        std::process::exit(2);
+    };
+    let subcommand = match extension.as_str() {
+        "png" | "webp" => "image",
+        "mp4" | "webm" | "mov" => "video",
+        "gif" => "gif",
+        other => {
+            eprintln!(
+                "error: unsupported render output extension '.{other}'; expected .png, .webp, .mp4, .webm, .mov, or .gif"
+            );
+            std::process::exit(2);
+        },
+    };
+    #[cfg(not(feature = "video"))]
+    if matches!(subcommand, "video" | "gif") {
+        print_video_feature_hint();
+        std::process::exit(2);
+    }
+    args.insert(command_index + 1, OsString::from(subcommand));
+    args
+}
+
+/// Index of the first non-flag argument, skipping the global `--plugin` value.
+fn top_level_command_index(args: &[OsString]) -> Option<usize> {
+    let mut index = 1;
+    while index < args.len() {
+        let arg = args[index].to_str()?;
+        if arg == "--plugin" {
+            index += 2;
+            continue;
+        }
+        if arg.starts_with("--plugin=") || arg == "--no-color" || arg.starts_with("-v") {
+            index += 1;
+            continue;
+        }
+        return (!arg.starts_with('-')).then_some(index);
+    }
+    None
+}
+
+fn output_extension(args: &[OsString]) -> Option<String> {
+    let mut index = 0;
+    while index < args.len() {
+        let arg = args[index].to_str()?;
+        let value = if arg == "-o" || arg == "--output" {
+            args.get(index + 1).and_then(|value| value.to_str())?
+        } else if let Some(value) = arg.strip_prefix("--output=") {
+            value
+        } else {
+            index += 1;
+            continue;
+        };
+        return std::path::Path::new(value)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(str::to_ascii_lowercase);
+    }
+    None
+}
+
 #[cfg(not(feature = "video"))]
-fn parse_args_with_feature_help() -> Args {
+fn parse_args_with_feature_help(raw: Vec<OsString>) -> Args {
     use clap::error::{ContextKind, ContextValue, ErrorKind};
     use clap::{CommandFactory, FromArgMatches};
 
     let mut command = Args::command();
-    let mut matches = match command.try_get_matches_from_mut(std::env::args_os()) {
+    let mut matches = match command.try_get_matches_from_mut(raw) {
         Ok(matches) => matches,
         Err(mut error) => {
-            let is_video_subcommand = matches!(
+            let video_subcommand = matches!(
                 error.get(ContextKind::InvalidSubcommand),
-                Some(ContextValue::String(name))
-                    if matches!(name.as_str(), "video" | "gif" | "audio" | "chapter-plan")
+                Some(ContextValue::String(name)) if matches!(name.as_str(), "video" | "gif" | "audio")
             );
-            // The same spelling may occur as an invalid nested subcommand.
-            if error.kind() == ErrorKind::InvalidSubcommand
-                && is_video_subcommand
-                && error.get(ContextKind::Usage)
-                    == Some(&ContextValue::StyledStr(command.render_usage()))
-            {
+            if error.kind() == ErrorKind::InvalidSubcommand && video_subcommand {
                 error.insert(
                     ContextKind::Suggested,
                     ContextValue::StyledStrs(vec![
@@ -423,27 +243,10 @@ fn parse_args_with_feature_help() -> Args {
         .unwrap_or_else(|error| error.format(&mut command).exit())
 }
 
-#[cfg(feature = "video")]
-fn dispatch_video(args: VideoArgs, extensions: &CliExtensions) {
-    commands::render::run_video(
-        &args.input,
-        args.scene.as_deref(),
-        args.no_audio,
-        args.width,
-        args.height,
-        args.fps,
-        args.duration,
-        args.hold,
-        args.output,
-        args.debug_bounds,
-        export::ExportSettings {
-            max_render_threads: args.threads,
-            video_codec: args.codec,
-            h264_preset: args.preset,
-        },
-        args.export_preset.as_deref(),
-        &args.set.overrides(),
-        extensions,
+#[cfg(not(feature = "video"))]
+fn print_video_feature_hint() {
+    eprintln!(
+        "error: this command requires the optional 'video' feature. Build it with 'nix develop --command cargo build -p animatix-cli --features video'."
     );
 }
 
@@ -452,20 +255,6 @@ fn exit_on_error(result: Result<(), String>) {
         tracing::error!("{error}");
         std::process::exit(1);
     }
-}
-
-fn dispatch_image(args: ImageArgs, extensions: &CliExtensions) {
-    commands::render::run_image(
-        &args.input,
-        args.width,
-        args.height,
-        args.time,
-        args.output,
-        args.debug_bounds,
-        args.grayscale,
-        &args.set.overrides(),
-        extensions,
-    );
 }
 
 fn dispatch(command: Commands, extensions: &CliExtensions) {
@@ -478,147 +267,29 @@ fn dispatch(command: Commands, extensions: &CliExtensions) {
                 .parse::<animatix_render::delivery::ProjectTemplate>()
                 .and_then(|template| template.create(&directory));
             match result {
-                Ok(scene) => println!("Created {}", scene.display()),
+                Ok(path) => println!("Created {} project in {}", template, path.display()),
                 Err(err) => {
-                    eprintln!("Could not create a project in {}: {err}", directory.display());
+                    error!("Could not create a project in {}: {err}", directory.display());
                     std::process::exit(1);
                 },
             }
         },
-        Commands::Doctor => {
-            if !animatix_render::delivery::print_doctor() {
+        Commands::Doctor(args) => {
+            if !commands::doctor::run(args) {
                 std::process::exit(1);
             }
         },
-        Commands::Subtitles {
-            input,
-            set,
-            track,
-            output,
-        } => {
-            exit_on_error(commands::subtitles::run(
-                &input,
-                &set.overrides(),
-                track.as_deref(),
-                &output,
-                extensions,
-            ));
-        },
-        Commands::Transcript {
-            input,
-            edits,
-            output,
-        } => exit_on_error(commands::transcript::run(&input, edits.as_deref(), &output)),
-        #[cfg(feature = "video")]
-        Commands::ChapterPlan(args) => {
-            if let Err(err) = commands::chapters::run_plan(args, extensions) {
-                error!("{err}");
-                std::process::exit(1);
-            }
-        },
-        #[cfg(feature = "video")]
-        Commands::Audio {
-            input,
-            duration,
-            output,
-        } => {
-            if let Err(err) = commands::chapters::run_audio(&input, duration, &output, extensions) {
-                error!("{err}");
-                std::process::exit(1);
-            }
-        },
-        Commands::Timeline { input } => {
-            commands::timeline::run(&input);
-        },
-
-        Commands::Ast {
-            input,
-            compact,
-            force,
-        } => {
-            commands::ast::run(&input, compact, force);
-        },
-
-        Commands::Plugin { command } => match command {
-            PluginCommands::Describe { library, output } => {
-                if let Err(e) = commands::plugin::run_describe(&library, output.as_deref()) {
-                    error!("{e}");
-                    std::process::exit(2);
-                }
-            },
-        },
-
-        Commands::Image(args) => dispatch_image(args, extensions),
-
-        #[cfg(feature = "video")]
-        Commands::Video(args) => dispatch_video(args, extensions),
-
-        #[cfg(feature = "video")]
-        Commands::Gif {
-            input,
-            width,
-            height,
-            fps,
-            duration,
-            hold,
-            output,
-            debug_bounds,
-            threads,
-            export_preset,
-            set,
-        } => {
-            commands::render::run_gif(
-                &input,
-                width,
-                height,
-                fps,
-                duration,
-                hold,
-                output,
-                debug_bounds,
-                threads,
-                export_preset.as_deref(),
-                &set.overrides(),
-                extensions,
-            );
-        },
-
+        Commands::Check(args) => commands::check::run(args, extensions),
+        Commands::Narration(args) => exit_on_error(commands::narration::run(args, extensions)),
+        Commands::Render(args) => commands::render::dispatch(args, extensions),
         Commands::Storyboard(args) => commands::storyboard::run(args, extensions),
-
-        Commands::Check {
-            file,
-            render_smoke,
-            sample_times,
-            format,
-            set,
-        } => {
-            let times = render_smoke.then_some(if sample_times.is_empty() {
-                &[0.0][..]
-            } else {
-                &sample_times
-            });
-            commands::check::run(&file, times, &format, &set.overrides(), extensions);
-        },
-
         Commands::Audit { args } => commands::audit::run(args, extensions),
-        Commands::Measure { args } => commands::measure::run(args, extensions),
-        Commands::Baseline { args } => commands::baseline::run(args, extensions),
-
         Commands::Fmt {
             paths,
             check,
             indent,
         } => {
             commands::fmt::run(&paths, check, indent);
-        },
-
-        Commands::Lint {
-            paths,
-            format,
-            deny_warnings,
-            config,
-        } => {
-            commands::lint::run(&paths, &format, deny_warnings, config.as_ref(), extensions);
         },
     }
 }

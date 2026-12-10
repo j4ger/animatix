@@ -8,7 +8,7 @@ use tracing::{error, warn};
 use crate::extensions::CliExtensions;
 
 #[derive(clap::Args, Debug, Clone)]
-pub(crate) struct SetArgs {
+pub struct SetArgs {
     /// Override a build-time variable: `--set NAME=VALUE` (repeatable).
     ///
     /// The value is parsed as an Animatix expression, so a template's own
