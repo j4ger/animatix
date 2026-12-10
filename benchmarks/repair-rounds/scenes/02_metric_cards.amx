@@ -1,0 +1,29 @@
+// Dashboard summary: three metric cards with counters and short captions.
+config { canvas: (1080, 600), bg: #f5f1e8, ease: in_out, tail: 0.9s }
+
+#0s
+  title: Text("Weekly operations"), at: (540, 70), font_size: 38, font_weight: 700, color: #1f2a30
+  subtitle: Text("Counts refresh after the nightly reconciliation"), at: (540, 116), font_size: 18, color: #5f6f78
+
+  card_a: Rect((260, 220)), at: (230, 340), corner_radius: 18, fill: #ffffff, stroke: #d8d1c3, stroke_width: 2
+  card_b: Rect((260, 220)), at: (540, 340), corner_radius: 18, fill: #ffffff, stroke: #d8d1c3, stroke_width: 2
+  card_c: Rect((260, 220)), at: (850, 340), corner_radius: 18, fill: #ffffff, stroke: #d8d1c3, stroke_width: 2
+
+  jobs_value: Counter(48), at: (230, 310), font_size: 64, font_weight: 700, color: #1f6f5c
+  jobs_label: Text("jobs shipped"), at: (230, 376), font_size: 20, color: #4f625c
+  jobs_delta: Text("+12 vs last week"), at: (230, 412), font_size: 15, color: #2f8f72
+
+  queue_value: Counter(7), at: (540, 310), font_size: 64, font_weight: 700, color: #8a4b1f
+  queue_label: Text("queued reviews"), at: (540, 376), font_size: 20, color: #6d5a4d
+  queue_delta: Text("-3 since Monday"), at: (540, 412), font_size: 15, color: #a36a3c
+
+  alerts_value: Counter(2), at: (850, 310), font_size: 64, font_weight: 700, color: #8f2d3c
+  alerts_label: Text("open alerts"), at: (850, 376), font_size: 20, color: #6f5156
+  alerts_delta: Text("both acknowledged"), at: (850, 412), font_size: 15, color: #b04a5a
+
+#>0.7s
+  jobs_value.value = 52 [1.2s]
+  queue_value.value = 4 [1.2s]
+#>0.4s
+  alerts_value.value = 1 [900ms]
+  alerts_delta.text = "one mitigated" [500ms]

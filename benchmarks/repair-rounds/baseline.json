@@ -1,0 +1,1027 @@
+{
+  "audit_args": [
+    "audit",
+    "<scene>",
+    "--tier",
+    "deep",
+    "--brief",
+    "--anchors",
+    "50",
+    "--run-dir",
+    "<tmp>"
+  ],
+  "benchmark": "repair-rounds",
+  "candidate_args": [
+    "--candidates"
+  ],
+  "candidate_note": "Only the overlap.undeclared case requests Info-level candidates; other cases leave candidate noise out of the brief.",
+  "cases": [
+    {
+      "actionable_fix_count": 1,
+      "actionable_fixes": [
+        {
+          "applicability": "maybe",
+          "code": "actor.clipped",
+          "kind": "reposition",
+          "target": "footnote"
+        }
+      ],
+      "brief_bytes": 2288,
+      "candidates": false,
+      "case_id": "actor_clipped_01",
+      "converged": true,
+      "defect_type": "actor.clipped",
+      "estimated_tokens": 632,
+      "evaluated_rounds": 2,
+      "expected_codes": [
+        "actor.clipped"
+      ],
+      "exposed_codes": [
+        "actor.clipped"
+      ],
+      "failure_reason": null,
+      "final_round": 2,
+      "final_status": "converged",
+      "first_round_exposed": true,
+      "first_round_observed_codes": [
+        "actor.clipped"
+      ],
+      "late_discovery": false,
+      "message_derived_fix_count": 0,
+      "message_derived_fixes": [],
+      "rollback_reason": null,
+      "rollback_restored": false,
+      "rollback_triggered": false,
+      "round_failed": 1,
+      "rounds": [
+        {
+          "anchors": 1,
+          "blocking": 1,
+          "blocking_codes": [
+            "actor.clipped"
+          ],
+          "brief_bytes": 1568,
+          "codes": [
+            "actor.clipped"
+          ],
+          "errors": 0,
+          "estimated_tokens": 404,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "fix_warnings",
+          "passed": false,
+          "round": 1,
+          "tier": "deep",
+          "warnings": 1
+        },
+        {
+          "anchors": 0,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 720,
+          "codes": [],
+          "errors": 0,
+          "estimated_tokens": 228,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 2,
+          "tier": "deep",
+          "warnings": 0
+        }
+      ],
+      "rounds_to_converge": 2,
+      "scene": "scenes/01_flow_pipeline.amx",
+      "surface_repair_findings": 1
+    },
+    {
+      "actionable_fix_count": 1,
+      "actionable_fixes": [
+        {
+          "applicability": "maybe",
+          "code": "actor.clipped",
+          "kind": "reposition",
+          "target": "headline"
+        }
+      ],
+      "brief_bytes": 2284,
+      "candidates": false,
+      "case_id": "actor_clipped_05",
+      "converged": true,
+      "defect_type": "actor.clipped",
+      "estimated_tokens": 631,
+      "evaluated_rounds": 2,
+      "expected_codes": [
+        "actor.clipped"
+      ],
+      "exposed_codes": [
+        "actor.clipped"
+      ],
+      "failure_reason": null,
+      "final_round": 2,
+      "final_status": "converged",
+      "first_round_exposed": true,
+      "first_round_observed_codes": [
+        "actor.clipped"
+      ],
+      "late_discovery": false,
+      "message_derived_fix_count": 0,
+      "message_derived_fixes": [],
+      "rollback_reason": null,
+      "rollback_restored": false,
+      "rollback_triggered": false,
+      "round_failed": 1,
+      "rounds": [
+        {
+          "anchors": 1,
+          "blocking": 1,
+          "blocking_codes": [
+            "actor.clipped"
+          ],
+          "brief_bytes": 1564,
+          "codes": [
+            "actor.clipped"
+          ],
+          "errors": 0,
+          "estimated_tokens": 403,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "fix_warnings",
+          "passed": false,
+          "round": 1,
+          "tier": "deep",
+          "warnings": 1
+        },
+        {
+          "anchors": 0,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 720,
+          "codes": [],
+          "errors": 0,
+          "estimated_tokens": 228,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 2,
+          "tier": "deep",
+          "warnings": 0
+        }
+      ],
+      "rounds_to_converge": 2,
+      "scene": "scenes/05_callout_card.amx",
+      "surface_repair_findings": 1
+    },
+    {
+      "actionable_fix_count": 1,
+      "actionable_fixes": [
+        {
+          "applicability": "maybe",
+          "code": "frame.blank",
+          "kind": "check_visibility",
+          "target": null
+        }
+      ],
+      "brief_bytes": 4520,
+      "candidates": false,
+      "case_id": "frame_blank_04",
+      "converged": true,
+      "defect_type": "frame.blank",
+      "estimated_tokens": 1222,
+      "evaluated_rounds": 2,
+      "expected_codes": [
+        "frame.blank"
+      ],
+      "exposed_codes": [
+        "actor.opacity-never-positive",
+        "frame.blank"
+      ],
+      "failure_reason": null,
+      "final_round": 2,
+      "final_status": "converged",
+      "first_round_exposed": true,
+      "first_round_observed_codes": [
+        "actor.opacity-never-positive",
+        "frame.blank"
+      ],
+      "late_discovery": false,
+      "message_derived_fix_count": 0,
+      "message_derived_fixes": [],
+      "rollback_reason": null,
+      "rollback_restored": false,
+      "rollback_triggered": false,
+      "round_failed": 1,
+      "rounds": [
+        {
+          "anchors": 9,
+          "blocking": 9,
+          "blocking_codes": [
+            "actor.opacity-never-positive",
+            "frame.blank"
+          ],
+          "brief_bytes": 3800,
+          "codes": [
+            "actor.opacity-never-positive",
+            "frame.blank"
+          ],
+          "errors": 0,
+          "estimated_tokens": 996,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "fix_warnings",
+          "passed": false,
+          "round": 1,
+          "tier": "deep",
+          "warnings": 9
+        },
+        {
+          "anchors": 0,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 720,
+          "codes": [],
+          "errors": 0,
+          "estimated_tokens": 226,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 2,
+          "tier": "deep",
+          "warnings": 0
+        }
+      ],
+      "rounds_to_converge": 2,
+      "scene": "scenes/04_data_chart.amx",
+      "surface_repair_findings": 1
+    },
+    {
+      "actionable_fix_count": 1,
+      "actionable_fixes": [
+        {
+          "applicability": "machine",
+          "code": "build.never-revealed",
+          "kind": "add_reveal",
+          "target": "ghost"
+        }
+      ],
+      "brief_bytes": 2268,
+      "candidates": false,
+      "case_id": "never_revealed_03",
+      "converged": true,
+      "defect_type": "build.never-revealed",
+      "estimated_tokens": 665,
+      "evaluated_rounds": 2,
+      "expected_codes": [
+        "build.never-revealed"
+      ],
+      "exposed_codes": [
+        "build.never-revealed"
+      ],
+      "failure_reason": null,
+      "final_round": 2,
+      "final_status": "converged",
+      "first_round_exposed": true,
+      "first_round_observed_codes": [
+        "build.never-revealed"
+      ],
+      "late_discovery": false,
+      "message_derived_fix_count": 0,
+      "message_derived_fixes": [],
+      "rollback_reason": null,
+      "rollback_restored": false,
+      "rollback_triggered": false,
+      "round_failed": 1,
+      "rounds": [
+        {
+          "anchors": 1,
+          "blocking": 1,
+          "blocking_codes": [
+            "build.never-revealed"
+          ],
+          "brief_bytes": 1548,
+          "codes": [
+            "build.never-revealed"
+          ],
+          "errors": 0,
+          "estimated_tokens": 436,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "fix_warnings",
+          "passed": false,
+          "round": 1,
+          "tier": "deep",
+          "warnings": 1
+        },
+        {
+          "anchors": 0,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 720,
+          "codes": [],
+          "errors": 0,
+          "estimated_tokens": 229,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 2,
+          "tier": "deep",
+          "warnings": 0
+        }
+      ],
+      "rounds_to_converge": 2,
+      "scene": "scenes/03_math_steps.amx",
+      "surface_repair_findings": 1
+    },
+    {
+      "actionable_fix_count": 0,
+      "actionable_fixes": [],
+      "brief_bytes": 1046,
+      "candidates": false,
+      "case_id": "opacity_never_positive_06",
+      "converged": false,
+      "defect_type": "actor.opacity-never-positive",
+      "estimated_tokens": 318,
+      "evaluated_rounds": 1,
+      "expected_codes": [
+        "actor.opacity-never-positive"
+      ],
+      "exposed_codes": [
+        "actor.opacity-never-positive"
+      ],
+      "failure_reason": "blocking findings remained after mechanical rules",
+      "final_round": 1,
+      "final_status": "failed",
+      "first_round_exposed": true,
+      "first_round_observed_codes": [
+        "actor.opacity-never-positive"
+      ],
+      "late_discovery": false,
+      "message_derived_fix_count": 0,
+      "message_derived_fixes": [],
+      "rollback_reason": null,
+      "rollback_restored": false,
+      "rollback_triggered": false,
+      "round_failed": 1,
+      "rounds": [
+        {
+          "anchors": 1,
+          "blocking": 1,
+          "blocking_codes": [
+            "actor.opacity-never-positive"
+          ],
+          "brief_bytes": 1046,
+          "codes": [
+            "actor.opacity-never-positive"
+          ],
+          "errors": 0,
+          "estimated_tokens": 318,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "fix_warnings",
+          "passed": false,
+          "round": 1,
+          "tier": "deep",
+          "warnings": 1
+        }
+      ],
+      "rounds_to_converge": null,
+      "scene": "scenes/06_timeline_beats.amx",
+      "surface_repair_findings": 1
+    },
+    {
+      "actionable_fix_count": 1,
+      "actionable_fixes": [
+        {
+          "applicability": "maybe",
+          "code": "overlap.undeclared",
+          "kind": "separate_or_waive",
+          "target": "diagram_block, diagram_label"
+        }
+      ],
+      "brief_bytes": 19110,
+      "candidates": true,
+      "case_id": "overlap_undeclared_03",
+      "converged": true,
+      "defect_type": "overlap.undeclared",
+      "estimated_tokens": 4864,
+      "evaluated_rounds": 3,
+      "expected_codes": [
+        "overlap.undeclared"
+      ],
+      "exposed_codes": [
+        "overlap.undeclared"
+      ],
+      "failure_reason": null,
+      "final_round": 3,
+      "final_status": "converged",
+      "first_round_exposed": false,
+      "first_round_observed_codes": [
+        "beat.static",
+        "beat.static-structural",
+        "keyframe.redundant",
+        "overlap.undeclared"
+      ],
+      "late_discovery": false,
+      "message_derived_fix_count": 0,
+      "message_derived_fixes": [],
+      "rollback_reason": null,
+      "rollback_restored": false,
+      "rollback_triggered": false,
+      "round_failed": null,
+      "rounds": [
+        {
+          "anchors": 18,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 6693,
+          "codes": [
+            "beat.static",
+            "beat.static-structural",
+            "keyframe.redundant",
+            "overlap.undeclared"
+          ],
+          "errors": 0,
+          "estimated_tokens": 1690,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 1,
+          "tier": "deep",
+          "warnings": 0
+        },
+        {
+          "anchors": 18,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 6692,
+          "codes": [
+            "beat.static",
+            "beat.static-structural",
+            "keyframe.redundant",
+            "overlap.undeclared"
+          ],
+          "errors": 0,
+          "estimated_tokens": 1690,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 2,
+          "tier": "deep",
+          "warnings": 0
+        },
+        {
+          "anchors": 17,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 5725,
+          "codes": [
+            "beat.static",
+            "beat.static-structural",
+            "keyframe.redundant"
+          ],
+          "errors": 0,
+          "estimated_tokens": 1484,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 3,
+          "tier": "deep",
+          "warnings": 0
+        }
+      ],
+      "rounds_to_converge": 3,
+      "scene": "scenes/03_math_steps.amx",
+      "surface_repair_findings": 1
+    },
+    {
+      "actionable_fix_count": 0,
+      "actionable_fixes": [],
+      "brief_bytes": 1787,
+      "candidates": false,
+      "case_id": "prop_undefined_01",
+      "converged": true,
+      "defect_type": "prop.undefined",
+      "estimated_tokens": 530,
+      "evaluated_rounds": 2,
+      "expected_codes": [
+        "build.error"
+      ],
+      "exposed_codes": [
+        "build.error"
+      ],
+      "failure_reason": null,
+      "final_round": 2,
+      "final_status": "converged",
+      "first_round_exposed": true,
+      "first_round_observed_codes": [
+        "build.error"
+      ],
+      "late_discovery": false,
+      "message_derived_fix_count": 1,
+      "message_derived_fixes": [
+        {
+          "code": "build.error",
+          "message": "Assignment property 'bogus_prop' on 'source_box' is not part of the current runtime assignment surface; ignoring this assignment.",
+          "target": null
+        }
+      ],
+      "rollback_reason": null,
+      "rollback_restored": false,
+      "rollback_triggered": false,
+      "round_failed": 1,
+      "rounds": [
+        {
+          "anchors": 1,
+          "blocking": 1,
+          "blocking_codes": [
+            "build.error"
+          ],
+          "brief_bytes": 1067,
+          "codes": [
+            "build.error"
+          ],
+          "errors": 1,
+          "estimated_tokens": 301,
+          "failed_stage": "build",
+          "gpu_unavailable": false,
+          "next_action": "fix_build",
+          "passed": false,
+          "round": 1,
+          "tier": "fast",
+          "warnings": 0
+        },
+        {
+          "anchors": 0,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 720,
+          "codes": [],
+          "errors": 0,
+          "estimated_tokens": 229,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 2,
+          "tier": "deep",
+          "warnings": 0
+        }
+      ],
+      "rounds_to_converge": 2,
+      "scene": "scenes/01_flow_pipeline.amx",
+      "surface_repair_findings": 1
+    },
+    {
+      "actionable_fix_count": 0,
+      "actionable_fixes": [],
+      "brief_bytes": 1784,
+      "candidates": false,
+      "case_id": "prop_undefined_05",
+      "converged": true,
+      "defect_type": "prop.undefined",
+      "estimated_tokens": 529,
+      "evaluated_rounds": 2,
+      "expected_codes": [
+        "build.error"
+      ],
+      "exposed_codes": [
+        "build.error"
+      ],
+      "failure_reason": null,
+      "final_round": 2,
+      "final_status": "converged",
+      "first_round_exposed": true,
+      "first_round_observed_codes": [
+        "build.error"
+      ],
+      "late_discovery": false,
+      "message_derived_fix_count": 1,
+      "message_derived_fixes": [
+        {
+          "code": "build.error",
+          "message": "Assignment property 'bogus_prop' on 'footer' is not part of the current runtime assignment surface; ignoring this assignment.",
+          "target": null
+        }
+      ],
+      "rollback_reason": null,
+      "rollback_restored": false,
+      "rollback_triggered": false,
+      "round_failed": 1,
+      "rounds": [
+        {
+          "anchors": 1,
+          "blocking": 1,
+          "blocking_codes": [
+            "build.error"
+          ],
+          "brief_bytes": 1063,
+          "codes": [
+            "build.error"
+          ],
+          "errors": 1,
+          "estimated_tokens": 300,
+          "failed_stage": "build",
+          "gpu_unavailable": false,
+          "next_action": "fix_build",
+          "passed": false,
+          "round": 1,
+          "tier": "fast",
+          "warnings": 0
+        },
+        {
+          "anchors": 0,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 721,
+          "codes": [],
+          "errors": 0,
+          "estimated_tokens": 229,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 2,
+          "tier": "deep",
+          "warnings": 0
+        }
+      ],
+      "rounds_to_converge": 2,
+      "scene": "scenes/05_callout_card.amx",
+      "surface_repair_findings": 1
+    },
+    {
+      "actionable_fix_count": 0,
+      "actionable_fixes": [],
+      "brief_bytes": 1768,
+      "candidates": false,
+      "case_id": "syntax_error_01",
+      "converged": true,
+      "defect_type": "syntax.error",
+      "estimated_tokens": 522,
+      "evaluated_rounds": 2,
+      "expected_codes": [
+        "build.error"
+      ],
+      "exposed_codes": [
+        "build.error"
+      ],
+      "failure_reason": null,
+      "final_round": 2,
+      "final_status": "converged",
+      "first_round_exposed": true,
+      "first_round_observed_codes": [
+        "build.error"
+      ],
+      "late_discovery": false,
+      "message_derived_fix_count": 1,
+      "message_derived_fixes": [
+        {
+          "code": "build.error",
+          "message": "Error: parse error at 2:9: expected property, found '{'",
+          "target": null
+        }
+      ],
+      "rollback_reason": null,
+      "rollback_restored": false,
+      "rollback_triggered": false,
+      "round_failed": 1,
+      "rounds": [
+        {
+          "anchors": 1,
+          "blocking": 1,
+          "blocking_codes": [
+            "build.error"
+          ],
+          "brief_bytes": 1048,
+          "codes": [
+            "build.error"
+          ],
+          "errors": 1,
+          "estimated_tokens": 295,
+          "failed_stage": "build",
+          "gpu_unavailable": false,
+          "next_action": "fix_build",
+          "passed": false,
+          "round": 1,
+          "tier": "fast",
+          "warnings": 0
+        },
+        {
+          "anchors": 0,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 720,
+          "codes": [],
+          "errors": 0,
+          "estimated_tokens": 227,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 2,
+          "tier": "deep",
+          "warnings": 0
+        }
+      ],
+      "rounds_to_converge": 2,
+      "scene": "scenes/01_flow_pipeline.amx",
+      "surface_repair_findings": 1
+    },
+    {
+      "actionable_fix_count": 1,
+      "actionable_fixes": [
+        {
+          "applicability": "maybe",
+          "code": "text.occluded",
+          "kind": "reposition_or_zorder",
+          "target": "step_one_caption"
+        }
+      ],
+      "brief_bytes": 2582,
+      "candidates": false,
+      "case_id": "text_occluded_03",
+      "converged": true,
+      "defect_type": "text.occluded",
+      "estimated_tokens": 740,
+      "evaluated_rounds": 2,
+      "expected_codes": [
+        "text.occluded"
+      ],
+      "exposed_codes": [
+        "text.occluded"
+      ],
+      "failure_reason": null,
+      "final_round": 2,
+      "final_status": "converged",
+      "first_round_exposed": true,
+      "first_round_observed_codes": [
+        "text.occluded"
+      ],
+      "late_discovery": false,
+      "message_derived_fix_count": 0,
+      "message_derived_fixes": [],
+      "rollback_reason": null,
+      "rollback_restored": false,
+      "rollback_triggered": false,
+      "round_failed": 1,
+      "rounds": [
+        {
+          "anchors": 1,
+          "blocking": 1,
+          "blocking_codes": [
+            "text.occluded"
+          ],
+          "brief_bytes": 1275,
+          "codes": [
+            "text.occluded"
+          ],
+          "errors": 0,
+          "estimated_tokens": 366,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "fix_warnings",
+          "passed": false,
+          "round": 1,
+          "tier": "deep",
+          "warnings": 1
+        },
+        {
+          "anchors": 1,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 1307,
+          "codes": [
+            "text.occluded"
+          ],
+          "errors": 0,
+          "estimated_tokens": 374,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 2,
+          "tier": "deep",
+          "warnings": 0
+        }
+      ],
+      "rounds_to_converge": 2,
+      "scene": "scenes/03_math_steps.amx",
+      "surface_repair_findings": 1
+    },
+    {
+      "actionable_fix_count": 1,
+      "actionable_fixes": [
+        {
+          "applicability": "maybe",
+          "code": "text.overflow",
+          "kind": "resize_or_wrap",
+          "target": "title"
+        }
+      ],
+      "brief_bytes": 2030,
+      "candidates": false,
+      "case_id": "text_overflow_02",
+      "converged": true,
+      "defect_type": "text.overflow",
+      "estimated_tokens": 603,
+      "evaluated_rounds": 2,
+      "expected_codes": [
+        "text.overflow"
+      ],
+      "exposed_codes": [
+        "text.overflow"
+      ],
+      "failure_reason": null,
+      "final_round": 2,
+      "final_status": "converged",
+      "first_round_exposed": true,
+      "first_round_observed_codes": [
+        "text.overflow"
+      ],
+      "late_discovery": false,
+      "message_derived_fix_count": 0,
+      "message_derived_fixes": [],
+      "rollback_reason": null,
+      "rollback_restored": false,
+      "rollback_triggered": false,
+      "round_failed": 1,
+      "rounds": [
+        {
+          "anchors": 1,
+          "blocking": 1,
+          "blocking_codes": [
+            "text.overflow"
+          ],
+          "brief_bytes": 1309,
+          "codes": [
+            "text.overflow"
+          ],
+          "errors": 0,
+          "estimated_tokens": 375,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "fix_warnings",
+          "passed": false,
+          "round": 1,
+          "tier": "deep",
+          "warnings": 1
+        },
+        {
+          "anchors": 0,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 721,
+          "codes": [],
+          "errors": 0,
+          "estimated_tokens": 228,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 2,
+          "tier": "deep",
+          "warnings": 0
+        }
+      ],
+      "rounds_to_converge": 2,
+      "scene": "scenes/02_metric_cards.amx",
+      "surface_repair_findings": 1
+    },
+    {
+      "actionable_fix_count": 1,
+      "actionable_fixes": [
+        {
+          "applicability": "maybe",
+          "code": "text.overflow",
+          "kind": "resize_or_wrap",
+          "target": "title"
+        }
+      ],
+      "brief_bytes": 2853,
+      "candidates": false,
+      "case_id": "text_overflow_04",
+      "converged": true,
+      "defect_type": "text.overflow",
+      "estimated_tokens": 773,
+      "evaluated_rounds": 2,
+      "expected_codes": [
+        "text.overflow"
+      ],
+      "exposed_codes": [
+        "actor.clipped",
+        "text.overflow"
+      ],
+      "failure_reason": null,
+      "final_round": 2,
+      "final_status": "converged",
+      "first_round_exposed": true,
+      "first_round_observed_codes": [
+        "actor.clipped",
+        "text.overflow"
+      ],
+      "late_discovery": false,
+      "message_derived_fix_count": 0,
+      "message_derived_fixes": [],
+      "rollback_reason": null,
+      "rollback_restored": false,
+      "rollback_triggered": false,
+      "round_failed": 1,
+      "rounds": [
+        {
+          "anchors": 2,
+          "blocking": 2,
+          "blocking_codes": [
+            "actor.clipped",
+            "text.overflow"
+          ],
+          "brief_bytes": 2132,
+          "codes": [
+            "actor.clipped",
+            "text.overflow"
+          ],
+          "errors": 0,
+          "estimated_tokens": 545,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "fix_warnings",
+          "passed": false,
+          "round": 1,
+          "tier": "deep",
+          "warnings": 2
+        },
+        {
+          "anchors": 0,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 721,
+          "codes": [],
+          "errors": 0,
+          "estimated_tokens": 228,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 2,
+          "tier": "deep",
+          "warnings": 0
+        }
+      ],
+      "rounds_to_converge": 2,
+      "scene": "scenes/04_data_chart.amx",
+      "surface_repair_findings": 1
+    }
+  ],
+  "defect_classes": [
+    "actor.clipped",
+    "actor.opacity-never-positive",
+    "build.never-revealed",
+    "frame.blank",
+    "overlap.undeclared",
+    "prop.undefined",
+    "syntax.error",
+    "text.occluded",
+    "text.overflow"
+  ],
+  "description": "Deterministic defect injection and pure-rule repair baseline for animatix audit --tier deep --brief.",
+  "max_rounds": 3,
+  "metrics": {
+    "actionable_surfaced_findings": 8,
+    "converged_cases": 11,
+    "convergence_rate": 0.9167,
+    "defect_coverage": {
+      "actor.clipped": 2,
+      "actor.opacity-never-positive": 1,
+      "build.never-revealed": 1,
+      "frame.blank": 1,
+      "overlap.undeclared": 1,
+      "prop.undefined": 2,
+      "syntax.error": 1,
+      "text.occluded": 1,
+      "text.overflow": 2
+    },
+    "first_round_exposure_rate": 0.9167,
+    "late_discovery_cases": 0,
+    "late_discovery_denominator": 11,
+    "late_discovery_rate": 0.0,
+    "max_rounds": 3,
+    "mean_convergence_rounds": 2.0909,
+    "message_derived_fix_count": 3,
+    "observable_token_cost": {
+      "mean_brief_bytes_per_case": 3693.33,
+      "mean_estimated_tokens_per_case": 1002.42,
+      "total_brief_bytes": 44320,
+      "total_estimated_tokens": 12029
+    },
+    "rule_actionability_rate": 0.6667,
+    "surface_repair_findings": 12,
+    "total_cases": 12
+  },
+  "schema_version": 1
+}

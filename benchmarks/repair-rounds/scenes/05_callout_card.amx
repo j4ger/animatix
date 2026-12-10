@@ -1,0 +1,24 @@
+// Labeled callout card with a title column and a corner badge.
+config { canvas: (960, 600), bg: #eef2f4, ease: in_out, tail: 0.8s }
+
+#0s
+  headline: Text("How the repair loop runs"), at: (480, 84), font_size: 32, font_weight: 700, color: #17262e
+
+  card: Group, at: (480, 320) {
+    panel: Rect((620, 320)), at: (0, 0), corner_radius: 22, fill: #ffffff, stroke: #c9d5da, stroke_width: 2
+    accent: Rect((12, 320)), at: (-304, 0), corner_radius: 6, fill: #2f7f8f
+    body: Col, at: (-268, -118), size: (420, 240), gap: 12 {
+      eyebrow: Text("MECHANICAL REPAIR"), font_size: 14, font_weight: 700, letter_spacing: 1.6, color: #2f7f8f
+      title: Text("Audit, apply, re-audit"), font_size: 30, font_weight: 700, color: #17262e
+      detail: Text("Each round reads the audit brief and applies only deterministic edits, then records whether the scene converged."), font_size: 17, color: #4d5f68
+    }
+    badge: Circle(40), at: (246, -112), fill: #f0b429
+    badge_label: Text("NEW"), at: (246, -112), font_size: 14, font_weight: 700, color: #4a3405
+    footer: Text("No model calls. No wall-clock state."), at: (42, 118), font_size: 16, color: #6b7d86
+  }
+
+  footnote: Text("The loop stops after three rounds or the first clean audit."), at: (480, 536), font_size: 16, color: #5d6f78
+
+#>0.7s
+  card.panel.stroke = #9fbec8 [800ms]
+  footnote.color = #354951 [700ms]
