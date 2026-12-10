@@ -17,7 +17,7 @@
 //!
 //! ```bash
 //! animatix check demo.amx --plugin demo.amx-plugin.toml
-//! animatix plugin describe target/debug/libanimatix_plugin_demo.so
+//! cargo run -p animatix-plugin-tooling -- describe target/debug/libanimatix_plugin_demo.so
 //! ```
 
 use std::ffi::{c_char, c_void};

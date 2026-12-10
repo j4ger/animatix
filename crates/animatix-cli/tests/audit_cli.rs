@@ -51,7 +51,7 @@ fn audit_json_shape_and_default_exit_zero() {
     // `ghost` is declared before the first keyframe and never revealed, so the
     // build layer produces a never-revealed warning. Structural audit must
     // surface it and still exit 0 under the default '--fail-on error'.
-    let (_project, input) = temp_project(
+    let (project, input) = temp_project(
         "json",
         "#0s\nghost: Text, text: \"hidden\", at: (10, 10)\n#1s\nfade_in(target: ghost, duration: 100ms)\n",
     );
@@ -63,7 +63,9 @@ fn audit_json_shape_and_default_exit_zero() {
             "json",
             "--tier",
             "fast",
+            "--run-dir",
         ])
+        .arg(project.path().join("runs"))
         .output()
         .expect("run audit");
     assert_eq!(
@@ -131,6 +133,8 @@ fn site_audit_renders_rest_probes_between_report_samples() {
             "--frames-dir",
         ])
         .arg(&frames)
+        .arg("--run-dir")
+        .arg(project.path().join("runs"))
         .output()
         .expect("run site audit");
     assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
@@ -143,7 +147,7 @@ fn site_audit_renders_rest_probes_between_report_samples() {
 
 #[test]
 fn audit_fail_on_warning_exits_one_but_never_exits_zero() {
-    let (_project, input) = temp_project(
+    let (project, input) = temp_project(
         "exit",
         "#0s\nghost: Text, text: \"hidden\", at: (10, 10)\n#1s\nfade_in(target: ghost, duration: 100ms)\n",
     );
@@ -159,7 +163,9 @@ fn audit_fail_on_warning_exits_one_but_never_exits_zero() {
             "fast",
             "--fail-on",
             "warning",
+            "--run-dir",
         ])
+        .arg(project.path().join("runs"))
         .output()
         .expect("run strict audit");
     assert_eq!(strict.status.code(), Some(1), "warnings must fail under --fail-on warning");
@@ -174,7 +180,9 @@ fn audit_fail_on_warning_exits_one_but_never_exits_zero() {
             "fast",
             "--fail-on",
             "never",
+            "--run-dir",
         ])
+        .arg(project.path().join("runs"))
         .output()
         .expect("run relaxed audit");
     assert_eq!(relaxed.status.code(), Some(0), "warnings must never fail under --fail-on never");
@@ -307,7 +315,7 @@ fn facts_only_reports_one_build_and_target_scenes() {
 
 #[test]
 fn audit_brief_output_format() {
-    let (_project, input) = temp_project(
+    let (project, input) = temp_project(
         "brief",
         "#0s\nactor1: Rect, at: (0,0), size: (10,10)\nactor2: Rect, at: (0,0), size: (10,10)\n",
     );
@@ -320,7 +328,9 @@ fn audit_brief_output_format() {
             "json",
             "--tier",
             "fast",
+            "--run-dir",
         ])
+        .arg(project.path().join("runs"))
         .output()
         .expect("run audit");
     let json = parse_stdout_json(&output);
@@ -337,7 +347,7 @@ fn audit_brief_output_format() {
 
 #[test]
 fn audit_fail_on_warning_for_overlap() {
-    let (_project, input) = temp_project(
+    let (project, input) = temp_project(
         "overlap",
         "#0s\nactor1: Rect, at: (0,0), size: (10,10)\nactor2: Rect, at: (0,0), size: (10,10)\n",
     );
@@ -349,7 +359,9 @@ fn audit_fail_on_warning_for_overlap() {
             "fast",
             "--fail-on",
             "warning",
+            "--run-dir",
         ])
+        .arg(project.path().join("runs"))
         .output()
         .expect("run audit");
     assert_eq!(
@@ -361,7 +373,7 @@ fn audit_fail_on_warning_for_overlap() {
 
 #[test]
 fn audit_marker_waiver_end_to_end() {
-    let (_project, input) = temp_project(
+    let (project, input) = temp_project(
         "waiver",
         "#0s\n// layout: allow-overlap - test\nactor1: Rect, at: (0,0), size: (10,10)\nactor2: Rect, at: (0,0), size: (10,10)\n",
     );
@@ -373,7 +385,9 @@ fn audit_marker_waiver_end_to_end() {
             "json",
             "--tier",
             "fast",
+            "--run-dir",
         ])
+        .arg(project.path().join("runs"))
         .output()
         .expect("run audit");
     let json = parse_stdout_json(&output);
@@ -388,7 +402,7 @@ fn audit_marker_waiver_end_to_end() {
 
 #[test]
 fn audit_render_never_no_missing_actors() {
-    let (_project, input) =
+    let (project, input) =
         temp_project("missing", "#0s\nactor1: Text, text: \"missing-ink\", at: (0,0)\n");
     let output = Command::new(target_bin())
         .args([
@@ -398,7 +412,9 @@ fn audit_render_never_no_missing_actors() {
             "json",
             "--tier",
             "fast",
+            "--run-dir",
         ])
+        .arg(project.path().join("runs"))
         .output()
         .expect("run audit");
     let json = parse_stdout_json(&output);
@@ -414,7 +430,7 @@ fn audit_render_never_no_missing_actors() {
 
 #[test]
 fn audit_times_sampling() {
-    let (_project, input) = temp_project(
+    let (project, input) = temp_project(
         "times",
         "#0s\nactor1: Rect, at: (0,0), size: (10,10)\n#1s\nactor1: Rect, at: (20,20), size: (10,10)\n",
     );
@@ -428,7 +444,9 @@ fn audit_times_sampling() {
             "fast",
             "--times",
             "0,1",
+            "--run-dir",
         ])
+        .arg(project.path().join("runs"))
         .output()
         .expect("run audit");
     let json = parse_stdout_json(&output);
@@ -444,11 +462,21 @@ fn audit_times_sampling() {
 
 #[test]
 fn measure_json_findings_empty() {
-    let (_project, input) = temp_project("empty", "#0s\nactor1: Rect, at: (0,0), size: (10,10)\n");
+    let (project, input) = temp_project("empty", "#0s\nactor1: Rect, at: (0,0), size: (10,10)\n");
     let output = Command::new(target_bin())
-        .args(["measure", input.to_str().unwrap(), "--format", "json"])
+        .arg("audit")
+        .arg(&input)
+        .args([
+            "--facts-only",
+            "--tier",
+            "fast",
+            "--format",
+            "json",
+            "--run-dir",
+        ])
+        .arg(project.path().join("runs"))
         .output()
-        .expect("run measure");
+        .expect("run facts audit");
     let json = parse_stdout_json(&output);
     assert_eq!(json["kind"], "audit.facts");
     assert!(json["findings"].as_array().unwrap().is_empty());
@@ -456,7 +484,7 @@ fn measure_json_findings_empty() {
 
 #[test]
 fn display_size_is_a_measurement_and_a_separate_audit_candidate() {
-    let (_project, input) = temp_project(
+    let (project, input) = temp_project(
         "display-text",
         r#"
 config { canvas_size: (1280, 720), duration: 1 }
@@ -465,10 +493,13 @@ small: Text, text: "x = 2", at: (400, 350), font_size: 16, role: "note"
 large: Text, text: "Readable", at: (800, 350), font_size: 54
 "#,
     );
-    let run = |verb| {
-        let output = Command::new(target_bin())
-            .arg(verb)
-            .arg(&input)
+    let run = |facts_only: bool| {
+        let mut command = Command::new(target_bin());
+        command.arg("audit").arg(&input);
+        if facts_only {
+            command.arg("--facts-only");
+        }
+        let output = command
             .args([
                 "--times",
                 "0.5",
@@ -478,14 +509,20 @@ large: Text, text: "Readable", at: (800, 350), font_size: 54
                 "json",
                 "--tier",
                 "fast",
+                "--run-dir",
             ])
+            .arg(project.path().join(if facts_only {
+                "runs-facts"
+            } else {
+                "runs-audit"
+            }))
             .output()
             .expect("review command should run");
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         parse_stdout_json(&output)
     };
 
-    let measure = run("measure");
+    let measure = run(true);
     assert!(measure["findings"].as_array().unwrap().is_empty());
     let samples = measure["frames"][0]["actors"].as_array().unwrap();
     let small = samples.iter().find(|actor| actor["label"] == "small").unwrap();
@@ -495,7 +532,7 @@ large: Text, text: "Readable", at: (800, 350), font_size: 54
     assert_eq!(measured["role"], "note");
     assert!(measured_height > 0.0 && measured_height < 6.0);
 
-    let audit = run("audit");
+    let audit = run(false);
     let candidates: Vec<_> = audit["findings"]
         .as_array()
         .unwrap()

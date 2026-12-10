@@ -222,12 +222,12 @@ callable, a `demo::throb(target, duration, strength)` inert plan callable,
 a typed service, and a plugin-authored `Pixelate` effect. Its source example is
 `crates/animatix-plugin-demo/demo.amx`.
 
-`animatix plugin describe` reads the runtime descriptors and emits the same
+`animatix-plugin describe` reads the runtime descriptors and emits the same
 manifest schema used by the analyzer and LSP:
 
 ```sh
 cargo build -p animatix-plugin-demo
-animatix plugin describe target/debug/libanimatix_plugin_demo.so \
+cargo run -p animatix-plugin-tooling -- describe target/debug/libanimatix_plugin_demo.so \
   --output crates/animatix-plugin-demo/demo.amx-plugin.toml
 animatix check crates/animatix-plugin-demo/demo.amx \
   --plugin crates/animatix-plugin-demo/demo.amx-plugin.toml

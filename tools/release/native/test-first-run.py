@@ -95,10 +95,10 @@ def verify(package, project, version, env):
     def rgb(image):
         return run("ffmpeg", "-v", "error", "-i", image, "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
 
-    run("animatix", "image", str(reference), "--time", "4", "--output", "backdrop-reference.png")
+    run("animatix", "render", "image", str(reference), "--time", "4", "--output", "backdrop-reference.png")
     background = rgb("backdrop-reference.png")
     for time, image in [("4", "preview.png"), ("8.5", "preview-last-cue.png")]:
-        run("animatix", "image", scene, "--time", time, "--output", image)
+        run("animatix", "render", "image", scene, "--time", time, "--output", image)
         pixels = rgb(image)
         if len(pixels) != 640 * 360 * 3 or len(background) != len(pixels):
             raise ValueError(f"starter preview has unexpected dimensions at {time}s")
@@ -110,7 +110,7 @@ def verify(package, project, version, env):
             if pixels[left] != background[left] or pixels[right] != background[right]:
                 raise ValueError(f"starter content touches the canvas edge at {time}s")
 
-    run("animatix", "video", scene, "--fps", "10", "--threads", "1", "--hold", "0", "--codec", "libx264", "--output", "narrated.mp4")
+    run("animatix", "render", "video", scene, "--fps", "10", "--threads", "1", "--hold", "0", "--codec", "libx264", "--output", "narrated.mp4")
     probe = run("ffprobe", "-v", "error", "-count_frames", "-show_streams", "-show_format", "-of", "json", "narrated.mp4")
     (project / "mp4-probe.json").write_bytes(probe)
     metadata = json.loads(probe)

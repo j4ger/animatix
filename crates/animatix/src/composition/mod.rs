@@ -74,7 +74,7 @@ pub struct Composition {
 
 /// Read-only summary of a composition's scene graph — the data a human (or
 /// tooling) needs to answer "what plays when, and how do scenes connect".
-/// Powers the `animatix timeline` command and composition unit tests.
+/// Powers the scene table in audit facts and composition unit tests.
 #[derive(Clone, Debug)]
 pub struct CompositionSummary {
     /// Scenes in walk order: (name, start_time_s, duration_s, explicit_duration_s).

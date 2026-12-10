@@ -5,7 +5,7 @@
 //! 60-actor scene; this driver measures the *whole export frame pipeline* on
 //! a real `.amx` project — module load, `Timeline` build, per-frame
 //! evaluation, vello encoding, wgpu render, and CPU readback — through
-//! [`OffscreenRenderer`], which is exactly what `animatix image` / video
+//! [`OffscreenRenderer`], which is exactly what `animatix render image` / video
 //! export drive. GPU-side memory lives in the driver, not the Rust heap, so
 //! dhat sees only the CPU churn we can fix.
 //!

@@ -137,6 +137,6 @@ available.
 
 ```sh
 bin/animatix doctor
-bin/animatix image scene.amx --time 0 -o preview.png
-bin/animatix video scene.amx -o output.mp4
+bin/animatix render image scene.amx --time 0 -o preview.png
+bin/animatix render video scene.amx -o output.mp4
 ```

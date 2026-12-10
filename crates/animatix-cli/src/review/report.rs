@@ -8,7 +8,7 @@ use super::rule_meta::AuditTier;
 use super::run_state::{BestRound, RunOutcome};
 use super::types::{
     Detail, FailOn, FixHint, PipelineCounters, RenderFacts, RenderStatus, RuleIssue, Severity,
-    SuppressedFinding,
+    SuppressedFinding, VerifyFramesOutcome,
 };
 
 const DOC_HINT: &str = "docs/audit.md";
@@ -54,6 +54,19 @@ fn suppressed_json(finding: &SuppressedFinding) -> serde_json::Value {
     })
 }
 
+fn verify_frames_json(outcome: &VerifyFramesOutcome) -> serde_json::Value {
+    serde_json::json!({
+        "status": if outcome.error.is_some() { "failed" } else { "passed" },
+        "receipt_path": outcome.receipt_path.display().to_string(),
+        "output_dir": outcome.output_dir.display().to_string(),
+        "fps": outcome.fps,
+        "frame_count": outcome.frames.len(),
+        "plan_sha256": outcome.plan_sha256,
+        "frames": outcome.frames,
+        "error": outcome.error,
+    })
+}
+
 /// A complete audit run.
 pub(crate) struct AuditReport {
     /// Input path as given on the command line.
@@ -79,6 +92,8 @@ pub(crate) struct AuditReport {
     pub storyboard: Option<PathBuf>,
     pub delta: Option<crate::review::delta::DeltaReport>,
     pub budget: Option<crate::review::budget::BudgetReport>,
+    /// Frame-evidence capture requested with `--verify-frames`.
+    pub verify_frames: Option<VerifyFramesOutcome>,
 }
 
 impl AuditReport {
@@ -119,6 +134,9 @@ impl AuditReport {
 
     /// Concise machine/agent directive for the next repair step.
     pub(crate) fn next_action(&self) -> &'static str {
+        if self.failed_stage == Some("verify_frames") {
+            return "fix_verify_frames";
+        }
         if self.failed_stage.is_some() {
             return "fix_build";
         }
@@ -250,6 +268,7 @@ impl AuditReport {
                 })).collect::<Vec<_>>(),
                 "updated": b.updated,
             })),
+            "verify_frames": self.verify_frames.as_ref().map(verify_frames_json),
         })
     }
 
@@ -345,6 +364,7 @@ impl AuditReport {
                 })).collect::<Vec<_>>(),
                 "updated": b.updated,
             })),
+            "verify_frames": self.verify_frames.as_ref().map(verify_frames_json),
         })
     }
 
@@ -367,6 +387,18 @@ impl AuditReport {
         );
         if let Some(stage) = self.failed_stage {
             println!("failed_stage: {stage}");
+        }
+        if let Some(verify) = &self.verify_frames {
+            match &verify.error {
+                Some(error) => println!("verify_frames: failed ({error})"),
+                None => println!(
+                    "verify_frames: {} frame(s) at {} fps -> {}",
+                    verify.frames.len(),
+                    verify.fps,
+                    verify.output_dir.display()
+                ),
+            }
+            println!("verify_frames_receipt: {}", verify.receipt_path.display());
         }
         println!(
             "summary: {} error(s), {} warning(s), {} info(s), {} skipped, {} waived, {} suppressed",
@@ -782,6 +814,7 @@ mod tests {
             storyboard: None,
             delta: None,
             budget: None,
+            verify_frames: None,
         }
     }
 

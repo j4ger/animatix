@@ -28,7 +28,7 @@ Animatix 采用「视觉优先」的设计，将 Remotion `still` / Manim MCP �
     - **观察候选**（如 `overlap.undeclared`、`actor.clipped`、`text.overflow`）：结合证据裁切图 (`crop_path`) 与源码位置定位。
 4. **意图声明（源码标记）**：只有在**开发者目视确认某处重叠或溢出是刻意设计**之后，才在对应的 actor 声明前添加 `// layout: allow-* - <原因>`。
     - **标记的作用是「让下次报告更干净」，绝不是「为了让门禁满意而猜标记」。**
-5. **基线回归与增量审计**：使用 `animatix baseline <file>` 防护。在人工确认变更符合意图后执行 `animatix baseline <file> --update`。通过 `--delta` 模式，在审计时只关注新增的问题。
+5. **基线回归与增量审计**：使用 `cargo xtask baseline <file>` 防护。在人工确认变更符合意图后执行 `cargo xtask baseline <file> --update`。通过 `--delta` 模式，在审计时只关注新增的问题。
 
 ### 修改已有场景
 
@@ -43,7 +43,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 ```
 
 退出码仍应检查；不要把无法运行的报告当作有效基线。需要放大时用
-`animatix image scene.amx --time <t> -o target/review/frame.png`。
+`animatix render image scene.amx --time <t> -o target/review/frame.png`。
 
 ### 常见源码问题
 
@@ -59,17 +59,17 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 | 命令 | 职责 | 关键 Flags |
 |---|---|---|
-| `check` / `lint` | 解析/构建诊断与静态 lint | - |
-| `measure` | 纯事实 JSON | `--display-width`，`kind: "measure"` |
-| `audit` | 事实 + 缺陷 + 有界 anchors | `--policy`, `--anchors`, `--candidates`, `--evidence`, `--delta`, `--budget`, `--fail-on` |
+| `check` | 解析/构建诊断与静态 lint | `--render-smoke`, `--config` |
+| `audit` | 事实 + 缺陷 + 有界 anchors | `--tier`, `--facts-only`, `--run-dir`, `--verify-frames`, `--policy`, `--anchors`, `--candidates`, `--evidence`, `--delta`, `--budget`, `--fail-on` |
 | `storyboard` | 节拍感知 contact sheet | `--cols`, `--times`, `--max-frames`, `--compare`, `--scene`, `--transition-from`, `--cuts`, `--fps`, `--hold` |
-| `image --time <t>` | 单帧预览 (Remotion still) | - |
-| `baseline` | PNG 回归防护 | `--update`, `--threshold` |
+| `render image` / `render video` / `render gif` | 单帧、视频与 GIF 导出 | `--time`, `--fps`, `--duration`, `--hold`, `--set` |
+| `narration` | 转录规范化、字幕与混音 | `normalize`, `subtitles`, `audio` |
+| `cargo xtask baseline` | PNG 回归防护 | `--update`, `--threshold` |
 
 ### 退出码
 - `0`: Clean (或 baseline 匹配)。
 - `1`: 检测到符合 `--fail-on` 阈值的问题 (或 baseline 不匹配)。
-- `2`: 运行失败 (构建错误、输入无效、基线缺失或无适配器)。
+- `2`: 运行失败 (构建错误、输入无效、`--verify-frames` 采集失败或基线缺失)。
 
 ## audit 选项
 
@@ -80,18 +80,22 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 - `--delta <FILE>`: 比较上一次 `audit --format json` 输出，只显示增量 finding；`--fail-on` 仅评估新增项。
 - `--budget <FILE>` / `--update-budget`: 棘轮预算，统计 Error+Warning。超限则 exit 1。
 - `--fail-on error|warning|never`: Exit 1 判定阈值。
-- `--render auto|always|never`: 渲染策略。无 GPU 时 `auto` 会自动降级，`evidence` 为 `unavailable`。
+- `--tier fast|visual|deep`: 成本档位。`fast` 只求值结构事实；`visual` 增加一次 GPU 渲染；`deep` 再加显隐/遮挡复核。无 GPU 时 `visual`/`deep` 自动降级为 `fast`，相关 evidence 为 `unavailable`。
+- `--facts-only`: 只输出测得事实，不评估审计规则。
+- `--run-dir <DIR>`: 指定本轮 round、receipt、快照与状态目录；省略时在 `.animatix-runs/` 下分配。
+- `--verify-frames <PLAN_JSON>`: 按计划采集并校验精确帧，结果写入 `<run-dir>/verify-frames/`。
 
-## Schema v4
+## Schema v5
 
-`audit`、`audit.brief`、`measure` 输出使用 `schema_version: 4`，其中 `target.canvas_size` 是逻辑画布。
+`audit` 与 `audit.brief` 输出使用 `schema_version: 5`，其中 `target.canvas_size` 是逻辑画布。
 
 `target.camera_shots` 按全片时间列出跟拍和群组取景区间，单位为毫秒。单主体跟拍帧提供 `camera_follow_anchor`、`camera_follow_aim` 和 `camera_follow_actual`，单位为画布像素。三者分别表示基础锚点、完整锁定时的预期位置和主体点的实际位置。参见[运镜审片指南](camera.md#inspect-a-scene)。
 
-`baseline` 输出仍使用 `schema_version: 3`，快照清单的 `resolution` 记录实际像素。
+`cargo xtask baseline` 输出仍使用 `schema_version: 3`，快照清单的 `resolution` 记录实际像素。
 
 ### 核心结构
-- **Top-level**: `schema_version, kind, input, target, render, sample_times_s, frames, coverage, findings, summary`。可选 `delta`, `budget`。
+- **Top-level**: `schema_version, kind, input, passed, failed_stage, next_action, target, render, sample_times_s, frames, coverage, findings, summary`。可选 `delta`, `budget`, `verify_frames`。
+- **`verify_frames`**: `status`, `receipt_path`, `output_dir`, `fps`, `frame_count`, `plan_sha256`, `frames[]`, `error`（仅失败时）。
 - **Finding 新增**: `anchor{time_s,frame_path,crop_path,annotated_path}`, `fix{kind,target,source_line,snippet,marker,applicability}`, `baseline_state` (仅 `--delta` 时)。
 - **`--brief`**: `kind: "audit.brief"`。用 `anchors` 取代 `findings`，默认最多 10 条（优先显示有证据图的），按 severity→时间→code 排序；`omitted` 为被截断数。
 
@@ -156,7 +160,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 单个遮挡者。显隐复核选用隐去之后独立场景里不透明度最高的采样点，避免拿淡入
 刚开始的微弱画面下结论。每次审查最多额外渲染 96 帧，达到上限或复核渲染
 失败时，报告的 `render.reason` 会注明未得出结论的复核次数。
-`measure` 和 `--render never` 不做这些额外渲染。
+`audit --facts-only` 和 `--tier fast` 不做这些额外渲染。
 
 ## 源码豁免标记
 
@@ -175,7 +179,7 @@ badge: Rect, size: (40, 40)
 - **Commands**: `tools/quality/audit-budget.sh --check|--update`。
 - **Gate**: `scene-audit` gate 强制棘轮（只降不升）。
 
-`measure` 的 `actors[].path_segments` 记录路径命令中的线段和曲线段数，
+`audit` 的 `frames[].actors[].path_segments` 记录路径命令中的线段和曲线段数，
 单位为段，采集于裁切和光栅化之前。值为 `0` 表示发出了路径命令但没有线段，
 `null` 表示该采样没有可测量的路径命令。`audit --candidates` 的
 `plot.empty-path` 会标记同一图表在两次有几何输出的采样之间出现空路径的情况。
@@ -183,10 +187,10 @@ badge: Rect, size: (40, 40)
 
 ## 小屏审阅与改版对照
 
-`measure --display-width 360` 为有可见文字边界的对象输出
+`audit --facts-only --tier fast --display-width 360` 为有可见文字边界的对象输出
 `text_at_display`，包含展示宽度 `width_px` 和按原画布同比例缩放的
 边界高度 `bounds_height_px`，以及声明了角色时的 `role`。它使用逐帧求值后的文字盒，适用于包括
-`--render never` 在内的采样方式。
+`--tier fast` 在内的采样方式。
 
 `audit --display-width 360 --candidates` 把低于参考阈值的文本列为
 `text.small-at-display` 候选。默认阈值为 8 px，`note` 为 6 px。
@@ -215,8 +219,8 @@ badge: Rect, size: (40, 40)
 
 ## 审查局部三维场景
 
-对 `Space3D` 检查正视、掠射角和背面。使用 `measure` 查看实体的投影范围，
-再用 `audit --render always` 检查最终画面的文字和遮挡。审查会在同一空间中
+对 `Space3D` 检查正视、掠射角和背面。使用 `audit --facts-only` 查看实体的投影范围，
+再用 `audit --tier deep` 检查最终画面的文字和遮挡。审查会在同一空间中
 比较实际合成的像素，因此声明较早的实体也可能挡住面上的文字。背向相机的
 单面插槽会随模型转动而隐去。结合相邻帧判断这是否符合镜头意图。
 [信号灯样片和坐标参考](space3d-design.md)

@@ -442,7 +442,7 @@ Behavior:
   frame: `f<frame> / <total>  <seconds>  @60fps  rs<render scale>`. The frame
   index is a label on a nominal 60 fps reporting grid (the player renders on
   rAF, so it is not a clock); the seconds are the reproducible value and go
-  straight into `animatix image --time`. `rs` is the adaptive render scale the
+  straight into `animatix render image --time`. `rs` is the adaptive render scale the
   quality controller settled on, which distinguishes a raster-scale shimmer
   from a geometry defect. Turn it on per element with the attribute, for a
   whole page with `?amxdebug` on the URL (works on a deployed page without

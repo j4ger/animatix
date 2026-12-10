@@ -112,7 +112,7 @@ Before accepting a new or rewritten scene:
 animatix check path/to/scene.amx
 animatix audit path/to/scene.amx
 animatix storyboard path/to/scene.amx
-animatix baseline path/to/scene.amx
+cargo xtask baseline path/to/scene.amx
 ```
 
 Inspect the storyboard and relevant frames yourself. Then run the applicable

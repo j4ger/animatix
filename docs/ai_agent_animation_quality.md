@@ -60,7 +60,7 @@ Out of scope for the first bring-up:
    +--> animatix audit (Automatic structural review, optional GPU pixel tier)
    |       |
    |       v (clean)
-   +--> animatix baseline (Regression check: compares PNG snapshots)
+   +--> cargo xtask baseline (Regression check: compares PNG snapshots)
    |       |
    |       v (clean)
    +--> animatix storyboard (Multi-panel contact sheet image)
@@ -331,7 +331,7 @@ Implemented:
 - `SceneFacts`-derived `ReviewReport` with `schema_version: 1`, target facts,
   frame facts, issues, and summary counts.
 - Structural evaluation of sampled `SceneProgram`s with no filter backend, plus
-  an optional `--render auto|always|never` pixel tier.
+  an optional `--tier fast|visual|deep` pixel tier.
 - Optional `--storyboard` and `--frames-dir` output.
 - Unit tests for schema serialization and rule evaluation, plus CLI integration
   tests.

@@ -30,5 +30,5 @@ and retake individual sentences. [Chapter narration workflow](../docs/narration.
 
 ## Chapter video
 
-Use `chapter-export.py` to rebuild changed scenes and assemble the MP4.
-[Incremental chapter export](../docs/contributing.md#incremental-chapter-export)
+Use `animatix render video --incremental` to rebuild changed scenes and
+assemble the MP4. [Incremental chapter export](../docs/contributing.md#incremental-chapter-export)

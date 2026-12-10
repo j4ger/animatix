@@ -5,7 +5,7 @@ mod common;
 
 #[test]
 fn sorting_fixture_checks_and_audits_without_gpu() {
-    let (_project, input) = common::temp_project(
+    let (project, input) = common::temp_project(
         "sorting-contract",
         include_str!("../../animatix/tests/contracts/sorting.amx"),
     );
@@ -21,11 +21,13 @@ fn sorting_fixture_checks_and_audits_without_gpu() {
         .args([
             "--format",
             "json",
-            "--render",
-            "never",
+            "--tier",
+            "fast",
             "--fail-on",
             "warning",
+            "--run-dir",
         ])
+        .arg(project.path().join("runs"))
         .output()
         .expect("CLI audit");
     assert!(

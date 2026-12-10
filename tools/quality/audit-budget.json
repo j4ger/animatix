@@ -1,6 +1,6 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "policy": "default",
-  "render": "never",
+  "tier": "fast",
   "files": {}
 }

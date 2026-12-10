@@ -315,7 +315,7 @@ gate_scene_audit() {
   }
 
   audit_one() {
-    local f="$1" mode="${2:-standalone}" output status
+    local f="$1" mode="${2:-standalone}" output status run_dir
     local -a policy=()
     if [ "$mode" = joint ]; then
       policy=(--policy default)
@@ -324,11 +324,16 @@ gate_scene_audit() {
       echo "FAIL scene-audit (temp file): $f" >&2
       return 1
     }
+    run_dir=$(mktemp -d) || {
+      echo "FAIL scene-audit (temp run dir): $f" >&2
+      rm -f -- "$output"
+      return 1
+    }
     local cleanup
-    printf -v cleanup 'rm -f -- %q' "$output"
+    printf -v cleanup 'rm -rf -- %q %q' "$output" "$run_dir"
     trap "$cleanup" EXIT
     if ./target/debug/animatix audit "$f" --budget tools/quality/audit-budget.json \
-      --render never "${policy[@]}" --format json > "$output"; then
+      --tier fast "${policy[@]}" --run-dir "$run_dir" --format json > "$output"; then
       :
     else
       status=$?
@@ -359,8 +364,8 @@ import json, sys
 try:
     with open(sys.argv[1]) as f:
         data = json.load(f)
-    if data.get("schema_version") != 4:
-        print("schema_version %s != 4" % data.get("schema_version"), file=sys.stderr)
+    if data.get("schema_version") != 5:
+        print("schema_version %s != 5" % data.get("schema_version"), file=sys.stderr)
         sys.exit(1)
     if data.get("kind") != "audit":
         print("kind %s != audit" % data.get("kind"), file=sys.stderr)
@@ -373,10 +378,10 @@ except Exception as e:
     sys.exit(1)
 ' "$output"; then
       echo "FAIL scene-audit (validation): $f" >&2
-      rm -f "$output"
+      rm -rf -- "$output" "$run_dir"
       return 1
     fi
-    rm -f "$output"
+    rm -rf -- "$output" "$run_dir"
     printf 'OK scene-audit: %s\n' "$f"
   }
   export -f audit_one scenes
@@ -435,7 +440,6 @@ gate_ci_policy_tests() {
   python3 tools/quality/test-speech-chapter.py
   python3 tools/quality/test-narration-takes.py
   python3 tools/quality/test-qwen-chapter-provider.py
-  python3 tools/content/test-chapter-export.py
   python3 tools/ci/test-ci-control.py
   python3 tools/ci/test-security-audit.py
   python3 tools/ci/test-security-policy.py

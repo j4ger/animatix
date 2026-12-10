@@ -2,7 +2,7 @@
 //!
 //! Loading a native library, installing it into a scratch extension context,
 //! collecting runtime descriptors, and generating the analyzer manifest is
-//! identical in `animatix plugin describe` and the GUI plugin status dialog.
+//! identical in `animatix-plugin describe` and the GUI plugin status dialog.
 //! Keeping it here prevents those two consumers from drifting.
 
 use std::path::{Path, PathBuf};

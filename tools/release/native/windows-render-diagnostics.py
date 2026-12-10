@@ -39,7 +39,7 @@ def main():
             ("narrated", project / "Narrated Project/main.amx", "4"),
         ]
         for name, scene, time in scenes:
-            command = [str(binary), "--no-color", "image", str(scene), "--time", time,
+            command = [str(binary), "--no-color", "render", "image", str(scene), "--time", time,
                        "--output", str(evidence / f"{name}.png")]
             log = evidence / f"{name}.log"
             status = record(command, project, log)

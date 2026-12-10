@@ -42,8 +42,14 @@ if [ "$MODE" = "update" ]; then
   # Updating mutates a shared file, so this walk must remain serial.
   while IFS= read -r scene; do
     [ -z "$scene" ] && continue
-    "$BIN" audit "$scene" --render never --policy default \
-      --budget "$BUDGET_FILE" --update-budget --format json >/dev/null
+    run_dir=$(mktemp -d)
+    "$BIN" audit "$scene" --tier fast --policy default \
+      --run-dir "$run_dir" --budget "$BUDGET_FILE" --update-budget --format json >/dev/null || {
+      status=$?
+      rm -rf -- "$run_dir"
+      exit "$status"
+    }
+    rm -rf -- "$run_dir"
     printf 'OK budget-update: %s\n' "$scene"
   done <<< "$scene_list"
   echo "budget updated: $BUDGET_FILE"
@@ -59,11 +65,15 @@ export BIN BUDGET_FILE
 
 audit_one() {
   local scene="$1"
-  if ! "$BIN" audit "$scene" --render never --policy default \
-    --budget "$BUDGET_FILE" --format json >/dev/null; then
+  local run_dir
+  run_dir=$(mktemp -d)
+  if ! "$BIN" audit "$scene" --tier fast --policy default \
+    --run-dir "$run_dir" --budget "$BUDGET_FILE" --format json >/dev/null; then
+    rm -rf -- "$run_dir"
     echo "FAIL budget-audit: $scene" >&2
     return 1
   fi
+  rm -rf -- "$run_dir"
   printf 'OK budget-audit: %s\n' "$scene"
 }
 export -f audit_one

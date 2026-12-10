@@ -19,8 +19,19 @@ fn an_empty_time_header_is_the_base_of_a_relative_keyframe() {
     // The assignment is under the relative keyframe. The measured opacity
     // changes only after both headers, even through module expansion.
     let result = Command::new(env!("CARGO_BIN_EXE_animatix"))
-        .args(["measure", "--render", "never", "--times", "1.99,2.25"])
-        .arg(scene)
+        .arg("audit")
+        .arg(&scene)
+        .args([
+            "--facts-only",
+            "--tier",
+            "fast",
+            "--times",
+            "1.99,2.25",
+            "--format",
+            "json",
+            "--run-dir",
+        ])
+        .arg(directory.path().join("runs"))
         .output()
         .unwrap();
     assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));

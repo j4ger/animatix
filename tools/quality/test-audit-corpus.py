@@ -16,7 +16,7 @@ canonical = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(canonical)
 
 
-CLEAN_REPORT = {'schema_version': 4, 'kind': 'audit',
+CLEAN_REPORT = {'schema_version': 5, 'kind': 'audit',
                 'summary': {'errors': 0, 'warnings': 0},
                 'budget': {'exceeded': [], 'updated': False}}
 
@@ -127,7 +127,7 @@ class CorpusTests(unittest.TestCase):
         self.assertIn("if: always()", block)
 
     def test_collection_keeps_failure_and_never_updates_budget(self):
-        payloads = ['{', '[]', json.dumps({'schema_version': 4, 'kind': 'audit', 'summary': {'errors': 1}})]
+        payloads = ['{', '[]', json.dumps({'schema_version': 5, 'kind': 'audit', 'summary': {'errors': 1}})]
         with collection_fixture() as (root, binary, run):
             for index, payload in enumerate(payloads):
                 with self.subTest(payload=payload):

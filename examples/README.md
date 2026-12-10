@@ -7,7 +7,7 @@ The same files work with the native CLI and workbench.
 
 ```sh
 animatix-gui web/content/scenes/first-move.amx
-animatix image web/content/scenes/insertion-sort.amx --time 7.6 --output frame.png
+animatix render image web/content/scenes/insertion-sort.amx --time 7.6 --output frame.png
 ```
 
 See [the content catalog](../docs/content-catalog.md) for publication and test
@@ -41,7 +41,7 @@ repository root to check the Chinese edition and capture the two exposures.
 
 ```sh
 animatix check web/content/scenes/wagon-wheel.amx --locale zh-Hans
-animatix image web/content/scenes/wagon-wheel.amx --locale zh-Hans --time 27 -o wheel-zh.png
+animatix render image web/content/scenes/wagon-wheel.amx --locale zh-Hans --time 27 -o wheel-zh.png
 ```
 
 ## Change one line

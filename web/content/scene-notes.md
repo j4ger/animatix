@@ -100,7 +100,7 @@ The original announcement is visible from the first frame. At 4 s it moves left.
 | `scenes/timing.amx` | 6 s | Explicit absolute timeline markers |
 | `scenes/finish.amx` | 5 s | Complete silent scene with a held poster frame |
 
-Lessons are intentionally minimal, not duplicated work scenes. Lesson 06 can demonstrate `animatix image finish.amx --time 5 -o poster.png`. Video requires a CLI built with the `video` feature.
+Lessons are intentionally minimal, not duplicated work scenes. Lesson 06 can demonstrate `animatix render image finish.amx --time 5 -o poster.png`. Video requires a CLI built with the `video` feature.
 
 ## Live playback and recorded fallback
 

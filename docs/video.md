@@ -36,8 +36,8 @@ declare the corresponding narration track.
 ```sh
 animatix check demo.amx
 animatix storyboard demo.amx
-animatix image demo.amx --time 2 -o frame.png
-animatix video demo.amx --fps 30 --hold 0 -o demo.mp4
+animatix render image demo.amx --time 2 -o frame.png
+animatix render video demo.amx --fps 30 --hold 0 -o demo.mp4
 ```
 
 ## Source time and output

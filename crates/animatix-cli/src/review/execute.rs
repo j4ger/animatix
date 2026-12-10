@@ -45,8 +45,11 @@ pub(crate) fn run_review(
     };
     let entry_source = std::fs::read_to_string(input)
         .map_err(|error| format!("cannot read {}: {error}", input.display()))?;
-    let mut workspace =
-        RunWorkspace::prepare(input, options.run_dir.as_deref(), !options.facts_only)?;
+    let mut workspace = RunWorkspace::prepare(
+        input,
+        options.run_dir.as_deref(),
+        !options.facts_only || options.verify_frames.is_some(),
+    )?;
 
     let mut pipeline = PipelineCounters {
         builds: 1,
@@ -89,6 +92,28 @@ pub(crate) fn run_review(
             workspace.take(),
         );
     }
+
+    let verify_frames = match (&options.verify_frames, workspace.as_ref()) {
+        (Some(plan_path), Some(round)) => {
+            let outcome = capture_verify_frames(round, plan_path, set, extensions, input);
+            if let Some(message) = outcome.error.clone() {
+                return verify_frames_failure_report(
+                    input,
+                    kind,
+                    options,
+                    &target,
+                    &message,
+                    source_sha256,
+                    imports_sha256,
+                    workspace.take(),
+                    outcome,
+                );
+            }
+            Some(outcome)
+        },
+        (Some(_), None) => return Err("verify-frames requires a run directory".to_string()),
+        (None, _) => None,
+    };
 
     let dimensions = target.canvas_dimensions();
     let base_times = options.times.clone().unwrap_or_else(|| {
@@ -181,6 +206,7 @@ pub(crate) fn run_review(
         storyboard,
         delta,
         budget: budget_report,
+        verify_frames,
     };
     finish_run(report, workspace)
 }
@@ -439,6 +465,120 @@ fn build_failure_report(
         storyboard: None,
         delta: None,
         budget: None,
+        verify_frames: None,
+    };
+    finish_run(report, workspace)
+}
+
+/// Capture the caller's frame plan into the current round, folding any failure
+/// into an outcome the report can carry.
+fn capture_verify_frames(
+    round: &RunWorkspace,
+    plan_path: &Path,
+    set: &[(String, String)],
+    extensions: &CliExtensions,
+    input: &Path,
+) -> crate::review::types::VerifyFramesOutcome {
+    let output_dir = round.round_dir.join("verify-frames");
+    let receipt_path = output_dir.join("receipt.json");
+    match crate::review::verify_frames::capture_verify_frames(
+        input,
+        plan_path,
+        &output_dir,
+        &[],
+        set,
+        extensions,
+    ) {
+        Ok(receipt) => crate::review::types::VerifyFramesOutcome {
+            receipt_path,
+            output_dir,
+            fps: receipt.fps,
+            plan_sha256: receipt.plan_sha256,
+            frames: receipt.frames,
+            error: None,
+        },
+        Err(message) => crate::review::types::VerifyFramesOutcome {
+            receipt_path,
+            output_dir,
+            fps: String::new(),
+            plan_sha256: String::new(),
+            frames: Vec::new(),
+            error: Some(message),
+        },
+    }
+}
+
+fn verify_frames_failure_report(
+    input: &Path,
+    kind: &'static str,
+    options: &ReviewOptions,
+    target: &BuildTarget,
+    message: &str,
+    source_sha256: String,
+    imports_sha256: BTreeMap<String, String>,
+    workspace: Option<RunWorkspace>,
+    outcome: crate::review::types::VerifyFramesOutcome,
+) -> Result<AuditReport, String> {
+    let findings = vec![RuleIssue {
+        rule_id: "verify_frames.error",
+        severity: Severity::Error,
+        persistence: crate::review::types::Persistence::Transient,
+        scene: None,
+        time_s: None,
+        actor: None,
+        source_line: None,
+        message: format!("frame verification failed: {message}"),
+        evidence: serde_json::json!({}),
+        fix_hint: None,
+        waived_by: None,
+        suggestion: "Fix the frame plan or scene, then rerun --verify-frames.".to_string(),
+        baseline_state: None,
+    }];
+    let render = RenderFacts {
+        status: RenderStatus::Skipped,
+        reason: "verify-frames failed before the audit render tier".to_string(),
+        samples: Vec::new(),
+        site_rest: None,
+        requested_tier: options.tier,
+        tier: AuditTier::Fast,
+        gpu_unavailable: false,
+        frames: Vec::new(),
+        deep_probes_used: 0,
+        deep_probes_budget: super::probe::MAX_VARIANTS,
+    };
+    let summary = collect_summary(&findings, 0);
+    let report = AuditReport {
+        input: input.display().to_string(),
+        kind,
+        target: build_target_facts(target),
+        render,
+        sample_times_s: Vec::new(),
+        frames: Vec::new(),
+        findings,
+        summary,
+        skipped: 0,
+        suppressed: Vec::new(),
+        coverage: Coverage {
+            structural: "complete",
+            render: "skipped",
+            evidence: "skipped",
+            complete: false,
+            skipped_rules: Vec::new(),
+            checks_run: 0,
+            checks_skipped: 0,
+        },
+        failed_stage: Some("verify_frames"),
+        pipeline: PipelineCounters {
+            builds: 2,
+            ..PipelineCounters::default()
+        },
+        source_sha256,
+        imports_sha256,
+        run: None,
+        storyboard: None,
+        delta: None,
+        budget: None,
+        verify_frames: Some(outcome),
     };
     finish_run(report, workspace)
 }

@@ -40,7 +40,7 @@ defects, intended compositions, and analyzer false positives. Do not silently bu
 new warnings. Any exception needs the actor/rule, rationale, evidence, and a
 removal condition. Keep the existing four-file example budget unchanged.
 
-`--render never` evaluates structural/timepoint facts, not GPU pixels. Follow
+`--tier fast` evaluates structural/timepoint facts, not GPU pixels. Follow
 up with native `animatix storyboard <scene>` and `animatix audit <scene>
 --evidence <directory>` on a working GPU; inspect entrances, label layout,
 clipping, transitions, and the held final frame. Site-policy/resting composition

@@ -39,12 +39,17 @@ fn starters_build_and_the_math_layout_reflows_for_portrait() {
     let measure = run(
         root.path(),
         &[
-            "measure",
+            "audit",
             "math-explainer/main.amx",
+            "--facts-only",
+            "--tier",
+            "fast",
+            "--format",
+            "json",
             "--times",
             "4.8",
-            "--render",
-            "never",
+            "--run-dir",
+            "runs-facts",
             "--display-width",
             "360",
         ],
@@ -97,12 +102,21 @@ panel.reveal_takeaway(motion: motion)
         let output = run(
             root.path(),
             &[
-                "measure",
+                "audit",
                 "scene.amx",
+                "--facts-only",
+                "--tier",
+                "fast",
+                "--format",
+                "json",
                 "--times",
                 "0,0.09,0.4,1.3,2.9",
-                "--render",
-                "never",
+                "--run-dir",
+                if set == "motion=\"subtle\"" {
+                    "runs-animated"
+                } else {
+                    "runs-still"
+                },
                 "--set",
                 set,
             ],

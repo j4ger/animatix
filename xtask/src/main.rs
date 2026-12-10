@@ -32,7 +32,7 @@ fn main() {
         1 => EnvFilter::new("info"),
         _ => EnvFilter::new("trace"),
     };
-    let filter = std::env::var("RUST_LOG").map(|env| EnvFilter::new(env)).unwrap_or(filter);
+    let filter = std::env::var("RUST_LOG").map(EnvFilter::new).unwrap_or(filter);
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)

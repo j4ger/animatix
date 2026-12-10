@@ -84,6 +84,9 @@ pub(crate) struct AuditArgs {
     /// Update the audit budget with current findings
     #[arg(long, requires = "budget")]
     pub(crate) update_budget: bool,
+    /// Capture and verify exact frames from a JSON plan
+    #[arg(long, value_name = "PLAN_JSON")]
+    pub(crate) verify_frames: Option<PathBuf>,
 }
 
 /// Run one audit and own its exit code.
@@ -112,6 +115,7 @@ pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
         delta,
         budget,
         update_budget,
+        verify_frames,
     } = args;
     let options = ReviewOptions {
         policy,
@@ -132,6 +136,7 @@ pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
         update_budget,
         storyboard,
         run_dir,
+        verify_frames,
     };
     let report =
         match run_review(&input, &set, extensions, &options, "audit", brief, evidence.as_deref()) {

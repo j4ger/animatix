@@ -27,9 +27,9 @@ storyboard, or the whole animation. Video export requires a video-enabled CLI.
 
 ```sh
 animatix-gui examples/manim/community/moving-camera-on-graph.amx
-animatix image examples/manim/community/moving-camera-on-graph.amx --time 3.3 -o close-up.png
+animatix render image examples/manim/community/moving-camera-on-graph.amx --time 3.3 -o close-up.png
 animatix storyboard examples/manim/original/graph-example.amx --times 3,5.5,7.5,14,18 -o graphs.png
-animatix video examples/manim/community/rotating-different-axis.amx --fps 30 --hold 0 -o rotations.mp4
+animatix render video examples/manim/community/rotating-different-axis.amx --fps 30 --hold 0 -o rotations.mp4
 ```
 
 The Python links pin the source revisions. The Community references use Cairo.

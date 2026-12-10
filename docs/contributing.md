@@ -31,7 +31,7 @@ From this shell, use the CLI to inspect and review a scene:
 cargo run --bin animatix -- ast web/content/scenes/first-move.amx --compact
 cargo run --bin animatix -- check web/content/scenes/first-move.amx
 cargo run --bin animatix -- render web/content/scenes/first-move.amx --loop
-cargo run --bin animatix -- image web/content/scenes/first-move.amx --time 1.5 --output frame.png
+cargo run --bin animatix -- render image web/content/scenes/first-move.amx --time 1.5 --output frame.png
 ```
 
 ### Downloaded builds
@@ -94,7 +94,7 @@ single-scene preview. For example:
 
 ```sh
 animatix init --template math-explainer Lesson
-animatix image Lesson/main.amx --time 4 --set 'heading="Cosine near zero"' -o frame.png
+animatix render image Lesson/main.amx --time 4 --set 'heading="Cosine near zero"' -o frame.png
 animatix storyboard Lesson/main.amx
 ```
 
@@ -117,7 +117,7 @@ animatix doctor
 animatix init "My Narrated Project"
 animatix check "My Narrated Project/main.amx"
 animatix-gui "My Narrated Project/main.amx"
-animatix video "My Narrated Project/main.amx" --hold 0 --output narrated.mp4
+animatix render video "My Narrated Project/main.amx" --hold 0 --output narrated.mp4
 ```
 
 Use the paths to the extracted binaries if they are outside `PATH`. On Windows
@@ -152,8 +152,8 @@ CLI and GUI builds do **not** enable video by default. Enable it explicitly:
 
 ```sh
 cargo build -p animatix-cli -p animatix-gui --features video
-cargo run -p animatix-cli --features video -- video web/content/scenes/first-move.amx --fps 30 --output demo.mp4
-cargo run -p animatix-cli --features video -- gif web/content/scenes/first-move.amx --fps 15 --output demo.gif
+cargo run -p animatix-cli --features video -- render video web/content/scenes/first-move.amx --fps 30 --output demo.mp4
+cargo run -p animatix-cli --features video -- render gif web/content/scenes/first-move.amx --fps 15 --output demo.gif
 ```
 
 Run these inside `nix develop`: its `bindgenHook` generates bindings from the
@@ -162,22 +162,21 @@ MP4/WebM/MOV/GIF does. See the CLI's `--help` for individual export options.
 
 ### Incremental chapter export
 
-For a multi-scene composition, run the chapter export tool from the source
-checkout with Python 3.10+, FFmpeg, FFprobe, and a video-enabled Animatix CLI.
+For a multi-scene composition, use incremental chapter export in a
+video-enabled Animatix CLI. It needs FFmpeg and FFprobe on PATH.
 
 ```sh
-python3 tools/content/chapter-export.py path/to/lesson.amx \
-  --animatix target/debug/animatix --output path/to/lesson.mp4
+animatix render video path/to/lesson.amx --incremental --output path/to/lesson.mp4
 ```
 
-Run the same command after editing the lesson. The tool reuses verified video
+Run the same command after editing the lesson. The exporter reuses verified video
 parts under `.animatix-chapters/` beside the source. A chapter starts on the
 first full-export frame at or after its scene's scheduled start and includes
 its incoming transition. Editing a scene or referenced media rebuilds the
 parts that draw that scene, including neighboring transitions and carried
 actors. Shared source and effective encoder settings can invalidate every part.
 
-The tool assembles H.264 video in composition order and copies in one
+The exporter assembles H.264 video in composition order and copies in one
 continuous AAC mix from Animatix, preserving narration across chapter
 boundaries. The resulting MP4 has navigation markers named after the scenes.
 A failed export keeps the prior output and the verified parts
@@ -192,7 +191,7 @@ Keep source, lockfiles, test inputs and reviewed visual baselines in Git.
 `web/tools/fixtures/` contains shared benchmark and text-parity inputs. The retired
 Transformer screenshots are no longer a regression suite; the README illustration
 and its historical demo are preserved in [the illustration archive](assets/transformer-overview/README.md).
-The general `animatix baseline` command still stores user-created baselines under
+The general `cargo xtask baseline` command still stores user-created baselines under
 `snapshots/`; review them before committing or updating them.
 Put temporary reports and render experiments under `target/` or in harness-managed temporary directories.
 Local agent plans, environment files and generated SDK/site output are ignored.
@@ -200,7 +199,7 @@ Adding an ignore rule does not remove an already tracked file from Git.
 
 ## Headless Linux rendering
 
-Use the same `animatix image`, `animatix storyboard` and `animatix video`
+Use the same `animatix render image`, `animatix storyboard` and `animatix render video`
 commands in a terminal or a container. Linux rendering prefers an available
 hardware GPU and can use Mesa lavapipe on the CPU when there is no usable GPU.
 The Nix development shell adds its lavapipe manifest to driver discovery,
@@ -210,7 +209,7 @@ If you already have a compatible CLI, the small Nix runtime shell avoids
 pulling in Rust or desktop tooling:
 
 ```sh
-nix develop .#headless --command ./target/debug/animatix image scene.amx -o preview.png
+nix develop .#headless --command ./target/debug/animatix render image scene.amx -o preview.png
 ```
 
 For a portable Linux package, use the host driver and see the

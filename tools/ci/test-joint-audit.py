@@ -44,8 +44,8 @@ if os.environ.get('VALIDATE_BUDGET'):
     except Exception: sys.exit(9)
 if os.environ.get('FAIL_AUDIT') or mode=='exit': sys.exit(9)
 if mode=='malformed': print('{'); sys.exit(0)
-if mode=='truncated': print('{"schema_version":4,'); sys.exit(0)
-data={'schema_version':4,'kind':'audit','summary':{'errors':0}}
+if mode=='truncated': print('{"schema_version":5,'); sys.exit(0)
+data={'schema_version':5,'kind':'audit','summary':{'errors':0}}
 if mode=='budget-exceeded':
     data['findings']=[{'code':'actor.test','severity':'warning','actor':'leaf','message':'leaf needs attention'}]
     data['budget']={'exceeded':[{'code':'actor.test','count':1,'allowed':0}]}
@@ -111,8 +111,9 @@ print(json.dumps(data))
         for call in self.audit_calls():
             self.assertEqual(call[0],'audit')
             options=dict(zip(call[2::2],call[3::2]))
+            self.assertTrue(options.pop('--run-dir'))
             self.assertEqual(options,{'--budget':'tools/quality/audit-budget.json',
-                                     '--render':'never','--policy':'default','--format':'json'})
+                                     '--tier':'fast','--policy':'default','--format':'json'})
         self.assertEqual(joint.stderr.count('audit diagnostic'),4)
         self.assertIn('OK gate: scene-audit\nOK gate: budget-audit',joint.stdout)
         self.assertEqual({r['gate'] for r in self.records()},{'scene-budget-audit'})

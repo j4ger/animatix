@@ -16,7 +16,7 @@
 // captions 24.
 //
 // Slider: `n` (4..12, default 8) is the bar count the build-time insertion sort
-// emits; `animatix image sort.amx --set n=6` rebuilds the schedule. The scene
+// emits; `animatix render image sort.amx --set n=6` rebuilds the schedule. The scene
 // length is inferred from the emitted payoff keyframes, so it grows with n.
 //
 // duration: 17.8

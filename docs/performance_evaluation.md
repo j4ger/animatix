@@ -801,7 +801,7 @@ production hot path pays only a thread-local push/pop unless compiled out (see
 > `crates/animatix/examples/export_alloc_driver.rs` drives the *whole*
 > export frame pipeline (module load → build → evaluate → vello encode →
 > wgpu render → CPU readback) on a real `.amx` project through
-> `OffscreenRenderer` — the same code path `animatix image`/video export
+> `OffscreenRenderer` — the same code path `animatix render image`/video export
 > run — with the dhat profiler installed after a settle phase. First
 > capture (`crates/animatix/benches/fixtures/amx/gallery/dashboard_story.amx`, 1280×720, 90 frames):
 > **1192.8 blocks / 3.97 MB per frame**, peak live 5.9 MB. Site ranking:

@@ -89,13 +89,13 @@ mkdir -p export-path
 ln -sf "$(command -v dirname)" export-path/dirname
 export_path="$PWD/export-path"
 
-PATH="$export_path" /package/bin/animatix video scene.amx --duration 1 --fps 5 --width 320 --height 180 \
+PATH="$export_path" /package/bin/animatix render video scene.amx --duration 1 --fps 5 --width 320 --height 180 \
   --threads 1 --codec libx264 --output out.mp4
-PATH="$export_path" /package/bin/animatix video scene.amx --duration 1 --fps 5 --width 320 --height 180 \
+PATH="$export_path" /package/bin/animatix render video scene.amx --duration 1 --fps 5 --width 320 --height 180 \
   --threads 1 --codec vp9 --output out.webm
-PATH="$export_path" /package/bin/animatix video scene.amx --duration 1 --fps 5 --width 320 --height 180 \
+PATH="$export_path" /package/bin/animatix render video scene.amx --duration 1 --fps 5 --width 320 --height 180 \
   --threads 1 --codec libx264 --output out.mov
-/package/bin/animatix gif scene.amx --duration 1 --fps 5 --width 320 --height 180 \
+/package/bin/animatix render gif scene.amx --duration 1 --fps 5 --width 320 --height 180 \
   --threads 1 --output out.gif
 
 assert_stream() {

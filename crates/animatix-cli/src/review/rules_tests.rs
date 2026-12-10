@@ -1027,6 +1027,7 @@ fn test_brief_json_filters_info_explained_and_redundant_unless_waived() {
         storyboard: None,
         delta: None,
         budget: None,
+        verify_frames: None,
     };
 
     let brief = report.to_brief_json(10, false);
@@ -1077,6 +1078,7 @@ fn explain_figure_audit_report() -> crate::review::report::AuditReport {
         update_budget: false,
         storyboard: None,
         run_dir: Some(run_dir.path().to_path_buf()),
+        verify_frames: None,
     };
     let mut report = crate::review::run_review(
         &root.join("crates/animatix-cli/tests/fixtures/amx/templates/explain-figure.amx"),

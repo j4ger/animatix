@@ -6,7 +6,7 @@
 // names with `--set`. Both feed the engine's one `--set` mechanism, so a frame
 // rendered here and a frame rebuilt in the browser must agree:
 //
-//   animatix image web/dev/var_probe.amx --set amp=320 --set hue=0.85 \
+//   animatix render image web/dev/var_probe.amx --set amp=320 --set hue=0.85 \
 //     --time 1 -o target/review/var_probe.png
 config { colorscheme: "editorial-dark", canvas_size: (640, 360), duration: 2 }
 

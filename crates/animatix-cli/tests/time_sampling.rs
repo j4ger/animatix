@@ -327,7 +327,7 @@ fn interactive_storyboard_keeps_exact_end_source_and_blended_frames() {
     assert_eq!(data["samples"][3][3], "From -> To");
     for (i, t) in [(3, 0.75), (frames.len() - 1, length)] {
         let still = dir.path().join("still.png");
-        run(&["image", "--time", &t.to_string()], &still);
+        run(&["render", "image", "--time", &t.to_string()], &still);
         let picture = &data["pictures"][frames[i].as_u64().unwrap() as usize];
         let png = base64::engine::general_purpose::STANDARD
             .decode(picture.as_str().unwrap())

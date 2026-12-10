@@ -254,6 +254,20 @@ pub(crate) struct ReviewOptions {
     pub storyboard: Option<PathBuf>,
     /// Explicit run directory. `None` uses `.animatix-runs/<stem>-<timestamp>/`.
     pub run_dir: Option<PathBuf>,
+    /// Frame-evidence plan to capture and verify before reporting.
+    pub verify_frames: Option<PathBuf>,
+}
+
+/// Result of an `audit --verify-frames` capture, embedded in the report.
+#[derive(Clone, Debug)]
+pub(crate) struct VerifyFramesOutcome {
+    pub receipt_path: PathBuf,
+    pub output_dir: PathBuf,
+    pub fps: String,
+    pub plan_sha256: String,
+    pub frames: Vec<super::verify_frames::PlannedFrame>,
+    /// Capture or plan failure; `None` when every frame was captured.
+    pub error: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

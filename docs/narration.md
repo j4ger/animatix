@@ -114,8 +114,8 @@ can normalize external recognition output and apply corrections before you
 build the scene.
 
 ```bash
-animatix transcript whisper.json --edits edits.json -o voice.speech.json
-animatix subtitles scene.amx --track captions -o voice.vtt
+animatix narration normalize whisper.json --edits edits.json -o voice.speech.json
+animatix narration subtitles scene.amx --track captions -o voice.vtt
 ```
 
 The optional edits JSON is a list of edits keyed by segment `id`. Each entry

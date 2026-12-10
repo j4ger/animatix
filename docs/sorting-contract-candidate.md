@@ -32,7 +32,7 @@ intermediate and final states, rather than accepting a constant final tally.
 Every mutant must parse/build successfully before its semantic rejection counts.
 Build failures are failures of this test, not a successful negative control.
 Both native engine and SDK tests run the same positive/negative oracle. CLI
-acceptance uses `check` and strict structural `audit --render never`; it does
+acceptance uses `check` and strict structural `audit --tier fast`; it does
 not claim the CLI command exposes or verifies the numerical frame oracle.
 
 ## Required acceptance

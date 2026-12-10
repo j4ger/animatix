@@ -695,8 +695,8 @@ circle: Ellipse, at: (100, 100) [2s]
 > nothing animates are ordinary source rather than loose ends. (The distinction
 > is recent — the actor case used to warn, and 347 of this repo's own files said
 > so, which made the warning column unreadable.) Both share the `unused-label`
-> code, so `// lint-disable: unused-label` covers both; `animatix check` and
-> `animatix lint` fold hints out of their text output and print how many were
+> code, so `// lint-disable: unused-label` covers both; `animatix check`
+> folds hints out of its text output and prints how many were
 > folded, and `--format json` still reports every one. For the failure an
 > unreferenced actor can genuinely signal — declared but never shown — the build
 > reports `never-revealed`, which does warn. The editor offers individual and bulk
@@ -3350,7 +3350,7 @@ Returns a `Value::Object` with typed fields. Field reads (`p.x`, `p.a.b`) are im
 
 ## 17. CLI Commands
 
-**Video (`animatix video`) and GIF (`animatix gif`) exports require the `video` feature** (see AGENTS.md for the Nix/FFmpeg setup):
+**Video (`animatix render video`) and GIF (`animatix render gif`) exports require the `video` feature** (see AGENTS.md for the Nix/FFmpeg setup):
 
 | Flag | Default | Behavior |
 |------|---------|----------|
@@ -3384,21 +3384,21 @@ the requested samples; an export still checks every frame it renders.
 
 ```bash
 # Export full timeline + 1s hold
-animatix gif web/content/scenes/make-room.amx -o out.gif
+animatix render gif web/content/scenes/make-room.amx -o out.gif
 
 # Export with a 2-second trailing hold
-animatix gif web/content/scenes/make-room.amx -o out.gif --hold 2.0
+animatix render gif web/content/scenes/make-room.amx -o out.gif --hold 2.0
 
 # Export explicit 3-second slice (hold is ignored when --duration is set)
-animatix gif web/content/scenes/make-room.amx -o out.gif --duration 3.0
+animatix render gif web/content/scenes/make-room.amx -o out.gif --duration 3.0
 ```
 
-**Build-time overrides (`--set`).** `image`, `video`, `gif`, `check`, `review`, `storyboard` and `verify`
+**Build-time overrides (`--set`).** `render image`, `render video`, `render gif`, `check`, `storyboard`, `audit` and `narration subtitles`
 accept a repeatable `--set NAME=VALUE` that seeds a build-time variable, which is
 how one template renders many data variants:
 
 ```bash
-animatix image reports/bar.amx --set title=\"Q3 Revenue\" --set rows=\"{4, 9, 6}\" -o q3.png
+animatix render image reports/bar.amx --set title=\"Q3 Revenue\" --set rows=\"{4, 9, 6}\" -o q3.png
 ```
 
 The value is parsed as an Animatix expression — the same grammar the file uses —
@@ -3414,24 +3414,24 @@ rather than overriding some scenes.
 
 ```bash
 # Export to WebM with VP9
-animatix video web/content/scenes/quiet-carriage.amx -o out.webm --codec vp9
+animatix render video web/content/scenes/quiet-carriage.amx -o out.webm --codec vp9
 
 # Auto-detect WebM from output extension (auto-selects VP9)
-animatix video web/content/scenes/quiet-carriage.amx -o out.webm
+animatix render video web/content/scenes/quiet-carriage.amx -o out.webm
 
 # WebM with custom resolution and framerate
-animatix video crates/animatix-web/tests/fixtures/amx/composition/14_multiscene.amx --width 960 --height 540 --fps 24 -o out.webm
+animatix render video crates/animatix-web/tests/fixtures/amx/composition/14_multiscene.amx --width 960 --height 540 --fps 24 -o out.webm
 ```
 
 ```bash
 # Low-FPS quick preview
-animatix gif web/content/scenes/quiet-carriage.amx -o out.gif --fps 10
+animatix render gif web/content/scenes/quiet-carriage.amx -o out.gif --fps 10
 ```
 
-**Image export (`animatix image`):** Renders a single frame at `--time` (default 0s). No trailing hold or parallelization applies. Use `--grayscale` to convert the final rendered RGB image to grayscale while preserving alpha; this works for single scenes and for the final composite of multi-scene compositions and transitions. Without the flag, image colors are unchanged. PNG and WebP output are supported.
+**Image export (`animatix render image`):** Renders a single frame at `--time` (default 0s). No trailing hold or parallelization applies. Use `--grayscale` to convert the final rendered RGB image to grayscale while preserving alpha; this works for single scenes and for the final composite of multi-scene compositions and transitions. Without the flag, image colors are unchanged. PNG and WebP output are supported.
 
 ```bash
-animatix image demo.amx --time 2 --grayscale -o frame.webp
+animatix render image demo.amx --time 2 --grayscale -o frame.webp
 ```
 
 **Storyboard contact sheet (`animatix storyboard`):** Renders keyframe beats and the resting frame into a single multi-panel contact sheet grid (PNG/WebP) for visual inspection, scene reviews, and AI agent feedback loops. Automatically samples keyframe cues and the final resting frame, or accepts custom timestamps via `--times`. Use `--transition-from SCENE` to inspect the scheduled handoff leaving a named scene. The sheet shows the outgoing view just before the overlap, its temporal midpoint and its end. A zero-duration cut shows the two sides of the boundary. Accepts `--cols`, `--tile-width`, `--tile-height`, and `--max-frames`.
@@ -3451,15 +3451,19 @@ The authoring loop has four distinct commands; `audit` is the primary automatic 
 | Command | Role | Requirements |
 |---------|------|--------------|
 | `animatix check <file>` | Build/type/diagnostic gate: parse errors, unresolved names, never-revealed warnings | None |
-| `animatix audit <file>` | Automatic validation of structure, pixels, typography, and timing | GPU optional (`--render auto` skips the pixel tier when no adapter exists) |
+| `animatix audit <file>` | Automatic validation of structure, pixels, typography, and timing | GPU optional (`--tier fast` stays structural; `visual`/`deep` degrade when no adapter exists) |
 | `animatix storyboard <file>` | Contact sheet of keyframe beats and the resting frame. Add `--interactive` for frame-by-frame camera review | GPU |
-| `animatix baseline <file>` | Regression check: compares PNG snapshots against established baselines | GPU |
+| `cargo xtask baseline <file>` | Regression check: compares PNG snapshots against established baselines | GPU |
 
-`animatix audit` builds the target, evaluates scene programs at sample times, and reports issues with a stable rule id, severity, persistence, source line, actor, time, evidence, and suggestion. It exits 0 when no issue reaches the `--fail-on` threshold, 1 when an issue does, and 2 when the audit cannot run (build errors, `--render always` without a working adapter, or a failed `--storyboard` write). Important flags:
+`animatix audit` builds the target, evaluates scene programs at sample times, and reports issues with a stable rule id, severity, persistence, source line, actor, time, evidence, and suggestion. It exits 0 when no issue reaches the `--fail-on` threshold, 1 when an issue does, and 2 when the audit cannot run (build errors, a failed `--verify-frames` capture, or a failed `--storyboard` write). Important flags:
 
 | Flag | Default | Meaning |
 |------|---------|---------|
 | `--policy` | `default` | `default` or `site` (site adds resting-composition checks) |
+| `--tier` | `visual` | `fast` (structure), `visual` (one GPU pass), or `deep` (visual plus paint probes) |
+| `--facts-only` | — | Emit measured facts without evaluating audit rules |
+| `--run-dir <dir>` | auto | Round, receipt, snapshot, and state directory |
+| `--verify-frames <plan.json>` | — | Capture and verify exact frames from a JSON plan |
 | `--brief` | — | Emits `audit.brief` schema |
 | `--evidence` | — | Generates per-finding cropped/annotated PNGs |
 | `--delta` | — | Reports audit findings introduced since baseline |
@@ -3468,13 +3472,13 @@ The authoring loop has four distinct commands; `audit` is the primary automatic 
 | `--storyboard <path>` | — | Also render a storyboard PNG after the audit |
 | `--frames-dir <dir>` | — | Save rendered audit PNG samples |
 
-See [`audit.md`](audit.md) for the complete audit guide, schema v3, rule list, exit codes, and limitations.
+See [`audit.md`](audit.md) for the complete audit guide, schema v5, rule list, exit codes, and limitations.
 
 ### Multi-Scene Composition
 
 Multi-scene compositions support the same export flags. Duration is auto-detected from the composition's global timeline (`Composition::global_duration_s`) rather than a single timeline.
 
-`video --scene NAME` exports the part of the composition from the first frame at
+`render video --scene NAME` exports the part of the composition from the first frame at
 or after that scene's scheduled start up to the first frame of the next scene.
 An incoming transition starts in the chapter it leads into, using the full
 video's blend and timing. The final chapter extends to the full export
@@ -3483,17 +3487,18 @@ same settings as the full video, so some very short scenes may have no frames
 at the selected frame rate. The clip includes the mixed audio for the same
 interval, with timestamps relative to the chapter's first frame. Use the
 qualified scene name for an imported scene, such as `intro::Title`.
-Run `animatix timeline INPUT` to list the scheduled scene names.
+Run `animatix audit INPUT --facts-only --format json` and read `target.scenes` to
+list the scheduled scene names and start times.
 
 ```bash
 # Export a multi-scene composition
-animatix video crates/animatix-web/tests/fixtures/amx/composition/14_multiscene.amx --width 1280 --height 720
+animatix render video crates/animatix-web/tests/fixtures/amx/composition/14_multiscene.amx --width 1280 --height 720
 
 # Export one chapter with its incoming transition and audio
-animatix video crates/animatix-web/tests/fixtures/amx/composition/14_multiscene.amx --scene Develop -o develop.mp4
+animatix render video crates/animatix-web/tests/fixtures/amx/composition/14_multiscene.amx --scene Develop -o develop.mp4
 
 # GIF export with quick preview settings
-animatix gif project.amx --width 640 --height 360 --fps 10
+animatix render gif project.amx --width 640 --height 360 --fps 10
 ```
 
 ---
@@ -3525,7 +3530,8 @@ The composition builder uses the following rules.
    inference → a floor of the incoming transition's duration (so a scene is
    never shorter than its own entrance).
 
-Inspect the resolved scene graph with `animatix timeline <file>`.
+Inspect the resolved scene graph by reading `target.scenes` from
+`animatix audit <file> --facts-only --format json`.
 
 ### Scene Declarations
 

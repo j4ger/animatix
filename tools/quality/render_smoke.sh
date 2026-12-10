@@ -27,7 +27,7 @@ while read -r amx; do
     OK=0
     for T in 1.0 3.0 6.0; do
         OUT=$(mktemp /tmp/amx_smoke_XXXXXX.png)
-        if "$ANIMATIX_BIN" image "$amx" --time "$T" -o "$OUT" > /dev/null 2>&1 \
+        if "$ANIMATIX_BIN" render "$amx" --time "$T" -o "$OUT" > /dev/null 2>&1 \
             && [ -s "$OUT" ]; then
             DEV=$(identify -format "%[fx:standard_deviation]" "$OUT" 2>/dev/null || echo 0)
             if awk -v d="$DEV" 'BEGIN { exit !(d > 0.005) }'; then

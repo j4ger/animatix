@@ -17,6 +17,7 @@ mod extensions {
 mod verify_frames;
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use verify_frames::{capture_verify_frames, validate_png_file, verify_existing_frames};
 
@@ -217,4 +218,133 @@ fn verify_frames_mutating_an_additional_input_fails_verification() {
     std::fs::write(directory.path().join("extra.amx"), "pub let note = 2\n").unwrap();
     let error = verify_existing_frames(&scene, &output).unwrap_err();
     assert!(error.contains("Additional inputs changed"), "{error}");
+}
+
+fn cli_json(output: &std::process::Output) -> serde_json::Value {
+    let stdout = String::from_utf8(output.stdout.clone()).expect("stdout is UTF-8");
+    serde_json::from_str(stdout.trim()).unwrap_or_else(|error| {
+        panic!(
+            "stdout is not one JSON document: {error}\n--- stdout ---\n{stdout}\n--- stderr ---\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        )
+    })
+}
+
+#[test]
+fn audit_verify_frames_passes_and_embeds_receipt_in_brief_v5() {
+    if !gpu_available() {
+        return;
+    }
+    let (directory, scene, plan) = project("audit-verify-frames-pass");
+    let run_dir = directory.path().join("run");
+    let output = Command::new(env!("CARGO_BIN_EXE_animatix"))
+        .arg("audit")
+        .arg(&scene)
+        .arg("--verify-frames")
+        .arg(&plan)
+        .arg("--run-dir")
+        .arg(&run_dir)
+        .args(["--brief", "--tier", "fast", "--fail-on", "never"])
+        .output()
+        .expect("run audit --verify-frames");
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let brief = cli_json(&output);
+    assert_eq!(brief["schema_version"], 5);
+    assert_eq!(brief["kind"], "audit.brief");
+    assert_eq!(brief["passed"], true);
+    let verify = &brief["verify_frames"];
+    assert_eq!(verify["status"], "passed");
+    assert_eq!(verify["fps"], "30000/1001");
+    assert_eq!(verify["frame_count"], 3);
+    assert_eq!(verify["frames"].as_array().expect("frames").len(), 3);
+    assert_eq!(verify["plan_sha256"].as_str().expect("sha").len(), 64);
+
+    let output_dir = PathBuf::from(verify["output_dir"].as_str().expect("output_dir"));
+    assert_eq!(output_dir, run_dir.join("round-1").join("verify-frames"));
+    let receipt_path = output_dir.join("receipt.json");
+    assert!(receipt_path.is_file(), "{}", receipt_path.display());
+    for frame in 0..3 {
+        let png = output_dir.join(format!("frame-{frame:06}.png"));
+        assert!(png.is_file(), "{}", png.display());
+    }
+    let receipt: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&receipt_path).unwrap()).unwrap();
+    assert_eq!(receipt["schema_version"], 1);
+    assert_eq!(receipt["fps"], "30000/1001");
+    assert_eq!(receipt["frames"].as_array().expect("frames").len(), 3);
+    let round_receipt: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(run_dir.join("round-1").join("receipt.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(round_receipt["verify_frames"]["status"], "passed");
+    assert_eq!(round_receipt["failed_stage"], serde_json::Value::Null);
+}
+
+#[test]
+fn audit_verify_frames_invalid_plan_fails_with_failed_stage() {
+    let (directory, scene, plan) = project("audit-verify-frames-invalid");
+    std::fs::write(
+        &plan,
+        br#"{"fps": 30, "checks": [{"frames": "0-2", "expect": "box is visible"}]}"#,
+    )
+    .unwrap();
+    let run_dir = directory.path().join("run");
+    let output = Command::new(env!("CARGO_BIN_EXE_animatix"))
+        .arg("audit")
+        .arg(&scene)
+        .arg("--verify-frames")
+        .arg(&plan)
+        .arg("--run-dir")
+        .arg(&run_dir)
+        .args(["--brief", "--tier", "fast", "--fail-on", "never"])
+        .output()
+        .expect("run audit --verify-frames");
+    assert_eq!(output.status.code(), Some(2));
+    let brief = cli_json(&output);
+    assert_eq!(brief["schema_version"], 5);
+    assert_eq!(brief["passed"], false);
+    assert_eq!(brief["failed_stage"], "verify_frames");
+    assert_eq!(brief["next_action"], "fix_verify_frames");
+    assert_eq!(brief["verify_frames"]["status"], "failed");
+    assert!(
+        brief["verify_frames"]["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("fps must be a string")),
+        "{}",
+        brief["verify_frames"]["error"]
+    );
+    let receipt: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(run_dir.join("round-1").join("receipt.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(receipt["failed_stage"], "verify_frames");
+    assert_eq!(receipt["verify_frames"]["status"], "failed");
+}
+
+#[test]
+fn audit_verify_frames_short_circuits_on_build_error() {
+    let directory = tempfile::Builder::new().prefix("audit-verify-frames-build").tempdir().unwrap();
+    let scene = directory.path().join("scene.amx");
+    std::fs::write(&scene, "config { canvas_size: (0.5, 720) }\n#0s\nbox: Rect, size: (10, 10)\n")
+        .unwrap();
+    let plan = directory.path().join("plan.json");
+    write_plan(&plan, "helper.amx", "0");
+    std::fs::write(directory.path().join("helper.amx"), "pub let ink = 1\n").unwrap();
+    let run_dir = directory.path().join("run");
+    let output = Command::new(env!("CARGO_BIN_EXE_animatix"))
+        .arg("audit")
+        .arg(&scene)
+        .arg("--verify-frames")
+        .arg(&plan)
+        .arg("--run-dir")
+        .arg(&run_dir)
+        .args(["--brief", "--tier", "fast", "--fail-on", "never"])
+        .output()
+        .expect("run audit --verify-frames");
+    assert_eq!(output.status.code(), Some(2));
+    let brief = cli_json(&output);
+    assert_eq!(brief["schema_version"], 5);
+    assert_eq!(brief["failed_stage"], "build");
+    assert_eq!(brief["verify_frames"], serde_json::Value::Null);
+    assert!(!run_dir.join("round-1").join("verify-frames").exists());
 }

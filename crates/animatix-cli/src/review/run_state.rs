@@ -231,10 +231,12 @@ pub(crate) fn hash_imports(
     Ok(collect_imports(input, paths)?.0)
 }
 
+type ImportSources = (BTreeMap<String, String>, Vec<(PathBuf, String)>);
+
 fn collect_imports(
     input: &Path,
     paths: impl IntoIterator<Item = PathBuf>,
-) -> Result<(BTreeMap<String, String>, Vec<(PathBuf, String)>), String> {
+) -> Result<ImportSources, String> {
     let mut imports = BTreeMap::new();
     let mut snapshots = Vec::new();
     let mut seen = BTreeSet::new();

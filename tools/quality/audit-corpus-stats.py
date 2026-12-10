@@ -26,6 +26,7 @@ import json
 import pathlib
 import subprocess
 import sys
+import tempfile
 
 from audit_corpus import scene_files, CANONICAL_ROOT
 
@@ -48,11 +49,12 @@ CANDIDATE_CODES = {
 
 def audit(path: pathlib.Path, policy: str) -> dict | None:
     try:
-        proc = subprocess.run(
-            [str(BIN), "audit", str(path), "--render", "never",
-             "--policy", policy, "--format", "json"],
-            capture_output=True, text=True, timeout=120,
-        )
+        with tempfile.TemporaryDirectory() as run_dir:
+            proc = subprocess.run(
+                [str(BIN), "audit", str(path), "--tier", "fast",
+                 "--policy", policy, "--format", "json", "--run-dir", run_dir],
+                capture_output=True, text=True, timeout=120,
+            )
     except (OSError, subprocess.TimeoutExpired):
         return None
     if proc.returncode not in (0, 1):

@@ -23,7 +23,7 @@ To inspect the demo from the repository root with a built CLI:
 
 ```sh
 animatix check docs/assets/transformer-overview/overview.amx
-animatix image docs/assets/transformer-overview/overview.amx --time 11 --output /tmp/transformer-overview.png
+animatix render image docs/assets/transformer-overview/overview.amx --time 11 --output /tmp/transformer-overview.png
 ```
 
 ## Retirement

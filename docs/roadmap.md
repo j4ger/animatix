@@ -392,7 +392,7 @@ The following scenarios still need targeted coverage:
 
 ## Found by the transformer review, left open on purpose (2026-10-06)
 
-- **Region-scoped baseline comparison is still open.** `animatix baseline`
+- **Region-scoped baseline comparison is still open.** `cargo xtask baseline`
   compares the whole rendered frame against an approved PNG at full resolution,
   so a beat whose entire change is a 3px line (0.26% of a 1280×720 plate) is
   visible. What is missing is a region-scoped threshold — restricting a
@@ -417,7 +417,8 @@ reading of the code.
   flagged at "10.5s→11.2s" while its q3 shift at that label moves 9 831 px. The
   sweep now restricts per-beat checks to single-scene files and keeps only the
   held-frame check for plates; a plate needs its beats resolved through
-  `animatix timeline` before it can be swept beat by beat.
+  `target.scenes` from `animatix audit --facts-only --format json` before it can
+  be swept beat by beat.
 
 ## Graph tick labels collide at the origin (2026-10-06)
 

@@ -38,14 +38,16 @@ def collect(binary, output, ci_summary=None):
     # Require a fresh directory: old reports must never masquerade as this run.
     output.mkdir(parents=True, exist_ok=False)
     budget = output / 'zero-budget.json'
-    budget.write_text(json.dumps(dict(schema_version=3, policy='default', render='never', files={})))
+    budget.write_text(json.dumps(dict(schema_version=4, policy='default', tier='fast', files={})))
     binary_before = sha256(binary)
     records = []
     checkpoint(output, records, len(entries), binary_before, ci_summary=ci_summary)
     for index, entry in enumerate(entries):
         source = ROOT / entry['path']
-        command = [str(binary), 'audit', entry['path'], '--render', 'never',
-                   '--policy', 'default', '--format', 'json', '--budget', str(budget)]
+        run_dir = output / f'{index:02d}-{source.stem}-run'
+        command = [str(binary), 'audit', entry['path'], '--tier', 'fast',
+                   '--policy', 'default', '--format', 'json', '--budget', str(budget),
+                   '--run-dir', str(run_dir)]
         record = dict(entry, source_sha256=sha256(source), command=command)
         prefix = output / f'{index:02d}-{source.stem}'
         try:
@@ -55,7 +57,7 @@ def collect(binary, output, ci_summary=None):
             report = json.loads(result.stdout)
             summary = report.get('summary') if isinstance(report, dict) else None
             budget_report = report.get('budget') if isinstance(report, dict) else None
-            valid = (isinstance(report, dict) and report.get('schema_version') == 4
+            valid = (isinstance(report, dict) and report.get('schema_version') == 5
                      and report.get('kind') == 'audit' and isinstance(summary, dict)
                      and type(summary.get('errors')) is int and summary['errors'] == 0
                      and type(summary.get('warnings')) is int and summary['warnings'] == 0
@@ -87,7 +89,7 @@ def collect(binary, output, ci_summary=None):
     manifest = dict(source_commit=commit, binary=str(binary), binary_sha256=binary_before,
                     binary_sha256_after=binary_after, binary_unchanged=binary_unchanged,
                     provenance='Hash identifies the executable bytes, not its build source.',
-                    budget='explicit zero debt; no updates', render='never', records=records)
+                    budget='explicit zero debt; no updates', tier='fast', records=records)
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     checkpoint(output, records, len(entries), binary_before, complete=True,
                binary_unchanged=binary_unchanged, ci_summary=ci_summary)

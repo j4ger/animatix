@@ -38,7 +38,7 @@ For a topic or script, start with [animatix-explainer](.agents/skills/animatix-e
    - `animatix storyboard <file>`: primary visual check for cues, overlaps/clipping, and resting frame. Add `--interactive` to scrub camera motion with guides in a standalone HTML storyboard.
    - `animatix audit <file> --evidence <dir>`: provides structural/pixel facts, candidates, and per-finding cropped/annotated evidence images.
    - `animatix audit --delta <baseline_json>`: focuses review on new changes.
-   - `animatix baseline <file>`: guards regression.
+   - `cargo xtask baseline <file>`: guards regression.
    - `animatix check <file>`: assists iteration.
    - Budget: `tools/quality/audit-budget.json` manages accumulated debt.
 5. Update docs for user-visible behavior. `docs/roadmap.md` is remaining work only; `docs/releases/` files named `vX.Y.Z.md` contain human-edited, finalized release notes; `git-cliff` may produce a draft for review. `CHANGELOG.md` is an optional overview. Detailed rationale/post-mortems go in `docs/history/`.

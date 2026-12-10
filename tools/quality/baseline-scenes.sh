@@ -25,11 +25,13 @@ done
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 scenes="$(python3 tools/quality/audit_corpus.py)"
 
+cargo build --quiet -p xtask
+
 failed=0
 while IFS= read -r f; do
   if [ -n "$prefix" ] && [[ "$f" != "$prefix"* ]]; then continue; fi
   echo "baseline: $f"
-  if ! ./target/debug/animatix baseline "$f" --max-frames 8 ${update:+$update}; then
+  if ! ./target/debug/xtask baseline "$f" --max-frames 8 ${update:+$update}; then
     echo "FAIL: $f" >&2
     failed=1
   fi

@@ -1,5 +1,5 @@
-//! `audit` and `measure` share structural and pixel facts. Only `audit` runs
-//! rules and requests extra paint probes.
+//! Structural and pixel fact gathering for `audit`, which runs the rule set
+//! and requests extra paint probes.
 
 pub(crate) mod budget;
 pub(crate) mod delta;

@@ -6,8 +6,8 @@ import {ui} from '../lib/ui';
 const language = pageLanguage(Astro.currentLocale);
 const {t} = ui(language);
 const platforms = [
-  {id: 'linux', cmd: './bin/animatix check scene.amx\n./bin/animatix video scene.amx -o out.mp4'},
-  {id: 'macos', cmd: './animatix check scene.amx\n./animatix video scene.amx -o out.mp4'},
+  {id: 'linux', cmd: './bin/animatix check scene.amx\n./bin/animatix render video scene.amx -o out.mp4'},
+  {id: 'macos', cmd: './animatix check scene.amx\n./animatix render video scene.amx -o out.mp4'},
   {id: 'windows', cmd: '.\\animatix.exe check scene.amx\n.\\animatix.exe video scene.amx -o out.mp4'},
 ];
 const webSdkSnippet = `<script type="module" src="https://amx.j4ger.dev/runtime/amx-player.js"></script>\n<amx-player src="./scene.amx" controls></amx-player>`;

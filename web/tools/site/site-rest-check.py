@@ -13,7 +13,7 @@ pages embed, and fails when the held frame drops far below the plateau:
     web/tools/site/site-rest-check.py            # every scene the site plays
     web/tools/site/site-rest-check.py web/content/scenes/first-move   # only paths under this prefix
 
-`animatix measure` is the instrument, so the numbers are the
+`animatix audit --facts-only` is the instrument, so the numbers are the
 percentages of ink coverage per frame.
 
 A scene may opt out with a marker in its own source, which the script prints
@@ -92,39 +92,42 @@ def timeline_info(path: pathlib.Path) -> tuple[float, list[tuple[float, float, i
     and sampling the cross-fade would call the walkthrough's densest act the
     closing scene's plateau.
     """
-    out = (
-        subprocess.run([str(BIN), "timeline", str(path)], capture_output=True, text=True).stdout
-        if BIN.is_file()
-        else ""
-    )
-    total = 0.0
-    if m := re.search(r"total:\s*([\d.]+)s", out):
-        total = float(m.group(1))
-    if total <= 0 and BIN.is_file():
-        proc = subprocess.run(
-            [str(BIN), "measure", str(path), "--format", "json", "--render", "never", "--times", "0"],
-            capture_output=True, text=True,
-        )
-        if proc.returncode == 0 and proc.stdout:
-            try:
-                data = json.loads(proc.stdout)
-                dur = (data.get("target") or {}).get("duration_s")
-                if isinstance(dur, (int, float)) and dur > 0:
-                    total = float(dur)
-            except ValueError:
-                pass
+    data = audit_facts(path, "fast", [0.0])
+    target = (data or {}).get("target") or {}
+    duration = target.get("duration_s")
+    total = float(duration) if isinstance(duration, (int, float)) and duration > 0 else 0.0
     if total <= 0:
         m = re.search(r"\bduration:\s*([0-9.]+)\s*(ms|s)?\b", path.read_text())
         if m:
             val = float(m.group(1))
             total = val / 1000.0 if m.group(2) == "ms" else val
     scenes = []
-    for start, length, tail in re.findall(
-        r"(?m)^\s*\d+\s+\S+\s+([\d.]+)\s+([\d.]+)\s+(.*)$", out
-    ):
-        transition = re.search(r"\[[^,\]]+,\s*(\d+)ms\]", tail)
-        scenes.append((float(start), float(length), int(transition.group(1)) if transition else 0))
+    for scene in target.get("scenes") or []:
+        start = scene.get("start_s")
+        length = scene.get("duration_s")
+        if not isinstance(start, (int, float)) or not isinstance(length, (int, float)):
+            continue
+        transition = scene.get("transition") or {}
+        transition_ms = transition.get("duration_ms")
+        scenes.append((float(start), float(length),
+                       int(transition_ms) if isinstance(transition_ms, (int, float)) else 0))
     return total, scenes
+
+
+def audit_facts(path: pathlib.Path, tier: str, times: list[float] | None = None) -> dict | None:
+    """Measured facts from the unified `audit --facts-only` surface."""
+    if not BIN.is_file():
+        return None
+    args = [str(BIN), "audit", str(path), "--facts-only", "--format", "json", "--tier", tier]
+    if times:
+        args += ["--times", ",".join(f"{t:.2f}" for t in times)]
+    proc = subprocess.run(args, capture_output=True, text=True)
+    if proc.returncode != 0 or not proc.stdout:
+        return None
+    try:
+        return json.loads(proc.stdout)
+    except ValueError:
+        return None
 
 
 _CUE_ABS_RE = re.compile(r"^\s*#((?:\d+(?:\.\d+)?|\.\d+)(ms|s))\b(?:\s*\[([^\]]*)\])?\s*(?://.*)?$")
@@ -274,15 +277,12 @@ def beats(path: pathlib.Path) -> list[float]:
 
 
 def measure(path: pathlib.Path, times: list[float]) -> dict[float, float]:
-    args = [str(BIN), "measure", str(path), "--format", "json",
-            "--render", "auto", "--times", ",".join(f"{t:.2f}" for t in times)]
-    proc = subprocess.run(args, capture_output=True, text=True)
-    if proc.returncode != 0:
+    data = audit_facts(path, "visual", times)
+    if data is None:
         return {}   # 与原实现一致：无测量结果会让 check() 报 "no measurements"
-    data = json.loads(proc.stdout)
     return {
         round(float(f["time_s"]), 2): float(f["ink_fraction"]) * 100.0
-        for f in data["frames"]
+        for f in data.get("frames", [])
         if f.get("ink_fraction") is not None
     }
 
