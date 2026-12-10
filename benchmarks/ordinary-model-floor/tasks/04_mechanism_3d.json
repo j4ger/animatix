@@ -1,0 +1,33 @@
+{
+  "id": "04_mechanism_3d",
+  "title": "Perspective 3D mechanism",
+  "category": "spatial_mechanism",
+  "skill_entry": "animatix-scene",
+  "prompt": "Read skills/animatix-scene/SKILL.md before authoring. Create one Animatix scene named out.amx in the task workspace. Build a recognizable multi-part mechanical assembly inside Space3D using view: perspective(...). Give the spatial relationship a purpose through either an animated camera orbit or a coherent mechanism motion. Keep the assembly legible at its resting pose and use only the packaged skill and bin/animatix. Render the resting frame to out.png.",
+  "canvas": [
+    1280,
+    720
+  ],
+  "min_duration_s": 8.0,
+  "required_elements": [
+    {
+      "id": "perspective_space",
+      "requirement": "The scene uses Space3D with a perspective camera view."
+    },
+    {
+      "id": "multipart_assembly",
+      "requirement": "At least three spatially related parts form a recognizable mechanical assembly."
+    },
+    {
+      "id": "camera_or_mechanism_motion",
+      "requirement": "An animated camera move or mechanism motion reveals a meaningful spatial relationship."
+    },
+    {
+      "id": "settled_assembly",
+      "requirement": "The final held frame keeps the assembled mechanism visible, non-blank, and readable."
+    }
+  ],
+  "delivery_filename": "out.png",
+  "scene_filename": "out.amx",
+  "rest_time_s": 7.5
+}

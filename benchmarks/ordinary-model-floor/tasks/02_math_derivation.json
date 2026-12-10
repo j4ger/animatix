@@ -1,0 +1,29 @@
+{
+  "id": "02_math_derivation",
+  "title": "Mathematical formula derivation",
+  "category": "mathematical_derivation",
+  "skill_entry": "animatix-scene",
+  "prompt": "Read skills/animatix-scene/SKILL.md before authoring. Create one Animatix scene named out.amx in the task workspace. Derive one correct algebraic or calculus result through at least two visible mathematical steps, using Math notation throughout. Transition the steps in a deliberate progression so the viewer can follow what changed, then hold a short verbal or textual takeaway that states the result. Use only the packaged skill and bin/animatix, and render the resting frame to out.png.",
+  "canvas": [
+    1280,
+    720
+  ],
+  "min_duration_s": 8.0,
+  "required_elements": [
+    {
+      "id": "formula_math",
+      "requirement": "The derivation is rendered with Math notation and presents a mathematically valid starting formula and result."
+    },
+    {
+      "id": "step_progression",
+      "requirement": "At least two meaningful derivation steps are shown with a readable transition or progression between them."
+    },
+    {
+      "id": "verbal_takeaway",
+      "requirement": "A visible sentence or short text takeaway states the conclusion or why the result matters."
+    }
+  ],
+  "delivery_filename": "out.png",
+  "scene_filename": "out.amx",
+  "rest_time_s": 7.5
+}

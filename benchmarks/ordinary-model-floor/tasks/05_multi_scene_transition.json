@@ -1,0 +1,33 @@
+{
+  "id": "05_multi_scene_transition",
+  "title": "Multi-scene composition with a transition",
+  "category": "multi_scene_composition",
+  "skill_entry": "animatix-scene",
+  "prompt": "Read skills/animatix-scene/SKILL.md before authoring. Create one Animatix scene file named out.amx in the task workspace that composes at least two named scenes, declaring the first as # SceneA and playing the next with play SceneB [transition, ...]. Use a smooth transition and preserve a shared or continuous visual anchor so the viewer can follow the change. End on a complete, non-blank resting composition suitable for out.png. Use only the packaged skill and bin/animatix and render the resting frame.",
+  "canvas": [
+    1280,
+    720
+  ],
+  "min_duration_s": 9.0,
+  "required_elements": [
+    {
+      "id": "named_scenes",
+      "requirement": "At least two named scenes are declared, including # SceneA and a separately named SceneB."
+    },
+    {
+      "id": "transition",
+      "requirement": "SceneB is invoked with a smooth transition and both source and destination remain legible through the change."
+    },
+    {
+      "id": "shared_anchor",
+      "requirement": "A shared or continuous visual anchor survives the transition and makes the relationship between scenes clear."
+    },
+    {
+      "id": "resting_frame",
+      "requirement": "The held final frame is a complete, non-blank composition rather than an erased stage."
+    }
+  ],
+  "delivery_filename": "out.png",
+  "scene_filename": "out.amx",
+  "rest_time_s": 8.5
+}

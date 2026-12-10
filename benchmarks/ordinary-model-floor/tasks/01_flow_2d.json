@@ -1,0 +1,37 @@
+{
+  "id": "01_flow_2d",
+  "title": "Staged 2D process flow",
+  "category": "process_flow",
+  "skill_entry": "animatix-scene",
+  "prompt": "Read skills/animatix-scene/SKILL.md before authoring. Create one Animatix scene named out.amx in the task workspace. Explain a concrete request pipeline or producer-queue-consumer process as a clean 2D staged flow. Include a clear title, at least three distinct labeled stages, directional connectors, a staged reveal that establishes each stage in causal order, and a settled final hold long enough to read. Use only the packaged skill and bin/animatix, and render the resting frame to out.png.",
+  "canvas": [
+    1280,
+    720
+  ],
+  "min_duration_s": 7.0,
+  "required_elements": [
+    {
+      "id": "title",
+      "requirement": "A visible title names the process or the question the flow answers."
+    },
+    {
+      "id": "stages_3",
+      "requirement": "At least three distinct stages are present and each stage has a readable label."
+    },
+    {
+      "id": "directional_connectors",
+      "requirement": "Visible directional connectors make the order and direction of the process unambiguous."
+    },
+    {
+      "id": "staged_reveal",
+      "requirement": "The stages and connections are revealed in causal order rather than appearing as one static plate."
+    },
+    {
+      "id": "settled_hold",
+      "requirement": "The final composition is fully readable, non-blank, and held after the reveal completes."
+    }
+  ],
+  "delivery_filename": "out.png",
+  "scene_filename": "out.amx",
+  "rest_time_s": 6.5
+}

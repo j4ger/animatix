@@ -1,0 +1,33 @@
+{
+  "id": "03_data_chart",
+  "title": "Quantitative data chart",
+  "category": "quantitative_chart",
+  "skill_entry": "animatix-scene",
+  "prompt": "Read skills/animatix-scene/SKILL.md before authoring. Create one Animatix scene named out.amx in the task workspace. Present a small, internally consistent quantitative dataset with a BarChart, Graph, or PlotCurve. Label the axes or categories, show the numeric values, and reveal the marks in a way that preserves a common scale. Finish with a readable annotation that states the main takeaway. Use only the packaged skill and bin/animatix, and render the resting frame to out.png.",
+  "canvas": [
+    1280,
+    720
+  ],
+  "min_duration_s": 7.0,
+  "required_elements": [
+    {
+      "id": "quantitative_chart",
+      "requirement": "A BarChart, Graph, or PlotCurve displays a coherent quantitative dataset."
+    },
+    {
+      "id": "labeled_axes",
+      "requirement": "The axes, categories, or scale are explicitly labeled and the displayed quantity has a unit or clear meaning."
+    },
+    {
+      "id": "labeled_values",
+      "requirement": "The important values are readable and agree with the plotted marks."
+    },
+    {
+      "id": "takeaway_annotation",
+      "requirement": "A visible annotation states the chart's main comparison or takeaway."
+    }
+  ],
+  "delivery_filename": "out.png",
+  "scene_filename": "out.amx",
+  "rest_time_s": 6.5
+}
