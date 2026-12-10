@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use animatix::composition::BuildTarget;
 use animatix::primitives::RenderCommand;
 use animatix::timeline::{
-    ActionCategory, ActorCategory, PROPERTY_REGISTRY, PropertyValue, SceneDimensions, TrackAccessor,
+    ActionCategory, ActorCategory, PROPERTY_REGISTRY, PropertyValue, SceneDimensions,
+    SpatialActorBox, TrackAccessor,
 };
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticSeverity};
 
@@ -48,6 +49,8 @@ pub(crate) struct ActorFact {
     /// Actor is a full-viewport background.
     pub is_background: bool,
     pub in_stack: bool,
+    /// Actor is a `Space3D` or lives anywhere beneath one.
+    pub in_space3d: bool,
 }
 
 /// Per-actor measurements at one sample.
@@ -74,6 +77,8 @@ pub(crate) struct ActorFrameFact {
     pub text_overflow: Option<String>,
     pub measured_text_width: Option<f32>,
     pub text_at_display: Option<DisplayTextFact>,
+    /// Model-space and camera-depth extents for solid spatial actors.
+    pub spatial: Option<SpatialActorBox>,
 }
 
 /// Visible text bounds projected to a specific display width.
@@ -311,6 +316,22 @@ pub(crate) fn collect_facts(
             probe_times.push(probe);
         }
     }
+    if let BuildTarget::MultiScene(composition) = target {
+        for edge in composition.edges.values() {
+            if edge.transition.duration_ms == 0 {
+                continue;
+            }
+            let Some(start_s) = composition.scene_start_times.get(&edge.to_scene) else {
+                continue;
+            };
+            let probe =
+                animatix::time::add_seconds(*start_s, edge.transition.duration_ms as f64 / 2000.0)
+                    .clamp(0.0, duration_s);
+            if !base_times.iter().any(|sample| (*sample - probe).abs() < 0.001) {
+                probe_times.push(probe);
+            }
+        }
+    }
     probe_times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     probe_times.dedup_by(|a, b| *a == *b);
     let mut probe_frames = Vec::with_capacity(probe_times.len());
@@ -470,6 +491,7 @@ fn collect_actors_from_timeline(
                 world.geometry(id),
             ),
             in_stack: !stack_ancestors.is_empty(),
+            in_space3d: timeline.is_in_space3d(label),
         });
     }
 }
@@ -561,6 +583,7 @@ pub(super) fn evaluate_frame(
                     text_at_display: display_width.and_then(|width| {
                         measure_display_text(part, item, bounds, width, dimensions.width)
                     }),
+                    spatial: part.timeline.spatial_actor_box(&item.label, time_ms),
                 },
             );
         }
@@ -592,6 +615,7 @@ pub(super) fn evaluate_frame(
                     text_overflow,
                     measured_text_width: None,
                     text_at_display: None,
+                    spatial: part.timeline.spatial_actor_box(&actor.label, time_ms),
                 },
             );
         }

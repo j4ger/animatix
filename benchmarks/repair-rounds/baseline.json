@@ -184,12 +184,12 @@
           "target": null
         }
       ],
-      "brief_bytes": 4520,
+      "brief_bytes": 5103,
       "candidates": false,
       "case_id": "frame_blank_04",
       "converged": true,
       "defect_type": "frame.blank",
-      "estimated_tokens": 1222,
+      "estimated_tokens": 1367,
       "evaluated_rounds": 2,
       "expected_codes": [
         "frame.blank"
@@ -221,13 +221,13 @@
             "actor.opacity-never-positive",
             "frame.blank"
           ],
-          "brief_bytes": 3800,
+          "brief_bytes": 4383,
           "codes": [
             "actor.opacity-never-positive",
             "frame.blank"
           ],
           "errors": 0,
-          "estimated_tokens": 996,
+          "estimated_tokens": 1141,
           "failed_stage": null,
           "gpu_unavailable": false,
           "next_action": "fix_warnings",
@@ -337,24 +337,31 @@
       "surface_repair_findings": 1
     },
     {
-      "actionable_fix_count": 0,
-      "actionable_fixes": [],
-      "brief_bytes": 1046,
+      "actionable_fix_count": 1,
+      "actionable_fixes": [
+        {
+          "applicability": "machine",
+          "code": "actor.opacity-never-positive",
+          "kind": "add_reveal",
+          "target": "finish_dot"
+        }
+      ],
+      "brief_bytes": 1919,
       "candidates": false,
       "case_id": "opacity_never_positive_06",
-      "converged": false,
+      "converged": true,
       "defect_type": "actor.opacity-never-positive",
-      "estimated_tokens": 318,
-      "evaluated_rounds": 1,
+      "estimated_tokens": 593,
+      "evaluated_rounds": 2,
       "expected_codes": [
         "actor.opacity-never-positive"
       ],
       "exposed_codes": [
         "actor.opacity-never-positive"
       ],
-      "failure_reason": "blocking findings remained after mechanical rules",
-      "final_round": 1,
-      "final_status": "failed",
+      "failure_reason": null,
+      "final_round": 2,
+      "final_status": "converged",
       "first_round_exposed": true,
       "first_round_observed_codes": [
         "actor.opacity-never-positive"
@@ -373,12 +380,12 @@
           "blocking_codes": [
             "actor.opacity-never-positive"
           ],
-          "brief_bytes": 1046,
+          "brief_bytes": 1199,
           "codes": [
             "actor.opacity-never-positive"
           ],
           "errors": 0,
-          "estimated_tokens": 318,
+          "estimated_tokens": 356,
           "failed_stage": null,
           "gpu_unavailable": false,
           "next_action": "fix_warnings",
@@ -386,9 +393,25 @@
           "round": 1,
           "tier": "deep",
           "warnings": 1
+        },
+        {
+          "anchors": 0,
+          "blocking": 0,
+          "blocking_codes": [],
+          "brief_bytes": 720,
+          "codes": [],
+          "errors": 0,
+          "estimated_tokens": 237,
+          "failed_stage": null,
+          "gpu_unavailable": false,
+          "next_action": "pass",
+          "passed": true,
+          "round": 2,
+          "tier": "deep",
+          "warnings": 0
         }
       ],
-      "rounds_to_converge": null,
+      "rounds_to_converge": 2,
       "scene": "scenes/06_timeline_beats.amx",
       "surface_repair_findings": 1
     },
@@ -992,9 +1015,9 @@
   "description": "Deterministic defect injection and pure-rule repair baseline for animatix audit --tier deep --brief.",
   "max_rounds": 3,
   "metrics": {
-    "actionable_surfaced_findings": 8,
-    "converged_cases": 11,
-    "convergence_rate": 0.9167,
+    "actionable_surfaced_findings": 9,
+    "converged_cases": 12,
+    "convergence_rate": 1.0,
     "defect_coverage": {
       "actor.clipped": 2,
       "actor.opacity-never-positive": 1,
@@ -1011,15 +1034,15 @@
     "late_discovery_denominator": 11,
     "late_discovery_rate": 0.0,
     "max_rounds": 3,
-    "mean_convergence_rounds": 2.0909,
+    "mean_convergence_rounds": 2.0833,
     "message_derived_fix_count": 3,
     "observable_token_cost": {
-      "mean_brief_bytes_per_case": 3693.33,
-      "mean_estimated_tokens_per_case": 1002.42,
-      "total_brief_bytes": 44320,
-      "total_estimated_tokens": 12029
+      "mean_brief_bytes_per_case": 3814.67,
+      "mean_estimated_tokens_per_case": 1037.42,
+      "total_brief_bytes": 45776,
+      "total_estimated_tokens": 12449
     },
-    "rule_actionability_rate": 0.6667,
+    "rule_actionability_rate": 0.75,
     "surface_repair_findings": 12,
     "total_cases": 12
   },

@@ -573,6 +573,29 @@ def _insert_reveal(source: str, snippet: str) -> str | None:
     return source[:position] + insertion + source[position:]
 
 
+def _insert_reveal_after_declaration(source: str, label: str, snippet: str) -> str | None:
+    """Insert an entrance after the actor's declaration.
+
+    A reveal inserted at the first keyframe is wrong when the actor is declared
+    in a later keyframe. Keeping the call beside the declaration also preserves
+    the keyframe that owns the actor (and any opacity seed it carries). When the
+    label has no declaration spanning a keyframe (generated chart labels), there
+    is no safe mechanical insertion point.
+    """
+    lines = source.splitlines(keepends=True)
+    span = _declaration_span(lines, label)
+    if span is None:
+        return None
+    start, end = span
+    if not any(re.match(r"^#\S*[^\n]*$", line.rstrip("\n")) for line in lines[: start + 1]):
+        return _insert_reveal(source, snippet)
+    indent = lines[start][: len(lines[start]) - len(lines[start].lstrip())]
+    insertion = f"{indent}{snippet.strip()}\n"
+    if insertion in source:
+        return None
+    return "".join(lines[:end]) + insertion + "".join(lines[end:])
+
+
 def _marker_comment(marker: str) -> str:
     text = marker.strip()
     if not text.startswith("//"):
@@ -702,6 +725,12 @@ def apply_rules(brief: Brief, source: str) -> tuple[str, list[dict], list[dict]]
             edited = _fix_build_error(current, anchor.get("message") or "")
         elif code == "build.never-revealed" and kind == "add_reveal":
             edited = _insert_reveal(current, fix.get("snippet") or "")
+        elif code == "actor.opacity-never-positive" and kind == "add_reveal":
+            target = anchor.get("target")
+            snippet = fix.get("snippet") or ""
+            edited = (
+                _insert_reveal_after_declaration(current, target, snippet) if target else None
+            )
         elif code == "text.overflow" and kind == "resize_or_wrap":
             edited = _fix_overflow(current, anchor)
         elif code == "actor.clipped" and kind == "reposition":
