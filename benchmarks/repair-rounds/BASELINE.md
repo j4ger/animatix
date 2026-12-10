@@ -24,9 +24,9 @@ nix develop --command python3 benchmarks/repair-rounds/run.py \
 | convergence rate | 100.00% |
 | mean convergence rounds | 2.0833 |
 | max rounds | 3 |
-| total brief bytes | 45776 |
+| total brief bytes | 46226 |
 | total estimated tokens | 12449 |
-| mean brief bytes / case | 3814.67 |
+| mean brief bytes / case | 3852.17 |
 | mean estimated tokens / case | 1037.42 |
 
 ## Defect coverage

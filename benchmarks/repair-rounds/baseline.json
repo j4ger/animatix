@@ -26,7 +26,7 @@
           "target": "footnote"
         }
       ],
-      "brief_bytes": 2288,
+      "brief_bytes": 2378,
       "candidates": false,
       "case_id": "actor_clipped_01",
       "converged": true,
@@ -60,7 +60,7 @@
           "blocking_codes": [
             "actor.clipped"
           ],
-          "brief_bytes": 1568,
+          "brief_bytes": 1658,
           "codes": [
             "actor.clipped"
           ],
@@ -105,7 +105,7 @@
           "target": "headline"
         }
       ],
-      "brief_bytes": 2284,
+      "brief_bytes": 2374,
       "candidates": false,
       "case_id": "actor_clipped_05",
       "converged": true,
@@ -139,7 +139,7 @@
           "blocking_codes": [
             "actor.clipped"
           ],
-          "brief_bytes": 1564,
+          "brief_bytes": 1654,
           "codes": [
             "actor.clipped"
           ],
@@ -425,7 +425,7 @@
           "target": "diagram_block, diagram_label"
         }
       ],
-      "brief_bytes": 19110,
+      "brief_bytes": 19290,
       "candidates": true,
       "case_id": "overlap_undeclared_03",
       "converged": true,
@@ -460,7 +460,7 @@
           "anchors": 18,
           "blocking": 0,
           "blocking_codes": [],
-          "brief_bytes": 6693,
+          "brief_bytes": 6783,
           "codes": [
             "beat.static",
             "beat.static-structural",
@@ -481,7 +481,7 @@
           "anchors": 18,
           "blocking": 0,
           "blocking_codes": [],
-          "brief_bytes": 6692,
+          "brief_bytes": 6782,
           "codes": [
             "beat.static",
             "beat.static-structural",
@@ -927,7 +927,7 @@
           "target": "title"
         }
       ],
-      "brief_bytes": 2853,
+      "brief_bytes": 2943,
       "candidates": false,
       "case_id": "text_overflow_04",
       "converged": true,
@@ -964,7 +964,7 @@
             "actor.clipped",
             "text.overflow"
           ],
-          "brief_bytes": 2132,
+          "brief_bytes": 2222,
           "codes": [
             "actor.clipped",
             "text.overflow"
@@ -1037,9 +1037,9 @@
     "mean_convergence_rounds": 2.0833,
     "message_derived_fix_count": 3,
     "observable_token_cost": {
-      "mean_brief_bytes_per_case": 3814.67,
+      "mean_brief_bytes_per_case": 3852.17,
       "mean_estimated_tokens_per_case": 1037.42,
-      "total_brief_bytes": 45776,
+      "total_brief_bytes": 46226,
       "total_estimated_tokens": 12449
     },
     "rule_actionability_rate": 0.75,
