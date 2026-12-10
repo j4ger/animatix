@@ -1,17 +1,28 @@
 use crate::review::facts::{FrameFact, ReviewFacts};
+use crate::review::rule_meta::rule_severity;
 use crate::review::rules::source_line;
-use crate::review::types::{Persistence, RenderStatus, RuleIssue, Severity};
+use crate::review::types::{FixHint, Persistence, RenderStatus, RuleIssue};
 use std::collections::BTreeMap;
 
 pub(crate) fn rule_scene_duration(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     if !facts.actors.is_empty() {
         return;
     }
+    let duration_ms = (facts.target.duration_s * 1000.0).round() as i64;
     out.push(RuleIssue {
         rule_id: "scene.duration",
-        severity: Severity::Error,
+        severity: rule_severity("scene.duration"),
         persistence: Persistence::Held,
-        fix_hint: None,
+        fix_hint: Some(FixHint {
+            kind: "adjust_duration",
+            target: None,
+            source_line: None,
+            snippet: Some(format!(
+                "// add visible content; current timeline {duration_ms}ms, suggested 2000-8000ms"
+            )),
+            marker: None,
+            applicability: Some("maybe"),
+        }),
         waived_by: None,
         scene: None,
         time_s: None,
@@ -52,7 +63,7 @@ pub(crate) fn rule_actor_draw_missing(facts: &ReviewFacts, out: &mut Vec<RuleIss
     for ((scene, label), time_s) in reported {
         out.push(RuleIssue {
             rule_id: "actor.draw-missing",
-            severity: Severity::Error,
+            severity: rule_severity("actor.draw-missing"),
             persistence: Persistence::Held,
             fix_hint: None,
             waived_by: None,
@@ -105,7 +116,7 @@ pub(crate) fn rule_text_size_at_display(
         let bounds = text.text_bounds;
         out.push(RuleIssue {
             rule_id: "text.small-at-display",
-            severity: Severity::Info,
+            severity: rule_severity("text.small-at-display"),
             persistence: Persistence::Transient,
             scene: Some(actor.scene.clone()),
             time_s: Some(time_s),
@@ -153,7 +164,7 @@ pub(crate) fn rule_plot_empty_path(facts: &ReviewFacts, out: &mut Vec<RuleIssue>
                     if let Some(time_s) = first_empty {
                         out.push(RuleIssue {
                             rule_id: "plot.empty-path",
-                            severity: Severity::Info,
+                            severity: rule_severity("plot.empty-path"),
                             persistence: Persistence::Transient,
                             scene: Some(actor.scene.clone()),
                             time_s: Some(time_s),
@@ -247,7 +258,7 @@ pub(crate) fn rule_actor_ink_missing(facts: &ReviewFacts, out: &mut Vec<RuleIssu
         }
         out.push(RuleIssue {
             rule_id: "actor.ink-missing",
-            severity: Severity::Error,
+            severity: rule_severity("actor.ink-missing"),
             persistence: Persistence::Held,
             fix_hint: None,
             waived_by: None,
@@ -283,7 +294,7 @@ pub(crate) fn rule_actor_reveal_missing(facts: &ReviewFacts, out: &mut Vec<RuleI
         let visible_time = missed.visible_s;
         out.push(RuleIssue {
             rule_id: "actor.reveal-missing",
-            severity: Severity::Warning,
+            severity: rule_severity("actor.reveal-missing"),
             persistence: Persistence::Held,
             fix_hint: None,
             waived_by: None,
@@ -307,13 +318,8 @@ pub(crate) fn rule_actor_reveal_missing(facts: &ReviewFacts, out: &mut Vec<RuleI
     }
 }
 
-pub(crate) fn rule_beat_static_structural(
-    facts: &ReviewFacts,
-    out: &mut Vec<RuleIssue>,
-    skipped: &mut usize,
-) {
+pub(crate) fn rule_beat_static_structural(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
     if facts.has_modifier_programs {
-        *skipped += 1;
         return;
     }
     let frames: Vec<&FrameFact> = facts
@@ -321,46 +327,60 @@ pub(crate) fn rule_beat_static_structural(
         .iter()
         .filter(|frame| frame.state_digest.is_some() && !frame.scene.contains(" -> "))
         .collect();
-    let mut reported = 0usize;
-    for (index, pair) in frames.windows(2).enumerate() {
-        let [before, after] = pair else { continue };
-        if after.time_s - before.time_s <= 0.05
+    let mut index = 0usize;
+    while index + 1 < frames.len() {
+        let before = frames[index];
+        let after = frames[index + 1];
+        if before.scene != after.scene
+            || before.state_digest != after.state_digest
             || before.cast == 0
             || after.cast == 0
-            || before.state_digest != after.state_digest
+            || after.time_s - before.time_s <= 0.05
         {
+            index += 1;
             continue;
         }
-        if frames
-            .get(index + 2)
-            .is_some_and(|next| next.state_digest != after.state_digest)
+        // Structural sampling cannot tell an intentional establishing hold from
+        // dead air, so this stays a candidate (Info) like the pixel-level
+        // `beat.static`; only unambiguous interior plateaus are reported.
+        let mut end = index + 1;
+        while end + 1 < frames.len()
+            && frames[end + 1].scene == after.scene
+            && frames[end + 1].state_digest == after.state_digest
         {
-            continue;
+            end += 1;
         }
-        out.push(RuleIssue {
-            rule_id: "beat.static",
-            severity: Severity::Warning,
-            persistence: Persistence::Held,
-            fix_hint: None,
-            waived_by: None,
-            scene: Some(after.scene.clone()),
-            time_s: Some(after.time_s),
-            actor: None,
-            source_line: None,
-            message: format!(
-                "{:.2}s -> {:.2}s changes no evaluated actor state; this beat is static.",
-                before.time_s, after.time_s
-            ),
-            evidence: serde_json::json!({
-                "from_s": before.time_s,
-                "to_s": after.time_s,
-            }),
-            suggestion: "Add a value change, motion, or content change at this beat.".to_string(),
-            baseline_state: None,
-        });
-        reported += 1;
-        if reported >= 8 {
-            break;
+        let plateau_end = frames[end];
+        let duration_s = plateau_end.time_s - before.time_s;
+        // A plateau that runs to the end of its scene is a resting hold, which
+        // is expected for embedded loops; only interior dead beats are flagged.
+        // Sub-0.3s gaps between adjacent cues are authored pacing, not dead air.
+        let is_hold = end + 1 >= frames.len() || frames[end + 1].scene != after.scene;
+        if !is_hold && duration_s > 0.3 {
+            out.push(RuleIssue {
+                rule_id: "beat.static-structural",
+                severity: rule_severity("beat.static-structural"),
+                persistence: Persistence::Held,
+                fix_hint: None,
+                waived_by: None,
+                scene: Some(after.scene.clone()),
+                time_s: Some(plateau_end.time_s),
+                actor: None,
+                source_line: None,
+                message: format!(
+                    "{:.2}s -> {:.2}s changes no evaluated actor state; this interior beat is static.",
+                    before.time_s, plateau_end.time_s
+                ),
+                evidence: serde_json::json!({
+                    "from_s": before.time_s,
+                    "to_s": plateau_end.time_s,
+                    "duration_s": duration_s,
+                }),
+                suggestion: "Add a value change, motion, or content change at this beat."
+                    .to_string(),
+                baseline_state: None,
+            });
         }
+        index = end + 1;
     }
 }

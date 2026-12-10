@@ -19,20 +19,15 @@ import sys
 import tomllib
 
 
-ALWAYS_IDS = {"doc-links"}
+ALWAYS_IDS = {"docs-policy"}
 KNOWN_IDS = {
-    "fast-checks", "doc-links", "security-audit", "check-lint", "eparts-linux", "eparts-macos",
-    "eparts-windows", "test-examples", "render-scenes", "benchmarks",
-    "web-check", "web-build", "default-native-build",
+    "docs-policy", "fast-checks", "security-audit", "check-lint", "native-build-smoke",
+    "test-examples", "eparts-macos", "eparts-windows", "web-build",
 }
 
 ENGINE_PACKAGES = {
     "animatix", "animatix-core", "animatix-render",
     "animatix-syntax", "animatix-text",
-}
-BENCHMARK_PACKAGES = {
-    "animatix", "animatix-core", "animatix-std", "animatix-syntax", "animatix-text",
-    "animatix-plugin-api", "animatix-plugin-demo", "animatix-plugin-tooling",
 }
 NATIVE_ROOTS = ("crates/animatix-cli/", "crates/animatix-gui/", "crates/animatix-render/")
 NATIVE_LINK_INPUTS = {
@@ -335,25 +330,20 @@ def selected_ids(classification: dict) -> set[str]:
     if seeds:
         selected.update({"fast-checks", "check-lint", "test-examples"})
     if any(changes_default_native_link(path) for path in classification["changed_paths"]):
-        selected.add("default-native-build")
+        selected.add("native-build-smoke")
     if classification["docs_generator_changed"]:
         selected.add("check-lint")
     if classification["examples_changed"]:
-        selected.update({"fast-checks", "test-examples", "render-scenes"})
+        selected.update({"fast-checks", "test-examples", "native-build-smoke"})
     if packages & ENGINE_PACKAGES:
-        selected.add("render-scenes")
-    # The threshold measures VM/property lookup and timeline evaluation, not
-    # post-evaluation rendering. The general graph includes dev edges and
-    # would otherwise bring renderer-only changes into the benchmark.
-    if seeds & BENCHMARK_PACKAGES:
-        selected.add("benchmarks")
+        selected.add("native-build-smoke")
     if "eparts" in packages:
-        selected.update({"eparts-linux", "eparts-macos", "eparts-windows"})
+        selected.update({"test-examples", "eparts-macos", "eparts-windows"})
 
     # Reverse closure picks up animatix-web for shared engine/syntax/text
     # changes; GUI-only edits do not reach the web package.
     if "animatix-web" in packages:
-        selected.update({"web-check", "web-build"})
+        selected.add("web-build")
     if seeds & WEB_TOOL_PACKAGES or classification.get("web_build_tool_changed", False):
         selected.add("web-build")
     if classification["web_changed"]:
@@ -361,7 +351,7 @@ def selected_ids(classification: dict) -> set[str]:
     if classification["packaging_changed"]:
         selected.add("fast-checks")
     if classification.get("web_scenes_changed", False):
-        selected.update({"render-scenes", "check-lint"})
+        selected.update({"native-build-smoke", "check-lint"})
     return selected
 
 

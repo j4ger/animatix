@@ -83,11 +83,12 @@ print(json.dumps({'schema_version':4,'kind':'audit','summary':{'errors':0}}))
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual([c['args'] for c in self.calls()], [
             ['check','-p','animatix','--no-default-features'],
+            ['clippy','--locked','-p','animatix','--no-default-features','--all-targets','--','-D','warnings'],
             ['tree','-p','animatix','--no-default-features','-e','normal','--prefix','none','--format','{p}'],
             ['tree','-e','features','-p','animatix-cli'],
             ['tree','-e','features','-p','animatix-gui'],
         ])
-        self.assertEqual(len(self.records()), 4)
+        self.assertEqual(len(self.records()), 5)
         self.assertEqual({r['gate'] for r in self.records()}, {'feature-contracts'})
 
     def test_feature_contracts_reject_media_and_heavy_minimal_dependencies(self):
@@ -145,7 +146,7 @@ print(json.dumps({'schema_version':4,'kind':'audit','summary':{'errors':0}}))
         self.assertEqual(gates[:4], ['renderer-dependencies', 'scene-audit', 'budget-audit', 'canonical-audit'])
         self.assertIn('feature-contracts', gates)
         self.assertNotIn('default-native-build', gates)
-        self.assertIn('Default Native Build|default-native-build|', SOURCE)
+        self.assertIn('Native Build & Smoke|default-native-build render-smoke|', SOURCE)
         self.assertIn('Security Audit|audit|nix|ubuntu-latest|nix|pr|security-audit',SOURCE)
         self.assertIn('target/ci/phases/*.json',(ROOT/'.github/workflows/ci.yml').read_text())
 

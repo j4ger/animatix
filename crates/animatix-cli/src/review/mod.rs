@@ -8,6 +8,7 @@ pub(crate) mod markers;
 pub(crate) mod probe;
 pub(crate) mod render;
 pub(crate) mod report;
+pub(crate) mod rule_meta;
 pub(crate) mod rules;
 pub(crate) mod samples;
 pub(crate) mod types;

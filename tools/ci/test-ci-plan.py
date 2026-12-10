@@ -15,9 +15,8 @@ PLAN = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PLAN)
 
 JOB_IDS = [
-    "fast-checks", "doc-links", "eparts-linux", "eparts-macos",
-    "eparts-windows", "security-audit", "check-lint", "test-examples", "render-scenes",
-    "benchmarks", "web-check", "web-build", "default-native-build",
+    "docs-policy", "fast-checks", "security-audit", "check-lint",
+    "native-build-smoke", "test-examples", "eparts-macos", "eparts-windows", "web-build",
 ]
 
 
@@ -111,10 +110,10 @@ class PlannerTests(unittest.TestCase):
 
     def test_verified_main_uses_dependency_plan_but_keeps_fresh_web_sdk(self):
         cases = [
-            ("README.md", {"doc-links", "web-build"}),
-            ("crates/eparts/src/lib.rs", {"doc-links", "fast-checks", "check-lint", "test-examples", "eparts-linux", "eparts-macos", "eparts-windows", "web-build"}),
-            ("crates/animatix-gui/src/menu.rs", {"doc-links", "fast-checks", "check-lint", "test-examples", "web-build"}),
-            ("web/app/src/styles/site.css", {"doc-links", "fast-checks", "test-examples", "web-build"}),
+            ("README.md", {"docs-policy", "web-build"}),
+            ("crates/eparts/src/lib.rs", {"docs-policy", "fast-checks", "check-lint", "test-examples", "eparts-macos", "eparts-windows", "web-build"}),
+            ("crates/animatix-gui/src/menu.rs", {"docs-policy", "fast-checks", "check-lint", "test-examples", "web-build"}),
+            ("web/app/src/styles/site.css", {"docs-policy", "fast-checks", "test-examples", "web-build"}),
         ]
         for path, expected in cases:
             classification = PLAN.classify_paths([path], self.roots, self.repo, self.reverse)
@@ -235,7 +234,7 @@ class PlannerTests(unittest.TestCase):
         write_package(self.repo, "crates/animatix-gui", "animatix-gui", {"eparts": "eparts"})
         self.roots, _, self.reverse = PLAN.load_workspace(self.repo)
         _, plan = self.plan(["crates/eparts/src/lib.rs"])
-        self.assertTrue({"eparts-linux", "eparts-macos", "eparts-windows", "test-examples"}
+        self.assertTrue({"eparts-macos", "eparts-windows", "test-examples"}
                         <= set(plan["candidate_job_ids"]))
         self.assertNotIn("web-build", plan["candidate_job_ids"])
 
@@ -292,41 +291,23 @@ class PlannerTests(unittest.TestCase):
             "crates/animatix-render/src/encode/video.rs", "Cargo.lock", "flake.nix",
         ):
             with self.subTest(path=path):
-                self.assertIn("default-native-build", self.plan([path])[1]["job_ids"])
+                self.assertIn("native-build-smoke", self.plan([path])[1]["job_ids"])
         plan = self.plan(["crates/animatix-gui/src/editor.rs"])[1]
-        self.assertNotIn("default-native-build", plan["job_ids"])
+        self.assertNotIn("native-build-smoke", plan["job_ids"])
         self.assertTrue({"check-lint", "test-examples"} <= set(plan["job_ids"]))
         for event in ("workflow_call", "push"):
-            self.assertIn("default-native-build", self.plan(["README.md"], event=event)[1]["job_ids"])
+            self.assertIn("native-build-smoke", self.plan(["README.md"], event=event)[1]["job_ids"])
 
-    def test_benchmark_depends_on_measured_inputs_not_reverse_dev_edges(self):
-        # A renderer dev dependency creates a reverse edge to the engine.
-        write_package(self.repo, "crates/animatix-render", "animatix-render", {"animatix": "animatix"})
-        manifest = self.repo / "Cargo.toml"
-        manifest.write_text(manifest.read_text().replace('  "crates/animatix",',
-            '  "crates/animatix",\n  "crates/animatix-render",'))
-        engine = self.repo / "crates/animatix/Cargo.toml"
-        engine.write_text(engine.read_text() +
-                          '\n[dev-dependencies]\nanimatix-render = { path = "../animatix-render" }\n')
-        self.roots, _, self.reverse = PLAN.load_workspace(self.repo)
-        for path, benchmark in (
-            ("crates/animatix-render/src/transition.rs", False),
-            ("crates/animatix-gui/src/editor.rs", False),
-            ("crates/animatix/src/timeline/evaluate.rs", True),
-            ("crates/animatix-core/src/lib.rs", True),
-            ("crates/animatix/benches/vm.rs", True),
-            ("tools/quality/extension-bench.sh", True),
-            ("Cargo.lock", True),
-        ):
-            with self.subTest(path=path):
-                _, plan = self.plan([path])
-                self.assertEqual("benchmarks" in plan["job_ids"], benchmark)
-                if path.startswith("crates/animatix-render/"):
-                    self.assertTrue({"render-scenes", "test-examples", "web-build"} <= set(plan["job_ids"]))
+    def test_benchmark_is_scheduled_outside_pr_matrix(self):
+        root = SCRIPT.resolve().parents[2]
+        jobs = PLAN.get_pr_matrix(root)
+        self.assertNotIn("ext-bench", [gate for job in jobs for gate in job["gate"].split()])
+        workflow = (root / ".github/workflows/extension-benchmarks.yml").read_text()
+        self.assertIn("tools/ci/ci.sh gate ext-bench", workflow)
 
     def test_authoring_markdown_does_not_force_full_or_hide_executables(self):
         _, plan = self.plan([".agents/skills/animatix-explainer/assets/scene-card.md"])
-        self.assertEqual(plan["job_ids"], ["doc-links"])
+        self.assertEqual(plan["job_ids"], ["docs-policy"])
         for path in (".agents/skills/animatix-explainer/evaluate.py", ".agents/skills/unknown/guide.md"):
             with self.subTest(path=path):
                 self.assertTrue(self.plan([path])[1]["force_full"])
@@ -340,35 +321,33 @@ class PlannerTests(unittest.TestCase):
     def test_gui_change_does_not_select_web_jobs(self):
         _, plan = self.plan(["crates/animatix-gui/src/app.rs"])
         selected = set(plan["candidate_job_ids"])
-        self.assertEqual(selected, {"doc-links", "fast-checks", "check-lint", "test-examples"})
-        self.assertNotIn("web-check", selected)
+        self.assertEqual(selected, {"docs-policy", "fast-checks", "check-lint", "test-examples"})
         self.assertNotIn("web-build", selected)
-        self.assertNotIn("render-scenes", selected)
+        self.assertNotIn("native-build-smoke", selected)
 
     def test_core_dependency_change_selects_reverse_closure_jobs(self):
         _, plan = self.plan(["crates/animatix-core/src/lib.rs"])
         selected = set(plan["candidate_job_ids"])
-        self.assertTrue({"test-examples", "render-scenes", "web-check", "web-build"} <= selected)
+        self.assertTrue({"test-examples", "native-build-smoke", "web-build"} <= selected)
 
     def test_web_content_selects_sync_tests_and_site_build_without_wasm_check(self):
         for path in ("web/index.html", "web/app/src/pages/index.astro"):
             with self.subTest(path=path):
                 _, plan = self.plan([path])
                 selected = set(plan["candidate_job_ids"])
-                self.assertEqual(selected, {"doc-links", "fast-checks", "test-examples", "web-build"})
-                self.assertNotIn("web-check", selected)
+                self.assertEqual(selected, {"docs-policy", "fast-checks", "test-examples", "web-build"})
 
     def test_examples_select_content_tests_and_render_jobs(self):
         _, plan = self.plan(["examples/basics/scene.amx"])
         selected = set(plan["candidate_job_ids"])
-        self.assertEqual(selected, {"doc-links", "fast-checks", "test-examples", "render-scenes"})
+        self.assertEqual(selected, {"docs-policy", "fast-checks", "test-examples", "native-build-smoke"})
         self.assertNotIn("web-build", selected)
 
     def test_nested_web_build_fixture_has_its_own_web_build_owner(self):
         _, plan = self.plan(["web/tools/animatix-web-build/fixtures/text-parity/request.json"])
         selected = set(plan["candidate_job_ids"])
         self.assertEqual(selected, {
-            "doc-links", "fast-checks", "check-lint", "test-examples", "web-build",
+            "docs-policy", "fast-checks", "check-lint", "test-examples", "web-build",
         })
 
     def test_web_scene_demo_and_font_assets_also_render_scenes(self):
@@ -377,22 +356,22 @@ class PlannerTests(unittest.TestCase):
             with self.subTest(path=path):
                 _, plan = self.plan([path])
                 selected = set(plan["candidate_job_ids"])
-                self.assertIn("render-scenes", selected)
+                self.assertIn("native-build-smoke", selected)
                 self.assertIn("web-build", selected)
         _, html_plan = self.plan(["web/index.html"])
-        self.assertNotIn("render-scenes", html_plan["candidate_job_ids"])
+        self.assertNotIn("native-build-smoke", html_plan["candidate_job_ids"])
 
     def test_docs_only_runs_always_on_links_gate(self):
         classification, plan = self.plan(["docs/architecture.md"])
         self.assertFalse(classification["full_reason"])
         self.assertTrue(classification["docs_only"])
-        self.assertEqual(plan["candidate_job_ids"], ["doc-links"])
+        self.assertEqual(plan["candidate_job_ids"], ["docs-policy"])
 
     def test_property_reference_sources_add_generator_check(self):
         for path in ("docs/properties.md", "docs/property-reference-groups.json"):
             with self.subTest(path=path):
                 _, plan = self.plan([path])
-                self.assertEqual(set(plan["candidate_job_ids"]), {"doc-links", "check-lint"})
+                self.assertEqual(set(plan["candidate_job_ids"]), {"docs-policy", "check-lint"})
 
     def test_workspace_lock_nix_ci_and_package_manifests_force_full(self):
         for path in (
@@ -433,7 +412,7 @@ class PlannerTests(unittest.TestCase):
         )
         self.assertEqual(shadow["mode"], "shadow")
         self.assertEqual(shadow["job_ids"], JOB_IDS)
-        self.assertEqual(shadow["candidate_job_ids"], ["doc-links"])
+        self.assertEqual(shadow["candidate_job_ids"], ["docs-policy"])
 
     def test_dot_paths_preserve_hidden_directories_and_reject_traversal(self):
         self.assertEqual(PLAN.normalize_repo_path("./.github/workflows/ci.yml"), ".github/workflows/ci.yml")

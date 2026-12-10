@@ -22,14 +22,10 @@ custom-domain acceptance. That does not claim every failure-recovery or rollback
 scenario has been exercised remotely. A Workers schema-2 permit is deliberately
 not accepted by Pages.
 
-The repository also retains [a direct-upload Pages workflow](../.github/workflows/cloudflare-pages.yml).
-It is eligible after successful main CI or a manual run on main if
-`CLOUDFLARE_PAGES_PROJECT` is configured. It assembles and smoke-tests the site
-before using a separate API credential to upload directly. This workflow has
-its own concurrency group and operates outside the release journal.
-The hosted settings determine whether that path is enabled and which project
-it targets. The journal-backed production setup requires a single publisher
-for its project. See [release validation](roadmap.md#release-validation-still-requiring-live-evidence).
+The repository has no direct-upload or GitHub Pages fallback. The
+journal-backed publisher is the sole production path, so every deployment goes
+through the signed SDK and the recorded release journal. See
+[release validation](roadmap.md#release-validation-still-requiring-live-evidence).
 
 ## Signed build
 
@@ -77,8 +73,7 @@ Pages rollback selects a previously successful **production** deployment;
 preview deployments cannot be promoted through rollback. Pause the publisher
 before an operator rollback and reconcile its journal and canonical state before
 reenabling it. Do not describe a rollback as verified until actually tested.
-GitHub Pages is disabled and is not an immediately available rollback target.
-Its repository workflow remains a separately configured manual fallback.
+GitHub Pages is disabled and is not an available rollback target.
 
 References: [Git integration](https://developers.cloudflare.com/pages/configuration/git-integration/),
 [build configuration](https://developers.cloudflare.com/pages/configuration/build-configuration/),
@@ -91,8 +86,6 @@ The issuer and CI signing condition now agree on `refs/heads/main`. The original
 feature-branch permits cannot authorize a fresh main build. Keep
 `ANIMATIX_CF_PAGES=enabled` to sign successful main CI artifacts. The separate
 `ANIMATIX_CF_PAGES_RELEASE=enabled` enables the release job only after signing.
-GitHub Pages automatic publishing is removed; its manual fallback requires
-`ANIMATIX_GH_PAGES_FALLBACK=enabled` and still runs its checks.
 
 The release job needs a dedicated `CLOUDFLARE_PAGES_TOKEN` repository secret with
 Pages Edit for the account. Do not reuse a Workers upload token or assume it has

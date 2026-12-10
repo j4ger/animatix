@@ -10,6 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 CI = ROOT / "tools/ci/ci.sh"
+PURE_SCRIPT_GATES = {"doc-links", "ci-policy-tests", "structure", "workflows", "content-sync"}
 spec = importlib.util.spec_from_file_location("doc_paths", ROOT / "tools/docs/check-doc-paths.py")
 doc_paths = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(doc_paths)
@@ -39,8 +40,11 @@ class Environments(unittest.TestCase):
         for row in rows:
             gate, shell, platform, setup, stage = row.split("\t")
             if platform == "ubuntu-latest" and stage != "control":
-                self.assertIn(shell, {"nix", "web", "web-ci", "dist-driver"}, gate)
-                self.assertEqual(setup, "nix", gate)
+                if gate in PURE_SCRIPT_GATES and stage == "pr":
+                    self.assertEqual((shell, setup), ("none", "none"), gate)
+                else:
+                    self.assertIn(shell, {"nix", "web", "web-ci", "dist-driver"}, gate)
+                    self.assertEqual(setup, "nix", gate)
                 self.assertEqual(shell == "dist-driver", gate == "dist-linux")
         matrix = ci("--matrix")
         self.assertEqual(matrix.returncode, 0, matrix.stderr)
@@ -56,6 +60,7 @@ class Environments(unittest.TestCase):
             ("fmt|native|ubuntu-latest|rust-stable|pr", "Fast|fmt|native|ubuntu-latest|rust-stable|pr|fast"),
             ("fmt|nix|ubuntu-latest|nix|pr", "Fast|fmt|web-ci|ubuntu-latest|nix|pr|fast"),
             ("fmt|dist-driver|ubuntu-latest|nix|pr", "Fast|fmt|dist-driver|ubuntu-latest|nix|pr|fast"),
+            ("fmt|none|ubuntu-latest|none|pr", "Fast|fmt|none|ubuntu-latest|none|pr|fast"),
         ]
         for gates, jobs in cases:
             result = subprocess.run(["python3", str(validator), gates, jobs], capture_output=True)
@@ -108,10 +113,12 @@ class Environments(unittest.TestCase):
 
     def test_extension_health_evidence_upload_is_bounded_and_failure_safe(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-        step = workflow.split("      - name: Upload extension health evidence\n", 1)[1].split("      - name:", 1)[0]
-        self.assertIn("if: always() && contains(matrix.gate, 'ext-bench') && env.ANIMATIX_EXT_BENCH_EVIDENCE != ''", step)
-        self.assertIn("path: ${{ env.ANIMATIX_EXT_BENCH_EVIDENCE }}", step)
-        self.assertIn("retention-days: 7", step)
+        self.assertNotIn("Upload extension health evidence", workflow)
+        scheduled = (ROOT / ".github/workflows/extension-benchmarks.yml").read_text()
+        step = scheduled.split("      - name: Retain extension health evidence\n", 1)[1].split("      - name:", 1)[0]
+        self.assertIn("if: always()", step)
+        self.assertIn("target/ci/ext-bench.*/evidence/", step)
+        self.assertIn("retention-days: 14", step)
         self.assertNotIn("target/**", step)
         self.assertNotIn("secrets.", step)
         self.assertNotIn("include-hidden-files", step)
@@ -123,22 +130,22 @@ class Environments(unittest.TestCase):
         def step(name):
             return gate.split(f"      - name: {name}\n", 1)[1].split("      - name:", 1)[0]
 
-        self.assertIn("if: runner.os == 'Linux' && matrix.id != 'doc-links'", step("Free disk space"))
-        self.assertIn("if: matrix.id != 'doc-links'", step("Rust cache"))
+        self.assertIn("if: runner.os == 'Linux' && matrix.shell != 'none' && matrix.id != 'security-audit'", step("Free disk space"))
+        self.assertIn("if: matrix.shell != 'none' && matrix.id != 'security-audit'", step("Rust cache"))
         for name in ("Install Nix", "Set up Cachix"):
             preparation = step(name)
             self.assertIn("if: matrix.shell == 'nix' || matrix.shell == 'web' || matrix.shell == 'web-ci'", preparation)
-            self.assertNotIn("matrix.id != 'doc-links'", preparation)
+            self.assertNotIn("matrix.shell != 'none'", preparation)
         jobs = json.loads(ci("--matrix").stdout)["include"]
-        docs = next(job for job in jobs if job["id"] == "doc-links")
-        self.assertEqual(docs["shell"], "nix")
-        self.assertEqual(docs["setup"], "nix")
-        self.assertEqual(docs["gate"], "doc-links ci-policy-tests")
+        docs = next(job for job in jobs if job["id"] == "docs-policy")
+        self.assertEqual(docs["shell"], "none")
+        self.assertEqual(docs["setup"], "none")
+        self.assertEqual(docs["gate"], "doc-links ci-policy-tests structure workflows content-sync")
         self.assertIn('nix) nix develop --command tools/ci/ci.sh gate "$GATE"', step("Gate"))
         summary = step("Record preparation eligibility")
         self.assertIn('"$GITHUB_STEP_SUMMARY"', summary)
-        self.assertIn("FREE_DISK_ELIGIBLE: ${{ runner.os == 'Linux' && matrix.id != 'doc-links' && matrix.id != 'security-audit' }}", summary)
-        self.assertIn("RUST_CACHE_ELIGIBLE: ${{ matrix.id != 'doc-links' && matrix.id != 'security-audit' }}", summary)
+        self.assertIn("FREE_DISK_ELIGIBLE: ${{ runner.os == 'Linux' && matrix.shell != 'none' && matrix.id != 'security-audit' }}", summary)
+        self.assertIn("RUST_CACHE_ELIGIBLE: ${{ matrix.shell != 'none' && matrix.id != 'security-audit' }}", summary)
         self.assertNotIn("secrets.", summary)
         self.assertNotIn("GH_TOKEN", summary)
 

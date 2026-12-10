@@ -11,7 +11,7 @@ on:
   # gates below ran only when someone opened a pull request — which is often
   # never. The planner checks the complete previous-tip to new-tip range.
   push:
-    branches: [main, feat/cloudflare-pages]
+    branches: [main]
   workflow_call:
     inputs:
       checkout-ref:
@@ -86,7 +86,7 @@ jobs:
       # runner image's preinstalled Android/.NET/GHC toolchains are not used by
       # this project and otherwise leave the Nix build with too little disk.
       - name: Free disk space
-        if: runner.os == 'Linux' && matrix.id != 'doc-links' && matrix.id != 'security-audit'
+        if: runner.os == 'Linux' && matrix.shell != 'none' && matrix.id != 'security-audit'
         shell: bash
         env:
           JOB_ID: ${{ matrix.id }}
@@ -141,7 +141,7 @@ jobs:
         with:
           components: rustfmt
       - name: Rust cache
-        if: matrix.id != 'doc-links' && matrix.id != 'security-audit'
+        if: matrix.shell != 'none' && matrix.id != 'security-audit'
         uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.shell }}
@@ -150,8 +150,8 @@ jobs:
         shell: bash
         env:
           JOB_ID: ${{ matrix.id }}
-          FREE_DISK_ELIGIBLE: ${{ runner.os == 'Linux' && matrix.id != 'doc-links' && matrix.id != 'security-audit' }}
-          RUST_CACHE_ELIGIBLE: ${{ matrix.id != 'doc-links' && matrix.id != 'security-audit' }}
+          FREE_DISK_ELIGIBLE: ${{ runner.os == 'Linux' && matrix.shell != 'none' && matrix.id != 'security-audit' }}
+          RUST_CACHE_ELIGIBLE: ${{ matrix.shell != 'none' && matrix.id != 'security-audit' }}
           NIX_ELIGIBLE: ${{ matrix.shell == 'nix' || matrix.shell == 'web' || matrix.shell == 'web-ci' }}
         run: |
           {
@@ -241,15 +241,6 @@ jobs:
           path: target/ci/canonical-audit/*/summary.json
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Upload extension health evidence
-        if: always() && contains(matrix.gate, 'ext-bench') && env.ANIMATIX_EXT_BENCH_EVIDENCE != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: extension-health-${{ matrix.id }}
-          path: ${{ env.ANIMATIX_EXT_BENCH_EVIDENCE }}
-          if-no-files-found: warn
-          retention-days: 7
 
       - name: Upload dependency security evidence
         if: always() && matrix.id == 'security-audit'
