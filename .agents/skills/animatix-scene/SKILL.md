@@ -17,7 +17,7 @@ Preserve the approved claim, timing, format and unrelated behavior. This is a pr
 | 3D mechanism | `assets/templates/mechanism-3d.amx` |
 | Data chart | `assets/templates/data-chart.amx` |
 
-Read `references/components-cheatsheet.md` for component and primitive signatures. Open on demand: `geometry-and-clearance.md` for attachments, clearance, icons and depth; `layout-data-qa.md` for charts, readouts and state by color; `colors.md` for color syntax; `engine-essentials.md` for timing and visibility; `acceptance-card.md` for fragile claims. Use `animatix-component` for a reusable object shared across scenes.
+Read `references/components-cheatsheet.md` for component and primitive signatures. Open on demand: `geometry-and-clearance.md` for attachments, icons and flat clearance; `3d-depth-and-clearance.md` for z separation, orbit-safe captions and linkage sweeps; `math-notation.md` for AsciiMath and `@term{...}`; `transition-overlap.md` for cross-dissolve midpoints; `layout-data-qa.md` for charts, readouts and state by color; `colors.md` for color syntax; `engine-essentials.md` for timing and visibility; `acceptance-card.md` for fragile claims. Use `animatix-component` for a reusable object shared across scenes.
 
 ## Stage 0 — zero-probe start
 Do not idle-run `animatix doctor`, `animatix --help`, or read engine source. Pick the matching template by scene type and write the first `.amx` draft directly. Run `animatix doctor --format json` only when a render step fails for a missing adapter or environment.

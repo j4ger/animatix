@@ -33,3 +33,9 @@ For an ordinary move, render directly. For a boundary test, use the delivery fra
 
 ## Decide and keep the last passing revision
 Open the actual frames at delivery size and record observed states. A content mismatch at the right time calls for a content fix; change timing only when the evidence proves a timing mismatch. For continuous time, confirm required subframe thresholds separately from delivered samples. Re-render the same witnesses into a new folder after the edit. Recheck after the last visual edit and retain the earlier passing scene if a later change breaks a verified claim.
+
+## Measured audit blind spots
+- **Audit green, visual/narrative red:** a connector arrow crossing text, an unchanged indicator color, or parseable but wrong AsciiMath still passes CPU audit. Inspect rendered paint directly; see `math-notation.md` for symbol checks.
+- **Resting frame clean, transition midpoint dirty:** a cross-dissolve can smear headlines or anchors even when both endpoint frames look clean. Verify `t_mid`; see `transition-overlap.md`.
+- **3D depth and transient piercing:** z-fighting and swept-arm piercing can occur away from the resting beat without triggering flat 2D bounds findings. Check fixed risky poses; see `3d-depth-and-clearance.md`.
+- **Font/weight fidelity:** missing bold faces or substituted weights flatten hierarchy without a build error. Compare the actual rendered typography at delivery size.
