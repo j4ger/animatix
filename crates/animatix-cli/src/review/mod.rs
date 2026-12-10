@@ -12,6 +12,7 @@ pub(crate) mod rule_meta;
 pub(crate) mod rules;
 pub(crate) mod samples;
 pub(crate) mod types;
+pub(crate) mod verify_frames;
 
 pub(crate) use report::run_review;
 pub(crate) use types::{
