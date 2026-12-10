@@ -2,7 +2,7 @@
   "failure_clusters": [
     {
       "cluster": "narrative_incomplete",
-      "count": 4,
+      "count": 3,
       "models": [
         "codex-local",
         "hydrogen-flash-lite"
@@ -12,6 +12,16 @@
         "04_mechanism_3d",
         "05_multi_scene_transition"
       ]
+    },
+    {
+      "cluster": "visual_review_failed",
+      "count": 1,
+      "models": [
+        "codex-local"
+      ],
+      "tasks": [
+        "03_data_chart"
+      ]
     }
   ],
   "kind": "ordinary_model_floor.baseline",
@@ -19,41 +29,41 @@
     {
       "audit_deep_passed": 5,
       "first_pass_usable": 2,
-      "mean_rounds": 3.6,
+      "mean_rounds": 3.2,
       "model": "codex-local",
-      "narrative_passed": 2,
+      "narrative_passed": 3,
       "tasks_total": 5,
-      "total_tokens": 5800,
-      "visual_passed": 2,
-      "visual_skipped": 0
-    },
-    {
-      "audit_deep_passed": 2,
-      "first_pass_usable": 2,
-      "mean_rounds": 2.5,
-      "model": "hydrogen-flash",
-      "narrative_passed": 2,
-      "tasks_total": 2,
-      "total_tokens": 1260,
+      "total_tokens": 80043,
       "visual_passed": 2,
       "visual_skipped": 0
     },
     {
       "audit_deep_passed": 1,
       "first_pass_usable": 0,
-      "mean_rounds": 3.0,
+      "mean_rounds": 5.0,
       "model": "hydrogen-flash-lite",
       "narrative_passed": 0,
       "tasks_total": 1,
-      "total_tokens": 54739,
+      "total_tokens": 1329,
       "visual_passed": 0,
+      "visual_skipped": 0
+    },
+    {
+      "audit_deep_passed": 1,
+      "first_pass_usable": 1,
+      "mean_rounds": 1.0,
+      "model": "hydrogen-flash-lite-brief-only",
+      "narrative_passed": 1,
+      "tasks_total": 1,
+      "total_tokens": 230,
+      "visual_passed": 1,
       "visual_skipped": 0
     }
   ],
   "models": [
     "codex-local",
-    "hydrogen-flash",
-    "hydrogen-flash-lite"
+    "hydrogen-flash-lite",
+    "hydrogen-flash-lite-brief-only"
   ],
   "per_task": [
     {
@@ -65,24 +75,23 @@
         "visual_review_gate": "passed"
       },
       "model": "codex-local",
-      "result_path": "/tmp/omf-run/results/codex-local_01_flow_2d.json",
+      "result_path": "/tmp/omf-run-v2/results/codex-local_01_flow_2d.json",
       "rounds": 2,
       "task": "01_flow_2d",
-      "tokens": 493
-    },
-    {
-      "failure_cluster": "narrative_incomplete",
-      "first_pass_usable": false,
-      "gates": {
-        "audit_deep_gate": "passed",
-        "narrative_gate": "failed",
-        "visual_review_gate": "failed"
-      },
-      "model": "codex-local",
-      "result_path": "/tmp/omf-run/results/codex-local_02_math_derivation.json",
-      "rounds": 5,
-      "task": "02_math_derivation",
-      "tokens": 1692
+      "tokens": 790,
+      "trace_summary": {
+        "audit_command_count": 2,
+        "brief_audit_count": 2,
+        "brief_only_compliant": true,
+        "command_count": 8,
+        "non_brief_audit_count": 0,
+        "receipt_reads_bytes": 0,
+        "receipt_reads_count": 0,
+        "trace_path": "trace.jsonl",
+        "traced_estimated_tokens": 790,
+        "traced_stderr_bytes": 0,
+        "traced_stdout_bytes": 3152
+      }
     },
     {
       "failure_cluster": "none",
@@ -93,10 +102,50 @@
         "visual_review_gate": "passed"
       },
       "model": "codex-local",
-      "result_path": "/tmp/omf-run/results/codex-local_03_data_chart.json",
+      "result_path": "/tmp/omf-run-v2/results/codex-local_02_math_derivation.json",
       "rounds": 3,
+      "task": "02_math_derivation",
+      "tokens": 617,
+      "trace_summary": {
+        "audit_command_count": 3,
+        "brief_audit_count": 3,
+        "brief_only_compliant": true,
+        "command_count": 5,
+        "non_brief_audit_count": 0,
+        "receipt_reads_bytes": 0,
+        "receipt_reads_count": 0,
+        "trace_path": "trace.jsonl",
+        "traced_estimated_tokens": 617,
+        "traced_stderr_bytes": 0,
+        "traced_stdout_bytes": 2462
+      }
+    },
+    {
+      "failure_cluster": "visual_review_failed",
+      "first_pass_usable": false,
+      "gates": {
+        "audit_deep_gate": "passed",
+        "narrative_gate": "passed",
+        "visual_review_gate": "failed"
+      },
+      "model": "codex-local",
+      "result_path": "/tmp/omf-run-v2/results/codex-local_03_data_chart.json",
+      "rounds": 2,
       "task": "03_data_chart",
-      "tokens": 1492
+      "tokens": 67514,
+      "trace_summary": {
+        "audit_command_count": 2,
+        "brief_audit_count": 2,
+        "brief_only_compliant": false,
+        "command_count": 7,
+        "non_brief_audit_count": 0,
+        "receipt_reads_bytes": 268300,
+        "receipt_reads_count": 1,
+        "trace_path": "trace.jsonl",
+        "traced_estimated_tokens": 439,
+        "traced_stderr_bytes": 0,
+        "traced_stdout_bytes": 1750
+      }
     },
     {
       "failure_cluster": "narrative_incomplete",
@@ -107,10 +156,23 @@
         "visual_review_gate": "failed"
       },
       "model": "codex-local",
-      "result_path": "/tmp/omf-run/results/codex-local_04_mechanism_3d.json",
-      "rounds": 4,
+      "result_path": "/tmp/omf-run-v2/results/codex-local_04_mechanism_3d.json",
+      "rounds": 5,
       "task": "04_mechanism_3d",
-      "tokens": 1006
+      "tokens": 1020,
+      "trace_summary": {
+        "audit_command_count": 5,
+        "brief_audit_count": 5,
+        "brief_only_compliant": true,
+        "command_count": 10,
+        "non_brief_audit_count": 0,
+        "receipt_reads_bytes": 0,
+        "receipt_reads_count": 0,
+        "trace_path": "trace.jsonl",
+        "traced_estimated_tokens": 1020,
+        "traced_stderr_bytes": 3376,
+        "traced_stdout_bytes": 4070
+      }
     },
     {
       "failure_cluster": "narrative_incomplete",
@@ -121,38 +183,23 @@
         "visual_review_gate": "failed"
       },
       "model": "codex-local",
-      "result_path": "/tmp/omf-run/results/codex-local_05_multi_scene_transition.json",
+      "result_path": "/tmp/omf-run-v2/results/codex-local_05_multi_scene_transition.json",
       "rounds": 4,
       "task": "05_multi_scene_transition",
-      "tokens": 1117
-    },
-    {
-      "failure_cluster": "none",
-      "first_pass_usable": true,
-      "gates": {
-        "audit_deep_gate": "passed",
-        "narrative_gate": "passed",
-        "visual_review_gate": "passed"
-      },
-      "model": "hydrogen-flash",
-      "result_path": "/tmp/omf-run/results/hydrogen-flash_01_flow_2d.json",
-      "rounds": 1,
-      "task": "01_flow_2d",
-      "tokens": 250
-    },
-    {
-      "failure_cluster": "none",
-      "first_pass_usable": true,
-      "gates": {
-        "audit_deep_gate": "passed",
-        "narrative_gate": "passed",
-        "visual_review_gate": "passed"
-      },
-      "model": "hydrogen-flash",
-      "result_path": "/tmp/omf-run/results/hydrogen-flash_03_data_chart.json",
-      "rounds": 4,
-      "task": "03_data_chart",
-      "tokens": 1010
+      "tokens": 10102,
+      "trace_summary": {
+        "audit_command_count": 4,
+        "brief_audit_count": 4,
+        "brief_only_compliant": true,
+        "command_count": 28,
+        "non_brief_audit_count": 0,
+        "receipt_reads_bytes": 0,
+        "receipt_reads_count": 0,
+        "trace_path": "trace.jsonl",
+        "traced_estimated_tokens": 10102,
+        "traced_stderr_bytes": 0,
+        "traced_stdout_bytes": 40373
+      }
     },
     {
       "failure_cluster": "narrative_incomplete",
@@ -163,10 +210,157 @@
         "visual_review_gate": "failed"
       },
       "model": "hydrogen-flash-lite",
-      "result_path": "/tmp/omf-run/results/hydrogen-flash-lite_02_math_derivation.json",
-      "rounds": 3,
+      "result_path": "/tmp/omf-run-v2/results/hydrogen-flash-lite_02_math_derivation.json",
+      "rounds": 5,
       "task": "02_math_derivation",
-      "tokens": 54739
+      "tokens": 1329,
+      "trace_summary": {
+        "audit_command_count": 5,
+        "brief_audit_count": 5,
+        "brief_only_compliant": true,
+        "command_count": 7,
+        "non_brief_audit_count": 0,
+        "receipt_reads_bytes": 0,
+        "receipt_reads_count": 0,
+        "trace_path": "trace.jsonl",
+        "traced_estimated_tokens": 1329,
+        "traced_stderr_bytes": 1206,
+        "traced_stdout_bytes": 5309
+      }
+    },
+    {
+      "failure_cluster": "none",
+      "first_pass_usable": true,
+      "gates": {
+        "audit_deep_gate": "passed",
+        "narrative_gate": "passed",
+        "visual_review_gate": "passed"
+      },
+      "model": "hydrogen-flash-lite-brief-only",
+      "result_path": "/tmp/omf-run-v2/results/hydrogen-flash-lite-brief-only_02_math_derivation.json",
+      "rounds": 1,
+      "task": "02_math_derivation",
+      "tokens": 230,
+      "trace_summary": {
+        "audit_command_count": 1,
+        "brief_audit_count": 1,
+        "brief_only_compliant": true,
+        "command_count": 2,
+        "non_brief_audit_count": 0,
+        "receipt_reads_bytes": 0,
+        "receipt_reads_count": 0,
+        "trace_path": "trace.jsonl",
+        "traced_estimated_tokens": 230,
+        "traced_stderr_bytes": 0,
+        "traced_stdout_bytes": 918
+      }
+    }
+  ],
+  "runs": [
+    {
+      "audit_command_count": 2,
+      "brief_audit_count": 2,
+      "brief_only_compliant": true,
+      "command_count": 8,
+      "model": "codex-local",
+      "non_brief_audit_count": 0,
+      "receipt_reads_bytes": 0,
+      "receipt_reads_count": 0,
+      "task": "01_flow_2d",
+      "trace_path": "trace.jsonl",
+      "traced_estimated_tokens": 790,
+      "traced_stderr_bytes": 0,
+      "traced_stdout_bytes": 3152
+    },
+    {
+      "audit_command_count": 3,
+      "brief_audit_count": 3,
+      "brief_only_compliant": true,
+      "command_count": 5,
+      "model": "codex-local",
+      "non_brief_audit_count": 0,
+      "receipt_reads_bytes": 0,
+      "receipt_reads_count": 0,
+      "task": "02_math_derivation",
+      "trace_path": "trace.jsonl",
+      "traced_estimated_tokens": 617,
+      "traced_stderr_bytes": 0,
+      "traced_stdout_bytes": 2462
+    },
+    {
+      "audit_command_count": 2,
+      "brief_audit_count": 2,
+      "brief_only_compliant": false,
+      "command_count": 7,
+      "model": "codex-local",
+      "non_brief_audit_count": 0,
+      "receipt_reads_bytes": 268300,
+      "receipt_reads_count": 1,
+      "task": "03_data_chart",
+      "trace_path": "trace.jsonl",
+      "traced_estimated_tokens": 439,
+      "traced_stderr_bytes": 0,
+      "traced_stdout_bytes": 1750
+    },
+    {
+      "audit_command_count": 5,
+      "brief_audit_count": 5,
+      "brief_only_compliant": true,
+      "command_count": 10,
+      "model": "codex-local",
+      "non_brief_audit_count": 0,
+      "receipt_reads_bytes": 0,
+      "receipt_reads_count": 0,
+      "task": "04_mechanism_3d",
+      "trace_path": "trace.jsonl",
+      "traced_estimated_tokens": 1020,
+      "traced_stderr_bytes": 3376,
+      "traced_stdout_bytes": 4070
+    },
+    {
+      "audit_command_count": 4,
+      "brief_audit_count": 4,
+      "brief_only_compliant": true,
+      "command_count": 28,
+      "model": "codex-local",
+      "non_brief_audit_count": 0,
+      "receipt_reads_bytes": 0,
+      "receipt_reads_count": 0,
+      "task": "05_multi_scene_transition",
+      "trace_path": "trace.jsonl",
+      "traced_estimated_tokens": 10102,
+      "traced_stderr_bytes": 0,
+      "traced_stdout_bytes": 40373
+    },
+    {
+      "audit_command_count": 5,
+      "brief_audit_count": 5,
+      "brief_only_compliant": true,
+      "command_count": 7,
+      "model": "hydrogen-flash-lite",
+      "non_brief_audit_count": 0,
+      "receipt_reads_bytes": 0,
+      "receipt_reads_count": 0,
+      "task": "02_math_derivation",
+      "trace_path": "trace.jsonl",
+      "traced_estimated_tokens": 1329,
+      "traced_stderr_bytes": 1206,
+      "traced_stdout_bytes": 5309
+    },
+    {
+      "audit_command_count": 1,
+      "brief_audit_count": 1,
+      "brief_only_compliant": true,
+      "command_count": 2,
+      "model": "hydrogen-flash-lite-brief-only",
+      "non_brief_audit_count": 0,
+      "receipt_reads_bytes": 0,
+      "receipt_reads_count": 0,
+      "task": "02_math_derivation",
+      "trace_path": "trace.jsonl",
+      "traced_estimated_tokens": 230,
+      "traced_stderr_bytes": 0,
+      "traced_stdout_bytes": 918
     }
   ],
   "schema_version": 1,
@@ -178,11 +372,11 @@
     "05_multi_scene_transition"
   ],
   "totals": {
-    "first_pass_usable": 4,
+    "first_pass_usable": 3,
     "models": 3,
-    "rounds": 26,
-    "runs": 8,
+    "rounds": 22,
+    "runs": 7,
     "tasks_per_model": 5,
-    "tokens": 61799
+    "tokens": 81602
   }
 }

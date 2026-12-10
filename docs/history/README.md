@@ -19,6 +19,7 @@ mixed history and open work). Split into monthly volumes on 2026-10-29; the old
 - [Vello GPU Linux acceptance](2026-11-19-vello-gpu-linux-acceptance.md) — immutable release SDKs, RTX 4060 browser and native measurements, video exports, and locked dependency checks.
 - [Packaged skill E2E acceptance](2026-12-skill-e2e-acceptance.md) — out-of-repo 18-file skill tree verification across scene, component, rollback, two-round cap, and independent blind review.
 - [Exploratory extension experiments: offline HTML and vertical skills](2026-12-extension-experiments.md) — single-file HTML bundle size/fidelity measurements and benchmark-driven verdicts for vertical skills and skill installation.
+- [Part 5 iteration results: validation, audit hints, reference cards, and traced benchmark](2026-12-p5-iteration-results.md) — post-refactor Math/audit/skill improvements, 12/12 `repair-rounds` convergence, and traced v2 `ordinary-model-floor` A/B results.
 
 ## Volumes
 
