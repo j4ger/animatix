@@ -1,0 +1,29 @@
+// Three timed beats with entrances, moves, and a settled final hold.
+config { canvas: (960, 540), bg: #14171c, ease: in_out, tail: 1.2s }
+
+#0s
+  kicker: Text("RELEASE NOTES"), at: (480, 72), font_size: 16, font_weight: 700, letter_spacing: 2.2, color: #8fa0ad
+  title: Text("Three beats, one settled frame"), at: (480, 128), font_size: 34, font_weight: 700, color: #f2f5f7
+
+  track: Line((220, 300), (740, 300)), stroke: #303843, stroke_width: 4
+  start_dot: Circle(14), at: (220, 300), color: #5ac8fa
+  dot: Circle(18), at: (220, 300), color: #f0b429
+  finish_dot: Circle(14), at: (740, 300), color: #57d68d
+
+  beat_one: Text("1. Parse"), at: (220, 372), font_size: 22, font_weight: 700, color: #b9d9ee
+  beat_two: Text("2. Repair"), at: (480, 372), font_size: 22, font_weight: 700, color: #f2d596
+  beat_three: Text("3. Verify"), at: (740, 372), font_size: 22, font_weight: 700, color: #b6e8c7
+
+  caption: Text("The loop waits for a clean audit before it reports success."), at: (480, 462), font_size: 18, color: #cfd8de
+
+#>0.6s
+  fade_in(beat_one) [450ms]
+  dot.at = (480, 300) [900ms]
+#>0.5s
+  fade_in(beat_two) [450ms]
+  caption.text = "A rejected round rolls back to the best snapshot." [500ms]
+  dot.at = (740, 300) [900ms]
+#>0.5s
+  fade_in(beat_three) [450ms]
+  caption.text = "The held frame shows the full three-beat story." [500ms]
+  title.color = #d8ecf7 [700ms]

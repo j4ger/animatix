@@ -1,0 +1,24 @@
+// Quarterly throughput chart with a title and a source note.
+config { canvas: (1000, 620), bg: #fbfaf6, ease: in_out, tail: 0.9s }
+
+#0s
+  title: Text("Throughput by quarter"), at: (500, 62), font_size: 36, font_weight: 700, color: #22313a
+  subtitle: Text("Thousands of completed jobs across the last four quarters"), at: (500, 106), font_size: 17, color: #64737c
+
+  throughput: BarChart,
+    data: {("Q1", 34), ("Q2", 41), ("Q3", 47), ("Q4", 55)},
+    size: (700, 340),
+    at: (500, 330),
+    max_value: 60,
+    bar_width: 86,
+    gap: 54,
+    bar_colors: {#6aa9c9, #4f8faf, #3a7595, #2a5d7a},
+    show_axis: true,
+    show_labels: true,
+    color: #22313a
+
+  note: Text("Source: internal delivery ledger, reconciled on the first business day."), at: (500, 548), font_size: 15, color: #7a878f
+
+#>0.8s
+  title.color = #2d4f63 [900ms]
+  note.color = #4e5c65 [900ms]

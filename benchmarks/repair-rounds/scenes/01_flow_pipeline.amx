@@ -1,0 +1,31 @@
+// Staged data pipeline: source, transform, and sink nodes linked by arrows.
+config { canvas: (960, 540), bg: #101418, ease: in_out, tail: 0.8s }
+
+#0s
+  title: Text("Ingest to Insight"), at: (480, 64), font_size: 36, font_weight: 700, color: #f4f1ea
+  subtitle: Text("A three-stage pipeline with a deterministic hand-off"), at: (480, 112), font_size: 18, color: #93a1ad
+  rail: Line((180, 250), (780, 250)), stroke: #2a333d, stroke_width: 6
+
+  source_box: Rect((168, 96)), at: (180, 250), corner_radius: 14, fill: #1f3b4d, stroke: #5ac8fa, stroke_width: 2
+  source_label: Text("INGEST"), at: (180, 238), font_size: 22, font_weight: 700, color: #dff6ff
+  source_note: Text("raw events"), at: (180, 272), font_size: 14, color: #9fd8ec
+
+  transform_box: Rect((168, 96)), at: (480, 250), corner_radius: 14, fill: #3d2f1b, stroke: #f0b429, stroke_width: 2
+  transform_label: Text("TRANSFORM"), at: (480, 238), font_size: 22, font_weight: 700, color: #fff3d6
+  transform_note: Text("normalize + join"), at: (480, 272), font_size: 14, color: #f2cf8b
+
+  sink_box: Rect((168, 96)), at: (780, 250), corner_radius: 14, fill: #1f3a2c, stroke: #57d68d, stroke_width: 2
+  sink_label: Text("SINK"), at: (780, 238), font_size: 22, font_weight: 700, color: #dfffe9
+  sink_note: Text("curated tables"), at: (780, 272), font_size: 14, color: #a8e9c2
+
+  feed_arrow: Arrow, from: (274, 250), to: (386, 250), stroke: #5ac8fa, stroke_width: 4, head_size: 12
+  publish_arrow: Arrow, from: (574, 250), to: (686, 250), stroke: #57d68d, stroke_width: 4, head_size: 12
+
+  footnote: Text("Every stage reports the rows it accepted and rejected."), at: (480, 452), font_size: 17, color: #b7c4cf
+
+#>0.8s
+  subtitle.color = #cfe9f7 [900ms]
+  feed_arrow.stroke = #9fe3ff [500ms]
+#>0.5s
+  publish_arrow.stroke = #9ff0bd [500ms]
+  footnote.color = #e6eef5 [700ms]

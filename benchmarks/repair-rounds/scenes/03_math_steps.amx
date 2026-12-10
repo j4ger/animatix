@@ -1,0 +1,25 @@
+// Three-step derivation with AsciiMath formulas and caption text.
+config { canvas: (900, 620), bg: #0d1117, ease: in_out, tail: 1s }
+
+#0s
+  heading: Text("Completing the square"), at: (450, 66), font_size: 34, font_weight: 700, color: #f0f6fc
+  intro: Text("Rewrite the quadratic so the variable appears once."), at: (450, 112), font_size: 17, color: #8b98a5
+
+  step_one: Math, text: "x^2 + 6x + 5 = 0", at: (450, 210), font_size: 34, color: #e6edf3
+  step_one_caption: Text("Start from the standard form."), at: (450, 252), font_size: 16, color: #7d8b99
+
+  step_two: Math, text: "x^2 + 6x = -5", at: (450, 330), font_size: 34, color: #e6edf3
+  step_two_caption: Text("Move the constant to the right side."), at: (450, 372), font_size: 16, color: #7d8b99
+
+  step_three: Math, text: "(x + 3)^2 = 4", at: (450, 450), font_size: 34, color: #7ee787
+  step_three_caption: Text("Add 9 to both sides and factor."), at: (450, 492), font_size: 16, color: #8fbf9f
+
+  conclusion: Text("So x = -1 or x = -5."), at: (450, 560), font_size: 22, font_weight: 700, color: #f0f6fc
+
+#>0.8s
+  step_one_caption.color = #c9d1d9 [600ms]
+#>0.6s
+  step_two_caption.color = #c9d1d9 [600ms]
+#>0.6s
+  step_three_caption.color = #b7f0c4 [600ms]
+  conclusion.color = #a5f3b8 [700ms]
