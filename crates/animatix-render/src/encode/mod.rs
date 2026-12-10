@@ -43,6 +43,7 @@ pub use image::{
 pub use storyboard::{
     StoryboardSettings, render_storyboard_comparison, render_storyboard_composition,
     render_storyboard_cuts, render_storyboard_interval, render_storyboard_timeline,
+    save_storyboard_from_frames,
 };
 
 #[cfg(feature = "video")]

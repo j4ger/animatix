@@ -1,5 +1,5 @@
-//! End-to-end CLI checks for `animatix audit`: JSON shape, no-GPU
-//! `--render never`, and exit-code semantics.
+//! End-to-end CLI checks for `animatix audit`: JSON shape, the `--tier fast`
+//! no-GPU path, single-pass pipeline counters, and exit-code semantics.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -61,8 +61,8 @@ fn audit_json_shape_and_default_exit_zero() {
             input.to_str().unwrap(),
             "--format",
             "json",
-            "--render",
-            "never",
+            "--tier",
+            "fast",
         ])
         .output()
         .expect("run audit");
@@ -85,7 +85,7 @@ fn audit_json_shape_and_default_exit_zero() {
     ] {
         assert!(json.get(key).is_some(), "missing `{key}` in {json}");
     }
-    assert_eq!(json["schema_version"], 4);
+    assert_eq!(json["schema_version"], 5);
     assert_eq!(json["kind"], "audit");
     assert_eq!(json["render"]["status"], "skipped");
     assert_eq!(json["target"]["kind"], "single_scene");
@@ -120,8 +120,8 @@ fn site_audit_renders_rest_probes_between_report_samples() {
         .args([
             "--policy",
             "site",
-            "--render",
-            "always",
+            "--tier",
+            "deep",
             "--times",
             "0,4",
             "--format",
@@ -155,8 +155,8 @@ fn audit_fail_on_warning_exits_one_but_never_exits_zero() {
             path,
             "--format",
             "json",
-            "--render",
-            "never",
+            "--tier",
+            "fast",
             "--fail-on",
             "warning",
         ])
@@ -170,8 +170,8 @@ fn audit_fail_on_warning_exits_one_but_never_exits_zero() {
             path,
             "--format",
             "json",
-            "--render",
-            "never",
+            "--tier",
+            "fast",
             "--fail-on",
             "never",
         ])
@@ -183,10 +183,126 @@ fn audit_fail_on_warning_exits_one_but_never_exits_zero() {
 #[test]
 fn audit_missing_input_is_cannot_run_exit_two() {
     let output = Command::new(target_bin())
-        .args(["audit", "/definitely/not/a/scene.amx", "--render", "never"])
+        .args(["audit", "/definitely/not/a/scene.amx", "--tier", "fast"])
         .output()
         .expect("run audit");
     assert_eq!(output.status.code(), Some(2));
+}
+
+#[test]
+fn audit_builds_evaluates_and_renders_once_while_writing_the_storyboard() {
+    if animatix_render::offscreen::OffscreenRenderer::new().is_err() {
+        animatix_render::testing::skip_if_no_gpu();
+        return;
+    }
+    let (project, input) = temp_project(
+        "single-pass",
+        "#0s\nbox: Rect, at: (40, 40), size: (30, 20)\n#1s\nbox.opacity = 1\n",
+    );
+    let run_dir = project.path().join("runs");
+    let storyboard = project.path().join("board.png");
+    let output = Command::new(target_bin())
+        .arg("audit")
+        .arg(&input)
+        .args([
+            "--tier",
+            "visual",
+            "--times",
+            "0,1",
+            "--format",
+            "json",
+            "--fail-on",
+            "never",
+            "--run-dir",
+        ])
+        .arg(&run_dir)
+        .arg("--storyboard")
+        .arg(&storyboard)
+        .output()
+        .expect("run audit");
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let report = parse_stdout_json(&output);
+    assert_eq!(report["pipeline"]["builds"], 1, "{report}");
+    assert_eq!(report["pipeline"]["timeline_evals"], 1, "{report}");
+    assert_eq!(report["pipeline"]["gpu_renders"], 1, "{report}");
+    assert_eq!(report["render"]["tier"], "visual", "{report}");
+    let reported = PathBuf::from(report["storyboard"].as_str().expect("storyboard path"));
+    assert!(reported.is_file(), "run storyboard missing: {reported:?}");
+    assert!(reported.ends_with("round-1/storyboard.png"), "{reported:?}");
+    assert!(storyboard.is_file(), "external storyboard missing: {storyboard:?}");
+}
+
+#[test]
+fn audit_build_errors_short_circuit_before_timeline_and_gpu() {
+    let (project, input) = temp_project("build-error", "#0s\nbox Rect\n");
+    let run_dir = project.path().join("runs");
+    for brief in [false, true] {
+        let mut command = Command::new(target_bin());
+        command.arg("audit").arg(&input);
+        if brief {
+            command.arg("--brief");
+        } else {
+            command.args(["--format", "json"]);
+        }
+        command.args(["--run-dir"]).arg(&run_dir);
+        let output = command.output().expect("run audit");
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report = parse_stdout_json(&output);
+        assert_eq!(report["failed_stage"], "build", "{report}");
+        assert_eq!(report["passed"], false, "{report}");
+        assert_eq!(report["pipeline"]["builds"], 1, "{report}");
+        assert_eq!(report["pipeline"]["timeline_evals"], 0, "{report}");
+        assert_eq!(report["pipeline"]["gpu_renders"], 0, "{report}");
+        assert_eq!(report["next_action"], "fix_build", "{report}");
+        if brief {
+            assert_eq!(report["kind"], "audit.brief");
+            assert!(!report["anchors"].as_array().expect("anchors").is_empty(), "{report}");
+        } else {
+            assert_eq!(report["schema_version"], 5);
+        }
+    }
+}
+
+#[test]
+fn facts_only_reports_one_build_and_target_scenes() {
+    let (project, input) = temp_project(
+        "facts-only",
+        "config { canvas_size: (160, 90) }\n#0s\nbox: Rect, at: (40, 40), size: (20, 20)\n#1s\nfade_out(target: box, duration: 100ms)\n",
+    );
+    let run_dir = project.path().join("runs");
+    let output = Command::new(target_bin())
+        .arg("audit")
+        .arg(&input)
+        .args([
+            "--facts-only",
+            "--tier",
+            "fast",
+            "--format",
+            "json",
+            "--fail-on",
+            "never",
+            "--run-dir",
+        ])
+        .arg(&run_dir)
+        .output()
+        .expect("run facts audit");
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let report = parse_stdout_json(&output);
+    assert_eq!(report["kind"], "audit.facts", "{report}");
+    assert_eq!(report["pipeline"]["builds"], 1, "{report}");
+    assert_eq!(report["pipeline"]["timeline_evals"], 1, "{report}");
+    assert_eq!(report["pipeline"]["gpu_renders"], 0, "{report}");
+    assert!(report["findings"].as_array().expect("findings").is_empty());
+    let scenes = report["target"]["scenes"].as_array().expect("target scenes");
+    assert_eq!(scenes.len(), 1, "{report}");
+    assert_eq!(scenes[0]["name"], "main");
+    assert_eq!(scenes[0]["start_s"], 0.0);
+    assert!(scenes[0]["duration_s"].as_f64().is_some_and(|duration| duration > 0.0));
 }
 
 #[test]
@@ -202,8 +318,8 @@ fn audit_brief_output_format() {
             "--brief",
             "--format",
             "json",
-            "--render",
-            "never",
+            "--tier",
+            "fast",
         ])
         .output()
         .expect("run audit");
@@ -229,8 +345,8 @@ fn audit_fail_on_warning_for_overlap() {
         .args([
             "audit",
             input.to_str().unwrap(),
-            "--render",
-            "never",
+            "--tier",
+            "fast",
             "--fail-on",
             "warning",
         ])
@@ -255,8 +371,8 @@ fn audit_marker_waiver_end_to_end() {
             input.to_str().unwrap(),
             "--format",
             "json",
-            "--render",
-            "never",
+            "--tier",
+            "fast",
         ])
         .output()
         .expect("run audit");
@@ -280,8 +396,8 @@ fn audit_render_never_no_missing_actors() {
             input.to_str().unwrap(),
             "--format",
             "json",
-            "--render",
-            "never",
+            "--tier",
+            "fast",
         ])
         .output()
         .expect("run audit");
@@ -308,8 +424,8 @@ fn audit_times_sampling() {
             input.to_str().unwrap(),
             "--format",
             "json",
-            "--render",
-            "never",
+            "--tier",
+            "fast",
             "--times",
             "0,1",
         ])
@@ -334,7 +450,7 @@ fn measure_json_findings_empty() {
         .output()
         .expect("run measure");
     let json = parse_stdout_json(&output);
-    assert_eq!(json["kind"], "measure");
+    assert_eq!(json["kind"], "audit.facts");
     assert!(json["findings"].as_array().unwrap().is_empty());
 }
 
@@ -360,8 +476,8 @@ large: Text, text: "Readable", at: (800, 350), font_size: 54
                 "360",
                 "--format",
                 "json",
-                "--render",
-                "never",
+                "--tier",
+                "fast",
             ])
             .output()
             .expect("review command should run");
@@ -395,20 +511,23 @@ large: Text, text: "Readable", at: (800, 350), font_size: 54
 }
 
 fn run_paint_audit(name: &str, source: &str, times: &str) -> serde_json::Value {
-    let (_project, input) = temp_project(name, source);
+    let (project, input) = temp_project(name, source);
+    let run_dir = project.path().join("runs");
     let output = Command::new(target_bin())
         .arg("audit")
         .arg(input)
         .args([
-            "--render",
-            "always",
+            "--tier",
+            "deep",
             "--format",
             "json",
             "--fail-on",
             "never",
             "--times",
             times,
+            "--run-dir",
         ])
+        .arg(&run_dir)
         .output()
         .expect("run rendered audit");
     assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));

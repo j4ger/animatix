@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use clap::ValueEnum;
 
+use super::rule_meta::AuditTier;
+
 /// Policy profile selected by `--policy`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -42,18 +44,6 @@ pub(crate) fn parse_sample_spec(raw: &str) -> Result<SampleSpec, String> {
             Ok(SampleSpec::Count(count))
         },
     }
-}
-
-/// Render-tier behavior from `--render`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum RenderMode {
-    /// Render when a GPU adapter is available; otherwise skip structurally.
-    Auto,
-    /// Require rendering; failure to initialize is a cannot-run error.
-    Always,
-    /// Never render.
-    Never,
 }
 
 /// Report verbosity from `--detail`.
@@ -141,7 +131,7 @@ impl TargetKind {
 pub(crate) enum RenderStatus {
     /// Every requested sample was rendered.
     Rendered,
-    /// Rendering was not attempted (--render never or no adapter).
+    /// Rendering was not attempted (fast tier or no adapter).
     Skipped,
     /// An adapter existed but a frame failed; structural facts remain valid.
     Failed,
@@ -180,6 +170,16 @@ pub(crate) struct RuleIssue {
     pub baseline_state: Option<String>,
 }
 
+/// A finding the rule engine intentionally withheld because a root cause
+/// already explains it, or because it could not be attributed to a target.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SuppressedFinding {
+    pub code: String,
+    pub scene: Option<String>,
+    pub target: Option<String>,
+    pub reason: String,
+}
+
 /// Render measurements for one sample.
 #[derive(Clone, Debug)]
 pub(crate) struct RenderSampleFacts {
@@ -216,6 +216,16 @@ pub(crate) struct RenderFacts {
     /// Per-sample measurements, ordered by time.
     pub samples: Vec<RenderSampleFacts>,
     pub site_rest: Option<SiteRestFacts>,
+    /// Tier requested by the caller.
+    pub requested_tier: AuditTier,
+    /// Tier actually executed after GPU availability is known.
+    pub tier: AuditTier,
+    /// Visual/deep was requested but no GPU adapter could be initialized.
+    pub gpu_unavailable: bool,
+    /// In-memory readbacks shared with evidence crops and storyboard assembly.
+    pub frames: Vec<(f64, animatix_render::offscreen::RenderedFrame)>,
+    pub deep_probes_used: usize,
+    pub deep_probes_budget: usize,
 }
 
 /// Everything the command layer needs to know about a review run.
@@ -225,7 +235,9 @@ pub(crate) struct ReviewOptions {
     pub samples: SampleSpec,
     /// Upper bound on the automatic/regular sample grid.
     pub max_frames: usize,
-    pub render: RenderMode,
+    pub tier: AuditTier,
+    /// Emit measured facts without evaluating audit rules.
+    pub facts_only: bool,
     pub detail: Detail,
     pub fail_on: FailOn,
     /// Optional directory for rendered PNG samples.
@@ -238,6 +250,29 @@ pub(crate) struct ReviewOptions {
     pub delta: Option<PathBuf>,
     pub budget: Option<PathBuf>,
     pub update_budget: bool,
+    /// Optional external storyboard path. The run directory always receives its own copy.
+    pub storyboard: Option<PathBuf>,
+    /// Explicit run directory. `None` uses `.animatix-runs/<stem>-<timestamp>/`.
+    pub run_dir: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PipelineCounters {
+    pub builds: usize,
+    pub timeline_evals: usize,
+    pub gpu_renders: usize,
+    pub deep_probe_renders: usize,
+}
+
+impl PipelineCounters {
+    pub(crate) fn json(self) -> serde_json::Value {
+        serde_json::json!({
+            "builds": self.builds,
+            "timeline_evals": self.timeline_evals,
+            "gpu_renders": self.gpu_renders,
+            "deep_probe_renders": self.deep_probe_renders,
+        })
+    }
 }
 
 pub(crate) fn parse_positive_text_height(source: &str) -> Result<f64, String> {

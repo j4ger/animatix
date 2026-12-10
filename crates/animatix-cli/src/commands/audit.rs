@@ -1,5 +1,5 @@
-//! `animatix audit` command: render-free structural review by default, with
-//! an optional GPU pixel tier and optional storyboard emission.
+//! `animatix audit` command: one build, one timeline evaluation, and one
+//! optional GPU pass. The run directory records every non-overwriting round.
 
 use std::path::PathBuf;
 
@@ -9,7 +9,7 @@ use tracing::error;
 use crate::diagnostics::OutputFormat;
 use crate::extensions::CliExtensions;
 use crate::review::{
-    Detail, FailOn, Policy, RenderMode, ReviewOptions, SampleSpec, parse_sample_spec, run_review,
+    AuditTier, Detail, FailOn, Policy, ReviewOptions, SampleSpec, parse_sample_spec, run_review,
 };
 
 /// CLI argument bundle for `animatix audit`.
@@ -32,13 +32,20 @@ pub(crate) struct AuditArgs {
     /// Upper bound on the automatic/regular sample grid
     #[arg(long, default_value_t = 24)]
     pub(crate) max_frames: usize,
-    /// Render tier: auto, always, or never
-    #[arg(long, value_enum, default_value = "auto")]
-    pub(crate) render: RenderMode,
+    /// Audit tier: fast (structure only), visual (one GPU pass), or deep
+    /// (visual plus paint probes)
+    #[arg(long, value_enum, default_value = "visual")]
+    pub(crate) tier: AuditTier,
+    /// Emit measured facts without evaluating audit rules
+    #[arg(long)]
+    pub(crate) facts_only: bool,
+    /// Directory for this run's rounds, receipts, snapshots, and state
+    #[arg(long)]
+    pub(crate) run_dir: Option<PathBuf>,
     /// Report detail: summary or full text (JSON is always complete)
     #[arg(long, value_enum, default_value = "summary")]
     pub(crate) detail: Detail,
-    /// Optional storyboard PNG to render after the review
+    /// Optional extra storyboard PNG; the run directory always gets its own copy
     #[arg(long)]
     pub(crate) storyboard: Option<PathBuf>,
     /// Optional directory for rendered review PNG samples
@@ -88,7 +95,9 @@ pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
         policy,
         samples,
         max_frames,
-        render,
+        tier,
+        facts_only,
+        run_dir,
         detail,
         storyboard,
         frames_dir,
@@ -108,7 +117,8 @@ pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
         policy,
         samples,
         max_frames,
-        render,
+        tier,
+        facts_only,
         detail,
         fail_on,
         frames_dir,
@@ -120,6 +130,8 @@ pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
         delta,
         budget,
         update_budget,
+        storyboard,
+        run_dir,
     };
     let report =
         match run_review(&input, &set, extensions, &options, "audit", brief, evidence.as_deref()) {
@@ -129,35 +141,6 @@ pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
                 std::process::exit(2);
             },
         };
-
-    if let Some(path) = storyboard {
-        let sample_times = report.sample_times_s.clone();
-        match crate::commands::storyboard::render_storyboard(
-            &input,
-            crate::commands::storyboard::Sampling::Auto,
-            &set,
-            None,
-            None,
-            None,
-            1536,
-            0.005,
-            false,
-            sample_times.len().max(2),
-            false,
-            Some(path.clone()),
-            extensions,
-        ) {
-            Ok((output, frames)) => {
-                if format == OutputFormat::Text {
-                    println!("Storyboard saved to {} ({} frames)", output.display(), frames);
-                }
-            },
-            Err(e) => {
-                error!("audit could not render storyboard: {e}");
-                std::process::exit(2);
-            },
-        }
-    }
 
     if brief {
         println!("{}", report.to_brief_json(options.anchors, options.candidates));

@@ -4,6 +4,7 @@ use crate::review::facts::{
     ActorFact, ActorFrameFact, BuildDiagnosticFact, FrameFact, ReviewFacts, TargetFacts,
 };
 use crate::review::markers::MarkerSet;
+use crate::review::rule_meta::AuditTier;
 use crate::review::types::{
     Policy, RenderFacts, RenderSampleFacts, RenderStatus, Severity, TargetKind,
 };
@@ -17,6 +18,7 @@ fn base_facts() -> ReviewFacts {
             duration_s: 2.0,
             width: 100,
             height: 100,
+            scenes: Vec::new(),
         },
         frames: Vec::new(),
         actors: Vec::new(),
@@ -106,6 +108,12 @@ fn render_facts(status: RenderStatus, samples: Vec<RenderSampleFacts>) -> Render
         reason: "test".into(),
         samples,
         site_rest: None,
+        requested_tier: AuditTier::Deep,
+        tier: AuditTier::Deep,
+        gpu_unavailable: false,
+        frames: Vec::new(),
+        deep_probes_used: 0,
+        deep_probes_budget: crate::review::probe::MAX_VARIANTS,
     }
 }
 
@@ -144,7 +152,7 @@ fn opacity_rule_flags_actors_never_positive() {
             actor_frame("solid", 1.0, None),
         ],
     )];
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.opacity-never-positive"
         && issue.actor.as_deref() == Some("ghost")));
     assert!(!run.issues.iter().any(|issue| issue.actor.as_deref() == Some("solid")));
@@ -158,7 +166,7 @@ fn never_on_frame_flags_fully_off_canvas_bounds() {
     offscreen.on_frame_fraction = 0.0;
     offscreen.padded_on_frame_fraction = 0.0;
     facts.frames = vec![frame(0.0, vec![offscreen])];
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.never-on-frame"));
 }
 
@@ -182,7 +190,7 @@ fn never_revealed_suppresses_never_on_frame_for_the_same_actor() {
         ],
     )];
 
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(
         run.issues.iter().any(|issue| issue.rule_id == "build.never-revealed"
             && issue.actor.as_deref() == Some("ghost"))
@@ -207,7 +215,7 @@ fn clipped_rule_prefers_warning_for_text() {
         frame(0.0, vec![frame_actor.clone()]),
         frame(1.0, vec![frame_actor]),
     ];
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     let issue = run
         .issues
         .iter()
@@ -238,7 +246,7 @@ fn overlap_rule_skips_ancestor_and_same_stack_pairs() {
             actor_frame("badge", 1.0, Some(Box2::new(10.0, 10.0, 40.0, 40.0))),
         ],
     )];
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(!run.issues.iter().any(|issue| issue.rule_id == "overlap.undeclared"));
     assert!(!run.issues.iter().any(|issue| issue.rule_id == "overlap.cluster"));
     assert!(run.issues.iter().any(|issue| issue.rule_id == "overlap.explained"));
@@ -264,7 +272,7 @@ fn overlap_rule_flags_independent_content() {
             ],
         ),
     ];
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     let issue = run
         .issues
         .iter()
@@ -289,7 +297,7 @@ fn text_overflow_rule_uses_max_width_and_overflow_mode() {
         frame(0.0, vec![frame_actor.clone()]),
         frame(1.0, vec![frame_actor]),
     ];
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     let issue = run
         .issues
         .iter()
@@ -327,7 +335,7 @@ fn text_overflow_within_a_non_visible_overflow_mode_is_info() {
     frame_actor.measured_text_width = Some(200.0);
     facts.frames = vec![frame(1.0, vec![frame_actor])];
 
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     let issue = run
         .issues
         .iter()
@@ -353,7 +361,7 @@ fn entrance_rule_flags_actor_not_visible_after_action() {
         frame(0.0, vec![actor_frame("title", 0.0, None)]),
         frame(1.05, vec![actor_frame("title", 0.0, None)]),
     ];
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     let issue = run
         .issues
         .iter()
@@ -373,7 +381,7 @@ fn never_revealed_rule_maps_build_diagnostic() {
         actor: Some("ghost".into()),
         source_line: None,
     }];
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     let issue = run
         .issues
         .iter()
@@ -422,7 +430,7 @@ fn never_revealed_suppresses_same_actor_visibility_noise() {
         ),
     ];
 
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(
         run.issues.iter().any(|issue| issue.rule_id == "build.never-revealed"
             && issue.actor.as_deref() == Some("ghost"))
@@ -488,7 +496,7 @@ fn never_revealed_does_not_suppress_a_same_label_in_another_scene() {
     }
     facts.frames = intro_frames.into_iter().chain(outro_frames).collect();
 
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(run.issues.iter().any(|issue| {
         issue.rule_id == "build.never-revealed"
             && issue.scene.as_deref() == Some("intro")
@@ -521,7 +529,7 @@ fn draw_missing_suppresses_ink_missing_for_same_actor() {
     facts.frames = vec![frame(0.0, vec![box_frame])];
     facts.render = Some(render_facts(RenderStatus::Rendered, vec![render_sample(0.0, 0.01)]));
 
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.draw-missing"));
     assert!(!run.issues.iter().any(|issue| issue.rule_id == "actor.ink-missing"));
 }
@@ -535,7 +543,7 @@ fn blank_frame_suppresses_actor_ink_missing() {
     facts.frames = vec![frame(0.0, vec![box_frame])];
     facts.render = Some(render_facts(RenderStatus::Rendered, vec![render_sample(0.0, 0.0)]));
 
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "frame.blank"));
     assert!(!run.issues.iter().any(|issue| issue.rule_id == "actor.ink-missing"));
 }
@@ -543,7 +551,7 @@ fn blank_frame_suppresses_actor_ink_missing() {
 #[test]
 fn render_rules_skip_without_render_facts() {
     let facts = base_facts();
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert_eq!(run.skipped, 8);
     assert_eq!(run.checked, 17);
     assert_eq!(
@@ -566,7 +574,7 @@ fn render_rules_skip_without_render_facts() {
 fn frame_blank_rule_uses_render_ink() {
     let mut facts = base_facts();
     facts.render = Some(render_facts(RenderStatus::Rendered, vec![render_sample(1.0, 0.0)]));
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     let issue = run
         .issues
         .iter()
@@ -600,7 +608,7 @@ fn text_occluded_rule_emits_reposition_hint() {
     });
     facts.render = Some(render_facts(RenderStatus::Rendered, vec![sample]));
 
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     let issue = run
         .issues
         .iter()
@@ -619,7 +627,7 @@ fn verify_draw_missing_flags_empty_commands() {
     box_frame.draw_items = Some(1);
     box_frame.draw_commands = Some(0);
     facts.frames = vec![frame(0.0, vec![box_frame])];
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.draw-missing"));
 }
 
@@ -678,7 +686,7 @@ pub component Dot() {
         assert!(fact_at(1).bounds.is_some(), "{label}");
         assert!(fact_at(1).draw_commands.unwrap() > 0, "{label}");
     }
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(
         !run.issues
             .iter()
@@ -694,7 +702,7 @@ pub component Dot() {
     // The general rule still catches a genuinely empty draw item on a live frame.
     let live = facts.frames[1].actors.iter_mut().find(|f| f.label == "preset").unwrap();
     live.draw_commands = Some(0);
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.draw-missing"
         && issue.actor.as_deref() == Some("preset")
         && issue.time_s == Some(1.2)));
@@ -738,7 +746,7 @@ g: Graph, at: (50, 50), size: (100, 100), y_domain: (-1, 1) {
     assert_eq!(samples[1].path_segments, Some(0));
     assert!(samples[0].path_segments.unwrap() > 0 && samples[2].path_segments.unwrap() > 0);
 
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     let issue = run.issues.iter().find(|issue| issue.rule_id == "plot.empty-path").unwrap();
     assert_eq!(issue.severity, Severity::Info);
     assert_eq!(issue.time_s, Some(1.5));
@@ -768,7 +776,7 @@ fn beat_static_structural_merges_a_plateau_into_one_finding() {
         frame_with_digest(1.0, 2),
         frame_with_digest(1.3, 3),
     ];
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     let findings: Vec<_> = run
         .issues
         .iter()
@@ -789,7 +797,7 @@ fn beat_static_structural_skips_a_resting_hold() {
         frame_with_digest(0.7, 2),
         frame_with_digest(1.0, 2),
     ];
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(
         !run.issues.iter().any(|issue| issue.rule_id == "beat.static-structural"),
         "{:?}",
@@ -808,7 +816,7 @@ fn verify_ink_missing_flags_positive_opacity_without_ink() {
     box_frame.draw_commands = None;
     facts.frames = vec![frame(0.0, vec![box_frame])];
     facts.render = Some(render_facts(RenderStatus::Rendered, vec![render_sample(0.0, 0.01)]));
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "actor.ink-missing"));
 }
 
@@ -825,9 +833,15 @@ fn site_rest_rule_ports_the_035_plateau() {
             peak_ink_fraction: 0.10,
             peak_time_s: 1.0,
         }),
+        requested_tier: AuditTier::Deep,
+        tier: AuditTier::Deep,
+        gpu_unavailable: false,
+        frames: Vec::new(),
+        deep_probes_used: 0,
+        deep_probes_budget: crate::review::probe::MAX_VARIANTS,
     });
     facts.site_rest = facts.render.as_ref().and_then(|render| render.site_rest.clone());
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Site, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Site, None, AuditTier::Deep);
     assert!(run.issues.iter().any(|issue| issue.rule_id == "rest.cast-erased"));
 }
 
@@ -839,7 +853,7 @@ fn test_render_not_rendered_zero_output() {
         let box_frame = actor_frame("box", 1.0, Some(Box2::new(0.0, 0.0, 50.0, 50.0)));
         facts.frames = vec![frame(0.0, vec![box_frame])];
         facts.render = Some(render_facts(status, vec![render_sample(0.0, 0.0)]));
-        let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+        let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
         let render_rule_ids = [
             "frame.blank",
             "beat.static",
@@ -877,7 +891,7 @@ fn test_overlap_aggregation_cap_24_and_cluster_warning_in_generated_policy() {
     facts.actors = actors;
     facts.frames = vec![frame(0.5, actor_frames)];
 
-    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None);
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
 
     let undeclared: Vec<_> =
         run.issues.iter().filter(|i| i.rule_id == "overlap.undeclared").collect();
@@ -958,12 +972,19 @@ fn test_brief_json_filters_info_explained_and_redundant_unless_waived() {
             duration_s: 1.0,
             width: 64,
             height: 32,
+            scenes: Vec::new(),
         },
         render: RenderFacts {
             status: RenderStatus::Skipped,
-            reason: "--render never".into(),
+            reason: "fast tier: GPU pass skipped".into(),
             samples: Vec::new(),
             site_rest: None,
+            requested_tier: AuditTier::Fast,
+            tier: AuditTier::Fast,
+            gpu_unavailable: false,
+            frames: Vec::new(),
+            deep_probes_used: 0,
+            deep_probes_budget: crate::review::probe::MAX_VARIANTS,
         },
         sample_times_s: vec![0.0],
         frames: Vec::new(),
@@ -988,6 +1009,7 @@ fn test_brief_json_filters_info_explained_and_redundant_unless_waived() {
             waived: 1,
         },
         skipped: 0,
+        suppressed: Vec::new(),
         coverage: crate::review::report::Coverage {
             structural: "complete",
             render: "skipped",
@@ -997,6 +1019,12 @@ fn test_brief_json_filters_info_explained_and_redundant_unless_waived() {
             checks_run: 10,
             checks_skipped: 0,
         },
+        failed_stage: None,
+        pipeline: crate::review::types::PipelineCounters::default(),
+        source_sha256: String::new(),
+        imports_sha256: std::collections::BTreeMap::new(),
+        run: None,
+        storyboard: None,
         delta: None,
         budget: None,
     };
@@ -1014,7 +1042,7 @@ fn test_brief_json_filters_info_explained_and_redundant_unless_waived() {
 #[test]
 fn invalid_marker_points_to_audit_guide() {
     let markers = crate::review::markers::parse_markers("// layout: invalid");
-    let run = evaluate(&base_facts(), &markers, Policy::Default, None);
+    let run = evaluate(&base_facts(), &markers, Policy::Default, None, AuditTier::Deep);
     let issue = run
         .issues
         .iter()
@@ -1026,16 +1054,18 @@ fn invalid_marker_points_to_audit_guide() {
 // Exercise the same CPU-only review as scene-budget-audit. Keep these separate
 // from synthetic rule tests so a failing CI test retains the real evidence.
 fn explain_figure_audit_report() -> crate::review::report::AuditReport {
-    use crate::review::types::{Detail, FailOn, RenderMode, ReviewOptions, SampleSpec};
+    use crate::review::types::{Detail, FailOn, ReviewOptions, SampleSpec};
 
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let run_dir = tempfile::tempdir().expect("temporary run directory");
     let options = ReviewOptions {
         display_width: None,
         min_text_height: None,
         policy: Policy::Default,
         samples: SampleSpec::Auto,
         max_frames: 24,
-        render: RenderMode::Never,
+        tier: AuditTier::Fast,
+        facts_only: false,
         detail: Detail::Full,
         fail_on: FailOn::Error,
         frames_dir: None,
@@ -1045,6 +1075,8 @@ fn explain_figure_audit_report() -> crate::review::report::AuditReport {
         delta: None,
         budget: None,
         update_budget: false,
+        storyboard: None,
+        run_dir: Some(run_dir.path().to_path_buf()),
     };
     let mut report = crate::review::run_review(
         &root.join("crates/animatix-cli/tests/fixtures/amx/templates/explain-figure.amx"),
@@ -1059,16 +1091,25 @@ fn explain_figure_audit_report() -> crate::review::report::AuditReport {
     // The CLI gate uses this exact relative key; an absolute input path would
     // otherwise miss existing budget entries. Never change the process cwd.
     let budget_path = root.join("tools/quality/audit-budget.json");
-    let budget = crate::review::budget::load(&budget_path).expect("load existing audit budget");
+    let mut budget_json: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(&budget_path).expect("read existing audit budget"),
+    )
+    .expect("parse existing audit budget");
+    budget_json["schema_version"] = serde_json::json!(4);
+    budget_json["tier"] = serde_json::json!("fast");
+    budget_json.as_object_mut().expect("budget object").remove("render");
+    let upgraded = run_dir.path().join("audit-budget.json");
+    std::fs::write(&upgraded, budget_json.to_string()).expect("write upgraded budget");
+    let budget = crate::review::budget::load(&upgraded).expect("load upgraded audit budget");
     report.budget = Some(
         crate::review::budget::check(
             &budget,
             "crates/animatix-cli/tests/fixtures/amx/templates/explain-figure.amx",
             &report.findings,
             options.policy,
-            options.render,
+            options.tier,
         )
-        .expect("audit budget policy and render mode must match the gate"),
+        .expect("audit budget policy and tier must match the gate"),
     );
     report
 }

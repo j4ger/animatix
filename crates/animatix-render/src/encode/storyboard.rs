@@ -280,6 +280,37 @@ pub fn render_storyboard_timeline(
     Ok(panels.len())
 }
 
+/// Assemble a storyboard from frames that were already rendered by another
+/// pass. `frames` carries the panel times alongside the RGBA readbacks; cloning
+/// a [`RenderedFrame`] only clones its shared buffer handle.
+pub fn save_storyboard_from_frames(
+    frames: &[(f64, RenderedFrame)],
+    duration_s: f64,
+    settings: &StoryboardSettings,
+    output_file: &std::path::Path,
+) -> Result<usize, ExportError> {
+    validate_storyboard_settings(settings)?;
+    if frames.is_empty() {
+        return Err(ExportError::FrameRender {
+            frame: 0,
+            message: "No rendered frames provided for storyboard".into(),
+        });
+    }
+
+    let times: Vec<f64> = frames.iter().map(|(time_s, _)| *time_s).collect();
+    let panels = build_panel_metadata(&times, duration_s);
+    let tiles = frames
+        .iter()
+        .map(|(_, frame)| {
+            normalize_frame_to_tile(frame.clone(), settings.tile_width, settings.tile_height)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    assemble_and_save_grid(settings, &panels, &tiles, output_file)?;
+    info!("Storyboard saved to {} ({} frames)", output_file.display(), panels.len());
+    Ok(panels.len())
+}
+
 /// Render a multi-scene composition to a storyboard image file.
 ///
 /// Returns the number of frames rendered.

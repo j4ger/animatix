@@ -8,7 +8,7 @@ use tracing::error;
 use crate::diagnostics::OutputFormat;
 use crate::extensions::CliExtensions;
 use crate::review::{
-    Detail, FailOn, Policy, RenderMode, ReviewOptions, SampleSpec, parse_sample_spec, run_review,
+    AuditTier, Detail, FailOn, Policy, ReviewOptions, SampleSpec, parse_sample_spec, run_review,
 };
 
 /// CLI argument bundle for `animatix measure`.
@@ -28,9 +28,9 @@ pub(crate) struct MeasureArgs {
     /// Upper bound on the automatic/regular sample grid
     #[arg(long, default_value_t = 24)]
     pub(crate) max_frames: usize,
-    /// Render tier: auto, always, or never
-    #[arg(long, value_enum, default_value = "auto")]
-    pub(crate) render: RenderMode,
+    /// Audit tier: fast, visual, or deep
+    #[arg(long, value_enum, default_value = "fast")]
+    pub(crate) tier: AuditTier,
     /// Precise sample times in seconds (comma-separated, overrides --samples)
     #[arg(long, value_delimiter = ',')]
     pub(crate) times: Option<Vec<f64>>,
@@ -47,7 +47,7 @@ pub(crate) fn run(args: MeasureArgs, extensions: &CliExtensions) {
         format,
         samples,
         max_frames,
-        render,
+        tier,
         times,
         display_width,
     } = args;
@@ -55,7 +55,8 @@ pub(crate) fn run(args: MeasureArgs, extensions: &CliExtensions) {
         policy: Policy::Default,
         samples,
         max_frames,
-        render,
+        tier,
+        facts_only: true,
         detail: Detail::Full,
         fail_on: FailOn::Never,
         frames_dir: None,
@@ -67,6 +68,8 @@ pub(crate) fn run(args: MeasureArgs, extensions: &CliExtensions) {
         delta: None,
         budget: None,
         update_budget: false,
+        storyboard: None,
+        run_dir: None,
     };
     let report = match run_review(&input, &set, extensions, &options, "measure", false, None) {
         Ok(report) => report,

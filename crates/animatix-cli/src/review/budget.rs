@@ -1,4 +1,5 @@
-use crate::review::types::{Policy, RenderMode, RuleIssue, Severity};
+use crate::review::rule_meta::AuditTier;
+use crate::review::types::{Policy, RuleIssue, Severity};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -6,7 +7,7 @@ use std::path::Path;
 pub(crate) struct Budget {
     pub schema_version: u32,
     pub policy: Policy,
-    pub render: RenderMode,
+    pub tier: AuditTier,
     pub files: BTreeMap<String, BTreeMap<String, usize>>,
 }
 
@@ -28,8 +29,8 @@ pub(crate) fn load(path: &Path) -> Result<Budget, String> {
         std::fs::read_to_string(path).map_err(|e| format!("failed to read budget: {}", e))?;
     let budget: Budget =
         serde_json::from_str(&content).map_err(|e| format!("failed to parse budget: {}", e))?;
-    if budget.schema_version != 3 {
-        return Err(format!("budget schema_version must be 3, got {}", budget.schema_version));
+    if budget.schema_version != 4 {
+        return Err(format!("budget schema_version must be 4, got {}", budget.schema_version));
     }
     Ok(budget)
 }
@@ -39,7 +40,7 @@ pub(crate) fn check(
     file: &str,
     findings: &[RuleIssue],
     policy: Policy,
-    render: RenderMode,
+    tier: AuditTier,
 ) -> Result<BudgetReport, String> {
     if budget.policy != policy {
         return Err(format!(
@@ -47,11 +48,8 @@ pub(crate) fn check(
             budget.policy, policy
         ));
     }
-    if budget.render != render {
-        return Err(format!(
-            "budget render mode mismatch: expected {:?}, got {:?}",
-            budget.render, render
-        ));
+    if budget.tier != tier {
+        return Err(format!("budget tier mismatch: expected {:?}, got {:?}", budget.tier, tier));
     }
 
     let mut report = BudgetReport {
@@ -89,21 +87,21 @@ pub(crate) fn update(
     file: &str,
     findings: &[RuleIssue],
     policy: Policy,
-    render: RenderMode,
+    tier: AuditTier,
 ) -> Result<(), String> {
     let mut budget = if path.exists() {
         load(path)?
     } else {
         Budget {
-            schema_version: 3,
+            schema_version: 4,
             policy,
-            render,
+            tier,
             files: BTreeMap::new(),
         }
     };
 
-    if budget.policy != policy || budget.render != render {
-        return Err("budget policy or render mode mismatch".into());
+    if budget.policy != policy || budget.tier != tier {
+        return Err("budget policy or tier mismatch".into());
     }
 
     let mut current_counts: BTreeMap<String, usize> = BTreeMap::new();
