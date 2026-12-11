@@ -573,6 +573,8 @@ impl Timeline {
         if let Some(parent) = parent_label
             && let Some(parent_id) = self.world.get_id(parent)
             && self.world.caps(parent_id).layout_container
+            && self.world.caps(parent_id).child_processing
+                == animatix_core::caps::ChildProcessingKind::Generic
         {
             let has_at = extracted.at_expr.is_some();
             let has_position = props.iter().any(|p| p.name == "position");

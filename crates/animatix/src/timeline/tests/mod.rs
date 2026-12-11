@@ -57,6 +57,8 @@ mod lookup;
 #[cfg(test)]
 mod mask;
 #[cfg(test)]
+mod review_fixes;
+#[cfg(test)]
 mod media;
 #[cfg(test)]
 mod messages;
