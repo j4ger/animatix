@@ -1047,9 +1047,54 @@ space: Space3D, at:(32,32), view:"top" {
     };
     tl.set_gpu_spatial(true);
     let scene = tl.evaluate(0., dims);
-    assert!(!scene.draws().iter().any(|d| matches!(d, Draw::Spatial { .. })));
-    assert!(color(&scene, 32, 32)[2] > 200);
-    assert_eq!(color(&scene, 48, 32), [255, 0, 0, 255]);
+    let layer = scene
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("Cylinder and SurfacePlot share the GPU depth pass");
+    assert_eq!(layer.patches.len(), 2);
+    assert!(
+        layer
+            .patches
+            .iter()
+            .all(|patch| matches!(patch.shape, crate::scene::SpatialShape::Mesh { .. }))
+    );
+}
+
+#[test]
+fn perspective_sphere_uses_gpu_depth_path() {
+    let tl = timeline(
+        r#"#0s
+space: Space3D, at:(32,32), view:perspective(45, 25, 220) {
+  orb: Sphere, radius:14, color:hex_color("3388ff")
+}"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    tl.set_gpu_spatial(true);
+    let scene = tl.evaluate(0., dims);
+    let layer = scene
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("perspective Sphere stays on the GPU depth pass");
+    assert!(layer.inverse_distance > 0.);
+    assert_eq!(layer.patches.len(), 1);
+    match &layer.patches[0].shape {
+        crate::scene::SpatialShape::Mesh { data, .. } => {
+            assert!(data.normals.is_some());
+            assert!(!data.triangles.is_empty());
+        },
+        _ => panic!("expected smooth unit-sphere mesh patch"),
+    }
 }
 
 #[test]

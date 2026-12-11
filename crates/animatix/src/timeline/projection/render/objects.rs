@@ -327,12 +327,10 @@ fn configure_gpu_solid_patches(
     {
         // These shapes share depth through the reference raster.
         if (color[3] != 1. && (geometry.kind != Kind::Box || cut == Cut::Intersects))
-            || geometry.kind == Kind::Cylinder
-            || (camera.is_perspective() && geometry.kind == Kind::Sphere)
             || geometry.mesh.as_deref().is_some_and(mesh_needs_reference)
         {
             items.patches = None;
-        } else if matches!(geometry.kind, Kind::Box | Kind::Sphere) {
+        } else if matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder) {
             patches::collect(
                 patches,
                 id,
