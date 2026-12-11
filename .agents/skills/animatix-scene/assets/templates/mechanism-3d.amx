@@ -6,8 +6,7 @@ rig: Space3D, at: (450, 292), scale: 1.45, view: perspective(28, 24, 760) {
   assembly: Group {
     base: Box3D, xyz: (0, 0, -48), size: (190, 112, 16), color: surface.secondary
     crank: Box3D, xyz: (0, 0, 18), size: (38, 118, 38), color: accent.primary
-    pin: Cylinder, xyz: (0, 62, 18), radius: 11, height: 58,
-      rotate_deg: (90, 0, 0), color: accent.success
+    pin: Cylinder, xyz: (0, 42, 54), radius: 11, height: 34, color: accent.success
   }
 }
 caption: Text("The camera reveals depth; the assembly then turns."), at: (450, 472),

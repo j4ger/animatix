@@ -14,6 +14,10 @@ Treat `Space3D` as a 2D actor whose projected bounds move with the camera. Reser
 
 For arms, booms, buckets and pistons, inspect the swept arc at four poses: retracted, mid-stroke, peak extension and settled. At each pose check child-to-base, child-to-parent and sibling-link intersections, plus bucket-to-ground or bucket-to-frame passes. A flat 2D bounds check can stay green while a link pierces a base plate or another link in depth.
 
+## Canvas margins through motion
+
+Check the outer canvas margins across the entire camera orbit and animation, not only the resting pose. Tilted baseplates, rotating arms, pins and swept linkages must never touch or clip a canvas edge; confirm no `actor.clipped` finding appears and inspect the widest projected poses at delivery size.
+
 ## Fixed-time inspection
 
 Pick the peak and closest-pass times from the motion, then render each exact pose:
@@ -24,4 +28,6 @@ animatix audit boom.amx --candidates --brief --run-dir review
 animatix audit boom.amx --verify-frames clearance-plan.json --run-dir review --brief
 ```
 
-`spatial.clearance` is Info-level and surfaced when passing `--candidates` to `animatix audit` on 3D scenes; it names the checked solid pair, its sampled time, and the nearest separation or overlap it measured. Use it to locate risky frames, then inspect the rendered frame at delivery size. It is sampled evidence, not proof that every in-between pose is clear.
+`spatial.clearance` (`overlay-silhouette`) is **Warning**-level by default whenever a 2D `Text` overlaps a projected `Space3D` silhouette, so default `audit --brief` surfaces it automatically.
+
+`spatial.clearance` (`solid-penetration`, `coplanar-depth`) is **Info**-level and requires passing `--candidates --brief` on `Space3D` scenes. Check those candidate pairs so shafts, bolts, pins, and links meet flush rather than piercing through solids. Each finding names the checked solid pair, its sampled time, and the nearest separation or overlap measured. It is sampled evidence, not proof that every in-between pose is clear. Use it to locate risky frames, then inspect the rendered frame at delivery size.
