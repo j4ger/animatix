@@ -52,10 +52,7 @@ impl BuiltinAction for WipeIn {
             }
 
             // Lift seeded opacity: the vector wipe animates progress and fill, not node opacity.
-            let meta = timeline
-                .world
-                .meta
-                .get_or_insert_with(id, crate::timeline::world::EntityMeta::default);
+            let meta = timeline.world.meta.get_mut(id);
             let was_hidden = meta.hidden_by_default;
             // A text wipe reveals by geometry at the settled opacity.
             let opacity_end = if is_text {
@@ -129,8 +126,7 @@ impl BuiltinAction for FadeIn {
             // Use the lift to clear hidden-by-default for later actions/diagnostics,
             // including hidden descendants such as Graph-hosted PlotCurves (probe 010).
             let target_id = timeline.world.get_id(target).expect("validated action target");
-            let was_hidden =
-                timeline.world.meta.get(target_id).is_some_and(|m| m.hidden_by_default);
+            let was_hidden = timeline.world.meta(target_id).hidden_by_default;
             if timeline.world.geometry(target_id).projection.is_some() {
                 // A projected actor or Space3D supplies one opacity ramp for
                 // its composed contents. Reveal seeded descendants at the
@@ -146,10 +142,7 @@ impl BuiltinAction for FadeIn {
                     );
                 }
                 let style = timeline.world.style.get_mut(target_id);
-                let meta = timeline
-                    .world
-                    .meta
-                    .get_or_insert_with(target_id, crate::timeline::world::EntityMeta::default);
+                let meta = timeline.world.meta.get_mut(target_id);
                 super::lift_hidden_by_default(style, meta, t_start_ms, t_end_ms, easing);
             } else {
                 super::lift_hidden_by_default_subtree(

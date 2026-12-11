@@ -1050,7 +1050,7 @@ fn precise_bounds_registry_rebuilds_after_invalidation_and_spawn() {
             timeline.spawn_entity("a_new", "Rect");
         }
         timeline.ensure_bounds_registry();
-        let labels: Vec<String> = timeline.world.tracks.keys().cloned().collect();
+        let labels: Vec<String> = timeline.world.tracks.keys().map(str::to_string).collect();
         for (index, label) in labels.iter().enumerate() {
             assert_eq!(timeline.precise_bounds_for(label), None, "old frame must be cleared");
             let id = timeline.get_entity_id(label).expect("registered entity");

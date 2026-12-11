@@ -53,9 +53,9 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     // The camera applies once per root. Diagnose ineffective `camera_follow`
     // on nested actors instead of letting their intended HUDs move.
     for (label, id) in timeline.world.tracks.iter() {
-        let meta = timeline.world.meta.get(id);
-        let camera_follow = meta.is_none_or(|m| m.camera_follow);
-        let parallax = meta.map_or(1.0, |m| m.parallax);
+        let meta = timeline.world.meta(id);
+        let camera_follow = meta.camera_follow;
+        let parallax = meta.parallax;
         if !camera_follow && !timeline.world.is_root(id) {
             diagnostics.push(
                 Diagnostic::warning(
@@ -114,10 +114,19 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
 
     // Precompute modifier camera targeting and prime the first-frame capability scans.
     timeline.modifiers_address_camera = Timeline::stmts_address_camera(&timeline.modifiers);
+    timeline.modifiers_write_solo = Timeline::stmts_write_solo(&timeline.modifiers);
     timeline.needs_filter_backend();
     timeline.is_blend_used();
     timeline.is_camera_used();
     timeline.is_camera_exempt_present();
+    // The lowered IR is the only frame-time consumer of `always` bodies. Drop
+    // the raw statements once every build-time reader (validation, handoff
+    // baking, capability scans) has run, so the compiled timeline does not keep
+    // the source AST alive.
+    if !timeline.modifiers.is_empty() && !timeline.modifier_programs.is_empty() {
+        timeline.modifiers.clear();
+        timeline.modifiers.shrink_to_fit();
+    }
     // Resolve children inserted outside `World::spawn`, including carried actors.
     timeline.world.finish_hierarchy();
     timeline.validate_snapshot_sources(diagnostics);

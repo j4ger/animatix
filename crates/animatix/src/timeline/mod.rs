@@ -280,13 +280,13 @@ pub struct Timeline {
     pub(crate) modifiers: Vec<Stmt>,
     /// Bare names any `always` block writes. A plot closure capturing one must
     /// resample per frame so the frame value shadows its build-time capture.
-    pub(crate) frame_written_vars: std::collections::HashSet<String>,
+    pub(crate) frame_written_vars: std::sync::Arc<std::collections::HashSet<String>>,
     /// Lowered modifier IR programs. Populated during build.
     pub modifier_programs: Vec<Arc<ModifierIrProgram>>,
     /// Derived modifier execution plan for this scene's resolved actor paths.
     pub(crate) prepared_modifiers: Option<Arc<modifier_runtime::ir::prepared::PreparedModifiers>>,
     /// Actor targets written by modifier programs (e.g. `"circle0"` or array prefix `"ring"`).
-    pub(crate) modifier_written_targets: std::collections::HashSet<String>,
+    pub(crate) modifier_written_targets: std::sync::Arc<std::collections::HashSet<String>>,
     colorscheme: ResolvedColorscheme,
     style_preset: build::StylePreset,
     external_colorschemes: std::collections::HashMap<String, ResolvedColorscheme>,
@@ -360,6 +360,9 @@ pub struct Timeline {
     pub(crate) camera: camera::Camera,
     /// Precomputed flag: whether `self.modifiers` addresses `camera.*`.
     pub(crate) modifiers_address_camera: bool,
+    /// Precomputed flag: whether any `always` statement writes the `solo` flag,
+    /// so frame evaluation must rescan solo state even without an authored flag.
+    pub(crate) modifiers_write_solo: bool,
     /// Keyframe-scoped variable tracks: `let` inside keyframes becomes a
     /// piecewise-constant function of time injected into the frame environment.
     pub(crate) variable_tracks: BTreeMap<String, VariableTrack>,
@@ -370,21 +373,21 @@ pub struct Timeline {
     /// (`build::referenced_roots`). Injecting only these turns env construction
     /// from O(declarations²) into O(declarations × referenced); `None` injects
     /// everything (Timelines built without an AST scan).
-    pub(crate) referenced_roots: Option<std::collections::HashSet<String>>,
+    pub(crate) referenced_roots: Option<std::sync::Arc<std::collections::HashSet<String>>>,
     /// Whether any expression in the scene references `scene.stats`.
     pub(crate) stats_used: bool,
     /// Whether `is_animating` or a property reference (`&actor.prop`) was used.
     pub(crate) is_animating_used: bool,
     /// Actor labels that appeared as bare identifiers in expressions without a dot accessor.
-    pub(crate) wildcard_actors: std::collections::HashSet<String>,
+    pub(crate) wildcard_actors: std::sync::Arc<std::collections::HashSet<String>>,
     /// Actor labels that may require full property injection at frame time
     /// (bare identifiers in frame expressions, method receivers, or aliasing bindings).
-    pub(crate) frame_wildcard_actors: std::collections::HashSet<String>,
+    pub(crate) frame_wildcard_actors: std::sync::Arc<std::collections::HashSet<String>>,
     /// Whether a frame expression invokes an opaque (non-stdlib, non-local) callable.
     pub(crate) has_opaque_frame_calls: bool,
     /// Map from actor label to the specific property names referenced in expressions.
     pub(crate) referenced_properties:
-        std::collections::HashMap<String, std::collections::HashSet<String>>,
+        std::sync::Arc<std::collections::HashMap<String, std::collections::HashSet<String>>>,
     /// Audio segments from Audio actors, muxed into video export.
     pub(crate) audio_segments: Vec<AudioSegment>,
     /// Action events collected during build, for GUI timeline visualization.

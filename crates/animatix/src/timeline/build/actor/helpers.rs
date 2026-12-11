@@ -105,10 +105,7 @@ impl Timeline {
         }
         let has_explicit_opacity = props.iter().any(|prop| prop.name == "opacity");
         if is_first_decl && !has_explicit_opacity && self.default_opacity != 1.0 {
-            self.world
-                .meta
-                .get_or_insert_with(track_id, crate::timeline::world::EntityMeta::default)
-                .hidden_by_default = true;
+            self.world.meta_mut(track_id).hidden_by_default = true;
             self.world.style_mut(track_id).opacity.ensure(1.0).add_keyframe(
                 0,
                 self.default_opacity,
@@ -158,7 +155,7 @@ impl Timeline {
         timing: &ActorKeyframeTiming,
         values: ActorKeyframeValues,
     ) {
-        self.world.meta.record_first_seen(frame.track_id, timing.t_start_ms);
+        self.world.record_first_seen(frame.track_id, timing.t_start_ms);
         let needs_shape = frame.caps.is_shape
             || self.world.shape.contains(frame.track_id)
             || values.corner_radius != 0.0

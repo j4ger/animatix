@@ -47,15 +47,12 @@ impl World {
             }
         }
         let highlight = self.highlight.get(id).and_then(|h| h.max_keyframe_time());
-        let tagged = self.tagged_tracks.try_get(id).and_then(|tracks| {
-            tracks.values().flatten().filter_map(|t| t.last_keyframe_time()).max()
-        });
-        let plan = self.property_plan.get(id).max_keyframe_time();
+        let plan = self.property_plan(id).max_keyframe_time();
         let geometry = self.geometry.try_get(id).and_then(|g| g.max_keyframe_time());
         let style = self.style.try_get(id).and_then(|s| s.max_keyframe_time());
         let shape = self.shape.get(id).and_then(|s| s.max_keyframe_time());
         let text = self.text.get(id).and_then(|t| t.max_keyframe_time());
-        [highlight, tagged, plan, geometry, style, shape, text]
+        [highlight, plan, geometry, style, shape, text]
             .into_iter()
             .flatten()
             .fold(max, |acc, t| Some(acc.map_or(t, |m| m.max(t))))
@@ -72,10 +69,7 @@ impl World {
         });
         payload_animated
             || self.highlight.get(id).is_some_and(|highlight| highlight.has_any_keyframes())
-            || self.tagged_tracks.try_get(id).is_some_and(|tracks| {
-                tracks.values().flatten().any(|track| !track.is_effectively_static())
-            })
-            || self.property_plan.get(id).has_any_keyframes()
+            || self.property_plan(id).has_any_keyframes()
             || self.geometry.try_get(id).is_some_and(|geometry| geometry.has_any_keyframes())
             || self.style.try_get(id).is_some_and(|style| style.has_any_keyframes())
             || self.shape.get(id).is_some_and(|shape| shape.has_any_keyframes())
@@ -84,7 +78,7 @@ impl World {
 
     /// Whether any transform-affecting property store has animated keyframes:
     /// geometry tracks, `style.opacity`, and 3D tilt/elevation entries in
-    /// `property_plan` / `tagged_tracks`. Style-only animations (`color`,
+    /// `property_plan`. Style-only animations (`color`,
     /// `stroke_color`, `stroke_width`, `fill_opacity`, dashes, etc.) and
     /// shape/text content tracks do not invalidate cached node transforms.
     #[inline]
@@ -100,24 +94,11 @@ impl World {
         {
             return true;
         }
-        let plan = self.property_plan.get(id);
+        let plan = self.property_plan(id);
         if !plan.is_empty() {
             for name in ["rotate_x", "rotate_y", "elevation"] {
                 if let Some(prop_id) = crate::timeline::property_registry::property_id(name)
                     && plan.get(prop_id).is_some_and(|slot| slot.track.has_any_keyframes())
-                {
-                    return true;
-                }
-            }
-        }
-        if let Some(tagged) = self.tagged_tracks.try_get(id)
-            && !tagged.is_empty()
-        {
-            for name in ["rotate_x", "rotate_y", "elevation"] {
-                if tagged
-                    .get(name)
-                    .and_then(|slot| slot.as_ref())
-                    .is_some_and(|track| !track.is_effectively_static())
                 {
                     return true;
                 }

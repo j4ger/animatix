@@ -61,7 +61,7 @@ fn test_reactive_binding_desugars_to_modifier() {
     let timeline = report.output;
 
     assert!(
-        !timeline.modifiers.is_empty(),
+        !timeline.modifier_programs.is_empty(),
         "Expected modifiers from reactive binding desugaring"
     );
 

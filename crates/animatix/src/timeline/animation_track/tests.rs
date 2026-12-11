@@ -762,9 +762,22 @@ fn cold_track_boxing_keeps_tier_structs_compact() {
     let geom_size = size_of::<crate::timeline::animation_track::GeometryTracks>();
     let style_size = size_of::<crate::timeline::animation_track::StyleTracks>();
     let text_size = size_of::<crate::timeline::animation_track::TextTracks>();
-    assert!(geom_size <= 768, "GeometryTracks grew unexpectedly: {geom_size}");
-    assert!(style_size <= 640, "StyleTracks grew unexpectedly: {style_size}");
-    assert!(text_size <= 900, "TextTracks grew unexpectedly: {text_size}");
+    let shape_size = size_of::<crate::timeline::animation_track::ShapeTracks>();
+    let meta_size = size_of::<crate::timeline::world::EntityMeta>();
+    let pt_f32 = size_of::<PropertyTrack<f32>>();
+    let pt_vec2 = size_of::<PropertyTrack<[f32; 2]>>();
+    let tl_size = size_of::<Timeline>();
+    assert!(pt_f32 <= 104, "PropertyTrack<f32> grew unexpectedly: {pt_f32}");
+    assert!(pt_vec2 <= 120, "PropertyTrack<[f32;2]> grew unexpectedly: {pt_vec2}");
+    assert!(tl_size <= 7232, "Timeline grew unexpectedly: {tl_size}");
+    // Bounds are the measured size plus 64 bytes of alignment headroom: the
+    // cold boxed tracks and the slimmer `PropertyTrack` (no `last_evaluated`,
+    // no `Keyframes::Two`) must not silently regrow a tier.
+    assert!(geom_size <= 496, "GeometryTracks grew unexpectedly: {geom_size}");
+    assert!(style_size <= 376, "StyleTracks grew unexpectedly: {style_size}");
+    assert!(text_size <= 592, "TextTracks grew unexpectedly: {text_size}");
+    assert!(shape_size <= 352, "ShapeTracks grew unexpectedly: {shape_size}");
+    assert_eq!(meta_size, 16, "EntityMeta must stay 16 bytes: {meta_size}");
 }
 
 #[cfg(feature = "serde")]

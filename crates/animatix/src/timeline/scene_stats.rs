@@ -311,7 +311,7 @@ fn eligible_stat_tracks(
             {
                 return false;
             }
-            if modifier_excluded_targets.contains(label.as_str()) {
+            if modifier_excluded_targets.contains(*label) {
                 return false;
             }
             true
@@ -386,7 +386,7 @@ pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
             let geometry = timeline.world.geometry(*id);
             let opacity = sample_opacity(
                 timeline.world.style(*id),
-                timeline.world.meta.get(*id).is_some_and(|m| m.hidden_by_default),
+                timeline.world.meta(*id).hidden_by_default,
                 timeline
                     .world
                     .label(*id)

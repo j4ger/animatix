@@ -136,24 +136,13 @@ impl Timeline {
         let track_id = self.world.spawn(&label_str, kind.type_name());
         let style = self.world.style.get_mut(track_id);
 
-        self.world
-            .actor_types
-            .get_mut(track_id)
-            .clone_from(&kind.type_name().to_string());
-
-        let meta = self
-            .world
-            .meta
-            .get_or_insert_with(track_id, crate::timeline::world::EntityMeta::default);
+        let meta = self.world.meta.get_mut(track_id);
         if meta.first_seen_ms == u64::MAX {
             meta.first_seen_ms = t_start_ms;
         }
 
         if is_first_decl && !has_explicit_opacity && self.default_opacity != 1.0 {
-            self.world
-                .meta
-                .get_or_insert_with(track_id, crate::timeline::world::EntityMeta::default)
-                .hidden_by_default = true;
+            self.world.meta.get_mut(track_id).hidden_by_default = true;
             style.opacity.ensure(1.0).add_keyframe(0, self.default_opacity, Easing::Linear);
         }
 

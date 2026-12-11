@@ -13,7 +13,6 @@ mod plan;
 mod plan_ownership;
 mod shape;
 mod style;
-mod tagged;
 mod text;
 mod view;
 pub use component::{ComponentStore, RequiredStore};
@@ -23,7 +22,6 @@ pub use hierarchy::SceneHierarchyComponent;
 pub use meta::EntityMeta;
 pub use method_table::MethodTableId;
 pub use plan_ownership::PlanOwnership;
-pub use tagged::TaggedTracksComponent;
 pub use view::{EntityMut, EntityRef};
 
 use std::collections::HashMap;
@@ -46,11 +44,12 @@ pub struct World {
     pub(crate) contact_casters: ComponentStore<Vec<EntityId>>,
     pub(crate) hierarchy: RequiredStore<SceneHierarchyComponent>,
     pub(crate) highlight: ComponentStore<crate::timeline::animation_track::HighlightTracks>,
-    pub(crate) tagged_tracks: RequiredStore<TaggedTracksComponent>,
     /// Primitive identity (registry key) for every entity.
-    pub(crate) actor_types: RequiredStore<String>,
+    pub(crate) actor_types: RequiredStore<std::borrow::Cow<'static, str>>,
     pub(crate) caps: RequiredStore<animatix_core::caps::ActorCaps>,
     pub(crate) behavior: RequiredStore<crate::timeline::behavior::BehaviorId>,
+    /// Per-entity visibility/lock/camera metadata.
+    pub(crate) meta: RequiredStore<EntityMeta>,
     pub(crate) shape_memos: RequiredStore<ShapeCommandMemoSlot>,
     /// O(1) root-membership flag aligned with `roots`.
     pub(crate) is_root: RequiredStore<bool>,
@@ -64,17 +63,17 @@ pub struct World {
     pub(crate) default_shape: crate::timeline::animation_track::ShapeTracks,
     pub(crate) default_text: crate::timeline::animation_track::TextTracks,
     pub(crate) default_highlight: crate::timeline::animation_track::HighlightTracks,
+    /// Fallback plan for entities that never wrote a registry-backed property.
+    pub(crate) default_property_plan: crate::timeline::plan::PropertyPlan,
     /// Explicit capability overrides for extension primitives.
     pub(crate) caps_overrides: ComponentStore<animatix_core::caps::ActorCaps>,
-    pub(crate) property_plan: RequiredStore<crate::timeline::plan::PropertyPlan>,
+    pub(crate) property_plan: ComponentStore<crate::timeline::plan::PropertyPlan>,
     /// Plan-mount owner for actors declared inside reusable timeline plans.
     pub(crate) plan_ownership: ComponentStore<PlanOwnership>,
     /// Handle to immutable method metadata for this expanded actor instance.
     pub(crate) method_table_id: ComponentStore<MethodTableId>,
     /// Public property aliases exported by a component instance Group.
     pub(crate) public_props: ComponentStore<PublicPropsComponent>,
-    /// Per-entity visibility/lock/camera metadata.
-    pub(crate) meta: ComponentStore<EntityMeta>,
     pub(crate) container_layout: ComponentStore<ContainerMetadata>,
     pub(crate) child_order: ComponentStore<ChildOrderComponent>,
     /// Mathematical coordinate frame for plot hosts (`Graph` and any primitive with `plot_host`).
@@ -115,8 +114,8 @@ pub struct World {
 /// Every required (dense) component store on [`World`]: grown by [`World::ensure_len`].
 macro_rules! for_each_required_store {
     ($mac:ident $(, $arg:tt)*) => {
-        $mac! { $( $arg, )* hierarchy, tagged_tracks, actor_types, caps, behavior,
-        shape_memos, is_root, style, geometry, property_plan, }
+        $mac! { $( $arg, )* hierarchy, actor_types, caps, behavior, meta,
+        shape_memos, is_root, style, geometry, }
     };
 }
 
@@ -124,8 +123,8 @@ macro_rules! for_each_required_store {
 /// lazily on first write, not on spawn.
 macro_rules! for_each_optional_store {
     ($mac:ident $(, $arg:tt)*) => {
-        $mac! { $( $arg, )* highlight, text, shape,
-        plan_ownership, method_table_id, public_props, meta, caps_overrides, container_layout,
+        $mac! { $( $arg, )* highlight, text, shape, property_plan,
+        plan_ownership, method_table_id, public_props, caps_overrides, container_layout,
         child_order, coordinate_frame,
         persistence, auto_color, transcript, local_bounds, legend, effects, plot_payload,
         svg_payload, image_payload, snapshots, emitters, video_clips, contact_shadows, contact_casters, decl_span, }

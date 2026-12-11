@@ -298,7 +298,7 @@ impl Timeline {
             ShapeKind::Rect | ShapeKind::Ellipse => Some(Point::ORIGIN),
             ShapeKind::Polygon => {
                 let shape = self.world.shape(id)?;
-                let points = shape.points.as_ref()?;
+                let points = shape.points.as_deref()?;
                 let keys = points.keyframes.as_slice();
                 if keys.len() < 2 {
                     let epoch = self.world.shape_epoch();

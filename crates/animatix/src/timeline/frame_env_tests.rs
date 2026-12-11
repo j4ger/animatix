@@ -4,11 +4,12 @@ fn two_actor_timeline(prop: &str) -> Timeline {
     use crate::timeline::plan_value::ActorRef;
     let mut timeline = Timeline::new();
     timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
-    timeline.referenced_roots = Some(["first".into(), "second".into()].into());
+    timeline.referenced_roots = Some(std::sync::Arc::new(["first".into(), "second".into()].into()));
     for label in ["first", "second"] {
         timeline.world.spawn(label, "Rect");
         timeline.env.set(label, Value::ActorRef(ActorRef::caller(label)));
-        timeline.referenced_properties.insert(label.into(), [prop.into()].into());
+        std::sync::Arc::make_mut(&mut timeline.referenced_properties)
+            .insert(label.into(), [prop.into()].into());
     }
     timeline
 }
@@ -68,8 +69,8 @@ third: Rect, rotation: first.rotation + second.rotation
 #[test]
 fn unrestricted_world_edit_invalidates_cached_build_slots() {
     let mut timeline = Timeline::new();
-    timeline.referenced_roots = Some(["target".into()].into());
-    timeline.wildcard_actors.insert("target".into());
+    timeline.referenced_roots = Some(std::sync::Arc::new(["target".into()].into()));
+    std::sync::Arc::make_mut(&mut timeline.wildcard_actors).insert("target".into());
     timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
     timeline.world.spawn("old", "Rect");
     assert!(timeline.build_lookup_ids().unwrap().is_empty());
@@ -82,7 +83,7 @@ fn unrestricted_world_edit_invalidates_cached_build_slots() {
 #[test]
 fn sparse_build_index_extends_only_new_matching_slots() {
     let mut timeline = Timeline::new();
-    timeline.referenced_roots = Some(["later".into()].into());
+    timeline.referenced_roots = Some(std::sync::Arc::new(["later".into()].into()));
     timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
     timeline.world.tracks.insert("earlier".into());
     assert!(timeline.build_lookup_ids().unwrap().is_empty());
@@ -158,10 +159,11 @@ fn declaration_scope_fast_paths_semantic_tokens_and_local_vars() {
 
     let mut tl = Timeline::new();
     tl.eval_caches.build_lookup_index.replace(Some(Default::default()));
-    tl.referenced_roots = Some(["first".into()].into());
+    tl.referenced_roots = Some(std::sync::Arc::new(["first".into()].into()));
     tl.world.spawn("first", "Rect");
     tl.env.set("first", Value::ActorRef(ActorRef::caller("first")));
-    tl.referenced_properties.insert("first".into(), ["size".into()].into());
+    std::sync::Arc::make_mut(&mut tl.referenced_properties)
+        .insert("first".into(), ["size".into()].into());
     tl.env.set_host_global("accent.primary", Value::Color([0.38, 0.78, 1.0, 1.0]));
     tl.env.set_host_global("text.primary", Value::Color([0.9, 0.9, 0.9, 1.0]));
     tl.env.set_host_global("theme.text_md", Value::Num(24.0));

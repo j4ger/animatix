@@ -229,7 +229,7 @@ impl Timeline {
                 self.world.set_behavior(id, behavior_id);
             }
             // Set first-seen time: the extension build only creates the track, seeded at MAX.
-            self.world.meta.record_first_seen(id, time_ms as u64);
+            self.world.record_first_seen(id, time_ms as u64);
         }
         self.process_inline_items(time_ms, children, label, diagnostics);
         // Apply common position, opacity, and size so extensions match built-in actors.

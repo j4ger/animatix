@@ -70,14 +70,8 @@ impl Timeline {
         if let Some(needed) = self.eval_caches.solo_scan_needed.get() {
             return needed;
         }
-        let always_writes_solo = self.modifiers.iter().any(|stmt| {
-            matches!(
-                stmt,
-                crate::ast::Stmt::Assignment { property, .. } if property == "solo"
-            )
-        });
         let solo_id = crate::timeline::property_registry::property_id("solo");
-        let needed = always_writes_solo
+        let needed = self.modifiers_write_solo
             || self
                 .world
                 .tracks
@@ -87,8 +81,8 @@ impl Timeline {
         needed
     }
 
-    /// Inspect `property_plan` and `tagged_tracks` directly without building an
-    /// 11-field `TrackFields` bundle or re-hashing `"solo"` per entity.
+    /// Inspect `property_plan` directly without building a full `TrackFields`
+    /// bundle or re-hashing `"solo"` per entity.
     fn track_declares_solo_resolved(
         &self,
         id: EntityId,
@@ -96,17 +90,11 @@ impl Timeline {
         time_ms: u64,
     ) -> bool {
         if let Some(prop_id) = solo_id
-            && let Some(slot) = self.world.property_plan.get(id).get(prop_id)
+            && let Some(slot) = self.world.property_plan(id).get(prop_id)
             && let Some(value) = slot.track.sample(time_ms)
         {
             return matches!(value, crate::timeline::PropertyValue::Bool(true));
         }
-        self.world
-            .tagged_tracks(id)
-            .get("solo")
-            .and_then(|track| track.as_ref())
-            .is_some_and(|track| {
-                matches!(track.evaluate(time_ms), crate::timeline::PropertyValue::Bool(true))
-            })
+        false
     }
 }

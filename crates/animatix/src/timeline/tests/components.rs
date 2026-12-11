@@ -305,15 +305,14 @@ fn every_entity_has_required_components() {
     for (label, id) in world.tracks.iter() {
         let required: Vec<(&str, bool)> = vec![
             ("hierarchy", world.hierarchy.try_get(id).is_some()),
-            ("tagged_tracks", world.tagged_tracks.try_get(id).is_some()),
             ("actor_types", world.actor_types.try_get(id).is_some()),
             ("caps", world.caps.try_get(id).is_some()),
             ("behavior", world.behavior.try_get(id).is_some()),
+            ("meta", world.meta.try_get(id).is_some()),
             ("shape_memos", world.shape_memos.try_get(id).is_some()),
             ("is_root", world.is_root.try_get(id).is_some()),
             ("style", world.style.try_get(id).is_some()),
             ("geometry", world.geometry.try_get(id).is_some()),
-            ("property_plan", world.property_plan.try_get(id).is_some()),
         ];
         let missing: Vec<&str> =
             required.iter().filter(|(_, ok)| !ok).map(|(name, _)| *name).collect();
@@ -329,13 +328,13 @@ fn every_entity_has_required_components() {
     timeline.world_mut().spawn_replacing("b", "Graph");
     let world = timeline.world();
     let b = world.get_id("b").expect("b still exists");
-    assert!(world.property_plan.try_get(b).is_some());
+    assert!(world.property_plan(b).is_empty(), "sparse plan resets to the default");
     assert!(world.geometry.try_get(b).is_some());
 }
 
 // `World::spawn_replacing` must reset every authored-data required store
-// (`docs/ecs.md` §2.1): `tagged_tracks` once survived a replacement because
-// no test pinned its reset. The memo stores (`shape_memos`,
+// (`docs/ecs.md` §2.1): `property_plan` once survived a replacement because
+// it was a required store no test pinned its reset on. The memo stores (`shape_memos`,
 // `pending_shape_bounds` is reset here, `shape_memos` has private fields and
 // is covered by the presence invariant above) hold no authored state.
 #[test]
@@ -357,13 +356,12 @@ fn spawn_replacing_resets_every_authored_required_store() {
             track.add_keyframe(0, [1.0, 0.0, 0.0, 1.0], Easing::Linear);
             track
         });
-        world.tagged_tracks_mut(id).insert("legend".to_string(), None);
         world.style_mut(id).color = Some(PropertyTrack::new([0.0, 0.0, 0.0, 1.0]));
         world.geometry_mut(id).position = Some(PropertyTrack::new([1.0, 2.0]));
         world.ensure_text(id).text_content = Some(PropertyTrack::new("hi".to_string()));
         world.ensure_shape(id).shape_type =
             Some(PropertyTrack::new(crate::timeline::ShapeType::Rect));
-        *world.property_plan.get_mut(id) = PropertyPlan::new(vec![PropertySlot {
+        *world.property_plan_mut(id) = PropertyPlan::new(vec![PropertySlot {
             id: animatix_core::property::PropertyId(0),
             kind: PropertyKind::F32,
             track: DynTrack::empty(PropertyKind::F32),
@@ -379,12 +377,12 @@ fn spawn_replacing_resets_every_authored_required_store() {
     assert!(world.hierarchy(id).parent.is_none(), "hierarchy resets");
     assert!(world.pending_shape_bounds.0.get().is_none(), "pending bounds handoff resets");
     assert!(world.highlight(id).is_none(), "highlight(target: resets)");
-    assert!(world.tagged_tracks(id).is_empty(), "tagged tracks reset");
+    assert!(world.property_plan.get(id).is_none(), "sparse property plan reset");
     assert!(world.style.get(id).color.is_none(), "style resets");
     assert!(world.geometry.get(id).position.is_none(), "geometry resets");
     assert!(world.text(id).is_none(), "text resets");
     assert!(world.shape(id).is_none(), "shape resets");
-    assert!(world.property_plan.get(id).is_empty(), "property plan resets");
+    assert!(world.property_plan(id).is_empty(), "property plan reads the default");
     assert!(world.local_bounds(id).is_none(), "local bounds resets");
 }
 

@@ -28,7 +28,7 @@ pub(crate) fn prepare(
         return None;
     }
     let _stage = crate::perf::ScopedStage::new(crate::perf::stage::MODIFIER_PREPARE);
-    let mut shadowed = timeline.frame_written_vars.clone();
+    let mut shadowed = (*timeline.frame_written_vars).clone();
     collect_names(&source.statements, &mut shadowed);
     let mut planner = Planner {
         timeline,

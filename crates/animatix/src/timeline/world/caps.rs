@@ -10,10 +10,12 @@ impl World {
     /// Capability projection for an entity.
     #[inline(always)]
     pub fn caps(&self, id: EntityId) -> animatix_core::caps::ActorCaps {
-        self.caps_overrides
-            .get(id)
-            .copied()
-            .unwrap_or_else(|| self.caps.try_get(id).copied().unwrap_or_default())
+        if self.caps_overrides.present() > 0
+            && let Some(caps) = self.caps_overrides.get(id)
+        {
+            return *caps;
+        }
+        self.caps.try_get(id).copied().unwrap_or_default()
     }
 
     /// Install an explicit capability override (extension primitives).
@@ -47,7 +49,12 @@ impl World {
     /// here once instead of in each caller.
     pub(crate) fn apply_identity(&mut self, id: EntityId, actor_type: &str) {
         self.ensure_len();
-        *self.actor_types.get_mut(id) = actor_type.to_string();
+        *self.actor_types.get_mut(id) = animatix_core::builtins::catalog_lookup(actor_type)
+            .filter(|info| info.type_name.as_ref() == actor_type)
+            .map_or_else(
+                || std::borrow::Cow::Owned(actor_type.to_string()),
+                |info| info.type_name.clone(),
+            );
         let caps = animatix_core::builtins::caps_for_type(actor_type).unwrap_or_default();
         *self.caps.get_mut(id) = caps;
         *self.behavior.get_mut(id) = crate::timeline::behavior::behavior_id_for_builtin(actor_type)
@@ -83,7 +90,7 @@ impl World {
     /// Authoring/registration type name for an entity.
     #[inline(always)]
     pub fn actor_type(&self, id: EntityId) -> &str {
-        self.actor_types.try_get(id).map_or("", String::as_str)
+        self.actor_types.try_get(id).map_or("", |actor_type| actor_type.as_ref())
     }
 }
 

@@ -36,7 +36,7 @@ impl Timeline {
                 .filter(|(_, id)| {
                     self.world.effects(*id).and_then(|chain| chain.stage(stage_label)).is_some()
                 })
-                .map(|(label, _)| label.clone())
+                .map(|(label, _)| label.to_string())
                 .collect();
             if owners.len() > 1 {
                 owners.sort();

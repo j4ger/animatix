@@ -307,9 +307,7 @@ impl Timeline {
         if let Some(used) = self.eval_caches.camera_used.get() {
             return used;
         }
-        let used = self.camera.is_authored()
-            || self.modifiers_address_camera
-            || Self::stmts_address_camera(&self.modifiers);
+        let used = self.camera.is_authored() || self.modifiers_address_camera;
         self.eval_caches.camera_used.set(Some(used));
         used
     }
@@ -345,6 +343,16 @@ impl Timeline {
             | Stmt::Stagger { body, .. }
             | Stmt::Block { body, .. } => Self::stmts_address_camera(body),
             _ => false, // Every other statement form is a leaf for camera purposes.
+        })
+    }
+
+    pub(crate) fn stmts_write_solo(stmts: &[crate::ast::Stmt]) -> bool {
+        use crate::ast::Stmt;
+        stmts.iter().any(|stmt| {
+            matches!(
+                stmt,
+                Stmt::Assignment { property, .. } if property == "solo"
+            )
         })
     }
 
@@ -396,7 +404,7 @@ impl Timeline {
         if self.modifier_written_targets.contains(label) {
             return true;
         }
-        for target in &self.modifier_written_targets {
+        for target in self.modifier_written_targets.iter() {
             if let Some(rest) = label.strip_prefix(target.as_str())
                 && (rest.starts_with("__") || rest.starts_with('.'))
             {

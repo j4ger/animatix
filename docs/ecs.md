@@ -46,14 +46,13 @@ EntityId(u32) ── entities: EntityStore { label ↔ id maps }
                    │
                    ├── Required stores:
                    │   ├── hierarchy:       RequiredStore<SceneHierarchyComponent>
-                   │   ├── actor_types:     RequiredStore<String>
+                   │   ├── actor_types:     RequiredStore<Cow<'static, str>>
                    │   ├── caps:            RequiredStore<ActorCaps>
                    │   ├── behavior:        RequiredStore<BehaviorId>
+                   │   ├── meta:            RequiredStore<EntityMeta>
                    │   ├── is_root:         RequiredStore<bool>
                    │   ├── geometry:        RequiredStore<GeometryTracks>
                    │   ├── style:           RequiredStore<StyleTracks>
-                   │   ├── property_plan:   RequiredStore<PropertyPlan>
-                   │   ├── tagged_tracks:   RequiredStore<TaggedTracksComponent>
                    │   └── memo cells:      shape_memos (lazy slot; resets on clone)
                    │                        + World::pending_shape_bounds (single slot)
                    │
@@ -77,7 +76,7 @@ EntityId(u32) ── entities: EntityStore { label ↔ id maps }
                        ├── transcript:      ComponentStore<TranscriptComponent>
                        ├── legend:          ComponentStore<LegendTracks>
                        ├── effects:         ComponentStore<EffectChainTrack>
-                       ├── meta:            ComponentStore<EntityMeta>
+                       ├── property_plan:   ComponentStore<PropertyPlan>
                        ├── decl_span:       ComponentStore<Span>
                        └── caps_overrides:  ComponentStore<ActorCaps>
 ```
@@ -93,7 +92,7 @@ inspection and review.
 
 | Store | Layout | Use |
 |---|---|---|
-| `EntityStore` | `HashMap<String, EntityId>` + `Vec<String>` | entity identity (label ↔ id); append-only |
+| `EntityStore` | `HashMap<Arc<str>, EntityId>` + `Vec<Arc<str>>` | entity identity (label ↔ id); append-only, labels shared |
 | `RequiredStore<C>` | `Vec<C>` | components every entity has (default-initialised on spawn) |
 | `ComponentStore<C>` | sparse set (`sparse` index + dense values/ids) | components only some entities have |
 
@@ -176,7 +175,7 @@ Rules:
 
 | Component | Data | Presence |
 |---|---|---|
-| `EntityMeta` | id, label, actor_type, first_seen_ms, visible, locked, camera_follow, parallax, hidden_by_default | optional (reads fall back to `EntityMeta::DEFAULT`) |
+| `EntityMeta` | first_seen_ms, parallax, visible, locked, camera_follow, hidden_by_default (16 bytes, field order selected for alignment) | every entity (`RequiredStore<EntityMeta>`; `EntityMeta::DEFAULT`) |
 | `decl_span` | Original `animatix_syntax::ast::Span` of the actor declaration (absent when the parser had none). A subsequent reparent keeps its own diagnostic location on the hierarchy component | optional |
 | `ActorCaps` | category, child_processing, shape, text, flags | every entity (`RequiredStore<ActorCaps>`) |
 | `BehaviorId` | Enabled `BUILT_INS` row indices; extensions are assigned after the built-in rows | every entity (`RequiredStore<BehaviorId>`) |
@@ -187,8 +186,7 @@ Rules:
 | `ShapeTracks` | shape type, from/to and named endpoint tracks, arc, points, commands, vector paths | optional (`ComponentStore<ShapeTracks>`; falls back to `default_shape`) |
 | `TextTracks` | text content, typography, paths, metrics, split reveal | optional (`ComponentStore<TextTracks>`; falls back to `default_text`) |
 | `HighlightTracks` | `Math` highlight color/opacity/padding/radius/blend and per-term highlights | optional (`ComponentStore<HighlightTracks>`; falls back to `default_highlight`) |
-| `PropertyPlan` | plan-backed built-in (`Tagged`) and extension property slots, created on first write; an absent slot reads the schema default | every entity (`RequiredStore<PropertyPlan>`) |
-| `TaggedTracksComponent` | tagged-union property tracks by canonical name | every entity (`RequiredStore<TaggedTracksComponent>`) |
+| `PropertyPlan` | plan-backed built-in (`Tagged`, including `legend`) and extension property slots, allocated lazily on first write; an absent slot reads the schema default | optional (`ComponentStore<PropertyPlan>`; falls back to `default_property_plan`) |
 | `PlotPayload` | plot curves, surfaces, fields, domains, axis options | optional (`ComponentStore<PlotPayload>`) |
 | `SvgPayload` | parsed SVG tree and asset source metadata | optional (`ComponentStore<SvgPayload>`) |
 | `ImagePayload` | texture asset handle, dimensions, image source metadata | optional (`ComponentStore<ImagePayload>`) |
@@ -224,7 +222,13 @@ removing variant wrapping overhead and enabling independent access.
 All `EntityMeta` fields are live: `World::actor_type(id)` and `World::label(id)`
 are the identity accessors, and `visible`, `locked`, `camera_follow`,
 `parallax`, `hidden_by_default` and `first_seen_ms` read through
-`World::meta(id)`.
+`World::meta(id)`. `meta` is a `RequiredStore`, so the read is infallible and
+`World::meta_mut(id)` writes in place without a sparse-store check.
+`property_plan` is sparse; `World::property_plan(id)` returns the shared
+`default_property_plan` for an entity that has never written a plan slot, and
+`World::property_plan_mut(id)` allocates on first write. Tagged properties,
+including `legend`, route through this plan; there is no separate
+`TaggedTracksComponent`. `callout_place` keeps its dedicated typed track.
 
 ### 2.3 Resources (deliberately not components)
 
@@ -359,7 +363,7 @@ if let Some(mut e) = timeline.entity_mut("card") {
 - Code that needs two components mutably at once uses the narrow
   `World::split_*_mut(id)` helpers rather than fighting the borrow checker with
   interior mutability.
-- Tier data (geometry/style/shape/text/highlight/tagged/payload) is reached
+- Tier data (geometry/style/shape/text/highlight/plan/payload) is reached
   through `World` id accessors or the `TrackFields`/`TrackFieldsMut` bundle
   (`World::fields(id)`); `EntityRef`/`EntityMut` expose the components that
   are meaningful per view. There is no aggregate per-actor struct.
@@ -389,7 +393,7 @@ array labels).
 `CarryBag`/`CarryEntry` serialize one entry per actor. There is no aggregate
 runtime snapshot struct: each property tier rides the bag as its own field
 (`CarryEntry::style`, `geometry`, `shape`, `text`, `highlight`,
-`property_plan`, `tagged`, `payload`, …), each collapsed to a single t=0
+`property_plan`, `payload`, …), each collapsed to a single t=0
 keyframe by its per-tier collapse helper (`snapshot_style_at`,
 `snapshot_geometry_at`, …).
 
@@ -403,7 +407,8 @@ keyframe by its per-tier collapse helper (`snapshot_style_at`,
   labels back to destination ids.
 - `CarryEntry::caps` carries an extension primitive's capability override
   (injection's `set_identity` would otherwise re-derive default caps), and
-  `CarryEntry::meta` carries the declaration-authored `EntityMeta` subset
+  `CarryEntry::meta` carries the declaration-authored `EntityMeta` subset when
+  it differs from `EntityMeta::DEFAULT`
   (`visible`, `camera_follow`, `parallax`, `hidden_by_default` — not `locked`
   or `first_seen_ms`, which are editor/per-scene state).
 - `CarryEntry::local_bounds` carries cached declaration-time local bounds for
@@ -427,7 +432,7 @@ keyframe by its per-tier collapse helper (`snapshot_style_at`,
   serialized in carry bags. Entity replacement clears them; they cannot be
   reused as destination-scene registry indices.
 - Counter glyph data is derived and skipped by serde. Injection rebuilds it
-  from the destination entity's restored text, style and tagged tracks using
+  from the destination entity's restored text, style and plan slots using
   the destination font context; it does not depend on a source glyph cache.
   The rebuild writes through `world_mut()` so evaluation memos are invalidated.
 - New snapshot fields carry `#[serde(default)]`. The `persistence.rs` and
@@ -443,7 +448,7 @@ keyframe by its per-tier collapse helper (`snapshot_style_at`,
 | P3a | persistence / auto-color / transcript stores + `EntityId` hit regions | done |
 | P3b | container-layout + child-order stores | done |
 | P4 | coordinate-frame store, no env fallback, carry across scenes | done |
-| P5 | header fields + legend + effects + payload + highlight + geometry/style/shape/text tiers + tagged + plan done | done |
+| P5 | header fields + legend + effects + payload + highlight + geometry/style/shape/text tiers + property plan | done |
 | P6 | delete `AnimationTrack`/`TrackStore` (identity: id only), migrate GUI, snapshot DTO | done |
 | P7 | perf + full gate matrix + docs close-out | done |
 | Stage 1 | Actor capabilities componentization (`ActorCaps`), `BehaviorId`/`BehaviorDef` table, eliminate `ActorKind` | done |
@@ -479,8 +484,9 @@ remain the label→id boundary views for call sites outside `world/`.
    (`Clone`, `Debug`; `Serialize/Deserialize` behind `feature = "serde"` when
    it belongs in a snapshot).
 2. Choose the store: `RequiredStore<X>` if every entity must have it, otherwise
-   `ComponentStore<X>`. Add it to `World` and to `for_each_store!` (the single
-   registration list used by `ensure_len`, `clear` and `spawn_replacing`).
+   `ComponentStore<X>`. Add it to `World` plus `for_each_required_store!` or
+   `for_each_optional_store!` (the registration lists behind `for_each_store!`,
+   used by `ensure_len`, `clear` and `spawn_replacing`).
 3. Add `EntityRef::x()` (and `EntityMut::x_mut()` when writable). Keep the
    accessor `#[inline]`.
 4. Remove the old field/table and its label lookup in the same change; update

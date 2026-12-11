@@ -22,22 +22,22 @@ pub struct ShapeTracks {
     /// Specific shape geometry type.
     pub shape_type: Option<PropertyTrack<ShapeType>>,
     /// Line start point.
-    pub line_from: Option<PropertyTrack<[f32; 2]>>,
+    pub line_from: Option<Box<PropertyTrack<[f32; 2]>>>,
     /// Line end point.
-    pub line_to: Option<PropertyTrack<[f32; 2]>>,
+    pub line_to: Option<Box<PropertyTrack<[f32; 2]>>>,
     /// Arrow head size.
-    pub head_size: Option<PropertyTrack<f32>>,
+    pub head_size: Option<Box<PropertyTrack<f32>>>,
     /// Arc start and end angles.
-    pub arc_angles: Option<PropertyTrack<[f32; 2]>>,
+    pub arc_angles: Option<Box<PropertyTrack<[f32; 2]>>>,
     /// Corner rounding radius for `Rect`, in scene pixels (0 = square corners).
-    pub corner_radius: Option<PropertyTrack<f32>>,
+    pub corner_radius: Option<Box<PropertyTrack<f32>>>,
     /// Polygon vertex list.
-    pub points: Option<PropertyTrack<Vec<[f32; 2]>>>,
+    pub points: Option<Box<PropertyTrack<Vec<[f32; 2]>>>>,
     /// Path command string (e.g. SVG path data).
-    pub commands: Option<PropertyTrack<String>>,
+    pub commands: Option<Box<PropertyTrack<String>>>,
     /// Pre-built vector paths for shape rendering.
     #[cfg_attr(feature = "serde", serde(skip))]
-    pub vector_paths: Option<PropertyTrack<Vec<VelloPath>>>,
+    pub vector_paths: Option<Box<PropertyTrack<Vec<VelloPath>>>>,
     /// Lazily prepared outline alignment for the currently sampled shape segment.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) morph_alignment: morph::AlignmentCache,
@@ -108,9 +108,9 @@ impl ShapeTracks {
         easing: Easing,
     ) {
         let (binding, numeric, fallback) = if from {
-            (&mut self.from_anchor, self.line_from.as_ref(), [-50.0, 0.0])
+            (&mut self.from_anchor, self.line_from.as_deref(), [-50.0, 0.0])
         } else {
-            (&mut self.to_anchor, self.line_to.as_ref(), [50.0, 0.0])
+            (&mut self.to_anchor, self.line_to.as_deref(), [50.0, 0.0])
         };
         let track = binding.get_or_insert_with(|| {
             let mut track = PropertyTrack::new(PointValue::Literal(fallback));
@@ -220,7 +220,7 @@ impl ShapeTracks {
             return false;
         };
         self.vector_paths
-            .as_ref()
+            .as_deref()
             .and_then(|paths| paths.interpolation_segment(time_ms))
             .and_then(|(end, ..)| options.keyframes.get(&end))
             .is_some_and(|(value, _)| value.strategy == crate::timeline::MorphStrategy::Fade)
@@ -245,7 +245,7 @@ impl ShapeTracks {
     ) -> Arc<Vec<VelloPath>> {
         static EMPTY_PATHS: std::sync::LazyLock<Arc<Vec<VelloPath>>> =
             std::sync::LazyLock::new(|| Arc::new(Vec::new()));
-        let Some(paths_track) = self.vector_paths.as_ref() else {
+        let Some(paths_track) = self.vector_paths.as_deref() else {
             return Arc::clone(&EMPTY_PATHS);
         };
         let constant = paths_track
@@ -286,7 +286,7 @@ impl ShapeTracks {
         time_ms: u64,
         alignment: Option<&morph::AlignmentCache>,
     ) -> Vec<VelloPath> {
-        self.vector_paths.as_ref().map_or_else(Vec::new, |track| {
+        self.vector_paths.as_deref().map_or_else(Vec::new, |track| {
             morph::sample_track(
                 track,
                 style.morph_options.as_deref(),

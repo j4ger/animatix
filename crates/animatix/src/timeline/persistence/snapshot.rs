@@ -110,18 +110,6 @@ pub fn snapshot_property_plan_at(
     snapshot
 }
 
-/// Snapshot the tagged-union tier at `time_ms` (single keyframe per track).
-pub fn snapshot_tagged_at(
-    tagged: &crate::timeline::world::TaggedTracksComponent,
-    time_ms: u64,
-) -> crate::timeline::world::TaggedTracksComponent {
-    let mut snapshot = tagged.clone();
-    for track in snapshot.0.values_mut().flatten() {
-        collapse_property_track(track, time_ms);
-    }
-    snapshot
-}
-
 /// Snapshot the shape tier at `time_ms` (single keyframe per track).
 pub fn snapshot_shape_at(
     shape: &crate::timeline::animation_track::ShapeTracks,
@@ -296,8 +284,8 @@ mod tests {
     fn populated_shape() -> ShapeTracks {
         ShapeTracks {
             shape_type: t(ShapeType::Rect, ShapeType::Ellipse),
-            line_from: t([0.0, 0.0], [1.0, 2.0]),
-            line_to: t([5.0, 5.0], [6.0, 7.0]),
+            line_from: tb([0.0, 0.0], [1.0, 2.0]),
+            line_to: tb([5.0, 5.0], [6.0, 7.0]),
             from_anchor: Some(Box::new(two_keyframe(
                 PointValue::Literal([0.0, 0.0]),
                 PointValue::Literal([10.0, 20.0]),
@@ -306,12 +294,12 @@ mod tests {
                 PointValue::Scene(SceneAnchor::Center),
                 PointValue::Scene(SceneAnchor::BottomRight),
             ))),
-            head_size: t(4.0, 8.0),
-            arc_angles: t([0.0, 1.0], [0.0, 2.0]),
-            corner_radius: t(0.0, 4.0),
-            points: t(vec![[0.0, 0.0]], vec![[1.0, 1.0]]),
-            commands: t("M0 0".to_string(), "M1 1".to_string()),
-            vector_paths: t(Vec::new(), Vec::new()),
+            head_size: tb(4.0, 8.0),
+            arc_angles: tb([0.0, 1.0], [0.0, 2.0]),
+            corner_radius: tb(0.0, 4.0),
+            points: tb(vec![[0.0, 0.0]], vec![[1.0, 1.0]]),
+            commands: tb("M0 0".to_string(), "M1 1".to_string()),
+            vector_paths: tb(Vec::new(), Vec::new()),
             ..ShapeTracks::default()
         }
     }

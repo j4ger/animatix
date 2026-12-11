@@ -255,8 +255,8 @@ fn callout_place_writes_only_the_typed_geometry_track() {
     );
 
     assert!(
-        timeline.world().tagged_tracks(id).is_empty(),
-        "callout_place must not create a legacy tagged track"
+        timeline.world().property_plan(id).is_empty(),
+        "callout_place must not create an untyped plan slot"
     );
     assert_eq!(
         timeline.world().read_property_value(id, ActorField::CalloutPlace, 0),

@@ -218,7 +218,7 @@ pub fn scan_legend_entries(world: &super::World) -> Vec<(String, [f32; 4])> {
             LegendMode::Auto | LegendMode::Hidden => default_legend_label(label),
         };
         let source_position = order.get(label).copied().unwrap_or(usize::MAX);
-        candidates.push((source_position, first_seen_ms, label.clone(), display_label, color));
+        candidates.push((source_position, first_seen_ms, label.to_string(), display_label, color));
     }
 
     candidates

@@ -13,7 +13,6 @@ fn spawn_returns_stable_ids_and_keeps_stores_aligned() {
     assert_eq!(world.behavior.len(), 2, "behavior stays slot-aligned");
     assert_eq!(world.is_root.len(), 2, "is_root stays slot-aligned");
     // Optional sparse stores grow lazily on first write rather than on spawn.
-    assert_eq!(world.meta.len(), 0, "unused optional store stays empty");
     assert_eq!(world.plot_payload.len(), 0, "unused optional store stays empty");
     assert_eq!(world.svg_payload.len(), 0, "unused optional store stays empty");
     assert_eq!(world.image_payload.len(), 0, "unused optional store stays empty");
