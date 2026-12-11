@@ -478,6 +478,12 @@ pub(crate) struct EvalCaches {
             StaticSubtreeEntry,
         >,
     >,
+    /// Coalesced contiguous static root runs (`len >= 2`), invalidated by `EvalCaches::clear()`.
+    static_run_cache: caches::StaticRunCache,
+    /// True while evaluating a frame with `collect_items == true` (`evaluate_program_with_debug`).
+    pub(crate) collecting_items: std::cell::Cell<bool>,
+    /// Single-slot handoff for the direct-to-`Scene` parametric shape fast path.
+    pending_direct_shape: std::cell::RefCell<Option<(EntityId, caches::DirectShapeDraw)>>,
     scene_buffer: std::cell::RefCell<Option<crate::scene::Scene>>,
     /// Per-frame hit regions by entity id; [`Timeline::hit_regions`] materializes the label view.
     hit_regions: std::cell::RefCell<Vec<HitRegion<EntityId>>>,

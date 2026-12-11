@@ -108,10 +108,16 @@ fn discrete_frame_boundary_preserves_equivalent_units_and_cache_order() {
             ];
             for (time, expected) in samples {
                 let scene = timeline.evaluate(time, HD);
-                let Some(Draw::Fill {
-                    brush: DrawBrush::Solid(actual),
-                    ..
-                }) = scene.draws().last()
+                let Some(
+                    Draw::Fill {
+                        brush: DrawBrush::Solid(actual),
+                        ..
+                    }
+                    | Draw::FillRect {
+                        brush: DrawBrush::Solid(actual),
+                        ..
+                    },
+                ) = scene.draws().last()
                 else {
                     panic!("expected signal fill at {time} for #{header}");
                 };
@@ -841,7 +847,12 @@ group: Group, opacity: 0.5, isolate_opacity: true {
     use crate::scene::Draw;
     assert!(matches!(
         program.scene.draws(),
-        [Draw::Fill { .. }, Draw::Push { alpha, .. }, Draw::Fill { .. }, Draw::Pop]
+        [
+            Draw::Fill { .. } | Draw::FillRect { .. },
+            Draw::Push { alpha, .. },
+            Draw::Fill { .. } | Draw::FillRect { .. },
+            Draw::Pop
+        ]
             if (*alpha - 0.5).abs() < f32::EPSILON
     ));
     let item = program.items.iter().find(|item| item.label == "item").unwrap();
@@ -910,4 +921,42 @@ camera.rotation = 0
             assert!(timeline.has_static_subtree_cached("card", dims, true, options));
         }
     }
+}
+
+#[test]
+fn static_root_run_coalesces_background_and_static_roots_across_frames() {
+    let timeline = build_timeline(
+        r#"
+#0s
+a: Rect, at: (100, 100), size: (40, 40), color: rgb(1, 0, 0)
+b: Rect, at: (200, 100), size: (40, 40), color: rgb(0, 1, 0)
+c: Rect, at: (300, 100), size: (40, 40), color: rgb(0, 0, 1)
+mover: Rect, at: (400, 100), size: (30, 30), color: rgb(1, 1, 0)
+#1s
+mover.color = rgb(0, 1, 1) [1s]
+"#,
+    );
+    let dims = SceneDimensions {
+        width: 640,
+        height: 360,
+    };
+    let s0 = timeline.evaluate(0.0, dims);
+    let s1 = timeline.evaluate(1.5, dims);
+    let s2 = timeline.evaluate(2.0, dims);
+    assert_eq!(s0.draws().len(), 5, "bg + 3 static rects + 1 animated rect");
+    assert_eq!(s1.draws().len(), 5);
+    assert_eq!(s2.draws().len(), 5);
+    assert!(matches!(s0.draws()[0], crate::scene::Draw::FillRect { .. }));
+    assert!(matches!(s0.draws()[1], crate::scene::Draw::FillRect { .. }));
+    assert!(s0.draws()[..4] == s1.draws()[..4]);
+    assert!(s0.draws()[..4] == s2.draws()[..4]);
+    assert!(s0.draws()[4] != s2.draws()[4], "animated rect color must update");
+    assert!(timeline.precise_bounds_for("a").is_some());
+    assert!(timeline.precise_bounds_for("b").is_some());
+    assert!(timeline.precise_bounds_for("c").is_some());
+    let mover_id = timeline.world().get_id("mover").expect("mover id");
+    assert!(
+        timeline.is_transform_static(mover_id),
+        "color-only animation must keep mover transform static"
+    );
 }

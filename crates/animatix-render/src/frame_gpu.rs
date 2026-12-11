@@ -6,7 +6,7 @@ mod transition;
 
 pub use transition::TransitionFrame;
 
-use animatix::scene::{CompositePlacement, Draw, Scene};
+use animatix::scene::{CompositePlacement, Draw, Scene, SceneFlags};
 use animatix::timeline::SceneDimensions;
 use animatix::timeline::effects::{EffectChain, EffectRegion, FilterBackend, PendingBackdrop};
 use animatix::timeline::image::SceneImage;
@@ -209,7 +209,7 @@ impl FrameGpu {
         format: wgpu::TextureFormat,
         discard_intermediate: bool,
     ) -> Result<(), String> {
-        if contains_effects(scene.draws()) {
+        if scene.flags().intersects(SceneFlags::HAS_EFFECTS) {
             return self.render_frame(
                 scene,
                 intermediate,
@@ -230,6 +230,7 @@ impl FrameGpu {
         .then_some((surface, format));
         let result = self.encode_plain(
             scene.draws(),
+            scene.flags(),
             intermediate,
             raster,
             peniko::Color::BLACK,
@@ -361,16 +362,21 @@ impl FrameGpu {
             ..
         } = target;
         let draws = scene.draws();
+        let flags = scene.flags();
         let clear = TargetInit::Clear(ClearSettings::Viewport { color });
-        if !contains_effects(draws) {
+        let first_effect = if flags.intersects(SceneFlags::HAS_EFFECTS) {
+            draws
+                .iter()
+                .position(|draw| matches!(draw, Draw::Filter(_) | Draw::Backdrop(_)))
+        } else {
+            None
+        };
+        let Some(first_effect) = first_effect else {
             let encoder = commands.raster(&self.device, &self.queue);
-            return self.encode_plain(draws, destination, raster, color, encoder, None).map(|_| ());
-        }
-
-        let first_effect = draws
-            .iter()
-            .position(|draw| matches!(draw, Draw::Filter(_) | Draw::Backdrop(_)))
-            .expect("contains_effects checked above");
+            return self
+                .encode_plain(draws, flags, destination, raster, color, encoder, None)
+                .map(|_| ());
+        };
         let trailing_deferred_only = draws[first_effect..].iter().all(|draw| {
             matches!(draw, Draw::Filter(filter) if filter.placement != CompositePlacement::Inline)
                 || matches!(draw, Draw::Backdrop(_))
@@ -379,8 +385,9 @@ impl FrameGpu {
         let base_checkpoint = self.used;
         if trailing_deferred_only {
             self.raster
-                .encode_draws(
+                .encode_draws_with_flags(
                     &draws[..first_effect],
+                    flags,
                     destination,
                     raster,
                     None,
@@ -827,10 +834,6 @@ fn raster_bounds(region: EffectRegion, raster: Affine) -> Rect {
     ))
 }
 
-fn contains_effects(draws: &[Draw]) -> bool {
-    draws.iter().any(|draw| matches!(draw, Draw::Filter(_) | Draw::Backdrop(_)))
-}
-
 fn raster_scale(raster: Affine) -> f32 {
     let [a, b, ..] = raster.as_coeffs();
     a.hypot(b) as f32
@@ -886,11 +889,13 @@ fn encode_copy(
 fn transform_draw(mut draw: Draw, raster: Affine) -> Draw {
     match &mut draw {
         Draw::Fill { transform, .. }
+        | Draw::FillRect { transform, .. }
         | Draw::Stroke { transform, .. }
         | Draw::Push { transform, .. }
         | Draw::BlurredRect { transform, .. }
         | Draw::Spatial { transform, .. }
         | Draw::Texture { transform, .. } => *transform = raster * *transform,
+        Draw::StrokeRect(stroke_rect) => stroke_rect.transform = raster * stroke_rect.transform,
         Draw::Glyphs(run) => run.transform = raster * run.transform,
         Draw::Sampled(sampled) => sampled.transform = raster * sampled.transform,
         Draw::Filter(_) | Draw::Backdrop(_) | Draw::Pop => {},

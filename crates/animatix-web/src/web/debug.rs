@@ -170,7 +170,9 @@ fn scene_path_count(scene: &Scene) -> u32 {
     scene.draws().iter().fold(0_u32, |count, draw| {
         count.saturating_add(match draw {
             Draw::Fill { .. }
+            | Draw::FillRect { .. }
             | Draw::Stroke { .. }
+            | Draw::StrokeRect(_)
             | Draw::Push { .. }
             | Draw::BlurredRect { .. } => 1,
             Draw::Filter(filter) => scene_path_count(&filter.scene),

@@ -49,6 +49,9 @@ fn color(scene: &Scene, x: u32, y: u32) -> [u8; 4] {
     for draw in scene.draws() {
         if let Draw::Fill {
             brush, transform, ..
+        }
+        | Draw::FillRect {
+            brush, transform, ..
         } = draw
             && let Some(brush) = brush.as_image()
         {
@@ -521,7 +524,7 @@ fn offscreen_raster_density_changes_sample_dimensions_and_preserves_logical_hits
             .draws()
             .iter()
             .find_map(|op| match op {
-                Draw::Fill { brush, .. } => {
+                Draw::Fill { brush, .. } | Draw::FillRect { brush, .. } => {
                     brush.as_image().map(|i| (i.image.width, i.image.height))
                 },
                 _ => None,
@@ -547,7 +550,9 @@ fn cold_warm_and_reverse_seeks_agree_on_every_intersection_sample() {
             .draws()
             .iter()
             .find_map(|d| match d {
-                Draw::Fill { brush, .. } => brush.as_image().map(|b| b.image.data.data().to_vec()),
+                Draw::Fill { brush, .. } | Draw::FillRect { brush, .. } => {
+                    brush.as_image().map(|b| b.image.data.data().to_vec())
+                },
                 _ => None,
             })
             .unwrap()
@@ -679,7 +684,11 @@ stage: Space3D, at:(32,32), view:"top", order:"authored" {
             .draws()
             .iter()
             .filter(|draw| {
-                matches!(draw, Draw::Fill { brush, .. } if brush.as_image().is_some())
+                matches!(
+                    draw,
+                    Draw::Fill { brush, .. } | Draw::FillRect { brush, .. }
+                        if brush.as_image().is_some()
+                )
             })
             .count(),
         1
@@ -850,7 +859,7 @@ stage.view = "iso" [1s]
                 .draws()
                 .iter()
                 .find_map(|draw| match draw {
-                    Draw::Fill { brush, .. } => {
+                    Draw::Fill { brush, .. } | Draw::FillRect { brush, .. } => {
                         brush.as_image().map(|brush| (brush.image.data.id(), brush.image.width))
                     },
                     _ => None,
@@ -863,6 +872,11 @@ stage.view = "iso" [1s]
                 .iter()
                 .find_map(|draw| match draw {
                     Draw::Fill {
+                        brush: crate::scene::DrawBrush::Solid(color),
+                        transform,
+                        ..
+                    }
+                    | Draw::FillRect {
                         brush: crate::scene::DrawBrush::Solid(color),
                         transform,
                         ..
