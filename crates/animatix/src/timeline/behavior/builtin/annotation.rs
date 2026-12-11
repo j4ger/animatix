@@ -93,6 +93,7 @@ pub fn evaluate_callout(
     let mut commands = vec![RenderCommand::Paths {
         paths: vec![arrow_vello],
     }];
+    crate::primitives::styling::stamp_stroke_decoration(&mut commands, ctx);
 
     let label_override = match ctx.overrides.and_then(|values| values.get("label")) {
         Some(Value::Str(value)) => Some(value.as_str()),
@@ -218,8 +219,6 @@ pub fn evaluate_connector(
         build_connector_path(&waypoints, corner_radius, arrow, head_size);
 
     let style = sample_shape_style(ctx.style, ctx.caps, ctx.time_ms, ctx.overrides);
-    let mut paths = Vec::new();
-
     let shaft_vello = VelloPath {
         path: Arc::new(shaft_path),
         fill: None,
@@ -242,7 +241,10 @@ pub fn evaluate_connector(
         fill_gradient: None,
         stroke_gradient: None,
     };
-    paths.push(shaft_vello);
+    let mut commands = vec![RenderCommand::Paths {
+        paths: vec![shaft_vello],
+    }];
+    crate::primitives::styling::stamp_stroke_decoration(&mut commands, ctx);
 
     if let Some(arrow_p) = arrowhead_path {
         let arrow_vello = VelloPath {
@@ -261,8 +263,10 @@ pub fn evaluate_connector(
             fill_gradient: None,
             stroke_gradient: None,
         };
-        paths.push(arrow_vello);
+        if let Some(RenderCommand::Paths { paths }) = commands.first_mut() {
+            paths.push(arrow_vello);
+        }
     }
 
-    Ok(Some(vec![RenderCommand::Paths { paths }]))
+    Ok(Some(commands))
 }
