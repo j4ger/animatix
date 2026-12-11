@@ -31,10 +31,11 @@ pub(super) fn walk_statements(
 
     // Names whose frame value can differ from the value captured at plot
     // declaration time — a plot closure reading one of these must resample
-    // per frame (see ProceduralPlot::is_dynamic). VariableTrack is
-    // piecewise-constant; a nonzero first keyframe or multiple keyframes can
-    // change its value as the playhead moves. A single t=0 declaration is a
-    // static capture and does not make every plot dynamic.
+    // per frame (see ProceduralPlot::is_dynamic). A variable track is stepped
+    // for `let` declarations and interpolated for timed assignments; a nonzero
+    // first keyframe or multiple keyframes can change its value as the playhead
+    // moves. A single t=0 declaration is a static capture and does not make
+    // every plot dynamic.
     refresh_frame_written_vars(timeline);
 }
 
@@ -318,13 +319,33 @@ pub(super) fn lower_modifiers(
                 timeline.modifier_ir_cache = Some(entry);
             },
             Err(e) => {
-                diagnostics.push(Diagnostic::warning(
-                    DiagnosticCode::ModifierCompilationError,
-                    DiagnosticPhase::Build,
-                    format!(
-                        "Always-block lowering failed: {e}. Modifier execution will be skipped."
-                    ),
-                ));
+                if matches!(
+                    e,
+                    crate::timeline::modifier_runtime::ir::IrLowerError::CompoundAssignment
+                ) {
+                    diagnostics.push(Diagnostic::error(
+                        DiagnosticCode::InvalidCompoundAssignment,
+                        DiagnosticPhase::Build,
+                        e.to_string(),
+                    ));
+                } else if matches!(
+                    e,
+                    crate::timeline::modifier_runtime::ir::IrLowerError::BroadcastTarget
+                ) {
+                    diagnostics.push(Diagnostic::error(
+                        DiagnosticCode::InvalidAssignmentTarget,
+                        DiagnosticPhase::Build,
+                        e.to_string(),
+                    ));
+                } else {
+                    diagnostics.push(Diagnostic::warning(
+                        DiagnosticCode::ModifierCompilationError,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "Always-block lowering failed: {e}. Modifier execution will be skipped."
+                        ),
+                    ));
+                }
             },
         }
     }

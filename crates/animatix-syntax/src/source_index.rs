@@ -150,6 +150,7 @@ mod tests {
         let stmts = vec![Stmt::Assignment {
             target: vec![TargetSegment::Static("btn".to_string())],
             property: "color".to_string(),
+            op: crate::ast::AssignOp::Set,
             value: Expr::Ident("blue".to_string()),
             modifiers: vec![],
             easing: None,
@@ -190,6 +191,7 @@ mod tests {
                 TargetSegment::Static("inner".to_string()),
             ],
             property: "color".to_string(),
+            op: crate::ast::AssignOp::Set,
             value: Expr::Ident("red".to_string()),
             modifiers: vec![],
             easing: None,
@@ -248,6 +250,7 @@ mod tests {
         let stmts = vec![Stmt::Assignment {
             target: vec![TargetSegment::Static("btn".to_string())],
             property: "color".to_string(),
+            op: crate::ast::AssignOp::Set,
             value: Expr::Ident("red".to_string()),
             modifiers: vec![],
             easing: None,

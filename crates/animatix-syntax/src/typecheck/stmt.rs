@@ -95,10 +95,11 @@ impl<'a> TypeEnv<'a> {
                 body,
                 ..
             } => self.check_keyframe_stmt(offset.as_ref(), modifiers, body, diagnostics),
-            Stmt::Sequence { body, .. }
-            | Stmt::Stagger { body, .. }
-            | Stmt::Always { body, .. }
-            | Stmt::Scene { body, .. } => {
+            Stmt::Sequence { body, .. } | Stmt::Stagger { body, .. } | Stmt::Scene { body, .. } => {
+                self.check_stmt_body(body, diagnostics);
+            },
+            Stmt::Always { body, .. } => {
+                self.check_always_broadcast_targets(body, diagnostics);
                 self.check_stmt_body(body, diagnostics);
             },
             Stmt::Conditional {
@@ -156,25 +157,20 @@ impl<'a> TypeEnv<'a> {
             Stmt::Assignment {
                 target,
                 property,
+                op,
                 value,
                 value_span,
                 span,
                 ..
-            } => {
-                self.check_spanned_expr(value, *span, *value_span, diagnostics);
-                if target.is_empty() || property.is_empty() {
-                    self.check_direct_assignment(
-                        target,
-                        property,
-                        value,
-                        *value_span,
-                        *span,
-                        diagnostics,
-                    );
-                } else {
-                    self.check_color_assignment(target, property, value, *value_span, diagnostics);
-                }
-            },
+            } => self.check_assignment_stmt(
+                target,
+                property,
+                *op,
+                value,
+                *value_span,
+                *span,
+                diagnostics,
+            ),
             Stmt::ReactiveBinding {
                 target,
                 property,
@@ -451,6 +447,24 @@ impl<'a> TypeEnv<'a> {
         );
     }
 
+    /// Auto-lift a leading single-`Actor` parameter of a user timeline function
+    /// so an actor list (`{note, point_a}`) is accepted as one call that
+    /// expands to per-actor invocations at runtime. A function that explicitly
+    /// declares `List<Actor>` already typechecks without this widening.
+    fn widen_timeline_actor_target(&self, name: &str, params: &mut [CallableParamType<'_>]) {
+        if self.typed.function_return_type(name) != Some(TypedType::Timeline) {
+            return;
+        }
+        let Some(first) = params.first_mut() else {
+            return;
+        };
+        let TypedType::Actor(label) = &first.ty else {
+            return;
+        };
+        let actor = TypedType::Actor(label.clone());
+        first.ty = TypedType::Union(vec![actor.clone(), TypedType::List(Box::new(actor))]);
+    }
+
     fn check_actor_receiver_call(
         &self,
         member: &str,
@@ -469,7 +483,7 @@ impl<'a> TypeEnv<'a> {
         if !signature
             .params
             .first()
-            .is_some_and(|param| matches!(&param.ty, TypedType::Actor(_)))
+            .is_some_and(|param| typing::type_accepts_single_actor(&param.ty))
         {
             return false;
         }
@@ -536,9 +550,10 @@ impl<'a> TypeEnv<'a> {
         }
 
         if let Some(name) = function_name
-            && let Some(template) = self.module_fns.get(name)
+            && let Some(template) =
+                self.module_fns.get(name).or_else(|| self.namespace_fns.get(name))
         {
-            let params = template
+            let mut params = template
                 .params
                 .iter()
                 .map(|param| {
@@ -561,36 +576,7 @@ impl<'a> TypeEnv<'a> {
                     }
                 })
                 .collect::<Vec<_>>();
-            self.check_call_arguments(name, &params, args, diagnostics);
-            return;
-        }
-
-        if let Some(name) = function_name
-            && let Some(template) = self.namespace_fns.get(name)
-        {
-            let params = template
-                .params
-                .iter()
-                .map(|param| {
-                    let ty = param
-                        .param_type
-                        .as_ref()
-                        .map(|annotation| self.typed.resolve_annotation(annotation))
-                        .or_else(|| {
-                            param
-                                .default
-                                .as_ref()
-                                .map(|value| typing::infer_expr_type(value, &self.typed))
-                        })
-                        .unwrap_or(TypedType::Any);
-                    CallableParamType {
-                        name: param.name.as_str(),
-                        ty,
-                        optional: param.default.is_some(),
-                        variadic: false,
-                    }
-                })
-                .collect::<Vec<_>>();
+            self.widen_timeline_actor_target(name, &mut params);
             self.check_call_arguments(name, &params, args, diagnostics);
             return;
         }

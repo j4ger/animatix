@@ -1,6 +1,6 @@
 //! Relative sizing through structural Group wrappers.
 
-use super::support::build;
+use super::support::{assert_clean, build};
 use super::*;
 
 fn layout_size(timeline: &Timeline, label: &str) -> [f32; 2] {
@@ -716,4 +716,133 @@ config {canvas_size:(320,180)}
             assert_eq!(actual, expected, "{label} at {time}ms");
         }
     }
+}
+
+fn assert_half_size(timeline: &Timeline, label: &str, expected: [f32; 2]) {
+    let size = layout_size(timeline, label);
+    assert!(
+        (size[0] - expected[0]).abs() < 0.01 && (size[1] - expected[1]).abs() < 0.01,
+        "{label}: expected half-size {expected:?}, got {size:?}"
+    );
+    let id = timeline.world.get_id(label).expect("entity");
+    let rendered = timeline.world.geometry(id).size.last([0.0; 2]);
+    assert!(
+        (rendered[0] - expected[0]).abs() < 0.01 && (rendered[1] - expected[1]).abs() < 0.01,
+        "{label}: expected rendered half-size {expected:?}, got {rendered:?}"
+    );
+}
+
+#[test]
+fn root_and_nested_percentage_radii_use_canvas_axes() {
+    let report = build(
+        r#"
+config { canvas_size: (1280, 720) }
+#0s
+dot: Circle(5%), opacity: 1
+wide: Ellipse, radius_x: 10%, radius_y: 20%, opacity: 1
+box: Rect((16%, 9%)), opacity: 1
+band: Group, size: (640, 360) {
+  nested: Circle(5%), opacity: 1
+}
+"#,
+    );
+    assert_clean(&report);
+    let timeline = report.output;
+    // Scalar percentage radius is a half-extent of the shorter canvas axis.
+    assert_half_size(&timeline, "dot", [36.0, 36.0]);
+    assert_half_size(&timeline, "nested", [36.0, 36.0]);
+    // radius_x/radius_y resolve against canvas width/height.
+    assert_half_size(&timeline, "wide", [128.0, 144.0]);
+    // A positional size tuple resolves per axis against the canvas.
+    assert_half_size(&timeline, "box", [102.4, 32.4]);
+}
+
+#[test]
+fn keyframe_size_and_radius_assignments_resolve_percent_against_canvas() {
+    let report = build(
+        r#"
+config { canvas_size: (1280, 720) }
+#0s
+box: Rect, size: (100, 100), opacity: 1
+dot: Ellipse, size: (50, 50), opacity: 1
+wide: Ellipse, size: (50, 50), opacity: 1
+tall: Ellipse, size: (50, 50), opacity: 1
+#1s
+box.size = (16%, 9%) [1s]
+dot.radius = 10% [1s]
+wide.radius_x = 10% [1s]
+tall.radius_y = 20% [1s]
+"#,
+    );
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    let timeline = report.output;
+
+    let geometry = |label: &str| {
+        let id = timeline.world.get_id(label).expect("entity");
+        &timeline.world.geometry(id).size
+    };
+    use crate::timeline::property_track::TrackAccessor;
+    for (label, start, end) in [
+        ("box", [50.0, 50.0], [102.4, 32.4]),
+        ("dot", [25.0, 25.0], [72.0, 72.0]),
+        ("wide", [25.0, 25.0], [128.0, 25.0]),
+        ("tall", [25.0, 25.0], [25.0, 144.0]),
+    ] {
+        let track = geometry(label);
+        assert_eq!(track.get(1000, [0.0; 2]), start, "{label} before the assignment");
+        let actual = track.get(2000, [0.0; 2]);
+        assert!(
+            (actual[0] - end[0]).abs() < 0.01 && (actual[1] - end[1]).abs() < 0.01,
+            "{label}: expected half-size {end:?}, got {actual:?}"
+        );
+    }
+}
+
+#[test]
+fn composite_percent_size_expressions_keep_numeric_fraction_semantics() {
+    let report = build(
+        r#"
+config { canvas_size: (1280, 720) }
+#0s
+box: Rect, size: (100, 100), opacity: 1
+dot: Ellipse, size: (100, 100), opacity: 1
+#1s
+box.size = (scene_width * 50%, 40) [1s]
+dot.radius = 0.05 * scene_height [1s]
+"#,
+    );
+    assert!(report.diagnostics.iter().all(|d| !d.is_error()), "{:?}", report.diagnostics);
+    let timeline = report.output;
+    let id = timeline.world.get_id("box").unwrap();
+    // A percentage nested in an expression keeps its ordinary fraction meaning.
+    assert_eq!(timeline.world.geometry(id).size.get(2000, [0.0; 2]), [320.0, 20.0]);
+    let id = timeline.world.get_id("dot").unwrap();
+    assert_eq!(timeline.world.geometry(id).size.get(2000, [0.0; 2]), [36.0, 36.0]);
+}
+
+#[test]
+fn camera_reframe_example_builds_with_canvas_percentage_sizes() {
+    use std::path::Path;
+
+    use animatix_syntax::module::ModuleGraph;
+
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/camera-reframe.amx");
+    let mut modules = ModuleGraph::new();
+    let program = modules.load_program(&path).expect("load camera-reframe example");
+    let expanded = program.expand_components().expect("expand camera-reframe example");
+    let report = Timeline::build_with_options(
+        &expanded.statements,
+        &program.namespaces,
+        crate::timeline::BuildOptions::default()
+            .with_function_context(&program.function_context)
+            .with_expanded(&expanded),
+    );
+    let non_lints: Vec<_> = without_content_lints(&report.diagnostics).collect();
+    assert!(non_lints.is_empty(), "camera-reframe diagnostics: {non_lints:?}");
+    let timeline = report.output;
+
+    // Canvas is (360, 640): 16% of width and 9% of height are both 57.6px.
+    assert_half_size(&timeline, "parcel", [28.8, 28.8]);
+    // Circle(5%) uses min(360, 640) = 360, so its radius is 18px.
+    assert_half_size(&timeline, "dock", [18.0, 18.0]);
 }

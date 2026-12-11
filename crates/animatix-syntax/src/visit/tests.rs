@@ -51,6 +51,7 @@ fn folder_renames_identifiers_in_deep_tree() {
     let stmt = Stmt::Assignment {
         target: vec![TargetSegment::Static("rect".to_string())],
         property: "width".to_string(),
+        op: crate::ast::AssignOp::Set,
         value: Expr::Binary(
             Box::new(Expr::Ident("old".to_string())),
             BinaryOp::Mul,

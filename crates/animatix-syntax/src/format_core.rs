@@ -16,6 +16,10 @@ pub fn format_target_segments(
             TargetSegment::Indexed { base, index } => {
                 format!("{}[{}]", base, format_expr(index))
             },
+            TargetSegment::Wildcard { base } => format!("{}[*]", base),
+            TargetSegment::Slice { base, start, end } => {
+                format!("{}[{}..={}]", base, format_expr(start), format_expr(end))
+            },
         })
         .collect::<Vec<_>>()
         .join(".")
@@ -610,11 +614,12 @@ pub fn format_stmt_raw(stmt: &Stmt, depth: usize, indent_size: usize) -> String 
         Stmt::Assignment {
             target,
             property,
+            op,
             value,
             modifiers,
             easing,
             ..
-        } => format_assignment(target, property, value, modifiers, easing.as_ref()),
+        } => format_assignment(target, property, *op, value, modifiers, easing.as_ref()),
         Stmt::Sequence { body, .. } => format_body_block("sequence", body, depth, indent_size),
         Stmt::Stagger {
             modifiers, body, ..
@@ -843,6 +848,7 @@ fn format_keyframe(
 fn format_assignment(
     target: &[TargetSegment],
     property: &str,
+    op: crate::ast::AssignOp,
     value: &Expr,
     modifiers: &[Modifier],
     easing: Option<&crate::easing::Easing>,
@@ -854,7 +860,12 @@ fn format_assignment(
     } else {
         format!("{}.{property}", format_target_segments(target, format_expr))
     };
-    format!("{lhs} = {}{}", format_expr(value), format_modifiers(modifiers, easing))
+    format!(
+        "{lhs} {} {}{}",
+        op.as_str(),
+        format_expr(value),
+        format_modifiers(modifiers, easing)
+    )
 }
 
 fn format_modifiers(modifiers: &[Modifier], easing: Option<&crate::easing::Easing>) -> String {

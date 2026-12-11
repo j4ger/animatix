@@ -59,6 +59,31 @@ pub(crate) fn bind_loop_var(
     }
 }
 
+/// Apply a compound assignment to a variable value, reporting a diagnostic and
+/// returning `None` when the operand types cannot be combined.
+fn compound_variable_value(
+    op: crate::ast::AssignOp,
+    base: &Value,
+    rhs: &Value,
+    name: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Option<Value> {
+    match crate::timeline::compound_assign::apply_compound_assign(op, base, rhs) {
+        Ok(value) => Some(value),
+        Err(message) => {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidCompoundAssignment,
+                    DiagnosticPhase::Build,
+                    message,
+                )
+                .with_subject(name),
+            );
+            None
+        },
+    }
+}
+
 impl Timeline {
     #[instrument(skip(self, body, diagnostics, parent_label), fields(time_ms, statements = body.len()))]
     pub(crate) fn process_body(
@@ -98,6 +123,7 @@ impl Timeline {
                 Stmt::Assignment {
                     target,
                     property,
+                    op,
                     value,
                     modifiers,
                     easing,
@@ -106,6 +132,7 @@ impl Timeline {
                 } => self.process_assignment_stmt(
                     target,
                     property,
+                    *op,
                     value,
                     modifiers,
                     *easing,
@@ -127,6 +154,7 @@ impl Timeline {
                         vec![Stmt::Assignment {
                             target: target.clone(),
                             property: property.clone(),
+                            op: crate::ast::AssignOp::Set,
                             value: value.clone(),
                             modifiers: vec![],
                             easing: None,
@@ -264,6 +292,7 @@ impl Timeline {
         &mut self,
         target: &[crate::ast::TargetSegment],
         property: &str,
+        op: crate::ast::AssignOp,
         value: &Expr,
         modifiers: &[Modifier],
         easing: Option<Easing>,
@@ -280,6 +309,7 @@ impl Timeline {
                 self.process_assignment_statement(
                     &[crate::ast::TargetSegment::Static(property.to_string())],
                     "",
+                    op,
                     value,
                     &scaled,
                     easing,
@@ -287,17 +317,30 @@ impl Timeline {
                     span,
                     diagnostics,
                 );
+            } else if self.variable_tracks.contains_key(property)
+                || self.env.get(property).is_some()
+            {
+                self.process_variable_assignment(
+                    property,
+                    op,
+                    value,
+                    &scaled,
+                    easing,
+                    time_ms,
+                    diagnostics,
+                );
             } else {
                 diagnostics.push(Diagnostic::error(
                     DiagnosticCode::InvalidAssignmentTarget,
                     DiagnosticPhase::Build,
-                    format!("Assignment '{property} = ...' must include an actor label."),
+                    format!("Assignment '{property} {op} ...' must include an actor label."),
                 ));
             }
         } else {
             self.process_assignment_statement(
                 target,
                 property,
+                op,
                 value,
                 &scaled,
                 easing,
@@ -305,6 +348,99 @@ impl Timeline {
                 span,
                 diagnostics,
             );
+        }
+    }
+
+    /// Lower a bare variable assignment (`phase = ...`, `phase += ...`).
+    ///
+    /// Scene variables live in `variable_tracks` and gain a tween when timed;
+    /// lexical locals (block `let` / loop bindings) only update the build
+    /// environment. A shadowing local wins over a same-named scene track.
+    #[allow(clippy::too_many_arguments)]
+    fn process_variable_assignment(
+        &mut self,
+        name: &str,
+        op: crate::ast::AssignOp,
+        value: &Expr,
+        modifiers: &[Modifier],
+        easing: Option<Easing>,
+        time_ms: f64,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let timing = self.resolve_timing_modifiers(
+            modifiers,
+            crate::timeline::timing::ModifierHost::Assignment,
+            Some(name),
+            easing,
+            diagnostics,
+        );
+        let t_start_ms = (time_ms + timing.delay_ms) as u64;
+        let t_end_ms = (time_ms + timing.delay_ms + timing.duration_ms) as u64;
+        let eval_env = self.build_eval_env(time_ms as u64);
+        let Some(rhs) = crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic(
+            value,
+            &eval_env,
+            diagnostics,
+            name,
+        ) else {
+            return;
+        };
+
+        let is_local = self.block_scope.iter().any(|scope| scope.contains_key(name))
+            || self.build_loop_scopes.iter().any(|scope| scope.iter().any(|n| n == name));
+        if !is_local && self.variable_tracks.contains_key(name) {
+            let base = self
+                .variable_tracks
+                .get(name)
+                .and_then(|track| track.evaluate(t_start_ms))
+                .or_else(|| self.env.get(name))
+                .unwrap_or(Value::Null);
+            let Some(new_val) = compound_variable_value(op, &base, &rhs, name, diagnostics) else {
+                return;
+            };
+            if timing.yoyo {
+                if !crate::timeline::value_is_interpolatable(&new_val) {
+                    diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::InvalidModifierValue,
+                            DiagnosticPhase::Build,
+                            format!(
+                                "`yoyo` is only supported on continuously interpolatable property assignments and variable tracks; '{name}' holds {:?}.",
+                                new_val
+                            ),
+                        )
+                        .with_subject(name),
+                    );
+                    return;
+                }
+                self.variable_tracks.entry(name.to_string()).or_default().add_yoyo_tween(
+                    t_start_ms,
+                    t_end_ms,
+                    base.clone(),
+                    new_val,
+                    timing.easing,
+                    timing.hold_ms,
+                );
+                // A round trip finishes where it started; the build environment
+                // must reflect the returned value, not the peak.
+                self.env.set(name, base);
+            } else {
+                self.variable_tracks.entry(name.to_string()).or_default().add_tween(
+                    t_start_ms,
+                    t_end_ms,
+                    base,
+                    new_val.clone(),
+                    timing.easing,
+                );
+                self.env.set(name, new_val);
+            }
+            self.record_block_end_ms(t_end_ms as f64);
+        } else {
+            let base = self.env.get(name).unwrap_or(Value::Null);
+            let Some(new_val) = compound_variable_value(op, &base, &rhs, name, diagnostics) else {
+                return;
+            };
+            self.env.set(name, new_val);
         }
     }
 

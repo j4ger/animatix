@@ -9,7 +9,7 @@ use super::{
     push_unknown_target_path_diagnostic, resolve_position_binding_with_lookup_diagnostic,
     set_track_position_binding,
 };
-use crate::ast::TargetSegment;
+use crate::ast::{AssignOp, TargetSegment};
 use crate::diagnostics::{DiagnosticCode, DiagnosticPhase};
 use crate::primitives::AssignmentCtx;
 use crate::renderer::error::RenderError;
@@ -20,43 +20,26 @@ use crate::timeline::property_registry::{PropertyFlags, lookup_property};
 use crate::timeline::property_track::TrackAccessor;
 
 mod api;
+mod common;
 mod effects;
 mod position;
 mod rebuild;
+mod standard;
 
+use common::{property_value_at_or_before, track_value_at_or_before, write_yoyo_track};
 use effects::write_effect_stage_param;
+pub(crate) use rebuild::relative_size_assignment_diagnostic;
 use rebuild::{
     affects_shape_geometry, handle_size_assignment,
     push_unsupported_assignment_property_diagnostic, rebuild_vector_paths, scale_plot_curve_paths,
 };
 
-pub(super) fn relative_size_assignment_diagnostic(
-    property: &str,
-    value: &crate::ast::Expr,
-    span: Option<crate::ast::Span>,
-) -> Option<Diagnostic> {
-    use crate::ast::Expr;
-    let percent_axis = match value {
-        Expr::Percent(_) => true,
-        Expr::Tuple(axes) | Expr::List(axes) => {
-            axes.iter().any(|axis| matches!(axis, Expr::Percent(_)))
-        },
-        _ => false,
-    };
-    (property == "size" && percent_axis).then(|| {
-        Diagnostic::warning(
-            DiagnosticCode::InvalidPropertyValue,
-            DiagnosticPhase::Build,
-            "Percent literals in size assignments are numeric fractions. Multiply by scene_width or scene_height to express a scene-relative size.",
-        )
-        .with_ast_span(span)
-    })
-}
-
 /// Build-fixed inputs of one assignment statement, resolved once before any
 /// mutable component borrow by [`Timeline::prepare_assignment`].
 pub(crate) struct AssignmentPlan {
     pub(crate) target_key: String,
+    /// Read-modify-write operator (`=`, `+=`, `-=`, `*=`).
+    pub(crate) op: AssignOp,
     property: String,
     pub(crate) subject: String,
     pub(crate) eval_env: Environment,
@@ -69,6 +52,12 @@ pub(crate) struct AssignmentPlan {
     duration_ms: f64,
     instant_delayed: bool,
     pub(crate) easing: Easing,
+    /// Animate out to the target over the first half and back over the second.
+    pub(crate) yoyo: bool,
+    /// Explicit `yoyo` on the statement (not inherited from a block header).
+    pub(crate) yoyo_authored: bool,
+    /// Peak plateau length in milliseconds (requires `yoyo`).
+    pub(crate) hold_ms: Option<u64>,
     is_size_property: bool,
     child_labels: Vec<String>,
     coordinate_frame: Option<crate::timeline::CoordinateFrameComponent>,

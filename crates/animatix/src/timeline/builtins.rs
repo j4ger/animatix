@@ -300,6 +300,7 @@ fn populate_standard_library(env: &mut Environment) {
     register_stochastic_fns(env);
     register_named_color_constants(env);
     register_rgb_constructors(env);
+    register_with_alpha(env);
     register_vector_constructors(env);
     register_hsl_constructors(env);
     super::path_commands::register(env);
@@ -748,6 +749,19 @@ fn register_rgb_constructors(env: &mut Environment) {
             })),
         );
     }
+}
+
+/// `with_alpha(color, alpha)` — keep a color's RGB and replace its alpha.
+fn register_with_alpha(env: &mut Environment) {
+    env.set(
+        "with_alpha",
+        Value::NativeFn(Arc::new(|args, _env| {
+            expect_arg_count("with_alpha", args, 2)?;
+            let [r, g, b, _] = color_arg("with_alpha", &args[0])?;
+            let alpha = expect_num("with_alpha", &args[1])?;
+            Ok(Value::Color([r, g, b, alpha.clamp(0.0, 1.0)]))
+        })),
+    );
 }
 
 /// Vector constructors: `vec2`, `vec3`, `vec4`.

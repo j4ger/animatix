@@ -111,6 +111,7 @@ impl AstFolder for ComponentIndexFolder<'_> {
             Stmt::Assignment {
                 target,
                 property,
+                op,
                 value,
                 modifiers,
                 easing,
@@ -121,6 +122,7 @@ impl AstFolder for ComponentIndexFolder<'_> {
                 Stmt::Assignment {
                     target,
                     property,
+                    op,
                     value: self.fold_expr(value),
                     modifiers: modifiers.into_iter().map(|m| self.fold_modifier(m)).collect(),
                     easing,

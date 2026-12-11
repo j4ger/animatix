@@ -80,7 +80,9 @@ pub enum InlineItem {
 // ── Statements ───────────────────────────────────────────────────────────────
 
 /// A single segment of an assignment/reactive-binding target path: `Static(label)`
-/// for a pre-resolved label, `Indexed { base, index }` for a runtime index.
+/// for a pre-resolved label, `Indexed { base, index }` for a runtime index,
+/// `Wildcard { base }` for `arr[*]`, and `Slice { base, start, end }` for
+/// `arr[start..=end]` broadcast over declared array elements.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub enum TargetSegment {
@@ -93,6 +95,20 @@ pub enum TargetSegment {
         /// The runtime index expression.
         index: Box<Expr>,
     },
+    /// Every declared element of an actor array (e.g. `"bars[*]"`).
+    Wildcard {
+        /// The base actor label.
+        base: String,
+    },
+    /// An inclusive range of declared actor-array elements (`bars[0..=2]`).
+    Slice {
+        /// The base actor label.
+        base: String,
+        /// First index of the inclusive range.
+        start: Box<Expr>,
+        /// Last index of the inclusive range.
+        end: Box<Expr>,
+    },
 }
 
 impl TargetSegment {
@@ -100,26 +116,43 @@ impl TargetSegment {
     pub fn as_static_str(&self) -> Option<&str> {
         match self {
             TargetSegment::Static(s) => Some(s.as_str()),
-            TargetSegment::Indexed { .. } => None,
+            TargetSegment::Indexed { .. }
+            | TargetSegment::Wildcard { .. }
+            | TargetSegment::Slice { .. } => None,
         }
     }
 
-    /// Return the static string, panicking on an Indexed segment. Build-time only.
+    /// Return the static string, panicking on a dynamic segment. Build-time only.
     pub fn expect_static(&self) -> &str {
         match self {
             TargetSegment::Static(s) => s.as_str(),
-            TargetSegment::Indexed { base, .. } => {
-                panic!("expected static target segment, got Indexed(\"{}\")", base)
+            TargetSegment::Indexed { base, .. }
+            | TargetSegment::Wildcard { base }
+            | TargetSegment::Slice { base, .. } => {
+                panic!("expected static target segment, got dynamic segment on \"{}\"", base)
             },
         }
     }
 
-    /// Extract the label string for diagnostics: `Static(s)` or `Indexed { base, .. }`.
+    /// Extract the label string for diagnostics: `Static(s)` or the base label of
+    /// a dynamic segment.
     pub fn label_str(&self) -> &str {
         match self {
             TargetSegment::Static(s) => s.as_str(),
-            TargetSegment::Indexed { base, .. } => base.as_str(),
+            TargetSegment::Indexed { base, .. }
+            | TargetSegment::Wildcard { base }
+            | TargetSegment::Slice { base, .. } => base.as_str(),
         }
+    }
+
+    /// Whether this segment addresses an actor array rather than a static label.
+    pub fn is_dynamic(&self) -> bool {
+        !matches!(self, TargetSegment::Static(_))
+    }
+
+    /// Whether this segment broadcasts over declared elements (`[*]` / `[a..=b]`).
+    pub fn is_broadcast(&self) -> bool {
+        matches!(self, TargetSegment::Wildcard { .. } | TargetSegment::Slice { .. })
     }
 }
 
@@ -128,6 +161,14 @@ impl std::fmt::Display for TargetSegment {
         match self {
             TargetSegment::Static(s) => write!(f, "{}", s),
             TargetSegment::Indexed { base, .. } => write!(f, "{}[<index>]", base),
+            TargetSegment::Wildcard { base } => write!(f, "{}[*]", base),
+            TargetSegment::Slice { base, start, end } => write!(
+                f,
+                "{}[{}..={}]",
+                base,
+                crate::format_core::format_expr(start),
+                crate::format_core::format_expr(end)
+            ),
         }
     }
 }
@@ -188,6 +229,47 @@ pub struct CueGroup {
     pub preceding: Vec<CueHeader>,
     /// Names assigned to the effective header.
     pub names: Vec<String>,
+}
+
+/// The operator of an assignment statement.
+///
+/// `Set` (`=`) replaces the target value; the compound variants read the
+/// current value and apply the matching binary operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum AssignOp {
+    /// `=`
+    #[default]
+    Set,
+    /// `+=`
+    AddAssign,
+    /// `-=`
+    SubAssign,
+    /// `*=`
+    MulAssign,
+}
+
+impl AssignOp {
+    /// The surface spelling of this assignment operator.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Set => "=",
+            Self::AddAssign => "+=",
+            Self::SubAssign => "-=",
+            Self::MulAssign => "*=",
+        }
+    }
+
+    /// Whether this is a read-modify-write compound assignment.
+    pub fn is_compound(self) -> bool {
+        !matches!(self, Self::Set)
+    }
+}
+
+impl std::fmt::Display for AssignOp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 /// Statement types for the Animatix language.
@@ -327,6 +409,9 @@ pub enum Stmt {
         target: Vec<TargetSegment>,
         /// Property name.
         property: String,
+        /// Assignment operator (`=`, `+=`, `-=`, `*=`).
+        #[cfg_attr(feature = "serde", serde(default))]
+        op: AssignOp,
         /// Assigned value expression.
         value: Expr,
         /// Modifiers applied to the assignment.

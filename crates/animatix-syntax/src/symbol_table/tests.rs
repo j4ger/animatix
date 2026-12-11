@@ -112,6 +112,7 @@ fn callout_target_references_count_as_usage() {
     let assignment = Stmt::Assignment {
         target: vec![TargetSegment::Static("note".to_string())],
         property: "target".to_string(),
+        op: crate::ast::AssignOp::Set,
         value: Expr::Str("box2".to_string()),
         modifiers: vec![],
         easing: None,
@@ -151,6 +152,7 @@ fn indexed_assignment_marks_runtime_var_as_referenced() {
                     TargetSegment::Static("color".to_string()),
                 ],
                 property: "color".to_string(),
+                op: crate::ast::AssignOp::Set,
                 value: Expr::Path(vec!["red".to_string()]),
                 modifiers: vec![],
                 easing: None,

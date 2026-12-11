@@ -13,6 +13,7 @@
 //! See `docs/scene_stats.md` for full design notes and mathematical derivations.
 
 use crate::timeline::animation_track::{GeometryTracks, StyleTracks};
+use crate::timeline::modifier_runtime::ir::{ModifierIrProgram, ModifierIrStmt};
 use crate::timeline::{Timeline, Value};
 
 /// Number of sample points P clamped between 32 and 256.
@@ -153,12 +154,103 @@ fn sample_size(geometry: &GeometryTracks, time_ms: u64) -> [f64; 2] {
 }
 
 /// Sample an actor's effective opacity at time_ms.
-fn sample_opacity(style: &StyleTracks, hidden_by_default: bool, time_ms: u64) -> f64 {
-    if hidden_by_default {
+///
+/// A pre-`#0s` actor is seeded `hidden_by_default`, but an `always` block that
+/// writes its `opacity` supplies presence the build-time track cannot show.
+/// Only force zero when no lowered modifier overrides that presence.
+fn sample_opacity(
+    style: &StyleTracks,
+    hidden_by_default: bool,
+    always_writes_opacity: bool,
+    time_ms: u64,
+) -> f64 {
+    if hidden_by_default && !always_writes_opacity {
         0.0
     } else {
         style.opacity.as_ref().map(|o| o.evaluate(time_ms) as f64).unwrap_or(1.0)
     }
+}
+
+/// Actor targets whose `opacity` is written by a lowered `always` program.
+///
+/// This is the build-time view of a frame-time write: the property track stays
+/// as authored (or absent), while the modifier program supplies the sampled
+/// value. Static labels are compared verbatim; runtime-indexed writes
+/// (`ring[i]`) resolve to the concrete `ring__N` actor label used by the World.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ModifierOpacityWrites {
+    static_targets: Vec<String>,
+    indexed_targets: Vec<(String, usize)>,
+}
+
+impl ModifierOpacityWrites {
+    /// Collect every `opacity` assignment reachable from the lowered programs.
+    pub(crate) fn collect(programs: &[std::sync::Arc<ModifierIrProgram>]) -> Self {
+        let mut writes = Self::default();
+        for program in programs {
+            writes.collect_statements(&program.statements);
+        }
+        writes
+    }
+
+    /// Whether this actor's `opacity` is written by a lowered modifier program.
+    pub(crate) fn covers(&self, label: &str) -> bool {
+        self.static_targets.iter().any(|target| target == label)
+            || self
+                .indexed_targets
+                .iter()
+                .any(|(base, position)| indexed_label_matches(label, base, *position))
+    }
+
+    fn collect_statements(&mut self, statements: &[ModifierIrStmt]) {
+        for statement in statements {
+            match statement {
+                ModifierIrStmt::Assign {
+                    target, property, ..
+                } if property == "opacity" => {
+                    self.static_targets.push(target.join("."));
+                },
+                ModifierIrStmt::AssignIndexed {
+                    base,
+                    index_position,
+                    property,
+                    ..
+                } if property == "opacity" => {
+                    self.indexed_targets.push((base.clone(), *index_position));
+                },
+                ModifierIrStmt::If {
+                    then_branch,
+                    else_branch,
+                    ..
+                } => {
+                    self.collect_statements(then_branch);
+                    self.collect_statements(else_branch);
+                },
+                ModifierIrStmt::For { body, .. } => self.collect_statements(body),
+                _ => {}, // Non-writing statements and other properties are handled elsewhere.
+            }
+        }
+    }
+}
+
+/// Match `ring__3` against the indexed base `ring` at segment position 0.
+fn indexed_label_matches(label: &str, base: &str, index_position: usize) -> bool {
+    let label_segments = label.split('.').collect::<Vec<_>>();
+    let base_segments = base.split('.').collect::<Vec<_>>();
+    label_segments.len() == base_segments.len()
+        && label_segments.iter().zip(base_segments).enumerate().all(
+            |(position, (label_segment, base_segment))| {
+                if position != index_position {
+                    return label_segment == &base_segment;
+                }
+                label_segment
+                    .strip_prefix(base_segment)
+                    .and_then(|suffix| suffix.strip_prefix("__"))
+                    .is_some_and(|index| {
+                        !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit())
+                    })
+            },
+        )
 }
 
 /// Sample an actor's instantaneous velocity norm ||p'(t)|| at time_ms.
@@ -179,21 +271,11 @@ fn sample_speed(geometry: &GeometryTracks, time_ms: u64, duration_ms: u64) -> f6
     (vx * vx + vy * vy).sqrt()
 }
 
-/// Bake scene statistics into `timeline.env`.
-///
-/// Must be called BEFORE `timeline.env_base` is frozen so that the derived
-/// curves become immutable base-layer environment entries.
-pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
-    let duration_s = timeline.duration_seconds().max(0.1);
-    let duration_ms = (duration_s * 1000.0).round() as u64;
-    let (canvas_w, canvas_h) = timeline
-        .canvas_size
-        .map(|(w, h)| (w as f64, h as f64))
-        .unwrap_or((1920.0, 1080.0));
-    let canvas_area = (canvas_w * canvas_h).max(1.0);
-
-    let p_count = compute_sample_count(duration_s);
-
+/// Select the tracks that contribute to scene statistics and the modifier
+/// `opacity` writes that override their build-time presence.
+fn eligible_stat_tracks(
+    timeline: &Timeline,
+) -> (Vec<(crate::timeline::EntityId, bool)>, ModifierOpacityWrites) {
     // Collect all actors that must be excluded from build-time scene statistics:
     // 1. Any actor written to by a modifier program that reads `scene.stats.*` (to prevent feedback
     //    loops / circular dependencies).
@@ -203,13 +285,14 @@ pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
     for p in &timeline.modifier_programs {
         p.collect_stats_excluded_targets(&mut modifier_excluded_targets);
     }
+    let modifier_opacity_writes = ModifierOpacityWrites::collect(&timeline.modifier_programs);
 
     // Eligible tracks: exclude:
     // 1. Containers and non-visual actors (they don't render visual shapes/ink of their own)
     // 2. Full-viewport backgrounds (e.g. background plates)
     // 3. Actors explicitly marked legend: false / hidden
     // 4. Actors whose spatial geometry/presence is driven dynamically or that consume scene.stats
-    let eligible_tracks: Vec<_> = timeline
+    let eligible_tracks = timeline
         .world
         .tracks
         .iter()
@@ -248,6 +331,25 @@ pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
             (!in_space || !excluded).then_some((id, in_space))
         })
         .collect();
+    (eligible_tracks, modifier_opacity_writes)
+}
+
+/// Bake scene statistics into `timeline.env`.
+///
+/// Must be called BEFORE `timeline.env_base` is frozen so that the derived
+/// curves become immutable base-layer environment entries.
+pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
+    let duration_s = timeline.duration_seconds().max(0.1);
+    let duration_ms = (duration_s * 1000.0).round() as u64;
+    let (canvas_w, canvas_h) = timeline
+        .canvas_size
+        .map(|(w, h)| (w as f64, h as f64))
+        .unwrap_or((1920.0, 1080.0));
+    let canvas_area = (canvas_w * canvas_h).max(1.0);
+
+    let p_count = compute_sample_count(duration_s);
+
+    let (eligible_tracks, modifier_opacity_writes) = eligible_stat_tracks(timeline);
 
     let mut raw_motion = Vec::with_capacity(p_count);
     let mut raw_ink = Vec::with_capacity(p_count);
@@ -285,6 +387,10 @@ pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
             let opacity = sample_opacity(
                 timeline.world.style(*id),
                 timeline.world.meta.get(*id).is_some_and(|m| m.hidden_by_default),
+                timeline
+                    .world
+                    .label(*id)
+                    .is_some_and(|label| modifier_opacity_writes.covers(label)),
                 time_ms,
             );
             let (size, pos, speed) = if *in_space {
@@ -386,6 +492,8 @@ pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::easing::Easing;
+    use crate::timeline::property_track::PropertyTrack;
 
     #[test]
     fn rdp_simplifies_collinear_points() {
@@ -411,5 +519,61 @@ mod tests {
         let simplified = rdp_simplify(&points, 0.5);
         assert_eq!(simplified.len(), 3);
         assert_eq!(simplified[1].v, 100.0);
+    }
+
+    fn opacity_style(value: f32) -> StyleTracks {
+        let mut style = StyleTracks::default();
+        let mut track = PropertyTrack::new(value);
+        track.add_keyframe(0, value, Easing::Linear);
+        style.opacity = Some(track);
+        style
+    }
+
+    #[test]
+    fn hidden_by_default_only_forces_zero_without_an_always_opacity_write() {
+        let style = opacity_style(1.0);
+        assert_eq!(sample_opacity(&style, true, false, 500), 0.0);
+        assert_eq!(sample_opacity(&style, true, true, 500), 1.0);
+        assert_eq!(sample_opacity(&style, false, false, 500), 1.0);
+    }
+
+    fn collect_opacity_writes(statements: Vec<ModifierIrStmt>) -> ModifierOpacityWrites {
+        let program = std::sync::Arc::new(ModifierIrProgram::without_fast(statements));
+        ModifierOpacityWrites::collect(&[program])
+    }
+
+    #[test]
+    fn modifier_opacity_writes_match_static_and_indexed_targets() {
+        let compiled =
+            crate::timeline::modifier_runtime::ir::compile_expr(&crate::ast::Expr::Num(1.0))
+                .expect("compile opacity value");
+        let writes = collect_opacity_writes(vec![
+            ModifierIrStmt::Assign {
+                target: vec!["note".to_string()],
+                target_key: "note".to_string(),
+                property: "opacity".to_string(),
+                value: compiled.clone(),
+            },
+            ModifierIrStmt::AssignIndexed {
+                base: "ring".to_string(),
+                index_position: 0,
+                index: compiled.clone(),
+                property: "opacity".to_string(),
+                value: compiled.clone(),
+            },
+            // A non-opacity write must not count as a reveal.
+            ModifierIrStmt::Assign {
+                target: vec!["other".to_string()],
+                target_key: "other".to_string(),
+                property: "color".to_string(),
+                value: compiled,
+            },
+        ]);
+
+        assert!(writes.covers("note"));
+        assert!(writes.covers("ring__3"));
+        assert!(!writes.covers("ring"));
+        assert!(!writes.covers("other"));
+        assert!(!writes.covers("note.child"));
     }
 }

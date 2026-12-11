@@ -307,26 +307,15 @@ pub(super) fn rewrite_label_path(
     // their base label namespaced when a component rewrites `bar` -> `deck.bar`.
     let first_str = match first {
         TargetSegment::Static(s) => s.as_str(),
-        TargetSegment::Indexed { base, index } => {
-            let base_rewritten = rewrite_label_ref(base, prefix, root_label, known_labels);
-            let mut result = vec![TargetSegment::Indexed {
-                base: base_rewritten,
-                index: index.clone(),
-            }];
+        dynamic => {
+            let mut result = vec![rewrite_dynamic_segment(
+                dynamic,
+                prefix,
+                root_label,
+                known_labels,
+            )];
             for seg in rest {
-                match seg {
-                    TargetSegment::Static(s) => {
-                        result.push(TargetSegment::Static(rewrite_path_segment(
-                            s, prefix, root_label,
-                        )));
-                    },
-                    TargetSegment::Indexed { base, index } => {
-                        result.push(TargetSegment::Indexed {
-                            base: rewrite_path_segment(base, prefix, root_label),
-                            index: index.clone(),
-                        });
-                    },
-                }
+                result.push(rewrite_tail_segment(seg, prefix, root_label));
             }
             return result;
         },
@@ -353,17 +342,66 @@ pub(super) fn rewrite_label_path(
         .map(TargetSegment::Static)
         .collect();
     for seg in rest {
-        match seg {
-            TargetSegment::Static(s) => {
-                rewritten.push(TargetSegment::Static(rewrite_path_segment(s, prefix, root_label)))
-            },
-            TargetSegment::Indexed { base, index } => rewritten.push(TargetSegment::Indexed {
-                base: rewrite_path_segment(base, prefix, root_label),
-                index: index.clone(),
-            }),
-        }
+        rewritten.push(rewrite_tail_segment(seg, prefix, root_label));
     }
     rewritten
+}
+
+/// Rewrite the first, dynamic segment of a label path: its base label is
+/// namespaced with the same known-label rule as a static first segment.
+fn rewrite_dynamic_segment(
+    segment: &TargetSegment,
+    prefix: &str,
+    root_label: Option<&str>,
+    known_labels: &HashSet<String>,
+) -> TargetSegment {
+    let base = |base: &str| rewrite_label_ref(base, prefix, root_label, known_labels);
+    match segment {
+        TargetSegment::Static(label) => {
+            TargetSegment::Static(rewrite_label_ref(label, prefix, root_label, known_labels))
+        },
+        TargetSegment::Indexed { base: label, index } => TargetSegment::Indexed {
+            base: base(label),
+            index: index.clone(),
+        },
+        TargetSegment::Wildcard { base: label } => TargetSegment::Wildcard { base: base(label) },
+        TargetSegment::Slice {
+            base: label,
+            start,
+            end,
+        } => TargetSegment::Slice {
+            base: base(label),
+            start: start.clone(),
+            end: end.clone(),
+        },
+    }
+}
+
+/// Rewrite a non-leading path segment (its label is namespaced as a path part,
+/// not as a resolvable label reference).
+fn rewrite_tail_segment(
+    segment: &TargetSegment,
+    prefix: &str,
+    root_label: Option<&str>,
+) -> TargetSegment {
+    let base = |base: &str| rewrite_path_segment(base, prefix, root_label);
+    match segment {
+        TargetSegment::Static(label) => TargetSegment::Static(base(label)),
+        TargetSegment::Indexed { base: label, index } => TargetSegment::Indexed {
+            base: base(label),
+            index: index.clone(),
+        },
+        TargetSegment::Wildcard { base: label } => TargetSegment::Wildcard { base: base(label) },
+        TargetSegment::Slice {
+            base: label,
+            start,
+            end,
+        } => TargetSegment::Slice {
+            base: base(label),
+            start: start.clone(),
+            end: end.clone(),
+        },
+    }
 }
 
 /// Rewrite a path segment for use inside a label path. Unlike `rewrite_label`,

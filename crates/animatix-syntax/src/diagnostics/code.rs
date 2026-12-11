@@ -25,6 +25,9 @@ impl fmt::Display for DiagnosticCode {
             DiagnosticCode::InvalidAssignmentTarget => {
                 write!(f, "invalid-assignment-target")
             },
+            DiagnosticCode::InvalidCompoundAssignment => {
+                write!(f, "invalid-compound-assignment")
+            },
             DiagnosticCode::InvalidModifierValue => write!(f, "invalid-modifier-value"),
             DiagnosticCode::AlwaysWriteNotAnimatable => {
                 write!(f, "always-write-not-animatable")

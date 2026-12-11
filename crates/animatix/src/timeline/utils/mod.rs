@@ -25,3 +25,20 @@ pub use value::{
 
 pub use crate::time::sample_tick_millis;
 pub(crate) use crate::time::seconds_to_millis;
+
+/// Split a `yoyo` round trip into its peak plateau and end timestamps.
+///
+/// `duration_ms` is the full round-trip total; the out and return legs split
+/// the time not occupied by `hold_ms` evenly. Returns
+/// `(t_peak_start, t_peak_end, t_end)`.
+pub(crate) fn yoyo_schedule(
+    t_start_ms: u64,
+    duration_ms: u64,
+    hold_ms: Option<u64>,
+) -> (u64, u64, u64) {
+    let hold = hold_ms.unwrap_or(0).min(duration_ms);
+    let leg = duration_ms.saturating_sub(hold) / 2;
+    let t_peak_start = t_start_ms + leg;
+    let t_peak_end = t_peak_start + hold;
+    (t_peak_start, t_peak_end, t_start_ms + duration_ms)
+}

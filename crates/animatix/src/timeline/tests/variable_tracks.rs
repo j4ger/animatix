@@ -355,6 +355,7 @@ fn always_nested_object_field_writes_update_frame_environment() {
                         crate::ast::TargetSegment::Static("a".to_string()),
                     ],
                     property: "b".to_string(),
+                    op: crate::ast::AssignOp::Set,
                     value: Expr::Num(30.0),
                     modifiers: vec![],
                     easing: None,

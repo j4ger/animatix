@@ -221,13 +221,9 @@ impl Timeline {
                     crate::timeline::Value::TimelinePlan(plan) => {
                         plan.ops().iter().find_map(|op| match op {
                             crate::timeline::PlanOp::Builtin(call) => {
-                                call.args.iter().find_map(|(name, value)| {
-                                    if matches!(name.as_str(), "target" | "a" | "b")
-                                        && let crate::timeline::Value::ActorRef(actor) = value
-                                    {
-                                        return Some(actor.label().to_string());
-                                    }
-                                    None
+                                call.args.iter().find_map(|(name, value)| match name.as_str() {
+                                    "target" | "targets" | "a" | "b" => first_actor_label(value),
+                                    _ => None,
                                 })
                             },
                             _ => None,
@@ -245,5 +241,15 @@ impl Timeline {
             },
             _ => None,
         }
+    }
+}
+
+/// First actor label reachable from a `target`/`targets` argument value.
+/// A multi-target call stores a list, so stagger ordering uses its first actor.
+fn first_actor_label(value: &crate::timeline::Value) -> Option<String> {
+    match value {
+        crate::timeline::Value::ActorRef(actor) => Some(actor.label().to_string()),
+        crate::timeline::Value::List(items) => items.iter().find_map(first_actor_label),
+        _ => None,
     }
 }

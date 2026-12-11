@@ -241,6 +241,7 @@ pub(crate) fn assign(label: &str, property: &str, value: Expr) -> Stmt {
     Stmt::Assignment {
         target: vec![crate::ast::TargetSegment::Static(label.to_string())],
         property: property.to_string(),
+        op: crate::ast::AssignOp::Set,
         value,
         modifiers: vec![],
         easing: None,

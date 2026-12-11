@@ -32,6 +32,20 @@ fn is_param_supertype(actual: &Type, expected: &Type) -> bool {
     is_subtype(expected, actual)
 }
 
+/// Whether a parameter type accepts a single actor receiver.
+///
+/// Actor handles supply the first parameter to standard timeline callables and
+/// to user timeline functions. A timeline target is declared as
+/// `Actor | List<Actor>` so the receiver shorthand still typechecks even though
+/// the same parameter also accepts an actor list.
+pub fn type_accepts_single_actor(ty: &Type) -> bool {
+    match ty {
+        Type::Actor(_) => true,
+        Type::Union(variants) => variants.iter().any(type_accepts_single_actor),
+        _ => false,
+    }
+}
+
 /// Check whether `actual` is a subtype of `expected`.
 pub fn is_subtype(actual: &Type, expected: &Type) -> bool {
     match (actual, expected) {
@@ -237,7 +251,7 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
             if let Expr::Field(receiver, method) = callee.as_ref()
                 && matches!(infer_expr_type(receiver, env), Type::Actor(_) | Type::Component(_))
                 && let Some(Type::Function { params, ret }) = env.function_type(method)
-                && params.first().is_some_and(|param| matches!(param, Type::Actor(_)))
+                && params.first().is_some_and(type_accepts_single_actor)
             {
                 return *ret;
             }

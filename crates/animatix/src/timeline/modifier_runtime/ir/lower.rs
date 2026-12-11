@@ -1,5 +1,5 @@
 use super::types::{BuiltinFn, CompiledExpr, IrLowerError, ModifierIrProgram, ModifierIrStmt};
-use crate::ast::{BinaryOp, Expr, MatchPattern, Stmt, TargetSegment};
+use crate::ast::{AssignOp, BinaryOp, Expr, MatchPattern, Stmt, TargetSegment};
 use crate::timeline::ActorPoint;
 use crate::timeline::Value;
 
@@ -58,9 +58,13 @@ fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError>
         Stmt::Assignment {
             target,
             property,
+            op,
             value,
             ..
         } => {
+            if *op != AssignOp::Set {
+                return Err(IrLowerError::CompoundAssignment);
+            }
             // Bare variable assignments (`freq = ...`) inside `always` are
             // frame-local variable writes, not actor-property overrides.
             if target.is_empty() {
@@ -73,6 +77,9 @@ fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError>
             // Check whether the actor path contains a runtime index. Keep the
             // full path and the indexed path segment so dotted component targets
             // such as `cards[i].title.opacity` retain both root and child.
+            if target.iter().any(TargetSegment::is_broadcast) {
+                return Err(IrLowerError::BroadcastTarget);
+            }
             let indexed_position =
                 target.iter().position(|s| matches!(s, TargetSegment::Indexed { .. }));
             if let Some(position) = indexed_position
@@ -86,6 +93,9 @@ fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError>
                             return Err(IrLowerError::UnsupportedStatement(
                                 "multiple indexed target segments",
                             ));
+                        },
+                        TargetSegment::Wildcard { .. } | TargetSegment::Slice { .. } => {
+                            return Err(IrLowerError::BroadcastTarget);
                         },
                     }
                 }
@@ -101,6 +111,9 @@ fn lower_modifier_stmt(stmt: &Stmt) -> Result<Vec<ModifierIrStmt>, IrLowerError>
                             return Err(IrLowerError::UnsupportedStatement(
                                 "multiple indexed target segments",
                             ));
+                        },
+                        TargetSegment::Wildcard { .. } | TargetSegment::Slice { .. } => {
+                            return Err(IrLowerError::BroadcastTarget);
                         },
                     }
                 }

@@ -465,8 +465,13 @@ pub(crate) fn scale_modifiers(modifiers: &[Modifier], rate: f64) -> Vec<Modifier
         .iter()
         .cloned()
         .map(|mut modifier| {
+            // A bare `yoyo` is a flag, not a time value; multiplying it by the
+            // clock rate would turn it into a numeric expression.
+            if modifier.name.is_none() && crate::timeline::timing::is_bare_yoyo(&modifier.value) {
+                return modifier;
+            }
             let is_time = match modifier.name.as_deref() {
-                Some("duration" | "delay" | "anticipate") => true,
+                Some("duration" | "delay" | "anticipate" | "hold") => true,
                 None => {
                     crate::timeline::timing::duration_expr_to_ms(&modifier.value).is_some()
                         || crate::easing::parse_easing_expr(&modifier.value).is_none()
@@ -514,8 +519,15 @@ fn parse_plan_block_defaults(
                     defaults.easing = Some(easing);
                 }
             },
-            None => {
+            Some("hold") => {
                 if let Some(ms) = duration_ms(&modifier.value, env) {
+                    defaults.hold_ms = Some(ms.round().max(0.0) as u64);
+                }
+            },
+            None => {
+                if crate::timeline::timing::is_bare_yoyo(&modifier.value) {
+                    defaults.yoyo = true;
+                } else if let Some(ms) = duration_ms(&modifier.value, env) {
                     defaults.duration_ms = Some(ms);
                 } else if let Some(easing) = crate::easing::parse_easing_expr(&modifier.value) {
                     defaults.easing = Some(easing);
@@ -550,7 +562,13 @@ fn modifier_span_ms_with_defaults(
                 delay = duration_ms(&modifier.value, env)?;
                 saw_delay = true;
             },
+            // `hold:` and bare `yoyo` change the shape of the round trip, not
+            // its span: the total stays `delay + duration`.
+            Some("hold") => continue,
             None => {
+                if crate::timeline::timing::is_bare_yoyo(&modifier.value) {
+                    continue;
+                }
                 if crate::timeline::timing::duration_expr_to_ms(&modifier.value).is_none()
                     && crate::easing::parse_easing_expr(&modifier.value).is_some()
                 {

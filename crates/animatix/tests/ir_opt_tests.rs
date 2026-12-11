@@ -17,6 +17,7 @@ fn assignment(target: Vec<TargetSegment>, property: &str, value: Expr) -> Stmt {
     Stmt::Assignment {
         target,
         property: property.to_string(),
+        op: animatix_syntax::ast::AssignOp::Set,
         value,
         modifiers: vec![],
         easing: None,

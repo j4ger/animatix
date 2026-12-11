@@ -270,12 +270,24 @@ impl<'a> Lexer<'a> {
                 TokenKind::Arrow
             },
             b'=' => self.advance(TokenKind::Assign),
+            b'+' if self.peek_n(1) == b'=' => {
+                self.pos += 2;
+                TokenKind::PlusAssign
+            },
             b'+' => self.advance(TokenKind::Plus),
             b'-' if self.peek_n(1) == b'>' => {
                 self.pos += 2;
                 TokenKind::ThinArrow
             },
+            b'-' if self.peek_n(1) == b'=' => {
+                self.pos += 2;
+                TokenKind::MinusAssign
+            },
             b'-' => self.advance(TokenKind::Minus),
+            b'*' if self.peek_n(1) == b'=' => {
+                self.pos += 2;
+                TokenKind::StarAssign
+            },
             b'*' => self.advance(TokenKind::Star),
             b'/' => self.advance(TokenKind::Slash),
             b'%' => self.advance(TokenKind::PercentOp),
@@ -363,6 +375,9 @@ impl<'a> Lexer<'a> {
         match prev {
             TokenKind::Colon
             | TokenKind::Assign
+            | TokenKind::PlusAssign
+            | TokenKind::MinusAssign
+            | TokenKind::StarAssign
             | TokenKind::ReactiveAssign
             | TokenKind::LParen
             | TokenKind::Comma

@@ -287,6 +287,11 @@ impl Requirements<'_> {
             .map(|segment| match segment {
                 TargetSegment::Static(label) => Ok(label.clone()),
                 TargetSegment::Indexed { base, index } => self.indexed_label(base, Some(index)),
+                // Requirements collection only needs the array root; broadcast
+                // expands to element labels the engine resolves at build time.
+                TargetSegment::Wildcard { base } | TargetSegment::Slice { base, .. } => {
+                    Ok(base.clone())
+                },
             })
             .collect::<Result<Vec<_>, _>>()
             .map(|segments| segments.join("."))

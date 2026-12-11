@@ -46,6 +46,7 @@ fn assignment(target: &str, property_name: &str, value: Expr) -> Stmt {
     Stmt::Assignment {
         target: vec![crate::ast::TargetSegment::Static(target.to_string())],
         property: property_name.to_string(),
+        op: crate::ast::AssignOp::Set,
         value,
         modifiers: vec![],
         easing: None,

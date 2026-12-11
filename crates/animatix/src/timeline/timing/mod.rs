@@ -22,6 +22,14 @@ pub(crate) struct ParsedTimingModifiers {
     pub anticipate_ms: f64,
     pub morph_options: MorphOptions,
     pub func_blend_mode: FuncBlendMode,
+    /// `[dur, yoyo]`: animate out to the value and back within `duration_ms`.
+    pub yoyo: bool,
+    /// True when the author wrote `yoyo` on this statement (as opposed to
+    /// inheriting it from a keyframe header). Drives the non-interpolatable
+    /// diagnostic: an explicit request is an error, an inherited one is skipped.
+    pub yoyo_authored: bool,
+    /// `hold:` plateau at the peak, in milliseconds. Requires `yoyo`.
+    pub hold_ms: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,9 +77,10 @@ mod tests;
 
 pub(crate) use modifiers::{
     BlockTimingDefaults, config_string_value, duration_expr_to_ms, easing_to_expr,
-    has_non_default_morph_options, parse_duration_literal, push_conflicting_modifier_diagnostic,
-    push_modifier_diagnostic, push_unknown_target_path_diagnostic,
-    push_unsupported_stagger_statement_diagnostic, sequence_stmt_kind,
+    has_non_default_morph_options, is_bare_yoyo, parse_duration_literal,
+    push_conflicting_modifier_diagnostic, push_modifier_diagnostic,
+    push_unknown_target_path_diagnostic, push_unsupported_stagger_statement_diagnostic,
+    sequence_stmt_kind,
 };
 pub(crate) use parsing::{
     parse_block_timing_modifiers, parse_timing_modifiers, resolve_timing_with_defaults,

@@ -60,6 +60,12 @@ pub trait AstFolder {
                 base,
                 index: Box::new(self.fold_expr(*index)),
             },
+            TargetSegment::Wildcard { base } => TargetSegment::Wildcard { base },
+            TargetSegment::Slice { base, start, end } => TargetSegment::Slice {
+                base,
+                start: Box::new(self.fold_expr(*start)),
+                end: Box::new(self.fold_expr(*end)),
+            },
         }
     }
 }
@@ -111,6 +117,7 @@ pub fn walk_fold_stmt<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt
         Stmt::Assignment {
             target,
             property,
+            op,
             value,
             modifiers,
             easing,
@@ -119,6 +126,7 @@ pub fn walk_fold_stmt<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt
         } => Stmt::Assignment {
             target: target.into_iter().map(|seg| folder.fold_target_segment(seg)).collect(),
             property,
+            op,
             value: folder.fold_expr(value),
             modifiers: modifiers.into_iter().map(|m| folder.fold_modifier(m)).collect(),
             easing,

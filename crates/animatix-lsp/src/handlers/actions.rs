@@ -39,6 +39,17 @@ pub(crate) async fn code_action(
             }
             continue;
         }
+        if diagnostic.code.as_deref() == Some("array-slice-syntax") {
+            if range.end < requested.start || requested.end < range.start {
+                continue;
+            }
+            if let Some(action) =
+                replace_array_slice_action(analyzer.source(), &url, diagnostic, &index)
+            {
+                actions.push(action.into());
+            }
+            continue;
+        }
         if range.start < requested.start || requested.end < range.end {
             continue;
         }
@@ -122,6 +133,45 @@ fn replace_bracket_list_action(
         title: "Replace '[...]' with '{...}'".to_string(),
         kind: Some(CodeActionKind::QUICKFIX),
         edit: Some(single_file_edit(url, edits)),
+        is_preferred: Some(true),
+        ..CodeAction::default()
+    })
+}
+
+fn replace_array_slice_action(
+    source: &str,
+    url: &Url,
+    diagnostic: &animatix_analyzer::Diagnostic,
+    index: &LineIndex<'_>,
+) -> Option<CodeAction> {
+    let start_byte = index.line_col_to_byte(diagnostic.line, diagnostic.col);
+    let end_byte = index.line_col_to_byte(diagnostic.end_line, diagnostic.end_col);
+    let bytes = source.as_bytes();
+    if end_byte <= start_byte || end_byte > bytes.len() {
+        return None;
+    }
+    // The diagnostic covers `start:end` / `start..end`; rewrite its separator
+    // to the inclusive range operator `..=`.
+    let (separator_start, separator_len) = (start_byte..end_byte).find_map(|position| {
+        if bytes.get(position) == Some(&b':') {
+            Some((position, 1))
+        } else if bytes.get(position) == Some(&b'.')
+            && position + 1 < end_byte
+            && bytes.get(position + 1) == Some(&b'.')
+        {
+            Some((position, 2))
+        } else {
+            None
+        }
+    })?;
+    let edit = TextEdit::new(
+        byte_range(index, separator_start, separator_start + separator_len),
+        "..=".to_string(),
+    );
+    Some(CodeAction {
+        title: "Use inclusive range syntax '..='".to_string(),
+        kind: Some(CodeActionKind::QUICKFIX),
+        edit: Some(single_file_edit(url, vec![edit])),
         is_preferred: Some(true),
         ..CodeAction::default()
     })

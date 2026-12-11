@@ -46,6 +46,9 @@ pub enum DiagnosticCode {
     UnsupportedAssignmentProperty,
     /// The target of an assignment is invalid.
     InvalidAssignmentTarget,
+    /// A compound assignment (`+=`, `-=`, `*=`) is used where it is not allowed
+    /// (inside `always`) or on a value whose type cannot be combined.
+    InvalidCompoundAssignment,
     /// A modifier value is invalid.
     InvalidModifierValue,
     /// An `always` block writes a property that is not animatable; the

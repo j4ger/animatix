@@ -208,6 +208,19 @@ mod tests {
         assert_eq!(translate("only-en").as_deref(), Some("English"));
     }
 
+    #[test]
+    fn array_slice_fixit_is_localized_in_both_catalogs() {
+        let english = Language::English
+            .format("diagnostic-parse-array-slice", None)
+            .expect("English array-slice diagnostic");
+        let chinese = Language::SimplifiedChinese
+            .format("diagnostic-parse-array-slice", None)
+            .expect("Simplified Chinese array-slice diagnostic");
+        assert!(english.contains("..="), "English fix-it suggests `..=`: {english}");
+        assert!(chinese.contains("..="), "Chinese fix-it suggests `..=`: {chinese}");
+        assert_ne!(english, chinese, "the Chinese catalog must translate the message");
+    }
+
     #[cfg(feature = "gui")]
     #[test]
     fn both_embedded_catalogs_are_valid_and_use_existing_language_keys() {

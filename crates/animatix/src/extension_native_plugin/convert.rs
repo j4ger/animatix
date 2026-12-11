@@ -631,5 +631,11 @@ pub(crate) fn easing_code(easing: crate::easing::Easing) -> u32 {
         Easing::Spring { .. } | Easing::SpringV0 { .. } | Easing::CubicBezier(_) => {
             NATIVE_EASING_UNSUPPORTED
         },
+        // Internal yoyo return-leg curves have no plugin ABI code.
+        Easing::BounceOut
+        | Easing::ElasticOut
+        | Easing::BackOut
+        | Easing::SpringOut { .. }
+        | Easing::SpringV0Out { .. } => NATIVE_EASING_UNSUPPORTED,
     }
 }

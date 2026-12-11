@@ -140,6 +140,19 @@ pub(crate) fn easing_to_expr(easing: crate::easing::Easing) -> Expr {
         Easing::CubicBezier([x1, y1, x2, y2]) => {
             call("cubic_bezier", vec![f64::from(x1), f64::from(y1), f64::from(x2), f64::from(y2)])
         },
+        // Mirror-only variants are produced by a yoyo return leg and never
+        // authored; render the curve they mirror if one reaches the AST layer.
+        Easing::BounceOut => Expr::Ident("bounce_in".to_string()),
+        Easing::ElasticOut => Expr::Ident("elastic".to_string()),
+        Easing::BackOut => Expr::Ident("back".to_string()),
+        Easing::SpringOut { damping, frequency } => {
+            call("spring", vec![f64::from(damping), f64::from(frequency)])
+        },
+        Easing::SpringV0Out {
+            damping,
+            frequency,
+            v0,
+        } => call("spring_v0", vec![f64::from(damping), f64::from(frequency), f64::from(v0)]),
     }
 }
 
@@ -206,6 +219,10 @@ pub(crate) struct BlockTimingDefaults {
     pub duration_ms: Option<f64>,
     pub delay_ms: Option<f64>,
     pub easing: Option<crate::easing::Easing>,
+    /// `[dur, yoyo]` on a keyframe header. Inherited only by assignments.
+    pub yoyo: bool,
+    /// `hold:` on a keyframe header. Inherited only by assignments.
+    pub hold_ms: Option<u64>,
 }
 
 impl BlockTimingDefaults {
@@ -214,12 +231,24 @@ impl BlockTimingDefaults {
             duration_ms: self.duration_ms.map(|ms| ms * rate),
             delay_ms: self.delay_ms.map(|ms| ms * rate),
             easing: self.easing,
+            // `yoyo` is a flag, not a time value: never scale it.
+            yoyo: self.yoyo,
+            hold_ms: self.hold_ms.map(|ms| (ms as f64 * rate).round() as u64),
         }
     }
 
     pub(crate) fn is_empty(self) -> bool {
-        self.duration_ms.is_none() && self.delay_ms.is_none() && self.easing.is_none()
+        self.duration_ms.is_none()
+            && self.delay_ms.is_none()
+            && self.easing.is_none()
+            && !self.yoyo
+            && self.hold_ms.is_none()
     }
+}
+
+/// A bare `yoyo` modifier (`Expr::Ident("yoyo")`) rather than an easing name.
+pub(crate) fn is_bare_yoyo(expr: &Expr) -> bool {
+    matches!(expr, Expr::Ident(name) if name == "yoyo")
 }
 
 /// Resolve a statically written duration expression to milliseconds.

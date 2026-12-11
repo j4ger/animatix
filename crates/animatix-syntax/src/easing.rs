@@ -45,6 +45,84 @@ pub enum Easing {
     },
     /// Custom cubic-bezier easing: `(p1x, p1y, p2x, p2y)` with P0=(0,0), P3=(1,1).
     CubicBezier([f32; 4]),
+    /// Time-mirror of [`Easing::Bounce`] (`1 - Bounce(1 - u)`). Produced only by
+    /// [`Easing::mirror`] for a yoyo return leg; not authored by name.
+    BounceOut,
+    /// Time-mirror of [`Easing::Elastic`]. Produced only by [`Easing::mirror`].
+    ElasticOut,
+    /// Time-mirror of [`Easing::Back`]. Produced only by [`Easing::mirror`].
+    BackOut,
+    /// Time-mirror of [`Easing::Spring`]. Produced only by [`Easing::mirror`].
+    SpringOut {
+        /// Exponential decay rate of the overshoot, in units of the segment.
+        damping: f32,
+        /// Oscillation rate, in radians over the segment.
+        frequency: f32,
+    },
+    /// Time-mirror of [`Easing::SpringV0`]. Produced only by [`Easing::mirror`].
+    SpringV0Out {
+        /// Exponential decay rate of the overshoot, in units of the segment.
+        damping: f32,
+        /// Oscillation rate, in radians over the segment.
+        frequency: f32,
+        /// Normalized initial scalar velocity projected onto the travel direction.
+        v0: f32,
+    },
+}
+
+impl Easing {
+    /// Apply this curve to a normalized `[0, 1]` progress value.
+    pub fn apply(self, progress: f32) -> f32 {
+        apply_easing(progress, self)
+    }
+
+    /// The time-mirrored curve: `mirror(E).apply(u) == 1 - E.apply(1 - u)`.
+    ///
+    /// A yoyo return leg replays the out leg backwards, so it needs the same
+    /// shape reflected through `(u, v) -> (1 - u, 1 - v)`. Curves with a named
+    /// counterpart swap to it; the asymmetric overshoot curves get an
+    /// internal `*Out` variant so the reflection is exact rather than an
+    /// approximation.
+    pub fn mirror(self) -> Self {
+        match self {
+            Easing::Linear => Easing::Linear,
+            Easing::EaseIn => Easing::EaseOut,
+            Easing::EaseOut => Easing::EaseIn,
+            Easing::EaseInOut => Easing::EaseInOut,
+            Easing::Bounce => Easing::BounceOut,
+            Easing::BounceOut => Easing::Bounce,
+            Easing::Elastic => Easing::ElasticOut,
+            Easing::ElasticOut => Easing::Elastic,
+            Easing::Back => Easing::BackOut,
+            Easing::BackOut => Easing::Back,
+            Easing::Expo => Easing::ExpoOut,
+            Easing::ExpoOut => Easing::Expo,
+            Easing::ExpoInOut => Easing::ExpoInOut,
+            Easing::Spring { damping, frequency } => Easing::SpringOut { damping, frequency },
+            Easing::SpringOut { damping, frequency } => Easing::Spring { damping, frequency },
+            Easing::SpringV0 {
+                damping,
+                frequency,
+                v0,
+            } => Easing::SpringV0Out {
+                damping,
+                frequency,
+                v0,
+            },
+            Easing::SpringV0Out {
+                damping,
+                frequency,
+                v0,
+            } => Easing::SpringV0 {
+                damping,
+                frequency,
+                v0,
+            },
+            Easing::CubicBezier([x1, y1, x2, y2]) => {
+                Easing::CubicBezier([1.0 - x2, 1.0 - y2, 1.0 - x1, 1.0 - y1])
+            },
+        }
+    }
 }
 
 /// Registry of canonical easing names and human-readable labels, used for editor
@@ -169,6 +247,27 @@ pub fn apply_easing(progress: f32, easing: Easing) -> f32 {
             }
         },
         Easing::CubicBezier(cp) => evaluate_cubic_bezier(t, cp),
+        // Mirror-only variants: `1 - base(1 - t)`, exact by construction.
+        Easing::BounceOut => 1.0 - apply_easing(1.0 - t, Easing::Bounce),
+        Easing::ElasticOut => 1.0 - apply_easing(1.0 - t, Easing::Elastic),
+        Easing::BackOut => 1.0 - apply_easing(1.0 - t, Easing::Back),
+        Easing::SpringOut { damping, frequency } => {
+            1.0 - apply_easing(1.0 - t, Easing::Spring { damping, frequency })
+        },
+        Easing::SpringV0Out {
+            damping,
+            frequency,
+            v0,
+        } => {
+            1.0 - apply_easing(
+                1.0 - t,
+                Easing::SpringV0 {
+                    damping,
+                    frequency,
+                    v0,
+                },
+            )
+        },
     }
 }
 
@@ -245,6 +344,25 @@ pub fn easing_derivative(progress: f32, easing: Easing) -> f32 {
                 1.0
             }
         },
+        // Mirror-only variants: `d/du [1 - E(1-u)] = E'(1-u)`.
+        Easing::BounceOut => easing_derivative(1.0 - t, Easing::Bounce),
+        Easing::ElasticOut => easing_derivative(1.0 - t, Easing::Elastic),
+        Easing::BackOut => easing_derivative(1.0 - t, Easing::Back),
+        Easing::SpringOut { damping, frequency } => {
+            easing_derivative(1.0 - t, Easing::Spring { damping, frequency })
+        },
+        Easing::SpringV0Out {
+            damping,
+            frequency,
+            v0,
+        } => easing_derivative(
+            1.0 - t,
+            Easing::SpringV0 {
+                damping,
+                frequency,
+                v0,
+            },
+        ),
     }
 }
 
@@ -439,6 +557,17 @@ pub fn easing_source_form(easing: Easing) -> String {
             v0,
         } => format!("spring_v0({damping}, {frequency}, {v0})"),
         Easing::CubicBezier(cp) => format_cubic_bezier(cp),
+        // `*Out` variants are produced only by `mirror()` for a yoyo return
+        // leg; they have no authored name, so render the curve they mirror.
+        Easing::BounceOut => "bounce_in".to_string(),
+        Easing::ElasticOut => "elastic".to_string(),
+        Easing::BackOut => "back".to_string(),
+        Easing::SpringOut { damping, frequency } => format!("spring({damping}, {frequency})"),
+        Easing::SpringV0Out {
+            damping,
+            frequency,
+            v0,
+        } => format!("spring_v0({damping}, {frequency}, {v0})"),
     }
 }
 
@@ -558,6 +687,56 @@ mod tests {
             parse_easing_call("cubic_bezier", &[0.16, 1.0, 0.3, 1.0]),
             Some(Easing::CubicBezier([0.16, 1.0, 0.3, 1.0]))
         );
+    }
+
+    /// The yoyo return leg replays the out leg backwards, so every curve's
+    /// mirror must satisfy `mirror(E)(u) == 1 - E(1 - u)` exactly.
+    #[test]
+    fn mirror_reflects_every_curve() {
+        let curves = [
+            Easing::Linear,
+            Easing::EaseIn,
+            Easing::EaseOut,
+            Easing::EaseInOut,
+            Easing::Bounce,
+            Easing::Elastic,
+            Easing::Back,
+            Easing::Expo,
+            Easing::ExpoOut,
+            Easing::ExpoInOut,
+            Easing::Spring {
+                damping: DEFAULT_SPRING[0],
+                frequency: DEFAULT_SPRING[1],
+            },
+            Easing::SpringV0 {
+                damping: 6.0,
+                frequency: 9.0,
+                v0: 1.5,
+            },
+            Easing::CubicBezier([0.16, 1.0, 0.3, 1.0]),
+        ];
+        for easing in curves {
+            let mirrored = easing.mirror();
+            for step in 0..=10 {
+                let u = step as f32 / 10.0;
+                let expected = 1.0 - apply_easing(1.0 - u, easing);
+                let actual = mirrored.apply(u);
+                assert!(
+                    (actual - expected).abs() < 2e-3,
+                    "{easing:?} mirror at u={u}: expected {expected}, got {actual}"
+                );
+            }
+            // Mirroring twice returns the original curve (up to f32 rounding
+            // in the reflected cubic-bezier control points).
+            let round_trip = mirrored.mirror();
+            for step in 0..=10 {
+                let u = step as f32 / 10.0;
+                assert!(
+                    (round_trip.apply(u) - easing.apply(u)).abs() < 2e-3,
+                    "double mirror of {easing:?} at u={u}"
+                );
+            }
+        }
     }
 
     #[test]

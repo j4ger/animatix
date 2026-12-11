@@ -127,14 +127,16 @@ impl<'a> TypeEnv<'a> {
         }
     }
 
-    fn resolve_direct_target_type(&self, target: &[TargetSegment]) -> Option<String> {
+    pub(super) fn resolve_direct_target_type(&self, target: &[TargetSegment]) -> Option<String> {
         if target.len() == 1 {
             let seg = &target[0];
             let base = match seg {
                 TargetSegment::Static(s) => {
                     crate::ast::is_array_member_label(s).unwrap_or(s.as_str())
                 },
-                TargetSegment::Indexed { base, .. } => base.as_str(),
+                TargetSegment::Indexed { base, .. }
+                | TargetSegment::Wildcard { base }
+                | TargetSegment::Slice { base, .. } => base.as_str(),
             };
             return self.labels.get(base).cloned();
         }
@@ -145,7 +147,9 @@ impl<'a> TypeEnv<'a> {
                 TargetSegment::Static(s) => {
                     crate::ast::is_array_member_label(s).unwrap_or(s.as_str())
                 },
-                TargetSegment::Indexed { base, .. } => base.as_str(),
+                TargetSegment::Indexed { base, .. }
+                | TargetSegment::Wildcard { base }
+                | TargetSegment::Slice { base, .. } => base.as_str(),
             };
             let ty = self.typed.lookup_ident(base)?;
             unwrap_indexed_type(first, ty)
@@ -155,7 +159,9 @@ impl<'a> TypeEnv<'a> {
                 TargetSegment::Static(s) => {
                     crate::ast::is_array_member_label(s).unwrap_or(s.as_str())
                 },
-                TargetSegment::Indexed { base, .. } => base.as_str(),
+                TargetSegment::Indexed { base, .. }
+                | TargetSegment::Wildcard { base }
+                | TargetSegment::Slice { base, .. } => base.as_str(),
             };
             let next = self.typed.lookup_property(&current, name)?;
             current = unwrap_indexed_type(seg, next);
@@ -277,8 +283,12 @@ impl<'a> TypeEnv<'a> {
 }
 
 fn unwrap_indexed_type(seg: &TargetSegment, ty: TypedType) -> TypedType {
-    let is_indexed = matches!(seg, TargetSegment::Indexed { .. })
-        || matches!(seg, TargetSegment::Static(s) if crate::ast::is_array_member_label(s).is_some());
+    let is_indexed = matches!(
+        seg,
+        TargetSegment::Indexed { .. }
+            | TargetSegment::Wildcard { .. }
+            | TargetSegment::Slice { .. }
+    ) || matches!(seg, TargetSegment::Static(s) if crate::ast::is_array_member_label(s).is_some());
     if is_indexed && let TypedType::List(inner) = ty {
         *inner
     } else {

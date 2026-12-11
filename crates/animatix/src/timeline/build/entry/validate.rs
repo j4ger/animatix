@@ -534,6 +534,10 @@ pub(super) fn validate_reveals(timeline: &Timeline, diagnostics: &mut Vec<Diagno
     // An ancestor reveals descendants only when opacity rises from zero.
     // A constant visible container must not mask warnings for hidden Graph children.
     let parent_of = timeline.parent_of();
+    // An `always` block writing `opacity` reveals a pre-`#0s` actor at frame
+    // time, where the build-time track scan cannot see it.
+    let modifier_opacity =
+        crate::timeline::scene_stats::ModifierOpacityWrites::collect(&timeline.modifier_programs);
     let opacity_reveals = |pt: &crate::timeline::PropertyTrack<f32>| -> bool {
         let mut saw_zero_at: Option<u64> = None;
         for (t, (v, _)) in pt.keyframes.iter() {
@@ -570,6 +574,7 @@ pub(super) fn validate_reveals(timeline: &Timeline, diagnostics: &mut Vec<Diagno
         }
         if is_generated_sub(label)
             || revealed_via_ancestor(label)
+            || modifier_opacity.covers(label)
             || timeline.world.style(id).opacity.as_ref().is_some_and(opacity_reveals)
         {
             continue;
@@ -843,9 +848,12 @@ fn indexed_write_actor_type<'a>(
         let mut parts = label.split('.');
         let matches_target = target.iter().all(|segment| match (segment, parts.next()) {
             (TargetSegment::Static(expected), Some(part)) => expected == part,
-            (TargetSegment::Indexed { base, .. }, Some(part)) => {
-                crate::ast::is_array_member_label(part) == Some(base.as_str())
-            },
+            (
+                TargetSegment::Indexed { base, .. }
+                | TargetSegment::Wildcard { base }
+                | TargetSegment::Slice { base, .. },
+                Some(part),
+            ) => crate::ast::is_array_member_label(part) == Some(base.as_str()),
             (_, None) => false,
         });
         (matches_target && parts.next().is_none()).then(|| world.actor_type(id))

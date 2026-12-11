@@ -120,6 +120,57 @@ fn tokenizes_operators_and_punct() {
 }
 
 #[test]
+fn tokenizes_compound_assignment_operators() {
+    let tokens = tokenize("a += 1 b -= 2 c *= 3");
+    let kinds: Vec<TokenKind> = tokens.into_iter().map(|t| t.kind).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            TokenKind::Ident("a".into()),
+            TokenKind::PlusAssign,
+            TokenKind::Number(1.0),
+            TokenKind::Ident("b".into()),
+            TokenKind::MinusAssign,
+            TokenKind::Number(2.0),
+            TokenKind::Ident("c".into()),
+            TokenKind::StarAssign,
+            TokenKind::Number(3.0),
+        ]
+    );
+}
+
+#[test]
+fn thin_arrow_keeps_priority_over_minus_assign() {
+    let tokens = tokenize("-> -= + += -");
+    let kinds: Vec<TokenKind> = tokens.into_iter().map(|t| t.kind).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            TokenKind::ThinArrow,
+            TokenKind::MinusAssign,
+            TokenKind::Plus,
+            TokenKind::PlusAssign,
+            TokenKind::Minus,
+        ],
+        "the two-byte operators must not be split into unary +/- and `=`"
+    );
+}
+
+#[test]
+fn hex_color_is_lexed_after_compound_assignment() {
+    let tokens = tokenize("tint += #fff");
+    let kinds: Vec<TokenKind> = tokens.into_iter().map(|t| t.kind).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            TokenKind::Ident("tint".into()),
+            TokenKind::PlusAssign,
+            TokenKind::HexColor("fff".into()),
+        ]
+    );
+}
+
+#[test]
 fn tokenizes_math_shorthand() {
     let tokens = tokenize("$$ x^2 + y^2 $$");
     assert_eq!(tokens[0].kind, TokenKind::Math("x^2 + y^2".to_string()));

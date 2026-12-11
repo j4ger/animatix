@@ -66,6 +66,26 @@ fn expand_time(
     }
 }
 
+fn expand_target_segment(
+    segment: &TargetSegment,
+    components: &HashMap<String, ComponentEntry>,
+    ctx: &mut ExpansionCtx,
+) -> TargetSegment {
+    match segment {
+        TargetSegment::Static(label) => TargetSegment::Static(label.clone()),
+        TargetSegment::Indexed { base, index } => TargetSegment::Indexed {
+            base: base.clone(),
+            index: Box::new(expand_expr(index, components, ctx)),
+        },
+        TargetSegment::Wildcard { base } => TargetSegment::Wildcard { base: base.clone() },
+        TargetSegment::Slice { base, start, end } => TargetSegment::Slice {
+            base: base.clone(),
+            start: Box::new(expand_expr(start, components, ctx)),
+            end: Box::new(expand_expr(end, components, ctx)),
+        },
+    }
+}
+
 fn expand_modifiers(
     modifiers: &[Modifier],
     components: &HashMap<String, ComponentEntry>,
@@ -379,13 +399,7 @@ impl<'a> StmtExpander<'a> {
             } => self.output.push(Stmt::ReactiveBinding {
                 target: target
                     .iter()
-                    .map(|segment| match segment {
-                        TargetSegment::Static(label) => TargetSegment::Static(label.clone()),
-                        TargetSegment::Indexed { base, index } => TargetSegment::Indexed {
-                            base: base.clone(),
-                            index: Box::new(expand_expr(index, self.components, self.ctx)),
-                        },
-                    })
+                    .map(|segment| expand_target_segment(segment, self.components, self.ctx))
                     .collect(),
                 property: property.clone(),
                 value: expand_expr(value, self.components, self.ctx),
@@ -414,14 +428,8 @@ impl<'a> StmtExpander<'a> {
                     let mut expand_segments = |segments: &[TargetSegment]| -> Vec<TargetSegment> {
                         segments
                             .iter()
-                            .map(|segment| match segment {
-                                TargetSegment::Static(label) => {
-                                    TargetSegment::Static(label.clone())
-                                },
-                                TargetSegment::Indexed { base, index } => TargetSegment::Indexed {
-                                    base: base.clone(),
-                                    index: Box::new(expand_expr(index, self.components, self.ctx)),
-                                },
+                            .map(|segment| {
+                                expand_target_segment(segment, self.components, self.ctx)
                             })
                             .collect()
                     };
@@ -474,6 +482,7 @@ impl<'a> StmtExpander<'a> {
             Stmt::Assignment {
                 target,
                 property,
+                op,
                 value,
                 modifiers,
                 easing,
@@ -482,15 +491,10 @@ impl<'a> StmtExpander<'a> {
             } => self.output.push(Stmt::Assignment {
                 target: target
                     .iter()
-                    .map(|segment| match segment {
-                        TargetSegment::Static(label) => TargetSegment::Static(label.clone()),
-                        TargetSegment::Indexed { base, index } => TargetSegment::Indexed {
-                            base: base.clone(),
-                            index: Box::new(expand_expr(index, self.components, self.ctx)),
-                        },
-                    })
+                    .map(|segment| expand_target_segment(segment, self.components, self.ctx))
                     .collect(),
                 property: property.clone(),
+                op: *op,
                 value: expand_expr(value, self.components, self.ctx),
                 modifiers: modifiers
                     .iter()

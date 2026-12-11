@@ -115,6 +115,29 @@ fn r5_2_relative_layout_tracks_symbol_references_and_allows_gap() {
 }
 
 #[test]
+fn array_slice_fixit_reports_array_slice_syntax_code_and_span() {
+    for (label, source) in [
+        ("python slice", "#0s\nbox: Rect((10, 10))\nbox[0:4].opacity = 1\n"),
+        ("half-open slice", "#0s\nbox: Rect((10, 10))\nbox[0..4].opacity = 1\n"),
+    ] {
+        let diags = Analyzer::new(source).diagnostics();
+        let diag = diags
+            .iter()
+            .find(|d| d.code.as_deref() == Some("array-slice-syntax"))
+            .unwrap_or_else(|| {
+                panic!("{label}: expected array-slice-syntax diagnostic: {diags:?}")
+            });
+        assert_eq!(diag.severity, DiagnosticSeverity::Error, "{label}");
+        assert_eq!(diag.line, 2, "{label}");
+        assert!(
+            diag.message.contains("..="),
+            "{label}: the fix-it must suggest inclusive range syntax: {}",
+            diag.message
+        );
+    }
+}
+
+#[test]
 fn r6_bracket_list_diagnostic_reports_exact_code_and_span() {
     let source = "let nums = [1, 2, 3]\n#0s\na: Text(\"{nums}\")\n";
     let diags = Analyzer::new(source).diagnostics();
@@ -131,5 +154,44 @@ fn r6_bracket_list_diagnostic_reports_exact_code_and_span() {
         diag.message.contains("{...}"),
         "diagnostic message should guide author to '{{...}}': {}",
         diag.message
+    );
+}
+
+#[test]
+fn array_broadcast_targets_typecheck_cleanly() {
+    let source = r#"
+let mid = 2
+#0s
+  for i in {0, 1, 2, 3} {
+    sorted[i]: Rect((10, 10)), at: (i * 40, 100), opacity: 1
+  }
+  sorted[*].opacity = 1 [0.4s]
+  box[0..=mid].scale = 0.95 [0.3s]
+"#;
+    let diags = Analyzer::new(source).diagnostics();
+    let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+    assert!(
+        errors.is_empty(),
+        "wildcard and slice broadcast targets must typecheck without false errors: {errors:?}"
+    );
+}
+
+#[test]
+fn always_rejects_broadcast_array_targets() {
+    let source = r#"
+#0s
+  for i in {0, 1} {
+    box[i]: Rect((10, 10)), at: (i * 40, 100)
+  }
+always {
+  box[*].opacity = 1
+}
+"#;
+    let diags = Analyzer::new(source).diagnostics();
+    assert!(
+        diags.iter().any(|d| d.is_error()
+            && d.code.as_deref() == Some("invalid-assignment-target")
+            && d.message.contains("broadcasts")),
+        "`always` must reject a `[*]` broadcast target: {diags:?}"
     );
 }

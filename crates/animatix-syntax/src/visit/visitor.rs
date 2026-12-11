@@ -31,6 +31,21 @@ pub trait AstVisitor<'ast> {
     }
 }
 
+/// Walk the expression children of a target segment (`[...]` payloads).
+fn visit_target_segment<'ast, V: AstVisitor<'ast> + ?Sized>(
+    visitor: &mut V,
+    segment: &'ast TargetSegment,
+) {
+    match segment {
+        TargetSegment::Static(_) | TargetSegment::Wildcard { .. } => {},
+        TargetSegment::Indexed { index, .. } => visitor.visit_expr(index),
+        TargetSegment::Slice { start, end, .. } => {
+            visitor.visit_expr(start);
+            visitor.visit_expr(end);
+        },
+    }
+}
+
 /// Recursively walk child nodes of a [`Stmt`].
 pub fn walk_stmt<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, stmt: &'ast Stmt) {
     match stmt {
@@ -91,9 +106,7 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, stmt: &'as
             ..
         } => {
             for seg in target {
-                if let TargetSegment::Indexed { index, .. } = seg {
-                    visitor.visit_expr(index);
-                }
+                visit_target_segment(visitor, seg);
             }
             visitor.visit_expr(value);
             for modifier in modifiers {
@@ -129,17 +142,13 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, stmt: &'as
         },
         Stmt::ReactiveBinding { target, value, .. } => {
             for seg in target {
-                if let TargetSegment::Indexed { index, .. } = seg {
-                    visitor.visit_expr(index);
-                }
+                visit_target_segment(visitor, seg);
             }
             visitor.visit_expr(value);
         },
         Stmt::PublicProp { target, owner, .. } => {
             for seg in target.iter().chain(owner.iter()) {
-                if let TargetSegment::Indexed { index, .. } = seg {
-                    visitor.visit_expr(index);
-                }
+                visit_target_segment(visitor, seg);
             }
         },
         Stmt::Conditional {

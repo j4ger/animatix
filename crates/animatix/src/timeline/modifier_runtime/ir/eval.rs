@@ -587,12 +587,18 @@ fn evaluate_argument(
         return Ok(Value::Color(color));
     }
     match (expected, expression) {
-        (Some(T::Actor), CompiledExpr::LoadEnv(label)) => {
+        (Some(expected), CompiledExpr::LoadEnv(label)) if argument_accepts_actor(expected) => {
+            if actor_list_element(expected).is_some()
+                && let Ok(Value::List(items)) = load_env(label, env)
+            {
+                return Ok(Value::List(items));
+            }
             return actor_reference_value(label, env);
         },
-        (Some(T::List(inner)), CompiledExpr::MakeList(items))
-            if matches!(inner.as_ref(), T::Actor) =>
+        (Some(expected), CompiledExpr::MakeList(items))
+            if actor_list_element(expected).is_some() =>
         {
+            let inner = actor_list_element(expected).expect("guard checked");
             let items = items
                 .iter()
                 .map(|item| evaluate_argument(item, Some(inner), env, geometry))
@@ -628,6 +634,29 @@ fn argument_accepts_color(ty: &animatix_core::callable::CallableType) -> bool {
         T::Color => true,
         T::Union(types) => types.iter().any(argument_accepts_color),
         _ => false, // Other parameter kinds do not interpret color literals.
+    }
+}
+
+/// Whether a parameter accepts an actor reference, directly or through a union
+/// such as the timeline `Actor | List<Actor>` target contract.
+fn argument_accepts_actor(ty: &animatix_core::callable::CallableType) -> bool {
+    use animatix_core::callable::CallableType as T;
+    match ty {
+        T::Actor => true,
+        T::Union(types) => types.iter().any(argument_accepts_actor),
+        _ => false, // Other parameter kinds are not actor references.
+    }
+}
+
+/// The element type of an accepted actor list, if the parameter takes one.
+fn actor_list_element(
+    ty: &animatix_core::callable::CallableType,
+) -> Option<&animatix_core::callable::CallableType> {
+    use animatix_core::callable::CallableType as T;
+    match ty {
+        T::List(inner) if matches!(inner.as_ref(), T::Actor) => Some(inner),
+        T::Union(types) => types.iter().find_map(actor_list_element),
+        _ => None, // Other parameter kinds do not take an actor list.
     }
 }
 

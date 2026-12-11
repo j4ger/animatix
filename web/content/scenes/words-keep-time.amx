@@ -12,7 +12,7 @@ let column_offset = (panel_size[0] + panel_gap) / 2
 let inset = 40
 let field_width = panel_size[0] - 2 * inset
 let notice_face = surface.secondary
-let clear_face = rgba(notice_face[0], notice_face[1], notice_face[2], 0)
+let clear_face = with_alpha(notice_face, 0)
 
 component NoticeField(label: Str, detail: Str) {
   field: Col, size: (field_width, auto), gap: theme.gap * 0.3, align: "start" {
@@ -35,6 +35,8 @@ component NoticeField(label: Str, detail: Str) {
   notice: Panel, size: panel_size, anchor: center, offset: (column_offset, 0),
     align: "start", inset: inset, face: clear_face, border_width: 0 {
     @content {
+      // A field is a Col: fade_in ramps the group and its text together. The
+      // zero seed supplies the group's half of that ramp, so it is not redundant.
       for entry, i in {{"What changes", impact}, {"When", window}, {"Still available", available}} {
         field[i]: NoticeField(entry[0], entry[1]), opacity: 0
       }

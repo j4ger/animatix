@@ -1,12 +1,12 @@
 // Shared layout and components. Import this file into an existing scene to reuse them.
-pub fn unit() -> Num { min(scene_width, scene_height) / 720 }
-pub fn content_width() -> Num { scene_width - 2 * theme.margin }
-pub fn stacked() -> Bool { scene_width < 1.25 * scene_height }
+pub fn unit() -> Num { min(w, h) / 720 }
+pub fn content_width() -> Num { w - 2 * theme.margin }
+pub fn stacked() -> Bool { w < 1.25 * h }
 
-pub fn tall() -> Bool { scene_height > 1.25 * scene_width }
+pub fn tall() -> Bool { h > 1.25 * w }
 pub fn figure_top() -> Num { theme.margin + (if tall() { 207 } else { 184 }) * unit() }
 pub fn takeaway_y() -> Num {
-  scene_height - theme.margin - (if tall() { 65 } else { 35 }) * unit()
+  h - theme.margin - (if tall() { 65 } else { 35 }) * unit()
 }
 pub fn figure_gap() -> Num { theme.gap }
 pub fn notes_width() -> Num { min(content_width() * 0.36, 360 * unit()) }
@@ -15,22 +15,23 @@ pub fn figure_width(with_notes: Bool) -> Num {
   if with_notes && !stacked() { content_width() - notes_width() - figure_gap() } else { content_width() }
 }
 pub fn figure_height(with_notes: Bool) -> Num {
-  scene_height - figure_top() - theme.margin - (if tall() { 160 } else { 122 }) * unit()
+  h - figure_top() - theme.margin - (if tall() { 160 } else { 122 }) * unit()
     - (if stacked() && with_notes { notes_height() + figure_gap() } else { 0 })
 }
 
 // The backdrop owns the stage fill. Its gradient uses normalized coordinates.
 pub component Backdrop(tint: Color = surface.secondary, center: Vec2 = (0.30, 0.30), strength: Num = 0.45,
   radius: Num = 0.9) {
-  floor: Rect, size: (scene_width, scene_height), anchor: scene.center, opacity: 1, legend: false,
+  // `center` is a component parameter here, so the builtin scene midpoint stays `scene.center`.
+  floor: Rect, size: (w, h), anchor: scene.center, opacity: 1, legend: false,
     fill_gradient: radial(center, radius, {lerp_color(scene.background, tint, clamp(strength, 0, 1)), scene.background})
 }
 
 // Place above the backdrop and behind the content. Animate light.at to move
 // the glow relative to its instance.
 pub component FocusWash(tint: Color = accent.primary, strength: Num = 0.08, reach: Vec2 = (0.74, 1.08)) {
-  light: Ellipse, size: (scene_width * reach[0], scene_height * reach[1]),
-    at: (scene_width / 2, scene_height / 2), opacity: clamp(strength, 0, 1), legend: false,
+  light: Ellipse, size: (w * reach[0], h * reach[1]),
+    at: center, opacity: clamp(strength, 0, 1), legend: false,
     fill_gradient: radial((0.5, 0.5), 0.48, {
       (0%, rgba(tint[0], tint[1], tint[2], tint[3])),
       (40%, rgba(tint[0], tint[1], tint[2], tint[3] * 0.55)),
@@ -113,7 +114,7 @@ pub component MetricCard(label: Str, value: Str, detail: Str, width: Num, height
 }
 
 pub component SceneCaption(text: Str, level: Str = roles::body, plate: Bool = false,
-  placement: Vec2 = (scene_width / 2, takeaway_y())) {
+  placement: Vec2 = (w / 2, takeaway_y())) {
   pub default self.caption.text
   pub fn enter(motion: Str = "subtle") {
     return #{ soft_entrance(self.caption, motion: motion) }
@@ -181,7 +182,7 @@ pub component ExplainerLayout(eyebrow: Str, heading: Str, takeaway: Str, with_no
       figure_placeholder: Text, text: "Add a figure to this slot", role: roles::note
     }
     notes: Group, at: (
-      if stacked() { scene_width / 2 } else { scene_width - theme.margin - notes_width() / 2 },
+      if stacked() { w / 2 } else { w - theme.margin - notes_width() / 2 },
       if stacked() {
         figure_top() + figure_height(with_notes) + figure_gap() + notes_height() / 2
       } else {

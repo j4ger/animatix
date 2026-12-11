@@ -14,6 +14,40 @@ pub struct EllipsePrimitive;
 /// Singleton instance of `EllipsePrimitive`.
 pub const ELLIPSE: EllipsePrimitive = EllipsePrimitive;
 
+/// A percentage radius is a fraction of a canvas axis in pixels.
+///
+/// `radius` is a scalar half-extent, so it uses the shorter canvas axis;
+/// `radius_x`/`radius_y` use the canvas width/height they map to.
+fn radius_percent_basis(name: &str, env: &Environment) -> f64 {
+    let canvas = SceneDimensions::default();
+    let axis = |key: &str, fallback: u32| match env.get(key) {
+        Some(Value::Num(value)) if value.is_finite() && value > 0.0 => value,
+        _ => f64::from(fallback),
+    };
+    let width = axis("scene_width", canvas.width);
+    let height = axis("scene_height", canvas.height);
+    match name {
+        "radius_x" => width,
+        "radius_y" => height,
+        _ => width.min(height),
+    }
+}
+
+/// A bare percentage radius expressed in canvas pixels.
+///
+/// The expression VM evaluates `5%` as `0.05`, which would make a circle
+/// sub-pixel sized. Only a bare literal (`5%` or the quoted `"5%"` spelling) is
+/// a canvas share; composite expressions such as `0.05 * w` keep their ordinary
+/// numeric meaning.
+fn resolve_percent_radius(value: &Expr, basis: f64) -> Option<Expr> {
+    let pct = match value {
+        Expr::Percent(pct) => *pct,
+        Expr::Str(text) => text.trim().strip_suffix('%')?.trim().parse::<f64>().ok()?,
+        _ => return None,
+    };
+    Some(Expr::Num(pct / 100.0 * basis))
+}
+
 impl Primitive for EllipsePrimitive {
     fn type_name(&self) -> &str {
         "Ellipse"
@@ -54,6 +88,11 @@ impl Primitive for EllipsePrimitive {
         let VectorShapeState::Ellipse(ellipse) = state else {
             return false;
         };
+        if !matches!(name, "radius" | "radius_x" | "radius_y") {
+            return false;
+        }
+        let resolved = resolve_percent_radius(value, radius_percent_basis(name, env));
+        let value = resolved.as_ref().unwrap_or(value);
         match name {
             "radius" => {
                 let v = evaluate_expr_with_lookup_diagnostic(value, env, diagnostics, subject)
@@ -74,7 +113,7 @@ impl Primitive for EllipsePrimitive {
                 ellipse.size[1] = v.as_num() as f32;
                 true
             },
-            _ => false,
+            _ => false, // Only the three radius properties reach this block.
         }
     }
 }

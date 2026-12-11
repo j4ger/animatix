@@ -206,6 +206,36 @@ pub(super) fn collect_plan_actor_roots(plan: &TimelinePlan) -> Vec<String> {
     roots
 }
 
+/// Append every actor label in a `target`/`targets` list value, rejecting a
+/// non-actor element so a malformed batch never silently drops a target.
+fn extend_target_list(
+    targets: &mut Vec<String>,
+    name: &str,
+    value: &Value,
+    span: Option<Span>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> bool {
+    let Value::List(items) = value else {
+        diagnostics.push(plan_timing_error(
+            &format!("'{name}' expects a list of actors, got {value:?}"),
+            span,
+        ));
+        return false;
+    };
+    for item in items.iter() {
+        if let Value::ActorRef(actor) = item {
+            targets.push(actor.label().to_string());
+        } else {
+            diagnostics.push(plan_timing_error(
+                &format!("'{name}' contains a non-actor value {item:?}"),
+                span,
+            ));
+            return false;
+        }
+    }
+    true
+}
+
 pub(super) fn builtin_invocation(
     call: &BoundBuiltinCall,
     rate: f64,
@@ -216,7 +246,25 @@ pub(super) fn builtin_invocation(
     let mut modifiers = Vec::new();
     for (name, value) in &call.args {
         match name.as_str() {
-            "target" | "a" | "b" => {
+            "target" => match value {
+                Value::ActorRef(actor) => targets.push(actor.label().to_string()),
+                Value::List(_) => {
+                    if !extend_target_list(&mut targets, name, value, span, diagnostics) {
+                        return None;
+                    }
+                },
+                Value::Null => {},
+                other => {
+                    diagnostics.push(plan_timing_error(
+                        &format!(
+                            "'target' expects an actor reference or a list of actor references, got {other:?}"
+                        ),
+                        span,
+                    ));
+                    return None;
+                },
+            },
+            "a" | "b" => {
                 if let Value::ActorRef(actor) = value {
                     targets.push(actor.label().to_string());
                 } else if !matches!(value, Value::Null) {
@@ -257,17 +305,9 @@ pub(super) fn builtin_invocation(
                 });
             },
             "targets" => match value {
-                Value::List(items) => {
-                    for item in items.iter() {
-                        if let Value::ActorRef(actor) = item {
-                            targets.push(actor.label().to_string());
-                        } else {
-                            diagnostics.push(plan_timing_error(
-                                &format!("'targets' contains a non-actor value {item:?}"),
-                                span,
-                            ));
-                            return None;
-                        }
+                Value::List(_) => {
+                    if !extend_target_list(&mut targets, name, value, span, diagnostics) {
+                        return None;
                     }
                 },
                 Value::Null => {},
@@ -481,6 +521,7 @@ impl AstFolder for LocalClockFolder {
                     .map(|segment| self.fold_target_segment(segment))
                     .collect(),
                 property,
+                op: crate::ast::AssignOp::Set,
                 value: self.fold_expr(value),
                 modifiers: Vec::new(),
                 easing: None,

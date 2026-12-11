@@ -85,7 +85,12 @@ impl<'a> TypeEnv<'a> {
         } else {
             self.typed.lookup_ident(label.label_str()).and_then(|ty| {
                 let receiver = match (label, ty) {
-                    (TargetSegment::Indexed { .. }, typing::Type::List(element)) => *element,
+                    (
+                        TargetSegment::Indexed { .. }
+                        | TargetSegment::Wildcard { .. }
+                        | TargetSegment::Slice { .. },
+                        typing::Type::List(element),
+                    ) => *element,
                     (_, ty) => ty,
                 };
                 let property = if matches!(receiver, typing::Type::Actor(_)) {

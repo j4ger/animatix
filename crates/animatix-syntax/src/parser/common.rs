@@ -112,22 +112,71 @@ pub(crate) fn dotted_ident_occ<'src>(
 
 // Indexed dotted identifier parser (for targets/assignments)
 
+/// One parsed `[ ... ]` suffix on a target segment.
+#[derive(Clone)]
+enum TargetIndex {
+    /// `[expr]`
+    Single(Expr),
+    /// `[*]`
+    Wildcard,
+    /// `[start..=end]`
+    Slice(Expr, Expr),
+}
+
 /// Parse a dotted path where each segment may carry a static integer array
-/// index or a runtime index expression, returning `(segment, was_indexed)`.
+/// index, a runtime index expression, a `[*]` wildcard or a `[start..=end]`
+/// inclusive slice, returning `(segment, was_indexed)`.
 pub(crate) fn indexed_dotted_ident_with_meta<'src>(
     expr: ExprParser<'src>,
 ) -> impl Parser<'src, StrInput<'src>, Vec<(TargetSegment, bool)>, ParserExtra<'src>> + Clone {
+    let index_value = expr;
+    let wildcard = token_parser::punct(crate::token::TokenKind::Star)
+        .then_ignore(token_parser::punct(crate::token::TokenKind::RBracket))
+        .to(TargetIndex::Wildcard);
+    let slice = index_value
+        .clone()
+        .then_ignore(token_parser::punct(crate::token::TokenKind::RangeInclusive))
+        .then(index_value.clone())
+        .then_ignore(token_parser::punct(crate::token::TokenKind::RBracket))
+        .map(|(start, end)| TargetIndex::Slice(start, end));
+    // Python-style `[start:end]` and half-open `[start..end]` are not the
+    // supported slice syntax; diagnose them with a fix-it but recover as an
+    // inclusive slice so one mistake yields one diagnostic.
+    let fixit_separator = choice((
+        token_parser::punct(crate::token::TokenKind::Colon).to(()),
+        token_parser::punct(crate::token::TokenKind::Dot)
+            .then(token_parser::punct(crate::token::TokenKind::Dot))
+            .to(()),
+    ));
+    let fixit = index_value
+        .clone()
+        .then(fixit_separator)
+        .then(index_value.clone())
+        .then_ignore(token_parser::punct(crate::token::TokenKind::RBracket))
+        .validate(|((start, ()), end), extra, emitter| {
+            emitter.emit(super::error::rule_error(
+                extra.span(),
+                "diagnostic-parse-array-slice",
+                "Animatix array slices use inclusive range syntax `arr[start..=end]`; \
+                 replace `:` or `..` with `..=` (e.g. `arr[0..=3]`)",
+                None,
+            ));
+            TargetIndex::Slice(start, end)
+        });
+    let single = index_value
+        .then_ignore(token_parser::punct(crate::token::TokenKind::RBracket))
+        .map(TargetIndex::Single);
+
+    let index = token_parser::punct(crate::token::TokenKind::LBracket)
+        .ignore_then(choice((wildcard, slice, fixit, single)))
+        .or_not();
+
     let segment = ident()
         .map_with(|name, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
             (name, extra.span())
         })
-        .then(
-            token_parser::punct(crate::token::TokenKind::LBracket)
-                .ignore_then(expr)
-                .then_ignore(token_parser::punct(crate::token::TokenKind::RBracket))
-                .or_not(),
-        )
-        .map(|((name, span), idx)| (name, span, idx));
+        .then(index)
+        .map(|((name, span), index)| (name, span, index));
 
     segment
         .separated_by(token_parser::punct(crate::token::TokenKind::Dot))
@@ -151,12 +200,18 @@ pub(crate) fn indexed_dotted_ident_with_meta<'src>(
                     };
                     crate::occurrence::record(kind, name.clone(), span);
                     let seg = match index {
-                        Some(Expr::Num(n)) if n.trunc() == n && n >= 0.0 => {
+                        Some(TargetIndex::Single(Expr::Num(n))) if n.trunc() == n && n >= 0.0 => {
                             TargetSegment::Static(format!("{}__{}", name, n as usize))
                         },
-                        Some(e) => TargetSegment::Indexed {
+                        Some(TargetIndex::Single(e)) => TargetSegment::Indexed {
                             base: name,
                             index: Box::new(e),
+                        },
+                        Some(TargetIndex::Wildcard) => TargetSegment::Wildcard { base: name },
+                        Some(TargetIndex::Slice(start, end)) => TargetSegment::Slice {
+                            base: name,
+                            start: Box::new(start),
+                            end: Box::new(end),
                         },
                         None => TargetSegment::Static(name),
                     };

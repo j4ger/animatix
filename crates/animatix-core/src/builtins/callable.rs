@@ -168,7 +168,12 @@ fn timeline(
     let mut params = if name == "swap" {
         vec![param("a", T::Actor), param("b", T::Actor)]
     } else {
-        vec![opt("target", T::Actor)]
+        // `target` accepts one actor or an actor list (auto-lifting). The
+        // alternate `targets` list below stays for backwards compatibility.
+        vec![opt(
+            "target",
+            T::Union(vec![T::Actor, T::List(Box::new(T::Actor))]),
+        )]
     };
     params.extend(extra);
     params.extend(timing());
@@ -561,6 +566,11 @@ fn utility_catalog() -> Vec<CallableDescriptor> {
                 param("b", T::Num),
                 param("a", T::Num),
             ],
+            T::Color,
+        ),
+        descriptor(
+            "with_alpha",
+            vec![param("color", T::Color), param("alpha", T::Num)],
             T::Color,
         ),
         descriptor(

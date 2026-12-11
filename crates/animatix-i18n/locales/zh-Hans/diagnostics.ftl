@@ -41,6 +41,7 @@ diagnostic-grammar-statement = 语句
 diagnostic-grammar-step-marker = 步进标记
 diagnostic-grammar-type-alias = 类型别名
 diagnostic-grammar-type-constructor = 类型构造器
+diagnostic-parse-array-slice = Animatix 数组切片使用闭区间语法 `arr[start..=end]`；请将 `:` 或 `..` 替换为 `..=`（例如 `arr[0..=3]`）
 diagnostic-parse-any = 任意词元
 diagnostic-parse-assignment-property = 赋值目标必须包含属性名
 diagnostic-parse-assignment-target = 赋值目标必须是属性名或 actor.property 路径

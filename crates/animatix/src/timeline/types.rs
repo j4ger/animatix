@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+use crate::easing::{Easing, apply_easing};
 use crate::timeline::PlacementMode;
 use crate::timeline::World;
 use crate::timeline::entity::EntityId;
@@ -321,18 +322,128 @@ impl AudioSegment {
     }
 }
 
-/// A piecewise-constant variable track defined by `let` declarations in keyframes.
-/// Evaluates to the value of the most recent keyframe at or before the query time.
+/// A scene variable track defined by `let` declarations and timed assignments in
+/// keyframes. `let` declarations are piecewise-constant; a timed assignment
+/// (`var = expr [dur, ease]` / `var += expr [dur, ease]`) interpolates from its
+/// start value to its end value over that span.
 #[derive(Clone, Debug, Default)]
 pub struct VariableTrack {
     /// Map from time in milliseconds to the variable value at that keyframe.
     pub keyframes: BTreeMap<u64, Value>,
+    /// Easing for keyframes that end a tween. A keyframe without an entry here
+    /// is a step: it holds the previous value until its own timestamp.
+    pub(crate) easings: BTreeMap<u64, Easing>,
 }
 
 impl VariableTrack {
-    /// Evaluate the variable at the given time, returning the most recent keyframe value.
+    /// Evaluate the variable at the given time.
     pub fn evaluate(&self, time_ms: u64) -> Option<Value> {
-        self.keyframes.range(..=time_ms).next_back().map(|(_, v)| v.clone())
+        let (&prev_t, prev_val) = self.keyframes.range(..=time_ms).next_back()?;
+        if prev_t == time_ms {
+            return Some(prev_val.clone());
+        }
+        let Some((&next_t, next_val)) = self
+            .keyframes
+            .range((std::ops::Bound::Excluded(prev_t), std::ops::Bound::Unbounded))
+            .next()
+        else {
+            return Some(prev_val.clone());
+        };
+        let Some(&easing) = self.easings.get(&next_t) else {
+            return Some(prev_val.clone());
+        };
+        let raw_u = (time_ms - prev_t) as f64 / (next_t - prev_t) as f64;
+        let u = f64::from(apply_easing(raw_u as f32, easing));
+        Some(interpolate_value(prev_val, next_val, u))
+    }
+
+    /// Record a timed assignment from `start_val` at `t_start_ms` to `end_val`
+    /// at `t_end_ms`. Ordinary `let` declarations never call this, so their
+    /// step semantics stay unchanged.
+    pub(crate) fn add_tween(
+        &mut self,
+        t_start_ms: u64,
+        t_end_ms: u64,
+        start_val: Value,
+        end_val: Value,
+        easing: Easing,
+    ) {
+        if t_end_ms > t_start_ms {
+            self.keyframes.entry(t_start_ms).or_insert(start_val);
+            self.keyframes.insert(t_end_ms, end_val);
+            self.easings.insert(t_end_ms, easing);
+        } else {
+            self.keyframes.insert(t_start_ms, end_val);
+            self.easings.remove(&t_start_ms);
+        }
+    }
+
+    /// Record a `yoyo` round trip: base at `t_start_ms`, target at the peak,
+    /// an optional plateau, then base again at `t_end_ms` with the mirrored
+    /// easing. `duration_ms` is the full round-trip total.
+    pub(crate) fn add_yoyo_tween(
+        &mut self,
+        t_start_ms: u64,
+        t_end_ms: u64,
+        base: Value,
+        target: Value,
+        easing: Easing,
+        hold_ms: Option<u64>,
+    ) {
+        let duration_ms = t_end_ms.saturating_sub(t_start_ms);
+        let (peak_start, peak_end, end) =
+            crate::timeline::utils::yoyo_schedule(t_start_ms, duration_ms, hold_ms);
+        self.keyframes.entry(t_start_ms).or_insert(base.clone());
+        self.easings.remove(&t_start_ms);
+        self.keyframes.insert(peak_start, target.clone());
+        self.easings.insert(peak_start, easing);
+        if peak_end > peak_start {
+            self.keyframes.insert(peak_end, target);
+            self.easings.insert(peak_end, Easing::Linear);
+        }
+        self.keyframes.insert(end, base);
+        self.easings.insert(end, easing.mirror());
+    }
+}
+
+/// Whether a variable value has a continuous interpolation, matching
+/// [`interpolate_value`]. Discrete values cannot show a `yoyo` round trip.
+pub(crate) fn value_is_interpolatable(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Num(_)
+            | Value::Vec2(_)
+            | Value::Vec3(_)
+            | Value::Vec4(_)
+            | Value::Color(_)
+            | Value::Duration(_)
+    )
+}
+
+/// Blend two values for a tween. Types without a numeric interpolation fall back
+/// to the previous value, matching the pre-tween step behaviour.
+fn interpolate_value(from: &Value, to: &Value, u: f64) -> Value {
+    let blend = |a: f64, b: f64| a + (b - a) * u;
+    match (from, to) {
+        (Value::Num(a), Value::Num(b)) => Value::Num(blend(*a, *b)),
+        (Value::Vec2(a), Value::Vec2(b)) => Value::Vec2([blend(a[0], b[0]), blend(a[1], b[1])]),
+        (Value::Vec3(a), Value::Vec3(b)) => {
+            Value::Vec3([blend(a[0], b[0]), blend(a[1], b[1]), blend(a[2], b[2])])
+        },
+        (Value::Vec4(a), Value::Vec4(b)) => Value::Vec4([
+            blend(a[0], b[0]),
+            blend(a[1], b[1]),
+            blend(a[2], b[2]),
+            blend(a[3], b[3]),
+        ]),
+        (Value::Color(a), Value::Color(b)) => Value::Color([
+            blend(a[0], b[0]),
+            blend(a[1], b[1]),
+            blend(a[2], b[2]),
+            blend(a[3], b[3]),
+        ]),
+        (Value::Duration(a), Value::Duration(b)) => Value::Duration(blend(*a, *b)),
+        _ => from.clone(),
     }
 }
 
