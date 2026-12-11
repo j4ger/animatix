@@ -230,9 +230,9 @@ fn push_transition_issue(facts: &ReviewFacts, candidate: &Candidate, out: &mut V
             applicability: Some("maybe"),
         }),
         suggestion: concat!(
-            "Fade the outgoing headline before the blend starts, keep each scene's text in ",
-            "separate vertical bands, or attach shared anchors with `persist` so the same ",
-            "actor carries across instead of two labels colliding."
+            "Fade outgoing text and non-persisted panels to opacity 0 before the transition ",
+            "starts (or reveal incoming text after the dissolve midpoint), and carry shared ",
+            "anchors across with `persist`."
         )
         .to_string(),
         waived_by: None,

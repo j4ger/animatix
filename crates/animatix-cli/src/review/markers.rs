@@ -14,7 +14,9 @@ pub(crate) enum WaiverKind {
 impl WaiverKind {
     pub(crate) fn silences(self, code: &str) -> bool {
         match self {
-            WaiverKind::AllowOverlap => code == "overlap.undeclared",
+            WaiverKind::AllowOverlap => {
+                matches!(code, "overlap.undeclared" | "transition.overlap" | "spatial.clearance")
+            },
             WaiverKind::AllowOcclusion => code == "text.occluded",
             WaiverKind::AllowOverflow => matches!(code, "actor.clipped" | "text.overflow"),
             // The generic marker silences any code the registry allows; the
@@ -264,6 +266,8 @@ mod tests {
     #[test]
     fn test_silences() {
         assert!(WaiverKind::AllowOverlap.silences("overlap.undeclared"));
+        assert!(WaiverKind::AllowOverlap.silences("transition.overlap"));
+        assert!(WaiverKind::AllowOverlap.silences("spatial.clearance"));
         assert!(!WaiverKind::AllowOverlap.silences("text.occluded"));
         assert!(WaiverKind::AllowOverflow.silences("actor.clipped"));
         assert!(WaiverKind::AllowOverflow.silences("text.overflow"));
