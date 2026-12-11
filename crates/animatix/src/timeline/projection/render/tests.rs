@@ -1504,3 +1504,54 @@ fn sectioned_surface_plot_and_tube_stay_on_gpu_depth_path() {
     }
     assert_eq!(mesh_patches, 2, "both SurfacePlot and Tube must stay on GPU depth layer");
 }
+
+#[test]
+fn animated_light_dir_updates_shading_across_keyframes() {
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:"front", light_dir:(1,0,0) {
+        orb: Sphere, radius:18, color:#808080
+    }
+#1s
+    stage.light_dir = (-1,0,0) [1s]
+"#,
+    );
+    let left_t0 = color(&sample(&tl, 0.), 20, 32)[0];
+    let right_t0 = color(&sample(&tl, 0.), 44, 32)[0];
+    let left_t2 = color(&sample(&tl, 2.), 20, 32)[0];
+    let right_t2 = color(&sample(&tl, 2.), 44, 32)[0];
+    assert!(
+        right_t0 > left_t0,
+        "at t=0 light from +x should brighten right side ({right_t0} > {left_t0})"
+    );
+    assert!(
+        left_t2 > right_t2,
+        "at t=2 light from -x should brighten left side ({left_t2} > {right_t2})"
+    );
+}
+
+#[test]
+fn animated_section_normal_rotates_cut_plane_across_keyframes() {
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:"front", section_normal:(1,0,0), section_offset:0 {
+        slab: Box3D, size:(28,28,28), color:#cc4444
+    }
+#1s
+    stage.section_normal = (0,0,1) [1s]
+"#,
+    );
+    // At t=0, normal=(1,0,0) keeps x>=0 (right half visible, left half clipped).
+    let left_t0 = color(&sample(&tl, 0.), 24, 32)[3];
+    let right_t0 = color(&sample(&tl, 0.), 40, 32)[3];
+    assert_eq!(left_t0, 0, "at t=0 left half should be clipped");
+    assert!(right_t0 > 0, "at t=0 right half should be visible");
+
+    // At t=2, normal=(0,0,1) keeps z>=0 (top half visible, bottom half clipped).
+    let top_t2 = color(&sample(&tl, 2.), 24, 24)[3];
+    let bottom_t2 = color(&sample(&tl, 2.), 40, 40)[3];
+    assert!(top_t2 > 0, "at t=2 upper-left should be visible");
+    assert_eq!(bottom_t2, 0, "at t=2 lower-right should be clipped");
+}

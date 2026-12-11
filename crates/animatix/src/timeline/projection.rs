@@ -64,7 +64,7 @@ pub(crate) struct ProjectedGeometry {
     double_sided: bool,
     flat: bool,
     authored: bool,
-    light: [f64; 3],
+    light: PropertyTrack<[f32; 3]>,
     #[cfg_attr(feature = "serde", serde(default))]
     section: Option<Box<SectionTracks>>,
     #[cfg_attr(feature = "serde", serde(default))]
@@ -85,7 +85,7 @@ pub(crate) struct ProjectedGeometry {
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct SectionTracks {
-    normal: V3,
+    normal: PropertyTrack<[f32; 3]>,
     offset: PropertyTrack<f32>,
 }
 
@@ -173,6 +173,8 @@ struct ModelSample {
     height: f32,
     view: [f32; 2],
     inverse_distance: f32,
+    light_dir: V3,
+    section_normal: Option<V3>,
     section_offset: Option<f32>,
 }
 
@@ -276,6 +278,22 @@ impl ModelSample {
             ("view.distance", _) if kind == Kind::Space => {
                 return Err("perspective distance must be positive and finite");
             },
+            ("light_dir", Value::Vec3(a))
+                if kind == Kind::Space
+                    && math::dot(*a, *a).is_finite()
+                    && math::dot(*a, *a) > 0. =>
+            {
+                self.light_dir = math::unit(*a);
+            },
+            ("section_normal", Value::Vec3(a))
+                if matches!(kind, Kind::Space | Kind::Group)
+                    && self.section_normal.is_some()
+                    && a.iter().all(|n| n.is_finite())
+                    && a.iter().any(|component| *component != 0.) =>
+            {
+                let largest = a.iter().fold(0_f64, |m, n| m.max(n.abs()));
+                self.section_normal = Some(math::unit(a.map(|n| n / largest)));
+            },
             ("section_offset", Value::Num(offset))
                 if matches!(kind, Kind::Space | Kind::Group)
                     && self.section_offset.is_some()
@@ -285,7 +303,7 @@ impl ModelSample {
             },
             (
                 "xyz" | "rotate_deg" | "view" | "view.azimuth_deg" | "view.pitch_deg"
-                | "view.distance" | "radius" | "section_normal" | "section_offset",
+                | "view.distance" | "radius" | "light_dir" | "section_normal" | "section_offset",
                 _,
             ) => {
                 return Err("invalid spatial override");
@@ -435,7 +453,10 @@ impl ProjectedGeometry {
             || self.azimuth_deg.keyframes.len() > 1
             || self.pitch_deg.keyframes.len() > 1
             || self.inverse_distance.as_ref().is_some_and(|t| t.keyframes.len() > 1)
-            || self.section.as_ref().is_some_and(|section| section.offset.keyframes.len() > 1)
+            || self.light.keyframes.len() > 1
+            || self.section.as_ref().is_some_and(|section| {
+                section.offset.keyframes.len() > 1 || section.normal.keyframes.len() > 1
+            })
     }
     pub(super) fn freeze(&mut self, t: u64) {
         if let Some(path) = &mut self.path {
@@ -459,7 +480,9 @@ impl ProjectedGeometry {
         if let Some(distance) = &mut self.inverse_distance {
             **distance = track(distance.evaluate(t));
         }
+        self.light = track(self.light.evaluate(t));
         if let Some(section) = &mut self.section {
+            section.normal = track(section.normal.evaluate(t));
             section.offset = track(section.offset.evaluate(t));
         }
     }
@@ -482,6 +505,10 @@ impl ProjectedGeometry {
             "view.distance" if self.kind == Kind::Space => {
                 Some(ModelTrack::ViewDistance(self.inverse_distance.as_deref()))
             },
+            "light_dir" if self.kind == Kind::Space => Some(ModelTrack::Vec3(&self.light)),
+            "section_normal" if matches!(self.kind, Kind::Space | Kind::Group) => {
+                Some(ModelTrack::Vec3(&self.section.as_ref()?.normal))
+            },
             "section_offset" if matches!(self.kind, Kind::Space | Kind::Group) => {
                 Some(ModelTrack::Scalar(&self.section.as_ref()?.offset))
             },
@@ -500,10 +527,6 @@ impl ProjectedGeometry {
         Some(match (n, self.kind) {
             ("order", Kind::Space) => {
                 Value::Str((if self.authored { "authored" } else { "depth" }).into())
-            },
-            ("light_dir", Kind::Space) => Value::Vec3(self.light),
-            ("section_normal", Kind::Space | Kind::Group) => {
-                Value::Vec3(self.section.as_ref()?.normal)
             },
             (
                 "shade",
@@ -535,6 +558,8 @@ impl ProjectedGeometry {
             self.azimuth_deg.last_keyframe_time(),
             self.pitch_deg.last_keyframe_time(),
             self.inverse_distance.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.light.last_keyframe_time(),
+            self.section.as_ref().and_then(|section| section.normal.last_keyframe_time()),
             self.section.as_ref().and_then(|section| section.offset.last_keyframe_time()),
             self.radius.last_keyframe_time(),
             self.height.as_ref().and_then(|t| t.last_keyframe_time()),
@@ -563,7 +588,7 @@ impl ProjectedGeometry {
             double_sided: true,
             flat: false,
             authored: false,
-            light: math::unit([-0.45, 0.6, 0.85]),
+            light: track(math::unit([-0.45, 0.6, 0.85]).map(|v| v as f32)),
             section: None,
         }
     }
@@ -655,26 +680,29 @@ impl ProjectedGeometry {
                     && math::dot(a, a).is_finite()
                     && math::dot(a, a) > 0. =>
             {
-                self.light = math::unit(a)
+                write(&mut self.light, math::unit(a).map(|v| v as f32), start, end, e);
             },
             ("section_normal", Value::Vec3(a))
                 if matches!(self.kind, Kind::Space | Kind::Group)
                     && a.iter().all(|n| n.is_finite())
                     && a.iter().any(|component| *component != 0.) =>
             {
-                let offset = self
-                    .section
-                    .as_ref()
-                    .map_or_else(|| track(0.), |section| section.offset.clone());
-                self.section = Some(Box::new(SectionTracks {
-                    // Scaling first keeps the normalization valid across the full
-                    // finite input range, including very small direction vectors.
-                    normal: {
-                        let largest = a.iter().fold(0_f64, |m, n| m.max(n.abs()));
-                        math::unit(a.map(|n| n / largest))
-                    },
-                    offset,
-                }));
+                // Scaling first keeps the normalization valid across the full
+                // finite input range, including very small direction vectors.
+                let largest = a.iter().fold(0_f64, |m, n| m.max(n.abs()));
+                let unit_normal = math::unit(a.map(|n| n / largest)).map(|v| v as f32);
+                if let Some(section) = self.section.as_mut() {
+                    write(&mut section.normal, unit_normal, start, end, e);
+                } else {
+                    let mut normal = track(unit_normal);
+                    if end > 0 {
+                        write(&mut normal, unit_normal, start, end, e);
+                    }
+                    self.section = Some(Box::new(SectionTracks {
+                        normal,
+                        offset: track(0.),
+                    }));
+                }
             },
             ("section_offset", Value::Num(offset))
                 if matches!(self.kind, Kind::Space | Kind::Group) && finite_f32(offset) =>
@@ -799,15 +827,7 @@ impl Timeline {
             if spatial_key(&p.name) || owns_dimension(kind, &p.name) {
                 if old.is_some()
                     && t > 0.
-                    && matches!(
-                        p.name.as_str(),
-                        "mount"
-                            | "light_dir"
-                            | "double_sided"
-                            | "shade"
-                            | "order"
-                            | "section_normal"
-                    )
+                    && matches!(p.name.as_str(), "mount" | "double_sided" | "shade" | "order")
                 {
                     // Synthetic box faces are redeclared by their owner.
                     let current = g.read(&p.name, t as u64);
@@ -871,6 +891,16 @@ impl Timeline {
         overrides: Option<&ModifierOverrides>,
     ) -> Option<ModelSample> {
         let g = self.world.geometry(id).projection.as_ref()?;
+        let default_light = math::unit([-0.45, 0.6, 0.85]);
+        let normalize_dir = |raw: [f32; 3], fallback: V3| -> V3 {
+            let v = raw.map(f64::from);
+            let len_sq = math::dot(v, v);
+            if len_sq.is_finite() && len_sq > 1e-12 {
+                math::unit(v)
+            } else {
+                fallback
+            }
+        };
         let mut s = ModelSample {
             xyz: g.xyz.evaluate(t).map(f64::from),
             angles: g.angles.evaluate(t).map(f64::from),
@@ -879,6 +909,11 @@ impl Timeline {
             inverse_distance: g.inverse_distance.as_ref().map_or(0., |track| track.evaluate(t)),
             radius: g.radius.evaluate(t),
             height: g.height.as_ref().map_or(1., |h| h.evaluate(t)),
+            light_dir: normalize_dir(g.light.evaluate(t), default_light),
+            section_normal: g
+                .section
+                .as_ref()
+                .map(|section| normalize_dir(section.normal.evaluate(t), [0., 0., 1.])),
             section_offset: g.section.as_ref().map(|section| section.offset.evaluate(t)),
         };
         if let Some(map) = overrides
