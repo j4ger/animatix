@@ -339,6 +339,7 @@ impl Timeline {
         let vello_paths = self.generate_actor_paths(
             label,
             ty,
+            caps,
             state.size,
             state.line_from,
             state.line_to,

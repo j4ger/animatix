@@ -49,12 +49,13 @@ EntityId(u32) ── entities: EntityStore { label ↔ id maps }
                    │   ├── actor_types:     RequiredStore<String>
                    │   ├── caps:            RequiredStore<ActorCaps>
                    │   ├── behavior:        RequiredStore<BehaviorId>
+                   │   ├── is_root:         RequiredStore<bool>
                    │   ├── geometry:        RequiredStore<GeometryTracks>
                    │   ├── style:           RequiredStore<StyleTracks>
                    │   ├── property_plan:   RequiredStore<PropertyPlan>
                    │   ├── tagged_tracks:   RequiredStore<TaggedTracksComponent>
-                   │   └── memo cells:      shape_memos / pending_shape_bounds /
-                   │                        bounds_slots (see §2.1 "memo cells")
+                   │   └── memo cells:      shape_memos (lazy slot; resets on clone)
+                   │                        + World::pending_shape_bounds (single slot)
                    │
                    └── Optional stores:
                        ├── text:            ComponentStore<TextTracks>
@@ -120,8 +121,10 @@ Rules:
   so entity slots are never reused and `EntityId.index()` stays valid for the
   life of the timeline. `World::clear()` is for a whole rebuild only. There is
   no free list or generation counter.
-- **Aligned stores.** `World::spawn` grows every store to `entities.len()` and
-  fills required stores with `C::default()`. `spawn_replacing(label, ...)`
+- **Aligned required stores, lazy optional stores.** `World::spawn` grows every
+  required store to `entities.len()` and fills it with `C::default()`. Optional
+  `ComponentStore`s grow their `sparse` array lazily on first write (`insert` /
+  `get_or_insert_with`), so unused stores allocate nothing. `spawn_replacing(label, ...)`
   clears the entity's optional components and resets required components,
   matching the old insert-replacement semantics used by carry injection.
 - **Required means present.** An entity that exists has every `RequiredStore`
@@ -152,24 +155,22 @@ Rules:
   frame-time string lookup is introduced for instance specialization.
 - **Frame caches are not components — but memo cells live in `World`.**
   Timeline-level caches (frame cache, transform/static-subtree flags,
-  precise-bounds table, env-injection plan, layout caches) belong to
-  `EvalCaches` and reset on `Clone`. Per-node memo cells (`bounds_slots`,
-  `shape_memos`, `pending_shape_bounds` on `World`;
-  `vector_paths_memo`/`shape_path_memo`/`polygon_centroid_memo`/
-  `shape_type_switches` on `ShapeTracks`) must be reachable from `&World`,
-  because frame-path systems write memos through a shared borrow — so they sit
-  next to the data they memoize as interior-mutable cells. The shape memos
-  that depend on track content (`vector_paths_memo`, `polygon_centroid_memo`,
-  `shape_type_switches`) key on the single `World::shape_epoch`, bumped once
-  per `invalidate_frame_cache`; `shape_path_memo` is self-validating on the
-  sampled `KurboShape`. The per-entity `ShapeTracks::vector_paths_epoch` cell is
-  gone (no per-entity invalidation loop). A component is authored/build
-  data; a cache or memo cell is disposable state invalidated by
-  `invalidate_frame_cache`. Consequence: `Timeline::clone` copies the memo
-  cells with the `World` (unlike `EvalCaches`, which resets). Measured
-  callers are cold paths only (composition's per-scene snapshot, GUI
-  export/undo targets), so the copy cost is accepted rather than paying a
-  hand-written `Clone` that must mirror every future store.
+  precise-bounds table indexed directly by `EntityId.index()`, env-injection plan,
+  lazy scene flags) belong to `EvalCaches` and reset on `Clone`; `Timeline`'s
+  manual `Clone` also resets `layout_children_cache`, `layout_engine`, `env_pool`,
+  and `plot_path_cache`. Per-node memo cells (`shape_memos` as a lazy
+  `ShapeCommandMemoSlot` and the single-slot `pending_shape_bounds` on `World`,
+  both resetting on `World::clone`; `vector_paths_memo`/`shape_path_memo`/
+  `polygon_centroid_memo`/`shape_type_switches` on `ShapeTracks`) must be
+  reachable from `&World`, because frame-path systems write memos through a
+  shared borrow — so they sit next to the data they memoize as interior-mutable
+  cells. The shape memos that depend on track content (`vector_paths_memo`,
+  `polygon_centroid_memo`, `shape_type_switches`) key on the single
+  `World::shape_epoch`, bumped once per `invalidate_frame_cache`;
+  `shape_path_memo` is self-validating on the sampled `KurboShape`. The
+  per-entity `ShapeTracks::vector_paths_epoch` cell is gone (no per-entity
+  invalidation loop). A component is authored/build data; a cache or memo cell
+  is disposable state invalidated by `invalidate_frame_cache`.
 
 ### 2.2 Components
 

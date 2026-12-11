@@ -533,9 +533,7 @@ fn target_bounds_prefer_precise_command_bounds() {
     // The declared size box is 100x100 centered at (0,0), but the precise
     // command bounds describe a different world AABB.
     timeline.ensure_bounds_registry();
-    let slot = timeline
-        .world
-        .bounds_slot(timeline.world.tracks.get_id("test_box").expect("track"));
+    let slot = timeline.world.tracks.get_id("test_box").expect("track").0;
     timeline
         .eval_caches
         .precise_bounds
@@ -892,7 +890,7 @@ fn precise_bounds_lookup_uses_entity_slots_not_label_sort_order() {
         timeline.ensure_bounds_registry();
         for (index, label) in labels.into_iter().enumerate() {
             let id = timeline.get_entity_id(label).expect("fixture entity");
-            let slot = timeline.world.bounds_slot(id);
+            let slot = id.0;
             let x = 10.0 * index as f64;
             let bounds = kurbo::Rect::new(x, 20.0, x + 4.0, 26.0);
             timeline.record_precise_bounds(slot, label, bounds);
@@ -1051,7 +1049,6 @@ fn precise_bounds_registry_rebuilds_after_invalidation_and_spawn() {
             // allocated entity slot rather than shifting old slot meanings.
             timeline.spawn_entity("a_new", "Rect");
         }
-        assert!(timeline.eval_caches.bounds_registry.borrow().is_none());
         timeline.ensure_bounds_registry();
         let labels: Vec<String> = timeline.world.tracks.keys().cloned().collect();
         for (index, label) in labels.iter().enumerate() {
@@ -1059,7 +1056,7 @@ fn precise_bounds_registry_rebuilds_after_invalidation_and_spawn() {
             let id = timeline.get_entity_id(label).expect("registered entity");
             let x = 10.0 * index as f64;
             let expected = kurbo::Rect::new(x, 0.0, x + 5.0, 7.0);
-            timeline.record_precise_bounds(timeline.world.bounds_slot(id), label, expected);
+            timeline.record_precise_bounds(id.0, label, expected);
         }
         for (index, label) in labels.iter().enumerate() {
             let x = 10.0 * index as f64;

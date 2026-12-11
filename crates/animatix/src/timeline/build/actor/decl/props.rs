@@ -66,49 +66,36 @@ impl Timeline {
     ) -> DeclarationSeed {
         let default_size = DEFAULT_LAYOUT_HALF_SIZE;
         let default_arc = [0.0, 0.0];
-        let existing_shape = self
-            .world
-            .get_id(label)
-            .map(|id| self.world.shape_or_default(id))
-            .cloned()
-            .unwrap_or_default();
-        let existing_geometry = self
-            .world
-            .get_id(label)
-            .map(|id| self.world.geometry(id))
-            .cloned()
-            .unwrap_or_default();
-        let existing_style = self
-            .world
-            .get_id(label)
-            .map(|id| self.world.style(id))
-            .cloned()
-            .unwrap_or_default();
-        let position = existing_geometry.position.last([0.0, 0.0]);
-        let mut size = existing_geometry.size.last(default_size);
-        let mut line_from = existing_shape.line_from.last([-50.0, 0.0]);
-        let mut line_to = existing_shape.line_to.last([50.0, 0.0]);
-        let mut arc_angles = existing_shape.arc_angles.last(default_arc);
-        let mut corner_radius = existing_shape.corner_radius.last(0.0);
-        let color = existing_style.color.last(DEFAULT_WHITE);
+        let existing_id = self.world.get_id(label);
+        let existing_shape = existing_id.and_then(|id| self.world.shape(id));
+        let existing_geometry = existing_id.map(|id| self.world.geometry(id));
+        let existing_style = existing_id.map(|id| self.world.style(id));
+        let position = existing_geometry.map_or([0.0, 0.0], |g| g.position.last([0.0, 0.0]));
+        let mut size = existing_geometry.map_or(default_size, |g| g.size.last(default_size));
+        let mut line_from = existing_shape.map_or([-50.0, 0.0], |s| s.line_from.last([-50.0, 0.0]));
+        let mut line_to = existing_shape.map_or([50.0, 0.0], |s| s.line_to.last([50.0, 0.0]));
+        let mut arc_angles = existing_shape.map_or(default_arc, |s| s.arc_angles.last(default_arc));
+        let mut corner_radius = existing_shape.map_or(0.0, |s| s.corner_radius.last(0.0));
+        let color = existing_style.map_or(DEFAULT_WHITE, |s| s.color.last(DEFAULT_WHITE));
         let has_explicit_opacity = props.iter().any(|p| p.name == "opacity");
-        let is_first_decl = !self.world.tracks.contains_key(label);
+        let is_first_decl = existing_id.is_none();
         let opacity = if is_first_decl && !has_explicit_opacity {
             self.default_opacity
         } else {
-            existing_style.opacity.last(1.0)
+            existing_style.map_or(1.0, |s| s.opacity.last(1.0))
         };
-        let stroke_width = existing_style.stroke_width.last(caps.default_stroke_width());
-        let stroke_color = existing_style.stroke_color.last(DEFAULT_WHITE);
-        let legend_color = self
-            .world
-            .get_id(label)
-            .and_then(|id| self.world.legend(id))
-            .and_then(|legend| legend.color);
-        let stroke_progress = existing_style.stroke_progress.last(1.0);
-        let fill_opacity = existing_style.fill_opacity.last(1.0);
-        let dash_pattern = existing_style.dash_pattern.last(Vec::new());
-        let dash_offset = existing_style.dash_offset.last(0.0);
+        let stroke_width = existing_style.map_or(caps.default_stroke_width(), |s| {
+            s.stroke_width.last(caps.default_stroke_width())
+        });
+        let stroke_color =
+            existing_style.map_or(DEFAULT_WHITE, |s| s.stroke_color.last(DEFAULT_WHITE));
+        let legend_color =
+            existing_id.and_then(|id| self.world.legend(id)).and_then(|legend| legend.color);
+        let stroke_progress = existing_style.map_or(1.0, |s| s.stroke_progress.last(1.0));
+        let fill_opacity = existing_style.map_or(1.0, |s| s.fill_opacity.last(1.0));
+        let dash_pattern =
+            existing_style.map_or_else(Vec::new, |s| s.dash_pattern.last(Vec::new()));
+        let dash_offset = existing_style.map_or(0.0, |s| s.dash_offset.last(0.0));
 
         let vector_shape = caps.is_shape;
         let shape_type = shape_type_for_actor(ty).unwrap_or(ShapeType::Rect);

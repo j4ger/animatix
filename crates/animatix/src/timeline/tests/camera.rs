@@ -58,10 +58,7 @@ fn diagnostic_tests() {
 #[test]
 fn a_scene_that_never_addresses_the_camera_stays_untransformed() {
     let timeline = build_timeline(PLAIN);
-    assert!(
-        !timeline.camera_used.get(),
-        "an untouched camera must not engage the frame path"
-    );
+    assert!(!timeline.is_camera_used(), "an untouched camera must not engage the frame path");
     let affine = timeline.camera.affine(0, scene(), None);
     assert_eq!(affine, Affine::IDENTITY);
 }
@@ -76,7 +73,7 @@ a: Rect, size: (100, 100), at: (200, 100), color: accent.primary
 camera.zoom = 2.0
 "#,
     );
-    assert!(timeline.camera_used.get());
+    assert!(timeline.is_camera_used());
     let affine = timeline.camera.affine(0, scene(), None);
     // The center is fixed; a point 100 px right of it lands 200 px right.
     assert_eq!(affine * Point::new(320.0, 180.0), Point::new(320.0, 180.0));
@@ -157,7 +154,7 @@ always { camera.at = (4.0, 4.0) }
 a: Rect, size: (100, 100), at: (200, 100), color: accent.primary
 "#,
     );
-    assert!(timeline.camera_used.get(), "an `always`-driven camera must count as used");
+    assert!(timeline.is_camera_used(), "an `always`-driven camera must count as used");
 
     let mut per_axis = std::collections::HashMap::new();
     per_axis.insert("at".to_string(), Value::Vec2([7.0, -7.0]));
@@ -223,7 +220,7 @@ hud: Rect, size: (40, 40), at: (420, 180), color: accent.secondary, camera_follo
 camera.zoom = 2.0
 "#,
     );
-    assert!(timeline.camera_used.get());
+    assert!(timeline.is_camera_used());
     // Before the push both are where they were authored.
     assert_eq!(bounds_centre(&timeline, 0.0, "scrolled"), Point::new(420.0, 180.0));
     assert_eq!(bounds_centre(&timeline, 0.0, "hud"), Point::new(420.0, 180.0));

@@ -351,14 +351,18 @@ impl Timeline {
     pub fn extract_all_glyphs(&self) -> Vec<TextPath> {
         let mut glyphs = Vec::new();
         for (_, id) in self.world.tracks.iter() {
-            if let Some(text_paths) = self.world.text(id).and_then(|t| t.text_paths.as_ref()) {
-                for (paths, _) in text_paths.keyframes.values() {
-                    for glyph in paths {
+            if let Some(text) = self.world.text(id) {
+                if let Some(text_paths) = text.text_paths.as_ref() {
+                    for (paths, _) in text_paths.keyframes.values() {
+                        for glyph in paths {
+                            glyphs.push(glyph.clone());
+                        }
+                    }
+                    for glyph in &text_paths.default_value {
                         glyphs.push(glyph.clone());
                     }
-                }
-                for glyph in &text_paths.default_value {
-                    glyphs.push(glyph.clone());
+                } else if let Some(static_paths) = text.static_paths.as_ref() {
+                    glyphs.extend(static_paths.iter().cloned());
                 }
             }
         }

@@ -11,13 +11,15 @@ fn spawn_returns_stable_ids_and_keeps_stores_aligned() {
     assert_eq!(world.hierarchy.len(), 2);
     assert_eq!(world.caps.len(), 2, "caps stays slot-aligned");
     assert_eq!(world.behavior.len(), 2, "behavior stays slot-aligned");
-    assert_eq!(world.meta.len(), 2, "metadata stays slot-aligned");
-    assert_eq!(world.plot_payload.len(), 2, "plot_payload stays slot-aligned");
-    assert_eq!(world.svg_payload.len(), 2, "svg_payload stays slot-aligned");
-    assert_eq!(world.image_payload.len(), 2, "image_payload stays slot-aligned");
-    assert_eq!(world.container_layout.len(), 2);
-    assert_eq!(world.coordinate_frame.len(), 2, "every store stays slot-aligned");
-    assert_eq!(world.local_bounds.len(), 2, "local_bounds stays slot-aligned");
+    assert_eq!(world.is_root.len(), 2, "is_root stays slot-aligned");
+    // Optional sparse stores grow lazily on first write rather than on spawn.
+    assert_eq!(world.meta.len(), 0, "unused optional store stays empty");
+    assert_eq!(world.plot_payload.len(), 0, "unused optional store stays empty");
+    assert_eq!(world.svg_payload.len(), 0, "unused optional store stays empty");
+    assert_eq!(world.image_payload.len(), 0, "unused optional store stays empty");
+    assert_eq!(world.container_layout.len(), 0);
+    assert_eq!(world.coordinate_frame.len(), 0);
+    assert_eq!(world.local_bounds.len(), 0);
     assert_eq!(world.label(a), Some("a"));
     assert_eq!(world.get_id("b"), Some(b));
 
@@ -95,9 +97,9 @@ fn plan_ownership_is_slot_aligned_cloned_and_cleared_on_replacement() {
         Some(&(caller, "value".to_string()))
     );
     assert_eq!(world.plan_ownership(caller), None);
-    assert_eq!(world.plan_ownership.len(), world.len());
-    assert_eq!(world.method_table_id.len(), world.len());
-    assert_eq!(world.public_props.len(), world.len());
+    assert!(world.plan_ownership.len() > private.index());
+    assert!(world.method_table_id.len() > private.index());
+    assert!(world.public_props.len() > private.index());
 
     let snapshot = world.clone();
     assert_eq!(snapshot.plan_ownership(private), Some(ownership));

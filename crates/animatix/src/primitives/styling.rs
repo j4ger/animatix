@@ -122,19 +122,28 @@ impl ShapeCommandMemo {
             && self.state.as_ref() == Some(state)
     }
 
-    fn store(
+    /// Record the memo key and bounds while the command `Vec` is checked out by
+    /// the caller; [`World::recycle_shape_commands`] returns the `Vec` after draw
+    /// without cloning on build.
+    fn store_checked_out(
         &mut self,
         epoch: u64,
         style: VectorShapeStyle,
         state: &VectorShapeState,
-        commands: Vec<RenderCommand>,
         bounds: Option<kurbo::Rect>,
     ) {
         self.epoch = epoch;
         self.style = Some(style);
         self.state = Some(state.clone());
-        self.commands = Some(commands);
+        self.commands = None;
         self.cached_bounds = Some(bounds);
+    }
+
+    fn clear(&mut self) {
+        self.style = None;
+        self.state = None;
+        self.commands = None;
+        self.cached_bounds = None;
     }
 }
 
@@ -149,7 +158,8 @@ impl World {
         style: &VectorShapeStyle,
         state: &VectorShapeState,
     ) -> Option<(Vec<RenderCommand>, Option<kurbo::Rect>)> {
-        let mut memo = self.shape_memos.get(id).borrow_mut();
+        let mut slot = self.shape_memos.get(id).0.borrow_mut();
+        let memo = slot.as_deref_mut()?;
         if memo.matches(epoch, style, state) {
             let commands = memo.commands.take();
             return commands.map(|c| (c, memo.cached_bounds.unwrap_or(None)));
@@ -158,15 +168,13 @@ impl World {
             // Stale epoch: drop the payload AND the key, so a recycle of a
             // post-bump build can never later match against the pre-bump key.
             memo.epoch = epoch;
-            memo.commands = None;
-            memo.style = None;
-            memo.state = None;
-            memo.cached_bounds = None;
+            memo.clear();
         }
         None
     }
 
     /// Build the fresh command `Vec` for this shape actor via a direct render function pointer.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn build_shape_commands(
         &self,
         id: EntityId,
@@ -177,6 +185,7 @@ impl World {
         type_name: &str,
         time_ms: u64,
         shape: &crate::timeline::animation_track::ShapeTracks,
+        cacheable: bool,
     ) -> Result<Vec<RenderCommand>, crate::renderer::error::RenderError> {
         let paths = render_fn(&RenderCtx {
             state,
@@ -190,46 +199,60 @@ impl World {
             tracing::debug!("shape primitive '{type_name}' produced no paths at t={time_ms}ms");
         }
         let commands = vec![RenderCommand::Paths { paths }];
-        let mut memo = self.shape_memos.get(id).borrow_mut();
-        // A same-epoch state/style change can leave the previous payload in
-        // this slot. Always replace it with the freshly built geometry and
-        // publish its bounds, including paths that bypass take_shape_commands
-        // (dash, gradient, stroke progress). Slot occupancy is not validity.
         let bounds = commands
             .iter()
             .filter_map(|cmd| cmd.local_bounds(None))
             .reduce(|acc, rect| acc.union(rect));
-        memo.store(epoch, style, state, commands.clone(), bounds);
-        drop(memo);
+        {
+            let mut slot = self.shape_memos.get(id).0.borrow_mut();
+            if cacheable {
+                // Store the key and bounds with `commands: None` (checked out).
+                // `recycle_shape_commands` returns the single `Vec` after draw,
+                // avoiding a duplicate allocation on every animated shape frame.
+                let memo = slot.get_or_insert_with(|| Box::new(ShapeCommandMemo::default()));
+                memo.store_checked_out(epoch, style, state, bounds);
+            } else if let Some(memo) = slot.as_deref_mut() {
+                // Decorated paths (progress trim, dash, gradient) bypass the memo;
+                // clear any prior key so recycling decorated commands is a no-op.
+                memo.epoch = epoch;
+                memo.clear();
+            }
+        }
         self.offer_shape_command_bounds(id, bounds);
         Ok(commands)
     }
 
     /// Return a consumed command `Vec` to the memo slot so the next frame's
     /// hit can take it again (see [`ShapeCommandMemo`]). A `Vec` that did not
-    /// come from the slot (double recycle, foreign build) is dropped.
+    /// come from the slot (non-shape, decorated build, double recycle) is dropped.
     pub(crate) fn recycle_shape_commands(&self, id: EntityId, commands: Vec<RenderCommand>) {
-        let mut memo = self.shape_memos.get(id).borrow_mut();
-        if memo.commands.is_none() {
+        let mut slot = self.shape_memos.get(id).0.borrow_mut();
+        if let Some(memo) = slot.as_deref_mut()
+            && memo.style.is_some()
+            && memo.commands.is_none()
+        {
             memo.commands = Some(commands);
         }
     }
 
     /// Clear the memo-bounds handoff slot (call before primitive evaluation —
     /// a non-shape primitive must never observe the previous node's bounds).
-    pub(crate) fn begin_shape_commands(&self, id: EntityId) {
-        self.pending_shape_bounds.get(id).set(None);
+    pub(crate) fn begin_shape_commands(&self, _id: EntityId) {
+        self.pending_shape_bounds.0.set(None);
     }
 
     /// Memo hit: publish the build-time-computed local bounds.
     pub(crate) fn offer_shape_command_bounds(&self, id: EntityId, bounds: Option<kurbo::Rect>) {
-        self.pending_shape_bounds.get(id).set(Some(bounds));
+        self.pending_shape_bounds.0.set(Some((id, bounds)));
     }
 
     /// Consume the memo-bounds handoff slot. `None` = no memo data this node;
     /// compute the bounds from the commands as before.
     pub(crate) fn take_shape_command_bounds(&self, id: EntityId) -> Option<Option<kurbo::Rect>> {
-        self.pending_shape_bounds.get(id).take()
+        match self.pending_shape_bounds.0.take() {
+            Some((owner, bounds)) if owner == id => Some(bounds),
+            _ => None,
+        }
     }
 }
 
@@ -276,6 +299,7 @@ pub(crate) fn evaluate_shape_render(
             type_name,
             ctx.time_ms,
             shape,
+            false,
         )?;
         let mut trimmed = trim_shape_stroke_progress(&built, progress);
         if let Some((pattern, offset)) = dash {
@@ -293,6 +317,7 @@ pub(crate) fn evaluate_shape_render(
             type_name,
             ctx.time_ms,
             shape,
+            false,
         )?;
         if let Some((pattern, offset)) = dash {
             stamp_shape_dash(&mut built, &pattern, offset);
@@ -319,7 +344,7 @@ pub(crate) fn evaluate_shape_render(
         }
         commands
     } else {
-        ctx.world.expect("shape memo requires a world").build_shape_commands(
+        let built = ctx.world.expect("shape memo requires a world").build_shape_commands(
             ctx.id,
             epoch,
             style,
@@ -328,7 +353,16 @@ pub(crate) fn evaluate_shape_render(
             type_name,
             ctx.time_ms,
             shape,
-        )?
+            true,
+        )?;
+        if shadow.is_some() {
+            // Store the undecorated payload before inserting the shadow so
+            // recycling the shadowed Vec drops cleanly and hits stay undecorated.
+            ctx.world
+                .expect("shape memo requires a world")
+                .recycle_shape_commands(ctx.id, built.clone());
+        }
+        built
     };
 
     if let Some((params, color)) = shadow

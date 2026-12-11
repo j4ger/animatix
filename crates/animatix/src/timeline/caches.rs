@@ -1,25 +1,31 @@
 //! `EvalCaches`: per-frame evaluation caches and their plot/primitive bookkeeping.
 
-use super::{BoundsRegistry, EvalCaches};
+use super::{BoundsTable, EvalCaches};
+
+impl BoundsTable {
+    /// Reuse `out` to collect `(slot, bounds)` pairs for recorded entries from `written[from..]`.
+    pub(super) fn fill_pairs_from(&self, from: usize, out: &mut Vec<(u32, kurbo::Rect)>) {
+        out.clear();
+        let count = self.written.len().saturating_sub(from);
+        if out.capacity() < count {
+            out.reserve(count - out.capacity());
+        }
+        out.extend(self.written[from..].iter().filter_map(|&slot| {
+            let rect = self.slots[slot as usize]?;
+            Some((slot, rect))
+        }));
+    }
+}
 
 impl EvalCaches {
-    /// Build the label registry and stamp each track's bounds slot. No-op while
-    /// valid; invalidated by `invalidate_frame_cache` and `Clone`.
+    /// Ensure `precise_bounds.slots` is sized to `world.tracks.len()`.
+    /// Slots are indexed directly by `EntityId.index()` — no label cloning.
     pub(super) fn ensure_bounds_registry(&self, world: &crate::timeline::World) {
-        if self.bounds_registry.borrow().is_some() {
-            return;
+        let len = world.tracks.len();
+        let mut table = self.precise_bounds.borrow_mut();
+        if table.slots.len() < len {
+            table.slots.resize(len, None);
         }
-        let labels: Vec<String> = world.tracks.keys().cloned().collect();
-        {
-            let mut table = self.precise_bounds.borrow_mut();
-            table.clear_frame();
-            table.slots.clear();
-            table.slots.resize(labels.len(), None);
-        }
-        for (slot, (_, id)) in world.tracks.iter().enumerate() {
-            world.set_bounds_slot(id, slot as u32);
-        }
-        *self.bounds_registry.borrow_mut() = Some(BoundsRegistry { labels });
     }
 
     /// Clear the fast plot programs cache if the timeline mutation epoch has advanced.

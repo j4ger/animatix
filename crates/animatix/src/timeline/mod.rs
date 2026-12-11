@@ -242,7 +242,6 @@ type StaticSubtreeEntry = (
 );
 
 /// Compiled animation package: scene graph, tracks, and evaluation state.
-#[derive(Clone)]
 pub struct Timeline {
     /// The ECS world. Post-build mutation must go through [`Self::entity_mut`] or
     /// [`Self::world_mut`] so the frame cache is invalidated; direct store access
@@ -357,19 +356,10 @@ pub struct Timeline {
     text_compiler: std::cell::RefCell<crate::renderer::text::TextCompiler>,
     /// Per-frame evaluation caches and transient state. Reset on clone.
     pub(crate) eval_caches: EvalCaches,
-    /// True once any track carries `blend:`. The frame path checks this before
-    /// its per-node blend lookup, so non-blend scenes pay one bool read per node.
-    pub(crate) blend_used: std::cell::Cell<bool>,
     /// Scene camera transform applied to every root node; written by `camera.*` assignments.
     pub(crate) camera: camera::Camera,
-    /// True once the camera is addressed from a keyframe **or** a modifier block.
-    /// Gates per-frame camera sampling and forces the static-subtree encoding
-    /// cache off (a cached encoding cannot be re-transformed when appended).
-    pub(crate) camera_used: std::cell::Cell<bool>,
-    /// Whether **any** actor declares `camera_follow: false`, so the root loop can
-    /// skip the lookup when none does. Pinning a non-root actor is reported at
-    /// build (`inapplicable-property`) rather than silently accepted.
-    pub(crate) camera_exempt_present: std::cell::Cell<bool>,
+    /// Precomputed flag: whether `self.modifiers` addresses `camera.*`.
+    pub(crate) modifiers_address_camera: bool,
     /// Keyframe-scoped variable tracks: `let` inside keyframes becomes a
     /// piecewise-constant function of time injected into the frame environment.
     pub(crate) variable_tracks: BTreeMap<String, VariableTrack>,
@@ -492,12 +482,16 @@ pub(crate) struct EvalCaches {
     /// Per-frame hit regions by entity id; [`Timeline::hit_regions`] materializes the label view.
     hit_regions: std::cell::RefCell<Vec<HitRegion<EntityId>>>,
     overrides_buffer: std::cell::RefCell<crate::timeline::modifier_runtime::ir::ModifierOverrides>,
-    /// Precise world-space bounds for the current frame, indexed by
-    /// `World::bounds_slots` ids (flat `Vec` stores, no string keys).
+    /// Precise world-space bounds for the current frame, indexed directly by
+    /// `EntityId.index()` (flat `Vec` stores, no string keys).
     precise_bounds: std::cell::RefCell<BoundsTable>,
-    /// Label↔slot identity for [`Self::precise_bounds`]; rebuilt lazily after invalidation.
-    bounds_registry: std::cell::RefCell<Option<BoundsRegistry>>,
+    /// Pooled `(slot, rect)` buffer reused across `FrameCacheEntry` swaps.
+    precise_bounds_buffer: std::cell::RefCell<Vec<(u32, kurbo::Rect)>>,
     pub(crate) runtime_diagnostics: std::cell::RefCell<Vec<crate::diagnostics::Diagnostic>>,
+    /// Lazy scene-wide flags reset in O(1) by `invalidate_frame_cache`.
+    pub(crate) blend_used: std::cell::Cell<Option<bool>>,
+    pub(crate) camera_used: std::cell::Cell<Option<bool>>,
+    pub(crate) camera_exempt_present: std::cell::Cell<Option<bool>>,
     /// Authored solo gate; empty (and allocation-free) when nothing is soloed.
     pub(crate) solo: std::cell::RefCell<SoloState>,
     /// Whether any actor is soloed this frame; a bool load keeps the per-node gate free.
@@ -537,22 +531,15 @@ pub(crate) struct SoloState {
     soloed: Option<std::collections::HashSet<EntityId>>,
 }
 
-/// Dense per-frame precise-bounds storage (slot-id design).
+/// Dense per-frame precise-bounds storage (entity-id indexed).
 ///
-/// `slots` is indexed by `World::bounds_slots` ids stamped once per rebuild in
-/// entity insertion order; `written` lists this frame's slots so clear, stash, and
-/// restore are flat `Vec<(u32, kurbo::Rect)>` work — no string keys or hashing.
+/// `slots` is indexed directly by `EntityId.index()`; `written` lists this
+/// frame's slots so clear, stash, and restore are flat `Vec<(u32, kurbo::Rect)>`
+/// work — no string keys or hashing.
 #[derive(Default)]
 struct BoundsTable {
     slots: Vec<Option<kurbo::Rect>>,
     written: Vec<u32>,
-}
-
-/// Entity labels giving `World::bounds_slots` values their meaning; rebuilt on invalidation.
-#[derive(Clone)]
-struct BoundsRegistry {
-    /// Slot index → label in entity insertion order; not lexically sorted.
-    labels: Vec<String>,
 }
 
 mod bounds;

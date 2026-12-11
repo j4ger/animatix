@@ -112,10 +112,12 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     timeline.pause_points.sort_unstable();
     timeline.pause_points.dedup();
 
-    // Prime the first-frame capability scan; later writes invalidate the memo.
+    // Precompute modifier camera targeting and prime the first-frame capability scans.
+    timeline.modifiers_address_camera = Timeline::stmts_address_camera(&timeline.modifiers);
     timeline.needs_filter_backend();
-    timeline.refresh_blend_used();
-    timeline.refresh_camera_used();
+    timeline.is_blend_used();
+    timeline.is_camera_used();
+    timeline.is_camera_exempt_present();
     // Resolve children inserted outside `World::spawn`, including carried actors.
     timeline.world.finish_hierarchy();
     timeline.validate_snapshot_sources(diagnostics);

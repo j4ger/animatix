@@ -255,8 +255,7 @@ impl Timeline {
                         .iter()
                         .filter_map(|(label, rect)| {
                             let id = self.world.get_id(label)?;
-                            let slot = self.world.bounds_slot(id);
-                            Some((slot, *rect))
+                            Some((id.0, *rect))
                         })
                         .collect()
                 };
@@ -510,7 +509,12 @@ impl Timeline {
                 .frame_cache
                 .borrow_mut()
                 .take()
-                .map(|entry| entry.program.scene)
+                .map(|entry| {
+                    let mut bounds_buf = entry.precise_bounds;
+                    bounds_buf.clear();
+                    *self.eval_caches.precise_bounds_buffer.borrow_mut() = bounds_buf;
+                    entry.program.scene
+                })
                 .unwrap_or_else(|| {
                     self.eval_caches.scene_buffer.borrow_mut().take().unwrap_or_default()
                 })
@@ -647,25 +651,32 @@ impl Timeline {
             self.eval_caches.hit_regions.borrow_mut().clear();
         }
 
+        let can_cache = !self.backend_can_run(filter_backend)
+            && allows_frame_cache(state.debug_options)
+            && state.suppressed_actors.is_empty()
+            && state.paint_omissions.is_empty()
+            && state.transient_overrides.is_empty();
+
         // Only observable programs materialize label-keyed bounds for tooling/tests.
-        // Scene-only cache entries keep flat slot/rect pairs; observable cache hits
-        // reconstruct the slots from the cloned program’s bounds map.
+        // Scene-only cache entries keep flat slot/rect pairs (reusing the pooled
+        // buffer); bypassed frames skip collecting cache pairs altogether.
         let (program_bounds, cached_bounds) = if state.collect_items {
             let table = self.eval_caches.precise_bounds.borrow();
-            let registry = self.eval_caches.bounds_registry.borrow();
-            let labels = registry.as_ref().map(|r| r.labels.as_slice());
             let mut b = std::collections::HashMap::with_capacity(table.written.len());
             for &slot in &table.written {
                 if let Some(rect) = table.slots[slot as usize]
-                    && let Some(label) = labels.and_then(|l| l.get(slot as usize))
+                    && let Some(label) = self.world.tracks.get_label(EntityId(slot))
                 {
-                    b.insert(label.clone(), rect);
+                    b.insert(label.to_string(), rect);
                 }
             }
             (b, Vec::new())
+        } else if can_cache {
+            let mut buf = self.eval_caches.precise_bounds_buffer.take();
+            self.eval_caches.precise_bounds.borrow().fill_pairs_from(0, &mut buf);
+            (std::collections::HashMap::new(), buf)
         } else {
-            let b = self.eval_caches.precise_bounds.borrow().pairs_from(0);
-            (std::collections::HashMap::new(), b)
+            (std::collections::HashMap::new(), Vec::new())
         };
         let program = crate::timeline::scene_program::SceneProgram {
             dimensions: state.scene_dimensions,
@@ -678,12 +689,7 @@ impl Timeline {
             precise_bounds: program_bounds,
             diagnostics: self.eval_caches.runtime_diagnostics.borrow().clone(),
         };
-        if !self.backend_can_run(filter_backend)
-            && allows_frame_cache(state.debug_options)
-            && state.suppressed_actors.is_empty()
-            && state.paint_omissions.is_empty()
-            && state.transient_overrides.is_empty()
-        {
+        if can_cache {
             *self.eval_caches.frame_cache.borrow_mut() = Some(crate::timeline::FrameCacheEntry {
                 time_ms: state.time_ms,
                 time_s: self.eval_caches.frame_time_s.get(),

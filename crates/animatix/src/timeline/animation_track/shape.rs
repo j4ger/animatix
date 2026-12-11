@@ -243,23 +243,26 @@ impl ShapeTracks {
         time_ms: u64,
         epoch: u64,
     ) -> Arc<Vec<VelloPath>> {
-        if let Some(paths_track) = self.vector_paths.as_ref() {
-            let constant = paths_track
-                .keyframes
-                .keys()
-                .next_back()
-                .map(|&last| time_ms > last)
-                .unwrap_or(true);
-            if constant {
-                if let Some((memo_epoch, shared)) = self.vector_paths_memo.borrow().as_ref()
-                    && *memo_epoch == epoch
-                {
-                    return Arc::clone(shared);
-                }
-                let computed = Arc::new(self.evaluate_vector_paths_value(style, time_ms));
-                *self.vector_paths_memo.borrow_mut() = Some((epoch, Arc::clone(&computed)));
-                return computed;
+        static EMPTY_PATHS: std::sync::LazyLock<Arc<Vec<VelloPath>>> =
+            std::sync::LazyLock::new(|| Arc::new(Vec::new()));
+        let Some(paths_track) = self.vector_paths.as_ref() else {
+            return Arc::clone(&EMPTY_PATHS);
+        };
+        let constant = paths_track
+            .keyframes
+            .keys()
+            .next_back()
+            .map(|&last| time_ms >= last)
+            .unwrap_or(true);
+        if constant {
+            if let Some((memo_epoch, shared)) = self.vector_paths_memo.borrow().as_ref()
+                && *memo_epoch == epoch
+            {
+                return Arc::clone(shared);
             }
+            let computed = Arc::new(self.evaluate_vector_paths_value(style, time_ms));
+            *self.vector_paths_memo.borrow_mut() = Some((epoch, Arc::clone(&computed)));
+            return computed;
         }
         Arc::new(self.sample_vector_paths(style, time_ms, Some(&self.morph_alignment)))
     }

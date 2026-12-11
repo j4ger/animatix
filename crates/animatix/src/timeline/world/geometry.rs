@@ -18,21 +18,6 @@ impl World {
 }
 
 impl World {
-    /// Dense precise-bounds slot for an entity (`u32::MAX` until stamped).
-    #[inline(always)]
-    pub fn bounds_slot(&self, id: EntityId) -> u32 {
-        self.bounds_slots.get(id).get()
-    }
-}
-
-impl World {
-    /// Stamp the dense bounds slot for an entity.
-    pub(crate) fn set_bounds_slot(&self, id: EntityId, slot: u32) {
-        self.bounds_slots.get(id).set(slot);
-    }
-}
-
-impl World {
     /// Precomputed or cached local-space bounding box for an entity.
     #[inline(always)]
     pub fn local_bounds(&self, id: EntityId) -> Option<kurbo::Rect> {

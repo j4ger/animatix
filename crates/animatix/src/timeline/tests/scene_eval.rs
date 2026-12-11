@@ -704,7 +704,7 @@ fn blend_layer_falls_back_when_camera_is_active() {
         always { camera.at = (4.0, 4.0) }
         "##,
     );
-    assert!(timeline.camera_used.get(), "test setup: camera must be active");
+    assert!(timeline.is_camera_used(), "test setup: camera must be active");
     let scene = timeline.evaluate(0.0, HD);
     assert!(
         blend_clip_is_unbounded(&scene),

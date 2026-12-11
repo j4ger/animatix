@@ -16,7 +16,7 @@ impl Timeline {
         let Some(label) = self.world.label(id) else {
             return;
         };
-        self.record_precise_bounds(self.world.bounds_slot(id), label, bounds);
+        self.record_precise_bounds(id.0, label, bounds);
         if let Some(items) = out.program_items.as_mut() {
             items.push(crate::timeline::scene_program::SceneItem {
                 label: label.to_owned(),
@@ -152,11 +152,12 @@ impl Timeline {
             };
             hit_regions.extend(hit);
         }
-        self.world.recycle_shape_commands(node_id, commands);
+        if caps.is_shape {
+            self.world.recycle_shape_commands(node_id, commands);
+        }
 
-        // Frame-stamped slots let bounds writes avoid label hashing.
-        let slot = self.world.bounds_slot(node_id);
-        self.record_precise_bounds(slot, node_label, world_bounds);
+        // EntityId index directly addresses the precise-bounds slot table.
+        self.record_precise_bounds(node_id.0, node_label, world_bounds);
 
         if debug_options.draw_bounds {
             let svg_paths = self.world.svg_paths_at(node_id, time_ms).unwrap_or_default();

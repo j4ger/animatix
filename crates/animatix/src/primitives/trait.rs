@@ -299,7 +299,10 @@ fn evaluate_uncached_text_paths(
     use crate::timeline::TrackAccessor;
 
     let style = ctx.style;
-    if values.content_override.is_none() && text.text_paths.is_some() && !geometry_changed {
+    if values.content_override.is_none()
+        && (text.text_paths.is_some() || text.static_paths.is_some())
+        && !geometry_changed
+    {
         let (paths, clip) = text.evaluate_paths_and_clip(style, ctx.time_ms);
         let track_anchor = text.text_anchor.get(ctx.time_ms, "center".to_string());
         if values.text_anchor != track_anchor && !paths.is_empty() {
@@ -533,9 +536,11 @@ pub trait Primitive: Send + Sync {
         let commands = self.evaluate(ctx, None).ok()??;
         let path = clip_bezpath_from_commands(&commands);
         // Return the memo payload for reuse (shape primitives take/recycle it).
-        ctx.world
-            .expect("shape memo requires a world")
-            .recycle_shape_commands(ctx.id, commands);
+        if caps.is_shape {
+            ctx.world
+                .expect("shape memo requires a world")
+                .recycle_shape_commands(ctx.id, commands);
+        }
         path
     }
 
