@@ -81,6 +81,50 @@ impl World {
             || self.shape.get(id).is_some_and(|shape| shape.has_any_keyframes())
             || self.text.get(id).is_some_and(|text| text.has_any_keyframes())
     }
+
+    /// Whether any transform-affecting property store has animated keyframes:
+    /// geometry tracks, `style.opacity`, and 3D tilt/elevation entries in
+    /// `property_plan` / `tagged_tracks`. Style-only animations (`color`,
+    /// `stroke_color`, `stroke_width`, `fill_opacity`, dashes, etc.) and
+    /// shape/text content tracks do not invalidate cached node transforms.
+    #[inline]
+    pub fn has_transform_keyframes(&self, id: EntityId) -> bool {
+        if self.geometry.try_get(id).is_some_and(|geometry| geometry.has_any_keyframes()) {
+            return true;
+        }
+        if self
+            .style
+            .try_get(id)
+            .and_then(|style| style.opacity.as_ref())
+            .is_some_and(|opacity| !opacity.is_effectively_static())
+        {
+            return true;
+        }
+        let plan = self.property_plan.get(id);
+        if !plan.is_empty() {
+            for name in ["rotate_x", "rotate_y", "elevation"] {
+                if let Some(prop_id) = crate::timeline::property_registry::property_id(name)
+                    && plan.get(prop_id).is_some_and(|slot| slot.track.has_any_keyframes())
+                {
+                    return true;
+                }
+            }
+        }
+        if let Some(tagged) = self.tagged_tracks.try_get(id)
+            && !tagged.is_empty()
+        {
+            for name in ["rotate_x", "rotate_y", "elevation"] {
+                if tagged
+                    .get(name)
+                    .and_then(|slot| slot.as_ref())
+                    .is_some_and(|track| !track.is_effectively_static())
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
 }
 
 #[cfg(test)]
@@ -94,5 +138,28 @@ mod tests {
         let id = timeline.world_mut().spawn("eq", "Math");
         timeline.world_mut().ensure_highlight(id).highlight_opacity.ensure(0.5);
         assert!(timeline.world().highlight(id).unwrap().highlight_opacity.is_some());
+    }
+
+    #[test]
+    fn has_transform_keyframes_ignores_style_color_but_tracks_geometry_and_opacity() {
+        use crate::easing::Easing;
+        let mut timeline = Timeline::new();
+        let id = timeline.world_mut().spawn("box", "Rect");
+
+        let color_track = timeline.world_mut().style_mut(id).color.ensure([1.0, 0.0, 0.0, 1.0]);
+        color_track.add_keyframe(0, [1.0, 0.0, 0.0, 1.0], Easing::Linear);
+        color_track.add_keyframe(1000, [0.0, 0.0, 1.0, 1.0], Easing::Linear);
+
+        assert!(timeline.world().has_any_keyframes(id));
+        assert!(
+            !timeline.world().has_transform_keyframes(id),
+            "animating color alone must not invalidate transform static status"
+        );
+        assert!(timeline.is_transform_static(id));
+
+        let opacity_track = timeline.world_mut().style_mut(id).opacity.ensure(1.0);
+        opacity_track.add_keyframe(0, 1.0, Easing::Linear);
+        opacity_track.add_keyframe(1000, 0.2, Easing::Linear);
+        assert!(timeline.world().has_transform_keyframes(id));
     }
 }

@@ -229,6 +229,21 @@ pub struct Glyph {
     pub y: f32,
 }
 
+/// Stroked rectangle payload boxed inside [`Draw::StrokeRect`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct StrokeRectDraw {
+    /// Rectangle in local coordinates.
+    pub rect: Rect,
+    /// Stroke width, join, cap, and dash settings.
+    pub style: StrokeStyle,
+    /// Rect-to-scene transform.
+    pub transform: Affine,
+    /// Paint value, including boxed gradients or image brushes.
+    pub brush: DrawBrush,
+    /// Optional brush-to-rect transform.
+    pub brush_transform: Option<Box<Affine>>,
+}
+
 /// A renderer-independent draw or compositing operation.
 #[derive(Clone, PartialEq)]
 pub enum Draw {
@@ -245,6 +260,19 @@ pub enum Draw {
         /// Optional brush-to-path transform.
         brush_transform: Option<Box<Affine>>,
     },
+    /// Fill an axis-aligned rectangle without allocating a `BezPath`.
+    FillRect {
+        /// Rectangle in local coordinates.
+        rect: Rect,
+        /// NonZero or EvenOdd fill rule.
+        rule: Fill,
+        /// Rect-to-scene transform.
+        transform: Affine,
+        /// Paint value, including boxed gradients or image brushes.
+        brush: DrawBrush,
+        /// Optional brush-to-rect transform.
+        brush_transform: Option<Box<Affine>>,
+    },
     /// Stroke a path.
     Stroke {
         /// Shared geometry in path coordinates.
@@ -258,6 +286,8 @@ pub enum Draw {
         /// Optional brush-to-path transform.
         brush_transform: Option<Box<Affine>>,
     },
+    /// Stroke an axis-aligned rectangle without allocating a `BezPath`.
+    StrokeRect(Box<StrokeRectDraw>),
     /// Push a clipping or blend layer.
     Push {
         /// Clip geometry in local coordinates.
@@ -326,11 +356,13 @@ impl Draw {
     pub(crate) fn transformed(mut self, outer: Affine) -> Self {
         match &mut self {
             Self::Fill { transform, .. }
+            | Self::FillRect { transform, .. }
             | Self::Stroke { transform, .. }
             | Self::Push { transform, .. }
             | Self::BlurredRect { transform, .. }
             | Self::Spatial { transform, .. }
             | Self::Texture { transform, .. } => *transform = outer * *transform,
+            Self::StrokeRect(stroke_rect) => stroke_rect.transform = outer * stroke_rect.transform,
             Self::Glyphs(run) => run.transform = outer * run.transform,
             Self::Sampled(sampled) => sampled.transform = outer * sampled.transform,
             Self::Filter(filter) => {

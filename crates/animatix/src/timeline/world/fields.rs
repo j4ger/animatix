@@ -511,14 +511,24 @@ impl<'a> TrackFields<'a> {
         time_ms: u64,
     ) -> Option<PropertyValue> {
         use crate::timeline::property_registry::ActorField;
-        if let ActorField::Tagged(name) = field
-            && name != "legend"
-            && name != "callout_place"
-            && let Some(id) = crate::timeline::property_registry::property_id(name)
-            && let Some(slot) = self.property_plan?.get(id)
-            && let Some(value) = slot.track.sample(time_ms)
-        {
-            return Some(value);
+        if let ActorField::Tagged(name) = field {
+            let plan_empty = self.property_plan.is_none_or(|p| p.is_empty());
+            let tagged_empty = self.tagged_tracks.is_none_or(|t| t.is_empty());
+            if plan_empty && tagged_empty {
+                return None;
+            }
+            if !plan_empty
+                && name != "legend"
+                && name != "callout_place"
+                && let Some(id) = crate::timeline::property_registry::property_id(name)
+                && let Some(slot) = self.property_plan?.get(id)
+                && let Some(value) = slot.track.sample(time_ms)
+            {
+                return Some(value);
+            }
+            if tagged_empty {
+                return None;
+            }
         }
         self.field_ref(field).and_then(|f| f.evaluate_value(time_ms))
     }
@@ -532,6 +542,12 @@ impl World {
         field: crate::timeline::property_registry::ActorField,
         time_ms: u64,
     ) -> Option<PropertyValue> {
+        if let crate::timeline::property_registry::ActorField::Tagged(_) = field
+            && self.property_plan.get(id).is_empty()
+            && self.tagged_tracks.try_get(id).is_none_or(|t| t.is_empty())
+        {
+            return None;
+        }
         self.fields(id)?.read_property_value(field, time_ms)
     }
 }

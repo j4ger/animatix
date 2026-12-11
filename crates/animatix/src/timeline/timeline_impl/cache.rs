@@ -370,7 +370,8 @@ impl Timeline {
     }
 
     /// Whether the entity's transform inputs are time-invariant (no keyframes on
-    /// any track), so the cache reuses them across times. Memoized; cleared by
+    /// geometry, opacity, or 3D tilt/elevation tracks), so the cache reuses them
+    /// across times even when paint properties animate. Memoized; cleared by
     /// the invalidation funnel.
     pub(crate) fn is_transform_static(&self, id: EntityId) -> bool {
         if let Some(cached) = self.eval_caches.transform_static(id) {
@@ -389,10 +390,10 @@ impl Timeline {
                 .world
                 .hierarchy(id)
                 .parent
-                .is_some_and(|parent| self.world.has_any_keyframes(parent));
+                .is_some_and(|parent| self.world.has_transform_keyframes(parent));
         let is_static = self.world.exists(id)
             && self.world.geometry(id).projection.is_none()
-            && !self.world.has_any_keyframes(id)
+            && !self.world.has_transform_keyframes(id)
             && !parent_percent_animated
             && !self.has_relative_position_binding(id);
         self.eval_caches.set_transform_static(id, is_static);
@@ -519,6 +520,8 @@ impl EvalCaches {
         self.fixed_actor_points.borrow_mut().clear();
         self.static_flags.borrow_mut().clear();
         self.static_subtree_cache.borrow_mut().clear();
+        self.static_run_cache.borrow_mut().clear();
+        self.pending_direct_shape.borrow_mut().take();
         self.spatial_rasters.borrow_mut().clear();
         // Hit regions describe the last evaluated frame; an edit makes them stale.
         self.hit_regions.borrow_mut().clear();

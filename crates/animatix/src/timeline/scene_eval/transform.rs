@@ -273,7 +273,7 @@ impl Timeline {
         if let Some(bounds) = local_bounds {
             let stroke = kurbo::Stroke::new(1.25);
             let debug_color = peniko::Color::from_rgba8(255, 214, 102, 220);
-            scene.stroke(&stroke, *local_transform, debug_color, None, &bounds);
+            scene.stroke_rect(&stroke, *local_transform, debug_color, None, bounds);
         }
 
         local_bounds

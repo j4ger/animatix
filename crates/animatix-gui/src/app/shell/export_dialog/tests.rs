@@ -171,6 +171,7 @@ fn export_submission_waits_for_a_changed_transitive_import_before_its_event_is_d
     let scene = document.active_timeline().unwrap().evaluate(0.0, document.scene_dimensions);
     assert!(scene.draws().iter().any(|draw| matches!(draw,
         Draw::Fill { brush: DrawBrush::Solid(color), .. }
+        | Draw::FillRect { brush: DrawBrush::Solid(color), .. }
             if *color == Color::from_rgba8(0, 0, 255, 255)
     )));
 }

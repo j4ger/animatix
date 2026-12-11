@@ -163,12 +163,14 @@ impl Scene {
         scene.append(self, Some(inverse));
         // Strip round-off in inverse(camera) * camera. Keep changes many
         // orders of magnitude smaller than one texel outside the cache key.
-        for draw in scene.draws_mut() {
+        for draw in std::sync::Arc::make_mut(&mut scene.draws) {
             let transform = match draw {
                 Draw::Fill { transform, .. }
+                | Draw::FillRect { transform, .. }
                 | Draw::Stroke { transform, .. }
                 | Draw::Push { transform, .. }
                 | Draw::BlurredRect { transform, .. } => transform,
+                Draw::StrokeRect(stroke_rect) => &mut stroke_rect.transform,
                 Draw::Glyphs(run) => &mut run.transform,
                 Draw::Pop => continue,
                 _ => return None,

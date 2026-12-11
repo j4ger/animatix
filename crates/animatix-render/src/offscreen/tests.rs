@@ -461,7 +461,8 @@ view: Space3D, at:(50,40), view:"front", light_dir:(0,1,1) {
             .draws()
             .iter()
             .map(|draw| match draw {
-                animatix::scene::Draw::Fill { brush, .. } => brush
+                animatix::scene::Draw::Fill { brush, .. }
+                | animatix::scene::Draw::FillRect { brush, .. } => brush
                     .as_image()
                     .map_or(0, |image| image.image.width as usize * image.image.height as usize),
                 _ => 0,
