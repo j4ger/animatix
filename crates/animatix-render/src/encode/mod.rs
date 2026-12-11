@@ -1,7 +1,7 @@
 //! Shared export settings, progress, errors, and format entry points.
 //! Video encoding and audio mixing use libav in process.
 
-#[cfg(feature = "video")]
+#[cfg(feature = "raster-encode")]
 pub mod gif;
 #[cfg(feature = "raster-encode")]
 pub mod image;
@@ -28,7 +28,7 @@ pub mod raster;
 #[cfg(test)]
 mod tests;
 
-#[cfg(feature = "video")]
+#[cfg(feature = "raster-encode")]
 pub use gif::{
     render_gif_composition, render_gif_composition_with_options, render_gif_timeline,
     render_gif_timeline_with_options,
