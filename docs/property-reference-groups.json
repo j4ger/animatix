@@ -40,6 +40,8 @@
       "mount",
       "double_sided",
       "light_dir",
+      "look_at",
+      "clip_viewport",
       "section_normal",
       "section_offset",
       "shade",
