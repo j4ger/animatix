@@ -1,18 +1,34 @@
 //! Shape styling: style sampling, shadow, dash, gradient, and progress trimming.
 
-use std::collections::HashMap;
-
 use crate::primitives::commands::RenderCommand;
 use crate::primitives::{EvaluateCtx, RenderCtx};
 use crate::timeline::animation_track::StyleTracks;
+use crate::timeline::modifier_runtime::ir::{NodeOverrides, hot_property_ids};
 use crate::timeline::{
     ActorCaps, DEFAULT_WHITE, EntityId, TrackAccessor, Value, VectorShapeState, VectorShapeStyle,
     VelloPath, World,
 };
 
 /// Helper to read a color override from an `always` block's assignment table.
-pub(crate) fn override_color(overrides: &HashMap<String, Value>, key: &str) -> Option<[f32; 4]> {
+pub(crate) fn override_color(overrides: NodeOverrides<'_>, key: &str) -> Option<[f32; 4]> {
     match overrides.get(key) {
+        Some(Value::Color(c) | Value::Vec4(c)) => {
+            Some([c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32])
+        },
+        Some(other) => {
+            tracing::debug!("`{key}` override is not a color: {other:?}; keeping keyframed value");
+            None
+        },
+        None => None,
+    }
+}
+
+fn override_color_by_id(
+    overrides: NodeOverrides<'_>,
+    id: Option<animatix_core::property::PropertyId>,
+    key: &str,
+) -> Option<[f32; 4]> {
+    match overrides.get_by_id(id, key) {
         Some(Value::Color(c) | Value::Vec4(c)) => {
             Some([c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32])
         },
@@ -29,10 +45,11 @@ pub(crate) fn override_color(overrides: &HashMap<String, Value>, key: &str) -> O
 pub(crate) fn sample_stroke_progress(
     style: &StyleTracks,
     time_ms: u64,
-    overrides: Option<&HashMap<String, Value>>,
+    overrides: Option<NodeOverrides<'_>>,
 ) -> f64 {
     let tracked = f64::from(style.stroke_progress.get(time_ms, 1.0));
-    let sampled = match overrides.and_then(|values| values.get("stroke_progress")) {
+    let id = hot_property_ids().stroke_progress;
+    let sampled = match overrides.and_then(|values| values.get_by_id(id, "stroke_progress")) {
         Some(Value::Num(value)) if value.is_finite() => *value,
         Some(Value::Num(_)) => {
             tracing::debug!("`stroke_progress` override is not finite; keeping keyframed value");
@@ -60,7 +77,7 @@ pub fn sample_shape_style(
     style: &StyleTracks,
     caps: ActorCaps,
     time_ms: u64,
-    overrides: Option<&HashMap<String, Value>>,
+    overrides: Option<NodeOverrides<'_>>,
 ) -> VectorShapeStyle {
     let mut color = style.color.get(time_ms, DEFAULT_WHITE);
     let mut stroke_width = style.stroke_width.get(time_ms, caps.default_stroke_width());
@@ -69,25 +86,31 @@ pub fn sample_shape_style(
     let mut line_cap = style.line_cap.get(time_ms, 0);
     let mut line_join = style.line_join.get(time_ms, 0);
 
-    if let Some(node_overrides) = overrides {
-        if let Some(c) = override_color(node_overrides, "color") {
+    let hot = hot_property_ids();
+    if let Some(node_overrides) = overrides
+        && node_overrides.has_any_mask(hot.shape_style_mask)
+    {
+        if let Some(c) = override_color_by_id(node_overrides, hot.color, "color") {
             color = c;
         }
-        if let Some(c) = override_color(node_overrides, "stroke") {
+        if let Some(c) = override_color_by_id(node_overrides, hot.stroke, "stroke") {
             stroke_color = c;
         }
-        if let Some(Value::Num(width)) =
-            node_overrides.get("stroke_width").or_else(|| node_overrides.get("width"))
+        if let Some(Value::Num(width)) = node_overrides
+            .get_by_id(hot.stroke_width, "stroke_width")
+            .or_else(|| node_overrides.get_by_id(hot.width, "width"))
         {
             stroke_width = *width as f32;
         }
-        if let Some(Value::Num(opacity)) = node_overrides.get("fill_opacity") {
+        if let Some(Value::Num(opacity)) =
+            node_overrides.get_by_id(hot.fill_opacity, "fill_opacity")
+        {
             fill_opacity = *opacity as f32;
         }
-        if let Some(Value::Num(cap)) = node_overrides.get("line_cap") {
+        if let Some(Value::Num(cap)) = node_overrides.get_by_id(hot.line_cap, "line_cap") {
             line_cap = *cap as u32;
         }
-        if let Some(Value::Num(join)) = node_overrides.get("line_join") {
+        if let Some(Value::Num(join)) = node_overrides.get_by_id(hot.line_join, "line_join") {
             line_join = *join as u32;
         }
     }

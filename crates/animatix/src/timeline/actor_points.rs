@@ -3,9 +3,7 @@
 #[cfg(test)]
 mod tests;
 pub(crate) mod track;
-use super::{
-    EntityId, PositionBinding, SceneAnchor, SceneDimensions, Timeline, TrackAccessor, Value,
-};
+use super::{EntityId, PositionBinding, SceneAnchor, SceneDimensions, Timeline, TrackAccessor};
 use crate::primitives::RenderFrame;
 use kurbo::{Affine, Point, Rect};
 
@@ -197,8 +195,8 @@ impl Timeline {
                 break None;
             }
             let Some(parent) = self.world.hierarchy(node).parent else {
-                let overrides = Default::default();
-                let frame = Self::point_query_frame(0, SceneDimensions::default(), &overrides);
+                let overrides = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
+                let frame = Self::point_query_frame(0, SceneDimensions::default(), overrides);
                 break Some(FixedActorPoint {
                     position: self.sample_actor_point(id, point, &frame, false),
                     first_seen_ms: self.world.first_seen(id),
@@ -259,7 +257,7 @@ impl Timeline {
         half_size: [f32; 2],
     ) -> Rect {
         let time_ms = frame.time_ms;
-        if let Some(b) = self.spatial_bounds(id, time_ms, *transform, Some(frame.overrides)) {
+        if let Some(b) = self.spatial_bounds(id, time_ms, *transform, frame.overrides) {
             return b;
         }
         let [w, h] = half_size.map(f64::from);
@@ -362,7 +360,7 @@ impl Timeline {
             let camera = self.camera.sample(
                 frame.time_ms,
                 frame.scene_dimensions,
-                frame.overrides.get(super::camera::CAMERA_TARGET),
+                frame.overrides.get(&self.world, super::camera::CAMERA_TARGET),
             );
             (self.root_camera_affine(id, camera), 1.0, None)
         } else {
@@ -375,7 +373,7 @@ impl Timeline {
             parent_transform,
             frame.scene_dimensions,
             position,
-            Some(frame.overrides),
+            frame.overrides,
         );
         (transform, parent_transform)
     }
@@ -407,7 +405,7 @@ impl Timeline {
     pub(crate) fn point_query_frame<'a>(
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: &'a std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'a>,
     ) -> RenderFrame<'a> {
         RenderFrame {
             paint_omissions: &[],

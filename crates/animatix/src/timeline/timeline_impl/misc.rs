@@ -199,7 +199,11 @@ impl Timeline {
             let rotation = self.world.geometry(node_id).rotation.get(time_ms, 0.0) as f64;
             let scale = self.world.geometry(node_id).scale.get(time_ms, 1.0) as f64;
             let own_linear = self
-                .spatial_local_affine(node_id, time_ms, None)
+                .spatial_local_affine(
+                    node_id,
+                    time_ms,
+                    crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                )
                 .unwrap_or(kurbo::Affine::IDENTITY)
                 * kurbo::Affine::rotate(rotation)
                 * kurbo::Affine::scale(scale);
@@ -210,7 +214,7 @@ impl Timeline {
                 parent_transform,
                 own_linear,
                 scene_dimensions,
-                None,
+                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
             );
 
             parent_transform = parent_transform

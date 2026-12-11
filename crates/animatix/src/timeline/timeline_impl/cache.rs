@@ -19,11 +19,10 @@ pub(crate) enum EnvInjectDecision<'a> {
 }
 
 /// Build-fixed per-entity decision for frame-env property injection, derived
-/// once from the referenced-roots analysis.
+/// once from the referenced-roots analysis. Only non-`Skip` entries are stored
+/// in [`EnvInjectionPlan::active`].
 #[derive(Clone)]
 pub(crate) enum EnvInjectEntry {
-    /// Actor not referenced by any expression: no property injection.
-    Skip,
     /// Referenced but no property read: only per-frame overrides apply.
     NoProps,
     /// Full injection (wildcard target, or no referenced-roots analysis).
@@ -36,21 +35,11 @@ pub(crate) enum EnvInjectEntry {
     },
 }
 
-/// The precomputed frame-env injection plan: one entry per entity in
-/// `World::tracks` order plus the pooled-env capacity estimate;
-/// [`Timeline::needs_frame_env`] is the memoized answer both consumers share.
-pub(crate) struct EnvInjectionPlan {
-    pub(crate) entries: Vec<EnvInjectEntry>,
-    pub(crate) estimated_prop_entries: usize,
-}
-
-impl EnvInjectionPlan {
-    /// The borrowing decision for `id`, or `None` for entities spawned after
-    /// the plan was computed (unreachable via the invalidation funnel); falls
-    /// back to [`Timeline::env_inject_decision`].
-    pub(crate) fn decision(&self, id: EntityId) -> Option<EnvInjectDecision<'_>> {
-        Some(match self.entries.get(id.index())? {
-            EnvInjectEntry::Skip => EnvInjectDecision::Skip,
+impl EnvInjectEntry {
+    /// Borrow this plan entry as an [`EnvInjectDecision`].
+    #[inline]
+    pub(crate) fn decision(&self) -> EnvInjectDecision<'_> {
+        match self {
             EnvInjectEntry::NoProps => EnvInjectDecision::NoProps,
             EnvInjectEntry::Wildcard { animating } => EnvInjectDecision::Wildcard(*animating),
             EnvInjectEntry::Props {
@@ -62,8 +51,16 @@ impl EnvInjectionPlan {
                 builtins: Some(builtins),
                 animating: *animating,
             },
-        })
+        }
     }
+}
+
+/// The precomputed sparse frame-env injection plan: active `(EntityId, entry)`
+/// pairs (skipping unreferenced entities) plus the pooled-env capacity estimate;
+/// [`Timeline::needs_frame_env`] is the memoized answer both consumers share.
+pub(crate) struct EnvInjectionPlan {
+    pub(crate) active: Vec<(EntityId, EnvInjectEntry)>,
+    pub(crate) estimated_prop_entries: usize,
 }
 
 impl Timeline {
@@ -224,11 +221,11 @@ impl Timeline {
     }
 
     fn compute_env_injection_plan(&self) -> EnvInjectionPlan {
-        let mut entries: Vec<EnvInjectEntry> = Vec::with_capacity(self.world.tracks.len());
+        let mut active: Vec<(EntityId, EnvInjectEntry)> = Vec::new();
         let mut estimated_prop_entries = 0usize;
-        for (label, _) in self.world.tracks.iter() {
+        for (label, id) in self.world.tracks.iter() {
             let entry = match self.frame_env_inject_decision(label) {
-                EnvInjectDecision::Skip => EnvInjectEntry::Skip,
+                EnvInjectDecision::Skip => continue,
                 EnvInjectDecision::NoProps => EnvInjectEntry::NoProps,
                 EnvInjectDecision::Wildcard(animating) => {
                     estimated_prop_entries += 120;
@@ -251,16 +248,10 @@ impl Timeline {
                     }
                 },
             };
-            entries.push(entry);
+            active.push((id, entry));
         }
-        debug_assert_eq!(
-            entries.len(),
-            self.world.tracks.len(),
-            "the injection plan must cover every entity (a spawn after the plan was \
-             computed is unreachable through the invalidation funnel)"
-        );
         EnvInjectionPlan {
-            entries,
+            active,
             estimated_prop_entries,
         }
     }
@@ -525,7 +516,6 @@ impl EvalCaches {
         self.spatial_rasters.borrow_mut().clear();
         // Hit regions describe the last evaluated frame; an edit makes them stale.
         self.hit_regions.borrow_mut().clear();
-        self.overrides_buffer.borrow_mut().clear();
         // Flat-vec clear: no string keys to recycle (entity-id indexed table).
         self.precise_bounds.borrow_mut().clear_frame();
         // O(1) lazy flag resets; derived on demand on next read.

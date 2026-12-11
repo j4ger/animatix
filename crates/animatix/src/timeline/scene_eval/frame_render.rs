@@ -35,7 +35,7 @@ impl Timeline {
             state.camera_follow_aim = self.apply_camera_follow(
                 state.time_ms,
                 state.scene_dimensions,
-                &mut state.overrides,
+                &mut state.frame_overrides.0,
                 state.frame_env.as_ref(),
                 state.collect_items.then_some(&mut state.camera_follow_points),
             );
@@ -44,7 +44,9 @@ impl Timeline {
             time_ms: state.time_ms,
             scene_dimensions: state.scene_dimensions,
             debug_options: state.debug_options,
-            overrides: &state.overrides,
+            overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(
+                &state.frame_overrides.0,
+            ),
             frame_env: state.frame_env.as_ref(),
             paint_omissions: state.paint_omissions,
         };
@@ -65,7 +67,10 @@ impl Timeline {
                 self.camera.sample(
                     state.time_ms,
                     state.scene_dimensions,
-                    state.overrides.get(crate::timeline::camera::CAMERA_TARGET),
+                    state
+                        .frame_overrides
+                        .0
+                        .get(&self.world, crate::timeline::camera::CAMERA_TARGET),
                 )
             });
             // Unlike the whole-frame gate, the backend vetoes only effect roots.

@@ -4,8 +4,7 @@ use crate::diagnostics::Diagnostic;
 use crate::easing::Easing;
 use crate::timeline::callout_geometry::TargetResolver;
 use crate::timeline::{
-    EntityId, Environment, SceneDimensions, Timeline, Value, VectorShapeState, VectorShapeStyle,
-    VelloPath,
+    EntityId, Environment, SceneDimensions, Timeline, VectorShapeState, VectorShapeStyle, VelloPath,
 };
 
 /// Context passed to `Primitive::build()`.
@@ -100,7 +99,7 @@ pub struct EvaluateCtx<'a> {
     /// Sampled scene background color at this frame.
     pub background_color: [f32; 4],
     /// Property overrides from modifiers.
-    pub overrides: Option<&'a std::collections::HashMap<String, Value>>,
+    pub overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'a>>,
     /// Pre-sampled vector paths (includes procedural plot sampling).
     pub vector_paths: &'a [VelloPath],
     /// Shared image cache for native render commands that specify a URL.
@@ -141,9 +140,8 @@ pub(crate) struct RenderFrame<'a> {
     pub(crate) scene_dimensions: SceneDimensions,
     /// Debug overlay options for this frame.
     pub(crate) debug_options: crate::timeline::DebugRenderOptions,
-    /// Property overrides produced by modifiers, keyed by actor label.
-    pub(crate) overrides:
-        &'a std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
+    /// Property overrides produced by modifiers.
+    pub(crate) overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'a>,
     /// The frame environment, when modifiers or procedural plots needed one.
     pub(crate) frame_env: Option<&'a Environment>,
     /// Scene-local primitive draws excluded by a paint-only audit pass.
@@ -219,8 +217,8 @@ pub struct RenderChildrenCtx<'a, 'b, 'c> {
     pub scene_dimensions: SceneDimensions,
     /// Debug overlay options for this frame.
     pub debug_options: crate::timeline::DebugRenderOptions,
-    /// Property overrides from modifiers, keyed by actor label.
-    pub overrides: &'a std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
+    /// Property overrides from modifiers.
+    pub(crate) overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'a>,
     /// Resolved child layout positions for this frame (cheap Arc clone).
     pub layout_positions: std::sync::Arc<crate::timeline::layout::LayoutPositions>,
     /// The frame environment, when one was built.

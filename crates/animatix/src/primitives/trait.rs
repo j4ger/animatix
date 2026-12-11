@@ -425,13 +425,20 @@ pub(crate) fn evaluate_text_paths_with_content(
 /// so the drop logs at debug rather than warn.
 pub(crate) fn resolve_half_size(
     track_half: [f32; 2],
-    overrides: Option<&std::collections::HashMap<String, Value>>,
+    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
 ) -> [f32; 2] {
     let Some(overrides) = overrides else {
         return track_half;
     };
+    let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
+    if !overrides.has_any_mask(hot.half_size_mask) {
+        return track_half;
+    }
     let mut half = track_half;
-    match overrides.get("size").or_else(|| overrides.get("extent")) {
+    match overrides
+        .get_by_id(hot.size, "size")
+        .or_else(|| overrides.get_by_id(hot.extent, "extent"))
+    {
         Some(Value::Vec2([w, h])) => half = [*w as f32 / 2.0, *h as f32 / 2.0],
         Some(other) => {
             tracing::debug!(
@@ -440,13 +447,13 @@ pub(crate) fn resolve_half_size(
         },
         None => {},
     }
-    if let Some(Value::Num(r)) = overrides.get("radius") {
+    if let Some(Value::Num(r)) = overrides.get_by_id(hot.radius, "radius") {
         half = [*r as f32, *r as f32];
     }
-    if let Some(Value::Num(r)) = overrides.get("radius_x") {
+    if let Some(Value::Num(r)) = overrides.get_by_id(hot.radius_x, "radius_x") {
         half[0] = *r as f32;
     }
-    if let Some(Value::Num(r)) = overrides.get("radius_y") {
+    if let Some(Value::Num(r)) = overrides.get_by_id(hot.radius_y, "radius_y") {
         half[1] = *r as f32;
     }
     half

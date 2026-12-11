@@ -6,6 +6,7 @@ use smallvec::SmallVec;
 
 pub(crate) type GeometryLookup<'a> = &'a FrameGeometry<'a>;
 
+#[derive(Clone, Copy)]
 pub(crate) enum FrameOverridesSource<'a> {
     Legacy(&'a super::ModifierOverrides),
     Typed(&'a super::FrameOverrides),
@@ -16,7 +17,6 @@ pub(crate) struct FrameGeometry<'a> {
     time_ms: u64,
     dimensions: crate::timeline::SceneDimensions,
     source: FrameOverridesSource<'a>,
-    lazy_legacy: std::cell::OnceCell<super::ModifierOverrides>,
 }
 
 impl<'a> FrameGeometry<'a> {
@@ -31,27 +31,11 @@ impl<'a> FrameGeometry<'a> {
             time_ms,
             dimensions,
             source,
-            lazy_legacy: std::cell::OnceCell::new(),
         }
     }
 
     fn render_frame(&self) -> crate::primitives::RenderFrame<'_> {
-        let overrides = match self.source {
-            FrameOverridesSource::Legacy(map) => map,
-            FrameOverridesSource::Typed(typed) => {
-                if typed.is_empty() {
-                    static EMPTY: std::sync::OnceLock<super::ModifierOverrides> =
-                        std::sync::OnceLock::new();
-                    EMPTY.get_or_init(super::ModifierOverrides::new)
-                } else {
-                    self.lazy_legacy.get_or_init(|| {
-                        let mut out = super::ModifierOverrides::new();
-                        typed.fill_legacy_map(&self.timeline.world, &mut out);
-                        out
-                    })
-                }
-            },
-        };
+        let overrides = super::overrides::FrameOverridesRef::from_source(self.source);
         crate::timeline::Timeline::point_query_frame(self.time_ms, self.dimensions, overrides)
     }
 

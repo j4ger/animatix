@@ -207,8 +207,11 @@ pub(crate) fn try_evaluate_rect_or_ellipse_direct(
                 ctx.overrides,
             );
             let mut corner_radius = shape.corner_radius.get(ctx.time_ms, 0.0);
+            let corner_radius_id =
+                crate::timeline::modifier_runtime::ir::hot_property_ids().corner_radius;
             if let Some(overrides) = ctx.overrides
-                && let Some(Value::Num(radius)) = overrides.get("corner_radius")
+                && let Some(Value::Num(radius)) =
+                    overrides.get_by_id(corner_radius_id, "corner_radius")
             {
                 corner_radius = *radius as f32;
             }
@@ -293,7 +296,10 @@ pub fn evaluate_rect(
     };
 
     if let Some(overrides) = ctx.overrides
-        && let Some(Value::Num(radius)) = overrides.get("corner_radius")
+        && let Some(Value::Num(radius)) = overrides.get_by_id(
+            crate::timeline::modifier_runtime::ir::hot_property_ids().corner_radius,
+            "corner_radius",
+        )
     {
         state.corner_radius = *radius as f32;
     }

@@ -240,7 +240,11 @@ fn named_glb_parts_keep_hierarchy_anchor_pose_and_rewind() {
 
     let anchor_at = |time: f64| {
         timeline
-            .model_pose_at(tip_id, (time * 1000.) as u64, None)
+            .model_pose_at(
+                tip_id,
+                (time * 1000.) as u64,
+                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+            )
             .expect("anchor pose")
             .1
             .o
@@ -1425,7 +1429,13 @@ fn perspective_view_sample_switches_at_keyframes_and_accepts_overrides() {
         "stage".to_string(),
         std::collections::HashMap::from([("view".to_string(), Value::Vec3([0., 90., 20.]))]),
     )]);
-    let sample = tl.model_sample(id, 2000, Some(&overrides)).unwrap();
+    let sample = tl
+        .model_sample(
+            id,
+            2000,
+            crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&overrides),
+        )
+        .unwrap();
     assert!((sample.camera().project([3., 0., 10.]).unwrap()[0] - 6.).abs() < 1e-6);
 }
 
@@ -1459,14 +1469,14 @@ fn perspective_plane_picking_and_surface_anchor_use_the_same_model_point() {
 "#,
     );
     sample(&tl, 0.);
-    let overrides = Default::default();
+    let overrides = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
     let frame = Timeline::point_query_frame(
         0,
         SceneDimensions {
             width: 64,
             height: 64,
         },
-        &overrides,
+        overrides,
     );
     let corner = tl.world.get_id("corner").unwrap();
     let point = tl

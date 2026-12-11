@@ -487,7 +487,6 @@ pub(crate) struct EvalCaches {
     scene_buffer: std::cell::RefCell<Option<crate::scene::Scene>>,
     /// Per-frame hit regions by entity id; [`Timeline::hit_regions`] materializes the label view.
     hit_regions: std::cell::RefCell<Vec<HitRegion<EntityId>>>,
-    overrides_buffer: std::cell::RefCell<crate::timeline::modifier_runtime::ir::ModifierOverrides>,
     /// Precise world-space bounds for the current frame, indexed directly by
     /// `EntityId.index()` (flat `Vec` stores, no string keys).
     precise_bounds: std::cell::RefCell<BoundsTable>,

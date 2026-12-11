@@ -158,7 +158,11 @@ a: Rect, size: (100, 100), at: (200, 100), color: accent.primary
 
     let mut per_axis = std::collections::HashMap::new();
     per_axis.insert("at".to_string(), Value::Vec2([7.0, -7.0]));
-    let affine = timeline.camera.affine(0, scene(), Some(&per_axis));
+    let affine = timeline.camera.affine(
+        0,
+        scene(),
+        Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&per_axis)),
+    );
     assert_eq!(affine * Point::new(320.0, 180.0), Point::new(327.0, 173.0));
 }
 

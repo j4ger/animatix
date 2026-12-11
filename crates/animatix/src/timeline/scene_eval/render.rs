@@ -514,7 +514,7 @@ impl Timeline {
             return (parent_transform, parent_opacity);
         }
 
-        let node_overrides = overrides.get(node_label);
+        let node_overrides = overrides.get_by_id(&self.world, node_id);
 
         let layout_pos = if self.dynamic_layout {
             layout_positions.get_by_id(node_id).copied()
@@ -530,7 +530,7 @@ impl Timeline {
             parent_transform,
             scene_dimensions,
             layout_pos,
-            Some(overrides),
+            overrides,
         );
         let half_size = node_transform.half_size;
         let opacity = node_transform.opacity;
@@ -556,7 +556,14 @@ impl Timeline {
                 && !matches!(self.world.caps(node_id).shape, Some(crate::timeline::ShapeKind::Line | crate::timeline::ShapeKind::Arrow))
                 && !self.eval_caches.capturing_subtree.get()
                 && !self.world.snapshots.contains(node_id)
-                && !node_overrides.is_some_and(|values| values.contains_key("commands"))
+                && !node_overrides.is_some_and(|values| {
+                    values
+                        .get_by_id(
+                            crate::timeline::modifier_runtime::ir::hot_property_ids().commands,
+                            "commands",
+                        )
+                        .is_some()
+                })
                 && (!self.world.caps(node_id).is_plot_curve()
                     || (program_items.is_none()
                         && self.cartesian_ink_outside_viewport(node_id, local_transform, frame))))
@@ -630,7 +637,7 @@ impl Timeline {
         child_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Option<kurbo::BezPath> {
         let path = self.local_clip_path(child_id, time_ms, scene_dimensions, overrides);
         // Place the (origin-centered) clip geometry with the child's fully
@@ -643,7 +650,7 @@ impl Timeline {
             kurbo::Affine::IDENTITY,
             scene_dimensions,
             None,
-            Some(overrides),
+            overrides,
         );
         path.map(|mut path| {
             path.apply_affine(node.local_transform);
@@ -656,7 +663,7 @@ impl Timeline {
         child_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Option<kurbo::BezPath> {
         let def = self.behavior_for_node(child_id, time_ms)?;
         if !def.caps.is_shape {
@@ -678,7 +685,7 @@ impl Timeline {
             opacity: 1.0,
             scene_dimensions,
             background_color: self.eval_caches.background_color.get(),
-            overrides: overrides.get(self.world.label(child_id).unwrap_or("")),
+            overrides: overrides.get_by_id(&self.world, child_id),
             vector_paths: &vector_paths,
             asset_cache: &self.asset_cache,
             target_resolver: Some(self),

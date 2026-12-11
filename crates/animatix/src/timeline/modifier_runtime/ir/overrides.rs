@@ -47,6 +47,7 @@ impl EntityOverrides {
     }
 
     /// Number of overridden properties (built-in plus non-registry).
+    #[cfg(test)]
     #[inline]
     pub(crate) fn len(&self) -> usize {
         self.entries.len() + self.active_extra
@@ -66,7 +67,6 @@ impl EntityOverrides {
 
     /// Return `true` if any bit in `mask` is active on this entity.
     #[inline]
-    #[allow(dead_code)] // Used by Wave 2 scene_eval integration to short-circuit transform checks.
     pub(crate) fn has_any_mask(&self, mask: [u64; 4]) -> bool {
         ((self.mask[0] & mask[0])
             | (self.mask[1] & mask[1])
@@ -84,10 +84,25 @@ impl EntityOverrides {
         self.entries.iter().find_map(|(pid, val)| (*pid == id).then_some(val))
     }
 
+    /// Iterate active `(property_name, value)` pairs without allocating.
+    pub(crate) fn for_each(&self, mut f: impl FnMut(&str, &Value)) {
+        for (prop_id, val) in &self.entries {
+            if let Some(name) = property_name_by_id(*prop_id) {
+                f(name, val);
+            }
+        }
+        if self.active_extra > 0 {
+            for (name, val_opt) in &self.extra {
+                if let Some(val) = val_opt {
+                    f(name, val);
+                }
+            }
+        }
+    }
+
     /// String-keyed lookup checking built-in [`PropertyId`] entries first and
     /// falling back to non-registry keys when present.
     #[inline]
-    #[allow(dead_code)] // Forward-looking helper for Wave 2 RenderFrame/EvaluateCtx integration.
     pub(crate) fn get(&self, prop: &str) -> Option<&Value> {
         if let Some(id) = resolve_property_id(prop)
             && let Some(val) = self.get_by_id(id)
@@ -101,13 +116,6 @@ impl EntityOverrides {
                 .find_map(|(key, val)| (key == prop).then_some(val.as_ref()).flatten());
         }
         None
-    }
-
-    /// Return `true` if `prop` is overridden on this entity.
-    #[inline]
-    #[allow(dead_code)] // Forward-looking compatibility helper for Wave 2 scene_eval integration.
-    pub(crate) fn contains_key(&self, prop: &str) -> bool {
-        self.get(prop).is_some()
     }
 
     /// Insert or update an override on this entity.
@@ -181,7 +189,6 @@ impl ExtraTargetOverrides {
     }
 
     #[inline]
-    #[allow(dead_code)] // Forward-looking helper for Wave 2 RenderFrame/EvaluateCtx integration.
     pub(crate) fn get(&self, prop: &str) -> Option<&Value> {
         if self.active == 0 {
             return None;
@@ -191,14 +198,19 @@ impl ExtraTargetOverrides {
             .find_map(|(key, val)| (key == prop).then_some(val.as_ref()).flatten())
     }
 
-    #[inline]
-    #[allow(dead_code)] // Forward-looking helper for Wave 2 RenderFrame/EvaluateCtx integration.
-    pub(crate) fn len(&self) -> usize {
-        self.active
+    /// Iterate active `(property_name, value)` pairs without allocating.
+    pub(crate) fn for_each(&self, mut f: impl FnMut(&str, &Value)) {
+        if self.active == 0 {
+            return;
+        }
+        for (key, val_opt) in &self.entries {
+            if let Some(val) = val_opt {
+                f(key, val);
+            }
+        }
     }
 
     #[inline]
-    #[allow(dead_code)] // Forward-looking helper for Wave 2 RenderFrame/EvaluateCtx integration.
     pub(crate) fn is_empty(&self) -> bool {
         self.active == 0
     }
@@ -227,39 +239,296 @@ impl ExtraTargetOverrides {
     }
 }
 
-/// Compatibility view over either an entity override slot or a non-entity target.
 #[derive(Clone, Copy, Debug)]
-#[allow(dead_code)] // Forward-looking compatibility view for Wave 2 RenderFrame integration.
-pub(crate) enum TargetOverrides<'a> {
+enum NodeOverridesInner<'a> {
     Entity(&'a EntityOverrides),
     Extra(&'a ExtraTargetOverrides),
+    Map(&'a HashMap<String, Value>),
 }
 
-impl<'a> TargetOverrides<'a> {
+/// Borrowed view over a single target's per-frame overrides (entity slot,
+/// non-entity target such as `"camera"`, or legacy string-keyed map).
+#[derive(Clone, Copy, Debug)]
+pub struct NodeOverrides<'a>(NodeOverridesInner<'a>);
+
+impl<'a> From<&'a EntityOverrides> for NodeOverrides<'a> {
     #[inline]
-    #[allow(dead_code)] // Forward-looking compatibility helper for Wave 2 RenderFrame integration.
-    pub(crate) fn get(&self, prop: &str) -> Option<&'a Value> {
-        match self {
-            Self::Entity(entity) => entity.get(prop),
-            Self::Extra(extra) => extra.get(prop),
+    fn from(value: &'a EntityOverrides) -> Self {
+        Self(NodeOverridesInner::Entity(value))
+    }
+}
+
+impl<'a> From<&'a ExtraTargetOverrides> for NodeOverrides<'a> {
+    #[inline]
+    fn from(value: &'a ExtraTargetOverrides) -> Self {
+        Self(NodeOverridesInner::Extra(value))
+    }
+}
+
+impl<'a> From<&'a HashMap<String, Value>> for NodeOverrides<'a> {
+    #[inline]
+    fn from(value: &'a HashMap<String, Value>) -> Self {
+        Self(NodeOverridesInner::Map(value))
+    }
+}
+
+impl<'a> NodeOverrides<'a> {
+    /// Wrap a legacy string-keyed map.
+    #[inline]
+    pub fn from_map(map: &'a HashMap<String, Value>) -> Self {
+        Self(NodeOverridesInner::Map(map))
+    }
+
+    /// Look up `prop` by name, using O(1) descriptor id lookup on `Entity`.
+    #[inline]
+    pub fn get(&self, prop: &str) -> Option<&'a Value> {
+        match self.0 {
+            NodeOverridesInner::Entity(entity) => entity.get(prop),
+            NodeOverridesInner::Extra(extra) => extra.get(prop),
+            NodeOverridesInner::Map(map) => map.get(prop),
         }
     }
 
+    /// Look up `prop_name` using a pre-resolved [`PropertyId`] when available.
     #[inline]
-    #[allow(dead_code)] // Compatibility helper alongside `get` for Wave 2 consumers.
-    pub(crate) fn len(&self) -> usize {
-        match self {
-            Self::Entity(entity) => entity.len(),
-            Self::Extra(extra) => extra.len(),
+    pub(crate) fn get_by_id(&self, id: Option<PropertyId>, prop_name: &str) -> Option<&'a Value> {
+        match self.0 {
+            NodeOverridesInner::Entity(entity) => id.and_then(|pid| entity.get_by_id(pid)),
+            NodeOverridesInner::Extra(extra) => extra.get(prop_name),
+            NodeOverridesInner::Map(map) => map.get(prop_name),
         }
     }
 
+    /// Return `true` if `prop` is overridden.
     #[inline]
-    #[allow(dead_code)] // Compatibility helper alongside `get` for Wave 2 consumers.
+    pub fn contains_key(&self, prop: &str) -> bool {
+        self.get(prop).is_some()
+    }
+
+    /// Return `true` if any bit in `mask` is active (conservative `true` for
+    /// non-entity/map views that do not maintain a bitmask).
+    #[inline]
+    pub(crate) fn has_any_mask(&self, mask: [u64; 4]) -> bool {
+        match self.0 {
+            NodeOverridesInner::Entity(entity) => entity.has_any_mask(mask),
+            NodeOverridesInner::Extra(extra) => !extra.is_empty(),
+            NodeOverridesInner::Map(map) => !map.is_empty(),
+        }
+    }
+
+    /// Iterate active `(property_name, value)` pairs without allocating.
+    pub(crate) fn for_each(&self, mut f: impl FnMut(&str, &Value)) {
+        match self.0 {
+            NodeOverridesInner::Entity(entity) => entity.for_each(&mut f),
+            NodeOverridesInner::Extra(extra) => extra.for_each(&mut f),
+            NodeOverridesInner::Map(map) => {
+                for (k, v) in map {
+                    f(k, v);
+                }
+            },
+        }
+    }
+}
+
+/// Process-constant [`PropertyId`]s and bitmasks for hot per-frame override consumers.
+pub(crate) struct HotPropertyIds {
+    pub(crate) at: Option<PropertyId>,
+    pub(crate) position: Option<PropertyId>,
+    pub(crate) shift: Option<PropertyId>,
+    pub(crate) rotation: Option<PropertyId>,
+    pub(crate) scale: Option<PropertyId>,
+    pub(crate) opacity: Option<PropertyId>,
+    pub(crate) size: Option<PropertyId>,
+    pub(crate) extent: Option<PropertyId>,
+    pub(crate) radius: Option<PropertyId>,
+    pub(crate) radius_x: Option<PropertyId>,
+    pub(crate) radius_y: Option<PropertyId>,
+    pub(crate) transform: Option<PropertyId>,
+    pub(crate) elevation: Option<PropertyId>,
+    pub(crate) color: Option<PropertyId>,
+    pub(crate) stroke: Option<PropertyId>,
+    pub(crate) stroke_width: Option<PropertyId>,
+    pub(crate) width: Option<PropertyId>,
+    pub(crate) fill_opacity: Option<PropertyId>,
+    pub(crate) line_cap: Option<PropertyId>,
+    pub(crate) line_join: Option<PropertyId>,
+    pub(crate) stroke_progress: Option<PropertyId>,
+    pub(crate) corner_radius: Option<PropertyId>,
+    pub(crate) commands: Option<PropertyId>,
+    pub(crate) half_size_mask: [u64; 4],
+    pub(crate) shape_style_mask: [u64; 4],
+    pub(crate) transform_mask: [u64; 4],
+}
+
+fn mask_for_ids(ids: &[Option<PropertyId>]) -> [u64; 4] {
+    let mut mask = [0u64; 4];
+    for id in ids.iter().flatten() {
+        let idx = id.0 as usize;
+        if idx < INLINE_MASK_BITS {
+            mask[idx >> 6] |= 1u64 << (idx & 63);
+        }
+    }
+    mask
+}
+
+/// Return process-cached [`PropertyId`]s and property bitmasks for hot frame paths.
+pub(crate) fn hot_property_ids() -> &'static HotPropertyIds {
+    static IDS: std::sync::OnceLock<HotPropertyIds> = std::sync::OnceLock::new();
+    IDS.get_or_init(|| {
+        let at = resolve_property_id("at");
+        let position = resolve_property_id("position");
+        let shift = resolve_property_id("shift");
+        let rotation = resolve_property_id("rotation");
+        let scale = resolve_property_id("scale");
+        let opacity = resolve_property_id("opacity");
+        let size = resolve_property_id("size");
+        let extent = resolve_property_id("extent");
+        let radius = resolve_property_id("radius");
+        let radius_x = resolve_property_id("radius_x");
+        let radius_y = resolve_property_id("radius_y");
+        let transform = resolve_property_id("transform");
+        let elevation = resolve_property_id("elevation");
+        let color = resolve_property_id("color");
+        let stroke = resolve_property_id("stroke");
+        let stroke_width = resolve_property_id("stroke_width");
+        let width = resolve_property_id("width");
+        let fill_opacity = resolve_property_id("fill_opacity");
+        let line_cap = resolve_property_id("line_cap");
+        let line_join = resolve_property_id("line_join");
+        let stroke_progress = resolve_property_id("stroke_progress");
+        let corner_radius = resolve_property_id("corner_radius");
+        let commands = resolve_property_id("commands");
+
+        HotPropertyIds {
+            at,
+            position,
+            shift,
+            rotation,
+            scale,
+            opacity,
+            size,
+            extent,
+            radius,
+            radius_x,
+            radius_y,
+            transform,
+            elevation,
+            color,
+            stroke,
+            stroke_width,
+            width,
+            fill_opacity,
+            line_cap,
+            line_join,
+            stroke_progress,
+            corner_radius,
+            commands,
+            half_size_mask: mask_for_ids(&[size, extent, radius, radius_x, radius_y]),
+            shape_style_mask: mask_for_ids(&[
+                color,
+                stroke,
+                stroke_width,
+                width,
+                fill_opacity,
+                line_cap,
+                line_join,
+            ]),
+            transform_mask: mask_for_ids(&[
+                at, position, shift, rotation, scale, opacity, size, extent, radius, radius_x,
+                radius_y, transform, elevation,
+            ]),
+        }
+    })
+}
+
+/// Unified read-only view of frame overrides across typed [`FrameOverrides`]
+/// and legacy [`ModifierOverrides`] callers.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) enum FrameOverridesRef<'a> {
+    #[default]
+    Empty,
+    Typed(&'a FrameOverrides),
+    Legacy(&'a ModifierOverrides),
+}
+
+impl<'a> From<&'a FrameOverrides> for FrameOverridesRef<'a> {
+    #[inline]
+    fn from(value: &'a FrameOverrides) -> Self {
+        if value.is_empty() {
+            Self::Empty
+        } else {
+            Self::Typed(value)
+        }
+    }
+}
+
+impl<'a> From<&'a ModifierOverrides> for FrameOverridesRef<'a> {
+    #[inline]
+    fn from(value: &'a ModifierOverrides) -> Self {
+        if value.is_empty() {
+            Self::Empty
+        } else {
+            Self::Legacy(value)
+        }
+    }
+}
+
+impl<'a> FrameOverridesRef<'a> {
+    /// Convert a [`FrameOverridesSource`] into a [`FrameOverridesRef`].
+    #[inline]
+    pub(crate) fn from_source(source: FrameOverridesSource<'a>) -> Self {
+        match source {
+            FrameOverridesSource::Legacy(map) => Self::from(map),
+            FrameOverridesSource::Typed(typed) => Self::from(typed),
+        }
+    }
+
+    /// Return `true` when there are no overrides for any target.
+    #[inline]
     pub(crate) fn is_empty(&self) -> bool {
         match self {
-            Self::Entity(entity) => entity.is_empty(),
-            Self::Extra(extra) => extra.is_empty(),
+            Self::Empty => true,
+            Self::Typed(typed) => typed.is_empty(),
+            Self::Legacy(map) => map.is_empty(),
+        }
+    }
+
+    /// Return `true` if entity `id` has at least one active override.
+    #[inline]
+    pub(crate) fn has_entity(&self, world: &World, id: EntityId) -> bool {
+        match self {
+            Self::Empty => false,
+            Self::Typed(typed) => typed.has_entity(id),
+            Self::Legacy(map) => {
+                !map.is_empty() && world.label(id).is_some_and(|label| map.contains_key(label))
+            },
+        }
+    }
+
+    /// Borrow overrides for entity `id` in O(1) when backed by [`FrameOverrides`].
+    #[inline]
+    pub(crate) fn get_by_id(&self, world: &World, id: EntityId) -> Option<NodeOverrides<'a>> {
+        match self {
+            Self::Empty => None,
+            Self::Typed(typed) => typed.get_by_id(id).map(NodeOverrides::from),
+            Self::Legacy(map) => {
+                if map.is_empty() {
+                    None
+                } else {
+                    world.label(id).and_then(|label| map.get(label)).map(NodeOverrides::from)
+                }
+            },
+        }
+    }
+
+    /// Borrow overrides by authored target label (including non-entity targets
+    /// such as `"camera"` or `"scene"`).
+    #[inline]
+    pub(crate) fn get(&self, world: &World, label: &str) -> Option<NodeOverrides<'a>> {
+        match self {
+            Self::Empty => None,
+            Self::Typed(typed) => typed.get(world, label),
+            Self::Legacy(map) => map.get(label).map(NodeOverrides::from),
         }
     }
 }
@@ -275,7 +544,7 @@ pub(crate) struct FrameOverrides {
 
 impl FrameOverrides {
     /// Create an empty override buffer.
-    #[allow(dead_code)] // Forward-looking constructor for Wave 2 RenderFrame integration.
+    #[cfg(test)]
     pub(crate) fn new() -> Self {
         Self::default()
     }
@@ -318,7 +587,6 @@ impl FrameOverrides {
 
     /// Borrow active overrides for `id`, or `None` when none are set.
     #[inline]
-    #[allow(dead_code)] // Forward-looking O(1) accessor for Wave 2 RenderFrame/EvaluateCtx integration.
     pub(crate) fn get_by_id(&self, id: EntityId) -> Option<&EntityOverrides> {
         self.entities.get(id.index()).filter(|entry| !entry.is_empty())
     }
@@ -390,12 +658,11 @@ impl FrameOverrides {
 
     /// Compatibility label lookup across both world entities and non-entity targets.
     #[inline]
-    #[allow(dead_code)] // Forward-looking compatibility accessor for Wave 2 integration.
-    pub(crate) fn get(&self, world: &World, label: &str) -> Option<TargetOverrides<'_>> {
+    pub(crate) fn get(&self, world: &World, label: &str) -> Option<NodeOverrides<'_>> {
         if let Some(id) = world.get_id(label) {
-            return self.get_by_id(id).map(TargetOverrides::Entity);
+            return self.get_by_id(id).map(NodeOverrides::from);
         }
-        self.get_extra(label).map(TargetOverrides::Extra)
+        self.get_extra(label).map(NodeOverrides::from)
     }
 
     /// Borrow active overrides for a non-entity target (e.g. `"camera"`).
@@ -409,6 +676,7 @@ impl FrameOverrides {
             .find(|target| target.dirty && target.active > 0 && target.label == label)
     }
 
+    #[cfg(test)]
     fn contains_target_label(&self, world: &World, label: &str) -> bool {
         if let Some(id) = world.get_id(label) {
             return self.has_entity(id);
@@ -419,6 +687,7 @@ impl FrameOverrides {
     /// Synchronize active overrides into a legacy `ModifierOverrides` map while
     /// retaining existing target maps and property `String` keys for zero-alloc
     /// steady-state frames.
+    #[cfg(test)]
     pub(crate) fn fill_legacy_map(&self, world: &World, out: &mut ModifierOverrides) {
         if self.is_empty() {
             out.clear();
@@ -430,15 +699,7 @@ impl FrameOverrides {
         }
     }
 
-    /// Merge active overrides into a legacy `ModifierOverrides` map without
-    /// discarding pre-populated targets or properties (e.g. `suppressed_actors`).
-    pub(crate) fn merge_into_legacy_map(&self, world: &World, out: &mut ModifierOverrides) {
-        if self.is_empty() {
-            return;
-        }
-        let _ = self.write_into_legacy_map(world, out, false);
-    }
-
+    #[cfg(test)]
     fn write_into_legacy_map(
         &self,
         world: &World,
@@ -476,6 +737,7 @@ impl FrameOverrides {
     }
 }
 
+#[cfg(test)]
 fn sync_target_map(
     out: &mut ModifierOverrides,
     label: &str,
@@ -491,6 +753,7 @@ fn sync_target_map(
     }
 }
 
+#[cfg(test)]
 fn sync_entity_entries(entry: &EntityOverrides, inner: &mut HashMap<String, Value>, prune: bool) {
     let mut written = 0usize;
     for (prop_id, val) in &entry.entries {
@@ -514,6 +777,7 @@ fn sync_entity_entries(entry: &EntityOverrides, inner: &mut HashMap<String, Valu
     }
 }
 
+#[cfg(test)]
 fn sync_extra_entries(
     target: &ExtraTargetOverrides,
     inner: &mut HashMap<String, Value>,
@@ -532,6 +796,7 @@ fn sync_extra_entries(
     }
 }
 
+#[cfg(test)]
 #[inline]
 fn upsert_legacy_prop(inner: &mut HashMap<String, Value>, prop_name: &str, val: &Value) {
     if let Some(slot) = inner.get_mut(prop_name) {

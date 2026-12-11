@@ -25,5 +25,6 @@ pub(crate) use fast_scalar::{
 };
 pub use lower::*;
 pub use opt::{OptStats, optimize_expr, optimize_program};
-pub(crate) use overrides::{FrameOverrides, OverrideSink};
+pub use overrides::NodeOverrides;
+pub(crate) use overrides::{FrameOverrides, FrameOverridesRef, OverrideSink, hot_property_ids};
 pub use types::*;

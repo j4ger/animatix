@@ -439,7 +439,7 @@ fn frame_overrides_o_dirty_clear_retains_capacity_and_matches_string_keys() {
 }
 
 #[test]
-fn evaluate_repeated_dynamic_frames_retains_overrides_buffer_keys() {
+fn evaluate_repeated_dynamic_frames_with_typed_overrides() {
     let mut source = String::from(
         "config { dynamic_layout: true }\n#0s\nrow: Row, at: (120, 300), gap: 8 {\n  box0: Rect, size: (50, 50)\n",
     );
@@ -451,25 +451,26 @@ fn evaluate_repeated_dynamic_frames_retains_overrides_buffer_keys() {
     );
     let timeline = build(&source, Default::default());
     let dims = SceneDimensions::default();
-    let _ = timeline.evaluate(0.1, dims);
-
-    let (box0_cap, size_ptr, at_ptr) = {
-        let buf = timeline.eval_caches.overrides_buffer.borrow();
-        let box0 = &buf["box0"];
-        (
-            box0.capacity(),
-            box0.get_key_value("size").unwrap().0.as_ptr(),
-            box0.get_key_value("at").unwrap().0.as_ptr(),
-        )
-    };
+    let p1 = timeline.evaluate_program_with_debug(
+        0.1,
+        dims,
+        crate::timeline::DebugRenderOptions::default(),
+        &mut None,
+    );
+    let b1 = p1.precise_bounds["box0"];
 
     for i in 2..8 {
-        let _ = timeline.evaluate(i as f64 * 0.1, dims);
-        let buf = timeline.eval_caches.overrides_buffer.borrow();
-        let box0 = &buf["box0"];
-        assert_eq!(box0.capacity(), box0_cap);
-        assert_eq!(box0.get_key_value("size").unwrap().0.as_ptr(), size_ptr);
-        assert_eq!(box0.get_key_value("at").unwrap().0.as_ptr(), at_ptr);
+        let p = timeline.evaluate_program_with_debug(
+            i as f64 * 0.1,
+            dims,
+            crate::timeline::DebugRenderOptions::default(),
+            &mut None,
+        );
+        let b = p.precise_bounds["box0"];
+        assert!(b.width() > 0.0 && b.height() == 50.0);
+        if i == 2 {
+            assert_ne!(b.x0, b1.x0);
+        }
     }
 }
 
