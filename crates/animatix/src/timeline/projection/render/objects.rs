@@ -165,7 +165,7 @@ impl Timeline {
                         id,
                         scale: 1.,
                         texture: None,
-                        sections: None,
+                        sections: cuts.filter(|_| cut == Cut::Intersects).cloned(),
                     }
                     .submit(items, cam, world),
                 );
@@ -237,7 +237,7 @@ impl Timeline {
         }
     }
 
-    fn model_colors(
+    pub(in crate::timeline::projection) fn model_colors(
         &self,
         id: EntityId,
         t: u64,
@@ -311,7 +311,10 @@ fn configure_gpu_solid_patches(
     cut: Cut,
 ) {
     let sectioned_gpu_supported = cut != Cut::Intersects
-        || (geometry.kind == Kind::Box || geometry.mesh.is_some())
+        || (geometry.kind == Kind::Box
+            || geometry.mesh.is_some()
+            || geometry.surface.is_some()
+            || geometry.tube.is_some())
             && cuts.is_some_and(|planes| {
                 let scale = geometry.mesh.as_ref().map_or(1., |instance| instance.scale);
                 sections::gpu_clip_planes(Some(planes.as_ref()), pose, scale).is_some()
@@ -324,12 +327,10 @@ fn configure_gpu_solid_patches(
     {
         // These shapes share depth through the reference raster.
         if (color[3] != 1. && (geometry.kind != Kind::Box || cut == Cut::Intersects))
-            || geometry.kind == Kind::Cylinder
-            || (camera.is_perspective() && geometry.kind == Kind::Sphere)
             || geometry.mesh.as_deref().is_some_and(mesh_needs_reference)
         {
             items.patches = None;
-        } else if matches!(geometry.kind, Kind::Box | Kind::Sphere) {
+        } else if matches!(geometry.kind, Kind::Box | Kind::Sphere | Kind::Cylinder) {
             patches::collect(
                 patches,
                 id,
@@ -567,7 +568,7 @@ fn collect_imported_mesh(
         let pose = part_pose(instance, part, pose);
         collect_mesh(mesh, camera, pose, world, instance.scale, &mut |piece, triangle, weights| {
             let paint = mesh_paint(
-                tint, flat, light, camera, &piece.0, mesh, texture, triangle, weights, raster,
+                tint, flat, light, pose, &piece.0, mesh, texture, triangle, weights, raster,
             );
             add_geometry(piece, paint);
         });
@@ -593,11 +594,12 @@ fn part_pose(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn mesh_paint(
     tint: [f32; 4],
     flat: bool,
     light: V3,
-    camera: Camera,
+    pose: Pose,
     geometry: &Geometry,
     mesh: &SpatialMesh,
     texture: Option<&SpatialTexture>,
@@ -605,12 +607,26 @@ fn mesh_paint(
     weights: [[f64; 3]; 3],
     raster: Affine,
 ) -> SolidPaint {
+    let normals = mesh.normals.as_ref().map(|normals| {
+        weights.map(|weights| {
+            let local: V3 = std::array::from_fn(|axis| {
+                weights
+                    .iter()
+                    .zip(triangle)
+                    .map(|(w, i)| *w * f64::from(normals[i][axis]))
+                    .sum()
+            });
+            pose.vector(unit(local))
+        })
+    });
     if let Some((texture, uv)) = texture.zip(mesh.uv.as_ref()) {
         SolidPaint::textured(
             tint,
             flat,
             geometry,
             light,
+            normals,
+            mesh.two_sided,
             weights.map(|weights| {
                 std::array::from_fn(|axis| {
                     weights.iter().zip(triangle).map(|(w, i)| (*w as f32) * uv[i][axis]).sum()
@@ -620,7 +636,7 @@ fn mesh_paint(
             raster,
         )
     } else {
-        SolidPaint::new(tint, flat, geometry, light, camera)
+        SolidPaint::triangle(tint, flat, geometry, light, normals, mesh.two_sided)
     }
 }
 
@@ -728,7 +744,7 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
                     m.color,
                     m.flat,
                     items.light,
-                    cam,
+                    m.pose,
                     &geometry,
                     &m.mesh,
                     m.texture.as_ref(),

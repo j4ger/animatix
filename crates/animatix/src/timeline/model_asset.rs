@@ -51,6 +51,14 @@ impl ModelNodePose {
             dot(relative, self.n),
         ]
     }
+
+    fn local_vector(self, vector: [f64; 3]) -> [f64; 3] {
+        [
+            dot(vector, self.u),
+            dot(vector, self.v),
+            dot(vector, self.n),
+        ]
+    }
 }
 
 impl SpatialTexture {
@@ -150,7 +158,7 @@ impl ModelAsset {
             .map_err(|error| format!("Invalid STL: {error}"))?;
         let vertices = mesh.vertices.iter().map(|v| [v[0], v[1], v[2]].map(f64::from)).collect();
         let triangles = mesh.faces.iter().map(|face| face.vertices).collect();
-        let mesh = checked_mesh(vertices, triangles, None, MAX_TRIANGLES)?;
+        let mesh = checked_mesh(vertices, triangles, None, None, false, MAX_TRIANGLES)?;
         Ok(Self {
             bounds: mesh.bounds,
             parts: vec![ModelPart {
@@ -234,6 +242,8 @@ fn checked_mesh(
     vertices: Vec<[f64; 3]>,
     triangles: Vec<[usize; 3]>,
     uv: Option<Vec<[f32; 2]>>,
+    normals: Option<Vec<[f32; 3]>>,
+    two_sided: bool,
     budget: usize,
 ) -> Result<SpatialMesh, String> {
     if triangles.is_empty() || triangles.len() > budget {
@@ -258,6 +268,8 @@ fn checked_mesh(
         buffer_origin: bounds[0],
         prefix: None,
         uv,
+        normals,
+        two_sided,
     })
 }
 
@@ -315,7 +327,16 @@ impl GlbDecoder<'_> {
         }) {
             return Err("GLB has invalid texture coordinates".into());
         }
-        for accessor in std::iter::once(position).chain(index.iter().cloned()).chain(uv_accessor) {
+        let normal_accessor = primitive.get(&Semantic::Normals).filter(|a| {
+            a.count() == position.count()
+                && a.dimensions() == Dimensions::Vec3
+                && a.data_type() == DataType::F32
+        });
+        for accessor in std::iter::once(position)
+            .chain(index.iter().cloned())
+            .chain(uv_accessor)
+            .chain(normal_accessor.clone())
+        {
             self.check_accessor(&accessor)?;
         }
         let reader = primitive.reader(|_| Some(self.blob));
@@ -352,6 +373,30 @@ impl GlbDecoder<'_> {
             return Err("GLB material has missing or invalid texture coordinates".into());
         }
         let node_pose = node_pose(matrix);
+        let normals = normal_accessor.and_then(|_| {
+            let raw: Vec<[f32; 3]> = reader.read_normals()?.collect();
+            (raw.len() == positions.len() && raw.iter().flatten().all(|v| v.is_finite())).then(
+                || {
+                    let x3 = [x[0], x[1], x[2]];
+                    let y3 = [y[0], y[1], y[2]];
+                    let z3 = [z[0], z[1], z[2]];
+                    let c0 = cross(y3, z3);
+                    let c1 = cross(z3, x3);
+                    let c2 = cross(x3, y3);
+                    let sign = if determinant < 0. { -1. } else { 1. };
+                    raw.into_iter()
+                        .map(|n| {
+                            let world = std::array::from_fn(|i| {
+                                sign * (c0[i] * f64::from(n[0])
+                                    + c1[i] * f64::from(n[1])
+                                    + c2[i] * f64::from(n[2]))
+                            });
+                            unit(node_pose.local_vector(world), [0., 0., 1.]).map(|v| v as f32)
+                        })
+                        .collect()
+                },
+            )
+        });
         let world_vertices =
             positions.into_iter().map(|vertex| point(matrix, vertex)).collect::<Vec<_>>();
         for vertex in &world_vertices {
@@ -364,6 +409,8 @@ impl GlbDecoder<'_> {
             world_vertices.iter().map(|&vertex| node_pose.local_point(vertex)).collect(),
             triangles.to_vec(),
             uv,
+            normals,
+            primitive.material().double_sided(),
             self.remaining_triangles,
         )?;
         let texture = texture_info.map(|info| self.texture(info.texture())).transpose()?;

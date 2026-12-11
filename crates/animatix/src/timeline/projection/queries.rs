@@ -3,6 +3,20 @@ use super::face_size;
 use super::math::{box_corners, dot};
 use super::*;
 
+/// Effective rendering path for a `Space3D` at a sampled timestamp.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpatialRenderPathInfo {
+    /// `"gpu"` when the `Space3D` qualifies for the hardware depth pass, or
+    /// `"reference"` when it falls back to the CPU reference rasterizer.
+    pub render_path: &'static str,
+    /// Specific reason the `Space3D` fell back to `"reference"`, when applicable.
+    pub fallback_reason: Option<String>,
+    /// Canvas-space `[x0, y0, x1, y1]` viewport bounds when `Space3D` declares `size`.
+    pub viewport_bounds: Option<[f64; 4]>,
+    /// Whether `Space3D` clips projected output to `viewport_bounds`.
+    pub clip_viewport: bool,
+}
+
 impl Timeline {
     pub(in crate::timeline) fn enclosing_model(
         &self,
@@ -157,8 +171,15 @@ impl Timeline {
             return None;
         }
         let (cam, mut pose, parent) = self.model_pose_at(id, t, overrides)?;
+        let parent_is_space = self
+            .world
+            .hierarchy(id)
+            .parent
+            .and_then(|p| self.world.geometry(p).projection.as_ref())
+            .is_some_and(|p| p.kind == Kind::Space);
+        let parent_origin = if parent_is_space { [0.; 3] } else { parent.o };
         if cam.is_perspective() {
-            let projected_parent = cam.project(parent.o).unwrap_or([0.; 2]);
+            let projected_parent = cam.project(parent_origin).unwrap_or([0.; 2]);
             if g.kind == Kind::Plane {
                 return Some(
                     Affine::translate((-projected_parent[0], -projected_parent[1]))
@@ -168,7 +189,7 @@ impl Timeline {
             let [x, y] = cam.project(pose.o).unwrap_or([0.; 2]);
             return Some(Affine::translate((x - projected_parent[0], y - projected_parent[1])));
         }
-        pose.o = sub(pose.o, parent.o);
+        pose.o = sub(pose.o, parent_origin);
         if g.kind == Kind::Plane {
             Some(cam.affine(pose))
         } else {
@@ -363,5 +384,149 @@ impl Timeline {
             depth_max = depth_max.max(depth);
         }
         (min, max, depth_min, depth_max)
+    }
+
+    /// Report whether a `Space3D` actor qualifies for the GPU depth pass or
+    /// falls back to the CPU reference rasterizer at `time_ms`.
+    pub fn spatial_render_path(&self, label: &str, time_ms: u64) -> Option<SpatialRenderPathInfo> {
+        let root = self.world.get_id(label)?;
+        let settings = self.world.geometry(root).projection.as_ref()?;
+        if settings.kind != Kind::Space {
+            return None;
+        }
+        let viewport_bounds = settings.viewport_size.as_ref().map(|track| {
+            let [w, h] = track.evaluate(time_ms).map(f64::from);
+            let local = kurbo::Rect::from_center_size(kurbo::Point::ORIGIN, (w, h));
+            let empty = Default::default();
+            let frame = Self::point_query_frame(time_ms, self.canvas_dimensions(), &empty);
+            let world = self.actor_point_transform(root, &frame, false).0;
+            let rect = world.transform_rect_bbox(local);
+            [rect.x0, rect.y0, rect.x1, rect.y1]
+        });
+        let clip_viewport = settings.clip_viewport;
+        if settings.authored {
+            return Some(SpatialRenderPathInfo {
+                render_path: "reference",
+                fallback_reason: Some("authored_order".into()),
+                viewport_bounds,
+                clip_viewport,
+            });
+        }
+        let mut has_hidden_strokes = false;
+        let mut has_planes = false;
+        let mut fallback: Option<String> = None;
+        let root_sections = usize::from(settings.section.is_some());
+        self.inspect_spatial_render_path(
+            root,
+            time_ms,
+            1.,
+            root_sections,
+            &mut has_hidden_strokes,
+            &mut has_planes,
+            &mut fallback,
+        );
+        if fallback.is_none() && has_hidden_strokes && has_planes {
+            fallback = Some("hidden_strokes_with_planes".into());
+        }
+        Some(match fallback {
+            Some(reason) => SpatialRenderPathInfo {
+                render_path: "reference",
+                fallback_reason: Some(reason),
+                viewport_bounds,
+                clip_viewport,
+            },
+            None => SpatialRenderPathInfo {
+                render_path: "gpu",
+                fallback_reason: None,
+                viewport_bounds,
+                clip_viewport,
+            },
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn inspect_spatial_render_path(
+        &self,
+        parent: EntityId,
+        time_ms: u64,
+        parent_opacity: f32,
+        parent_sections: usize,
+        has_hidden_strokes: &mut bool,
+        has_planes: &mut bool,
+        fallback: &mut Option<String>,
+    ) {
+        if fallback.is_some() {
+            return;
+        }
+        for &id in &self.world.hierarchy(parent).children {
+            let Some(g) = self.world.geometry(id).projection.as_ref() else {
+                continue;
+            };
+            let tracks = self.world.style(id);
+            let opacity = parent_opacity
+                * tracks
+                    .opacity
+                    .as_ref()
+                    .map_or(1., |track| track.evaluate(time_ms))
+                    .clamp(0., 1.);
+            if opacity <= 0. {
+                continue;
+            }
+            let sections = parent_sections + usize::from(g.section.is_some());
+            if sections > 4 {
+                *fallback = Some("too_many_section_planes".into());
+                return;
+            }
+            if g.kind == Kind::Plane {
+                *has_planes = true;
+            } else if matches!(g.kind, Kind::Line | Kind::Arrow | Kind::Curve) {
+                if self.model_colors(id, time_ms, true, opacity, false, None).1.is_some() {
+                    *has_hidden_strokes = true;
+                }
+            } else if matches!(
+                g.kind,
+                Kind::Box
+                    | Kind::Sphere
+                    | Kind::Cylinder
+                    | Kind::Mesh
+                    | Kind::HeightField
+                    | Kind::Tube
+            ) {
+                let color = tracks.color.as_ref().map_or([1.; 4], |track| track.evaluate(time_ms));
+                let alpha = (color[3] * opacity).clamp(0., 1.);
+                if alpha > 0. {
+                    if sections > 0 && matches!(g.kind, Kind::Sphere | Kind::Cylinder) {
+                        *fallback = Some("sectioned_analytic_solid".into());
+                        return;
+                    }
+                    if alpha < 1. && (g.kind != Kind::Box || sections > 0) {
+                        *fallback = Some("translucent_solid".into());
+                        return;
+                    }
+                    if let Some(instance) = g.mesh.as_deref()
+                        && instance.draw_parts().any(|(part, _)| {
+                            instance.replacement.as_ref().or(part.texture.as_ref()).is_some_and(
+                                |texture| texture.image.width > 2048 || texture.image.height > 2048,
+                            )
+                        })
+                    {
+                        *fallback = Some("mesh_texture_too_large".into());
+                        return;
+                    }
+                }
+            }
+            self.inspect_spatial_render_path(
+                id,
+                time_ms,
+                opacity,
+                sections,
+                has_hidden_strokes,
+                has_planes,
+                fallback,
+            );
+            if fallback.is_some() {
+                return;
+            }
+        }
     }
 }

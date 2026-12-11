@@ -174,6 +174,8 @@ pub fn property_documentation(name: &str) -> Option<&str> {
         "shade" => Some("Matte lighting or flat actor color"),
         "order" => Some("Depth-tested or authored drawing order in this Space3D"),
         "light_dir" => Some("Vector pointing from the surface to the light in model coordinates"),
+        "look_at" => Some("Model-space target point the Space3D camera orbits around"),
+        "clip_viewport" => Some("Clip Space3D projection output to its declared 2D size"),
         "position" | "at" => Some("Position as (x, y) coordinates"),
         "anchor" => Some("Anchor point for positioning"),
         "offset" => Some("Offset from position"),

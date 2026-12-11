@@ -20,6 +20,11 @@ pub struct SpatialMesh {
     pub prefix: Option<SpatialMeshPrefix>,
     /// Optional base-color texture coordinates, aligned with the vertices.
     pub uv: Option<Vec<[f32; 2]>>,
+    /// Optional per-vertex unit normals in model space, aligned with the vertices.
+    /// When `None`, each triangle shades with its flat face normal.
+    pub normals: Option<Vec<[f32; 3]>>,
+    /// Illuminate both front and back sides of open surfaces.
+    pub two_sided: bool,
 }
 
 impl PartialEq for SpatialMesh {
@@ -29,6 +34,8 @@ impl PartialEq for SpatialMesh {
             && self.triangles == other.triangles
             && self.vertices == other.vertices
             && self.uv == other.uv
+            && self.normals == other.normals
+            && self.two_sided == other.two_sided
     }
 }
 

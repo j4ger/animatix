@@ -43,6 +43,23 @@ pub(super) fn collect(
 ) {
     let clip_planes = sections::gpu_clip_planes(sections, pose, 1.).unwrap_or_default();
     if g.kind == Kind::Sphere {
+        if camera.is_perspective() {
+            let (mut patch, _) = mesh(
+                owner,
+                unit_sphere_mesh(),
+                pose,
+                camera,
+                world,
+                color,
+                (!g.flat).then_some(light),
+                f64::from(sample.radius),
+                None,
+                sections,
+            );
+            patch.face = "";
+            patches.push(patch);
+            return;
+        }
         let [x, y] = camera.xy(pose.o);
         let radius = f64::from(sample.radius);
         let rect = Rect::new(x - radius, y - radius, x + radius, y + radius);
@@ -66,6 +83,25 @@ pub(super) fn collect(
             },
         };
         patch.ink.section_planes = clip_planes;
+        patches.push(patch);
+        return;
+    }
+    if g.kind == Kind::Cylinder {
+        let radius = f64::from(sample.radius);
+        let half_height = f64::from(sample.height) * 0.5;
+        let (mut patch, _) = mesh(
+            owner,
+            std::sync::Arc::new(cylinder_mesh(radius, half_height)),
+            pose,
+            camera,
+            world,
+            color,
+            (!g.flat).then_some(light),
+            1.,
+            None,
+            sections,
+        );
+        patch.face = "";
         patches.push(patch);
         return;
     }
@@ -152,6 +188,130 @@ pub(super) fn model_quad(camera: Camera, world: Affine, pose: Pose, rect: Rect) 
     .map(|(x, y)| camera.canvas_vertex(add(pose.o, add(mul(u, x), mul(v, y))), world))
 }
 
+fn unit_sphere_mesh() -> std::sync::Arc<SpatialMesh> {
+    static SPHERE: std::sync::OnceLock<std::sync::Arc<SpatialMesh>> = std::sync::OnceLock::new();
+    std::sync::Arc::clone(SPHERE.get_or_init(|| {
+        const SLICES: usize = 32;
+        const STACKS: usize = 16;
+        let mut vertices = Vec::with_capacity((STACKS - 1) * SLICES + 2);
+        let mut normals = Vec::with_capacity((STACKS - 1) * SLICES + 2);
+        let north = 0;
+        vertices.push([0., 0., 1.]);
+        normals.push([0., 0., 1.]);
+        for stack in 1..STACKS {
+            let phi = std::f64::consts::PI * stack as f64 / STACKS as f64;
+            let (sin_p, cos_p) = phi.sin_cos();
+            for slice in 0..SLICES {
+                let theta = std::f64::consts::TAU * slice as f64 / SLICES as f64;
+                let (sin_t, cos_t) = theta.sin_cos();
+                let p = [sin_p * cos_t, sin_p * sin_t, cos_p];
+                vertices.push(p);
+                normals.push(p.map(|v| v as f32));
+            }
+        }
+        let south = vertices.len();
+        vertices.push([0., 0., -1.]);
+        normals.push([0., 0., -1.]);
+        let mut triangles = Vec::with_capacity(SLICES * 2 * (STACKS - 1));
+        for slice in 0..SLICES {
+            let next = (slice + 1) % SLICES;
+            triangles.push([north, 1 + slice, 1 + next]);
+        }
+        for stack in 0..STACKS - 2 {
+            let top = 1 + stack * SLICES;
+            let bottom = top + SLICES;
+            for slice in 0..SLICES {
+                let next = (slice + 1) % SLICES;
+                triangles.push([top + slice, bottom + slice, bottom + next]);
+                triangles.push([top + slice, bottom + next, top + next]);
+            }
+        }
+        let last = 1 + (STACKS - 2) * SLICES;
+        for slice in 0..SLICES {
+            let next = (slice + 1) % SLICES;
+            triangles.push([last + slice, south, last + next]);
+        }
+        std::sync::Arc::new(SpatialMesh {
+            vertices,
+            triangles,
+            bounds: [[-1.; 3], [1.; 3]],
+            buffer_origin: [0.; 3],
+            prefix: None,
+            uv: None,
+            normals: Some(normals),
+            two_sided: false,
+        })
+    }))
+}
+
+fn cylinder_mesh(radius: f64, half_height: f64) -> SpatialMesh {
+    const SIDES: usize = 48;
+    let mut vertices = Vec::with_capacity(SIDES * 4 + 2);
+    let mut normals = Vec::with_capacity(SIDES * 4 + 2);
+    for side in 0..SIDES {
+        let theta = std::f64::consts::TAU * side as f64 / SIDES as f64;
+        let (sin_t, cos_t) = theta.sin_cos();
+        let x = radius * cos_t;
+        let y = radius * sin_t;
+        let n = [cos_t as f32, sin_t as f32, 0.];
+        // Side bottom & top vertices (smooth radial normals).
+        vertices.push([x, y, -half_height]);
+        normals.push(n);
+        vertices.push([x, y, half_height]);
+        normals.push(n);
+    }
+    let cap_bottom_start = vertices.len();
+    for side in 0..SIDES {
+        let theta = std::f64::consts::TAU * side as f64 / SIDES as f64;
+        let (sin_t, cos_t) = theta.sin_cos();
+        vertices.push([radius * cos_t, radius * sin_t, -half_height]);
+        normals.push([0., 0., -1.]);
+    }
+    let cap_top_start = vertices.len();
+    for side in 0..SIDES {
+        let theta = std::f64::consts::TAU * side as f64 / SIDES as f64;
+        let (sin_t, cos_t) = theta.sin_cos();
+        vertices.push([radius * cos_t, radius * sin_t, half_height]);
+        normals.push([0., 0., 1.]);
+    }
+    let bottom_center = vertices.len();
+    vertices.push([0., 0., -half_height]);
+    normals.push([0., 0., -1.]);
+    let top_center = vertices.len();
+    vertices.push([0., 0., half_height]);
+    normals.push([0., 0., 1.]);
+
+    let mut triangles = Vec::with_capacity(SIDES * 4);
+    for side in 0..SIDES {
+        let next = (side + 1) % SIDES;
+        let b0 = side * 2;
+        let t0 = b0 + 1;
+        let b1 = next * 2;
+        let t1 = b1 + 1;
+        triangles.push([b0, b1, t1]);
+        triangles.push([b0, t1, t0]);
+        triangles.push([
+            bottom_center,
+            cap_bottom_start + next,
+            cap_bottom_start + side,
+        ]);
+        triangles.push([top_center, cap_top_start + side, cap_top_start + next]);
+    }
+    SpatialMesh {
+        vertices,
+        triangles,
+        bounds: [
+            [-radius, -radius, -half_height],
+            [radius, radius, half_height],
+        ],
+        buffer_origin: [0.; 3],
+        prefix: None,
+        uv: None,
+        normals: Some(normals),
+        two_sided: false,
+    }
+}
+
 fn box_cap_mesh(dims: [f64; 3], planes: &[[f64; 4]], camera_eye: [f64; 3]) -> Option<SpatialMesh> {
     let mut vertices = Vec::new();
     let mut triangles = Vec::new();
@@ -208,6 +368,8 @@ fn box_cap_mesh(dims: [f64; 3], planes: &[[f64; 4]], camera_eye: [f64; 3]) -> Op
         buffer_origin,
         prefix: None,
         uv: None,
+        normals: None,
+        two_sided: false,
     })
 }
 

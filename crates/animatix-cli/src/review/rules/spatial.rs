@@ -24,6 +24,8 @@ const MIN_PLANE_COPLANAR_OVERLAP: f64 = 0.15;
 const MAX_COPLANAR_DEPTH_DELTA: f64 = 0.5;
 /// A flat face or thin box has a camera-depth span at most this wide.
 const THIN_DEPTH_SPAN: f64 = 0.5;
+/// Fraction of a 3D actor's projected area outside an unclipped Space3D viewport.
+const MIN_VIEWPORT_OVERFLOW: f64 = 0.05;
 const MAX_ISSUES: usize = 32;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,6 +33,7 @@ enum ConflictKind {
     Caption,
     Penetration,
     Coplanar,
+    ViewportOverflow,
 }
 
 impl ConflictKind {
@@ -39,6 +42,7 @@ impl ConflictKind {
             Self::Caption => "overlay-silhouette",
             Self::Penetration => "solid-penetration",
             Self::Coplanar => "coplanar-depth",
+            Self::ViewportOverflow => "viewport-overflow",
         }
     }
 }
@@ -132,6 +136,7 @@ pub(crate) fn rule_spatial_clearance(facts: &ReviewFacts, out: &mut Vec<RuleIssu
 
         check_caption_silhouettes(&visible, &mut best);
         check_spatial_pairs(&visible, &mut best);
+        check_viewport_overflow(frame, &visible, &mut best);
     }
 
     let mut conflicts: Vec<Conflict> = best.into_values().collect();
@@ -372,13 +377,88 @@ fn pair_key(a: &VisibleActor<'_>, b: &VisibleActor<'_>, kind: &'static str) -> C
     (a.frame.scene.clone(), kind, first.clone(), second.clone())
 }
 
+fn check_viewport_overflow(
+    frame: &FrameFact,
+    visible: &[VisibleActor<'_>],
+    best: &mut BTreeMap<ConflictKey, Conflict>,
+) {
+    let viewports: BTreeMap<&str, Box2> = frame
+        .actors
+        .iter()
+        .filter_map(|actor| {
+            let info = actor.spatial_render.as_ref()?;
+            if info.clip_viewport {
+                return None;
+            }
+            let [x0, y0, x1, y1] = info.viewport_bounds?;
+            let vp = Box2::new(x0, y0, x1, y1);
+            (box_area(vp) > 0.0).then_some((actor.label.as_str(), vp))
+        })
+        .collect();
+    if viewports.is_empty() {
+        return;
+    }
+    for item in visible {
+        let Some(spatial) = item.frame.spatial.as_ref() else {
+            continue;
+        };
+        let Some(&viewport) = viewports.get(spatial.space.as_str()) else {
+            continue;
+        };
+        let inside = box_intersection_area(item.bounds, viewport);
+        let overflow_ratio = (1.0 - inside / item.area).clamp(0.0, 1.0);
+        if overflow_ratio < MIN_VIEWPORT_OVERFLOW {
+            continue;
+        }
+        let key = (
+            item.frame.scene.clone(),
+            "viewport-overflow",
+            item.fact.label.clone(),
+            spatial.space.clone(),
+        );
+        keep_worst(
+            best,
+            key,
+            Conflict {
+                kind: ConflictKind::ViewportOverflow,
+                scene: item.frame.scene.clone(),
+                actor_a: item.fact.label.clone(),
+                actor_b: spatial.space.clone(),
+                time_s: item.time_s,
+                score: overflow_ratio,
+                evidence: serde_json::json!({
+                    "kind": ConflictKind::ViewportOverflow.as_str(),
+                    "space": spatial.space,
+                    "spatial_actor": item.fact.label,
+                    "viewport_bounds": viewport.coordinates(),
+                    "actor_bounds": item.bounds.coordinates(),
+                    "overflow_ratio": overflow_ratio,
+                    "time_s": item.time_s,
+                }),
+                message: format!(
+                    "Projected 3D actor `{}` overflows Space3D `{}` viewport bounds ({:.0}% outside).",
+                    item.fact.label,
+                    spatial.space,
+                    overflow_ratio * 100.0
+                ),
+                suggestion: concat!(
+                    "Enable `clip_viewport: true` on the Space3D, enlarge Space3D `size`, ",
+                    "or reframe the camera with `view` / `look_at`."
+                )
+                .to_string(),
+            },
+        );
+    }
+}
+
 fn push_conflict(facts: &ReviewFacts, conflict: Conflict, out: &mut Vec<RuleIssue>) {
     let line = source_line(facts, &conflict.scene, &conflict.actor_a);
-    let severity = if conflict.kind == ConflictKind::Caption {
-        Severity::Warning
-    } else {
-        rule_severity("spatial.clearance")
-    };
+    let severity =
+        if matches!(conflict.kind, ConflictKind::Caption | ConflictKind::ViewportOverflow) {
+            Severity::Warning
+        } else {
+            rule_severity("spatial.clearance")
+        };
     out.push(RuleIssue {
         rule_id: "spatial.clearance",
         severity,
@@ -463,6 +543,7 @@ mod tests {
                 camera_depth_min: 0.0,
                 camera_depth_max: 100.0,
             }),
+            spatial_render: None,
         }
     }
 
@@ -546,5 +627,61 @@ mod tests {
             .find(|issue| issue.evidence["kind"] == "overlay-silhouette")
             .expect("caption warning must survive the issue cap");
         assert_eq!(caption.severity, Severity::Warning);
+    }
+
+    #[test]
+    fn unclipped_space3d_viewport_overflow_emits_warning_and_clip_suppresses_it() {
+        use animatix::timeline::SpatialRenderPathInfo;
+        for clip_viewport in [false, true] {
+            let space_actor = spatial_actor("rig");
+            let solid_actor = spatial_actor("box1");
+            let mut space_frame = actor_frame("rig", Box2::new(100.0, 100.0, 200.0, 200.0), false);
+            space_frame.spatial_render = Some(SpatialRenderPathInfo {
+                render_path: "gpu",
+                fallback_reason: None,
+                viewport_bounds: Some([100.0, 100.0, 200.0, 200.0]),
+                clip_viewport,
+            });
+            let solid_frame = actor_frame("box1", Box2::new(150.0, 100.0, 260.0, 200.0), true);
+            let facts = ReviewFacts {
+                target: TargetFacts {
+                    camera_shots: Vec::new(),
+                    kind: TargetKind::SingleScene,
+                    duration_s: 1.0,
+                    width: 400,
+                    height: 400,
+                    scenes: Vec::new(),
+                },
+                display_width: None,
+                frames: vec![FrameFact {
+                    camera_follow_points: None,
+                    camera_follow_aim: None,
+                    time_s: 0.0,
+                    scene: "main".into(),
+                    cast: 2,
+                    ink_fraction: None,
+                    state_digest: None,
+                    actors: vec![space_frame, solid_frame],
+                    draw_order: Vec::new(),
+                }],
+                probe_frames: Vec::new(),
+                actors: vec![space_actor, solid_actor],
+                actions: Vec::new(),
+                build_diagnostics: Vec::new(),
+                redundant_keyframes: Vec::new(),
+                has_modifier_programs: false,
+                render: None,
+                site_rest: None,
+            };
+            let mut out = Vec::new();
+            rule_spatial_clearance(&facts, &mut out);
+            let overflow = out.iter().find(|issue| issue.evidence["kind"] == "viewport-overflow");
+            if clip_viewport {
+                assert!(overflow.is_none(), "clip_viewport=true should suppress overflow warning");
+            } else {
+                let issue = overflow.expect("unclipped overflow should emit viewport-overflow");
+                assert_eq!(issue.severity, Severity::Warning);
+            }
+        }
     }
 }

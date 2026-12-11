@@ -75,6 +75,7 @@ fn actor_frame(label: &str, opacity: f32, bounds: Option<Box2>) -> ActorFrameFac
         measured_text_width: None,
         text_at_display: None,
         spatial: None,
+        spatial_render: None,
     }
 }
 

@@ -1047,9 +1047,99 @@ space: Space3D, at:(32,32), view:"top" {
     };
     tl.set_gpu_spatial(true);
     let scene = tl.evaluate(0., dims);
-    assert!(!scene.draws().iter().any(|d| matches!(d, Draw::Spatial { .. })));
-    assert!(color(&scene, 32, 32)[2] > 200);
-    assert_eq!(color(&scene, 48, 32), [255, 0, 0, 255]);
+    let layer = scene
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("Cylinder and SurfacePlot share the GPU depth pass");
+    assert_eq!(layer.patches.len(), 2);
+    assert!(
+        layer
+            .patches
+            .iter()
+            .all(|patch| matches!(patch.shape, crate::scene::SpatialShape::Mesh { .. }))
+    );
+}
+
+#[test]
+fn perspective_sphere_uses_gpu_depth_path() {
+    let tl = timeline(
+        r#"#0s
+space: Space3D, at:(32,32), view:perspective(45, 25, 220) {
+  orb: Sphere, radius:14, color:hex_color("3388ff")
+}"#,
+    );
+    let dims = SceneDimensions {
+        width: 64,
+        height: 64,
+    };
+    tl.set_gpu_spatial(true);
+    let scene = tl.evaluate(0., dims);
+    let layer = scene
+        .draws()
+        .iter()
+        .find_map(|d| match d {
+            Draw::Spatial { layer, .. } => Some(layer),
+            _ => None,
+        })
+        .expect("perspective Sphere stays on the GPU depth pass");
+    assert!(layer.inverse_distance > 0.);
+    assert_eq!(layer.patches.len(), 1);
+    match &layer.patches[0].shape {
+        crate::scene::SpatialShape::Mesh { data, .. } => {
+            assert!(data.normals.is_some());
+            assert!(!data.triangles.is_empty());
+        },
+        _ => panic!("expected smooth unit-sphere mesh patch"),
+    }
+}
+
+#[test]
+fn spatial_render_path_reports_gpu_and_fallback_reasons() {
+    let gpu = timeline(
+        r#"#0s
+space: Space3D, at:(32,32), view:perspective(45, 25, 220) {
+  orb: Sphere, radius:14, color:hex_color("3388ff")
+  drum: Cylinder, radius:8, height:16, xyz:(20,0,0), color:hex_color("ff8833")
+}"#,
+    );
+    let info = gpu.spatial_render_path("space", 0).unwrap();
+    assert_eq!(info.render_path, "gpu");
+    assert_eq!(info.fallback_reason, None);
+    assert!(gpu.spatial_render_path("orb", 0).is_none());
+
+    let authored = timeline(
+        r#"#0s
+space: Space3D, at:(32,32), order:"authored" {
+  box1: Box3D, size:(10,10,10)
+}"#,
+    );
+    let info = authored.spatial_render_path("space", 0).unwrap();
+    assert_eq!(info.render_path, "reference");
+    assert_eq!(info.fallback_reason.as_deref(), Some("authored_order"));
+
+    let translucent = timeline(
+        r#"#0s
+space: Space3D, at:(32,32) {
+  orb: Sphere, radius:12, opacity:0.5
+}"#,
+    );
+    let info = translucent.spatial_render_path("space", 0).unwrap();
+    assert_eq!(info.render_path, "reference");
+    assert_eq!(info.fallback_reason.as_deref(), Some("translucent_solid"));
+
+    let sectioned = timeline(
+        r#"#0s
+space: Space3D, at:(32,32), section_normal:(1,0,0), section_offset:0 {
+  orb: Sphere, radius:12
+}"#,
+    );
+    let info = sectioned.spatial_render_path("space", 0).unwrap();
+    assert_eq!(info.render_path, "reference");
+    assert_eq!(info.fallback_reason.as_deref(), Some("sectioned_analytic_solid"));
 }
 
 #[test]
@@ -1081,7 +1171,7 @@ fn section_keeps_the_layer_until_it_touches_geometry_and_seeks_back() {
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-40 {
-  body: Tube, func:(u)=>(2 * u - 6, 0, 2), t_domain:(0,6), radius:4
+  body: Sphere, radius:6, xyz:(0,0,2)
 }
 #1s
 stage.section_offset = 0
@@ -1372,4 +1462,136 @@ fn perspective_plane_picking_and_surface_anchor_use_the_same_model_point() {
     assert!(point.distance(Point::new(32. + 12. * dilation, 32. + 10. * dilation)) < 1e-5);
     assert_eq!(hit(&tl, 46, 44).as_deref(), Some("mark"));
     assert_ne!(hit(&tl, 43, 41).as_deref(), Some("mark"));
+}
+
+#[test]
+fn sectioned_surface_plot_and_tube_stay_on_gpu_depth_path() {
+    use crate::scene::{Draw, SpatialShape};
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:"iso", section_normal:(1,0,0), section_offset:0 {
+        surf: SurfacePlot, func:(x,y)=>0.05*x, x_domain:(-20,20), y_domain:(-20,20), resolution:5, color:#55aaee
+        pipe: Tube, func:(u)=>(-20+40*u, 0, 8), t_domain:(0,1), radius:4, color:#eeaa55
+    }
+"#,
+    );
+    let scene = tl.evaluate_with_debug(
+        0.,
+        SceneDimensions {
+            width: 64,
+            height: 64,
+        },
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let mut mesh_patches = 0;
+    for draw in scene.draws() {
+        if let Draw::Spatial { layer, .. } = draw {
+            for patch in &layer.patches {
+                if matches!(patch.shape, SpatialShape::Mesh { .. }) {
+                    assert!(
+                        !patch.section_planes.is_empty(),
+                        "sectioned SurfacePlot/Tube must carry GPU section_planes"
+                    );
+                    mesh_patches += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(mesh_patches, 2, "both SurfacePlot and Tube must stay on GPU depth layer");
+}
+
+#[test]
+fn animated_light_dir_updates_shading_across_keyframes() {
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:"front", light_dir:(1,0,0) {
+        orb: Sphere, radius:18, color:#808080
+    }
+#1s
+    stage.light_dir = (-1,0,0) [1s]
+"#,
+    );
+    let left_t0 = color(&sample(&tl, 0.), 20, 32)[0];
+    let right_t0 = color(&sample(&tl, 0.), 44, 32)[0];
+    let left_t2 = color(&sample(&tl, 2.), 20, 32)[0];
+    let right_t2 = color(&sample(&tl, 2.), 44, 32)[0];
+    assert!(
+        right_t0 > left_t0,
+        "at t=0 light from +x should brighten right side ({right_t0} > {left_t0})"
+    );
+    assert!(
+        left_t2 > right_t2,
+        "at t=2 light from -x should brighten left side ({left_t2} > {right_t2})"
+    );
+}
+
+#[test]
+fn animated_section_normal_rotates_cut_plane_across_keyframes() {
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:"front", section_normal:(1,0,0), section_offset:0 {
+        slab: Box3D, size:(28,28,28), color:#cc4444
+    }
+#1s
+    stage.section_normal = (0,0,1) [1s]
+"#,
+    );
+    // At t=0, normal=(1,0,0) keeps x>=0 (right half visible, left half clipped).
+    let left_t0 = color(&sample(&tl, 0.), 24, 32)[3];
+    let right_t0 = color(&sample(&tl, 0.), 40, 32)[3];
+    assert_eq!(left_t0, 0, "at t=0 left half should be clipped");
+    assert!(right_t0 > 0, "at t=0 right half should be visible");
+
+    // At t=2, normal=(0,0,1) keeps z>=0 (top half visible, bottom half clipped).
+    let top_t2 = color(&sample(&tl, 2.), 24, 24)[3];
+    let bottom_t2 = color(&sample(&tl, 2.), 40, 40)[3];
+    assert!(top_t2 > 0, "at t=2 upper-left should be visible");
+    assert_eq!(bottom_t2, 0, "at t=2 lower-right should be clipped");
+}
+
+#[test]
+fn space3d_look_at_recenters_camera_and_animates() {
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:"front", look_at:(0,0,0) {
+        marker: Box3D, xyz:(14,0,0), size:(10,10,10), color:#44aaee
+    }
+#1s
+    stage.look_at = (14,0,0) [1s]
+"#,
+    );
+    // At t=0, box is centered at x=32+14=46 (center x=32 is empty).
+    assert_eq!(color(&sample(&tl, 0.), 32, 32)[3], 0);
+    assert!(color(&sample(&tl, 0.), 46, 32)[3] > 0);
+    // At t=2, look_at=(14,0,0) brings the box to stage center x=32.
+    assert!(color(&sample(&tl, 2.), 32, 32)[3] > 0);
+    assert_eq!(color(&sample(&tl, 2.), 46, 32)[3], 0);
+}
+
+#[test]
+fn space3d_clip_viewport_crops_projected_geometry_to_declared_size() {
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:"front", size:(20,20), clip_viewport:true {
+        slab: Box3D, size:(44,44,10), color:#ee6644
+    }
+"#,
+    );
+    let img = sample(&tl, 0.);
+    // Inside [22, 42] x [22, 42] should be visible; outside should be clipped.
+    assert!(color(&img, 32, 32)[3] > 0, "center inside viewport must render");
+    assert_eq!(color(&img, 18, 32)[3], 0, "left outside viewport must be clipped");
+    assert_eq!(color(&img, 46, 32)[3], 0, "right outside viewport must be clipped");
+    let info = tl.spatial_render_path("stage", 0).unwrap();
+    assert!(info.clip_viewport);
+    assert_eq!(info.viewport_bounds, Some([22.0, 22.0, 42.0, 42.0]));
 }
