@@ -237,7 +237,7 @@ impl Timeline {
         }
     }
 
-    fn model_colors(
+    pub(in crate::timeline::projection) fn model_colors(
         &self,
         id: EntityId,
         t: u64,

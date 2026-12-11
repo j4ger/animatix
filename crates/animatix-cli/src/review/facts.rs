@@ -7,7 +7,7 @@ use animatix::composition::BuildTarget;
 use animatix::primitives::RenderCommand;
 use animatix::timeline::{
     ActionCategory, ActorCategory, PROPERTY_REGISTRY, PropertyValue, SceneDimensions,
-    SpatialActorBox, TrackAccessor,
+    SpatialActorBox, SpatialRenderPathInfo, TrackAccessor,
 };
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticSeverity};
 
@@ -79,6 +79,8 @@ pub(crate) struct ActorFrameFact {
     pub text_at_display: Option<DisplayTextFact>,
     /// Model-space and camera-depth extents for solid spatial actors.
     pub spatial: Option<SpatialActorBox>,
+    /// Effective render path (`"gpu"` vs `"reference"`) for `Space3D` containers.
+    pub spatial_render: Option<SpatialRenderPathInfo>,
 }
 
 /// Visible text bounds projected to a specific display width.
@@ -596,6 +598,7 @@ pub(super) fn evaluate_frame(
                         })
                         .flatten(),
                     spatial: part.timeline.spatial_actor_box(&item.label, time_ms),
+                    spatial_render: part.timeline.spatial_render_path(&item.label, time_ms),
                 },
             );
         }
@@ -628,6 +631,7 @@ pub(super) fn evaluate_frame(
                     measured_text_width: None,
                     text_at_display: None,
                     spatial: part.timeline.spatial_actor_box(&actor.label, time_ms),
+                    spatial_render: part.timeline.spatial_render_path(&actor.label, time_ms),
                 },
             );
         }

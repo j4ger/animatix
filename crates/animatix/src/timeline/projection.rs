@@ -14,7 +14,7 @@ mod math;
 mod model;
 mod plot;
 mod queries;
-pub use queries::SpatialActorBox;
+pub use queries::{SpatialActorBox, SpatialRenderPathInfo};
 mod render;
 pub(super) use render::SpatialRasterCache;
 mod sampler;
