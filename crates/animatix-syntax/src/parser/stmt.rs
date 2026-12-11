@@ -352,14 +352,14 @@ fn assignment_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
     let source = ctx.source.clone();
     ctx.target
         .clone()
-        .then_ignore(assign())
+        .then(assignment_op())
         .then(ctx.expr.clone().map_with(
             |value, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
                 (value, extra.span())
             },
         ))
         .then(ctx.modifiers.clone())
-        .try_map(move |((path, (value, value_span)), mut modifiers), span| {
+        .try_map(move |(((path, op), (value, value_span)), mut modifiers), span| {
             if path.is_empty() {
                 Err(rule_error(span, "diagnostic-parse-assignment-target", "assignment target must be a property name or actor.property path", None))
             } else if path.len() == 1 {
@@ -369,6 +369,7 @@ fn assignment_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                     Ok(Stmt::Assignment {
                         target: vec![seg],
                         property: String::new(),
+                        op,
                         value,
                         modifiers,
                         easing,
@@ -378,13 +379,16 @@ fn assignment_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                 } else {
                     let property = match seg {
                         TargetSegment::Static(s) => s,
-                        TargetSegment::Indexed { .. } => {
+                        TargetSegment::Indexed { .. }
+                        | TargetSegment::Wildcard { .. }
+                        | TargetSegment::Slice { .. } => {
                             return Err(rule_error(span, "diagnostic-parse-indexed-property", "indexed target cannot be a property name", None));
                         },
                     };
                     Ok(Stmt::Assignment {
                         target: vec![],
                         property,
+                        op,
                         value,
                         modifiers,
                         easing,
@@ -395,7 +399,13 @@ fn assignment_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
             } else {
                 let property = match path.last() {
                     Some((TargetSegment::Static(s), false)) => s.clone(),
-                    Some((_, true)) | Some((TargetSegment::Indexed { .. }, _)) => {
+                    Some((_, true))
+                    | Some((
+                        TargetSegment::Indexed { .. }
+                        | TargetSegment::Wildcard { .. }
+                        | TargetSegment::Slice { .. },
+                        _,
+                    )) => {
                         return Err(rule_error(span, "diagnostic-parse-index-on-property", "array index cannot appear on the property segment (e.g. use bars[i].color, not a.b[i])", None));
                     },
                     None => {
@@ -407,6 +417,7 @@ fn assignment_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
                 Ok(Stmt::Assignment {
                     target,
                     property,
+                    op,
                     value,
                     modifiers,
                     easing,
@@ -418,6 +429,16 @@ fn assignment_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
         .labelled("assignment")
         .as_context()
         .boxed()
+}
+
+/// Which of `=`, `+=`, `-=`, or `*=` an assignment uses.
+fn assignment_op<'src>() -> impl Parser<'src, StrInput<'src>, AssignOp, ParserExtra<'src>> + Clone {
+    choice((
+        plus_assign().to(AssignOp::AddAssign),
+        minus_assign().to(AssignOp::SubAssign),
+        star_assign().to(AssignOp::MulAssign),
+        assign().to(AssignOp::Set),
+    ))
 }
 
 fn reactive_binding_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
@@ -435,7 +456,13 @@ fn reactive_binding_parser<'src>(ctx: &StmtCtx<'src>) -> StmtParser<'src> {
             } else {
                 let property = match path.last() {
                     Some((TargetSegment::Static(s), false)) => s.clone(),
-                    Some((_, true)) | Some((TargetSegment::Indexed { .. }, _)) => {
+                    Some((_, true))
+                    | Some((
+                        TargetSegment::Indexed { .. }
+                        | TargetSegment::Wildcard { .. }
+                        | TargetSegment::Slice { .. },
+                        _,
+                    )) => {
                         return Err(rule_error(span, "diagnostic-parse-index-on-property", "array index cannot appear on the property segment (e.g. use bars[i].color, not a.b[i])", None));
                     },
                     None => {

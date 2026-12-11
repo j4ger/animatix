@@ -145,7 +145,9 @@ impl AstFolder for ActorAliases {
                     if let Some(first) = target.first_mut() {
                         match first {
                             crate::ast::TargetSegment::Static(label)
-                            | crate::ast::TargetSegment::Indexed { base: label, .. } => {
+                            | crate::ast::TargetSegment::Indexed { base: label, .. }
+                            | crate::ast::TargetSegment::Wildcard { base: label }
+                            | crate::ast::TargetSegment::Slice { base: label, .. } => {
                                 *label = self.resolve(std::mem::take(label));
                             },
                         }

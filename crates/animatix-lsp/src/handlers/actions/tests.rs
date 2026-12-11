@@ -91,6 +91,37 @@ async fn unused_cleanup_preserves_the_scene_and_removes_only_complete_private_bi
 }
 
 #[tokio::test]
+async fn array_slice_syntax_offers_quickfix_rewriting_the_separator() {
+    let (service, _socket) = LspService::new(Backend::new);
+    let backend = service.inner();
+    let url = Url::parse("file:///slices.amx").unwrap();
+
+    for (source, expected) in [
+        (
+            "#0s\nbox: Rect((10, 10))\nbox[0:4].opacity = 1\n",
+            "#0s\nbox: Rect((10, 10))\nbox[0..=4].opacity = 1\n",
+        ),
+        (
+            "#0s\nbox: Rect((10, 10))\nbox[0..4].opacity = 1\n",
+            "#0s\nbox: Rect((10, 10))\nbox[0..=4].opacity = 1\n",
+        ),
+    ] {
+        backend.analyzers.lock().await.insert(url.to_string(), Analyzer::new(source));
+        let offered = actions(backend, &url).await;
+        let fix = offered
+            .iter()
+            .find(|action| action.title == "Use inclusive range syntax '..='")
+            .unwrap_or_else(|| panic!("array-slice quickfix for: {source}"));
+        assert_eq!(fix.kind, Some(CodeActionKind::QUICKFIX));
+        assert_eq!(fix.is_preferred, Some(true));
+        let changes = fix.edit.as_ref().unwrap().changes.as_ref().unwrap();
+        let edited = apply(source, &changes[&url]);
+        assert_eq!(edited, expected);
+        assert!(Analyzer::new(&edited).parse_errors().is_empty());
+    }
+}
+
+#[tokio::test]
 async fn bracket_list_literal_offers_preferred_quickfix_replacing_delimiters_only() {
     let (service, _socket) = LspService::new(Backend::new);
     let backend = service.inner();

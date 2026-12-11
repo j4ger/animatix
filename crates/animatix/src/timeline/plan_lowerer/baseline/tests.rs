@@ -23,6 +23,7 @@ fn always_only_plan_does_not_add_a_world_track_baseline() {
             body: vec![Stmt::Assignment {
                 target: vec![TargetSegment::Static("dot".into())],
                 property: "position".into(),
+                op: animatix_syntax::ast::AssignOp::Set,
                 value: animatix_syntax::ast::Expr::Tuple(vec![
                     animatix_syntax::ast::Expr::Num(100.0),
                     animatix_syntax::ast::Expr::Num(0.0),

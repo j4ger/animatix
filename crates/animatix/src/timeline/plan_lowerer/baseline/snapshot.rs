@@ -118,6 +118,9 @@ pub(super) fn resolve_target_label(
                     resolved.push(animatix_syntax::ast::array_actor_label(base, index));
                 }
             },
+            // A broadcast target addresses many elements and is rejected inside
+            // `always`; no single compile-time label exists for a mount hold.
+            TargetSegment::Wildcard { .. } | TargetSegment::Slice { .. } => return None,
         }
     }
 

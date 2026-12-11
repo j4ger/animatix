@@ -2,8 +2,8 @@
 config { canvas: (360, 640), bg: #152a31, ease: in_out, tail: 0.25s }
 
 #0s
-  parcel: Rect((0.16*w, 0.09*h)), at: (22%, 68%), color: #f9be78
-  dock: Circle(0.05*w), at: (76%, 31%), color: #a1d8cb
+  parcel: Rect((16%, 9%)), at: (22%, 68%), color: #f9be78
+  dock: Circle(5%), at: (76%, 31%), color: #a1d8cb
   caption: Text("A  /  B"), at: (50%, 10%), font_size: 20, camera_follow: false
 
 #>0.25s [1.75s]

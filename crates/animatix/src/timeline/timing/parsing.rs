@@ -1,5 +1,6 @@
 use super::stagger::default_easing_for;
 use super::*;
+use crate::diagnostics::DiagnosticPhase;
 
 pub(crate) fn parse_timing_modifiers(
     modifiers: &[Modifier],
@@ -26,10 +27,16 @@ pub(crate) fn parse_block_timing_modifiers(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> BlockTimingDefaults {
     let parsed = parse_timing_modifiers(modifiers, ModifierHost::Keyframe, None, diagnostics);
+    // A block header may omit the duration (statements may supply their own),
+    // so only the structural hold/yoyo checks run against the authored span.
+    let authored_duration = parsed.duration_authored.then_some(parsed.duration_ms);
+    validate_yoyo_modifiers(&parsed, authored_duration, ModifierHost::Keyframe, diagnostics);
     BlockTimingDefaults {
         duration_ms: parsed.duration_authored.then_some(parsed.duration_ms),
         delay_ms: parsed.delay_authored.then_some(parsed.delay_ms),
         easing: parsed.ease_authored.then_some(parsed.easing),
+        yoyo: parsed.yoyo,
+        hold_ms: parsed.hold_ms,
     }
 }
 
@@ -61,6 +68,19 @@ pub(crate) fn resolve_timing_with_defaults(
             parsed.delay_ms = delay_ms;
         }
     }
+    // `yoyo`/`hold:` describe a round-trip property tween; they inherit from a
+    // keyframe header only onto assignments, never onto actions or declarations.
+    if host == ModifierHost::Assignment
+        && let Some(defaults) = block_defaults
+    {
+        if !parsed.yoyo_authored {
+            parsed.yoyo = defaults.yoyo;
+        }
+        if parsed.hold_ms.is_none() {
+            parsed.hold_ms = defaults.hold_ms;
+        }
+    }
+    validate_yoyo_modifiers(&parsed, Some(parsed.duration_ms), host, diagnostics);
     if let Some(easing) = explicit_easing {
         parsed.easing = easing;
         parsed.ease_authored = true;
@@ -73,6 +93,71 @@ pub(crate) fn resolve_timing_with_defaults(
         }
     }
     parsed
+}
+
+/// Validate the `yoyo`/`hold:` pairing once the duration is resolved.
+///
+/// `duration_ms` is the span the round trip runs over (statement duration plus
+/// any inherited block duration); `None` means the duration is still unknown
+/// (a keyframe header may omit it), so only the flag pairing is checked.
+fn validate_yoyo_modifiers(
+    parsed: &ParsedTimingModifiers,
+    duration_ms: Option<f64>,
+    host: ModifierHost,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if host == ModifierHost::Action && (parsed.yoyo || parsed.hold_ms.is_some()) {
+        diagnostics.push(
+            Diagnostic::error(
+                DiagnosticCode::InvalidModifierValue,
+                DiagnosticPhase::Build,
+                "`yoyo` and `hold:` are only supported on continuously interpolatable property assignments and variable tracks; timeline calls do not support them.",
+            )
+            .with_subject("yoyo"),
+        );
+        return;
+    }
+    if let Some(hold_ms) = parsed.hold_ms {
+        if !parsed.yoyo {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidModifierValue,
+                    DiagnosticPhase::Build,
+                    "`hold:` requires `yoyo` on the same statement; add `yoyo` or remove `hold:`.",
+                )
+                .with_subject("hold"),
+            );
+            return;
+        }
+        if let Some(duration_ms) = duration_ms
+            && duration_ms > 0.0
+            && hold_ms as f64 >= duration_ms
+        {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidModifierValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "`hold:` ({hold_ms}ms) must be shorter than the yoyo duration ({duration_ms}ms); 0 <= hold < dur is required."
+                    ),
+                )
+                .with_subject("hold"),
+            );
+        }
+    }
+    if parsed.yoyo
+        && let Some(duration_ms) = duration_ms
+        && duration_ms <= 0.0
+    {
+        diagnostics.push(
+            Diagnostic::error(
+                DiagnosticCode::InvalidModifierValue,
+                DiagnosticPhase::Build,
+                "`yoyo` requires a positive duration; the out and return legs need time to run.",
+            )
+            .with_subject("yoyo"),
+        );
+    }
 }
 
 /// Accumulated parse state for [`parse_timing_modifiers`]: the result being
@@ -103,6 +188,9 @@ impl TimingModifierState {
                 anticipate_ms: 0.0,
                 morph_options: MorphOptions::default(),
                 func_blend_mode: FuncBlendMode::Output,
+                yoyo: false,
+                yoyo_authored: false,
+                hold_ms: None,
             },
             saw_duration: false,
             saw_delay: false,
@@ -133,6 +221,14 @@ impl TimingModifierState {
                 self.apply_anticipate(modifier, host, subject, diagnostics)
             },
             Some("ease") => self.apply_ease(modifier, host, subject, diagnostics),
+            Some("hold")
+                if matches!(
+                    host,
+                    ModifierHost::Assignment | ModifierHost::Keyframe | ModifierHost::Action
+                ) =>
+            {
+                self.apply_hold(modifier, host, subject, diagnostics)
+            },
             Some("strategy") => self.apply_strategy(modifier, host, subject, diagnostics),
             Some("path_arc") => self.apply_path_arc(modifier, host, subject, diagnostics),
             Some("stretch") => self.apply_stretch(modifier, host, subject, diagnostics),
@@ -217,6 +313,38 @@ impl TimingModifierState {
                 DiagnosticCode::InvalidModifierValue,
                 format!(
                     "Unsupported anticipate value {value} on {}; expected a time literal such as 80ms or 0.1s.",
+                    host.display_name()
+                ),
+                subject,
+            );
+        }
+    }
+
+    /// `[hold: 120ms]` — peak plateau of a `yoyo` round trip.
+    fn apply_hold(
+        &mut self,
+        modifier: &Modifier,
+        host: ModifierHost,
+        subject: Option<&str>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        if let Some(hold_ms) = duration_expr_to_ms(&modifier.value) {
+            if self.parsed.hold_ms.is_some() {
+                push_conflicting_modifier_diagnostic(diagnostics, "hold", host, subject);
+            }
+            // `hold_ms` is a non-negative millisecond count; validation of the
+            // `0 <= hold < dur` range runs once the duration is resolved.
+            self.parsed.hold_ms = Some(hold_ms.round().max(0.0) as u64);
+        } else {
+            let raw = match &modifier.value {
+                Expr::Ident(raw) => format!("'{raw}'"),
+                other => format!("{other:?}"),
+            };
+            push_modifier_diagnostic(
+                diagnostics,
+                DiagnosticCode::InvalidModifierValue,
+                format!(
+                    "Unsupported hold value {raw} on {}; expected a time literal such as 120ms or 0.1s.",
                     host.display_name()
                 ),
                 subject,
@@ -482,6 +610,13 @@ impl TimingModifierState {
         subject: Option<&str>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        if matches!(host, ModifierHost::Assignment | ModifierHost::Keyframe | ModifierHost::Action)
+            && is_bare_yoyo(&modifier.value)
+        {
+            self.parsed.yoyo = true;
+            self.parsed.yoyo_authored = true;
+            return;
+        }
         if let Some(duration_ms) = duration_expr_to_ms(&modifier.value) {
             if self.saw_duration {
                 push_conflicting_modifier_diagnostic(diagnostics, "duration", host, subject);

@@ -196,6 +196,11 @@ pub fn collect_diagnostics_with_config(
             {
                 "bracket-list-literal"
             },
+            Some(animatix_syntax::diagnostics::ParsePresentation::Rule { id, .. })
+                if id == "diagnostic-parse-array-slice" =>
+            {
+                "array-slice-syntax"
+            },
             _ => "parse-error",
         };
         diagnostics.push(Diagnostic {
@@ -453,16 +458,22 @@ impl<'ast> AstVisitor<'ast> for CallableDiagnosticVisitor<'_> {
     }
 }
 
+fn callable_accepts_actor_or_list(ty: &CallableType) -> bool {
+    match ty {
+        CallableType::Actor => true,
+        CallableType::List(inner) => **inner == CallableType::Actor,
+        CallableType::Union(variants) => variants.iter().any(callable_accepts_actor_or_list),
+        _ => false, // Non-actor types are not validated as actor arguments.
+    }
+}
+
 fn actor_call_info(descriptor: &CallableDescriptor) -> (bool, Vec<(usize, String)>) {
     let persistence = matches!(descriptor.name.as_str(), "persist" | "remove");
     let actor_params = descriptor
         .params
         .iter()
         .enumerate()
-        .filter(|(_, param)| {
-            param.ty == CallableType::Actor
-                || matches!(&param.ty, CallableType::List(inner) if **inner == CallableType::Actor)
-        })
+        .filter(|(_, param)| callable_accepts_actor_or_list(&param.ty))
         .map(|(index, param)| (index, param.name.clone()))
         .collect();
     (persistence, actor_params)

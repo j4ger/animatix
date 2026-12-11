@@ -91,6 +91,26 @@ pub static LEGEND_SUM_VARIANTS: &[SumVariant] = &[
 
 pub use animatix_core::property::PropertyFlags;
 
+impl ValueType {
+    /// Whether a track of this kind blends continuously between keyframes.
+    ///
+    /// Only these kinds have a meaningful tween: discrete values (strings,
+    /// booleans, integer enums, placement modes) snap, so a `yoyo` over one
+    /// cannot show a round trip.
+    pub fn is_interpolatable(self) -> bool {
+        matches!(
+            self,
+            ValueType::F32
+                | ValueType::Vec2
+                | ValueType::Vec3
+                | ValueType::Vec4
+                | ValueType::Color
+                | ValueType::Transform
+                | ValueType::F32List
+        )
+    }
+}
+
 /// Declares how a property's value is READ at frame time (environment
 /// injection, `_animating_*` flags), separate from how it is WRITTEN at build
 /// time (parsing, keyframing via `field`). Most properties use `Field(field)`

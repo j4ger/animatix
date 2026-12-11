@@ -82,6 +82,7 @@ pub fn merge_call_modifiers(expr: &Expr, modifiers: &[Modifier], span: Option<Sp
                     });
                 }
             },
+            Some("hold") => diagnostics.push(yoyo_unsupported_diagnostic("hold:", span)),
             Some(other) => {
                 diagnostics.push(
                     Diagnostic::error(
@@ -96,7 +97,9 @@ pub fn merge_call_modifiers(expr: &Expr, modifiers: &[Modifier], span: Option<Sp
                 );
             },
             None => {
-                if matches!(modifier.value, Expr::Duration(_)) {
+                if matches!(&modifier.value, Expr::Ident(name) if name == "yoyo") {
+                    diagnostics.push(yoyo_unsupported_diagnostic("yoyo", span));
+                } else if matches!(modifier.value, Expr::Duration(_)) {
                     if seen_duration {
                         diagnostics.push(conflict_diagnostic("duration", span));
                     } else {
@@ -169,6 +172,18 @@ fn conflict_diagnostic(key: &str, span: Option<Span>) -> Diagnostic {
         DiagnosticPhase::Build,
         format!(
             "Conflicting '{key}' on call statement: specified both in call arguments and trailing `[...]` modifiers."
+        ),
+    )
+    .with_subject(key.to_string())
+    .with_ast_span(span)
+}
+
+fn yoyo_unsupported_diagnostic(key: &str, span: Option<Span>) -> Diagnostic {
+    Diagnostic::error(
+        DiagnosticCode::InvalidModifierValue,
+        DiagnosticPhase::Build,
+        format!(
+            "`{key}` is only supported on continuously interpolatable property assignments and variable tracks; timeline calls do not support it."
         ),
     )
     .with_subject(key.to_string())

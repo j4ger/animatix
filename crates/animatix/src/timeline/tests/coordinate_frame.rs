@@ -83,6 +83,7 @@ fn assignment_rebuild_uses_coordinate_frame() {
     timeline.process_assignment_statement(
         &target,
         "size",
+        crate::ast::AssignOp::Set,
         &value,
         &[],
         None,

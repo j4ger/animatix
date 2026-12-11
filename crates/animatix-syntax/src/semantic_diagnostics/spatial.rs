@@ -803,11 +803,26 @@ impl<'a> AstVisitor<'a> for Placement<'_> {
             Stmt::Assignment {
                 target,
                 property,
+                op,
                 value,
                 span,
                 value_span,
                 ..
-            } => self.assignment(target, property, value, *span, *value_span),
+            } => {
+                if self.in_always && op.is_compound() {
+                    self.diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::InvalidCompoundAssignment,
+                            DiagnosticPhase::Build,
+                            "Compound assignments (`+=`, `-=`, `*=`) are not allowed inside `always` blocks; use a pure expression of `t` instead.",
+                        )
+                        .with_subject(property.clone())
+                        .with_ast_span(*span)
+                        .with_byte_span(*value_span),
+                    );
+                }
+                self.assignment(target, property, value, *span, *value_span);
+            },
             Stmt::ReactiveBinding {
                 target,
                 property,

@@ -24,8 +24,8 @@ Copy the component body and every helper it references into the scene file, or p
 
 | Primitive | Constructor and key properties |
 | --- | --- |
-| `Rect` | `Rect((width, height))`; `color`, `stroke`, `stroke_width`, `corner_radius`, `fill_opacity`, `stroke_progress`, `at` |
-| `Circle` | `Circle(radius)`; shorthand for an `Ellipse` with equal radii |
+| `Rect` | `Rect((width, height))`, e.g. `Rect((16%, 9%))`; `color`, `stroke`, `stroke_width`, `corner_radius`, `fill_opacity`, `stroke_progress`, `at` |
+| `Circle` | `Circle(radius)`, e.g. `Circle(5%)`; shorthand for an `Ellipse` with equal radii |
 | `Ellipse` | `radius_x` / `radius_y`, or `size: (width, height)`; same paint properties as `Rect` |
 | `Line` | `Line(from, to)`; stroke-oriented: `stroke`, `stroke_width`, `at` |
 | `Arrow` | `Arrow(from, to)`; `stroke`, `stroke_width`, `head_size` (default 10), `at`; endpoints accept `actor.anchor` |
@@ -63,6 +63,8 @@ Icons use a 24×24 grid with its origin at the top left and are not auto-centere
 - `pub self.<child>.<prop> as <alias>` exposes a child's property or named point on the component instance. Callers use `instance.<alias>`.
 - `pub default self.<child>.<prop> [as <alias>]` makes that child property the component's direct-assignment target, so `caption = "Next"` or `tile[0] = "9"` works while the named form still works.
 - Attachment points are named edges and centers such as `actor.left`, `actor.right`, `actor.top`, `actor.bottom`, `actor.center`, and nested forms such as `metric.card_label.right`.
-- An actor declared before the first keyframe with no explicit `opacity` is seeded hidden (`opacity: 0`) until an entrance (`fade_in`, `wipe_in`, `draw_in`, `reveal_in`) or an explicit `opacity` reveals it.
-- An actor declared inside a keyframe is visible immediately.
+- Use the two-section skeleton: delayed entrants before the first keyframe (seeded hidden, no `opacity: 0` needed) and first-frame-visible actors inside `#0s`. An entrance (`fade_in`, `wipe_in`, `draw_in`, `reveal_in`) or an explicit `opacity` reveals a hidden actor; an actor declared inside a keyframe is visible immediately.
 - An explicit `opacity: 0` is a seed that an entrance lifts to 1.0; other authored opacities are where the actor settles.
+- Multi-target calls take an actor list: `fade_in({a, b}) [0.5s]`; a user timeline function whose first parameter is `Actor` auto-lifts the same way (`soft_entrance({a, b}) [delay: 60ms]`). Animate a variable track with `let phase = 0` then `phase += pi [6s, in_out]`; use compound property assignments (`dot.at += (80, 0) [0.6s]`, `card.scale *= 1.15 [0.3s]`) outside `always`.
+- Round-trip with `[0.4s, out, yoyo]` or `[0.5s, out, hold: 0.1s, yoyo]` (`dur` is the full trip; only continuously interpolatable properties and variable tracks). Broadcast keyframe assignments with `arr[*].opacity = 1 [0.4s]` or `arr[0..=3].opacity = 0.25` (inclusive `..=`).
+- `with_alpha(color, 0)` replaces a color's alpha while keeping its RGB; prefer it over rebuilding an `rgba(...)` tuple.

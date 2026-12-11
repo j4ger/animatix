@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use super::*;
-use crate::ast::{LoopPattern, TargetSegment};
+use crate::ast::{AssignOp, LoopPattern, TargetSegment};
 
 pub(super) fn rewrite_modifiers(timeline: &mut Timeline, diagnostics: &mut Vec<Diagnostic>) {
     if timeline.modifiers.is_empty() {
@@ -81,7 +81,9 @@ impl ModifierAssignmentResolver<'_> {
             .iter()
             .map(|seg| match seg {
                 TargetSegment::Static(s) => s.clone(),
-                TargetSegment::Indexed { base, .. } => crate::ast::array_actor_label(base, 0),
+                TargetSegment::Indexed { base, .. }
+                | TargetSegment::Wildcard { base }
+                | TargetSegment::Slice { base, .. } => crate::ast::array_actor_label(base, 0),
             })
             .collect();
         let rep0_refs: Vec<&str> = rep0.iter().map(String::as_str).collect();
@@ -100,7 +102,9 @@ impl ModifierAssignmentResolver<'_> {
                         flat_expected.push((part, false));
                     }
                 },
-                TargetSegment::Indexed { base, .. } => {
+                TargetSegment::Indexed { base, .. }
+                | TargetSegment::Wildcard { base }
+                | TargetSegment::Slice { base, .. } => {
                     let mut parts = base.split('.').peekable();
                     while let Some(part) = parts.next() {
                         flat_expected.push((part, parts.peek().is_none()));
@@ -132,6 +136,7 @@ impl ModifierAssignmentResolver<'_> {
         &mut self,
         target: Vec<TargetSegment>,
         property: String,
+        op: AssignOp,
         value: Expr,
         modifiers: Vec<crate::ast::Modifier>,
         easing: Option<Easing>,
@@ -142,6 +147,7 @@ impl ModifierAssignmentResolver<'_> {
             return Stmt::Assignment {
                 target,
                 property,
+                op,
                 value,
                 modifiers,
                 easing,
@@ -186,6 +192,7 @@ impl ModifierAssignmentResolver<'_> {
         Stmt::Assignment {
             target: new_target,
             property: canonical_prop,
+            op,
             value,
             modifiers,
             easing,
@@ -198,6 +205,7 @@ impl ModifierAssignmentResolver<'_> {
         &mut self,
         target: Vec<TargetSegment>,
         property: String,
+        op: AssignOp,
         value: Expr,
         modifiers: Vec<crate::ast::Modifier>,
         easing: Option<Easing>,
@@ -229,6 +237,7 @@ impl ModifierAssignmentResolver<'_> {
                 return Stmt::Assignment {
                     target: Self::static_segments(&resolved_label),
                     property: canonical_prop,
+                    op,
                     value,
                     modifiers,
                     easing,
@@ -239,6 +248,7 @@ impl ModifierAssignmentResolver<'_> {
             return Stmt::Assignment {
                 target,
                 property,
+                op,
                 value,
                 modifiers,
                 easing,
@@ -249,7 +259,7 @@ impl ModifierAssignmentResolver<'_> {
 
         if target.iter().any(|seg| matches!(seg, TargetSegment::Indexed { .. })) {
             return self.rewrite_indexed_assignment(
-                target, property, value, modifiers, easing, value_span, span,
+                target, property, op, value, modifiers, easing, value_span, span,
             );
         }
 
@@ -273,6 +283,7 @@ impl ModifierAssignmentResolver<'_> {
                 return Stmt::Assignment {
                     target: Self::static_segments(&resolved_label),
                     property: canonical_prop,
+                    op,
                     value,
                     modifiers,
                     easing,
@@ -293,6 +304,7 @@ impl ModifierAssignmentResolver<'_> {
                 return Stmt::Assignment {
                     target: Self::static_segments(&resolved_label),
                     property: canonical_prop,
+                    op,
                     value,
                     modifiers,
                     easing,
@@ -305,6 +317,7 @@ impl ModifierAssignmentResolver<'_> {
         Stmt::Assignment {
             target,
             property,
+            op,
             value,
             modifiers,
             easing,
@@ -416,13 +429,15 @@ impl animatix_syntax::visit::AstFolder for ModifierAssignmentResolver<'_> {
             Stmt::Assignment {
                 target,
                 property,
+                op,
                 value,
                 modifiers,
                 easing,
                 value_span,
                 span,
-            } => self
-                .rewrite_assignment(target, property, value, modifiers, easing, value_span, span),
+            } => self.rewrite_assignment(
+                target, property, op, value, modifiers, easing, value_span, span,
+            ),
             other => animatix_syntax::visit::walk_fold_stmt(self, other),
         }
     }

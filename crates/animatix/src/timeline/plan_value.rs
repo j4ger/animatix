@@ -668,7 +668,9 @@ fn assignment_actor_roots(body: &[Stmt]) -> std::collections::HashSet<String> {
             if let Some(segment) = target.first() {
                 let root = match segment {
                     crate::ast::TargetSegment::Static(label) => label,
-                    crate::ast::TargetSegment::Indexed { base, .. } => base,
+                    crate::ast::TargetSegment::Indexed { base, .. }
+                    | crate::ast::TargetSegment::Wildcard { base }
+                    | crate::ast::TargetSegment::Slice { base, .. } => base,
                 };
                 self.0.insert(root.clone());
             }

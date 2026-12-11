@@ -55,6 +55,7 @@ fn assignment(target: Vec<TargetSegment>, property: &str, value: Expr) -> Stmt {
     Stmt::Assignment {
         target,
         property: property.to_string(),
+        op: animatix_syntax::ast::AssignOp::Set,
         value,
         modifiers: vec![],
         easing: None,
@@ -808,6 +809,7 @@ fn indexed_dotted_targets_keep_prefix_and_match_fast_and_generic_execution() {
             TargetSegment::Static("title_text".to_string()),
         ],
         property: "opacity".to_string(),
+        op: animatix_syntax::ast::AssignOp::Set,
         value: num(0.5),
         modifiers: vec![],
         easing: None,

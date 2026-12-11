@@ -81,6 +81,12 @@ pub enum TokenKind {
     Not,
     /// `=`
     Assign,
+    /// `+=`
+    PlusAssign,
+    /// `-=`
+    MinusAssign,
+    /// `*=`
+    StarAssign,
     /// `:=`
     ReactiveAssign,
     /// `=>`

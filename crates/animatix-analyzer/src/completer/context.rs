@@ -70,7 +70,11 @@ impl CompletionContext {
                     }
                 }
             },
-            TokenKind::Assign | TokenKind::ReactiveAssign => {
+            TokenKind::Assign
+            | TokenKind::PlusAssign
+            | TokenKind::MinusAssign
+            | TokenKind::StarAssign
+            | TokenKind::ReactiveAssign => {
                 let property_name =
                     tokens.get(previous.wrapping_sub(1)).and_then(|token| match &token.kind {
                         TokenKind::Ident(n) => Some(n.clone()),

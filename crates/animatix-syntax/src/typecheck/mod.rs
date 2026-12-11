@@ -10,6 +10,7 @@
 //! `standard_callables`, and expression summaries in `expr`. This module holds the
 //! environment type and the public entry point.
 
+mod assignment;
 mod direct_assign;
 mod env;
 mod expr;

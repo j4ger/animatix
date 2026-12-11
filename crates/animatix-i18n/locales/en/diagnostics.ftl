@@ -41,6 +41,7 @@ diagnostic-grammar-statement = statement
 diagnostic-grammar-step-marker = step marker
 diagnostic-grammar-type-alias = type alias
 diagnostic-grammar-type-constructor = type constructor
+diagnostic-parse-array-slice = Animatix array slices use inclusive range syntax `arr[start..=end]`; replace `:` or `..` with `..=` (e.g. `arr[0..=3]`)
 diagnostic-parse-any = any
 diagnostic-parse-assignment-property = assignment target must include a property name
 diagnostic-parse-assignment-target = assignment target must be a property name or actor.property path

@@ -489,6 +489,11 @@ pub type ModifierOverrides = HashMap<String, HashMap<String, Value>>;
 pub enum IrLowerError {
     /// A statement kind that is not supported.
     UnsupportedStatement(&'static str),
+    /// A read-modify-write assignment inside an `always` block.
+    CompoundAssignment,
+    /// A broadcast array target (`[*]` / `[start..=end]`) inside an `always`
+    /// block, which addresses a single dynamic index instead.
+    BroadcastTarget,
 }
 
 impl fmt::Display for IrLowerError {
@@ -497,6 +502,14 @@ impl fmt::Display for IrLowerError {
             IrLowerError::UnsupportedStatement(kind) => {
                 write!(f, "Unsupported IR statement: {kind}")
             },
+            IrLowerError::CompoundAssignment => write!(
+                f,
+                "Compound assignments (`+=`, `-=`, `*=`) are not allowed inside `always` blocks; use a pure expression of `t` instead."
+            ),
+            IrLowerError::BroadcastTarget => write!(
+                f,
+                "`always` blocks address one dynamic index; `[*]` and `[start..=end]` broadcast targets belong in a keyframe assignment."
+            ),
         }
     }
 }

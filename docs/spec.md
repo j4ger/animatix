@@ -14,6 +14,13 @@ Use these rules when generating `.amx` files:
 - `Circle(r)` is a built-in shorthand alias for `Ellipse` (`radius: r`). Avoid common hallucinations: `Triangle` (use `Polygon`), `Chart`/`Diagram` (use `Graph`/`PlotCurve`), and `Group3D` (use `Group` in a `Space3D`).
 - For a fixed custom color use hex literals `#ff2d55` or `#ff2d5580` (with alpha; `hex_color("...")` remains supported). Use `rgb(...)` or `rgba(...)` to compute a color from expressions. Prefer scheme tokens such as `accent.primary` when following a palette.
 - Timeline operations use parentheses with positional or named arguments and accept optional trailing `[dur, ease]` modifiers: `fade_in(title) [1s, out]` or `title.fade_in() [1s, out]` (legacy `fade_in(target: title, duration: 1s, ease: ease_out)` remains supported).
+- Use the two-section skeleton: declare delayed-entrance actors before `#0s` (hidden by default, no `opacity: 0` needed) and first-frame-visible actors inside `#0s`. Do: declare `title: Text, ...` before `#0s`, then under `#1s` write `fade_in(title) [0.6s]`. Don't seed `opacity: 0` on a pre-`#0s` actor or expect one to show without an entrance.
+- Animate variable tracks and compound assignments: `let phase = 0`, then under `#0.5s` write `phase += pi [6s, in_out]`; also `dot.at += (80, 0) [0.6s]` and `card.scale *= 1.15 [0.3s]`. A timed assignment interpolates and advances `#>`; `+=`/`-=`/`*=` read the value at the statement start. Never use `+=`/`-=`/`*=` inside `always { ... }` — use a pure expression of `t` there.
+- Target several actors at once: `fade_in({a, b}) [0.5s]` (`target` accepts an actor list; `targets:` still works) and user timeline functions with a first parameter `Actor` auto-lift over `List<Actor>` (`soft_entrance({a, b}) [delay: 60ms]`). Don't write one call per actor when a list suffices.
+- Round-trip a value with `box[3].scale = 1.12 [0.4s, out, yoyo]` or add a peak plateau with `[0.5s, out, hold: 0.1s, yoyo]`. `dur` is the full round-trip total; only continuously interpolatable properties and variable tracks accept it. `hold:` requires `yoyo` and must be shorter than `dur`.
+- Broadcast over actor arrays: `sorted[*].opacity = 1 [0.4s]` and `box[0..=3].opacity = 0.25 [0.35s]`. Write the inclusive `..=` (never `0:4` or `0..4`); broadcast is keyframe-only.
+- Replace alpha without rebuilding a color: `with_alpha(color, 0)` or `with_alpha(c, 0.4)`, not `rgba(c[0], c[1], c[2], 0)`.
+- Percentage sizes: `Rect((16%, 9%))` and `Circle(5%)`. In keyframe `size`/`radius` assignments a bare percentage resolves against the canvas (`radius` uses `min(w, h)`, `radius_x` uses `w`, `radius_y` uses `h`); only `always` bodies treat `%` as a numeric fraction.
 - Double-quoted strings interpolate `{expr}` / `{expr:.2}` directly (`{{` / `}}` escape braces); `format(...)` remains supported. Logical dimensions `w`, `h`, and `center`, plus scene-root `%` coordinates `(50%, 85%)`, are built in.
 - Use `sequence { ... }` to order plan statements and `stagger [150ms] { ... }` to offset them. A `#{ ... }` expression builds a local plan; actor declarations inside it belong to each plan mount.
 - List literals use braces `{a, b, c}` (not `[a, b, c]`, which triggers a `{...}` fix-it diagnostic). Identifiers use `snake_case`; hyphens remain available inside strings such as colorscheme names, display text, and paths. Parameter types use `name: Type`, and defaults use `name: Type = value`.
@@ -126,7 +133,7 @@ title: Text, text: "Submit" [2s]
 > **Runtime note:** Re-declaration follows the same timing subset as other modifiers: positional duration shorthand + named `ease`. Unsupported modifier keys are reported explicitly.
 
 **Pre-Keyframe Actor Declarations (Hidden by Default):**
-Actors declared **before the first keyframe** are hidden by default (`opacity: 0`). They remain invisible until an entrance callable (e.g. `fade_in`) or an explicit `opacity` assignment makes them visible.
+Actors declared **before the first keyframe** are hidden by default (`opacity: 0`). They remain invisible until an entrance callable (e.g. `fade_in`) or an explicit `opacity` assignment makes them visible. No `opacity: 0` seed is needed for this; write the two-section skeleton with delayed entrants before `#0s` and first-frame-visible actors inside `#0s`.
 
 ```animatix
 // These actors are hidden until fade_in runs
@@ -227,6 +234,40 @@ Calls under the same keyframe execute **simultaneously**:
 fade_in(target: A, duration: 1s)
 B.color = red [2s]
 ```
+
+**Compound assignments.** Property and variable assignments accept `=`, `+=`,
+`-=`, and `*=`. A compound form reads the target value at the statement's start
+and writes the result, interpolating across `[dur]` like any other timed
+assignment. `+=`/`-=` accept numbers, 2D/3D vectors, and durations; `*=`
+requires a numeric right-hand side. Color values reject compound assignment.
+
+```animatix
+#0s
+dot.at += (80, 0) [0.6s]
+card.scale *= 1.15 [0.3s]
+#0.5s
+phase += pi [6s, in_out]
+```
+
+Compound assignment is rejected inside `always` blocks: that frame-time model is
+stateless, so write a pure expression of `t` there instead.
+
+**Yoyo and hold.** Add `yoyo` to an assignment modifier to animate out to the
+assigned value and back to the starting value within the same duration. Add
+`hold:` to keep the peak value before the return leg:
+
+```animatix
+box[3].scale = 1.12 [0.4s, out, yoyo]
+badge.scale = 1.2 [0.5s, out, hold: 0.1s, yoyo]
+```
+
+`dur` is the full round-trip total, so the `#>` cursor resumes at its end (400ms
+and 500ms above). `hold:` requires `yoyo` and must satisfy `0 <= hold < dur`.
+Yoyo applies only to continuously interpolatable properties and timed variable
+tracks. An explicit `yoyo` on a timeline call or a discrete property such as
+`text` is an error; an inherited block-header `yoyo` is skipped on such targets.
+A keyframe header `[dur, out, yoyo]` supplies the round trip to its assignments
+only, never to timeline calls.
 
 ### Named time anchors
 
@@ -464,18 +505,27 @@ signatures (for example `fade_in(target: title, duration: 800ms, ease: ease_out)
 inside expression lambdas such as `(d) => fade_in(d, duration: 500ms)`).
 No call-site modifier overrides internal timing inside an opaque returned `Timeline` plan unless wrapped by `fit_duration` / `stretch`.
 
-**Standard timeline functions.** Single-target operations accept exactly one
-of `target: Actor` or `targets: List<Actor>`. `swap` takes `a` and `b`; `reorder`
+**Standard timeline functions.** Single-target operations declare
+`target: Actor | List<Actor>`: `target` accepts one actor or an actor list
+(`fade_in({a, b})`), and the older named `targets: List<Actor>` form remains
+accepted for backwards compatibility. `swap` takes `a` and `b`; `reorder`
 takes `target` and `order`. The canonical signatures are declared by
 `animatix_core::builtins::callable::callables()` and power parsing-time validation,
 completion, hover, plugin manifests, and runtime binding.
 
+**Auto-lifting.** A user timeline function (no return annotation, or
+`-> Timeline`) whose first parameter is declared `Actor` runs once per element
+when it receives a list. Declare that parameter as `List<Actor>` to opt out and
+pass the list through unchanged.
+
 ```animatix
 fade_in(target: title, duration: 500ms)
+fade_in({a, b}) [0.5s, out]
 move(target: craft, along: {move_to(120, 420), curve_to(320, 60, 640, 60, 840, 420)}, duration: 2s)
 draw_in(target: caption, by: word, duration: 2.4s)
 reorder(target: row, order: {third, second, first}, duration: 500ms, ease: ease_out)
 swap(a: first, b: second, duration: 500ms)
+soft_entrance({a, b}) [delay: 60ms]  // fn soft_entrance(target: Actor, delay: Duration = 0ms)
 ```
 
 Motion uses explicit parameters: `move` accepts `to` or `along`, `shift`, `rotate`,
@@ -872,9 +922,9 @@ a: Rect, size: (500, 50), min_width: 100, max_item_width: 300, min_height: 20
 - These are animatable (ASSIGNABLE).
 
 **Important notes:**
-- At the scene root, percentages resolve against the logical canvas. Container children use the parent dimension or Grid cell described above.
+- At the scene root, percentages resolve against the logical canvas (`Rect((16%, 9%))`, `Circle(5%)`; a single `radius` percentage uses `min(w, h)`, `radius_x` uses `w`, and `radius_y` uses `h`). Container children use the parent dimension or Grid cell described above.
 - A relative child needs a definite parent axis. A missing basis can produce a layout fallback diagnostic.
-- In a size assignment, a numeric expression such as `box.size = (scene_width * 50%, 40)` gives a size in scene units. A bare percentage axis in an assignment evaluates as a fraction and emits a diagnostic.
+- In a keyframe `size`/`radius` assignment, a bare percentage literal resolves against the canvas: `box.size = (16%, 9%)` uses the canvas width and height, `box.radius = 5%` uses `min(w, h)`, `radius_x` uses `w`, and `radius_y` uses `h`. Composite expressions keep ordinary fraction semantics, so `box.size = (scene_width * 50%, 40)` is half the canvas width in scene units. Only a frame-time `always` body treats `%` as a numeric fraction and emits a diagnostic for a bare percentage size.
 
 ---
 
@@ -1746,8 +1796,11 @@ For global variable reads, an external input wins over an `always` driver,
 which wins over keyframe variable tracks and build defaults. Function/sample
 parameters and lexical local bindings still shadow a global input of the same
 name. Curves, markers, and readouts use the same resolved frame values.
-Bare `let` variable tracks remain piecewise constant; they do not acquire
-continuous interpolation from being exposed as an input.
+A plain `let` variable track stays piecewise constant; exposure as an input
+does not make it interpolate. A timed assignment does: `phase = pi [1s, out]`
+and `phase += pi [6s, in_out]` tween from the value at the statement start to
+the new value, advance the `#>` cursor to the tween end, and feed the
+interpolated value to frame-time reads (including `always` blocks).
 
 Input names must be declared, numeric, and suitable for frame-time use; values
 must be finite. Inputs cannot change build-time structure such as loop counts,
@@ -1835,6 +1888,7 @@ trigonometry you would expect:
 | `seeded_fbm` | `(seed, x, octaves) -> Num` | `fbm` with an explicit seed |
 | `lerp_color` | `(from, to, t) -> Color` | Channel-wise sRGB mix — the historical default |
 | `lerp_color_oklab` | `(from, to, t) -> Color` | The same ramp interpolated perceptually: no dark band between two saturated hues, and the midpoint of red→green keeps its brightness instead of dropping |
+| `with_alpha` | `(color, alpha) -> Color` | Keeps the RGB channels and replaces alpha (clamped to `0..1`): `with_alpha(accent.primary, 0)` makes a transparent copy without rebuilding the tuple |
 | `format` | `(template, …) -> Str` | Legacy explicit `{}` formatting helper. Double-quoted string literals also interpolate expressions inline directly (`"View elevation {pitch}°"`, `"{radius^2:.2}"`, `"{{"` / `"}}"` to escape literal braces) in both build-time and `always` expressions |
 
 Noise is deterministic and pure: the same arguments always give the same value,
@@ -1983,9 +2037,11 @@ stepped velocity — so it is exact at any frame time. Give the burst a light so
 emitted rather than as moving dots. For looping ambient motes, sample noise
 along a circle in noise space so a full turn returns to the original sample.
 
-> Generated actors are addressed as `spark__0`, `spark__1`, … internally, so an
-> entrance call cannot target the whole array — give them `opacity: 1.0` at
-> declaration and drive their life from the `always` block instead.
+> Generated actors are addressed as `spark__0`, `spark__1`, … internally. A
+> keyframe assignment can broadcast over them with `spark[*].opacity = 1 [0.4s]`
+> or `spark[0..=3].opacity = 0.5 [0.3s]`, but a timeline call still needs
+> concrete elements (or an actor list). Give them `opacity: 1.0` at declaration
+> and drive their life from the `always` block when the motion is frame-time.
 
 **Seamless loop.** A scene that replays must end where it started. Build the
 motion out of `sin`/`cos` of `(t % period) / period * τ` (and integer multiples
@@ -2137,6 +2193,26 @@ always {
 The target resolves to `bars__{i}` at frame time and requires the matching
 for-loop-generated actor set. Non-integer or out-of-range indices warn and are
 skipped. Timeline callables remain build-time only.
+
+**Broadcast assignment targets:** A keyframe assignment may address every
+declared element of an array with `[*]`, or an inclusive index range with
+`[start..=end]`:
+
+```animatix
+#0.4s
+  bars[*].opacity = 1 [400ms]
+  bars[0..=2].scale = 0.95 [300ms]
+```
+
+Broadcast targets expand at build time over the elements declared before the
+assignment, in ascending index order. Each expanded assignment keeps the
+operator, value, timing modifiers and easing, so `+=` and `yoyo` broadcast too.
+Slice bounds must be non-negative integers evaluated at build time, the start
+must not exceed the end, and every index in the range must be declared; `[*]`
+requires at least one declared element. Write slices as `arr[start..=end]`
+(inclusive): `arr[start:end]` and `arr[start..end]` are rejected with a fix-it
+diagnostic. Broadcast targets are keyframe-only — `always` blocks address one
+dynamic index.
 
 ### Localized messages
 
@@ -2540,6 +2616,7 @@ When no explicit type annotation is given, the type checker infers the type of c
 | Closure `(x) => 1` | `Fn(Any) => Num` | `(x) => 1` |
 | Function `rgb(r, g, b)` | `Color` | `rgb(0.38, 0.78, 1.0)` |
 | Function `rgba(r, g, b, a)` | `Color` | `rgba(0.1, 0.5, 0.8, 0.5)` |
+| Function `with_alpha(color, alpha)` | `Color` | `with_alpha(accent.primary, 0)` |
 | Actor label | `Actor` | `btn`, `title` |
 | List literal | `List<T>` (element-dependent) | `{1, 2, 3}` → `List<Num>` |
 
@@ -2972,7 +3049,7 @@ func: (x) => {
 }
 ```
 
-**Built-in math:** `sin(x)`, `cos(x)`, `tan(x)`, `atan2(y, x)`, `sqrt(x)`, `exp(x)`, `ln(x)`, `pow(x, y)`, `abs(x)`, `min(a, b)`, `max(a, b)`, `hypot(a, b)`, `floor(x)`, `ceil(x)`, `round(x)`, `fract(x)`, `rem(a, b)`, `signum(x)`, `step(edge, x)`, `clamp(val, min, max)`, `lerp(a, b, t)`, `deg(x)`, `rad(x)`, `sum(list)`, `factorial(n)`, `rand()`, `seeded_rand(seed)`, `curve_at(c, t)`, `curve_smooth(c, t, tau)`, `format("template {}", value, ...)`
+**Built-in math:** `sin(x)`, `cos(x)`, `tan(x)`, `atan2(y, x)`, `sqrt(x)`, `exp(x)`, `ln(x)`, `pow(x, y)`, `abs(x)`, `min(a, b)`, `max(a, b)`, `hypot(a, b)`, `floor(x)`, `ceil(x)`, `round(x)`, `fract(x)`, `rem(a, b)`, `signum(x)`, `step(edge, x)`, `clamp(val, min, max)`, `lerp(a, b, t)`, `deg(x)`, `rad(x)`, `sum(list)`, `factorial(n)`, `rand()`, `seeded_rand(seed)`, `curve_at(c, t)`, `curve_smooth(c, t, tau)`, `with_alpha(color, alpha)`, `format("template {}", value, ...)`
 
 **Series helpers:**
 - `factorial(n)` — factorial of a non-negative integer (`170` max before overflow); non-integer or negative arguments are errors.
@@ -3682,7 +3759,7 @@ config { colorscheme: "editorial-dark" }  // overrides prelude colorscheme
 
 ### Single-scene files
 
-Files without `# SceneName` declarations are single-scene files. They use the same callable and plan syntax, with one implicit scene body; the timeline builder follows the single-timeline path. The old verb-first action syntax and call-site timing modifiers are removed and are rejected by the parser.
+Files without `# SceneName` declarations are single-scene files. They use the same callable and plan syntax, with one implicit scene body; the timeline builder follows the single-timeline path. Call-site timing modifiers (`fade_in(card) [400ms, out]`) are supported. The old verb-first action syntax is removed and rejected by the parser.
 
 ### CLI Export
 

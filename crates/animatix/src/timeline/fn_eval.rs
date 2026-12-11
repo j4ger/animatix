@@ -4,23 +4,30 @@
 //! globals and frame inputs shared explicitly, while caller-local bindings stay
 //! out of scope. Returned timeline plans remain inert until their caller mounts
 //! them into a timeline.
+//!
+//! A timeline function whose first parameter is a single `Actor` auto-lifts
+//! over an actor list; see
+//! [`crate::timeline::plan_lowerer::auto_lift_timeline_fn`].
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
-use animatix_core::callable::{ArgumentParameter, ArgumentSlot, bind_arguments};
 use animatix_syntax::ast::{Expr, InlineItem, LoopPattern};
 use animatix_syntax::visit::{
     AstFolder, AstVisitor, walk_expr, walk_fold_stmt, walk_inline_item, walk_stmt,
 };
+
+use call_boundary::{bind_user_fn_arguments, validate_user_fn_result};
 
 use crate::ast::Stmt;
 use crate::timeline::build::pattern_matches;
 use crate::timeline::env::{Environment, Value};
 use crate::timeline::lookup::for_iter_values;
 use crate::timeline::{EvalError, utils};
+
+mod call_boundary;
 
 thread_local! {
     static USER_FN_DEPTH: Cell<usize> = const { Cell::new(0) };
@@ -73,6 +80,49 @@ pub(crate) fn evaluate_user_fn_named(
     points: Option<crate::timeline::modifier_runtime::ir::GeometryLookup<'_>>,
 ) -> Result<Value, EvalError> {
     let _depth = UserFnDepthGuard::enter(name)?;
+    let bound = bind_user_fn_arguments(name, params, arguments)?;
+    let value = match crate::timeline::plan_lowerer::auto_lift_timeline_fn(
+        name,
+        params,
+        return_type,
+        body,
+        &bound,
+        caller_env,
+        function_context,
+        definition_path,
+        component_scope,
+        points,
+    )? {
+        Some(value) => value,
+        None => evaluate_user_fn_body(
+            name,
+            params,
+            body,
+            bound,
+            caller_env,
+            function_context,
+            definition_path,
+            component_scope,
+            points,
+        )?,
+    };
+    validate_user_fn_result(name, return_type, &value, caller_env)?;
+    Ok(value)
+}
+
+/// Execute one user-function body with pre-bound arguments.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn evaluate_user_fn_body(
+    name: &str,
+    params: &[crate::ast::ParamDef],
+    body: &[Stmt],
+    mut bound: Vec<Option<Value>>,
+    caller_env: &Environment,
+    function_context: Option<&Arc<crate::module::FunctionContext>>,
+    definition_path: Option<&Path>,
+    component_scope: Option<&Arc<crate::timeline::env::ComponentMethodScope>>,
+    points: Option<crate::timeline::modifier_runtime::ir::GeometryLookup<'_>>,
+) -> Result<Value, EvalError> {
     let mut local = if let (Some(context), Some(path)) = (function_context, definition_path) {
         function_module_environment(context, path, caller_env, params, body, component_scope)?
     } else {
@@ -84,24 +134,6 @@ pub(crate) fn evaluate_user_fn_named(
         local.set_active_component_scope(component_scope.cloned());
         local
     };
-    let argument_parameters = params
-        .iter()
-        .map(|param| ArgumentParameter {
-            name: &param.name,
-            variadic: false,
-        })
-        .collect::<Vec<_>>();
-    let slots =
-        bind_arguments(name, &argument_parameters, arguments).map_err(EvalError::TypeMismatch)?;
-    let mut bound = slots
-        .into_iter()
-        .map(|slot| match slot {
-            ArgumentSlot::Single(value) => Ok(value),
-            ArgumentSlot::Variadic(_) => Err(EvalError::UnsupportedConstruct(
-                "user-function parameters do not support variadic arguments".into(),
-            )),
-        })
-        .collect::<Result<Vec<_>, _>>()?;
     local.push_let_scope([]);
     if let Some(scope) = component_scope
         && let Some(captures) = scope.component_captures.get(name)
@@ -159,26 +191,7 @@ pub(crate) fn evaluate_user_fn_named(
         }
     })();
     local.pop_let_scope();
-    let value = eval_result?;
-    if contains_private_actor(&value) {
-        return Err(EvalError::UnsupportedConstruct(format!(
-            "plan-local actor reference cannot escape function '{name}' outside a timeline plan"
-        )));
-    }
-    if caller_env.is_frame_phase() && matches!(value, Value::TimelinePlan(_)) {
-        return Err(EvalError::UnsupportedConstruct(format!(
-            "function '{name}' returned a timeline plan while sampling a frame"
-        )));
-    }
-    if let Some(return_type) = return_type {
-        let expected = crate::timeline::callable::type_annotation_to_callable(return_type);
-        crate::timeline::callable::validate_value(
-            &expected,
-            &value,
-            &format!("return value of '{name}'"),
-        )?;
-    }
-    Ok(value)
+    eval_result
 }
 
 fn contains_private_actor(value: &Value) -> bool {
@@ -661,6 +674,7 @@ impl AstFolder for ComponentMethodTargetFolder {
             Stmt::Assignment {
                 target,
                 property,
+                op,
                 value,
                 modifiers,
                 easing,
@@ -669,6 +683,7 @@ impl AstFolder for ComponentMethodTargetFolder {
             } => Stmt::Assignment {
                 target: self.remap_target(target),
                 property,
+                op,
                 value: self.fold_expr(value),
                 modifiers: modifiers
                     .into_iter()
@@ -704,15 +719,11 @@ impl ComponentMethodTargetFolder {
         if self.source.len() != self.target.len() || target.len() < self.source.len() {
             return target;
         }
-        let matches_source =
-            target
-                .iter()
-                .take(self.source.len())
-                .zip(&self.source)
-                .all(|(segment, source)| match segment {
-                    crate::ast::TargetSegment::Static(label) => label == source,
-                    crate::ast::TargetSegment::Indexed { base, .. } => base == source,
-                });
+        let matches_source = target
+            .iter()
+            .take(self.source.len())
+            .zip(&self.source)
+            .all(|(segment, source)| segment.label_str() == source);
         if matches_source {
             for (index, label) in self.target.iter().enumerate() {
                 target[index] = crate::ast::TargetSegment::Static(label.clone());
@@ -901,7 +912,6 @@ fn var_mentions_t(pattern: &animatix_syntax::ast::LoopPattern) -> bool {
         animatix_syntax::ast::LoopPattern::Tuple(names) => names.iter().any(|name| name == "t"),
     }
 }
-
 /// Collect pure function declarations from the AST so the build environment
 /// can seed them as callable [`Value::UserFn`] values.
 type UserFnSeed =

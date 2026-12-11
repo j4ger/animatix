@@ -65,6 +65,14 @@ impl SymbolTable {
                             self.referenced_labels.insert(base.clone());
                             self.collect_refs_from_expr(index);
                         },
+                        TargetSegment::Wildcard { base } => {
+                            self.referenced_labels.insert(base.clone());
+                        },
+                        TargetSegment::Slice { base, start, end } => {
+                            self.referenced_labels.insert(base.clone());
+                            self.collect_refs_from_expr(start);
+                            self.collect_refs_from_expr(end);
+                        },
                     }
                 }
                 if property == "target" && self.target_is_callout(target) {

@@ -30,6 +30,7 @@ mod camera_group;
 mod camera_smoothing;
 pub mod colorscheme;
 pub mod components;
+pub(crate) mod compound_assign;
 mod contact_shadow;
 pub(crate) mod plan_lowerer;
 mod projection;
@@ -46,6 +47,7 @@ pub mod entity;
 pub use entity::{EntityId, EntityStore};
 /// Public timeline data types: build quality, layout, scene dimensions, audio, variable tracks.
 mod types;
+pub(crate) use types::value_is_interpolatable;
 pub use types::{
     AudioSegment, BuildQuality, ContainerLayoutChild, ContainerMetadata, DebugRenderOptions,
     HasDuration, LayoutEngine, LayoutType, SceneDimensions, SpatialDepthMode, SpatialHitMode,

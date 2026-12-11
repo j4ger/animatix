@@ -1,21 +1,35 @@
 use super::*;
+use crate::ast::AssignOp;
 
 impl Timeline {
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::timeline) fn write_spatial_assignment(
         &mut self,
         id: EntityId,
         n: &str,
+        op: AssignOp,
         expr: &Expr,
         env: &Environment,
         start: u64,
         end: u64,
         e: Easing,
+        yoyo: bool,
+        hold_ms: Option<u64>,
         blend: crate::timeline::plot::FuncBlendMode,
         subject: &str,
         span: Option<crate::ast::Span>,
         diag: &mut Vec<Diagnostic>,
     ) -> bool {
         let issue = |message| error(subject, message).with_ast_span(span);
+        let compound_issue = |message: String| {
+            Diagnostic::error(
+                DiagnosticCode::InvalidCompoundAssignment,
+                DiagnosticPhase::Build,
+                message,
+            )
+            .with_subject(subject)
+            .with_ast_span(span)
+        };
         let Some(g) = self.world.geometry_mut(id).projection.as_deref_mut() else {
             if spatial_key(n) && n != "radius" {
                 diag.push(issue(format!("{n} requires a spatial actor")));
@@ -43,6 +57,12 @@ impl Timeline {
         if let Some(path) = &mut g.path
             && path.owns(n)
         {
+            if op.is_compound() {
+                diag.push(compound_issue(format!(
+                    "Compound assignment `{op}` is not supported for {n}"
+                )));
+                return true;
+            }
             let result = super::super::evaluate_expr(expr, env)
                 .map_err(|e| e.to_string())
                 .and_then(|v| path.assign(n, v, start, end, e));
@@ -54,6 +74,12 @@ impl Timeline {
         if let Some(surface) = &mut g.surface
             && matches!(n, "func" | "x_domain" | "y_domain" | "resolution")
         {
+            if op.is_compound() {
+                diag.push(compound_issue(format!(
+                    "Compound assignment `{op}` is not supported for {n}"
+                )));
+                return true;
+            }
             let result = super::super::evaluate_expr(expr, env)
                 .map_err(|e| e.to_string())
                 .and_then(|value| surface.assign(n, value, start, end, e));
@@ -65,6 +91,12 @@ impl Timeline {
         if let Some(tube) = &mut g.tube
             && tube.owns(n)
         {
+            if op.is_compound() {
+                diag.push(compound_issue(format!(
+                    "Compound assignment `{op}` is not supported for {n}"
+                )));
+                return true;
+            }
             let result = super::super::evaluate_expr(expr, env)
                 .map_err(|e| e.to_string())
                 .and_then(|value| tube.assign(n, value, start, end, e));
@@ -76,16 +108,57 @@ impl Timeline {
         if !spatial_key(n) && !owns_dimension(g.kind, n) {
             return false;
         }
-        let result =
-            super::super::evaluate_expr(expr, env).map_err(|e| e.to_string()).and_then(|v| {
-                if matches!(
-                    n,
-                    "order" | "mount" | "double_sided" | "shade" | "light_dir" | "section_normal"
-                ) {
-                    return Err(format!("{n} is a declaration property"));
-                }
-                g.set(n, v, start, end, e)
-            });
+        let evaluated = if op.is_compound() {
+            let Some(rhs) = crate::timeline::lookup::evaluate_expr_with_lookup_diagnostic(
+                expr, env, diag, subject,
+            ) else {
+                return true;
+            };
+            let Some(base) = g.read(n, start) else {
+                diag.push(compound_issue(format!("{n} has no readable current value for `{op}`")));
+                return true;
+            };
+            match crate::timeline::compound_assign::apply_compound_assign(op, &base, &rhs) {
+                Ok(value) => value,
+                Err(message) => {
+                    diag.push(compound_issue(message));
+                    return true;
+                },
+            }
+        } else {
+            match super::super::evaluate_expr(expr, env) {
+                Ok(value) => value,
+                Err(e) => {
+                    diag.push(issue(e.to_string()));
+                    return true;
+                },
+            }
+        };
+        let result = if matches!(
+            n,
+            "order" | "mount" | "double_sided" | "shade" | "light_dir" | "section_normal"
+        ) {
+            Err(format!("{n} is a declaration property"))
+        } else if yoyo && n.starts_with("view.") {
+            match g.read(n, start) {
+                Some(base) => {
+                    let duration_ms = end.saturating_sub(start);
+                    let (peak_start, peak_end, t_end) =
+                        crate::timeline::utils::yoyo_schedule(start, duration_ms, hold_ms);
+                    let mut result = g.set(n, evaluated.clone(), start, peak_start, e);
+                    if result.is_ok() && peak_end > peak_start {
+                        result = g.set(n, evaluated, peak_start, peak_end, Easing::Linear);
+                    }
+                    if result.is_ok() {
+                        result = g.set(n, base, peak_end, t_end, e.mirror());
+                    }
+                    result
+                },
+                None => g.set(n, evaluated, start, end, e),
+            }
+        } else {
+            g.set(n, evaluated, start, end, e)
+        };
         if let Err(e) = result {
             diag.push(issue(e));
         } else if matches!((g.kind, n), (Kind::Box, "size") | (Kind::Cylinder, "radius")) {

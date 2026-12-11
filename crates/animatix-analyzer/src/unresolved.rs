@@ -169,6 +169,8 @@ static STATIC_EXEMPT: LazyLock<HashSet<String>> = LazyLock::new(|| {
         "camera",
         "auto",
         "step",
+        // Bare `yoyo` round-trip modifier (`[0.4s, yoyo]`).
+        "yoyo",
         // Anchor / alignment enum values.
         "center",
         "top",
@@ -405,9 +407,13 @@ fn collect_assignment_target_names(stmts: &[Stmt]) -> HashSet<String> {
     let mut bound = HashSet::new();
     animatix_syntax::walk::walk_stmts(stmts, &mut |stmt| {
         if let Stmt::Assignment {
-            target, property, ..
+            target,
+            property,
+            op,
+            ..
         } = stmt
             && target.is_empty()
+            && *op == animatix_syntax::ast::AssignOp::Set
         {
             bound.insert(property.clone());
         }
@@ -518,6 +524,20 @@ always {
 }
 "#;
         assert!(unresolved(source).is_empty(), "for/closure bindings must not flag");
+    }
+
+    #[test]
+    fn compound_assignment_does_not_bind_an_undefined_name() {
+        // The read in the second line must not be excused by the `+=` target:
+        // only `name = value` introduces a binding.
+        let source = "always {\n  ticker += 1\n  base = ticker\n}\n";
+        let diagnostics = unresolved(source);
+        assert_eq!(
+            diagnostics.len(),
+            1,
+            "`name += ...` reads the name, so it must not suppress the diagnostic: {diagnostics:?}"
+        );
+        assert!(diagnostics[0].contains("ticker"), "{diagnostics:?}");
     }
 
     #[test]

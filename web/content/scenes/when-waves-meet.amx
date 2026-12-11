@@ -3,10 +3,8 @@ import "../templates/layout.amx"
 
 config { style: "editorial", colorscheme: "neon-night", canvas: (1280, 720), duration: 28 }
 
-let phase_degrees = 0
-let initial = deg_to_rad(phase_degrees)
-let phase = initial
-let advance = (time, start, end) => pi * ease_in_out(linear_progress(time, start, end))
+// Frame-time phase shared by the second wave, the sum and the readout.
+let phase = 0
 let domain = (0, 2 * tau)
 let amplitude = 2.1
 let span = (-amplitude, amplitude)
@@ -22,46 +20,51 @@ let guide_half_height = plot_size[1] / 2 - 4
 let sample = pi / 2
 let sample_x = lane_x + plot_size[0] * (sample / domain[1] - 0.5)
 
-#0s
-  backdrop: Rect((w, h)), anchor: center,
-    fill_gradient: linear(115, {scene.background, surface.secondary})
-  waves: Col, at: (lane_x, center_y), gap: lane_gap - plot_size[1] {
-    input_a: SignalLane, extent: plot_size, domain: domain, span: span, opacity: 0 {
-      @graph {
-        wave_a: PlotCurve, func: (x) => sin(x), role: focus, stroke: accent.info
-      }
-    }
-    input_b: SignalLane, extent: plot_size, domain: domain, span: span, opacity: 0 {
-      @graph {
-        wave_b: PlotCurve, func: (x) => sin(x + phase), role: focus, stroke: accent.secondary
-      }
-    }
-    sum: SignalLane, extent: plot_size, domain: domain, span: span, opacity: 0 {
-      @graph {
-        wave_sum: PlotCurve, func: (x) => sin(x) + sin(x + phase), role: focus, stroke: accent.success
-      }
+// Structure sits before the first keyframe. Delayed entrants are seeded
+// hidden; the backdrop and the traces opt into frame-0 visibility.
+backdrop: Rect((w, h)), anchor: center, opacity: 1,
+  fill_gradient: linear(115, {scene.background, surface.secondary})
+waves: Col, at: (lane_x, center_y), gap: lane_gap - plot_size[1] {
+  input_a: SignalLane, extent: plot_size, domain: domain, span: span, opacity: 0 {
+    @graph {
+      wave_a: PlotCurve, func: (x) => sin(x), role: focus, stroke: accent.info, opacity: 1
     }
   }
-  labels: Col, anchor: scene.left, offset: (68, -24), gap: lane_gap - 42 {
-    first: Text("A"), role: note, line_height: 1.75, color: accent.info, opacity: 0
-    second: Text("B"), role: note, line_height: 1.75, color: accent.secondary, opacity: 0
-    total: Text("A + B"), role: note, line_height: 1.75, color: accent.success, opacity: 0
+  input_b: SignalLane, extent: plot_size, domain: domain, span: span, opacity: 0 {
+    @graph {
+      wave_b: PlotCurve, func: (x) => sin(x + phase), role: focus, stroke: accent.secondary,
+        opacity: 1
+    }
   }
-  sample_guide: Line((sample_x, lane_a - guide_half_height), (sample_x, lane_sum + guide_half_height)),
-    stroke: text.muted, dash_pattern: {5, 7}, opacity: 0
-  sum_axis: Line((plot_left, lane_sum), (plot_left + plot_size[0], lane_sum)),
-    stroke: text.muted, opacity: 0
-  point_a: Circle(7), at: (sample_x, lane_a - y_unit), color: accent.info, opacity: 0
-  point_b: Circle(7), color: accent.secondary, opacity: 0
-  point_sum: Circle(7), color: accent.success, opacity: 0
-  addition: Text("1 + 1 = 2"), at: (82%, 50%), role: body, opacity: 0
-  readout: Col, at: (82%, 50%), align: "start", gap: 12, opacity: 0 {
-    phase_value: Text("Phase: 0°"), role: body
-    amplitude_value: Text("Amplitude: 2.00"), role: body, color: accent.success
+  sum: SignalLane, extent: plot_size, domain: domain, span: span, opacity: 0 {
+    @graph {
+      wave_sum: PlotCurve, func: (x) => sin(x) + sin(x + phase), role: focus,
+        stroke: accent.success, opacity: 1
+    }
   }
+}
+labels: Col, anchor: scene.left, offset: (68, -24), gap: lane_gap - 42 {
+  first: Text("A"), role: note, line_height: 1.75, color: accent.info
+  second: Text("B"), role: note, line_height: 1.75, color: accent.secondary
+  total: Text("A + B"), role: note, line_height: 1.75, color: accent.success
+}
+sample_guide: Line((sample_x, lane_a - guide_half_height), (sample_x, lane_sum + guide_half_height)),
+  stroke: text.muted, dash_pattern: {5, 7}
+sum_axis: Line((plot_left, lane_sum), (plot_left + plot_size[0], lane_sum)),
+  stroke: text.muted
+point_a: Circle(7), at: (sample_x, lane_a - y_unit), color: accent.info
+point_b: Circle(7), color: accent.secondary
+point_sum: Circle(7), color: accent.success
+addition: Text("1 + 1 = 2"), at: (82%, 50%), role: body
+// The readout keeps an explicit zero seed: fading the group and its texts
+// together is what gives it the same two-stage ramp as before.
+readout: Col, at: (82%, 50%), align: "start", gap: 12, opacity: 0 {
+  phase_value: Text("Phase: 0°"), role: body
+  amplitude_value: Text("Amplitude: 2.00"), role: body, color: accent.success
+}
 
+#0s
   always {
-    phase = initial + advance(t, 12, 18) + advance(t, 21, 26)
     let height_b = sin(sample + phase)
     point_b.at = (sample_x, center_y - y_unit * height_b)
     point_sum.at = (sample_x, lane_sum - y_unit * (1 + height_b))
@@ -71,23 +74,30 @@ let sample_x = lane_x + plot_size[0] * (sample / domain[1] - 0.5)
   }
 
 #0.2s
-  fade_in(targets: {labels.first, waves.input_a}) [0.6s]
+  fade_in({labels.first, waves.input_a}) [0.6s]
 
 #2.5s
-  fade_in(targets: {labels.second, waves.input_b}) [0.6s]
+  fade_in({labels.second, waves.input_b}) [0.6s]
 
 #5.5s
-  fade_in(targets: {sample_guide, point_a, point_b, addition}) [0.5s]
+  fade_in({sample_guide, point_a, point_b, addition}) [0.5s]
 
 #6.5s
-  fade_in(targets: {labels.total, point_sum, sum_axis}) [0.5s]
+  fade_in({labels.total, point_sum, sum_axis}) [0.5s]
 
 #8.5s
   fade_in(waves.sum) [1s]
   fade_out(sum_axis) [1s]
 
 #10.5s
-  fade_out(targets: {sample_guide, point_a, point_b, point_sum, addition}) [0.5s]
+  fade_out({sample_guide, point_a, point_b, point_sum, addition}) [0.5s]
 
 #>
   fade_in(readout) [0.5s]
+
+// Two half-turns sweep the second wave through a full 360° cycle.
+#12s
+  phase += pi [6s, in_out]
+
+#21s
+  phase += pi [5s, in_out]

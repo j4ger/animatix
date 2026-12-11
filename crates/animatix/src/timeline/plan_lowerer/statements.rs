@@ -412,6 +412,7 @@ impl Timeline {
         let body = [Stmt::Assignment {
             target: target.to_vec(),
             property: property.to_owned(),
+            op: animatix_syntax::ast::AssignOp::Set,
             value: value.clone(),
             modifiers: Vec::new(),
             easing: None,

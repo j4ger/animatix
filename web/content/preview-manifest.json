@@ -21,7 +21,7 @@
     {
       "id": "when-waves-meet",
       "source": "scenes/when-waves-meet.amx",
-      "source_sha256": "21dde14a56d8aa7625389bfcad78e1e5560137a4cedbff52f6ccacb07b0ed179",
+      "source_sha256": "7b1f5872868d3a292939fdba1b3fa1762d211cf429c7a46cf032f9dfa8c55eef",
       "poster": "posters/when-waves-meet.png",
       "poster_time_seconds": 15,
       "poster_sha256": "007cb10c4a7b4e2abcaca23b975fc52fe4ef7e383d04324d7097a02591a8ff14",
@@ -38,7 +38,7 @@
     {
       "id": "words-keep-time",
       "source": "scenes/words-keep-time.amx",
-      "source_sha256": "af68cec33f9890509af376536067586d43f86501959756dd53534722b0a07327",
+      "source_sha256": "67592ed1348566b8342acd2d0f270052bab6d493b9ef4be9c711608ef0d6c0b0",
       "poster": "posters/words-keep-time.png",
       "poster_time_seconds": 20,
       "poster_sha256": "32d6175120284a8192f983931b0c5d6db5f8c53aadbc3da5f87e3b1e91d523da",
@@ -255,7 +255,7 @@
     }
   ],
   "source_modules": {
-    "templates/layout.amx": "55aafe919b4c9d77d960bae661193444696f5f4a37c9aeb15564603555d0653d",
+    "templates/layout.amx": "3525de95b3a4775f2bad214844f0a27c71a7f3722cc95647334771426823bdab",
     "templates/films/carriage.amx": "6e0a8fb12f3717c4f25455fc2b2e185cbcc83cee3382501245474022d9f1f23c",
     "templates/films/cylinder.amx": "edbdfe358cf32a6dbdcca3ddc42e6d86725e21a6bf7c58555f44ae02225be754",
     "templates/films/projections.amx": "d8612a9a44155be7f5a00ae4e38c53473e6555354224bfe6119b106b332394af",

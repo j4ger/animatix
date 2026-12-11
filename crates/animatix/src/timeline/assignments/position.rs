@@ -16,7 +16,98 @@ impl Timeline {
     ) {
         let default_pos = [0.0, 0.0];
         let default_binding = PositionBinding::Absolute;
+        if plan.op.is_compound() {
+            let geometry = self.world.geometry.get_mut(plan.track_id);
+            let binding = geometry.position_binding.get(plan.t_start_ms, default_binding);
+            if !matches!(binding, PositionBinding::Absolute) {
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::InvalidCompoundAssignment,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "`at {op}` requires an absolute position, but '{}' uses a relative position binding",
+                            plan.subject,
+                            op = plan.op
+                        ),
+                    )
+                    .with_subject(&plan.subject),
+                );
+                return;
+            }
+            let Some(rhs) = evaluate_expr_with_lookup_diagnostic(
+                value,
+                &plan.eval_env,
+                diagnostics,
+                &plan.subject,
+            ) else {
+                return;
+            };
+            let start_pos =
+                track_value_at_or_before(geometry.position.as_ref(), plan.t_start_ms, default_pos);
+            let base = Value::Vec2([f64::from(start_pos[0]), f64::from(start_pos[1])]);
+            let new_pos =
+                match crate::timeline::compound_assign::apply_compound_assign(plan.op, &base, &rhs)
+                {
+                    Ok(Value::Vec2(v)) => [v[0] as f32, v[1] as f32],
+                    Ok(other) => {
+                        diagnostics.push(
+                            Diagnostic::error(
+                                DiagnosticCode::InvalidCompoundAssignment,
+                                DiagnosticPhase::Build,
+                                format!(
+                                    "`at {op}` expects a Vec2 result, got {other:?}",
+                                    op = plan.op
+                                ),
+                            )
+                            .with_subject(&plan.subject),
+                        );
+                        return;
+                    },
+                    Err(message) => {
+                        diagnostics.push(
+                            Diagnostic::error(
+                                DiagnosticCode::InvalidCompoundAssignment,
+                                DiagnosticPhase::Build,
+                                message,
+                            )
+                            .with_subject(&plan.subject),
+                        );
+                        return;
+                    },
+                };
+            mark_track_manual_position(geometry, plan.t_start_ms);
+            if plan.yoyo {
+                write_yoyo_track(
+                    &mut geometry.position,
+                    default_pos,
+                    start_pos,
+                    new_pos,
+                    plan.t_start_ms,
+                    plan.t_end_ms,
+                    plan.easing,
+                    plan.hold_ms,
+                );
+                return;
+            }
+            if plan.duration_ms > 0.0 {
+                geometry.position.ensure(default_pos).add_keyframe(
+                    plan.t_start_ms,
+                    start_pos,
+                    Easing::Linear,
+                );
+            } else if plan.instant_delayed {
+                preserve_instant_delayed_value(&mut geometry.position, plan.t_start_ms);
+            }
+            geometry
+                .position
+                .ensure(default_pos)
+                .add_keyframe(plan.t_end_ms, new_pos, plan.easing);
+            return;
+        }
         let geometry = self.world.geometry.get_mut(plan.track_id);
+        let base_pos =
+            track_value_at_or_before(geometry.position.as_ref(), plan.t_start_ms, default_pos);
+        let base_binding = geometry.position_binding.get(plan.t_start_ms, default_binding);
         let target_pos = if let Some((binding, position)) =
             resolve_position_binding_with_lookup_diagnostic(
                 Some(value),
@@ -31,7 +122,18 @@ impl Timeline {
                 preserve_instant_delayed_value(&mut geometry.position, plan.t_start_ms);
             }
             mark_track_manual_position(geometry, plan.t_start_ms);
-            if plan.duration_ms > 0.0 {
+            if plan.yoyo {
+                write_yoyo_track(
+                    &mut geometry.position_binding,
+                    default_binding,
+                    base_binding,
+                    binding,
+                    plan.t_start_ms,
+                    plan.t_end_ms,
+                    plan.easing,
+                    plan.hold_ms,
+                );
+            } else if plan.duration_ms > 0.0 {
                 let start_binding = geometry.position_binding.get(plan.t_start_ms, default_binding);
                 geometry.position_binding.ensure(default_binding).add_keyframe(
                     plan.t_start_ms,
@@ -50,6 +152,19 @@ impl Timeline {
         } else {
             geometry.position.last(default_pos)
         };
+        if plan.yoyo {
+            write_yoyo_track(
+                &mut geometry.position,
+                default_pos,
+                base_pos,
+                target_pos,
+                plan.t_start_ms,
+                plan.t_end_ms,
+                plan.easing,
+                plan.hold_ms,
+            );
+            return;
+        }
         if plan.duration_ms > 0.0 {
             let start_val = geometry.position.get(plan.t_start_ms, default_pos);
             geometry.position.ensure(default_pos).add_keyframe(
@@ -161,7 +276,18 @@ impl Timeline {
             },
         };
         mark_track_manual_position(geometry, plan.t_start_ms);
-        if plan.duration_ms > 0.0 {
+        if plan.yoyo {
+            write_yoyo_track(
+                &mut geometry.position_binding,
+                default_binding,
+                current,
+                rebased,
+                plan.t_start_ms,
+                plan.t_end_ms,
+                plan.easing,
+                plan.hold_ms,
+            );
+        } else if plan.duration_ms > 0.0 {
             let start_binding = geometry.position_binding.get(plan.t_start_ms, default_binding);
             geometry.position_binding.ensure(default_binding).add_keyframe(
                 plan.t_start_ms,

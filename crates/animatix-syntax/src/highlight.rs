@@ -36,6 +36,9 @@ pub fn lexical_role(token: &Token) -> &'static str {
         | TokenKind::Or
         | TokenKind::Not
         | TokenKind::Assign
+        | TokenKind::PlusAssign
+        | TokenKind::MinusAssign
+        | TokenKind::StarAssign
         | TokenKind::ReactiveAssign
         | TokenKind::Arrow
         | TokenKind::ThinArrow

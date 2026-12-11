@@ -448,11 +448,29 @@ fn access_parser<'src>(expr: ExprParser<'src>, base_atom: ExprParser<'src>) -> E
     let lbracket_spanned = lbracket().map_with(
         |(), extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| extra.span(),
     );
-    let index_step = lbracket_spanned
-        // Leave duration brackets (opacity = 0.5 [250ms]) for the
-        // statement modifier parser: durations cannot be indices.
-        .then(expr.clone().filter(|index| !matches!(index, Expr::Duration(_))))
-        .then_ignore(rbracket());
+    // Durations cannot be indices: leave `[250ms]` for the statement modifier
+    // parser. `[start:end]` and `[start..end]` are diagnosed with the same
+    // fix-it the assignment-target parser uses, then recovered as `start`.
+    // A spaced bracket (`for x in y [step: 1s]`) is a modifier list, never an
+    // index, so the fix-it path is only taken for an adjacent bracket.
+    let index_value = expr.clone().filter(|index| !matches!(index, Expr::Duration(_)));
+    let fixit_separator = choice((colon().to(()), dot().then(dot()).to(())));
+    let index_step = lbracket_spanned.clone().then(index_value.clone()).then_ignore(rbracket());
+    let index_fixit_step = lbracket_spanned
+        .then(index_value.clone())
+        .then(fixit_separator)
+        .then(index_value)
+        .then_ignore(rbracket())
+        .validate(|(((lbracket_span, index), ()), _end), extra, emitter| {
+            emitter.emit(rule_error(
+                extra.span(),
+                "diagnostic-parse-array-slice",
+                "Animatix array slices use inclusive range syntax `arr[start..=end]`; \
+                 replace `:` or `..` with `..=` (e.g. `arr[0..=3]`)",
+                None,
+            ));
+            (lbracket_span, index)
+        });
 
     custom(move |inp| {
         let start = inp.cursor();
@@ -503,23 +521,39 @@ fn access_parser<'src>(expr: ExprParser<'src>, base_atom: ExprParser<'src>) -> E
                         break;
                     },
                 },
-                Some(TokenKind::LBracket) => match inp.parse(&index_step) {
-                    Ok((lbracket_span, index_expr)) => {
-                        // A space before `[easing]` marks a trailing statement
-                        // modifier (`a.x = target [out]`), whereas adjacent
-                        // `arr[out]` stays a postfix index expression.
-                        let separated = lbracket_span.start > last_end;
-                        if separated && crate::easing::parse_easing_expr(&index_expr).is_some() {
+                Some(TokenKind::LBracket) => {
+                    let bracket_start = inp.span_since(&step_start).start;
+                    let adjacent = bracket_start == last_end;
+                    if adjacent {
+                        let fixit_checkpoint = inp.save();
+                        match inp.parse(&index_fixit_step) {
+                            Ok((_, index_expr)) => {
+                                base = Expr::Index(Box::new(base), Box::new(index_expr));
+                                last_end = inp.span_since(&step_start).end;
+                                continue;
+                            },
+                            Err(_) => inp.rewind(fixit_checkpoint),
+                        }
+                    }
+                    match inp.parse(&index_step) {
+                        Ok((lbracket_span, index_expr)) => {
+                            // A space before `[easing]` marks a trailing statement
+                            // modifier (`a.x = target [out]`), whereas adjacent
+                            // `arr[out]` stays a postfix index expression.
+                            let separated = lbracket_span.start > last_end;
+                            if separated && crate::easing::parse_easing_expr(&index_expr).is_some()
+                            {
+                                inp.rewind(checkpoint);
+                                break;
+                            }
+                            base = Expr::Index(Box::new(base), Box::new(index_expr));
+                            last_end = inp.span_since(&step_start).end;
+                        },
+                        Err(_) => {
                             inp.rewind(checkpoint);
                             break;
-                        }
-                        base = Expr::Index(Box::new(base), Box::new(index_expr));
-                        last_end = inp.span_since(&step_start).end;
-                    },
-                    Err(_) => {
-                        inp.rewind(checkpoint);
-                        break;
-                    },
+                        },
+                    }
                 },
                 _ => break,
             }

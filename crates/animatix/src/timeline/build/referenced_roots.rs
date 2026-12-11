@@ -200,6 +200,14 @@ fn collect_target_roots(target: &[TargetSegment], scan: &mut ReferenceScan) {
                 scan.roots.insert(normalize_root(base));
                 collect_expr_roots(index, scan);
             },
+            TargetSegment::Wildcard { base } => {
+                scan.roots.insert(normalize_root(base));
+            },
+            TargetSegment::Slice { base, start, end } => {
+                scan.roots.insert(normalize_root(base));
+                collect_expr_roots(start, scan);
+                collect_expr_roots(end, scan);
+            },
         }
     }
 }

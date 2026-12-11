@@ -19,10 +19,12 @@ impl Timeline {
         self.world.resolve_path(&segments)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::timeline) fn process_assignment_statement(
         &mut self,
         target: &[TargetSegment],
         property: &str,
+        op: crate::ast::AssignOp,
         value: &Expr,
         modifiers: &[Modifier],
         explicit_easing: Option<Easing>,
@@ -30,26 +32,20 @@ impl Timeline {
         span: Option<crate::ast::Span>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
-        if target.is_empty() {
-            diagnostics.push(Diagnostic::error(
-                DiagnosticCode::InvalidAssignmentTarget,
-                DiagnosticPhase::Build,
-                format!("Assignment '{property} = ...' must include an actor label.",),
-            ));
-            return;
-        }
-        if let Some(label) = target[0].as_static_str()
-            && matches!(self.env.get(label), Some(Value::FluentResources(_)))
-        {
-            diagnostics.push(
-                Diagnostic::error(
-                    DiagnosticCode::InvalidAssignmentTarget,
-                    DiagnosticPhase::Build,
-                    format!("FluentResources '{label}' is read-only"),
-                )
-                .with_ast_span(span)
-                .with_subject(label),
+        if target.iter().any(TargetSegment::is_broadcast) {
+            return self.process_broadcast_assignment(
+                target,
+                property,
+                op,
+                value,
+                modifiers,
+                explicit_easing,
+                time_ms,
+                span,
+                diagnostics,
             );
+        }
+        if self.reject_unassignable_target(target, property, span, diagnostics) {
             return;
         }
         // Resolve the target, timing and the special-case dispatch
@@ -57,6 +53,7 @@ impl Timeline {
         let Some(plan) = self.prepare_assignment(
             target,
             property,
+            op,
             value,
             modifiers,
             explicit_easing,
@@ -67,6 +64,29 @@ impl Timeline {
             return;
         };
         let property = plan.property.as_str();
+
+        // A `yoyo` written on a discrete property cannot show a round trip.
+        // Reject an explicit request; an inherited block-header `yoyo` is
+        // dropped silently by the write paths so the assignment still runs.
+        if plan.yoyo
+            && plan.yoyo_authored
+            && lookup_property(property)
+                .is_some_and(|schema| !schema.value_type.is_interpolatable())
+        {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidModifierValue,
+                    DiagnosticPhase::Build,
+                    format!(
+                        "`yoyo` is only supported on continuously interpolatable property assignments and variable tracks; '{}' is not interpolatable.",
+                        plan.subject
+                    ),
+                )
+                .with_subject(&plan.subject)
+                .with_ast_span(span),
+            );
+            return;
+        }
 
         if plan.actor_type == "Snapshot" && matches!(property, "source" | "relative_to") {
             diagnostics.push(
@@ -104,11 +124,14 @@ impl Timeline {
         if self.write_spatial_assignment(
             plan.track_id,
             property,
+            plan.op,
             value,
             &plan.eval_env,
             plan.t_start_ms,
             plan.t_end_ms,
             plan.easing,
+            plan.yoyo,
+            plan.hold_ms,
             plan.func_blend_mode,
             &plan.subject,
             span,
@@ -187,6 +210,41 @@ impl Timeline {
         self.assign_generic(&plan, property, value, diagnostics);
     }
 
+    /// Reject an assignment target that can never be written: an empty path or
+    /// a read-only `FluentResources` bundle. `true` when the statement is
+    /// already resolved (rejected) and the caller must return.
+    fn reject_unassignable_target(
+        &self,
+        target: &[TargetSegment],
+        property: &str,
+        span: Option<crate::ast::Span>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> bool {
+        if target.is_empty() {
+            diagnostics.push(Diagnostic::error(
+                DiagnosticCode::InvalidAssignmentTarget,
+                DiagnosticPhase::Build,
+                format!("Assignment '{property} = ...' must include an actor label.",),
+            ));
+            return true;
+        }
+        if let Some(label) = target[0].as_static_str()
+            && matches!(self.env.get(label), Some(Value::FluentResources(_)))
+        {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::InvalidAssignmentTarget,
+                    DiagnosticPhase::Build,
+                    format!("FluentResources '{label}' is read-only"),
+                )
+                .with_ast_span(span)
+                .with_subject(label),
+            );
+            return true;
+        }
+        false
+    }
+
     /// Resolve everything the per-property steps need before a mutable track
     /// borrow: normalized target segments, timing, the special-case dispatch,
     /// the hierarchy-resolved track key, and the actor context (caps, type,
@@ -194,10 +252,12 @@ impl Timeline {
     ///
     /// `None` means the statement was consumed by a special case or rejected
     /// with a diagnostic.
+    #[allow(clippy::too_many_arguments)]
     fn prepare_assignment(
         &mut self,
         target: &[TargetSegment],
         property: &str,
+        op: crate::ast::AssignOp,
         value: &Expr,
         modifiers: &[Modifier],
         explicit_easing: Option<Easing>,
@@ -258,15 +318,14 @@ impl Timeline {
             ).with_ast_span(span));
             return None;
         }
-        let check_rel_prop = animatix_core::builtins::canonical_property_alias("", property);
-        if let Some(diagnostic) = relative_size_assignment_diagnostic(check_rel_prop, value, span) {
-            diagnostics.push(diagnostic.with_subject(&assignment_subject));
-        }
         let ParsedTimingModifiers {
             duration_ms,
             delay_ms,
             easing,
             func_blend_mode,
+            yoyo,
+            yoyo_authored,
+            hold_ms,
             ..
         } = self.resolve_timing_modifiers(
             modifiers,
@@ -348,6 +407,7 @@ impl Timeline {
 
         Some(AssignmentPlan {
             target_key,
+            op,
             property: resolved_property,
             subject: assignment_subject,
             eval_env,
@@ -358,6 +418,9 @@ impl Timeline {
             duration_ms,
             instant_delayed,
             easing,
+            yoyo,
+            yoyo_authored,
+            hold_ms,
             is_size_property,
             child_labels,
             coordinate_frame,
@@ -570,6 +633,12 @@ impl Timeline {
                 TargetSegment::Static(label) => {
                     resolved.push(TargetSegment::Static(label.clone()));
                 },
+                TargetSegment::Wildcard { base } | TargetSegment::Slice { base, .. } => {
+                    // Broadcast targets are expanded into concrete element labels
+                    // by `build::process::broadcast` before the assignment
+                    // pipeline runs; keep the base label rather than dropping it.
+                    resolved.push(TargetSegment::Static(base.clone()));
+                },
                 TargetSegment::Indexed { base, index } => {
                     let index = match evaluate_expr(index, eval_env) {
                         Ok(Value::Num(index))
@@ -755,6 +824,7 @@ impl Timeline {
             self.world.geometry.get_mut(plan.track_id),
             self.world.shape.get_mut(plan.track_id).expect("shape component"),
             property,
+            plan.op,
             value,
             &plan.eval_env,
             &plan.subject,
@@ -762,6 +832,8 @@ impl Timeline {
             plan.t_end_ms,
             plan.easing,
             plan.instant_delayed,
+            plan.yoyo,
+            plan.hold_ms,
             diagnostics,
             plan.coordinate_frame.as_ref(),
         );
@@ -820,79 +892,6 @@ impl Timeline {
                     plan.easing,
                 );
             }
-        }
-    }
-
-    /// Standard property write through the registry field table, including the
-    /// stroke-only `color` mirror and the shape-geometry rebuild.
-    fn assign_standard_property(
-        &mut self,
-        plan: &AssignmentPlan,
-        property: &str,
-        value: &Expr,
-        schema: &crate::timeline::property_registry::PropertySchema,
-        diagnostics: &mut Vec<Diagnostic>,
-    ) {
-        let stroke_only =
-            plan.caps.is_plot_curve() || plan.caps.shape.is_some_and(|s| s.is_stroke_only());
-        let pv = parse_property_value(
-            schema.value_type,
-            value,
-            &plan.eval_env,
-            diagnostics,
-            &plan.subject,
-        );
-        let Some(pv) = pv else {
-            return;
-        };
-        let field = schema.field_for_actor(&plan.caps, &plan.actor_type);
-        self.world.write_property_field(
-            plan.track_id,
-            field,
-            pv,
-            plan.t_start_ms,
-            plan.t_end_ms,
-            plan.easing,
-            diagnostics,
-        );
-        // For stroke-only shapes, a `color` assignment also sets
-        // `stroke_color` — they paint from it and nothing else.
-        if property == "color"
-            && stroke_only
-            && let Some(spv) = parse_property_value(
-                schema.value_type,
-                value,
-                &plan.eval_env,
-                diagnostics,
-                &plan.subject,
-            )
-        {
-            self.world.write_property_field(
-                plan.track_id,
-                crate::timeline::ActorField::StrokeColor,
-                spv,
-                plan.t_start_ms,
-                plan.t_end_ms,
-                plan.easing,
-                diagnostics,
-            );
-        }
-
-        // If this property affects shape geometry, rebuild vector paths
-        if affects_shape_geometry(property) {
-            self.world.local_bounds.reset_at(plan.track_id);
-            self.world.ensure_shape(plan.track_id);
-            rebuild_vector_paths(
-                plan.actor_type.as_str(),
-                self.world.style.get(plan.track_id),
-                self.world.geometry.get(plan.track_id),
-                self.world.shape.get_mut(plan.track_id).expect("shape component"),
-                plan.t_start_ms,
-                plan.t_end_ms,
-                plan.easing,
-                diagnostics,
-                plan.coordinate_frame.as_ref(),
-            );
         }
     }
 

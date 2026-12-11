@@ -17,3 +17,4 @@ mod plot_params_tests;
 mod semantic_regression;
 mod sorting_contract;
 mod svg_import_tests;
+mod v2_conciseness;

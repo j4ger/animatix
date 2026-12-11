@@ -287,19 +287,25 @@ pub(super) fn argument_completions(
 
 pub(super) fn modifier_completions() -> Vec<CompletionItem> {
     [
-        ("delay", "Delay before this property transition starts."),
-        ("ease", "Easing curve for this property transition."),
-        ("duration", "Property transition duration."),
-        ("step", "Build-time time advance for each loop iteration."),
+        ("delay", "Delay before this property transition starts.", "delay: "),
+        ("ease", "Easing curve for this property transition.", "ease: "),
+        ("duration", "Property transition duration.", "duration: "),
+        ("step", "Build-time time advance for each loop iteration.", "step: "),
+        (
+            "hold",
+            "Peak plateau of a `yoyo` round trip, e.g. `[0.5s, yoyo, hold: 0.1s]`.",
+            "hold: ",
+        ),
+        ("yoyo", "Animate out to the value and back over the full duration.", "yoyo"),
     ]
     .into_iter()
-    .map(|(name, help)| CompletionItem {
+    .map(|(name, help, insert)| CompletionItem {
         label: name.to_string(),
         kind: CompletionKind::Parameter,
         detail: Some("Modifier".to_string()),
         detail_message: Some(CompletionDetail::Modifier),
         documentation: Some(help.to_string()),
-        insert_text: Some(format!("{name}: ")),
+        insert_text: Some(insert.to_string()),
     })
     .collect()
 }
