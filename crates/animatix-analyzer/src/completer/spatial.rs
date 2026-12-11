@@ -37,7 +37,7 @@ fn before_body<'a>(
             TokenKind::Keyword(k) if matches!(k.as_str(), "component" | "fn" | "scene") => {
                 return (Some(k), None);
             },
-            TokenKind::Ident(ty) if symbols.types.contains(ty) => {
+            TokenKind::Ident(ty) if symbols.has_type(ty) => {
                 if let [.., name, colon] = &header[..i]
                     && colon.kind == TokenKind::Colon
                 {
@@ -85,7 +85,7 @@ impl<'a> CursorSpace<'a> {
                 && let [colon, ty, ..] = &tokens[i + 1..]
                 && colon.kind == TokenKind::Colon
                 && let Some(ty) = ident(ty)
-                && symbols.types.contains(ty)
+                && symbols.has_type(ty)
             {
                 let qualified = scopes
                     .iter()

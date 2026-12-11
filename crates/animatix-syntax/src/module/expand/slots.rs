@@ -34,6 +34,23 @@ pub(super) fn has_slot_marker(children: &[InlineItem]) -> bool {
     children.iter().any(|item| matches!(item, InlineItem::SlotMarker))
 }
 
+pub(super) fn has_any_slot_marker(stmts: &[Stmt]) -> bool {
+    let mut found = false;
+    crate::walk::walk_stmts(stmts, &mut |stmt| {
+        if found {
+            return;
+        }
+        if let Stmt::ActorDecl { children, .. } = stmt {
+            crate::walk::walk_inline_items(children, &mut |item| {
+                if matches!(item, InlineItem::SlotMarker) {
+                    found = true;
+                }
+            });
+        }
+    });
+    found
+}
+
 pub(super) fn collect_slot_names(body: &[Stmt]) -> Vec<String> {
     let mut names = Vec::new();
     for stmt in body {

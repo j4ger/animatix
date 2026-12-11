@@ -86,6 +86,7 @@ impl<'a> TypeEnv<'a> {
             typed,
             strict_types: false,
             function_depth: 0,
+            has_declared_actor_paths: false,
         }
     }
 
@@ -98,6 +99,8 @@ impl<'a> TypeEnv<'a> {
     /// Use the authored actor placement collected by the declaration pass.
     pub fn register_actor_placement(&mut self, symbols: &crate::symbol_table::SymbolTable) {
         self.typed.endpoint_types = symbols.endpoint_types.clone();
+        self.typed.declared_actor_paths = symbols.declared_actor_paths.clone();
+        self.has_declared_actor_paths = true;
     }
 
     /// Register type aliases exported by aliased module imports.
@@ -145,14 +148,15 @@ impl<'a> TypeEnv<'a> {
     /// Register function signatures before checking bodies so forward calls
     /// and inferred return values have a stable type.
     fn register_function_signatures(&mut self, stmts: &[Stmt], diagnostics: &mut Vec<Diagnostic>) {
+        let has_local_fns = has_fn_decl(stmts);
         if self.module_fns.is_empty()
             && self.namespace_fns.is_empty()
             && self.components.values().all(|component| component.methods.is_empty())
-            && !has_fn_decl(stmts)
+            && !has_local_fns
         {
             return;
         }
-        let mut templates = if has_fn_decl(stmts) {
+        let mut templates = if has_local_fns {
             crate::module::ModuleGraph::collect_module_fns(stmts)
         } else {
             HashMap::new()
@@ -189,8 +193,8 @@ impl<'a> TypeEnv<'a> {
                 .as_ref()
                 .map(|annotation| self.typed.resolve_annotation(annotation))
                 .unwrap_or(typing::Type::Any);
-            self.typed
-                .register_function(name, self.template_signature(&template.params, return_type));
+            let signature = self.template_signature(&template.params, return_type);
+            self.typed.register_function(name, signature);
         }
 
         for _ in 0..templates.len().max(1) {
@@ -203,9 +207,11 @@ impl<'a> TypeEnv<'a> {
                 if inferred == typing::Type::Any {
                     continue;
                 }
-                self.typed
-                    .register_function(name, self.template_signature(&template.params, inferred));
-                changed = true;
+                if self.typed.function_return_type(name).as_ref() != Some(&inferred) {
+                    let signature = self.template_signature(&template.params, inferred);
+                    self.typed.register_function(name, signature);
+                    changed = true;
+                }
             }
             if !changed {
                 break;
@@ -214,46 +220,47 @@ impl<'a> TypeEnv<'a> {
     }
 
     fn template_signature(
-        &self,
+        &mut self,
         params: &[crate::ast::ParamDef],
         return_type: typing::Type,
     ) -> typing::Type {
-        let mut env = self.typed.clone();
-        env.push_scope();
+        self.typed.push_scope();
         let mut param_types = Vec::with_capacity(params.len());
         for param in params {
             let ty = param
                 .param_type
                 .as_ref()
-                .map(|annotation| env.resolve_annotation(annotation))
+                .map(|annotation| self.typed.resolve_annotation(annotation))
                 .or_else(|| {
-                    param.default.as_ref().map(|value| typing::infer_expr_type(value, &env))
+                    param.default.as_ref().map(|value| typing::infer_expr_type(value, &self.typed))
                 })
                 .unwrap_or(typing::Type::Any);
-            env.bind(&param.name, ty.clone());
+            self.typed.bind(&param.name, ty.clone());
             param_types.push(ty);
         }
+        self.typed.pop_scope();
         typing::Type::Function {
             params: param_types,
             ret: Box::new(return_type),
         }
     }
 
-    fn infer_template_result(&self, template: &crate::module::FnTemplate) -> typing::Type {
-        let mut env = self.typed.clone();
-        env.push_scope();
+    fn infer_template_result(&mut self, template: &crate::module::FnTemplate) -> typing::Type {
+        self.typed.push_scope();
         for param in &template.params {
             let ty = param
                 .param_type
                 .as_ref()
-                .map(|annotation| env.resolve_annotation(annotation))
+                .map(|annotation| self.typed.resolve_annotation(annotation))
                 .or_else(|| {
-                    param.default.as_ref().map(|value| typing::infer_expr_type(value, &env))
+                    param.default.as_ref().map(|value| typing::infer_expr_type(value, &self.typed))
                 })
                 .unwrap_or(typing::Type::Any);
-            env.bind(&param.name, ty);
+            self.typed.bind(&param.name, ty);
         }
-        super::stmt::infer_function_result(&template.body, &env).0
+        let result = super::stmt::infer_function_result(&template.body, &self.typed).0;
+        self.typed.pop_scope();
+        result
     }
 
     /// Check all statements in a program, returning any type errors.
@@ -263,10 +270,12 @@ impl<'a> TypeEnv<'a> {
     /// collected separately and emitted first, preserving the diagnostic order
     /// the previous three-loop implementation produced.
     pub fn check_statements(&mut self, stmts: &[Stmt]) -> Vec<Diagnostic> {
-        self.typed.declared_actor_paths =
-            crate::symbol_table::declared_actor_members(stmts, &|ty| {
-                self.components.contains_key(ty)
-            });
+        if !self.has_declared_actor_paths {
+            self.typed.declared_actor_paths =
+                crate::symbol_table::declared_actor_members(stmts, &|ty| {
+                    self.components.contains_key(ty)
+                });
+        }
         let mut function_diagnostics = Vec::new();
         self.register_function_signatures(stmts, &mut function_diagnostics);
         for stmt in stmts {

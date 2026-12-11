@@ -160,7 +160,7 @@ pub fn rename_at(
         return Err(RenameRejection::NotRenameable { role });
     }
     let name = occurrence.name.clone();
-    if symbols.functions.contains(&name) && !symbols.labels.contains_key(&name) {
+    if symbols.has_function(&name) && !symbols.labels.contains_key(&name) {
         return Err(RenameRejection::NotRenameable {
             role: "a function name",
         });
