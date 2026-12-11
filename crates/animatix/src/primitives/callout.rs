@@ -99,7 +99,6 @@ impl Primitive for CalloutPrimitive {
             Property::new("to", Expr::Tuple(vec![Expr::Num(100.0), Expr::Num(0.0)])),
             Property::new("head_size", Expr::Num(10.0)),
             Property::new("label", Expr::Str("Callout".to_string())),
-            Property::new("label_at", Expr::Tuple(vec![Expr::Num(0.0), Expr::Num(50.0)])),
             Property::new("color", Expr::Ident("accent.primary".into())),
         ]
     }

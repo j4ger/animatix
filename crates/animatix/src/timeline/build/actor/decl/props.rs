@@ -410,10 +410,6 @@ impl Timeline {
                 crate::timeline::property_engine::PropertyValue::String(String::new()),
             ),
             (
-                crate::timeline::property_registry::ActorField::LabelAt,
-                crate::timeline::property_engine::PropertyValue::Vec2([0.0, 50.0]),
-            ),
-            (
                 crate::timeline::property_registry::ActorField::CalloutTarget,
                 crate::timeline::property_engine::PropertyValue::String(String::new()),
             ),
