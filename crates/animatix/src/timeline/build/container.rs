@@ -42,19 +42,20 @@ impl Timeline {
                         );
                         continue;
                     }
-                    let stmt = Stmt::ActorDecl {
-                        is_pub: false,
-                        is_anonymous: true,
-                        label: id.clone(),
-                        array_index: None,
-                        ty: ty.clone(),
-                        positional_args: positional_args.clone(),
-                        props: props.clone(),
-                        modifiers: modifiers.clone(),
-                        children: children.clone(),
-                        span: None,
-                    };
-                    self.process_body(time_ms, &[stmt], Some(parent_label), diagnostics);
+                    self.process_actor_decl_stmt(
+                        &id,
+                        true,
+                        &None,
+                        ty,
+                        positional_args,
+                        props,
+                        modifiers,
+                        children,
+                        time_ms,
+                        Some(parent_label),
+                        diagnostics,
+                        None,
+                    );
                 },
                 crate::ast::InlineItem::Labeled {
                     label,
@@ -80,19 +81,20 @@ impl Timeline {
                         );
                         continue;
                     }
-                    let stmt = Stmt::ActorDecl {
-                        is_pub: false,
-                        is_anonymous: false,
-                        label: label.clone(),
-                        array_index: array_index.clone(),
-                        ty: ty.clone(),
-                        positional_args: positional_args.clone(),
-                        props: props.clone(),
-                        modifiers: modifiers.clone(),
-                        children: children.clone(),
-                        span: *span,
-                    };
-                    self.process_body(time_ms, &[stmt], Some(parent_label), diagnostics);
+                    self.process_actor_decl_stmt(
+                        label,
+                        false,
+                        array_index,
+                        ty,
+                        positional_args,
+                        props,
+                        modifiers,
+                        children,
+                        time_ms,
+                        Some(parent_label),
+                        diagnostics,
+                        *span,
+                    );
                 },
                 crate::ast::InlineItem::ForLoop {
                     var,
