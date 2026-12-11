@@ -17,6 +17,7 @@ mod tagged;
 mod text;
 mod view;
 pub use component::{ComponentStore, RequiredStore};
+pub(crate) use component::{PendingShapeBounds, ShapeCommandMemoSlot};
 pub use fields::{TrackFields, TrackFieldsMut};
 pub use hierarchy::SceneHierarchyComponent;
 pub use meta::EntityMeta;
@@ -50,12 +51,11 @@ pub struct World {
     pub(crate) actor_types: RequiredStore<String>,
     pub(crate) caps: RequiredStore<animatix_core::caps::ActorCaps>,
     pub(crate) behavior: RequiredStore<crate::timeline::behavior::BehaviorId>,
-    pub(crate) shape_memos:
-        RequiredStore<std::cell::RefCell<Box<crate::primitives::ShapeCommandMemo>>>,
-    /// Memo bounds handoff slot per entity.
-    pub(crate) pending_shape_bounds: RequiredStore<std::cell::Cell<Option<Option<kurbo::Rect>>>>,
-    /// Dense precise-bounds table slot per entity (`0` until `EvalCaches::ensure_bounds_registry` stamps it).
-    pub(crate) bounds_slots: RequiredStore<std::cell::Cell<u32>>,
+    pub(crate) shape_memos: RequiredStore<ShapeCommandMemoSlot>,
+    /// O(1) root-membership flag aligned with `roots`.
+    pub(crate) is_root: RequiredStore<bool>,
+    /// Single-slot memo bounds handoff for the shape currently being evaluated.
+    pub(crate) pending_shape_bounds: PendingShapeBounds,
     pub(crate) style: RequiredStore<crate::timeline::animation_track::StyleTracks>,
     pub(crate) geometry: RequiredStore<crate::timeline::animation_track::GeometryTracks>,
     pub(crate) text: ComponentStore<crate::timeline::animation_track::TextTracks>,
@@ -112,16 +112,32 @@ pub struct World {
     pub(crate) shape_epoch: std::cell::Cell<u64>,
 }
 
-/// Every slot-aligned component store on [`World`], in one list: the single
-/// source for [`World::ensure_len`], [`World::clear`] and [`World::spawn_replacing`]'s reset.
-macro_rules! for_each_store {
+/// Every required (dense) component store on [`World`]: grown by [`World::ensure_len`].
+macro_rules! for_each_required_store {
     ($mac:ident $(, $arg:tt)*) => {
-        $mac! { $( $arg, )* hierarchy, highlight, tagged_tracks, actor_types, caps, behavior,
-        shape_memos, pending_shape_bounds, bounds_slots, style, geometry, text, shape,
-        property_plan, plan_ownership, method_table_id, public_props, meta, caps_overrides, container_layout,
+        $mac! { $( $arg, )* hierarchy, tagged_tracks, actor_types, caps, behavior,
+        shape_memos, is_root, style, geometry, property_plan, }
+    };
+}
+
+/// Every optional (sparse) component store on [`World`]: sparse arrays grow
+/// lazily on first write, not on spawn.
+macro_rules! for_each_optional_store {
+    ($mac:ident $(, $arg:tt)*) => {
+        $mac! { $( $arg, )* highlight, text, shape,
+        plan_ownership, method_table_id, public_props, meta, caps_overrides, container_layout,
         child_order, coordinate_frame,
         persistence, auto_color, transcript, local_bounds, legend, effects, plot_payload,
         svg_payload, image_payload, snapshots, emitters, video_clips, contact_shadows, contact_casters, decl_span, }
+    };
+}
+
+/// Every component store on [`World`], in one list: the single source for
+/// [`World::clear`] and [`World::spawn_replacing`]'s reset.
+macro_rules! for_each_store {
+    ($mac:ident $(, $arg:tt)*) => {
+        for_each_required_store!($mac $(, $arg)*);
+        for_each_optional_store!($mac $(, $arg)*);
     };
 }
 

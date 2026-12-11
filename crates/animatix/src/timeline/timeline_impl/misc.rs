@@ -77,10 +77,8 @@ impl Timeline {
         // time may now differ. `FrameSignature` carries the value so a raster
         // dedup cannot serve a stale frame after an edit.
         self.eval_caches.content_epoch.set(self.eval_caches.content_epoch.get() + 1);
-        self.refresh_blend_used();
-        self.refresh_camera_used();
         // All per-frame caches (including the recycled scene buffer, the static
-        // flags, the env plan and the bounds registry) reset in one place.
+        // flags, the env plan and lazy scene flags) reset in O(1) in one place.
         self.eval_caches.clear();
         self.layout_children_cache.borrow_mut().clear();
         self.layout_engine.invalidate_cache();
@@ -175,15 +173,14 @@ impl Timeline {
         time_ms: u64,
         scene_dimensions: SceneDimensions,
     ) -> Option<kurbo::Affine> {
-        let path = self.find_path_to_actor(label)?;
+        let target_id = self.world.get_id(label)?;
+        let path = self.find_path_ids_to_actor(target_id)?;
 
         let mut parent_transform = kurbo::Affine::IDENTITY;
         let mut current_layout_positions: Arc<layout::LayoutPositions> =
             layout::empty_layout_positions();
 
-        for node_label in &path {
-            let node_id = self.world.get_id(node_label)?;
-
+        for node_id in path {
             let placement_mode = self
                 .world
                 .geometry(node_id)
@@ -244,37 +241,118 @@ impl Timeline {
         Some(parent_transform)
     }
 
-    /// Find the path of actor labels from a root node down to `target`.
-    pub(crate) fn find_path_to_actor(&self, target: &str) -> Option<Vec<String>> {
-        for &root in self.world.root_entities() {
-            let label = self.world.label(root)?;
-            if let Some(path) = self.find_path_from(label, target) {
-                return Some(path);
+    /// Find the path of entity IDs from a root node down to `target` in O(depth)
+    /// by walking `hierarchy(id).parent` upward. Returns `None` if `target` is
+    /// not attached to a root or a cycle is encountered.
+    pub(crate) fn find_path_ids_to_actor(&self, target: EntityId) -> Option<Vec<EntityId>> {
+        if !self.world.exists(target) {
+            return None;
+        }
+        let mut path = Vec::new();
+        let mut current = target;
+        let max_depth = self.world.tracks.len();
+        loop {
+            path.push(current);
+            if path.len() > max_depth {
+                return None;
+            }
+            match self.world.hierarchy(current).parent {
+                Some(parent) => current = parent,
+                None => {
+                    if !*self.world.is_root.get(current) {
+                        return None;
+                    }
+                    path.reverse();
+                    return Some(path);
+                },
             }
         }
-        None
     }
 
-    pub(crate) fn find_path_from(&self, current: &str, target: &str) -> Option<Vec<String>> {
-        if current == target {
-            return Some(vec![current.to_string()]);
-        }
-        let id = self.world.get_id(current)?;
-        for &child in &self.world.hierarchy(id).children {
-            let Some(child_label) = self.world.label(child) else {
-                continue;
-            };
-            if let Some(mut path) = self.find_path_from(child_label, target) {
-                path.insert(0, current.to_string());
-                return Some(path);
-            }
-        }
-        None
+    /// Find the path of actor labels from a root node down to `target` in O(depth).
+    #[allow(dead_code)] // Retained for label-boundary callers/tests; hot paths use `find_path_ids_to_actor`.
+    pub(crate) fn find_path_to_actor(&self, target: &str) -> Option<Vec<String>> {
+        let target_id = self.world.get_id(target)?;
+        let ids = self.find_path_ids_to_actor(target_id)?;
+        ids.into_iter().map(|id| self.world.label(id).map(str::to_string)).collect()
     }
 }
 
 impl Default for Timeline {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl Clone for Timeline {
+    fn clone(&self) -> Self {
+        Self {
+            world: self.world.clone(),
+            background_color: self.background_color.clone(),
+            env: self.env.clone(),
+            block_scope: self.block_scope.clone(),
+            build_loop_scopes: self.build_loop_scopes.clone(),
+            build_plan_ownership: self.build_plan_ownership.clone(),
+            snapshot_ids: self.snapshot_ids.clone(),
+            pending_handoffs: self.pending_handoffs.clone(),
+            pending_relative_bindings: self.pending_relative_bindings.clone(),
+            primitive_registry: Arc::clone(&self.primitive_registry),
+            behavior_registry: Arc::clone(&self.behavior_registry),
+            extensions: self.extensions.clone(),
+            env_base: Arc::clone(&self.env_base),
+            env_pool: std::cell::RefCell::new(None),
+            modifiers: self.modifiers.clone(),
+            frame_written_vars: self.frame_written_vars.clone(),
+            modifier_programs: self.modifier_programs.clone(),
+            prepared_modifiers: self.prepared_modifiers.clone(),
+            modifier_written_targets: self.modifier_written_targets.clone(),
+            colorscheme: self.colorscheme.clone(),
+            style_preset: self.style_preset.clone(),
+            external_colorschemes: self.external_colorschemes.clone(),
+            export_preset: self.export_preset.clone(),
+            configured_bg_color: self.configured_bg_color,
+            canvas_size: self.canvas_size,
+            declared_duration_s: self.declared_duration_s,
+            tail_seconds: self.tail_seconds,
+            max_authored_marker_ms: self.max_authored_marker_ms,
+            current_block_max_end_ms: self.current_block_max_end_ms,
+            default_easing: self.default_easing,
+            active_block_timing: self.active_block_timing,
+            local_time_scope_end_ms: self.local_time_scope_end_ms,
+            plan_clock_rate: self.plan_clock_rate,
+            compiling_particle_clip: self.compiling_particle_clip,
+            resolved_markers: self.resolved_markers.clone(),
+            named_cues: self.named_cues.clone(),
+            next_auto_color_index: self.next_auto_color_index,
+            layout_children_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
+            layout_engine: LayoutEngine::new(),
+            dynamic_layout: self.dynamic_layout,
+            seamless_loop: self.seamless_loop,
+            beat_ms: self.beat_ms,
+            cli_defines: self.cli_defines.clone(),
+            asset_cache: Arc::clone(&self.asset_cache),
+            font_context: Arc::clone(&self.font_context),
+            build_quality: self.build_quality,
+            default_opacity: self.default_opacity,
+            camera_persistent: self.camera_persistent,
+            pause_points: self.pause_points.clone(),
+            text_compiler: self.text_compiler.clone(),
+            eval_caches: EvalCaches::default(),
+            camera: self.camera.clone(),
+            modifiers_address_camera: self.modifiers_address_camera,
+            variable_tracks: self.variable_tracks.clone(),
+            runtime_input_names: self.runtime_input_names.clone(),
+            referenced_roots: self.referenced_roots.clone(),
+            stats_used: self.stats_used,
+            is_animating_used: self.is_animating_used,
+            wildcard_actors: self.wildcard_actors.clone(),
+            frame_wildcard_actors: self.frame_wildcard_actors.clone(),
+            has_opaque_frame_calls: self.has_opaque_frame_calls,
+            referenced_properties: self.referenced_properties.clone(),
+            audio_segments: self.audio_segments.clone(),
+            action_events: self.action_events.clone(),
+            plot_path_cache: std::collections::HashMap::new(),
+            modifier_ir_cache: self.modifier_ir_cache.clone(),
+        }
     }
 }

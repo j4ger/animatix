@@ -100,11 +100,18 @@ fn caret(
                 }
             })
         });
-    let baked;
+    let baked_vec;
     let (x, glyph) = if let Some((_, (x, _), glyph)) = last {
         (x, glyph)
     } else {
-        baked = tracks.text_paths.as_ref()?.evaluate(time);
+        let baked: &[TextPath] = if let Some(track) = tracks.text_paths.as_ref() {
+            baked_vec = track.evaluate(time);
+            &baked_vec
+        } else if let Some(static_paths) = tracks.static_paths.as_ref() {
+            static_paths
+        } else {
+            return None;
+        };
         let first = baked
             .iter()
             .filter(|path| path.caret.is_some())

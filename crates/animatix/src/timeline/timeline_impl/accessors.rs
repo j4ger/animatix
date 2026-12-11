@@ -71,10 +71,8 @@ impl Timeline {
             pause_points: Vec::new(),
             text_compiler: std::cell::RefCell::new(crate::renderer::text::TextCompiler::new()),
             eval_caches: EvalCaches::default(),
-            blend_used: std::cell::Cell::new(false),
             camera: camera::Camera::default(),
-            camera_used: std::cell::Cell::new(false),
-            camera_exempt_present: std::cell::Cell::new(false),
+            modifiers_address_camera: false,
             variable_tracks: BTreeMap::new(),
             runtime_input_names: Vec::new(),
             referenced_roots: None,
@@ -487,19 +485,18 @@ impl Timeline {
         self.world.get_id(label).into_iter().flat_map(|id| self.world.child_labels(id))
     }
 
-    /// Finds the common parent container of two child labels.
+    /// Finds the common parent container of two child labels in O(1).
     /// Returns `None` if no shared parent exists.
     pub fn find_common_parent(&self, child_a: &str, child_b: &str) -> Option<String> {
         let child_a = self.world.get_id(child_a)?;
         let child_b = self.world.get_id(child_b)?;
-        self.world
-            .tracks
-            .iter()
-            .find(|(_, entity_id)| {
-                let children = &self.world.hierarchy(*entity_id).children;
-                children.contains(&child_a) && children.contains(&child_b)
-            })
-            .map(|(label, _)| label.clone())
+        let parent_a = self.world.hierarchy(child_a).parent?;
+        let parent_b = self.world.hierarchy(child_b).parent?;
+        if parent_a == parent_b {
+            self.world.label(parent_a).map(str::to_string)
+        } else {
+            None
+        }
     }
 
     /// Returns the effective child order for a container at the given time,

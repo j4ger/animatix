@@ -265,40 +265,32 @@ impl Timeline {
         }
     }
 
-    /// Stamp `World::bounds_slots` and (re)build the label registry if invalid.
+    /// Ensure `precise_bounds.slots` covers every entity id in `World`.
     pub(crate) fn ensure_bounds_registry(&self) {
         self.eval_caches.ensure_bounds_registry(&self.world);
     }
 
     /// World-space bounds for `label` recorded during the current frame, if any.
-    /// Resolve through entity identity: registry labels are in insertion/slot order,
-    /// not lexical order. Keep this lookup aligned with the slots used by drawing.
     pub(crate) fn precise_bounds_for(&self, label: &str) -> Option<kurbo::Rect> {
-        self.ensure_bounds_registry();
         let id = self.world.get_id(label)?;
-        let slot = self.world.bounds_slot(id) as usize;
-        self.eval_caches.precise_bounds.borrow().slots.get(slot).copied().flatten()
+        self.eval_caches
+            .precise_bounds
+            .borrow()
+            .slots
+            .get(id.index())
+            .copied()
+            .flatten()
     }
 
-    /// Record `rect` as the world-space bounds of the node at `stamped_slot`
-    /// during the current frame; `label` is consulted only on the slow path.
-    pub(crate) fn record_precise_bounds(&self, stamped_slot: u32, label: &str, rect: kurbo::Rect) {
-        let mut slot = stamped_slot;
-        if slot == u32::MAX {
-            self.ensure_bounds_registry();
-            slot = self
-                .world
-                .tracks
-                .get_id(label)
-                .map_or(u32::MAX, |id| self.world.bounds_slot(id));
-            if slot == u32::MAX {
-                // Unreachable while the invalidation funnel holds; log rather
-                // than silently dropping the bounds.
-                tracing::warn!("no bounds slot for track '{label}'; bounds dropped for this frame");
-                return;
-            }
+    /// Record `rect` as the world-space bounds of the node at `slot` (`EntityId.0`)
+    /// during the current frame.
+    pub(crate) fn record_precise_bounds(&self, slot: u32, _label: &str, rect: kurbo::Rect) {
+        let mut table = self.eval_caches.precise_bounds.borrow_mut();
+        let needed = (slot as usize) + 1;
+        if table.slots.len() < needed {
+            table.slots.resize(self.world.tracks.len().max(needed), None);
         }
-        self.eval_caches.precise_bounds.borrow_mut().write(slot, rect);
+        table.write(slot, rect);
     }
 
     /// One beat in milliseconds: `config { bpm: … }` when declared, else the default tempo.
@@ -307,24 +299,48 @@ impl Timeline {
             .unwrap_or(crate::ast::beat_seconds(crate::ast::DEFAULT_BPM) * 1000.0)
     }
 
-    /// Recompute [`Timeline::blend_used`]; called from `invalidate_frame_cache`
-    /// and at the end of the build walk.
-    pub(crate) fn refresh_blend_used(&self) {
-        let any = self.world.style.iter().any(|(_, style)| style.blend.is_some());
-        self.blend_used.set(any);
+    /// True once any track carries `blend:`. Lazily computed and reset in O(1)
+    /// by `invalidate_frame_cache`.
+    pub(crate) fn is_blend_used(&self) -> bool {
+        if let Some(used) = self.eval_caches.blend_used.get() {
+            return used;
+        }
+        let used = self.world.style.iter().any(|(_, style)| style.blend.is_some());
+        self.eval_caches.blend_used.set(Some(used));
+        used
     }
 
-    /// Recompute [`Timeline::camera_used`]. `always { camera.at = … }` only
-    /// writes the frame override map, so the modifier statements must be asked.
-    pub(crate) fn refresh_camera_used(&self) {
-        self.camera_used
-            .set(self.camera.is_authored() || Self::stmts_address_camera(&self.modifiers));
-        self.camera_exempt_present.set(self.world.tracks.iter().any(|(_, id)| {
-            self.world
-                .meta
-                .get(id)
-                .is_some_and(|meta| !meta.camera_follow || meta.parallax != 1.0)
-        }));
+    /// True once the camera is addressed from a keyframe **or** a modifier block.
+    /// Lazily computed and reset in O(1) by `invalidate_frame_cache`.
+    pub(crate) fn is_camera_used(&self) -> bool {
+        if let Some(used) = self.eval_caches.camera_used.get() {
+            return used;
+        }
+        let used = self.camera.is_authored()
+            || self.modifiers_address_camera
+            || Self::stmts_address_camera(&self.modifiers);
+        self.eval_caches.camera_used.set(Some(used));
+        used
+    }
+
+    /// Mark the camera as used (e.g. during build when a `camera.*` assignment is processed).
+    pub(crate) fn mark_camera_used(&self) {
+        self.eval_caches.camera_used.set(Some(true));
+    }
+
+    /// Whether **any** actor declares `camera_follow: false` or `parallax != 1.0`.
+    /// Lazily computed and reset in O(1) by `invalidate_frame_cache`.
+    pub(crate) fn is_camera_exempt_present(&self) -> bool {
+        if let Some(present) = self.eval_caches.camera_exempt_present.get() {
+            return present;
+        }
+        let present = self
+            .world
+            .meta
+            .iter()
+            .any(|(_, meta)| !meta.camera_follow || meta.parallax != 1.0);
+        self.eval_caches.camera_exempt_present.set(Some(present));
+        present
     }
 
     pub(crate) fn stmts_address_camera(stmts: &[crate::ast::Stmt]) -> bool {
@@ -490,10 +506,13 @@ impl EvalCaches {
     /// The caller advances the content epoch and drops the pooled frame
     /// environment because the injected key set may have changed.
     pub(crate) fn clear(&self) {
-        // Recycle the encoded scene so the next evaluation reuses its allocation
-        // (every GUI edit calls this).
+        // Recycle the encoded scene and bounds buffer so the next evaluation
+        // reuses their allocations (every GUI edit calls this).
         if let Some(entry) = self.frame_cache.borrow_mut().take() {
             *self.scene_buffer.borrow_mut() = Some(entry.program.scene);
+            let mut bounds_buf = entry.precise_bounds;
+            bounds_buf.clear();
+            *self.precise_bounds_buffer.borrow_mut() = bounds_buf;
         }
         self.exposure_sampler.borrow_mut().take();
         self.transform_cache.borrow_mut().clear();
@@ -504,10 +523,12 @@ impl EvalCaches {
         // Hit regions describe the last evaluated frame; an edit makes them stale.
         self.hit_regions.borrow_mut().clear();
         self.overrides_buffer.borrow_mut().clear();
-        // Flat-vec clear: no string keys to recycle (slot-id table).
+        // Flat-vec clear: no string keys to recycle (entity-id indexed table).
         self.precise_bounds.borrow_mut().clear_frame();
-        // A track mutation can change the label set; drop the registry, rebuild lazily.
-        *self.bounds_registry.borrow_mut() = None;
+        // O(1) lazy flag resets; derived on demand on next read.
+        self.blend_used.set(None);
+        self.camera_used.set(None);
+        self.camera_exempt_present.set(None);
         // The env-path answers are as build-fixed as the ones above.
         self.needs_frame_env.set(None);
         self.needs_filter_backend.set(None);

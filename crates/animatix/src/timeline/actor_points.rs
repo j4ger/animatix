@@ -159,7 +159,7 @@ impl Timeline {
                 .flatten();
         }
         if frame.overrides.is_empty()
-            && !(projected && self.camera_used.get())
+            && !(projected && self.is_camera_used())
             && let Some(fixed) = self.fixed_actor_point(id, point)
         {
             return (fixed.first_seen_ms <= frame.time_ms).then_some(fixed.position);
@@ -173,7 +173,7 @@ impl Timeline {
         &self,
         points: impl IntoIterator<Item = (EntityId, ActorPoint)>,
     ) {
-        if !self.camera_used.get() && !self.dynamic_layout {
+        if !self.is_camera_used() && !self.dynamic_layout {
             for (id, point) in points {
                 self.fixed_actor_point(id, point);
             }
@@ -358,7 +358,7 @@ impl Timeline {
                 let (pose, _) = self.actor_point_pose_relative(parent, frame, projected, ancestor);
                 (pose.local_transform, pose.opacity, position)
             }
-        } else if projected && self.camera_used.get() {
+        } else if projected && self.is_camera_used() {
             let camera = self.camera.sample(
                 frame.time_ms,
                 frame.scene_dimensions,
@@ -397,7 +397,7 @@ impl Timeline {
         id: EntityId,
         camera: super::camera::CameraFrame,
     ) -> Affine {
-        if self.camera_exempt_present.get() {
+        if self.is_camera_exempt_present() {
             camera.for_layer(self.camera_weight(id))
         } else {
             camera.full

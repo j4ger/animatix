@@ -64,7 +64,7 @@ impl Timeline {
             // Modifiers have already set camera overrides. Apply them to roots,
             // never to the background; roots have no layout parent.
             let empty_positions = crate::timeline::layout::empty_layout_positions();
-            let camera = self.camera_used.get().then(|| {
+            let camera = self.is_camera_used().then(|| {
                 self.camera.sample(
                     state.time_ms,
                     state.scene_dimensions,

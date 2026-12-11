@@ -233,8 +233,8 @@ pub enum DynTrack {
     String(Option<PropertyTrack<String>>),
     /// Point list track.
     PointList(Option<PropertyTrack<Vec<[f32; 2]>>>),
-    /// Generic finite value track.
-    Generic(Option<PropertyTrack<PropertyValue>>),
+    /// Generic finite value track (boxed so `DynTrack` stays small).
+    Generic(Box<Option<PropertyTrack<PropertyValue>>>),
 }
 
 /// Visit the inner track of any `DynTrack` variant.
@@ -252,7 +252,7 @@ macro_rules! with_dyn_track {
             DynTrack::Vec4(__track) => __track.as_ref().map_or($missing, |$track| $body),
             DynTrack::String(__track) => __track.as_ref().map_or($missing, |$track| $body),
             DynTrack::PointList(__track) => __track.as_ref().map_or($missing, |$track| $body),
-            DynTrack::Generic(__track) => __track.as_ref().map_or($missing, |$track| $body),
+            DynTrack::Generic(__track) => (**__track).as_ref().map_or($missing, |$track| $body),
         }
     };
 }
@@ -268,7 +268,7 @@ macro_rules! empty_dyn_track {
             PropertyKind::Vec4 => DynTrack::Vec4(None),
             PropertyKind::String => DynTrack::String(None),
             PropertyKind::PointList => DynTrack::PointList(None),
-            PropertyKind::Generic => DynTrack::Generic(None),
+            PropertyKind::Generic => DynTrack::Generic(Box::new(None)),
         }
     };
 }
@@ -315,7 +315,7 @@ macro_rules! sample_dyn_track {
             DynTrack::PointList(track) => {
                 track.as_ref().map(|track| PropertyValue::PointList(track.evaluate($time_ms)))
             },
-            DynTrack::Generic(track) => track.as_ref().map(|track| track.evaluate($time_ms)),
+            DynTrack::Generic(track) => (**track).as_ref().map(|track| track.evaluate($time_ms)),
         }
     };
 }

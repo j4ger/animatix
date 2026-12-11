@@ -280,7 +280,7 @@ impl Timeline {
                         return true;
                     }
                     self.camera.queue_focus(id, padding, t_start_ms, t_end_ms, easing);
-                    self.camera_used.set(true);
+                    self.mark_camera_used();
                 } else {
                     diagnostics.push(
                         Diagnostic::warning(
