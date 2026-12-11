@@ -396,19 +396,23 @@ impl<'s> Placement<'s> {
         };
         let support = actor.supports(Operation::Property(property, access));
         if matches!(info.ty.as_str(), "Group" | "Space3D")
-            && (property == "section_normal" || (property == "section_offset" && !info.has_section))
+            && property == "section_normal"
             && !matches!(support, Support::Denied(Restriction::Spatial(_)))
         {
-            let message = if property == "section_normal" {
-                "Set section_normal on the first declaration; animate section_offset"
-            } else {
-                "Declare section_normal before animating section_offset"
-            };
+            if let Some(target) = self.targets.get_mut(&path) {
+                target.has_section = true;
+            }
+        }
+        if matches!(info.ty.as_str(), "Group" | "Space3D")
+            && property == "section_offset"
+            && !info.has_section
+            && !matches!(support, Support::Denied(Restriction::Spatial(_)))
+        {
             self.diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::InvalidPropertyValue,
                     DiagnosticPhase::Build,
-                    message,
+                    "Declare section_normal before animating section_offset",
                 )
                 .with_subject(format!("{path}.{property}"))
                 .with_ast_span(span)
@@ -647,14 +651,7 @@ impl<'s> Placement<'s> {
         };
         let first_declaration = previous.is_none();
         let has_section = previous.is_some_and(|info| info.has_section)
-            || (first_declaration && props.iter().any(|p| p.name == "section_normal"));
-        if !first_declaration && let Some(p) = props.iter().find(|p| p.name == "section_normal") {
-            self.report(
-                label.unwrap_or(ty),
-                "Set section_normal on the first declaration; animate section_offset",
-                Some(p),
-            );
-        }
+            || props.iter().any(|p| p.name == "section_normal");
         if !has_section
             && matches!(role, SpatialRole::Space | SpatialRole::Group)
             && let Some(p) = props.iter().find(|p| p.name == "section_offset")
