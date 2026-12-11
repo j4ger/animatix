@@ -78,7 +78,7 @@ impl AmxPlayer {
             .map(|(label, id)| {
                 let world = timeline.world();
                 SvgTrackEntry {
-                    label: label.clone(),
+                    label: label.to_string(),
                     paths: world.svg_paths(id).len(),
                     paths_at_t: world.svg_paths_at(id, time_ms).map(|paths| paths.len()),
                     opacity_at_t: animatix::timeline::TrackAccessor::get(
