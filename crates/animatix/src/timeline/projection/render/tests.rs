@@ -1081,7 +1081,7 @@ fn section_keeps_the_layer_until_it_touches_geometry_and_seeks_back() {
     let tl = timeline(
         r#"#0s
 stage: Space3D, at:(32,32), view:"top", section_normal:(1,0,0), section_offset:-40 {
-  body: Tube, func:(u)=>(2 * u - 6, 0, 2), t_domain:(0,6), radius:4
+  body: Sphere, radius:6, xyz:(0,0,2)
 }
 #1s
 stage.section_offset = 0
@@ -1372,4 +1372,45 @@ fn perspective_plane_picking_and_surface_anchor_use_the_same_model_point() {
     assert!(point.distance(Point::new(32. + 12. * dilation, 32. + 10. * dilation)) < 1e-5);
     assert_eq!(hit(&tl, 46, 44).as_deref(), Some("mark"));
     assert_ne!(hit(&tl, 43, 41).as_deref(), Some("mark"));
+}
+
+#[test]
+fn sectioned_surface_plot_and_tube_stay_on_gpu_depth_path() {
+    use crate::scene::{Draw, SpatialShape};
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:"iso", section_normal:(1,0,0), section_offset:0 {
+        surf: SurfacePlot, func:(x,y)=>0.05*x, x_domain:(-20,20), y_domain:(-20,20), resolution:5, color:#55aaee
+        pipe: Tube, func:(u)=>(-20+40*u, 0, 8), t_domain:(0,1), radius:4, color:#eeaa55
+    }
+"#,
+    );
+    let scene = tl.evaluate_with_debug(
+        0.,
+        SceneDimensions {
+            width: 64,
+            height: 64,
+        },
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let mut mesh_patches = 0;
+    for draw in scene.draws() {
+        if let Draw::Spatial { layer, .. } = draw {
+            for patch in &layer.patches {
+                if matches!(patch.shape, SpatialShape::Mesh { .. }) {
+                    assert!(
+                        !patch.section_planes.is_empty(),
+                        "sectioned SurfacePlot/Tube must carry GPU section_planes"
+                    );
+                    mesh_patches += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(mesh_patches, 2, "both SurfacePlot and Tube must stay on GPU depth layer");
 }
