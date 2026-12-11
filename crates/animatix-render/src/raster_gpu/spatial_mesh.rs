@@ -43,9 +43,11 @@ pub(super) fn pack_triangles(
             ab[0] * ac[1] - ab[1] * ac[0],
         ];
         let norm = n[0].hypot(n[1]).hypot(n[2]).max(1e-30);
+        let flat_normal = n.map(|v| (v / norm) as f32);
         for (index, p) in triangle.into_iter().zip([a, b, c]) {
             vertices.extend([0, 1, 2].map(|i| (p[i] - origin[i]) as f32));
-            vertices.extend(n.map(|v| (v / norm) as f32));
+            let normal = mesh.normals.as_ref().map_or(flat_normal, |normals| normals[index]);
+            vertices.extend(normal);
             vertices.extend(mesh.uv.as_ref().map_or([0.; 2], |uv| uv[index]));
         }
     }

@@ -415,6 +415,7 @@ impl SpatialGpu {
                             .as_ref()
                             .is_some_and(|texture| texture.filter[0] != texture.filter[1]),
                     );
+                    uniform[26] = f32::from(data.two_sided);
                     mesh_section_planes(&mut uniform[28..], &patch.section_planes, model_origin);
                     let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Spatial mesh view"),
