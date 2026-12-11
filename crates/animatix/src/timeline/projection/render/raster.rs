@@ -215,11 +215,18 @@ pub(super) enum SolidPaint {
         color: [f32; 4],
         light: V3,
     },
+    SmoothTriangle {
+        color: [f32; 4],
+        normals: [V3; 3],
+        light: V3,
+        two_sided: bool,
+    },
     Textured {
         color: [f32; 4],
         uv: [[f32; 2]; 3],
         texture: SpatialTexture,
         filter: SpatialTextureFilter,
+        smooth: Option<([V3; 3], V3, bool)>,
     },
 }
 impl SolidPaint {
@@ -253,21 +260,61 @@ impl SolidPaint {
             unreachable!("unlit solids have a constant paint")
         }
     }
+
+    pub(super) fn triangle(
+        color: [f32; 4],
+        flat: bool,
+        geometry: &Geometry,
+        light: V3,
+        normals: Option<[V3; 3]>,
+        two_sided: bool,
+    ) -> Self {
+        if flat {
+            return Self::Constant(paint_rgba(color, 1.));
+        }
+        if let Some(normals) = normals {
+            return Self::SmoothTriangle {
+                color,
+                normals,
+                light,
+                two_sided,
+            };
+        }
+        let Geometry::Triangle { normal, .. } = geometry else {
+            unreachable!("triangle paint requires triangle geometry")
+        };
+        let ndl = dot(*normal, light);
+        Self::Constant(paint_rgba(color, diffuse(if two_sided { ndl.abs() } else { ndl })))
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn textured(
         mut color: [f32; 4],
         flat: bool,
         geometry: &Geometry,
         light: V3,
+        normals: Option<[V3; 3]>,
+        two_sided: bool,
         uv: [[f32; 2]; 3],
         texture: SpatialTexture,
         raster: Affine,
     ) -> Self {
-        if !flat && let Geometry::Triangle { normal, .. } = geometry {
-            let shade = diffuse(dot(*normal, light));
-            for channel in &mut color[..3] {
-                *channel *= shade;
+        let smooth = if !flat {
+            if let Some(normals) = normals {
+                Some((normals, light, two_sided))
+            } else {
+                if let Geometry::Triangle { normal, .. } = geometry {
+                    let ndl = dot(*normal, light);
+                    let shade = diffuse(if two_sided { ndl.abs() } else { ndl });
+                    for channel in &mut color[..3] {
+                        *channel *= shade;
+                    }
+                }
+                None
             }
-        }
+        } else {
+            None
+        };
         // Each triangle has affine UVs, so the filter is constant across its samples.
         let [min, mag] = texture.filter;
         let filter = if min != mag && texel_footprint(geometry, uv, &texture, raster) > 1. {
@@ -280,6 +327,7 @@ impl SolidPaint {
             uv,
             texture,
             filter,
+            smooth,
         }
     }
     pub(super) fn is_opaque(&self) -> bool {
@@ -287,6 +335,7 @@ impl SolidPaint {
             Self::Constant(color) => color[3] == u8::MAX,
             Self::BoxFaces { color, .. }
             | Self::Lit { color, .. }
+            | Self::SmoothTriangle { color, .. }
             | Self::Textured { color, .. } => color[3] >= 1.,
         }
     }
@@ -305,11 +354,24 @@ impl SolidPaint {
                 paint_rgba(*color, diffuse(dot(normal, *light)))
             },
             (
+                Self::SmoothTriangle {
+                    color,
+                    normals,
+                    light,
+                    two_sided,
+                },
+                HitFace::Triangle([a, b]),
+            ) => {
+                let shade = smooth_triangle_shade(*normals, [a, b], *light, *two_sided);
+                paint_rgba(*color, shade)
+            },
+            (
                 Self::Textured {
                     color,
                     uv,
                     texture,
                     filter,
+                    smooth,
                 },
                 HitFace::Triangle([a, b]),
             ) => {
@@ -318,15 +380,30 @@ impl SolidPaint {
                         + a * f64::from(uv[1][i])
                         + b * f64::from(uv[2][i])
                 });
-                let [r, g, b] = match filter {
+                let [r, g, b_ch] = match filter {
                     SpatialTextureFilter::Nearest => texture.rgb_nearest(uv),
                     SpatialTextureFilter::Linear => texture.rgb_linear(uv),
                 };
-                paint_rgba([color[0] * r, color[1] * g, color[2] * b, color[3]], 1.)
+                let shade = smooth.map_or(1., |(normals, light, two_sided)| {
+                    smooth_triangle_shade(normals, [a, b], light, two_sided)
+                });
+                paint_rgba([color[0] * r, color[1] * g, color[2] * b_ch, color[3]], shade)
             },
             _ => unreachable!("solid paint and geometry must agree"),
         }
     }
+}
+
+fn smooth_triangle_shade(normals: [V3; 3], [a, b]: [f64; 2], light: V3, two_sided: bool) -> f32 {
+    let w0 = 1. - a - b;
+    let n = std::array::from_fn(|i| w0 * normals[0][i] + a * normals[1][i] + b * normals[2][i]);
+    let len = dot(n, n).sqrt();
+    let ndl = if len > 1e-12 {
+        dot(mul(n, 1. / len), light)
+    } else {
+        0.
+    };
+    diffuse(if two_sided { ndl.abs() } else { ndl })
 }
 fn texel_footprint(
     geometry: &Geometry,

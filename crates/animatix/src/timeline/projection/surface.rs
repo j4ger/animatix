@@ -234,6 +234,7 @@ impl SurfacePlot {
                 bounds[1][i] = bounds[1][i].max(v);
             }
         }
+        let normals = smooth_vertex_normals(&vertices, &triangles);
         Ok(SurfaceMesh {
             prefix: None,
             buffer_origin: bounds[0],
@@ -241,8 +242,39 @@ impl SurfacePlot {
             vertices,
             triangles,
             uv: None,
+            normals: Some(normals),
+            two_sided: true,
         })
     }
+}
+
+fn smooth_vertex_normals(vertices: &[[f64; 3]], triangles: &[[usize; 3]]) -> Vec<[f32; 3]> {
+    let mut accum = vec![[0.0; 3]; vertices.len()];
+    for &[a, b, c] in triangles {
+        let ab = std::array::from_fn::<_, 3, _>(|i| vertices[b][i] - vertices[a][i]);
+        let ac = std::array::from_fn::<_, 3, _>(|i| vertices[c][i] - vertices[a][i]);
+        let n = [
+            ab[1] * ac[2] - ab[2] * ac[1],
+            ab[2] * ac[0] - ab[0] * ac[2],
+            ab[0] * ac[1] - ab[1] * ac[0],
+        ];
+        for index in [a, b, c] {
+            for axis in 0..3 {
+                accum[index][axis] += n[axis];
+            }
+        }
+    }
+    accum
+        .into_iter()
+        .map(|n| {
+            let len = n[0].hypot(n[1]).hypot(n[2]);
+            if len.is_finite() && len > 1e-12 {
+                n.map(|v| (v / len) as f32)
+            } else {
+                [0., 0., 1.]
+            }
+        })
+        .collect()
 }
 
 fn domain(value: Option<Value>, default: [f64; 2], name: &str) -> Result<[f64; 2], String> {
@@ -574,5 +606,19 @@ mod tests {
             .unwrap_err()
             .contains("resolution")
         );
+    }
+
+    #[test]
+    fn surface_mesh_emits_smooth_unit_normals_and_two_sided_flag() {
+        let plot = declared(Expr::Num(0.0), 4);
+        let mesh = plot.mesh(0, &Environment::new(), None).unwrap();
+        assert!(mesh.two_sided);
+        let normals = mesh.normals.as_ref().expect("SurfacePlot emits smooth normals");
+        assert_eq!(normals.len(), mesh.vertices.len());
+        for n in normals {
+            let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+            assert!((len - 1.0).abs() < 1e-5);
+            assert!((n[2] - 1.0).abs() < 1e-5);
+        }
     }
 }

@@ -208,6 +208,8 @@ fn box_cap_mesh(dims: [f64; 3], planes: &[[f64; 4]], camera_eye: [f64; 3]) -> Op
         buffer_origin,
         prefix: None,
         uv: None,
+        normals: None,
+        two_sided: false,
     })
 }
 

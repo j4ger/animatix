@@ -186,6 +186,8 @@ impl SweepBasis {
                 buffer_origin: self.points[0],
                 prefix: None,
                 uv: None,
+                normals: None,
+                two_sided: false,
             }));
         }
         if self.full.is_none() && (reused || progress >= 1.) {
@@ -246,10 +248,19 @@ impl SweepBasis {
             frames.push(frames[i - 1].next(sub(end, points[i - 1]))?);
         }
         let mut vertices = Vec::with_capacity(points.len() * SIDES + 2);
+        let mut normals = Vec::with_capacity(points.len() * SIDES + 2);
         for (&center, &frame) in points.iter().zip(&frames) {
-            frame.ring(center, radius, &mut vertices);
+            frame.ring(center, radius, &mut vertices, &mut normals);
         }
-        let mesh = Arc::new(build_mesh(vertices, points[0], *points.last().unwrap(), None));
+        let mesh = Arc::new(build_mesh(
+            vertices,
+            normals,
+            points[0],
+            *points.last().unwrap(),
+            frames[0].tangent,
+            frames.last().unwrap().tangent,
+            None,
+        ));
         Ok(FullSweep { frames, mesh })
     }
 
@@ -266,15 +277,26 @@ impl SweepBasis {
         let penultimate = full.frames[unchanged - 1].next(sub(tip, self.points[end_index - 2]))?;
         let end = penultimate.next(sub(tip, preceding))?;
         let mut vertices = full.mesh.vertices[..unchanged * SIDES].to_vec();
-        penultimate.ring(preceding, self.radius, &mut vertices);
-        end.ring(tip, self.radius, &mut vertices);
+        let mut normals = full.mesh.normals.as_ref().expect("tube mesh carries smooth normals")
+            [..unchanged * SIDES]
+            .to_vec();
+        penultimate.ring(preceding, self.radius, &mut vertices, &mut normals);
+        end.ring(tip, self.radius, &mut vertices, &mut normals);
         let triangle_count = (unchanged - 1) * SIDES * 2;
         // For a short prefix, uploading a single small buffer is cheaper.
         let prefix = (triangle_count >= 4 * SIDES * 2).then(|| SpatialMeshPrefix {
             data: full.mesh.clone(),
             triangle_count,
         });
-        Ok(build_mesh(vertices, self.points[0], tip, prefix))
+        Ok(build_mesh(
+            vertices,
+            normals,
+            self.points[0],
+            tip,
+            full.frames[0].tangent,
+            end.tangent,
+            prefix,
+        ))
     }
 }
 
@@ -339,26 +361,32 @@ impl RingFrame {
         })
     }
 
-    fn ring(self, center: V3, radius: f64, vertices: &mut Vec<V3>) {
+    fn ring(self, center: V3, radius: f64, vertices: &mut Vec<V3>, normals: &mut Vec<[f32; 3]>) {
         for side in 0..SIDES {
             let angle = std::f64::consts::TAU * side as f64 / SIDES as f64;
             let radial = add(mul(self.normal, angle.cos()), mul(self.binormal, angle.sin()));
             vertices.push(add(center, mul(radial, radius)));
+            normals.push(radial.map(|v| v as f32));
         }
     }
 }
 
 fn build_mesh(
     mut vertices: Vec<V3>,
+    mut normals: Vec<[f32; 3]>,
     start: V3,
     end: V3,
+    start_tangent: V3,
+    end_tangent: V3,
     prefix: Option<SpatialMeshPrefix>,
 ) -> SpatialMesh {
     let count = vertices.len() / SIDES;
     let start_cap = vertices.len();
     vertices.push(start);
+    normals.push(start_tangent.map(|v| -v as f32));
     let end_cap = vertices.len();
     vertices.push(end);
+    normals.push(end_tangent.map(|v| v as f32));
     let mut triangles = Vec::with_capacity((count - 1) * SIDES * 2 + SIDES * 2);
     for row in 0..count - 1 {
         for side in 0..SIDES {
@@ -390,6 +418,8 @@ fn build_mesh(
         buffer_origin: start,
         prefix,
         uv: None,
+        normals: Some(normals),
+        two_sided: false,
     }
 }
 
@@ -498,5 +528,24 @@ mod tests {
         assert!(degenerate.mesh(0, &Environment::new(), None, 0., 1.).is_err());
         let non_finite = tube(Expr::Tuple(vec![Expr::Num(0.), Expr::Num(0.), Expr::Num(f64::NAN)]));
         assert!(non_finite.mesh(0, &Environment::new(), None, 1., 1.).is_err());
+    }
+
+    #[test]
+    fn circular_sweep_emits_radial_smooth_normals() {
+        let tube = tube(Expr::Tuple(vec![Expr::Num(0.), Expr::Num(0.), Expr::Ident("u".into())]));
+        let mesh = tube.mesh(0, &Environment::new(), None, 2., 1.).unwrap();
+        assert!(!mesh.two_sided);
+        let normals = mesh.normals.as_ref().expect("Tube emits smooth normals");
+        assert_eq!(normals.len(), mesh.vertices.len());
+        let cap_start = mesh.vertices.len() - 2;
+        for (v, n) in mesh.vertices[..cap_start].iter().zip(&normals[..cap_start]) {
+            let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+            assert!((len - 1.0).abs() < 1e-5);
+            assert!(n[2].abs() < 1e-5);
+            assert!((f64::from(n[0]) * 2. - v[0]).abs() < 1e-5);
+            assert!((f64::from(n[1]) * 2. - v[1]).abs() < 1e-5);
+        }
+        assert!((normals[cap_start][2] + 1.0).abs() < 1e-5);
+        assert!((normals[cap_start + 1][2] - 1.0).abs() < 1e-5);
     }
 }

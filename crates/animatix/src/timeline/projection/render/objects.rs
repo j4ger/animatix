@@ -570,7 +570,7 @@ fn collect_imported_mesh(
         let pose = part_pose(instance, part, pose);
         collect_mesh(mesh, camera, pose, world, instance.scale, &mut |piece, triangle, weights| {
             let paint = mesh_paint(
-                tint, flat, light, camera, &piece.0, mesh, texture, triangle, weights, raster,
+                tint, flat, light, pose, &piece.0, mesh, texture, triangle, weights, raster,
             );
             add_geometry(piece, paint);
         });
@@ -596,11 +596,12 @@ fn part_pose(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn mesh_paint(
     tint: [f32; 4],
     flat: bool,
     light: V3,
-    camera: Camera,
+    pose: Pose,
     geometry: &Geometry,
     mesh: &SpatialMesh,
     texture: Option<&SpatialTexture>,
@@ -608,12 +609,26 @@ fn mesh_paint(
     weights: [[f64; 3]; 3],
     raster: Affine,
 ) -> SolidPaint {
+    let normals = mesh.normals.as_ref().map(|normals| {
+        weights.map(|weights| {
+            let local: V3 = std::array::from_fn(|axis| {
+                weights
+                    .iter()
+                    .zip(triangle)
+                    .map(|(w, i)| *w * f64::from(normals[i][axis]))
+                    .sum()
+            });
+            pose.vector(unit(local))
+        })
+    });
     if let Some((texture, uv)) = texture.zip(mesh.uv.as_ref()) {
         SolidPaint::textured(
             tint,
             flat,
             geometry,
             light,
+            normals,
+            mesh.two_sided,
             weights.map(|weights| {
                 std::array::from_fn(|axis| {
                     weights.iter().zip(triangle).map(|(w, i)| (*w as f32) * uv[i][axis]).sum()
@@ -623,7 +638,7 @@ fn mesh_paint(
             raster,
         )
     } else {
-        SolidPaint::new(tint, flat, geometry, light, camera)
+        SolidPaint::triangle(tint, flat, geometry, light, normals, mesh.two_sided)
     }
 }
 
@@ -731,7 +746,7 @@ pub(super) fn materialize_meshes(items: &mut Contents, cam: Camera, world: Affin
                     m.color,
                     m.flat,
                     items.light,
-                    cam,
+                    m.pose,
                     &geometry,
                     &m.mesh,
                     m.texture.as_ref(),

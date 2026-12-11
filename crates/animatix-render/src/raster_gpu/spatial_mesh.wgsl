@@ -20,20 +20,15 @@ struct Crop {
 
 struct Vertex {
     @builtin(position) position: vec4f,
-    @location(0) @interpolate(flat) color: vec4f,
+    @location(0) normal: vec3f,
     @location(1) uv: vec2f,
     @location(2) section_distance: vec4f,
 }
 @vertex fn vs(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> Vertex {
     let p = vec4f(pos, 1.);
-    var color = params.color;
-    if params.light.w > 0. {
-        let shade = pow(.4 + .6 * max(0., dot(normal, params.light.xyz)), 1. / 2.2);
-        color = vec4f(color.rgb * shade, color.a);
-    }
     return Vertex(
         vec4f(dot(params.x, p), dot(params.y, p), dot(params.z, p), dot(params.w, p)),
-        color,
+        normal,
         uv,
         vec4f(
             dot(params.sections[0], p),
@@ -57,6 +52,14 @@ struct Vertex {
     if any(v.section_distance < vec4f(-1e-5)) {
         discard;
     }
+    var color = params.color;
+    if params.light.w > 0. {
+        let len = length(v.normal);
+        let ndl = select(0., dot(v.normal / len, params.light.xyz), len > 1e-6);
+        let lit = select(max(0., ndl), abs(ndl), params.material.z > 0.);
+        let shade = pow(.4 + .6 * lit, 1. / 2.2);
+        color = vec4f(color.rgb * shade, color.a);
+    }
     if params.material.x > 0. {
         var texel: vec3f;
         if params.material.y > 0. {
@@ -64,11 +67,11 @@ struct Vertex {
         } else {
             texel = textureSampleLevel(base_color, base_sampler, v.uv, 0.).rgb;
         }
-        let rgb = v.color.rgb * texel;
-        return vec4f(floor(clamp(rgb, vec3f(0.), vec3f(1.)) * 255.) / 255., v.color.a);
+        let rgb = color.rgb * texel;
+        return vec4f(floor(clamp(rgb, vec3f(0.), vec3f(1.)) * 255.) / 255., color.a);
     }
     if params.light.w > 0. {
-        return vec4f(floor(v.color.rgb * 255.) / 255., v.color.a);
+        return vec4f(floor(color.rgb * 255.) / 255., color.a);
     }
-    return v.color;
+    return color;
 }
