@@ -1098,6 +1098,51 @@ space: Space3D, at:(32,32), view:perspective(45, 25, 220) {
 }
 
 #[test]
+fn spatial_render_path_reports_gpu_and_fallback_reasons() {
+    let gpu = timeline(
+        r#"#0s
+space: Space3D, at:(32,32), view:perspective(45, 25, 220) {
+  orb: Sphere, radius:14, color:hex_color("3388ff")
+  drum: Cylinder, radius:8, height:16, xyz:(20,0,0), color:hex_color("ff8833")
+}"#,
+    );
+    let info = gpu.spatial_render_path("space", 0).unwrap();
+    assert_eq!(info.render_path, "gpu");
+    assert_eq!(info.fallback_reason, None);
+    assert!(gpu.spatial_render_path("orb", 0).is_none());
+
+    let authored = timeline(
+        r#"#0s
+space: Space3D, at:(32,32), order:"authored" {
+  box1: Box3D, size:(10,10,10)
+}"#,
+    );
+    let info = authored.spatial_render_path("space", 0).unwrap();
+    assert_eq!(info.render_path, "reference");
+    assert_eq!(info.fallback_reason.as_deref(), Some("authored_order"));
+
+    let translucent = timeline(
+        r#"#0s
+space: Space3D, at:(32,32) {
+  orb: Sphere, radius:12, opacity:0.5
+}"#,
+    );
+    let info = translucent.spatial_render_path("space", 0).unwrap();
+    assert_eq!(info.render_path, "reference");
+    assert_eq!(info.fallback_reason.as_deref(), Some("translucent_solid"));
+
+    let sectioned = timeline(
+        r#"#0s
+space: Space3D, at:(32,32), section_normal:(1,0,0), section_offset:0 {
+  orb: Sphere, radius:12
+}"#,
+    );
+    let info = sectioned.spatial_render_path("space", 0).unwrap();
+    assert_eq!(info.render_path, "reference");
+    assert_eq!(info.fallback_reason.as_deref(), Some("sectioned_analytic_solid"));
+}
+
+#[test]
 fn cutting_the_occluder_exposes_a_sibling_tube_in_render_and_pick_on_reverse_seek() {
     let tl = timeline(
         r#"

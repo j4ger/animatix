@@ -463,6 +463,7 @@ mod tests {
                 camera_depth_min: 0.0,
                 camera_depth_max: 100.0,
             }),
+            spatial_render: None,
         }
     }
 

@@ -676,6 +676,10 @@ fn frame_json(frame: &FrameFact, render: Option<&RenderFacts>) -> serde_json::Va
                 "bounds_height_px": text.bounds_height_px,
                 "role": text.role,
             })),
+            "spatial_render": a.spatial_render.as_ref().map(|info| serde_json::json!({
+                "render_path": info.render_path,
+                "fallback_reason": info.fallback_reason,
+            })),
         })).collect::<Vec<_>>(),
     })
 }
