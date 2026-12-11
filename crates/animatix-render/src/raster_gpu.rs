@@ -50,6 +50,10 @@ pub struct RasterGpu {
     queue: Queue,
     renderer: vello_gpu::Renderer,
     resources: Resources,
+    scene: Option<GpuScene>,
+    bindings: TextureBindings,
+    bound_ids: Vec<TextureId>,
+    stack: Vec<StackItem>,
     image_views: ImageViewCache,
     spatial: Option<SpatialGpu>,
     sampled_blend: Option<crate::transition::TransitionCompositor>,
@@ -76,6 +80,10 @@ impl RasterGpu {
             queue: queue.clone(),
             renderer,
             resources,
+            scene: None,
+            bindings: TextureBindings::new(),
+            bound_ids: Vec::new(),
+            stack: Vec::new(),
             image_views: ImageViewCache::default(),
             spatial: None,
             sampled_blend: None,
@@ -182,6 +190,7 @@ impl RasterGpu {
             ));
         }
 
+        let raster_is_identity = raster == Affine::IDENTITY;
         let mut resolved = Vec::new();
         let mut spatial_textures;
         let mut spatial_ids = Vec::new();
@@ -197,7 +206,7 @@ impl RasterGpu {
                     Draw::Spatial { layer, transform } => {
                         let Some(spatial) = self.spatial_view(
                             layer,
-                            raster * *transform,
+                            apply_raster(raster, raster_is_identity, *transform),
                             dst,
                             encoder,
                             slot,
@@ -246,64 +255,46 @@ impl RasterGpu {
         } else {
             (draws, external)
         };
-        let mut scene = GpuScene::new(width, height);
-        let mut bindings = TextureBindings::new();
-        if let Some(external) = external {
-            for (&id, view) in external {
-                if id & (1u64 << 63) != 0 {
-                    return Err(RenderError::FrameRender(format!(
-                        "external texture id {id} uses the reserved image-cache namespace"
-                    )));
-                }
-                if view.texture().width() > u32::from(u16::MAX)
-                    || view.texture().height() > u32::from(u16::MAX)
-                {
-                    return Err(RenderError::FrameRender(format!(
-                        "external texture {id} exceeds Vello GPU's u16 texture limit"
-                    )));
-                }
-                let texture = view.texture();
-                if texture.dimension() != wgpu::TextureDimension::D2
-                    || texture.depth_or_array_layers() != 1
-                    || texture.format() != TextureFormat::Rgba8Unorm
-                    || !texture.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING)
-                {
-                    return Err(RenderError::FrameRender(format!(
-                        "external texture {id} must be a filterable Rgba8Unorm 2D texture with TEXTURE_BINDING usage"
-                    )));
-                }
-                bindings.insert(TextureId(id), view.clone());
-            }
-        }
-        validate_draws(draws)?;
-        encode_draws_to_scene(
-            &mut scene,
-            &mut self.resources,
-            &self.device,
-            &self.queue,
-            draws,
-            raster,
-            external,
-            &spatial_ids,
-            &mut bindings,
-            &mut self.image_views,
-        )?;
-
-        let mut options = RenderOptions::default();
-        options.target_init = target_init;
-        self.renderer
-            .render(
-                &scene,
+        clear_bindings(&mut self.bindings, &mut self.bound_ids);
+        self.stack.clear();
+        let result = (|| -> Result<(), RenderError> {
+            bind_external_textures(external, &mut self.bindings, &mut self.bound_ids)?;
+            validate_draws(draws)?;
+            let scene = prepare_gpu_scene(&mut self.scene, width, height);
+            encode_draws_to_scene(
+                scene,
                 &mut self.resources,
-                encoder,
-                RenderTarget {
-                    view: dst,
-                    depth_view: None,
-                },
-                &bindings,
-                options,
-            )
-            .map_err(|error| RenderError::FrameRender(format!("{error:?}")))
+                &self.device,
+                &self.queue,
+                draws,
+                raster,
+                external,
+                &spatial_ids,
+                &mut self.bindings,
+                &mut self.bound_ids,
+                &mut self.stack,
+                &mut self.image_views,
+            )?;
+
+            let mut options = RenderOptions::default();
+            options.target_init = target_init;
+            self.renderer
+                .render(
+                    scene,
+                    &mut self.resources,
+                    encoder,
+                    RenderTarget {
+                        view: dst,
+                        depth_view: None,
+                    },
+                    &self.bindings,
+                    options,
+                )
+                .map_err(|error| RenderError::FrameRender(format!("{error:?}")))
+        })();
+        clear_bindings(&mut self.bindings, &mut self.bound_ids);
+        self.stack.clear();
+        result
     }
 
     fn render_sampled(
@@ -484,6 +475,15 @@ impl RasterGpu {
     /// Release Vello GPU allocations and all uploaded images.
     pub fn reset_and_shrink(&mut self) {
         self.renderer.reset_and_shrink(&mut self.resources);
+        if let Some(scene) = &mut self.scene {
+            scene.reset_and_shrink();
+        }
+        self.scene = None;
+        self.bindings = TextureBindings::new();
+        self.bound_ids.clear();
+        self.bound_ids.shrink_to_fit();
+        self.stack.clear();
+        self.stack.shrink_to_fit();
         self.image_views.clear();
         self.faces.clear();
         self.spatial = None;
@@ -499,6 +499,71 @@ enum StackItem {
     Layer,
 }
 
+#[inline]
+fn apply_raster(raster: Affine, raster_is_identity: bool, transform: Affine) -> Affine {
+    if raster_is_identity {
+        transform
+    } else {
+        raster * transform
+    }
+}
+
+fn clear_bindings(bindings: &mut TextureBindings, bound_ids: &mut Vec<TextureId>) {
+    for id in bound_ids.drain(..) {
+        bindings.remove(id);
+    }
+}
+
+fn prepare_gpu_scene(scene: &mut Option<GpuScene>, width: u16, height: u16) -> &mut GpuScene {
+    match scene {
+        Some(existing) => {
+            if existing.width() != width || existing.height() != height {
+                existing.reset_and_resize(width, height);
+            } else {
+                existing.reset();
+            }
+            existing
+        },
+        None => scene.insert(GpuScene::new(width, height)),
+    }
+}
+
+fn bind_external_textures(
+    external: Option<&ExternalTextures>,
+    bindings: &mut TextureBindings,
+    bound_ids: &mut Vec<TextureId>,
+) -> Result<(), RenderError> {
+    let Some(external) = external else {
+        return Ok(());
+    };
+    for (&id, view) in external {
+        if id & (1u64 << 63) != 0 {
+            return Err(RenderError::FrameRender(format!(
+                "external texture id {id} uses the reserved image-cache namespace"
+            )));
+        }
+        let texture = view.texture();
+        if texture.width() > u32::from(u16::MAX) || texture.height() > u32::from(u16::MAX) {
+            return Err(RenderError::FrameRender(format!(
+                "external texture {id} exceeds Vello GPU's u16 texture limit"
+            )));
+        }
+        if texture.dimension() != wgpu::TextureDimension::D2
+            || texture.depth_or_array_layers() != 1
+            || texture.format() != TextureFormat::Rgba8Unorm
+            || !texture.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING)
+        {
+            return Err(RenderError::FrameRender(format!(
+                "external texture {id} must be a filterable Rgba8Unorm 2D texture with TEXTURE_BINDING usage"
+            )));
+        }
+        let texture_id = TextureId(id);
+        bindings.insert(texture_id, view.clone());
+        bound_ids.push(texture_id);
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn encode_draws_to_scene(
     scene: &mut GpuScene,
@@ -510,9 +575,13 @@ fn encode_draws_to_scene(
     external: Option<&ExternalTextures>,
     spatial_ids: &[u64],
     bindings: &mut TextureBindings,
+    bound_ids: &mut Vec<TextureId>,
+    stack: &mut Vec<StackItem>,
     image_views: &mut ImageViewCache,
 ) -> Result<(), RenderError> {
-    let mut stack = Vec::new();
+    stack.clear();
+    let raster_is_identity = raster == Affine::IDENTITY;
+    let mut paint_transform_is_identity = true;
     for draw in draws {
         match draw {
             Draw::Fill {
@@ -522,7 +591,7 @@ fn encode_draws_to_scene(
                 brush,
                 brush_transform,
             } => {
-                scene.set_transform(raster * *transform);
+                scene.set_transform(apply_raster(raster, raster_is_identity, *transform));
                 scene.set_fill_rule(*rule);
                 set_brush(
                     scene,
@@ -531,7 +600,9 @@ fn encode_draws_to_scene(
                     device,
                     queue,
                     bindings,
+                    bound_ids,
                     image_views,
+                    &mut paint_transform_is_identity,
                 )?;
                 scene.fill_path(path);
             },
@@ -542,7 +613,7 @@ fn encode_draws_to_scene(
                 brush,
                 brush_transform,
             } => {
-                scene.set_transform(raster * *transform);
+                scene.set_transform(apply_raster(raster, raster_is_identity, *transform));
                 scene.set_stroke(style.to_kurbo());
                 set_brush(
                     scene,
@@ -551,7 +622,9 @@ fn encode_draws_to_scene(
                     device,
                     queue,
                     bindings,
+                    bound_ids,
                     image_views,
+                    &mut paint_transform_is_identity,
                 )?;
                 scene.stroke_path(path);
             },
@@ -562,7 +635,7 @@ fn encode_draws_to_scene(
                 blend,
                 alpha,
             } => {
-                scene.set_transform(raster * *transform);
+                scene.set_transform(apply_raster(raster, raster_is_identity, *transform));
                 scene.set_fill_rule(*fill);
                 if let Some(blend) = blend {
                     scene.push_layer(Some(clip), Some(*blend), Some(*alpha), None, None);
@@ -589,15 +662,21 @@ fn encode_draws_to_scene(
                 corner,
                 std_dev,
             } => {
-                scene.set_transform(raster * *transform);
+                scene.set_transform(apply_raster(raster, raster_is_identity, *transform));
                 scene.set_fill_rule(peniko::Fill::NonZero);
-                scene.reset_paint_transform();
+                if !paint_transform_is_identity {
+                    scene.reset_paint_transform();
+                    paint_transform_is_identity = true;
+                }
                 scene.set_paint(*color);
                 scene.fill_blurred_rounded_rect_in(clip, rect, *corner, *std_dev, false);
             },
             Draw::Glyphs(glyph_run) => {
-                scene.set_transform(raster * glyph_run.transform);
-                scene.reset_paint_transform();
+                scene.set_transform(apply_raster(raster, raster_is_identity, glyph_run.transform));
+                if !paint_transform_is_identity {
+                    scene.reset_paint_transform();
+                    paint_transform_is_identity = true;
+                }
                 scene.set_paint(glyph_run.color);
                 let mut run = scene
                     .glyph_run(resources, &glyph_run.font)
@@ -638,13 +717,20 @@ fn encode_draws_to_scene(
                 scene.set_transform(if spatial {
                     Affine::IDENTITY
                 } else {
-                    raster * *transform
+                    apply_raster(raster, raster_is_identity, *transform)
                 });
                 scene.set_fill_rule(peniko::Fill::NonZero);
-                scene.set_paint_transform(
-                    Affine::translate((rect.x0, rect.y0))
-                        * Affine::scale_non_uniform(rect.width() / width, rect.height() / height),
-                );
+                let paint_transform = Affine::translate((rect.x0, rect.y0))
+                    * Affine::scale_non_uniform(rect.width() / width, rect.height() / height);
+                if paint_transform == Affine::IDENTITY {
+                    if !paint_transform_is_identity {
+                        scene.reset_paint_transform();
+                        paint_transform_is_identity = true;
+                    }
+                } else {
+                    scene.set_paint_transform(paint_transform);
+                    paint_transform_is_identity = false;
+                }
                 let mut sampler = peniko::ImageSampler::new().with_alpha(*opacity);
                 if spatial && width == rect.width() && height == rect.height() {
                     sampler = sampler.with_quality(peniko::ImageQuality::Low);
@@ -671,6 +757,7 @@ fn encode_draws_to_scene(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn set_brush(
     scene: &mut GpuScene,
     brush: &DrawBrush,
@@ -678,16 +765,29 @@ fn set_brush(
     device: &Device,
     queue: &Queue,
     bindings: &mut TextureBindings,
+    bound_ids: &mut Vec<TextureId>,
     image_views: &mut ImageViewCache,
+    paint_transform_is_identity: &mut bool,
 ) -> Result<(), RenderError> {
-    scene.set_paint_transform(transform.unwrap_or(Affine::IDENTITY));
+    match transform {
+        Some(transform) if transform != Affine::IDENTITY => {
+            scene.set_paint_transform(transform);
+            *paint_transform_is_identity = false;
+        },
+        _ => {
+            if !*paint_transform_is_identity {
+                scene.reset_paint_transform();
+                *paint_transform_is_identity = true;
+            }
+        },
+    }
     match brush {
         DrawBrush::Solid(color) => scene.set_paint(*color),
         DrawBrush::Complex(inner) => match &**inner {
             Brush::Solid(color) => scene.set_paint(*color),
             Brush::Gradient(gradient) => scene.set_paint(gradient.clone()),
             Brush::Image(brush) => {
-                let image = bind_image(device, queue, brush, bindings, image_views)?;
+                let image = bind_image(device, queue, brush, bindings, bound_ids, image_views)?;
                 scene.set_paint(image);
             },
         },
@@ -700,12 +800,16 @@ fn bind_image(
     queue: &Queue,
     brush: &peniko::ImageBrush,
     bindings: &mut TextureBindings,
+    bound_ids: &mut Vec<TextureId>,
     image_views: &mut ImageViewCache,
 ) -> Result<Image, RenderError> {
     let id = brush.image.data.id() | (1u64 << 63);
     let view = image_views.upload(device, queue, &brush.image, false)?;
     let texture_id = TextureId(id);
     bindings.insert(texture_id, view);
+    if bound_ids.last() != Some(&texture_id) {
+        bound_ids.push(texture_id);
+    }
     Ok(Image {
         image: ImageSource::external_texture(texture_id, TextureRegion::Full, true),
         sampler: brush.sampler,
