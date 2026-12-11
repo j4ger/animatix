@@ -20,6 +20,7 @@ mixed history and open work). Split into monthly volumes on 2026-10-29; the old
 - [Packaged skill E2E acceptance](2026-12-skill-e2e-acceptance.md) — out-of-repo 18-file skill tree verification across scene, component, rollback, two-round cap, and independent blind review.
 - [Exploratory extension experiments: offline HTML and vertical skills](2026-12-extension-experiments.md) — single-file HTML bundle size/fidelity measurements and benchmark-driven verdicts for vertical skills and skill installation.
 - [Part 5 iteration results: validation, audit hints, reference cards, and traced benchmark](2026-12-p5-iteration-results.md) — post-refactor Math/audit/skill improvements, 12/12 `repair-rounds` convergence, and traced v2 `ordinary-model-floor` A/B results.
+- [Route A closing results: spatial caption warnings, skill polish, and v3 benchmark](2026-12-route-a-closing-results.md) — caption-over-3D Warning promotion, hidden `Space3D` ancestor opacity fix, chart/transition skill polish, 0/5 receipt reads (`-65.5%` tokens), and traced v3 `codex-local` blind-review results.
 
 ## Volumes
 
