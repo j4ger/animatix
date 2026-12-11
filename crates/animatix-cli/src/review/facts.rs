@@ -553,6 +553,14 @@ pub(super) fn evaluate_frame(
                 .precise_bounds
                 .get(&item.label)
                 .map(|rect| Box2::new(rect.x0, rect.y0, rect.x1, rect.y1));
+            let effective_opacity = item.opacity
+                * space3d_ancestor_opacity(
+                    part.timeline,
+                    &part.scene,
+                    &by_actor,
+                    &item.label,
+                    time_ms,
+                );
             let (text_max_width, text_overflow) =
                 text_measurements(part.timeline, &item.label, time_ms);
             let measured_text_width = bounds.map(|b| (b.x1 - b.x0).max(0.0) as f32);
@@ -570,7 +578,7 @@ pub(super) fn evaluate_frame(
                 ActorFrameFact {
                     scene: part.scene.clone(),
                     label: item.label.clone(),
-                    opacity: Some(item.opacity),
+                    opacity: Some(effective_opacity),
                     bounds,
                     on_frame_fraction: raw_on_frame_fraction,
                     padded_on_frame_fraction,
@@ -580,9 +588,13 @@ pub(super) fn evaluate_frame(
                     text_max_width,
                     text_overflow,
                     measured_text_width,
-                    text_at_display: display_width.and_then(|width| {
-                        measure_display_text(part, item, bounds, width, dimensions.width)
-                    }),
+                    text_at_display: (effective_opacity > 0.01)
+                        .then(|| {
+                            display_width.and_then(|width| {
+                                measure_display_text(part, item, bounds, width, dimensions.width)
+                            })
+                        })
+                        .flatten(),
                     spatial: part.timeline.spatial_actor_box(&item.label, time_ms),
                 },
             );
@@ -751,6 +763,33 @@ fn track_product(
         cursor = world.hierarchy(current).parent;
     }
     opacity
+}
+
+fn space3d_ancestor_opacity(
+    timeline: &animatix::timeline::Timeline,
+    scene: &str,
+    by_actor: &BTreeMap<(String, String), ActorFrameFact>,
+    label: &str,
+    time_ms: u64,
+) -> f32 {
+    let world = timeline.world();
+    let Some(id) = world.get_id(label) else {
+        return 1.0;
+    };
+    let mut cursor = world.hierarchy(id).parent;
+    while let Some(ancestor_id) = cursor {
+        if world.actor_type(ancestor_id) == "Space3D" {
+            let Some(root_label) = world.label(ancestor_id) else {
+                return 1.0;
+            };
+            return by_actor
+                .get(&(scene.to_string(), root_label.to_string()))
+                .and_then(|frame| frame.opacity)
+                .unwrap_or_else(|| track_product(timeline, ancestor_id, time_ms));
+        }
+        cursor = world.hierarchy(ancestor_id).parent;
+    }
+    1.0
 }
 
 /// Fraction of `bounds` that lies inside the canvas (0 when bounds has no

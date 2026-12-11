@@ -9,7 +9,7 @@ use super::structural::{box_area, box_intersection_area};
 use crate::frame_source::Box2;
 use crate::review::facts::{ActorFact, ActorFrameFact, FrameFact, ReviewFacts};
 use crate::review::rule_meta::rule_severity;
-use crate::review::types::{FixHint, Persistence, RuleIssue};
+use crate::review::types::{FixHint, Persistence, RuleIssue, Severity};
 
 const MIN_OPACITY: f32 = 0.15;
 /// A caption must cover at least this much of its own area to be a conflict.
@@ -135,7 +135,11 @@ pub(crate) fn rule_spatial_clearance(facts: &ReviewFacts, out: &mut Vec<RuleIssu
     }
 
     let mut conflicts: Vec<Conflict> = best.into_values().collect();
-    conflicts.sort_by(|a, b| b.score.total_cmp(&a.score));
+    conflicts.sort_by(|a, b| {
+        let a_caption = a.kind == ConflictKind::Caption;
+        let b_caption = b.kind == ConflictKind::Caption;
+        b_caption.cmp(&a_caption).then_with(|| b.score.total_cmp(&a.score))
+    });
     for conflict in conflicts.into_iter().take(MAX_ISSUES) {
         push_conflict(facts, conflict, out);
     }
@@ -183,10 +187,10 @@ fn check_caption_silhouettes(
                         "time_s": text.time_s,
                     }),
                     message: format!(
-                        "2D caption `{}` covers {:.0}% of the projected 3D actor `{}`.",
+                        "2D caption `{}` overlaps projected 3D actor `{}` ({:.0}% of caption area).",
                         text.fact.label,
-                        ratio * 100.0,
-                        spatial.fact.label
+                        spatial.fact.label,
+                        ratio * 100.0
                     ),
                     suggestion: concat!(
                         "Keep captions in a band clear of the Space3D projection, move the ",
@@ -370,9 +374,14 @@ fn pair_key(a: &VisibleActor<'_>, b: &VisibleActor<'_>, kind: &'static str) -> C
 
 fn push_conflict(facts: &ReviewFacts, conflict: Conflict, out: &mut Vec<RuleIssue>) {
     let line = source_line(facts, &conflict.scene, &conflict.actor_a);
+    let severity = if conflict.kind == ConflictKind::Caption {
+        Severity::Warning
+    } else {
+        rule_severity("spatial.clearance")
+    };
     out.push(RuleIssue {
         rule_id: "spatial.clearance",
-        severity: rule_severity("spatial.clearance"),
+        severity,
         persistence: Persistence::Held,
         scene: Some(conflict.scene),
         time_s: Some(conflict.time_s),
@@ -395,4 +404,147 @@ fn push_conflict(facts: &ReviewFacts, conflict: Conflict, out: &mut Vec<RuleIssu
         waived_by: None,
         baseline_state: None,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::review::facts::TargetFacts;
+    use crate::review::types::TargetKind;
+    use animatix::timeline::{ActorCategory, SpatialActorBox};
+
+    fn spatial_actor(label: &str) -> ActorFact {
+        ActorFact {
+            scene: "main".into(),
+            label: label.into(),
+            source_line: Some(1),
+            parent: None,
+            ancestors: Vec::new(),
+            group_ancestors: Vec::new(),
+            stack_ancestors: Vec::new(),
+            effect_scope_ancestors: Vec::new(),
+            parent_is_stack: false,
+            max_effective_opacity: 1.0,
+            visual: true,
+            is_group_like: false,
+            category: ActorCategory::Shape,
+            is_text: false,
+            is_plot: false,
+            is_effect_scope: false,
+            is_callout: false,
+            is_legend: false,
+            is_non_content: false,
+            is_background: false,
+            in_stack: false,
+            in_space3d: true,
+        }
+    }
+
+    fn actor_frame(label: &str, bounds: Box2, spatial: bool) -> ActorFrameFact {
+        ActorFrameFact {
+            scene: "main".into(),
+            label: label.into(),
+            opacity: Some(1.0),
+            bounds: Some(bounds),
+            on_frame_fraction: 1.0,
+            padded_on_frame_fraction: 1.0,
+            draw_items: Some(1),
+            draw_commands: Some(1),
+            path_segments: None,
+            text_max_width: None,
+            text_overflow: None,
+            measured_text_width: None,
+            text_at_display: None,
+            spatial: spatial.then(|| SpatialActorBox {
+                space: "rig".into(),
+                kind: "box",
+                model_min: [-50.0, -50.0, -50.0],
+                model_max: [50.0, 50.0, 50.0],
+                camera_depth_min: 0.0,
+                camera_depth_max: 100.0,
+            }),
+        }
+    }
+
+    #[test]
+    fn caption_warning_survives_more_than_max_issues_penetrations() {
+        let mut actors = Vec::new();
+        let mut actor_frames = Vec::new();
+        for index in 0..9 {
+            let label = format!("solid{index:02}");
+            let x = index as f64 * 200.0;
+            let bounds = Box2::new(x, 500.0, x + 100.0, 600.0);
+            actors.push(spatial_actor(&label));
+            actor_frames.push(actor_frame(&label, bounds, true));
+        }
+
+        let caption_bounds = Box2::new(0.0, 500.0, 100.0, 600.0);
+        let caption = ActorFact {
+            scene: "main".into(),
+            label: "caption".into(),
+            source_line: Some(2),
+            parent: None,
+            ancestors: Vec::new(),
+            group_ancestors: Vec::new(),
+            stack_ancestors: Vec::new(),
+            effect_scope_ancestors: Vec::new(),
+            parent_is_stack: false,
+            max_effective_opacity: 1.0,
+            visual: true,
+            is_group_like: false,
+            category: ActorCategory::Text,
+            is_text: true,
+            is_plot: false,
+            is_effect_scope: false,
+            is_callout: false,
+            is_legend: false,
+            is_non_content: false,
+            is_background: false,
+            in_stack: false,
+            in_space3d: false,
+        };
+        actors.push(caption);
+        actor_frames.push(actor_frame("caption", caption_bounds, false));
+
+        let facts = ReviewFacts {
+            target: TargetFacts {
+                camera_shots: Vec::new(),
+                kind: TargetKind::SingleScene,
+                duration_s: 1.0,
+                width: 2000,
+                height: 1000,
+                scenes: Vec::new(),
+            },
+            display_width: None,
+            frames: vec![FrameFact {
+                camera_follow_points: None,
+                camera_follow_aim: None,
+                time_s: 0.0,
+                scene: "main".into(),
+                cast: actor_frames.len(),
+                ink_fraction: None,
+                state_digest: None,
+                actors: actor_frames,
+                draw_order: Vec::new(),
+            }],
+            probe_frames: Vec::new(),
+            actors,
+            actions: Vec::new(),
+            build_diagnostics: Vec::new(),
+            redundant_keyframes: Vec::new(),
+            has_modifier_programs: false,
+            render: None,
+            site_rest: None,
+        };
+
+        let mut out = Vec::new();
+        rule_spatial_clearance(&facts, &mut out);
+
+        assert_eq!(out.len(), MAX_ISSUES);
+        let caption = out
+            .iter()
+            .find(|issue| issue.evidence["kind"] == "overlay-silhouette")
+            .expect("caption warning must survive the issue cap");
+        assert_eq!(caption.severity, Severity::Warning);
+    }
 }

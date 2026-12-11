@@ -142,7 +142,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 `fast` 只依赖求值后的结构事实；`visual` 需要一次有效渲染；`deep` 还需要省略对象重绘的显隐/遮挡复核。
 
-*动态级别：`actor.clipped` 对文本/Plot 仍为 Warning，其余保持 Info；`text.overflow` 在 `overflow: visible` 时为 Warning，其余 Info。任何 finding 被 waiver 命中后都会降为 Info。*
+*动态级别：`actor.clipped` 对文本/Plot 仍为 Warning，其余保持 Info；`text.overflow` 在 `overflow: visible` 时为 Warning，其余 Info；`spatial.clearance` 对 2D caption 覆盖 3D 轮廓（`overlay-silhouette`）为 Warning，3D 实体穿插/共面深度（`solid-penetration` / `coplanar-depth`）保持 Info。任何 finding 被 waiver 命中后都会降为 Info。*
 
 *注意：`actor.opacity-never-positive` / `actor.reveal-missing` / `actor.never-on-frame` 会跳过背景层与 `for` 循环生成的子 actor（label 含 `__`）。*
 
