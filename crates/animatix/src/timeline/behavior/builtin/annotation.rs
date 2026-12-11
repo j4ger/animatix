@@ -13,7 +13,7 @@ use crate::primitives::{EvaluateCtx, RenderCommand, TextCompileCtx, sample_shape
 use crate::renderer::error::RenderError;
 use crate::renderer::text::TextKind;
 use crate::timeline::animation_track::{ConnectorEndpoint, ConnectorRouting};
-use crate::timeline::callout_geometry::derive_callout_geometry;
+use crate::timeline::callout_geometry::{derive_callout_geometry, place_direction};
 use crate::timeline::{TrackAccessor, Value, VelloPath};
 
 pub use crate::primitives::legend::{build_extra_legend, evaluate_legend};
@@ -110,18 +110,20 @@ pub fn evaluate_callout(
         },
         |label| !label.is_empty(),
     );
-    let mut label_at = geometry.label_at.get(ctx.time_ms, [0.0, 50.0]);
-
-    if let Some(overrides) = ctx.overrides
-        && let Some(Value::Vec2(la)) = overrides.get("label_at")
-    {
-        label_at = [la[0] as f32, la[1] as f32];
-    }
+    let override_label_at = ctx
+        .overrides
+        .and_then(|overrides| match overrides.get("label_at") {
+            Some(Value::Vec2(la)) => Some([la[0] as f32, la[1] as f32]),
+            _ => None,
+        });
+    let explicit_label_at = override_label_at.or_else(|| {
+        geometry
+            .label_at
+            .as_ref()
+            .map(|track| track.evaluate(ctx.time_ms))
+    });
 
     if has_label {
-        let offset_x = (to[0] + label_at[0]) as f64;
-        let offset_y = (to[1] + label_at[1]) as f64;
-
         if let Some(text_ctx) = text_ctx {
             let (paths, _) = evaluate_text_paths_with_content(
                 ctx,
@@ -130,6 +132,24 @@ pub fn evaluate_callout(
                 24.0,
                 label_override,
             )?;
+
+            let (offset_x, offset_y) = if let Some(label_at) = explicit_label_at {
+                ((to[0] + label_at[0]) as f64, (to[1] + label_at[1]) as f64)
+            } else if geom.is_targeted {
+                let dir = place_direction(geom.place);
+                let text_half = paths
+                    .iter()
+                    .map(|tp| tp.bounds)
+                    .reduce(|a, b| a.union(b))
+                    .map(|rect| [(rect.width() * 0.5) as f32, (rect.height() * 0.5) as f32])
+                    .unwrap_or([0.0, 12.0]);
+                (
+                    (from[0] + dir[0] * (text_half[0] + 10.0)) as f64,
+                    (from[1] + dir[1] * (text_half[1] + 10.0)) as f64,
+                )
+            } else {
+                ((to[0]) as f64, (to[1] + 50.0) as f64)
+            };
 
             let translated_paths: Vec<crate::renderer::types::TextPath> = paths
                 .iter()

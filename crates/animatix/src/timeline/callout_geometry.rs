@@ -339,7 +339,7 @@ fn attach_point(place: CalloutPlace, centre: [f32; 2], half: [f32; 2]) -> [f32; 
     }
 }
 
-fn place_direction(place: CalloutPlace) -> [f32; 2] {
+pub(crate) fn place_direction(place: CalloutPlace) -> [f32; 2] {
     match place {
         CalloutPlace::Top => [0.0, -1.0],
         CalloutPlace::Bottom => [0.0, 1.0],
