@@ -248,7 +248,7 @@ pub(crate) fn parse_property_value(
     crate::timeline::value_parser::parse_value(value_type, expr, env, diagnostics, subject)
 }
 
-pub(super) fn property_value_from_value(value: Value) -> Option<PropertyValue> {
+pub(crate) fn property_value_from_value(value: Value) -> Option<PropertyValue> {
     if matches!(value, Value::PropRef { .. }) {
         // A property reference is not assignable as a value.
         return None;

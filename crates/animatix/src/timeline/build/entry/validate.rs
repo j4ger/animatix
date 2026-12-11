@@ -659,6 +659,17 @@ pub(super) fn validate_duration_and_seam(
             }
         }
     }
+    // Scene variables animate outside actor property tracks: a timed
+    // assignment (`phase += pi [2s]`) that does not return to its start value
+    // jumps the same way on replay.
+    for (name, track) in &timeline.variable_tracks {
+        if track.keyframes.len() <= 1 && track.keyframes.keys().all(|time_ms| *time_ms == 0) {
+            continue;
+        }
+        if !track.wraps_at(end_ms) {
+            broken.push(format!("`{name}`"));
+        }
+    }
     if timeline.stats_used {
         for key in [
             "scene.stats.motion",

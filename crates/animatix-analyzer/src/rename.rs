@@ -90,6 +90,49 @@ fn non_renameable_role(kind: OccurrenceKind) -> Option<&'static str> {
     }
 }
 
+/// Whether a property-role occurrence is really a bare variable assignment
+/// target (`phase += pi`).
+///
+/// The parser cannot tell a scene variable from an actor's direct-assignment
+/// target when it records the single unindexed segment, so it marks both as
+/// [`OccurrenceKind::Property`]. A bare target is preceded by no dot and
+/// followed by an assignment operator; when its name resolves through the
+/// parser scope chain to a declared binding, renaming the binding must include
+/// this occurrence. A property segment (`box.size = ...`, `size: value`) fails
+/// the dot/operator check and stays rejected.
+fn bare_assignment_target_is_renameable(
+    occurrence: &Occurrence,
+    occurrences: &[Occurrence],
+    source: &str,
+) -> bool {
+    if occurrence.kind != OccurrenceKind::Property || occurrence.declaration {
+        return false;
+    }
+    let Some(before) = source.get(..occurrence.span.start) else {
+        return false;
+    };
+    if before.trim_end().ends_with('.') {
+        return false;
+    }
+    let Some(after) = source.get(occurrence.span.end..) else {
+        return false;
+    };
+    let after = after.trim_start();
+    let is_assignment = ["+=", "-=", "*=", ":=", "="].iter().any(|op| after.starts_with(op));
+    if !is_assignment {
+        return false;
+    }
+    let Some(scope) = crate::references::resolve_scope(occurrences, occurrence) else {
+        return false;
+    };
+    occurrences.iter().any(|candidate| {
+        candidate.declaration
+            && candidate.scope_id == Some(scope)
+            && candidate.name == occurrence.name
+            && non_renameable_role(candidate.kind).is_none()
+    })
+}
+
 /// Resolve a rename at `(line, col)`.
 ///
 /// Returns the ranges to rewrite, or a rejection explaining why the symbol
@@ -111,7 +154,9 @@ pub fn rename_at(
         return Err(RenameRejection::NotAnIdentifier);
     };
 
-    if let Some(role) = non_renameable_role(occurrence.kind) {
+    if let Some(role) = non_renameable_role(occurrence.kind)
+        && !bare_assignment_target_is_renameable(occurrence, occurrences, source)
+    {
         return Err(RenameRejection::NotRenameable { role });
     }
     let name = occurrence.name.clone();
@@ -200,6 +245,41 @@ outer = x
             matches!(err, RenameRejection::NotRenameable { role } if role.contains("function")),
             "unexpected rejection: {err:?}"
         );
+    }
+
+    #[test]
+    fn renames_scene_variable_from_bare_assignment_and_declaration() {
+        let source = r#"let phase = 0
+always {
+    out = phase
+}
+#1s
+phase += pi [2s]
+"#;
+        // From the `let` declaration: declaration + assignment LHS + `always` read.
+        let from_decl = rename(source, 0, 4).expect("let binding is renameable");
+        assert_eq!(from_decl.name, "phase");
+        assert_eq!(
+            from_decl.references.len(),
+            3,
+            "declaration, `phase += pi` target and the `always` read: {:?}",
+            from_decl.references
+        );
+
+        // The same rename must work from the bare assignment target.
+        let from_assign = rename(source, 5, 0).expect("bare assignment target is renameable");
+        assert_eq!(from_assign.references, from_decl.references);
+    }
+
+    #[test]
+    fn property_names_are_still_not_renameable() {
+        let source = "box: Rect, size: (10, 10)\n#0s\nbox.size = (20, 20)\n";
+        // On `size` inside the actor declaration (line 0, col 11).
+        let err = rename(source, 0, 11).expect_err("property names are not renameable");
+        assert!(matches!(err, RenameRejection::NotRenameable { .. }), "{err:?}");
+        // On `size` in the dotted assignment target (line 2, col 4).
+        let err = rename(source, 2, 4).expect_err("dotted property segments are not renameable");
+        assert!(matches!(err, RenameRejection::NotRenameable { .. }), "{err:?}");
     }
 
     #[test]
