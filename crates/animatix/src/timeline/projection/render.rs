@@ -231,7 +231,7 @@ impl Timeline {
             translucent: false,
             opacity_scopes: vec![],
             art_opacity: None,
-            light: settings.light,
+            light: root_sample.light_dir,
             raster_scale: scale,
             paint: vec![],
         };

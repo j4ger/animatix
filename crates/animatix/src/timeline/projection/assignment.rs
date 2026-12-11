@@ -134,10 +134,7 @@ impl Timeline {
                 },
             }
         };
-        let result = if matches!(
-            n,
-            "order" | "mount" | "double_sided" | "shade" | "light_dir" | "section_normal"
-        ) {
+        let result = if matches!(n, "order" | "mount" | "double_sided" | "shade") {
             Err(format!("{n} is a declaration property"))
         } else if yoyo && n.starts_with("view.") {
             match g.read(n, start) {

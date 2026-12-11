@@ -462,11 +462,11 @@ declare_property_descriptors! {
     "radius" => (Applicable::Actors(&["Sphere", "Ellipse", "Cylinder", "Tube"]), F32); F::SPATIAL_AI,
     "shade" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), String); F::INJECTABLE,
     "order" => (Applicable::Actors(&["Space3D"]), String); F::INJECTABLE,
-    "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3); F::INJECTABLE,
+    "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3); F::SPATIAL_AI,
     "double_sided" => (Applicable::Actors(&["Plane"]), Bool); F::INJECTABLE,
     // Dashed color used only for model-stroke spans hidden by opaque solids.
     "hidden_stroke" => (Applicable::Actors(&["Line", "Arrow", "PlotCurve"]), Vec4, Color); F::ASSIGNABLE_AI,
-    "section_normal" => (Applicable::Actors(&["Space3D", "Group"]), Generic, Vec3); F::INJECTABLE,
+    "section_normal" => (Applicable::Actors(&["Space3D", "Group"]), Generic, Vec3); F::SPATIAL_AI,
     "section_offset" => (Applicable::Actors(&["Space3D", "Group"]), F32); F::SPATIAL_AI,
 
     "texture" => (Applicable::Actors(&["Mesh3D"]), String),

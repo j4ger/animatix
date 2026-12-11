@@ -74,17 +74,17 @@ pub(super) fn gpu_clip_planes(
 }
 
 pub(super) fn section_planes(
-    geometry: &ProjectedGeometry,
+    _geometry: &ProjectedGeometry,
     sample: ModelSample,
     pose: Pose,
     camera: Camera,
     inherited: Option<Arc<[SectionPlane]>>,
 ) -> Option<Arc<[SectionPlane]>> {
-    let (Some(section), Some(offset)) = (&geometry.section, sample.section_offset) else {
+    let (Some(normal), Some(offset)) = (sample.section_normal, sample.section_offset) else {
         return inherited;
     };
     let mut sections = inherited.as_deref().map_or_else(Vec::new, <[_]>::to_vec);
-    sections.push(SectionPlane::from_local(section.normal, f64::from(offset), pose, camera));
+    sections.push(SectionPlane::from_local(normal, f64::from(offset), pose, camera));
     Some(sections.into())
 }
 
