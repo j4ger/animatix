@@ -10,11 +10,11 @@ fn preset_regions(preset: LayoutPreset) -> PresetRegions {
     match preset {
         LayoutPreset::Animate => PresetRegions {
             left: (LEFT_RATIO, LEFT_MIN, LEFT_MAX),
-            bottom: (0.14, 120.0, 150.0),
+            bottom: (0.08, 72.0, 150.0),
         },
         LayoutPreset::Code => PresetRegions {
             left: (0.14, 170.0, 290.0),
-            bottom: (0.12, 120.0, 140.0),
+            bottom: (0.08, 72.0, 140.0),
         },
     }
 }

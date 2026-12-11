@@ -155,6 +155,7 @@ fn project_ui(ctx: &mut SidebarContext<'_>, ui: &mut egui::Ui) {
             explorer_content_ui(
                 &mut ExplorerContext {
                     current_file: &ctx.document.file_path,
+                    workspace_root: ctx.workspace_root,
                     expanded_dirs: ctx.expanded_dirs,
                     file_tree: ctx.file_tree,
                     file_tree_revision: ctx.file_tree_revision,

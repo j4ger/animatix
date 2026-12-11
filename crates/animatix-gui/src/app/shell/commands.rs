@@ -64,6 +64,24 @@ impl GuiShell {
         self.preview_store.preview.status.clear();
     }
 
+    pub(crate) fn persist_app_state_on_exit(&mut self) {
+        self.persist_app_state_on_exit_at(&crate::app::persistence::app_state_path());
+    }
+
+    pub(crate) fn persist_app_state_on_exit_at(&mut self, app_state_path: &std::path::Path) {
+        if self.ui_store.view.welcome_open {
+            if !self.ui_store.view.preserve_app_state_on_exit {
+                crate::app::persistence::clear_app_state_at(app_state_path);
+            }
+        } else {
+            self.clear_owned_recovery_if_clean();
+            crate::app::persistence::save_app_state_at(
+                app_state_path,
+                &self.document_store.source.document.file_path,
+            );
+        }
+    }
+
     pub(crate) fn save_persistence(&self) {
         if let Some(parent) = self.workspace_store.persistence_path.parent()
             && let Err(e) = fs::create_dir_all(parent)

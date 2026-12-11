@@ -56,7 +56,7 @@ impl GuiShell {
             (screen.width() * 0.48).clamp(380.0, 560.0)
         };
         let width = width.min((screen.width() - sp.space_6).max(1.0));
-        let form_height = (screen.height() * 0.60).clamp(410.0, 580.0);
+        let form_height = self.export_form_height(ui, width);
         let height = if show_job {
             self.export_job_height(ui)
         } else {
@@ -103,6 +103,49 @@ impl GuiShell {
         {
             ctx.request_repaint();
         }
+    }
+
+    pub(super) fn export_form_height(&self, ui: &egui::Ui, dialog_width: f32) -> f32 {
+        let sp = crate::app::design_tokens::spatial::spatial(ui);
+        let row = sp.base.row_l;
+        let gap = sp.base.space_3;
+        let state = &self.export_store.export_state;
+        let chrome = sp.base.space_5 * 2.0
+            + row
+            + sp.base.space_4 * 2.0
+            + sp.base.component.pill_tab_height
+            + gap
+            + 54.0;
+        let shared_rows = 3;
+        let format_rows = match state.format {
+            ExportFormat::Image | ExportFormat::WebP => 1,
+            ExportFormat::Gif | ExportFormat::WebM => 2,
+            ExportFormat::Video | ExportFormat::Mov => 3,
+        };
+        let total_rows = shared_rows + format_rows + 1;
+        let mut settings_height = (total_rows as f32) * row
+            + ((total_rows - 1) as f32) * gap
+            + sp.base.space_1 * 2.0
+            + sp.base.space_5 * 2.0;
+        if dialog_width < 460.0 {
+            settings_height += row;
+        }
+        if state.format.is_motion() {
+            settings_height += sp.base.space_1;
+            if state.auto_duration {
+                settings_height += ui.text_style_height(&egui::TextStyle::Small) + gap;
+            }
+            if matches!(state.format, ExportFormat::Video | ExportFormat::Mov) {
+                settings_height += sp.base.space_1;
+            }
+        }
+        if self.document_store.source.document.is_composition() {
+            settings_height += sp.base.row_s + sp.base.space_2 + gap;
+        }
+        if state.output_path.is_empty() {
+            settings_height += ui.text_style_height(&egui::TextStyle::Small) + gap;
+        }
+        (chrome + settings_height + sp.base.space_2).ceil().clamp(340.0, 580.0)
     }
 
     fn export_form(&mut self, ui: &mut egui::Ui, dialog_rect: egui::Rect) {

@@ -1,3 +1,5 @@
+import {alertDialog} from '../lib/confirm-dialog';
+import {clientUi} from '../lib/client-ui';
 import {beforeLanguageSwitch} from '../lib/editor-transfer';
 import {languagePreference, themePreference} from '../lib/language';
 
@@ -45,7 +47,12 @@ if (root) {
     next.search = location.search;
     next.hash = location.hash;
     if (next.href !== location.href && !beforeLanguageSwitch()) {
-      alert(root.dataset.transferError);
+      const t = clientUi();
+      void alertDialog({
+        title: t('web-dialog-alert-title'),
+        message: root.dataset.transferError ?? '',
+        confirmLabel: t('web-dialog-ok'),
+      });
       return;
     }
     remember(languagePreference, language);

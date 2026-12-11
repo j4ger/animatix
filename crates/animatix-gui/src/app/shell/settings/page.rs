@@ -41,14 +41,30 @@ impl Section {
 
 impl GuiShell {
     pub(crate) fn settings_page_ui(&mut self, ui: &mut Ui) {
+        let prev_text_edit_id = egui::Id::unique("settings_prev_text_edit_focused");
+        let cleared_entry_focus = std::mem::take(&mut self.ui_store.view.settings_clear_focus);
+        if cleared_entry_focus {
+            ui.ctx().memory_mut(|m| {
+                if let Some(focused) = m.focused() {
+                    m.surrender_focus(focused);
+                }
+            });
+            ui.ctx().data_mut(|d| d.insert_temp(prev_text_edit_id, false));
+        }
         let theme = eparts::theme(ui);
         let section_id = egui::Id::unique("application_settings_section");
         let current = ui.ctx().data(|d| d.get_temp::<Section>(section_id)).unwrap_or_default();
         let mut section = current;
         let mut close = false;
         let recording = self.ui_store.recording_shortcut.is_some();
-        let focus_owns_escape =
-            ui.ctx().text_edit_focused() || eparts::widget::overlay::has_open_overlay(ui.ctx());
+        let modal_blocking =
+            self.ui_store.unsaved_changes.is_open || self.ui_store.recovery_prompt.is_open;
+        let was_text_edit_focused = !cleared_entry_focus
+            && ui.ctx().data(|d| d.get_temp::<bool>(prev_text_edit_id)).unwrap_or(false);
+        let focus_owns_escape = modal_blocking
+            || ui.ctx().text_edit_focused()
+            || was_text_edit_focused
+            || eparts::widget::overlay::has_open_overlay(ui.ctx());
         let escape = !focus_owns_escape
             && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         if escape && recording {
@@ -175,7 +191,11 @@ impl GuiShell {
         if close {
             self.ui_store.recording_shortcut = None;
             self.ui_store.view.settings_open = false;
+            ui.ctx().data_mut(|d| d.insert_temp(prev_text_edit_id, false));
             ui.ctx().request_repaint();
+        } else {
+            let text_focused_now = ui.ctx().text_edit_focused();
+            ui.ctx().data_mut(|d| d.insert_temp(prev_text_edit_id, text_focused_now));
         }
     }
 
@@ -329,5 +349,108 @@ mod tests {
             });
             output.textures_delta.clear();
         }
+    }
+
+    #[test]
+    fn settings_escape_dismissal_handles_focus_recording_and_overlays() {
+        let ctx = egui::Context::default();
+        crate::fonts::install_fonts(&ctx);
+        eparts::HostSetup::new(
+            eparts::Theme::dark(),
+            true,
+            eparts::Density::Default,
+            eparts::MotionPreference::Full,
+        )
+        .apply(&ctx);
+
+        let escape_event = || egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let input_with = |events| egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(960.0, 640.0))),
+            events,
+            ..Default::default()
+        };
+
+        // 1. Opening Settings while a TextEdit held focus still lets the first Escape close it.
+        let mut shell = GuiShell::load(std::path::PathBuf::from("settings-esc.amx"), false);
+        let mut buf = String::from("actor: Rect");
+        let mut text_id = egui::Id::NULL;
+        for step in 0..2 {
+            let mut out = ctx.run_ui(input_with(Vec::new()), |ui| {
+                let resp = ui.text_edit_singleline(&mut buf);
+                if step == 0 {
+                    resp.request_focus();
+                }
+                text_id = resp.id;
+            });
+            out.textures_delta.clear();
+        }
+        assert!(ctx.memory(|m| m.has_focus(text_id)));
+        assert!(ctx.text_edit_focused(), "precondition: TextEdit holds active focus");
+
+        shell.open_settings_page();
+        assert!(shell.ui_store.view.settings_open);
+        let mut out = ctx.run_ui(input_with(vec![escape_event()]), |ui| {
+            shell.settings_page_ui(ui);
+        });
+        out.textures_delta.clear();
+        assert!(
+            !shell.ui_store.view.settings_open,
+            "first Escape after opening Settings should close it despite prior text focus"
+        );
+
+        // 2. When recording a shortcut, Escape cancels recording without closing Settings.
+        shell.open_settings_page();
+        shell.ui_store.recording_shortcut = Some("Play / Pause".to_owned());
+        let mut out = ctx.run_ui(input_with(vec![escape_event()]), |ui| {
+            shell.settings_page_ui(ui);
+        });
+        out.textures_delta.clear();
+        assert!(shell.ui_store.view.settings_open);
+        assert!(shell.ui_store.recording_shortcut.is_none());
+
+        // 3. When a modal prompt inside Settings is open, Escape must not close Settings.
+        shell.ui_store.unsaved_changes.is_open = true;
+        let mut out = ctx.run_ui(input_with(vec![escape_event()]), |ui| {
+            shell.settings_page_ui(ui);
+        });
+        out.textures_delta.clear();
+        assert!(shell.ui_store.view.settings_open);
+        shell.ui_store.unsaved_changes.is_open = false;
+
+        // 4. When a focused text input owns focus inside Settings, the first Escape
+        //    only blurs the input and leaves Settings open; the next closes it.
+        let mut inner_buf = String::new();
+        for step in 0..2 {
+            let mut out = ctx.run_ui(input_with(Vec::new()), |ui| {
+                let resp = ui.text_edit_singleline(&mut inner_buf);
+                if step == 0 {
+                    resp.request_focus();
+                }
+                shell.settings_page_ui(ui);
+            });
+            out.textures_delta.clear();
+        }
+        assert!(ctx.text_edit_focused());
+        let mut out = ctx.run_ui(input_with(vec![escape_event()]), |ui| {
+            shell.settings_page_ui(ui);
+        });
+        out.textures_delta.clear();
+        assert!(
+            shell.ui_store.view.settings_open,
+            "first Escape should blur focused text edit rather than closing Settings"
+        );
+
+        // 5. Closing via Escape once focus is cleared works cleanly.
+        let mut out = ctx.run_ui(input_with(vec![escape_event()]), |ui| {
+            shell.settings_page_ui(ui);
+        });
+        out.textures_delta.clear();
+        assert!(!shell.ui_store.view.settings_open);
     }
 }

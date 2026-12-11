@@ -41,6 +41,8 @@ const clientKeys = [
   'web-client-error-capability',
   'web-client-error-resource',
   'web-client-error-version',
+  'web-client-export-checking',
+  'web-client-export-fix-errors',
   'web-client-hide-source',
   'web-player-graphics-unavailable',
   'web-client-pause',
@@ -58,7 +60,19 @@ const clientKeys = [
   'web-client-playground-confirm-replace',
   'web-client-replay',
   'web-client-retry',
+  'web-client-stage-compile-title',
+  'web-client-stage-gpu-hint',
+  'web-client-stage-gpu-title',
   'web-client-view-source',
+  'web-dialog-alert-title',
+  'web-dialog-cancel',
+  'web-dialog-confirm-leave',
+  'web-dialog-confirm-leave-title',
+  'web-dialog-confirm-reset',
+  'web-dialog-confirm-reset-title',
+  'web-dialog-confirm-switch',
+  'web-dialog-confirm-switch-title',
+  'web-dialog-ok',
 ];
 
 export function clientCatalog(language: Language) {

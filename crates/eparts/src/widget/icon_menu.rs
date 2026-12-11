@@ -28,14 +28,35 @@ pub fn icon_menu<R>(
     label: &str,
     contents: impl FnOnce(&mut Ui) -> R,
 ) -> Response {
-    let response = ui.add(Button::icon(icon).with_tooltip(label.to_owned()));
-    egui::Popup::menu(&response).accessible_name(label).show(contents);
+    let popup_id = ui.scope_id().with(("icon_menu_popup", icon, label));
+    let popup_open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    let button = if popup_open {
+        Button::icon(icon)
+    } else {
+        Button::icon(icon).with_tooltip(label.to_owned())
+    };
+    let response = ui.add(button);
+    if popup_open {
+        let accessible_label = label.to_owned();
+        let enabled = response.enabled();
+        response.widget_info(move || {
+            egui::WidgetInfo::labeled(egui::Role::Button, enabled, accessible_label.clone())
+        });
+    }
+    egui::Popup::menu(&response).id(popup_id).accessible_name(label).show(contents);
     response
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn has_text_shape(output: &egui::FullOutput, needle: &str) -> bool {
+        output.shapes.iter().any(|shape| match &shape.shape {
+            egui::Shape::Text(text) => text.galley.job.text == needle,
+            _ => false,
+        })
+    }
 
     fn click_output(render: impl Fn(&mut Ui) -> Response) -> egui::FullOutput {
         let context = egui::Context::default();
@@ -103,6 +124,93 @@ mod tests {
                 .events
                 .iter()
                 .any(|event| matches!(event, egui::output::OutputEvent::Clicked(_)))
+        );
+    }
+
+    #[test]
+    fn icon_menu_suppresses_trigger_tooltip_while_popup_is_open() {
+        let context = egui::Context::default();
+        let label = "Workspace layout";
+        let menu_item = "Review";
+        let render = |ui: &mut Ui| {
+            icon_menu(ui, egui_phosphor::regular::SQUARES_FOUR, label, |ui| {
+                ui.label(menu_item);
+            })
+        };
+
+        let screen_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(320.0, 200.0));
+        let mut center = egui::Pos2::ZERO;
+        let _ = crate::run_ui(
+            &context,
+            egui::RawInput {
+                screen_rect: Some(screen_rect),
+                time: Some(0.0),
+                ..Default::default()
+            },
+            |ui| {
+                center = render(ui).rect.center();
+            },
+        );
+
+        let hover_at = |time: f64| egui::RawInput {
+            screen_rect: Some(screen_rect),
+            time: Some(time),
+            events: vec![egui::Event::PointerMoved(center)],
+            ..Default::default()
+        };
+
+        // Hover past the 400ms delay while closed: tooltip is shown (two frames
+        // past the delay so egui's Area finishes its initial sizing pass).
+        let _ = crate::run_ui(&context, hover_at(0.1), |ui| {
+            render(ui);
+        });
+        let _ = crate::run_ui(&context, hover_at(0.6), |ui| {
+            render(ui);
+        });
+        let closed_hover = crate::run_ui(&context, hover_at(0.65), |ui| {
+            render(ui);
+        });
+        assert!(has_text_shape(&closed_hover, label), "tooltip should appear while closed");
+
+        // Click the trigger to open the popup.
+        let pointer_at = |time: f64, pressed: bool| egui::RawInput {
+            screen_rect: Some(screen_rect),
+            time: Some(time),
+            events: vec![
+                egui::Event::PointerMoved(center),
+                egui::Event::PointerButton {
+                    pos: center,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            ..Default::default()
+        };
+        let _ = crate::run_ui(&context, pointer_at(0.7, true), |ui| {
+            render(ui);
+        });
+        let _ = crate::run_ui(&context, pointer_at(0.75, false), |ui| {
+            render(ui);
+        });
+
+        // Hovering the trigger while the popup is open must not paint the tooltip.
+        let open_hover_immediate = crate::run_ui(&context, hover_at(0.8), |ui| {
+            render(ui);
+        });
+        assert!(has_text_shape(&open_hover_immediate, menu_item), "menu popup should be open");
+        assert!(
+            !has_text_shape(&open_hover_immediate, label),
+            "trigger tooltip must not render while menu is open"
+        );
+
+        let open_hover_delayed = crate::run_ui(&context, hover_at(1.4), |ui| {
+            render(ui);
+        });
+        assert!(has_text_shape(&open_hover_delayed, menu_item), "menu popup should stay open");
+        assert!(
+            !has_text_shape(&open_hover_delayed, label),
+            "trigger tooltip must stay suppressed past delay while menu is open"
         );
     }
 }

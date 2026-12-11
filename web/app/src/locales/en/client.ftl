@@ -47,3 +47,19 @@ web-client-export-nonportable = This dependency cannot be moved into a portable 
 web-client-export-failed = Could not package all dependencies. You can still download the source.
 web-client-export-file-list = Files to keep with the scene ({ $count })
 web-client-export-downloaded = Download started: { $filename }
+web-client-export-fix-errors = Fix build errors before exporting the project ZIP
+web-client-export-checking = Checking source and imports…
+
+web-client-stage-gpu-title = Live preview unavailable
+web-client-stage-gpu-hint = You can keep editing the AMX source, inspect diagnostics, and export your project.
+web-client-stage-compile-title = Scene could not load
+
+web-dialog-cancel = Cancel
+web-dialog-ok = OK
+web-dialog-confirm-reset-title = Restore original source
+web-dialog-confirm-reset = Restore
+web-dialog-confirm-switch-title = Replace unsaved edits
+web-dialog-confirm-switch = Switch scene
+web-dialog-confirm-leave-title = Leave Playground
+web-dialog-confirm-leave = Leave page
+web-dialog-alert-title = Could not switch language

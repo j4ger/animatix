@@ -123,6 +123,7 @@ pub(crate) fn apply_loaded_document(
         ));
     }
     ui_store.view.welcome_open = false;
+    ui_store.view.preserve_app_state_on_exit = false;
     save_app_state(&path);
     ui_store.recent_files = crate::app::persistence::load_recent_files();
 }

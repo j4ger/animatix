@@ -9,12 +9,7 @@ impl eframe::App for AnimatixApp {
 
     fn on_exit(&mut self) {
         self.shell.save_persistence();
-        if self.shell.ui_store.view.welcome_open {
-            clear_app_state();
-        } else {
-            self.shell.clear_owned_recovery_if_clean();
-            save_app_state(&self.shell.document_store.source.document.file_path);
-        }
+        self.shell.persist_app_state_on_exit();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {

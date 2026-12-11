@@ -1,5 +1,6 @@
 import type {SourceProject} from '../lib/project-download';
 import type {SourceDependencies} from '../lib/portable-source';
+import {isGraphicsBackendError} from '../../../embed/src/player/errors.js';
 import {playbackError, readableError, type PlayerDiagnostic} from '../lib/errors';
 import {withTimeout} from '../lib/requests';
 import {clientUi} from '../lib/client-ui';
@@ -7,6 +8,8 @@ import type {SourceSdk} from '../lib/source-highlight';
 import type {TimelineMarker} from '../../../embed/src/player/timeline.js';
 
 const t = clientUi();
+
+export type PlayerState = 'loading' | 'ready' | 'gpu-unavailable' | 'compile-error';
 
 type Player = HTMLElement & {
   readonly time: number;
@@ -57,12 +60,24 @@ export function loadPlayer(shell: HTMLElement): Promise<Player> {
   return operation;
 }
 
+export function setPlayerState(shell: HTMLElement, state?: PlayerState) {
+  if (state) shell.dataset.playerState = state;
+  else delete shell.dataset.playerState;
+
+  const idle = shell.querySelector<HTMLElement>('[data-stage-idle]');
+  const stageError = shell.querySelector<HTMLElement>('[data-stage-error]');
+  const isError = state === 'gpu-unavailable' || state === 'compile-error';
+  if (idle) idle.hidden = isError || state === 'ready';
+  if (stageError && !isError) stageError.hidden = true;
+}
+
 export function resetPlayer(shell: HTMLElement) {
   const player = shell.querySelector<Player>('amx-player');
   player?.destroy();
   player?.remove();
   shell.querySelector<HTMLElement>('.scene-placeholder')!.hidden = false;
   shell.querySelector('.scene-status')!.textContent = '';
+  setPlayerState(shell, undefined);
 }
 
 export function closeRecording(shell: HTMLElement) {
@@ -74,10 +89,37 @@ export function closeRecording(shell: HTMLElement) {
   shell.querySelector<HTMLElement>('.scene-surface')!.hidden = false;
 }
 
+export function isGpuUnavailableError(error: unknown): boolean {
+  const kind = error && typeof error === 'object' && 'kind' in error ? (error as {kind?: unknown}).kind : undefined;
+  if (kind === 'capability') return true;
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return isGraphicsBackendError(message);
+}
+
+export function showStageError(shell: HTMLElement, state: 'gpu-unavailable' | 'compile-error', detailText: string) {
+  setPlayerState(shell, state);
+  const stageError = shell.querySelector<HTMLElement>('[data-stage-error]');
+  if (!stageError) return;
+  const title = stageError.querySelector<HTMLElement>('[data-stage-error-title]');
+  const detail = stageError.querySelector<HTMLElement>('[data-stage-error-detail]');
+  if (title) {
+    title.textContent = t(state === 'gpu-unavailable' ? 'web-client-stage-gpu-title' : 'web-client-stage-compile-title');
+  }
+  if (detail) {
+    detail.textContent = state === 'gpu-unavailable'
+      ? `${detailText} ${t('web-client-stage-gpu-hint')}`
+      : detailText;
+  }
+  stageError.hidden = false;
+}
+
 export function showPlaybackFailure(shell: HTMLElement, error: unknown) {
   const fallback = shell.querySelector<HTMLElement>('.scene-fallback');
   if (fallback) fallback.hidden = false;
-  shell.querySelector('.scene-status')!.textContent = t('web-client-player-unavailable') + ' ' + readableError(error, t);
+  const detail = readableError(error, t);
+  const state: 'gpu-unavailable' | 'compile-error' = isGpuUnavailableError(error) ? 'gpu-unavailable' : 'compile-error';
+  showStageError(shell, state, detail);
+  shell.querySelector('.scene-status')!.textContent = t('web-client-player-unavailable') + ' ' + detail;
 }
 
 async function createPlayer(shell: HTMLElement): Promise<Player> {
@@ -89,6 +131,7 @@ async function createPlayer(shell: HTMLElement): Promise<Player> {
   const status = shell.querySelector<HTMLElement>('.scene-status')!;
   const listeners = new AbortController();
   let player: Player | undefined;
+  setPlayerState(shell, 'loading');
   surface.setAttribute('aria-busy', 'true');
   status.textContent = t('web-client-player-loading');
   try {
@@ -130,12 +173,16 @@ async function createPlayer(shell: HTMLElement): Promise<Player> {
       throw err;
     });
 
+    setPlayerState(shell, 'ready');
     shell.querySelector<HTMLElement>('.scene-placeholder')!.hidden = true;
     status.textContent = '';
     return player;
   } catch (error) {
     if (player) resetPlayer(shell);
-    else status.textContent = '';
+    else {
+      status.textContent = '';
+      setPlayerState(shell, undefined);
+    }
     throw error;
   } finally {
     listeners.abort();

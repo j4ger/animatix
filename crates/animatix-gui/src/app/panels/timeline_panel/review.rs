@@ -16,12 +16,10 @@ pub(crate) fn toolbar(
     preview: &mut PreviewPaneState,
     markers: &[TimingMarker],
     commands: &mut ActionQueue,
-    id: egui::Id,
     size: eparts::Size,
     source_current: bool,
-) -> bool {
-    let debug_id = id.with("review_debug_tracks");
-    let mut debug = ui.data(|d| d.get_temp::<bool>(debug_id)).unwrap_or(false);
+    tracks_expanded: &mut bool,
+) {
     ui.horizontal(|ui| {
         markers::marker_menu(ui, markers, commands, size, source_current);
         let current = preview.playback.current_time_s();
@@ -72,20 +70,24 @@ pub(crate) fn toolbar(
             preview.playback.loop_start_s = None;
             preview.playback.loop_end_s = None;
         }
+        let tracks_tip = if *tracks_expanded {
+            text(ui, "gui-timeline-hide-tracks")
+        } else {
+            text(ui, "gui-timeline-show-tracks")
+        };
         if ui
             .add(
-                Button::icon(egui_phosphor::regular::SLIDERS_HORIZONTAL)
+                Button::ghost(text(ui, "gui-timeline-tracks"))
+                    .with_icon(egui_phosphor::regular::SLIDERS_HORIZONTAL)
                     .with_size(size)
-                    .with_tooltip(text(ui, "gui-timeline-show-tracks"))
-                    .active(debug),
+                    .with_tooltip(tracks_tip)
+                    .active(*tracks_expanded),
             )
             .clicked()
         {
-            debug = !debug;
+            *tracks_expanded = !*tracks_expanded;
         }
     });
-    ui.data_mut(|d| d.insert_temp(debug_id, debug));
-    debug
 }
 
 fn adjacent_marker(markers: &[TimingMarker], time: f64, forward: bool) -> Option<&TimingMarker> {

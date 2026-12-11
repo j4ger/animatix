@@ -2,6 +2,50 @@ use super::*;
 use crate::app::i18n::StatusText;
 use crate::app::*;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum InitialLoadSource {
+    Cli(PathBuf),
+    Recent(PathBuf),
+    Welcome,
+}
+
+/// Resolve a CLI path relative to the current working directory.
+///
+/// Canonicalizes when the target exists so symlinks and `..` collapse; when the
+/// target is missing or unreadable, keeps a clean lexically normalized absolute
+/// path so error notices display an unambiguous location.
+pub(crate) fn resolve_cli_path(path: PathBuf) -> PathBuf {
+    let abs = std::path::absolute(&path).unwrap_or(path);
+    match std::fs::canonicalize(&abs) {
+        Ok(canonical) => canonical,
+        Err(_) => clean_path_lexically(&abs),
+    }
+}
+
+fn clean_path_lexically(path: &Path) -> PathBuf {
+    use std::path::Component;
+
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {},
+            Component::ParentDir => {
+                if !matches!(
+                    out.components().next_back(),
+                    Some(Component::RootDir | Component::Prefix(_))
+                ) && out.file_name().is_some()
+                {
+                    out.pop();
+                } else if !out.has_root() {
+                    out.push(component.as_os_str());
+                }
+            },
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
 impl GuiShell {
     pub(crate) fn check_hot_reload(&mut self, app_time: Instant) {
         let source = &mut self.document_store.source;
@@ -74,7 +118,22 @@ impl GuiShell {
         self.preview_store.pending_rebuild_at = Some(at);
     }
 
+    #[cfg(test)]
     pub(crate) fn load(initial_path: PathBuf, show_welcome: bool) -> Self {
+        let source = if show_welcome {
+            InitialLoadSource::Welcome
+        } else {
+            InitialLoadSource::Recent(initial_path)
+        };
+        Self::load_with_source(source)
+    }
+
+    pub(crate) fn load_with_source(source: InitialLoadSource) -> Self {
+        let (initial_path, is_cli, show_welcome) = match source {
+            InitialLoadSource::Cli(path) => (resolve_cli_path(path), true, false),
+            InitialLoadSource::Recent(path) => (path, false, false),
+            InitialLoadSource::Welcome => (default_file_path(), false, true),
+        };
         let workspace_root = workspace_root_for(&initial_path);
         let persistence_path = persistence_path();
         let persistence = load_workspace_persistence(&persistence_path);
@@ -90,10 +149,10 @@ impl GuiShell {
         );
         let entry_observation =
             (!show_welcome).then(|| animatix_syntax::module::DiskSource::capture(&initial_path));
-        let (mut document, error, is_welcome) = if show_welcome {
+        let (mut document, error, is_welcome, cli_open_error) = if show_welcome {
             // No recent file persisted — show welcome screen
             let doc = DocumentSession::from_error(initial_path.clone());
-            (doc, None, true)
+            (doc, None, true, None)
         } else {
             let context = plugin_manager.context();
             let manifest = plugin_manager.manifest();
@@ -105,12 +164,19 @@ impl GuiShell {
             ) {
                 Ok(document) => {
                     let error = document.last_rebuild_error.clone();
-                    (document, error, false)
+                    (document, error, false, None)
                 },
                 Err(error) => {
-                    // Persisted file missing/deleted — fall back to welcome
+                    let status_detail = error.to_string();
+                    let cli_error = is_cli.then(|| {
+                        let concise_detail = match &error {
+                            crate::error::GuiError::Io { source, .. } => source.to_string(),
+                            _ => status_detail.clone(),
+                        };
+                        (initial_path.clone(), concise_detail)
+                    });
                     let doc = DocumentSession::from_error(initial_path.clone());
-                    (doc, Some(error.to_string()), true)
+                    (doc, Some(status_detail), true, cli_error)
                 },
             }
         };
@@ -148,6 +214,7 @@ impl GuiShell {
         }
         ui_store.recent_files = crate::app::persistence::load_recent_files();
         ui_store.view.welcome_open = is_welcome;
+        ui_store.view.preserve_app_state_on_exit = cli_open_error.is_some();
 
         // Apply persisted settings
         if let Some(s) = persistence.as_ref().and_then(|p| p.settings.as_ref()) {
@@ -218,6 +285,21 @@ impl GuiShell {
             .request_file_tree(shell.document_store.source.file_path(), false);
         if let Some(s) = persistence.as_ref().and_then(|p| p.settings.as_ref()) {
             shell.document_store.history.undo_limit = s.undo_limit;
+        }
+
+        if let Some((failed_path, detail)) = cli_open_error {
+            let status = StatusText::message(
+                "gui-cli-open-failed",
+                [
+                    ("path", failed_path.display().to_string()),
+                    ("detail", detail),
+                ],
+            );
+            let message = status.display(shell.ui_store.view.language).into_owned();
+            shell.preview_store.preview.set_status_error(status);
+            let mut toast = Toast::error(message);
+            toast.duration = std::time::Duration::from_secs(8);
+            shell.ui_store.toasts.push(toast);
         }
 
         if let Some(message) = shell.plugin_manager.snapshot().issue_summary() {

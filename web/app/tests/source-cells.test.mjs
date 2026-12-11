@@ -27,3 +27,47 @@ test('named cues stay in the time header’s cell', () => {
     {start: 0, end: 3, next: 4, keyframe: true},
   ]);
 });
+
+test('syntax errors in an earlier block keep subsequent #1s and #>0.5s headers grouped as distinct cells', () => {
+  const source = '#0s\n  dot.at = "\n\n#1s\n  dot.opacity = 1\n\n#>0.5s\n  dot.opacity = 0\n';
+  const badQuote = source.indexOf('"');
+  // Simulate lexical/failed-parse ranges where only the unterminated string is marked and semantic keyframes are absent.
+  const ranges = [[badQuote, badQuote + 1, 'string']];
+  assert.deepEqual(sourceCells(source.split('\n'), ranges), [
+    {start: 0, end: 2, next: 3, keyframe: true},
+    {start: 3, end: 5, next: 6, keyframe: true},
+    {start: 6, end: 8, next: 9, keyframe: true},
+  ]);
+});
+
+test('recovery ignores #cue directives, // comments, #hex colors, and multiline $$...$$ strings', () => {
+  const source = [
+    'let formula = $$',
+    '#4s',
+    '$$',
+    '// #2s',
+    'let tint = #ffad08',
+    '#ffad08',
+    '#1s',
+    '#cue:start',
+    '  dot.color = #ffad08',
+    '',
+    '# SceneA',
+    '  dot.opacity = 1',
+  ].join('\n');
+  const mathStart = source.indexOf('$$');
+  const mathEnd = source.indexOf('$$', mathStart + 2) + 2;
+  const commentStart = source.indexOf('// #2s');
+  const commentEnd = commentStart + '// #2s'.length;
+  const hexStart = source.indexOf('#ffad08');
+  const ranges = [
+    [mathStart, mathEnd, 'string'],
+    [commentStart, commentEnd, 'comment'],
+    [hexStart, hexStart + 7, 'number'],
+  ];
+  assert.deepEqual(sourceCells(source.split('\n'), ranges), [
+    {start: 0, end: 6, next: 6, keyframe: false},
+    {start: 6, end: 9, next: 10, keyframe: true},
+    {start: 10, end: 12, next: 12, keyframe: true},
+  ]);
+});

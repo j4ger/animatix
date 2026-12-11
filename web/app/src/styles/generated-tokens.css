@@ -1,0 +1,30 @@
+/* Generated from design/editor-theme.json by `cargo xtask sync-theme`. Do not edit by hand. */
+:root {
+  --bg: light-dark(#f8f6f0, #090b0f);
+  --panel: light-dark(#fcfbf7, #0d1118);
+  --surface: light-dark(#efece3, #11151d);
+  --raised: light-dark(#f4f1e8, #161b26);
+  --ink: light-dark(#141820, #f5f2eb);
+  --muted: light-dark(#525d6e, #98a2b3);
+  --line: light-dark(rgba(20, 24, 32, 0.12), rgba(255, 255, 255, 0.09));
+  --edge: light-dark(rgba(20, 24, 32, 0.22), rgba(255, 255, 255, 0.16));
+  --accent: light-dark(#b86b00, #ffad08);
+  --accent-2: light-dark(#007c85, #00cdd6);
+  --on-accent: light-dark(#ffffff, #090b0f);
+  --error-text: light-dark(#a62c1c, #ffb6a6);
+  --error-surface: light-dark(#f9e5e2, #361d1c);
+  --warning-text: light-dark(#88600f, #f0bf68);
+  --syntax-keyframe: light-dark(#b86b00, #ffad08);
+  --syntax-cue: light-dark(#80601b, #e9d184);
+  --syntax-keyword: light-dark(#7e3387, #d8aff1);
+  --syntax-type: light-dark(#135c75, #92d8ed);
+  --syntax-property: light-dark(#504aa0, #b9b8f1);
+  --syntax-parameter: light-dark(#865020, #f7c48e);
+  --syntax-function: light-dark(#604091, #d5abfd);
+  --syntax-label: light-dark(#234e9c, #9bbcff);
+  --syntax-string: light-dark(#456318, #c7dc97);
+  --syntax-number: light-dark(#985123, #efbd89);
+  --syntax-enum-member: light-dark(#843656, #f6a8ca);
+  --syntax-modifier: light-dark(#18674a, #8cd4b3);
+  --syntax-comment: light-dark(#525d6e, #98a2b3);
+}

@@ -2,22 +2,24 @@
 import Page from '../layouts/Page.astro';
 import EditableScene from '../components/EditableScene.astro';
 import {sceneUrl} from '../lib/content';
-import {firstSceneId, playgroundScenes} from '../lib/scene-catalog';
+import {firstSceneId, playgroundSceneGroups} from '../lib/scene-catalog';
 import {pageLanguage} from '../lib/language';
 import {ui} from '../lib/ui';
 const language = pageLanguage(Astro.currentLocale);
 const labels = ui(language);
 const {t, playground} = labels;
-const choices = playgroundScenes(language);
+const groups = playgroundSceneGroups(language);
 ---
-<Page title={playground} wide>
+<Page title={playground} wide workspace>
   <h1 class="play-heading">{playground}</h1>
   <div class="playground" data-playground>
     <EditableScene id={firstSceneId} title={t('web-your-scene')} workspace download>
       <label slot="chooser" class="sample-chooser">
         {t('web-scene')}
-        <select id="scene-choice" disabled>{choices.map(x =>
-          <option value={x.id} data-source={sceneUrl(x.id)} selected={x.id === firstSceneId}>{x.title}</option>
+        <select id="scene-choice" disabled>{groups.map(group =>
+          <optgroup label={group.label}>{group.scenes.map(x =>
+            <option value={x.id} data-source={sceneUrl(x.id)} selected={x.id === firstSceneId}>{x.title}</option>
+          )}</optgroup>
         )}</select>
       </label>
     </EditableScene>

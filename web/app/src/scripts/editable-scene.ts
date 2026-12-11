@@ -1,4 +1,5 @@
-import {bindRecording, closeRecording, loadPlayer, loadPlayerModule, resetPlayer, showPlaybackFailure, type CheckedSourceProject} from './scene';
+import {bindRecording, closeRecording, loadPlayer, loadPlayerModule, resetPlayer, showPlaybackFailure, showStageError, type CheckedSourceProject} from './scene';
+import {confirmDialog} from '../lib/confirm-dialog';
 import {diagnosticsFrom, readableError, type PlayerDiagnostic} from '../lib/errors';
 import {bindEditorDiagnostics} from '../lib/editor-diagnostics';
 import {draftSelection, takeEditorTransfer, transferEditor, type EditorDraft} from '../lib/editor-transfer';
@@ -59,6 +60,10 @@ function bindEditableScene(sample: HTMLElement) {
   const exportStatus = exportPanel?.querySelector<HTMLElement>('[data-source-export-status]');
   const exportFiles = exportPanel?.querySelector<HTMLDetailsElement>('[data-source-export-files]');
   const projectDownload = sample.querySelector<HTMLButtonElement>('[data-project-download]');
+  const projectDownloadWrap = projectDownload?.closest<HTMLElement>('[data-project-download-tip]');
+  const collapsedErrors = sample.querySelector<HTMLButtonElement>('[data-collapsed-errors]');
+  const stageRetry = shell.querySelector<HTMLButtonElement>('[data-stage-retry]');
+  const stageOpenSource = shell.querySelector<HTMLButtonElement>('[data-stage-open-source]');
   const filename = sample.querySelector<HTMLElement>('[data-scene-filename]')!;
   const mount = shell.querySelector<HTMLElement>('.scene-mount')!;
   const diagnostics = panel.querySelector<HTMLDetailsElement>('.source-diagnostics')!;
@@ -95,6 +100,7 @@ function bindEditableScene(sample: HTMLElement) {
   let downloadUrl: string | undefined;
   let projectExport: {controller: AbortController; source: string; path: string} | undefined;
   let projectMessage: {source: string; path: string; message: string} | undefined;
+  let currentErrorCount = 0;
   const hasUnsaved = () => editor.value !== original && editor.value !== savedCopy;
   const signalInteraction = () => sample.dispatchEvent(new Event('scene-interaction'));
   const signalDocument = () => sample.dispatchEvent(new Event('scene-document'));
@@ -146,6 +152,7 @@ function bindEditableScene(sample: HTMLElement) {
     if (!id || reading) {
       download.removeAttribute('href');
       if (projectDownload) projectDownload.disabled = true;
+      syncProjectDownloadTip(t('web-client-export-checking'));
       updateExportNotice([]);
       return;
     }
@@ -164,14 +171,45 @@ function bindEditableScene(sample: HTMLElement) {
       source, bundle, new URL(path, document.baseURI).href, portable !== source,
     ) : [];
     if (projectDownload) projectDownload.disabled = !checked || !(draft || player?.sourceProject) || !!projectExport;
-    updateExportNotice(files, !checked);
+    const disabledReason = disabledProjectReason(source, checked, draft);
+    syncProjectDownloadTip(disabledReason);
+    updateExportNotice(files, !checked, disabledReason);
   }
 
-  function updateExportNotice(files: string[], unverified = false) {
+  function syncProjectDownloadTip(reason?: string) {
+    if (!projectDownloadWrap) return;
+    if (reason) {
+      projectDownloadWrap.title = reason;
+      projectDownloadWrap.setAttribute('aria-label', reason);
+      projectDownloadWrap.setAttribute('data-disabled', '');
+    } else {
+      projectDownloadWrap.removeAttribute('title');
+      projectDownloadWrap.removeAttribute('aria-label');
+      projectDownloadWrap.removeAttribute('data-disabled');
+    }
+  }
+
+  function disabledProjectReason(
+    source: string,
+    checked: boolean,
+    draft: CheckedSourceProject | undefined,
+  ): string | undefined {
+    if (!projectDownload || !projectDownload.disabled) return undefined;
+    if (projectExport) return t('web-client-export-packing');
+    if (failedSource !== undefined && source === failedSource) return t('web-client-export-fix-errors');
+    if (reading || !id || busy || draftCheck || buildTimer !== undefined || buildPending
+      || (source !== compiled && (Boolean(player) || (workspace && problem)))) {
+      return t('web-client-export-checking');
+    }
+    if (checked && !(draft || player?.sourceProject)) return t('web-client-export-unsupported');
+    return t('web-client-export-unverified');
+  }
+
+  function updateExportNotice(files: string[], unverified = false, disabledReason?: string) {
     if (!exportPanel || !exportNote || !exportFiles || !exportStatus) return;
     const canDownload = download!.hasAttribute('href');
     exportNote.textContent = !canDownload ? '' : unverified
-      ? t('web-client-export-unverified')
+      ? (disabledReason ?? t('web-client-export-unverified'))
       : !player?.sourceProject && !currentCheckedDraft() ? t('web-client-export-unsupported') : '';
     exportFiles.hidden = !canDownload || !files.length;
     if (exportFiles.hidden) exportFiles.open = false;
@@ -281,6 +319,7 @@ function bindEditableScene(sample: HTMLElement) {
 
   function updateControls() {
     controls.disabled = busy || reading;
+    if (stageRetry) stageRetry.disabled = busy || reading;
     slider.disabled = busy || reading || !player;
     if (replayEdit) replayEdit.hidden = busy || reading || !player || editor.value !== compiled || compiled === canonical;
     reset.disabled = reading || !id || (editor.value === original && compiled === original);
@@ -333,6 +372,20 @@ function bindEditableScene(sample: HTMLElement) {
     if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) editor.scrollIntoView({block: 'nearest'});
   }
 
+  function syncDiagnosticBadges() {
+    currentErrorCount = diagnostics.querySelectorAll('.diagnostic[data-severity="error"]').length;
+    const warningCount = diagnostics.querySelectorAll('.diagnostic[data-severity="warning"]').length;
+    if (currentErrorCount > 0) diagnosticCounts.dataset.severity = 'error';
+    else if (warningCount > 0) diagnosticCounts.dataset.severity = 'warning';
+    else diagnosticCounts.removeAttribute('data-severity');
+    if (collapsedErrors) {
+      collapsedErrors.hidden = !panel.hidden || currentErrorCount === 0;
+      collapsedErrors.textContent = currentErrorCount > 0
+        ? t('web-client-diagnostic-count-error', {count: currentErrorCount})
+        : '';
+    }
+  }
+
   function renderDiagnostics() {
     if (!player || editor.value !== compiled || editor.value === failedSource) return;
     diagnostics.removeAttribute('data-pending');
@@ -342,6 +395,7 @@ function bindEditableScene(sample: HTMLElement) {
         scene, diagnostic, phase: 'render' as const,
       })),
     ]);
+    syncDiagnosticBadges();
   }
 
   function clearDiagnostics() {
@@ -350,6 +404,7 @@ function bindEditableScene(sample: HTMLElement) {
     showProblems([]);
     diagnostics.setAttribute('data-pending', '');
     diagnosticCounts.textContent = t(player || (workspace && problem) ? 'web-client-diagnostics-checking' : 'web-client-diagnostics-unchecked');
+    syncDiagnosticBadges();
   }
 
   function showDiagnostics(error: unknown, retained: boolean) {
@@ -359,6 +414,7 @@ function bindEditableScene(sample: HTMLElement) {
     const fallback = (workspace ? t('web-client-editor-build-failed') + ' ' : '') + readableError(error, t);
     status.textContent = retained && items.length ? t('web-client-editor-preview-retained') : fallback;
     showProblems(items.map(diagnostic => ({diagnostic})), Boolean(items.length));
+    syncDiagnosticBadges();
     updateDownload();
     if (!items.length) diagnosticCounts.textContent = t('web-client-diagnostics-unchecked');
   }
@@ -386,6 +442,8 @@ function bindEditableScene(sample: HTMLElement) {
     sample.toggleAttribute('data-source-open', open);
     inspect.setAttribute('aria-expanded', String(open));
     inspect.querySelector('span')!.textContent = open ? t('web-client-hide-source') : t('web-client-view-source');
+    if (stageOpenSource) stageOpenSource.hidden = open;
+    syncDiagnosticBadges();
     if (!interactive) return;
     if (open) {
       highlight.sync();
@@ -409,6 +467,7 @@ function bindEditableScene(sample: HTMLElement) {
       showProblems([]);
       diagnostics.removeAttribute('data-pending');
       diagnosticCounts.textContent = t('web-client-diagnostics-unchecked');
+      syncDiagnosticBadges();
     }
     problem = true;
     projectExport?.controller.abort();
@@ -541,6 +600,7 @@ function bindEditableScene(sample: HTMLElement) {
       status.textContent = '';
       diagnostics.removeAttribute('data-pending');
       showProblems(result.diagnostics.map(diagnostic => ({diagnostic})));
+      syncDiagnosticBadges();
     } catch (error) {
       if (current()) {
         if (checkedDraft?.source === source && checkedDraft.path === path) checkedDraft = undefined;
@@ -607,6 +667,7 @@ function bindEditableScene(sample: HTMLElement) {
   function sourceError(error: unknown) {
     const message = t('web-client-editor-source-failed') + ' ' + readableError(error, t);
     shell.querySelector('.scene-status')!.textContent = message;
+    showStageError(shell, 'compile-error', message);
     if (!id) problem = true;
     paint();
     setReading(false);
@@ -684,8 +745,17 @@ function bindEditableScene(sample: HTMLElement) {
     seek(0);
     play();
   });
-  reset.addEventListener('click', () => {
-    if (workspace && hasUnsaved() && !confirm(t('web-client-editor-confirm-reset'))) return;
+  reset.addEventListener('click', async () => {
+    if (workspace && hasUnsaved()) {
+      const confirmed = await confirmDialog({
+        title: t('web-dialog-confirm-reset-title'),
+        message: t('web-client-editor-confirm-reset'),
+        confirmLabel: t('web-dialog-confirm-reset'),
+        cancelLabel: t('web-dialog-cancel'),
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
     cancelQueuedBuild();
     editor.value = original;
     editor.scrollTop = 0;
@@ -697,11 +767,25 @@ function bindEditableScene(sample: HTMLElement) {
     void buildDraft();
   });
   editor.addEventListener('input', event => {
+    clearDiagnostics();
+    if (!(event as InputEvent).isComposing) queueBuild();
     renderSource();
     updateControls();
-    clearDiagnostics();
     if (presetStatus) presetStatus.textContent = '';
-    if (!(event as InputEvent).isComposing) queueBuild();
+  });
+  stageRetry?.addEventListener('click', () => {
+    signalInteraction();
+    if (busy || reading) return;
+    if (!id) { sample.dispatchEvent(new Event('scene-retry')); return; }
+    if (!player) void start(true);
+  });
+  stageOpenSource?.addEventListener('click', () => {
+    showSource();
+  });
+  collapsedErrors?.addEventListener('click', () => {
+    showSource();
+    diagnostics.open = true;
+    diagnostics.focus();
   });
   editor.addEventListener('compositionstart', cancelQueuedBuild);
   editor.addEventListener('compositionend', queueBuild);

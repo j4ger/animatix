@@ -6,6 +6,7 @@ mod audio;
 mod content;
 mod curves;
 pub mod keyframes;
+mod lanes;
 mod marker_source;
 mod markers;
 mod narration;

@@ -447,3 +447,93 @@ fn motion_submission_without_video_fails_before_starting_a_worker() {
         assert!(shell.export_store.export_thread.is_none(), "{format:?}");
     }
 }
+
+#[test]
+fn static_formats_offer_still_presets_without_frame_rates() {
+    use super::settings::{apply_preset_by_index, preset_labels_for_format};
+
+    for format in [ExportFormat::Image, ExportFormat::WebP] {
+        let labels = preset_labels_for_format(format);
+        assert_eq!(labels, vec!["720p", "1080p", "4K"], "{format:?}");
+        assert!(
+            labels.iter().all(|label| !label.contains("30") && !label.contains("60")),
+            "still preset should not include frame rates: {labels:?}"
+        );
+    }
+    for format in [
+        ExportFormat::Video,
+        ExportFormat::Gif,
+        ExportFormat::WebM,
+        ExportFormat::Mov,
+    ] {
+        let labels = preset_labels_for_format(format);
+        assert_eq!(labels, vec!["720p30", "1080p30", "1080p60", "4k30"], "{format:?}");
+    }
+
+    let mut state = ExportDialogState {
+        format: ExportFormat::Image,
+        fps: 24,
+        ..Default::default()
+    };
+    apply_preset_by_index(&mut state, ExportFormat::Image, 2);
+    assert!(!state.follow_canvas);
+    assert_eq!((state.width, state.height), (3840, 2160));
+    assert_eq!(state.fps, 24, "still presets should not alter motion fps");
+}
+
+#[test]
+fn export_file_dialog_seed_uses_current_path_or_suggested_fallback() {
+    use super::settings::export_file_dialog_seed;
+
+    let suggested = PathBuf::from("/tmp/workspace/demo_export.webp");
+    let mut state = ExportDialogState {
+        format: ExportFormat::WebP,
+        output_path: String::new(),
+        ..Default::default()
+    };
+    let seed = export_file_dialog_seed(&state, &suggested);
+    assert_eq!(seed.directory.as_deref(), Some(std::path::Path::new("/tmp/workspace")));
+    assert_eq!(seed.file_name, "demo_export.webp");
+    assert_eq!(seed.extension, "webp");
+
+    state.format = ExportFormat::Mov;
+    state.output_path = "/exports/renders/final_cut.mov".to_owned();
+    let seed = export_file_dialog_seed(&state, &suggested);
+    assert_eq!(seed.directory.as_deref(), Some(std::path::Path::new("/exports/renders")));
+    assert_eq!(seed.file_name, "final_cut.mov");
+    assert_eq!(seed.extension, "mov");
+
+    state.format = ExportFormat::Image;
+    state.output_path = "frame_01".to_owned();
+    let seed = export_file_dialog_seed(&state, &suggested);
+    assert_eq!(seed.directory.as_deref(), Some(std::path::Path::new("/tmp/workspace")));
+    assert_eq!(seed.file_name, "frame_01.png");
+    assert_eq!(seed.extension, "png");
+}
+
+#[test]
+fn export_dialog_height_adapts_to_selected_format() {
+    let mut shell = GuiShell::load(PathBuf::from("missing-export-height.amx"), false);
+    shell.export_store.export_state.output_path = "/tmp/out.png".to_owned();
+    let ctx = egui::Context::default();
+    crate::fonts::install_fonts(&ctx);
+
+    let mut measure = |format| {
+        shell.export_store.export_state.format = format;
+        let mut measured = 0.0;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            measured = shell.export_form_height(ui, 560.0);
+        });
+        out.textures_delta.clear();
+        measured
+    };
+
+    let image_h = measure(ExportFormat::Image);
+    let webp_h = measure(ExportFormat::WebP);
+    let gif_h = measure(ExportFormat::Gif);
+    let video_h = measure(ExportFormat::Video);
+    assert_eq!(image_h, webp_h);
+    assert!(image_h < gif_h, "still height ({image_h}) should be tighter than GIF ({gif_h})");
+    assert!(gif_h < video_h, "GIF height ({gif_h}) should be tighter than Video ({video_h})");
+    assert!(image_h < 460.0, "still tab should not keep excess blank height: {image_h}");
+}

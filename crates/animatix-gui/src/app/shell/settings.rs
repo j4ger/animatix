@@ -23,6 +23,51 @@ fn number(
     eparts::NumberField::new(value).range(range).speed(step).suffix(suffix).show(ui);
 }
 
+fn language_radio(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response {
+    let theme = eparts::theme(ui);
+    let font_id = TextRole::Body.font_id();
+    let label_color = if selected {
+        theme.palette.text.primary
+    } else {
+        theme.palette.text.secondary
+    };
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), font_id, label_color);
+    let diameter = 15.0;
+    let gap = 6.0;
+    let height = galley.size().y.max(diameter + 4.0);
+    let size = egui::vec2(diameter + gap + galley.size().x, height);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, label));
+
+    if ui.is_rect_visible(rect) {
+        let center = egui::pos2(rect.left() + diameter * 0.5, rect.center().y);
+        let radius = diameter * 0.5;
+        let stroke_color = if selected {
+            theme.palette.accent.primary
+        } else if response.hovered() {
+            theme.palette.border.strong
+        } else {
+            theme.palette.border.default
+        };
+        ui.painter().circle(
+            center,
+            radius,
+            theme.palette.surface.base,
+            egui::Stroke::new(1.5, stroke_color),
+        );
+        if selected {
+            ui.painter().circle_filled(center, 3.75, theme.palette.accent.primary);
+        }
+        let text_pos =
+            egui::pos2(rect.left() + diameter + gap, rect.center().y - galley.size().y * 0.5);
+        ui.painter().galley(text_pos, galley, label_color);
+    }
+
+    response
+}
+
 impl GuiShell {
     pub(crate) fn open_settings_page(&mut self) {
         if self.is_playing() {
@@ -30,6 +75,7 @@ impl GuiShell {
             self.apply_effects(effects);
         }
         self.ui_store.view.settings_open = true;
+        self.ui_store.view.settings_clear_focus = true;
     }
 
     fn settings_appearance_section(&mut self, ui: &mut egui::Ui) {
@@ -37,9 +83,12 @@ impl GuiShell {
         let mut next = current;
         row(ui, "interface-language", "gui-settings-interface-language", true, |ui| {
             ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 18.0;
                 for (language, name) in Language::ALL.into_iter().zip(Language::NAMES) {
                     ui.push_id(language.key(), |ui| {
-                        ui.radio_value(&mut next, language, name);
+                        if language_radio(ui, next == language, name).clicked() {
+                            next = language;
+                        }
                     });
                 }
             });

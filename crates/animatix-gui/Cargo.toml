@@ -6,7 +6,7 @@ rust-version.workspace = true
 default-run = "animatix-gui"
 
 [features]
-default = ["plugin-loading"]
+default = ["plugin-loading", "theme-json"]
 # Enables the bounded widget-screenshot binary. Never enable in shipped binaries.
 dev-screenshots = ["dep:image"]
 video = ["animatix-render/video"]

@@ -14,10 +14,10 @@ const {t} = labels;
 const {
   title = t('web-page-default-title'),
   description = t('web-page-default-description'),
-  wide = false, home = false, homeLinks = false,
+  wide = false, home = false, homeLinks = false, workspace = false,
 } = Astro.props;
 ---
-<SiteDocument {title} {description} {home} {homeLinks} bodyClass="project-page">
+<SiteDocument {title} {description} {home} {homeLinks} bodyClass={workspace ? 'project-page workspace-page' : 'project-page'}>
   <a class="skip" href="#main">{t('web-skip-to-content')}</a>
   <SiteHeader homeLinks={homeLinks}/>
   <main id="main" class:list={['main', {wide}]}><slot/></main>

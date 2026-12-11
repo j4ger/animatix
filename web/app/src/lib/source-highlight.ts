@@ -33,7 +33,33 @@ function colorLines(rows: HTMLElement[], lines: string[], ranges: readonly Highl
   }
 }
 
-function decorateCells(mirror: HTMLElement, rows: HTMLElement[], lines: string[], ranges: readonly HighlightRange[]) {
+const DIAGNOSTIC_RANK: Record<string, number> = {error: 4, warning: 3, info: 2, hint: 1};
+
+function syncCellDiagnostics(mirror: HTMLElement, diagnosticLines: ReadonlyMap<number, string>) {
+  for (const cell of mirror.querySelectorAll<HTMLElement>('.source-cell')) {
+    let best = '';
+    let bestRank = 0;
+    for (const row of cell.querySelectorAll<HTMLElement>('.source-guide-line[data-line]')) {
+      const severity = diagnosticLines.get(Number(row.dataset.line));
+      const rank = severity ? (DIAGNOSTIC_RANK[severity] ?? 0) : 0;
+      if (rank > bestRank) {
+        bestRank = rank;
+        best = severity!;
+      }
+    }
+    if (best) cell.dataset.diagnostic = best;
+    else cell.removeAttribute('data-diagnostic');
+  }
+}
+
+function decorateCells(
+  mirror: HTMLElement,
+  rows: HTMLElement[],
+  lines: string[],
+  ranges: readonly HighlightRange[],
+  diagnosticLines: ReadonlyMap<number, string>,
+) {
+  for (const row of rows) row.classList.remove('keyframe-line');
   const keyframes: SourceKeyframe[] = [];
   const content = document.createDocumentFragment();
   for (const {start, end, next, keyframe} of sourceCells(lines, ranges)) {
@@ -48,6 +74,7 @@ function decorateCells(mirror: HTMLElement, rows: HTMLElement[], lines: string[]
     for (let line = end; line < next; line++) content.append(rows[line]);
   }
   mirror.replaceChildren(content);
+  syncCellDiagnostics(mirror, diagnosticLines);
   return keyframes;
 }
 
@@ -66,6 +93,7 @@ export function bindSourceEditor(
   let composing = false;
   let semanticTimer: number | undefined;
   let semanticRevision = -1;
+  let lastDiagnosticLines: ReadonlyMap<number, string> = new Map();
 
   function sync() {
     // clientWidth includes the textarea padding and excludes its scrollbar.
@@ -85,10 +113,8 @@ export function bindSourceEditor(
         const ranges = await (semantic ? sdk.highlightSource : sdk.highlightLexical)?.(source);
         if (!ranges || !current() || (!semantic && semanticRevision === requested)) return;
         colorLines(rows, lines, ranges);
-        if (semantic) {
-          semanticRevision = requested;
-          onKeyframes?.(decorateCells(mirror, rows, lines, ranges));
-        }
+        onKeyframes?.(decorateCells(mirror, rows, lines, ranges, lastDiagnosticLines));
+        if (semantic) semanticRevision = requested;
         frame.setAttribute('data-highlighted', '');
       } catch {
         // Keep native textarea text visible if the runtime is unavailable.
@@ -113,12 +139,14 @@ export function bindSourceEditor(
 
   return {
     sync,
-    markDiagnosticLines(lines: ReadonlyMap<number, string>) {
+    markDiagnosticLines(linesMap: ReadonlyMap<number, string>) {
+      lastDiagnosticLines = new Map(linesMap);
       for (const [index, row] of rows.entries()) {
-        const severity = lines.get(index + 1);
+        const severity = linesMap.get(index + 1);
         if (severity) row.dataset.diagnostic = severity;
         else row.removeAttribute('data-diagnostic');
       }
+      syncCellDiagnostics(mirror, lastDiagnosticLines);
     },
     setVisible(visible: boolean) {
       enabled = visible;
@@ -129,19 +157,19 @@ export function bindSourceEditor(
       lines = editor.value.split('\n');
       frame.style.setProperty('--source-line-digits', String(String(lines.length).length));
       frame.removeAttribute('data-highlighted');
-      const content = document.createDocumentFragment();
       rows = lines.map((text, index) => {
         const row = document.createElement('div');
         row.className = 'source-guide-line';
         row.dataset.line = String(index + 1);
+        const severity = lastDiagnosticLines.get(index + 1);
+        if (severity) row.dataset.diagnostic = severity;
         const span = document.createElement('span');
         span.className = 'source-line-text';
         span.textContent = text;
         row.append(span);
-        content.append(row);
         return row;
       });
-      mirror.replaceChildren(content);
+      decorateCells(mirror, rows, lines, [], lastDiagnosticLines);
       sync();
       schedule();
     },

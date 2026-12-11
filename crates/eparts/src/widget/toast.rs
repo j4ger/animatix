@@ -160,11 +160,12 @@ impl ToastQueue {
         let s = spatial(ui);
         let viewport = ui.max_rect();
         let toast_w = TOAST_WIDTH;
-        let toast_h = s.component.toast_height;
+        let min_toast_h = s.component.toast_height;
         let spacing = s.component.toast_spacing;
         let margin = s.component.toast_margin;
+        let text_max_w = (toast_w - s.space_6 * 3.0).max(40.0);
 
-        let (start_x, start_y, stack_up) = match self.placement {
+        let (start_x, mut cursor_y, stack_up) = match self.placement {
             ToastPlacement::BottomRight => {
                 (viewport.max.x - margin - toast_w, viewport.max.y - margin, true)
             },
@@ -196,12 +197,27 @@ impl ToastQueue {
                 continue;
             }
 
-            let y = if stack_up {
-                start_y - (i as f32 + 1.0) * (toast_h + spacing)
+            let level = toast.level.level_slots(&theme);
+            let text_color = with_alpha(level.fg, alpha);
+            let display_message = if toast.count > 1 {
+                format!("{} (x{})", toast.message, toast.count)
             } else {
-                start_y + i as f32 * (toast_h + spacing)
+                toast.message.clone()
             };
-            let rect = Rect::from_min_size(Pos2::new(start_x, y), Vec2::new(toast_w, toast_h));
+            // Measure wrapped message first so multi-line toasts expand cleanly inside the card.
+            let galley = ui.painter().layout(
+                display_message,
+                TextRole::BodyS.font_id(),
+                text_color,
+                text_max_w,
+            );
+            let card_h = min_toast_h.max((galley.size().y + s.space_4 * 2.0).ceil());
+            let y = if stack_up {
+                cursor_y - card_h
+            } else {
+                cursor_y
+            };
+            let rect = Rect::from_min_size(Pos2::new(start_x, y), Vec2::new(toast_w, card_h));
 
             let response =
                 ui.interact(rect, ui.scope_id().with("toast").with(i), egui::Sense::click());
@@ -209,14 +225,16 @@ impl ToastQueue {
                 self.toasts.remove(i);
                 continue;
             }
+            cursor_y = if stack_up {
+                y - spacing
+            } else {
+                y + card_h + spacing
+            };
 
             // Elevated shadow behind the toast (faded with alpha)
             let mut shadow = theme.elevation.raised;
             shadow.color = with_alpha(shadow.color, alpha);
             ui.painter().add(shadow.as_shape(rect, RADIUS_M));
-
-            // Per-level colours from `theme.components.toast.<level>`.
-            let level = toast.level.level_slots(&theme);
 
             // Background with alpha
             let bg = with_alpha(level.bg, alpha);
@@ -229,7 +247,7 @@ impl ToastQueue {
             );
 
             // Left accent bar
-            let accent_rect = Rect::from_min_size(rect.min, Vec2::new(s.space_2, toast_h));
+            let accent_rect = Rect::from_min_size(rect.min, Vec2::new(s.space_2, card_h));
             let accent_color = with_alpha(level.accent, alpha);
             ui.painter().rect_filled(accent_rect, RADIUS_S, accent_color);
 
@@ -244,21 +262,7 @@ impl ToastQueue {
                 icon_color,
             );
 
-            // Message (wrapped to toast width so it doesn't overflow)
             let text_x = icon_x + s.space_6;
-            let text_color = with_alpha(level.fg, alpha);
-            let text_max_w = (toast_w - (text_x - rect.min.x) - s.space_6).max(40.0);
-            let display_message = if toast.count > 1 {
-                format!("{} (x{})", toast.message, toast.count)
-            } else {
-                toast.message.clone()
-            };
-            let galley = ui.painter().layout(
-                display_message,
-                TextRole::BodyS.font_id(),
-                text_color,
-                text_max_w,
-            );
             let text_pos = Pos2::new(text_x, rect.center().y - galley.size().y / 2.0);
             ui.painter().galley(text_pos, galley, text_color);
             i += 1;
@@ -295,19 +299,79 @@ mod tests {
     }
 
     /// Representative slot-resolution test: each toast level maps onto its
-    /// `theme.components.toast.<level>` group and the accent matches the shared status role.
+    /// `theme.components.toast.<level>` group and matches each theme's status/accent role.
     #[test]
     fn toast_level_resolves_through_slots_in_both_themes() {
         for t in [Theme::dark(), Theme::light()] {
-            assert_eq!(Toast::info("x").color(&t), crate::tokens::semantic::accent::PRIMARY);
-            assert_eq!(Toast::success("x").color(&t), crate::tokens::semantic::status::SUCCESS);
-            assert_eq!(Toast::warning("x").color(&t), crate::tokens::semantic::status::WARNING);
-            assert_eq!(Toast::error("x").color(&t), crate::tokens::semantic::status::ERROR);
+            assert_eq!(Toast::info("x").color(&t), t.palette.accent.primary);
+            assert_eq!(Toast::success("x").color(&t), t.palette.status.success);
+            assert_eq!(Toast::warning("x").color(&t), t.palette.status.warning);
+            assert_eq!(Toast::error("x").color(&t), t.palette.status.error);
 
             // The level's fg/border/bg resolve through the same slot group.
             let error = ToastLevel::Error.level_slots(&t);
             assert_eq!(Toast::error("x").color(&t), error.accent);
             assert_eq!(error.border, t.palette.border.default);
         }
+
+        let dark = Theme::dark();
+        assert_eq!(Toast::info("x").color(&dark), crate::tokens::semantic::accent::PRIMARY);
+        assert_eq!(Toast::success("x").color(&dark), crate::tokens::semantic::status::SUCCESS);
+        assert_eq!(Toast::warning("x").color(&dark), crate::tokens::semantic::status::WARNING);
+        assert_eq!(Toast::error("x").color(&dark), crate::tokens::semantic::status::ERROR);
+    }
+
+    #[test]
+    fn multiline_toast_expands_card_height_to_enclose_wrapped_text() {
+        let ctx = egui::Context::default();
+        crate::tokens::theme::set_theme(&ctx, Theme::dark());
+        let mut queue = ToastQueue::default();
+        let mut long_toast = Toast::error(
+            "Could not open \"/very/long/nested/workspace/path/to/a/missing/scene_file_name.amx\": No such file or directory (os error 2)",
+        );
+        // Bypass fade-in so alpha is 1.0 on first render.
+        long_toast.created_at = Instant::now() - Duration::from_millis(500);
+        queue.push(long_toast);
+
+        let raw_input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 600.0))),
+            ..Default::default()
+        };
+        let output = crate::run_ui(&ctx, raw_input, |ui| {
+            queue.show(ui, Instant::now());
+        });
+
+        let text_shape = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text.contains("missing") => Some(t),
+                _ => None,
+            })
+            .expect("long toast text should be painted");
+        assert!(text_shape.galley.rows.len() > 1, "expected wrapped multi-line toast");
+        let text_top = text_shape.pos.y;
+        let text_bottom = text_shape.pos.y + text_shape.galley.size().y;
+
+        let card_rect = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Rect(r) if (r.rect.width() - TOAST_WIDTH).abs() < 0.5 => Some(r.rect),
+                _ => None,
+            })
+            .expect("toast background card should be painted");
+
+        assert!(
+            card_rect.height() > crate::tokens::spatial::component::TOAST_HEIGHT,
+            "multi-line card should grow beyond default single-line height: {}",
+            card_rect.height()
+        );
+        assert!(
+            text_top >= card_rect.min.y && text_bottom <= card_rect.max.y,
+            "wrapped text ({text_top}..{text_bottom}) must fit inside card ({}..{})",
+            card_rect.min.y,
+            card_rect.max.y
+        );
     }
 }

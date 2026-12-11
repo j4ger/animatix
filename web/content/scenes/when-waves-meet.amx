@@ -4,7 +4,8 @@ import "../templates/layout.amx"
 config { style: "editorial", colorscheme: "neon-night", canvas: (1280, 720), duration: 28 }
 
 // Frame-time phase shared by the second wave, the sum and the readout.
-let phase = 0
+let phase_degrees = 0
+let phase = deg_to_rad(phase_degrees)
 let domain = (0, 2 * tau)
 let amplitude = 2.1
 let span = (-amplitude, amplitude)

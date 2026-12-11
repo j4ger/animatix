@@ -105,10 +105,12 @@ fn toggle_slot_resolves_per_state_in_both_themes() {
         assert_eq!(toggle_slot(t, false, true, false), t.components.toggle.unchecked);
     }
 
-    // The checked fill comes from the accent slot, not a widget literal, and
-    // the light unchecked fill differs from the dark one.
+    // The checked fill comes from each theme's accent slot, not a widget literal,
+    // and the light checked/unchecked fills differ from the dark ones.
+    assert_eq!(dark.components.toggle.checked.bg, dark.palette.accent.primary);
     assert_eq!(dark.components.toggle.checked.bg, crate::tokens::semantic::accent::PRIMARY);
-    assert_eq!(light.components.toggle.checked.bg, crate::tokens::semantic::accent::PRIMARY);
+    assert_eq!(light.components.toggle.checked.bg, light.palette.accent.primary);
+    assert_ne!(dark.components.toggle.checked.bg, light.components.toggle.checked.bg);
     assert_ne!(dark.components.toggle.unchecked.bg, light.components.toggle.unchecked.bg);
     assert_ne!(dark.components.toggle.mark, light.components.toggle.disabled.fg);
 }

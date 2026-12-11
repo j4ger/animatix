@@ -1,21 +1,19 @@
-//! Palette and component slots that dark and light mode seed identically.
+//! Palette and component-slot seed helpers for dark and light themes.
 //!
-//! Only roles whose colour does not depend on the background live here: the
-//! accent and status hues (brand and signal colours), plus the alert/toast
-//! slots, which take the caller's surface-roles as parameters. Surfaces, text,
-//! borders and the remaining per-theme component slots stay hand-authored in
-//! `dark.rs` / `light.rs`.
+//! Dark and light themes use independent accent and status palettes tuned for
+//! contrast against their respective surfaces, while sharing the structural
+//! derivation for `alert_levels` and `toast_levels`.
 
 use egui::Color32;
 
-use crate::tokens::semantic;
+use crate::tokens::{primitive as p, semantic};
 
 use super::components::{alert_level_slots, toast_level_slots};
 use super::palette::{Accent, Status};
 use super::slots::{AlertSlots, ToastSlots};
 
-/// Accent roles — the brand hues do not change with the background.
-pub(super) fn accent() -> Accent {
+/// Dark-mode Editorial accent roles, matching `semantic::accent`.
+pub(super) fn dark_accent() -> Accent {
     Accent {
         primary: semantic::accent::PRIMARY,
         cyan: semantic::accent::CYAN,
@@ -30,8 +28,25 @@ pub(super) fn accent() -> Accent {
     }
 }
 
-/// Status roles — a warning reads the same on either background.
-pub(super) fn status() -> Status {
+/// Light-mode Editorial accent roles tuned for warm-paper surfaces.
+pub(super) fn light_accent() -> Accent {
+    let primary = p::LIGHT_AMBER_PRIMARY;
+    Accent {
+        primary,
+        cyan: p::LIGHT_CYAN,
+        primary_hover: p::LIGHT_AMBER_HOVER,
+        primary_active: p::LIGHT_AMBER_ACTIVE,
+        faint: Color32::from_rgba_unmultiplied(primary.r(), primary.g(), primary.b(), 31),
+        ghost: Color32::from_rgba_unmultiplied(primary.r(), primary.g(), primary.b(), 80),
+        subtle: Color32::from_rgba_unmultiplied(primary.r(), primary.g(), primary.b(), 120),
+        hover: Color32::from_rgba_unmultiplied(primary.r(), primary.g(), primary.b(), 140),
+        strong: Color32::from_rgba_unmultiplied(primary.r(), primary.g(), primary.b(), 200),
+        selection: Color32::from_rgba_unmultiplied(primary.r(), primary.g(), primary.b(), 46),
+    }
+}
+
+/// Dark-mode Editorial status roles, matching `semantic::status`.
+pub(super) fn dark_status() -> Status {
     Status {
         success: semantic::status::SUCCESS,
         warning: semantic::status::WARNING,
@@ -48,30 +63,54 @@ pub(super) fn status() -> Status {
     }
 }
 
-/// Alert slots — level tints are shared, the body text is the caller's.
-pub(super) fn alert_levels(text: Color32) -> AlertSlots {
-    AlertSlots {
-        info: alert_level_slots(semantic::accent::faint(), semantic::status::INFO, text),
-        success: alert_level_slots(
-            semantic::status::success_faint(),
-            semantic::status::SUCCESS,
-            text,
+/// Light-mode Editorial status roles tuned for warm-paper surfaces.
+pub(super) fn light_status() -> Status {
+    let success = p::LIGHT_EMERALD;
+    let warning = p::LIGHT_GOLD;
+    let error = p::LIGHT_CRIMSON;
+    Status {
+        success,
+        warning,
+        error,
+        info: p::LIGHT_CYAN,
+        playing_text: success,
+        diagnostic_error: error,
+        diagnostic_warning: warning,
+        success_faint: Color32::from_rgba_unmultiplied(success.r(), success.g(), success.b(), 36),
+        success_ultra_faint: Color32::from_rgba_unmultiplied(
+            success.r(),
+            success.g(),
+            success.b(),
+            20,
         ),
-        warning: alert_level_slots(
-            semantic::status::warning_subtle(),
-            semantic::status::WARNING,
-            text,
-        ),
-        error: alert_level_slots(semantic::status::error_faint(), semantic::status::ERROR, text),
+        warning_subtle: Color32::from_rgba_unmultiplied(warning.r(), warning.g(), warning.b(), 40),
+        error_faint: p::LIGHT_CRIMSON_FAINT,
+        error_ultra_faint: Color32::from_rgba_unmultiplied(error.r(), error.g(), error.b(), 20),
     }
 }
 
-/// Toast slots — surface/text/border are the caller's, the level accent is shared.
-pub(super) fn toast_levels(surface: Color32, text: Color32, border: Color32) -> ToastSlots {
+/// Alert slots — derived from the theme's accent and status roles plus body text.
+pub(super) fn alert_levels(accent: &Accent, status: &Status, text: Color32) -> AlertSlots {
+    AlertSlots {
+        info: alert_level_slots(accent.faint, status.info, text),
+        success: alert_level_slots(status.success_faint, status.success, text),
+        warning: alert_level_slots(status.warning_subtle, status.warning, text),
+        error: alert_level_slots(status.error_faint, status.error, text),
+    }
+}
+
+/// Toast slots — derived from the theme's surface/text/border and accent/status roles.
+pub(super) fn toast_levels(
+    accent: &Accent,
+    status: &Status,
+    surface: Color32,
+    text: Color32,
+    border: Color32,
+) -> ToastSlots {
     ToastSlots {
-        info: toast_level_slots(surface, text, border, semantic::accent::PRIMARY),
-        success: toast_level_slots(surface, text, border, semantic::status::SUCCESS),
-        warning: toast_level_slots(surface, text, border, semantic::status::WARNING),
-        error: toast_level_slots(surface, text, border, semantic::status::ERROR),
+        info: toast_level_slots(surface, text, border, accent.primary),
+        success: toast_level_slots(surface, text, border, status.success),
+        warning: toast_level_slots(surface, text, border, status.warning),
+        error: toast_level_slots(surface, text, border, status.error),
     }
 }

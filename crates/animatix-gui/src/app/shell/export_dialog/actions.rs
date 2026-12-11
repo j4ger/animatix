@@ -108,14 +108,7 @@ impl GuiShell {
     }
 
     pub(super) fn suggest_export_filename(&self) -> PathBuf {
-        let ext = match self.export_store.export_state.format {
-            ExportFormat::Image => "png",
-            ExportFormat::Video => "mp4",
-            ExportFormat::Gif => "gif",
-            ExportFormat::WebM => "webm",
-            ExportFormat::Mov => "mov",
-            ExportFormat::WebP => "webp",
-        };
+        let ext = self.export_store.export_state.format.extension();
         let stem = self
             .document_store
             .source

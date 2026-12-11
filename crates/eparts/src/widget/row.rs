@@ -266,9 +266,17 @@ impl<'a> Row<'a> {
         let label_avail_width = (label_end_x - cursor_x).max(0.0);
         {
             let font_id = TextRole::BodyS.font_id();
-            let galley =
-                ui.painter()
-                    .layout(self.label.to_owned(), font_id, label_color, label_avail_width);
+            let mut job = egui::text::LayoutJob::single_section(
+                self.label.to_owned(),
+                egui::TextFormat::simple(font_id, label_color),
+            );
+            let mut wrapping =
+                egui::text::TextWrapping::truncate_at_width(label_avail_width.max(0.0));
+            wrapping.max_rows = 1;
+            wrapping.break_anywhere = true;
+            wrapping.overflow_character = Some('…');
+            job.wrap = wrapping;
+            let galley = ui.painter().layout_job(job);
             painter.galley(
                 egui::pos2(cursor_x, baseline_y - galley.size().y / 2.0),
                 galley,
@@ -390,5 +398,28 @@ mod tests {
 
         // Light: rows still get distinct even/odd fills.
         assert_ne!(light.components.list.even.bg, light.components.list.odd.bg);
+    }
+
+    #[test]
+    fn long_label_truncates_to_single_line_in_narrow_row() {
+        let ctx = egui::Context::default();
+        let label = "very_long_nested_directory_and_sine_curve_unit_circle_example_file.amx";
+        let mut row_rect = Rect::NOTHING;
+        let output = crate::run_ui(&ctx, crate::widget::test_support::base_input(), |ui| {
+            ui.set_width(140.0);
+            let resp = Row::new(label).show(ui, Id::unique("long_row"));
+            row_rect = resp.row_rect;
+        });
+
+        assert!(row_rect.width() <= 140.0, "expected <= 140px width, got {}", row_rect.width());
+        assert_eq!(row_rect.height(), ROW_M);
+
+        let galley = output.shapes.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.job.text == label => Some(&text.galley),
+            _ => None,
+        });
+        let galley = galley.expect("painted row label galley");
+        assert_eq!(galley.rows.len(), 1, "long row label must stay single-line");
+        assert!(galley.elided, "long row label must elide inside 140px width");
     }
 }

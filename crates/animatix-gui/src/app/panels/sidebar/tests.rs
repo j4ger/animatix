@@ -9,6 +9,7 @@ use egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape
 struct Navigator {
     egui: Context,
     tab: SidebarTab,
+    workspace_root: Option<PathBuf>,
     files: Vec<FileTreeEntry>,
     file_tree_revision: u64,
     expanded_dirs: HashSet<PathBuf>,
@@ -25,6 +26,7 @@ impl Navigator {
         Self {
             egui,
             tab,
+            workspace_root: None,
             files: vec![],
             file_tree_revision: 0,
             expanded_dirs: HashSet::new(),
@@ -50,6 +52,7 @@ impl Navigator {
                 sidebar_ui(
                     &mut SidebarContext {
                         document,
+                        workspace_root: self.workspace_root.as_deref(),
                         expanded_dirs: &self.expanded_dirs,
                         file_tree: &self.files,
                         file_tree_revision: self.file_tree_revision,
@@ -306,4 +309,79 @@ unique_mark: Svg, url: "second.svg"
     )
     .unwrap();
     (directory, DocumentSession::load(path).unwrap())
+}
+
+#[test]
+fn hovering_truncated_file_row_shows_workspace_relative_path_tooltip() {
+    let (_dir, document) = composition_document();
+    let mut nav = Navigator::new(SidebarTab::Project);
+    let root = PathBuf::from("/workspace/project");
+    let long_name = "sine-curve-unit-circle-very-long-filename.amx";
+    let rel_path = PathBuf::from("examples").join(long_name);
+    nav.workspace_root = Some(root.clone());
+    nav.files.push(FileTreeEntry {
+        name: long_name.to_owned(),
+        path: root.join(&rel_path),
+        depth: 1,
+        is_dir: false,
+    });
+
+    let mut time = 0.0;
+    let mut run = |events| {
+        time += 0.75;
+        let mut output = nav.egui.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(170.0, 380.0))),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                sidebar_ui(
+                    &mut SidebarContext {
+                        document: &document,
+                        workspace_root: nav.workspace_root.as_deref(),
+                        expanded_dirs: &nav.expanded_dirs,
+                        file_tree: &nav.files,
+                        file_tree_revision: nav.file_tree_revision,
+                        file_tree_loading: false,
+                        commands: &mut nav.commands,
+                        selected_actors: &mut nav.selected,
+                        collapsed_actors: &mut nav.collapsed,
+                        sidebar_tab: &mut nav.tab,
+                        outline_reveal: &mut nav.reveal,
+                        compact: false,
+                        compact_drawer: &mut None,
+                    },
+                    ui,
+                );
+            },
+        );
+        output.textures_delta.clear();
+        let mut text = vec![];
+        for shape in output.shapes {
+            extract_text(shape.shape, &mut text);
+        }
+        text
+    };
+
+    let first = run(vec![]);
+    let row_label = first
+        .iter()
+        .find(|s| s.galley.job.text == long_name)
+        .expect("truncated file row galley");
+    assert!(row_label.galley.elided, "long filename should elide inside 170px sidebar");
+    let row_center = row_label.pos + vec2(20.0, row_label.galley.size().y * 0.5);
+
+    let _ = run(vec![Event::PointerMoved(row_center)]);
+    let mut hovered = Vec::new();
+    for _ in 0..4 {
+        hovered = run(vec![]);
+    }
+    let expected_tip = rel_path.display().to_string();
+    assert!(
+        hovered.iter().any(|s| s.galley.job.text == expected_tip),
+        "hover tooltip should show workspace-relative path {expected_tip:?}, got {:?}",
+        hovered.iter().map(|s| &s.galley.job.text).collect::<Vec<_>>()
+    );
 }

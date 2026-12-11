@@ -1,8 +1,15 @@
 //! Pointer-level regressions for the row-anchored curve.
+use std::collections::HashSet;
+
+use super::super::content::TimelineCoords;
+use super::super::curves;
 use super::*;
+use crate::app::PreviewPaneState;
+use crate::app::commands::ActionQueue;
 use crate::app::panels::curve_plot::two_actor_timeline;
+use crate::app::preview::actor_selection::ActorSelection;
 use animatix::timeline::SceneDimensions;
-use egui::{Event, Modifiers, PointerButton, RawInput, pos2};
+use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2, pos2};
 
 #[test]
 fn narrow_actor_disclosure_and_property_button_open_curve_below_owner_row() {

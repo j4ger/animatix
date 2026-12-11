@@ -45,8 +45,10 @@ const poster = url(posterPath);
     <slot name="chooser"/>
     {download && (workspace ? <div class="sample-downloads">
       <a class="sample-download" data-source-download download={`${id}.amx`}>{t('web-client-export-current')}</a>
-      <button class="sample-project-download" data-project-download type="button" disabled
-        aria-describedby={downloadNote}>{t('web-client-export-project')}</button>
+      <span class="sample-project-download-wrap" data-project-download-tip>
+        <button class="sample-project-download" data-project-download type="button" disabled
+          aria-describedby={downloadNote}>{t('web-client-export-project')}</button>
+      </span>
     </div> : <a class="sample-download" data-source-download href={sourceUrl}
       download={`${id}.amx`}><span>{t('web-download-amx')}</span><span aria-hidden="true"> ↓</span></a>)}
   </figcaption>
@@ -63,8 +65,18 @@ const poster = url(posterPath);
          data-source={sourceUrl} data-title={title} data-aspect={`${width}:${height}`}>
       <div class="scene-surface">
         <div class:list={['scene-placeholder', {'editor-placeholder': workspace}]}>
-          {workspace ? <p>{labels.waitingForScene}</p> :
+          {workspace ? <p data-stage-idle>{labels.waitingForScene}</p> :
             <div class="scene-poster"><img src={poster} alt={posterAlt} {width} {height} decoding="async"/></div>}
+          <div class="stage-error" data-stage-error hidden>
+            <div class="stage-error-copy">
+              <p class="stage-error-title" data-stage-error-title></p>
+              <p class="stage-error-detail" data-stage-error-detail></p>
+            </div>
+            <div class="stage-error-actions">
+              <button type="button" class="stage-action primary" data-stage-retry>{labels.retry}</button>
+              <button type="button" class="stage-action" data-stage-open-source hidden={openSource}>{labels.viewSource}</button>
+            </div>
+          </div>
         </div>
         <div class="scene-mount" role="region" aria-label={labels.playback(title)}></div>
       </div>
@@ -84,6 +96,7 @@ const poster = url(posterPath);
       <button type="button" class="sample-play" disabled><i aria-hidden="true"></i><span>{labels.play}</span></button>
       <Timeline label={t('web-scene-time-in-seconds')} max={duration}/>
       <output class="sample-clock amx-time" aria-hidden="true">0.00s</output>
+      <button type="button" class="sample-error-badge" data-collapsed-errors hidden></button>
       <button type="button" class="inspect" aria-expanded={openSource ? 'true' : 'false'} aria-controls={sourcePanel}><b aria-hidden="true">&lt;/&gt;</b> <span>{openSource ? labels.hideSource : labels.viewSource}</span></button>
     </div>
     <slot name="presets"/>
@@ -95,12 +108,14 @@ const poster = url(posterPath);
       <slot name="source-actions"/>
       {project && <div class="sample-downloads">
         <a class="sample-download" data-source-download download={`${id}.amx`}>{t('web-client-export-current')}</a>
-        <button class="sample-project-download" data-project-download type="button" disabled
-          aria-describedby={downloadNote}>{t('web-client-export-project')}</button>
+        <span class="sample-project-download-wrap" data-project-download-tip>
+          <button class="sample-project-download" data-project-download type="button" disabled
+            aria-describedby={downloadNote}>{t('web-client-export-project')}</button>
+        </span>
       </div>}
       <button class="reset-source" type="button" aria-label={t('web-reset-source')} disabled>{labels.reset}</button>
     </div>
-    <details id={workspace ? 'diagnostics' : undefined} class="source-diagnostics" data-inline={!workspace || undefined}>
+    <details id={workspace ? 'diagnostics' : undefined} class="source-diagnostics" data-inline={!workspace || undefined} tabindex="-1">
       <summary>
         <span>{t('web-diagnostics-title')}</span>
         <span class="diagnostic-counts" role="status"></span>

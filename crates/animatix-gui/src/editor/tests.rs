@@ -660,17 +660,21 @@ fn soft_wrap_resize_preserves_the_visible_source_character_not_the_caret() {
 fn playhead_line_paints_wrapped_rows_without_rebuilding_source_layout() {
     use egui::Shape;
 
-    fn collect_rects(shape: &Shape, rects: &mut Vec<Rect>) {
-        match shape {
-            Shape::Rect(r) if r.fill == super::cell_view::ACTIVE_LINE_FILL => rects.push(r.rect),
-            Shape::Vec(children) => {
-                for child in children {
-                    collect_rects(child, rects);
-                }
-            },
-            _ => {},
+    let active_fill = super::cell_view::active_line_fill(&eparts::Theme::default().palette);
+    let collect_rects = |shape: &Shape, rects: &mut Vec<Rect>| {
+        fn visit(shape: &Shape, target: egui::Color32, rects: &mut Vec<Rect>) {
+            match shape {
+                Shape::Rect(r) if r.fill == target => rects.push(r.rect),
+                Shape::Vec(children) => {
+                    for child in children {
+                        visit(child, target, rects);
+                    }
+                },
+                _ => {},
+            }
         }
-    }
+        visit(shape, active_fill, rects);
+    };
 
     let ctx = Context::default();
     let source = format!("#0s\n// {}\n#1s\n", "中文 words ".repeat(24));
@@ -699,4 +703,70 @@ fn playhead_line_paints_wrapped_rows_without_rebuilding_source_layout() {
     assert!(fragments.len() > 1);
     assert!(fragments[0].top() >= header[0].bottom());
     assert_eq!([first, wrapped, after], [before; 3]);
+}
+
+#[test]
+fn explicit_word_wrap_toggle_overrides_responsive_width_and_enables_horizontal_scroll() {
+    let ctx = Context::default();
+    let long_line = format!("// {}\n", "long_token ".repeat(40));
+    let mut editor = EditorBuffer::new(Path::new("wrap.amx"), long_line.clone());
+
+    let measure_galley_and_scroll = |editor: &mut EditorBuffer, width: f32| {
+        let mut raw = input(Vec::new());
+        raw.screen_rect = Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 200.0)));
+        let mut text_width = 0.0;
+        let out = ctx.run_ui(raw, |ui| {
+            editor.show(ui);
+        });
+        for clipped in &out.shapes {
+            if let egui::Shape::Text(text) = &clipped.shape
+                && text.galley.job.text == long_line
+            {
+                text_width = text.galley.size().x;
+            }
+        }
+        out.drop_without_applying_deltas();
+        let scroll_id = editor.current_scroll_area_id.expect("scroll area id");
+        let scroll_state = egui::scroll_area::State::load(&ctx, scroll_id);
+        (text_width, scroll_state)
+    };
+
+    // At 360px, default responsive mode wraps so galley width fits inside viewport.
+    let (wrapped_width, _) = measure_galley_and_scroll(&mut editor, 360.0);
+    assert!(wrapped_width <= 360.0, "responsive narrow width wraps: {wrapped_width}");
+
+    // Disabling word wrap at 360px prevents wrapping and lays out full line width
+    // so horizontal scrolling spans beyond the viewport.
+    editor.word_wrap = Some(false);
+    let (unwrapped_width, state) = measure_galley_and_scroll(&mut editor, 360.0);
+    assert!(
+        unwrapped_width > 500.0,
+        "disabling word wrap should keep full horizontal line width: {unwrapped_width}"
+    );
+    assert!(state.is_some());
+
+    // Enabling word wrap on a wide 900px pane forces wrapping inside 900px.
+    editor.word_wrap = Some(true);
+    let (forced_wrap_width, _) = measure_galley_and_scroll(&mut editor, 900.0);
+    assert!(
+        forced_wrap_width <= 900.0,
+        "explicit wrap should stay inside 900px: {forced_wrap_width}"
+    );
+}
+
+#[test]
+fn highlight_cache_invalidates_when_palette_changes_without_flipping_dark_mode() {
+    let ctx = Context::default();
+    let mut editor = EditorBuffer::new(Path::new("palette.amx"), "title: Text\n".into());
+    let _ = show(&mut editor, &ctx, vec![], true);
+    let initial_key = editor.highlight_cache.as_ref().unwrap().palette_key;
+    let initial_ptr = editor.highlight_cache.as_ref().unwrap().layout.job.text.as_ptr();
+
+    ctx.style_mut_of(egui::Theme::Dark, |style| {
+        style.visuals.selection.bg_fill = egui::Color32::from_rgb(12, 34, 56);
+    });
+    let _ = show(&mut editor, &ctx, vec![], true);
+    let updated_cache = editor.highlight_cache.as_ref().unwrap();
+    assert_ne!(updated_cache.palette_key, initial_key);
+    assert_ne!(updated_cache.layout.job.text.as_ptr(), initial_ptr);
 }

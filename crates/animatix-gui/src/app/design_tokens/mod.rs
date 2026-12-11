@@ -17,6 +17,7 @@
 /// Also provides the `p::*` alias used by semantic.rs app-specific submodules.
 pub use eparts::tokens::primitive;
 pub use eparts::tokens::{motion, typography, util};
+pub(crate) mod editor_theme;
 pub mod semantic;
 pub mod spatial;
 pub(crate) mod workbench;

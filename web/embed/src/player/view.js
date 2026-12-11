@@ -61,34 +61,40 @@ export class AmxPlayerView extends AmxPlayerBase {
     const style = document.createElement("style");
     style.textContent = `
       :host { display: block; position: relative; overflow: hidden; container-type: inline-size;
-              border-radius: 8px; background: #0a0f17; }
+              border-radius: 8px; background: var(--amx-player-surface, #0a0f17); }
       ${timelineStyles}
       .stage { position: relative; overflow: hidden; }
       .frame-diagnostic {
         position: absolute; z-index: 4; inset: 8px 8px auto;
         padding: 5px 8px; border-radius: 6px; pointer-events: none;
-        background: #331d20; color: #ffe4e4; font: 12px/1.35 system-ui, sans-serif;
+        background: var(--amx-player-error-bg, #361d1c); color: var(--amx-player-error-ink, #ffb6a6);
+        font: 12px/1.35 system-ui, sans-serif;
         overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
       }
       .skeleton {
         position: absolute; inset: 0;
         display: flex; align-items: center; justify-content: center;
-        background: linear-gradient(120deg, #0a0f17 40%, #141c28 50%, #0a0f17 60%);
+        background: linear-gradient(120deg,
+          var(--amx-player-surface, #0a0f17) 40%,
+          color-mix(in srgb, var(--amx-player-surface, #0a0f17) 90%, var(--amx-player-ink, #e8edf4)) 50%,
+          var(--amx-player-surface, #0a0f17) 60%);
         background-size: 300% 100%;
         animation: shimmer 2.2s linear infinite;
-        color: #808fa6; font: 13px/1.4 system-ui, sans-serif;
+        color: var(--amx-player-muted, #98a2b3); font: 13px/1.4 system-ui, sans-serif;
         transition: opacity 0.28s cubic-bezier(0.2, 0, 0, 1);
       }
       .skeleton.fade-out { opacity: 0; pointer-events: none; }
       .skeleton-badge {
         display: inline-flex; align-items: center; gap: 8px;
-        background: rgba(5,8,12,0.65); border: 1px solid rgba(255,255,255,0.1);
+        background: color-mix(in srgb, var(--amx-player-surface, #0a0f17) 80%, transparent);
+        border: 1px solid var(--amx-player-line, rgba(255,255,255,0.1));
         border-radius: 20px; padding: 6px 14px; font: 12px system-ui, sans-serif;
-        color: #c7cfd9;
+        color: var(--amx-player-ink, #e8edf4);
       }
       .skeleton-spinner {
-        width: 12px; height: 12px; border: 2px solid rgba(245,185,66,0.25);
-        border-top-color: #f5b942; border-radius: 50%;
+        width: 12px; height: 12px;
+        border: 2px solid color-mix(in srgb, var(--amx-player-accent, #ffad08) 25%, transparent);
+        border-top-color: var(--amx-player-accent, #ffad08); border-radius: 50%;
         animation: spin 0.8s linear infinite; display: none;
       }
       .skeleton.loading .skeleton-spinner { display: inline-block; }
@@ -100,8 +106,9 @@ export class AmxPlayerView extends AmxPlayerBase {
         position: absolute; left: 50%; top: 50%;
         transform: translate(-50%, -50%) scale(0.85);
         width: 64px; height: 64px; border-radius: 50%;
-        background: rgba(5,8,12,0.75); border: 1px solid rgba(245,185,66,0.45);
-        color: #f5b942; display: flex; align-items: center; justify-content: center;
+        background: color-mix(in srgb, var(--amx-player-surface, #0a0f17) 84%, transparent);
+        border: 1px solid color-mix(in srgb, var(--amx-player-accent, #ffad08) 45%, transparent);
+        color: var(--amx-player-accent, #ffad08); display: flex; align-items: center; justify-content: center;
         pointer-events: none; opacity: 0;
         transition: opacity 0.3s ease-out, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
         z-index: 5;
@@ -111,8 +118,9 @@ export class AmxPlayerView extends AmxPlayerBase {
       .hud-skip {
         position: absolute; top: 50%; transform: translateY(-50%);
         padding: 6px 14px; border-radius: 18px;
-        background: rgba(5,8,12,0.85); border: 1px solid rgba(255,255,255,0.15);
-        color: #f5b942; font: 12px ui-monospace, monospace;
+        background: color-mix(in srgb, var(--amx-player-surface, #0a0f17) 88%, transparent);
+        border: 1px solid var(--amx-player-line, rgba(255,255,255,0.15));
+        color: var(--amx-player-accent, #ffad08); font: 12px ui-monospace, monospace;
         pointer-events: none; opacity: 0;
         transition: opacity 0.25s, transform 0.25s; z-index: 5;
       }
@@ -122,25 +130,35 @@ export class AmxPlayerView extends AmxPlayerBase {
       .veil {
         position: absolute; inset: 0; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 10px;
-        color: #8b96a7; font: 13px/1.4 system-ui, sans-serif;
-        background: rgba(13,16,22,0.75); opacity: 0; transition: opacity .3s;
+        color: var(--amx-player-muted, #98a2b3); font: 13px/1.4 system-ui, sans-serif;
+        background: color-mix(in srgb, var(--amx-player-surface, #0a0f17) 84%, transparent);
+        opacity: 0; transition: opacity .3s;
         pointer-events: none; text-align: center; padding: 16px;
       }
       .veil.show { opacity: 1; pointer-events: auto; }
-      .veil.error { color: #ef6a6a; }
+      .veil.error {
+        color: var(--amx-player-error-ink, #ffb6a6);
+        background: color-mix(in srgb, var(--amx-player-error-bg, #361d1c) 90%, transparent);
+      }
       .veil .retry-btn {
         margin-top: 8px; padding: 6px 16px; border-radius: 6px;
-        border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.12);
-        color: #fff; cursor: pointer; font: 12px system-ui, sans-serif;
-        transition: background 0.15s;
+        border: 1px solid var(--amx-player-line, rgba(255,255,255,0.25));
+        background: var(--amx-player-highlight, rgba(255,173,8,0.14));
+        color: var(--amx-player-ink, #e8edf4); cursor: pointer; font: 12px system-ui, sans-serif;
+        transition: background 0.15s, border-color 0.15s;
       }
-      .veil .retry-btn:hover { background: rgba(255,255,255,0.22); }
+      .veil .retry-btn:hover {
+        border-color: var(--amx-player-accent, #ffad08);
+        background: color-mix(in srgb, var(--amx-player-accent, #ffad08) 24%, transparent);
+      }
+      .veil .retry-btn:focus-visible { outline: 2px solid var(--amx-player-accent, #ffad08); outline-offset: 2px; }
       .playbtn {
         position: absolute; left: 50%; top: 50%;
         transform: translate(-50%, -50%);
         width: 52px; height: 52px; border-radius: 50%;
-        border: 1px solid rgba(245,185,66,.5); background: rgba(245,185,66,.14);
-        color: #f5b942; cursor: pointer; display: none;
+        border: 1px solid color-mix(in srgb, var(--amx-player-accent, #ffad08) 50%, transparent);
+        background: color-mix(in srgb, var(--amx-player-accent, #ffad08) 14%, transparent);
+        color: var(--amx-player-accent, #ffad08); cursor: pointer; display: none;
         align-items: center; justify-content: center; padding: 0;
       }
       .playbtn.show { display: flex; }
@@ -150,7 +168,7 @@ export class AmxPlayerView extends AmxPlayerBase {
         background: var(--amx-player-surface, #0a0f17);
         user-select: none; -webkit-user-select: none;
       }
-      :is(.strip, .track):focus-visible { outline: 2px solid var(--amx-player-accent, #f5b942); outline-offset: -2px; border-radius: 6px; }
+      :is(.strip, .track):focus-visible { outline: 2px solid var(--amx-player-accent, #ffad08); outline-offset: -2px; border-radius: 6px; }
       .strip-btn {
         width: 36px; height: 36px; flex: none;
         border: none; border-radius: 8px; background: none;
@@ -159,7 +177,7 @@ export class AmxPlayerView extends AmxPlayerBase {
         transition: background 0.15s, color 0.15s;
       }
       .strip-btn:hover { background: var(--amx-player-highlight, rgba(255,255,255,.14)); color: var(--amx-player-ink, #e8edf4); }
-      .strip-btn:focus-visible { outline: 2px solid var(--amx-player-accent, #f5b942); }
+      .strip-btn:focus-visible { outline: 2px solid var(--amx-player-accent, #ffad08); }
       .strip-btn svg { width: 18px; height: 18px; display: block; }
       .track { touch-action: none; }
       .stage.blackout canvas { opacity: 0 !important; }
@@ -182,7 +200,12 @@ export class AmxPlayerView extends AmxPlayerBase {
         background: var(--amx-player-highlight, rgba(5,8,12,.55)); border-radius: 6px; padding: 3px 8px;
         pointer-events: none;
       }
-      .chip.dbg { color: #8ab4f8; background: rgba(5,8,12,.8); white-space: normal; }
+      .chip.dbg {
+        color: var(--amx-player-ink, #e8edf4);
+        background: color-mix(in srgb, var(--amx-player-surface, #0a0f17) 88%, transparent);
+        border: 1px solid var(--amx-player-line, rgba(255,255,255,0.14));
+        white-space: normal;
+      }
       .speed {
         flex: none; width: 44px; height: 36px;
         border: none; border-radius: 8px; background: none;
@@ -191,7 +214,7 @@ export class AmxPlayerView extends AmxPlayerBase {
         display: flex; align-items: center; justify-content: center;
       }
       .speed:hover { background: var(--amx-player-highlight, rgba(255,255,255,.14)); color: var(--amx-player-ink, #e8edf4); }
-      .speed:focus-visible { outline: 2px solid var(--amx-player-accent, #f5b942); }
+      .speed:focus-visible { outline: 2px solid var(--amx-player-accent, #ffad08); }
       @media (pointer: coarse) {
         .strip-btn { width: 44px; height: 44px; }
         .strip-btn svg { width: 22px; height: 22px; }

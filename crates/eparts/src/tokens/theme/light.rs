@@ -1,11 +1,11 @@
 use egui::{Color32, Shadow};
 
-use crate::tokens::semantic;
+use crate::tokens::{primitive as p, semantic};
 
 use super::components::{ComponentSlots, Components};
 use super::elevation::Elevation;
 use super::model::Theme;
-use super::palette::{Border, Lines, Overlay, Palette, Surface, Text};
+use super::palette::{Accent, Border, Lines, Overlay, Palette, Status, Surface, Text};
 use super::seeds;
 use super::slots::{
     ButtonSlots, ButtonStateSlots, ColorPickerSlots, EasingCurveSlots, Fill, InputSlots, ListSlots,
@@ -14,52 +14,69 @@ use super::slots::{
 };
 
 impl Theme {
-    /// Hand-authored light-mode palette.
+    /// Hand-authored Editorial warm-paper light-mode palette.
     ///
-    /// Light-mode values are authored directly here (not derived from the
-    /// dark-oriented `primitive` palette). All raw `Color32` literals below are
-    /// intentional light-palette entries. Accent and status hues come from the
-    /// shared `super::seeds` so the brand identity matches dark mode; surfaces
-    /// are near-white with subtle gray steps and text is dark for contrast.
+    /// Light-mode surfaces, text, borders, accents, and status roles are all
+    /// tuned specifically for warm-paper legibility rather than sharing dark
+    /// mode's high-luminance amber/coral accents.
     pub fn light() -> Self {
         let paint = LightPaint {
-            // Surfaces (light grays / near-white).
-            base: Color32::from_rgb(248, 249, 250),
-            panel: Color32::from_rgb(255, 255, 255),
-            surface: Color32::from_rgb(250, 251, 252),
-            widget: Color32::from_rgb(240, 241, 243),
-            hover: Color32::from_rgb(227, 229, 233),
-            active: Color32::from_rgb(210, 212, 216),
-            // Text (dark on light).
-            primary: Color32::from_rgb(20, 24, 30),
-            secondary: Color32::from_rgb(90, 97, 112),
-            muted: Color32::from_rgb(103, 109, 123),
-            disabled: Color32::from_rgb(180, 185, 192),
-            // Dark text on accent fills matches the dark theme's ON_ACCENT role
-            // and keeps primary/hover/accent button states within WCAG AA UI
-            // contrast.
-            on_accent: Color32::from_rgb(10, 12, 16),
-            // Borders (mid grays).
-            border_default: Color32::from_rgb(200, 204, 209),
-            border_strong: Color32::from_rgb(160, 165, 172),
-            // Danger active (shared with dark): a darkened error red.
-            danger_active: Color32::from_rgb(200, 40, 40),
-            // Overlay fills (light variants); shared by the overlay tokens and
-            // the badge/kbd component slots below.
-            badge_bg: Color32::from_rgba_unmultiplied(248, 249, 250, 235),
-            tooltip_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 245),
+            base: p::PAPER_BASE,
+            panel: p::PAPER_PANEL,
+            surface: p::PAPER_SURFACE,
+            widget: p::PAPER_WIDGET,
+            hover: p::PAPER_HOVER,
+            active: p::PAPER_ACTIVE,
+            primary: p::LIGHT_INK_PRIMARY,
+            secondary: p::LIGHT_INK_SECONDARY,
+            muted: p::LIGHT_INK_SECONDARY,
+            disabled: p::LIGHT_INK_DISABLED,
+            on_accent: Color32::WHITE,
+            border_subtle: Color32::from_rgba_unmultiplied(
+                p::LIGHT_INK_PRIMARY.r(),
+                p::LIGHT_INK_PRIMARY.g(),
+                p::LIGHT_INK_PRIMARY.b(),
+                31,
+            ),
+            border_default: Color32::from_rgba_unmultiplied(
+                p::LIGHT_INK_PRIMARY.r(),
+                p::LIGHT_INK_PRIMARY.g(),
+                p::LIGHT_INK_PRIMARY.b(),
+                56,
+            ),
+            border_strong: Color32::from_rgba_unmultiplied(
+                p::LIGHT_INK_PRIMARY.r(),
+                p::LIGHT_INK_PRIMARY.g(),
+                p::LIGHT_INK_PRIMARY.b(),
+                87,
+            ),
+            danger_active: Color32::from_rgb(138, 35, 22),
+            badge_bg: Color32::from_rgba_unmultiplied(
+                p::PAPER_BASE.r(),
+                p::PAPER_BASE.g(),
+                p::PAPER_BASE.b(),
+                235,
+            ),
+            tooltip_bg: Color32::from_rgba_unmultiplied(
+                p::PAPER_PANEL.r(),
+                p::PAPER_PANEL.g(),
+                p::PAPER_PANEL.b(),
+                245,
+            ),
         };
+        let accent = seeds::light_accent();
+        let status = seeds::light_status();
 
         Self {
-            palette: light_palette(&paint),
-            components: light_components(&paint),
+            palette: light_palette(&paint, accent, status),
+            components: light_components(&paint, &accent, &status),
             elevation: light_elevation(),
         }
     }
 }
 
 /// Build the light-mode palette from the authored paint colors.
-fn light_palette(p: &LightPaint) -> Palette {
+fn light_palette(p: &LightPaint, accent: Accent, status: Status) -> Palette {
     Palette {
         surface: Surface {
             base: p.base,
@@ -68,7 +85,12 @@ fn light_palette(p: &LightPaint) -> Palette {
             widget: p.widget,
             hover: p.hover,
             active: p.active,
-            floating_card_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 245),
+            floating_card_bg: Color32::from_rgba_unmultiplied(
+                p.panel.r(),
+                p.panel.g(),
+                p.panel.b(),
+                245,
+            ),
         },
         text: Text {
             primary: p.primary,
@@ -76,28 +98,47 @@ fn light_palette(p: &LightPaint) -> Palette {
             muted: p.muted,
             disabled: p.disabled,
             on_accent: p.on_accent,
-            faint: Color32::from_rgba_unmultiplied(20, 24, 30, 80),
-            subtle: Color32::from_rgba_unmultiplied(20, 24, 30, 140),
-            hover: Color32::from_rgba_unmultiplied(20, 24, 30, 200),
-            dim: Color32::from_rgba_unmultiplied(20, 24, 30, 150),
+            faint: Color32::from_rgba_unmultiplied(p.primary.r(), p.primary.g(), p.primary.b(), 80),
+            subtle: Color32::from_rgba_unmultiplied(
+                p.primary.r(),
+                p.primary.g(),
+                p.primary.b(),
+                140,
+            ),
+            hover: Color32::from_rgba_unmultiplied(
+                p.primary.r(),
+                p.primary.g(),
+                p.primary.b(),
+                200,
+            ),
+            dim: Color32::from_rgba_unmultiplied(p.primary.r(), p.primary.g(), p.primary.b(), 150),
         },
-        // Accent/status hues kept identical to dark for brand consistency.
-        accent: seeds::accent(),
-        status: seeds::status(),
+        accent,
+        status,
         border: Border {
             default: p.border_default,
             strong: p.border_strong,
-            focus: semantic::border::FOCUS,
-            subtle: Color32::from_rgba_unmultiplied(0, 0, 0, 15),
+            focus: accent.primary,
+            subtle: p.border_subtle,
             rim_highlight: Color32::from_rgba_unmultiplied(255, 255, 255, 80),
         },
         overlay: Overlay {
-            backdrop: Color32::from_rgba_unmultiplied(0, 0, 0, 140),
+            backdrop: Color32::from_rgba_unmultiplied(
+                p.primary.r(),
+                p.primary.g(),
+                p.primary.b(),
+                140,
+            ),
             badge_bg: p.badge_bg,
             tooltip_bg: p.tooltip_bg,
             shadow_ambient: Color32::from_rgba_unmultiplied(0, 0, 0, 30),
             shadow_direct: Color32::from_rgba_unmultiplied(0, 0, 0, 50),
-            floating_hud_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 235),
+            floating_hud_bg: Color32::from_rgba_unmultiplied(
+                p.panel.r(),
+                p.panel.g(),
+                p.panel.b(),
+                235,
+            ),
         },
         // White-alpha lines are invisible on a near-white surface; light
         // surfaces need dark ink instead.
@@ -109,21 +150,10 @@ fn light_palette(p: &LightPaint) -> Palette {
 }
 
 /// Build the light-mode component slots from the authored paint colors.
-fn light_components(p: &LightPaint) -> Components {
-    let slots = light_component_slots(p);
+fn light_components(p: &LightPaint, accent: &Accent, status: &Status) -> Components {
+    let slots = light_component_slots(p, accent, status);
     Components {
-        button: light_button_slots(
-            p.widget,
-            p.hover,
-            p.active,
-            p.primary,
-            p.disabled,
-            p.on_accent,
-            p.border_default,
-            semantic::border::FOCUS,
-            p.secondary,
-            p.danger_active,
-        ),
+        button: light_button_slots(p, accent, status),
         list: ListSlots {
             even: Fill {
                 bg: p.surface,
@@ -134,12 +164,7 @@ fn light_components(p: &LightPaint) -> Components {
                 fg: p.primary,
             },
             selected: Fill {
-                bg: Color32::from_rgba_unmultiplied(
-                    semantic::accent::PRIMARY.r(),
-                    semantic::accent::PRIMARY.g(),
-                    semantic::accent::PRIMARY.b(),
-                    60,
-                ),
+                bg: accent.selection,
                 fg: p.primary,
             },
             hover: Fill {
@@ -151,7 +176,7 @@ fn light_components(p: &LightPaint) -> Components {
             active: TabSlot {
                 bg: p.surface,
                 fg: p.primary,
-                indicator: semantic::accent::PRIMARY,
+                indicator: accent.primary,
             },
             inactive: TabSlot {
                 bg: p.widget,
@@ -200,12 +225,12 @@ fn light_components(p: &LightPaint) -> Components {
             focus: Slot {
                 bg: p.widget,
                 fg: p.primary,
-                border: semantic::border::FOCUS,
+                border: accent.primary,
             },
             invalid: Slot {
                 bg: p.widget,
                 fg: p.primary,
-                border: semantic::status::ERROR,
+                border: status.error,
             },
             disabled: Slot {
                 bg: p.widget,
@@ -215,7 +240,7 @@ fn light_components(p: &LightPaint) -> Components {
         },
         scrollbar: ScrollbarSlots {
             thumb: p.border_strong,
-            thumb_hover: semantic::accent::PRIMARY,
+            thumb_hover: accent.primary,
         },
         toggle: slots.toggle,
         progress: slots.progress,
@@ -251,109 +276,97 @@ fn light_elevation() -> Elevation {
     }
 }
 
-#[allow(clippy::too_many_arguments)] // Light slot seeding threads independent light-palette colors; grouping them is unnecessary indirection.
-fn light_button_slots(
-    widget: Color32,
-    hover: Color32,
-    active: Color32,
-    text_primary: Color32,
-    disabled: Color32,
-    _on_accent: Color32,
-    border_default: Color32,
-    border_focus: Color32,
-    secondary: Color32,
-    danger_active: Color32,
-) -> ButtonSlots {
+fn light_button_slots(p: &LightPaint, accent: &Accent, status: &Status) -> ButtonSlots {
     let transparent = Color32::TRANSPARENT;
+    let a = accent.primary;
+    let a_hover = accent.primary_hover;
+    let a_active = accent.primary_active;
     let focus = Slot {
         bg: transparent,
         fg: transparent,
-        border: border_focus,
+        border: a,
     };
-    let a = semantic::accent::PRIMARY;
-    let a_hover = semantic::accent::PRIMARY_HOVER;
-    let a_active = semantic::accent::PRIMARY_ACTIVE;
     ButtonSlots {
         primary: ButtonStateSlots {
             normal: Slot {
                 bg: a,
-                fg: Color32::WHITE,
+                fg: p.on_accent,
                 border: a,
             },
             hover: Slot {
                 bg: a_hover,
-                fg: Color32::WHITE,
+                fg: p.on_accent,
                 border: a_hover,
             },
             active: Slot {
                 bg: a_active,
-                fg: Color32::WHITE,
+                fg: p.on_accent,
                 border: a_active,
             },
             selected: Slot {
                 bg: a_active,
-                fg: Color32::WHITE,
+                fg: p.on_accent,
                 border: a_active,
             },
             disabled: Slot {
-                bg: widget,
-                fg: disabled,
-                border: widget,
+                bg: p.widget,
+                fg: p.disabled,
+                border: p.widget,
             },
             focus,
         },
         secondary: ButtonStateSlots {
             normal: Slot {
-                bg: widget,
-                fg: text_primary,
-                border: border_default,
+                bg: p.widget,
+                fg: p.primary,
+                border: p.border_default,
             },
             hover: Slot {
-                bg: hover,
-                fg: text_primary,
+                bg: p.hover,
+                fg: p.primary,
                 border: a,
             },
             active: Slot {
-                bg: active,
-                fg: text_primary,
+                bg: p.active,
+                fg: p.primary,
                 border: a,
             },
             selected: Slot {
-                bg: active,
-                fg: text_primary,
+                bg: p.active,
+                fg: p.primary,
                 border: a,
             },
             disabled: Slot {
-                bg: widget,
-                fg: disabled,
-                border: border_default,
+                bg: p.widget,
+                fg: p.disabled,
+                border: p.border_default,
             },
             focus,
         },
         ghost: ButtonStateSlots {
             normal: Slot {
                 bg: transparent,
-                fg: secondary,
+                fg: p.secondary,
                 border: transparent,
             },
             hover: Slot {
-                bg: hover,
-                fg: text_primary,
+                bg: p.hover,
+                fg: p.primary,
                 border: transparent,
             },
             active: Slot {
-                bg: active,
+                bg: p.active,
                 fg: a,
                 border: transparent,
             },
             selected: Slot {
-                bg: active,
+                bg: p.active,
                 fg: a,
                 border: a,
             },
             disabled: Slot {
                 bg: transparent,
-                fg: disabled,
+                fg: p.disabled,
                 border: transparent,
             },
             focus,
@@ -361,56 +374,56 @@ fn light_button_slots(
         icon: ButtonStateSlots {
             normal: Slot {
                 bg: transparent,
-                fg: secondary,
+                fg: p.secondary,
                 border: transparent,
             },
             hover: Slot {
-                bg: hover,
-                fg: text_primary,
+                bg: p.hover,
+                fg: p.primary,
                 border: a,
             },
             active: Slot {
-                bg: active,
-                fg: text_primary,
+                bg: p.active,
+                fg: p.primary,
                 border: a,
             },
             selected: Slot {
-                bg: active,
-                fg: text_primary,
+                bg: p.active,
+                fg: p.primary,
                 border: a,
             },
             disabled: Slot {
                 bg: transparent,
-                fg: disabled,
+                fg: p.disabled,
                 border: transparent,
             },
             focus,
         },
         danger: ButtonStateSlots {
             normal: Slot {
-                bg: Color32::from_rgb(254, 226, 226),
-                fg: Color32::from_rgb(153, 27, 27),
-                border: Color32::from_rgb(248, 113, 113),
+                bg: status.error_faint,
+                fg: status.error,
+                border: Color32::from_rgb(217, 107, 91),
             },
             hover: Slot {
-                bg: semantic::status::ERROR,
-                fg: Color32::WHITE,
-                border: semantic::status::ERROR,
+                bg: status.error,
+                fg: p.on_accent,
+                border: status.error,
             },
             active: Slot {
-                bg: danger_active,
-                fg: Color32::WHITE,
-                border: danger_active,
+                bg: p.danger_active,
+                fg: p.on_accent,
+                border: p.danger_active,
             },
             selected: Slot {
-                bg: semantic::status::ERROR,
-                fg: Color32::WHITE,
-                border: semantic::status::ERROR,
+                bg: status.error,
+                fg: p.on_accent,
+                border: status.error,
             },
             disabled: Slot {
-                bg: widget,
-                fg: disabled,
-                border: widget,
+                bg: p.widget,
+                fg: p.disabled,
+                border: p.widget,
             },
             focus,
         },
@@ -432,6 +445,7 @@ struct LightPaint {
     muted: Color32,
     disabled: Color32,
     on_accent: Color32,
+    border_subtle: Color32,
     border_default: Color32,
     border_strong: Color32,
     badge_bg: Color32,
@@ -439,14 +453,14 @@ struct LightPaint {
     danger_active: Color32,
 }
 
-fn light_component_slots(p: &LightPaint) -> ComponentSlots {
+fn light_component_slots(p: &LightPaint, accent: &Accent, status: &Status) -> ComponentSlots {
     let transparent = Color32::TRANSPARENT;
     ComponentSlots {
         toggle: ToggleSlots {
             checked: Slot {
-                bg: semantic::accent::PRIMARY,
+                bg: accent.primary,
                 fg: p.on_accent,
-                border: semantic::accent::PRIMARY,
+                border: accent.primary,
             },
             unchecked: Slot {
                 bg: p.widget,
@@ -456,7 +470,7 @@ fn light_component_slots(p: &LightPaint) -> ComponentSlots {
             hover: Slot {
                 bg: p.hover,
                 fg: p.on_accent,
-                border: semantic::accent::PRIMARY,
+                border: accent.primary,
             },
             disabled: Slot {
                 bg: p.widget,
@@ -468,13 +482,13 @@ fn light_component_slots(p: &LightPaint) -> ComponentSlots {
         },
         progress: ProgressSlots {
             track: p.widget,
-            fill: semantic::accent::PRIMARY,
+            fill: accent.primary,
             label: p.primary,
             label_on_fill: p.on_accent,
         },
         badge: Slot {
             bg: p.badge_bg,
-            fg: semantic::accent::PRIMARY,
+            fg: accent.primary,
             border: transparent,
         },
         tag: TagSlots {
@@ -486,7 +500,7 @@ fn light_component_slots(p: &LightPaint) -> ComponentSlots {
             hover: Slot {
                 bg: p.hover,
                 fg: p.primary,
-                border: semantic::accent::PRIMARY,
+                border: accent.primary,
             },
         },
         kbd: Slot {
@@ -499,11 +513,11 @@ fn light_component_slots(p: &LightPaint) -> ComponentSlots {
             fg: p.primary,
             border: p.border_default,
         },
-        alert: seeds::alert_levels(p.primary),
-        toast: seeds::toast_levels(p.surface, p.primary, p.border_default),
+        alert: seeds::alert_levels(accent, status, p.primary),
+        toast: seeds::toast_levels(accent, status, p.surface, p.primary, p.border_default),
         skeleton: SkeletonSlots {
             base: p.widget,
-            shimmer: semantic::accent::PRIMARY,
+            shimmer: accent.primary,
         },
         color_picker: ColorPickerSlots {
             swatch_border: p.border_default,
@@ -514,9 +528,9 @@ fn light_component_slots(p: &LightPaint) -> ComponentSlots {
         easing_curve: EasingCurveSlots {
             bg: p.base,
             grid: semantic::lines::grid_line_light(),
-            curve: semantic::accent::PRIMARY,
-            handle: semantic::accent::PRIMARY,
-            handle_active: semantic::status::WARNING,
+            curve: accent.primary,
+            handle: accent.primary,
+            handle_active: status.warning,
         },
     }
 }

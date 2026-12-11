@@ -1,21 +1,10 @@
+@import './generated-tokens.css';
+
 :root {
   color-scheme: dark;
-  --bg: light-dark(#f8f6f0, #090b0f);
-  --surface: light-dark(#efece3, #11151d);
-  --panel: light-dark(#fcfbf7, #0d1118);
-  --raised: light-dark(#f4f1e8, #161b26);
-  --ink: light-dark(#141820, #f5f2eb);
-  --muted: light-dark(#525d6e, #98a2b3);
-  --line: light-dark(rgba(20, 24, 32, 0.12), rgba(255, 255, 255, 0.09));
-  --edge: light-dark(rgba(20, 24, 32, 0.22), rgba(255, 255, 255, 0.16));
-  --accent: light-dark(#b86b00, #ffad08);
-  --accent-2: light-dark(#007c85, #00cdd6);
-  --on-accent: light-dark(#ffffff, #090b0f);
   --accent-soft: light-dark(rgba(184, 107, 0, 0.12), rgba(255, 173, 8, 0.14));
   --accent-2-soft: light-dark(rgba(0, 124, 133, 0.12), rgba(0, 205, 214, 0.14));
   --track: light-dark(#b7becb, #2b3446);
-  --error-text: light-dark(#a62c1c, #ffb6a6);
-  --error-surface: light-dark(#f9e5e2, #361d1c);
   --shadow: light-dark(rgba(16, 24, 40, 0.12), rgba(0, 0, 0, 0.55));
   background-color: var(--bg);
   color: var(--ink);
@@ -45,6 +34,8 @@ body { background-color: var(--bg); }
   --amx-player-track: var(--track);
   --amx-player-accent: var(--accent);
   --amx-player-highlight: var(--accent-soft);
+  --amx-player-error-bg: var(--error-surface);
+  --amx-player-error-ink: var(--error-text);
 }
 
 :root:lang(zh) { font-family: system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif; }

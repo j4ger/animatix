@@ -23,6 +23,8 @@ pub(crate) struct WorkspaceBehavior<'a> {
     pub(crate) shortcut_registry: &'a ShortcutRegistry,
     pub(crate) collapsed_actors: &'a mut HashSet<String>,
     pub(crate) expanded_properties: &'a mut HashSet<String>,
+    pub(crate) timeline_tracks_expanded: &'a mut bool,
+    pub(crate) editor_word_wrap: &'a mut Option<bool>,
     pub(crate) outline_reveal: &'a mut Option<sidebar::OutlineReveal>,
     pub(crate) selected_actors: &'a mut ActorSelection,
     pub(crate) hit_regions: &'a animatix_render::transition::PreviewHitRegions,
@@ -50,6 +52,7 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
             WorkspaceTab::Sidebar => {
                 let mut ctx = sidebar::SidebarContext {
                     document: &self.document_store.source.document,
+                    workspace_root: Some(&self.workspace_store.workspace_root),
                     expanded_dirs: &self.workspace_store.expanded_dirs,
                     file_tree: &self.workspace_store.file_tree,
                     file_tree_revision: self.workspace_store.file_tree_revision,
@@ -76,6 +79,7 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                     diagnostics: &diagnostics,
                     document: &self.document_store.source.document,
                     commands: self.commands,
+                    word_wrap: self.editor_word_wrap,
                 };
                 editor::editor_ui(&mut ctx, ui);
             },
@@ -185,6 +189,7 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                     expanded_properties: self.expanded_properties,
                     selected_actors: self.selected_actors,
                     selected_keyframes: self.selected_keyframes,
+                    tracks_expanded: self.timeline_tracks_expanded,
                 };
                 timeline_panel::render_timeline_content(&mut ctx, ui);
             },
@@ -256,7 +261,7 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
         if self.compact {
             super::COMPACT_RAIL_WIDTH
         } else {
-            120.0
+            72.0
         }
     }
 
@@ -294,7 +299,7 @@ impl<'a> Behavior<WorkspaceTab> for WorkspaceBehavior<'a> {
                 WorkspaceTab::Sidebar => icons::FOLDER,
                 WorkspaceTab::Code => icons::CODE,
                 WorkspaceTab::Preview => icons::CORNERS_OUT,
-                WorkspaceTab::Inspector => icons::FADERS_HORIZONTAL,
+                WorkspaceTab::Inspector => icons::SLIDERS_HORIZONTAL,
                 WorkspaceTab::Timeline => icons::FILM_STRIP,
                 WorkspaceTab::Curves => icons::BEZIER_CURVE,
             },

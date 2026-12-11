@@ -329,7 +329,7 @@ impl GuiShell {
         );
         if ui
             .add(
-                Button::icon(icons::MAGNIFYING_GLASS)
+                Button::icon(icons::SLIDERS_HORIZONTAL)
                     .with_tooltip(inspector_tip)
                     .active(inspector_open),
             )
@@ -400,7 +400,11 @@ impl GuiShell {
             ui.close();
         }
         let diagnostics = &mut self.ui_store.view.diagnostics_panel_visible;
-        ui.add(Checkbox::new(diagnostics).label(&text(ui, "gui-toolbar-diagnostics")));
+        ui.add(Checkbox::new(diagnostics).label(&format!(
+            "{}  {}",
+            icons::WARNING_OCTAGON,
+            text(ui, "gui-toolbar-diagnostics")
+        )));
         ui.menu_button(format!("{}  {}", icons::BUG, text(ui, "gui-toolbar-overlays")), |ui| {
             let view = &mut self.ui_store.view;
             ui.add(Checkbox::new(&mut view.debug_bounds).label(&text(ui, "gui-toolbar-bounds")));

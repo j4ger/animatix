@@ -31,6 +31,20 @@ pub(crate) use cell_view::CellPlayback;
 
 static NEXT_EDITOR_INSTANCE: AtomicU64 = AtomicU64::new(1);
 
+struct CellsFrameState {
+    line_height: f32,
+    line_count: usize,
+    edit_id: Id,
+    pending_line: Option<usize>,
+    should_focus: bool,
+    prior_cursor: Option<CCursorRange>,
+    wrap: bool,
+    gutter: f32,
+    text_width: f32,
+    reflow: viewport::Reflow,
+    navigating: bool,
+}
+
 pub struct EditorBuffer {
     text: String,
     document_path: PathBuf,
@@ -59,6 +73,8 @@ pub struct EditorBuffer {
     retired_state_ids: Vec<(Id, Option<Id>)>,
     current_scroll_area_id: Option<Id>,
     viewport_position: Option<viewport::Position>,
+    /// Optional soft-wrap override (`None` wraps responsively below 520px).
+    pub word_wrap: Option<bool>,
 }
 
 impl EditorBuffer {
@@ -91,7 +107,12 @@ impl EditorBuffer {
             retired_state_ids: Vec::new(),
             current_scroll_area_id: None,
             viewport_position: None,
+            word_wrap: None,
         }
+    }
+
+    pub fn effective_word_wrap(&self, available_width: f32) -> bool {
+        self.word_wrap.unwrap_or(available_width < 520.0)
     }
 
     /// Open another document with independent caret and undo state.
@@ -215,19 +236,30 @@ impl EditorBuffer {
         playback: &mut CellPlayback<'_>,
     ) -> Response {
         self.clear_retired_widget_state(ui.ctx());
-        let mut completion_changed = self.process_completion_input(ui.ctx());
+        let completion_changed = self.process_completion_input(ui.ctx());
         self.ensure_highlight_cache(ui);
+
+        let mut frame = self.prepare_cells_frame(ui);
+        let (output, drawn_scroll_y, scroll_offset_y, caret_rect) =
+            self.render_cells_scroll(ui, playback, &mut frame);
+        self.finalize_cells_frame(
+            ui,
+            output,
+            drawn_scroll_y,
+            scroll_offset_y,
+            caret_rect,
+            frame,
+            completion_changed,
+        )
+    }
+
+    fn prepare_cells_frame(&mut self, ui: &mut egui::Ui) -> CellsFrameState {
         let cache = self.highlight_cache.as_ref().expect("highlight cache prepared");
-        let cache_source = cache.source.as_str();
-        let cached_layout = &cache.layout;
         let line_count = cache.line_count;
         let max_line_chars = cache.max_line_chars;
         let edit_id = self.text_edit_id;
-        let scroll_salt = ("source-editor-scroll", self.instance_id, self.state_generation);
         let font_id = TextRole::Mono.font_id();
         let line_height = (ui.fonts_mut(|fonts| fonts.row_height(&font_id)) + 5.0).max(20.0);
-        let mut laid_out_edit: Option<(String, SourceLayout)> = None;
-        let mut edit_caret_rect = None;
         let mut pending_line = self.pending_scroll_to_line.take();
         let pending_cursor = self.pending_cursor_char.take();
         let should_focus = std::mem::take(&mut self.pending_cursor_focus);
@@ -239,7 +271,7 @@ impl EditorBuffer {
         }
         if self.editor_has_focus(ui.ctx()) {
             pending_line =
-                cell_view::navigate_headers(ui, &mut edit_state, &self.text, &cached_layout.cells)
+                cell_view::navigate_headers(ui, &mut edit_state, &self.text, &cache.layout.cells)
                     .or(pending_line);
         }
         let prior_cursor = edit_state.cursor.char_range();
@@ -247,32 +279,66 @@ impl EditorBuffer {
 
         let available = ui.available_size_before_wrap();
         let char_width = ui.fonts_mut(|fonts| fonts.glyph_width(&TextRole::Mono.font_id(), '0'));
-        let wrap = available.x < 520.0;
+        let wrap = self.effective_word_wrap(available.x);
         let gutter = cell_view::gutter_width(line_count, wrap);
         let viewport_width = (available.x - gutter - 10.0).max(40.0);
         let text_width = if wrap {
             viewport_width
         } else {
-            (max_line_chars as f32 * char_width + 12.0).max(viewport_width)
+            (max_line_chars as f32 * char_width + 24.0).max(viewport_width)
         };
-        let mut reflow =
-            viewport::Reflow::new(self.viewport_position.take(), ui, available.x, wrap);
+        let reflow = viewport::Reflow::new(self.viewport_position.take(), ui, available.x, wrap);
         let navigating = pending_line.is_some() || pending_cursor.is_some();
+
+        CellsFrameState {
+            line_height,
+            line_count,
+            edit_id,
+            pending_line,
+            should_focus,
+            prior_cursor,
+            wrap,
+            gutter,
+            text_width,
+            reflow,
+            navigating,
+        }
+    }
+
+    fn render_cells_scroll(
+        &mut self,
+        ui: &mut egui::Ui,
+        playback: &mut CellPlayback<'_>,
+        frame: &mut CellsFrameState,
+    ) -> (egui::text_edit::TextEditOutput, f32, f32, Option<Rect>) {
+        let cache = self.highlight_cache.as_ref().expect("highlight cache prepared");
+        let cache_source = cache.source.as_str();
+        let cached_layout = &cache.layout;
+        let scroll_salt = ("source-editor-scroll", self.instance_id, self.state_generation);
+        let mut laid_out_edit: Option<(String, SourceLayout)> = None;
+        let mut edit_caret_rect = None;
+        let previous_floating = ui.spacing().scroll.floating;
+        if !frame.wrap {
+            ui.spacing_mut().scroll.floating = false;
+        }
         let scroll = ScrollArea::both()
             .id_salt(scroll_salt)
             .auto_shrink([false, false])
-            .animated(!reflow.resizing || navigating)
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+            .animated(!frame.reflow.resizing || frame.navigating)
             .show_viewport(ui, |scroll_ui, viewport| {
                 let background = scroll_ui.painter().add(egui::Shape::Noop);
                 let left = scroll_ui.next_widget_position().x;
-                let frame = egui::Frame::NONE.inner_margin(egui::Margin {
-                    left: gutter as i8,
+                let inner_frame = egui::Frame::NONE.inner_margin(egui::Margin {
+                    left: frame.gutter as i8,
                     right: 5,
                     top: 3,
                     bottom: 3,
                 });
-                frame
+                inner_frame
                     .show(scroll_ui, |edit_ui| {
+                        let line_height = frame.line_height;
+                        let wrap = frame.wrap;
                         let mut layouter =
                             |ui: &egui::Ui, buffer: &dyn egui::TextBuffer, width: f32| {
                                 let source = buffer.as_str();
@@ -301,10 +367,10 @@ impl EditorBuffer {
                                 )
                             };
                         let output = egui::TextEdit::multiline(&mut self.text)
-                            .id(edit_id)
+                            .id(frame.edit_id)
                             .code_editor()
-                            .desired_width(text_width)
-                            .desired_rows(line_count.max(1))
+                            .desired_width(frame.text_width)
+                            .desired_rows(frame.line_count.max(1))
                             .frame(egui::Frame::NONE)
                             .margin(0.0)
                             .layouter(&mut layouter)
@@ -329,50 +395,64 @@ impl EditorBuffer {
                         edit_caret_rect = output
                             .cursor_range
                             .map(|r| output.galley.pos_from_cursor(r.primary).translate(pos));
-                        if let Some(line) = pending_line {
+                        if let Some(line) = frame.pending_line {
                             let char_index = char_index_at_line_start(&self.text, line);
                             let target = output
                                 .galley
                                 .pos_from_cursor(CCursor::new(char_index))
                                 .translate(pos);
-                            let viewport = edit_ui.clip_rect();
+                            let clip = edit_ui.clip_rect();
                             edit_ui.scroll_to_rect(
                                 Rect::from_min_max(
-                                    Pos2::new(viewport.left(), target.top()),
-                                    Pos2::new(viewport.right(), target.bottom()),
+                                    Pos2::new(clip.left(), target.top()),
+                                    Pos2::new(clip.right(), target.bottom()),
                                 ),
                                 Some(Align::Center),
                             );
-                        } else if !navigating
+                        } else if !frame.navigating
                             && self.text == cache_source
                             && (!output.response.response.has_focus()
-                                || prior_cursor == output.cursor_range)
+                                || frame.prior_cursor == output.cursor_range)
                         {
-                            reflow.restore(edit_ui, &output, viewport.min.y);
+                            frame.reflow.restore(edit_ui, &output, viewport.min.y);
                         }
                         (output, viewport.min.y)
                     })
                     .inner
             });
+        ui.spacing_mut().scroll.floating = previous_floating;
         self.current_scroll_area_id = Some(scroll.id);
-        let (mut output, drawn_scroll_y) = scroll.inner;
-        self.viewport_position = Some(reflow.finish(
-            &output,
-            drawn_scroll_y,
-            scroll.state.unclamped_offset().y,
-            navigating,
-        ));
+        let offset_y = scroll.state.unclamped_offset().y;
+        let (output, drawn_scroll_y) = scroll.inner;
+        (output, drawn_scroll_y, offset_y, edit_caret_rect)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn finalize_cells_frame(
+        &mut self,
+        ui: &mut egui::Ui,
+        mut output: egui::text_edit::TextEditOutput,
+        drawn_scroll_y: f32,
+        scroll_offset_y: f32,
+        edit_caret_rect: Option<Rect>,
+        frame: CellsFrameState,
+        mut completion_changed: bool,
+    ) -> Response {
+        let cache_source =
+            self.highlight_cache.as_ref().expect("highlight cache prepared").source.clone();
+        self.viewport_position =
+            Some(frame.reflow.finish(&output, drawn_scroll_y, scroll_offset_y, frame.navigating));
         let mut response = output.response.response.clone();
         let source_changed = response.changed() || self.text != cache_source;
         if source_changed && (cache_source.contains("///") || self.text.contains("///")) {
-            let previous = cache_source.to_owned();
+            let previous = cache_source;
             if self.rebase_full_source(&previous, output.cursor_range.as_mut()) {
                 output.state.cursor.set_char_range(output.cursor_range);
-                output.state.store(ui.ctx(), edit_id);
+                output.state.store(ui.ctx(), frame.edit_id);
             }
         }
 
-        if should_focus {
+        if frame.should_focus {
             response.request_focus();
         }
         if let Some(cursor) = output.cursor_range
@@ -431,9 +511,11 @@ impl EditorBuffer {
         }
         let style = ui.style();
         let dark_mode = style.visuals.dark_mode;
+        let palette_key = crate::highlighting::palette_key_for_style(style);
         let fresh = self.highlight_cache.as_ref().is_some_and(|cache| {
             cache.source == self.text
                 && cache.dark_mode == dark_mode
+                && cache.palette_key == palette_key
                 && cache.font_id == TextRole::Mono.font_id()
                 && cache.diagnostics == self.diagnostics
                 && cache.find_highlights == self.find_highlights
@@ -456,6 +538,7 @@ impl EditorBuffer {
         self.highlight_cache = Some(HighlightCache::new(
             self.text.clone(),
             style.visuals.dark_mode,
+            crate::highlighting::palette_key_for_style(style),
             TextRole::Mono.font_id(),
             self.diagnostics.clone(),
             self.find_highlights.clone(),

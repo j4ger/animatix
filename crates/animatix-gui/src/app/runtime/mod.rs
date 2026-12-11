@@ -5,9 +5,8 @@ use eparts::{ThemeRegistry, ThemeRegistryWatcher, ThemeRegistryWatcherEvent};
 use super::*;
 use crate::app::audio::AudioEngine;
 use crate::app::commands::{Command, ShellAction, ViewAction};
-use crate::app::persistence::{
-    clear_app_state, load_app_state, load_workspace_persistence, persistence_path, save_app_state,
-};
+use crate::app::persistence::{load_app_state, load_workspace_persistence, persistence_path};
+use crate::app::shell::update::{InitialLoadSource, resolve_cli_path};
 
 struct AnimatixApp {
     shell: GuiShell,

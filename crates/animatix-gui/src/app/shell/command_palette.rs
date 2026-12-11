@@ -191,7 +191,7 @@ fn push_palette_view_items(items: &mut Vec<PaletteItem>, language: Language) {
     items.push(PaletteItem {
         label: text_for(language, "gui-command-inspector"),
         english_label: text_for(Language::English, "gui-command-inspector"),
-        icon: egui_phosphor::regular::SLIDERS,
+        icon: egui_phosphor::regular::SLIDERS_HORIZONTAL,
         action: ShellAction::View(ViewAction::ShowInspector),
         keywords: "inspector properties panel detail",
     });

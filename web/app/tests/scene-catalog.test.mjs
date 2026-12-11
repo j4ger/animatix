@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {readdirSync, readFileSync} from 'node:fs';
+import {registerHooks, stripTypeScriptTypes} from 'node:module';
+import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (context.parentURL?.includes('/web/app/src/lib/') && specifier.startsWith('./') && !/\.[a-z]+$/i.test(specifier)) {
+      return nextResolve(`${specifier}.ts`, context);
+    }
+    return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    if (url.endsWith('/web/app/src/lib/content.ts')) {
+      const raw = readFileSync(fileURLToPath(url), 'utf8').replaceAll('import.meta.env.BASE_URL', "'/'");
+      return {format: 'module', source: stripTypeScriptTypes(raw), shortCircuit: true};
+    }
+    return nextLoad(url, context);
+  },
+});
+
+const {playgroundSceneGroups, playgroundScenes} = await import('../src/lib/scene-catalog.ts');
+
+const scenesDir = fileURLToPath(new URL('../../content/scenes/', import.meta.url));
+const diskScenes = readdirSync(scenesDir)
+  .filter(name => name.endsWith('.amx'))
+  .map(name => name.slice(0, -4))
+  .sort();
+
+test('playgroundSceneGroups covers all 37 public AMX scenes cleanly in EN and ZH', () => {
+  assert.equal(diskScenes.length, 37);
+  const enGroups = playgroundSceneGroups('en');
+  const zhGroups = playgroundSceneGroups('zh');
+
+  assert.equal(enGroups.length, 3);
+  assert.equal(zhGroups.length, 3);
+
+  for (let i = 0; i < enGroups.length; i++) {
+    assert.ok(enGroups[i].label.trim().length > 0, `EN group ${i} needs a non-empty label`);
+    assert.ok(zhGroups[i].label.trim().length > 0, `ZH group ${i} needs a non-empty label`);
+    assert.notEqual(enGroups[i].label, zhGroups[i].label);
+    assert.deepEqual(
+      enGroups[i].scenes.map(scene => scene.id),
+      zhGroups[i].scenes.map(scene => scene.id),
+    );
+    for (const scene of enGroups[i].scenes) assert.ok(scene.title.trim().length > 0);
+    for (const scene of zhGroups[i].scenes) assert.ok(scene.title.trim().length > 0);
+  }
+
+  const enIds = enGroups.flatMap(group => group.scenes.map(scene => scene.id));
+  const zhIds = zhGroups.flatMap(group => group.scenes.map(scene => scene.id));
+  assert.equal(new Set(enIds).size, diskScenes.length, 'must have zero duplicate scene IDs');
+  assert.deepEqual([...enIds].sort(), diskScenes);
+  assert.deepEqual([...zhIds].sort(), diskScenes);
+  assert.deepEqual(playgroundScenes('en').map(scene => scene.id), enIds);
+  assert.deepEqual(playgroundScenes('zh').map(scene => scene.id), zhIds);
+});

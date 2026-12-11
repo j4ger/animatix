@@ -155,6 +155,7 @@ class PackageTests(unittest.TestCase):
                             self.assertTrue((manifest.parent / dependency["path"] / "Cargo.toml").is_file(),
                                             (member, dependency["path"]))
             expected = (*ICON_SOURCE_FILES,
+                        "design/editor-theme.json",
                         "tools/release/dist-linux.sh", "tools/release/dist-linux-container.sh",
                         "tools/release/native/linux/Dockerfile", "tools/release/native/linux/sources.lock",
                         "web/tools/animatix-web-build/fixtures/text-parity/fonts/NotoNaskhArabicUI.ttf")

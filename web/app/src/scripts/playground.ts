@@ -1,3 +1,4 @@
+import {confirmDialog} from '../lib/confirm-dialog';
 import {fetchSource} from '../lib/requests';
 import {canonicalSceneId, overridesFor, parameterQueryNames, withOverride} from '../lib/overrides';
 import {insertionId, insertionSteps} from '../lib/insertion-steps';
@@ -55,24 +56,40 @@ function installPlayground(root: HTMLElement) {
 
   sample.addEventListener('scene-controls', () => { selector.disabled = sample.hasAttribute('data-scene-busy'); });
   sample.addEventListener('scene-retry', () => void openSource(selector.value, true));
-  selector.addEventListener('change', () => {
+  selector.addEventListener('change', async () => {
     const next = selector.value;
     if (next === current) return;
-    if (scene.hasUnsaved() && !confirm(t('web-client-playground-confirm-replace'))) {
+    if (scene.hasUnsaved()) {
       selector.value = current;
-      return;
+      const confirmed = await confirmDialog({
+        title: t('web-dialog-confirm-switch-title'),
+        message: t('web-client-playground-confirm-replace'),
+        confirmLabel: t('web-dialog-confirm-switch'),
+        cancelLabel: t('web-dialog-cancel'),
+        danger: true,
+      });
+      if (!confirmed) return;
     }
     void openSource(next);
   });
-  document.addEventListener('click', event => {
+  document.addEventListener('click', async event => {
     const link = (event.target as Element)?.closest<HTMLAnchorElement>('a[href]');
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
         !link || link.hasAttribute('download') || link.target === '_blank' || !scene.hasUnsaved()) return;
     const destination = new URL(link.href);
     if (destination.origin === location.origin && destination.pathname === location.pathname &&
         destination.search === location.search && destination.hash) return;
-    if (!confirm(t('web-client-playground-confirm-leave'))) event.preventDefault();
-    else leaving = true;
+    event.preventDefault();
+    const confirmed = await confirmDialog({
+      title: t('web-dialog-confirm-leave-title'),
+      message: t('web-client-playground-confirm-leave'),
+      confirmLabel: t('web-dialog-confirm-leave'),
+      cancelLabel: t('web-dialog-cancel'),
+      danger: true,
+    });
+    if (!confirmed) return;
+    leaving = true;
+    location.assign(link.href);
   });
   window.addEventListener('beforeunload', event => {
     if (!leaving && scene.hasUnsaved()) event.preventDefault();

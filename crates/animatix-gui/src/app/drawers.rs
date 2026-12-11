@@ -83,6 +83,7 @@ impl GuiShell {
 
                         let mut ctx = panels::sidebar::SidebarContext {
                             document: &self.document_store.source.document,
+                            workspace_root: Some(&self.workspace_store.workspace_root),
                             expanded_dirs: &self.workspace_store.expanded_dirs,
                             file_tree: &self.workspace_store.file_tree,
                             file_tree_revision: self.workspace_store.file_tree_revision,

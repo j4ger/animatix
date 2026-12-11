@@ -81,6 +81,7 @@ pub(super) fn explorer_content_ui(
             let row_id = ui.scope_id().with(&entry.path);
             let path = entry.path.clone();
             let is_dir = entry.is_dir;
+            let hover_text = entry_hover_text(entry, ctx.workspace_root);
             let indent = entry.depth as f32 * sp.base.component.icon_slot_width;
             let response = row::Row::new(&entry.name)
                 .indent(indent.min(ui.available_width() / 2.0))
@@ -91,8 +92,10 @@ pub(super) fn explorer_content_ui(
                 .expanded(is_expanded)
                 .show(ui, row_id);
 
-            // Right-click context menu (use row response so we don't steal left-clicks)
-            response.response.context_menu(|ui| {
+            let activated = response.row_clicked || response.chevron_clicked;
+
+            // Right-click context menu and full-path tooltip (use row response so we don't steal left-clicks)
+            response.response.on_hover_text(hover_text).context_menu(|ui| {
                 let entries = if !is_dir {
                     vec![MenuEntry::item_with_icon(
                         egui_phosphor::regular::FOLDER_OPEN,
@@ -122,7 +125,7 @@ pub(super) fn explorer_content_ui(
                 }
             });
 
-            if response.row_clicked || response.chevron_clicked {
+            if activated {
                 if is_dir {
                     ctx.commands.push_back(ShellAction::Command(Command::ToggleExpandDir(path)));
                 } else {
@@ -132,6 +135,19 @@ pub(super) fn explorer_content_ui(
         }
         ui.add_space((length - end) as f32 * row_height);
     });
+}
+
+fn entry_hover_text(entry: &FileTreeEntry, workspace_root: Option<&std::path::Path>) -> String {
+    if let Some(root) = workspace_root
+        && let Ok(rel) = entry.path.strip_prefix(root)
+        && !rel.as_os_str().is_empty()
+    {
+        return rel.display().to_string();
+    }
+    if entry.path.is_relative() && !entry.path.as_os_str().is_empty() {
+        return entry.path.display().to_string();
+    }
+    entry.name.clone()
 }
 
 #[derive(Clone)]

@@ -12,6 +12,7 @@ impl GuiShell {
         let timeline_duration = target.map(|target| target.duration_s());
         let playhead = self.preview_store.preview.playback.current_time_s();
         let current_time = target.map_or(0.0, |target| target.time_at_playhead(playhead));
+        let suggested_path = self.suggest_export_filename();
 
         let state = &mut self.export_store.export_state;
         Self::export_shared_settings_rows(ui, &theme, sp, scene_dims, state);
@@ -26,7 +27,7 @@ impl GuiShell {
             state,
         );
         ui.add_space(sp.base.space_5);
-        Self::export_output_row(ui, state);
+        Self::export_output_row(ui, state, &suggested_path);
 
         if self.document_store.source.document.is_composition() {
             ui.horizontal(|ui| {
@@ -135,20 +136,17 @@ impl GuiShell {
         ui.add_space(sp.base.space_1);
 
         Self::settings_row(ui, "gui-export-aspect-ratio", |ui| {
-            ui.checkbox(&mut state.lock_aspect, text(ui, "gui-export-lock-canvas"));
+            ui.add(
+                Checkbox::new(&mut state.lock_aspect).label(&text(ui, "gui-export-lock-canvas")),
+            );
         });
         ui.add_space(sp.base.space_1);
 
         Self::settings_row(ui, "gui-export-presets", |ui| {
-            for preset in animatix_render::encode::ExportPreset::ALL {
-                let resp = ui.add(Button::secondary(preset.name).with_size(eparts::Size::Sm));
-                if resp.clicked() {
-                    state.follow_canvas = false;
-                    state.width = preset.width;
-                    state.height = preset.height;
-                    state.fps = preset.fps;
-                    state.encoding.video_codec = preset.video_codec;
-                    state.encoding.h264_preset = preset.h264_preset;
+            let format = state.format;
+            for (index, label) in preset_labels_for_format(format).into_iter().enumerate() {
+                if ui.add(Button::secondary(label).with_size(eparts::Size::Sm)).clicked() {
+                    apply_preset_by_index(state, format, index);
                 }
             }
 
@@ -322,13 +320,123 @@ impl GuiShell {
         }
     }
 
-    fn export_output_row(ui: &mut egui::Ui, state: &mut ExportDialogState) {
+    fn export_output_row(
+        ui: &mut egui::Ui,
+        state: &mut ExportDialogState,
+        suggested_path: &std::path::Path,
+    ) {
+        let sp = crate::app::design_tokens::spatial::spatial(ui);
+        let theme = eparts::theme(ui);
         Self::settings_row(ui, "gui-export-output", |ui| {
-            let path_width = ui.available_width();
-            TextField::new(&mut state.output_path)
-                .placeholder(&crate::app::i18n::text(ui, "gui-export-filename"))
-                .desired_width(path_width)
-                .show(ui);
+            let total_w = ui.available_width();
+            let row_h = (ui.text_style_height(&egui::TextStyle::Body) + sp.base.space_3 * 2.0)
+                .max(sp.base.row_s);
+            let edit_id = ui.make_persistent_id("export_output_editing");
+            let focus_id = ui.make_persistent_id("export_output_focus_next");
+            let editing = ui.data(|d| d.get_temp::<bool>(edit_id)).unwrap_or(false);
+            let focus_next = ui.data(|d| d.get_temp::<bool>(focus_id)).unwrap_or(false);
+
+            ui.allocate_ui_with_layout(
+                Vec2::new(total_w, row_h),
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    let browse = ui.add(
+                        Button::secondary(text(ui, "gui-action-browse"))
+                            .with_icon(egui_phosphor::regular::FOLDER_OPEN)
+                            .with_size(eparts::Size::Sm),
+                    );
+                    if browse.clicked()
+                        && let Some(path) = export_file_dialog(state, suggested_path).save_file()
+                    {
+                        state.output_path = path.to_string_lossy().to_string();
+                        ui.data_mut(|d| d.insert_temp(edit_id, false));
+                    }
+
+                    let field_w = ui.available_width().max(40.0);
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        if editing {
+                            let resp = TextField::new(&mut state.output_path)
+                                .placeholder(&text(ui, "gui-export-filename"))
+                                .desired_width(field_w)
+                                .show(ui);
+                            if focus_next {
+                                resp.response.request_focus();
+                                if let Some(mut te_state) =
+                                    egui::TextEdit::load_state(ui.ctx(), resp.response.id)
+                                {
+                                    let end =
+                                        egui::text::CCursor::new(state.output_path.chars().count());
+                                    te_state
+                                        .cursor
+                                        .set_char_range(Some(egui::text::CCursorRange::one(end)));
+                                    te_state.store(ui.ctx(), resp.response.id);
+                                }
+                                ui.data_mut(|d| d.insert_temp(focus_id, false));
+                            }
+                            if !state.output_path.is_empty() {
+                                resp.response.clone().on_hover_text(&state.output_path);
+                            }
+                            if resp.response.lost_focus() {
+                                ui.data_mut(|d| d.insert_temp(edit_id, false));
+                            }
+                        } else {
+                            let (outer_rect, resp) = ui.allocate_exact_size(
+                                Vec2::new(field_w, row_h),
+                                egui::Sense::click(),
+                            );
+                            let slot = if resp.hovered() {
+                                theme.components.input.hover
+                            } else {
+                                theme.components.input.normal
+                            };
+                            let radius = egui::CornerRadius::same(
+                                crate::app::design_tokens::spatial::RADIUS_M as u8,
+                            );
+                            ui.painter().rect(
+                                outer_rect,
+                                radius,
+                                slot.bg,
+                                Stroke::new(STROKE_WIDTH, slot.border),
+                                egui::StrokeKind::Inside,
+                            );
+                            let inner_rect = outer_rect.shrink(sp.base.space_3);
+                            let font_id = egui::TextStyle::Body.resolve(ui.style());
+                            let (display, color) = if state.output_path.is_empty() {
+                                (text(ui, "gui-export-filename"), theme.palette.text.muted)
+                            } else {
+                                (
+                                    fit_path_tail(
+                                        ui,
+                                        &state.output_path,
+                                        &font_id,
+                                        inner_rect.width().max(1.0),
+                                    ),
+                                    slot.fg,
+                                )
+                            };
+                            ui.painter().with_clip_rect(inner_rect).text(
+                                egui::pos2(inner_rect.left(), inner_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                display,
+                                font_id,
+                                color,
+                            );
+                            let resp = if state.output_path.is_empty() {
+                                resp
+                            } else {
+                                resp.on_hover_text(&state.output_path)
+                            };
+                            if resp.clicked() {
+                                ui.data_mut(|d| {
+                                    d.insert_temp(edit_id, true);
+                                    d.insert_temp(focus_id, true);
+                                });
+                                ui.ctx().request_repaint();
+                            }
+                        }
+                    });
+                },
+            );
         });
     }
 
@@ -341,5 +449,142 @@ impl GuiShell {
             .min_height(sp.base.row_l)
             .wrap_controls(true)
             .show(ui, add_content);
+    }
+}
+
+pub(super) const STILL_PRESETS: [(&str, u32, u32); 3] = [
+    ("720p", 1280, 720),
+    ("1080p", 1920, 1080),
+    ("4K", 3840, 2160),
+];
+
+pub(super) fn preset_labels_for_format(format: ExportFormat) -> Vec<&'static str> {
+    if format.is_motion() {
+        animatix_render::encode::ExportPreset::ALL
+            .iter()
+            .map(|preset| preset.name)
+            .collect()
+    } else {
+        STILL_PRESETS.iter().map(|(name, _, _)| *name).collect()
+    }
+}
+
+pub(super) fn apply_preset_by_index(
+    state: &mut ExportDialogState,
+    format: ExportFormat,
+    index: usize,
+) {
+    if format.is_motion() {
+        if let Some(preset) = animatix_render::encode::ExportPreset::ALL.get(index) {
+            state.follow_canvas = false;
+            state.width = preset.width;
+            state.height = preset.height;
+            state.fps = preset.fps;
+            state.encoding.video_codec = preset.video_codec;
+            state.encoding.h264_preset = preset.h264_preset;
+        }
+    } else if let Some(&(_, width, height)) = STILL_PRESETS.get(index) {
+        state.follow_canvas = false;
+        state.width = width;
+        state.height = height;
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct ExportFileDialogSeed {
+    pub directory: Option<PathBuf>,
+    pub file_name: String,
+    pub extension: &'static str,
+}
+
+pub(super) fn export_file_dialog_seed(
+    state: &ExportDialogState,
+    suggested_path: &std::path::Path,
+) -> ExportFileDialogSeed {
+    let ext = state.format.extension();
+    let trimmed = state.output_path.trim();
+    let seed_path = if trimmed.is_empty() {
+        suggested_path
+    } else {
+        std::path::Path::new(trimmed)
+    };
+    let suggested_name = suggested_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("animatix_export.{ext}"));
+    if seed_path.is_dir() {
+        return ExportFileDialogSeed {
+            directory: Some(seed_path.to_path_buf()),
+            file_name: suggested_name,
+            extension: ext,
+        };
+    }
+    let directory = seed_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .or_else(|| suggested_path.parent().filter(|parent| !parent.as_os_str().is_empty()))
+        .map(std::path::Path::to_path_buf);
+    let file_name = match seed_path.file_name().and_then(|name| name.to_str()) {
+        Some(name) if !name.is_empty() => {
+            if std::path::Path::new(name).extension().is_none() {
+                format!("{name}.{ext}")
+            } else {
+                name.to_owned()
+            }
+        },
+        _ => suggested_name,
+    };
+    ExportFileDialogSeed {
+        directory,
+        file_name,
+        extension: ext,
+    }
+}
+
+fn export_file_dialog(
+    state: &ExportDialogState,
+    suggested_path: &std::path::Path,
+) -> rfd::FileDialog {
+    let seed = export_file_dialog_seed(state, suggested_path);
+    let mut dialog = rfd::FileDialog::new()
+        .add_filter(seed.extension.to_uppercase(), &[seed.extension])
+        .set_file_name(&seed.file_name);
+    if let Some(directory) = seed.directory {
+        dialog = dialog.set_directory(directory);
+    }
+    dialog
+}
+
+fn fit_path_tail(ui: &egui::Ui, path: &str, font_id: &egui::FontId, max_width: f32) -> String {
+    let fits = |candidate: &str| {
+        ui.painter()
+            .layout_no_wrap(candidate.to_owned(), font_id.clone(), egui::Color32::PLACEHOLDER)
+            .rect
+            .width()
+            <= max_width
+    };
+    if fits(path) {
+        return path.to_owned();
+    }
+    let indices: Vec<usize> = path.char_indices().map(|(i, _)| i).collect();
+    if indices.is_empty() {
+        return String::new();
+    }
+    let mut lo = 0usize;
+    let mut hi = indices.len();
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let candidate = format!("…{}", &path[indices[mid]..]);
+        if fits(&candidate) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    if lo < indices.len() {
+        format!("…{}", &path[indices[lo]..])
+    } else {
+        "…".to_owned()
     }
 }

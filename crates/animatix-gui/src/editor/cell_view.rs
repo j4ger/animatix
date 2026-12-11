@@ -14,8 +14,9 @@ pub(crate) struct CellPlayback<'a> {
     pub fps: f32,
 }
 
-pub(super) const ACTIVE_LINE_FILL: egui::Color32 =
-    egui::Color32::from_rgba_unmultiplied_const(84, 110, 255, 45);
+pub(super) fn active_line_fill(palette: &eparts::tokens::theme::Palette) -> egui::Color32 {
+    palette.accent.faint
+}
 
 pub(super) fn gutter_width(lines: usize, compact: bool) -> f32 {
     (lines.max(1).ilog10() + 1).max(2) as f32 * 7.0 + if compact { 34.0 } else { 42.0 }
@@ -208,11 +209,12 @@ pub(super) fn paint(
     }
     // The playhead changes independently of the source galley. Draw behind
     // text so diagnostics, search hits and selection retain their cues.
+    let active_fill = active_line_fill(&palette);
     if let Some(range) = highlighted_line.and_then(|line| rows.get(line)) {
         for row in &output.galley.rows[range.clone()] {
             let rect = row.rect().translate(origin.to_vec2());
             if rect.is_positive() && rect.intersects(clip) {
-                shapes.push(Shape::rect_filled(rect, 0.0, ACTIVE_LINE_FILL));
+                shapes.push(Shape::rect_filled(rect, 0.0, active_fill));
             }
         }
     }

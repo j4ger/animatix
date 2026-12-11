@@ -479,6 +479,8 @@ impl GuiShell {
             shortcut_registry: &self.shortcut_registry,
             collapsed_actors: &mut self.ui_store.view.collapsed_actors,
             expanded_properties: &mut self.ui_store.view.expanded_properties,
+            timeline_tracks_expanded: &mut self.ui_store.view.timeline_tracks_expanded,
+            editor_word_wrap: &mut self.ui_store.view.editor_word_wrap,
             selected_actors: &mut self.ui_store.selection.selected_actors,
             outline_reveal: &mut self.ui_store.selection.outline_reveal,
             selected_keyframes: &mut self.ui_store.selection.selected_keyframes,

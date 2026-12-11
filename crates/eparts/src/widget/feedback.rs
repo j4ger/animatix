@@ -461,9 +461,8 @@ mod tests {
         for (label, t) in [("dark", Theme::dark()), ("light", Theme::light())] {
             let success = AlertLevel::Success.level_slots(&t);
             assert_eq!(
-                success.accent,
-                crate::tokens::semantic::status::SUCCESS,
-                "{label}: success accent must come from status.success"
+                success.accent, t.palette.status.success,
+                "{label}: success accent must come from palette.status.success"
             );
             assert_eq!(success.icon, success.accent, "{label}: icon mirrors the accent");
             assert_ne!(
@@ -473,12 +472,15 @@ mod tests {
             );
         }
 
-        // The info tint is shared across modes, but the lookup is theme-specific
-        // (regression guard against a hard-coded value).
-        let dark_info = AlertLevel::Info.level_slots(&Theme::dark()).bg;
-        let light_info = AlertLevel::Info.level_slots(&Theme::light()).bg;
-        assert_eq!(dark_info, light_info);
+        // Info tints resolve from each theme's own accent faint role.
+        let dark = Theme::dark();
+        let light = Theme::light();
+        let dark_info = AlertLevel::Info.level_slots(&dark).bg;
+        let light_info = AlertLevel::Info.level_slots(&light).bg;
+        assert_eq!(dark_info, dark.palette.accent.faint);
         assert_eq!(dark_info, crate::tokens::semantic::accent::faint());
+        assert_eq!(light_info, light.palette.accent.faint);
+        assert_ne!(dark_info, light_info);
     }
 
     /// Each widget renders in both themes with its slots wired.

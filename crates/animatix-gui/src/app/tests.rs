@@ -509,3 +509,111 @@ fn composition_keyframe_commands_keep_adjacent_millisecond_cues() {
         }
     }
 }
+
+fn collect_shape_text(shape: &egui::Shape, out: &mut Vec<String>) {
+    match shape {
+        egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+        egui::Shape::Vec(shapes) => {
+            for child in shapes {
+                collect_shape_text(child, out);
+            }
+        },
+        _ => {},
+    }
+}
+
+#[test]
+fn resolve_cli_path_normalizes_existing_and_missing_relative_paths() {
+    use crate::app::shell::update::resolve_cli_path;
+
+    let cwd = std::env::current_dir().unwrap();
+    let dir = crate::app::test_support::TestTempDir::new("resolve-cli-path");
+    let existing = dir.path().join("sub").join("scene.amx");
+    std::fs::create_dir_all(existing.parent().unwrap()).unwrap();
+    std::fs::write(&existing, "#0s\nbox: Rect\n").unwrap();
+
+    let rel_existing = existing.strip_prefix(&cwd).unwrap_or(&existing);
+    let dotted_existing = rel_existing
+        .parent()
+        .unwrap()
+        .join("..")
+        .join("sub")
+        .join(".")
+        .join("scene.amx");
+    assert_eq!(resolve_cli_path(dotted_existing), std::fs::canonicalize(&existing).unwrap());
+
+    let missing_rel = PathBuf::from("nonexistent_dir/../missing_cli_scene.amx");
+    let resolved_missing = resolve_cli_path(missing_rel);
+    assert!(resolved_missing.is_absolute(), "{resolved_missing:?}");
+    assert!(
+        !resolved_missing.to_string_lossy().contains(".."),
+        "expected cleaned path without `..`, got {resolved_missing:?}"
+    );
+    assert_eq!(
+        resolved_missing.file_name().and_then(|n| n.to_str()),
+        Some("missing_cli_scene.amx")
+    );
+}
+
+#[test]
+fn missing_cli_file_opens_welcome_with_error_toast_and_preserves_app_state() {
+    use crate::app::persistence::{load_app_state_at, save_app_state_at};
+    use crate::app::shell::update::{InitialLoadSource, resolve_cli_path};
+
+    let dir = crate::app::test_support::TestTempDir::new("missing-cli-welcome");
+    let app_state_path = dir.path().join("app_state.ron");
+    let persisted_recent = dir.path().join("previous_scene.amx");
+    std::fs::write(&persisted_recent, "#0s\nbox: Rect\n").unwrap();
+    save_app_state_at(&app_state_path, &persisted_recent);
+
+    let missing_rel = PathBuf::from("examples/../definitely_missing_cli_scene_404.amx");
+    let expected_resolved = resolve_cli_path(missing_rel.clone());
+    let mut shell = GuiShell::load_with_source(InitialLoadSource::Cli(missing_rel));
+
+    assert!(shell.ui_store.view.welcome_open);
+    assert!(shell.ui_store.view.preserve_app_state_on_exit);
+    let status = shell.preview_store.preview.status.display(shell.ui_store.view.language);
+    assert!(
+        status.contains("definitely_missing_cli_scene_404.amx"),
+        "unexpected status: {status}"
+    );
+
+    // Exiting while still on the welcome screen caused by a bad CLI argument must
+    // preserve the user's persisted app state instead of clearing `recent_file`.
+    shell.persist_app_state_on_exit_at(&app_state_path);
+    assert_eq!(load_app_state_at(&app_state_path), Some(persisted_recent));
+
+    // Render a welcome frame and confirm the error toast containing the resolved
+    // path is shown visibly on screen.
+    let ctx = egui::Context::default();
+    crate::fonts::install_fonts(&ctx);
+    let theme =
+        crate::app::design_tokens::workbench::theme(shell.ui_store.view.app_theme, Some(true));
+    eparts::HostSetup::new(
+        theme,
+        true,
+        shell.ui_store.view.density,
+        eparts::MotionPreference::Full,
+    )
+    .apply(&ctx);
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 800.0),
+            )),
+            ..Default::default()
+        },
+        |ui| shell.ui(ui, None),
+    );
+    output.textures_delta.clear();
+    let mut rendered = Vec::new();
+    for clipped in &output.shapes {
+        collect_shape_text(&clipped.shape, &mut rendered);
+    }
+    let expected_str = expected_resolved.display().to_string();
+    assert!(
+        rendered.iter().any(|text| text.contains(&expected_str)),
+        "expected visible welcome error toast containing `{expected_str}`, got rendered texts: {rendered:?}"
+    );
+}

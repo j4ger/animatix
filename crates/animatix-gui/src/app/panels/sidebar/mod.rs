@@ -37,6 +37,7 @@ pub(crate) struct OutlineReveal {
 /// so their signatures don't depend on the full surface.
 pub(crate) struct SidebarContext<'a> {
     pub document: &'a crate::app::document::DocumentSession,
+    pub workspace_root: Option<&'a Path>,
     pub expanded_dirs: &'a HashSet<PathBuf>,
     pub file_tree: &'a [FileTreeEntry],
     pub file_tree_revision: u64,
@@ -55,6 +56,7 @@ pub(crate) struct SidebarContext<'a> {
 
 pub(crate) struct ExplorerContext<'a> {
     pub current_file: &'a Path,
+    pub workspace_root: Option<&'a Path>,
     pub expanded_dirs: &'a HashSet<PathBuf>,
     pub file_tree: &'a [FileTreeEntry],
     pub file_tree_revision: u64,

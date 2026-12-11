@@ -2,7 +2,7 @@ mod api;
 mod command_dispatch;
 mod commands;
 mod frame;
-mod update;
+pub(crate) mod update;
 mod workbench_status;
 
 pub mod autosave;

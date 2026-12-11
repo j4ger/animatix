@@ -34,10 +34,19 @@ pub(crate) struct FindHighlight {
     pub current: bool,
 }
 
+pub(crate) fn palette_key_for_style(style: &egui::Style) -> (Color32, Color32, Color32) {
+    (
+        style.visuals.window_fill(),
+        style.visuals.panel_fill,
+        style.visuals.selection.bg_fill,
+    )
+}
+
 #[derive(Clone)]
 pub(crate) struct HighlightCache {
     pub source: String,
     pub dark_mode: bool,
+    pub palette_key: (Color32, Color32, Color32),
     pub font_id: FontId,
     pub diagnostics: Vec<HighlightDiagnostic>,
     pub find_highlights: Vec<FindHighlight>,
@@ -50,6 +59,7 @@ impl HighlightCache {
     pub fn new(
         source: String,
         dark_mode: bool,
+        palette_key: (Color32, Color32, Color32),
         font_id: FontId,
         diagnostics: Vec<HighlightDiagnostic>,
         find_highlights: Vec<FindHighlight>,
@@ -60,6 +70,7 @@ impl HighlightCache {
         Self {
             source,
             dark_mode,
+            palette_key,
             font_id,
             diagnostics,
             find_highlights,
@@ -93,48 +104,27 @@ struct HighlightColors {
 
 impl HighlightColors {
     fn from_style(style: &egui::Style) -> Self {
-        if style.visuals.dark_mode {
-            Self {
-                keyword: Color32::from_rgb(251, 73, 106),
-                type_name: Color32::from_rgb(250, 189, 47),
-                string: Color32::from_rgb(184, 187, 38),
-                number: Color32::from_rgb(215, 153, 33),
-                boolean: Color32::from_rgb(215, 153, 33),
-                comment: Color32::from_rgb(146, 131, 116),
-                operator: Color32::from_rgb(168, 153, 132),
-                punctuation: Color32::from_rgb(189, 174, 147),
-                variable: Color32::from_rgb(177, 98, 134),
-                property: Color32::from_rgb(131, 165, 152),
-                parameter: Color32::from_rgb(211, 134, 155),
-                function: Color32::from_rgb(254, 128, 25),
-                modifier: Color32::from_rgb(125, 205, 176),
-                enum_member: Color32::from_rgb(242, 166, 204),
-                keyframe: Color32::from_rgb(162, 211, 110),
-                cue: Color32::from_rgb(138, 200, 237),
-                label: Color32::from_rgb(102, 153, 204),
-                default: Color32::from_rgb(235, 219, 178),
-            }
-        } else {
-            Self {
-                keyword: Color32::from_rgb(204, 36, 29),
-                type_name: Color32::from_rgb(181, 137, 0),
-                string: Color32::from_rgb(121, 133, 0),
-                number: Color32::from_rgb(181, 101, 0),
-                boolean: Color32::from_rgb(181, 101, 0),
-                comment: Color32::from_rgb(146, 131, 116),
-                operator: Color32::from_rgb(140, 140, 140),
-                punctuation: Color32::from_rgb(100, 100, 100),
-                variable: Color32::from_rgb(127, 0, 85),
-                property: Color32::from_rgb(69, 133, 136),
-                parameter: Color32::from_rgb(177, 98, 134),
-                function: Color32::from_rgb(99, 60, 145),
-                modifier: Color32::from_rgb(20, 101, 73),
-                enum_member: Color32::from_rgb(139, 50, 90),
-                keyframe: Color32::from_rgb(53, 91, 23),
-                cue: Color32::from_rgb(23, 92, 120),
-                label: Color32::from_rgb(51, 102, 153),
-                default: Color32::from_rgb(60, 60, 60),
-            }
+        let palette =
+            crate::app::design_tokens::editor_theme::syntax_palette(style.visuals.dark_mode);
+        Self {
+            keyword: palette.keyword,
+            type_name: palette.type_name,
+            string: palette.string,
+            number: palette.number,
+            boolean: palette.boolean,
+            comment: palette.comment,
+            operator: palette.operator,
+            punctuation: palette.punctuation,
+            variable: palette.variable,
+            property: palette.property,
+            parameter: palette.parameter,
+            function: palette.function,
+            modifier: palette.modifier,
+            enum_member: palette.enum_member,
+            keyframe: palette.keyframe,
+            cue: palette.cue,
+            label: palette.label,
+            default: palette.default,
         }
     }
 
@@ -235,7 +225,8 @@ fn layout_roles(
         text_spans.push((last_end, source.len(), colors.default));
     }
 
-    let mut job = apply_layers(source, &font_id, &text_spans, diagnostics, find_highlights);
+    let mut job =
+        apply_layers(source, &font_id, &text_spans, colors.default, diagnostics, find_highlights);
     let row_height = font_id.size;
     for section in &mut job.sections {
         section.format.line_height = Some(row_height);
@@ -247,6 +238,7 @@ fn apply_layers(
     source: &str,
     font_id: &FontId,
     text_spans: &[(usize, usize, Color32)],
+    default_color: Color32,
     diagnostics: &[HighlightDiagnostic],
     find_highlights: &[FindHighlight],
 ) -> LayoutJob {
@@ -284,7 +276,7 @@ fn apply_layers(
             .get(span_index)
             .filter(|(span_start, span_end, _)| start >= *span_start && end <= *span_end)
             .map(|(_, _, color)| *color)
-            .unwrap_or(Color32::from_rgb(235, 219, 178));
+            .unwrap_or(default_color);
         let diagnostic = diagnostics
             .iter()
             .filter(|diagnostic| start >= diagnostic.start && end <= diagnostic.end)
@@ -414,7 +406,7 @@ title: Text {
         let source = "// comment\nlet x = 42\ntitle: Text, text: \"hello\"\n#1s\nfade_in(target: title, duration: 1s)\n";
         let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_eq!(job.text, source);
-        let default_dark = Color32::from_rgb(235, 219, 178);
+        let default_dark = Color32::from_rgb(245, 242, 235);
         assert!(job.sections.iter().any(|section| section.format.color != default_dark));
     }
 
@@ -433,7 +425,7 @@ title: Text {
         let source = "backdrop: Rect, size: (1280, 720)";
         let job = highlight_source(source, &egui::Style::default(), &[], &[]);
         assert_ne!(text_color(&job, "backdrop"), text_color(&job, "Rect"));
-        assert_eq!(text_color(&job, "backdrop"), Some(Color32::from_rgb(102, 153, 204)));
+        assert_eq!(text_color(&job, "backdrop"), Some(Color32::from_rgb(155, 188, 255)));
     }
 
     #[test]
@@ -455,7 +447,7 @@ title: Text {
     fn actor_label_is_blue_from_parser_occurrence() {
         let source = "backdrop: Rect";
         let job = highlight_source(source, &egui::Style::default(), &[], &[]);
-        assert_eq!(text_color(&job, "backdrop"), Some(Color32::from_rgb(102, 153, 204)));
+        assert_eq!(text_color(&job, "backdrop"), Some(Color32::from_rgb(155, 188, 255)));
         assert_ne!(text_color(&job, "backdrop"), text_color(&job, "Rect"));
     }
 
@@ -470,7 +462,7 @@ title: Text {
     fn indexed_assignment_target_base_and_property_have_distinct_colors() {
         let source = "card[0].scale = 1.0";
         let job = highlight_source(source, &egui::Style::default(), &[], &[]);
-        assert_eq!(text_color(&job, "card"), Some(Color32::from_rgb(102, 153, 204)));
+        assert_eq!(text_color(&job, "card"), Some(Color32::from_rgb(155, 188, 255)));
         assert_ne!(text_color(&job, "card"), text_color(&job, "scale"));
     }
 
@@ -478,7 +470,7 @@ title: Text {
     fn index_expression_outside_target_list_keeps_non_label_color() {
         let source = "let x = items[0]";
         let job = highlight_source(source, &egui::Style::default(), &[], &[]);
-        assert_ne!(text_color(&job, "items"), Some(Color32::from_rgb(102, 153, 204)));
+        assert_ne!(text_color(&job, "items"), Some(Color32::from_rgb(155, 188, 255)));
     }
 
     #[test]

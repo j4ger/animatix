@@ -8,11 +8,11 @@ pub fn run_gui(path: Option<PathBuf>, perf_log_path: Option<PathBuf>, script: Op
             .map_err(|e| tracing::error!("--perf-log: cannot open {}: {e}", p.display()))
             .ok()
     });
-    let (initial_path, show_welcome) = match path {
-        Some(p) => (p, false),
+    let initial_source = match path {
+        Some(p) => InitialLoadSource::Cli(resolve_cli_path(p)),
         None => match load_app_state() {
-            Some(p) => (p, false),
-            None => (default_file_path(), true),
+            Some(p) => InitialLoadSource::Recent(p),
+            None => InitialLoadSource::Welcome,
         },
     };
 
@@ -48,7 +48,7 @@ pub fn run_gui(path: Option<PathBuf>, perf_log_path: Option<PathBuf>, script: Op
         "Animatix",
         options,
         Box::new(move |cc| {
-            let app = AnimatixApp::new(cc, initial_path, show_welcome, perf_log)?;
+            let app = AnimatixApp::new(cc, initial_source, perf_log)?;
             // Demo-script driver: inject commands from a script at fixed
             // wall-clock times — the scripted form of the external-command
             // queue, used to drive scripted seek/playback sessions for

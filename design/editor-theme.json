@@ -1,0 +1,117 @@
+{
+  "name": "Animatix Editorial",
+  "dark": {
+    "surface": {
+      "base": "#090b0f",
+      "panel": "#0d1118",
+      "surface": "#11151d",
+      "widget": "#161b26",
+      "hover": "#1e2534",
+      "active": "#283145"
+    },
+    "text": {
+      "primary": "#f5f2eb",
+      "secondary": "#98a2b3",
+      "muted": "#98a2b3",
+      "on_accent": "#090b0f"
+    },
+    "border": {
+      "subtle": "rgba(255, 255, 255, 0.09)",
+      "default": "rgba(255, 255, 255, 0.16)",
+      "strong": "rgba(255, 255, 255, 0.26)",
+      "focus": "#ffad08"
+    },
+    "accent": {
+      "primary": "#ffad08",
+      "cyan": "#00cdd6",
+      "primary_hover": "#ffc03d",
+      "primary_active": "#e09600",
+      "faint": "rgba(255, 173, 8, 0.14)",
+      "selection": "rgba(255, 173, 8, 0.22)"
+    },
+    "status": {
+      "error": "#ffb6a6",
+      "error_faint": "#361d1c",
+      "warning": "#f0bf68",
+      "info": "#00cdd6"
+    }
+  },
+  "light": {
+    "surface": {
+      "base": "#f8f6f0",
+      "panel": "#fcfbf7",
+      "surface": "#efece3",
+      "widget": "#f4f1e8",
+      "hover": "#e6e2d6",
+      "active": "#dad4c5"
+    },
+    "text": {
+      "primary": "#141820",
+      "secondary": "#525d6e",
+      "muted": "#525d6e",
+      "on_accent": "#ffffff"
+    },
+    "border": {
+      "subtle": "rgba(20, 24, 32, 0.12)",
+      "default": "rgba(20, 24, 32, 0.22)",
+      "strong": "rgba(20, 24, 32, 0.34)",
+      "focus": "#b86b00"
+    },
+    "accent": {
+      "primary": "#b86b00",
+      "cyan": "#007c85",
+      "primary_hover": "#9e5b00",
+      "primary_active": "#824a00",
+      "faint": "rgba(184, 107, 0, 0.12)",
+      "selection": "rgba(184, 107, 0, 0.18)"
+    },
+    "status": {
+      "error": "#a62c1c",
+      "error_faint": "#f9e5e2",
+      "warning": "#88600f",
+      "info": "#007c85"
+    }
+  },
+  "syntax": {
+    "dark": {
+      "keyframe": "#ffad08",
+      "cue": "#e9d184",
+      "keyword": "#d8aff1",
+      "boolean": "#d8aff1",
+      "type": "#92d8ed",
+      "property": "#b9b8f1",
+      "parameter": "#f7c48e",
+      "function": "#d5abfd",
+      "label": "#9bbcff",
+      "string": "#c7dc97",
+      "number": "#efbd89",
+      "enumMember": "#f6a8ca",
+      "modifier": "#8cd4b3",
+      "comment": "#98a2b3",
+      "variable": "#d4dbe6",
+      "operator": "#b0bac9",
+      "punctuation": "#9aa5b6",
+      "default": "#f5f2eb"
+    },
+    "light": {
+      "keyframe": "#b86b00",
+      "cue": "#80601b",
+      "keyword": "#7e3387",
+      "boolean": "#7e3387",
+      "type": "#135c75",
+      "property": "#504aa0",
+      "parameter": "#865020",
+      "function": "#604091",
+      "label": "#234e9c",
+      "string": "#456318",
+      "number": "#985123",
+      "enumMember": "#843656",
+      "modifier": "#18674a",
+      "comment": "#525d6e",
+      "variable": "#3c485c",
+      "operator": "#5c6678",
+      "punctuation": "#667085",
+      "default": "#141820"
+    }
+  }
+}

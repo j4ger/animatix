@@ -72,7 +72,7 @@ pub mod timeline {
         Color32::from_rgba_unmultiplied(233, 108, 122, 60)
     }
     pub fn loop_region() -> Color32 {
-        Color32::from_rgba_unmultiplied(100, 200, 255, 40)
+        Color32::from_rgba_unmultiplied(255, 173, 8, 36)
     }
     pub fn transition_stripe_1() -> Color32 {
         Color32::from_rgba_unmultiplied(255, 200, 100, 50)

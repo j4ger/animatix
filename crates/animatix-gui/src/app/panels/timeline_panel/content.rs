@@ -4,26 +4,21 @@ use crate::app::preview::actor_selection::ActorSelection;
 use std::collections::HashSet;
 
 use animatix::composition::Composition;
-use animatix::timeline::{EntityId, Timeline};
+use animatix::timeline::Timeline;
 use egui::{Pos2, Rect, Stroke, Vec2};
 
-use super::keyframes::{self, KeyframeRenderCtx};
+use super::lanes::{TimelineRowCtx, actor_rows, has_open_curve};
 use super::narration::ScriptReview;
 use super::ruler::{render_playhead, render_range_slider, render_ruler};
 use super::toolbar::review_controls;
-use super::track_lanes::{
-    property_group_color, property_group_for_prop, render_action_blocks, render_speech_track,
-    speech_row_count,
-};
-use super::track_tree::{
-    ActorRowHeaderLayout, build_actor_tree, render_actor_row_header, render_property_row_header,
-};
+use super::track_lanes::{render_speech_track, speech_row_count};
 use super::{audio, curves, markers, review};
 use crate::app::PreviewPaneState;
 use crate::app::commands::{ActionQueue, Command};
 use crate::app::design_tokens::semantic::timeline;
 use crate::app::design_tokens::spatial::{STROKE_WIDTH, Spatial};
-use crate::app::document::timeline_diff::{KeyframeId, collect_property_lanes};
+use crate::app::design_tokens::typography::TextRole;
+use crate::app::document::timeline_diff::KeyframeId;
 
 /// Coordinate mapping between time (seconds) and timeline horizontal pixels.
 #[derive(Clone, Copy, Debug)]
@@ -90,6 +85,8 @@ pub(crate) struct TimelineContext<'a> {
     pub selected_actors: &'a mut ActorSelection,
     /// Scene-qualified keyframe selection for read-only track inspection.
     pub selected_keyframes: &'a mut Vec<KeyframeId>,
+    /// Whether the read-only actor/property track rows are expanded.
+    pub tracks_expanded: &'a mut bool,
 }
 
 impl TimelineContext<'_> {
@@ -221,279 +218,6 @@ fn pre_speech_height(sp: &Spatial, has_composition: bool, has_audio: bool) -> f3
         + if has_audio { AUDIO_ROW_HEIGHT } else { 0.0 }
 }
 
-/// Per-frame state shared by actor rows and property lanes.
-struct TimelineRowCtx<'a> {
-    timeline: Option<&'a Timeline>,
-    coords: &'a TimelineCoords,
-    scroll_rect: Rect,
-    bar_origin_x: f32,
-    playhead_x: f32,
-    scene_offset: f64,
-    active_scene: Option<&'a str>,
-    scene_for_selection: Option<String>,
-    shift_held: bool,
-    theme: eparts::Theme,
-    sp: &'a Spatial,
-    preview: &'a PreviewPaneState,
-    collapsed_actors: &'a mut HashSet<String>,
-    expanded_properties: &'a mut HashSet<String>,
-    selected_actors: &'a mut ActorSelection,
-    selected_keyframes: &'a mut Vec<KeyframeId>,
-    curve: &'a curves::Control<'a>,
-    curve_height: f32,
-    commands: &'a mut ActionQueue,
-}
-
-impl TimelineRowCtx<'_> {
-    fn keyframe_ctx(&mut self) -> KeyframeRenderCtx<'_> {
-        KeyframeRenderCtx {
-            coords: self.coords,
-            preview: self.preview,
-            active_scene: self.active_scene,
-            scene_offset: self.scene_offset,
-            scene_for_selection: self.scene_for_selection.clone(),
-            selected_keyframes: &mut *self.selected_keyframes,
-            shift_held: self.shift_held,
-            theme: self.theme,
-        }
-    }
-
-    /// Draw one actor's header, action blocks, keyframe row, and property
-    /// lanes. Returns the y coordinate immediately below the last lane.
-    fn render_actor_row(
-        &mut self,
-        ui: &mut egui::Ui,
-        actor_label: &str,
-        depth: usize,
-        track_idx: usize,
-        at_top: f32,
-    ) -> f32 {
-        let timeline = self.timeline;
-        let at_bot = at_top + self.sp.timeline.track_row_height;
-        let is_collapsed = self.collapsed_actors.contains(actor_label);
-        let has_children = timeline.is_some_and(|tl| tl.child_labels(actor_label).next().is_some());
-        let is_selected = self.selected_actors.contains(self.active_scene, actor_label);
-        let prop_expanded = self.expanded_properties.contains(actor_label);
-
-        let header_layout = ActorRowHeaderLayout {
-            scene: self.active_scene,
-            actor_label,
-            depth,
-            track_idx,
-            at_top,
-            at_bot,
-            scroll_rect: self.scroll_rect,
-            bar_origin_x: self.bar_origin_x,
-            is_selected,
-            is_collapsed,
-            has_children,
-            prop_expanded,
-        };
-        render_actor_row_header(
-            ui,
-            &header_layout,
-            &mut *self.collapsed_actors,
-            &mut *self.expanded_properties,
-            &mut *self.selected_actors,
-            self.theme,
-            self.sp,
-        );
-
-        let bar_area = Rect::from_min_max(
-            Pos2::new(self.bar_origin_x, at_top),
-            Pos2::new(self.scroll_rect.right(), at_bot),
-        );
-
-        if let Some(tl) = timeline {
-            render_action_blocks(
-                ui,
-                tl,
-                actor_label,
-                track_idx,
-                bar_area,
-                self.coords,
-                self.scene_offset,
-                self.theme,
-            );
-        }
-
-        if let Some(tl) = timeline
-            && let Some(id) = tl.get_entity_id(actor_label)
-        {
-            let mut kf_ctx = self.keyframe_ctx();
-            keyframes::render_actor_keyframes(
-                ui,
-                tl.world().geometry(id),
-                tl.world().style(id),
-                tl.world().shape_or_default(id),
-                tl.world().text_or_default(id),
-                actor_label,
-                track_idx,
-                bar_area,
-                &mut kf_ctx,
-            );
-        }
-
-        draw_loop_region(
-            ui.painter(),
-            bar_area.top(),
-            bar_area.bottom(),
-            self.preview,
-            self.coords,
-        );
-
-        self.draw_track_guides(ui, bar_area, at_bot);
-        let mut current_y = at_bot;
-
-        if self.expanded_properties.contains(actor_label)
-            && let Some(tl) = timeline
-            && let Some(id) = tl.get_entity_id(actor_label)
-        {
-            current_y =
-                self.render_property_lanes(ui, tl, id, actor_label, depth, track_idx, current_y);
-        }
-
-        current_y
-    }
-
-    /// Per-property lanes for one expanded actor. Returns the y below the last lane.
-    fn render_property_lanes(
-        &mut self,
-        ui: &mut egui::Ui,
-        timeline: &Timeline,
-        id: EntityId,
-        actor_label: &str,
-        depth: usize,
-        track_idx: usize,
-        start_y: f32,
-    ) -> f32 {
-        let prop_lanes = collect_actor_lanes(timeline, id);
-        let mut current_y = start_y;
-        let channels = curves::collect(timeline, actor_label, self.theme);
-
-        for (prop_name, kf_times) in &prop_lanes {
-            let prop_top = current_y;
-            let prop_bot = prop_top + self.sp.timeline.track_row_height;
-            let group = property_group_for_prop(prop_name);
-            let group_col = group
-                .map(|g| property_group_color(g, self.theme))
-                .unwrap_or(self.theme.palette.status.warning);
-
-            let options = curves::property_channels(&channels, prop_name);
-            let open = self.curve.active(actor_label, prop_name);
-            if render_property_row_header(
-                ui,
-                prop_name,
-                depth,
-                track_idx,
-                prop_top,
-                prop_bot,
-                self.scroll_rect,
-                self.bar_origin_x,
-                group_col,
-                self.theme,
-                self.sp,
-                (!options.is_empty()).then_some(open.is_some()),
-            ) && let Some(first) = options.first()
-            {
-                self.curve.toggle(ui, actor_label, prop_name, &first.base_label);
-            }
-
-            let prop_bar_area = Rect::from_min_max(
-                Pos2::new(self.bar_origin_x, prop_top),
-                Pos2::new(self.scroll_rect.right(), prop_bot),
-            );
-
-            if !kf_times.is_empty() {
-                let mut kf_ctx = self.keyframe_ctx();
-                keyframes::render_property_keyframes(
-                    ui,
-                    kf_times,
-                    actor_label,
-                    prop_name,
-                    track_idx,
-                    prop_bar_area,
-                    group,
-                    &mut kf_ctx,
-                );
-            }
-
-            draw_loop_region(
-                ui.painter(),
-                prop_bar_area.top(),
-                prop_bar_area.bottom(),
-                self.preview,
-                self.coords,
-            );
-            self.draw_track_guides(ui, prop_bar_area, prop_bot);
-            current_y = prop_bot;
-            if let Some(active) = open
-                && let Some(channel) = options
-                    .iter()
-                    .copied()
-                    .find(|c| c.base_label == active)
-                    .or_else(|| options.first().copied())
-            {
-                current_y += self
-                    .draw_curve_row(ui, timeline, prop_top, prop_bot, prop_name, channel, &options);
-            }
-        }
-
-        current_y
-    }
-
-    fn draw_curve_row(
-        &mut self,
-        ui: &mut egui::Ui,
-        timeline: &Timeline,
-        prop_top: f32,
-        prop_bot: f32,
-        property: &str,
-        channel: &crate::app::panels::curve_plot::CurveChannel,
-        options: &[&crate::app::panels::curve_plot::CurveChannel],
-    ) -> f32 {
-        let rect = Rect::from_min_max(
-            Pos2::new(self.scroll_rect.left(), prop_bot),
-            Pos2::new(self.scroll_rect.right(), prop_bot + self.curve_height),
-        );
-        let gutter = Rect::from_min_max(rect.min, Pos2::new(self.bar_origin_x, rect.bottom()));
-        curves::lane(
-            ui,
-            rect,
-            self.coords,
-            &channel.trace(timeline),
-            self.scene_offset,
-            self.preview,
-            self.commands,
-            options.len() > 1 && gutter.width() >= 28.0,
-        );
-        if ui.is_rect_visible(rect) {
-            self.curve.choose_channel(ui, gutter, property, channel, options);
-        }
-        let with_header = Rect::from_min_max(Pos2::new(rect.left(), prop_top), rect.max);
-        self.curve.reveal(ui, with_header);
-        self.curve_height
-    }
-
-    /// Per-row playhead tick and the separator below the row.
-    fn draw_track_guides(&self, ui: &egui::Ui, bar_area: Rect, separator_y: f32) {
-        ui.painter().line_segment(
-            [
-                Pos2::new(self.playhead_x, bar_area.top()),
-                Pos2::new(self.playhead_x, bar_area.bottom()),
-            ],
-            Stroke::new(STROKE_WIDTH, self.theme.palette.text.faint),
-        );
-        ui.painter().line_segment(
-            [
-                Pos2::new(self.scroll_rect.left(), separator_y),
-                Pos2::new(self.scroll_rect.right(), separator_y),
-            ],
-            Stroke::new(STROKE_WIDTH, self.theme.palette.border.default),
-        );
-    }
-}
-
 pub(crate) fn render_timeline_content(ctx: &mut TimelineContext<'_>, ui: &mut egui::Ui) {
     // Empty state when no timeline is loaded
     if ctx.timeline.is_none() && ctx.composition.is_none() {
@@ -514,16 +238,24 @@ pub(crate) fn render_timeline_content(ctx: &mut TimelineContext<'_>, ui: &mut eg
         source_markers.extend_from_slice(ctx.named_cues);
     }
     let panel_id = egui::Id::unique("workbench_timeline");
-    let show_debug = review_controls(
+    let toolbar_height = review_controls(
         ui,
         ctx.preview,
         ctx.commands,
-        panel_id,
         &source_markers,
         ctx.source_current,
+        ctx.tracks_expanded,
     );
+    let show_tracks = *ctx.tracks_expanded;
     egui::ScrollArea::vertical().id_salt("timeline_scroll").show(ui, |ui| {
-        render_timeline_lanes(ctx, ui, &source_markers[..keyframe_count], show_debug, panel_id);
+        render_timeline_lanes(
+            ctx,
+            ui,
+            &source_markers[..keyframe_count],
+            show_tracks,
+            toolbar_height,
+            panel_id,
+        );
     });
 }
 
@@ -531,79 +263,63 @@ fn render_timeline_lanes(
     ctx: &mut TimelineContext<'_>,
     ui: &mut egui::Ui,
     source_markers: &[markers::TimingMarker],
-    show_debug: bool,
+    show_tracks: bool,
+    toolbar_height: f32,
     panel_id: egui::Id,
 ) {
     let theme = eparts::theme(ui);
     let sp = crate::app::design_tokens::spatial::spatial(ui);
-    let TimelineContext {
-        preview,
-        timeline,
-        composition,
-        commands,
-        collapsed_actors,
-        expanded_properties,
-        selected_actors,
-        selected_keyframes,
-        ..
-    } = ctx;
-
-    let duration_s = preview.playback.duration_s.max(0.1);
+    let duration_s = ctx.preview.playback.duration_s.max(0.1);
     let active_scene = ctx.active_scene;
     let scene_for_selection = active_scene.map(ToOwned::to_owned);
     let shift_held = ui.input(|i| i.modifiers.shift);
+    let timeline = ctx.timeline;
+    let composition = ctx.composition;
     let scene_offset = composition
         .and_then(|c| active_scene.and_then(|s| c.scene_start_times.get(s)))
         .copied()
         .unwrap_or(0.0);
     let curve = curves::Control::new(ui, panel_id, active_scene);
-    let script = ScriptReview {
-        history: ctx.voiceover_history,
-        source: ctx.source_text,
-        anchor_changes: ctx.anchor_changes,
-        current: ctx.source_current,
-        epoch: ctx.source_epoch,
-        revision: ctx.audio_revision,
-        scene: active_scene,
-        timeline: *timeline,
-        markers: source_markers,
-        offset: scene_offset,
-    };
-
-    let viewport = TimelineViewport::new(ui, preview, &sp, duration_s);
-    handle_timeline_navigation(ui, preview, &viewport.coords, duration_s);
+    let viewport = TimelineViewport::new(ui, ctx.preview, &sp, duration_s);
+    handle_timeline_navigation(ui, ctx.preview, &viewport.coords, duration_s);
 
     let has_audio = !ctx.audio_segments.is_empty();
     let controls_top =
         viewport.scroll_rect.top() + pre_speech_height(&sp, composition.is_some(), has_audio);
-    // Wrap paragraph controls in a child UI; don't move the parent cursor yet.
-    let mut speech_ui = ui.new_child(
-        egui::UiBuilder::new()
-            .id_salt("paragraph_controls")
-            .max_rect(
-                viewport
-                    .scroll_rect
-                    .with_max_y(viewport.scroll_rect.bottom().max(controls_top))
-                    .with_min_y(controls_top),
-            )
-            .layout(egui::Layout::top_down(egui::Align::Min)),
+    let (script_track, controls_height) = show_script_controls(
+        ui,
+        ctx,
+        source_markers,
+        scene_offset,
+        controls_top,
+        viewport.scroll_rect,
+        panel_id,
     );
-    let script_track = script.show(&mut speech_ui, commands, panel_id);
-    let controls_height = (speech_ui.min_rect().bottom() - controls_top).max(0.0);
-    let speech_detail = script_track.detail;
-    let word_rows = match speech_detail {
+    let word_rows = match script_track.detail {
         super::narration::SpeechDetail::Paragraphs => 0,
-        _ => speech_row_count(*timeline, speech_detail),
+        _ => speech_row_count(timeline, script_track.detail),
     };
     let transcript_rows = word_rows + usize::from(script_track.has_script());
     let (actor_tree, extra_prop_lanes) =
-        actor_rows(*timeline, collapsed_actors, expanded_properties);
-    let total_track_rows = if show_debug {
-        actor_tree.len() + extra_prop_lanes
+        actor_rows(timeline, ctx.collapsed_actors, ctx.expanded_properties);
+    let empty_tracks_note = show_tracks && actor_tree.is_empty();
+    let total_track_rows = if show_tracks {
+        if empty_tracks_note {
+            1
+        } else {
+            actor_tree.len() + extra_prop_lanes
+        }
     } else {
         0
     };
     let curve_height = curves::lane_height(ui.clip_rect().height() * 0.4);
+    let curve_lane_h = if show_tracks
+        && has_open_curve(timeline, &actor_tree, ctx.expanded_properties, &curve, theme)
+    {
+        curve_height
+    } else {
+        0.0
+    };
     let sections = layout_sections(
         viewport.scroll_rect.top(),
         &sp,
@@ -612,19 +328,16 @@ fn render_timeline_lanes(
         transcript_rows,
         has_audio,
         total_track_rows,
-        preview.playback.loop_start_s.is_some() && preview.playback.loop_end_s.is_some(),
-        if show_debug && has_open_curve(*timeline, &actor_tree, expanded_properties, &curve, theme)
-        {
-            curve_height
-        } else {
-            0.0
-        },
+        ctx.preview.playback.loop_start_s.is_some() && ctx.preview.playback.loop_end_s.is_some(),
+        curve_lane_h,
     );
 
-    preview.timeline_content_height = Some(
-        (sections.content_bottom - viewport.scroll_rect.top() + sp.base.row_l + sp.base.space_6)
+    let sections_height = sections.content_bottom - viewport.scroll_rect.top();
+    let min_height = if show_tracks { 120.0 } else { 72.0 };
+    ctx.preview.timeline_content_height = Some(
+        (toolbar_height + sections_height + sp.base.space_2)
             .ceil()
-            .clamp(120.0, 420.0),
+            .clamp(min_height, 420.0),
     );
     ui.allocate_space(Vec2::new(
         viewport.scroll_rect.width(),
@@ -641,70 +354,61 @@ fn render_timeline_lanes(
         &sp,
     );
     let bar = ruler_bar(&viewport, &sections);
-    super::ruler::scrub_ruler(ui, bar, &viewport.coords, preview, commands, || {
+    super::ruler::scrub_ruler(ui, bar, &viewport.coords, ctx.preview, ctx.commands, || {
         crate::app::document::timeline_keyframe_times_s(
             if composition.is_some() {
                 None
             } else {
-                *timeline
+                timeline
             },
-            *composition,
+            composition,
         )
     });
-    let playhead_x = viewport.coords.time_to_x(preview.playback.current_time_s());
+    let playhead_x = viewport.coords.time_to_x(ctx.preview.playback.current_time_s());
 
     render_review_tracks(
         ui,
         &viewport,
         &sections,
-        *composition,
+        composition,
         ctx.audio_segments,
         ctx.audio_revision,
-        commands,
+        ctx.commands,
     );
 
     render_speech_review(
         ui,
         &script_track,
-        *timeline,
+        timeline,
         word_rows,
         &viewport,
         &sections,
-        preview,
-        commands,
+        ctx.preview,
+        ctx.commands,
         scene_offset,
         panel_id,
         theme,
         &sp,
     );
 
-    // Debug property tracks are read-only, selectable inspection rows.
-    if show_debug {
-        let mut rows = TimelineRowCtx {
-            timeline: *timeline,
-            coords: &viewport.coords,
-            scroll_rect: viewport.scroll_rect,
-            bar_origin_x: viewport.coords.bar_origin_x,
+    if show_tracks {
+        render_actor_tracks_section(
+            ctx,
+            ui,
+            &viewport,
+            &sections,
+            &actor_tree,
+            empty_tracks_note,
             playhead_x,
             scene_offset,
             active_scene,
-            scene_for_selection: scene_for_selection.clone(),
+            &scene_for_selection,
             shift_held,
-            theme,
-            sp: &sp,
-            preview,
-            collapsed_actors,
-            expanded_properties,
-            selected_actors,
-            selected_keyframes,
-            curve: &curve,
+            &curve,
             curve_height,
-            commands,
-        };
-        let mut current_y = sections.actor_first_top;
-        for (track_idx, (actor_label, depth)) in actor_tree.iter().enumerate() {
-            current_y = rows.render_actor_row(ui, actor_label, *depth, track_idx, current_y);
-        }
+            theme,
+            &sp,
+        );
     }
 
     // Keep the range handles available only while looping.
@@ -716,13 +420,117 @@ fn render_timeline_lanes(
             viewport.scroll_rect,
             &viewport.coords,
             duration_s,
-            preview,
+            ctx.preview,
             theme,
             &sp,
         );
     }
 
-    render_timeline_overlays(ui, &viewport, &sections, playhead_x, theme, source_markers, commands);
+    render_timeline_overlays(
+        ui,
+        &viewport,
+        &sections,
+        playhead_x,
+        theme,
+        source_markers,
+        ctx.commands,
+    );
+}
+
+fn show_script_controls(
+    ui: &mut egui::Ui,
+    ctx: &mut TimelineContext<'_>,
+    source_markers: &[markers::TimingMarker],
+    scene_offset: f64,
+    controls_top: f32,
+    scroll_rect: Rect,
+    panel_id: egui::Id,
+) -> (super::narration::ReviewTrack, f32) {
+    let script = ScriptReview {
+        history: ctx.voiceover_history,
+        source: ctx.source_text,
+        anchor_changes: ctx.anchor_changes,
+        current: ctx.source_current,
+        epoch: ctx.source_epoch,
+        revision: ctx.audio_revision,
+        scene: ctx.active_scene,
+        timeline: ctx.timeline,
+        markers: source_markers,
+        offset: scene_offset,
+    };
+    let mut speech_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("paragraph_controls")
+            .max_rect(
+                scroll_rect
+                    .with_max_y(scroll_rect.bottom().max(controls_top))
+                    .with_min_y(controls_top),
+            )
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    let script_track = script.show(&mut speech_ui, ctx.commands, panel_id);
+    let controls_height = (speech_ui.min_rect().bottom() - controls_top).max(0.0);
+    (script_track, controls_height)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_actor_tracks_section(
+    ctx: &mut TimelineContext<'_>,
+    ui: &mut egui::Ui,
+    viewport: &TimelineViewport,
+    sections: &TimelineSections,
+    actor_tree: &[(String, usize)],
+    empty_tracks_note: bool,
+    playhead_x: f32,
+    scene_offset: f64,
+    active_scene: Option<&str>,
+    scene_for_selection: &Option<String>,
+    shift_held: bool,
+    curve: &curves::Control<'_>,
+    curve_height: f32,
+    theme: eparts::Theme,
+    sp: &Spatial,
+) {
+    if empty_tracks_note {
+        let note_pos = Pos2::new(
+            viewport.scroll_rect.left() + sp.base.space_4,
+            sections.actor_first_top + sp.timeline.track_row_height * 0.5,
+        );
+        ui.painter().text(
+            note_pos,
+            egui::Align2::LEFT_CENTER,
+            crate::app::i18n::text(ui, "gui-timeline-tracks-empty"),
+            TextRole::BodyS.font_id(),
+            theme.palette.text.muted,
+        );
+        return;
+    }
+
+    let mut rows = TimelineRowCtx {
+        timeline: ctx.timeline,
+        coords: &viewport.coords,
+        scroll_rect: viewport.scroll_rect,
+        bar_origin_x: viewport.coords.bar_origin_x,
+        playhead_x,
+        scene_offset,
+        active_scene,
+        scene_for_selection: scene_for_selection.clone(),
+        shift_held,
+        theme,
+        sp,
+        preview: ctx.preview,
+        collapsed_actors: ctx.collapsed_actors,
+        expanded_properties: ctx.expanded_properties,
+        selected_actors: ctx.selected_actors,
+        selected_keyframes: ctx.selected_keyframes,
+        curve,
+        curve_height,
+        commands: ctx.commands,
+    };
+    let mut current_y = sections.actor_first_top;
+    for (track_idx, (actor_label, depth)) in actor_tree.iter().enumerate() {
+        current_y = rows.render_actor_row(ui, actor_label, *depth, track_idx, current_y);
+    }
 }
 
 fn render_timeline_overlays(
@@ -919,64 +727,164 @@ fn handle_timeline_navigation(
     }
 }
 
-/// Actor tree plus the number of expanded property lanes beneath it.
-fn actor_rows(
-    timeline: Option<&Timeline>,
-    collapsed_actors: &HashSet<String>,
-    expanded_properties: &HashSet<String>,
-) -> (Vec<(String, usize)>, usize) {
-    let actor_tree: Vec<(String, usize)> =
-        timeline.map(|tl| build_actor_tree(tl, collapsed_actors)).unwrap_or_default();
-
-    let mut extra_prop_lanes = 0usize;
-    if let Some(tl) = timeline {
-        for (actor_label, _) in &actor_tree {
-            if expanded_properties.contains(actor_label)
-                && let Some(id) = tl.get_entity_id(actor_label)
-            {
-                extra_prop_lanes += collect_actor_lanes(tl, id).len();
-            }
-        }
-    }
-
-    (actor_tree, extra_prop_lanes)
-}
-
-fn has_open_curve(
-    timeline: Option<&Timeline>,
-    actors: &[(String, usize)],
-    expanded: &HashSet<String>,
-    control: &curves::Control<'_>,
-    theme: eparts::Theme,
-) -> bool {
-    let Some((actor, property)) = control.owner() else {
-        return false;
-    };
-    let Some(timeline) = timeline else {
-        return false;
-    };
-    if !expanded.contains(actor) || !actors.iter().any(|(label, _)| label == actor) {
-        return false;
-    }
-    let Some(id) = timeline.get_entity_id(actor) else {
-        return false;
-    };
-    collect_actor_lanes(timeline, id).iter().any(|(name, _)| name == property)
-        && !curves::property_channels(&curves::collect(timeline, actor, theme), property).is_empty()
-}
-
-fn collect_actor_lanes(timeline: &Timeline, id: EntityId) -> Vec<(String, Vec<u64>)> {
-    collect_property_lanes(
-        timeline.world(),
-        id,
-        timeline.world().geometry(id),
-        timeline.world().style(id),
-        timeline.world().shape_or_default(id),
-        timeline.world().text_or_default(id),
-        None,
-    )
-}
-
 #[cfg(test)]
-#[path = "row_tests.rs"]
-mod row_tests;
+mod tests {
+    use super::*;
+    use crate::app::document::narration::VoiceoverHistory;
+    use crate::app::document::version::SourceEpoch;
+    use animatix::timeline::{SceneDimensions, Timeline};
+
+    #[test]
+    fn timeline_height_is_compact_when_collapsed_and_expands_with_tracks() {
+        let timeline = crate::app::panels::curve_plot::two_actor_timeline();
+        let ctx = egui::Context::default();
+        crate::fonts::install_fonts(&ctx);
+        let theme = eparts::Theme::dark();
+        eparts::HostSetup::new(
+            theme,
+            true,
+            eparts::Density::Default,
+            eparts::MotionPreference::Full,
+        )
+        .apply(&ctx);
+
+        let mut preview = PreviewPaneState::new(
+            2.0,
+            SceneDimensions {
+                width: 640,
+                height: 360,
+            },
+        );
+        let voiceover = VoiceoverHistory::default();
+        let mut collapsed = HashSet::new();
+        let mut expanded = HashSet::new();
+        let mut selected_actors = ActorSelection::default();
+        let mut selected_keyframes = Vec::new();
+        let mut commands = ActionQueue::new();
+        let mut tracks_expanded = false;
+
+        let mut run = |tracks: &mut bool| {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        Pos2::ZERO,
+                        Vec2::new(900.0, 220.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    let mut tl_ctx = TimelineContext {
+                        voiceover_history: &voiceover,
+                        anchor_changes: &[],
+                        preview: &mut preview,
+                        statements: &[],
+                        source_current: true,
+                        named_cues: &[],
+                        diagnostics: &[],
+                        source_epoch: SourceEpoch::initial(),
+                        source_text: "",
+                        audio_segments: &[],
+                        audio_revision: 0,
+                        timeline: Some(&timeline),
+                        composition: None,
+                        active_scene: None,
+                        commands: &mut commands,
+                        collapsed_actors: &mut collapsed,
+                        expanded_properties: &mut expanded,
+                        selected_actors: &mut selected_actors,
+                        selected_keyframes: &mut selected_keyframes,
+                        tracks_expanded: tracks,
+                    };
+                    render_timeline_content(&mut tl_ctx, ui);
+                },
+            );
+            out.textures_delta.clear();
+            preview.timeline_content_height.unwrap()
+        };
+
+        let collapsed_h = run(&mut tracks_expanded);
+        assert!(collapsed_h <= 80.0, "collapsed timeline should stay compact: {collapsed_h}");
+
+        tracks_expanded = true;
+        let expanded_h = run(&mut tracks_expanded);
+        assert!(
+            expanded_h >= 120.0 && expanded_h > collapsed_h,
+            "expanded timeline ({expanded_h}) should grow beyond collapsed ({collapsed_h})"
+        );
+    }
+
+    #[test]
+    fn expanded_empty_scene_renders_empty_tracks_note() {
+        let timeline = Timeline::new();
+        let ctx = egui::Context::default();
+        crate::fonts::install_fonts(&ctx);
+        eparts::HostSetup::new(
+            eparts::Theme::dark(),
+            true,
+            eparts::Density::Default,
+            eparts::MotionPreference::Full,
+        )
+        .apply(&ctx);
+
+        let mut preview = PreviewPaneState::new(
+            2.0,
+            SceneDimensions {
+                width: 640,
+                height: 360,
+            },
+        );
+        let voiceover = VoiceoverHistory::default();
+        let mut collapsed = HashSet::new();
+        let mut expanded = HashSet::new();
+        let mut selected_actors = ActorSelection::default();
+        let mut selected_keyframes = Vec::new();
+        let mut commands = ActionQueue::new();
+        let mut tracks_expanded = true;
+
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 220.0))),
+                ..Default::default()
+            },
+            |ui| {
+                let mut tl_ctx = TimelineContext {
+                    voiceover_history: &voiceover,
+                    anchor_changes: &[],
+                    preview: &mut preview,
+                    statements: &[],
+                    source_current: true,
+                    named_cues: &[],
+                    diagnostics: &[],
+                    source_epoch: SourceEpoch::initial(),
+                    source_text: "",
+                    audio_segments: &[],
+                    audio_revision: 0,
+                    timeline: Some(&timeline),
+                    composition: None,
+                    active_scene: None,
+                    commands: &mut commands,
+                    collapsed_actors: &mut collapsed,
+                    expanded_properties: &mut expanded,
+                    selected_actors: &mut selected_actors,
+                    selected_keyframes: &mut selected_keyframes,
+                    tracks_expanded: &mut tracks_expanded,
+                };
+                render_timeline_content(&mut tl_ctx, ui);
+            },
+        );
+        out.textures_delta.clear();
+        assert_eq!(preview.timeline_content_height, Some(120.0));
+        let empty_text = crate::app::i18n::text_for(
+            crate::app::i18n::Language::English,
+            "gui-timeline-tracks-empty",
+        );
+        let has_note = out.shapes.iter().any(|clipped| match &clipped.shape {
+            egui::Shape::Text(t) => t.galley.text().contains(&empty_text),
+            egui::Shape::Vec(v) => v.iter().any(
+                |s| matches!(s, egui::Shape::Text(t) if t.galley.text().contains(&empty_text)),
+            ),
+            _ => false,
+        });
+        assert!(has_note, "expected empty tracks hint `{empty_text}`");
+    }
+}

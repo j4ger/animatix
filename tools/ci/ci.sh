@@ -76,6 +76,7 @@ workflows|none|ubuntu-latest|none|pr
 eparts|nix|ubuntu-latest|nix|pr
 eparts|native|macos-latest|rust-stable|pr
 eparts|native|windows-latest|rust-stable|pr
+theme-sync|nix|ubuntu-latest|nix|pr
 audit|nix|ubuntu-latest|nix|pr
 scene-audit|nix|ubuntu-latest|nix|pr
 canonical-audit|nix|ubuntu-latest|nix|pr
@@ -139,7 +140,7 @@ Docs & Policy|doc-links ci-policy-tests structure workflows content-sync|none|ub
 Security Audit|audit|nix|ubuntu-latest|nix|pr|security-audit
 Check & Lint|renderer-dependencies scene-audit budget-audit canonical-audit check lint doc feature-contracts|nix|ubuntu-latest|nix|pr|check-lint
 Native Build & Smoke|default-native-build render-smoke|nix|ubuntu-latest|nix|pr|native-build-smoke
-Test & Examples|test examples eparts|nix|ubuntu-latest|nix|pr|test-examples
+Test & Examples|test examples eparts theme-sync|nix|ubuntu-latest|nix|pr|test-examples
 eparts|eparts|native|macos-latest|rust-stable|pr|eparts-macos
 eparts|eparts|native|windows-latest|rust-stable|pr|eparts-windows
 Web Build|wasm-check web-build web-sdk-integrity text-parity web-raster-proof web-smoke web-transactions web-site-smoke|web-ci|ubuntu-latest|nix|pr|web-build
@@ -853,6 +854,11 @@ gate_eparts() {
   cargo check -p eparts --features theme-json --all-targets
   cargo test -p eparts --lib --example consumer_smoke
   cargo test -p eparts --lib --features theme-json
+}
+
+gate_theme_sync() {
+  want_cargo
+  cargo xtask sync-theme --check
 }
 
 gate_audit() {

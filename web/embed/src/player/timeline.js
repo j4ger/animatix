@@ -83,7 +83,7 @@ export const timelineStyles = `
 
 .amx-fill {
   border-radius: inherit;
-  background: var(--amx-player-accent, #f5b942);
+  background: var(--amx-player-accent, #ffad08);
   transform: scaleX(0);
   transform-origin: left;
 }
@@ -98,7 +98,7 @@ export const timelineStyles = `
   width: var(--amx-thumb-size);
   height: var(--amx-thumb-size);
   border-radius: 50%;
-  background: var(--amx-player-accent, #f5b942);
+  background: var(--amx-player-accent, #ffad08);
   box-shadow: 0 0 0 2px var(--amx-player-surface, #0a0f17);
   pointer-events: none;
 }
@@ -115,16 +115,16 @@ export const timelineStyles = `
   width: 7px;
   height: 7px;
   transform: translate(-50%, -50%) rotate(45deg);
-  background: #8ab4f8;
+  background: var(--amx-player-scene-mark, #00cdd6);
 }
 
-.amx-marks > .step { width: 3px; height: 12px; background: #34d399; }
-.amx-marks > .snapped { background: var(--amx-player-accent, #f5b942); }
+.amx-marks > .step { width: 3px; height: 12px; background: var(--amx-player-step-mark, #34d399); }
+.amx-marks > .snapped { background: var(--amx-player-accent, #ffad08); }
 .amx-marks > .span {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: repeating-linear-gradient(135deg, #8ab4f888 0 4px, transparent 4px 8px);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--amx-player-scene-mark, #00cdd6) 53%, transparent) 0 4px, transparent 4px 8px);
 }
 
 @container (max-width: 28rem) {

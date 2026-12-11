@@ -4,8 +4,7 @@ use super::*;
 impl AnimatixApp {
     pub(super) fn new(
         cc: &eframe::CreationContext<'_>,
-        initial_path: PathBuf,
-        show_welcome: bool,
+        initial_source: InitialLoadSource,
         perf_log: Option<crate::app::perf_log::PerfLogSink>,
     ) -> Result<Self, String> {
         let render_state = cc
@@ -21,7 +20,7 @@ impl AnimatixApp {
 
         let preview_surface = PreviewSurface::new(device, queue)
             .map_err(|e| format!("Preview surface init failed: {e}"))?;
-        let mut shell = GuiShell::load(initial_path, show_welcome);
+        let mut shell = GuiShell::load_with_source(initial_source);
         let ctx = cc.egui_ctx.clone();
         shell.workspace_store.set_file_repaint(ctx.clone());
         shell

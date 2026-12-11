@@ -7,6 +7,7 @@ use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 
 mod baseline;
+mod sync_theme;
 
 #[derive(Parser, Debug)]
 #[command(name = "xtask", about = "Animatix workspace developer tooling")]
@@ -23,6 +24,8 @@ struct Args {
 enum Command {
     /// Generate or compare visual regression snapshots.
     Baseline(baseline::BaselineArgs),
+    /// Generate or verify Web CSS tokens from `design/editor-theme.json`.
+    SyncTheme(sync_theme::SyncThemeArgs),
 }
 
 fn main() {
@@ -40,5 +43,6 @@ fn main() {
 
     match args.command {
         Command::Baseline(baseline) => baseline::run(baseline),
+        Command::SyncTheme(sync_theme) => sync_theme::run(sync_theme),
     }
 }

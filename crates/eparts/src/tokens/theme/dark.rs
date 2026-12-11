@@ -43,8 +43,8 @@ impl Theme {
                     hover: semantic::text::hover(),
                     dim: semantic::text::dim(),
                 },
-                accent: seeds::accent(),
-                status: seeds::status(),
+                accent: seeds::dark_accent(),
+                status: seeds::dark_status(),
                 border: Border {
                     default: semantic::border::DEFAULT,
                     strong: semantic::border::HOVER,
@@ -118,22 +118,22 @@ fn dark_button_slots() -> ButtonSlots {
         primary: ButtonStateSlots {
             normal: Slot {
                 bg: semantic::accent::PRIMARY,
-                fg: Color32::WHITE,
+                fg: semantic::text::ON_ACCENT,
                 border: semantic::accent::PRIMARY,
             },
             hover: Slot {
                 bg: semantic::accent::PRIMARY_HOVER,
-                fg: Color32::WHITE,
+                fg: semantic::text::ON_ACCENT,
                 border: semantic::accent::PRIMARY_HOVER,
             },
             active: Slot {
                 bg: semantic::accent::PRIMARY_ACTIVE,
-                fg: Color32::WHITE,
+                fg: semantic::text::ON_ACCENT,
                 border: semantic::accent::PRIMARY_ACTIVE,
             },
             selected: Slot {
                 bg: semantic::accent::PRIMARY_ACTIVE,
-                fg: Color32::WHITE,
+                fg: semantic::text::ON_ACCENT,
                 border: semantic::accent::PRIMARY_ACTIVE,
             },
             disabled: Slot {
@@ -229,23 +229,23 @@ fn dark_button_slots() -> ButtonSlots {
         },
         danger: ButtonStateSlots {
             normal: Slot {
-                bg: Color32::from_rgb(74, 29, 36),
-                fg: Color32::from_rgb(255, 133, 149),
-                border: Color32::from_rgb(224, 49, 75),
+                bg: semantic::status::error_faint(),
+                fg: semantic::status::ERROR,
+                border: Color32::from_rgb(168, 86, 76),
             },
             hover: Slot {
                 bg: semantic::status::ERROR,
-                fg: Color32::WHITE,
+                fg: semantic::text::ON_ACCENT,
                 border: semantic::status::ERROR,
             },
             active: Slot {
-                bg: Color32::from_rgb(180, 30, 50),
-                fg: Color32::WHITE,
-                border: Color32::from_rgb(180, 30, 50),
+                bg: Color32::from_rgb(232, 134, 118),
+                fg: semantic::text::ON_ACCENT,
+                border: Color32::from_rgb(232, 134, 118),
             },
             selected: Slot {
                 bg: semantic::status::ERROR,
-                fg: Color32::WHITE,
+                fg: semantic::text::ON_ACCENT,
                 border: semantic::status::ERROR,
             },
             disabled: Slot {
@@ -356,6 +356,8 @@ fn dark_input_slots() -> InputSlots {
 
 fn dark_component_slots() -> ComponentSlots {
     let transparent = Color32::TRANSPARENT;
+    let accent = seeds::dark_accent();
+    let status = seeds::dark_status();
     ComponentSlots {
         toggle: ToggleSlots {
             checked: Slot {
@@ -414,8 +416,10 @@ fn dark_component_slots() -> ComponentSlots {
             fg: semantic::text::PRIMARY,
             border: semantic::border::DEFAULT,
         },
-        alert: seeds::alert_levels(semantic::text::PRIMARY),
+        alert: seeds::alert_levels(&accent, &status, semantic::text::PRIMARY),
         toast: seeds::toast_levels(
+            &accent,
+            &status,
             semantic::surface::SURFACE,
             semantic::text::PRIMARY,
             semantic::border::DEFAULT,

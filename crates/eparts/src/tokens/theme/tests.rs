@@ -96,6 +96,18 @@ fn dark_button_contrast_meets_wcag_aa() {
         "dark primary button normal",
     );
     assert_contrast(
+        t.components.button.primary.hover.fg,
+        t.components.button.primary.hover.bg,
+        WCAG_AA_UI,
+        "dark primary button hover",
+    );
+    assert_contrast(
+        t.components.button.primary.active.fg,
+        t.components.button.primary.active.bg,
+        WCAG_AA_UI,
+        "dark primary button active",
+    );
+    assert_contrast(
         t.components.button.danger.normal.fg,
         t.components.button.danger.normal.bg,
         WCAG_AA_TEXT,
@@ -433,13 +445,30 @@ fn per_component_slots_defined_in_both_themes() {
 #[test]
 fn alert_slots_use_distinct_status_accents() {
     for t in [Theme::dark(), Theme::light()] {
-        assert_eq!(t.components.alert.success.accent, semantic::status::SUCCESS);
-        assert_eq!(t.components.alert.warning.accent, semantic::status::WARNING);
-        assert_eq!(t.components.alert.error.accent, semantic::status::ERROR);
-        assert_eq!(t.components.alert.info.accent, semantic::status::INFO);
-        // Info borrows the accent faint tint (no `info_faint` status token).
-        assert_eq!(t.components.alert.info.bg, semantic::accent::faint());
+        assert_eq!(t.components.alert.success.accent, t.palette.status.success);
+        assert_eq!(t.components.alert.warning.accent, t.palette.status.warning);
+        assert_eq!(t.components.alert.error.accent, t.palette.status.error);
+        assert_eq!(t.components.alert.info.accent, t.palette.status.info);
+        // Info borrows the theme's accent faint tint (no `info_faint` status token).
+        assert_eq!(t.components.alert.info.bg, t.palette.accent.faint);
     }
+
+    let dark = Theme::dark();
+    assert_eq!(dark.components.alert.info.bg, semantic::accent::faint());
+    assert_eq!(dark.components.alert.error.accent, semantic::status::ERROR);
+}
+
+#[test]
+fn editorial_dark_and_light_have_independent_accents_and_on_accent() {
+    let dark = Theme::dark();
+    let light = Theme::light();
+    assert_ne!(dark.palette.accent, light.palette.accent);
+    assert_ne!(dark.palette.status, light.palette.status);
+    assert_ne!(dark.palette.text.on_accent, light.palette.text.on_accent);
+    assert_eq!(dark.components.button.primary.normal.fg, dark.palette.text.on_accent);
+    assert_eq!(light.components.button.primary.normal.fg, light.palette.text.on_accent);
+    assert_eq!(dark.palette.surface.base, Color32::from_rgb(0x09, 0x0b, 0x0f));
+    assert_eq!(light.palette.surface.base, Color32::from_rgb(0xf8, 0xf6, 0xf0));
 }
 
 #[test]

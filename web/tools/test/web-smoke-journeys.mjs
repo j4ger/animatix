@@ -349,19 +349,42 @@ async function offlinePlaygroundJourney(cdp, record) {
 }
 
 async function playgroundSwitchJourney(cdp) {
-  const choose = (id, accept, expectedPrompts) => cdp.evaluate(`(() => {
-    const selector = document.querySelector('#scene-choice');
-    const confirm = window.confirm;
-    let prompts = 0;
-    window.confirm = () => { prompts++; return ${accept}; };
-    try {
+  const choose = async (id, accept, expectedPrompts) => {
+    const previous = await cdp.evaluate(`document.querySelector('#scene-choice').value`);
+    await cdp.evaluate(`(() => {
+      const selector = document.querySelector('#scene-choice');
+      window.__confirmCalls = 0;
+      window.__origConfirm = window.confirm;
+      window.confirm = () => { window.__confirmCalls++; return false; };
       selector.value = ${JSON.stringify(id)};
       selector.dispatchEvent(new Event('change', {bubbles: true}));
-      if (prompts !== ${expectedPrompts}) throw Error('Unexpected scene switch confirmation count: ' + prompts);
+    })()`);
+    try {
+      if (expectedPrompts) {
+        await until('custom confirmation dialog opens', () => cdp.evaluate(`
+          Boolean(document.querySelector('[data-confirm-dialog][open]')) &&
+          document.querySelector('#scene-choice').value === ${JSON.stringify(previous)}
+        `));
+        await cdp.evaluate(`
+          document.querySelector(${accept ? "'[data-confirm-accept]'" : "'[data-confirm-cancel]'"}).click()
+        `);
+        await until('custom confirmation dialog closes', () => cdp.evaluate(`
+          !document.querySelector('[data-confirm-dialog][open]')
+        `));
+      }
+      const calls = await cdp.evaluate(`window.__confirmCalls`);
+      if (calls !== 0) throw Error('Native window.confirm must not be called');
+      if (!expectedPrompts && await cdp.evaluate(`Boolean(document.querySelector('[data-confirm-dialog][open]'))`)) {
+        throw Error('Unexpected confirmation dialog when source is clean');
+      }
     } finally {
-      window.confirm = confirm;
+      await cdp.evaluate(`(() => {
+        if (window.__origConfirm) window.confirm = window.__origConfirm;
+        delete window.__origConfirm;
+        delete window.__confirmCalls;
+      })()`);
     }
-  })()`);
+  };
   const loaded = id => until(`selected ${id} without an Open button`, () => cdp.evaluate(`(() => {
     const id = ${JSON.stringify(id)};
     const selector = document.querySelector('#scene-choice');

@@ -4,13 +4,20 @@ use crate::app::commands::{Effect, UndoEntry};
 use crate::app::stores::{DocumentStore, ExportStore, PreviewStore, UiStore};
 use eparts::widget::toast::Toast;
 
-/// Toggle the on-demand Inspector. An unpinned Inspector overlays the preview;
-/// a pinned Inspector remains in the dock until explicitly closed.
+/// Toggle the Inspector: dock on the right in wide layouts and open as a
+/// temporary detail drawer in compact mode.
 pub fn handle_show_inspector(ui_store: &mut UiStore) -> Vec<Effect> {
     use crate::app::{panels::CompactDrawer, persistence};
     let view = &mut ui_store.view;
-    if !view.compact && persistence::detail_visible(&view.tree) {
-        persistence::set_detail_visible(&mut view.tree, false);
+    if !view.compact {
+        if persistence::detail_visible(&view.tree) {
+            persistence::set_detail_visible(&mut view.tree, false);
+        } else {
+            persistence::show_inspector(&mut view.tree);
+        }
+        if view.compact_drawer == Some(CompactDrawer::Detail) {
+            view.compact_drawer = None;
+        }
     } else if view.compact_drawer == Some(CompactDrawer::Detail) {
         view.compact_drawer = None;
         if let Some(restore) = view.compact_restore.as_mut() {
@@ -25,7 +32,14 @@ pub fn handle_show_inspector(ui_store: &mut UiStore) -> Vec<Effect> {
 pub(crate) fn handle_inspect_selection(ui_store: &mut UiStore) -> Vec<Effect> {
     use crate::app::{panels::CompactDrawer, persistence};
     let view = &mut ui_store.view;
-    if view.compact || !persistence::detail_visible(&view.tree) {
+    if !view.compact {
+        if !persistence::detail_visible(&view.tree) {
+            persistence::show_inspector(&mut view.tree);
+        }
+        if view.compact_drawer == Some(CompactDrawer::Detail) {
+            view.compact_drawer = None;
+        }
+    } else {
         view.compact_drawer = Some(CompactDrawer::Detail);
     }
     vec![]
@@ -346,13 +360,40 @@ mod tests {
     fn inspector_overlay_and_source_editor_are_independent() {
         use crate::app::{panels::CompactDrawer, persistence};
         let mut ui_store = ui_store();
+        assert!(!ui_store.view.compact);
+        handle_show_inspector(&mut ui_store);
+        assert!(persistence::detail_visible(&ui_store.view.tree));
+        assert!(ui_store.view.compact_drawer.is_none());
+
+        handle_show_code(&mut ui_store);
+        assert!(persistence::pane_visible(&ui_store.view.tree, WorkspaceTab::Code));
+        assert!(persistence::detail_visible(&ui_store.view.tree));
+
+        handle_show_inspector(&mut ui_store);
+        assert!(!persistence::detail_visible(&ui_store.view.tree));
+        assert!(ui_store.view.compact_drawer.is_none());
+
+        ui_store.view.compact = true;
         handle_show_inspector(&mut ui_store);
         assert_eq!(ui_store.view.compact_drawer, Some(CompactDrawer::Detail));
         assert!(!persistence::detail_visible(&ui_store.view.tree));
-        handle_show_code(&mut ui_store);
-        assert!(persistence::pane_visible(&ui_store.view.tree, WorkspaceTab::Code));
-        assert_eq!(ui_store.view.compact_drawer, Some(CompactDrawer::Detail));
         handle_show_inspector(&mut ui_store);
         assert!(ui_store.view.compact_drawer.is_none());
+    }
+
+    #[test]
+    fn inspect_selection_docks_when_wide_and_uses_drawer_when_compact() {
+        use crate::app::{panels::CompactDrawer, persistence};
+        let mut ui_store = ui_store();
+        ui_store.view.compact = false;
+        ui_store.view.compact_drawer = Some(CompactDrawer::Detail);
+        handle_inspect_selection(&mut ui_store);
+        assert!(persistence::detail_visible(&ui_store.view.tree));
+        assert!(ui_store.view.compact_drawer.is_none());
+
+        ui_store.view.compact = true;
+        persistence::set_detail_visible(&mut ui_store.view.tree, false);
+        handle_inspect_selection(&mut ui_store);
+        assert_eq!(ui_store.view.compact_drawer, Some(CompactDrawer::Detail));
     }
 }

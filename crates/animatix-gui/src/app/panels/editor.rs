@@ -20,6 +20,7 @@ pub(crate) struct EditorContext<'a> {
     pub fps: f32,
     pub source_epoch: SourceEpoch,
     pub commands: &'a mut ActionQueue,
+    pub word_wrap: &'a mut Option<bool>,
 }
 
 fn source_projection_menu(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui, width: f32) {
@@ -112,8 +113,10 @@ fn editor_diagnostic_button(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui, rese
 pub(crate) fn editor_ui(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
     let theme = eparts::theme(ui);
     let sp = spatial(ui);
+    ctx.editor.word_wrap = *ctx.word_wrap;
 
     panel_frame().show(ui, |ui| {
+        let editor_avail_w = ui.available_width();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(sp.base.space_4, 0.0);
 
@@ -139,20 +142,22 @@ pub(crate) fn editor_ui(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
 
             // Reserve square targets before allowing labels to take the remaining width.
             let action_width = eparts::Size::Sm.row_height_for(eparts::density(ui));
-            let reserved = action_width + ui.spacing().item_spacing.x;
+            let action_slot = action_width + ui.spacing().item_spacing.x;
+            let right_actions_reserved =
+                2.0 * action_width + sp.base.space_2 + ui.spacing().item_spacing.x;
             let diagnostics_reserved = if ctx.diagnostics.iter().any(|diagnostic| {
                 use animatix_syntax::diagnostics::DiagnosticSeverity::{Error, Warning};
                 matches!(diagnostic.severity, Error | Warning)
             }) {
-                reserved
+                action_slot
             } else {
                 0.0
             };
-            let menu_width = ui.available_width() - reserved - diagnostics_reserved;
+            let menu_width = ui.available_width() - right_actions_reserved - diagnostics_reserved;
             source_projection_menu(ctx, ui, menu_width);
-            editor_diagnostic_button(ctx, ui, reserved);
+            editor_diagnostic_button(ctx, ui, action_slot);
 
-            // Right-aligned action: Format source.
+            // Right-aligned actions: Format source and soft-wrap toggle.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(sp.base.space_2, 0.0);
 
@@ -166,6 +171,27 @@ pub(crate) fn editor_ui(ctx: &mut EditorContext<'_>, ui: &mut egui::Ui) {
                     .clicked()
                 {
                     ctx.editor.format_source();
+                }
+
+                let wrap_active = ctx.editor.effective_word_wrap(editor_avail_w);
+                let wrap_tip = if wrap_active {
+                    crate::app::i18n::text(ui, "gui-editor-word-wrap-off")
+                } else {
+                    crate::app::i18n::text(ui, "gui-editor-word-wrap-on")
+                };
+                if ui
+                    .add_enabled(
+                        ctx.editor.source_view() == SourceView::Full,
+                        eparts::Button::icon(egui_phosphor::regular::ARROW_BEND_DOWN_LEFT)
+                            .with_size(eparts::Size::Sm)
+                            .with_tooltip(wrap_tip)
+                            .active(wrap_active),
+                    )
+                    .clicked()
+                {
+                    let next = !wrap_active;
+                    *ctx.word_wrap = Some(next);
+                    ctx.editor.word_wrap = Some(next);
                 }
             });
         });
@@ -255,6 +281,7 @@ mod tests {
             Diagnostic::error(DiagnosticCode::ParseError, DiagnosticPhase::Parse, "second"),
         ];
         let mut commands = ActionQueue::default();
+        let mut word_wrap = None;
         let mut out = ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(width, 200.0))),
@@ -271,6 +298,7 @@ mod tests {
                         fps: 60.0,
                         source_epoch: epoch,
                         commands: &mut commands,
+                        word_wrap: &mut word_wrap,
                     },
                     ui,
                 );
@@ -301,8 +329,10 @@ mod tests {
                     labels.iter().find(|(label, _)| label == text).expect("control is painted").1
                 };
                 let diagnostic = find(egui_phosphor::regular::WARNING_CIRCLE);
+                let wrap = find(egui_phosphor::regular::ARROW_BEND_DOWN_LEFT);
                 let format = find(egui_phosphor::regular::MAGIC_WAND);
-                assert!(diagnostic.right() < format.left(), "{language:?}, width {width}");
+                assert!(diagnostic.right() < wrap.left(), "{language:?}, width {width}");
+                assert!(wrap.right() < format.left(), "{language:?}, width {width}");
                 assert!(format.right() < width, "{language:?}, width {width}: {format:?}");
                 let menu = find(egui_phosphor::regular::CARET_DOWN);
                 assert!(menu.right() < diagnostic.left(), "{language:?}, width {width}");

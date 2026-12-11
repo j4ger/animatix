@@ -97,8 +97,11 @@ pub(in crate::app) fn app_state_path() -> PathBuf {
 }
 
 pub(in crate::app) fn load_app_state() -> Option<PathBuf> {
-    let path = app_state_path();
-    let content = fs::read_to_string(&path).ok()?;
+    load_app_state_at(&app_state_path())
+}
+
+pub(in crate::app) fn load_app_state_at(path: &Path) -> Option<PathBuf> {
+    let content = fs::read_to_string(path).ok()?;
     let state: AppState = ron::from_str(&content).ok()?;
     state.recent_file
 }
@@ -153,13 +156,17 @@ pub(in crate::app) fn load_recent_files() -> Vec<PathBuf> {
 }
 
 pub(in crate::app) fn save_app_state(recent_file: &Path) {
-    let path = app_state_path();
+    save_app_state_at(&app_state_path(), recent_file);
+}
+
+pub(in crate::app) fn save_app_state_at(path: &Path, recent_file: &Path) {
     if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
         && let Err(e) = fs::create_dir_all(parent)
     {
         tracing::warn!("Failed to create persistence directory {}: {}", parent.display(), e);
     }
-    let mut state = fs::read_to_string(&path)
+    let mut state = fs::read_to_string(path)
         .ok()
         .and_then(|content| ron::from_str::<AppState>(&content).ok())
         .unwrap_or_default();
@@ -169,16 +176,15 @@ pub(in crate::app) fn save_app_state(recent_file: &Path) {
     state.recent_files.truncate(MAX_RECENT_FILES);
 
     if let Ok(serialized) = ron::ser::to_string_pretty(&state, ron::ser::PrettyConfig::default())
-        && let Err(e) = fs::write(&path, serialized)
+        && let Err(e) = fs::write(path, serialized)
     {
         tracing::warn!("Failed to write app state file {}: {}", path.display(), e);
     }
 }
 
-pub(in crate::app) fn clear_app_state() {
-    let path = app_state_path();
+pub(in crate::app) fn clear_app_state_at(path: &Path) {
     if path.exists()
-        && let Err(e) = fs::remove_file(&path)
+        && let Err(e) = fs::remove_file(path)
     {
         tracing::warn!("Failed to remove app state file {}: {}", path.display(), e);
     }

@@ -17,21 +17,21 @@ pub mod surface {
     use super::*;
 
     /// Depth 0: window bottom layer (replaces BG_BASE).
-    pub const BASE: Color32 = p::GRAY_950;
+    pub const BASE: Color32 = p::INK_950;
     /// Depth 1: panel background (replaces BG_PANEL).
-    pub const PANEL: Color32 = p::GRAY_900;
+    pub const PANEL: Color32 = p::INK_900;
     /// Depth 2: cards / floating surfaces (replaces BG_SURFACE).
-    pub const SURFACE: Color32 = p::GRAY_850;
+    pub const SURFACE: Color32 = p::INK_850;
     /// Depth 3: widgets, inputs, buttons (replaces BG_WIDGET).
-    pub const WIDGET: Color32 = p::GRAY_800;
+    pub const WIDGET: Color32 = p::INK_800;
     /// Depth 4: hover overlay (replaces BG_HOVER).
-    pub const HOVER: Color32 = p::GRAY_700;
+    pub const HOVER: Color32 = p::INK_700;
     /// Depth 4+: active / pressed (replaces BG_ACTIVE).
-    pub const ACTIVE: Color32 = p::GRAY_600;
+    pub const ACTIVE: Color32 = p::INK_600;
 
     /// Floating card / popup background (alpha).
     pub fn floating_card_bg() -> Color32 {
-        Color32::from_rgba_unmultiplied(30, 30, 35, 220)
+        Color32::from_rgba_unmultiplied(p::INK_900.r(), p::INK_900.g(), p::INK_900.b(), 235)
     }
 }
 
@@ -40,25 +40,25 @@ pub mod surface {
 pub mod text {
     use super::*;
 
-    pub const PRIMARY: Color32 = p::GRAY_100;
-    pub const SECONDARY: Color32 = p::GRAY_400;
-    pub const MUTED: Color32 = p::GRAY_500;
-    pub const DISABLED: Color32 = p::GRAY_600;
+    pub const PRIMARY: Color32 = p::CREAM_100;
+    pub const SECONDARY: Color32 = p::SLATE_400;
+    pub const MUTED: Color32 = p::SLATE_400;
+    pub const DISABLED: Color32 = p::SLATE_600;
 
-    /// Text on accent fills (uses surface BASE for contrast).
-    pub const ON_ACCENT: Color32 = surface::BASE;
+    /// Text on accent fills (explicit dark ink for contrast on warm amber).
+    pub const ON_ACCENT: Color32 = Color32::from_rgb(9, 11, 15);
 
     pub fn faint() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::GRAY_100.r(), p::GRAY_100.g(), p::GRAY_100.b(), 80)
+        Color32::from_rgba_unmultiplied(PRIMARY.r(), PRIMARY.g(), PRIMARY.b(), 80)
     }
     pub fn subtle() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::GRAY_100.r(), p::GRAY_100.g(), p::GRAY_100.b(), 160)
+        Color32::from_rgba_unmultiplied(PRIMARY.r(), PRIMARY.g(), PRIMARY.b(), 160)
     }
     pub fn hover() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::GRAY_100.r(), p::GRAY_100.g(), p::GRAY_100.b(), 220)
+        Color32::from_rgba_unmultiplied(PRIMARY.r(), PRIMARY.g(), PRIMARY.b(), 220)
     }
     pub fn dim() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::GRAY_100.r(), p::GRAY_100.g(), p::GRAY_100.b(), 180)
+        Color32::from_rgba_unmultiplied(PRIMARY.r(), PRIMARY.g(), PRIMARY.b(), 180)
     }
 }
 
@@ -67,29 +67,29 @@ pub mod text {
 pub mod accent {
     use super::*;
 
-    pub const PRIMARY: Color32 = p::BLUE_500;
-    pub const CYAN: Color32 = p::CYAN_500;
-    pub const PRIMARY_HOVER: Color32 = p::BLUE_400;
-    pub const PRIMARY_ACTIVE: Color32 = p::BLUE_600;
+    pub const PRIMARY: Color32 = p::EDITORIAL_AMBER_500;
+    pub const CYAN: Color32 = p::EDITORIAL_CYAN_400;
+    pub const PRIMARY_HOVER: Color32 = p::EDITORIAL_AMBER_400;
+    pub const PRIMARY_ACTIVE: Color32 = p::EDITORIAL_AMBER_600;
 
     /// Pre-computed alpha variants.
     pub fn faint() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::BLUE_500.r(), p::BLUE_500.g(), p::BLUE_500.b(), 30)
+        Color32::from_rgba_unmultiplied(PRIMARY.r(), PRIMARY.g(), PRIMARY.b(), 36)
     }
     pub fn ghost() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::BLUE_500.r(), p::BLUE_500.g(), p::BLUE_500.b(), 80)
+        Color32::from_rgba_unmultiplied(PRIMARY.r(), PRIMARY.g(), PRIMARY.b(), 80)
     }
     pub fn subtle() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::BLUE_500.r(), p::BLUE_500.g(), p::BLUE_500.b(), 120)
+        Color32::from_rgba_unmultiplied(PRIMARY.r(), PRIMARY.g(), PRIMARY.b(), 120)
     }
     pub fn hover() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::BLUE_500.r(), p::BLUE_500.g(), p::BLUE_500.b(), 140)
+        Color32::from_rgba_unmultiplied(PRIMARY.r(), PRIMARY.g(), PRIMARY.b(), 140)
     }
     pub fn strong() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::BLUE_500.r(), p::BLUE_500.g(), p::BLUE_500.b(), 200)
+        Color32::from_rgba_unmultiplied(PRIMARY.r(), PRIMARY.g(), PRIMARY.b(), 200)
     }
     pub fn selection() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::BLUE_500.r(), p::BLUE_500.g(), p::BLUE_500.b(), 60)
+        Color32::from_rgba_unmultiplied(PRIMARY.r(), PRIMARY.g(), PRIMARY.b(), 56)
     }
 }
 
@@ -99,28 +99,28 @@ pub mod status {
     use super::*;
 
     pub const SUCCESS: Color32 = p::GREEN_500;
-    pub const WARNING: Color32 = p::AMBER_500;
-    pub const ERROR: Color32 = p::RED_500;
-    pub const INFO: Color32 = p::BLUE_500;
+    pub const WARNING: Color32 = p::EDITORIAL_GOLD_400;
+    pub const ERROR: Color32 = p::EDITORIAL_CORAL_300;
+    pub const INFO: Color32 = p::EDITORIAL_CYAN_400;
 
     pub const PLAYING_TEXT: Color32 = p::PLAYING_TEXT_RAW;
     pub const DIAGNOSTIC_ERROR: Color32 = p::DIAGNOSTIC_RED_RAW;
     pub const DIAGNOSTIC_WARNING: Color32 = p::DIAGNOSTIC_AMBER_RAW;
 
     pub fn success_faint() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::GREEN_500.r(), p::GREEN_500.g(), p::GREEN_500.b(), 60)
+        Color32::from_rgba_unmultiplied(SUCCESS.r(), SUCCESS.g(), SUCCESS.b(), 60)
     }
     pub fn success_ultra_faint() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::GREEN_500.r(), p::GREEN_500.g(), p::GREEN_500.b(), 20)
+        Color32::from_rgba_unmultiplied(SUCCESS.r(), SUCCESS.g(), SUCCESS.b(), 20)
     }
     pub fn warning_subtle() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::AMBER_500.r(), p::AMBER_500.g(), p::AMBER_500.b(), 120)
+        Color32::from_rgba_unmultiplied(WARNING.r(), WARNING.g(), WARNING.b(), 120)
     }
     pub fn error_faint() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::RED_500.r(), p::RED_500.g(), p::RED_500.b(), 60)
+        p::EDITORIAL_CORAL_900
     }
     pub fn error_ultra_faint() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::RED_500.r(), p::RED_500.g(), p::RED_500.b(), 20)
+        Color32::from_rgba_unmultiplied(ERROR.r(), ERROR.g(), ERROR.b(), 20)
     }
 }
 
@@ -129,11 +129,13 @@ pub mod status {
 pub mod border {
     use super::*;
 
-    pub const DEFAULT: Color32 = p::GRAY_700;
-    pub const HOVER: Color32 = p::GRAY_600;
-    pub const FOCUS: Color32 = p::BLUE_500;
-    /// Subtle divider stroke (semi-transparent white highlight on dark).
-    pub const SUBTLE: Color32 = Color32::from_rgba_premultiplied(12, 12, 12, 12);
+    /// Default hairline border (`rgba(255, 255, 255, 0.16)`).
+    pub const DEFAULT: Color32 = Color32::from_rgba_premultiplied(41, 41, 41, 41);
+    /// Strong / hover border (`rgba(255, 255, 255, 0.26)`).
+    pub const HOVER: Color32 = Color32::from_rgba_premultiplied(66, 66, 66, 66);
+    pub const FOCUS: Color32 = p::EDITORIAL_AMBER_500;
+    /// Subtle divider stroke (`rgba(255, 255, 255, 0.09)`).
+    pub const SUBTLE: Color32 = Color32::from_rgba_premultiplied(23, 23, 23, 23);
     /// 1px top edge highlight / rim bevel for elevated containers.
     pub const RIM_HIGHLIGHT: Color32 = Color32::from_rgba_premultiplied(24, 24, 24, 24);
 }
@@ -170,10 +172,10 @@ pub mod overlay {
         Color32::from_rgba_unmultiplied(0, 0, 0, 120)
     }
     pub fn badge_bg() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::GRAY_950.r(), p::GRAY_950.g(), p::GRAY_950.b(), 220)
+        Color32::from_rgba_unmultiplied(p::INK_950.r(), p::INK_950.g(), p::INK_950.b(), 220)
     }
     pub fn tooltip_bg() -> Color32 {
-        Color32::from_rgba_unmultiplied(p::GRAY_950.r(), p::GRAY_950.g(), p::GRAY_950.b(), 235)
+        Color32::from_rgba_unmultiplied(p::INK_950.r(), p::INK_950.g(), p::INK_950.b(), 235)
     }
     pub fn shadow_ambient() -> Color32 {
         Color32::from_rgba_unmultiplied(0, 0, 0, 40)
@@ -183,6 +185,6 @@ pub mod overlay {
     }
     /// Translucent floating HUD background (pill capsule over canvas).
     pub fn floating_hud_bg() -> Color32 {
-        Color32::from_rgba_unmultiplied(20, 23, 28, 230)
+        Color32::from_rgba_unmultiplied(p::INK_900.r(), p::INK_900.g(), p::INK_900.b(), 230)
     }
 }

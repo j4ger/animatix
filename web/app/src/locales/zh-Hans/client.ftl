@@ -31,3 +31,19 @@ web-client-export-nonportable = 这个依赖无法随项目一起移动：{ $fil
 web-client-export-failed = 无法打包全部依赖，仍可单独下载当前源码。
 web-client-export-file-list = 依赖文件（{ $count }）
 web-client-export-downloaded = 已开始下载：{ $filename }
+web-client-export-fix-errors = 请先修复构建错误再导出项目 ZIP
+web-client-export-checking = 正在检查源码和导入项…
+
+web-client-stage-gpu-title = 实时预览暂不可用
+web-client-stage-gpu-hint = 仍可继续编辑 AMX 源码、查看诊断并导出完整项目。
+web-client-stage-compile-title = 场景未能加载
+
+web-dialog-cancel = 取消
+web-dialog-ok = 确定
+web-dialog-confirm-reset-title = 恢复原始源码
+web-dialog-confirm-reset = 恢复
+web-dialog-confirm-switch-title = 替换未保存修改
+web-dialog-confirm-switch = 切换场景
+web-dialog-confirm-leave-title = 离开演练场
+web-dialog-confirm-leave = 离开页面
+web-dialog-alert-title = 无法切换语言

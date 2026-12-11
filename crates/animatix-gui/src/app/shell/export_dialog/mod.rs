@@ -27,6 +27,17 @@ impl ExportFormat {
         !matches!(self, Self::Image | Self::WebP)
     }
 
+    pub(super) fn extension(self) -> &'static str {
+        match self {
+            Self::Image => "png",
+            Self::Video => "mp4",
+            Self::Gif => "gif",
+            Self::WebM => "webm",
+            Self::Mov => "mov",
+            Self::WebP => "webp",
+        }
+    }
+
     fn unavailable_reason(self) -> Option<&'static str> {
         (self.is_motion() && !cfg!(feature = "video")).then_some("gui-export-motion-unavailable")
     }
