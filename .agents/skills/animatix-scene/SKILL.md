@@ -27,6 +27,14 @@ Immediately run:
 
 `animatix audit <scene.amx> --brief --run-dir <dir>`
 
+Read ONLY the `--brief` JSON stdout, `storyboard.png`, and any `crops/` paths named in `anchors`. Never `cat`, open, or dump `receipt.json` or non-`--brief` full audit JSON; one full `receipt.json` can exceed 250 KB / 65k tokens.
+
+For any `Space3D` scene, run once:
+
+`animatix audit <scene.amx> --candidates --brief --run-dir <dir>`
+
+This catches Info-level solid penetration and coplanar faces; 2D-caption-over-3D overlaps already emit Warnings in the default `--brief` pass.
+
 Short-circuit static build errors first: while `failed_stage` is `"build"`, fix the reported source and rerun. Once static checks pass, inspect only the returned `storyboard.png` and, on demand, `crops/` from the returned paths. Never dump raw logs. Judge the actual paint against the approved beat.
 
 ## Stage 3 — repair, rollback and blind review
@@ -42,5 +50,7 @@ When exact frame timing or integrity matters, run:
 Export final media with:
 
 `animatix render <scene.amx> -o <output>`
+
+Inspect the final rendered `animatix render <scene.amx> -o <output>` image at full delivery resolution, not just the smaller storyboard contact sheet, before concluding.
 
 Report the **audit pass**, **visual review pass** and **blind review pass** separately. Any visual or blind check not executed is `skipped`, never `passed`. Never dump intermediate logs.

@@ -1,17 +1,33 @@
 config { canvas: (960, 540), colorscheme: "editorial-dark", duration: 5 }
 
 let labels = {"Q1", "Q2", "Q3", "Q4"}
-let values = {38, 54, 71, 63}
+let values = {34, 58, 79, 62}
+let bw = 0.5
+let bgap = 0.5
+let bar_x = (i) => bgap + i * (bw + bgap) + bw / 2
 
 #0s
-title: Text("Quarterly signal"), at: (480, 68), font_size: 36, color: text.primary
-panel: Rect((760, 390)), at: (480, 315), color: surface.primary,
-  stroke: stroke.default, stroke_width: 1, corner_radius: 18
-chart: BarChart, data: zip(labels, values), size: (620, 240), at: (480, 318),
-  bar_colors: {accent.info, accent.primary, accent.success, accent.warning},
-  show_axis: true, show_labels: true
-caption: Text("One measure per quarter, on the same baseline."), at: (480, 478),
-  font_size: 19, color: text.secondary
+title: Text("Quarterly signal"), at: (480, 52), font_size: 36, color: text.primary
+subtitle: Text("Revenue by quarter · USD millions"), at: (480, 94), font_size: 18, color: text.secondary
+card: Rect((820, 368)), at: (480, 304), color: surface.primary,
+  stroke: stroke.default, stroke_width: 1, corner_radius: 20
+axis_note: Text("Revenue ($M)"), at: (480, 162), font_size: 17, color: text.muted
+graph: Graph, at: (480, 300), size: (720, 220), x_domain: (0, 4.5), y_domain: (0, 100),
+  y_ticks: {0, 25, 50, 75, 100}, tick_labels: "y", padding: 0 {
+  chart: BarChart, data: zip(labels, values), bar_width: bw, gap: bgap,
+    max_value: "auto", show_axis: true, show_labels: true,
+    bar_colors: {accent.info, accent.primary, accent.success, accent.warning}
+}
+v0: Text("34"), at: (0, 0), text_anchor: "center", font_size: 17, color: text.primary
+v1: Text("58"), at: (0, 0), text_anchor: "center", font_size: 17, color: text.primary
+v2: Text("79"), at: (0, 0), text_anchor: "center", font_size: 17, color: text.primary
+v3: Text("62"), at: (0, 0), text_anchor: "center", font_size: 17, color: text.primary
+caption: Text("Q3 leads; every quarter shares one zero baseline."), at: (480, 466),
+  font_size: 18, color: text.secondary
 
-#2s
-chart.data = {("Q1", 42), ("Q2", 61), ("Q3", 74), ("Q4", 69)} [1s]
+always {
+  v0.at = graph.map(bar_x(0), values[0] + 6, space: "scene")
+  v1.at = graph.map(bar_x(1), values[1] + 6, space: "scene")
+  v2.at = graph.map(bar_x(2), values[2] + 6, space: "scene")
+  v3.at = graph.map(bar_x(3), values[3] + 6, space: "scene")
+}
