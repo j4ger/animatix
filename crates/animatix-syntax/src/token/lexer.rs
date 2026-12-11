@@ -15,7 +15,7 @@ impl<'a> Lexer<'a> {
             src,
             bytes: src.as_bytes(),
             pos: 0,
-            tokens: Vec::new(),
+            tokens: Vec::with_capacity(src.len() / 5),
             issues: Vec::new(),
             start_in_expr: false,
         }
@@ -82,19 +82,17 @@ impl<'a> Lexer<'a> {
         let start = self.pos;
         self.consume_ident();
         let text = &self.src[start..self.pos];
-        let lower = text.to_ascii_lowercase();
-        // Keep the type name Fn distinct from the lowercase fn keyword.
-        if text == lower
-            && (crate::builtins::KEYWORDS.contains(&lower.as_str())
-                || crate::builtins::RESERVED_KEYWORDS.contains(&lower.as_str()))
-        {
-            TokenKind::Keyword(lower)
-        } else if lower == "true" {
+        if text.eq_ignore_ascii_case("true") {
             TokenKind::Bool(true)
-        } else if lower == "false" {
+        } else if text.eq_ignore_ascii_case("false") {
             TokenKind::Bool(false)
-        } else if lower == "null" {
+        } else if text.eq_ignore_ascii_case("null") {
             TokenKind::Null
+        } else if crate::builtins::KEYWORDS.contains(&text)
+            || crate::builtins::RESERVED_KEYWORDS.contains(&text)
+        {
+            // Keep the type name Fn distinct from the lowercase fn keyword.
+            TokenKind::Keyword(text.to_string())
         } else {
             TokenKind::Ident(text.to_string())
         }

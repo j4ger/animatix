@@ -475,7 +475,9 @@ fn access_parser<'src>(expr: ExprParser<'src>, base_atom: ExprParser<'src>) -> E
     custom(move |inp| {
         let start = inp.cursor();
         let mut base = inp.parse(&base_atom)?;
-        let mut last_end = inp.span_since(&start).end;
+        let expr_span = inp.span_since(&start);
+        let expr_start = expr_span.start;
+        let mut last_end = expr_span.end;
 
         loop {
             let step_start = inp.cursor();
@@ -511,7 +513,7 @@ fn access_parser<'src>(expr: ExprParser<'src>, base_atom: ExprParser<'src>) -> E
                 Some(TokenKind::LParen) => match inp.parse(&call_step) {
                     Ok((args, span)) => {
                         if let Some(name) = callee_occurrence(&base) {
-                            crate::occurrence::mark_call_callee(&name, span.start);
+                            crate::occurrence::mark_call_callee(&name, expr_start, span.start);
                         }
                         base = Expr::Call(Box::new(base), args);
                         last_end = inp.span_since(&step_start).end;

@@ -794,7 +794,7 @@ bad: Bad
     let _bad_expanded = expand_statements_with_component_scopes(
         &bad_stmts,
         &bad_components,
-        &HashMap::new(),
+        std::sync::Arc::new(HashMap::new()),
         &mut bad_diagnostics,
     );
     assert_eq!(bad_diagnostics.len(), 4, "{:?}", bad_diagnostics);
@@ -826,7 +826,7 @@ badge: Badge(r: 25)
     let expanded = expand_statements_with_component_scopes(
         &stmts,
         &components,
-        &HashMap::new(),
+        std::sync::Arc::new(HashMap::new()),
         &mut diagnostics,
     );
     assert!(diagnostics.is_empty(), "{:?}", diagnostics);

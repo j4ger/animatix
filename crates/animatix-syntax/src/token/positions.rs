@@ -67,18 +67,36 @@ pub struct LineIndex<'a> {
 }
 
 impl<'a> LineIndex<'a> {
-    /// Build a line index for `source`.
-    pub fn new(source: &'a str) -> Self {
+    /// Compute line-start byte offsets for `source`.
+    pub fn compute_line_starts(source: &str) -> Vec<usize> {
         let mut line_starts = vec![0usize];
-        for (idx, ch) in source.char_indices() {
-            if ch == '\n' {
+        for (idx, b) in source.bytes().enumerate() {
+            if b == b'\n' {
                 line_starts.push(idx + 1);
             }
         }
+        line_starts
+    }
+
+    /// Build a line index for `source`.
+    pub fn new(source: &'a str) -> Self {
+        Self {
+            source,
+            line_starts: Self::compute_line_starts(source),
+        }
+    }
+
+    /// Build a line index from previously computed `line_starts`.
+    pub fn from_line_starts(source: &'a str, line_starts: Vec<usize>) -> Self {
         Self {
             source,
             line_starts,
         }
+    }
+
+    /// Return the precomputed line-start byte offsets.
+    pub fn line_starts(&self) -> &[usize] {
+        &self.line_starts
     }
 
     /// Convert a 0-based (line, character-column) position to a byte offset.

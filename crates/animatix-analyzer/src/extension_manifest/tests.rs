@@ -27,14 +27,9 @@ type = "Num"
 
     let mut table = SymbolTable::default();
     manifest.apply_to(&mut table);
-    assert!(table.types.contains("Gauge"));
-    assert!(table.properties.get("Gauge").is_some_and(|props| {
-        props.contains(&"level".to_string()) && props.contains(&"at".to_string())
-    }));
-    assert_eq!(
-        table.property_types.get(&("Gauge".to_string(), "level".to_string())),
-        Some(&Type::Num)
-    );
+    assert!(table.has_type("Gauge"));
+    assert!(table.has_property("Gauge", "level") && table.has_property("Gauge", "at"));
+    assert_eq!(table.property_type("Gauge", "level"), Some(&Type::Num));
 }
 
 #[test]
@@ -68,8 +63,8 @@ name = "demo.pulse"
 
     let mut table = SymbolTable::default();
     manifest.apply_to(&mut table);
-    assert!(table.functions.contains("demo::throb"));
-    assert!(table.functions.contains("demo::double"));
+    assert!(table.has_function("demo::throb"));
+    assert!(table.has_function("demo::double"));
     assert!(table.services.contains("demo.pulse"));
     assert!(ExtensionManifest::from_toml("[[actions]]\nname = 'pulse'\n").is_err());
     assert!(ExtensionManifest::from_toml("[[functions]]\nname = 'double'\n").is_err());

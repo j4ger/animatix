@@ -114,7 +114,7 @@ pub fn hover_at(
         }
         return Some(HoverInfo { contents, range });
     }
-    if symbols.types.contains(text) {
+    if symbols.has_type(text) {
         if let Some(primitive) =
             manifest.primitives.iter().find(|primitive| primitive.type_name == text)
         {
@@ -158,15 +158,15 @@ pub fn hover_at(
             range,
         });
     }
-    if symbols.functions.contains(text)
-        || qualified_name.as_ref().is_some_and(|name| symbols.functions.contains(name))
+    if symbols.has_function(text)
+        || qualified_name.as_ref().is_some_and(|name| symbols.has_function(name))
     {
         return Some(HoverInfo {
             contents: format!("**Callable** `{}`", qualified_name.as_deref().unwrap_or(text)),
             range,
         });
     }
-    if symbols.keywords.contains(text) {
+    if symbols.has_keyword(text) {
         return Some(HoverInfo {
             contents: format!(
                 "**Keyword** `{}`\n\n{}",
