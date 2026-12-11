@@ -351,6 +351,8 @@ impl Timeline {
                 duration_ms,
                 instant_delayed,
                 easing,
+                yoyo,
+                hold_ms,
                 diagnostics,
                 &assignment_subject,
             )

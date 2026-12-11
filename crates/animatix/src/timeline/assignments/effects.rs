@@ -22,6 +22,8 @@ pub(super) fn write_effect_stage_param(
     t_end_ms: u64,
     duration_ms: f64,
     easing: Easing,
+    yoyo: bool,
+    hold_ms: Option<u64>,
     diagnostics: &mut Vec<Diagnostic>,
     subject: &str,
 ) {
@@ -97,9 +99,24 @@ pub(super) fn write_effect_stage_param(
     } else {
         stage.param_track_mut(property, param_kind)
     };
-    if duration_ms > 0.0 {
+    if yoyo && duration_ms > 0.0 {
         let start = track.sample(t_start_ms).unwrap_or(identity);
-        track.add_keyframe_eased(t_start_ms, start, Easing::Linear);
+        let (peak_start, peak_end, end) = crate::timeline::utils::yoyo_schedule(
+            t_start_ms,
+            t_end_ms.saturating_sub(t_start_ms),
+            hold_ms,
+        );
+        track.add_keyframe_eased(t_start_ms, start.clone(), Easing::Linear);
+        track.add_keyframe_eased(peak_start, parsed.clone(), easing);
+        if peak_end > peak_start {
+            track.add_keyframe_eased(peak_end, parsed, Easing::Linear);
+        }
+        track.add_keyframe_eased(end, start, easing.mirror());
+    } else {
+        if duration_ms > 0.0 {
+            let start = track.sample(t_start_ms).unwrap_or(identity);
+            track.add_keyframe_eased(t_start_ms, start, Easing::Linear);
+        }
+        track.add_keyframe_eased(t_end_ms, parsed, easing);
     }
-    track.add_keyframe_eased(t_end_ms, parsed, easing);
 }
