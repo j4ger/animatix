@@ -478,6 +478,8 @@ declare_property_descriptors! {
     "below" => (Applicable::Everything, Generic, Actor); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
     "left_of" => (Applicable::Everything, Generic, Actor); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
     "right_of" => (Applicable::Everything, Generic, Actor); F::SPATIAL_AI.union(F::NO_FRAME_OVERRIDE),
+    "look_at" => (Applicable::Actors(&["Space3D"]), Generic, Vec3); F::SPATIAL_AI,
+    "clip_viewport" => (Applicable::Actors(&["Space3D"]), Bool); F::INJECTABLE,
 }
 
 /// The descriptor for `name`, when it is a built-in property.

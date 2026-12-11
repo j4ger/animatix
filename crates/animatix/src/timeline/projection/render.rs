@@ -235,13 +235,14 @@ impl Timeline {
             raster_scale: scale,
             paint: vec![],
         };
-        let root_sections = section_planes(settings, root_sample, Pose::ID, camera, None);
+        let root_pose = root_sample.root_pose();
+        let root_sections = section_planes(settings, root_sample, root_pose, camera, None);
         for &id in &self.world.hierarchy(root).children {
             self.collect_space(
                 id,
                 world,
                 camera,
-                Pose::ID,
+                root_pose,
                 None,
                 root_sections.clone(),
                 1.,
@@ -263,13 +264,26 @@ impl Timeline {
             frame.scene_dimensions.width as f64,
             frame.scene_dimensions.height as f64,
         );
+        let viewport_clip = settings
+            .clip_viewport
+            .then_some(root_sample.viewport_size)
+            .flatten()
+            .map(|[w, h]| Rect::from_center_size(Point::ORIGIN, (w, h)));
         let mut bounds = bounds.inflate(1., 1.).intersect(canvas).expand();
+        if let Some(viewport) = viewport_clip {
+            bounds = bounds.intersect(world.transform_rect_bbox(viewport).expand());
+        }
         if let Some(SpatialHitMode::Pixel([x, y])) = hits {
             let (x, y) = (f64::from(x), f64::from(y));
             bounds = bounds.intersect(Rect::new(x, y, x + 1., y + 1.));
         }
         if bounds.width() <= 0. || bounds.height() <= 0. {
             return;
+        }
+        if let Some(viewport) = viewport_clip
+            && !hit_only
+        {
+            out.scene.push_clip(peniko::Fill::NonZero, world, &viewport);
         }
         if opacity < 1. && !hit_only {
             out.scene.push_layer(
@@ -282,6 +296,9 @@ impl Timeline {
         }
         self.paint_model(root, &mut items, camera, world, bounds, pick, hit_only, out);
         if opacity < 1. && !hit_only {
+            out.scene.pop_layer();
+        }
+        if viewport_clip.is_some() && !hit_only {
             out.scene.pop_layer();
         }
     }

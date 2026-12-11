@@ -445,8 +445,10 @@ impl<'s> Placement<'s> {
             if matches!(
                 info.ty.as_str(),
                 "Space3D" | "Plane" | "Sphere" | "Box3D" | "SurfacePlot" | "Cylinder" | "Mesh3D"
-            ) && matches!(property, "shade" | "mount" | "order" | "light_dir" | "double_sided")
-            {
+            ) && matches!(
+                property,
+                "shade" | "mount" | "order" | "double_sided" | "clip_viewport"
+            ) {
                 Some("This spatial property must be specified on the declaration")
             } else if info.ty == "SurfacePlot"
                 && matches!(property, "x_domain" | "y_domain" | "resolution")

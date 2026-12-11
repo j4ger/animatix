@@ -219,6 +219,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("caption_shadow_color", V::Color, Tagged, val!(color 0.0, 0.0, 0.0, 0.75)),
     b!("char_progress", V::F32, CharProgress, val!(f32 1.0)),
     b!("clip", V::BuildTimeOnly, NoStorage, val!(str "")),
+    b!("clip_viewport", V::Bool, NoStorage, val!(bool false), ReadSource::None_),
     b!("code", V::String, TextContent, val!(str "")),
     b!("color", V::Color, Color, val!(color 1.0, 1.0, 1.0, 1.0)),
     b!(
@@ -353,6 +354,13 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("line_height", V::F32, LineHeight, val!(f32 1.2)),
     b!("line_join", V::U32, LineJoin, val!(u32 0)),
     b!("line_numbers", V::Bool, Tagged, val!(bool false)),
+    b!(
+        "look_at",
+        V::Vec3,
+        NoStorage,
+        |_| PropertyValue::Vec3([0.; 3]),
+        ReadSource::None_
+    ),
     b!("max_depth", V::F32, PlotDomainGroup, val!(f32 DEFAULT_PLOT_MAX_DEPTH as f32)),
     b!("max_height", V::F32, MaxHeight, val!(f32 f32::INFINITY)),
     b!("max_item_width", V::F32, MaxItemWidth, val!(f32 f32::INFINITY)),

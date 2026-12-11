@@ -17,6 +17,8 @@ mod queries;
 pub use queries::{SpatialActorBox, SpatialRenderPathInfo};
 mod render;
 pub(super) use render::SpatialRasterCache;
+mod sample;
+use sample::{ModelSample, ModelTrack};
 mod sampler;
 mod surface;
 mod tube;
@@ -80,6 +82,12 @@ pub(crate) struct ProjectedGeometry {
     // Retain the original angle track so existing serialized spaces load unchanged.
     #[cfg_attr(feature = "serde", serde(default))]
     inverse_distance: Option<Box<PropertyTrack<f32>>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    look_at: Option<Box<PropertyTrack<[f32; 3]>>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    viewport_size: Option<Box<PropertyTrack<[f32; 2]>>>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    clip_viewport: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -131,6 +139,8 @@ fn spatial_key(n: &str) -> bool {
             | "double_sided"
             | "shade"
             | "light_dir"
+            | "look_at"
+            | "clip_viewport"
             | "radius"
             | "section_normal"
             | "section_offset"
@@ -147,7 +157,8 @@ pub(super) fn ordinary_props<'a>(
             p.iter()
                 .filter(|p| {
                     !(spatial_key(&p.name)
-                        || plot == SpatialRole::Box && p.name == "size"
+                        || matches!(plot, SpatialRole::Box | SpatialRole::Space)
+                            && p.name == "size"
                         || plot == SpatialRole::Cylinder && p.name == "height"
                         || plot == SpatialRole::Mesh && model::declaration_property(&p.name)
                         || plot::model_path_property(plot, &p.name)
@@ -164,159 +175,6 @@ pub(super) fn ordinary_props<'a>(
         Cow::Borrowed(p)
     }
 }
-#[derive(Clone, Copy)]
-struct ModelSample {
-    xyz: [f64; 3],
-    angles: [f64; 3],
-    dimensions: [f32; 3],
-    radius: f32,
-    height: f32,
-    view: [f32; 2],
-    inverse_distance: f32,
-    light_dir: V3,
-    section_normal: Option<V3>,
-    section_offset: Option<f32>,
-}
-
-impl ModelSample {
-    fn camera(self) -> Camera {
-        Camera::with_perspective(self.view, f64::from(self.inverse_distance))
-    }
-
-    fn face_owner(self, kind: Kind) -> Option<[f32; 3]> {
-        match kind {
-            Kind::Box => Some(self.dimensions),
-            Kind::Cylinder => Some([2. * self.radius, 2. * self.radius, self.height]),
-            _ => None,
-        }
-    }
-
-    fn local_pose(&self, g: &ProjectedGeometry, owner: Option<[f32; 3]>) -> Pose {
-        let authored = Pose::rigid(self.xyz, self.angles);
-        let mut pose = if let Some(mesh) = g.mesh.as_deref()
-            && let Some(node) = mesh.node_pose
-        {
-            Pose {
-                o: node.origin.map(|value| value * mesh.scale),
-                u: node.u,
-                v: node.v,
-                n: node.n,
-            }
-            .compose(authored)
-        } else {
-            authored
-        };
-        if g.kind == Kind::Plane && g.mount != "camera" {
-            let face = Pose::face(&g.mount).expect("validated plane mount");
-            if let Some(dim) = owner {
-                pose.o = add(pose.o, std::array::from_fn(|i| face.n[i] * dim[i] as f64 * 0.5));
-            }
-            pose = pose.compose(face);
-        }
-        pose
-    }
-    fn placed(
-        &self,
-        g: &ProjectedGeometry,
-        parent: Pose,
-        owner: Option<[f32; 3]>,
-        camera: Camera,
-    ) -> Pose {
-        let mut pose = parent.compose(self.local_pose(g, owner));
-        if g.kind == Kind::Plane && g.mount == "camera" {
-            pose.u = camera.right;
-            pose.v = camera.down;
-            pose.n = camera.eye;
-        }
-        pose
-    }
-    fn apply(&mut self, kind: Kind, key: &str, value: &Value) -> Result<(), &'static str> {
-        match (key, value) {
-            ("xyz" | "rotate_deg", Value::Vec3(v))
-                if kind != Kind::Space && v.iter().all(|n| (*n as f32).is_finite()) =>
-            {
-                if key == "xyz" {
-                    self.xyz = *v;
-                } else {
-                    self.angles = *v;
-                }
-            },
-            ("size", Value::Vec3(v))
-                if kind == Kind::Box
-                    && v.iter().all(|n| (*n as f32).is_finite() && (*n as f32) > 0.) =>
-            {
-                self.dimensions = v.map(|n| n as f32)
-            },
-            ("radius", Value::Num(r)) if valid_radius(kind, *r) => self.radius = *r as f32,
-            ("height", Value::Num(h)) if kind == Kind::Cylinder && positive_length(*h) => {
-                self.height = *h as f32
-            },
-            ("height", _) if kind == Kind::Cylinder => {
-                return Err("expected positive finite height");
-            },
-            ("view", value) if kind == Kind::Space => {
-                (self.view, self.inverse_distance) = view_value(value)?;
-            },
-            ("view.azimuth_deg", Value::Num(a)) if kind == Kind::Space && finite_f32(*a) => {
-                self.view[0] = *a as f32;
-            },
-            ("view.pitch_deg", Value::Num(p))
-                if kind == Kind::Space && finite_f32(*p) && p.abs() <= 90. =>
-            {
-                self.view[1] = *p as f32;
-            },
-            ("view.distance", Value::Num(d)) if kind == Kind::Space => {
-                self.inverse_distance = view::inverse_distance(*d)
-                    .ok_or("perspective distance must be positive and finite")?;
-            },
-            ("view.azimuth_deg", _) if kind == Kind::Space => {
-                return Err("azimuth_deg must be a finite number");
-            },
-            ("view.pitch_deg", _) if kind == Kind::Space => {
-                return Err("pitch_deg must be a finite number within -90..90");
-            },
-            ("view.distance", _) if kind == Kind::Space => {
-                return Err("perspective distance must be positive and finite");
-            },
-            ("light_dir", Value::Vec3(a))
-                if kind == Kind::Space
-                    && math::dot(*a, *a).is_finite()
-                    && math::dot(*a, *a) > 0. =>
-            {
-                self.light_dir = math::unit(*a);
-            },
-            ("section_normal", Value::Vec3(a))
-                if matches!(kind, Kind::Space | Kind::Group)
-                    && self.section_normal.is_some()
-                    && a.iter().all(|n| n.is_finite())
-                    && a.iter().any(|component| *component != 0.) =>
-            {
-                let largest = a.iter().fold(0_f64, |m, n| m.max(n.abs()));
-                self.section_normal = Some(math::unit(a.map(|n| n / largest)));
-            },
-            ("section_offset", Value::Num(offset))
-                if matches!(kind, Kind::Space | Kind::Group)
-                    && self.section_offset.is_some()
-                    && finite_f32(*offset) =>
-            {
-                self.section_offset = Some(*offset as f32)
-            },
-            (
-                "xyz" | "rotate_deg" | "view" | "view.azimuth_deg" | "view.pitch_deg"
-                | "view.distance" | "radius" | "light_dir" | "section_normal" | "section_offset",
-                _,
-            ) => {
-                return Err("invalid spatial override");
-            },
-            ("size", _) if kind == Kind::Box => {
-                return Err("expected positive finite box dimensions");
-            },
-            _ => {},
-        }
-        Ok(())
-    }
-}
-
 fn positive_length(v: f64) -> bool {
     (v as f32).is_finite() && (v as f32) > 0.
 }
@@ -332,7 +190,7 @@ fn valid_radius(kind: Kind, radius: f64) -> bool {
 }
 
 fn owns_dimension(kind: Kind, name: &str) -> bool {
-    matches!((kind, name), (Kind::Box, "size") | (Kind::Cylinder, "height"))
+    matches!((kind, name), (Kind::Box | Kind::Space, "size") | (Kind::Cylinder, "height"))
 }
 
 fn cylinder_extent(pose: Pose, radius: f64, half_height: f64, v: V3) -> f64 {
@@ -340,81 +198,6 @@ fn cylinder_extent(pose: Pose, radius: f64, half_height: f64, v: V3) -> f64 {
         + half_height * math::dot(v, pose.n).abs()
 }
 
-enum ModelTrack<'a> {
-    Scalar(&'a PropertyTrack<f32>),
-    View(&'a PropertyTrack<f32>, &'a PropertyTrack<f32>, Option<&'a PropertyTrack<f32>>),
-    ViewDistance(Option<&'a PropertyTrack<f32>>),
-    Vec3(&'a PropertyTrack<[f32; 3]>),
-}
-
-impl ModelTrack<'_> {
-    fn times(&self) -> Vec<u64> {
-        match self {
-            Self::Scalar(t) => t.keyframes.keys().copied().collect(),
-            Self::View(az, pt, dist) => {
-                let mut times: Vec<u64> = az
-                    .keyframes
-                    .keys()
-                    .chain(pt.keyframes.keys())
-                    .chain(dist.iter().flat_map(|d| d.keyframes.keys()))
-                    .copied()
-                    .collect();
-                times.sort_unstable();
-                times.dedup();
-                times
-            },
-            Self::ViewDistance(dist) => {
-                dist.map_or_else(Vec::new, |t| t.keyframes.keys().copied().collect())
-            },
-            Self::Vec3(t) => t.keyframes.keys().copied().collect(),
-        }
-    }
-    fn easing(&self, t: u64) -> Option<Easing> {
-        match self {
-            Self::Scalar(track) => track.keyframes.get(&t).map(|k| k.1),
-            Self::View(az, pt, dist) => az
-                .keyframes
-                .get(&t)
-                .or_else(|| pt.keyframes.get(&t))
-                .or_else(|| dist.and_then(|d| d.keyframes.get(&t)))
-                .map(|k| k.1),
-            Self::ViewDistance(dist) => dist.and_then(|d| d.keyframes.get(&t)).map(|k| k.1),
-            Self::Vec3(track) => track.keyframes.get(&t).map(|k| k.1),
-        }
-    }
-    fn animating(&self, time: u64) -> bool {
-        match self {
-            Self::Scalar(t) => t.is_currently_animating(time),
-            Self::View(az, pt, dist) => {
-                az.is_currently_animating(time)
-                    || pt.is_currently_animating(time)
-                    || dist.is_some_and(|d| d.is_currently_animating(time))
-            },
-            Self::ViewDistance(dist) => dist.is_some_and(|d| d.is_currently_animating(time)),
-            Self::Vec3(t) => t.is_currently_animating(time),
-        }
-    }
-    fn read(&self, time: u64) -> Value {
-        match self {
-            Self::Scalar(t) => Value::Num(t.evaluate(time) as f64),
-            Self::View(az, pt, distance) => {
-                let a = f64::from(az.evaluate(time));
-                let p = f64::from(pt.evaluate(time));
-                let inverse = distance.map_or(0., |track| f64::from(track.evaluate(time)));
-                if inverse > 0. {
-                    Value::Vec3([a, p, inverse.recip()])
-                } else {
-                    Value::Vec2([a, p])
-                }
-            },
-            Self::ViewDistance(distance) => {
-                let inverse = distance.map_or(0., |track| f64::from(track.evaluate(time)));
-                Value::Num(if inverse > 0. { inverse.recip() } else { 0. })
-            },
-            Self::Vec3(t) => Value::Vec3(t.evaluate(time).map(f64::from)),
-        }
-    }
-}
 impl ProjectedGeometry {
     pub(super) fn has_faces(&self) -> bool {
         self.kind.has_faces()
@@ -453,6 +236,8 @@ impl ProjectedGeometry {
             || self.azimuth_deg.keyframes.len() > 1
             || self.pitch_deg.keyframes.len() > 1
             || self.inverse_distance.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.look_at.as_ref().is_some_and(|t| t.keyframes.len() > 1)
+            || self.viewport_size.as_ref().is_some_and(|t| t.keyframes.len() > 1)
             || self.light.keyframes.len() > 1
             || self.section.as_ref().is_some_and(|section| {
                 section.offset.keyframes.len() > 1 || section.normal.keyframes.len() > 1
@@ -480,6 +265,12 @@ impl ProjectedGeometry {
         if let Some(distance) = &mut self.inverse_distance {
             **distance = track(distance.evaluate(t));
         }
+        if let Some(look_at) = &mut self.look_at {
+            **look_at = track(look_at.evaluate(t));
+        }
+        if let Some(viewport_size) = &mut self.viewport_size {
+            **viewport_size = track(viewport_size.evaluate(t));
+        }
         self.light = track(self.light.evaluate(t));
         if let Some(section) = &mut self.section {
             section.normal = track(section.normal.evaluate(t));
@@ -491,6 +282,9 @@ impl ProjectedGeometry {
             "xyz" if self.kind != Kind::Space => Some(ModelTrack::Vec3(&self.xyz)),
             "rotate_deg" if self.kind != Kind::Space => Some(ModelTrack::Vec3(&self.angles)),
             "size" if self.kind == Kind::Box => Some(ModelTrack::Vec3(&self.dimensions)),
+            "size" if self.kind == Kind::Space => {
+                self.viewport_size.as_deref().map(ModelTrack::Vec2)
+            },
             "view" if self.kind == Kind::Space => Some(ModelTrack::View(
                 &self.azimuth_deg,
                 &self.pitch_deg,
@@ -505,6 +299,7 @@ impl ProjectedGeometry {
             "view.distance" if self.kind == Kind::Space => {
                 Some(ModelTrack::ViewDistance(self.inverse_distance.as_deref()))
             },
+            "look_at" if self.kind == Kind::Space => self.look_at.as_deref().map(ModelTrack::Vec3),
             "light_dir" if self.kind == Kind::Space => Some(ModelTrack::Vec3(&self.light)),
             "section_normal" if matches!(self.kind, Kind::Space | Kind::Group) => {
                 Some(ModelTrack::Vec3(&self.section.as_ref()?.normal))
@@ -528,6 +323,8 @@ impl ProjectedGeometry {
             ("order", Kind::Space) => {
                 Value::Str((if self.authored { "authored" } else { "depth" }).into())
             },
+            ("look_at", Kind::Space) => Value::Vec3([0.; 3]),
+            ("clip_viewport", Kind::Space) => Value::Bool(self.clip_viewport),
             (
                 "shade",
                 Kind::Box
@@ -558,6 +355,8 @@ impl ProjectedGeometry {
             self.azimuth_deg.last_keyframe_time(),
             self.pitch_deg.last_keyframe_time(),
             self.inverse_distance.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.look_at.as_ref().and_then(|t| t.last_keyframe_time()),
+            self.viewport_size.as_ref().and_then(|t| t.last_keyframe_time()),
             self.light.last_keyframe_time(),
             self.section.as_ref().and_then(|section| section.normal.last_keyframe_time()),
             self.section.as_ref().and_then(|section| section.offset.last_keyframe_time()),
@@ -584,6 +383,9 @@ impl ProjectedGeometry {
             azimuth_deg: track(ISO[0]),
             pitch_deg: track(ISO[1]),
             inverse_distance: None,
+            look_at: None,
+            viewport_size: None,
+            clip_viewport: false,
             mount: "top".into(),
             double_sided: true,
             flat: false,
@@ -661,6 +463,30 @@ impl ProjectedGeometry {
                 if self.kind == Kind::Space && matches!(s.as_str(), "authored" | "depth") =>
             {
                 self.authored = s == "authored"
+            },
+            ("clip_viewport", Value::Bool(b)) if self.kind == Kind::Space => {
+                self.clip_viewport = b;
+            },
+            ("size", Value::Vec2(a))
+                if self.kind == Kind::Space && a.iter().all(|v| positive_length(*v)) =>
+            {
+                let v = a.map(|x| x as f32);
+                if let Some(size) = self.viewport_size.as_mut() {
+                    write(size, v, start, end, e);
+                } else {
+                    let mut size = track(v);
+                    if end > 0 {
+                        write(&mut size, v, start, end, e);
+                    }
+                    self.viewport_size = Some(Box::new(size));
+                }
+            },
+            ("look_at", Value::Vec3(a))
+                if self.kind == Kind::Space && a.iter().all(|v| finite_f32(*v)) =>
+            {
+                let v = a.map(|x| x as f32);
+                let look_at = self.look_at.get_or_insert_with(|| Box::new(track([0.; 3])));
+                write(look_at, v, start, end, e);
             },
             ("shade", Value::Str(s))
                 if matches!(
@@ -827,7 +653,10 @@ impl Timeline {
             if spatial_key(&p.name) || owns_dimension(kind, &p.name) {
                 if old.is_some()
                     && t > 0.
-                    && matches!(p.name.as_str(), "mount" | "double_sided" | "shade" | "order")
+                    && matches!(
+                        p.name.as_str(),
+                        "mount" | "double_sided" | "shade" | "order" | "clip_viewport"
+                    )
                 {
                     // Synthetic box faces are redeclared by their owner.
                     let current = g.read(&p.name, t as u64);
@@ -907,6 +736,8 @@ impl Timeline {
             dimensions: g.dimensions.evaluate(t),
             view: [g.azimuth_deg.evaluate(t), g.pitch_deg.evaluate(t)],
             inverse_distance: g.inverse_distance.as_ref().map_or(0., |track| track.evaluate(t)),
+            look_at: g.look_at.as_ref().map_or([0.; 3], |track| track.evaluate(t).map(f64::from)),
+            viewport_size: g.viewport_size.as_ref().map(|track| track.evaluate(t).map(f64::from)),
             radius: g.radius.evaluate(t),
             height: g.height.as_ref().map_or(1., |h| h.evaluate(t)),
             light_dir: normalize_dir(g.light.evaluate(t), default_light),
@@ -951,7 +782,7 @@ impl Timeline {
         let g = self.world.geometry(id).projection.as_ref()?;
         let s = self.model_sample(id, t, overrides)?;
         if g.kind == Kind::Space {
-            return Some((s.camera(), Pose::ID, Pose::ID));
+            return Some((s.camera(), s.root_pose(), Pose::ID));
         }
         let parent = self.world.hierarchy(id).parent?;
         let (cam, par, _) = self.model_pose_at(parent, t, overrides)?;
