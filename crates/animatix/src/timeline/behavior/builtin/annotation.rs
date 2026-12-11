@@ -6,7 +6,7 @@ use peniko::Color;
 
 use crate::primitives::build_arrow_path;
 use crate::primitives::connector::{
-    build_connector_path, resolve_connector_endpoint_local, route_connector,
+    build_connector_path, build_curved_connector_path, resolve_connector_endpoint_local, route_connector,
 };
 use crate::primitives::evaluate_text_paths_with_content;
 use crate::primitives::{EvaluateCtx, RenderCommand, TextCompileCtx, sample_shape_style};
@@ -214,9 +214,12 @@ pub fn evaluate_connector(
         return Ok(None);
     };
 
-    let waypoints = route_connector(pos_from, norm_from, pos_to, norm_to, routing, 20.0);
-    let (shaft_path, arrowhead_path) =
-        build_connector_path(&waypoints, corner_radius, arrow, head_size);
+    let (shaft_path, arrowhead_path) = if routing == ConnectorRouting::Curved {
+        build_curved_connector_path(pos_from, norm_from, pos_to, norm_to, 20.0, arrow, head_size)
+    } else {
+        let waypoints = route_connector(pos_from, norm_from, pos_to, norm_to, routing, 20.0);
+        build_connector_path(&waypoints, corner_radius, arrow, head_size)
+    };
 
     let style = sample_shape_style(ctx.style, ctx.caps, ctx.time_ms, ctx.overrides);
     let shaft_vello = VelloPath {

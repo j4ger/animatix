@@ -182,3 +182,38 @@ fx: Filter {
         "Filter child using `at:` must not warn AbsolutePositionOnLayoutManagedChild: {layout_warns:?}"
     );
 }
+
+#[test]
+fn connector_curved_routing_emits_cubic_bezier_and_arrowhead() {
+    let src = r#"
+a: Circle, radius: 20, at: (-160, -60)
+b: Circle, radius: 20, at: (160, 60)
+arc: Connector, from: a, to: b, routing: "curved", stroke_color: #ffffff
+"#;
+    let report = support::build(src);
+    let (timeline, diags) = (report.output, report.diagnostics);
+    let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let program = timeline.evaluate_program_with_debug(
+        0.0,
+        SceneDimensions::default(),
+        DebugRenderOptions::default(),
+        &mut None,
+    );
+    let item = program.items.iter().find(|i| i.label == "arc").expect("arc item");
+    let paths: Vec<_> = item
+        .commands
+        .iter()
+        .filter_map(|cmd| match cmd {
+            RenderCommand::Paths { paths } => Some(paths.as_slice()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(paths.len(), 2, "expected curved shaft + arrowhead");
+    assert!(
+        paths[0].path.elements().iter().any(|el| matches!(el, kurbo::PathEl::CurveTo(..))),
+        "curved connector shaft must emit a cubic Bézier CurveTo segment"
+    );
+}
