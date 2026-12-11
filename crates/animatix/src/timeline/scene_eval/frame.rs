@@ -3,6 +3,37 @@
 use super::*;
 use crate::timeline::utils::sample_tick_millis;
 
+thread_local! {
+    static FRAME_OVERRIDES_POOL: std::cell::RefCell<
+        Vec<crate::timeline::modifier_runtime::ir::FrameOverrides>,
+    > = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub(super) struct PooledFrameOverrides(crate::timeline::modifier_runtime::ir::FrameOverrides);
+
+impl PooledFrameOverrides {
+    fn acquire(entity_count: usize) -> Self {
+        let mut buf = FRAME_OVERRIDES_POOL.with(|cell| cell.borrow_mut().pop()).unwrap_or_default();
+        buf.clear();
+        buf.ensure_entities(entity_count);
+        Self(buf)
+    }
+}
+
+impl Drop for PooledFrameOverrides {
+    fn drop(&mut self) {
+        self.0.clear();
+        let taken = std::mem::take(&mut self.0);
+        let _ = FRAME_OVERRIDES_POOL.try_with(|cell| {
+            if let Ok(mut pool) = cell.try_borrow_mut()
+                && pool.len() < 4
+            {
+                pool.push(taken);
+            }
+        });
+    }
+}
+
 /// State shared by prepare, modifier evaluation, rendering, and storage.
 pub(super) struct FrameEvaluation<'a> {
     pub(super) time_ms: u64,
@@ -23,6 +54,8 @@ pub(super) struct FrameEvaluation<'a> {
     pub(super) hit_regions: Vec<crate::timeline::HitRegion<EntityId>>,
     pub(super) program_items: Option<Vec<crate::timeline::scene_program::SceneItem>>,
     pub(super) overrides: crate::timeline::modifier_runtime::ir::ModifierOverrides,
+    pub(super) prev_overrides: crate::timeline::modifier_runtime::ir::ModifierOverrides,
+    pub(super) frame_overrides: PooledFrameOverrides,
     pub(super) frame_env: Option<crate::timeline::env::Environment>,
 }
 
@@ -538,10 +571,8 @@ impl Timeline {
             };
         hit_regions.clear();
 
-        let mut overrides = self.eval_caches.overrides_buffer.take();
-        for inner in overrides.values_mut() {
-            inner.clear();
-        }
+        let prev_overrides = self.eval_caches.overrides_buffer.take();
+        let mut overrides = crate::timeline::modifier_runtime::ir::ModifierOverrides::new();
         for label in suppressed_actors {
             overrides
                 .entry(label.clone())
@@ -554,6 +585,7 @@ impl Timeline {
                 entry.insert(prop.clone(), val.clone());
             }
         }
+        let frame_overrides = PooledFrameOverrides::acquire(self.world.tracks.len());
 
         // Static scenes avoid building an environment unless modifiers or procedural plots need it.
         let frame_env = if needs_frame_env {
@@ -585,6 +617,8 @@ impl Timeline {
             camera_follow_aim: None,
             camera_follow_points: None,
             overrides,
+            prev_overrides,
+            frame_overrides,
             frame_env,
         }
     }
@@ -596,12 +630,12 @@ impl Timeline {
         if !self.modifier_programs.is_empty() {
             if let Some(env) = state.frame_env.as_mut() {
                 for program in &self.modifier_programs {
-                    if let Err(e) = self.apply_modifier_program(
+                    if let Err(e) = self.apply_modifier_program_into(
                         program,
                         state.time_ms,
                         state.scene_dimensions,
                         env,
-                        &mut state.overrides,
+                        &mut state.frame_overrides.0,
                     ) {
                         modifier_errors.push(e);
                     }
@@ -612,6 +646,13 @@ impl Timeline {
                 "No lowered modifier IR is available for {} modifier statement(s); skipping modifier execution",
                 self.modifiers.len()
             );
+        }
+
+        if state.overrides.is_empty() {
+            state.overrides = std::mem::take(&mut state.prev_overrides);
+            state.frame_overrides.0.fill_legacy_map(&self.world, &mut state.overrides);
+        } else {
+            state.frame_overrides.0.merge_into_legacy_map(&self.world, &mut state.overrides);
         }
 
         // Re-apply transient overrides so user interaction wins over modifier execution.

@@ -31,10 +31,16 @@ pub(crate) fn apply_override_incremental(
     env: &mut Environment,
     label: &str,
     property: &str,
+    preformatted_key: Option<&str>,
     value: Value,
 ) {
     OVERRIDE_KEY.with_borrow_mut(|key| {
-        crate::timeline::env_keys::property_into(label, property, key);
+        if let Some(preformatted) = preformatted_key {
+            key.clear();
+            key.push_str(preformatted);
+        } else {
+            crate::timeline::env_keys::property_into(label, property, key);
+        }
         env.set(key, value.clone());
         inject_override_subchannels(env, key, &value);
 
@@ -527,24 +533,17 @@ impl Timeline {
         // Overwrite build-fixed keys in place. Remove stale variables when seeking
         // before their first key, and recheck capacity after taking a pooled env.
         // `invalidate_frame_cache` clears the pool on mutation.
-        let mut env = match self.env_pool.borrow_mut().take() {
+        let (mut env, env_is_pooled) = match self.env_pool.borrow_mut().take() {
             Some(mut pooled) if pooled.overrides.capacity() >= estimated_capacity => {
                 pooled.reset_for_reuse();
-                pooled
+                (pooled, true)
             },
-            Some(stale) => {
-                drop(stale);
+            _ => {
                 let mut env = Environment::with_base(std::sync::Arc::clone(&self.env_base));
                 env.overrides.reserve(estimated_capacity);
-                env
-            },
-            None => {
-                let mut env = Environment::with_base(std::sync::Arc::clone(&self.env_base));
-                env.overrides.reserve(estimated_capacity);
-                env
+                (env, false)
             },
         };
-        let env_is_pooled = self.env_pool.borrow().is_none();
         env.inherit_frame_metadata_from(&self.env);
         env.set_frame_phase();
         if let Some(values) = runtime_inputs.and_then(|inputs| inputs.values.clone()) {
@@ -597,7 +596,7 @@ impl Timeline {
             &mut env,
             time_ms,
             Some(scene_dimensions),
-            Some(overrides),
+            (!overrides.is_empty()).then_some(overrides),
             Some(&plan),
             None,
         );
@@ -704,18 +703,26 @@ impl Timeline {
             } else {
                 None
             };
+            use crate::timeline::timeline_impl::EnvInjectDecision;
+            let overrides = overrides.filter(|map| !map.is_empty());
             let build_ids = build_selection.or(build_ids.as_deref());
             let tracks = &self.world.tracks;
             let count = build_ids.map_or(tracks.len(), <[EntityId]>::len);
             for slot in 0..count {
                 let id = build_ids.map_or(EntityId(slot as u32), |ids| ids[slot]);
+                let planned = plan.and_then(|plan| plan.decision(id));
+                if matches!(planned, Some(EnvInjectDecision::Skip))
+                    || (overrides.is_none() && matches!(planned, Some(EnvInjectDecision::NoProps)))
+                {
+                    continue;
+                }
                 let label = tracks.get_label(id).expect("live entity slot");
                 if !env.is_frame_phase()
                     && self.world.geometry(id).projection.as_ref().is_some_and(|g| g.has_faces())
                 {
                     self.inject_build_face_members(id, label, time_ms, env);
                 }
-                let decision = plan.and_then(|plan| plan.decision(id)).unwrap_or_else(|| {
+                let decision = planned.unwrap_or_else(|| {
                     if env.is_frame_phase() {
                         self.frame_env_inject_decision(label)
                     } else {
@@ -723,19 +730,19 @@ impl Timeline {
                     }
                 });
                 let (allowed_props, builtin_schemas, inject_animating_flags) = match decision {
-                    crate::timeline::timeline_impl::EnvInjectDecision::Skip => continue,
-                    crate::timeline::timeline_impl::EnvInjectDecision::NoProps => {
+                    EnvInjectDecision::Skip => continue,
+                    EnvInjectDecision::NoProps => {
                         if let Some(node_overrides) = overrides.and_then(|map| map.get(label)) {
                             inject_node_overrides(env, key, label, node_overrides);
                         }
                         continue;
                     },
-                    crate::timeline::timeline_impl::EnvInjectDecision::Wildcard(animating) => (
+                    EnvInjectDecision::Wildcard(animating) => (
                         build_selection.and_then(|_| self.referenced_properties.get(label)),
                         None,
                         animating,
                     ),
-                    crate::timeline::timeline_impl::EnvInjectDecision::Props {
+                    EnvInjectDecision::Props {
                         allowed,
                         builtins,
                         animating,
@@ -784,20 +791,25 @@ impl Timeline {
 mod build_lookup_tests {
     use super::*;
 
-    #[test]
-    fn declaration_scope_does_not_inject_other_referenced_actors() {
-        use crate::ast::{BinaryOp, Expr, Property};
+    fn two_actor_timeline(prop: &str) -> Timeline {
         use crate::timeline::plan_value::ActorRef;
-
         let mut timeline = Timeline::new();
         timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
         timeline.referenced_roots = Some(["first".into(), "second".into()].into());
         for label in ["first", "second"] {
             timeline.world.spawn(label, "Rect");
             timeline.env.set(label, Value::ActorRef(ActorRef::caller(label)));
-            timeline.referenced_properties.insert(label.into(), ["rotation".into()].into());
+            timeline.referenced_properties.insert(label.into(), [prop.into()].into());
         }
+        timeline
+    }
 
+    #[test]
+    fn declaration_scope_does_not_inject_other_referenced_actors() {
+        use crate::ast::{BinaryOp, Expr, Property};
+        use crate::timeline::plan_value::ActorRef;
+
+        let mut timeline = two_actor_timeline("rotation");
         let field =
             |label: &str| Expr::Field(Box::new(Expr::Ident(label.into())), "rotation".into());
         let mut props = [Property::new(
@@ -806,13 +818,10 @@ mod build_lookup_tests {
         )];
         let all = timeline.build_eval_env(0);
         let scoped = timeline.build_declaration_eval_env("Rect", &props, 0);
-        assert!(all.get("first.rotation").is_some());
-        assert!(all.get("second.rotation").is_some());
+        assert!(all.get("first.rotation").is_some() && all.get("second.rotation").is_some());
         assert_eq!(scoped.get("first.rotation"), all.get("first.rotation"));
         assert!(scoped.get("second.rotation").is_none());
 
-        // Alias and potentially effectful expressions still get the full
-        // scene lookup, even if the spelling collides with an entity.
         timeline.env.set("first", Value::ActorRef(ActorRef::caller("second")));
         let aliased = timeline.build_declaration_eval_env("Rect", &props, 0);
         assert!(aliased.get("second.rotation").is_some());
@@ -886,17 +895,9 @@ third: Rect, rotation: first.rotation + second.rotation
     #[test]
     fn declaration_scope_handles_canvas_builtins_shadowing_and_nested_fields() {
         use crate::ast::{BinaryOp, Expr, Property};
-        use crate::timeline::plan_value::ActorRef;
 
-        let mut timeline = Timeline::new();
-        timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
-        timeline.referenced_roots = Some(["first".into(), "second".into()].into());
+        let mut timeline = two_actor_timeline("size");
         timeline.env.set_canvas_defaults(1280, 720);
-        for label in ["first", "second"] {
-            timeline.world.spawn(label, "Rect");
-            timeline.env.set(label, Value::ActorRef(ActorRef::caller(label)));
-            timeline.referenced_properties.insert(label.into(), ["size".into()].into());
-        }
 
         // `scene.center` and `w` + `pi` avoid injecting unrelated actors.
         let canvas_props = [

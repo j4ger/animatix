@@ -6,6 +6,7 @@ mod exec;
 pub mod fast_program;
 mod fast_scalar;
 pub(crate) mod numeric_closure;
+mod overrides;
 pub(crate) mod prepared;
 pub use cache::ModifierIrCache;
 mod lower;
@@ -24,4 +25,5 @@ pub(crate) use fast_scalar::{
 };
 pub use lower::*;
 pub use opt::{OptStats, optimize_expr, optimize_program};
+pub(crate) use overrides::{FrameOverrides, OverrideSink};
 pub use types::*;
