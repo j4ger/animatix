@@ -4,13 +4,17 @@ use super::math::{box_corners, dot};
 use super::*;
 
 /// Effective rendering path for a `Space3D` at a sampled timestamp.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SpatialRenderPathInfo {
     /// `"gpu"` when the `Space3D` qualifies for the hardware depth pass, or
     /// `"reference"` when it falls back to the CPU reference rasterizer.
     pub render_path: &'static str,
     /// Specific reason the `Space3D` fell back to `"reference"`, when applicable.
     pub fallback_reason: Option<String>,
+    /// Canvas-space `[x0, y0, x1, y1]` viewport bounds when `Space3D` declares `size`.
+    pub viewport_bounds: Option<[f64; 4]>,
+    /// Whether `Space3D` clips projected output to `viewport_bounds`.
+    pub clip_viewport: bool,
 }
 
 impl Timeline {
@@ -167,8 +171,15 @@ impl Timeline {
             return None;
         }
         let (cam, mut pose, parent) = self.model_pose_at(id, t, overrides)?;
+        let parent_is_space = self
+            .world
+            .hierarchy(id)
+            .parent
+            .and_then(|p| self.world.geometry(p).projection.as_ref())
+            .is_some_and(|p| p.kind == Kind::Space);
+        let parent_origin = if parent_is_space { [0.; 3] } else { parent.o };
         if cam.is_perspective() {
-            let projected_parent = cam.project(parent.o).unwrap_or([0.; 2]);
+            let projected_parent = cam.project(parent_origin).unwrap_or([0.; 2]);
             if g.kind == Kind::Plane {
                 return Some(
                     Affine::translate((-projected_parent[0], -projected_parent[1]))
@@ -178,7 +189,7 @@ impl Timeline {
             let [x, y] = cam.project(pose.o).unwrap_or([0.; 2]);
             return Some(Affine::translate((x - projected_parent[0], y - projected_parent[1])));
         }
-        pose.o = sub(pose.o, parent.o);
+        pose.o = sub(pose.o, parent_origin);
         if g.kind == Kind::Plane {
             Some(cam.affine(pose))
         } else {
@@ -383,10 +394,22 @@ impl Timeline {
         if settings.kind != Kind::Space {
             return None;
         }
+        let viewport_bounds = settings.viewport_size.as_ref().map(|track| {
+            let [w, h] = track.evaluate(time_ms).map(f64::from);
+            let local = kurbo::Rect::from_center_size(kurbo::Point::ORIGIN, (w, h));
+            let empty = Default::default();
+            let frame = Self::point_query_frame(time_ms, self.canvas_dimensions(), &empty);
+            let world = self.actor_point_transform(root, &frame, false).0;
+            let rect = world.transform_rect_bbox(local);
+            [rect.x0, rect.y0, rect.x1, rect.y1]
+        });
+        let clip_viewport = settings.clip_viewport;
         if settings.authored {
             return Some(SpatialRenderPathInfo {
                 render_path: "reference",
                 fallback_reason: Some("authored_order".into()),
+                viewport_bounds,
+                clip_viewport,
             });
         }
         let mut has_hidden_strokes = false;
@@ -409,10 +432,14 @@ impl Timeline {
             Some(reason) => SpatialRenderPathInfo {
                 render_path: "reference",
                 fallback_reason: Some(reason),
+                viewport_bounds,
+                clip_viewport,
             },
             None => SpatialRenderPathInfo {
                 render_path: "gpu",
                 fallback_reason: None,
+                viewport_bounds,
+                clip_viewport,
             },
         })
     }

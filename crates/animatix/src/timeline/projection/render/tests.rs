@@ -1555,3 +1555,43 @@ fn animated_section_normal_rotates_cut_plane_across_keyframes() {
     assert!(top_t2 > 0, "at t=2 upper-left should be visible");
     assert_eq!(bottom_t2, 0, "at t=2 lower-right should be clipped");
 }
+
+#[test]
+fn space3d_look_at_recenters_camera_and_animates() {
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:"front", look_at:(0,0,0) {
+        marker: Box3D, xyz:(14,0,0), size:(10,10,10), color:#44aaee
+    }
+#1s
+    stage.look_at = (14,0,0) [1s]
+"#,
+    );
+    // At t=0, box is centered at x=32+14=46 (center x=32 is empty).
+    assert_eq!(color(&sample(&tl, 0.), 32, 32)[3], 0);
+    assert!(color(&sample(&tl, 0.), 46, 32)[3] > 0);
+    // At t=2, look_at=(14,0,0) brings the box to stage center x=32.
+    assert!(color(&sample(&tl, 2.), 32, 32)[3] > 0);
+    assert_eq!(color(&sample(&tl, 2.), 46, 32)[3], 0);
+}
+
+#[test]
+fn space3d_clip_viewport_crops_projected_geometry_to_declared_size() {
+    let tl = timeline(
+        r#"
+#0s
+    stage: Space3D, at:(32,32), view:"front", size:(20,20), clip_viewport:true {
+        slab: Box3D, size:(44,44,10), color:#ee6644
+    }
+"#,
+    );
+    let img = sample(&tl, 0.);
+    // Inside [22, 42] x [22, 42] should be visible; outside should be clipped.
+    assert!(color(&img, 32, 32)[3] > 0, "center inside viewport must render");
+    assert_eq!(color(&img, 18, 32)[3], 0, "left outside viewport must be clipped");
+    assert_eq!(color(&img, 46, 32)[3], 0, "right outside viewport must be clipped");
+    let info = tl.spatial_render_path("stage", 0).unwrap();
+    assert!(info.clip_viewport);
+    assert_eq!(info.viewport_bounds, Some([22.0, 22.0, 42.0, 42.0]));
+}

@@ -86,8 +86,10 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `view` | `Str \| Vec2 \| Vec3` | `Union<String \| Vec2 \| Vec3>` | ✓ | ✓ | `Space3D` |
 | `mount` | `Str` | `String` | — | — | `Plane` |
 | `double_sided` | `Bool` | `Bool` | — | — | `Plane` |
-| `light_dir` | `Vec3` | `Vec3` | — | — | `Space3D` |
-| `section_normal` | `Vec3` | `Vec3` | — | — | `Group`, `Space3D` |
+| `light_dir` | `Vec3` | `Vec3` | ✓ | ✓ | `Space3D` |
+| `look_at` | `Vec3` | `Vec3` | ✓ | ✓ | `Space3D` |
+| `clip_viewport` | `Bool` | `Bool` | — | — | `Space3D` |
+| `section_normal` | `Vec3` | `Vec3` | ✓ | ✓ | `Group`, `Space3D` |
 | `section_offset` | `Num` | `F32` | ✓ | ✓ | `Group`, `Space3D` |
 | `shade` | `Str` | `String` | — | — | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
 | `radius` | `Num` | `F32` | ✓ | ✓ | `Ellipse`, `Sphere`, `Cylinder`, `Tube` |
