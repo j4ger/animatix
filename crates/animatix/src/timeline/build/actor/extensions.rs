@@ -212,10 +212,10 @@ impl Timeline {
                 &subject,
             ) {
                 use crate::timeline::property_engine::{
-                    write_f32, write_f32_list, write_gradient, write_string,
+                    write_f32_into, write_f32_list_into, write_gradient_into, write_string_into,
                 };
                 match schema.field {
-                    crate::timeline::ActorField::DashPattern => write_f32_list(
+                    crate::timeline::ActorField::DashPattern => write_f32_list_into(
                         &mut style.dash_pattern,
                         pv,
                         t_start_ms,
@@ -228,7 +228,7 @@ impl Timeline {
                         has_duration,
                         has_delay,
                     ),
-                    crate::timeline::ActorField::DashOffset => write_f32(
+                    crate::timeline::ActorField::DashOffset => write_f32_into(
                         &mut style.dash_offset,
                         pv,
                         t_start_ms,
@@ -241,7 +241,7 @@ impl Timeline {
                         has_duration,
                         has_delay,
                     ),
-                    crate::timeline::ActorField::FillGradient => write_gradient(
+                    crate::timeline::ActorField::FillGradient => write_gradient_into(
                         &mut style.fill_gradient,
                         pv,
                         t_start_ms,
@@ -254,7 +254,7 @@ impl Timeline {
                         has_duration,
                         has_delay,
                     ),
-                    crate::timeline::ActorField::StrokeGradient => write_gradient(
+                    crate::timeline::ActorField::StrokeGradient => write_gradient_into(
                         &mut style.stroke_gradient,
                         pv,
                         t_start_ms,
@@ -267,7 +267,7 @@ impl Timeline {
                         has_duration,
                         has_delay,
                     ),
-                    crate::timeline::ActorField::GradientExtend => write_string(
+                    crate::timeline::ActorField::GradientExtend => write_string_into(
                         &mut style.gradient_extend,
                         pv,
                         t_start_ms,
@@ -280,7 +280,7 @@ impl Timeline {
                         has_duration,
                         has_delay,
                     ),
-                    crate::timeline::ActorField::GradientSpace => write_string(
+                    crate::timeline::ActorField::GradientSpace => write_string_into(
                         &mut style.gradient_space,
                         pv,
                         t_start_ms,

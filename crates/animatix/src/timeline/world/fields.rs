@@ -152,80 +152,82 @@ impl<'a> TrackFields<'a> {
         use crate::timeline::dispatch::TrackFieldRef;
         use crate::timeline::property_registry::ActorField::*;
         Some(match field {
-            Position => TrackFieldRef::Vec2(&self.geometry?.position),
-            MotionOffset => TrackFieldRef::Vec2(&self.geometry?.motion_offset),
-            Size => TrackFieldRef::Vec2(&self.geometry?.size),
-            LayoutSize => TrackFieldRef::Vec2(&self.geometry?.layout_size),
-            Rotation => TrackFieldRef::F32(&self.geometry?.rotation),
-            Scale => TrackFieldRef::F32(&self.geometry?.scale),
-            Transform => TrackFieldRef::Transform(&self.geometry?.transform),
-            Color => TrackFieldRef::Vec4(&self.style?.color),
-            Opacity => TrackFieldRef::F32(&self.style?.opacity),
-            StrokeWidth => TrackFieldRef::F32(&self.style?.stroke_width),
-            StrokeColor => TrackFieldRef::Vec4(&self.style?.stroke_color),
-            HiddenStrokeColor => TrackFieldRef::Vec4(&self.style?.hidden_stroke),
-            StrokeProgress => TrackFieldRef::F32(&self.style?.stroke_progress),
-            FillOpacity => TrackFieldRef::F32(&self.style?.fill_opacity),
-            ShapeType => TrackFieldRef::ShapeType(&self.shape?.shape_type),
-            LineFrom => TrackFieldRef::Vec2(&self.shape?.line_from),
-            LineTo => TrackFieldRef::Vec2(&self.shape?.line_to),
-            HeadSize => TrackFieldRef::F32(&self.shape?.head_size),
-            LineCap => TrackFieldRef::U32(&self.style?.line_cap),
-            LineJoin => TrackFieldRef::U32(&self.style?.line_join),
-            ArcAngles => TrackFieldRef::Vec2(&self.shape?.arc_angles),
-            CornerRadius => TrackFieldRef::F32(&self.shape?.corner_radius),
-            Points => TrackFieldRef::PointList(&self.shape?.points),
-            DashPattern => TrackFieldRef::F32List(&self.style?.dash_pattern),
-            FillGradient => TrackFieldRef::Gradient(&self.style?.fill_gradient),
-            StrokeGradient => TrackFieldRef::Gradient(&self.style?.stroke_gradient),
-            GradientExtend => TrackFieldRef::String(&self.style?.gradient_extend),
-            GradientSpace => TrackFieldRef::String(&self.style?.gradient_space),
-            DashOffset => TrackFieldRef::F32(&self.style?.dash_offset),
-            Blend => TrackFieldRef::String(&self.style?.blend),
-            Commands => TrackFieldRef::CommandList(&self.shape?.commands),
-            TextContent => TrackFieldRef::String(&self.text?.text_content),
-            TextMaxWidth => TrackFieldRef::F32(&self.text?.text_max_width),
-            TextAlign => TrackFieldRef::String(&self.text?.text_align),
-            TextAnchor => TrackFieldRef::String(&self.text?.text_anchor),
-            Overflow => TrackFieldRef::String(&self.text?.overflow),
-            Language => TrackFieldRef::String(&self.text?.language),
-            FontFamily => TrackFieldRef::String(&self.text?.font_family),
-            FontSize => TrackFieldRef::F32(&self.text?.font_size),
-            CharProgress => TrackFieldRef::F32(&self.text?.char_progress),
-            PlacementMode => TrackFieldRef::PlacementMode(&self.geometry?.placement_mode),
-            MorphOptions => TrackFieldRef::MorphOptions(&self.style?.morph_options),
-            Ascent => TrackFieldRef::F32(&self.text?.ascent),
-            Descent => TrackFieldRef::F32(&self.text?.descent),
-            Baseline => TrackFieldRef::F32(&self.text?.baseline),
-            HighlightColor => TrackFieldRef::Vec4(&self.highlight?.highlight_color),
-            HighlightOpacity => TrackFieldRef::F32(&self.highlight?.highlight_opacity),
-            HighlightPadding => TrackFieldRef::F32(&self.highlight?.highlight_padding),
-            HighlightRadius => TrackFieldRef::F32(&self.highlight?.highlight_radius),
-            FontWeight => TrackFieldRef::F32(&self.text?.font_weight),
-            FontStyle => TrackFieldRef::String(&self.text?.font_style),
-            LineHeight => TrackFieldRef::F32(&self.text?.line_height),
-            LetterSpacing => TrackFieldRef::F32(&self.text?.letter_spacing),
-            WordSpacing => TrackFieldRef::F32(&self.text?.word_spacing),
-            MinWidth => TrackFieldRef::F32(&self.geometry?.min_width),
-            MinHeight => TrackFieldRef::F32(&self.geometry?.min_height),
-            MaxItemWidth => TrackFieldRef::F32(&self.geometry?.max_item_width),
-            MaxHeight => TrackFieldRef::F32(&self.geometry?.max_height),
-            LabelAt => TrackFieldRef::Vec2(&self.geometry?.label_at),
-            CalloutTarget => TrackFieldRef::String(&self.geometry?.callout_target),
-            CalloutPlace => TrackFieldRef::CalloutPlace(&self.geometry?.callout_place),
-            CalloutStandoff => TrackFieldRef::F32(&self.geometry?.callout_standoff),
-            CalloutToOffset => TrackFieldRef::Vec2(&self.geometry?.callout_to_offset),
-            VectorPaths => TrackFieldRef::VectorPaths(&self.shape?.vector_paths),
-            TextPaths => TrackFieldRef::TextPaths(&self.text?.text_paths),
-            ImageData => return self.image_payload.map(|p| TrackFieldRef::Image(&p.image)),
-            PositionBinding => TrackFieldRef::PositionBinding(&self.geometry?.position_binding),
+            Position => TrackFieldRef::Vec2(self.geometry?.position.as_ref()),
+            MotionOffset => TrackFieldRef::Vec2(self.geometry?.motion_offset.as_deref()),
+            Size => TrackFieldRef::Vec2(self.geometry?.size.as_ref()),
+            LayoutSize => TrackFieldRef::Vec2(self.geometry?.layout_size.as_ref()),
+            Rotation => TrackFieldRef::F32(self.geometry?.rotation.as_ref()),
+            Scale => TrackFieldRef::F32(self.geometry?.scale.as_ref()),
+            Transform => TrackFieldRef::Transform(self.geometry?.transform.as_deref()),
+            Color => TrackFieldRef::Vec4(self.style?.color.as_ref()),
+            Opacity => TrackFieldRef::F32(self.style?.opacity.as_ref()),
+            StrokeWidth => TrackFieldRef::F32(self.style?.stroke_width.as_ref()),
+            StrokeColor => TrackFieldRef::Vec4(self.style?.stroke_color.as_ref()),
+            HiddenStrokeColor => TrackFieldRef::Vec4(self.style?.hidden_stroke.as_deref()),
+            StrokeProgress => TrackFieldRef::F32(self.style?.stroke_progress.as_deref()),
+            FillOpacity => TrackFieldRef::F32(self.style?.fill_opacity.as_deref()),
+            ShapeType => TrackFieldRef::ShapeType(self.shape?.shape_type.as_ref()),
+            LineFrom => TrackFieldRef::Vec2(self.shape?.line_from.as_ref()),
+            LineTo => TrackFieldRef::Vec2(self.shape?.line_to.as_ref()),
+            HeadSize => TrackFieldRef::F32(self.shape?.head_size.as_ref()),
+            LineCap => TrackFieldRef::U32(self.style?.line_cap.as_deref()),
+            LineJoin => TrackFieldRef::U32(self.style?.line_join.as_deref()),
+            ArcAngles => TrackFieldRef::Vec2(self.shape?.arc_angles.as_ref()),
+            CornerRadius => TrackFieldRef::F32(self.shape?.corner_radius.as_ref()),
+            Points => TrackFieldRef::PointList(self.shape?.points.as_ref()),
+            DashPattern => TrackFieldRef::F32List(self.style?.dash_pattern.as_deref()),
+            FillGradient => TrackFieldRef::Gradient(self.style?.fill_gradient.as_deref()),
+            StrokeGradient => TrackFieldRef::Gradient(self.style?.stroke_gradient.as_deref()),
+            GradientExtend => TrackFieldRef::String(self.style?.gradient_extend.as_deref()),
+            GradientSpace => TrackFieldRef::String(self.style?.gradient_space.as_deref()),
+            DashOffset => TrackFieldRef::F32(self.style?.dash_offset.as_deref()),
+            Blend => TrackFieldRef::String(self.style?.blend.as_deref()),
+            Commands => TrackFieldRef::CommandList(self.shape?.commands.as_ref()),
+            TextContent => TrackFieldRef::String(self.text?.text_content.as_ref()),
+            TextMaxWidth => TrackFieldRef::F32(self.text?.text_max_width.as_deref()),
+            TextAlign => TrackFieldRef::String(self.text?.text_align.as_deref()),
+            TextAnchor => TrackFieldRef::String(self.text?.text_anchor.as_deref()),
+            Overflow => TrackFieldRef::String(self.text?.overflow.as_deref()),
+            Language => TrackFieldRef::String(self.text?.language.as_deref()),
+            FontFamily => TrackFieldRef::String(self.text?.font_family.as_ref()),
+            FontSize => TrackFieldRef::F32(self.text?.font_size.as_ref()),
+            CharProgress => TrackFieldRef::F32(self.text?.char_progress.as_deref()),
+            PlacementMode => TrackFieldRef::PlacementMode(self.geometry?.placement_mode.as_deref()),
+            MorphOptions => TrackFieldRef::MorphOptions(self.style?.morph_options.as_deref()),
+            Ascent => TrackFieldRef::F32(self.text?.ascent.as_deref()),
+            Descent => TrackFieldRef::F32(self.text?.descent.as_deref()),
+            Baseline => TrackFieldRef::F32(self.text?.baseline.as_deref()),
+            HighlightColor => TrackFieldRef::Vec4(self.highlight?.highlight_color.as_ref()),
+            HighlightOpacity => TrackFieldRef::F32(self.highlight?.highlight_opacity.as_ref()),
+            HighlightPadding => TrackFieldRef::F32(self.highlight?.highlight_padding.as_ref()),
+            HighlightRadius => TrackFieldRef::F32(self.highlight?.highlight_radius.as_ref()),
+            FontWeight => TrackFieldRef::F32(self.text?.font_weight.as_deref()),
+            FontStyle => TrackFieldRef::String(self.text?.font_style.as_deref()),
+            LineHeight => TrackFieldRef::F32(self.text?.line_height.as_deref()),
+            LetterSpacing => TrackFieldRef::F32(self.text?.letter_spacing.as_deref()),
+            WordSpacing => TrackFieldRef::F32(self.text?.word_spacing.as_deref()),
+            MinWidth => TrackFieldRef::F32(self.geometry?.min_width.as_deref()),
+            MinHeight => TrackFieldRef::F32(self.geometry?.min_height.as_deref()),
+            MaxItemWidth => TrackFieldRef::F32(self.geometry?.max_item_width.as_deref()),
+            MaxHeight => TrackFieldRef::F32(self.geometry?.max_height.as_deref()),
+            LabelAt => TrackFieldRef::Vec2(self.geometry?.label_at.as_deref()),
+            CalloutTarget => TrackFieldRef::String(self.geometry?.callout_target.as_deref()),
+            CalloutPlace => TrackFieldRef::CalloutPlace(self.geometry?.callout_place.as_deref()),
+            CalloutStandoff => TrackFieldRef::F32(self.geometry?.callout_standoff.as_deref()),
+            CalloutToOffset => TrackFieldRef::Vec2(self.geometry?.callout_to_offset.as_deref()),
+            VectorPaths => TrackFieldRef::VectorPaths(self.shape?.vector_paths.as_ref()),
+            TextPaths => TrackFieldRef::TextPaths(self.text?.text_paths.as_ref()),
+            ImageData => return self.image_payload.map(|p| TrackFieldRef::Image(p.image.as_ref())),
+            PositionBinding => {
+                TrackFieldRef::PositionBinding(self.geometry?.position_binding.as_deref())
+            },
             Tagged(name) => {
                 return self
                     .tagged_tracks?
                     .get(name)
-                    .map(|track| TrackFieldRef::Tagged(name, track));
+                    .map(|slot| TrackFieldRef::Tagged(name, slot.as_ref()));
             },
-            AudioVolume => TrackFieldRef::F32(&self.geometry?.volume),
+            AudioVolume => TrackFieldRef::F32(self.geometry?.volume.as_deref()),
             SvgPaths | AudioSource | PositionBindingGroup | VectorShapeGroup | PlotDomainGroup
             | ContainerLayoutGroup | NoStorage => return None,
         })
@@ -240,90 +242,224 @@ impl<'a> TrackFieldsMut<'a> {
     ) -> Option<crate::timeline::dispatch::TrackFieldMut<'_>> {
         use crate::timeline::dispatch::TrackFieldMut;
         use crate::timeline::property_registry::ActorField;
+        use crate::timeline::property_track::TrackSlotMut;
         if let ActorField::Tagged(name) = field {
             let tracks = self.tagged_tracks.as_mut()?;
-            return Some(TrackFieldMut::Tagged(name, tracks.entry(name.to_string()).or_default()));
+            return Some(TrackFieldMut::Tagged(
+                name,
+                TrackSlotMut::Inline(tracks.entry(name.to_string()).or_default()),
+            ));
         }
         use ActorField::*;
         Some(match field {
-            Position => TrackFieldMut::Vec2(&mut self.geometry.as_mut()?.position),
-            MotionOffset => TrackFieldMut::Vec2(&mut self.geometry.as_mut()?.motion_offset),
-            Size => TrackFieldMut::Vec2(&mut self.geometry.as_mut()?.size),
-            LayoutSize => TrackFieldMut::Vec2(&mut self.geometry.as_mut()?.layout_size),
-            Rotation => TrackFieldMut::F32(&mut self.geometry.as_mut()?.rotation),
-            Scale => TrackFieldMut::F32(&mut self.geometry.as_mut()?.scale),
-            Transform => TrackFieldMut::Transform(&mut self.geometry.as_mut()?.transform),
-            Color => TrackFieldMut::Vec4(&mut self.style.as_mut()?.color),
-            Opacity => TrackFieldMut::F32(&mut self.style.as_mut()?.opacity),
-            StrokeWidth => TrackFieldMut::F32(&mut self.style.as_mut()?.stroke_width),
-            StrokeColor => TrackFieldMut::Vec4(&mut self.style.as_mut()?.stroke_color),
-            HiddenStrokeColor => TrackFieldMut::Vec4(&mut self.style.as_mut()?.hidden_stroke),
-            StrokeProgress => TrackFieldMut::F32(&mut self.style.as_mut()?.stroke_progress),
-            FillOpacity => TrackFieldMut::F32(&mut self.style.as_mut()?.fill_opacity),
-            ShapeType => TrackFieldMut::ShapeType(&mut self.shape.as_mut()?.shape_type),
-            LineFrom => TrackFieldMut::Vec2(&mut self.shape.as_mut()?.line_from),
-            LineTo => TrackFieldMut::Vec2(&mut self.shape.as_mut()?.line_to),
-            HeadSize => TrackFieldMut::F32(&mut self.shape.as_mut()?.head_size),
-            LineCap => TrackFieldMut::U32(&mut self.style.as_mut()?.line_cap),
-            LineJoin => TrackFieldMut::U32(&mut self.style.as_mut()?.line_join),
-            ArcAngles => TrackFieldMut::Vec2(&mut self.shape.as_mut()?.arc_angles),
-            CornerRadius => TrackFieldMut::F32(&mut self.shape.as_mut()?.corner_radius),
-            Points => TrackFieldMut::PointList(&mut self.shape.as_mut()?.points),
-            DashPattern => TrackFieldMut::F32List(&mut self.style.as_mut()?.dash_pattern),
-            FillGradient => TrackFieldMut::Gradient(&mut self.style.as_mut()?.fill_gradient),
-            StrokeGradient => TrackFieldMut::Gradient(&mut self.style.as_mut()?.stroke_gradient),
-            GradientExtend => TrackFieldMut::String(&mut self.style.as_mut()?.gradient_extend),
-            GradientSpace => TrackFieldMut::String(&mut self.style.as_mut()?.gradient_space),
-            DashOffset => TrackFieldMut::F32(&mut self.style.as_mut()?.dash_offset),
-            Blend => TrackFieldMut::String(&mut self.style.as_mut()?.blend),
-            Commands => TrackFieldMut::CommandList(&mut self.shape.as_mut()?.commands),
-            TextContent => TrackFieldMut::String(&mut self.text.as_mut()?.text_content),
-            TextMaxWidth => TrackFieldMut::F32(&mut self.text.as_mut()?.text_max_width),
-            TextAlign => TrackFieldMut::String(&mut self.text.as_mut()?.text_align),
-            TextAnchor => TrackFieldMut::String(&mut self.text.as_mut()?.text_anchor),
-            Overflow => TrackFieldMut::String(&mut self.text.as_mut()?.overflow),
-            Language => TrackFieldMut::String(&mut self.text.as_mut()?.language),
-            FontFamily => TrackFieldMut::String(&mut self.text.as_mut()?.font_family),
-            FontSize => TrackFieldMut::F32(&mut self.text.as_mut()?.font_size),
-            CharProgress => TrackFieldMut::F32(&mut self.text.as_mut()?.char_progress),
-            PlacementMode => {
-                TrackFieldMut::PlacementMode(&mut self.geometry.as_mut()?.placement_mode)
+            Position => {
+                TrackFieldMut::Vec2(TrackSlotMut::Inline(&mut self.geometry.as_mut()?.position))
             },
-            MorphOptions => TrackFieldMut::MorphOptions(&mut self.style.as_mut()?.morph_options),
-            Ascent => TrackFieldMut::F32(&mut self.text.as_mut()?.ascent),
-            Descent => TrackFieldMut::F32(&mut self.text.as_mut()?.descent),
-            Baseline => TrackFieldMut::F32(&mut self.text.as_mut()?.baseline),
-            HighlightColor => TrackFieldMut::Vec4(&mut self.highlight.as_mut()?.highlight_color),
-            HighlightOpacity => TrackFieldMut::F32(&mut self.highlight.as_mut()?.highlight_opacity),
-            HighlightPadding => TrackFieldMut::F32(&mut self.highlight.as_mut()?.highlight_padding),
-            HighlightRadius => TrackFieldMut::F32(&mut self.highlight.as_mut()?.highlight_radius),
-            FontWeight => TrackFieldMut::F32(&mut self.text.as_mut()?.font_weight),
-            FontStyle => TrackFieldMut::String(&mut self.text.as_mut()?.font_style),
-            LineHeight => TrackFieldMut::F32(&mut self.text.as_mut()?.line_height),
-            LetterSpacing => TrackFieldMut::F32(&mut self.text.as_mut()?.letter_spacing),
-            WordSpacing => TrackFieldMut::F32(&mut self.text.as_mut()?.word_spacing),
-            MinWidth => TrackFieldMut::F32(&mut self.geometry.as_mut()?.min_width),
-            MinHeight => TrackFieldMut::F32(&mut self.geometry.as_mut()?.min_height),
-            MaxItemWidth => TrackFieldMut::F32(&mut self.geometry.as_mut()?.max_item_width),
-            MaxHeight => TrackFieldMut::F32(&mut self.geometry.as_mut()?.max_height),
-            LabelAt => TrackFieldMut::Vec2(&mut self.geometry.as_mut()?.label_at),
-            CalloutTarget => TrackFieldMut::String(&mut self.geometry.as_mut()?.callout_target),
-            CalloutPlace => TrackFieldMut::CalloutPlace(&mut self.geometry.as_mut()?.callout_place),
-            CalloutStandoff => TrackFieldMut::F32(&mut self.geometry.as_mut()?.callout_standoff),
-            CalloutToOffset => TrackFieldMut::Vec2(&mut self.geometry.as_mut()?.callout_to_offset),
-            VectorPaths => TrackFieldMut::VectorPaths(&mut self.shape.as_mut()?.vector_paths),
-            TextPaths => TrackFieldMut::TextPaths(&mut self.text.as_mut()?.text_paths),
+            MotionOffset => {
+                TrackFieldMut::Vec2(TrackSlotMut::Boxed(&mut self.geometry.as_mut()?.motion_offset))
+            },
+            Size => TrackFieldMut::Vec2(TrackSlotMut::Inline(&mut self.geometry.as_mut()?.size)),
+            LayoutSize => {
+                TrackFieldMut::Vec2(TrackSlotMut::Inline(&mut self.geometry.as_mut()?.layout_size))
+            },
+            Rotation => {
+                TrackFieldMut::F32(TrackSlotMut::Inline(&mut self.geometry.as_mut()?.rotation))
+            },
+            Scale => TrackFieldMut::F32(TrackSlotMut::Inline(&mut self.geometry.as_mut()?.scale)),
+            Transform => TrackFieldMut::Transform(TrackSlotMut::Boxed(
+                &mut self.geometry.as_mut()?.transform,
+            )),
+            Color => TrackFieldMut::Vec4(TrackSlotMut::Inline(&mut self.style.as_mut()?.color)),
+            _ => return self.style_shape_text_field_mut(field),
+        })
+    }
+
+    fn style_shape_text_field_mut(
+        &mut self,
+        field: crate::timeline::property_registry::ActorField,
+    ) -> Option<crate::timeline::dispatch::TrackFieldMut<'_>> {
+        use crate::timeline::dispatch::TrackFieldMut;
+        use crate::timeline::property_registry::ActorField::{self, *};
+        use crate::timeline::property_track::TrackSlotMut;
+        Some(match field {
+            Opacity => TrackFieldMut::F32(TrackSlotMut::Inline(&mut self.style.as_mut()?.opacity)),
+            StrokeWidth => {
+                TrackFieldMut::F32(TrackSlotMut::Inline(&mut self.style.as_mut()?.stroke_width))
+            },
+            StrokeColor => {
+                TrackFieldMut::Vec4(TrackSlotMut::Inline(&mut self.style.as_mut()?.stroke_color))
+            },
+            HiddenStrokeColor => {
+                TrackFieldMut::Vec4(TrackSlotMut::Boxed(&mut self.style.as_mut()?.hidden_stroke))
+            },
+            StrokeProgress => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.style.as_mut()?.stroke_progress))
+            },
+            FillOpacity => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.style.as_mut()?.fill_opacity))
+            },
+            ShapeType => {
+                TrackFieldMut::ShapeType(TrackSlotMut::Inline(&mut self.shape.as_mut()?.shape_type))
+            },
+            LineFrom => {
+                TrackFieldMut::Vec2(TrackSlotMut::Inline(&mut self.shape.as_mut()?.line_from))
+            },
+            LineTo => TrackFieldMut::Vec2(TrackSlotMut::Inline(&mut self.shape.as_mut()?.line_to)),
+            HeadSize => {
+                TrackFieldMut::F32(TrackSlotMut::Inline(&mut self.shape.as_mut()?.head_size))
+            },
+            LineCap => TrackFieldMut::U32(TrackSlotMut::Boxed(&mut self.style.as_mut()?.line_cap)),
+            LineJoin => {
+                TrackFieldMut::U32(TrackSlotMut::Boxed(&mut self.style.as_mut()?.line_join))
+            },
+            ArcAngles => {
+                TrackFieldMut::Vec2(TrackSlotMut::Inline(&mut self.shape.as_mut()?.arc_angles))
+            },
+            CornerRadius => {
+                TrackFieldMut::F32(TrackSlotMut::Inline(&mut self.shape.as_mut()?.corner_radius))
+            },
+            Points => {
+                TrackFieldMut::PointList(TrackSlotMut::Inline(&mut self.shape.as_mut()?.points))
+            },
+            DashPattern => {
+                TrackFieldMut::F32List(TrackSlotMut::Boxed(&mut self.style.as_mut()?.dash_pattern))
+            },
+            FillGradient => TrackFieldMut::Gradient(TrackSlotMut::Boxed(
+                &mut self.style.as_mut()?.fill_gradient,
+            )),
+            StrokeGradient => TrackFieldMut::Gradient(TrackSlotMut::Boxed(
+                &mut self.style.as_mut()?.stroke_gradient,
+            )),
+            GradientExtend => TrackFieldMut::String(TrackSlotMut::Boxed(
+                &mut self.style.as_mut()?.gradient_extend,
+            )),
+            GradientSpace => {
+                TrackFieldMut::String(TrackSlotMut::Boxed(&mut self.style.as_mut()?.gradient_space))
+            },
+            DashOffset => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.style.as_mut()?.dash_offset))
+            },
+            Blend => TrackFieldMut::String(TrackSlotMut::Boxed(&mut self.style.as_mut()?.blend)),
+            Commands => {
+                TrackFieldMut::CommandList(TrackSlotMut::Inline(&mut self.shape.as_mut()?.commands))
+            },
+            TextContent => {
+                TrackFieldMut::String(TrackSlotMut::Inline(&mut self.text.as_mut()?.text_content))
+            },
+            TextMaxWidth => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.text_max_width))
+            },
+            TextAlign => {
+                TrackFieldMut::String(TrackSlotMut::Boxed(&mut self.text.as_mut()?.text_align))
+            },
+            TextAnchor => {
+                TrackFieldMut::String(TrackSlotMut::Boxed(&mut self.text.as_mut()?.text_anchor))
+            },
+            Overflow => {
+                TrackFieldMut::String(TrackSlotMut::Boxed(&mut self.text.as_mut()?.overflow))
+            },
+            Language => {
+                TrackFieldMut::String(TrackSlotMut::Boxed(&mut self.text.as_mut()?.language))
+            },
+            FontFamily => {
+                TrackFieldMut::String(TrackSlotMut::Inline(&mut self.text.as_mut()?.font_family))
+            },
+            FontSize => {
+                TrackFieldMut::F32(TrackSlotMut::Inline(&mut self.text.as_mut()?.font_size))
+            },
+            CharProgress => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.char_progress))
+            },
+            PlacementMode => TrackFieldMut::PlacementMode(TrackSlotMut::Boxed(
+                &mut self.geometry.as_mut()?.placement_mode,
+            )),
+            MorphOptions => TrackFieldMut::MorphOptions(TrackSlotMut::Boxed(
+                &mut self.style.as_mut()?.morph_options,
+            )),
+            Ascent => TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.ascent)),
+            Descent => TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.descent)),
+            Baseline => TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.baseline)),
+            HighlightColor => TrackFieldMut::Vec4(TrackSlotMut::Inline(
+                &mut self.highlight.as_mut()?.highlight_color,
+            )),
+            HighlightOpacity => TrackFieldMut::F32(TrackSlotMut::Inline(
+                &mut self.highlight.as_mut()?.highlight_opacity,
+            )),
+            HighlightPadding => TrackFieldMut::F32(TrackSlotMut::Inline(
+                &mut self.highlight.as_mut()?.highlight_padding,
+            )),
+            HighlightRadius => TrackFieldMut::F32(TrackSlotMut::Inline(
+                &mut self.highlight.as_mut()?.highlight_radius,
+            )),
+            FontWeight => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.font_weight))
+            },
+            FontStyle => {
+                TrackFieldMut::String(TrackSlotMut::Boxed(&mut self.text.as_mut()?.font_style))
+            },
+            LineHeight => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.line_height))
+            },
+            LetterSpacing => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.letter_spacing))
+            },
+            WordSpacing => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.text.as_mut()?.word_spacing))
+            },
+            MinWidth => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.geometry.as_mut()?.min_width))
+            },
+            MinHeight => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.geometry.as_mut()?.min_height))
+            },
+            MaxItemWidth => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.geometry.as_mut()?.max_item_width))
+            },
+            MaxHeight => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.geometry.as_mut()?.max_height))
+            },
+            LabelAt => {
+                TrackFieldMut::Vec2(TrackSlotMut::Boxed(&mut self.geometry.as_mut()?.label_at))
+            },
+            CalloutTarget => TrackFieldMut::String(TrackSlotMut::Boxed(
+                &mut self.geometry.as_mut()?.callout_target,
+            )),
+            CalloutPlace => TrackFieldMut::CalloutPlace(TrackSlotMut::Boxed(
+                &mut self.geometry.as_mut()?.callout_place,
+            )),
+            CalloutStandoff => TrackFieldMut::F32(TrackSlotMut::Boxed(
+                &mut self.geometry.as_mut()?.callout_standoff,
+            )),
+            CalloutToOffset => TrackFieldMut::Vec2(TrackSlotMut::Boxed(
+                &mut self.geometry.as_mut()?.callout_to_offset,
+            )),
+            VectorPaths => TrackFieldMut::VectorPaths(TrackSlotMut::Inline(
+                &mut self.shape.as_mut()?.vector_paths,
+            )),
+            TextPaths => {
+                TrackFieldMut::TextPaths(TrackSlotMut::Inline(&mut self.text.as_mut()?.text_paths))
+            },
             ImageData => {
                 let payload = self.image_payload.as_mut()?;
-                TrackFieldMut::Image(&mut payload.image)
+                TrackFieldMut::Image(TrackSlotMut::Inline(&mut payload.image))
             },
-            PositionBinding => {
-                TrackFieldMut::PositionBinding(&mut self.geometry.as_mut()?.position_binding)
+            PositionBinding => TrackFieldMut::PositionBinding(TrackSlotMut::Boxed(
+                &mut self.geometry.as_mut()?.position_binding,
+            )),
+            AudioVolume => {
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.geometry.as_mut()?.volume))
             },
-            AudioVolume => TrackFieldMut::F32(&mut self.geometry.as_mut()?.volume),
             SvgPaths | AudioSource | PositionBindingGroup | VectorShapeGroup | PlotDomainGroup
             | ContainerLayoutGroup | NoStorage => return None,
-            ActorField::Tagged(_) => unreachable!(),
+            Position
+            | MotionOffset
+            | Size
+            | LayoutSize
+            | Rotation
+            | Scale
+            | Transform
+            | Color
+            | ActorField::Tagged(_) => unreachable!(),
         })
     }
 }
@@ -355,8 +491,8 @@ mod field_access_tests {
             .expect("entity fields")
             .field_mut(ActorField::Opacity)
             .and_then(|field| match field {
-                TrackFieldMut::F32(slot) => {
-                    *slot = Some(PropertyTrack::new(0.5));
+                TrackFieldMut::F32(mut slot) => {
+                    slot.insert(PropertyTrack::new(0.5));
                     Some(())
                 },
                 _ => None,
@@ -668,9 +804,9 @@ mod tagged_field_tests {
         {
             let mut fields = timeline.world_mut().fields_mut(id).expect("entity");
             match fields.field_mut(ActorField::Tagged("legend")) {
-                Some(TrackFieldMut::Tagged(name, slot)) => {
+                Some(TrackFieldMut::Tagged(name, mut slot)) => {
                     assert_eq!(name, "legend");
-                    *slot = Some(crate::timeline::PropertyTrack::new(
+                    slot.insert(crate::timeline::PropertyTrack::new(
                         crate::timeline::PropertyValue::Bool(true),
                     ));
                 },

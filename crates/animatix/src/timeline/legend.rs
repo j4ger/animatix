@@ -223,15 +223,19 @@ pub fn scan_legend_entries(world: &super::World) -> Vec<(String, [f32; 4])> {
 
     candidates
         .sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.cmp(&b.2)));
-    let mut entries: Vec<(String, [f32; 4])> = Vec::new();
+    let mut seen = std::collections::HashSet::with_capacity(candidates.len());
+    let mut entries: Vec<(String, [f32; 4])> = Vec::with_capacity(candidates.len());
     for (_, _, _, display_label, color) in candidates {
-        if entries
-            .iter()
-            .any(|(label, existing)| label == &display_label && *existing == color)
-        {
-            continue;
+        let key_color = color.map(|c| {
+            if c == 0.0 {
+                0.0f32.to_bits()
+            } else {
+                c.to_bits()
+            }
+        });
+        if seen.insert((display_label.clone(), key_color)) {
+            entries.push((display_label, color));
         }
-        entries.push((display_label, color));
     }
     entries
 }

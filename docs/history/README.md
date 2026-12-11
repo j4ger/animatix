@@ -21,6 +21,7 @@ mixed history and open work). Split into monthly volumes on 2026-10-29; the old
 - [Exploratory extension experiments: offline HTML and vertical skills](2026-12-extension-experiments.md) — single-file HTML bundle size/fidelity measurements and benchmark-driven verdicts for vertical skills and skill installation.
 - [Part 5 iteration results: validation, audit hints, reference cards, and traced benchmark](2026-12-p5-iteration-results.md) — post-refactor Math/audit/skill improvements, 12/12 `repair-rounds` convergence, and traced v2 `ordinary-model-floor` A/B results.
 - [Route A closing results: spatial caption warnings, skill polish, and v3 benchmark](2026-12-route-a-closing-results.md) — caption-over-3D Warning promotion, hidden `Space3D` ancestor opacity fix, chart/transition skill polish, 0/5 receipt reads (`-65.5%` tokens), and traced v3 `codex-local` blind-review results.
+- [Performance optimization wave: frame env, CoW `Scene`, cold-track boxing, and hardware GPU baseline](2026-12-perf-optimization.md) — 117/117 `compare quick` pass over `9b65be31` (`filtered_frame_env` `-98.72%`, `reactive_playback_100frames` `-69.04%`, `alloc_driver` `-88.51%` B/frame, `ecs_alloc_driver` build live `9.80 MB -> 4.02 MB`), plus native RTX 4060 and Chromium WebGPU (`rdna-3` & `lovelace`) baselines.
 
 ## Volumes
 

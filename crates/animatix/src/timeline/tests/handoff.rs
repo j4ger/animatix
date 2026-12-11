@@ -50,7 +50,7 @@ right.scale = 1.5 [250ms, ease: linear]
             .draws()
             .iter()
             .filter(|draw| {
-                matches!(draw, Draw::Fill { brush: peniko::Brush::Solid(color), .. }
+                matches!(draw, Draw::Fill { brush: crate::scene::DrawBrush::Solid(color), .. }
                 if color.components == [1.0; 4])
             })
             .count();

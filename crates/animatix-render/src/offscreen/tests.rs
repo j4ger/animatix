@@ -458,10 +458,9 @@ view: Space3D, at:(50,40), view:"front", light_dir:(0,1,1) {
             .draws()
             .iter()
             .map(|draw| match draw {
-                animatix::scene::Draw::Fill {
-                    brush: peniko::Brush::Image(image),
-                    ..
-                } => image.image.width as usize * image.image.height as usize,
+                animatix::scene::Draw::Fill { brush, .. } => brush
+                    .as_image()
+                    .map_or(0, |image| image.image.width as usize * image.image.height as usize),
                 _ => 0,
             })
             .sum::<usize>()

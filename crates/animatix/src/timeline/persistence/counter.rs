@@ -103,7 +103,7 @@ impl Timeline {
         ) {
             Ok(prebaked) => {
                 if let Some(text) = self.world_mut().text.get_mut(id) {
-                    text.counter_data = Some(prebaked.data);
+                    text.counter_data = Some(Box::new(prebaked.data));
                 } else {
                     tracing::warn!(actor = label, "carried Counter has no text component");
                 }

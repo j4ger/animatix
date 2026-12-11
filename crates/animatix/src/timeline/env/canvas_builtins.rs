@@ -9,6 +9,8 @@ use super::{Environment, Value};
 /// Precomputed logical canvas values for a fixed `(width, height)`.
 #[derive(Clone, Debug)]
 pub(crate) struct CanvasBuiltinValues {
+    width: u32,
+    height: u32,
     w: Value,
     h: Value,
     center: Value,
@@ -30,6 +32,8 @@ impl CanvasBuiltinValues {
         let cx = w / 2.0;
         let cy = h / 2.0;
         Self {
+            width,
+            height,
             w: Value::Num(w),
             h: Value::Num(h),
             center: Value::Vec2([cx, cy]),
@@ -66,6 +70,13 @@ impl CanvasBuiltinValues {
 impl Environment {
     /// Install default `w`, `h`, `center`, and `scene.*` geometry values for `(width, height)`.
     pub(crate) fn set_canvas_defaults(&mut self, width: u32, height: u32) {
+        if self
+            .canvas_defaults
+            .as_ref()
+            .is_some_and(|c| c.width == width && c.height == height)
+        {
+            return;
+        }
         self.canvas_defaults = Some(Arc::new(CanvasBuiltinValues::new(width, height)));
         self.mark_mutated();
     }
@@ -101,6 +112,7 @@ impl Environment {
                     .filter(|value| matches!(value, Value::ActorRef(_)))
                     .cloned()
             })
+            .or_else(|| self.host_globals.get(name).cloned())
             .or_else(|| self.base.as_ref().and_then(|base| base.get(name).cloned()))
     }
 
@@ -128,11 +140,63 @@ impl Environment {
                     .and_then(|base| base.get(name))
                     .filter(|value| matches!(value, Value::ActorRef(_)))
             })
+            .or_else(|| self.host_globals.get(name))
             .or_else(|| self.base.as_ref().and_then(|b| b.get(name)))
     }
 
     /// Whether a built-in canvas variable name (`w`, `h`, `center`) is shadowed by an authored binding.
     pub(crate) fn is_canvas_builtin_shadowed(&self, name: &str) -> bool {
         self.get_excluding_canvas(name).is_some()
+    }
+
+    /// Whether `name` is bound in any dynamic/local/actor layer (excluding `base` and `canvas_defaults`).
+    pub(crate) fn is_locally_bound(&self, name: &str) -> bool {
+        if self
+            .let_scopes
+            .borrow()
+            .iter()
+            .any(|scope| scope.iter().any(|(k, _)| k == name))
+        {
+            return true;
+        }
+        if self.bindings.iter().flatten().any(|binding| binding.0 == name) {
+            return true;
+        }
+        if self.runtime_inputs.as_ref().is_some_and(|inputs| inputs.contains_key(name)) {
+            return true;
+        }
+        if self.overrides.contains_key(name) {
+            return true;
+        }
+        if self.seeded_actors.as_ref().is_some_and(|actors| actors.contains_key(name)) {
+            return true;
+        }
+        if self.host_globals.contains_key(name) {
+            return true;
+        }
+        self.actor_ref_base
+            .as_ref()
+            .is_some_and(|base| matches!(base.get(name), Some(Value::ActorRef(_))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn set_canvas_defaults_reuses_arc_when_dimensions_unchanged() {
+        let mut env = Environment::new();
+        env.set_canvas_defaults(1280, 720);
+        let first = env.canvas_defaults.as_ref().expect("defaults installed").clone();
+        env.set_canvas_defaults(1280, 720);
+        let second = env.canvas_defaults.as_ref().expect("defaults kept");
+        assert!(Arc::ptr_eq(&first, second));
+
+        env.set_canvas_defaults(1920, 1080);
+        let resized = env.canvas_defaults.as_ref().expect("defaults updated");
+        assert!(!Arc::ptr_eq(&first, resized));
+        assert_eq!(env.get("w"), Some(Value::Num(1920.0)));
+        assert_eq!(env.get("h"), Some(Value::Num(1080.0)));
     }
 }

@@ -34,20 +34,20 @@ fn ensure_reveal_stroke(
 /// paints its settled state from frame 0 and only pops invisible when the
 /// entrance begins. Replace that first keyframe with the pre-state so the
 /// entrance owns its whole window.
-fn seed_pre_entrance_value(
-    track: &mut Option<crate::timeline::PropertyTrack<f32>>,
+fn seed_pre_entrance_value<S: crate::timeline::animation_track::bundle::TrackSlot<f32>>(
+    track: &mut S,
     t_start_ms: u64,
     value: f32,
 ) {
     let Some(first_time) =
-        track.as_ref().and_then(|t| t.keyframes().as_slice().first().map(|k| k.time_ms))
+        track.track().and_then(|t| t.keyframes().as_slice().first().map(|k| k.time_ms))
     else {
         return;
     };
     if first_time >= t_start_ms {
         return;
     }
-    if let Some(track) = track.as_mut() {
+    if let Some(track) = track.track_mut() {
         track.add_keyframe(first_time, value, Easing::Linear);
     }
 }

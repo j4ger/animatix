@@ -752,7 +752,7 @@ fn emit_code_glyphs(
                 source_line,
                 source_range: g.source_range,
                 caret: Some((x + g.caret_x, false)),
-                path: final_path,
+                path: std::sync::Arc::new(final_path),
                 clips: Vec::new(),
                 color: rgba,
                 opacity: 1.0,

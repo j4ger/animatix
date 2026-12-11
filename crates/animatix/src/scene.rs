@@ -4,7 +4,14 @@
 //! images, and effect-scope inputs without owning a GPU device or a renderer
 //! scene. Backends translate Draw values into their own encoding.
 
+mod draw;
 mod spatial;
+
+use std::sync::{Arc, LazyLock};
+
+pub use draw::{
+    BackdropDraw, DashSpec, Draw, DrawBrush, FilterDraw, Glyph, GlyphRun, SampledDraw, StrokeStyle,
+};
 pub use kurbo::Stroke;
 use kurbo::{Affine, BezPath, Rect, RoundedRect, Shape};
 pub use peniko::{BlendMode, Brush, Color, Fill, FontData, ImageBrush};
@@ -17,10 +24,26 @@ use crate::timeline::effects::{EffectChain, EffectRegion, PendingBackdrop};
 
 const SHAPE_PATH_TOLERANCE: f64 = 0.1;
 
-/// A sequence of owned drawing operations.
-#[derive(Clone, Default, PartialEq)]
+static EMPTY_DRAWS: LazyLock<Arc<Vec<Draw>>> = LazyLock::new(|| Arc::new(Vec::new()));
+
+/// A sequence of owned, copy-on-write drawing operations.
+#[derive(Clone)]
 pub struct Scene {
-    draws: Vec<Draw>,
+    draws: Arc<Vec<Draw>>,
+}
+
+impl Default for Scene {
+    fn default() -> Self {
+        Self {
+            draws: Arc::clone(&EMPTY_DRAWS),
+        }
+    }
+}
+
+impl PartialEq for Scene {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.draws, &other.draws) || *self.draws == *other.draws
+    }
 }
 
 /// Static vector ink shared by all instances of an authored component.
@@ -55,7 +78,8 @@ impl VectorArtwork {
                     transform,
                     ..
                 } => {
-                    let outline = kurbo::stroke(path, style, &Default::default(), 0.1);
+                    let outline =
+                        kurbo::stroke(&**path, &style.to_kurbo(), &Default::default(), 0.1);
                     Some(transform.transform_rect_bbox(outline.bounding_box()))
                 },
                 Draw::BlurredRect {
@@ -72,7 +96,7 @@ impl VectorArtwork {
             if let Some(ink) = extent {
                 bounds = Some(bounds.map_or(ink, |b| b.union(ink)));
             }
-            scene.draws.push(draw);
+            scene.draws_mut().push(draw);
         }
         Ok(bounds.map(|bounds| Self { scene, bounds }))
     }
@@ -107,155 +131,11 @@ pub enum CompositePlacement {
     AfterScene,
 }
 
-/// A renderer-independent draw or compositing operation.
-#[derive(Clone, PartialEq)]
-pub enum Draw {
-    /// Fill a path with a solid, gradient, or image brush.
-    Fill {
-        /// Geometry in path coordinates.
-        path: BezPath,
-        /// NonZero or EvenOdd fill rule.
-        rule: Fill,
-        /// Path-to-scene transform.
-        transform: Affine,
-        /// Paint value, including owned image data for image brushes.
-        brush: Brush,
-        /// Optional brush-to-path transform.
-        brush_transform: Option<Affine>,
-    },
-    /// Stroke a path.
-    Stroke {
-        /// Geometry in path coordinates.
-        path: BezPath,
-        /// Stroke width, join, cap, and dash settings.
-        style: Stroke,
-        /// Path-to-scene transform.
-        transform: Affine,
-        /// Paint value, including owned image data for image brushes.
-        brush: Brush,
-        /// Optional brush-to-path transform.
-        brush_transform: Option<Affine>,
-    },
-    /// Push a clipping or blend layer.
-    Push {
-        /// Clip geometry in local coordinates.
-        clip: BezPath,
-        /// Fill rule for the clip path.
-        fill: Fill,
-        /// Clip-to-scene transform.
-        transform: Affine,
-        /// None is a plain clip; Some applies the blend mode.
-        blend: Option<BlendMode>,
-        /// Layer opacity.
-        alpha: f32,
-    },
-    /// Pop the most recently pushed clip or blend layer.
-    Pop,
-    /// Draw a gaussian-blurred rounded rectangle.
-    BlurredRect {
-        /// Clip geometry in local coordinates.
-        clip: BezPath,
-        /// Clip-to-scene transform.
-        transform: Affine,
-        /// Unblurred rounded-rectangle bounds.
-        rect: Rect,
-        /// Fill color.
-        color: Color,
-        /// Corner radius.
-        corner: f32,
-        /// Gaussian standard deviation.
-        std_dev: f32,
-    },
-    /// Draw glyphs from one font run.
-    Glyphs {
-        /// Font bytes and collection index.
-        font: FontData,
-        /// Font size in scene units.
-        size: f32,
-        /// Run-to-scene transform.
-        transform: Affine,
-        /// Optional transform applied to each glyph outline.
-        glyph_transform: Option<Affine>,
-        /// Normalized variable-font coordinates.
-        coords: Vec<i16>,
-        /// Glyph ids and positions in local scene units.
-        glyphs: Vec<Glyph>,
-        /// Whether glyph hinting is enabled.
-        hint: bool,
-        /// Foreground paint.
-        color: Color,
-    },
-    /// Depth-tested primitives and mounted vector artwork.
-    Spatial {
-        /// Opaque geometry and installed face paints.
-        layer: std::sync::Arc<SpatialLayer>,
-        /// Additional placement applied when the containing scene is appended.
-        transform: Affine,
-    },
-    /// Compose a scene on a fixed sample grid before filtering its result.
-    Sampled {
-        /// Paints expressed in the coordinate system of `rect`.
-        scene: std::sync::Arc<Scene>,
-        /// Paints to blend with the primary result and their coverage weight.
-        alternative: Option<(std::sync::Arc<Scene>, f32)>,
-        /// Area represented by the sample grid.
-        rect: Rect,
-        /// Sample grid dimensions.
-        extent: [u32; 2],
-        /// Additional placement applied when the containing scene is appended.
-        transform: Affine,
-    },
-    /// Draw an externally owned texture by symbolic id.
-    ///
-    /// The id is resolved by the renderer. It is not a GPU handle and does not
-    /// own a texture or view.
-    Texture {
-        /// Renderer-owned texture identity.
-        id: u64,
-        /// Destination rectangle in scene coordinates.
-        rect: Rect,
-        /// Opacity multiplier.
-        opacity: f32,
-        /// Destination-to-scene transform.
-        transform: Affine,
-    },
-    /// Apply a sampled effect chain to a child scene.
-    Filter {
-        /// Child scene content.
-        scene: Box<Scene>,
-        /// Optional region of interest in scene pixels.
-        region: Option<EffectRegion>,
-        /// Sampled effect chain.
-        chain: EffectChain,
-        /// Composite opacity.
-        opacity: f32,
-        /// Whether to composite in painter order or after the base scene.
-        placement: CompositePlacement,
-    },
-    /// A deferred backdrop blur followed by its panel content.
-    ///
-    /// This remains a single queue entry so the renderer always composites the
-    /// backdrop before the children and preserves ordering across backdrop scopes.
-    Backdrop {
-        /// Backdrop blur and panel clip.
-        backdrop: PendingBackdrop,
-        /// Panel children composited above the blurred backdrop.
-        children: Box<Scene>,
-    },
-}
-
-/// A positioned glyph in a hardware-friendly glyph run.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Glyph {
-    /// Font glyph id.
-    pub id: u32,
-    /// X position in local scene units.
-    pub x: f32,
-    /// Y position in local scene units.
-    pub y: f32,
-}
-
 impl Scene {
+    pub(crate) fn draws_mut(&mut self) -> &mut Vec<Draw> {
+        Arc::make_mut(&mut self.draws)
+    }
+
     /// Modulate the paint on an installed model face while retaining coverage,
     /// including antialiased glyphs, transparent image pixels and gradient stops.
     pub(crate) fn shade_paints(&mut self, factor: f32) {
@@ -264,45 +144,48 @@ impl Scene {
                 *channel *= factor;
             }
         }
-        if factor >= 1. {
+        fn shade_brush(brush: &mut Brush, factor: f32) {
+            match brush {
+                Brush::Solid(color) => shade(color, factor),
+                Brush::Gradient(g) => {
+                    for stop in g.stops.iter_mut() {
+                        let mut color: Color = stop.color.to_alpha_color();
+                        shade(&mut color, factor);
+                        stop.color = peniko::color::DynamicColor::from_alpha_color(color);
+                    }
+                },
+                Brush::Image(b) => {
+                    let mut pixels = b.image.data.data().to_vec();
+                    for rgba in pixels.as_chunks_mut::<4>().0 {
+                        for c in &mut rgba[..3] {
+                            *c = (*c as f32 * factor).round() as u8;
+                        }
+                    }
+                    b.image.data = pixels.into();
+                },
+            }
+        }
+        if factor >= 1. || self.draws.is_empty() {
             return;
         }
-        for draw in &mut self.draws {
+        for draw in self.draws_mut() {
             match draw {
                 Draw::Fill { brush, .. } | Draw::Stroke { brush, .. } => match brush {
-                    Brush::Solid(color) => shade(color, factor),
-                    Brush::Gradient(g) => {
-                        for stop in g.stops.iter_mut() {
-                            let mut color: Color = stop.color.to_alpha_color();
-                            shade(&mut color, factor);
-                            stop.color = peniko::color::DynamicColor::from_alpha_color(color);
-                        }
-                    },
-                    Brush::Image(b) => {
-                        let mut pixels = b.image.data.data().to_vec();
-                        for rgba in pixels.as_chunks_mut::<4>().0 {
-                            for c in &mut rgba[..3] {
-                                *c = (*c as f32 * factor).round() as u8;
-                            }
-                        }
-                        b.image.data = pixels.into();
-                    },
+                    DrawBrush::Solid(color) => shade(color, factor),
+                    DrawBrush::Complex(b) => shade_brush(b, factor),
                 },
-                Draw::Glyphs { color, .. } | Draw::BlurredRect { color, .. } => {
-                    shade(color, factor)
-                },
-                Draw::Backdrop { children, .. } => children.shade_paints(factor),
-                Draw::Filter { scene, .. } => scene.shade_paints(factor),
-                Draw::Sampled {
-                    scene, alternative, ..
-                } => {
-                    std::sync::Arc::make_mut(scene).shade_paints(factor);
-                    if let Some((scene, _)) = alternative {
-                        std::sync::Arc::make_mut(scene).shade_paints(factor);
+                Draw::BlurredRect { color, .. } => shade(color, factor),
+                Draw::Glyphs(run) => shade(&mut run.color, factor),
+                Draw::Backdrop(backdrop) => backdrop.children.shade_paints(factor),
+                Draw::Filter(filter) => filter.scene.shade_paints(factor),
+                Draw::Sampled(sampled) => {
+                    sampled.scene.shade_paints(factor);
+                    if let Some((scene, _)) = &mut sampled.alternative {
+                        scene.shade_paints(factor);
                     }
                 },
                 Draw::Spatial { layer, .. } => {
-                    for patch in &mut std::sync::Arc::make_mut(layer).patches {
+                    for patch in &mut Arc::make_mut(layer).patches {
                         for c in &mut patch.color[..3] {
                             *c *= factor;
                         }
@@ -327,7 +210,7 @@ impl Scene {
     }
 
     pub(crate) fn spatial_layer(&mut self, layer: SpatialLayer) {
-        self.draws.push(Draw::Spatial {
+        self.draws_mut().push(Draw::Spatial {
             layer: layer.into(),
             transform: Affine::IDENTITY,
         });
@@ -341,34 +224,64 @@ impl Scene {
         alternative: Option<(Self, f32)>,
     ) {
         if !scene.draws.is_empty() || alternative.is_some() {
-            self.draws.push(Draw::Sampled {
-                scene: scene.into(),
-                alternative: alternative.map(|(scene, weight)| (scene.into(), weight)),
+            self.draws_mut().push(Draw::Sampled(Box::new(SampledDraw {
+                scene,
+                alternative,
                 rect,
                 extent,
                 transform: Affine::IDENTITY,
-            });
+            })));
         }
     }
 
     /// Consume the scene and return its owned operations.
     pub fn into_draws(self) -> Vec<Draw> {
-        self.draws
+        Arc::unwrap_or_clone(self.draws)
     }
 
-    /// Clear all operations while retaining the allocated buffer.
+    /// Clear all operations while retaining the allocated buffer when uniquely owned.
     pub fn reset(&mut self) {
-        self.draws.clear();
+        if let Some(draws) = Arc::get_mut(&mut self.draws) {
+            draws.clear();
+        } else {
+            self.draws = Arc::clone(&EMPTY_DRAWS);
+        }
     }
 
     /// Append another scene, optionally applying an outer transform.
     pub fn append(&mut self, other: &Self, transform: Option<Affine>) {
+        if other.draws.is_empty() {
+            return;
+        }
         let Some(transform) = transform else {
-            self.draws.extend(other.draws.iter().cloned());
+            if self.draws.is_empty() {
+                self.draws = Arc::clone(&other.draws);
+            } else {
+                self.draws_mut().extend(other.draws.iter().cloned());
+            }
             return;
         };
-        self.draws
-            .extend(other.draws.iter().cloned().map(|draw| draw.transformed(transform)));
+        let dst = self.draws_mut();
+        dst.reserve(other.draws.len());
+        dst.extend(other.draws.iter().cloned().map(|draw| draw.transformed(transform)));
+    }
+
+    /// Fill a shared path with zero geometry cloning.
+    pub fn fill_path(
+        &mut self,
+        rule: Fill,
+        transform: Affine,
+        brush: impl Into<DrawBrush>,
+        brush_transform: Option<Affine>,
+        path: Arc<BezPath>,
+    ) {
+        self.draws_mut().push(Draw::Fill {
+            path,
+            rule,
+            transform,
+            brush: brush.into(),
+            brush_transform: brush_transform.map(Box::new),
+        });
     }
 
     /// Fill a shape with a solid, gradient, or image brush.
@@ -376,16 +289,28 @@ impl Scene {
         &mut self,
         rule: Fill,
         transform: Affine,
-        brush: impl Into<Brush>,
+        brush: impl Into<DrawBrush>,
         brush_transform: Option<Affine>,
         shape: &impl Shape,
     ) {
-        self.draws.push(Draw::Fill {
-            path: shape_to_path(shape),
-            rule,
+        self.fill_path(rule, transform, brush, brush_transform, Arc::new(shape_to_path(shape)));
+    }
+
+    /// Stroke a shared path with zero geometry cloning.
+    pub fn stroke_path(
+        &mut self,
+        style: &Stroke,
+        transform: Affine,
+        brush: impl Into<DrawBrush>,
+        brush_transform: Option<Affine>,
+        path: Arc<BezPath>,
+    ) {
+        self.draws_mut().push(Draw::Stroke {
+            path,
+            style: StrokeStyle::from(style),
             transform,
             brush: brush.into(),
-            brush_transform,
+            brush_transform: brush_transform.map(Box::new),
         });
     }
 
@@ -394,20 +319,14 @@ impl Scene {
         &mut self,
         style: &Stroke,
         transform: Affine,
-        brush: impl Into<Brush>,
+        brush: impl Into<DrawBrush>,
         brush_transform: Option<Affine>,
         shape: &impl Shape,
     ) {
-        self.draws.push(Draw::Stroke {
-            path: shape_to_path(shape),
-            style: style.clone(),
-            transform,
-            brush: brush.into(),
-            brush_transform,
-        });
+        self.stroke_path(style, transform, brush, brush_transform, Arc::new(shape_to_path(shape)));
     }
 
-    /// Paint a rounded rectangle in fill-then-stroke order from one contour.
+    /// Paint a rounded rectangle in fill-then-stroke order from one shared contour.
     pub(crate) fn draw_rounded_rect(
         &mut self,
         shape: &RoundedRect,
@@ -421,16 +340,13 @@ impl Scene {
 
         // A single cubic per corner is the usual case. The iterator can add
         // more cubics to meet the same tolerance as the generic shape paths.
-        let mut path = BezPath::with_capacity(10);
-        path.extend(shape.path_elements(SHAPE_PATH_TOLERANCE));
+        let mut raw = BezPath::with_capacity(10);
+        raw.extend(shape.path_elements(SHAPE_PATH_TOLERANCE));
+        let path = Arc::new(raw);
+        let draws = self.draws_mut();
         if let Some(color) = fill {
-            let fill_path = if stroke.is_some() {
-                path.clone()
-            } else {
-                std::mem::take(&mut path)
-            };
-            self.draws.push(Draw::Fill {
-                path: fill_path,
+            draws.push(Draw::Fill {
+                path: Arc::clone(&path),
                 rule: Fill::NonZero,
                 transform,
                 brush: color.into(),
@@ -438,9 +354,9 @@ impl Scene {
             });
         }
         if let Some((style, color)) = stroke {
-            self.draws.push(Draw::Stroke {
+            draws.push(Draw::Stroke {
                 path,
-                style,
+                style: StrokeStyle::from(&style),
                 transform,
                 brush: color.into(),
                 brush_transform: None,
@@ -448,14 +364,37 @@ impl Scene {
         }
     }
 
-    /// Push a path clip with no blend mode.
-    pub fn push_clip(&mut self, fill: Fill, transform: Affine, clip: &impl Shape) {
-        self.draws.push(Draw::Push {
-            clip: shape_to_path(clip),
+    /// Push a shared path clip with no blend mode.
+    pub fn push_clip_path(&mut self, fill: Fill, transform: Affine, clip: Arc<BezPath>) {
+        self.draws_mut().push(Draw::Push {
+            clip,
             fill,
             transform,
             blend: None,
             alpha: 1.0,
+        });
+    }
+
+    /// Push a path clip with no blend mode.
+    pub fn push_clip(&mut self, fill: Fill, transform: Affine, clip: &impl Shape) {
+        self.push_clip_path(fill, transform, Arc::new(shape_to_path(clip)));
+    }
+
+    /// Push a shared path clip with a blend mode and opacity.
+    pub fn push_layer_path(
+        &mut self,
+        fill: Fill,
+        blend: BlendMode,
+        alpha: f32,
+        transform: Affine,
+        clip: Arc<BezPath>,
+    ) {
+        self.draws_mut().push(Draw::Push {
+            clip,
+            fill,
+            transform,
+            blend: Some(blend),
+            alpha,
         });
     }
 
@@ -468,18 +407,12 @@ impl Scene {
         transform: Affine,
         clip: &impl Shape,
     ) {
-        self.draws.push(Draw::Push {
-            clip: shape_to_path(clip),
-            fill,
-            transform,
-            blend: Some(blend),
-            alpha,
-        });
+        self.push_layer_path(fill, blend, alpha, transform, Arc::new(shape_to_path(clip)));
     }
 
     /// Pop the most recently pushed clip or blend layer.
     pub fn pop_layer(&mut self) {
-        self.draws.push(Draw::Pop);
+        self.draws_mut().push(Draw::Pop);
     }
 
     /// Draw a blurred rounded rectangle clipped to shape.
@@ -492,8 +425,8 @@ impl Scene {
         radius: f64,
         std_dev: f64,
     ) {
-        self.draws.push(Draw::BlurredRect {
-            clip: shape_to_path(shape),
+        self.draws_mut().push(Draw::BlurredRect {
+            clip: Arc::new(shape_to_path(shape)),
             transform,
             rect,
             color,
@@ -539,7 +472,7 @@ impl Scene {
 
     /// Record a symbolic external-texture draw.
     pub fn draw_texture(&mut self, id: u64, rect: Rect, opacity: f32, transform: Affine) {
-        self.draws.push(Draw::Texture {
+        self.draws_mut().push(Draw::Texture {
             id,
             rect,
             opacity,
@@ -556,21 +489,19 @@ impl Scene {
         opacity: f32,
         placement: CompositePlacement,
     ) {
-        self.draws.push(Draw::Filter {
-            scene: Box::new(scene),
+        self.draws_mut().push(Draw::Filter(Box::new(FilterDraw {
+            scene,
             region,
             chain,
             opacity,
             placement,
-        });
+        })));
     }
 
     /// Record one deferred backdrop filter and its child scene.
     pub fn push_backdrop(&mut self, backdrop: PendingBackdrop, children: Scene) {
-        self.draws.push(Draw::Backdrop {
-            backdrop,
-            children: Box::new(children),
-        });
+        self.draws_mut()
+            .push(Draw::Backdrop(Box::new(BackdropDraw { backdrop, children })));
     }
 }
 
@@ -637,7 +568,7 @@ impl DrawGlyphs<'_> {
     /// Finish the run and record its glyphs.
     pub fn draw(self, _fill: Fill, glyphs: impl IntoIterator<Item = Glyph>) {
         let color = self.color.with_alpha(self.color.components[3] * self.alpha);
-        self.scene.draws.push(Draw::Glyphs {
+        self.scene.draws_mut().push(Draw::Glyphs(Box::new(GlyphRun {
             font: self.font,
             size: self.size,
             transform: self.transform,
@@ -646,36 +577,7 @@ impl DrawGlyphs<'_> {
             glyphs: glyphs.into_iter().collect(),
             hint: self.hint,
             color,
-        });
-    }
-}
-
-impl Draw {
-    pub(crate) fn transformed(mut self, outer: Affine) -> Self {
-        match &mut self {
-            Self::Fill { transform, .. }
-            | Self::Stroke { transform, .. }
-            | Self::Push { transform, .. }
-            | Self::BlurredRect { transform, .. }
-            | Self::Glyphs { transform, .. }
-            | Self::Spatial { transform, .. }
-            | Self::Sampled { transform, .. }
-            | Self::Texture { transform, .. } => *transform = outer * *transform,
-            Self::Filter { scene, chain, .. } => {
-                chain.transform_points(outer);
-                let mut transformed = Scene::new();
-                transformed.append(scene, Some(outer));
-                **scene = transformed;
-            },
-            Self::Backdrop { children, backdrop } => {
-                backdrop.chain.transform_points(outer);
-                let mut transformed = Scene::new();
-                transformed.append(children, Some(outer));
-                **children = transformed;
-            },
-            Self::Pop => {},
-        }
-        self
+        })));
     }
 }
 
@@ -690,6 +592,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn draw_command_stays_compact() {
+        assert!(
+            std::mem::size_of::<Draw>() <= 128,
+            "Draw grew to {} bytes (budget <= 128)",
+            std::mem::size_of::<Draw>()
+        );
+    }
+
+    #[test]
+    fn scene_clone_shares_backing_until_mutated() {
+        let mut scene = Scene::new();
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::WHITE,
+            None,
+            &Rect::new(0.0, 0.0, 10.0, 10.0),
+        );
+        let cloned = scene.clone();
+        assert!(Arc::ptr_eq(&scene.draws, &cloned.draws));
+
+        scene.reset();
+        assert!(scene.draws().is_empty());
+        assert_eq!(cloned.draws().len(), 1);
+    }
+
+    #[test]
     fn rounded_rect_paints_the_same_contour_in_fill_then_stroke_order() {
         let transform = Affine::translate((12.0, 30.0));
         let style = Stroke::new(2.0).with_join(kurbo::Join::Miter);
@@ -701,11 +630,11 @@ mod tests {
             assert!(scene.draws().is_empty());
 
             scene.draw_rounded_rect(&shape, transform, Some(Color::WHITE), None);
-            assert!(matches!(scene.draws(), [Draw::Fill { path, .. }] if *path == expected));
+            assert!(matches!(scene.draws(), [Draw::Fill { path, .. }] if **path == expected));
             scene.reset();
 
             scene.draw_rounded_rect(&shape, transform, None, Some((style.clone(), Color::BLACK)));
-            assert!(matches!(scene.draws(), [Draw::Stroke { path, .. }] if *path == expected));
+            assert!(matches!(scene.draws(), [Draw::Stroke { path, .. }] if **path == expected));
             scene.reset();
 
             scene.draw_rounded_rect(
@@ -730,11 +659,11 @@ mod tests {
             else {
                 panic!("expected fill before stroke");
             };
-            assert_eq!(*fill_path, expected);
-            assert_eq!(*stroke_path, expected);
+            assert!(Arc::ptr_eq(fill_path, stroke_path));
+            assert_eq!(**fill_path, expected);
             assert_eq!(*fill_transform, transform);
             assert_eq!(*stroke_transform, transform);
-            assert_eq!(*drawn_style, style);
+            assert_eq!(drawn_style.to_kurbo(), style);
         }
     }
 

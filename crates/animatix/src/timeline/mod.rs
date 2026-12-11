@@ -387,6 +387,11 @@ pub struct Timeline {
     pub(crate) is_animating_used: bool,
     /// Actor labels that appeared as bare identifiers in expressions without a dot accessor.
     pub(crate) wildcard_actors: std::collections::HashSet<String>,
+    /// Actor labels that may require full property injection at frame time
+    /// (bare identifiers in frame expressions, method receivers, or aliasing bindings).
+    pub(crate) frame_wildcard_actors: std::collections::HashSet<String>,
+    /// Whether a frame expression invokes an opaque (non-stdlib, non-local) callable.
+    pub(crate) has_opaque_frame_calls: bool,
     /// Map from actor label to the specific property names referenced in expressions.
     pub(crate) referenced_properties:
         std::collections::HashMap<String, std::collections::HashSet<String>>,

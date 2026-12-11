@@ -231,11 +231,7 @@ impl Timeline {
         }
 
         let model_children = spatial.is_some();
-        let ActorPrep {
-            caps,
-            primitive,
-            extracted,
-        } = match self.prepare_actor_build(
+        let Some(prep) = self.prepare_actor_build(
             label,
             ty,
             props,
@@ -243,11 +239,50 @@ impl Timeline {
             time_ms,
             parent_label,
             diagnostics,
-        ) {
-            Some(prep) => prep,
-            None => return,
+        ) else {
+            return;
         };
-        let eval_env = self.build_declaration_eval_env(ty, props, time_ms as u64);
+        self.finish_sized_actor_decl(
+            label,
+            ty,
+            props,
+            modifiers,
+            children,
+            spatial,
+            time_ms,
+            parent_label,
+            diagnostics,
+            decl_span,
+            prep,
+        );
+    }
+
+    /// Out-of-line tail after `prepare_actor_build` so declaration temporaries do
+    /// not inflate recursive `Group` frames during child traversal.
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn finish_sized_actor_decl(
+        &mut self,
+        label: &str,
+        ty: &str,
+        props: &[Property],
+        modifiers: &[Modifier],
+        children: &[InlineItem],
+        spatial: Option<crate::timeline::projection::ProjectedGeometry>,
+        time_ms: f64,
+        parent_label: Option<&str>,
+        diagnostics: &mut Vec<Diagnostic>,
+        decl_span: Option<crate::ast::Span>,
+        ActorPrep {
+            caps,
+            primitive,
+            extracted,
+            eval_env,
+        }: ActorPrep,
+    ) {
+        let eval_env = eval_env
+            .map(|boxed| *boxed)
+            .unwrap_or_else(|| self.build_declaration_eval_env(ty, props, time_ms as u64));
 
         let DeclarationSeed {
             mut state,

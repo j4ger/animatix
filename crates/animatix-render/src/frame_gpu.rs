@@ -373,15 +373,14 @@ impl FrameGpu {
         let base_checkpoint = self.used;
         for draw in draws {
             match draw {
-                Draw::Filter {
-                    scene,
-                    region,
-                    chain,
-                    opacity,
-                    placement: CompositePlacement::Inline,
-                } => {
-                    let Some((view, area)) =
-                        self.filtered_scene(scene, *region, chain, target, commands)?
+                Draw::Filter(filter) if filter.placement == CompositePlacement::Inline => {
+                    let Some((view, area)) = self.filtered_scene(
+                        &filter.scene,
+                        filter.region,
+                        &filter.chain,
+                        target,
+                        commands,
+                    )?
                     else {
                         continue;
                     };
@@ -390,11 +389,11 @@ impl FrameGpu {
                     base.push(Draw::Texture {
                         id,
                         rect: area,
-                        opacity: *opacity,
+                        opacity: filter.opacity,
                         transform: Affine::IDENTITY,
                     });
                 },
-                Draw::Filter { .. } | Draw::Backdrop { .. } => deferred.push(draw),
+                Draw::Filter(_) | Draw::Backdrop(_) => deferred.push(draw),
                 draw => base.push(transform_draw(draw.clone(), raster)),
             }
         }
@@ -412,33 +411,31 @@ impl FrameGpu {
         let deferred_checkpoint = self.used;
         for draw in deferred {
             match draw {
-                Draw::Filter {
-                    scene,
-                    region,
-                    chain,
-                    opacity,
-                    ..
-                } => {
-                    if let Some((view, area)) =
-                        self.filtered_scene(scene, *region, chain, target, commands)?
-                    {
+                Draw::Filter(filter) => {
+                    if let Some((view, area)) = self.filtered_scene(
+                        &filter.scene,
+                        filter.region,
+                        &filter.chain,
+                        target,
+                        commands,
+                    )? {
                         self.composite(
                             destination,
                             &view,
                             area,
                             area,
-                            [3.0, *opacity, 0.0, 0.0],
+                            [3.0, filter.opacity, 0.0, 0.0],
                             commands,
                         );
                     }
                 },
-                Draw::Backdrop { backdrop, children } => {
-                    self.backdrop(destination, backdrop, raster, commands)?;
-                    if !children.draws().is_empty() {
+                Draw::Backdrop(bd) => {
+                    self.backdrop(destination, &bd.backdrop, raster, commands)?;
+                    if !bd.children.draws().is_empty() {
                         let area = PixelRect::full(destination);
                         let layer = self.scratch(area.width, area.height);
                         self.paint(
-                            children,
+                            &bd.children,
                             PaintTarget {
                                 view: &layer,
                                 ..target
@@ -765,9 +762,7 @@ fn raster_bounds(region: EffectRegion, raster: Affine) -> Rect {
 }
 
 fn contains_effects(draws: &[Draw]) -> bool {
-    draws
-        .iter()
-        .any(|draw| matches!(draw, Draw::Filter { .. } | Draw::Backdrop { .. }))
+    draws.iter().any(|draw| matches!(draw, Draw::Filter(_) | Draw::Backdrop(_)))
 }
 
 fn raster_scale(raster: Affine) -> f32 {
@@ -828,11 +823,11 @@ fn transform_draw(mut draw: Draw, raster: Affine) -> Draw {
         | Draw::Stroke { transform, .. }
         | Draw::Push { transform, .. }
         | Draw::BlurredRect { transform, .. }
-        | Draw::Glyphs { transform, .. }
         | Draw::Spatial { transform, .. }
-        | Draw::Sampled { transform, .. }
         | Draw::Texture { transform, .. } => *transform = raster * *transform,
-        Draw::Filter { .. } | Draw::Backdrop { .. } | Draw::Pop => {},
+        Draw::Glyphs(run) => run.transform = raster * run.transform,
+        Draw::Sampled(sampled) => sampled.transform = raster * sampled.transform,
+        Draw::Filter(_) | Draw::Backdrop(_) | Draw::Pop => {},
     }
     draw
 }

@@ -13,7 +13,7 @@ use crate::renderer::types::{GradientSpec, TextPath, VelloPath};
 use crate::timeline::morph::MorphOptions;
 use crate::timeline::property_engine::EnumPropertyValue;
 pub use crate::timeline::property_engine::PropertyValue;
-use crate::timeline::property_track::PropertyTrack;
+use crate::timeline::property_track::{PropertyTrack, TrackSlotMut};
 
 pub use super::animation_track::apply_split_text_animation;
 

@@ -2,8 +2,7 @@ use super::lookup::{
     evaluate_expr_with_lookup_diagnostic, parse_numeric_vec2_with_lookup_diagnostic,
 };
 use super::{
-    Environment, Interpolate, PlacementMode, PositionBinding, PropertyTrack, SceneAnchor,
-    SceneDimensions,
+    Environment, Interpolate, PlacementMode, PositionBinding, SceneAnchor, SceneDimensions,
 };
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
@@ -454,8 +453,11 @@ pub(crate) fn preserve_discrete_position_state_before(geometry: &mut GeometryTra
     }
 }
 
-pub(crate) fn preserve_instant_delayed_value<T: Interpolate + Default>(
-    track: &mut Option<PropertyTrack<T>>,
+pub(crate) fn preserve_instant_delayed_value<
+    T: Interpolate + Default,
+    A: TrackAccessor<T> + ?Sized,
+>(
+    track: &mut A,
     t_start_ms: u64,
 ) {
     if t_start_ms == 0 {

@@ -15,8 +15,9 @@
 //! The walk must stay exhaustive over [`Stmt`] and [`Expr`] variants (no
 //! catch-all arm) so newly added syntax cannot silently escape collection.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
+use animatix_core::callable::{CallablePhase, CallableType};
 use animatix_syntax::ast::{Expr, InlineItem, Property, Stmt, TargetSegment};
 
 /// Pre-scan results of the expanded AST for property and state queries.
@@ -30,8 +31,182 @@ pub(crate) struct ReferenceScan {
     pub is_animating_used: bool,
     /// Actor labels that appeared as bare identifiers in expressions without a dot accessor.
     pub wildcard_actors: HashSet<String>,
+    /// Actor labels that may require full property injection at frame time.
+    pub frame_wildcard_actors: HashSet<String>,
+    /// Whether a frame expression invokes an opaque (non-stdlib, non-local) callable.
+    pub has_opaque_frame_calls: bool,
     /// Map from actor label to the specific property names referenced in expressions.
     pub referenced_properties: HashMap<String, HashSet<String>>,
+}
+
+#[derive(Clone, Copy)]
+struct WalkMode {
+    in_frame_expr: bool,
+    can_alias_actor: bool,
+    suppress_frame_wildcard: bool,
+}
+
+impl WalkMode {
+    const BUILD: Self = Self {
+        in_frame_expr: false,
+        can_alias_actor: false,
+        suppress_frame_wildcard: false,
+    };
+
+    const ALIAS: Self = Self {
+        in_frame_expr: false,
+        can_alias_actor: true,
+        suppress_frame_wildcard: false,
+    };
+
+    const FRAME: Self = Self {
+        in_frame_expr: true,
+        can_alias_actor: true,
+        suppress_frame_wildcard: false,
+    };
+
+    fn without_alias(self) -> Self {
+        Self {
+            can_alias_actor: false,
+            ..self
+        }
+    }
+
+    fn suppress_wildcard(self) -> Self {
+        Self {
+            can_alias_actor: false,
+            suppress_frame_wildcard: true,
+            ..self
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct FnFrameEffect {
+    frame_wildcards: HashSet<String>,
+    calls_opaque: bool,
+    callees: HashSet<String>,
+}
+
+#[derive(Default)]
+struct ScanState {
+    scan: ReferenceScan,
+    declared_fns: HashSet<String>,
+    fn_effects: HashMap<String, FnFrameEffect>,
+    method_effects: Vec<FnFrameEffect>,
+    current_fn: Option<FnFrameEffect>,
+    in_component_def: bool,
+    frame_called_fns: HashSet<String>,
+    frame_method_called: bool,
+}
+
+impl ScanState {
+    fn record_frame_wildcard(&mut self, name: &str, mode: WalkMode) {
+        if mode.suppress_frame_wildcard || (!mode.in_frame_expr && !mode.can_alias_actor) {
+            return;
+        }
+        if let Some(effect) = &mut self.current_fn
+            && !mode.in_frame_expr
+        {
+            // Non-frame statements inside a user `fn` only affect frame env if the fn
+            // is actually reachable from a frame expression or plot function.
+            if mode.can_alias_actor {
+                effect.frame_wildcards.insert(name.to_string());
+            }
+            return;
+        }
+        if let Some(effect) = &mut self.current_fn {
+            effect.frame_wildcards.insert(name.to_string());
+        } else {
+            self.scan.frame_wildcard_actors.insert(name.to_string());
+        }
+    }
+
+    fn record_frame_call(&mut self, callee_name: &str, mode: WalkMode) {
+        if is_known_standard_callable(callee_name) {
+            return;
+        }
+        if mode.in_frame_expr {
+            if let Some(effect) = &mut self.current_fn {
+                effect.callees.insert(callee_name.to_string());
+            } else {
+                self.frame_called_fns.insert(callee_name.to_string());
+            }
+        } else if let Some(effect) = &mut self.current_fn {
+            effect.callees.insert(callee_name.to_string());
+        }
+    }
+
+    fn record_opaque_frame_call(&mut self, mode: WalkMode) {
+        if !mode.in_frame_expr {
+            return;
+        }
+        if let Some(effect) = &mut self.current_fn {
+            effect.calls_opaque = true;
+        } else {
+            self.scan.has_opaque_frame_calls = true;
+        }
+    }
+
+    fn finish(mut self) -> ReferenceScan {
+        let mut visited = HashSet::new();
+        let mut queue: VecDeque<String> = self.frame_called_fns.drain().collect();
+        while let Some(name) = queue.pop_front() {
+            if !visited.insert(name.clone()) {
+                continue;
+            }
+            if !self.declared_fns.contains(&name) {
+                self.scan.has_opaque_frame_calls = true;
+                continue;
+            }
+            if let Some(effect) = self.fn_effects.get(&name) {
+                self.scan.frame_wildcard_actors.extend(effect.frame_wildcards.iter().cloned());
+                self.scan.has_opaque_frame_calls |= effect.calls_opaque;
+                for callee in &effect.callees {
+                    if !visited.contains(callee) {
+                        queue.push_back(callee.clone());
+                    }
+                }
+            }
+        }
+        if self.frame_method_called {
+            for effect in &self.method_effects {
+                self.scan.frame_wildcard_actors.extend(effect.frame_wildcards.iter().cloned());
+                self.scan.has_opaque_frame_calls |= effect.calls_opaque;
+                let mut method_queue: VecDeque<String> = effect.callees.iter().cloned().collect();
+                while let Some(callee) = method_queue.pop_front() {
+                    if !visited.insert(callee.clone()) {
+                        continue;
+                    }
+                    if !self.declared_fns.contains(&callee) {
+                        self.scan.has_opaque_frame_calls = true;
+                        continue;
+                    }
+                    if let Some(fn_eff) = self.fn_effects.get(&callee) {
+                        self.scan
+                            .frame_wildcard_actors
+                            .extend(fn_eff.frame_wildcards.iter().cloned());
+                        self.scan.has_opaque_frame_calls |= fn_eff.calls_opaque;
+                        for next in &fn_eff.callees {
+                            method_queue.push_back(next.clone());
+                        }
+                    }
+                }
+            }
+        }
+        self.scan
+    }
+}
+
+fn is_known_standard_callable(name: &str) -> bool {
+    crate::timeline::builtins::is_standard_callable_name(name)
+        || animatix_core::builtins::callable::callable(name).is_some()
+}
+
+fn is_timeline_build_action(name: &str) -> bool {
+    animatix_core::builtins::callable::callable(name).is_some_and(|descriptor| {
+        descriptor.phase == CallablePhase::Build && descriptor.return_type == CallableType::Timeline
+    })
 }
 
 /// Normalize an identifier to its actor-label root: the first dotted segment
@@ -63,18 +238,26 @@ fn collect_path_references<'a>(parts: impl Iterator<Item = &'a str>, scan: &mut 
             "x" | "y" => {
                 entry.insert("at".to_string());
             },
-            "radius" => {
+            "z" => {
+                entry.insert("xyz".to_string());
+            },
+            "radius" | "radius_x" | "radius_y" => {
                 entry.insert("size".to_string());
             },
             "r" | "g" | "b" | "a" => {
                 entry.insert("color".to_string());
+            },
+            "top_left" | "top" | "top_right" | "left" | "center" | "right" | "bottom_left"
+            | "bottom" | "bottom_right" => {
+                entry.insert("at".to_string());
+                entry.insert("size".to_string());
             },
             _ => {}, // Other properties need no aggregate parent injection.
         }
     }
 }
 
-fn collect_expr_roots(expr: &Expr, scan: &mut ReferenceScan) {
+fn collect_expr_roots(expr: &Expr, state: &mut ScanState, mode: WalkMode) {
     match expr {
         Expr::Num(_)
         | Expr::Duration(_)
@@ -87,132 +270,206 @@ fn collect_expr_roots(expr: &Expr, scan: &mut ReferenceScan) {
         | Expr::Null => {},
         Expr::Ident(name) => {
             if name.starts_with("scene.stats") {
-                scan.stats_used = true;
+                state.scan.stats_used = true;
             }
             if name.contains('.') {
-                collect_path_references(name.split('.'), scan);
+                collect_path_references(name.split('.'), &mut state.scan);
             } else {
-                scan.roots.insert(name.clone());
-                scan.wildcard_actors.insert(name.clone());
+                state.scan.roots.insert(name.clone());
+                state.scan.wildcard_actors.insert(name.clone());
+                state.record_frame_wildcard(name, mode);
             }
         },
         Expr::Path(parts) => {
             if parts.len() >= 2 && parts[0] == "scene" && parts[1] == "stats" {
-                scan.stats_used = true;
+                state.scan.stats_used = true;
             }
             if parts.len() >= 2 {
-                collect_path_references(parts.iter().flat_map(|part| part.split('.')), scan);
+                collect_path_references(
+                    parts.iter().flat_map(|part| part.split('.')),
+                    &mut state.scan,
+                );
             } else if let Some(first) = parts.first() {
                 let root = normalize_root(first);
-                scan.roots.insert(root.clone());
-                scan.wildcard_actors.insert(root);
+                state.scan.roots.insert(root.clone());
+                state.scan.wildcard_actors.insert(root.clone());
+                state.record_frame_wildcard(&root, mode);
             }
         },
         Expr::Index(container, index) => {
-            collect_expr_roots(container, scan);
-            collect_expr_roots(index, scan);
+            collect_expr_roots(container, state, mode);
+            collect_expr_roots(index, state, mode.without_alias());
         },
         Expr::Tuple(items) | Expr::List(items) => {
             for item in items {
-                collect_expr_roots(item, scan);
+                collect_expr_roots(item, state, mode);
             }
         },
         Expr::Binary(a, _, b) => {
-            collect_expr_roots(a, scan);
-            collect_expr_roots(b, scan);
+            let arg_mode = mode.without_alias();
+            collect_expr_roots(a, state, arg_mode);
+            collect_expr_roots(b, state, arg_mode);
         },
         Expr::Unary(op, e) => {
             if *op == animatix_syntax::ast::UnaryOp::Ref {
-                scan.is_animating_used = true;
+                state.scan.is_animating_used = true;
             }
-            collect_expr_roots(e, scan);
+            collect_expr_roots(e, state, mode.without_alias());
         },
         // The function name resolves against the stdlib / user fns in the base
         // environment, not against actor tracks; arguments may reference actors.
-        Expr::Call(callee, args) => {
-            if callee
-                .callable_name()
-                .is_some_and(|name| name == "is_animating" || name == "std::is_animating")
-            {
-                scan.is_animating_used = true;
-            }
-            // A field callee can read an actor receiver; an identifier callee
-            // resolves in the callable namespace, never as an actor property.
-            if matches!(callee.as_ref(), Expr::Field(..) | Expr::Index(..)) {
-                collect_expr_roots(callee, scan);
-            }
-            for arg in args {
-                collect_expr_roots(&arg.value, scan);
-            }
-        },
+        Expr::Call(callee, args) => collect_call_roots(callee, args, state, mode),
         Expr::Field(receiver, field) => {
-            collect_expr_roots(receiver, scan);
+            let receiver_mode = if receiver.callable_name().is_some() {
+                mode.suppress_wildcard()
+            } else {
+                mode
+            };
+            collect_expr_roots(receiver, state, receiver_mode);
             if let Some(root) = receiver.callable_name() {
                 let path = format!("{root}.{field}");
                 if path == "scene.stats" || path.starts_with("scene.stats.") {
-                    scan.stats_used = true;
+                    state.scan.stats_used = true;
                 }
-                collect_path_references(path.split('.'), scan);
+                collect_path_references(path.split('.'), &mut state.scan);
             }
         },
-        Expr::Timeline(plan) | Expr::Sequence(plan) => collect_stmt_roots(&plan.statements, scan),
+        Expr::Timeline(plan) | Expr::Sequence(plan) => {
+            collect_stmt_roots(&plan.statements, state, WalkMode::BUILD)
+        },
         Expr::Stagger { modifiers, plan } => {
             for modifier in modifiers {
-                collect_expr_roots(&modifier.value, scan);
+                collect_expr_roots(&modifier.value, state, WalkMode::BUILD);
             }
-            collect_stmt_roots(&plan.statements, scan);
+            collect_stmt_roots(&plan.statements, state, WalkMode::BUILD);
         },
-        Expr::Closure(_, body) => collect_expr_roots(body, scan),
+        Expr::Closure(_, body) => collect_expr_roots(body, state, WalkMode::FRAME),
         Expr::LetChain(bindings, tail) => {
             for (_, value) in bindings {
-                collect_expr_roots(value, scan);
+                let binding_mode = WalkMode {
+                    in_frame_expr: mode.in_frame_expr,
+                    can_alias_actor: true,
+                    suppress_frame_wildcard: false,
+                };
+                collect_expr_roots(value, state, binding_mode);
             }
-            collect_expr_roots(tail, scan);
+            collect_expr_roots(tail, state, mode);
         },
         Expr::Conditional(condition, then_expr, else_expr) => {
-            collect_expr_roots(condition, scan);
-            collect_expr_roots(then_expr, scan);
-            collect_expr_roots(else_expr, scan);
+            collect_expr_roots(condition, state, mode.without_alias());
+            collect_expr_roots(then_expr, state, mode);
+            collect_expr_roots(else_expr, state, mode);
         },
         Expr::Match(scrutinee, arms) => {
-            collect_expr_roots(scrutinee, scan);
+            collect_expr_roots(scrutinee, state, mode.without_alias());
             for (_, body) in arms {
-                collect_expr_roots(body, scan);
+                collect_expr_roots(body, state, mode);
             }
         },
-        Expr::Construct(_, props) => collect_property_roots(props, scan),
+        Expr::Construct(_, props) => collect_property_roots(props, state, mode),
     }
 }
 
-fn collect_property_roots(props: &[Property], scan: &mut ReferenceScan) {
+fn collect_call_roots(
+    callee: &Expr,
+    args: &[animatix_syntax::ast::CallArgument],
+    state: &mut ScanState,
+    mode: WalkMode,
+) {
+    let callee_name = callee.callable_name();
+    if callee_name
+        .as_deref()
+        .is_some_and(|name| name == "is_animating" || name == "std::is_animating")
+    {
+        state.scan.is_animating_used = true;
+    }
+    if let Expr::Field(receiver, field) = callee {
+        let receiver_mode = WalkMode {
+            in_frame_expr: mode.in_frame_expr,
+            can_alias_actor: true,
+            suppress_frame_wildcard: false,
+        };
+        collect_expr_roots(receiver, state, receiver_mode);
+        if let Some(root) = receiver.callable_name() {
+            let path = format!("{root}.{field}");
+            if path == "scene.stats" || path.starts_with("scene.stats.") {
+                state.scan.stats_used = true;
+            }
+            collect_path_references(path.split('.'), &mut state.scan);
+            // Keep only the top-level root (matching `wildcard_actors`), never dotted descendants
+            // like `slow.graph` whose `.at` would otherwise be injected twice into `graph.map`.
+            let top_root = root.split('.').next().unwrap_or(&root);
+            state.record_frame_wildcard(top_root, receiver_mode);
+        }
+        if mode.in_frame_expr || state.current_fn.is_some() {
+            state.frame_method_called = true;
+        }
+    } else if matches!(callee, Expr::Index(..)) {
+        // Indexed method calls resolve dynamically; preserve frame wildcard tracking.
+        let receiver_mode = WalkMode {
+            in_frame_expr: mode.in_frame_expr,
+            can_alias_actor: true,
+            suppress_frame_wildcard: false,
+        };
+        collect_expr_roots(callee, state, receiver_mode);
+        if mode.in_frame_expr || state.current_fn.is_some() {
+            state.frame_method_called = true;
+        }
+    } else if let Some(name) = callee_name.as_deref() {
+        state.record_frame_call(name, mode);
+    } else {
+        state.record_opaque_frame_call(mode);
+    }
+    let is_build_action = callee_name.as_deref().is_some_and(is_timeline_build_action);
+    let arg_mode = if is_build_action {
+        WalkMode::BUILD
+    } else {
+        WalkMode {
+            in_frame_expr: mode.in_frame_expr,
+            can_alias_actor: mode.in_frame_expr || mode.can_alias_actor,
+            suppress_frame_wildcard: false,
+        }
+    };
+    for arg in args {
+        collect_expr_roots(&arg.value, state, arg_mode);
+    }
+}
+
+fn collect_property_roots(props: &[Property], state: &mut ScanState, mode: WalkMode) {
     for prop in props {
-        collect_expr_roots(&prop.value, scan);
+        if matches!(prop.name.as_str(), "func" | "curve" | "field" | "surface")
+            && let Expr::Ident(fn_name) = &prop.value
+            && !is_known_standard_callable(fn_name)
+        {
+            state.frame_called_fns.insert(fn_name.clone());
+        }
+        collect_expr_roots(&prop.value, state, mode);
     }
 }
 
-fn collect_target_roots(target: &[TargetSegment], scan: &mut ReferenceScan) {
+fn collect_target_roots(target: &[TargetSegment], state: &mut ScanState) {
     for segment in target {
         match segment {
             TargetSegment::Static(name) => {
-                scan.roots.insert(normalize_root(name));
+                state.scan.roots.insert(normalize_root(name));
             },
             TargetSegment::Indexed { base, index } => {
-                scan.roots.insert(normalize_root(base));
-                collect_expr_roots(index, scan);
+                state.scan.roots.insert(normalize_root(base));
+                collect_expr_roots(index, state, WalkMode::BUILD);
             },
             TargetSegment::Wildcard { base } => {
-                scan.roots.insert(normalize_root(base));
+                state.scan.roots.insert(normalize_root(base));
             },
             TargetSegment::Slice { base, start, end } => {
-                scan.roots.insert(normalize_root(base));
-                collect_expr_roots(start, scan);
-                collect_expr_roots(end, scan);
+                state.scan.roots.insert(normalize_root(base));
+                collect_expr_roots(start, state, WalkMode::BUILD);
+                collect_expr_roots(end, state, WalkMode::BUILD);
             },
         }
     }
 }
 
-fn collect_inline_item_roots(items: &[InlineItem], scan: &mut ReferenceScan) {
+fn collect_inline_item_roots(items: &[InlineItem], state: &mut ScanState, mode: WalkMode) {
     for item in items {
         match item {
             InlineItem::Anonymous {
@@ -223,13 +480,13 @@ fn collect_inline_item_roots(items: &[InlineItem], scan: &mut ReferenceScan) {
                 ..
             } => {
                 for arg in positional_args {
-                    collect_expr_roots(&arg.value, scan);
+                    collect_expr_roots(&arg.value, state, mode);
                 }
-                collect_property_roots(props, scan);
+                collect_property_roots(props, state, mode);
                 for modifier in modifiers {
-                    collect_expr_roots(&modifier.value, scan);
+                    collect_expr_roots(&modifier.value, state, mode);
                 }
-                collect_inline_item_roots(children, scan);
+                collect_inline_item_roots(children, state, mode);
             },
             InlineItem::Labeled {
                 array_index,
@@ -240,189 +497,227 @@ fn collect_inline_item_roots(items: &[InlineItem], scan: &mut ReferenceScan) {
                 ..
             } => {
                 if let Some(index) = array_index {
-                    collect_expr_roots(index, scan);
+                    collect_expr_roots(index, state, mode.without_alias());
                 }
                 for arg in positional_args {
-                    collect_expr_roots(&arg.value, scan);
+                    collect_expr_roots(&arg.value, state, mode);
                 }
-                collect_property_roots(props, scan);
+                collect_property_roots(props, state, mode);
                 for modifier in modifiers {
-                    collect_expr_roots(&modifier.value, scan);
+                    collect_expr_roots(&modifier.value, state, mode);
                 }
-                collect_inline_item_roots(children, scan);
+                collect_inline_item_roots(children, state, mode);
             },
             InlineItem::ForLoop { iterable, body, .. } => {
-                collect_expr_roots(iterable, scan);
-                collect_inline_item_roots(body, scan);
+                collect_expr_roots(iterable, state, mode);
+                collect_inline_item_roots(body, state, mode);
             },
             // A slot marker references no actors; fills carry the slotted items.
-            InlineItem::Expr(expr, _) => collect_expr_roots(expr, scan),
-            InlineItem::ComponentBody(body) => collect_stmt_roots(body, scan),
+            InlineItem::Expr(expr, _) => collect_expr_roots(expr, state, mode),
+            InlineItem::ComponentBody(body) => collect_stmt_roots(body, state, mode),
             InlineItem::SlotMarker => {},
             InlineItem::SlotFill { items, .. } => {
-                collect_inline_item_roots(items, scan);
+                collect_inline_item_roots(items, state, mode);
             },
         }
     }
 }
 
-fn collect_stmt_roots(stmts: &[Stmt], scan: &mut ReferenceScan) {
+fn collect_stmt_roots(stmts: &[Stmt], state: &mut ScanState, mode: WalkMode) {
     for stmt in stmts {
-        match stmt {
-            Stmt::LetDecl { value, .. } => collect_expr_roots(value, scan),
-            Stmt::ActorDecl {
-                array_index,
-                positional_args,
-                props,
-                modifiers,
-                children,
-                ..
-            } => {
-                if let Some(index) = array_index {
-                    collect_expr_roots(index, scan);
-                }
-                for arg in positional_args {
-                    collect_expr_roots(&arg.value, scan);
-                }
-                collect_property_roots(props, scan);
-                for modifier in modifiers {
-                    collect_expr_roots(&modifier.value, scan);
-                }
-                collect_inline_item_roots(children, scan);
+        collect_single_stmt_roots(stmt, state, mode);
+    }
+}
+
+fn collect_single_stmt_roots(stmt: &Stmt, state: &mut ScanState, mode: WalkMode) {
+    match stmt {
+        Stmt::LetDecl { value, .. } => collect_expr_roots(
+            value,
+            state,
+            WalkMode {
+                in_frame_expr: mode.in_frame_expr,
+                can_alias_actor: true,
+                suppress_frame_wildcard: false,
             },
-            // Type aliases, imports, and comments carry no expressions that
-            // resolve against actor tracks.
-            Stmt::TypeAlias { .. }
-            | Stmt::PublicProp { .. }
-            | Stmt::Import { .. }
-            | Stmt::Comment(..) => {},
-            Stmt::Keyframe {
-                time,
-                modifiers,
-                body,
-                ..
+        ),
+        Stmt::ActorDecl {
+            array_index,
+            positional_args,
+            props,
+            modifiers,
+            children,
+            ..
+        } => {
+            if let Some(index) = array_index {
+                collect_expr_roots(index, state, mode.without_alias());
             }
-            | Stmt::RelativeKeyframe {
-                offset: time,
-                modifiers,
-                body,
-                ..
-            } => {
-                if let animatix_syntax::ast::Time::Expression(expr) = time {
-                    collect_expr_roots(expr, scan);
-                }
-                for modifier in modifiers {
-                    collect_expr_roots(&modifier.value, scan);
-                }
-                collect_stmt_roots(body, scan);
-            },
-            Stmt::RelativeEndKeyframe {
-                offset,
-                modifiers,
-                body,
-                ..
-            } => {
-                if let Some(animatix_syntax::ast::Time::Expression(expr)) = offset {
-                    collect_expr_roots(expr, scan);
-                }
-                for modifier in modifiers {
-                    collect_expr_roots(&modifier.value, scan);
-                }
-                collect_stmt_roots(body, scan);
-            },
-            Stmt::Assignment {
-                target,
-                property,
-                value,
-                modifiers,
-                ..
-            } => {
-                collect_target_roots(target, scan);
-                if target.is_empty() && !property.is_empty() {
-                    scan.roots.insert(normalize_root(property));
-                }
-                collect_expr_roots(value, scan);
-                for modifier in modifiers {
-                    collect_expr_roots(&modifier.value, scan);
-                }
-            },
-            Stmt::Sequence { body, .. } | Stmt::Always { body, .. } => {
-                collect_stmt_roots(body, scan);
-            },
-            Stmt::Stagger {
-                modifiers, body, ..
-            } => {
-                for modifier in modifiers {
-                    collect_expr_roots(&modifier.value, scan);
-                }
-                collect_stmt_roots(body, scan);
-            },
-            Stmt::ReactiveBinding {
-                target,
-                property: _,
-                value,
-                value_span: _,
-                span: _,
-            } => {
-                collect_target_roots(target, scan);
-                collect_expr_roots(value, scan);
-            },
-            Stmt::Conditional {
-                condition,
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                collect_expr_roots(condition, scan);
-                collect_stmt_roots(then_branch, scan);
-                if let Some(else_branch) = else_branch {
-                    collect_stmt_roots(else_branch, scan);
-                }
-            },
-            Stmt::Match {
-                scrutinee, arms, ..
-            } => {
-                collect_expr_roots(scrutinee, scan);
-                for (_, body) in arms {
-                    collect_stmt_roots(body, scan);
-                }
-            },
-            Stmt::ForLoop {
-                iterable,
-                body,
-                modifiers,
-                ..
-            } => {
-                collect_expr_roots(iterable, scan);
-                for modifier in modifiers {
-                    collect_expr_roots(&modifier.value, scan);
-                }
-                collect_stmt_roots(body, scan);
-            },
-            Stmt::ComponentDef(def, _) => collect_stmt_roots(&def.body, scan),
-            Stmt::FnDecl { body, .. } => collect_stmt_roots(body, scan),
-            Stmt::Block { body, .. } => collect_stmt_roots(body, scan),
-            Stmt::Return { value, .. } => {
-                if let Some(value) = value {
-                    collect_expr_roots(value, scan);
-                }
-            },
-            Stmt::Expr {
-                expr, modifiers, ..
-            } => {
-                collect_expr_roots(expr, scan);
-                for modifier in modifiers {
-                    collect_expr_roots(&modifier.value, scan);
-                }
-            },
-            Stmt::Config { settings, .. } => collect_property_roots(settings, scan),
-            Stmt::Scene { config, body, .. } => {
-                collect_property_roots(config, scan);
-                collect_stmt_roots(body, scan);
-            },
-            // Play transitions and step pause markers carry no actor tracks.
-            Stmt::Play { .. } | Stmt::Step { .. } => {},
+            for arg in positional_args {
+                collect_expr_roots(&arg.value, state, mode);
+            }
+            collect_property_roots(props, state, mode);
+            for modifier in modifiers {
+                collect_expr_roots(&modifier.value, state, mode);
+            }
+            collect_inline_item_roots(children, state, mode);
+        },
+        // Type aliases, imports, and comments carry no expressions that
+        // resolve against actor tracks.
+        Stmt::TypeAlias { .. }
+        | Stmt::PublicProp { .. }
+        | Stmt::Import { .. }
+        | Stmt::Comment(..) => {},
+        Stmt::Keyframe {
+            time,
+            modifiers,
+            body,
+            ..
         }
+        | Stmt::RelativeKeyframe {
+            offset: time,
+            modifiers,
+            body,
+            ..
+        } => {
+            if let animatix_syntax::ast::Time::Expression(expr) = time {
+                collect_expr_roots(expr, state, mode.without_alias());
+            }
+            for modifier in modifiers {
+                collect_expr_roots(&modifier.value, state, mode);
+            }
+            collect_stmt_roots(body, state, mode);
+        },
+        Stmt::RelativeEndKeyframe {
+            offset,
+            modifiers,
+            body,
+            ..
+        } => {
+            if let Some(animatix_syntax::ast::Time::Expression(expr)) = offset {
+                collect_expr_roots(expr, state, mode.without_alias());
+            }
+            for modifier in modifiers {
+                collect_expr_roots(&modifier.value, state, mode);
+            }
+            collect_stmt_roots(body, state, mode);
+        },
+        Stmt::Assignment {
+            target,
+            property,
+            value,
+            modifiers,
+            ..
+        } => {
+            collect_target_roots(target, state);
+            if target.is_empty() && !property.is_empty() {
+                state.scan.roots.insert(normalize_root(property));
+            }
+            collect_expr_roots(
+                value,
+                state,
+                WalkMode {
+                    in_frame_expr: mode.in_frame_expr,
+                    can_alias_actor: true,
+                    suppress_frame_wildcard: false,
+                },
+            );
+            for modifier in modifiers {
+                collect_expr_roots(&modifier.value, state, mode);
+            }
+        },
+        Stmt::Sequence { body, .. } | Stmt::Block { body, .. } => {
+            collect_stmt_roots(body, state, mode)
+        },
+        Stmt::Always { body, .. } => collect_stmt_roots(body, state, WalkMode::FRAME),
+        Stmt::Stagger {
+            modifiers, body, ..
+        } => {
+            for modifier in modifiers {
+                collect_expr_roots(&modifier.value, state, mode);
+            }
+            collect_stmt_roots(body, state, mode);
+        },
+        Stmt::ReactiveBinding { target, value, .. } => {
+            collect_target_roots(target, state);
+            collect_expr_roots(value, state, WalkMode::FRAME);
+        },
+        Stmt::Conditional {
+            condition,
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            collect_expr_roots(condition, state, mode.without_alias());
+            collect_stmt_roots(then_branch, state, mode);
+            if let Some(else_branch) = else_branch {
+                collect_stmt_roots(else_branch, state, mode);
+            }
+        },
+        Stmt::Match {
+            scrutinee, arms, ..
+        } => {
+            collect_expr_roots(scrutinee, state, mode.without_alias());
+            for (_, body) in arms {
+                collect_stmt_roots(body, state, mode);
+            }
+        },
+        Stmt::ForLoop {
+            iterable,
+            body,
+            modifiers,
+            ..
+        } => {
+            collect_expr_roots(iterable, state, mode);
+            for modifier in modifiers {
+                collect_expr_roots(&modifier.value, state, mode);
+            }
+            collect_stmt_roots(body, state, mode);
+        },
+        Stmt::ComponentDef(def, _) => {
+            let prev = state.in_component_def;
+            state.in_component_def = true;
+            collect_stmt_roots(&def.body, state, WalkMode::BUILD);
+            state.in_component_def = prev;
+        },
+        Stmt::FnDecl { name, body, .. } => {
+            if !state.in_component_def {
+                state.declared_fns.insert(name.clone());
+            }
+            let prev = state.current_fn.replace(FnFrameEffect::default());
+            collect_stmt_roots(body, state, WalkMode::ALIAS);
+            if let Some(effect) = state.current_fn.take() {
+                if state.in_component_def {
+                    state.method_effects.push(effect);
+                } else {
+                    state.fn_effects.insert(name.clone(), effect);
+                }
+            }
+            state.current_fn = prev;
+        },
+        Stmt::Return {
+            value: Some(value), ..
+        } => collect_expr_roots(
+            value,
+            state,
+            WalkMode {
+                in_frame_expr: mode.in_frame_expr,
+                can_alias_actor: true,
+                suppress_frame_wildcard: false,
+            },
+        ),
+        Stmt::Return { value: None, .. } | Stmt::Play { .. } | Stmt::Step { .. } => {},
+        Stmt::Expr {
+            expr, modifiers, ..
+        } => {
+            collect_expr_roots(expr, state, mode);
+            for modifier in modifiers {
+                collect_expr_roots(&modifier.value, state, mode);
+            }
+        },
+        Stmt::Config { settings, .. } => collect_property_roots(settings, state, mode),
+        Stmt::Scene { config, body, .. } => {
+            collect_property_roots(config, state, mode);
+            collect_stmt_roots(body, state, mode);
+        },
     }
 }
 
@@ -430,15 +725,15 @@ fn collect_stmt_roots(stmts: &[Stmt], scan: &mut ReferenceScan) {
 /// whether `scene.stats.*` was referenced, whether `is_animating` was used,
 /// and selective per-actor property access mappings.
 pub(crate) fn scan_references(stmts: &[Stmt]) -> ReferenceScan {
-    let mut scan = ReferenceScan::default();
-    collect_stmt_roots(stmts, &mut scan);
-    scan
+    let mut state = ScanState::default();
+    collect_stmt_roots(stmts, &mut state, WalkMode::BUILD);
+    state.finish()
 }
 
 pub(super) fn scan_inline_references(items: &[InlineItem]) -> ReferenceScan {
-    let mut scan = ReferenceScan::default();
-    collect_inline_item_roots(items, &mut scan);
-    scan
+    let mut state = ScanState::default();
+    collect_inline_item_roots(items, &mut state, WalkMode::BUILD);
+    state.finish()
 }
 
 impl crate::timeline::Timeline {
@@ -455,6 +750,8 @@ impl crate::timeline::Timeline {
         self.stats_used |= scan.stats_used;
         self.is_animating_used |= scan.is_animating_used;
         self.wildcard_actors.extend(scan.wildcard_actors);
+        self.frame_wildcard_actors.extend(scan.frame_wildcard_actors);
+        self.has_opaque_frame_calls |= scan.has_opaque_frame_calls;
         for (label, properties) in scan.referenced_properties {
             self.referenced_properties.entry(label).or_default().extend(properties);
         }
@@ -468,217 +765,5 @@ pub(crate) fn collect_referenced_roots(stmts: &[Stmt]) -> HashSet<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn roots_of(source: &str) -> HashSet<String> {
-        let (stmts, _) = animatix_syntax::parser::parse_source(source);
-        collect_referenced_roots(&stmts.expect("test fixture should parse"))
-    }
-
-    #[test]
-    fn cross_actor_references_are_collected() {
-        let roots = roots_of(
-            r#"
-#0s
-pulse: Rect, size: (120, 120), at: (280, 390)
-echo: Ellipse, size: (40, 40), at: pulse.at
-
-always {
-  echo.size = (pulse.size.x / 3, pulse.size.y / 3)
-}
-"#,
-        );
-        assert!(roots.contains("pulse"), "referenced actor must be collected");
-        assert!(roots.contains("echo"), "assignment target must be collected");
-    }
-
-    #[test]
-    fn unreferenced_actors_are_not_collected() {
-        let roots = roots_of(
-            r#"
-#0s
-a: Rect, size: (100, 100), at: (200, 200)
-b: Ellipse, size: (50, 50), at: (600, 300)
-"#,
-        );
-        // Declarations themselves do not make an actor referenced; only
-        // expressions naming them do.
-        assert!(!roots.contains("a"), "literal-only declarations add no roots");
-        assert!(!roots.contains("b"));
-    }
-
-    #[test]
-    fn action_targets_and_closures_are_collected() {
-        let roots = roots_of(
-            r#"
-#0s
-btn: Rect, size: (80, 80)
-plot1: Plot, func: (x) => sin(x * gain)
-
-#1s
-move(btn, to: (400, 300), duration: 500ms)
-"#,
-        );
-        assert!(roots.contains("btn"), "action targets are actor references");
-        // Closure bodies are walked; `gain` may or may not be an actor but
-        // collecting it is the safe direction.
-        assert!(roots.contains("gain"));
-    }
-
-    #[test]
-    fn selective_property_scan_tracks_properties_and_animating_state() {
-        let (stmts, _) = animatix_syntax::parser::parse_source(
-            r#"
-#0s
-pulse: Rect, size: (120, 120), at: (280, 390)
-echo: Ellipse, size: (40, 40), at: pulse.at
-
-always {
-  echo.size = (pulse.size.x / 3, pulse.size.y / 3)
-}
-"#,
-        );
-        let scan = scan_references(&stmts.unwrap());
-        assert!(!scan.is_animating_used);
-        let pulse_props = scan.referenced_properties.get("pulse").unwrap();
-        assert!(pulse_props.contains("size"));
-        assert!(pulse_props.contains("at"));
-        // Never referenced properties should not be present
-        assert!(!pulse_props.contains("color"));
-        assert!(!pulse_props.contains("opacity"));
-        // echo is only an assignment target, not read in expressions
-        assert!(!scan.referenced_properties.contains_key("echo"));
-    }
-
-    #[test]
-    fn is_animating_and_ref_are_detected() {
-        let (stmts, _) = animatix_syntax::parser::parse_source(
-            r#"
-#0s
-box: Rect, size: (80, 40), at: (100, 100)
-always {
-  let moving = is_animating(&box.at)
-}
-"#,
-        );
-        let scan = scan_references(&stmts.unwrap());
-        assert!(scan.is_animating_used);
-        let box_props = scan.referenced_properties.get("box").unwrap();
-        assert!(box_props.contains("at"));
-    }
-}
-
-#[cfg(test)]
-mod direct_read_tests {
-    use super::*;
-
-    #[test]
-    fn full_scene_lookup_preserves_direct_receivers_for_opaque_consumers() {
-        let (ast, errors) = animatix_syntax::parser::parse_source(
-            "let value = sample.rotation\nlet handle = other\nlet call = method_target.rotation()",
-        );
-        assert!(errors.is_empty());
-        let scan = scan_references(&ast.unwrap());
-        assert!(scan.referenced_properties["sample"].contains("rotation"));
-        assert!(scan.wildcard_actors.contains("sample"));
-        assert!(scan.wildcard_actors.contains("other"));
-        assert!(scan.wildcard_actors.contains("method_target"));
-    }
-}
-
-#[cfg(test)]
-mod lookup_visibility_tests {
-    use crate::extension_context::{
-        CallableDescriptor, CallablePhase, CallableType, ExtensionContext,
-    };
-    use crate::timeline::{Timeline, Value};
-
-    #[test]
-    fn misspelled_receiver_suggests_a_property_not_explicitly_read() {
-        let (ast, errors) = animatix_syntax::parser::parse_source(
-            "#0s\ngauge: Rect, rotation: 0.75\nseen: Rect, opacity: gauge.opacity\nout: Rect, stroke_width: guage.rotation",
-        );
-        assert!(errors.is_empty());
-        let report = Timeline::build_with_diagnostics(&ast.unwrap(), &Default::default());
-        assert!(
-            report
-                .diagnostics
-                .iter()
-                .any(|d| d.message.contains("Did you mean 'gauge.rotation'?"))
-        );
-    }
-
-    #[test]
-    fn registered_callable_can_read_other_properties_of_a_referenced_actor() {
-        let (ast, errors) = animatix_syntax::parser::parse_source(
-            "#0s\ngauge: Rect, rotation: 0.75\nseen: Rect, opacity: gauge.opacity\nout: Rect, rotation: test::angle()",
-        );
-        assert!(errors.is_empty());
-        let mut ctx = ExtensionContext::new();
-        ctx.register_callable(
-            CallableDescriptor {
-                namespace: "test".into(),
-                name: "angle".into(),
-                params: vec![],
-                return_type: CallableType::Num,
-                phase: CallablePhase::Build,
-                help: "Read the gauge rotation".into(),
-                category: "Test".into(),
-            },
-            |_, env| Ok(env.get("gauge.rotation").unwrap_or(Value::Num(-1.0))),
-        )
-        .unwrap();
-        let report = Timeline::build_with_context(&ast.unwrap(), &Default::default(), ctx.into());
-        assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
-        let id = report.output.get_entity_id("out").unwrap();
-        let field = crate::timeline::property_registry::lookup_property("rotation").unwrap();
-        assert_eq!(
-            report.output.world().read_property_value_or_default(id, field, 0),
-            crate::timeline::PropertyValue::F32(0.75),
-        );
-    }
-
-    #[test]
-    fn host_merge_and_stdlib_reload_preserve_build_binding_precedence() {
-        use crate::timeline::{Environment, env::EnvMap, load_standard_library};
-        let (ast, errors) = animatix_syntax::parser::parse_source(
-            "#0s\nsample: Rect, rotation: test::scope()\ngauge: Rect\nsin: Rect",
-        );
-        assert!(errors.is_empty());
-        let mut ctx = ExtensionContext::new();
-        ctx.register_callable(
-            CallableDescriptor {
-                namespace: "test".into(),
-                name: "scope".into(),
-                params: vec![],
-                return_type: CallableType::Num,
-                phase: CallablePhase::Build,
-                category: "Test".into(),
-                help: "Check the public environment of a host callback".into(),
-            },
-            |_, env| {
-                let mut base = EnvMap::default();
-                base.insert("gauge".into(), Value::Num(-1.0));
-                let mut merged = env.clone();
-                merged.extend_from(&Environment::with_base(base.into()));
-                assert!(matches!(merged.get("gauge"), Some(Value::ActorRef(_))));
-
-                let mut reloaded = env.clone();
-                assert!(matches!(reloaded.get("sin"), Some(Value::ActorRef(_))));
-                load_standard_library(&mut reloaded);
-                assert!(matches!(reloaded.get("sin"), Some(Value::NativeFn(_))));
-                Ok(Value::Num(0.75))
-            },
-        )
-        .unwrap();
-        let report = Timeline::build_with_context(&ast.unwrap(), &Default::default(), ctx.into());
-        assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
-        let id = report.output.get_entity_id("sample").unwrap();
-        let field = crate::timeline::property_registry::lookup_property("rotation").unwrap();
-        assert_eq!(
-            report.output.world().read_property_value_or_default(id, field, 0),
-            crate::timeline::PropertyValue::F32(0.75)
-        );
-    }
-}
+#[path = "referenced_roots_tests.rs"]
+mod tests;

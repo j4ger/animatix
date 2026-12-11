@@ -63,6 +63,18 @@ class PerfPolicyTests(unittest.TestCase):
         rule = policy_module.role_for(self.policy, "filtered_frame_env__60_fixed_reads")
         self.assertEqual(rule["role"], "frame")
 
+    def test_storage_rows_are_signal_only(self):
+        for group in ("build_only", "parse_and_build", "clone", "evaluate"):
+            for count in (70, 200, 1000):
+                row = f"storage_{group}__{count}"
+                self.assertEqual(policy_module.role_for(self.policy, row)["role"], "signal_only")
+        self.assertEqual(
+            policy_module.role_for(self.policy, "storage_mutate__1000")["role"],
+            "signal_only",
+        )
+        with self.assertRaises(ValueError):
+            policy_module.role_for(self.policy, "storage_mutate__70")
+
     def test_small_diagnostics_change_is_informational(self):
         base = self.estimate("b.json", 560, 559, 561)
         current = self.estimate("c.json", 617, 616, 618)

@@ -24,7 +24,7 @@ impl Timeline {
             _ => None,
         };
         if let Some(label) = label {
-            self.world.geometry_mut(id).mask_clip = Some(MaskClip { label, id: None });
+            self.world.geometry_mut(id).mask_clip = Some(Box::new(MaskClip { label, id: None }));
         } else {
             diagnostics.push(
                 Diagnostic::error(

@@ -10,7 +10,7 @@ use spatial_grid::SpatialGrid;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-use animatix::scene::{Draw, FaceArtwork, Scene, SpatialLayer, SpatialShape};
+use animatix::scene::{Draw, DrawBrush, FaceArtwork, Scene, SpatialLayer, SpatialShape};
 use animatix_core::error::RenderError;
 use glifo::Glyph as GpuGlyph;
 use kurbo::{Affine, Rect};
@@ -209,21 +209,15 @@ impl RasterGpu {
                         slot += 1;
                         (spatial.view, spatial.rect, Affine::IDENTITY, true)
                     },
-                    Draw::Sampled {
-                        scene,
-                        alternative,
-                        rect,
-                        extent,
-                        transform,
-                    } => {
+                    Draw::Sampled(sampled) => {
                         let view = self.render_sampled(
-                            scene,
-                            alternative.as_ref(),
-                            *rect,
-                            *extent,
+                            &sampled.scene,
+                            sampled.alternative.as_ref(),
+                            sampled.rect,
+                            sampled.extent,
                             external,
                         )?;
-                        (view, *rect, *transform, false)
+                        (view, sampled.rect, sampled.transform, false)
                     },
                     draw => {
                         resolved.push(draw.clone());
@@ -315,7 +309,7 @@ impl RasterGpu {
     fn render_sampled(
         &mut self,
         scene: &Scene,
-        alternative: Option<&(Arc<Scene>, f32)>,
+        alternative: Option<&(Scene, f32)>,
         rect: Rect,
         [width, height]: [u32; 2],
         external: Option<&ExternalTextures>,
@@ -530,7 +524,15 @@ fn encode_draws_to_scene(
             } => {
                 scene.set_transform(raster * *transform);
                 scene.set_fill_rule(*rule);
-                set_brush(scene, brush, *brush_transform, device, queue, bindings, image_views)?;
+                set_brush(
+                    scene,
+                    brush,
+                    brush_transform.as_deref().copied(),
+                    device,
+                    queue,
+                    bindings,
+                    image_views,
+                )?;
                 scene.fill_path(path);
             },
             Draw::Stroke {
@@ -541,8 +543,16 @@ fn encode_draws_to_scene(
                 brush_transform,
             } => {
                 scene.set_transform(raster * *transform);
-                scene.set_stroke(style.clone());
-                set_brush(scene, brush, *brush_transform, device, queue, bindings, image_views)?;
+                scene.set_stroke(style.to_kurbo());
+                set_brush(
+                    scene,
+                    brush,
+                    brush_transform.as_deref().copied(),
+                    device,
+                    queue,
+                    bindings,
+                    image_views,
+                )?;
                 scene.stroke_path(path);
             },
             Draw::Push {
@@ -585,28 +595,19 @@ fn encode_draws_to_scene(
                 scene.set_paint(*color);
                 scene.fill_blurred_rounded_rect_in(clip, rect, *corner, *std_dev, false);
             },
-            Draw::Glyphs {
-                font,
-                size,
-                transform,
-                glyph_transform,
-                coords,
-                glyphs,
-                hint,
-                color,
-            } => {
-                scene.set_transform(raster * *transform);
+            Draw::Glyphs(glyph_run) => {
+                scene.set_transform(raster * glyph_run.transform);
                 scene.reset_paint_transform();
-                scene.set_paint(*color);
+                scene.set_paint(glyph_run.color);
                 let mut run = scene
-                    .glyph_run(resources, font)
-                    .font_size(*size)
-                    .normalized_coords(coords)
-                    .hint(*hint);
-                if let Some(transform) = glyph_transform {
-                    run = run.glyph_transform(*transform);
+                    .glyph_run(resources, &glyph_run.font)
+                    .font_size(glyph_run.size)
+                    .normalized_coords(&glyph_run.coords)
+                    .hint(glyph_run.hint);
+                if let Some(transform) = glyph_run.glyph_transform {
+                    run = run.glyph_transform(transform);
                 }
-                run.fill_glyphs(glyphs.iter().map(|glyph| GpuGlyph {
+                run.fill_glyphs(glyph_run.glyphs.iter().map(|glyph| GpuGlyph {
                     id: glyph.id,
                     x: glyph.x,
                     y: glyph.y,
@@ -672,7 +673,7 @@ fn encode_draws_to_scene(
 
 fn set_brush(
     scene: &mut GpuScene,
-    brush: &Brush,
+    brush: &DrawBrush,
     transform: Option<Affine>,
     device: &Device,
     queue: &Queue,
@@ -681,11 +682,14 @@ fn set_brush(
 ) -> Result<(), RenderError> {
     scene.set_paint_transform(transform.unwrap_or(Affine::IDENTITY));
     match brush {
-        Brush::Solid(color) => scene.set_paint(*color),
-        Brush::Gradient(gradient) => scene.set_paint(gradient.clone()),
-        Brush::Image(brush) => {
-            let image = bind_image(device, queue, brush, bindings, image_views)?;
-            scene.set_paint(image);
+        DrawBrush::Solid(color) => scene.set_paint(*color),
+        DrawBrush::Complex(inner) => match &**inner {
+            Brush::Solid(color) => scene.set_paint(*color),
+            Brush::Gradient(gradient) => scene.set_paint(gradient.clone()),
+            Brush::Image(brush) => {
+                let image = bind_image(device, queue, brush, bindings, image_views)?;
+                scene.set_paint(image);
+            },
         },
     }
     Ok(())

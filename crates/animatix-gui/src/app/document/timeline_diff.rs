@@ -165,8 +165,21 @@ fn lane_keyframe_times(
     field: ActorField,
 ) -> Vec<u64> {
     use animatix::timeline::Interpolate;
-    fn times<T: Interpolate>(opt: &Option<animatix::timeline::PropertyTrack<T>>) -> Vec<u64> {
-        opt.as_ref()
+    trait OptTrack<T> {
+        fn as_track(&self) -> Option<&animatix::timeline::PropertyTrack<T>>;
+    }
+    impl<T> OptTrack<T> for Option<animatix::timeline::PropertyTrack<T>> {
+        fn as_track(&self) -> Option<&animatix::timeline::PropertyTrack<T>> {
+            self.as_ref()
+        }
+    }
+    impl<T> OptTrack<T> for Option<Box<animatix::timeline::PropertyTrack<T>>> {
+        fn as_track(&self) -> Option<&animatix::timeline::PropertyTrack<T>> {
+            self.as_deref()
+        }
+    }
+    fn times<T: Interpolate>(opt: &impl OptTrack<T>) -> Vec<u64> {
+        opt.as_track()
             .map(|pt| pt.keyframes().keys().copied().collect())
             .unwrap_or_default()
     }

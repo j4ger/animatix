@@ -1,7 +1,7 @@
 //! Shared sampling helpers for compound property assignments.
 
 use crate::easing::Easing;
-use crate::timeline::property_track::{PropertyTrack, TrackAccessor};
+use crate::timeline::property_track::TrackAccessor;
 use crate::timeline::utils::yoyo_schedule;
 
 /// Write a `yoyo` round trip onto a property track.
@@ -9,8 +9,8 @@ use crate::timeline::utils::yoyo_schedule;
 /// Base at `t_start_ms`, target at the peak, an optional plateau at the target,
 /// then base again at `t_end_ms` with the mirrored easing. `duration_ms` is the
 /// full round-trip total, so the cursor advances by `t_end_ms - t_start_ms`.
-pub(super) fn write_yoyo_track<T: crate::timeline::Interpolate>(
-    track: &mut Option<PropertyTrack<T>>,
+pub(super) fn write_yoyo_track<T: crate::timeline::Interpolate, A: TrackAccessor<T> + ?Sized>(
+    track: &mut A,
     default: T,
     base: T,
     target: T,

@@ -53,8 +53,12 @@ impl TextFrameValues {
     }
 }
 
-fn track_changes<T: PartialEq>(track: &Option<crate::timeline::PropertyTrack<T>>) -> bool {
-    let Some(track) = track else { return false };
+fn track_changes<T: PartialEq, S: crate::timeline::animation_track::bundle::TrackSlot<T>>(
+    track: &S,
+) -> bool {
+    let Some(track) = track.track() else {
+        return false;
+    };
     let mut values = track.keyframes_raw().values();
     values.next().is_some_and(|(first, _)| values.any(|(value, _)| value != first))
 }

@@ -22,32 +22,32 @@ pub struct StyleTracks {
     /// Stroke color in RGBA.
     pub stroke_color: Option<PropertyTrack<[f32; 4]>>,
     /// Optional model-space hidden-line color; absence disables the overlay.
-    pub hidden_stroke: Option<PropertyTrack<[f32; 4]>>,
+    pub hidden_stroke: Option<Box<PropertyTrack<[f32; 4]>>>,
     /// Stroke draw progress (0-1).
-    pub stroke_progress: Option<PropertyTrack<f32>>,
+    pub stroke_progress: Option<Box<PropertyTrack<f32>>>,
     /// Fill opacity multiplier.
-    pub fill_opacity: Option<PropertyTrack<f32>>,
+    pub fill_opacity: Option<Box<PropertyTrack<f32>>>,
     /// Stroke line cap (0=Butt, 1=Round, 2=Square).
-    pub line_cap: Option<PropertyTrack<u32>>,
+    pub line_cap: Option<Box<PropertyTrack<u32>>>,
     /// Stroke line join (0=Miter, 1=Round, 2=Bevel).
-    pub line_join: Option<PropertyTrack<u32>>,
+    pub line_join: Option<Box<PropertyTrack<u32>>>,
     /// Stroke dash pattern (alternating segment/gap lengths in scene pixels;
     /// empty = solid stroke).
-    pub dash_pattern: Option<PropertyTrack<Vec<f32>>>,
+    pub dash_pattern: Option<Box<PropertyTrack<Vec<f32>>>>,
     /// Phase offset into the dash pattern (animatable: marching ants).
-    pub dash_offset: Option<PropertyTrack<f32>>,
+    pub dash_offset: Option<Box<PropertyTrack<f32>>>,
     /// Compositing blend mode for the node's subtree; "normal" = source-over.
-    pub blend: Option<PropertyTrack<String>>,
+    pub blend: Option<Box<PropertyTrack<String>>>,
     /// Fill paint that ramps between colors, overriding `color`'s fill.
-    pub fill_gradient: Option<PropertyTrack<GradientSpec>>,
+    pub fill_gradient: Option<Box<PropertyTrack<GradientSpec>>>,
     /// Stroke paint that ramps between colors, overriding `stroke_color`.
-    pub stroke_gradient: Option<PropertyTrack<GradientSpec>>,
+    pub stroke_gradient: Option<Box<PropertyTrack<GradientSpec>>>,
     /// How a gradient behaves past its end stops ("pad", "repeat", "reflect").
-    pub gradient_extend: Option<PropertyTrack<String>>,
+    pub gradient_extend: Option<Box<PropertyTrack<String>>>,
     /// Color space a gradient ramps through ("oklab", "srgb").
-    pub gradient_space: Option<PropertyTrack<String>>,
+    pub gradient_space: Option<Box<PropertyTrack<String>>>,
     /// Path morphing options.
-    pub morph_options: Option<PropertyTrack<MorphOptions>>,
+    pub morph_options: Option<Box<PropertyTrack<MorphOptions>>>,
 }
 
 // every animated track field must be listed here

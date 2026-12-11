@@ -445,17 +445,17 @@ pub struct GeometryTracks {
     /// Position track (x, y).
     pub position: Option<PropertyTrack<[f32; 2]>>,
     /// Motion offset applied after layout.
-    pub motion_offset: Option<PropertyTrack<[f32; 2]>>,
+    pub motion_offset: Option<Box<PropertyTrack<[f32; 2]>>>,
     /// Rotation angle in radians.
     pub rotation: Option<PropertyTrack<f32>>,
     /// Scale factor.
     pub scale: Option<PropertyTrack<f32>>,
     /// 2×3 affine transform matrix.
-    pub transform: Option<PropertyTrack<[f32; 6]>>,
+    pub transform: Option<Box<PropertyTrack<[f32; 6]>>>,
     /// Whether the actor is layout-managed or manually placed.
-    pub placement_mode: Option<PropertyTrack<PlacementMode>>,
+    pub placement_mode: Option<Box<PropertyTrack<PlacementMode>>>,
     /// Position binding strategy.
-    pub position_binding: Option<PropertyTrack<PositionBinding>>,
+    pub position_binding: Option<Box<PropertyTrack<PositionBinding>>>,
     /// Width and height.
     pub size: Option<PropertyTrack<[f32; 2]>>,
     /// Size allocated by the layout system.
@@ -463,38 +463,38 @@ pub struct GeometryTracks {
     /// Size specification for percentage/auto/fill sizing (non-animated, set at build time).
     pub size_spec: Option<crate::timeline::taffy_layout::ChildSizeSpec>,
     /// Minimum width constraint.
-    pub min_width: Option<PropertyTrack<f32>>,
+    pub min_width: Option<Box<PropertyTrack<f32>>>,
     /// Minimum height constraint.
-    pub min_height: Option<PropertyTrack<f32>>,
+    pub min_height: Option<Box<PropertyTrack<f32>>>,
     /// Maximum width constraint for layout items (`max_item_width`).
     ///
     /// Distinct from `max_width`, which is the text wrap width.
-    pub max_item_width: Option<PropertyTrack<f32>>,
+    pub max_item_width: Option<Box<PropertyTrack<f32>>>,
     /// Maximum height constraint.
-    pub max_height: Option<PropertyTrack<f32>>,
+    pub max_height: Option<Box<PropertyTrack<f32>>>,
     /// Label position offset for callout annotations.
-    pub label_at: Option<PropertyTrack<[f32; 2]>>,
+    pub label_at: Option<Box<PropertyTrack<[f32; 2]>>>,
     /// Target actor path for targeted callout mode.
-    pub callout_target: Option<PropertyTrack<String>>,
+    pub callout_target: Option<Box<PropertyTrack<String>>>,
     /// Placement hint for targeted callout.
-    pub callout_place: Option<PropertyTrack<CalloutPlace>>,
+    pub callout_place: Option<Box<PropertyTrack<CalloutPlace>>>,
     /// Standoff distance between callout tip and target.
-    pub callout_standoff: Option<PropertyTrack<f32>>,
+    pub callout_standoff: Option<Box<PropertyTrack<f32>>>,
     /// Offset applied to the callout anchor on the target side.
-    pub callout_to_offset: Option<PropertyTrack<[f32; 2]>>,
+    pub callout_to_offset: Option<Box<PropertyTrack<[f32; 2]>>>,
     /// Connector start endpoint (actor anchor or coordinate point).
-    pub connector_from: Option<PropertyTrack<ConnectorEndpoint>>,
+    pub connector_from: Option<Box<PropertyTrack<ConnectorEndpoint>>>,
     /// Connector end endpoint (actor anchor or coordinate point).
-    pub connector_to: Option<PropertyTrack<ConnectorEndpoint>>,
+    pub connector_to: Option<Box<PropertyTrack<ConnectorEndpoint>>>,
     /// Connector routing strategy (Elbow, LBend, Straight).
-    pub connector_routing: Option<PropertyTrack<ConnectorRouting>>,
+    pub connector_routing: Option<Box<PropertyTrack<ConnectorRouting>>>,
     /// Connector arrowhead toggle.
-    pub connector_arrow: Option<PropertyTrack<bool>>,
+    pub connector_arrow: Option<Box<PropertyTrack<bool>>>,
     /// Audio playback volume track.
-    pub volume: Option<PropertyTrack<f32>>,
+    pub volume: Option<Box<PropertyTrack<f32>>>,
     /// Explicit direct child providing a Mask's clip geometry.
     #[cfg_attr(feature = "serde", serde(default))]
-    pub mask_clip: Option<MaskClip>,
+    pub mask_clip: Option<Box<MaskClip>>,
     /// A Group composites its own inherited opacity once for its whole subtree.
     #[cfg_attr(feature = "serde", serde(default))]
     pub isolate_opacity: bool,

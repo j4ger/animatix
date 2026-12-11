@@ -198,7 +198,7 @@ fn particle_geometry(tl: &Timeline, t: f64) -> Vec<kurbo::BezPath> {
             Draw::Fill {
                 path, transform, ..
             } if path.elements().iter().any(|el| matches!(el, kurbo::PathEl::CurveTo(..))) => {
-                Some(*transform * path.clone())
+                Some(*transform * &**path)
             },
             _ => None,
         })
@@ -495,7 +495,7 @@ fn custom_shape_scrub_benchmark() {
 fn appearance(
     timeline: &Timeline,
     time: f64,
-) -> Vec<(kurbo::BezPath, kurbo::Affine, peniko::Brush)> {
+) -> Vec<(kurbo::BezPath, kurbo::Affine, crate::scene::DrawBrush)> {
     timeline
         .evaluate(time, DIMS)
         .into_draws()
@@ -513,7 +513,7 @@ fn appearance(
                 transform,
                 brush,
                 ..
-            } => Some((path, transform, brush)),
+            } => Some(((*path).clone(), transform, brush)),
             _ => None,
         })
         .collect()

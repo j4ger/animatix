@@ -46,26 +46,26 @@ pub struct TextTracks {
     /// Font size in points.
     pub font_size: Option<PropertyTrack<f32>>,
     /// Font weight (100-900).
-    pub font_weight: Option<PropertyTrack<f32>>,
+    pub font_weight: Option<Box<PropertyTrack<f32>>>,
     /// Font style ("normal" | "italic").
-    pub font_style: Option<PropertyTrack<String>>,
+    pub font_style: Option<Box<PropertyTrack<String>>>,
     /// Line height multiplier.
-    pub line_height: Option<PropertyTrack<f32>>,
+    pub line_height: Option<Box<PropertyTrack<f32>>>,
     /// Letter spacing in points.
-    pub letter_spacing: Option<PropertyTrack<f32>>,
+    pub letter_spacing: Option<Box<PropertyTrack<f32>>>,
     /// Word spacing in points.
-    pub word_spacing: Option<PropertyTrack<f32>>,
+    pub word_spacing: Option<Box<PropertyTrack<f32>>>,
     /// Max width for text wrapping (0 = no wrap).
-    pub text_max_width: Option<PropertyTrack<f32>>,
+    pub text_max_width: Option<Box<PropertyTrack<f32>>>,
     /// Text alignment ("left", "center", "right", "justify").
-    pub text_align: Option<PropertyTrack<String>>,
+    pub text_align: Option<Box<PropertyTrack<String>>>,
     /// Text anchor placement relative to 'at' ("left", "center", "right").
-    pub text_anchor: Option<PropertyTrack<String>>,
+    pub text_anchor: Option<Box<PropertyTrack<String>>>,
     /// Overflow behavior ("visible", "clip", "ellipsis").
-    pub overflow: Option<PropertyTrack<String>>,
+    pub overflow: Option<Box<PropertyTrack<String>>>,
     /// Syntax-highlighting language tag for `Code` actors (e.g. `"rust"`).
     /// `None`/empty = no highlighting.
-    pub language: Option<PropertyTrack<String>>,
+    pub language: Option<Box<PropertyTrack<String>>>,
     /// Pre-built text paths for rendering.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub text_paths: Option<PropertyTrack<Vec<TextPath>>>,
@@ -74,37 +74,37 @@ pub struct TextTracks {
     #[cfg_attr(feature = "serde", serde(skip))]
     pub morph_alignment: morph::AlignmentCache,
     /// Character reveal progress (0-1) for typewriter effect.
-    pub char_progress: Option<PropertyTrack<f32>>,
+    pub char_progress: Option<Box<PropertyTrack<f32>>>,
     /// Geometry used by the latest named text reveal action.
     #[doc(hidden)]
     #[cfg_attr(feature = "serde", serde(default))]
-    pub wipe_reveal: Option<PropertyTrack<bool>>,
+    pub wipe_reveal: Option<Box<PropertyTrack<bool>>>,
     /// Fixed edge of the active wipe rectangle.
     #[doc(hidden)]
     #[cfg_attr(feature = "serde", serde(default))]
-    pub wipe_direction: Option<PropertyTrack<String>>,
+    pub wipe_direction: Option<Box<PropertyTrack<String>>>,
     /// Reverse visibility order of the active glyph groups.
     #[doc(hidden)]
     #[cfg_attr(feature = "serde", serde(default))]
-    pub split_reverse: Option<PropertyTrack<bool>>,
+    pub split_reverse: Option<Box<PropertyTrack<bool>>>,
     /// Font ascent in scene units (points), used for baseline alignment.
-    pub ascent: Option<PropertyTrack<f32>>,
+    pub ascent: Option<Box<PropertyTrack<f32>>>,
     /// Font descent in scene units (points), used for baseline alignment.
-    pub descent: Option<PropertyTrack<f32>>,
+    pub descent: Option<Box<PropertyTrack<f32>>>,
     /// Baseline offset from text center, used for baseline alignment.
     /// A positive value means the baseline is above the text center.
-    pub baseline: Option<PropertyTrack<f32>>,
+    pub baseline: Option<Box<PropertyTrack<f32>>>,
     /// Split reveal mode ("char", "word", "line").
-    pub split_by: Option<PropertyTrack<String>>,
+    pub split_by: Option<Box<PropertyTrack<String>>>,
     /// Stagger between units in split reveal (0.0–1.0 fraction of duration).
-    pub split_stagger: Option<PropertyTrack<f32>>,
+    pub split_stagger: Option<Box<PropertyTrack<f32>>>,
     /// Vertical offset for split reveal emergence in scene units.
-    pub split_offset_y: Option<PropertyTrack<f32>>,
+    pub split_offset_y: Option<Box<PropertyTrack<f32>>>,
     /// Whether to clip split text at line baseline.
-    pub split_mask: Option<PropertyTrack<bool>>,
+    pub split_mask: Option<Box<PropertyTrack<bool>>>,
     /// Prebaked data for rolling Counter primitive.
     #[cfg_attr(feature = "serde", serde(skip))]
-    pub counter_data: Option<crate::primitives::counter::CounterData>,
+    pub counter_data: Option<Box<crate::primitives::counter::CounterData>>,
     /// Cached static text paths for O(1) frame evaluation when not animated.
     #[cfg_attr(feature = "serde", serde(skip))]
     pub static_paths: Option<std::sync::Arc<[TextPath]>>,
@@ -146,7 +146,7 @@ impl TextTracks {
     /// Evaluate `baseline` at `time_ms`.
     /// This is the offset of the baseline from the text center (0,0) after centering paths.
     pub fn baseline_get(&self, time_ms: u64) -> f32 {
-        self.baseline.as_ref().map(|t| t.evaluate(time_ms)).unwrap_or(0.0)
+        self.baseline.as_deref().map(|t| t.evaluate(time_ms)).unwrap_or(0.0)
     }
 
     /// Set all three font metrics at the given time.
@@ -174,7 +174,7 @@ impl TextTracks {
         let mut paths = self.text_paths.as_ref().map_or_else(Vec::new, |track| {
             morph::sample_track(
                 track,
-                style.morph_options.as_ref(),
+                style.morph_options.as_deref(),
                 time_ms,
                 |source, target, t, options| {
                     morph::sample_text_paths(
@@ -214,7 +214,7 @@ pub fn apply_split_text_animation(
     text: &TextTracks,
     time_ms: u64,
 ) -> Option<BezPath> {
-    let track = text.char_progress.as_ref()?;
+    let track = text.char_progress.as_deref()?;
     if paths.is_empty() {
         return None;
     }
@@ -331,10 +331,10 @@ pub fn apply_split_text_animation(
 }
 
 fn last_option<T: crate::timeline::property_track::Interpolate>(
-    track: &Option<PropertyTrack<T>>,
+    track: &Option<Box<PropertyTrack<T>>>,
     time_ms: u64,
 ) -> Option<&T> {
-    let keys = track.as_ref()?.keyframes().as_slice();
+    let keys = track.as_deref()?.keyframes().as_slice();
     let index = keys.partition_point(|key| key.time_ms <= time_ms);
     index.checked_sub(1).map(|index| &keys[index].payload.0)
 }

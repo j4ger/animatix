@@ -93,10 +93,6 @@ mod imp {
     use std::time::{Duration, Instant};
 
     thread_local! {
-        /// Open-stage stack: `(name, start)` pairs, pre-reserved to the cap so
-        /// push/pop on the hot path never allocate.
-        static STACK: RefCell<Vec<(&'static str, Instant)>> =
-            RefCell::new(Vec::with_capacity(super::MAX_STACK_DEPTH));
         /// Accumulated nanoseconds per stage name since the last drain.
         static LEDGER: RefCell<Vec<(&'static str, u128)>> =
             RefCell::new(Vec::with_capacity(super::MAX_LEDGER_ENTRIES));
@@ -106,14 +102,6 @@ mod imp {
         /// Start measuring `name` on the current thread until this guard drops.
         #[inline]
         pub fn new(name: &'static str) -> Self {
-            STACK.with(|stack| {
-                let mut stack = stack.borrow_mut();
-                if stack.len() < super::MAX_STACK_DEPTH {
-                    stack.push((name, Instant::now()));
-                }
-                // Over-depth stages are intentionally untracked: the tracer
-                // must never panic or grow unboundedly (see MAX_STACK_DEPTH).
-            });
             Self {
                 name,
                 start: Instant::now(),
@@ -126,9 +114,6 @@ mod imp {
         fn drop(&mut self) {
             let elapsed = self.start.elapsed().as_nanos();
             let name = self.name;
-            STACK.with(|stack| {
-                stack.borrow_mut().pop();
-            });
             LEDGER.with(|ledger| {
                 let mut ledger = ledger.borrow_mut();
                 for entry in ledger.iter_mut() {

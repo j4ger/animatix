@@ -38,8 +38,8 @@ pub(super) fn push_unsupported_action_target_diagnostic(
 
 /// Insert a guard keyframe at `guard_time` for a single property track if one doesn't already
 /// exist. This preserves the pre-delay value for instant-change actions (duration == 0) with delay.
-pub(crate) fn ensure_guard_keyframe<T: Interpolate>(
-    track: &mut Option<PropertyTrack<T>>,
+pub(crate) fn ensure_guard_keyframe<T: Interpolate, A: TrackAccessor<T> + ?Sized>(
+    track: &mut A,
     guard_time: u64,
     default: T,
 ) {

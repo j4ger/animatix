@@ -1,7 +1,7 @@
 //! Reuse stable vector paints around spatial draws. Compare evaluated draws
 //! so edits, animation, random seeks and new documents change the key.
 use super::*;
-use animatix::scene::SpatialLayer;
+use animatix::scene::{DrawBrush, SpatialLayer};
 use composite::CompositeLayer;
 use kurbo::Shape;
 use std::sync::Arc;
@@ -21,7 +21,7 @@ impl RetainedPrefix {
             .take_while(|d| {
                 elements += match d {
                     Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
-                    Draw::Glyphs { glyphs, .. } => glyphs.len(),
+                    Draw::Glyphs(run) => run.glyphs.len(),
                     _ => return false,
                 };
                 elements <= 8192
@@ -78,7 +78,7 @@ fn solid_backdrop(draw: &Draw, raster: Affine, viewport: Rect) -> Option<wgpu::C
     let Draw::Fill {
         path,
         transform,
-        brush: peniko::Brush::Solid(color),
+        brush: DrawBrush::Solid(color),
         ..
     } = draw
     else {
@@ -128,7 +128,7 @@ fn foreground_start(draws: &[Draw], extent: (u32, u32)) -> Option<usize> {
     for draw in draws.iter().rev() {
         elements += match draw {
             Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
-            Draw::Glyphs { glyphs, .. } => glyphs.len(),
+            Draw::Glyphs(run) => run.glyphs.len(),
             _ => break,
         };
         count += 1;

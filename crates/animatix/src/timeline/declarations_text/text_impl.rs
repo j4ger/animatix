@@ -74,7 +74,7 @@ impl Timeline {
     ) -> Result<(), RenderError> {
         let label_str =
             label.map(str::to_string).unwrap_or_else(|| kind.unnamed_label().to_string());
-        let eval_env = self.build_eval_env(time_ms as u64);
+        let eval_env = self.build_declaration_eval_env(kind.type_name(), props, time_ms as u64);
         self.add_node(label_str.clone(), parent_label);
         self.warn_unknown_declaration_properties(&label_str, kind.type_name(), props, diagnostics);
         let had_text_paths = self
@@ -789,7 +789,7 @@ impl Timeline {
         let geometry = self.world.geometry.get_mut(track_id);
 
         text.set_metrics(t_end_ms, prebaked.data.ascent, prebaked.data.descent, 0.0);
-        text.counter_data = Some(prebaked.data);
+        text.counter_data = Some(Box::new(prebaked.data));
         geometry.size.ensure(DEFAULT_LAYOUT_HALF_SIZE).add_keyframe(
             t_end_ms,
             prebaked.initial_half_size,
@@ -858,34 +858,27 @@ impl Timeline {
                 allow_fast_path: text_compiler.text_fast_path,
                 code: text.code_options,
             };
-            crate::renderer::text::compile_text_cached(&request, self.font_context.as_ref())?
+            let compiled =
+                crate::renderer::text::compile_text_cached(&request, self.font_context.as_ref())?;
+            let missing_glyphs = compiled.missing_glyphs(&request, self.font_context.as_ref());
+            if !missing_glyphs.is_empty() {
+                let listed = missing_glyphs
+                    .iter()
+                    .map(|c| format!("{c} (U+{:04X})", *c as u32))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let subject = label.unwrap_or(kind.unnamed_label());
+                diagnostics.push(
+                    Diagnostic::warning(
+                        DiagnosticCode::MissingGlyph,
+                        DiagnosticPhase::Build,
+                        format!("Text '{subject}' has no glyph for {listed} in the fast-path face set; they will be skipped or drawn as boxes. Use characters the font covers, or register a font that has them."),
+                    )
+                    .with_subject(subject),
+                );
+            }
+            compiled
         };
-
-        let missing_glyphs = crate::renderer::text::missing_text_glyphs(
-            text_kind,
-            &parsed.text_content,
-            &font_family,
-            parsed.font_weight,
-            &parsed.font_style,
-            self.text_compiler.borrow().text_fast_path,
-            self.font_context.as_ref(),
-        );
-        if !missing_glyphs.is_empty() {
-            let listed = missing_glyphs
-                .iter()
-                .map(|c| format!("{c} (U+{:04X})", *c as u32))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let subject = label.unwrap_or(kind.unnamed_label());
-            diagnostics.push(
-                Diagnostic::warning(
-                    DiagnosticCode::MissingGlyph,
-                    DiagnosticPhase::Build,
-                    format!("Text '{subject}' has no glyph for {listed} in the fast-path face set; they will be skipped or drawn as boxes. Use characters the font covers, or register a font that has them."),
-                )
-                .with_subject(subject),
-            );
-        }
 
         let mut new_paths = compiled.paths.to_vec();
         let new_half_size = compiled.half_size;
@@ -941,7 +934,11 @@ impl Timeline {
         let has_static_content = duration_ms == 0.0
             && text.text_content.as_ref().is_some_and(|track| track.keyframes().len() == 1);
         text.static_paths = if has_static_content {
-            Some(std::sync::Arc::from(new_paths.clone()))
+            if anchor_offset_x == 0.0 {
+                Some(std::sync::Arc::clone(&compiled.paths))
+            } else {
+                Some(std::sync::Arc::from(new_paths.clone()))
+            }
         } else {
             None
         };

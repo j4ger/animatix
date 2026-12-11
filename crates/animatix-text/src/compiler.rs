@@ -45,6 +45,34 @@ pub struct CachedText {
     pub half_size: [f32; 2],
     /// Optional hardware glyph layout for direct Vello `draw_glyphs` execution.
     pub hardware_layout: Option<std::sync::Arc<HardwareTextLayout>>,
+    /// Characters in the request that lacked glyphs in the resolved face chain,
+    /// populated lazily on the first diagnostic query.
+    missing_glyphs: std::sync::OnceLock<std::sync::Arc<[char]>>,
+}
+
+impl CachedText {
+    /// Characters in `request` lacking glyphs in the resolved face chain,
+    /// computed lazily on first diagnostic query and memoized across rebuilds.
+    pub fn missing_glyphs(
+        &self,
+        request: &TextCompileRequest<'_>,
+        font_ctx: &FontContext,
+    ) -> &[char] {
+        self.missing_glyphs
+            .get_or_init(|| {
+                crate::plain_text::missing_text_glyphs(
+                    request.kind,
+                    request.content,
+                    request.style.font_family,
+                    request.style.font_weight,
+                    request.style.font_style,
+                    request.allow_fast_path,
+                    font_ctx,
+                )
+                .into()
+            })
+            .as_ref()
+    }
 }
 
 /// Memoized grouped AsciiMath output: centered glyph paths plus one range per
@@ -214,6 +242,7 @@ fn store_cached_text(key: TextCacheKey, compiled: CompiledText) -> std::sync::Ar
         baseline_offset: compiled.baseline_offset,
         half_size,
         hardware_layout: compiled.hardware_layout.map(std::sync::Arc::new),
+        missing_glyphs: std::sync::OnceLock::new(),
     });
 
     with_compile_cache(|cache| {
@@ -234,7 +263,8 @@ pub fn compile_text_cached(
         return Ok(hit);
     }
 
-    Ok(store_cached_text(key, compile_uncached(request, font_ctx)?))
+    let compiled = compile_uncached(request, font_ctx)?;
+    Ok(store_cached_text(key, compiled))
 }
 
 /// Memoize AsciiMath compilations with `@name{...}` term ranges and metrics.

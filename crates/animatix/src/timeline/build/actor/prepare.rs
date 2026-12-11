@@ -256,6 +256,7 @@ pub(super) struct ActorPrep {
     pub(super) caps: animatix_core::caps::ActorCaps,
     pub(super) primitive: PrimitiveFamilyDescriptor,
     pub(super) extracted: ExtractedActorProperties,
+    pub(super) eval_env: Option<Box<Environment>>,
 }
 
 impl Timeline {
@@ -287,15 +288,19 @@ impl Timeline {
             .map(PrimitiveFamilyDescriptor::from_info)
             .unwrap_or_default();
         // Map to screen pixels when the parent carries a coordinate frame.
-        let mapped_props = if let Some(p_label) = parent_label {
-            if self.coordinate_frame_for(p_label).is_some() {
-                self.map_props_to_graph_parent(p_label, props, time_ms, diagnostics)
-            } else {
-                props.to_vec()
-            }
+        let mapped_props: std::borrow::Cow<'_, [Property]> = if let Some(p_label) = parent_label
+            && self.coordinate_frame_for(p_label).is_some()
+        {
+            std::borrow::Cow::Owned(self.map_props_to_graph_parent(
+                p_label,
+                props,
+                time_ms,
+                diagnostics,
+            ))
         } else {
-            props.to_vec()
+            std::borrow::Cow::Borrowed(props)
         };
+        let props_reused = matches!(mapped_props, std::borrow::Cow::Borrowed(_));
         let props_ref: &[Property] = &mapped_props;
 
         let defer_extract =
@@ -313,7 +318,15 @@ impl Timeline {
             ));
         }
 
-        let extracted = self.extract_actor_properties(label, ty, props_ref, time_ms, diagnostics);
+        let reuse_if_dynamic = children.is_empty() && !primitive.is_graph_host() && props_reused;
+        let (extracted, eval_env) = self.prepare_extract_actor_props(
+            label,
+            ty,
+            props_ref,
+            time_ms,
+            reuse_if_dynamic,
+            diagnostics,
+        );
 
         if primitive.is_graph_host() {
             let frame = crate::timeline::CoordinateFrameComponent {
@@ -349,6 +362,7 @@ impl Timeline {
             caps,
             primitive,
             extracted,
+            eval_env,
         })
     }
 
@@ -399,13 +413,33 @@ impl Timeline {
     ) -> ActorPrep {
         self.spawn_actor_children_host(label, ty, children);
         self.process_inline_items(time_ms, children, label, diagnostics);
-        let extracted = self.extract_actor_properties(label, ty, props_ref, time_ms, diagnostics);
+        let (extracted, eval_env) =
+            self.prepare_extract_actor_props(label, ty, props_ref, time_ms, false, diagnostics);
         let caps = self.resolve_filter_caps(label, ty, caps, &mut primitive);
         ActorPrep {
             caps,
             primitive,
             extracted,
+            eval_env,
         }
+    }
+
+    /// Out-of-line so `Environment` never inflates recursive `prepare_actor_build` frames.
+    #[inline(never)]
+    fn prepare_extract_actor_props(
+        &self,
+        label: &str,
+        ty: &str,
+        props_ref: &[Property],
+        time_ms: f64,
+        reuse_if_dynamic: bool,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> (ExtractedActorProperties, Option<Box<Environment>>) {
+        let eval_env = self.build_declaration_eval_env(ty, props_ref, time_ms as u64);
+        let extracted = self.extract_actor_properties(label, props_ref, &eval_env, diagnostics);
+        let reused =
+            (reuse_if_dynamic && !eval_env.overrides.is_empty()).then(|| Box::new(eval_env));
+        (extracted, reused)
     }
 }
 

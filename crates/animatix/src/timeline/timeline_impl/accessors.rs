@@ -81,6 +81,8 @@ impl Timeline {
             stats_used: false,
             is_animating_used: false,
             wildcard_actors: std::collections::HashSet::new(),
+            frame_wildcard_actors: std::collections::HashSet::new(),
+            has_opaque_frame_calls: false,
             referenced_properties: std::collections::HashMap::new(),
             audio_segments: Vec::new(),
             action_events: Vec::new(),

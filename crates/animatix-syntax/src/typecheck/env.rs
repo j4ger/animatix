@@ -145,7 +145,18 @@ impl<'a> TypeEnv<'a> {
     /// Register function signatures before checking bodies so forward calls
     /// and inferred return values have a stable type.
     fn register_function_signatures(&mut self, stmts: &[Stmt], diagnostics: &mut Vec<Diagnostic>) {
-        let mut templates = crate::module::ModuleGraph::collect_module_fns(stmts);
+        if self.module_fns.is_empty()
+            && self.namespace_fns.is_empty()
+            && self.components.values().all(|component| component.methods.is_empty())
+            && !has_fn_decl(stmts)
+        {
+            return;
+        }
+        let mut templates = if has_fn_decl(stmts) {
+            crate::module::ModuleGraph::collect_module_fns(stmts)
+        } else {
+            HashMap::new()
+        };
         templates.extend(self.module_fns.clone());
         templates.extend(self.namespace_fns.clone());
         for (component_name, component) in self.components {
@@ -292,4 +303,25 @@ impl<'a> TypeEnv<'a> {
         alias_diagnostics.extend(diagnostics);
         alias_diagnostics
     }
+}
+
+fn has_fn_decl(stmts: &[Stmt]) -> bool {
+    stmts.iter().any(|stmt| match stmt {
+        Stmt::FnDecl { .. } => true,
+        Stmt::Keyframe { body, .. }
+        | Stmt::RelativeKeyframe { body, .. }
+        | Stmt::RelativeEndKeyframe { body, .. }
+        | Stmt::Sequence { body, .. }
+        | Stmt::Stagger { body, .. }
+        | Stmt::Always { body, .. }
+        | Stmt::ForLoop { body, .. }
+        | Stmt::Block { body, .. }
+        | Stmt::Scene { body, .. } => has_fn_decl(body),
+        Stmt::Conditional {
+            then_branch,
+            else_branch,
+            ..
+        } => has_fn_decl(then_branch) || else_branch.as_deref().is_some_and(has_fn_decl),
+        _ => false,
+    })
 }

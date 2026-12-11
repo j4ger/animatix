@@ -145,19 +145,31 @@ impl CaptionPaint {
         let opacity = opacity * glyph.opacity;
         if self.shadow != [0.0; 2] {
             let [x, y] = self.shadow.map(f64::from);
-            scene.fill(
+            scene.fill_path(
                 peniko::Fill::NonZero,
                 transform * kurbo::Affine::translate((x, y)),
                 paint_color(self.shadow_color, opacity),
                 None,
-                &glyph.path,
+                std::sync::Arc::clone(&glyph.path),
             );
         }
         if self.outline_width > 0.0 {
             let stroke = kurbo::Stroke::new(f64::from(self.outline_width) * 2.0)
                 .with_join(kurbo::Join::Round);
-            scene.stroke(&stroke, transform, paint_color(self.outline, opacity), None, &glyph.path);
+            scene.stroke_path(
+                &stroke,
+                transform,
+                paint_color(self.outline, opacity),
+                None,
+                std::sync::Arc::clone(&glyph.path),
+            );
         }
-        scene.fill(peniko::Fill::NonZero, transform, color, None, &glyph.path);
+        scene.fill_path(
+            peniko::Fill::NonZero,
+            transform,
+            color,
+            None,
+            std::sync::Arc::clone(&glyph.path),
+        );
     }
 }

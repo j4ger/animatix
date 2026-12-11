@@ -350,6 +350,12 @@ pub(crate) fn is_standard_callable(name: &str, env: &Environment) -> bool {
     is_standard_binding(canonical, env.get_ref(name))
 }
 
+/// Whether `name` is a built-in constant or function installed by the standard library.
+pub(crate) fn is_standard_callable_name(name: &str) -> bool {
+    let canonical = name.strip_prefix("std::").unwrap_or(name);
+    standard_library_base().values.contains_key(canonical)
+}
+
 pub(crate) fn is_standard_binding(name: &str, binding: Option<&Value>) -> bool {
     match (binding, standard_library_base().values.get(name)) {
         (Some(Value::NativeFn(actual)), Some(Value::NativeFn(expected))) => {

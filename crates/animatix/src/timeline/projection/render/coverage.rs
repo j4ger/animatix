@@ -106,28 +106,22 @@ pub(super) fn known_ink_bounds(scene: &Scene) -> Option<Rect> {
             Draw::BlurredRect {
                 clip, transform, ..
             } => transform.transform_rect_bbox(clip.bounding_box()),
-            Draw::Glyphs {
-                font,
-                size,
-                transform,
-                glyph_transform,
-                coords,
-                glyphs,
-                ..
-            } if coords.is_empty() => {
+            Draw::Glyphs(run) if run.coords.is_empty() => {
                 let [x0, y0, x1, y1] =
-                    animatix_text::font_ink_extent(font.data.data(), font.index)?;
-                let glyph = glyph_transform.unwrap_or(Affine::IDENTITY).transform_rect_bbox(
-                    Affine::scale(f64::from(*size)).transform_rect_bbox(Rect::new(x0, y0, x1, y1)),
+                    animatix_text::font_ink_extent(run.font.data.data(), run.font.index)?;
+                let glyph = run.glyph_transform.unwrap_or(Affine::IDENTITY).transform_rect_bbox(
+                    Affine::scale(f64::from(run.size))
+                        .transform_rect_bbox(Rect::new(x0, y0, x1, y1)),
                 );
-                let Some(run) = glyphs
+                let Some(run_box) = run
+                    .glyphs
                     .iter()
                     .map(|g| glyph + kurbo::Vec2::new(f64::from(g.x), f64::from(g.y)))
                     .reduce(|a, b| a.union(b))
                 else {
                     continue;
                 };
-                transform.transform_rect_bbox(run)
+                run.transform.transform_rect_bbox(run_box)
             },
             Draw::Texture {
                 rect, transform, ..

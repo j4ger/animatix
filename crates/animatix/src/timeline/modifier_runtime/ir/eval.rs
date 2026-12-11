@@ -1,7 +1,6 @@
 use super::types::{BuiltinFn, CompiledExpr};
 use crate::ast::UnaryOp;
 use crate::timeline::callout_geometry::env_anchor_point;
-use crate::timeline::env::CapturedEnv;
 use crate::timeline::{ActorPoint, Environment, EvalError, Value};
 use smallvec::SmallVec;
 
@@ -208,9 +207,11 @@ pub(crate) fn evaluate_with_geometry(
             )))
         },
         CompiledExpr::Index(container, index) => eval_index(container, index, env, geometry),
-        CompiledExpr::Closure(params, body) => {
-            Ok(Value::Closure(params.clone(), body.clone(), CapturedEnv::snapshot(env)))
-        },
+        CompiledExpr::Closure(params, body) => Ok(Value::Closure(
+            params.clone(),
+            body.clone(),
+            closure_capture::capture_closure_env(params, body, env),
+        )),
         CompiledExpr::PropRef { label, prop } => Ok(Value::PropRef {
             label: label.clone(),
             prop: prop.clone(),
@@ -926,6 +927,9 @@ pub(crate) fn make_vec_value(values: Vec<Value>) -> Result<Value, EvalError> {
         Ok(Value::List(values.into()))
     }
 }
+
+#[path = "eval/closure_capture.rs"]
+mod closure_capture;
 
 #[cfg(test)]
 #[path = "eval/tests.rs"]

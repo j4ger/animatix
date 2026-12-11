@@ -40,7 +40,7 @@ use tracing::debug;
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use crate::easing::Easing;
 use crate::timeline::Timeline;
-use crate::timeline::property_track::{Interpolate, PropertyTrack, TrackAccessor};
+use crate::timeline::property_track::{Interpolate, TrackAccessor};
 
 mod invocation;
 pub use invocation::BuiltinInvocation;

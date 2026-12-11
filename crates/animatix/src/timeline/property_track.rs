@@ -52,6 +52,112 @@ impl<T: Interpolate> TrackAccessor<T> for Option<PropertyTrack<T>> {
     }
 }
 
+impl<T: Interpolate> TrackAccessor<T> for Option<Box<PropertyTrack<T>>> {
+    fn get(&self, time_ms: u64, default: T) -> T {
+        self.as_deref().map(|t| t.evaluate(time_ms)).unwrap_or(default)
+    }
+    fn get_or_default(&self, time_ms: u64) -> Option<T> {
+        self.as_deref().map(|t| t.evaluate(time_ms))
+    }
+    fn ensure(&mut self, default: T) -> &mut PropertyTrack<T> {
+        self.get_or_insert_with(|| Box::new(PropertyTrack::new(default)))
+    }
+    fn last(&self, default: T) -> T {
+        self.as_deref().map(|t| t.last_value()).unwrap_or(default)
+    }
+    fn last_time(&self) -> Option<u64> {
+        self.as_deref().and_then(|t| t.last_keyframe_time())
+    }
+    fn has_keyframe_at(&self, time_ms: u64) -> bool {
+        self.as_deref().map(|t| t.keyframes.contains_key(&time_ms)).unwrap_or(false)
+    }
+}
+
+/// Mutable slot reference abstracting over inline vs. boxed `PropertyTrack` storage.
+pub enum TrackSlotMut<'a, T> {
+    /// Track stored inline as `Option<PropertyTrack<T>>`.
+    Inline(&'a mut Option<PropertyTrack<T>>),
+    /// Cold track stored out-of-line as `Option<Box<PropertyTrack<T>>>`.
+    Boxed(&'a mut Option<Box<PropertyTrack<T>>>),
+}
+
+impl<'a, T> TrackSlotMut<'a, T> {
+    /// Borrow the underlying track if present.
+    pub fn as_ref(&self) -> Option<&PropertyTrack<T>> {
+        match self {
+            Self::Inline(opt) => opt.as_ref(),
+            Self::Boxed(opt) => opt.as_deref(),
+        }
+    }
+
+    /// Mutably borrow the underlying track if present.
+    pub fn as_mut(&mut self) -> Option<&mut PropertyTrack<T>> {
+        match self {
+            Self::Inline(opt) => opt.as_mut(),
+            Self::Boxed(opt) => opt.as_deref_mut(),
+        }
+    }
+
+    /// True when no track has been allocated in this slot.
+    pub fn is_none(&self) -> bool {
+        self.as_ref().is_none()
+    }
+
+    /// True when a track is present in this slot.
+    pub fn is_some(&self) -> bool {
+        self.as_ref().is_some()
+    }
+
+    /// Take the underlying track out of the slot, leaving `None`.
+    pub fn take(&mut self) -> Option<PropertyTrack<T>> {
+        match self {
+            Self::Inline(opt) => opt.take(),
+            Self::Boxed(opt) => opt.take().map(|boxed| *boxed),
+        }
+    }
+
+    /// Replace the slot contents with `track`, returning a mutable reference to it.
+    pub fn insert(&mut self, track: PropertyTrack<T>) -> &mut PropertyTrack<T> {
+        match self {
+            Self::Inline(opt) => opt.insert(track),
+            Self::Boxed(opt) => opt.insert(Box::new(track)),
+        }
+    }
+
+    /// Replace the slot with `value`, returning any previous track.
+    pub fn replace(&mut self, value: Option<PropertyTrack<T>>) -> Option<PropertyTrack<T>> {
+        let prev = self.take();
+        if let Some(track) = value {
+            self.insert(track);
+        }
+        prev
+    }
+}
+
+impl<T: Interpolate> TrackAccessor<T> for TrackSlotMut<'_, T> {
+    fn get(&self, time_ms: u64, default: T) -> T {
+        self.as_ref().map(|t| t.evaluate(time_ms)).unwrap_or(default)
+    }
+    fn get_or_default(&self, time_ms: u64) -> Option<T> {
+        self.as_ref().map(|t| t.evaluate(time_ms))
+    }
+    fn ensure(&mut self, default: T) -> &mut PropertyTrack<T> {
+        match self {
+            Self::Inline(opt) => opt.ensure(default),
+            Self::Boxed(opt) => opt.ensure(default),
+        }
+    }
+    fn last(&self, default: T) -> T {
+        self.as_ref().map(|t| t.last_value()).unwrap_or(default)
+    }
+    fn last_time(&self) -> Option<u64> {
+        self.as_ref().and_then(|t| t.last_keyframe_time())
+    }
+    fn has_keyframe_at(&self, time_ms: u64) -> bool {
+        self.as_ref().map(|t| t.keyframes.contains_key(&time_ms)).unwrap_or(false)
+    }
+}
+
 /// Trait for values that can be interpolated between two states.
 pub trait Interpolate: Clone {
     /// Interpolate between `self` and `other` using parameter `t` in `[0, 1]`.

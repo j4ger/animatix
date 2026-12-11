@@ -7,6 +7,7 @@ use crate::renderer::types::GradientSpec;
 use crate::timeline::dispatch::TrackFieldMut;
 use crate::timeline::preserve_instant_delayed_value;
 use crate::timeline::property_registry::ActorField;
+use crate::timeline::property_track::TrackSlotMut;
 use crate::timeline::world::TrackFieldsMut;
 use crate::timeline::{EntityId, PropertyTrack, ShapeType, TrackAccessor, World};
 
@@ -341,9 +342,9 @@ fn write_track_field(
     has_delay: bool,
 ) {
     match tf {
-        TrackFieldMut::F32(f) => write_typed_field!(
-            write_f32,
-            f,
+        TrackFieldMut::F32(mut f) => write_typed_field!(
+            write_f32_into,
+            &mut f,
             F32,
             0.0,
             pv = pv_default,
@@ -354,9 +355,9 @@ fn write_track_field(
             duration = has_duration,
             delay = has_delay
         ),
-        TrackFieldMut::Vec2(f) => write_typed_field!(
-            write_vec2,
-            f,
+        TrackFieldMut::Vec2(mut f) => write_typed_field!(
+            write_vec2_into,
+            &mut f,
             Vec2,
             [0.0, 0.0],
             pv = pv_default,
@@ -367,9 +368,9 @@ fn write_track_field(
             duration = has_duration,
             delay = has_delay
         ),
-        TrackFieldMut::Vec4(f) => write_typed_field!(
-            write_vec4,
-            f,
+        TrackFieldMut::Vec4(mut f) => write_typed_field!(
+            write_vec4_into,
+            &mut f,
             Vec4,
             [1.0, 1.0, 1.0, 1.0],
             pv = pv_default,
@@ -380,9 +381,9 @@ fn write_track_field(
             duration = has_duration,
             delay = has_delay
         ),
-        TrackFieldMut::Transform(f) => write_typed_field!(
-            write_transform,
-            f,
+        TrackFieldMut::Transform(mut f) => write_typed_field!(
+            write_transform_into,
+            &mut f,
             Transform,
             [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
             pv = pv_default,
@@ -393,9 +394,9 @@ fn write_track_field(
             duration = has_duration,
             delay = has_delay
         ),
-        TrackFieldMut::String(f) => write_typed_field!(
-            write_string,
-            f,
+        TrackFieldMut::String(mut f) => write_typed_field!(
+            write_string_into,
+            &mut f,
             String,
             String::new(),
             pv = pv_default,
@@ -406,7 +407,7 @@ fn write_track_field(
             duration = has_duration,
             delay = has_delay
         ),
-        TrackFieldMut::U32(f) => {
+        TrackFieldMut::U32(mut f) => {
             let default = match pv_default {
                 Some(PropertyValue::U32(d)) => d,
                 _ => 0,
@@ -418,8 +419,8 @@ fn write_track_field(
                 _ => None,
             };
             if let Some(value) = value {
-                write_track(
-                    f,
+                write_track_slot(
+                    &mut f,
                     value,
                     t_start_ms,
                     t_end_ms,
@@ -430,9 +431,9 @@ fn write_track_field(
                 );
             }
         },
-        TrackFieldMut::PointList(f) => write_typed_field!(
-            write_point_list,
-            f,
+        TrackFieldMut::PointList(mut f) => write_typed_field!(
+            write_point_list_into,
+            &mut f,
             PointList,
             Vec::new(),
             pv = pv_default,
@@ -443,9 +444,9 @@ fn write_track_field(
             duration = has_duration,
             delay = has_delay
         ),
-        TrackFieldMut::F32List(f) => write_typed_field!(
-            write_f32_list,
-            f,
+        TrackFieldMut::F32List(mut f) => write_typed_field!(
+            write_f32_list_into,
+            &mut f,
             F32List,
             Vec::new(),
             pv = pv_default,
@@ -456,9 +457,9 @@ fn write_track_field(
             duration = has_duration,
             delay = has_delay
         ),
-        TrackFieldMut::Gradient(f) => write_typed_field!(
-            write_gradient,
-            f,
+        TrackFieldMut::Gradient(mut f) => write_typed_field!(
+            write_gradient_into,
+            &mut f,
             Gradient,
             GradientSpec::default(),
             pv = pv_default,
@@ -469,13 +470,22 @@ fn write_track_field(
             duration = has_duration,
             delay = has_delay
         ),
-        TrackFieldMut::Tagged(_name, f) => {
+        TrackFieldMut::Tagged(_name, mut f) => {
             let default = tagged_default.unwrap_or(PropertyValue::Bool(true));
-            write_tagged(f, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+            write_tagged_slot(
+                &mut f,
+                value,
+                t_start_ms,
+                t_end_ms,
+                easing,
+                default,
+                has_duration,
+                has_delay,
+            );
         },
-        TrackFieldMut::CommandList(f) => write_typed_field!(
-            write_command_list,
-            f,
+        TrackFieldMut::CommandList(mut f) => write_typed_field!(
+            write_command_list_into,
+            &mut f,
             CommandList,
             String::new(),
             pv = pv_default,
@@ -489,7 +499,7 @@ fn write_track_field(
         // Handled in tier 1; arm keeps the match exhaustive.
         TrackFieldMut::PlacementMode(_) | TrackFieldMut::MorphOptions(_) => {},
         // Typed `callout_place`; the tagged name is handled above.
-        TrackFieldMut::CalloutPlace(f) => {
+        TrackFieldMut::CalloutPlace(mut f) => {
             if let PropertyValue::Enum(choice) = &value
                 && let Some(place) =
                     crate::timeline::animation_track::CalloutPlace::from_str(choice)
@@ -529,8 +539,11 @@ pub fn write_property_field(
 /// Write one typed track with the keyframe timing shared by every property
 /// writer: snapshot the value at `t_start_ms` when the write spans a duration,
 /// fence an instant delayed write, then write the target at `t_end_ms`.
-fn write_track<T: Clone + crate::timeline::property_track::Interpolate + Default>(
-    field: &mut Option<PropertyTrack<T>>,
+fn write_track_slot<
+    T: Clone + crate::timeline::property_track::Interpolate + Default,
+    A: TrackAccessor<T> + ?Sized,
+>(
+    field: &mut A,
     value: T,
     t_start_ms: u64,
     t_end_ms: u64,
@@ -552,8 +565,8 @@ fn write_track<T: Clone + crate::timeline::property_track::Interpolate + Default
     field.ensure(default).add_keyframe(t_end_ms, value, easing);
 }
 
-pub(crate) fn write_f32(
-    field: &mut Option<PropertyTrack<f32>>,
+pub(crate) fn write_f32_into<A: TrackAccessor<f32> + ?Sized>(
+    field: &mut A,
     value: PropertyValue,
     t_start_ms: u64,
     t_end_ms: u64,
@@ -565,7 +578,36 @@ pub(crate) fn write_f32(
     let PropertyValue::F32(value) = value else {
         return;
     };
-    write_track(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+    write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+}
+
+pub(crate) fn write_f32(
+    field: &mut Option<PropertyTrack<f32>>,
+    value: PropertyValue,
+    t_start_ms: u64,
+    t_end_ms: u64,
+    easing: Easing,
+    default: f32,
+    has_duration: bool,
+    has_delay: bool,
+) {
+    write_f32_into(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+}
+
+pub(crate) fn write_vec2_into<A: TrackAccessor<[f32; 2]> + ?Sized>(
+    field: &mut A,
+    value: PropertyValue,
+    t_start_ms: u64,
+    t_end_ms: u64,
+    easing: Easing,
+    default: [f32; 2],
+    has_duration: bool,
+    has_delay: bool,
+) {
+    let PropertyValue::Vec2(value) = value else {
+        return;
+    };
+    write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
 }
 
 pub(crate) fn write_vec2(
@@ -578,10 +620,7 @@ pub(crate) fn write_vec2(
     has_duration: bool,
     has_delay: bool,
 ) {
-    let PropertyValue::Vec2(value) = value else {
-        return;
-    };
-    write_track(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+    write_vec2_into(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
 }
 
 /// Convert a property value to a color, warning and dropping when it is not one.
@@ -598,8 +637,8 @@ fn color_value(value: PropertyValue) -> Option<[f32; 4]> {
     }
 }
 
-pub(crate) fn write_vec4(
-    field: &mut Option<PropertyTrack<[f32; 4]>>,
+pub(crate) fn write_vec4_into<A: TrackAccessor<[f32; 4]> + ?Sized>(
+    field: &mut A,
     value: PropertyValue,
     t_start_ms: u64,
     t_end_ms: u64,
@@ -611,11 +650,28 @@ pub(crate) fn write_vec4(
     let Some(value) = color_value(value) else {
         return;
     };
-    write_track(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+    write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
 }
 
-pub(crate) fn write_transform(
-    field: &mut Option<PropertyTrack<[f32; 6]>>,
+#[allow(
+    dead_code,
+    reason = "legacy Vec4 writer kept for property_engine unit tests"
+)]
+pub(crate) fn write_vec4(
+    field: &mut Option<PropertyTrack<[f32; 4]>>,
+    value: PropertyValue,
+    t_start_ms: u64,
+    t_end_ms: u64,
+    easing: Easing,
+    default: [f32; 4],
+    has_duration: bool,
+    has_delay: bool,
+) {
+    write_vec4_into(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+}
+
+pub(crate) fn write_transform_into<A: TrackAccessor<[f32; 6]> + ?Sized>(
+    field: &mut A,
     value: PropertyValue,
     t_start_ms: u64,
     t_end_ms: u64,
@@ -627,11 +683,37 @@ pub(crate) fn write_transform(
     let PropertyValue::Transform(value) = value else {
         return;
     };
-    write_track(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+    write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
 }
 
-pub(crate) fn write_point_list(
-    field: &mut Option<PropertyTrack<Vec<[f32; 2]>>>,
+#[allow(
+    dead_code,
+    reason = "legacy Transform writer kept for property_engine unit tests"
+)]
+pub(crate) fn write_transform(
+    field: &mut Option<PropertyTrack<[f32; 6]>>,
+    value: PropertyValue,
+    t_start_ms: u64,
+    t_end_ms: u64,
+    easing: Easing,
+    default: [f32; 6],
+    has_duration: bool,
+    has_delay: bool,
+) {
+    write_transform_into(
+        field,
+        value,
+        t_start_ms,
+        t_end_ms,
+        easing,
+        default,
+        has_duration,
+        has_delay,
+    );
+}
+
+pub(crate) fn write_point_list_into<A: TrackAccessor<Vec<[f32; 2]>> + ?Sized>(
+    field: &mut A,
     value: PropertyValue,
     t_start_ms: u64,
     t_end_ms: u64,
@@ -643,13 +725,11 @@ pub(crate) fn write_point_list(
     let PropertyValue::PointList(value) = value else {
         return;
     };
-    write_track(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+    write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
 }
 
-/// Write a float-list property with the same keyframe semantics as
-/// [`write_point_list`] (step when undated, lerp when dated).
-pub(crate) fn write_f32_list(
-    field: &mut Option<PropertyTrack<Vec<f32>>>,
+pub(crate) fn write_f32_list_into<A: TrackAccessor<Vec<f32>> + ?Sized>(
+    field: &mut A,
     value: PropertyValue,
     t_start_ms: u64,
     t_end_ms: u64,
@@ -661,13 +741,11 @@ pub(crate) fn write_f32_list(
     let PropertyValue::F32List(value) = value else {
         return;
     };
-    write_track(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+    write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
 }
 
-/// Write a gradient paint with the same keyframe semantics as
-/// [`write_f32_list`] (step when undated, interpolated when dated).
-pub(crate) fn write_gradient(
-    field: &mut Option<PropertyTrack<GradientSpec>>,
+pub(crate) fn write_gradient_into<A: TrackAccessor<GradientSpec> + ?Sized>(
+    field: &mut A,
     value: PropertyValue,
     t_start_ms: u64,
     t_end_ms: u64,
@@ -679,11 +757,11 @@ pub(crate) fn write_gradient(
     let PropertyValue::Gradient(value) = value else {
         return;
     };
-    write_track(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+    write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
 }
 
-pub(crate) fn write_command_list(
-    field: &mut Option<PropertyTrack<String>>,
+pub(crate) fn write_command_list_into<A: TrackAccessor<String> + ?Sized>(
+    field: &mut A,
     value: PropertyValue,
     t_start_ms: u64,
     t_end_ms: u64,
@@ -695,14 +773,14 @@ pub(crate) fn write_command_list(
     let PropertyValue::CommandList(value) = value else {
         return;
     };
-    write_track(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+    write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
 }
 
 /// Tagged values keep their own delayed-write fence: unlike the typed tracks,
 /// an instant write has to materialize a keyframe one millisecond earlier so
 /// the previous value holds rather than easing into the new one.
-pub(crate) fn write_tagged(
-    field: &mut Option<PropertyTrack<PropertyValue>>,
+fn write_tagged_slot(
+    field: &mut TrackSlotMut<'_, PropertyValue>,
     value: PropertyValue,
     t_start_ms: u64,
     t_end_ms: u64,
@@ -715,7 +793,7 @@ pub(crate) fn write_tagged(
         field.ensure(default.clone()).seed_keyframe(t_start_ms);
     } else if has_delay && t_start_ms > 0 {
         if field.is_none() {
-            *field = Some(PropertyTrack::new(default.clone()));
+            field.insert(PropertyTrack::new(default.clone()));
         }
         if let Some(inner) = field.as_mut() {
             let previous_time = t_start_ms.saturating_sub(1);
@@ -738,11 +816,11 @@ pub(crate) fn write_shape_type(
     has_duration: bool,
     has_delay: bool,
 ) {
-    write_track(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+    write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
 }
 
-pub(crate) fn write_string(
-    field: &mut Option<PropertyTrack<String>>,
+pub(crate) fn write_string_into<A: TrackAccessor<String> + ?Sized>(
+    field: &mut A,
     value: PropertyValue,
     t_start_ms: u64,
     t_end_ms: u64,
@@ -754,5 +832,5 @@ pub(crate) fn write_string(
     let PropertyValue::String(value) = value else {
         return;
     };
-    write_track(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
+    write_track_slot(field, value, t_start_ms, t_end_ms, easing, default, has_duration, has_delay);
 }

@@ -109,21 +109,21 @@ fn make_target_track(
 /// Make a Callout track that targets another actor (place=right, standoff=0).
 fn make_callout_track(_label: &str, target: &str) -> (&'static str, GeometryTracks) {
     let geometry = GeometryTracks {
-        callout_target: Some({
+        callout_target: Some(Box::new({
             let mut t = PropertyTrack::new(target.to_string());
             t.add_keyframe(0, target.to_string(), Easing::Linear);
             t
-        }),
-        callout_place: Some({
+        })),
+        callout_place: Some(Box::new({
             let mut t = PropertyTrack::new(CalloutPlace::Right);
             t.add_keyframe(0, CalloutPlace::Right, Easing::Linear);
             t
-        }),
-        callout_standoff: Some({
+        })),
+        callout_standoff: Some(Box::new({
             let mut t = PropertyTrack::new(0.0f32);
             t.add_keyframe(0, 0.0, Easing::Linear);
             t
-        }),
+        })),
         ..Default::default()
     };
     ("Callout", geometry)

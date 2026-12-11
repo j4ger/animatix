@@ -299,7 +299,7 @@ pub(crate) fn build_extra(
     geometry
         .ensure_layout_size(size)
         .add_keyframe(time_ms as u64, size, Easing::Linear);
-    geometry.volume = Some(super::PropertyTrack::new(clip_props.volume));
+    geometry.volume = Some(Box::new(super::PropertyTrack::new(clip_props.volume)));
     let start_s = time_ms / 1000.0;
     timeline.world.video_clips.insert(
         id,

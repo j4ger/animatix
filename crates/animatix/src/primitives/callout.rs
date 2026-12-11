@@ -71,7 +71,7 @@ impl Primitive for CalloutPrimitive {
             };
             let has_duration = ctx.t_end_ms > ctx.t_start_ms;
             let has_delay = ctx.t_start_ms > 0 && !has_duration;
-            crate::timeline::property_engine::write_string(
+            crate::timeline::property_engine::write_string_into(
                 &mut geometry.callout_target,
                 target,
                 ctx.t_start_ms,

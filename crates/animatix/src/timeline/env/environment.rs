@@ -61,7 +61,7 @@ pub struct Environment {
     pub(crate) function_context: Option<Arc<crate::module::FunctionContext>>,
     /// Host-level values such as configured palette entries and CLI defines.
     /// Pure functions inherit this table without inheriting caller locals.
-    host_globals: Arc<HashMap<String, Value>>,
+    pub(super) host_globals: Arc<HashMap<String, Value>>,
     /// Component method templates available in the current expanded build
     /// scope. This is callable-resolution metadata, not per-actor ECS state.
     component_methods: Arc<HashMap<String, HashMap<String, Value>>>,
@@ -152,6 +152,38 @@ impl Environment {
             component_method_tables: Arc::new(Vec::new()),
             active_component_scope: None,
             bindings: [None, None],
+            stamp: EnvStamp {
+                instance: fresh_env_instance(),
+                version: 0,
+            },
+            let_scopes: std::cell::RefCell::new(Vec::new()),
+            let_epoch: std::cell::Cell::new(0),
+        }
+    }
+
+    /// Shallowly clone read-only layers without copying `overrides` or `let_scopes`.
+    pub(crate) fn clone_without_overrides(&self) -> Self {
+        Environment {
+            overrides: EnvMap::default(),
+            seeded_actors: self.seeded_actors.clone(),
+            canvas_defaults: self.canvas_defaults.clone(),
+            modifier_locals: Vec::new(),
+            runtime_inputs: self.runtime_inputs.clone(),
+            base: self.base.clone(),
+            numeric_closures: self.numeric_closures.clone(),
+            actor_ref_base: self.actor_ref_base.clone(),
+            callable_descriptors: Arc::clone(&self.callable_descriptors),
+            evaluation_phase: self.evaluation_phase,
+            spatial_domain: self.spatial_domain,
+            frame_time_seconds: self.frame_time_seconds,
+            authored_t_binding: self.authored_t_binding,
+            source_path: self.source_path.clone(),
+            function_context: self.function_context.clone(),
+            host_globals: Arc::clone(&self.host_globals),
+            component_methods: Arc::clone(&self.component_methods),
+            component_method_tables: Arc::clone(&self.component_method_tables),
+            active_component_scope: self.active_component_scope.clone(),
+            bindings: self.bindings.clone(),
             stamp: EnvStamp {
                 instance: fresh_env_instance(),
                 version: 0,

@@ -435,7 +435,7 @@ impl Timeline {
         self.world
             .geometry_mut(track_id)
             .volume
-            .get_or_insert_with(|| crate::timeline::PropertyTrack::new(volume));
+            .get_or_insert_with(|| Box::new(crate::timeline::PropertyTrack::new(volume)));
         self.audio_segments.push(AudioSegment {
             actor_id: Some(track_id),
             source: normalized_source,

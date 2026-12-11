@@ -394,17 +394,23 @@ fn execute_paths(paths: &[VelloPath], scene: &mut Scene, transform: &kurbo::Affi
         match (&path.fill, &path.fill_gradient) {
             (Some(fc), Some(grad)) => {
                 let g = grad.to_peniko(path.path.bounding_box(), fc.components[3] * opacity);
-                scene.fill(
+                scene.fill_path(
                     peniko::Fill::NonZero,
                     *transform,
                     peniko::Brush::Gradient(g),
                     None,
-                    path.path.as_ref(),
+                    std::sync::Arc::clone(&path.path),
                 );
             },
             (Some(fc), None) => {
                 let fc = fc.with_alpha(fc.components[3] * opacity);
-                scene.fill(peniko::Fill::NonZero, *transform, fc, None, path.path.as_ref());
+                scene.fill_path(
+                    peniko::Fill::NonZero,
+                    *transform,
+                    fc,
+                    None,
+                    std::sync::Arc::clone(&path.path),
+                );
             },
             // A ramp authored on a stroke-only shape paints no fill.
             (None, Some(_)) => {},
@@ -416,15 +422,21 @@ fn execute_paths(paths: &[VelloPath], scene: &mut Scene, transform: &kurbo::Affi
             match &path.stroke_gradient {
                 Some(grad) => {
                     let g = grad.to_peniko(path.path.bounding_box(), sc.components[3] * opacity);
-                    scene.stroke(
+                    scene.stroke_path(
                         &stroke,
                         *transform,
                         peniko::Brush::Gradient(g),
                         None,
-                        path.path.as_ref(),
+                        std::sync::Arc::clone(&path.path),
                     );
                 },
-                None => scene.stroke(&stroke, *transform, sc, None, path.path.as_ref()),
+                None => scene.stroke_path(
+                    &stroke,
+                    *transform,
+                    sc,
+                    None,
+                    std::sync::Arc::clone(&path.path),
+                ),
             }
         }
     }
@@ -563,12 +575,12 @@ fn execute_text(
         }
         if let Some(grad) = fill_gradient {
             let g = grad.to_peniko(bounds, glyph_alpha);
-            scene.fill(
+            scene.fill_path(
                 peniko::Fill::NonZero,
                 *transform,
                 peniko::Brush::Gradient(g),
                 None,
-                &text_path.path,
+                std::sync::Arc::clone(&text_path.path),
             );
         } else {
             let [r, g, b, a] = if let Some(tc) = tint_color {
@@ -577,7 +589,13 @@ fn execute_text(
                 text_path.color
             };
             let color = peniko::Color::from_rgba8(r, g, b, (a as f32 * glyph_alpha) as u8);
-            scene.fill(peniko::Fill::NonZero, *transform, color, None, &text_path.path);
+            scene.fill_path(
+                peniko::Fill::NonZero,
+                *transform,
+                color,
+                None,
+                std::sync::Arc::clone(&text_path.path),
+            );
         }
         for _ in &text_path.clips {
             scene.pop_layer();

@@ -91,7 +91,7 @@ pub(in crate::timeline) fn sample_text_paths(
                         source_line: ref_path.and_then(|p| p.source_line),
                         source_range: ref_path.and_then(|p| p.source_range),
                         caret: ref_path.and_then(|p| p.caret),
-                        path: morphed,
+                        path: std::sync::Arc::new(morphed),
                         clips: Vec::new(),
                         color: if t < 0.5 {
                             source.get(index).map(|path| path.color).unwrap_or_else(|| {

@@ -112,7 +112,7 @@ fn create_world_vec4_keyframe(
     {
         let mut fields = timeline.world_mut().fields_mut(id).expect("entity fields");
         match fields.field_mut(field).expect("vec4 property slot") {
-            TrackFieldMut::Vec4(opt) => {
+            TrackFieldMut::Vec4(mut opt) => {
                 opt.ensure(value).add_keyframe(time_ms, value, Easing::Linear);
             },
             _ => panic!("Expected Vec4 track"),
@@ -130,7 +130,7 @@ fn create_world_vec2_keyframe(
     {
         let mut fields = timeline.world_mut().fields_mut(id).expect("entity fields");
         match fields.field_mut(field).expect("vec2 property slot") {
-            TrackFieldMut::Vec2(opt) => {
+            TrackFieldMut::Vec2(mut opt) => {
                 opt.ensure(value).add_keyframe(time_ms, value, Easing::Linear);
             },
             _ => panic!("Expected Vec2 track"),
@@ -153,7 +153,7 @@ fn create_world_f32_keyframe(
     {
         let mut fields = timeline.world_mut().fields_mut(id).expect("entity fields");
         match fields.field_mut(field).expect("f32 property slot") {
-            TrackFieldMut::F32(opt) => {
+            TrackFieldMut::F32(mut opt) => {
                 opt.ensure(0.0).add_keyframe(time_ms, value, Easing::Linear);
             },
             _ => panic!("Expected F32 track"),
@@ -172,7 +172,7 @@ fn create_world_string_keyframe(
     {
         let mut fields = timeline.world_mut().fields_mut(id).expect("entity fields");
         match fields.field_mut(field).expect("string property slot") {
-            TrackFieldMut::String(opt) => {
+            TrackFieldMut::String(mut opt) => {
                 opt.ensure(value.to_string()).add_keyframe(
                     time_ms,
                     value.to_string(),
@@ -754,4 +754,67 @@ fn test_missing_properties() {
     assert_eq!(style.color.get(0, [1.0, 1.0, 1.0, 1.0]), [1.0, 1.0, 1.0, 1.0]);
     assert_eq!(shape.shape_type.get(0, ShapeType::Rect), ShapeType::Rect);
     assert_eq!(style.opacity.get(0, 1.0), 1.0);
+}
+
+#[test]
+fn cold_track_boxing_keeps_tier_structs_compact() {
+    use std::mem::size_of;
+    let geom_size = size_of::<crate::timeline::animation_track::GeometryTracks>();
+    let style_size = size_of::<crate::timeline::animation_track::StyleTracks>();
+    let text_size = size_of::<crate::timeline::animation_track::TextTracks>();
+    assert!(geom_size <= 768, "GeometryTracks grew unexpectedly: {geom_size}");
+    assert!(style_size <= 640, "StyleTracks grew unexpectedly: {style_size}");
+    assert!(text_size <= 900, "TextTracks grew unexpectedly: {text_size}");
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn cold_boxed_tracks_round_trip_through_serde_json() {
+    let mut geometry = crate::timeline::animation_track::GeometryTracks::default();
+    geometry
+        .position
+        .ensure([1.0, 2.0])
+        .add_keyframe(100, [3.0, 4.0], Easing::Linear);
+    geometry
+        .motion_offset
+        .ensure([0.0, 0.0])
+        .add_keyframe(200, [5.0, 6.0], Easing::Linear);
+    geometry.callout_target.ensure(String::new()).add_keyframe(
+        0,
+        "target_actor".to_string(),
+        Easing::Linear,
+    );
+    geometry.mask_clip = Some(Box::new(crate::timeline::animation_track::MaskClip {
+        label: "clip_rect".to_string(),
+        id: None,
+    }));
+
+    let mut style = crate::timeline::animation_track::StyleTracks::default();
+    style.opacity.ensure(1.0).add_keyframe(100, 0.5, Easing::Linear);
+    style.dash_offset.ensure(0.0).add_keyframe(150, 12.0, Easing::Linear);
+    style
+        .blend
+        .ensure("normal".to_string())
+        .add_keyframe(0, "screen".to_string(), Easing::Linear);
+
+    let mut text = crate::timeline::animation_track::TextTracks::default();
+    text.font_size.ensure(48.0).add_keyframe(0, 32.0, Easing::Linear);
+    text.letter_spacing.ensure(0.0).add_keyframe(250, 2.5, Easing::Linear);
+
+    let g_json = serde_json::to_string(&geometry).unwrap();
+    let g_de: crate::timeline::animation_track::GeometryTracks =
+        serde_json::from_str(&g_json).unwrap();
+    assert_eq!(g_de.motion_offset.get(200, [0.0, 0.0]), [5.0, 6.0]);
+    assert_eq!(g_de.callout_target.get(0, String::new()), "target_actor");
+    assert_eq!(g_de.mask_clip.as_deref().map(|c| c.label.as_str()), Some("clip_rect"));
+
+    let s_json = serde_json::to_string(&style).unwrap();
+    let s_de: crate::timeline::animation_track::StyleTracks =
+        serde_json::from_str(&s_json).unwrap();
+    assert_eq!(s_de.dash_offset.get(150, 0.0), 12.0);
+    assert_eq!(s_de.blend.get(0, String::new()), "screen");
+
+    let t_json = serde_json::to_string(&text).unwrap();
+    let t_de: crate::timeline::animation_track::TextTracks = serde_json::from_str(&t_json).unwrap();
+    assert_eq!(t_de.letter_spacing.get(250, 0.0), 2.5);
 }

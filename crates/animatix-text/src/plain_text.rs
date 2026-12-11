@@ -151,19 +151,32 @@ fn find_uncovered(
     else {
         return;
     };
-    let faces: Vec<_> = sources
+    let mut iter = sources
         .iter()
-        .filter_map(|source| ttf_parser::Face::parse(&source.bytes, source.face_index).ok())
-        .collect();
-
+        .filter_map(|source| ttf_parser::Face::parse(&source.bytes, source.face_index).ok());
+    let Some(primary_face) = iter.next() else {
+        return;
+    };
+    let mut uncovered: Vec<char> = Vec::new();
     for c in probe
         .chars()
         .filter(|c| !c.is_whitespace() && !crate::fast_layout::default_ignorable(*c))
     {
-        if !missing.contains(&c) && faces.iter().all(|face| face.glyph_index(c).is_none()) {
-            missing.push(c);
+        if primary_face.glyph_index(c).is_none() && !missing.contains(&c) && !uncovered.contains(&c)
+        {
+            uncovered.push(c);
         }
     }
+    if uncovered.is_empty() {
+        return;
+    }
+    for face in iter {
+        uncovered.retain(|&c| face.glyph_index(c).is_none());
+        if uncovered.is_empty() {
+            return;
+        }
+    }
+    missing.extend(uncovered);
 }
 
 /// Characters for which the selected text path has no visible glyph.

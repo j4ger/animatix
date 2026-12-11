@@ -1771,6 +1771,19 @@ programs. A flat IR would add a second instruction representation and runtime
 without a measured bottleneck to remove. Revisit if a real scene shows
 `stage/modifier_exec` above 2 µs again after the general slot-table work.
 
+**2026-12 optimization wave (vs. `9b65be31`)**: see
+[the 2026-12 performance optimization note](history/2026-12-perf-optimization.md)
+for the landed frame-env wildcard split, CoW `Scene` (`Arc<Vec<Draw>>`) /
+`Draw` boxing, env cloning & `Arc<BezPath>` text path sharing (with lazy
+`OnceLock` missing-glyph coverage), cold `PropertyTrack` boxing
+(`GeometryTracks = 752 B`, `StyleTracks = 616 B`, `TextTracks = 880 B`), and
+closure capture pruning (`117/117` `compare quick` PASS, `0` material
+regressions; `filtered_frame_env__60_fixed_reads` `−98.72%`,
+`reactive_playback_100frames` `−69.04%`, `alloc_driver` `38,468.8 -> 4,420.8`
+B/frame, `ecs_alloc_driver` `9.80 MB -> 4.02 MB` build live, plus native
+RTX 4060 `--bench gpu` `0.83–2.37 ms` and `164.6–165.0 fps` Chromium WebGPU
+on `amd/rdna-3` and `nvidia/lovelace`).
+
 ---
 
 ## 5. Optimization plan (first targets, evidence-backed)

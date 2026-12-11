@@ -178,8 +178,12 @@ impl Analyzer {
 
     /// Update the source text. Re-parses and rebuilds only if it changed.
     pub fn update(&mut self, source: &str) {
-        let manifest = self.extension_manifest.clone();
-        self.update_with_manifest(source, manifest);
+        if self.source == source {
+            return;
+        }
+        self.source = source.to_string();
+        self.parse_source(source);
+        self.rebuild_symbols();
     }
 
     /// Reuse the parse token stream for symbol rebuilds and editor queries;
@@ -220,7 +224,11 @@ impl Analyzer {
 
         self.type_diagnostics = if let Some(ref stmts) = self.ast {
             let components = Self::build_component_registry(&table);
-            let module_fns = animatix_syntax::module::ModuleGraph::collect_module_fns(stmts);
+            let module_fns = if table.functions.is_empty() {
+                std::collections::HashMap::new()
+            } else {
+                animatix_syntax::module::ModuleGraph::collect_module_fns(stmts)
+            };
             let mut env = animatix_syntax::typecheck::TypeEnv::new(&components, &module_fns);
             env.register_actor_placement(&table);
             if let Some(namespaces) = &self.import_namespaces {
@@ -234,14 +242,16 @@ impl Analyzer {
                 .into_iter()
                 .map(|d| diagnostics::convert_syntax_diagnostic_with_index(source, &line_index, d))
                 .collect::<Vec<_>>();
-            diagnostics.extend(diagnostics::collect_callable_diagnostics(
-                stmts,
-                &table,
-                source,
-                &self.tokens,
-                &self.extension_manifest.callables,
-                true,
-            ));
+            if !self.extension_manifest.callables.is_empty() {
+                diagnostics.extend(diagnostics::collect_callable_diagnostics(
+                    stmts,
+                    &table,
+                    source,
+                    &self.tokens,
+                    &self.extension_manifest.callables,
+                    true,
+                ));
+            }
             diagnostics
         } else {
             Vec::new()
@@ -250,9 +260,19 @@ impl Analyzer {
         // Standard callables are always prelude-visible without a manifest;
         // keep their canonical qualified and unqualified names available to
         // completion, hover, and typo fixes from the shared descriptor table.
-        for callable in animatix_core::builtins::callable::callables() {
-            table.functions.insert(callable.name.clone());
-            table.functions.insert(callable.qualified_name());
+        static PRELUDE_CALLABLE_NAMES: std::sync::LazyLock<Vec<String>> =
+            std::sync::LazyLock::new(|| {
+                let callables = animatix_core::builtins::callable::callables();
+                let mut names = Vec::with_capacity(callables.len() * 2);
+                for callable in callables {
+                    names.push(callable.name.clone());
+                    names.push(callable.qualified_name());
+                }
+                names
+            });
+        table.functions.reserve(PRELUDE_CALLABLE_NAMES.len());
+        for name in PRELUDE_CALLABLE_NAMES.iter() {
+            table.functions.insert(name.clone());
         }
         self.extension_manifest.apply_to(&mut table);
 

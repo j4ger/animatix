@@ -1,10 +1,56 @@
 //! `CapturedEnv`: lexical-scope capture and merge into a render-time environment.
 
-use super::{CapturedEnv, Environment};
-use std::collections::HashMap;
-use std::sync::Arc;
+use super::{CapturedEnv, Environment, Value};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock};
+
+static EMPTY_CAPTURED_MAP: LazyLock<Arc<HashMap<String, Value>>> =
+    LazyLock::new(|| Arc::new(HashMap::new()));
 
 impl CapturedEnv {
+    /// Return the shared empty capture snapshot without allocating.
+    pub fn empty() -> Self {
+        CapturedEnv(Arc::clone(&EMPTY_CAPTURED_MAP))
+    }
+
+    /// Create a `CapturedEnv` containing only variables referenced by a closure body
+    /// (plus any dotted actor properties under those roots), sharing the empty map when
+    /// no free variables need capture.
+    pub fn snapshot_for_vars(env: &Environment, vars: &HashSet<String>) -> Self {
+        if vars.is_empty() {
+            return Self::empty();
+        }
+        let matches_var = |key: &str| {
+            vars.contains(key) || key.split_once('.').is_some_and(|(root, _)| vars.contains(root))
+        };
+        let mut captured = HashMap::new();
+        if let Some(actors) = &env.seeded_actors {
+            for var in vars {
+                if !env.overrides.contains_key(var)
+                    && let Some(value) = actors.get(var)
+                {
+                    captured.insert(var.clone(), value.clone());
+                }
+            }
+        }
+        for (name, value) in &env.overrides {
+            if matches_var(name) {
+                captured.insert(name.clone(), value.clone());
+            }
+        }
+        for scope in env.let_scopes.borrow().iter() {
+            for (name, value) in scope {
+                if matches_var(name) {
+                    captured.insert(name.clone(), value.clone());
+                }
+            }
+        }
+        if captured.is_empty() {
+            return Self::empty();
+        }
+        CapturedEnv(Arc::new(captured))
+    }
+
     /// Create a `CapturedEnv` from the environment's override layer.
     /// Captures the lexical scope at the point of closure creation,
     /// including any active LetChain scopes (innermost wins — see

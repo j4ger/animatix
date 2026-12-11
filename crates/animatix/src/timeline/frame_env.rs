@@ -136,23 +136,41 @@ fn collect_direct_reads<'a>(
         Expr::Unary(UnaryOp::Neg | UnaryOp::Not, expr) => {
             return collect_direct_reads(expr, reads);
         },
+        Expr::Ident(name)
+            if matches!(
+                name.as_str(),
+                "w" | "h" | "center" | "pi" | "e" | "tau" | "deg" | "rad"
+            ) =>
+        {
+            reads.push((name.as_str(), ""));
+            return true;
+        },
         Expr::Field(receiver, field) => match receiver.as_ref() {
             Expr::Ident(root) => (root.as_str(), field.as_str()),
+            Expr::Field(inner, outer_field) => match inner.as_ref() {
+                Expr::Ident(root) => (root.as_str(), outer_field.as_str()),
+                _ => return false,
+            },
             _ => return false,
         },
-        Expr::Path(parts) if let [root, field] = parts.as_slice() => {
-            (root.as_str(), field.as_str())
+        Expr::Path(parts) => match parts.as_slice() {
+            [root, field] | [root, field, _] => (root.as_str(), field.as_str()),
+            _ => return false,
         },
         // Bare handles, aliases, indexed or nested paths, closures, and calls
         // can read properties other than those spelled at this call site.
         _ => return false,
     };
-    if root.contains('.')
-        || root == "scene"
-        || !super::property_registry::lookup_property(field).is_some_and(|schema| {
-            schema.name == field && schema.flags.contains(super::PropertyFlags::INJECTABLE)
-        })
-    {
+    if root.contains('.') {
+        return false;
+    }
+    if root == "scene" {
+        reads.push((root, field));
+        return true;
+    }
+    if !super::property_registry::lookup_property(field).is_some_and(|schema| {
+        schema.name == field && schema.flags.contains(super::PropertyFlags::INJECTABLE)
+    }) {
         return false;
     }
     reads.push((root, field));
@@ -191,7 +209,7 @@ impl Timeline {
     }
 
     pub(crate) fn build_eval_env(&self, time_ms: u64) -> Environment {
-        self.build_eval_env_scoped(time_ms, None)
+        self.build_eval_env_with_selection(time_ms, None)
     }
 
     pub(super) fn build_declaration_eval_env(
@@ -200,31 +218,59 @@ impl Timeline {
         props: &[crate::ast::Property],
         time_ms: u64,
     ) -> Environment {
-        // These generic 2D shapes evaluate their authored values directly.
-        // Other declaration families can have implicit or deferred reads.
-        if !matches!(ty, "Rect" | "Ellipse" | "Line" | "Path")
-            || self.eval_caches.build_lookup_index.borrow().is_none()
+        // Pure 2D shapes, text/math/code, and image declarations evaluate authored values
+        // directly; other families can have implicit or deferred reads.
+        if !matches!(
+            ty,
+            "Rect"
+                | "Circle"
+                | "Ellipse"
+                | "Triangle"
+                | "Line"
+                | "Polygon"
+                | "Poly"
+                | "Star"
+                | "Arc"
+                | "Wedge"
+                | "Path"
+                | "Arrow"
+                | "RoundedRect"
+                | "Text"
+                | "Math"
+                | "Code"
+                | "Image"
+        ) || self.eval_caches.build_lookup_index.borrow().is_none()
         {
             return self.build_eval_env(time_ms);
         }
         let mut reads = Vec::new();
         let direct = props.iter().all(|prop| collect_direct_reads(&prop.value, &mut reads));
-        self.build_eval_env_scoped(time_ms, direct.then_some(reads.as_slice()))
+        let selection = direct.then(|| self.declaration_lookup_ids(&reads)).flatten();
+        if matches!(selection.as_deref(), Some([])) {
+            return self.env.clone_without_overrides();
+        }
+        self.build_eval_env_with_selection(time_ms, selection)
     }
 
-    fn build_eval_env_scoped(&self, time_ms: u64, reads: Option<&[(&str, &str)]>) -> Environment {
+    fn build_eval_env_with_selection(
+        &self,
+        time_ms: u64,
+        selection: Option<Vec<EntityId>>,
+    ) -> Environment {
         let mut env = self.env.clone();
-        let selection = reads.and_then(|reads| self.declaration_lookup_ids(reads));
         let tracks = self.world.tracks.len();
-        let referenced = if let Some(ids) = &selection {
-            ids.len()
-        } else if self.eval_caches.build_lookup_index.borrow().is_some() {
-            self.referenced_roots.as_ref().map_or(tracks, |roots| tracks.min(roots.len()))
+        let reserved = if let Some(ids) = &selection {
+            self.variable_tracks.len() + ids.len() * 12
         } else {
-            tracks
+            let referenced = if self.eval_caches.build_lookup_index.borrow().is_some() {
+                self.referenced_roots.as_ref().map_or(tracks, |roots| tracks.min(roots.len()))
+            } else {
+                tracks
+            };
+            self.variable_tracks.len() + referenced * 12
         };
         // A capacity hint only: array and wildcard reads can still grow the map.
-        env.reserve_overrides(self.variable_tracks.len() + referenced * 40);
+        env.reserve_overrides(reserved);
         // Inject previously declared scene variables unless a block-local binding shadows them.
         for (name, track) in &self.variable_tracks {
             if self.block_scope.iter().any(|scope| scope.contains_key(name))
@@ -236,20 +282,51 @@ impl Timeline {
                 env.set(name, value);
             }
         }
-        self.inject_runtime_lookup_values(
-            &mut env,
-            time_ms,
-            None,
-            None,
-            None,
-            selection.as_deref(),
-        );
+        if !matches!(selection.as_deref(), Some([])) {
+            self.inject_runtime_lookup_values(
+                &mut env,
+                time_ms,
+                None,
+                None,
+                None,
+                selection.as_deref(),
+            );
+        }
         env
     }
 
     fn declaration_lookup_ids(&self, reads: &[(&str, &str)]) -> Option<Vec<EntityId>> {
         let mut ids = Vec::with_capacity(reads.len());
         for &(root, field) in reads {
+            if field.is_empty() {
+                if self.world.get_id(root).is_some()
+                    || self.variable_tracks.contains_key(root)
+                    || self.env.is_locally_bound(root)
+                {
+                    return None;
+                }
+                continue;
+            }
+            if root == "scene" {
+                if matches!(
+                    field,
+                    "top_left"
+                        | "top"
+                        | "top_right"
+                        | "left"
+                        | "center"
+                        | "right"
+                        | "bottom_left"
+                        | "bottom"
+                        | "bottom_right"
+                ) && self.world.get_id("scene").is_none()
+                    && !self.variable_tracks.contains_key("scene")
+                    && !self.env.is_locally_bound("scene")
+                {
+                    continue;
+                }
+                return None;
+            }
             // If this identifier resolves through an alias or a shadowed
             // binding, the actual key can belong to another entity.
             if self.variable_tracks.contains_key(root)
@@ -408,6 +485,8 @@ impl Timeline {
                 let [r, g, b, a] = self.background_color.evaluate_copy(time_ms);
                 [r as f64, g as f64, b as f64, a as f64]
             });
+        key.clear();
+        key.push_str("scene.background_color");
         set_lookup_color_into(env, key, background_color);
 
         if let Some(dimensions) = scene_dimensions {
@@ -466,9 +545,13 @@ impl Timeline {
             }
             // Index the build-fixed injection plan rather than format and hash keys per actor.
             // Filtering only skips unused work; over-injection is safe.
-            let decision = plan
-                .and_then(|plan| plan.decision(id))
-                .unwrap_or_else(|| self.env_inject_decision(label));
+            let decision = plan.and_then(|plan| plan.decision(id)).unwrap_or_else(|| {
+                if env.is_frame_phase() {
+                    self.frame_env_inject_decision(label)
+                } else {
+                    self.env_inject_decision(label)
+                }
+            });
             let (allowed_props, builtin_schemas, inject_animating_flags) = match decision {
                 crate::timeline::timeline_impl::EnvInjectDecision::Skip => continue,
                 crate::timeline::timeline_impl::EnvInjectDecision::NoProps => {
@@ -706,5 +789,67 @@ third: Rect, rotation: first.rotation + second.rotation
             &ast.unwrap(),
         ));
         assert_eq!(&*timeline.build_lookup_ids().unwrap(), &[EntityId(0), later]);
+    }
+
+    #[test]
+    fn declaration_scope_handles_canvas_builtins_shadowing_and_nested_fields() {
+        use crate::ast::{BinaryOp, Expr, Property};
+        use crate::timeline::plan_value::ActorRef;
+
+        let mut timeline = Timeline::new();
+        timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
+        timeline.referenced_roots = Some(["first".into(), "second".into()].into());
+        timeline.env.set_canvas_defaults(1280, 720);
+        for label in ["first", "second"] {
+            timeline.world.spawn(label, "Rect");
+            timeline.env.set(label, Value::ActorRef(ActorRef::caller(label)));
+            timeline.referenced_properties.insert(label.into(), ["size".into()].into());
+        }
+
+        // `scene.center` and `w` + `pi` avoid injecting unrelated actors.
+        let canvas_props = [
+            Property::new(
+                "at",
+                Expr::Field(Box::new(Expr::Ident("scene".into())), "center".into()),
+            ),
+            Property::new(
+                "opacity",
+                Expr::Binary(
+                    Box::new(Expr::Ident("w".into())),
+                    BinaryOp::Add,
+                    Box::new(Expr::Ident("pi".into())),
+                ),
+            ),
+        ];
+        let fast = timeline.build_declaration_eval_env("Circle", &canvas_props, 0);
+        assert!(fast.get("first.size").is_none());
+        assert_eq!(fast.get("w"), Some(Value::Num(1280.0)));
+        assert_eq!(fast.get("scene.center"), Some(Value::Vec2([640.0, 360.0])));
+
+        // Shadowed `w` or `scene`, or `scene.background_color`, falls back safely.
+        timeline.env.set("w", Value::Num(100.0));
+        let shadowed_w = timeline.build_declaration_eval_env("Circle", &canvas_props, 0);
+        assert!(shadowed_w.get("first.size").is_some());
+        timeline.env.overrides.remove("w");
+
+        let bg_props = [Property::new(
+            "color",
+            Expr::Field(Box::new(Expr::Ident("scene".into())), "background_color".into()),
+        )];
+        let bg_env = timeline.build_declaration_eval_env("Circle", &bg_props, 0);
+        assert!(bg_env.get("scene.background_color").is_some());
+        assert!(bg_env.get("first.size").is_some());
+
+        // 2-level nested field `first.size.x` injects only `first`, omitting `second`.
+        let nested_props = [Property::new(
+            "width",
+            Expr::Field(
+                Box::new(Expr::Field(Box::new(Expr::Ident("first".into())), "size".into())),
+                "x".into(),
+            ),
+        )];
+        let nested = timeline.build_declaration_eval_env("Rect", &nested_props, 0);
+        assert!(nested.get("first.size").is_some());
+        assert!(nested.get("second.size").is_none());
     }
 }

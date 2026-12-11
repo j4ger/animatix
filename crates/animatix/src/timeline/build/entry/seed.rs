@@ -23,6 +23,8 @@ pub(super) fn seed_environment(
     timeline.stats_used = scan.stats_used;
     timeline.is_animating_used = scan.is_animating_used;
     timeline.wildcard_actors = scan.wildcard_actors;
+    timeline.frame_wildcard_actors = scan.frame_wildcard_actors;
+    timeline.has_opaque_frame_calls = scan.has_opaque_frame_calls;
     timeline.referenced_properties = scan.referenced_properties;
     timeline.build_quality = options.quality.unwrap_or(crate::timeline::BuildQuality::Production);
     timeline.extensions = options.extensions.clone();

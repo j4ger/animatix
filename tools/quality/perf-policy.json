@@ -39,8 +39,8 @@
     },
     {
       "role": "signal_only",
-      "pattern": "^(analyzer_diagnostics(_configured)?__.*|env_[0-9]+|interpolate_.*|property_track_evaluate|spatial_native_cpu__.*)$",
-      "reason": "Isolated leaf with no documented invocation scale; show statistical and absolute deltas, but do not block on this row alone."
+      "pattern": "^(analyzer_diagnostics(_configured)?__.*|env_[0-9]+|interpolate_.*|property_track_evaluate|spatial_native_cpu__.*|storage_(build_only|parse_and_build|clone|evaluate)__(70|200|1000)|storage_mutate__1000)$",
+      "reason": "Isolated leaf or ECS storage scaling signal with no fixed per-frame threshold; track statistical and absolute deltas without blocking on ms-scale container totals."
     }
   ],
   "unknown_policy": "fail"

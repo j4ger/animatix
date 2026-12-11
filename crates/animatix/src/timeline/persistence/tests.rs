@@ -780,11 +780,14 @@ fn legacy_carry_bag_without_tagged_key_deserializes() {
 
 /// Every carried tier track must hold exactly one keyframe at t=0, otherwise a
 /// tracked value keeps replaying from its source keyframes in the successor.
-fn assert_carried_single_keyframe_at_zero<T: crate::timeline::property_track::Interpolate>(
-    track: &Option<PropertyTrack<T>>,
+fn assert_carried_single_keyframe_at_zero<
+    T: crate::timeline::property_track::Interpolate,
+    S: crate::timeline::animation_track::bundle::TrackSlot<T>,
+>(
+    track: &S,
     label: &str,
 ) {
-    let track = track.as_ref().unwrap_or_else(|| panic!("{label} must be carried"));
+    let track = track.track().unwrap_or_else(|| panic!("{label} must be carried"));
     assert_eq!(track.keyframes.len(), 1, "{label} must collapse to one keyframe");
     assert_eq!(
         track.keyframes.iter().next().map(|(time, _)| *time),

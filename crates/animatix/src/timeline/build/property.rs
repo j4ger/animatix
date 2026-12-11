@@ -216,12 +216,10 @@ impl Timeline {
     pub(super) fn extract_actor_properties(
         &self,
         label: &str,
-        ty: &str,
         props: &[Property],
-        time_ms: f64,
+        initial_eval_env: &Environment,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> ExtractedActorProperties {
-        let initial_eval_env = self.build_declaration_eval_env(ty, props, time_ms as u64);
         let PlotPropBag {
             initial_size,
             numeric_size_axes,
@@ -233,7 +231,7 @@ impl Timeline {
             max_depth,
             resolution,
             kind,
-        } = PlotPropBag::from_props(props, label, &initial_eval_env, diagnostics);
+        } = PlotPropBag::from_props(props, label, initial_eval_env, diagnostics);
         let mut at_expr: Option<Expr> = None;
         let mut anchor_expr: Option<Expr> = None;
         let mut offset_expr: Option<Expr> = None;
@@ -289,7 +287,7 @@ impl Timeline {
                     if prop.name == "padding" {
                         if let Some(v) = evaluate_expr_with_lookup_diagnostic(
                             &prop.value,
-                            &initial_eval_env,
+                            initial_eval_env,
                             diagnostics,
                             &format!("{}.padding", label),
                         ) {
@@ -310,7 +308,7 @@ impl Timeline {
                 .and_then(|p| {
                     evaluate_expr_with_lookup_diagnostic(
                         &p.value,
-                        &initial_eval_env,
+                        initial_eval_env,
                         diagnostics,
                         &format!("{}.x_scale", label),
                     )
@@ -323,7 +321,7 @@ impl Timeline {
                 .and_then(|p| {
                     evaluate_expr_with_lookup_diagnostic(
                         &p.value,
-                        &initial_eval_env,
+                        initial_eval_env,
                         diagnostics,
                         &format!("{}.y_scale", label),
                     )

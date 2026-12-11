@@ -131,7 +131,7 @@ fn export_submission_waits_for_a_changed_transitive_import_before_its_event_is_d
     use std::fs;
     use std::time::{Duration, Instant};
 
-    use animatix::scene::{Brush, Color, Draw};
+    use animatix::scene::{Color, Draw, DrawBrush};
 
     let dir = crate::app::test_support::TestTempDir::new("export-import");
     let entry = dir.path().join("scene.amx");
@@ -170,7 +170,7 @@ fn export_submission_waits_for_a_changed_transitive_import_before_its_event_is_d
     let document = &shell.document_store.source.document;
     let scene = document.active_timeline().unwrap().evaluate(0.0, document.scene_dimensions);
     assert!(scene.draws().iter().any(|draw| matches!(draw,
-        Draw::Fill { brush: Brush::Solid(color), .. }
+        Draw::Fill { brush: DrawBrush::Solid(color), .. }
             if *color == Color::from_rgba8(0, 0, 255, 255)
     )));
 }

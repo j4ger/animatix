@@ -167,7 +167,7 @@ fn draw_slice(
     if let [path] = outlines
         && outset == 0.0
     {
-        scene.fill(Fill::NonZero, transform, ink, None, path.as_ref());
+        scene.fill_path(Fill::NonZero, transform, ink, None, Arc::clone(path));
         return;
     }
 
@@ -188,12 +188,12 @@ fn draw_slice(
             let edge_path = kurbo::stroke(path.iter(), &edge, &kurbo::StrokeOpts::default(), 0.1);
             inner_clip.extend(edge_path.iter());
             scene.push_clip(Fill::EvenOdd, transform, &inner_clip);
-            scene.fill(Fill::NonZero, transform, opaque, None, path.as_ref());
+            scene.fill_path(Fill::NonZero, transform, opaque, None, Arc::clone(path));
             scene.pop_layer();
         } else {
-            scene.fill(Fill::NonZero, transform, opaque, None, path.as_ref());
+            scene.fill_path(Fill::NonZero, transform, opaque, None, Arc::clone(path));
             if outset > 0.0 {
-                scene.stroke(&edge, transform, opaque, None, path.as_ref());
+                scene.stroke_path(&edge, transform, opaque, None, Arc::clone(path));
             }
         }
     }

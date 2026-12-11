@@ -25,6 +25,9 @@ impl<F: Fn(&str) -> Option<ActorRef>> ActorCaptureRebinder<F> {
     }
 
     pub(crate) fn captures(&mut self, old: &CapturedEnv) -> Option<CapturedEnv> {
+        if old.0.is_empty() {
+            return None;
+        }
         let key = Arc::as_ptr(&old.0);
         if let Some((_, rebound)) = self.snapshots.get(&key) {
             return rebound.clone();

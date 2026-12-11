@@ -286,7 +286,7 @@ impl ShapeTracks {
         self.vector_paths.as_ref().map_or_else(Vec::new, |track| {
             morph::sample_track(
                 track,
-                style.morph_options.as_ref(),
+                style.morph_options.as_deref(),
                 time_ms,
                 |source, target, t, options| {
                     morph::sample_vello_paths(source, target, t, options, alignment)

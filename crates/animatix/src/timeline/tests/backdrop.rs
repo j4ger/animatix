@@ -216,14 +216,14 @@ hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
         backdrop_index < later_sibling,
         "the stream preserves the backdrop's walk position"
     );
-    let crate::scene::Draw::Backdrop { children, backdrop } = &draws[backdrop_index] else {
+    let crate::scene::Draw::Backdrop(bd) = &draws[backdrop_index] else {
         unreachable!();
     };
     assert!(
-        !children.draws().is_empty(),
+        !bd.children.draws().is_empty(),
         "The backdrop keeps its child scene with the deferred op"
     );
-    assert_eq!(backdrop.alpha, 1.0);
+    assert_eq!(bd.backdrop.alpha, 1.0);
 }
 
 #[test]
@@ -251,7 +251,7 @@ hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
     let draws = program.scene.draws();
     let filter_index = draws
         .iter()
-        .position(|draw| matches!(draw, crate::scene::Draw::Filter { .. }))
+        .position(|draw| matches!(draw, crate::scene::Draw::Filter(_)))
         .expect("Filter must be represented in the scene");
     let later_sibling = draws
         .iter()
@@ -259,11 +259,9 @@ hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
         .expect("later sibling must be represented");
     assert!(filter_index < later_sibling, "inline Filter preserves painter order");
     assert!(matches!(
-        draws[filter_index],
-        crate::scene::Draw::Filter {
-            placement: crate::scene::CompositePlacement::Inline,
-            ..
-        }
+        &draws[filter_index],
+        crate::scene::Draw::Filter(filter)
+            if filter.placement == crate::scene::CompositePlacement::Inline
     ));
 
     let tail_timeline = build_timeline(
@@ -280,10 +278,8 @@ hud: Rect, size: (80, 20), at: (60, 40), color: accent.warning
     assert!(
         tail_program.scene.draws().iter().any(|draw| matches!(
             draw,
-            crate::scene::Draw::Filter {
-                placement: crate::scene::CompositePlacement::AfterScene,
-                ..
-            }
+            crate::scene::Draw::Filter(filter)
+                if filter.placement == crate::scene::CompositePlacement::AfterScene
         )),
         "a tail Filter may safely use post-scene compositing"
     );

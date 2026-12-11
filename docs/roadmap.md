@@ -255,7 +255,7 @@ display-matched raster/quality work, and measured web/native gap are archived in
 
 | Item | Scope | Status |
 |---|---|---|
-| Refresh current-SDK page measurement | Run `web/tools/test/web-page-perf.mjs` on a hardware GPU in multiple fresh processes. Record raster scale, viewport, load admission, preparation, first completed draw and natural page cadence. Keep the raster configuration consistent for comparisons. The [2026-11-15 snapshot](history/2026-11-15-web-performance-baseline.md) records the earlier SDK. | Current SDK verification and timing probes are in place. Hardware measurements pending. |
+| Refresh current-SDK page measurement | Run `web/tools/test/web-page-perf.mjs` on a hardware GPU in multiple fresh processes. Record raster scale, viewport, load admission, preparation, first completed draw and natural page cadence. Keep the raster configuration consistent for comparisons. The [2026-11-15 snapshot](history/2026-11-15-web-performance-baseline.md) records the earlier SDK. | Hardware runs captured for SDK `432ed9af` (`164.6–165.0 fps`, `p95 6.1–6.2 ms`) and final SDK `aa3fca4c` (`59.96 fps` on 60 Hz display, `p95 16.8 ms`) in [`2026-12-perf-optimization.md`](history/2026-12-perf-optimization.md) (`0` frames > 33 ms across `amd/rdna-3` and `nvidia/lovelace`). Re-run on weaker hardware or after rendering changes. |
 | Rich-content startup attribution | Re-profile current preparation and font loading before changing concurrency. Compare cancellation-safe independent fetch overlap, rich compilation and font selection using paired startup/long-task measurements; preserve coverage and diagnostics. The historical warm rich build cost does not establish the current bottleneck or absence of same-page caches. | Measurement first; no claimed speedup |
 | Revalidate multi-player presentation after later changes | Repeat fixed-raster 1/3/6-player draw/queue measurements and real visible-page cadence on current main, including weaker hardware. Account for the existing shared context, held-frame suppression and submit-scoped presentation bridge rather than proposing them again. Separate CPU, queue completion and actual GPU timestamps; preserve completed-frame semantics. | Current comparative evidence pending |
 | Attribute the GPU-side gap | Narrowed by a WebGPU microbenchmark (§3.7 "Where the gap is not"): not fill rate (a full-target colour write is 0.058 ms vs a 3.42 ms frame), not the present blit (0.003 ms), not pass count (pinned vello uses exactly two compute passes). It sits inside the execution of those passes in the browser — Dawn's dispatch/barrier handling, plus a per-frame encoding upload bounded at ~0.22 ms/MB. JS-side compute timing is unusable (it reports CPU submission), so the next step is a GPU capture: RenderDoc against a `--no-sandbox` Chromium, or Dawn tracing via `--enable-dawn-features`. | Not started |
@@ -596,8 +596,7 @@ frame cost. Use the text benchmarks described in
 
 ### 3b. Timeline storage follow-ups (trigger-gated)
 
-The 2026-12 storage tightening left three follow-ups because their triggers did
-not fire:
+Cold `PropertyTrack` boxing, `mask_clip`/`counter_data` boxing, and closure capture pruning landed in [`2026-12-perf-optimization.md`](history/2026-12-perf-optimization.md) (`GeometryTracks = 752 B`, `StyleTracks = 616 B`, `TextTracks = 880 B`; `ecs_alloc_driver` build live `9.80 MB -> 4.02 MB`). Three follow-ups remain deferred because their triggers have not fired:
 
 - Split `GeometryTracks`/`StyleTracks` into sparse components only when a real
   scene shows those tiers above 30% of live heap bytes. In the mixed storage
@@ -616,11 +615,12 @@ not fire:
   work (injection plan, capacity, hashing, and the built-in readers selected
   for fixed property filters) are already precomputed. Arbitrary dynamic
   `Value` reads still pay for the name lookup.
-- **Landed (2026-11-01)**: numeric modifier assignments and plot closures now
+- **Landed (2026-11-01, extended 2026-12)**: numeric modifier assignments and plot closures now
   use dense `FastScalarExpr::Slot(usize)` arrays through `FastModifierProgram`
   and the plot fast paths, covering the hot numeric/Vec2 case where slot-table
-  indexing actually wins. `stage/modifier_exec` dropped 49.9% and
-  `reactive_playback_100frames` 13.6% versus `ab3a526e`.
+  indexing actually wins; in 2026-12, build/frame wildcard separation and CoW
+  `Scene` further cut `filtered_frame_env__60_fixed_reads` by `−98.72%` and
+  `reactive_playback_100frames` by `−69.04%` (see [`2026-12-perf-optimization.md`](history/2026-12-perf-optimization.md)).
 - **Next measurement.** Profile a real scene with substantial arbitrary
   `Value` reads using `stage/eval_total` and `stage/build_frame_env`. If name
   lookup dominates, lower statically resolved reads to `(EntityId, PropertyId)`

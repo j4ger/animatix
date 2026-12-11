@@ -209,6 +209,10 @@ mod tests {
         Some(two_keyframe(start, end))
     }
 
+    fn tb<T: Interpolate>(start: T, end: T) -> Option<Box<PropertyTrack<T>>> {
+        Some(Box::new(two_keyframe(start, end)))
+    }
+
     fn gradient(angle: f32) -> GradientSpec {
         GradientSpec {
             shape: GradientShape::Linear { angle },
@@ -230,12 +234,12 @@ mod tests {
     fn populated_geometry() -> GeometryTracks {
         GeometryTracks {
             position: t([0.0, 0.0], [10.0, 20.0]),
-            motion_offset: t([0.0, 0.0], [4.0, 8.0]),
+            motion_offset: tb([0.0, 0.0], [4.0, 8.0]),
             rotation: t(0.0, 1.0),
             scale: t(1.0, 2.0),
-            transform: t([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], [2.0, 0.0, 0.0, 2.0, 1.0, 2.0]),
-            placement_mode: t(PlacementMode::LayoutManaged, PlacementMode::Manual),
-            position_binding: t(
+            transform: tb([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], [2.0, 0.0, 0.0, 2.0, 1.0, 2.0]),
+            placement_mode: tb(PlacementMode::LayoutManaged, PlacementMode::Manual),
+            position_binding: tb(
                 PositionBinding::Absolute,
                 PositionBinding::ContainerDefault {
                     anchor: SceneAnchor::Center,
@@ -243,26 +247,26 @@ mod tests {
             ),
             size: t([10.0, 10.0], [20.0, 20.0]),
             layout_size: t([10.0, 10.0], [30.0, 30.0]),
-            min_width: t(0.0, 10.0),
-            min_height: t(0.0, 12.0),
-            max_item_width: t(100.0, 200.0),
-            max_height: t(100.0, 240.0),
-            label_at: t([0.0, 0.0], [6.0, 12.0]),
-            callout_target: t("a".to_string(), "b".to_string()),
-            callout_place: t(CalloutPlace::Right, CalloutPlace::Auto),
-            callout_standoff: t(4.0, 12.0),
-            callout_to_offset: t([0.0, 0.0], [8.0, 16.0]),
-            connector_from: t(
+            min_width: tb(0.0, 10.0),
+            min_height: tb(0.0, 12.0),
+            max_item_width: tb(100.0, 200.0),
+            max_height: tb(100.0, 240.0),
+            label_at: tb([0.0, 0.0], [6.0, 12.0]),
+            callout_target: tb("a".to_string(), "b".to_string()),
+            callout_place: tb(CalloutPlace::Right, CalloutPlace::Auto),
+            callout_standoff: tb(4.0, 12.0),
+            callout_to_offset: tb([0.0, 0.0], [8.0, 16.0]),
+            connector_from: tb(
                 ConnectorEndpoint::Point([0.0, 0.0]),
                 ConnectorEndpoint::Point([10.0, 20.0]),
             ),
-            connector_to: t(
+            connector_to: tb(
                 ConnectorEndpoint::Point([0.0, 0.0]),
                 ConnectorEndpoint::Point([-10.0, -20.0]),
             ),
-            connector_routing: t(ConnectorRouting::Elbow, ConnectorRouting::Straight),
-            connector_arrow: t(true, false),
-            volume: t(0.0, 1.0),
+            connector_routing: tb(ConnectorRouting::Elbow, ConnectorRouting::Straight),
+            connector_arrow: tb(true, false),
+            volume: tb(0.0, 1.0),
             ..GeometryTracks::default()
         }
     }
@@ -273,19 +277,19 @@ mod tests {
             opacity: t(0.0, 1.0),
             stroke_width: t(1.0, 4.0),
             stroke_color: t([0.0, 0.0, 0.0, 1.0], [1.0, 0.5, 0.0, 1.0]),
-            hidden_stroke: t([0.0; 4], [1.0, 0.5, 0.25, 1.0]),
-            stroke_progress: t(0.0, 1.0),
-            fill_opacity: t(0.0, 1.0),
-            line_cap: t(0, 2),
-            line_join: t(0, 2),
-            dash_pattern: t(vec![4.0, 2.0], vec![8.0, 6.0]),
-            dash_offset: t(0.0, 10.0),
-            blend: t("normal".to_string(), "multiply".to_string()),
-            fill_gradient: t(gradient(0.0), gradient(180.0)),
-            stroke_gradient: t(gradient(90.0), gradient(270.0)),
-            gradient_extend: t("pad".to_string(), "repeat".to_string()),
-            gradient_space: t("oklab".to_string(), "srgb".to_string()),
-            morph_options: t(MorphOptions::default(), MorphOptions::default()),
+            hidden_stroke: tb([0.0; 4], [1.0, 0.5, 0.25, 1.0]),
+            stroke_progress: tb(0.0, 1.0),
+            fill_opacity: tb(0.0, 1.0),
+            line_cap: tb(0, 2),
+            line_join: tb(0, 2),
+            dash_pattern: tb(vec![4.0, 2.0], vec![8.0, 6.0]),
+            dash_offset: tb(0.0, 10.0),
+            blend: tb("normal".to_string(), "multiply".to_string()),
+            fill_gradient: tb(gradient(0.0), gradient(180.0)),
+            stroke_gradient: tb(gradient(90.0), gradient(270.0)),
+            gradient_extend: tb("pad".to_string(), "repeat".to_string()),
+            gradient_space: tb("oklab".to_string(), "srgb".to_string()),
+            morph_options: tb(MorphOptions::default(), MorphOptions::default()),
         }
     }
 
@@ -317,28 +321,28 @@ mod tests {
             text_content: t("a".to_string(), "b".to_string()),
             font_family: t("sans".to_string(), "serif".to_string()),
             font_size: t(12.0, 16.0),
-            font_weight: t(400.0, 700.0),
-            font_style: t("normal".to_string(), "italic".to_string()),
-            line_height: t(1.0, 1.5),
-            letter_spacing: t(0.0, 1.0),
-            word_spacing: t(0.0, 2.0),
-            text_max_width: t(100.0, 200.0),
-            text_align: t("left".to_string(), "center".to_string()),
-            text_anchor: t("left".to_string(), "right".to_string()),
-            overflow: t("visible".to_string(), "clip".to_string()),
-            language: t("rust".to_string(), "python".to_string()),
+            font_weight: tb(400.0, 700.0),
+            font_style: tb("normal".to_string(), "italic".to_string()),
+            line_height: tb(1.0, 1.5),
+            letter_spacing: tb(0.0, 1.0),
+            word_spacing: tb(0.0, 2.0),
+            text_max_width: tb(100.0, 200.0),
+            text_align: tb("left".to_string(), "center".to_string()),
+            text_anchor: tb("left".to_string(), "right".to_string()),
+            overflow: tb("visible".to_string(), "clip".to_string()),
+            language: tb("rust".to_string(), "python".to_string()),
             text_paths: t(Vec::new(), Vec::new()),
-            char_progress: t(0.0, 1.0),
-            wipe_reveal: t(false, true),
-            wipe_direction: t("left".to_string(), "top".to_string()),
-            split_reverse: t(false, true),
-            ascent: t(8.0, 10.0),
-            descent: t(2.0, 3.0),
-            baseline: t(0.0, -2.0),
-            split_by: t("char".to_string(), "word".to_string()),
-            split_stagger: t(0.05, 0.25),
-            split_offset_y: t(0.0, 32.0),
-            split_mask: t(false, true),
+            char_progress: tb(0.0, 1.0),
+            wipe_reveal: tb(false, true),
+            wipe_direction: tb("left".to_string(), "top".to_string()),
+            split_reverse: tb(false, true),
+            ascent: tb(8.0, 10.0),
+            descent: tb(2.0, 3.0),
+            baseline: tb(0.0, -2.0),
+            split_by: tb("char".to_string(), "word".to_string()),
+            split_stagger: tb(0.05, 0.25),
+            split_offset_y: tb(0.0, 32.0),
+            split_mask: tb(false, true),
             ..TextTracks::default()
         }
     }

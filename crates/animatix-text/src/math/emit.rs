@@ -424,7 +424,7 @@ fn build_term_ranges(tagged: &[TaggedPath], term_count: usize) -> Vec<Range<usiz
 fn scale_paths(paths: &mut [TextPath], scale: f64) {
     let affine = Affine::scale(scale);
     for tp in paths {
-        tp.path.apply_affine(affine);
+        std::sync::Arc::make_mut(&mut tp.path).apply_affine(affine);
         for clip in &mut tp.clips {
             clip.apply_affine(affine);
         }

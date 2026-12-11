@@ -173,14 +173,12 @@ fn scene_path_count(scene: &Scene) -> u32 {
             | Draw::Stroke { .. }
             | Draw::Push { .. }
             | Draw::BlurredRect { .. } => 1,
-            Draw::Filter { scene, .. } => scene_path_count(scene),
-            Draw::Sampled {
-                scene, alternative, ..
-            } => scene_path_count(scene).saturating_add(
-                alternative.as_ref().map_or(0, |(scene, _)| scene_path_count(scene)),
+            Draw::Filter(filter) => scene_path_count(&filter.scene),
+            Draw::Sampled(sampled) => scene_path_count(&sampled.scene).saturating_add(
+                sampled.alternative.as_ref().map_or(0, |(scene, _)| scene_path_count(scene)),
             ),
-            Draw::Backdrop { children, .. } => scene_path_count(children),
-            Draw::Pop | Draw::Glyphs { .. } | Draw::Texture { .. } | Draw::Spatial { .. } => 0,
+            Draw::Backdrop(backdrop) => scene_path_count(&backdrop.children),
+            Draw::Pop | Draw::Glyphs(_) | Draw::Texture { .. } | Draw::Spatial { .. } => 0,
         })
     })
 }

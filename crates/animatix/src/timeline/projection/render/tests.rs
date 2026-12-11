@@ -1,5 +1,5 @@
 use super::{Affine, Camera, Geometry, Pose};
-use crate::scene::{Brush, Draw, Scene};
+use crate::scene::{Draw, Scene};
 use crate::timeline::{DebugRenderOptions, SceneDimensions, Timeline};
 use kurbo::Point;
 
@@ -48,10 +48,9 @@ fn color(scene: &Scene, x: u32, y: u32) -> [u8; 4] {
     let mut result = [0; 4];
     for draw in scene.draws() {
         if let Draw::Fill {
-            brush: Brush::Image(brush),
-            transform,
-            ..
+            brush, transform, ..
         } = draw
+            && let Some(brush) = brush.as_image()
         {
             let p = transform.inverse() * Point::new(x as f64 + 0.5, y as f64 + 0.5);
             let image = &brush.image;
@@ -522,10 +521,9 @@ fn offscreen_raster_density_changes_sample_dimensions_and_preserves_logical_hits
             .draws()
             .iter()
             .find_map(|op| match op {
-                Draw::Fill {
-                    brush: Brush::Image(i),
-                    ..
-                } => Some((i.image.width, i.image.height)),
+                Draw::Fill { brush, .. } => {
+                    brush.as_image().map(|i| (i.image.width, i.image.height))
+                },
                 _ => None,
             })
             .unwrap()
@@ -549,10 +547,7 @@ fn cold_warm_and_reverse_seeks_agree_on_every_intersection_sample() {
             .draws()
             .iter()
             .find_map(|d| match d {
-                Draw::Fill {
-                    brush: Brush::Image(b),
-                    ..
-                } => Some(b.image.data.data().to_vec()),
+                Draw::Fill { brush, .. } => brush.as_image().map(|b| b.image.data.data().to_vec()),
                 _ => None,
             })
             .unwrap()
@@ -683,13 +678,9 @@ stage: Space3D, at:(32,32), view:"top", order:"authored" {
         frame
             .draws()
             .iter()
-            .filter(|draw| matches!(
-                draw,
-                Draw::Fill {
-                    brush: Brush::Image(_),
-                    ..
-                }
-            ))
+            .filter(|draw| {
+                matches!(draw, Draw::Fill { brush, .. } if brush.as_image().is_some())
+            })
             .count(),
         1
     );
@@ -859,10 +850,9 @@ stage.view = "iso" [1s]
                 .draws()
                 .iter()
                 .find_map(|draw| match draw {
-                    Draw::Fill {
-                        brush: Brush::Image(brush),
-                        ..
-                    } => Some((brush.image.data.id(), brush.image.width)),
+                    Draw::Fill { brush, .. } => {
+                        brush.as_image().map(|brush| (brush.image.data.id(), brush.image.width))
+                    },
                     _ => None,
                 })
                 .unwrap()
@@ -873,7 +863,7 @@ stage.view = "iso" [1s]
                 .iter()
                 .find_map(|draw| match draw {
                     Draw::Fill {
-                        brush: Brush::Solid(color),
+                        brush: crate::scene::DrawBrush::Solid(color),
                         transform,
                         ..
                     } if color.components[0] == 1. && color.components[1] == 0. => {
@@ -1013,7 +1003,7 @@ s: Space3D, at:(32,32), view:"top" {
             .draws()
             .iter()
             .find_map(|draw| match draw {
-                Draw::Sampled { scene, .. } => Some(scene),
+                Draw::Sampled(sampled) => Some(&sampled.scene),
                 _ => None,
             })
             .expect("intersecting planes use a sample grid");

@@ -5,85 +5,85 @@ use crate::easing::Easing;
 /// Immutable, type-erased reference to one property track on a track.
 pub enum TrackFieldRef<'a> {
     /// `f32` property track.
-    F32(&'a Option<PropertyTrack<f32>>),
+    F32(Option<&'a PropertyTrack<f32>>),
     /// `[f32; 2]` (2D vector) property track.
-    Vec2(&'a Option<PropertyTrack<[f32; 2]>>),
+    Vec2(Option<&'a PropertyTrack<[f32; 2]>>),
     /// `[f32; 4]` (RGBA color) property track.
-    Vec4(&'a Option<PropertyTrack<[f32; 4]>>),
+    Vec4(Option<&'a PropertyTrack<[f32; 4]>>),
     /// `[f32; 6]` (2×3 transform) property track.
-    Transform(&'a Option<PropertyTrack<[f32; 6]>>),
+    Transform(Option<&'a PropertyTrack<[f32; 6]>>),
     /// `String` property track.
-    String(&'a Option<PropertyTrack<String>>),
+    String(Option<&'a PropertyTrack<String>>),
     /// `u32` property track.
-    U32(&'a Option<PropertyTrack<u32>>),
+    U32(Option<&'a PropertyTrack<u32>>),
     /// List of 2D points property track.
-    PointList(&'a Option<PropertyTrack<Vec<[f32; 2]>>>),
+    PointList(Option<&'a PropertyTrack<Vec<[f32; 2]>>>),
     /// List of floats property track (stroke dash pattern).
-    F32List(&'a Option<PropertyTrack<Vec<f32>>>),
+    F32List(Option<&'a PropertyTrack<Vec<f32>>>),
     /// Command string property track.
-    CommandList(&'a Option<PropertyTrack<String>>),
+    CommandList(Option<&'a PropertyTrack<String>>),
     /// Gradient paint property track.
-    Gradient(&'a Option<PropertyTrack<GradientSpec>>),
+    Gradient(Option<&'a PropertyTrack<GradientSpec>>),
     /// Shape type property track.
-    ShapeType(&'a Option<PropertyTrack<crate::timeline::shapes::ShapeType>>),
+    ShapeType(Option<&'a PropertyTrack<crate::timeline::shapes::ShapeType>>),
     /// Placement mode property track.
-    PlacementMode(&'a Option<PropertyTrack<PlacementMode>>),
+    PlacementMode(Option<&'a PropertyTrack<PlacementMode>>),
     /// Callout place property track.
-    CalloutPlace(&'a Option<PropertyTrack<CalloutPlace>>),
+    CalloutPlace(Option<&'a PropertyTrack<CalloutPlace>>),
     /// Morph options property track.
-    MorphOptions(&'a Option<PropertyTrack<MorphOptions>>),
+    MorphOptions(Option<&'a PropertyTrack<MorphOptions>>),
     /// Vector paths property track.
-    VectorPaths(&'a Option<PropertyTrack<Vec<VelloPath>>>),
+    VectorPaths(Option<&'a PropertyTrack<Vec<VelloPath>>>),
     /// Text paths property track.
-    TextPaths(&'a Option<PropertyTrack<Vec<TextPath>>>),
+    TextPaths(Option<&'a PropertyTrack<Vec<TextPath>>>),
     /// Raster image data track (cfg-gated on "render").
-    Image(&'a Option<PropertyTrack<Option<crate::timeline::image::SceneImage>>>),
+    Image(Option<&'a PropertyTrack<Option<crate::timeline::image::SceneImage>>>),
     /// Position binding property track.
-    PositionBinding(&'a Option<PropertyTrack<PositionBinding>>),
+    PositionBinding(Option<&'a PropertyTrack<PositionBinding>>),
     /// Generic tagged union property track.
-    Tagged(&'static str, &'a Option<PropertyTrack<PropertyValue>>),
+    Tagged(&'static str, Option<&'a PropertyTrack<PropertyValue>>),
 }
 
 /// Mutable reference to a track field, abstracting over the value type.
 pub enum TrackFieldMut<'a> {
     /// `f32` property track.
-    F32(&'a mut Option<PropertyTrack<f32>>),
+    F32(TrackSlotMut<'a, f32>),
     /// `[f32; 2]` (2D vector) property track.
-    Vec2(&'a mut Option<PropertyTrack<[f32; 2]>>),
+    Vec2(TrackSlotMut<'a, [f32; 2]>),
     /// `[f32; 4]` (RGBA color) property track.
-    Vec4(&'a mut Option<PropertyTrack<[f32; 4]>>),
+    Vec4(TrackSlotMut<'a, [f32; 4]>),
     /// `[f32; 6]` (2×3 transform) property track.
-    Transform(&'a mut Option<PropertyTrack<[f32; 6]>>),
+    Transform(TrackSlotMut<'a, [f32; 6]>),
     /// `String` property track.
-    String(&'a mut Option<PropertyTrack<String>>),
+    String(TrackSlotMut<'a, String>),
     /// `u32` property track.
-    U32(&'a mut Option<PropertyTrack<u32>>),
+    U32(TrackSlotMut<'a, u32>),
     /// List of 2D points property track.
-    PointList(&'a mut Option<PropertyTrack<Vec<[f32; 2]>>>),
+    PointList(TrackSlotMut<'a, Vec<[f32; 2]>>),
     /// List of floats property track (stroke dash pattern).
-    F32List(&'a mut Option<PropertyTrack<Vec<f32>>>),
+    F32List(TrackSlotMut<'a, Vec<f32>>),
     /// Command string property track.
-    CommandList(&'a mut Option<PropertyTrack<String>>),
+    CommandList(TrackSlotMut<'a, String>),
     /// Gradient paint property track.
-    Gradient(&'a mut Option<PropertyTrack<GradientSpec>>),
+    Gradient(TrackSlotMut<'a, GradientSpec>),
     /// Shape type property track.
-    ShapeType(&'a mut Option<PropertyTrack<crate::timeline::shapes::ShapeType>>),
+    ShapeType(TrackSlotMut<'a, crate::timeline::shapes::ShapeType>),
     /// Placement mode property track.
-    PlacementMode(&'a mut Option<PropertyTrack<PlacementMode>>),
+    PlacementMode(TrackSlotMut<'a, PlacementMode>),
     /// Callout place property track.
-    CalloutPlace(&'a mut Option<PropertyTrack<CalloutPlace>>),
+    CalloutPlace(TrackSlotMut<'a, CalloutPlace>),
     /// Morph options property track.
-    MorphOptions(&'a mut Option<PropertyTrack<MorphOptions>>),
+    MorphOptions(TrackSlotMut<'a, MorphOptions>),
     /// Vector paths property track.
-    VectorPaths(&'a mut Option<PropertyTrack<Vec<VelloPath>>>),
+    VectorPaths(TrackSlotMut<'a, Vec<VelloPath>>),
     /// Text paths property track.
-    TextPaths(&'a mut Option<PropertyTrack<Vec<TextPath>>>),
+    TextPaths(TrackSlotMut<'a, Vec<TextPath>>),
     /// Raster image data track (cfg-gated on "render").
-    Image(&'a mut Option<PropertyTrack<Option<crate::timeline::image::SceneImage>>>),
+    Image(TrackSlotMut<'a, Option<crate::timeline::image::SceneImage>>),
     /// Position binding property track.
-    PositionBinding(&'a mut Option<PropertyTrack<PositionBinding>>),
+    PositionBinding(TrackSlotMut<'a, PositionBinding>),
     /// Generic tagged union property track.
-    Tagged(&'static str, &'a mut Option<PropertyTrack<PropertyValue>>),
+    Tagged(&'static str, TrackSlotMut<'a, PropertyValue>),
 }
 
 // TrackFieldRef convenience methods
@@ -145,28 +145,24 @@ macro_rules! evaluate_value_arms {
         match $self {
             $(
                 Self::$copy_variant(opt) => opt
-                    .as_ref()
                     .map(|pt| PropertyValue::$copy_ctor(pt.evaluate_copy($time))),
             )+
             $(
                 Self::$evaluate_variant(opt) => opt
-                    .as_ref()
                     .map(|pt| PropertyValue::$evaluate_variant(pt.evaluate($time))),
             )+
             $(
                 Self::$to_value_variant(opt) => opt
-                    .as_ref()
                     .map(|pt| pt.evaluate_copy($time).to_property_value()),
             )+
             Self::MorphOptions(opt) => opt
-                .as_ref()
                 .map(|pt| PropertyValue::String(pt.evaluate_copy($time).summary())),
             // Semantic exception, kept explicit: these payloads (vector/text
             // paths, position bindings, raster images) are consumed by their
             // dedicated track readers and cannot be represented as a
             // `PropertyValue`.
             $( Self::$none_variant(_) => None, )+
-            Self::Tagged(_, opt) => opt.as_ref().map(|pt| pt.evaluate($time)),
+            Self::Tagged(_, opt) => opt.map(|pt| pt.evaluate($time)),
         }
     };
 }
@@ -186,19 +182,17 @@ impl<'a> TrackFieldRef<'a> {
 
     /// Returns `true` if this track has a keyframe at exactly `time_ms`.
     pub fn has_keyframe_at(&self, time_ms: u64) -> bool {
-        map_track!(self, |track| track
-            .as_ref()
-            .is_some_and(|pt| pt.keyframes.contains_key(&time_ms)))
+        map_track!(self, |track| track.is_some_and(|pt| pt.keyframes.contains_key(&time_ms)))
     }
 
     /// Returns the number of keyframes in this track.
     pub fn keyframe_count(&self) -> usize {
-        map_track!(self, |track| track.as_ref().map_or(0, |pt| pt.keyframes.len()))
+        map_track!(self, |track| track.map_or(0, |pt| pt.keyframes.len()))
     }
 
     /// Returns all keyframe timestamps (ms), sorted.
     pub fn keyframe_times(&self) -> Vec<u64> {
-        map_track!(self, |track| track.as_ref().map_or(Vec::new(), |pt| pt
+        map_track!(self, |track| track.map_or(Vec::new(), |pt| pt
             .keyframes
             .keys()
             .copied()
@@ -208,14 +202,11 @@ impl<'a> TrackFieldRef<'a> {
     /// Returns the easing at a specific keyframe time, if one exists.
     pub fn keyframe_easing(&self, time_ms: u64) -> Option<Easing> {
         map_track!(self, |track| track
-            .as_ref()
             .and_then(|pt| pt.keyframes.get(&time_ms).map(|(_, easing)| *easing)))
     }
 
     /// Whether the referenced property track is interpolating at `time_ms`.
     pub fn is_currently_animating(&self, time_ms: u64) -> bool {
-        map_track!(self, |track| track
-            .as_ref()
-            .is_some_and(|pt| pt.is_currently_animating(time_ms)))
+        map_track!(self, |track| track.is_some_and(|pt| pt.is_currently_animating(time_ms)))
     }
 }

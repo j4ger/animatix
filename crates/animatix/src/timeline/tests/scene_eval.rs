@@ -86,7 +86,7 @@ fn text_actor(label: &str, text: &str) -> Stmt {
 
 #[test]
 fn discrete_frame_boundary_preserves_equivalent_units_and_cache_order() {
-    use crate::scene::{Brush, Draw};
+    use crate::scene::{Draw, DrawBrush};
 
     for (seconds_header, millis_header, fps) in [
         ("8.04s", "8040ms", 25.0),
@@ -109,7 +109,7 @@ fn discrete_frame_boundary_preserves_equivalent_units_and_cache_order() {
             for (time, expected) in samples {
                 let scene = timeline.evaluate(time, HD);
                 let Some(Draw::Fill {
-                    brush: Brush::Solid(actual),
+                    brush: DrawBrush::Solid(actual),
                     ..
                 }) = scene.draws().last()
                 else {

@@ -67,9 +67,27 @@ impl EnvInjectionPlan {
 }
 
 impl Timeline {
-    /// The per-label injection decision, recomputed on demand: the frame path
-    /// serves it from [`EnvInjectionPlan`], the build path calls it directly.
+    /// The per-label injection decision, recomputed on demand: the build path
+    /// uses it directly.
     pub(crate) fn env_inject_decision(&self, label: &str) -> EnvInjectDecision<'_> {
+        self.env_inject_decision_with(label, &self.wildcard_actors)
+    }
+
+    /// Frame-time injection decision: excludes build-only wildcard receivers
+    /// when no opaque frame call is present, so fixed property reads stay
+    /// filtered to [`EnvInjectDecision::Props`].
+    pub(crate) fn frame_env_inject_decision(&self, label: &str) -> EnvInjectDecision<'_> {
+        if self.has_opaque_frame_calls {
+            return self.env_inject_decision(label);
+        }
+        self.env_inject_decision_with(label, &self.frame_wildcard_actors)
+    }
+
+    fn env_inject_decision_with(
+        &self,
+        label: &str,
+        wildcards: &std::collections::HashSet<String>,
+    ) -> EnvInjectDecision<'_> {
         let Some(roots) = &self.referenced_roots else {
             // No referenced-roots analysis: every track injects fully.
             return EnvInjectDecision::Wildcard(true);
@@ -94,8 +112,9 @@ impl Timeline {
             return EnvInjectDecision::Skip;
         }
         // A wildcard actor or any `{wildcard}__`-prefixed label injects fully.
-        let is_wildcard = self.wildcard_actors.contains(reference_label)
-            || self.wildcard_actors.iter().any(|w| label.starts_with(&format!("{w}__")));
+        let is_wildcard = wildcards.contains(reference_label)
+            || wildcards.contains(label)
+            || label.match_indices("__").any(|(idx, _)| wildcards.contains(&label[..idx]));
         if is_wildcard {
             return EnvInjectDecision::Wildcard(self.is_animating_used);
         }
@@ -208,7 +227,7 @@ impl Timeline {
         let mut entries: Vec<EnvInjectEntry> = Vec::with_capacity(self.world.tracks.len());
         let mut estimated_prop_entries = 0usize;
         for (label, _) in self.world.tracks.iter() {
-            let entry = match self.env_inject_decision(label) {
+            let entry = match self.frame_env_inject_decision(label) {
                 EnvInjectDecision::Skip => EnvInjectEntry::Skip,
                 EnvInjectDecision::NoProps => EnvInjectEntry::NoProps,
                 EnvInjectDecision::Wildcard(animating) => {

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use kurbo::{Affine, BezPath, Point, Rect, Shape};
 use peniko::{Extend, Fill, ImageBrush, ImageQuality};
 
-use crate::scene::{Brush, Draw};
+use crate::scene::{Brush, Draw, DrawBrush};
 
 #[derive(Debug)]
 struct Region {
@@ -120,7 +120,7 @@ impl PaintCoverage {
                     if *alpha <= 0. && hidden_depth.is_none() {
                         hidden_depth = Some(clips.len());
                     }
-                    clips.push(Arc::new(Region::new(*transform * clip, *fill)));
+                    clips.push(Arc::new(Region::new(*transform * &**clip, *fill)));
                 },
                 Draw::Pop => {
                     clips.pop();
@@ -137,11 +137,11 @@ impl PaintCoverage {
                     brush_transform,
                 } => {
                     coverage.add(
-                        *transform * path,
+                        *transform * &**path,
                         *rule,
                         brush,
                         *transform,
-                        *brush_transform,
+                        brush_transform.as_deref().copied(),
                         &clips,
                     );
                 },
@@ -153,21 +153,22 @@ impl PaintCoverage {
                     brush_transform,
                 } => {
                     if style.width > 0. && visible(brush) {
-                        let outline = kurbo::stroke(path, style, &Default::default(), 0.1);
+                        let outline =
+                            kurbo::stroke(&**path, &style.to_kurbo(), &Default::default(), 0.1);
                         coverage.add(
                             *transform * outline,
                             Fill::NonZero,
                             brush,
                             *transform,
-                            *brush_transform,
+                            brush_transform.as_deref().copied(),
                             &clips,
                         );
                     }
                 },
-                Draw::Texture { opacity, .. } | Draw::Filter { opacity, .. } if *opacity <= 0. => {
-                },
-                Draw::BlurredRect { color, .. } | Draw::Glyphs { color, .. }
-                    if color.components[3] <= 0. => {},
+                Draw::Texture { opacity, .. } if *opacity <= 0. => {},
+                Draw::Filter(filter) if filter.opacity <= 0. => {},
+                Draw::BlurredRect { color, .. } if color.components[3] <= 0. => {},
+                Draw::Glyphs(run) if run.color.components[3] <= 0. => {},
                 _ => coverage.approximate = true,
             }
         }
@@ -178,7 +179,7 @@ impl PaintCoverage {
         &mut self,
         path: BezPath,
         rule: Fill,
-        brush: &Brush,
+        brush: &DrawBrush,
         transform: Affine,
         brush_transform: Option<Affine>,
         clips: &[Arc<Region>],
@@ -190,14 +191,12 @@ impl PaintCoverage {
         if body.bounds.width() <= 0. || body.bounds.height() <= 0. {
             return;
         }
-        let image = if let Brush::Image(brush) = brush {
-            Some((
+        let image = brush.as_image().map(|brush| {
+            (
                 (transform * brush_transform.unwrap_or(Affine::IDENTITY)).inverse(),
                 brush.clone(),
-            ))
-        } else {
-            None
-        };
+            )
+        });
         self.inks.push(Ink {
             body,
             clips: clips.to_vec(),
@@ -227,10 +226,13 @@ impl PaintCoverage {
     }
 }
 
-fn visible(brush: &Brush) -> bool {
+fn visible(brush: &DrawBrush) -> bool {
     match brush {
-        Brush::Solid(c) => c.components[3] > 0.,
-        Brush::Gradient(g) => g.stops.iter().any(|s| s.color.components[3] > 0.),
-        Brush::Image(i) => i.sampler.alpha > 0.,
+        DrawBrush::Solid(c) => c.components[3] > 0.,
+        DrawBrush::Complex(inner) => match &**inner {
+            Brush::Solid(c) => c.components[3] > 0.,
+            Brush::Gradient(g) => g.stops.iter().any(|s| s.color.components[3] > 0.),
+            Brush::Image(i) => i.sampler.alpha > 0.,
+        },
     }
 }

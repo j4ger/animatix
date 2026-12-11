@@ -48,8 +48,8 @@ pub struct TextPath {
     pub source_range: Option<[u32; 2]>,
     /// Logical trailing caret X and whether the run is right-to-left.
     pub caret: Option<(f64, bool)>,
-    /// The glyph path.
-    pub path: BezPath,
+    /// The glyph path, shared via `Arc` to avoid deep-cloning BezPath curves across caches and scenes.
+    pub path: std::sync::Arc<BezPath>,
     /// Local-space clips inherited from text layout groups.
     pub clips: Vec<BezPath>,
     /// The solid glyph fill as RGBA bytes.
@@ -77,7 +77,7 @@ impl TextPath {
         if offset == kurbo::Vec2::ZERO || self.path.is_empty() {
             return;
         }
-        self.path.apply_affine(kurbo::Affine::translate(offset));
+        std::sync::Arc::make_mut(&mut self.path).apply_affine(kurbo::Affine::translate(offset));
         for clip in &mut self.clips {
             clip.apply_affine(kurbo::Affine::translate(offset));
         }
@@ -131,7 +131,7 @@ impl TextPath {
             [0.0, 0.0]
         };
         Self {
-            path,
+            path: std::sync::Arc::new(path),
             clips: Vec::new(),
             color,
             opacity,
