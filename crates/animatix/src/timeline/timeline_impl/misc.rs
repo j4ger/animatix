@@ -311,7 +311,7 @@ impl Clone for Timeline {
             prepared_modifiers: self.prepared_modifiers.clone(),
             modifier_written_targets: Arc::clone(&self.modifier_written_targets),
             colorscheme: self.colorscheme.clone(),
-            style_preset: self.style_preset.clone(),
+            style_preset: self.style_preset,
             external_colorschemes: self.external_colorschemes.clone(),
             export_preset: self.export_preset.clone(),
             configured_bg_color: self.configured_bg_color,

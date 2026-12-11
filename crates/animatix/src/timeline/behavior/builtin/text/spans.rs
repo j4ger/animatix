@@ -107,10 +107,8 @@ fn caret(
         let baked: &[TextPath] = if let Some(track) = tracks.text_paths.as_ref() {
             baked_vec = track.evaluate(time);
             &baked_vec
-        } else if let Some(static_paths) = tracks.static_paths.as_ref() {
-            static_paths
         } else {
-            return None;
+            tracks.static_paths.as_ref()?
         };
         let first = baked
             .iter()

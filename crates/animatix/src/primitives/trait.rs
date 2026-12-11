@@ -99,7 +99,7 @@ fn samples_text_geometry(
                 "language",
             ]
             .iter()
-            .any(|property| values.contains_key(*property))
+            .any(|property| values.contains_key(property))
                 || (rich && values.contains_key("color"))
         })
 }
