@@ -255,7 +255,7 @@
     }
   ],
   "source_modules": {
-    "templates/layout.amx": "3525de95b3a4775f2bad214844f0a27c71a7f3722cc95647334771426823bdab",
+    "templates/layout.amx": "97c33f494d1a1b1292976095afa5a6199af02415444e81fea8a04fcc6db254a4",
     "templates/films/carriage.amx": "6e0a8fb12f3717c4f25455fc2b2e185cbcc83cee3382501245474022d9f1f23c",
     "templates/films/cylinder.amx": "edbdfe358cf32a6dbdcca3ddc42e6d86725e21a6bf7c58555f44ae02225be754",
     "templates/films/projections.amx": "d8612a9a44155be7f5a00ae4e38c53473e6555354224bfe6119b106b332394af",
@@ -268,7 +268,7 @@
     "scenes/locales/en/wheel.ftl": "8f0031af72b8704dfbcde92777a772aeb9324fd670f193bc6f2ecbd41d564959",
     "scenes/locales/zh-Hans/units.ftl": "bb85f1a6587ce30cb4385e342e2ee0b9859b1b3af5ee05b4ec96df42a65105e9",
     "scenes/locales/zh-Hans/wheel.ftl": "6a0712fc49a5815cdb5c5275d132ce8e23728ffd682a540bc6249d27ba109309",
-    "templates/paper.amx": "52165df0fc6430b3c94a37f6657973f87c56259a0672f507358ea7625eb46c08",
+    "templates/paper.amx": "5b594f6a6b69dba35f7fb29df5eee0ae6720ec32640f8c6c0d5764a58e62b36f",
     "scenes/locales/en/rain-umbrella.ftl": "bb4b4eef31bdc7294d53fb50b4ecbb524a5e132f6f4c9a5a0f296b88b88d321c",
     "scenes/locales/zh-Hans/rain-umbrella.ftl": "80fa97559f032d0ca4bfc601a1a909fae72553c7b2aa94db124be8f76cee8e50",
     "scenes/locales/en/sideways-circle.ftl": "17680c72a5ec57e7ed64d11e17892c1af903f43fc35e07841204c0d343f401f2",

@@ -33,10 +33,10 @@ pub component FocusWash(tint: Color = accent.primary, strength: Num = 0.08, reac
   light: Ellipse, size: (w * reach[0], h * reach[1]),
     at: center, opacity: clamp(strength, 0, 1), legend: false,
     fill_gradient: radial((0.5, 0.5), 0.48, {
-      (0%, rgba(tint[0], tint[1], tint[2], tint[3])),
-      (40%, rgba(tint[0], tint[1], tint[2], tint[3] * 0.55)),
-      (78%, rgba(tint[0], tint[1], tint[2], tint[3] * 0.12)),
-      (100%, rgba(tint[0], tint[1], tint[2], 0))
+      (0%, tint),
+      (40%, with_alpha(tint, tint[3] * 0.55)),
+      (78%, with_alpha(tint, tint[3] * 0.12)),
+      (100%, with_alpha(tint, 0))
     })
 }
 

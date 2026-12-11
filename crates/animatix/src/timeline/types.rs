@@ -357,6 +357,29 @@ impl VariableTrack {
         Some(interpolate_value(prev_val, next_val, u))
     }
 
+    /// Whether the track's value at `0` and `end_ms` is close enough that
+    /// replaying the timeline end-to-start shows no jump at the loop seam.
+    ///
+    /// `Duration` has no property-value mapping, so it is compared directly;
+    /// values without a comparable representation fall back to exact equality.
+    /// A missing endpoint yields `true`: there is nothing to compare.
+    pub(crate) fn wraps_at(&self, end_ms: u64) -> bool {
+        const EPSILON: f64 = 1e-3;
+        let (Some(first), Some(last)) = (self.evaluate(0), self.evaluate(end_ms)) else {
+            return true;
+        };
+        if let (Value::Duration(a), Value::Duration(b)) = (&first, &last) {
+            return (a - b).abs() <= EPSILON;
+        }
+        match (
+            crate::timeline::property_engine::property_value_from_value(first.clone()),
+            crate::timeline::property_engine::property_value_from_value(last.clone()),
+        ) {
+            (Some(a), Some(b)) => crate::timeline::values_wrap(&a, &b),
+            _ => first == last,
+        }
+    }
+
     /// Record a timed assignment from `start_val` at `t_start_ms` to `end_val`
     /// at `t_end_ms`. Ordinary `let` declarations never call this, so their
     /// step semantics stay unchanged.

@@ -753,6 +753,37 @@ camera.at = (0, 0)
     );
 }
 
+/// Scene variables animate outside actor property tracks, so an unclosed timed
+/// assignment must warn at the seam too.
+#[test]
+fn seamless_loop_lints_unclosed_variable_tracks() {
+    let unclosed = r#"
+config { colorscheme: "editorial-dark", canvas_size: (640, 360), seamless_loop: true }
+box: Rect, size: (100, 100), at: (320, 180), color: accent.primary, opacity: 1.0
+let phase = 0
+#0s
+phase += pi [2s]
+"#;
+    let closed = r#"
+config { colorscheme: "editorial-dark", canvas_size: (640, 360), seamless_loop: true }
+box: Rect, size: (100, 100), at: (320, 180), color: accent.primary, opacity: 1.0
+let phase = 0
+#0s
+phase = pi [2s, yoyo]
+"#;
+
+    let warning = report_message(unclosed);
+    assert!(
+        warning.contains("`phase`"),
+        "an unclosed variable track must name the variable, got {warning}"
+    );
+    let quiet = report_message(closed);
+    assert!(
+        !quiet.contains("`phase`"),
+        "a `yoyo` variable returns to its start and must not warn, got {quiet}"
+    );
+}
+
 /// The text of the first `loop-not-seamless` warning for `source`.
 fn report_message(source: &str) -> String {
     build(source)

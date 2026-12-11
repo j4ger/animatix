@@ -1,7 +1,7 @@
 // Center behind the lower edge of a face and start the instance at opacity:0.
 pub component EdgeShadow(width: Num, depth: Num = 9, tint: Color = #41382d4a) {
   strip: Rect((width, depth)), at: (0, -depth / 2 - 1), corner_radius: depth / 3, legend: false,
-    fill_gradient: linear(180, {tint, rgba(tint[0], tint[1], tint[2], 0)})
+    fill_gradient: linear(180, {tint, with_alpha(tint, 0)})
 }
 
 // Reveal the strip below the face, then slide it back under the same edge.
