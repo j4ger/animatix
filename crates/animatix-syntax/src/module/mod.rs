@@ -40,6 +40,7 @@ mod file_id;
 mod graph;
 mod helpers;
 mod program;
+mod scopes;
 #[cfg(test)]
 mod tests;
 

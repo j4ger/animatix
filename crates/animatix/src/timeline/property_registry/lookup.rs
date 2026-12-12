@@ -129,6 +129,15 @@ struct Resolved {
     >,
     /// Stable id → composed schema, for id-keyed lookups.
     by_id: std::collections::HashMap<animatix_syntax::schema::PropertyId, &'static PropertySchema>,
+    /// Tagged storage name → stable property id.
+    ///
+    /// Some schemas deliberately use a different tagged storage name from their
+    /// canonical source name (`title` → `legend_title`, `bounds` →
+    /// `filter_bounds`), and a few resolve per actor kind (`source` is tagged
+    /// only on `Captions`, Legend routes `font_size`/`gap`/`text_max_width`
+    /// through `legend_*` lanes), so plan reads and writes cannot look the id
+    /// up by the storage name alone.
+    tagged_slots: std::collections::HashMap<&'static str, animatix_syntax::schema::PropertyId>,
     /// Transform-path reads resolved once, alongside the maps they come from.
     transform: TransformPropertyReads,
 }
@@ -143,12 +152,33 @@ fn resolved() -> &'static Resolved {
         let schemas: std::collections::HashMap<_, _> = PROPERTY_REGISTRY
             .iter()
             .enumerate()
-            .map(|(index, schema)| (schema.name, (index, plan_slot_id(&schema.field, &ids))))
+            .map(|(index, schema)| (schema.name, (index, plan_slot_id(schema, &ids))))
             .collect();
         let mut by_id = std::collections::HashMap::new();
+        let mut tagged_slots = std::collections::HashMap::new();
+        let actor_caps: Vec<(&str, crate::timeline::ActorCaps)> = animatix_core::builtins::CATALOG
+            .iter()
+            .map(|info| (info.type_name.as_ref(), animatix_core::builtins::caps_from_info(info)))
+            .collect();
         for schema in PROPERTY_REGISTRY.iter() {
             if let Some(id) = ids.get(schema.name) {
                 by_id.insert(*id, schema);
+                if let ActorField::Tagged(name) = schema.field
+                    && name != "callout_place"
+                {
+                    tagged_slots.insert(name, *id);
+                    // Callers that address a registered tagged property by its
+                    // canonical name must resolve to the same slot as the
+                    // schema's storage name.
+                    tagged_slots.insert(schema.name, *id);
+                }
+                for &(actor_type, caps) in &actor_caps {
+                    if let ActorField::Tagged(name) = schema.field_for_actor(&caps, actor_type)
+                        && name != "callout_place"
+                    {
+                        tagged_slots.insert(name, *id);
+                    }
+                }
             }
         }
         let resolve = |name: &str| {
@@ -167,6 +197,7 @@ fn resolved() -> &'static Resolved {
             ids,
             schemas,
             by_id,
+            tagged_slots,
             transform,
         }
     })
@@ -179,21 +210,25 @@ pub(crate) fn transform_property_reads() -> &'static TransformPropertyReads {
 /// The plan-slot id for a property's storage field, or `None` when the field is
 /// not a tagged slot the runtime plan can serve.
 ///
-/// Mirrors the guard in [`crate::timeline::World::read_property_value`]:
-/// `legend` and `callout_place` are tagged but have dedicated storage, so they
-/// are deliberately excluded from plan reads (and plan writes skip them too,
-/// so they never gain a slot).
+/// `callout_place` is tagged in the schema but has a dedicated typed geometry
+/// lane, so it is deliberately excluded from plan reads. Every other tagged
+/// property (`legend`, extension tags) is served by the property plan.
 fn plan_slot_id(
-    field: &ActorField,
+    schema: &PropertySchema,
     ids: &std::collections::HashMap<&'static str, animatix_syntax::schema::PropertyId>,
 ) -> Option<animatix_syntax::schema::PropertyId> {
-    let ActorField::Tagged(name) = field else {
+    let ActorField::Tagged(name) = schema.field else {
         return None;
     };
-    if *name == "legend" || *name == "callout_place" {
+    if name == "callout_place" {
         return None;
     }
-    ids.get(name).copied()
+    ids.get(schema.name).copied()
+}
+
+/// Resolve a tagged storage name to its runtime plan slot id.
+pub(crate) fn plan_slot_id_for_tagged(name: &str) -> Option<animatix_syntax::schema::PropertyId> {
+    resolved().tagged_slots.get(name).copied()
 }
 
 /// Look up a property schema by stable shared-schema [`animatix_syntax::schema::PropertyId`].
@@ -591,5 +626,26 @@ mod tests {
                 "Property '{prop}' should NOT affect vector paths"
             );
         }
+    }
+
+    #[test]
+    fn tagged_plan_slots_cover_actor_relative_storage_names() {
+        for (tagged, canonical) in [
+            ("source", "source"),
+            ("filter_bounds", "bounds"),
+            ("legend_title", "title"),
+            ("legend_font_size", "font_size"),
+            ("legend_gap", "gap"),
+            ("legend_text_max_width", "text_max_width"),
+            ("legend_swatch_size", "swatch_size"),
+            ("legend_label_color", "label_color"),
+        ] {
+            assert_eq!(
+                plan_slot_id_for_tagged(tagged),
+                property_id(canonical),
+                "tagged storage `{tagged}` must resolve to `{canonical}`"
+            );
+        }
+        assert_eq!(plan_slot_id_for_tagged("callout_place"), None);
     }
 }

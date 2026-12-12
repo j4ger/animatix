@@ -10,7 +10,7 @@ impl Timeline {
         node_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
         frame_env: Option<&crate::timeline::env::Environment>,
     ) -> std::sync::Arc<Vec<VelloPath>> {
         let mut vector_paths = self.world.shape_or_default(node_id).evaluate_vector_paths(
@@ -40,7 +40,7 @@ impl Timeline {
                     node_id,
                     procedural_plot,
                     time_ms,
-                    overrides.get(&procedural_plot.actor_label),
+                    overrides.get_by_id(&self.world, node_id),
                 )
             } else {
                 None
@@ -62,8 +62,12 @@ impl Timeline {
                 let env = if let Some(env) = frame_env {
                     env
                 } else {
-                    fallback_env =
-                        self.build_frame_env_internal(time_ms, scene_dimensions, overrides);
+                    fallback_env = self.build_frame_env_with_overrides_ref(
+                        time_ms,
+                        scene_dimensions,
+                        overrides,
+                        None,
+                    );
                     &fallback_env
                 };
 
@@ -134,7 +138,7 @@ impl Timeline {
         id: EntityId,
         plot: &crate::timeline::plot::ProceduralPlot,
         time_ms: u64,
-        overrides: Option<&std::collections::HashMap<String, Value>>,
+        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     ) -> Option<crate::timeline::plot::CurveStroke> {
         use crate::primitives::styling::override_color;
         use crate::timeline::TrackAccessor;

@@ -33,7 +33,7 @@ impl Timeline {
         );
         let ends = plot.p_x_domain.map(|x| coords.map(x, 0.).0 * xx + tx);
         let stroke_width = self
-            .frame_curve_stroke(id, plot, frame.time_ms, frame.overrides.get(&plot.actor_label))
+            .frame_curve_stroke(id, plot, frame.time_ms, frame.overrides.get_by_id(&self.world, id))
             .map_or(plot.stroke_width, |s| s.width);
         // The longest allowed miter bounds caps, joins, and all trimmed/dashed paths.
         let pad = f64::from(stroke_width).abs() * 0.5 * PATH_MITER_LIMIT * xx.abs() + 1.;

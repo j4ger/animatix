@@ -1,25 +1,96 @@
 //! `EvalCaches`: per-frame evaluation caches and their plot/primitive bookkeeping.
 
-use super::{BoundsRegistry, EvalCaches};
+use super::{BoundsTable, DebugRenderOptions, EntityId, EvalCaches, HitRegion, SceneDimensions};
+
+/// Geometry payload for the direct-to-`Scene` shape fast path (no `Vec<VelloPath>` or `Vec<RenderCommand>`).
+pub(crate) enum DirectShapeGeometry {
+    /// Axis-aligned rectangle emitted via `Scene::fill_rect` / `Scene::stroke_rect`.
+    Rect(kurbo::Rect),
+    /// Shared memoized path (e.g. `RoundedRect` or `Ellipse`) emitted via `Scene::fill_path` / `Scene::stroke_path`.
+    Path(std::sync::Arc<kurbo::BezPath>),
+}
+
+/// Direct-to-`Scene` shape draw handed off from `evaluate_behavior_commands` to `draw_node_commands`.
+pub(crate) struct DirectShapeDraw {
+    pub(crate) geometry: DirectShapeGeometry,
+    pub(crate) local_bounds: kurbo::Rect,
+    pub(crate) fill: Option<peniko::Color>,
+    pub(crate) stroke: Option<(peniko::Color, f32)>,
+}
+
+/// Cache key for a coalesced contiguous run of `>= 2` static root subtrees.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct StaticRunKey {
+    pub(crate) first_root_idx: usize,
+    pub(crate) len: usize,
+    pub(crate) dimensions: SceneDimensions,
+    pub(crate) collect_items: bool,
+    pub(crate) debug_options: DebugRenderOptions,
+    /// Background RGBA bits when `first_root_idx == 0` (the background `FillRect`
+    /// is merged as draw 0 of the cached run scene).
+    pub(crate) bg_bits: Option<[u32; 4]>,
+    /// Camera full affine bits when any root in the run has a non-identity camera transform.
+    pub(crate) camera_affine_bits: Option<[u64; 6]>,
+}
+
+/// Cached output of a coalesced contiguous static root run.
+pub(crate) struct StaticRunEntry {
+    pub(crate) scene: crate::scene::Scene,
+    pub(crate) bounds: Vec<(u32, kurbo::Rect)>,
+    pub(crate) items: Vec<crate::timeline::scene_program::SceneItem>,
+    pub(crate) hit_regions: Vec<HitRegion<EntityId>>,
+}
+
+/// Map of coalesced static root runs, cleared by `EvalCaches::clear()`.
+pub(crate) type StaticRunCache =
+    std::cell::RefCell<std::collections::HashMap<StaticRunKey, StaticRunEntry>>;
+
+impl BoundsTable {
+    /// Reuse `out` to collect `(slot, bounds)` pairs for recorded entries from `written[from..]`.
+    pub(super) fn fill_pairs_from(&self, from: usize, out: &mut Vec<(u32, kurbo::Rect)>) {
+        out.clear();
+        let count = self.written.len().saturating_sub(from);
+        if out.capacity() < count {
+            out.reserve(count - out.capacity());
+        }
+        out.extend(self.written[from..].iter().filter_map(|&slot| {
+            let rect = self.slots[slot as usize]?;
+            Some((slot, rect))
+        }));
+    }
+}
 
 impl EvalCaches {
-    /// Build the label registry and stamp each track's bounds slot. No-op while
-    /// valid; invalidated by `invalidate_frame_cache` and `Clone`.
+    /// Clear any pending direct-to-`Scene` shape handoff slot.
+    #[inline]
+    pub(crate) fn clear_pending_direct_shape(&self) {
+        self.pending_direct_shape.borrow_mut().take();
+    }
+
+    /// Publish a direct-to-`Scene` shape draw for `id` to be consumed by `draw_node_commands`.
+    #[inline]
+    pub(crate) fn set_pending_direct_shape(&self, id: EntityId, draw: DirectShapeDraw) {
+        *self.pending_direct_shape.borrow_mut() = Some((id, draw));
+    }
+
+    /// Consume the pending direct-to-`Scene` shape draw if it belongs to `id`.
+    #[inline]
+    pub(crate) fn take_pending_direct_shape(&self, id: EntityId) -> Option<DirectShapeDraw> {
+        let mut slot = self.pending_direct_shape.borrow_mut();
+        match slot.as_ref() {
+            Some((owner, _)) if *owner == id => slot.take().map(|(_, draw)| draw),
+            _ => None,
+        }
+    }
+
+    /// Ensure `precise_bounds.slots` is sized to `world.tracks.len()`.
+    /// Slots are indexed directly by `EntityId.index()` — no label cloning.
     pub(super) fn ensure_bounds_registry(&self, world: &crate::timeline::World) {
-        if self.bounds_registry.borrow().is_some() {
-            return;
+        let len = world.tracks.len();
+        let mut table = self.precise_bounds.borrow_mut();
+        if table.slots.len() < len {
+            table.slots.resize(len, None);
         }
-        let labels: Vec<String> = world.tracks.keys().cloned().collect();
-        {
-            let mut table = self.precise_bounds.borrow_mut();
-            table.clear_frame();
-            table.slots.clear();
-            table.slots.resize(labels.len(), None);
-        }
-        for (slot, (_, id)) in world.tracks.iter().enumerate() {
-            world.set_bounds_slot(id, slot as u32);
-        }
-        *self.bounds_registry.borrow_mut() = Some(BoundsRegistry { labels });
     }
 
     /// Clear the fast plot programs cache if the timeline mutation epoch has advanced.

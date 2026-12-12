@@ -77,7 +77,7 @@ impl Timeline {
         limit_s: f64,
         track: Option<&str>,
     ) -> Vec<animatix_text::transcript::SubtitleCue> {
-        let overrides = std::collections::HashMap::new();
+        let overrides = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
         let scene_dimensions =
             self.configured_canvas_size().map_or_else(Default::default, |(width, height)| {
                 crate::timeline::SceneDimensions { width, height }
@@ -121,7 +121,7 @@ impl Timeline {
                     time_ms,
                     scene_dimensions,
                     debug_options: Default::default(),
-                    overrides: &overrides,
+                    overrides,
                     frame_env: None,
                 };
                 let cues = self.collect_caption_cues(id, label, &frame);

@@ -3,6 +3,39 @@
 use super::*;
 use crate::timeline::utils::sample_tick_millis;
 
+thread_local! {
+    static FRAME_OVERRIDES_POOL: std::cell::RefCell<
+        Vec<crate::timeline::modifier_runtime::ir::FrameOverrides>,
+    > = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub(super) struct PooledFrameOverrides(
+    pub(super) crate::timeline::modifier_runtime::ir::FrameOverrides,
+);
+
+impl PooledFrameOverrides {
+    fn acquire(entity_count: usize) -> Self {
+        let mut buf = FRAME_OVERRIDES_POOL.with(|cell| cell.borrow_mut().pop()).unwrap_or_default();
+        buf.clear();
+        buf.ensure_entities(entity_count);
+        Self(buf)
+    }
+}
+
+impl Drop for PooledFrameOverrides {
+    fn drop(&mut self) {
+        self.0.clear();
+        let taken = std::mem::take(&mut self.0);
+        let _ = FRAME_OVERRIDES_POOL.try_with(|cell| {
+            if let Ok(mut pool) = cell.try_borrow_mut()
+                && pool.len() < 4
+            {
+                pool.push(taken);
+            }
+        });
+    }
+}
+
 /// State shared by prepare, modifier evaluation, rendering, and storage.
 pub(super) struct FrameEvaluation<'a> {
     pub(super) time_ms: u64,
@@ -22,7 +55,7 @@ pub(super) struct FrameEvaluation<'a> {
     pub(super) scene: crate::scene::Scene,
     pub(super) hit_regions: Vec<crate::timeline::HitRegion<EntityId>>,
     pub(super) program_items: Option<Vec<crate::timeline::scene_program::SceneItem>>,
-    pub(super) overrides: crate::timeline::modifier_runtime::ir::ModifierOverrides,
+    pub(super) frame_overrides: PooledFrameOverrides,
     pub(super) frame_env: Option<crate::timeline::env::Environment>,
 }
 
@@ -255,8 +288,7 @@ impl Timeline {
                         .iter()
                         .filter_map(|(label, rect)| {
                             let id = self.world.get_id(label)?;
-                            let slot = self.world.bounds_slot(id);
-                            Some((slot, *rect))
+                            Some((id.0, *rect))
                         })
                         .collect()
                 };
@@ -510,7 +542,12 @@ impl Timeline {
                 .frame_cache
                 .borrow_mut()
                 .take()
-                .map(|entry| entry.program.scene)
+                .map(|entry| {
+                    let mut bounds_buf = entry.precise_bounds;
+                    bounds_buf.clear();
+                    *self.eval_caches.precise_bounds_buffer.borrow_mut() = bounds_buf;
+                    entry.program.scene
+                })
                 .unwrap_or_else(|| {
                     self.eval_caches.scene_buffer.borrow_mut().take().unwrap_or_default()
                 })
@@ -534,29 +571,24 @@ impl Timeline {
             };
         hit_regions.clear();
 
-        let mut overrides = self.eval_caches.overrides_buffer.take();
-        for inner in overrides.values_mut() {
-            inner.clear();
-        }
+        let mut frame_overrides = PooledFrameOverrides::acquire(self.world.tracks.len());
         for label in suppressed_actors {
-            overrides
-                .entry(label.clone())
-                .or_default()
-                .insert("opacity".to_string(), Value::Num(0.0));
+            frame_overrides
+                .0
+                .set_by_world_label(&self.world, label, "opacity", Value::Num(0.0));
         }
         for (label, props) in transient_overrides {
-            let entry = overrides.entry(label.clone()).or_default();
             for (prop, val) in props {
-                entry.insert(prop.clone(), val.clone());
+                frame_overrides.0.set_by_world_label(&self.world, label, prop, val.clone());
             }
         }
 
         // Static scenes avoid building an environment unless modifiers or procedural plots need it.
         let frame_env = if needs_frame_env {
-            Some(self.build_frame_env_with_inputs_internal(
+            Some(self.build_frame_env_with_overrides_ref(
                 time_ms,
                 scene_dimensions,
-                &overrides,
+                crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&frame_overrides.0),
                 runtime_inputs,
             ))
         } else {
@@ -580,7 +612,7 @@ impl Timeline {
             program_items: None,
             camera_follow_aim: None,
             camera_follow_points: None,
-            overrides,
+            frame_overrides,
             frame_env,
         }
     }
@@ -592,12 +624,12 @@ impl Timeline {
         if !self.modifier_programs.is_empty() {
             if let Some(env) = state.frame_env.as_mut() {
                 for program in &self.modifier_programs {
-                    if let Err(e) = self.apply_modifier_program(
+                    if let Err(e) = self.apply_modifier_program_into(
                         program,
                         state.time_ms,
                         state.scene_dimensions,
                         env,
-                        &mut state.overrides,
+                        &mut state.frame_overrides.0,
                     ) {
                         modifier_errors.push(e);
                     }
@@ -610,13 +642,21 @@ impl Timeline {
             );
         }
 
-        // Re-apply transient overrides so user interaction wins over modifier execution.
-        if !state.transient_overrides.is_empty() {
-            for (label, props) in state.transient_overrides {
-                let entry = state.overrides.entry(label.clone()).or_default();
-                for (prop, val) in props {
-                    entry.insert(prop.clone(), val.clone());
-                }
+        // Re-apply suppressed/transient overrides so user interaction wins over modifier execution.
+        for label in state.suppressed_actors {
+            state.frame_overrides.0.set_by_world_label(
+                &self.world,
+                label,
+                "opacity",
+                Value::Num(0.0),
+            );
+        }
+        for (label, props) in state.transient_overrides {
+            for (prop, val) in props {
+                state
+                    .frame_overrides
+                    .0
+                    .set_by_world_label(&self.world, label, prop, val.clone());
             }
         }
 
@@ -647,25 +687,32 @@ impl Timeline {
             self.eval_caches.hit_regions.borrow_mut().clear();
         }
 
+        let can_cache = !self.backend_can_run(filter_backend)
+            && allows_frame_cache(state.debug_options)
+            && state.suppressed_actors.is_empty()
+            && state.paint_omissions.is_empty()
+            && state.transient_overrides.is_empty();
+
         // Only observable programs materialize label-keyed bounds for tooling/tests.
-        // Scene-only cache entries keep flat slot/rect pairs; observable cache hits
-        // reconstruct the slots from the cloned program’s bounds map.
+        // Scene-only cache entries keep flat slot/rect pairs (reusing the pooled
+        // buffer); bypassed frames skip collecting cache pairs altogether.
         let (program_bounds, cached_bounds) = if state.collect_items {
             let table = self.eval_caches.precise_bounds.borrow();
-            let registry = self.eval_caches.bounds_registry.borrow();
-            let labels = registry.as_ref().map(|r| r.labels.as_slice());
             let mut b = std::collections::HashMap::with_capacity(table.written.len());
             for &slot in &table.written {
                 if let Some(rect) = table.slots[slot as usize]
-                    && let Some(label) = labels.and_then(|l| l.get(slot as usize))
+                    && let Some(label) = self.world.tracks.get_label(EntityId(slot))
                 {
-                    b.insert(label.clone(), rect);
+                    b.insert(label.to_string(), rect);
                 }
             }
             (b, Vec::new())
+        } else if can_cache {
+            let mut buf = self.eval_caches.precise_bounds_buffer.take();
+            self.eval_caches.precise_bounds.borrow().fill_pairs_from(0, &mut buf);
+            (std::collections::HashMap::new(), buf)
         } else {
-            let b = self.eval_caches.precise_bounds.borrow().pairs_from(0);
-            (std::collections::HashMap::new(), b)
+            (std::collections::HashMap::new(), Vec::new())
         };
         let program = crate::timeline::scene_program::SceneProgram {
             dimensions: state.scene_dimensions,
@@ -678,12 +725,7 @@ impl Timeline {
             precise_bounds: program_bounds,
             diagnostics: self.eval_caches.runtime_diagnostics.borrow().clone(),
         };
-        if !self.backend_can_run(filter_backend)
-            && allows_frame_cache(state.debug_options)
-            && state.suppressed_actors.is_empty()
-            && state.paint_omissions.is_empty()
-            && state.transient_overrides.is_empty()
-        {
+        if can_cache {
             *self.eval_caches.frame_cache.borrow_mut() = Some(crate::timeline::FrameCacheEntry {
                 time_ms: state.time_ms,
                 time_s: self.eval_caches.frame_time_s.get(),
@@ -707,7 +749,6 @@ impl Timeline {
         if let Some(env) = state.frame_env {
             *self.env_pool.borrow_mut() = Some(env);
         }
-        *self.eval_caches.overrides_buffer.borrow_mut() = state.overrides;
 
         program
     }
@@ -721,7 +762,6 @@ impl Timeline {
         if let Some(env) = state.frame_env.take() {
             *self.env_pool.borrow_mut() = Some(env);
         }
-        *self.eval_caches.overrides_buffer.borrow_mut() = state.overrides;
         state.scene
     }
 }

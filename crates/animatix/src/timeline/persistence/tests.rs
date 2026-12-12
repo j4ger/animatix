@@ -718,63 +718,76 @@ fn carry_bag_preserves_primitive_payload() {
     );
 }
 
-// The tagged tier rides the carry bag like every other authored tier: without
-// it, a persistent actor using tagged properties (`legend`, extension tags)
-// would silently lose them across a scene change.
+// The registry-backed property plan rides the carry bag like every other
+// authored tier: without it, a persistent actor using a tagged property
+// (`label_color`, extension tags) would silently lose it across a scene change.
 #[test]
-fn carry_bag_roundtrips_tagged_tracks() {
-    use crate::timeline::{PropertyTrack, PropertyValue};
+fn carry_bag_roundtrips_tagged_property_plan() {
+    use crate::timeline::PropertyValue;
+    use crate::timeline::property_registry::ActorField;
 
+    let field = ActorField::Tagged("label_color");
     let mut source = Timeline::new();
     let id = source.world.spawn("card", "Rect");
-    let mut track = PropertyTrack::new(PropertyValue::F32(0.0));
-    track.add_keyframe(0, PropertyValue::F32(1.0), Easing::Linear);
-    track.add_keyframe(1000, PropertyValue::F32(5.0), Easing::Linear);
-    source
-        .world_mut()
-        .tagged_tracks_mut(id)
-        .insert("legend".to_string(), Some(track));
+    let mut diagnostics = Vec::new();
+    source.world_mut().write_property_field(
+        id,
+        field,
+        PropertyValue::Color([0.0, 0.0, 0.0, 1.0]),
+        0,
+        0,
+        Easing::Linear,
+        &mut diagnostics,
+    );
+    source.world_mut().write_property_field(
+        id,
+        field,
+        PropertyValue::Color([1.0, 1.0, 1.0, 1.0]),
+        0,
+        1000,
+        Easing::Linear,
+        &mut diagnostics,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
     source.set_persistence_flag("card", true);
 
+    let property = crate::timeline::property_id("label_color").expect("label_color registered");
     let bag = source.compute_carry_bag(500, true);
     let entry = bag.entries.get("card").expect("carried");
-    let carried = entry
-        .tagged
-        .get("legend")
-        .and_then(|track| track.as_ref())
-        .expect("tagged entry carried");
-    assert_eq!(carried.keyframes.len(), 1, "collapsed to a single keyframe");
-    assert_eq!(carried.keyframes.get(&0).expect("collapsed at t=0").0, PropertyValue::F32(3.0));
+    let slot = entry.property_plan.get(property).expect("plan slot carried");
+    assert_eq!(slot.track.keyframe_count(), 1, "collapsed to a single keyframe");
+    assert_eq!(slot.track.sample(0), Some(PropertyValue::Color([0.5, 0.5, 0.5, 1.0])));
 
     let mut dest = Timeline::new();
     dest.inject_carry_bag(&bag, &source, 0, [1280.0, 720.0], &mut Vec::new());
     let restored = dest.world.get_id("card").expect("injected");
-    let track = dest
-        .world
-        .tagged_tracks(restored)
-        .get("legend")
-        .and_then(|track| track.as_ref())
-        .expect("tagged restored");
-    assert_eq!(track.keyframes.get(&0).expect("collapsed at t=0").0, PropertyValue::F32(3.0));
+    assert_eq!(
+        dest.world.read_property_value(restored, field, 0),
+        Some(PropertyValue::Color([0.5, 0.5, 0.5, 1.0]))
+    );
 }
 
 #[cfg(feature = "serde")]
 #[test]
-fn legacy_carry_bag_without_tagged_key_deserializes() {
+fn legacy_carry_bag_without_property_plan_key_deserializes() {
     let mut source = Timeline::new();
     source.world.spawn("card", "Rect");
     source.set_persistence_flag("card", true);
     let bag = source.compute_carry_bag(0, true);
 
-    // Strip the (empty) tagged member to imitate a bag serialized before the
-    // tier existed; `serde(default)` must fill it back in.
-    let json = serde_json::to_string(&bag).expect("serialize");
-    let stripped = json.replace(",\"tagged\":{}", "");
-    assert_ne!(stripped, json, "the serialized bag mentions the tagged tier");
-    let restored: CarryBag = serde_json::from_str(&stripped).expect("legacy bag deserializes");
+    // Strip the plan member to imitate a bag serialized before the plan
+    // carried tagged properties; `serde(default)` must fill it back in.
+    let mut value = serde_json::to_value(&bag).expect("serialize");
+    for entry in value["entries"].as_object_mut().expect("entries").values_mut() {
+        assert!(
+            entry.as_object_mut().expect("entry").remove("property_plan").is_some(),
+            "the serialized bag mentions the property plan"
+        );
+    }
+    let restored: CarryBag = serde_json::from_value(value).expect("legacy bag deserializes");
     assert!(
-        restored.entries.get("card").expect("entry").tagged.is_empty(),
-        "missing key falls back to the default tier"
+        restored.entries.get("card").expect("entry").property_plan.is_empty(),
+        "missing key falls back to the default plan"
     );
 }
 

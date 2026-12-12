@@ -3,7 +3,7 @@
 //! The parser records `(byte_span, name, kind, scope)` entries as it consumes
 //! identifiers; GUI and LSP convert those entries into semantic-token roles.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use crate::ast::ByteSpan;
@@ -110,12 +110,19 @@ struct ParserState {
 
 thread_local! {
     static PARSER_STATE: RefCell<Vec<ParserState>> = const { RefCell::new(Vec::new()) };
+    static RECORDING: Cell<bool> = const { Cell::new(false) };
+}
+
+#[inline]
+pub(crate) fn is_recording() -> bool {
+    RECORDING.with(Cell::get)
 }
 
 /// Run `f` while recording parser-side occurrences.
 pub(crate) fn with_occurrences<T>(
     f: impl FnOnce() -> T,
 ) -> (T, Vec<Occurrence>, Vec<crate::highlight::Header>) {
+    let prev_recording = RECORDING.with(|flag| flag.replace(true));
     PARSER_STATE.with(|stack| {
         stack.borrow_mut().push(ParserState {
             occurrences: Vec::new(),
@@ -128,6 +135,7 @@ pub(crate) fn with_occurrences<T>(
         });
     });
     let result = f();
+    RECORDING.with(|flag| flag.set(prev_recording));
     let (mut occurrences, mut headers) = PARSER_STATE.with(|stack| {
         let state = stack.borrow_mut().pop().expect("active parser state");
         (state.occurrences, state.headers)
@@ -156,6 +164,9 @@ pub(crate) fn with_occurrences<T>(
 }
 
 pub(crate) fn record_header(span: ByteSpan, kind: crate::highlight::HeaderKind) {
+    if !is_recording() {
+        return;
+    }
     PARSER_STATE.with(|stack| {
         if let Some(state) = stack.borrow_mut().last_mut() {
             state.headers.push(crate::highlight::Header { span, kind });
@@ -164,6 +175,9 @@ pub(crate) fn record_header(span: ByteSpan, kind: crate::highlight::HeaderKind) 
 }
 
 pub(crate) fn mark_enum_value(value: &crate::ast::Expr, span: ByteSpan) {
+    if !is_recording() {
+        return;
+    }
     use crate::ast::Expr;
     let name = match value {
         Expr::Ident(name) => name,
@@ -210,6 +224,9 @@ pub(crate) fn mark_enum_value(value: &crate::ast::Expr, span: ByteSpan) {
 
 /// Enter a new lexical scope while parsing.
 pub(crate) fn push_scope() {
+    if !is_recording() {
+        return;
+    }
     PARSER_STATE.with(|stack| {
         let mut stack = stack.borrow_mut();
         let Some(state) = stack.last_mut() else {
@@ -224,6 +241,9 @@ pub(crate) fn push_scope() {
 
 /// Leave the current lexical scope after its parser body succeeds.
 pub(crate) fn pop_scope() {
+    if !is_recording() {
+        return;
+    }
     PARSER_STATE.with(|stack| {
         let mut stack = stack.borrow_mut();
         let Some(state) = stack.last_mut() else {
@@ -248,24 +268,29 @@ pub(crate) fn record_declaration(kind: OccurrenceKind, name: String, span: ByteS
 /// Reclassify the callee token immediately preceding an opening call paren.
 /// Its original occurrence was emitted while parsing the access chain; using
 /// the token occurrence keeps whitespace and chained field spans exact.
-pub(crate) fn mark_call_callee(name: &str, call_start: usize) {
+pub(crate) fn mark_call_callee(name: &str, expr_start: usize, call_start: usize) {
+    if !is_recording() {
+        return;
+    }
     PARSER_STATE.with(|stack| {
         let mut stack = stack.borrow_mut();
         let Some(state) = stack.last_mut() else {
             return;
         };
-        let candidate = state
-            .occurrences
-            .iter()
-            .enumerate()
-            .filter(|(_, occurrence)| {
-                occurrence.name == name
-                    && !occurrence.declaration
-                    && occurrence.span.end <= call_start
-            })
-            .max_by_key(|(_, occurrence)| occurrence.span.end)
-            .map(|(index, _)| index);
-        if let Some(index) = candidate {
+        let mut best: Option<(usize, usize)> = None;
+        for (index, occurrence) in state.occurrences.iter().enumerate().rev() {
+            if occurrence.span.end < expr_start {
+                break;
+            }
+            if occurrence.name == name
+                && !occurrence.declaration
+                && occurrence.span.end <= call_start
+                && best.is_none_or(|(_, best_end)| occurrence.span.end > best_end)
+            {
+                best = Some((index, occurrence.span.end));
+            }
+        }
+        if let Some((index, _)) = best {
             state.occurrences[index].kind = OccurrenceKind::Function;
         }
     });
@@ -279,6 +304,9 @@ fn is_better_occurrence(new: &Occurrence, old: &Occurrence) -> bool {
 }
 
 fn record_with(kind: OccurrenceKind, name: String, span: ByteSpan, declaration: bool) {
+    if !is_recording() {
+        return;
+    }
     PARSER_STATE.with(|stack| {
         let mut stack = stack.borrow_mut();
         let Some(state) = stack.last_mut() else {

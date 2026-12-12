@@ -102,7 +102,7 @@ pub struct FunctionModule {
     pub namespaces: HashMap<String, Namespace>,
     /// Component definitions visible from this source file, with their exact
     /// defining paths and method templates.
-    pub components: HashMap<String, ComponentEntry>,
+    pub components: Arc<HashMap<String, ComponentEntry>>,
 }
 
 /// Lexical source data required by normal function evaluation.
@@ -149,19 +149,20 @@ impl FunctionContext {
             });
         }
         statements.extend(scene.body.clone());
-        let component_scopes = self
+        let component_scopes: HashMap<PathBuf, Arc<HashMap<String, ComponentEntry>>> = self
             .modules
             .iter()
-            .map(|(path, module)| (path.clone(), module.components.clone()))
+            .map(|(path, module)| (path.clone(), Arc::clone(&module.components)))
             .collect();
+        let component_scopes = Arc::new(component_scopes);
         let mut expanded = super::expand::expand_statements_with_component_scopes(
             &statements,
             &module.components,
-            &component_scopes,
+            Arc::clone(&component_scopes),
             &mut diagnostics,
         );
         expanded.expanded_function_context =
-            Some(super::expand::expand_function_context(self, &mut diagnostics));
+            Some(super::expand::expand_function_context(self, component_scopes, &mut diagnostics));
         super::expand::finish_expansion(expanded, diagnostics)
     }
 }

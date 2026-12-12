@@ -15,22 +15,27 @@ pub(super) struct Locals {
 
 impl Locals {
     pub(super) fn matches(&self, env: &Environment) -> bool {
-        self.names.is_empty()
-            || (env.is_frame_phase()
-                && env.bindings.iter().all(Option::is_none)
-                && env.runtime_inputs.as_ref().is_none_or(|inputs| {
-                    self.names
-                        .iter()
-                        .chain(&self.iterator_names)
-                        .all(|name| !inputs.contains_key(name))
-                })
-                && self.builtins.iter().all(|name| {
-                    crate::timeline::builtins::is_standard_binding(name, env.get_ref(name))
-                })
-                && self
-                    .closures
+        if self.names.is_empty() && self.builtins.is_empty() && self.closures.is_empty() {
+            return true;
+        }
+        let runtime_inputs = env.runtime_inputs.as_deref();
+        env.is_frame_phase()
+            && env.bindings.iter().all(Option::is_none)
+            && runtime_inputs.is_none_or(|inputs| {
+                self.names
                     .iter()
-                    .all(|(name, arity)| named_plan(env, name, *arity).is_some()))
+                    .chain(&self.iterator_names)
+                    .all(|name| !inputs.contains_key(name))
+            })
+            && self.builtins.iter().all(|name| {
+                !env.overrides.contains_key(*name)
+                    && runtime_inputs.is_none_or(|inputs| !inputs.contains_key(*name))
+                    && !env.has_host_global(name)
+            })
+            && self
+                .closures
+                .iter()
+                .all(|(name, arity)| named_plan(env, name, *arity).is_some())
     }
 
     pub(super) fn publish(&self, env: &mut Environment) {
@@ -58,6 +63,12 @@ pub(super) fn compile(
             match stmt {
                 Statement::Generic(ModifierIrStmt::Let { name, .. }) => {
                     candidates.insert(name.clone());
+                },
+                Statement::Assign(assign) => {
+                    // Object writes can observe or change the bare target binding.
+                    if assign.target.may_be_object {
+                        targets.insert(assign.target.root.clone());
+                    }
                 },
                 Statement::Generic(ModifierIrStmt::Assign { target, .. }) => {
                     // Object writes can observe or change the bare target binding.
@@ -204,6 +215,9 @@ fn walk(
                 ModifierIrStmt::Let { value, .. } | ModifierIrStmt::Assign { value, .. },
             ) => {
                 walk_expr(value, expr_visit)?;
+            },
+            Statement::Assign(assign) => {
+                walk_expr(&mut assign.value, expr_visit)?;
             },
             Statement::Generic(ModifierIrStmt::Noop) => {},
             Statement::Branch { condition, yes, no } => {

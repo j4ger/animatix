@@ -367,8 +367,15 @@ pub(super) fn expand_component_instance(
 
     let slot_fills = collect_instance_slots(instance_children, component, instance_label, ctx);
 
-    // Resolve slots before rewriting their original labels.
-    let resolved = resolve_slots(&component.definition.body, &slot_fills);
+    // Resolve slots before rewriting their original labels. When there are no
+    // slot fills and the body has no slot markers, borrow the body directly
+    // instead of deep-cloning the component AST.
+    let resolved: std::borrow::Cow<'_, [Stmt]> =
+        if slot_fills.is_empty() && !has_any_slot_marker(&component.definition.body) {
+            std::borrow::Cow::Borrowed(&component.definition.body)
+        } else {
+            std::borrow::Cow::Owned(resolve_slots(&component.definition.body, &slot_fills))
+        };
 
     let domain = ctx.domain;
     let root_label = first_labeled_stmt(&resolved);

@@ -1,10 +1,19 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use super::fold::Folder;
-use super::{Index, IndexPath, LoopBody, PreparedModifiers, Statement, Target};
+use super::{
+    FastSlotSource, Index, IndexPath, LoopBody, PreparedAssign, PreparedFastAssign,
+    PreparedModifiers, Statement, StaticTarget, Target,
+};
 use crate::ast::LoopPattern;
-use crate::timeline::modifier_runtime::ir::fast_program::FastStmt;
+use crate::timeline::modifier_runtime::ir::fast_program::{
+    FastValueExpr, unqualified_builtin_names,
+};
+use crate::timeline::modifier_runtime::ir::fast_scalar::{
+    FastScalarExpr, FastSlotKey, compile_fast_scalar_slots, compile_fast_vec2_slots,
+};
+use crate::timeline::modifier_runtime::ir::overrides::resolve_property_id;
 use crate::timeline::modifier_runtime::ir::{CompiledExpr, ModifierIrProgram, ModifierIrStmt};
 use crate::timeline::{Timeline, Value};
 
@@ -15,56 +24,209 @@ pub(crate) fn prepare(
     timeline: &Timeline,
     source: Arc<ModifierIrProgram>,
 ) -> Option<Arc<PreparedModifiers>> {
-    let needs_scene_binding = source.statements.iter().any(needs_preparation);
-    // A short straight-line program already gets direct scalar/vector
-    // assignment and avoids a second run-time plan.
-    if !needs_scene_binding
-        && (source.fast.as_ref().is_some_and(|fast| {
-            fast.statements.iter().any(|stmt| matches!(stmt, FastStmt::FastAssign(_)))
-        }) || !source.statements.iter().any(|stmt| matches!(stmt, ModifierIrStmt::Let { .. })))
-    {
+    if source.statements.is_empty() {
         return None;
     }
     let _stage = crate::perf::ScopedStage::new(crate::perf::stage::MODIFIER_PREPARE);
-    let mut shadowed = timeline.frame_written_vars.clone();
+    let mut shadowed = (*timeline.frame_written_vars).clone();
     collect_names(&source.statements, &mut shadowed);
     let mut planner = Planner {
         timeline,
         folder: Folder::new(timeline, shadowed.clone()),
         paths: HashMap::new(),
         remaining: MAX_PLANNED_STATEMENTS,
+        shadowed: &shadowed,
+        actor_roots: BTreeSet::new(),
     };
     let mut statements = planner.statements(&source.statements, &mut HashMap::new())?;
-    let locals = super::slots::compile(timeline, &mut statements, &shadowed);
-    if !needs_scene_binding && locals.is_none() {
-        return None;
-    }
-    if locals.is_none()
-        && let Some(fast) = &source.fast
-    {
-        for (prepared, original) in statements.iter_mut().zip(&fast.statements) {
-            if matches!(original, FastStmt::FastAssign(_)) {
-                *prepared = Statement::Fast(Box::new(original.clone()));
-            }
-        }
-    }
+    let actor_roots: Vec<String> = planner.actor_roots.into_iter().collect();
+    let guards: Vec<(String, Value)> = planner.folder.guards.into_iter().collect();
+    let locals = super::slots::compile(timeline, &mut statements, &shadowed).unwrap_or_default();
+    let mut fast_builtins = BTreeSet::new();
+    promote_fast_assigns(timeline, &shadowed, &mut statements, &mut fast_builtins);
     Some(Arc::new(PreparedModifiers {
         source,
-        guards: planner.folder.guards.into_iter().collect(),
+        env_base: Arc::clone(&timeline.env_base),
+        guards,
+        actor_roots,
+        fast_builtins: fast_builtins.into_iter().collect(),
         statements,
-        locals: locals.unwrap_or_default(),
+        locals,
     }))
 }
 
-fn needs_preparation(stmt: &ModifierIrStmt) -> bool {
-    match stmt {
-        ModifierIrStmt::For { .. } | ModifierIrStmt::AssignIndexed { .. } => true,
-        ModifierIrStmt::If {
-            then_branch,
-            else_branch,
-            ..
-        } => then_branch.iter().chain(else_branch).any(needs_preparation),
-        _ => false, // Straight-line programs already use the scalar fast path.
+fn promote_fast_assigns(
+    timeline: &Timeline,
+    written: &HashSet<String>,
+    statements: &mut [Statement],
+    fast_builtins: &mut BTreeSet<String>,
+) {
+    for stmt in statements {
+        match stmt {
+            Statement::Assign(assign) => {
+                if let Some(fast) =
+                    compile_prepared_fast_assign(timeline, written, assign, fast_builtins)
+                {
+                    *stmt = Statement::FastAssign(Box::new(fast));
+                }
+            },
+            Statement::Unrolled(bodies) => {
+                for body in bodies {
+                    promote_fast_assigns(timeline, written, body, fast_builtins);
+                }
+            },
+            Statement::Branch { yes, no, .. } => {
+                promote_fast_assigns(timeline, written, yes, fast_builtins);
+                promote_fast_assigns(timeline, written, no, fast_builtins);
+            },
+            Statement::Loop { body, .. } => match body {
+                LoopBody::Fixed(bodies) => {
+                    for body in bodies {
+                        promote_fast_assigns(timeline, written, body, fast_builtins);
+                    }
+                },
+                LoopBody::Dynamic(body) => {
+                    promote_fast_assigns(timeline, written, body, fast_builtins);
+                },
+            },
+            Statement::Generic(_)
+            | Statement::StoreLocal(..)
+            | Statement::FastAssign(_)
+            | Statement::Indexed { .. } => {},
+        }
+    }
+}
+
+fn compile_prepared_fast_assign(
+    timeline: &Timeline,
+    written: &HashSet<String>,
+    assign: &PreparedAssign,
+    fast_builtins: &mut BTreeSet<String>,
+) -> Option<PreparedFastAssign> {
+    let value = &assign.value;
+    if matches!(value, CompiledExpr::LoadEnv(_) | CompiledExpr::ModifierLocal(..)) {
+        return None;
+    }
+
+    let mut slot_keys = Vec::new();
+    let (expr, builtin_names) = if let Some((x, y)) =
+        compile_fast_vec2_slots(value, "\0", &mut slot_keys)
+    {
+        (FastValueExpr::Vec2(x, y), unqualified_builtin_names(value))
+    } else if let CompiledExpr::Const(Value::Vec2([x, y])) = value {
+        (
+            FastValueExpr::Vec2(FastScalarExpr::Const(*x), FastScalarExpr::Const(*y)),
+            Vec::new(),
+        )
+    } else {
+        let s = compile_fast_scalar_slots(value, "\0", &mut slot_keys)?;
+        let expr = if crate::timeline::modifier_runtime::ir::fast_scalar::boolean_result(value) {
+            FastValueExpr::Bool(s)
+        } else {
+            FastValueExpr::Scalar(s)
+        };
+        (expr, unqualified_builtin_names(value))
+    };
+
+    let all_standard_in_base = builtin_names.iter().all(|name| {
+        !written.contains(name)
+            && crate::timeline::builtins::is_standard_binding(name, timeline.env_base.get(name))
+    });
+    if all_standard_in_base {
+        for name in &builtin_names {
+            fast_builtins.insert(name.clone());
+        }
+    }
+    let slots = slot_keys
+        .into_iter()
+        .map(|key| match key {
+            FastSlotKey::Env(name) => FastSlotSource::Env(name.to_owned()),
+            FastSlotKey::Local(idx, name) => FastSlotSource::Local(idx, name.to_owned()),
+        })
+        .collect();
+
+    Some(PreparedFastAssign {
+        target: StaticTarget {
+            entity: assign.target.entity,
+            label: assign.target.label.clone(),
+            root: assign.target.root.clone(),
+            authored_target_key: assign.target.authored_target_key.clone(),
+            authored_property: assign.target.authored_property.clone(),
+            prop_id: assign.target.prop_id,
+            property: assign.target.property.clone(),
+            env_key: assign.target.env_key.clone(),
+            may_be_object: assign.target.may_be_object,
+        },
+        expr,
+        slots,
+        builtin_names,
+        verify_builtins_per_stmt: !all_standard_in_base,
+        fallback_value: value.clone(),
+    })
+}
+
+impl StaticTarget {
+    fn resolve(
+        timeline: &Timeline,
+        target: &[String],
+        target_key: &str,
+        property: &str,
+        written: &HashSet<String>,
+    ) -> Self {
+        let world = &timeline.world;
+        let root = target
+            .first()
+            .cloned()
+            .unwrap_or_else(|| target_key.split('.').next().unwrap_or(target_key).to_owned());
+        let (entity, label, effective_property) = if !target_key.contains('.') {
+            (world.get_id(target_key), target_key.to_owned(), property.to_owned())
+        } else if let Some(id) = world.get_id(target_key) {
+            (Some(id), target_key.to_owned(), property.to_owned())
+        } else {
+            let segments: smallvec::SmallVec<[&str; 4]> = target_key.split('.').collect();
+            if let Some(resolved) = world.resolve_path(&segments) {
+                (world.get_id(&resolved), resolved, property.to_owned())
+            } else if segments.len() >= 2 && segments.last() == Some(&"view") {
+                let prefix = &segments[..segments.len() - 1];
+                let space_label = (prefix.len() == 1 && world.get_id(prefix[0]).is_some())
+                    .then(|| prefix[0].to_string())
+                    .or_else(|| world.resolve_path(prefix));
+                if let Some(space_label) = space_label
+                    && let Some(id) = world.get_id(&space_label)
+                    && world.actor_type(id) == "Space3D"
+                {
+                    (Some(id), space_label, format!("view.{property}"))
+                } else {
+                    (None, target_key.to_owned(), property.to_owned())
+                }
+            } else {
+                (None, target_key.to_owned(), property.to_owned())
+            }
+        };
+
+        let prop_id = resolve_property_id(&effective_property);
+        let mut env_key = String::new();
+        crate::timeline::env_keys::property_into(&label, &effective_property, &mut env_key);
+        let may_be_object = written.contains(&root)
+            || timeline.variable_tracks.contains_key(&root)
+            || matches!(
+                timeline.env_base.get(&root),
+                Some(v) if !matches!(v, Value::ActorRef(_))
+            )
+            || timeline.env.has_object_host_global(&root)
+            || (entity.is_none() && root != "camera" && root != "scene");
+
+        Self {
+            entity,
+            label,
+            root,
+            authored_target_key: target_key.to_owned(),
+            authored_property: property.to_owned(),
+            prop_id,
+            property: effective_property,
+            env_key,
+            may_be_object,
+        }
     }
 }
 
@@ -109,6 +271,8 @@ struct Planner<'a> {
     folder: Folder<'a>,
     paths: HashMap<(String, usize, String), Arc<IndexPath>>,
     remaining: usize,
+    shadowed: &'a HashSet<String>,
+    actor_roots: BTreeSet<String>,
 }
 
 impl Planner<'_> {
@@ -150,12 +314,20 @@ impl Planner<'_> {
                 if target_key.contains('.') {
                     locals.clear();
                 }
-                Statement::Generic(ModifierIrStmt::Assign {
-                    target: target.clone(),
-                    target_key: target_key.clone(),
-                    property: property.clone(),
+                let resolved_target = StaticTarget::resolve(
+                    self.timeline,
+                    target,
+                    target_key,
+                    property,
+                    self.shadowed,
+                );
+                if !resolved_target.may_be_object {
+                    self.actor_roots.insert(resolved_target.root.clone());
+                }
+                Statement::Assign(Box::new(PreparedAssign {
+                    target: resolved_target,
                     value,
-                })
+                }))
             },
             ModifierIrStmt::If {
                 condition,
@@ -223,9 +395,11 @@ impl Planner<'_> {
                     },
                     expression => Index::Dynamic(expression),
                 };
+                let prop_id = resolve_property_id(&effective_property);
                 Statement::Indexed {
                     base: bound_base,
                     property: effective_property,
+                    prop_id,
                     index,
                     value,
                 }

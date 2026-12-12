@@ -143,17 +143,30 @@ track_bundle!(TextTracks {
 });
 
 impl TextTracks {
+    /// Whether this text actor already has static or keyframed glyph paths.
+    pub fn has_paths(&self) -> bool {
+        self.static_paths.is_some()
+            || self.text_paths.as_ref().is_some_and(|track| !track.keyframes.is_empty())
+    }
+
     /// Evaluate `baseline` at `time_ms`.
     /// This is the offset of the baseline from the text center (0,0) after centering paths.
     pub fn baseline_get(&self, time_ms: u64) -> f32 {
         self.baseline.as_deref().map(|t| t.evaluate(time_ms)).unwrap_or(0.0)
     }
 
-    /// Set all three font metrics at the given time.
+    /// Set all three font metrics at the given time, skipping boxed track
+    /// allocation when the metric is at its default `0.0` and not yet tracked.
     pub fn set_metrics(&mut self, time_ms: u64, ascent: f32, descent: f32, baseline: f32) {
-        self.ascent.ensure(0.0).add_keyframe(time_ms, ascent, Easing::Linear);
-        self.descent.ensure(0.0).add_keyframe(time_ms, descent, Easing::Linear);
-        self.baseline.ensure(0.0).add_keyframe(time_ms, baseline, Easing::Linear);
+        if self.ascent.is_some() || ascent != 0.0 {
+            self.ascent.ensure(0.0).add_keyframe(time_ms, ascent, Easing::Linear);
+        }
+        if self.descent.is_some() || descent != 0.0 {
+            self.descent.ensure(0.0).add_keyframe(time_ms, descent, Easing::Linear);
+        }
+        if self.baseline.is_some() || baseline != 0.0 {
+            self.baseline.ensure(0.0).add_keyframe(time_ms, baseline, Easing::Linear);
+        }
     }
 
     /// Evaluate text paths and optional wipe clip at `time_ms`, after morphing
@@ -171,7 +184,7 @@ impl TextTracks {
                 return (Vec::new(), None);
             }
         }
-        let mut paths = self.text_paths.as_ref().map_or_else(Vec::new, |track| {
+        let mut paths = if let Some(track) = self.text_paths.as_ref() {
             morph::sample_track(
                 track,
                 style.morph_options.as_deref(),
@@ -186,7 +199,11 @@ impl TextTracks {
                     )
                 },
             )
-        });
+        } else if let Some(static_paths) = self.static_paths.as_ref() {
+            static_paths.to_vec()
+        } else {
+            Vec::new()
+        };
 
         let clip = apply_split_text_animation(&mut paths, self, time_ms);
         (paths, clip)

@@ -9,6 +9,21 @@ thread_local! {
     /// Reuse keys for allocation-free pooled writes; `env.set` does not re-enter here.
     static OVERRIDE_KEY: std::cell::RefCell<String> =
         std::cell::RefCell::new(String::with_capacity(96));
+    /// Reuse key scratch for lookup injection and direct-read checks.
+    static LOOKUP_KEY: std::cell::RefCell<String> =
+        std::cell::RefCell::new(String::with_capacity(96));
+}
+
+fn with_lookup_key<R>(f: impl FnOnce(&mut String) -> R) -> R {
+    LOOKUP_KEY.with(|cell| {
+        if let Ok(mut key) = cell.try_borrow_mut() {
+            key.clear();
+            f(&mut key)
+        } else {
+            let mut key = String::with_capacity(96);
+            f(&mut key)
+        }
+    })
 }
 
 /// Update the changed override and its derived values without rebuilding the environment.
@@ -16,45 +31,24 @@ pub(crate) fn apply_override_incremental(
     env: &mut Environment,
     label: &str,
     property: &str,
+    preformatted_key: Option<&str>,
     value: Value,
 ) {
     OVERRIDE_KEY.with_borrow_mut(|key| {
-        crate::timeline::env_keys::property_into(label, property, key);
-        env.set(key, value.clone());
-
-        match &value {
-            Value::Vec3(v) => inject_vec3_channels(env, key, *v),
-            Value::Vec2([x, y]) => {
-                let base_len = key.len();
-                key.push_str(".x");
-                env.set(key, Value::Num(*x));
-                key.truncate(base_len);
-                key.push_str(".y");
-                env.set(key, Value::Num(*y));
-            },
-            Value::Color([r, g, b, a]) => {
-                let base_len = key.len();
-                for (suffix, channel) in [(".r", *r), (".g", *g), (".b", *b), (".a", *a)] {
-                    key.push_str(suffix);
-                    env.set(key, Value::Num(channel));
-                    key.truncate(base_len);
-                }
-            },
-            _ => {}, // Non-composite values have no sub-channel suffixes to expose.
+        if let Some(preformatted) = preformatted_key {
+            key.clear();
+            key.push_str(preformatted);
+        } else {
+            crate::timeline::env_keys::property_into(label, property, key);
         }
+        env.set(key, value.clone());
+        inject_override_subchannels(env, key, &value);
 
         // Size changes derive radius only when no radius override exists.
         if property == "size"
             && let Value::Vec2([w, h]) = value
         {
-            crate::timeline::env_keys::property_into(label, "radius", key);
-            if env.get_ref(key).is_none() {
-                env.set(key, Value::Num(w.min(h) / 2.0));
-            }
-            crate::timeline::env_keys::property_into(label, "radius_x", key);
-            env.set(key, Value::Num(w / 2.0));
-            crate::timeline::env_keys::property_into(label, "radius_y", key);
-            env.set(key, Value::Num(h / 2.0));
+            derive_radius_from_size(env, key, label, w, h);
         }
 
         // Keep Space3D view and view.{azimuth_deg, pitch_deg, distance} synchronized in env.
@@ -100,82 +94,86 @@ pub(crate) fn apply_override_incremental(
     });
 }
 
-fn inject_vec3_channels(env: &mut Environment, key: &mut String, values: [f64; 3]) {
+fn derive_radius_from_size(env: &mut Environment, key: &mut String, label: &str, w: f64, h: f64) {
+    crate::timeline::env_keys::property_into(label, "radius", key);
+    if env.get_ref(key).is_none() {
+        env.set(key, Value::Num(w.min(h) / 2.0));
+    }
+    crate::timeline::env_keys::property_into(label, "radius_x", key);
+    env.set(key, Value::Num(w / 2.0));
+    crate::timeline::env_keys::property_into(label, "radius_y", key);
+    env.set(key, Value::Num(h / 2.0));
+}
+
+fn inject_channels(env: &mut Environment, key: &mut String, pairs: &[(&str, f64)]) {
     let base = key.len();
-    for (field, value) in [".x", ".y", ".z"].into_iter().zip(values) {
+    for &(suffix, value) in pairs {
         key.truncate(base);
-        key.push_str(field);
+        key.push_str(suffix);
         env.set(key, Value::Num(value));
     }
     key.truncate(base);
 }
 
-/// Collect direct reads in expression forms that cannot execute callbacks or
-/// capture the environment. Everything else uses the scene-wide lookup path.
-fn collect_direct_reads<'a>(
-    expr: &'a crate::ast::Expr,
-    reads: &mut Vec<(&'a str, &'a str)>,
-) -> bool {
-    use crate::ast::{Expr, UnaryOp};
-
-    let (root, field) = match expr {
-        Expr::Num(_)
-        | Expr::Duration(_)
-        | Expr::Unit
-        | Expr::Percent(_)
-        | Expr::Str(_)
-        | Expr::Color(_)
-        | Expr::Bool(_)
-        | Expr::Null => return true,
-        Expr::Tuple(items) | Expr::List(items) => {
-            return items.iter().all(|expr| collect_direct_reads(expr, reads));
+fn inject_override_subchannels(env: &mut Environment, key: &mut String, val: &Value) {
+    match val {
+        Value::Vec3([x, y, z]) => inject_channels(env, key, &[(".x", *x), (".y", *y), (".z", *z)]),
+        Value::Vec2([x, y]) => inject_channels(env, key, &[(".x", *x), (".y", *y)]),
+        Value::Color([r, g, b, a]) => {
+            inject_channels(env, key, &[(".r", *r), (".g", *g), (".b", *b), (".a", *a)])
         },
-        Expr::Binary(a, _, b) => {
-            return collect_direct_reads(a, reads) && collect_direct_reads(b, reads);
-        },
-        Expr::Unary(UnaryOp::Neg | UnaryOp::Not, expr) => {
-            return collect_direct_reads(expr, reads);
-        },
-        Expr::Ident(name)
-            if matches!(
-                name.as_str(),
-                "w" | "h" | "center" | "pi" | "e" | "tau" | "deg" | "rad"
-            ) =>
-        {
-            reads.push((name.as_str(), ""));
-            return true;
-        },
-        Expr::Field(receiver, field) => match receiver.as_ref() {
-            Expr::Ident(root) => (root.as_str(), field.as_str()),
-            Expr::Field(inner, outer_field) => match inner.as_ref() {
-                Expr::Ident(root) => (root.as_str(), outer_field.as_str()),
-                _ => return false,
-            },
-            _ => return false,
-        },
-        Expr::Path(parts) => match parts.as_slice() {
-            [root, field] | [root, field, _] => (root.as_str(), field.as_str()),
-            _ => return false,
-        },
-        // Bare handles, aliases, indexed or nested paths, closures, and calls
-        // can read properties other than those spelled at this call site.
-        _ => return false,
-    };
-    if root.contains('.') {
-        return false;
+        _ => {}, // Non-composite values have no sub-channel suffixes to expose.
     }
-    if root == "scene" {
-        reads.push((root, field));
-        return true;
-    }
-    if !super::property_registry::lookup_property(field).is_some_and(|schema| {
-        schema.name == field && schema.flags.contains(super::PropertyFlags::INJECTABLE)
-    }) {
-        return false;
-    }
-    reads.push((root, field));
-    true
 }
+
+fn inject_node_overrides(
+    env: &mut Environment,
+    key: &mut String,
+    label: &str,
+    node_overrides: crate::timeline::modifier_runtime::ir::NodeOverrides<'_>,
+) {
+    node_overrides.for_each(|okey, val| {
+        crate::timeline::env_keys::property_into(label, okey, key);
+        env.set(key, val.clone());
+        inject_override_subchannels(env, key, val);
+    });
+}
+
+#[derive(Default)]
+struct DirectEnvPlan<'a> {
+    actor_ids: Vec<EntityId>,
+    local_vars: Vec<&'a str>,
+}
+
+const PURE_DECL_BUILTINS: &[&str] = &[
+    "abs",
+    "acos",
+    "asin",
+    "atan",
+    "atan2",
+    "ceil",
+    "clamp",
+    "cos",
+    "floor",
+    "fract",
+    "hsl",
+    "hsla",
+    "hypot",
+    "lerp",
+    "max",
+    "min",
+    "mix",
+    "oklch",
+    "pow",
+    "rgb",
+    "rgba",
+    "round",
+    "sign",
+    "sin",
+    "smoothstep",
+    "sqrt",
+    "tan",
+];
 
 /// Candidate actor IDs in world slot order. Ordinary builds extend this only
 /// for new actors; expanding the referenced-root set invalidates the prefix.
@@ -212,6 +210,38 @@ impl Timeline {
         self.build_eval_env_with_selection(time_ms, None)
     }
 
+    const DIRECT_DECL_FAMILIES: &[&str] = &[
+        "Arc",
+        "Arrow",
+        "Circle",
+        "Code",
+        "Ellipse",
+        "Image",
+        "Line",
+        "Math",
+        "Path",
+        "Poly",
+        "Polygon",
+        "Rect",
+        "RoundedRect",
+        "Star",
+        "Text",
+        "Triangle",
+        "Wedge",
+    ];
+
+    const SCENE_ANCHOR_KEYS: &[(&str, SceneAnchor)] = &[
+        ("top_left", SceneAnchor::TopLeft),
+        ("top", SceneAnchor::Top),
+        ("top_right", SceneAnchor::TopRight),
+        ("left", SceneAnchor::Left),
+        ("center", SceneAnchor::Center),
+        ("right", SceneAnchor::Right),
+        ("bottom_left", SceneAnchor::BottomLeft),
+        ("bottom", SceneAnchor::Bottom),
+        ("bottom_right", SceneAnchor::BottomRight),
+    ];
+
     pub(super) fn build_declaration_eval_env(
         &self,
         ty: &str,
@@ -220,36 +250,43 @@ impl Timeline {
     ) -> Environment {
         // Pure 2D shapes, text/math/code, and image declarations evaluate authored values
         // directly; other families can have implicit or deferred reads.
-        if !matches!(
-            ty,
-            "Rect"
-                | "Circle"
-                | "Ellipse"
-                | "Triangle"
-                | "Line"
-                | "Polygon"
-                | "Poly"
-                | "Star"
-                | "Arc"
-                | "Wedge"
-                | "Path"
-                | "Arrow"
-                | "RoundedRect"
-                | "Text"
-                | "Math"
-                | "Code"
-                | "Image"
-        ) || self.eval_caches.build_lookup_index.borrow().is_none()
+        if Self::DIRECT_DECL_FAMILIES.binary_search(&ty).is_err()
+            || self.eval_caches.build_lookup_index.borrow().is_none()
+            || !self.env.let_scopes.borrow().is_empty()
         {
             return self.build_eval_env(time_ms);
         }
-        let mut reads = Vec::new();
-        let direct = props.iter().all(|prop| collect_direct_reads(&prop.value, &mut reads));
-        let selection = direct.then(|| self.declaration_lookup_ids(&reads)).flatten();
-        if matches!(selection.as_deref(), Some([])) {
-            return self.env.clone_without_overrides();
+        let mut plan = DirectEnvPlan::default();
+        if !props.iter().all(|prop| self.collect_direct_env_plan(&prop.value, &mut plan)) {
+            return self.build_eval_env(time_ms);
         }
-        self.build_eval_env_with_selection(time_ms, selection)
+        plan.actor_ids.sort_unstable_by_key(|id| id.0);
+        plan.actor_ids.dedup();
+        if !plan.actor_ids.is_empty() {
+            return self.build_eval_env_with_selection(time_ms, Some(plan.actor_ids));
+        }
+        let mut env = self.env.clone_without_overrides();
+        if plan.local_vars.is_empty() {
+            return env;
+        }
+        plan.local_vars.sort_unstable();
+        plan.local_vars.dedup();
+        env.reserve_overrides(plan.local_vars.len());
+        for var in plan.local_vars {
+            let shadowed = self.block_scope.iter().any(|s| s.contains_key(var))
+                || self.build_loop_scopes.iter().any(|s| s.iter().any(|k| k == var));
+            let resolved = (!shadowed)
+                .then(|| self.variable_tracks.get(var)?.evaluate(time_ms))
+                .flatten()
+                .or_else(|| self.env.overrides.get(var).cloned());
+            if let Some(value) = resolved {
+                if matches!(value, Value::ActorRef(_)) {
+                    return self.build_eval_env(time_ms);
+                }
+                env.set(var, value);
+            }
+        }
+        env
     }
 
     fn build_eval_env_with_selection(
@@ -295,51 +332,177 @@ impl Timeline {
         env
     }
 
-    fn declaration_lookup_ids(&self, reads: &[(&str, &str)]) -> Option<Vec<EntityId>> {
-        let mut ids = Vec::with_capacity(reads.len());
-        for &(root, field) in reads {
-            if field.is_empty() {
-                if self.world.get_id(root).is_some()
-                    || self.variable_tracks.contains_key(root)
-                    || self.env.is_locally_bound(root)
-                {
-                    return None;
-                }
-                continue;
-            }
-            if root == "scene" {
-                if matches!(
-                    field,
-                    "top_left"
-                        | "top"
-                        | "top_right"
-                        | "left"
-                        | "center"
-                        | "right"
-                        | "bottom_left"
-                        | "bottom"
-                        | "bottom_right"
-                ) && self.world.get_id("scene").is_none()
-                    && !self.variable_tracks.contains_key("scene")
-                    && !self.env.is_locally_bound("scene")
-                {
-                    continue;
-                }
-                return None;
-            }
-            // If this identifier resolves through an alias or a shadowed
-            // binding, the actual key can belong to another entity.
-            if self.variable_tracks.contains_key(root)
-                || !matches!(self.env.get(root), Some(Value::ActorRef(actor)) if actor.label() == root)
-                || !self.referenced_properties.get(root).is_some_and(|names| names.contains(field))
-            {
-                return None;
-            }
-            ids.push(self.world.get_id(root)?);
+    fn is_semantic_key_shadowed(&self, key: &str) -> bool {
+        self.variable_tracks.contains_key(key)
+            || self.env.bindings.iter().flatten().any(|b| b.0 == key)
+            || self.env.let_scopes.borrow().iter().any(|s| s.iter().any(|(k, _)| k == key))
+            || matches!(self.env.overrides.get(key), Some(Value::Closure(..) | Value::ActorRef(_)))
+    }
+
+    fn is_root_shadowed(&self, root: &str) -> bool {
+        self.world.get_id(root).is_some()
+            || self.variable_tracks.contains_key(root)
+            || self.env.is_locally_bound(root)
+    }
+
+    fn check_direct_ident<'a>(&self, name: &'a str, local_vars: &mut Vec<&'a str>) -> bool {
+        if name.contains('.') {
+            return false;
         }
-        ids.sort_unstable_by_key(|id| id.0);
-        ids.dedup();
-        Some(ids)
+        if matches!(name, "w" | "h" | "center" | "pi" | "e" | "tau" | "deg" | "rad") {
+            return !self.is_root_shadowed(name);
+        }
+        if self.world.get_id(name).is_some()
+            || matches!(self.env.get_ref_excluding_canvas(name), Some(Value::ActorRef(_)))
+        {
+            return false;
+        }
+        let has_track = self.variable_tracks.contains_key(name);
+        let has_ov = self.env.overrides.contains_key(name);
+        if !has_track && !has_ov && self.env.get_ref(name).is_none() {
+            return false;
+        }
+        if has_track || has_ov {
+            local_vars.push(name);
+        }
+        true
+    }
+
+    fn check_direct_dotted(
+        &self,
+        root: &str,
+        mid: &str,
+        tail: Option<&str>,
+        actor_ids: &mut Vec<EntityId>,
+    ) -> bool {
+        if root.contains('.') || mid.contains('.') || tail.is_some_and(|p| p.contains('.')) {
+            return false;
+        }
+        if root == "scene" {
+            if self.is_root_shadowed("scene") || tail.is_some() {
+                return false;
+            }
+            return Self::SCENE_ANCHOR_KEYS.iter().any(|(k, _)| *k == mid)
+                || (mid == "background"
+                    && !self.is_semantic_key_shadowed("scene.background")
+                    && self.env.has_host_global("scene.background"));
+        }
+        if matches!(root, "accent" | "text" | "surface" | "stroke" | "theme" | "roles")
+            && !self.is_root_shadowed(root)
+        {
+            let present = with_lookup_key(|key| {
+                key.push_str(root);
+                key.push('.');
+                key.push_str(mid);
+                if let Some(tail) = tail {
+                    key.push('.');
+                    key.push_str(tail);
+                }
+                !self.is_semantic_key_shadowed(key) && self.env.has_host_global(key)
+            });
+            if present {
+                return true;
+            }
+        }
+        if !super::property_registry::lookup_property(mid).is_some_and(|schema| {
+            schema.name == mid && schema.flags.contains(super::PropertyFlags::INJECTABLE)
+        }) {
+            return false;
+        }
+        // Aliased or shadowed bindings can resolve to another entity.
+        if self.variable_tracks.contains_key(root)
+            || !matches!(self.env.get(root), Some(Value::ActorRef(a)) if a.label() == root)
+            || !self.referenced_properties.get(root).is_some_and(|n| n.contains(mid))
+        {
+            return false;
+        }
+        let Some(id) = self.world.get_id(root) else {
+            return false;
+        };
+        actor_ids.push(id);
+        true
+    }
+
+    /// Collect direct reads and validate actor/local/semantic lookup scopes in one pass.
+    fn collect_direct_env_plan<'a>(
+        &self,
+        expr: &'a crate::ast::Expr,
+        plan: &mut DirectEnvPlan<'a>,
+    ) -> bool {
+        use crate::ast::{Expr, UnaryOp};
+
+        match expr {
+            Expr::Num(_)
+            | Expr::Duration(_)
+            | Expr::Unit
+            | Expr::Percent(_)
+            | Expr::Str(_)
+            | Expr::Color(_)
+            | Expr::Bool(_)
+            | Expr::Null => true,
+            Expr::Tuple(items) | Expr::List(items) => {
+                items.iter().all(|e| self.collect_direct_env_plan(e, plan))
+            },
+            Expr::Binary(a, _, b) => {
+                self.collect_direct_env_plan(a, plan) && self.collect_direct_env_plan(b, plan)
+            },
+            Expr::Unary(UnaryOp::Neg | UnaryOp::Not, e) => self.collect_direct_env_plan(e, plan),
+            Expr::Conditional(c, t, e) => {
+                self.collect_direct_env_plan(c, plan)
+                    && self.collect_direct_env_plan(t, plan)
+                    && self.collect_direct_env_plan(e, plan)
+            },
+            Expr::Call(callee, args) => {
+                let Expr::Ident(name) = callee.as_ref() else {
+                    return false;
+                };
+                PURE_DECL_BUILTINS.binary_search(&name.as_str()).is_ok()
+                    && self.world.get_id(name).is_none()
+                    && !self.variable_tracks.contains_key(name.as_str())
+                    && !self.env.overrides.contains_key(name.as_str())
+                    && !self.env.bindings.iter().flatten().any(|b| b.0 == *name)
+                    && matches!(self.env.get_ref_excluding_canvas(name), Some(Value::NativeFn(_)))
+                    && args.iter().all(|arg| self.collect_direct_env_plan(&arg.value, plan))
+            },
+            Expr::Ident(name) => self.check_direct_ident(name, &mut plan.local_vars),
+            Expr::QualifiedPath(parts) if parts.len() >= 2 => {
+                if self.is_root_shadowed(&parts[0]) {
+                    return false;
+                }
+                with_lookup_key(|key| {
+                    for (i, part) in parts.iter().enumerate() {
+                        if i > 0 {
+                            key.push_str("::");
+                        }
+                        key.push_str(part);
+                    }
+                    !self.is_semantic_key_shadowed(key) && self.env.has_host_global(key)
+                })
+            },
+            Expr::Field(receiver, field) => match receiver.as_ref() {
+                Expr::Ident(root) => {
+                    self.check_direct_dotted(root, field, None, &mut plan.actor_ids)
+                },
+                Expr::Field(inner, mid) => match inner.as_ref() {
+                    Expr::Ident(root) => {
+                        self.check_direct_dotted(root, mid, Some(field), &mut plan.actor_ids)
+                    },
+                    _ => false,
+                },
+                _ => false,
+            },
+            Expr::Path(parts) => match parts.as_slice() {
+                [name] => self.check_direct_ident(name, &mut plan.local_vars),
+                [root, mid] => self.check_direct_dotted(root, mid, None, &mut plan.actor_ids),
+                [root, mid, tail] => {
+                    self.check_direct_dotted(root, mid, Some(tail), &mut plan.actor_ids)
+                },
+                _ => false,
+            },
+            // Bare handles, indexed paths, closures, and unknown calls can read
+            // properties other than those spelled at this call site.
+            _ => false,
+        }
     }
 
     /// Internal implementation of [`Timeline::build_frame_env`].
@@ -361,6 +524,21 @@ impl Timeline {
         overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
         runtime_inputs: Option<&RuntimeInputs>,
     ) -> Environment {
+        self.build_frame_env_with_overrides_ref(
+            time_ms,
+            scene_dimensions,
+            crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(overrides),
+            runtime_inputs,
+        )
+    }
+
+    pub(super) fn build_frame_env_with_overrides_ref(
+        &self,
+        time_ms: u64,
+        scene_dimensions: SceneDimensions,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        runtime_inputs: Option<&RuntimeInputs>,
+    ) -> Environment {
         let _stage = crate::perf::ScopedStage::new(crate::perf::stage::BUILD_FRAME_ENV);
         // Reuse the injection plan until invalidation. Reserve generously for
         // properties, animation flags, and override sub-keys to avoid rehashing.
@@ -370,24 +548,17 @@ impl Timeline {
         // Overwrite build-fixed keys in place. Remove stale variables when seeking
         // before their first key, and recheck capacity after taking a pooled env.
         // `invalidate_frame_cache` clears the pool on mutation.
-        let mut env = match self.env_pool.borrow_mut().take() {
+        let (mut env, env_is_pooled) = match self.env_pool.borrow_mut().take() {
             Some(mut pooled) if pooled.overrides.capacity() >= estimated_capacity => {
                 pooled.reset_for_reuse();
-                pooled
+                (pooled, true)
             },
-            Some(stale) => {
-                drop(stale);
+            _ => {
                 let mut env = Environment::with_base(std::sync::Arc::clone(&self.env_base));
                 env.overrides.reserve(estimated_capacity);
-                env
-            },
-            None => {
-                let mut env = Environment::with_base(std::sync::Arc::clone(&self.env_base));
-                env.overrides.reserve(estimated_capacity);
-                env
+                (env, false)
             },
         };
-        let env_is_pooled = self.env_pool.borrow().is_none();
         env.inherit_frame_metadata_from(&self.env);
         env.set_frame_phase();
         if let Some(values) = runtime_inputs.and_then(|inputs| inputs.values.clone()) {
@@ -418,27 +589,29 @@ impl Timeline {
         // extension properties still enter the environment.
         // Memoizing `needs_frame_env` keeps the plot scan off the per-frame path.
         if !has_runtime_injection {
-            // Share key scratch to avoid allocating once per track.
-            let mut key = String::with_capacity(96);
-            for (label, id) in self.world.tracks.iter() {
-                crate::timeline::property_engine::inject_extension_properties_into_env(
-                    &mut env,
-                    &mut key,
-                    label,
-                    self.world.property_plan(id),
-                    time_ms,
-                    self.extensions.as_deref(),
-                    None,
-                    false,
-                );
+            if self.extensions.is_some() {
+                with_lookup_key(|key| {
+                    for (label, id) in self.world.tracks.iter() {
+                        crate::timeline::property_engine::inject_extension_properties_into_env(
+                            &mut env,
+                            key,
+                            label,
+                            self.world.property_plan(id),
+                            time_ms,
+                            self.extensions.as_deref(),
+                            None,
+                            false,
+                        );
+                    }
+                });
             }
             return env;
         }
-        self.inject_runtime_lookup_values(
+        self.inject_runtime_lookup_values_ref(
             &mut env,
             time_ms,
             Some(scene_dimensions),
-            Some(overrides),
+            overrides,
             Some(&plan),
             None,
         );
@@ -468,13 +641,11 @@ impl Timeline {
         env: &mut Environment,
         time_ms: u64,
         scene_dimensions: Option<SceneDimensions>,
-        overrides: Option<
-            &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
-        >,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
         key: &mut String,
     ) {
         let background_color = overrides
-            .and_then(|map| map.get("scene"))
+            .get(&self.world, "scene")
             .and_then(|props| props.get("background_color"))
             .and_then(|value| match value {
                 Value::Color(c) => Some(*c),
@@ -489,23 +660,36 @@ impl Timeline {
         key.push_str("scene.background_color");
         set_lookup_color_into(env, key, background_color);
 
+        let canvas_handles_anchors =
+            env.canvas_defaults.is_some() && !self.is_root_shadowed("scene");
+        let need_all_anchor_xy = !canvas_handles_anchors
+            || self.has_opaque_frame_calls
+            || self.frame_wildcard_actors.contains("scene")
+            || self.wildcard_actors.contains("scene")
+            || self.referenced_roots.is_none();
         if let Some(dimensions) = scene_dimensions {
-            for (suffix, anchor) in [
-                ("top_left", SceneAnchor::TopLeft),
-                ("top", SceneAnchor::Top),
-                ("top_right", SceneAnchor::TopRight),
-                ("left", SceneAnchor::Left),
-                ("center", SceneAnchor::Center),
-                ("right", SceneAnchor::Right),
-                ("bottom_left", SceneAnchor::BottomLeft),
-                ("bottom", SceneAnchor::Bottom),
-                ("bottom_right", SceneAnchor::BottomRight),
-            ] {
-                let point = scene_anchor_point(anchor, dimensions);
+            for &(suffix, anchor) in Self::SCENE_ANCHOR_KEYS {
                 key.clear();
                 key.push_str("scene.");
                 key.push_str(suffix);
-                set_lookup_vec2_into(env, key, [point.x, point.y]);
+                if !need_all_anchor_xy
+                    && !self.referenced_roots.as_ref().is_some_and(|r| r.contains(key.as_str()))
+                {
+                    continue;
+                }
+                let point = scene_anchor_point(anchor, dimensions);
+                if canvas_handles_anchors {
+                    // `CanvasBuiltinValues` already serves `scene.<anchor>`; inject only `.x`/`.y`.
+                    let base_len = key.len();
+                    for (sub, coord) in [(".x", point.x), (".y", point.y)] {
+                        key.truncate(base_len);
+                        key.push_str(sub);
+                        env.set(key, Value::Num(coord));
+                    }
+                    key.truncate(base_len);
+                } else {
+                    set_lookup_vec2_into(env, key, [point.x, point.y]);
+                }
             }
         }
     }
@@ -521,335 +705,161 @@ impl Timeline {
         plan: Option<&crate::timeline::timeline_impl::EnvInjectionPlan>,
         build_selection: Option<&[EntityId]>,
     ) {
-        let mut key = String::with_capacity(96);
-        self.inject_scene_lookup_values(env, time_ms, scene_dimensions, overrides, &mut key);
-        let build_ids = if build_selection.is_none()
-            && !env.is_frame_phase()
-            && plan.is_none()
-            && overrides.is_none()
-        {
-            self.build_lookup_ids()
-        } else {
-            None
-        };
-        let build_ids = build_selection.or(build_ids.as_deref());
-        let tracks = &self.world.tracks;
-        let count = build_ids.map_or(tracks.len(), <[EntityId]>::len);
-        for slot in 0..count {
-            let id = build_ids.map_or(EntityId(slot as u32), |ids| ids[slot]);
-            let label = tracks.get_label(id).expect("live entity slot");
-            if !env.is_frame_phase()
-                && self.world.geometry(id).projection.as_ref().is_some_and(|g| g.has_faces())
+        let overrides = overrides
+            .map(crate::timeline::modifier_runtime::ir::FrameOverridesRef::from)
+            .unwrap_or_default();
+        self.inject_runtime_lookup_values_ref(
+            env,
+            time_ms,
+            scene_dimensions,
+            overrides,
+            plan,
+            build_selection,
+        );
+    }
+
+    pub(super) fn inject_runtime_lookup_values_ref(
+        &self,
+        env: &mut Environment,
+        time_ms: u64,
+        scene_dimensions: Option<SceneDimensions>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        plan: Option<&crate::timeline::timeline_impl::EnvInjectionPlan>,
+        build_selection: Option<&[EntityId]>,
+    ) {
+        with_lookup_key(|key| {
+            self.inject_scene_lookup_values(env, time_ms, scene_dimensions, overrides, key);
+            if build_selection.is_none()
+                && let Some(plan) = plan
             {
-                self.inject_build_face_members(id, label, time_ms, env);
+                use crate::timeline::timeline_impl::EnvInjectEntry;
+                let has_overrides = !overrides.is_empty();
+                let tracks = &self.world.tracks;
+                for (id, entry) in &plan.active {
+                    if !has_overrides && matches!(entry, EnvInjectEntry::NoProps) {
+                        continue;
+                    }
+                    let Some(label) = tracks.get_label(*id) else {
+                        continue;
+                    };
+                    self.inject_entity_runtime_lookup(
+                        env,
+                        key,
+                        *id,
+                        label,
+                        time_ms,
+                        overrides,
+                        entry.decision(),
+                        None,
+                    );
+                }
+                return;
             }
-            // Index the build-fixed injection plan rather than format and hash keys per actor.
-            // Filtering only skips unused work; over-injection is safe.
-            let decision = plan.and_then(|plan| plan.decision(id)).unwrap_or_else(|| {
-                if env.is_frame_phase() {
+            let build_ids =
+                if build_selection.is_none() && !env.is_frame_phase() && overrides.is_empty() {
+                    self.build_lookup_ids()
+                } else {
+                    None
+                };
+            let build_ids = build_selection.or(build_ids.as_deref());
+            let tracks = &self.world.tracks;
+            let count = build_ids.map_or(tracks.len(), <[EntityId]>::len);
+            for slot in 0..count {
+                let id = build_ids.map_or(EntityId(slot as u32), |ids| ids[slot]);
+                let label = tracks.get_label(id).expect("live entity slot");
+                if !env.is_frame_phase()
+                    && self.world.geometry(id).projection.as_ref().is_some_and(|g| g.has_faces())
+                {
+                    self.inject_build_face_members(id, label, time_ms, env);
+                }
+                let decision = if env.is_frame_phase() {
                     self.frame_env_inject_decision(label)
                 } else {
                     self.env_inject_decision(label)
-                }
-            });
-            let (allowed_props, builtin_schemas, inject_animating_flags) = match decision {
-                crate::timeline::timeline_impl::EnvInjectDecision::Skip => continue,
-                crate::timeline::timeline_impl::EnvInjectDecision::NoProps => {
-                    // For unread actors, inject only explicit overrides.
-                    let node_overrides = overrides.and_then(|map| map.get(label));
-                    if let Some(overrides) = node_overrides {
-                        for (okey, val) in overrides {
-                            crate::timeline::env_keys::property_into(label, okey, &mut key);
-                            env.set(&key, val.clone());
-                            match val {
-                                Value::Vec3(v) => inject_vec3_channels(env, &mut key, *v),
-                                Value::Vec2([x, y]) => {
-                                    let base_len = key.len();
-                                    key.push_str(".x");
-                                    env.set(&key, Value::Num(*x));
-                                    key.truncate(base_len);
-                                    key.push_str(".y");
-                                    env.set(&key, Value::Num(*y));
-                                },
-                                Value::Color([r, g, b, a]) => {
-                                    let base_len = key.len();
-                                    key.push_str(".r");
-                                    env.set(&key, Value::Num(*r));
-                                    key.truncate(base_len);
-                                    key.push_str(".g");
-                                    env.set(&key, Value::Num(*g));
-                                    key.truncate(base_len);
-                                    key.push_str(".b");
-                                    env.set(&key, Value::Num(*b));
-                                    key.truncate(base_len);
-                                    key.push_str(".a");
-                                    env.set(&key, Value::Num(*a));
-                                },
-                                _ => {}, // Non-composite values have no sub-channel suffixes to expose.
-                            }
-                        }
-                    }
-                    continue;
-                },
-                crate::timeline::timeline_impl::EnvInjectDecision::Wildcard(animating) => {
-                    // Only a proved direct declaration can omit other property
-                    // keys. Opaque calls and diagnostic suggestions see the full receiver.
-                    let allowed =
-                        build_selection.and_then(|_| self.referenced_properties.get(label));
-                    (allowed, None, animating)
-                },
-                crate::timeline::timeline_impl::EnvInjectDecision::Props {
-                    allowed,
-                    builtins,
-                    animating,
-                } => (Some(allowed), builtins, animating),
-            };
-
-            crate::timeline::property_engine::inject_property_into_env(
-                env,
-                &mut key,
-                label,
-                id,
-                &self.world,
-                time_ms,
-                allowed_props,
-                builtin_schemas,
-                inject_animating_flags,
-            );
-            crate::timeline::property_engine::inject_extension_properties_into_env(
-                env,
-                &mut key,
-                label,
-                self.world.property_plan(id),
-                time_ms,
-                self.extensions.as_deref(),
-                allowed_props,
-                inject_animating_flags,
-            );
-
-            let node_overrides = overrides.and_then(|map| map.get(label));
-            if let Some(overrides) = node_overrides {
-                for (okey, val) in overrides {
-                    crate::timeline::env_keys::property_into(label, okey, &mut key);
-                    env.set(&key, val.clone());
-                    match val {
-                        Value::Vec3(v) => inject_vec3_channels(env, &mut key, *v),
-                        Value::Vec2([x, y]) => {
-                            let base_len = key.len();
-                            key.push_str(".x");
-                            env.set(&key, Value::Num(*x));
-                            key.truncate(base_len);
-                            key.push_str(".y");
-                            env.set(&key, Value::Num(*y));
-                        },
-                        Value::Color([r, g, b, a]) => {
-                            let base_len = key.len();
-                            key.push_str(".r");
-                            env.set(&key, Value::Num(*r));
-                            key.truncate(base_len);
-                            key.push_str(".g");
-                            env.set(&key, Value::Num(*g));
-                            key.truncate(base_len);
-                            key.push_str(".b");
-                            env.set(&key, Value::Num(*b));
-                            key.truncate(base_len);
-                            key.push_str(".a");
-                            env.set(&key, Value::Num(*a));
-                        },
-                        _ => {}, // Non-composite values have no sub-channel suffixes to expose.
-                    }
-                }
+                };
+                self.inject_entity_runtime_lookup(
+                    env,
+                    key,
+                    id,
+                    label,
+                    time_ms,
+                    overrides,
+                    decision,
+                    build_selection,
+                );
             }
+        });
+    }
 
-            // Derive radius from new size unless radius was explicitly overridden.
-            if node_overrides.is_some_and(|o| o.contains_key("size")) {
-                crate::timeline::env_keys::property_into(label, "radius", &mut key);
-                if env.get_ref(&key).is_none() {
-                    crate::timeline::env_keys::property_into(label, "size", &mut key);
-                    let size_val = env.get(&key);
-                    if let Some(Value::Vec2([w, h])) = size_val {
-                        crate::timeline::env_keys::property_into(label, "radius", &mut key);
-                        env.set(&key, Value::Num(w.min(h) / 2.0));
-                    }
+    #[allow(clippy::too_many_arguments)]
+    fn inject_entity_runtime_lookup(
+        &self,
+        env: &mut Environment,
+        key: &mut String,
+        id: EntityId,
+        label: &str,
+        time_ms: u64,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
+        decision: crate::timeline::timeline_impl::EnvInjectDecision<'_>,
+        build_selection: Option<&[EntityId]>,
+    ) {
+        use crate::timeline::timeline_impl::EnvInjectDecision;
+        let (allowed_props, builtin_schemas, inject_animating_flags) = match decision {
+            EnvInjectDecision::Skip => return,
+            EnvInjectDecision::NoProps => {
+                if let Some(node_overrides) = overrides.get_by_id(&self.world, id) {
+                    inject_node_overrides(env, key, label, node_overrides);
                 }
-                crate::timeline::env_keys::property_into(label, "size", &mut key);
-                let size_val = env.get(&key);
-                if let Some(Value::Vec2([w, h])) = size_val {
-                    crate::timeline::env_keys::property_into(label, "radius_x", &mut key);
-                    env.set(&key, Value::Num(w / 2.0));
-                    crate::timeline::env_keys::property_into(label, "radius_y", &mut key);
-                    env.set(&key, Value::Num(h / 2.0));
-                }
+                return;
+            },
+            EnvInjectDecision::Wildcard(animating) => (
+                build_selection.and_then(|_| self.referenced_properties.get(label)),
+                None,
+                animating,
+            ),
+            EnvInjectDecision::Props {
+                allowed,
+                builtins,
+                animating,
+            } => (Some(allowed), builtins, animating),
+        };
+
+        crate::timeline::property_engine::inject_property_into_env(
+            env,
+            key,
+            label,
+            id,
+            &self.world,
+            time_ms,
+            allowed_props,
+            builtin_schemas,
+            inject_animating_flags,
+        );
+        crate::timeline::property_engine::inject_extension_properties_into_env(
+            env,
+            key,
+            label,
+            self.world.property_plan(id),
+            time_ms,
+            self.extensions.as_deref(),
+            allowed_props,
+            inject_animating_flags,
+        );
+
+        let node_overrides = overrides.get_by_id(&self.world, id);
+        if let Some(node_overrides) = node_overrides {
+            inject_node_overrides(env, key, label, node_overrides);
+        }
+        // Derive radius from new size unless radius was explicitly overridden.
+        if node_overrides.is_some_and(|o| o.contains_key("size")) {
+            crate::timeline::env_keys::property_into(label, "size", key);
+            if let Some(Value::Vec2([w, h])) = env.get(key) {
+                derive_radius_from_size(env, key, label, w, h);
             }
-
-            // Resolve anchors lazily so they see `always` position overrides
-            // (`env_anchor_point` in callout_geometry.rs).
         }
     }
 }
 
 #[cfg(test)]
-mod build_lookup_tests {
-    use super::*;
-
-    #[test]
-    fn declaration_scope_does_not_inject_other_referenced_actors() {
-        use crate::ast::{BinaryOp, Expr, Property};
-        use crate::timeline::plan_value::ActorRef;
-
-        let mut timeline = Timeline::new();
-        timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
-        timeline.referenced_roots = Some(["first".into(), "second".into()].into());
-        for label in ["first", "second"] {
-            timeline.world.spawn(label, "Rect");
-            timeline.env.set(label, Value::ActorRef(ActorRef::caller(label)));
-            timeline.referenced_properties.insert(label.into(), ["rotation".into()].into());
-        }
-
-        let field =
-            |label: &str| Expr::Field(Box::new(Expr::Ident(label.into())), "rotation".into());
-        let mut props = [Property::new(
-            "rotation",
-            Expr::Binary(Box::new(field("first")), BinaryOp::Add, Box::new(Expr::Num(0.1))),
-        )];
-        let all = timeline.build_eval_env(0);
-        let scoped = timeline.build_declaration_eval_env("Rect", &props, 0);
-        assert!(all.get("first.rotation").is_some());
-        assert!(all.get("second.rotation").is_some());
-        assert_eq!(scoped.get("first.rotation"), all.get("first.rotation"));
-        assert!(scoped.get("second.rotation").is_none());
-
-        // Alias and potentially effectful expressions still get the full
-        // scene lookup, even if the spelling collides with an entity.
-        timeline.env.set("first", Value::ActorRef(ActorRef::caller("second")));
-        let aliased = timeline.build_declaration_eval_env("Rect", &props, 0);
-        assert!(aliased.get("second.rotation").is_some());
-        timeline.env.set("first", Value::ActorRef(ActorRef::caller("first")));
-        props[0].value = Expr::Call(Box::new(Expr::Ident("pick".into())), vec![]);
-        let called = timeline.build_declaration_eval_env("Rect", &props, 0);
-        assert!(called.get("second.rotation").is_some());
-    }
-
-    #[test]
-    fn declaration_reads_two_actors_at_its_own_time() {
-        let (stmts, errors) = animatix_syntax::parser::parse_source(
-            r#"
-config { duration: 3 }
-#0s
-first: Rect, rotation: 0.125
-second: Rect, rotation: 0.25
-#1s
-first.rotation = 0.5
-#2s
-third: Rect, rotation: first.rotation + second.rotation
-"#,
-        );
-        assert!(errors.is_empty(), "{errors:?}");
-        let report = Timeline::build_with_diagnostics(&stmts.unwrap(), &Default::default());
-        assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
-        let timeline = report.output;
-        let id = timeline.get_entity_id("third").unwrap();
-        let field = super::super::property_registry::lookup_property("rotation").unwrap();
-        assert_eq!(
-            timeline.world().read_property_value_or_default(id, field, 2000),
-            super::super::PropertyValue::F32(0.75)
-        );
-    }
-
-    #[test]
-    fn unrestricted_world_edit_invalidates_cached_build_slots() {
-        let mut timeline = Timeline::new();
-        timeline.referenced_roots = Some(["target".into()].into());
-        timeline.wildcard_actors.insert("target".into());
-        timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
-        timeline.world.spawn("old", "Rect");
-        assert!(timeline.build_lookup_ids().unwrap().is_empty());
-        let world = timeline.world_mut();
-        world.clear();
-        world.spawn("target", "Rect");
-        assert!(timeline.build_eval_env(0).get("target.rotation").is_some());
-    }
-
-    #[test]
-    fn sparse_build_index_extends_only_new_matching_slots() {
-        let mut timeline = Timeline::new();
-        timeline.referenced_roots = Some(["later".into()].into());
-        timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
-        timeline.world.tracks.insert("earlier".into());
-        assert!(timeline.build_lookup_ids().unwrap().is_empty());
-        let later = timeline.world.tracks.insert("later".into());
-        assert_eq!(&*timeline.build_lookup_ids().unwrap(), &[later]);
-
-        let _unread = timeline.world.tracks.insert("unread".into());
-        assert_eq!(&*timeline.build_lookup_ids().unwrap(), &[later]);
-
-        let (ast, errors) = animatix_syntax::parser::parse_source("let angle = earlier.rotation");
-        assert!(errors.is_empty());
-        timeline.merge_reference_scan(crate::timeline::build::referenced_roots::scan_references(
-            &ast.unwrap(),
-        ));
-        assert_eq!(&*timeline.build_lookup_ids().unwrap(), &[EntityId(0), later]);
-    }
-
-    #[test]
-    fn declaration_scope_handles_canvas_builtins_shadowing_and_nested_fields() {
-        use crate::ast::{BinaryOp, Expr, Property};
-        use crate::timeline::plan_value::ActorRef;
-
-        let mut timeline = Timeline::new();
-        timeline.eval_caches.build_lookup_index.replace(Some(Default::default()));
-        timeline.referenced_roots = Some(["first".into(), "second".into()].into());
-        timeline.env.set_canvas_defaults(1280, 720);
-        for label in ["first", "second"] {
-            timeline.world.spawn(label, "Rect");
-            timeline.env.set(label, Value::ActorRef(ActorRef::caller(label)));
-            timeline.referenced_properties.insert(label.into(), ["size".into()].into());
-        }
-
-        // `scene.center` and `w` + `pi` avoid injecting unrelated actors.
-        let canvas_props = [
-            Property::new(
-                "at",
-                Expr::Field(Box::new(Expr::Ident("scene".into())), "center".into()),
-            ),
-            Property::new(
-                "opacity",
-                Expr::Binary(
-                    Box::new(Expr::Ident("w".into())),
-                    BinaryOp::Add,
-                    Box::new(Expr::Ident("pi".into())),
-                ),
-            ),
-        ];
-        let fast = timeline.build_declaration_eval_env("Circle", &canvas_props, 0);
-        assert!(fast.get("first.size").is_none());
-        assert_eq!(fast.get("w"), Some(Value::Num(1280.0)));
-        assert_eq!(fast.get("scene.center"), Some(Value::Vec2([640.0, 360.0])));
-
-        // Shadowed `w` or `scene`, or `scene.background_color`, falls back safely.
-        timeline.env.set("w", Value::Num(100.0));
-        let shadowed_w = timeline.build_declaration_eval_env("Circle", &canvas_props, 0);
-        assert!(shadowed_w.get("first.size").is_some());
-        timeline.env.overrides.remove("w");
-
-        let bg_props = [Property::new(
-            "color",
-            Expr::Field(Box::new(Expr::Ident("scene".into())), "background_color".into()),
-        )];
-        let bg_env = timeline.build_declaration_eval_env("Circle", &bg_props, 0);
-        assert!(bg_env.get("scene.background_color").is_some());
-        assert!(bg_env.get("first.size").is_some());
-
-        // 2-level nested field `first.size.x` injects only `first`, omitting `second`.
-        let nested_props = [Property::new(
-            "width",
-            Expr::Field(
-                Box::new(Expr::Field(Box::new(Expr::Ident("first".into())), "size".into())),
-                "x".into(),
-            ),
-        )];
-        let nested = timeline.build_declaration_eval_env("Rect", &nested_props, 0);
-        assert!(nested.get("first.size").is_some());
-        assert!(nested.get("second.size").is_none());
-    }
-}
+#[path = "frame_env_tests.rs"]
+mod build_lookup_tests;

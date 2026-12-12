@@ -85,6 +85,9 @@ pub struct Analyzer {
     /// [`Analyzer::diagnostics_with_config`] so silent drops become visible.
     parse_warnings: Vec<animatix_syntax::diagnostics::Diagnostic>,
     tokens: Vec<Token>,
+    /// Precomputed byte offsets of each line start in `source`, reused across
+    /// symbol rebuilds and position queries.
+    line_starts: Vec<usize>,
     /// Lexical issues (currently unterminated string literals) that explain
     /// otherwise-confusing downstream parse errors.
     headers: Vec<animatix_syntax::highlight::Header>,

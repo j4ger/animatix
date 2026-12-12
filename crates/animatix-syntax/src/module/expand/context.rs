@@ -21,7 +21,7 @@ pub(super) struct ExpansionCtx {
     pub(super) active: Vec<(PathBuf, String, String)>,
     pub(super) diagnostics: Vec<crate::diagnostics::Diagnostic>,
     /// Per-source component maps used when expanding imported definitions.
-    component_scopes: ComponentScopeMap,
+    component_scopes: Arc<ComponentScopeMap>,
 }
 
 impl ExpansionCtx {
@@ -32,11 +32,11 @@ impl ExpansionCtx {
             domain: Domain::Canvas,
             active: Vec::new(),
             diagnostics: Vec::new(),
-            component_scopes: HashMap::new(),
+            component_scopes: Arc::new(HashMap::new()),
         }
     }
 
-    pub(super) fn with_component_scopes(component_scopes: ComponentScopeMap) -> Self {
+    pub(super) fn with_component_scopes(component_scopes: Arc<ComponentScopeMap>) -> Self {
         Self {
             component_scopes,
             ..Self::new()
@@ -68,25 +68,36 @@ impl ExpansionCtx {
 /// Expand module functions and values against the component scope at origin.
 pub(in crate::module) fn expand_function_context(
     context: &FunctionContext,
+    scopes: Arc<ComponentScopeMap>,
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
 ) -> FunctionContext {
-    let scopes: ComponentScopeMap = context
-        .modules
-        .iter()
-        .map(|(path, module)| (path.clone(), Arc::new(module.components.clone())))
-        .collect();
-    let mut expanded = context.clone();
-    for module in Arc::make_mut(&mut expanded.modules).values_mut() {
-        if has_embedded_plans(&module.statements) {
-            let mut ctx = ExpansionCtx::with_component_scopes(scopes.clone());
-            module.statements =
+    let mut expanded_templates: HashMap<(PathBuf, String), FnTemplate> = HashMap::new();
+    for module in context.modules.values() {
+        for (name, template) in &module.functions {
+            let key = (template.definition_path.clone(), name.clone());
+            expanded_templates.entry(key).or_insert_with(|| {
+                let mut cloned = template.clone();
+                expand_template(&mut cloned, &scopes, diagnostics);
+                cloned
+            });
+        }
+    }
+
+    let mut new_modules = HashMap::with_capacity(context.modules.len());
+    for (path, module) in context.modules.iter() {
+        let mut statements = if has_embedded_plans(&module.statements) {
+            let mut ctx = ExpansionCtx::with_component_scopes(Arc::clone(&scopes));
+            let statements =
                 expand_embedded_plans_in_stmts(&module.statements, &module.components, &mut ctx);
             diagnostics.extend(ctx.diagnostics);
-        }
+            statements
+        } else {
+            module.statements.clone()
+        };
         // Only module values have been expanded. Keep original declarations
         // and scene bodies available for later expansion with their own scope.
         use crate::visit::AstFolder;
-        for statement in &mut module.statements {
+        for statement in &mut statements {
             if let Stmt::LetDecl { value, .. } = statement
                 && crate::module::resource_markers::has_markers_in_expr(value)
             {
@@ -94,31 +105,81 @@ pub(in crate::module) fn expand_function_context(
                     .fold_expr(std::mem::replace(value, crate::ast::Expr::Unit));
             }
         }
-        for template in module.functions.values_mut() {
-            expand_template(template, &scopes, diagnostics);
-        }
-        for template in module.visible_functions.values_mut() {
-            expand_template(template, &scopes, diagnostics);
-        }
-        for namespace in module.namespaces.values_mut() {
-            expand_namespace(namespace, &scopes, diagnostics);
-        }
+        let functions = resolve_expanded_templates(
+            &module.functions,
+            &mut expanded_templates,
+            &scopes,
+            diagnostics,
+        );
+        let visible_functions = resolve_expanded_templates(
+            &module.visible_functions,
+            &mut expanded_templates,
+            &scopes,
+            diagnostics,
+        );
+        let namespaces = module
+            .namespaces
+            .iter()
+            .map(|(alias, namespace)| {
+                let mut cloned = namespace.clone();
+                expand_namespace(&mut cloned, &mut expanded_templates, &scopes, diagnostics);
+                (alias.clone(), cloned)
+            })
+            .collect();
+        new_modules.insert(
+            path.clone(),
+            crate::module::FunctionModule {
+                statements,
+                functions,
+                visible_functions,
+                namespaces,
+                components: Arc::clone(&module.components),
+            },
+        );
     }
-    for template in Arc::make_mut(&mut expanded.visible).values_mut() {
-        expand_template(template, &scopes, diagnostics);
+
+    let new_visible =
+        resolve_expanded_templates(&context.visible, &mut expanded_templates, &scopes, diagnostics);
+
+    FunctionContext {
+        source_files: Arc::clone(&context.source_files),
+        visible: Arc::new(new_visible),
+        modules: Arc::new(new_modules),
+        scene_paths: Arc::clone(&context.scene_paths),
     }
-    expanded
+}
+
+fn resolve_expanded_templates(
+    templates: &HashMap<String, FnTemplate>,
+    cache: &mut HashMap<(PathBuf, String), FnTemplate>,
+    scopes: &Arc<ComponentScopeMap>,
+    diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
+) -> HashMap<String, FnTemplate> {
+    let mut resolved = HashMap::with_capacity(templates.len());
+    for (name, template) in templates {
+        let key = (template.definition_path.clone(), name.clone());
+        let expanded = cache
+            .entry(key)
+            .or_insert_with(|| {
+                let mut cloned = template.clone();
+                expand_template(&mut cloned, scopes, diagnostics);
+                cloned
+            })
+            .clone();
+        resolved.insert(name.clone(), expanded);
+    }
+    resolved
 }
 
 fn expand_template(
     template: &mut FnTemplate,
-    scopes: &ComponentScopeMap,
+    scopes: &Arc<ComponentScopeMap>,
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
 ) {
     let Some(components) = scopes.get(&template.definition_path) else {
         return;
     };
-    let mut ctx = ExpansionCtx::with_component_scopes(scopes.clone());
+    let mut ctx = ExpansionCtx::with_component_scopes(Arc::clone(scopes));
     for param in &mut template.params {
         param.default = param.default.take().map(|expr| expand_expr(&expr, components, &mut ctx));
     }
@@ -133,11 +194,12 @@ fn expand_template(
 
 fn expand_namespace(
     namespace: &mut Namespace,
-    scopes: &ComponentScopeMap,
+    cache: &mut HashMap<(PathBuf, String), FnTemplate>,
+    scopes: &Arc<ComponentScopeMap>,
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
 ) {
     if let Some(components) = scopes.get(&namespace.definition_path) {
-        let mut ctx = ExpansionCtx::with_component_scopes(scopes.clone());
+        let mut ctx = ExpansionCtx::with_component_scopes(Arc::clone(scopes));
         for export in namespace.exports.values_mut() {
             use crate::visit::AstFolder;
             if crate::module::resource_markers::has_markers_in_expr(export) {
@@ -149,25 +211,20 @@ fn expand_namespace(
         }
         diagnostics.extend(ctx.diagnostics);
     }
-    for template in namespace.function_exports.values_mut() {
-        expand_template(template, scopes, diagnostics);
-    }
+    namespace.function_exports =
+        resolve_expanded_templates(&namespace.function_exports, cache, scopes, diagnostics);
     for nested in namespace.namespaces.values_mut() {
-        expand_namespace(nested, scopes, diagnostics);
+        expand_namespace(nested, cache, scopes, diagnostics);
     }
 }
 
 pub(crate) fn expand_statements_in_domain(
     statements: &[Stmt],
     components: &HashMap<String, ComponentEntry>,
-    scopes: &HashMap<PathBuf, HashMap<String, ComponentEntry>>,
+    scopes: Arc<ComponentScopeMap>,
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
     domain: Domain,
 ) -> crate::module::ExpandedProgram {
-    let scopes = scopes
-        .iter()
-        .map(|(path, components)| (path.clone(), Arc::new(components.clone())))
-        .collect();
     let mut ctx = ExpansionCtx::with_component_scopes(scopes);
     ctx.domain = domain;
     super::expand_statements_in_context(statements, components, ctx, diagnostics)

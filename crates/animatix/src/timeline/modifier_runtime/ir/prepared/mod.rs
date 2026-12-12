@@ -10,15 +10,21 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use animatix_core::property::PropertyId;
+
 use super::exec::ModifierGeometry;
-use super::fast_program::FastStmt;
-use super::{CompiledExpr, ModifierIrProgram, ModifierIrStmt, ModifierOverrides};
+use super::fast_program::FastValueExpr;
+use super::{CompiledExpr, ModifierIrProgram, ModifierIrStmt};
 use crate::ast::LoopPattern;
+use crate::timeline::env::EnvMap;
 use crate::timeline::{EntityId, Value};
 
 pub(crate) struct PreparedModifiers {
     pub(crate) source: Arc<ModifierIrProgram>,
+    env_base: Arc<EnvMap>,
     guards: Vec<(String, Value)>,
+    actor_roots: Vec<String>,
+    fast_builtins: Vec<String>,
     statements: Vec<Statement>,
     locals: slots::Locals,
 }
@@ -26,8 +32,9 @@ pub(crate) struct PreparedModifiers {
 enum Statement {
     Generic(ModifierIrStmt),
     StoreLocal(usize, CompiledExpr),
+    Assign(Box<PreparedAssign>),
+    FastAssign(Box<PreparedFastAssign>),
     Unrolled(Vec<Vec<Statement>>),
-    Fast(Box<FastStmt>),
     Branch {
         condition: CompiledExpr,
         yes: Vec<Statement>,
@@ -42,9 +49,41 @@ enum Statement {
     Indexed {
         base: Arc<IndexPath>,
         property: String,
+        prop_id: Option<PropertyId>,
         value: CompiledExpr,
         index: Index,
     },
+}
+
+struct StaticTarget {
+    entity: Option<EntityId>,
+    label: String,
+    root: String,
+    authored_target_key: String,
+    authored_property: String,
+    prop_id: Option<PropertyId>,
+    property: String,
+    env_key: String,
+    may_be_object: bool,
+}
+
+struct PreparedAssign {
+    target: StaticTarget,
+    value: CompiledExpr,
+}
+
+enum FastSlotSource {
+    Env(String),
+    Local(usize, String),
+}
+
+struct PreparedFastAssign {
+    target: StaticTarget,
+    expr: FastValueExpr,
+    slots: Vec<FastSlotSource>,
+    builtin_names: Vec<String>,
+    verify_builtins_per_stmt: bool,
+    fallback_value: CompiledExpr,
 }
 
 enum LoopBody {

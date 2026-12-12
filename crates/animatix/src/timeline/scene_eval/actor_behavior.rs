@@ -19,7 +19,7 @@ impl Timeline {
         local_transform: kurbo::Affine,
         opacity: f32,
         half_size: [f32; 2],
-        node_overrides: Option<&std::collections::HashMap<String, Value>>,
+        node_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
         vector_paths: &[VelloPath],
     ) -> Option<Vec<crate::primitives::RenderCommand>> {
         let time_ms = frame.time_ms;
@@ -32,6 +32,7 @@ impl Timeline {
         // `Some(commands)` draws the commands and records a hit region;
         // `None` means "no drawable content" — nothing is drawn and no
         // hit region or precise bounds are recorded for it.
+        self.eval_caches.clear_pending_direct_shape();
         self.behavior_for_node(node_id, time_ms).and_then(|def| {
             if def.caps.is_shape {
                 self.world.begin_shape_commands(node_id);
@@ -60,11 +61,31 @@ impl Timeline {
                 caps: def.caps,
                 payload: None,
             };
-            let mut text_ctx = crate::primitives::TextCompileCtx {
-                text_compiler: &mut self.text_compiler.borrow_mut(),
-                font_context: self.font_context.as_ref(),
+            if !self.eval_caches.collecting_items.get()
+                && let Some(kind) = def.caps.shape
+                && let Some(direct) =
+                    crate::timeline::behavior::builtin::shape::try_evaluate_rect_or_ellipse_direct(
+                        &ctx, kind,
+                    )
+            {
+                self.eval_caches.set_pending_direct_shape(node_id, direct);
+                return Some(Vec::new());
+            }
+            let needs_text_ctx = def.caps.text.is_some()
+                || def.caps.callout
+                || def.caps.legend_host
+                || matches!(def.source, crate::timeline::behavior::BehaviorSource::Extension(_));
+            let eval_result = if needs_text_ctx {
+                let mut text_compiler = self.text_compiler.borrow_mut();
+                let mut text_ctx = crate::primitives::TextCompileCtx {
+                    text_compiler: &mut text_compiler,
+                    font_context: self.font_context.as_ref(),
+                };
+                def.evaluate(&ctx, Some(&mut text_ctx))
+            } else {
+                def.evaluate(&ctx, None)
             };
-            match def.evaluate(&ctx, Some(&mut text_ctx)) {
+            match eval_result {
                 Ok(commands) => commands.map(|mut commands| {
                     crate::primitives::surface::prepend(&ctx, half_size, &mut commands);
                     commands

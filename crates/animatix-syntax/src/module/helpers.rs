@@ -125,12 +125,19 @@ pub(super) struct ParsedModule {
     pub(super) path: PathBuf,
     pub(super) statements: Vec<Stmt>,
     pub(super) imports: Vec<(String, Option<String>)>,
+    /// Pre-resolved `(FileId, alias)` edges populated by `load_file` so graph
+    /// traversals never re-run path resolution or `std::fs::canonicalize()`.
+    /// `None` when loaded via `load_file_standalone` before imports are resolved.
+    pub(super) resolved_imports: Option<Vec<(FileId, Option<String>)>>,
+    /// True when this module declares at least one top-level `Stmt::Scene`.
+    pub(super) has_scenes: bool,
     /// Built on first symbol lookup so scene loading never pays analyzer-only
     /// work. `file_symbols`/`resolve_symbols` fill and reuse the cache.
     pub(super) symbols: std::sync::OnceLock<crate::symbol_table::SymbolTable>,
 }
 
 pub(super) struct LoadResult {
+    pub(super) id: FileId,
     pub(super) import_ids: Vec<FileId>,
 }
 

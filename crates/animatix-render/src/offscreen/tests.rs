@@ -214,7 +214,7 @@ stage: Space3D, at:(80,124), view:"back" {
 probe.xyz = (0,-28,53)
 stage.view = ortho(azimuth_deg:168,pitch_deg:0)
 #2s
-cylinder.opacity = 1
+cylinder.opacity = 0.5
 "#;
     let report = Timeline::build_with_options(
         &common::parse(source),
@@ -247,7 +247,10 @@ cylinder.opacity = 1
         });
         assert_eq!(spatial, time < 2.);
         if time == 2. {
-            assert_eq!(reference.rgba, fast.rgba, "the cylinder forces the reference path");
+            assert_eq!(
+                reference.rgba, fast.rgba,
+                "a translucent cylinder forces the reference path"
+            );
             continue;
         }
         if time > 0. {
@@ -458,7 +461,8 @@ view: Space3D, at:(50,40), view:"front", light_dir:(0,1,1) {
             .draws()
             .iter()
             .map(|draw| match draw {
-                animatix::scene::Draw::Fill { brush, .. } => brush
+                animatix::scene::Draw::Fill { brush, .. }
+                | animatix::scene::Draw::FillRect { brush, .. } => brush
                     .as_image()
                     .map_or(0, |image| image.image.width as usize * image.image.height as usize),
                 _ => 0,

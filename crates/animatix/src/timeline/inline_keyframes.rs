@@ -1,7 +1,7 @@
 //! Zero-heap compact keyframe storage.
 //!
-//! Stores keyframes for a property track without heap allocation for 0, 1, or 2 keyframes.
-//! Falls back to a flat sorted vector for 3+ keyframes.
+//! Stores keyframes for a property track without heap allocation for 0 or 1 keyframes.
+//! Falls back to a flat sorted vector for 2+ keyframes.
 
 use crate::easing::Easing;
 
@@ -17,8 +17,7 @@ pub struct KeyframeEntry<T> {
 /// Compact keyframe storage:
 /// - `Empty`: 0 keyframes (default value used)
 /// - `One`: 1 keyframe (covers static / declaration-only properties)
-/// - `Two`: 2 keyframes (covers standard A->B animations without heap allocation)
-/// - `Many`: 3+ keyframes, kept strictly sorted by timestamp in a flat vector
+/// - `Many`: 2+ keyframes, kept strictly sorted by timestamp in a flat vector
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum Keyframes<T> {
     /// Zero keyframes; track defaults to its initial value.
@@ -26,9 +25,7 @@ pub enum Keyframes<T> {
     Empty,
     /// Exactly one keyframe (zero-heap inline storage).
     One(KeyframeEntry<T>),
-    /// Exactly two keyframes (zero-heap inline storage).
-    Two([KeyframeEntry<T>; 2]),
-    /// Three or more keyframes allocated in a sorted vector.
+    /// Two or more keyframes allocated in a sorted vector.
     Many(Vec<KeyframeEntry<T>>),
 }
 
@@ -44,7 +41,6 @@ impl<T> Keyframes<T> {
         match self {
             Self::Empty => 0,
             Self::One(_) => 1,
-            Self::Two(_) => 2,
             Self::Many(v) => v.len(),
         }
     }
@@ -66,7 +62,6 @@ impl<T> Keyframes<T> {
         match self {
             Self::Empty => &[],
             Self::One(k) => std::slice::from_ref(k),
-            Self::Two(arr) => arr.as_slice(),
             Self::Many(v) => v.as_slice(),
         }
     }
@@ -77,7 +72,6 @@ impl<T> Keyframes<T> {
         match self {
             Self::Empty => &mut [],
             Self::One(k) => std::slice::from_mut(k),
-            Self::Two(arr) => arr.as_mut_slice(),
             Self::Many(v) => v.as_mut_slice(),
         }
     }
@@ -88,7 +82,6 @@ impl<T> Keyframes<T> {
         match self {
             Self::Empty => false,
             Self::One(k) => k.time_ms == *time_ms,
-            Self::Two([k0, k1]) => k0.time_ms == *time_ms || k1.time_ms == *time_ms,
             Self::Many(v) => v.binary_search_by_key(time_ms, |k| k.time_ms).is_ok(),
         }
     }
@@ -101,15 +94,6 @@ impl<T> Keyframes<T> {
             Self::One(k) => {
                 if k.time_ms == *time_ms {
                     Some(&k.payload)
-                } else {
-                    None
-                }
-            },
-            Self::Two([k0, k1]) => {
-                if k0.time_ms == *time_ms {
-                    Some(&k0.payload)
-                } else if k1.time_ms == *time_ms {
-                    Some(&k1.payload)
                 } else {
                     None
                 }
@@ -128,15 +112,6 @@ impl<T> Keyframes<T> {
             Self::One(k) => {
                 if k.time_ms == *time_ms {
                     Some(&mut k.payload)
-                } else {
-                    None
-                }
-            },
-            Self::Two([k0, k1]) => {
-                if k0.time_ms == *time_ms {
-                    Some(&mut k0.payload)
-                } else if k1.time_ms == *time_ms {
-                    Some(&mut k1.payload)
                 } else {
                     None
                 }
@@ -225,18 +200,6 @@ impl<T> Keyframes<T> {
                     *self = Self::Empty;
                 }
             },
-            Self::Two([k0, k1]) => {
-                if k0.time_ms >= *time_ms {
-                    *self = Self::Empty;
-                } else if k1.time_ms >= *time_ms {
-                    match std::mem::replace(self, Self::Empty) {
-                        Self::Two([k0, _]) => {
-                            *self = Self::One(k0);
-                        },
-                        _ => unreachable!(),
-                    }
-                }
-            },
             Self::Many(v) => {
                 let idx = v.partition_point(|k| k.time_ms < *time_ms);
                 v.truncate(idx);
@@ -244,10 +207,6 @@ impl<T> Keyframes<T> {
                     *self = Self::Empty;
                 } else if v.len() == 1 {
                     *self = Self::One(v.pop().unwrap());
-                } else if v.len() == 2 {
-                    let k1 = v.pop().unwrap();
-                    let k0 = v.pop().unwrap();
-                    *self = Self::Two([k0, k1]);
                 }
             },
         }
@@ -287,44 +246,15 @@ impl<T: Clone> Keyframes<T> {
                     let old = std::mem::replace(&mut k.payload, payload);
                     Some(old)
                 } else {
-                    let old_entry = std::mem::replace(
-                        k,
-                        KeyframeEntry {
-                            time_ms: 0,
-                            payload: payload.clone(),
-                        },
-                    );
-                    if old_entry.time_ms < time_ms {
-                        *self = Self::Two([old_entry, KeyframeEntry { time_ms, payload }]);
+                    let Self::One(old_entry) = std::mem::replace(self, Self::Empty) else {
+                        unreachable!()
+                    };
+                    let new_entry = KeyframeEntry { time_ms, payload };
+                    let vec = if old_entry.time_ms < time_ms {
+                        vec![old_entry, new_entry]
                     } else {
-                        *self = Self::Two([KeyframeEntry { time_ms, payload }, old_entry]);
-                    }
-                    None
-                }
-            },
-            Self::Two([k0, k1]) => {
-                if k0.time_ms == time_ms {
-                    let old = std::mem::replace(&mut k0.payload, payload);
-                    Some(old)
-                } else if k1.time_ms == time_ms {
-                    let old = std::mem::replace(&mut k1.payload, payload);
-                    Some(old)
-                } else {
-                    let mut vec = Vec::with_capacity(3);
-                    let e = KeyframeEntry { time_ms, payload };
-                    if time_ms < k0.time_ms {
-                        vec.push(e);
-                        vec.push(k0.clone());
-                        vec.push(k1.clone());
-                    } else if time_ms < k1.time_ms {
-                        vec.push(k0.clone());
-                        vec.push(e);
-                        vec.push(k1.clone());
-                    } else {
-                        vec.push(k0.clone());
-                        vec.push(k1.clone());
-                        vec.push(e);
-                    }
+                        vec![new_entry, old_entry]
+                    };
                     *self = Self::Many(vec);
                     None
                 }
@@ -339,9 +269,7 @@ impl<T: Clone> Keyframes<T> {
         }
     }
 
-    /// Fast-path interpolation segment search:
-    /// - Two: direct single-condition check (no search loop or tree traversal)
-    /// - Many: binary search partition_point
+    /// Fast-path interpolation segment search via binary search `partition_point`.
     pub fn interpolation_segment(&self, time_ms: u64) -> Option<(u64, &T, &T, f32, &Easing)> {
         self.interpolation_segment_with_duration(time_ms)
             .map(|(time, v0, v1, prog, _dur, easing)| (time, v0, v1, prog, easing))
@@ -354,15 +282,6 @@ impl<T: Clone> Keyframes<T> {
     ) -> Option<(u64, &T, &T, f32, f32, &Easing)> {
         match self {
             Self::Empty | Self::One(_) => None,
-            Self::Two([k0, k1]) => {
-                if time_ms <= k0.time_ms || time_ms > k1.time_ms {
-                    return None;
-                }
-                let duration = (k1.time_ms - k0.time_ms) as f32;
-                let elapsed = (time_ms - k0.time_ms) as f32;
-                let progress = elapsed / duration;
-                Some((k1.time_ms, &k0.payload.0, &k1.payload.0, progress, duration, &k1.payload.1))
-            },
             Self::Many(v) => {
                 if v.is_empty() || time_ms <= v[0].time_ms {
                     return None;

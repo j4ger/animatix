@@ -33,13 +33,31 @@ fn function_type(arity: usize, result: Type) -> Type {
 /// `rect.code` or `rect.standoff` must not type-check. It also keeps the type
 /// the table declares, such as `Color` for `color` and `stroke`.
 pub fn property_type(actor_type: &str, property: &str) -> Option<Type> {
-    let table = known_property_types();
-    if let Some(ty) = table.get(&(actor_type.to_string(), property.to_string())) {
+    let table = known_property_types_nested();
+    if let Some(ty) = table.get(actor_type).and_then(|props| props.get(property)) {
         return Some(ty.clone());
     }
     let canonical_ty = animatix_core::builtins::canonical_actor_type(actor_type);
     let canonical_prop = animatix_core::builtins::canonical_property_alias(actor_type, property);
-    table.get(&(canonical_ty.to_string(), canonical_prop.to_string())).cloned()
+    if canonical_ty == actor_type && canonical_prop == property {
+        return None;
+    }
+    table.get(canonical_ty).and_then(|props| props.get(canonical_prop)).cloned()
+}
+
+fn known_property_types_nested() -> &'static HashMap<String, HashMap<String, Type>> {
+    static NESTED: std::sync::OnceLock<HashMap<String, HashMap<String, Type>>> =
+        std::sync::OnceLock::new();
+    NESTED.get_or_init(|| {
+        let mut nested: HashMap<String, HashMap<String, Type>> = HashMap::new();
+        for ((actor_ty, prop_name), ty) in known_property_types() {
+            nested
+                .entry(actor_ty.clone())
+                .or_default()
+                .insert(prop_name.clone(), ty.clone());
+        }
+        nested
+    })
 }
 
 /// Known property types per `(actor_type, property)` pair.

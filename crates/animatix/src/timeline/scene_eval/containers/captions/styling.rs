@@ -65,7 +65,7 @@ pub(super) fn transition_alpha(
     time_ms: u64,
     (start, end): (f64, f64),
     property_plan: &PropertyPlan,
-    paint_overrides: Option<&std::collections::HashMap<String, crate::timeline::Value>>,
+    paint_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
 ) -> f32 {
     let number = |name: &str| match paint_overrides.and_then(|values| values.get(name)) {
         Some(crate::timeline::Value::Num(value)) => value.max(0.0),
@@ -111,7 +111,7 @@ impl CaptionPaint {
     pub(super) fn sample(
         plan: &PropertyPlan,
         time: u64,
-        overrides: Option<&std::collections::HashMap<String, crate::timeline::Value>>,
+        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     ) -> Self {
         use crate::timeline::Value;
         let get_color = |name, default| {

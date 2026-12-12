@@ -522,7 +522,7 @@ impl Timeline {
 
     /// Resolve a declaration’s label and dispatch to the actor pipeline.
     #[allow(clippy::too_many_arguments)] // one argument per authored decl field
-    fn process_actor_decl_stmt(
+    pub(super) fn process_actor_decl_stmt(
         &mut self,
         label: &str,
         is_anonymous: bool,
@@ -553,11 +553,7 @@ impl Timeline {
             diagnostics.push(Diagnostic::error(
                 DiagnosticCode::ReservedLabelPrefix,
                 DiagnosticPhase::Build,
-                format!(
-                    "Actor label '{}' uses reserved prefix '__' which is \
-                         reserved for internally generated labels",
-                    label
-                ),
+                format!("Actor label '{}' uses reserved prefix '__' which is reserved for internally generated labels", label),
             ));
         }
         // `camera.<prop>` always addresses the scene camera, so reserve its label.
@@ -565,20 +561,16 @@ impl Timeline {
             diagnostics.push(Diagnostic::warning(
                 DiagnosticCode::ReservedLabelPrefix,
                 DiagnosticPhase::Build,
-                format!(
-                    "Actor label '{label}' is reserved: `camera.at` / `camera.zoom` \
-                         / `camera.rotation` address the scene camera, so this actor \
-                         could be drawn but never assigned to"
-                ),
+                format!("Actor label '{label}' is reserved: `camera.at` / `camera.zoom` / `camera.rotation` address the scene camera, so this actor could be drawn but never assigned to"),
             ));
         }
         let qualified_label = parent_label
             .map(|parent| indexed_component::qualify_child(label, parent))
             .unwrap_or_else(|| label.to_string());
-        let (resolved_props, pos_diagnostics) = if positional_args.is_empty() {
-            (props.to_vec(), Vec::new())
+        let resolved_props: Cow<'_, [Property]> = if positional_args.is_empty() {
+            Cow::Borrowed(props)
         } else {
-            animatix_syntax::positional::resolve_actor_positional_args(
+            let (resolved, pos_diags) = animatix_syntax::positional::resolve_actor_positional_args(
                 ty,
                 positional_args,
                 props,
@@ -586,19 +578,34 @@ impl Timeline {
                 &qualified_label,
                 span,
                 DiagnosticPhase::Build,
+            );
+            diagnostics.extend(pos_diags);
+            Cow::Owned(resolved)
+        };
+        let canonical_ty = animatix_core::builtins::canonical_actor_type(ty);
+        let normalized_props: Cow<'_, [Property]> = if resolved_props
+            .iter()
+            .any(|p| animatix_core::builtins::canonical_property_alias(ty, &p.name) != p.name)
+        {
+            Cow::Owned(
+                animatix_syntax::positional::normalize_actor_decl_type_and_props(
+                    ty,
+                    resolved_props.into_owned(),
+                )
+                .1,
             )
+        } else {
+            resolved_props
         };
-        diagnostics.extend(pos_diagnostics);
-        let (canonical_ty, normalized_props) =
-            animatix_syntax::positional::normalize_actor_decl_type_and_props(ty, resolved_props);
-        let qualified_props: Vec<Property> = match parent_label.and_then(indexed_component::alias) {
-            Some((source_prefix, concrete_prefix)) => indexed_component::specialize_property_paths(
-                &normalized_props,
-                &source_prefix,
-                &concrete_prefix,
-            ),
-            None => normalized_props,
-        };
+        let qualified_props: Cow<'_, [Property]> =
+            match parent_label.and_then(indexed_component::alias) {
+                Some((src, dst)) => Cow::Owned(indexed_component::specialize_property_paths(
+                    &normalized_props,
+                    &src,
+                    &dst,
+                )),
+                None => normalized_props,
+            };
         let resolved_label = resolve_array_index(
             &qualified_label,
             array_index,
@@ -613,7 +620,7 @@ impl Timeline {
         };
         self.process_actor_decl(
             &resolved_label,
-            &canonical_ty,
+            canonical_ty,
             &qualified_props,
             modifiers,
             scoped_children.as_ref(),
@@ -647,8 +654,7 @@ impl Timeline {
             crate::timeline::lookup::actor_point_reference(value, &eval_env)
         {
             let msg = format!(
-                "'{}' references '{actor}.{}' which is a frame-time anchor-point property; \
-                 cannot resolve at build time. Use in 'always' or assignment instead.",
+                "'{}' references '{actor}.{}' which is a frame-time anchor-point property; cannot resolve at build time. Use in 'always' or assignment instead.",
                 name,
                 anchor.as_str()
             );
@@ -666,11 +672,6 @@ impl Timeline {
                     locals
                         .entry(name.to_string())
                         .or_insert_with(|| self.env.overrides.get(name).cloned());
-                    if name == "t" {
-                        self.env.set_authored_t(val);
-                    } else {
-                        self.env.set(name, val);
-                    }
                 } else {
                     self.variable_tracks
                         .entry(name.to_string())
@@ -678,11 +679,11 @@ impl Timeline {
                         .keyframes
                         .insert(time_ms as u64, val.clone());
                     // Expose the shadowed binding to subsequent build statements.
-                    if name == "t" {
-                        self.env.set_authored_t(val);
-                    } else {
-                        self.env.set(name, val);
-                    }
+                }
+                if name == "t" {
+                    self.env.set_authored_t(val);
+                } else {
+                    self.env.set(name, val);
                 }
             },
             Err(e) => {

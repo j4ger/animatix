@@ -80,9 +80,8 @@ impl Timeline {
         let had_text_paths = self
             .world
             .get_id(&label_str)
-            .and_then(|id| self.world.text(id)?.text_paths.as_ref())
-            .map(|t| !t.keyframes.is_empty())
-            .unwrap_or(false);
+            .and_then(|id| self.world.text(id))
+            .is_some_and(TextTracks::has_paths);
         let ParsedTimingModifiers {
             duration_ms,
             delay_ms,
@@ -137,24 +136,13 @@ impl Timeline {
         let track_id = self.world.spawn(&label_str, kind.type_name());
         let style = self.world.style.get_mut(track_id);
 
-        self.world
-            .actor_types
-            .get_mut(track_id)
-            .clone_from(&kind.type_name().to_string());
-
-        let meta = self
-            .world
-            .meta
-            .get_or_insert_with(track_id, crate::timeline::world::EntityMeta::default);
+        let meta = self.world.meta.get_mut(track_id);
         if meta.first_seen_ms == u64::MAX {
             meta.first_seen_ms = t_start_ms;
         }
 
         if is_first_decl && !has_explicit_opacity && self.default_opacity != 1.0 {
-            self.world
-                .meta
-                .get_or_insert_with(track_id, crate::timeline::world::EntityMeta::default)
-                .hidden_by_default = true;
+            self.world.meta.get_mut(track_id).hidden_by_default = true;
             style.opacity.ensure(1.0).add_keyframe(0, self.default_opacity, Easing::Linear);
         }
 
@@ -623,37 +611,29 @@ impl Timeline {
             parsed.font_size,
             easing,
         );
-        text.font_weight
-            .ensure(400.0)
-            .add_keyframe(t_end_ms, parsed.font_weight, easing);
-        text.font_style.ensure("normal".to_string()).add_keyframe(
-            t_end_ms,
-            parsed.font_style.clone(),
-            easing,
-        );
-        text.line_height.ensure(1.2).add_keyframe(t_end_ms, parsed.line_height, easing);
-        text.letter_spacing
-            .ensure(0.0)
-            .add_keyframe(t_end_ms, parsed.letter_spacing, easing);
-        text.word_spacing
-            .ensure(0.0)
-            .add_keyframe(t_end_ms, parsed.word_spacing, easing);
-        text.text_max_width.ensure(0.0).add_keyframe(t_end_ms, parsed.max_width, easing);
-        text.text_align.ensure("left".to_string()).add_keyframe(
-            t_end_ms,
-            parsed.text_align.clone(),
-            easing,
-        );
-        text.text_anchor.ensure("center".to_string()).add_keyframe(
-            t_end_ms,
-            parsed.text_anchor.clone(),
-            easing,
-        );
-        text.overflow.ensure("visible".to_string()).add_keyframe(
-            t_end_ms,
-            parsed.overflow.clone(),
-            easing,
-        );
+        use crate::timeline::PropertyTrack;
+        let set_f32 = |slot: &mut Option<Box<PropertyTrack<f32>>>, default: f32, value: f32| {
+            if slot.is_some() || value != default {
+                slot.ensure(default).add_keyframe(t_end_ms, value, easing);
+            }
+        };
+        let set_str = |slot: &mut Option<Box<PropertyTrack<String>>>,
+                       default: &str,
+                       value: &str| {
+            if slot.is_some() || value != default {
+                slot.ensure(default.to_string())
+                    .add_keyframe(t_end_ms, value.to_string(), easing);
+            }
+        };
+        set_f32(&mut text.font_weight, 400.0, parsed.font_weight);
+        set_str(&mut text.font_style, "normal", &parsed.font_style);
+        set_f32(&mut text.line_height, 1.2, parsed.line_height);
+        set_f32(&mut text.letter_spacing, 0.0, parsed.letter_spacing);
+        set_f32(&mut text.word_spacing, 0.0, parsed.word_spacing);
+        set_f32(&mut text.text_max_width, 0.0, parsed.max_width);
+        set_str(&mut text.text_align, "left", &parsed.text_align);
+        set_str(&mut text.text_anchor, "center", &parsed.text_anchor);
+        set_str(&mut text.overflow, "visible", &parsed.overflow);
         if let Some(ref by) = parsed.split_by {
             text.split_by
                 .ensure("char".to_string())
@@ -880,24 +860,24 @@ impl Timeline {
             compiled
         };
 
-        let mut new_paths = compiled.paths.to_vec();
         let new_half_size = compiled.half_size;
         let anchor_offset_x = match parsed.text_anchor.as_str() {
             "left" => new_half_size[0],
             "right" => -new_half_size[0],
             _ => 0.0,
         };
-        if anchor_offset_x != 0.0 {
-            for p in &mut new_paths {
-                p.translate((anchor_offset_x as f64, 0.0));
-            }
-        }
 
         let text = self.world.text.get_mut(track_id).expect("text component");
         let style = self.world.style.get_mut(track_id);
         let geometry = self.world.geometry.get_mut(track_id);
 
         text.set_metrics(t_end_ms, compiled.ascent, compiled.descent, compiled.baseline_offset);
+
+        // The static glyph cache is valid only for a single, timeless content
+        // state. Later declarations need frame-time sampling of their tracks.
+        let has_static_content = duration_ms == 0.0
+            && text.text_content.as_ref().is_some_and(|track| track.keyframes().len() == 1);
+        let static_only = has_static_content && anchor_offset_x == 0.0 && text.text_paths.is_none();
 
         if duration_ms > 0.0 {
             let start_val = text.evaluate_paths(style, t_start_ms);
@@ -918,6 +898,17 @@ impl Timeline {
                 Easing::Linear,
             );
         } else {
+            if !static_only
+                && text.text_paths.is_none()
+                && t_start_ms > 0
+                && let Some(prev_static) = text.static_paths.as_ref()
+            {
+                text.text_paths.ensure(Vec::new()).add_keyframe(
+                    0,
+                    prev_static.to_vec(),
+                    Easing::Linear,
+                );
+            }
             preserve_instant_delayed_value(&mut text.text_paths, t_start_ms);
             preserve_instant_delayed_value(&mut geometry.size, t_start_ms);
             preserve_instant_delayed_value(&mut geometry.layout_size, t_start_ms);
@@ -929,34 +920,42 @@ impl Timeline {
                 Easing::Linear,
             );
         }
-        // The static glyph cache is valid only for a single, timeless content
-        // state. Later declarations need frame-time sampling of their tracks.
-        let has_static_content = duration_ms == 0.0
-            && text.text_content.as_ref().is_some_and(|track| track.keyframes().len() == 1);
-        text.static_paths = if has_static_content {
-            if anchor_offset_x == 0.0 {
-                Some(std::sync::Arc::clone(&compiled.paths))
-            } else {
-                Some(std::sync::Arc::from(new_paths.clone()))
-            }
-        } else {
-            None
-        };
+
         text.hardware_layout = if duration_ms == 0.0 && anchor_offset_x == 0.0 {
             compiled.hardware_layout.clone()
         } else {
             None
         };
-        let text_bounds = (duration_ms == 0.0)
-            .then(|| {
-                new_paths
-                    .iter()
-                    .map(|p| p.bounds)
-                    .filter(|bounds| bounds.area() > 0.0)
-                    .reduce(|a, b| a.union(b))
-            })
-            .flatten();
-        text.text_paths.ensure(Vec::new()).add_keyframe(t_end_ms, new_paths, easing);
+        let union_bounds = |paths: &[crate::renderer::types::TextPath]| {
+            paths
+                .iter()
+                .map(|p| p.bounds)
+                .filter(|b| b.area() > 0.0)
+                .reduce(|a, b| a.union(b))
+        };
+        let text_bounds = if static_only {
+            // `static_paths` IS the exact unclipped, unshifted glyph geometry;
+            // skip deep-cloning `compiled.paths` into `text.text_paths`.
+            text.static_paths = Some(std::sync::Arc::clone(&compiled.paths));
+            union_bounds(&compiled.paths)
+        } else {
+            let mut new_paths = compiled.paths.to_vec();
+            if anchor_offset_x != 0.0 {
+                for p in &mut new_paths {
+                    p.translate((anchor_offset_x as f64, 0.0));
+                }
+            }
+            text.static_paths = if !has_static_content {
+                None
+            } else if anchor_offset_x == 0.0 {
+                Some(std::sync::Arc::clone(&compiled.paths))
+            } else {
+                Some(std::sync::Arc::from(new_paths.clone()))
+            };
+            let bounds = (duration_ms == 0.0).then(|| union_bounds(&new_paths)).flatten();
+            text.text_paths.ensure(Vec::new()).add_keyframe(t_end_ms, new_paths, easing);
+            bounds
+        };
         geometry.size.ensure(DEFAULT_LAYOUT_HALF_SIZE).add_keyframe(
             t_end_ms,
             new_half_size,

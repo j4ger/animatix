@@ -213,7 +213,7 @@ impl Timeline {
             node_id,
             scene_dimensions,
             time_ms,
-            frame.overrides.get(crate::timeline::camera::CAMERA_TARGET),
+            frame.overrides.get(&self.world, crate::timeline::camera::CAMERA_TARGET),
         ) {
             Some(region) => region,
             None => {

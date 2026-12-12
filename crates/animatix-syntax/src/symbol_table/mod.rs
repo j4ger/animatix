@@ -15,7 +15,8 @@ pub struct ImportedComponentScopes {
     /// Components visible to the entry file.
     pub visible: HashMap<String, crate::module::ComponentEntry>,
     /// Per-definition scopes for private helpers and aliases.
-    pub scopes: HashMap<std::path::PathBuf, HashMap<String, crate::module::ComponentEntry>>,
+    pub scopes:
+        HashMap<std::path::PathBuf, std::sync::Arc<HashMap<String, crate::module::ComponentEntry>>>,
 }
 
 /// Extracted symbols from a source file.
@@ -23,20 +24,24 @@ pub struct ImportedComponentScopes {
 pub struct SymbolTable {
     /// All labels defined in the file (actor labels, let bindings).
     pub labels: HashMap<String, LabelInfo>,
-    /// Built-in types: Text, Math, Ellipse, etc.
-    pub types: HashSet<String>,
+    /// Whether this table includes the process-wide static built-in vocabulary
+    /// (true for document tables, false for exported namespace overlays).
+    pub(crate) include_builtins: bool,
+    /// User-defined and extension types layered on top of static built-ins.
+    pub(crate) extra_types: HashSet<String>,
     /// Components defined in this file.
     pub components: HashMap<String, ComponentInfo>,
     /// Scenes defined in this file.
     pub scenes: HashMap<String, SceneInfo>,
-    /// Properties available per type: "Text" → ["content", "position", ...].
-    pub properties: HashMap<String, Vec<String>>,
-    /// Expected types per property: ("Text", "font_size") → `typing::Type::Num`.
-    pub property_types: HashMap<(String, String), typing::Type>,
-    /// Language keywords.
-    pub keywords: HashSet<String>,
-    /// Built-in, extension, and user function names visible in this workspace.
-    pub functions: HashSet<String>,
+    /// Extension/overlay properties per type layered on top of static built-ins.
+    pub(crate) extra_properties: HashMap<String, Vec<String>>,
+    /// Extension/overlay property types layered on top of static built-ins:
+    /// `actor_type -> (property_name -> Type)`.
+    pub(crate) extra_property_types: HashMap<String, HashMap<String, typing::Type>>,
+    /// User, imported, and extension function names layered on top of static built-ins.
+    pub(crate) extra_functions: HashSet<String>,
+    /// True when at least one `fn` declaration was collected from this document's AST.
+    pub(crate) has_local_fn_decls: bool,
     /// Public user functions that can be re-exported from this file.
     pub pub_functions: HashSet<String>,
     /// User function signatures used by editor and call binding queries.
@@ -56,10 +61,8 @@ pub struct SymbolTable {
     pub namespaces: HashMap<String, SymbolTable>,
     /// Named type aliases declared in this file: name → annotation.
     pub type_aliases: HashMap<String, TypeAnnotation>,
-    /// Built-in and manifest-declared effect type names. Effect stages
-    /// (`pix: Pixelate`) validate against these instead of primitive
-    /// property tables.
-    pub effect_names: HashSet<String>,
+    /// Manifest-declared effect type names layered on top of static built-in effects.
+    pub(crate) extra_effect_names: HashSet<String>,
     /// Declared type of inline child labels (`pix: Pixelate` inside a
     /// container body). Container children are collected before the full
     /// `LabelInfo.ty` pipeline, so their declared type lives here.

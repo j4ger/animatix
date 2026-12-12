@@ -1,18 +1,34 @@
 //! Shape styling: style sampling, shadow, dash, gradient, and progress trimming.
 
-use std::collections::HashMap;
-
 use crate::primitives::commands::RenderCommand;
 use crate::primitives::{EvaluateCtx, RenderCtx};
 use crate::timeline::animation_track::StyleTracks;
+use crate::timeline::modifier_runtime::ir::{NodeOverrides, hot_property_ids};
 use crate::timeline::{
     ActorCaps, DEFAULT_WHITE, EntityId, TrackAccessor, Value, VectorShapeState, VectorShapeStyle,
     VelloPath, World,
 };
 
 /// Helper to read a color override from an `always` block's assignment table.
-pub(crate) fn override_color(overrides: &HashMap<String, Value>, key: &str) -> Option<[f32; 4]> {
+pub(crate) fn override_color(overrides: NodeOverrides<'_>, key: &str) -> Option<[f32; 4]> {
     match overrides.get(key) {
+        Some(Value::Color(c) | Value::Vec4(c)) => {
+            Some([c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32])
+        },
+        Some(other) => {
+            tracing::debug!("`{key}` override is not a color: {other:?}; keeping keyframed value");
+            None
+        },
+        None => None,
+    }
+}
+
+fn override_color_by_id(
+    overrides: NodeOverrides<'_>,
+    id: Option<animatix_core::property::PropertyId>,
+    key: &str,
+) -> Option<[f32; 4]> {
+    match overrides.get_by_id(id, key) {
         Some(Value::Color(c) | Value::Vec4(c)) => {
             Some([c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32])
         },
@@ -29,10 +45,11 @@ pub(crate) fn override_color(overrides: &HashMap<String, Value>, key: &str) -> O
 pub(crate) fn sample_stroke_progress(
     style: &StyleTracks,
     time_ms: u64,
-    overrides: Option<&HashMap<String, Value>>,
+    overrides: Option<NodeOverrides<'_>>,
 ) -> f64 {
     let tracked = f64::from(style.stroke_progress.get(time_ms, 1.0));
-    let sampled = match overrides.and_then(|values| values.get("stroke_progress")) {
+    let id = hot_property_ids().stroke_progress;
+    let sampled = match overrides.and_then(|values| values.get_by_id(id, "stroke_progress")) {
         Some(Value::Num(value)) if value.is_finite() => *value,
         Some(Value::Num(_)) => {
             tracing::debug!("`stroke_progress` override is not finite; keeping keyframed value");
@@ -60,7 +77,7 @@ pub fn sample_shape_style(
     style: &StyleTracks,
     caps: ActorCaps,
     time_ms: u64,
-    overrides: Option<&HashMap<String, Value>>,
+    overrides: Option<NodeOverrides<'_>>,
 ) -> VectorShapeStyle {
     let mut color = style.color.get(time_ms, DEFAULT_WHITE);
     let mut stroke_width = style.stroke_width.get(time_ms, caps.default_stroke_width());
@@ -69,25 +86,31 @@ pub fn sample_shape_style(
     let mut line_cap = style.line_cap.get(time_ms, 0);
     let mut line_join = style.line_join.get(time_ms, 0);
 
-    if let Some(node_overrides) = overrides {
-        if let Some(c) = override_color(node_overrides, "color") {
+    let hot = hot_property_ids();
+    if let Some(node_overrides) = overrides
+        && node_overrides.has_any_mask(hot.shape_style_mask)
+    {
+        if let Some(c) = override_color_by_id(node_overrides, hot.color, "color") {
             color = c;
         }
-        if let Some(c) = override_color(node_overrides, "stroke") {
+        if let Some(c) = override_color_by_id(node_overrides, hot.stroke, "stroke") {
             stroke_color = c;
         }
-        if let Some(Value::Num(width)) =
-            node_overrides.get("stroke_width").or_else(|| node_overrides.get("width"))
+        if let Some(Value::Num(width)) = node_overrides
+            .get_by_id(hot.stroke_width, "stroke_width")
+            .or_else(|| node_overrides.get_by_id(hot.width, "width"))
         {
             stroke_width = *width as f32;
         }
-        if let Some(Value::Num(opacity)) = node_overrides.get("fill_opacity") {
+        if let Some(Value::Num(opacity)) =
+            node_overrides.get_by_id(hot.fill_opacity, "fill_opacity")
+        {
             fill_opacity = *opacity as f32;
         }
-        if let Some(Value::Num(cap)) = node_overrides.get("line_cap") {
+        if let Some(Value::Num(cap)) = node_overrides.get_by_id(hot.line_cap, "line_cap") {
             line_cap = *cap as u32;
         }
-        if let Some(Value::Num(join)) = node_overrides.get("line_join") {
+        if let Some(Value::Num(join)) = node_overrides.get_by_id(hot.line_join, "line_join") {
             line_join = *join as u32;
         }
     }
@@ -102,6 +125,116 @@ pub fn sample_shape_style(
     }
 }
 
+/// Compute exact local bounds analytically for parametric shapes without
+/// iterating over Bézier path segments.
+pub(crate) fn analytic_shape_bounds(state: &VectorShapeState) -> Option<kurbo::Rect> {
+    match state {
+        VectorShapeState::Rect(rect) => Some(kurbo::Rect::new(
+            -(rect.size[0] as f64),
+            -(rect.size[1] as f64),
+            rect.size[0] as f64,
+            rect.size[1] as f64,
+        )),
+        VectorShapeState::Ellipse(ellipse) if ellipse.rotation == 0.0 => Some(kurbo::Rect::new(
+            -(ellipse.size[0] as f64),
+            -(ellipse.size[1] as f64),
+            ellipse.size[0] as f64,
+            ellipse.size[1] as f64,
+        )),
+        _ => None,
+    }
+}
+
+/// Update paint fields in place on a recycled single-path shape command when
+/// geometry (`epoch`, `state`) matched but style changed, avoiding all
+/// allocations and path/bounds recomputation.
+fn repaint_shape_commands(
+    commands: &mut [RenderCommand],
+    type_name: &str,
+    style: &VectorShapeStyle,
+) -> bool {
+    let [RenderCommand::Paths { paths }] = commands else {
+        return false;
+    };
+    let [vp] = paths.as_mut_slice() else {
+        return false;
+    };
+    match type_name {
+        "Rect" | "Ellipse" | "Polygon" | "Path" => {
+            vp.fill = if style.fill_opacity > 0.0 {
+                Some(peniko::Color::from_rgba8(
+                    (style.color[0] * 255.0) as u8,
+                    (style.color[1] * 255.0) as u8,
+                    (style.color[2] * 255.0) as u8,
+                    (style.color[3] * 255.0 * style.fill_opacity) as u8,
+                ))
+            } else {
+                None
+            };
+            vp.stroke =
+                crate::timeline::shapes::shape_stroke(style.stroke_color, style.stroke_width);
+            true
+        },
+        "Line" => {
+            vp.fill = None;
+            vp.stroke =
+                crate::timeline::shapes::shape_stroke(style.stroke_color, style.stroke_width)
+                    .or_else(|| {
+                        Some((
+                            peniko::Color::from_rgba8(
+                                (style.color[0] * 255.0) as u8,
+                                (style.color[1] * 255.0) as u8,
+                                (style.color[2] * 255.0) as u8,
+                                (style.color[3] * 255.0) as u8,
+                            ),
+                            1.0,
+                        ))
+                    });
+            true
+        },
+        "Arrow" => {
+            let stroke_color = peniko::Color::from_rgba8(
+                (style.stroke_color[0] * 255.0) as u8,
+                (style.stroke_color[1] * 255.0) as u8,
+                (style.stroke_color[2] * 255.0) as u8,
+                (style.stroke_color[3] * 255.0) as u8,
+            );
+            vp.fill = Some(stroke_color);
+            vp.stroke =
+                crate::timeline::shapes::shape_stroke(style.stroke_color, style.stroke_width)
+                    .or(Some((stroke_color, 1.0)));
+            true
+        },
+        _ => false,
+    }
+}
+
+/// True when a parametric shape has no morph, stroke progress trim, dash,
+/// gradient, or drop shadow and can emit directly into `Scene`.
+pub(crate) fn can_use_direct_shape_fast_path(ctx: &EvaluateCtx) -> bool {
+    if !ctx.vector_paths.is_empty()
+        && ctx.shape.is_some_and(|shape| {
+            shape.cross_type_morph_at(ctx.time_ms) || shape.fade_morph_at(ctx.style, ctx.time_ms)
+        })
+    {
+        return false;
+    }
+    let style_tracks = ctx.style;
+    if style_tracks.fill_gradient.is_some() || style_tracks.stroke_gradient.is_some() {
+        return false;
+    }
+    if sample_stroke_progress(style_tracks, ctx.time_ms, ctx.overrides) < 1.0 {
+        return false;
+    }
+    if sample_dash(ctx).is_some() {
+        return false;
+    }
+    if sample_shape_shadow(ctx).is_some() {
+        return false;
+    }
+    true
+}
+
 /// Memoized single-command output for the six vector-shape primitives.
 #[derive(Default, Clone, Debug)]
 pub(crate) struct ShapeCommandMemo {
@@ -113,60 +246,98 @@ pub(crate) struct ShapeCommandMemo {
 }
 
 impl ShapeCommandMemo {
-    /// True when the memo holds commands built from exactly
-    /// `(epoch, style, state)`.
-    fn matches(&self, epoch: u64, style: &VectorShapeStyle, state: &VectorShapeState) -> bool {
-        self.commands.is_some()
-            && self.epoch == epoch
-            && self.style.as_ref() == Some(style)
-            && self.state.as_ref() == Some(state)
+    /// True when the memo holds commands built from `(epoch, state)` (geometry match).
+    fn matches_geometry(&self, epoch: u64, state: &VectorShapeState) -> bool {
+        self.epoch == epoch && self.state.as_ref() == Some(state)
     }
 
-    fn store(
+    /// Record the memo key and bounds while the command `Vec` is checked out by
+    /// the caller; [`World::recycle_shape_commands`] returns the `Vec` after draw
+    /// without cloning on build.
+    fn store_checked_out(
         &mut self,
         epoch: u64,
         style: VectorShapeStyle,
         state: &VectorShapeState,
-        commands: Vec<RenderCommand>,
         bounds: Option<kurbo::Rect>,
     ) {
         self.epoch = epoch;
         self.style = Some(style);
         self.state = Some(state.clone());
-        self.commands = Some(commands);
+        self.commands = None;
         self.cached_bounds = Some(bounds);
+    }
+
+    fn clear(&mut self) {
+        self.style = None;
+        self.state = None;
+        self.commands = None;
+        self.cached_bounds = None;
     }
 }
 
 impl World {
+    /// Look up or store geometry-only memo bounds for the direct-to-`Scene` fast path.
+    pub(crate) fn memoize_direct_shape_bounds(
+        &self,
+        id: EntityId,
+        epoch: u64,
+        state: &VectorShapeState,
+        compute_bounds: impl FnOnce() -> kurbo::Rect,
+    ) -> kurbo::Rect {
+        let mut slot = self.shape_memos.get(id).0.borrow_mut();
+        let memo = slot.get_or_insert_with(|| Box::new(ShapeCommandMemo::default()));
+        if memo.matches_geometry(epoch, state)
+            && let Some(Some(bounds)) = memo.cached_bounds
+        {
+            return bounds;
+        }
+        let bounds = compute_bounds();
+        memo.epoch = epoch;
+        memo.style = None;
+        memo.state = Some(state.clone());
+        memo.commands = None;
+        memo.cached_bounds = Some(Some(bounds));
+        bounds
+    }
+
     /// Take the memoized command `Vec` out of the slot for reuse by the
-    /// caller (see [`ShapeCommandMemo`]). `None` when the inputs changed;
-    /// a stale epoch also drops the stale payload so it can never be served.
+    /// caller (see [`ShapeCommandMemo`]). When geometry `(epoch, state)` matches
+    /// but paint (`style`) changed, repaints the recycled command in place
+    /// without allocating or recomputing bounds.
     pub(crate) fn take_shape_commands(
         &self,
         id: EntityId,
         epoch: u64,
         style: &VectorShapeStyle,
         state: &VectorShapeState,
+        type_name: &str,
     ) -> Option<(Vec<RenderCommand>, Option<kurbo::Rect>)> {
-        let mut memo = self.shape_memos.get(id).borrow_mut();
-        if memo.matches(epoch, style, state) {
-            let commands = memo.commands.take();
-            return commands.map(|c| (c, memo.cached_bounds.unwrap_or(None)));
+        let mut slot = self.shape_memos.get(id).0.borrow_mut();
+        let memo = slot.as_deref_mut()?;
+        if memo.matches_geometry(epoch, state)
+            && let Some(mut commands) = memo.commands.take()
+        {
+            if memo.style.as_ref() == Some(style) {
+                return Some((commands, memo.cached_bounds.unwrap_or(None)));
+            }
+            if repaint_shape_commands(&mut commands, type_name, style) {
+                memo.style = Some(*style);
+                return Some((commands, memo.cached_bounds.unwrap_or(None)));
+            }
+            // Could not repaint in place; drop and rebuild below.
         }
         if memo.epoch != epoch {
             // Stale epoch: drop the payload AND the key, so a recycle of a
             // post-bump build can never later match against the pre-bump key.
             memo.epoch = epoch;
-            memo.commands = None;
-            memo.style = None;
-            memo.state = None;
-            memo.cached_bounds = None;
+            memo.clear();
         }
         None
     }
 
     /// Build the fresh command `Vec` for this shape actor via a direct render function pointer.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn build_shape_commands(
         &self,
         id: EntityId,
@@ -177,6 +348,7 @@ impl World {
         type_name: &str,
         time_ms: u64,
         shape: &crate::timeline::animation_track::ShapeTracks,
+        cacheable: bool,
     ) -> Result<Vec<RenderCommand>, crate::renderer::error::RenderError> {
         let paths = render_fn(&RenderCtx {
             state,
@@ -190,46 +362,62 @@ impl World {
             tracing::debug!("shape primitive '{type_name}' produced no paths at t={time_ms}ms");
         }
         let commands = vec![RenderCommand::Paths { paths }];
-        let mut memo = self.shape_memos.get(id).borrow_mut();
-        // A same-epoch state/style change can leave the previous payload in
-        // this slot. Always replace it with the freshly built geometry and
-        // publish its bounds, including paths that bypass take_shape_commands
-        // (dash, gradient, stroke progress). Slot occupancy is not validity.
-        let bounds = commands
-            .iter()
-            .filter_map(|cmd| cmd.local_bounds(None))
-            .reduce(|acc, rect| acc.union(rect));
-        memo.store(epoch, style, state, commands.clone(), bounds);
-        drop(memo);
+        let bounds = analytic_shape_bounds(state).or_else(|| {
+            commands
+                .iter()
+                .filter_map(|cmd| cmd.local_bounds(None))
+                .reduce(|acc, rect| acc.union(rect))
+        });
+        {
+            let mut slot = self.shape_memos.get(id).0.borrow_mut();
+            if cacheable {
+                // Store the key and bounds with `commands: None` (checked out).
+                // `recycle_shape_commands` returns the single `Vec` after draw,
+                // avoiding a duplicate allocation on every animated shape frame.
+                let memo = slot.get_or_insert_with(|| Box::new(ShapeCommandMemo::default()));
+                memo.store_checked_out(epoch, style, state, bounds);
+            } else if let Some(memo) = slot.as_deref_mut() {
+                // Decorated paths (progress trim, dash, gradient) bypass the memo;
+                // clear any prior key so recycling decorated commands is a no-op.
+                memo.epoch = epoch;
+                memo.clear();
+            }
+        }
         self.offer_shape_command_bounds(id, bounds);
         Ok(commands)
     }
 
     /// Return a consumed command `Vec` to the memo slot so the next frame's
     /// hit can take it again (see [`ShapeCommandMemo`]). A `Vec` that did not
-    /// come from the slot (double recycle, foreign build) is dropped.
+    /// come from the slot (non-shape, decorated build, double recycle) is dropped.
     pub(crate) fn recycle_shape_commands(&self, id: EntityId, commands: Vec<RenderCommand>) {
-        let mut memo = self.shape_memos.get(id).borrow_mut();
-        if memo.commands.is_none() {
+        let mut slot = self.shape_memos.get(id).0.borrow_mut();
+        if let Some(memo) = slot.as_deref_mut()
+            && memo.style.is_some()
+            && memo.commands.is_none()
+        {
             memo.commands = Some(commands);
         }
     }
 
     /// Clear the memo-bounds handoff slot (call before primitive evaluation —
     /// a non-shape primitive must never observe the previous node's bounds).
-    pub(crate) fn begin_shape_commands(&self, id: EntityId) {
-        self.pending_shape_bounds.get(id).set(None);
+    pub(crate) fn begin_shape_commands(&self, _id: EntityId) {
+        self.pending_shape_bounds.0.set(None);
     }
 
     /// Memo hit: publish the build-time-computed local bounds.
     pub(crate) fn offer_shape_command_bounds(&self, id: EntityId, bounds: Option<kurbo::Rect>) {
-        self.pending_shape_bounds.get(id).set(Some(bounds));
+        self.pending_shape_bounds.0.set(Some((id, bounds)));
     }
 
     /// Consume the memo-bounds handoff slot. `None` = no memo data this node;
     /// compute the bounds from the commands as before.
     pub(crate) fn take_shape_command_bounds(&self, id: EntityId) -> Option<Option<kurbo::Rect>> {
-        self.pending_shape_bounds.get(id).take()
+        match self.pending_shape_bounds.0.take() {
+            Some((owner, bounds)) if owner == id => Some(bounds),
+            _ => None,
+        }
     }
 }
 
@@ -276,6 +464,7 @@ pub(crate) fn evaluate_shape_render(
             type_name,
             ctx.time_ms,
             shape,
+            false,
         )?;
         let mut trimmed = trim_shape_stroke_progress(&built, progress);
         if let Some((pattern, offset)) = dash {
@@ -293,6 +482,7 @@ pub(crate) fn evaluate_shape_render(
             type_name,
             ctx.time_ms,
             shape,
+            false,
         )?;
         if let Some((pattern, offset)) = dash {
             stamp_shape_dash(&mut built, &pattern, offset);
@@ -304,7 +494,7 @@ pub(crate) fn evaluate_shape_render(
     } else if let Some((commands, bounds)) = ctx
         .world
         .expect("shape memo requires a world")
-        .take_shape_commands(ctx.id, epoch, &style, state)
+        .take_shape_commands(ctx.id, epoch, &style, state, type_name)
     {
         ctx.world
             .expect("shape memo requires a world")
@@ -319,7 +509,7 @@ pub(crate) fn evaluate_shape_render(
         }
         commands
     } else {
-        ctx.world.expect("shape memo requires a world").build_shape_commands(
+        let built = ctx.world.expect("shape memo requires a world").build_shape_commands(
             ctx.id,
             epoch,
             style,
@@ -328,7 +518,16 @@ pub(crate) fn evaluate_shape_render(
             type_name,
             ctx.time_ms,
             shape,
-        )?
+            true,
+        )?;
+        if shadow.is_some() {
+            // Store the undecorated payload before inserting the shadow so
+            // recycling the shadowed Vec drops cleanly and hits stay undecorated.
+            ctx.world
+                .expect("shape memo requires a world")
+                .recycle_shape_commands(ctx.id, built.clone());
+        }
+        built
     };
 
     if let Some((params, color)) = shadow

@@ -113,6 +113,37 @@ impl LintConfig {
         config
     }
 
+    /// Derive lint config directly from comment tokens without rescanning all
+    /// lines of `source`. Matches [`Self::from_source`] semantics: only
+    /// standalone comment lines (`// lint-disable: ...` or
+    /// `// lint-disable-all-warnings`) are honored.
+    pub fn from_tokens(tokens: &[Token], source: &str) -> Self {
+        let mut config = Self::default();
+        for token in tokens {
+            let TokenKind::Comment(text) = &token.kind else {
+                continue;
+            };
+            // Match `from_source`'s line-trimmed check: nothing non-whitespace
+            // may precede the `//` on its line.
+            let line_start = source[..token.span.start].rfind('\n').map_or(0, |pos| pos + 1);
+            if !source[line_start..token.span.start].bytes().all(|b| b.is_ascii_whitespace()) {
+                continue;
+            }
+            let trimmed_end = text.trim_end();
+            if let Some(rest) = trimmed_end.strip_prefix(" lint-disable:") {
+                for code in rest.split(',') {
+                    let code = code.trim().to_lowercase();
+                    if !code.is_empty() {
+                        config.disabled.insert(code);
+                    }
+                }
+            } else if trimmed_end == " lint-disable-all-warnings" {
+                config.disable_all_warnings = true;
+            }
+        }
+        config
+    }
+
     /// Load lint config from an `.amx.toml` file.
     pub fn from_file(path: &std::path::Path) -> Self {
         let Ok(content) = std::fs::read_to_string(path) else {
@@ -349,7 +380,7 @@ impl CallableDiagnosticVisitor<'_> {
         let callable = self.callable(&name).map(actor_call_info);
         if !matches!(callee, Expr::Field(..))
             && callable.is_none()
-            && !self.symbols.functions.contains(&name)
+            && !self.symbols.has_function(&name)
             && !self.symbols.labels.contains_key(&name)
             && self.symbols.resolve_namespaced_function(&name).is_none()
         {

@@ -164,8 +164,9 @@ fn restore_carried_entity(
     {
         world.highlight.insert(id, entry.highlight.clone());
     }
-    *world.property_plan.get_mut(id) = entry.property_plan.clone();
-    *world.tagged_tracks_mut(id) = entry.tagged.clone();
+    if !entry.property_plan.is_empty() {
+        *world.property_plan_mut(id) = entry.property_plan.clone();
+    }
     *world.geometry.get_mut(id) = geometry.clone();
     *world.style.get_mut(id) = entry.style.clone();
     if let Some(effects) = entry.effects.clone() {

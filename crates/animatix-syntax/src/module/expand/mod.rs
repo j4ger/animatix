@@ -4,8 +4,8 @@ use super::{
     Property, Stmt, TargetSegment,
 };
 use animatix_core::spatial::Domain;
-use context::{ExpansionCtx, MAX_EXPANSION_DEPTH};
-use std::path::PathBuf;
+use context::{ComponentScopeMap, ExpansionCtx, MAX_EXPANSION_DEPTH};
+use std::sync::Arc;
 
 mod context;
 pub(super) use context::expand_function_context;
@@ -25,7 +25,7 @@ pub(super) fn expand_statements(
 pub(crate) fn expand_statements_with_component_scopes(
     statements: &[Stmt],
     components: &HashMap<String, ComponentEntry>,
-    scopes: &HashMap<PathBuf, HashMap<String, ComponentEntry>>,
+    scopes: Arc<ComponentScopeMap>,
     diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
 ) -> crate::module::ExpandedProgram {
     expand_statements_in_domain(statements, components, scopes, diagnostics, Domain::Canvas)

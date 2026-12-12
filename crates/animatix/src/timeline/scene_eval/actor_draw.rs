@@ -16,7 +16,7 @@ impl Timeline {
         let Some(label) = self.world.label(id) else {
             return;
         };
-        self.record_precise_bounds(self.world.bounds_slot(id), label, bounds);
+        self.record_precise_bounds(id.0, label, bounds);
         if let Some(items) = out.program_items.as_mut() {
             items.push(crate::timeline::scene_program::SceneItem {
                 label: label.to_owned(),
@@ -48,6 +48,22 @@ impl Timeline {
         program_items: &mut Option<Vec<crate::timeline::scene_program::SceneItem>>,
     ) {
         let first_draw = scene.draws().len();
+        if let Some(direct) = self.eval_caches.take_pending_direct_shape(node_id) {
+            self.draw_direct_shape(
+                node_id,
+                node_label,
+                debug_options,
+                local_transform,
+                opacity,
+                omit_paint,
+                first_draw,
+                direct,
+                scene,
+                hit_regions,
+                program_items,
+            );
+            return;
+        }
         if !omit_paint {
             for cmd in &commands {
                 cmd.execute(scene, &local_transform, opacity);
@@ -152,11 +168,12 @@ impl Timeline {
             };
             hit_regions.extend(hit);
         }
-        self.world.recycle_shape_commands(node_id, commands);
+        if caps.is_shape {
+            self.world.recycle_shape_commands(node_id, commands);
+        }
 
-        // Frame-stamped slots let bounds writes avoid label hashing.
-        let slot = self.world.bounds_slot(node_id);
-        self.record_precise_bounds(slot, node_label, world_bounds);
+        // EntityId index directly addresses the precise-bounds slot table.
+        self.record_precise_bounds(node_id.0, node_label, world_bounds);
 
         if debug_options.draw_bounds {
             let svg_paths = self.world.svg_paths_at(node_id, time_ms).unwrap_or_default();
@@ -175,6 +192,105 @@ impl Timeline {
                 &text_paths,
                 has_image,
             );
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_direct_shape(
+        &self,
+        node_id: EntityId,
+        node_label: &str,
+        debug_options: DebugRenderOptions,
+        local_transform: kurbo::Affine,
+        opacity: f32,
+        omit_paint: bool,
+        first_draw: usize,
+        direct: crate::timeline::caches::DirectShapeDraw,
+        scene: &mut crate::scene::Scene,
+        hit_regions: &mut Vec<crate::timeline::HitRegion<EntityId>>,
+        program_items: &mut Option<Vec<crate::timeline::scene_program::SceneItem>>,
+    ) {
+        if !omit_paint {
+            let fill = direct.fill.map(|fc| fc.with_alpha(fc.components[3] * opacity));
+            let stroke = direct.stroke.map(|(sc, sw)| {
+                let style = kurbo::Stroke::new(f64::from(sw))
+                    .with_miter_limit(crate::primitives::commands::PATH_MITER_LIMIT)
+                    .with_join(kurbo::Join::Miter)
+                    .with_caps(kurbo::Cap::Butt);
+                (style, sc.with_alpha(sc.components[3] * opacity))
+            });
+            match &direct.geometry {
+                crate::timeline::caches::DirectShapeGeometry::Rect(rect) => {
+                    if let Some(fc) = fill {
+                        scene.fill_rect(peniko::Fill::NonZero, local_transform, fc, None, *rect);
+                    }
+                    if let Some((style, sc)) = stroke {
+                        scene.stroke_rect(&style, local_transform, sc, None, *rect);
+                    }
+                },
+                crate::timeline::caches::DirectShapeGeometry::Path(path) => {
+                    if let Some(fc) = fill {
+                        scene.fill_path(
+                            peniko::Fill::NonZero,
+                            local_transform,
+                            fc,
+                            None,
+                            std::sync::Arc::clone(path),
+                        );
+                    }
+                    if let Some((style, sc)) = stroke {
+                        scene.stroke_path(
+                            &style,
+                            local_transform,
+                            sc,
+                            None,
+                            std::sync::Arc::clone(path),
+                        );
+                    }
+                },
+            }
+        }
+        if let Some(items) = program_items.as_mut() {
+            use kurbo::Shape as _;
+            let path = match &direct.geometry {
+                crate::timeline::caches::DirectShapeGeometry::Rect(rect) => {
+                    std::sync::Arc::new(rect.to_path(0.1))
+                },
+                crate::timeline::caches::DirectShapeGeometry::Path(path) => {
+                    std::sync::Arc::clone(path)
+                },
+            };
+            items.push(crate::timeline::scene_program::SceneItem {
+                label: node_label.to_string(),
+                transform: local_transform,
+                opacity,
+                commands: vec![crate::primitives::RenderCommand::Paths {
+                    paths: vec![VelloPath {
+                        path,
+                        fill: direct.fill,
+                        stroke: direct.stroke,
+                        line_cap: 0,
+                        line_join: 0,
+                        dash_pattern: None,
+                        dash_offset: 0.0,
+                        fill_gradient: None,
+                        stroke_gradient: None,
+                    }],
+                }],
+                composited: false,
+            });
+        }
+        let world_bounds = transform_rect_bbox(&local_transform, direct.local_bounds);
+        if debug_options.compute_hit_regions && opacity > 0.0 && !omit_paint {
+            let draws = &scene.draws()[first_draw..];
+            let hit = crate::timeline::HitRegion::from_draws(node_id, Some(world_bounds), draws);
+            hit_regions.extend(hit);
+        }
+        self.record_precise_bounds(node_id.0, node_label, world_bounds);
+        if debug_options.draw_bounds {
+            let stroke = kurbo::Stroke::new(1.25);
+            let debug_color = peniko::Color::from_rgba8(255, 214, 102, 220);
+            scene.stroke_rect(&stroke, local_transform, debug_color, None, direct.local_bounds);
         }
     }
 }

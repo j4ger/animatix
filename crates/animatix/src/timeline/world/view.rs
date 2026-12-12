@@ -76,7 +76,7 @@ impl<'w> EntityRef<'w> {
     /// The entity's visibility/lock/camera metadata.
     #[inline(always)]
     pub fn meta(self) -> &'w super::EntityMeta {
-        self.world.meta.get(self.id).unwrap_or(&super::EntityMeta::DEFAULT)
+        self.world.meta(self.id)
     }
 
     /// The entity's parent/children links.
@@ -259,7 +259,7 @@ impl<'w> EntityMut<'w> {
     /// The entity's visibility/lock/camera metadata.
     #[inline(always)]
     pub fn meta(&self) -> &super::EntityMeta {
-        self.world.meta.get(self.id).unwrap_or(&super::EntityMeta::DEFAULT)
+        self.world.meta(self.id)
     }
 
     /// Mutably borrow the entity's metadata.

@@ -1,11 +1,12 @@
-//! Frame encoding: background fill, then root subtrees.
+//! Frame encoding: background fill, then root subtrees (with static-run coalescing).
 
 use super::frame::FrameEvaluation;
 use super::*;
+use crate::timeline::caches::{StaticRunEntry, StaticRunKey};
 
 impl Timeline {
     /// Encode the frame: background fill, then every root subtree
-    /// (static-subtree fast path or full node evaluation).
+    /// (coalesced static-run fast path, static-subtree fast path, or full node evaluation).
     pub(super) fn render_frame_roots(
         &self,
         state: &mut FrameEvaluation<'_>,
@@ -17,17 +18,12 @@ impl Timeline {
             state.bg_color[2],
             state.bg_color[3],
         ]);
-        state.scene.fill(
-            peniko::Fill::NonZero,
-            kurbo::Affine::IDENTITY,
-            bg,
-            None,
-            &kurbo::Rect::new(
-                0.0,
-                0.0,
-                state.scene_dimensions.width as f64,
-                state.scene_dimensions.height as f64,
-            ),
+        let bg_bits = state.bg_color.map(f32::to_bits);
+        let bg_rect = kurbo::Rect::new(
+            0.0,
+            0.0,
+            state.scene_dimensions.width as f64,
+            state.scene_dimensions.height as f64,
         );
 
         let mut program_items = if state.collect_items {
@@ -39,7 +35,7 @@ impl Timeline {
             state.camera_follow_aim = self.apply_camera_follow(
                 state.time_ms,
                 state.scene_dimensions,
-                &mut state.overrides,
+                &mut state.frame_overrides.0,
                 state.frame_env.as_ref(),
                 state.collect_items.then_some(&mut state.camera_follow_points),
             );
@@ -48,12 +44,15 @@ impl Timeline {
             time_ms: state.time_ms,
             scene_dimensions: state.scene_dimensions,
             debug_options: state.debug_options,
-            overrides: &state.overrides,
+            overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(
+                &state.frame_overrides.0,
+            ),
             frame_env: state.frame_env.as_ref(),
             paint_omissions: state.paint_omissions,
         };
         // Sampling includes interleaved Vello encoding (see `stage::ENCODE_SCENE`).
         let _sample_stage = crate::perf::ScopedStage::new(crate::perf::stage::SAMPLE);
+        let prev_collecting = self.eval_caches.collecting_items.replace(state.collect_items);
         {
             let mut out = crate::primitives::RenderOutputs {
                 scene: &mut state.scene,
@@ -64,11 +63,14 @@ impl Timeline {
             // Modifiers have already set camera overrides. Apply them to roots,
             // never to the background; roots have no layout parent.
             let empty_positions = crate::timeline::layout::empty_layout_positions();
-            let camera = self.camera_used.get().then(|| {
+            let camera = self.is_camera_used().then(|| {
                 self.camera.sample(
                     state.time_ms,
                     state.scene_dimensions,
-                    state.overrides.get(crate::timeline::camera::CAMERA_TARGET),
+                    state
+                        .frame_overrides
+                        .0
+                        .get(&self.world, crate::timeline::camera::CAMERA_TARGET),
                 )
             });
             // Unlike the whole-frame gate, the backend vetoes only effect roots.
@@ -90,54 +92,258 @@ impl Timeline {
                 && state.suppressed_actors.is_empty()
                 && state.paint_omissions.is_empty()
                 && state.transient_overrides.is_empty();
-            for &root_id in self.world.root_entities() {
-                if !self.world.exists(root_id) {
+
+            let roots = self.world.root_entities();
+            self.encode_root_list(
+                roots,
+                camera,
+                held,
+                backend_can_run,
+                base_allow_static,
+                bg,
+                bg_bits,
+                bg_rect,
+                state.scene_dimensions,
+                state.collect_items,
+                state.debug_options,
+                &empty_positions,
+                &frame,
+                &mut out,
+            );
+        }
+        self.eval_caches.collecting_items.set(prev_collecting);
+        state.program_items = program_items;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn encode_root_list(
+        &self,
+        roots: &[EntityId],
+        camera: Option<crate::timeline::camera::CameraFrame>,
+        held: bool,
+        backend_can_run: bool,
+        base_allow_static: bool,
+        bg: peniko::Color,
+        bg_bits: [u32; 4],
+        bg_rect: kurbo::Rect,
+        dimensions: SceneDimensions,
+        collect_items: bool,
+        debug_options: DebugRenderOptions,
+        empty_positions: &crate::timeline::layout::LayoutPositions,
+        frame: &crate::primitives::RenderFrame<'_>,
+        out: &mut crate::primitives::RenderOutputs<'_, '_>,
+    ) {
+        let classify_root = |root_id: EntityId| -> Option<(kurbo::Affine, bool)> {
+            if !self.world.exists(root_id) {
+                return None;
+            }
+            let root_affine =
+                camera.map_or(kurbo::Affine::IDENTITY, |cam| self.root_camera_affine(root_id, cam));
+            let root_has_effect_scope = backend_can_run && self.subtree_has_effect_scope(root_id);
+            let is_static = base_allow_static
+                && (camera.is_none() || held || root_affine == kurbo::Affine::IDENTITY)
+                && !root_has_effect_scope
+                && self.is_static_subtree_id(root_id);
+            Some((root_affine, is_static))
+        };
+
+        let mut bg_emitted = false;
+        let mut idx = 0;
+        while idx < roots.len() {
+            let root_id = roots[idx];
+            let Some((root_affine, is_static)) = classify_root(root_id) else {
+                idx += 1;
+                continue;
+            };
+            if is_static {
+                let mut run_end = idx + 1;
+                let mut all_identity = root_affine == kurbo::Affine::IDENTITY;
+                while run_end < roots.len() {
+                    match classify_root(roots[run_end]) {
+                        Some((aff, true)) => {
+                            all_identity &= aff == kurbo::Affine::IDENTITY;
+                            run_end += 1;
+                        },
+                        _ => break,
+                    }
+                }
+                let run_len = run_end - idx;
+                if run_len >= 2 {
+                    let merge_bg = !bg_emitted;
+                    let run_key = StaticRunKey {
+                        first_root_idx: idx,
+                        len: run_len,
+                        dimensions,
+                        collect_items,
+                        debug_options,
+                        bg_bits: merge_bg.then_some(bg_bits),
+                        camera_affine_bits: (!all_identity)
+                            .then(|| camera.map(|cam| cam.full.as_coeffs().map(f64::to_bits)))
+                            .flatten(),
+                    };
+                    self.render_static_run(
+                        &roots[idx..run_end],
+                        camera,
+                        run_key,
+                        merge_bg.then_some((bg, bg_rect)),
+                        collect_items,
+                        debug_options,
+                        empty_positions,
+                        frame,
+                        out,
+                    );
+                    if merge_bg {
+                        bg_emitted = true;
+                    }
+                    idx = run_end;
                     continue;
                 }
-                // `camera_follow: false` keeps a root subtree fixed (e.g. HUDs); nested
-                // actors inherit the root transform, and nested opt-outs are
-                // reported during build.
-                let root_affine = camera.map_or(kurbo::Affine::IDENTITY, |camera| {
-                    self.root_camera_affine(root_id, camera)
-                });
-                // A cached encoding cannot be re-transformed. Backend effect roots also
-                // bypass it: pending filter composites live outside the cached scene.
-                let root_has_effect_scope =
-                    backend_can_run && self.subtree_has_effect_scope(root_id);
-                let is_static = base_allow_static
-                    && (camera.is_none() || held || root_affine == kurbo::Affine::IDENTITY)
-                    && !root_has_effect_scope
-                    && self.is_static_subtree_id(root_id);
-                if is_static {
-                    let cache_key =
-                        (root_id, state.scene_dimensions, state.collect_items, state.debug_options);
-                    self.render_static_root(
-                        root_id,
-                        root_affine,
-                        cache_key,
-                        state.collect_items,
-                        state.debug_options,
-                        &empty_positions,
-                        &frame,
-                        &mut out,
+                if !bg_emitted {
+                    out.scene.fill_rect(
+                        peniko::Fill::NonZero,
+                        kurbo::Affine::IDENTITY,
+                        bg,
+                        None,
+                        bg_rect,
                     );
-                } else {
-                    // Deferred filters must be last; a late blit would otherwise cover
-                    // later siblings. Use inline readback in that case.
-                    let allow_pending = self.can_post_composite_filter(root_id);
-                    self.evaluate_node_by_id(
-                        root_id,
-                        root_affine,
-                        1.0,
-                        &empty_positions, // shared empty: roots carry no layout parent
-                        allow_pending,
-                        &frame,
-                        &mut out,
-                    );
+                    bg_emitted = true;
                 }
+                let cache_key = (root_id, dimensions, collect_items, debug_options);
+                self.render_static_root(
+                    root_id,
+                    root_affine,
+                    cache_key,
+                    collect_items,
+                    debug_options,
+                    empty_positions,
+                    frame,
+                    out,
+                );
+            } else {
+                if !bg_emitted {
+                    out.scene.fill_rect(
+                        peniko::Fill::NonZero,
+                        kurbo::Affine::IDENTITY,
+                        bg,
+                        None,
+                        bg_rect,
+                    );
+                    bg_emitted = true;
+                }
+                // Deferred filters must be last; a late blit would otherwise cover
+                // later siblings. Use inline readback in that case.
+                let allow_pending = self.can_post_composite_filter(root_id);
+                self.evaluate_node_by_id(
+                    root_id,
+                    root_affine,
+                    1.0,
+                    empty_positions, // shared empty: roots carry no layout parent
+                    allow_pending,
+                    frame,
+                    out,
+                );
+            }
+            idx += 1;
+        }
+        if !bg_emitted {
+            out.scene
+                .fill_rect(peniko::Fill::NonZero, kurbo::Affine::IDENTITY, bg, None, bg_rect);
+        }
+    }
+
+    /// Append a cached contiguous static root run (optionally including the initial
+    /// background fill), or build and cache it once on miss.
+    #[allow(clippy::too_many_arguments)]
+    fn render_static_run(
+        &self,
+        run_roots: &[EntityId],
+        camera: Option<crate::timeline::camera::CameraFrame>,
+        run_key: StaticRunKey,
+        merged_bg: Option<(peniko::Color, kurbo::Rect)>,
+        collect_items: bool,
+        debug_options: DebugRenderOptions,
+        empty_positions: &crate::timeline::layout::LayoutPositions,
+        frame: &crate::primitives::RenderFrame<'_>,
+        out: &mut crate::primitives::RenderOutputs<'_, '_>,
+    ) {
+        let mut hit = false;
+        {
+            let cache = self.eval_caches.static_run_cache.borrow();
+            if let Some(entry) = cache.get(&run_key) {
+                // When `out.scene` is empty (run starting at root 0 with merged bg),
+                // `Scene::append` hits `Arc::clone` in O(1) with zero draw copying.
+                out.scene.append(&entry.scene, None);
+                if !entry.bounds.is_empty() {
+                    let mut table = self.eval_caches.precise_bounds.borrow_mut();
+                    for &(slot, rect) in &entry.bounds {
+                        table.write(slot, rect);
+                    }
+                }
+                if debug_options.compute_hit_regions && !entry.hit_regions.is_empty() {
+                    out.hit_regions.extend(entry.hit_regions.iter().cloned());
+                }
+                if let Some(items) = out.program_items.as_mut()
+                    && !entry.items.is_empty()
+                {
+                    items.reserve(entry.items.len());
+                    items.extend(entry.items.iter().cloned());
+                }
+                hit = true;
             }
         }
-        state.program_items = program_items;
+        if hit {
+            return;
+        }
+
+        let mut run_scene = crate::scene::Scene::new();
+        if let Some((bg, bg_rect)) = merged_bg {
+            run_scene.fill_rect(peniko::Fill::NonZero, kurbo::Affine::IDENTITY, bg, None, bg_rect);
+        }
+        let written_before = self.eval_caches.precise_bounds.borrow().written.len();
+        let mut run_items_slot = if collect_items {
+            Some(Vec::new())
+        } else {
+            None
+        };
+        let hits_before = out.hit_regions.len();
+        out.with_scene_and_items(&mut run_scene, &mut run_items_slot, |run_out| {
+            for &root_id in run_roots {
+                let root_affine = camera
+                    .map_or(kurbo::Affine::IDENTITY, |cam| self.root_camera_affine(root_id, cam));
+                let cache_key = (root_id, run_key.dimensions, collect_items, debug_options);
+                self.render_static_root(
+                    root_id,
+                    root_affine,
+                    cache_key,
+                    collect_items,
+                    debug_options,
+                    empty_positions,
+                    frame,
+                    run_out,
+                );
+            }
+        });
+        let run_items = run_items_slot.take().unwrap_or_default();
+        if let Some(items) = out.program_items.as_mut() {
+            items.reserve(run_items.len());
+            items.extend(run_items.iter().cloned());
+        }
+        let new_hit_regions = if debug_options.compute_hit_regions {
+            out.hit_regions[hits_before..].to_vec()
+        } else {
+            Vec::new()
+        };
+        out.scene.append(&run_scene, None);
+        let new_bounds = self.eval_caches.precise_bounds.borrow().pairs_from(written_before);
+        self.eval_caches.static_run_cache.borrow_mut().insert(
+            run_key,
+            StaticRunEntry {
+                scene: run_scene,
+                bounds: new_bounds,
+                items: run_items,
+                hit_regions: new_hit_regions,
+            },
+        );
     }
 
     /// Append a cached static root, or encode it once and cache its observations.

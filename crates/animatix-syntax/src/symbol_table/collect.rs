@@ -4,16 +4,26 @@ use animatix_core::spatial::{Domain, SpatialRole, role_for_type};
 struct ExprPlanCollector<'a> {
     table: &'a mut SymbolTable,
     component_depth: usize,
+    collect_env: &'a mut typing::TypeEnv,
 }
 
 impl<'ast> crate::visit::AstVisitor<'ast> for ExprPlanCollector<'_> {
     fn visit_expr(&mut self, expr: &'ast Expr) {
         match expr {
             Expr::Timeline(plan) | Expr::Sequence(plan) | Expr::Stagger { plan, .. } => {
-                self.table.collect_body(&plan.statements, self.component_depth);
+                self.table
+                    .collect_body(&plan.statements, self.component_depth, self.collect_env);
             },
             _ => crate::visit::walk_expr(self, expr),
         }
+    }
+}
+
+fn bind_in_collect_env(env: &mut typing::TypeEnv, name: &str, ty: &typing::Type) {
+    match ty {
+        typing::Type::Component(component) => env.declare_component_instance(name, component),
+        typing::Type::Actor(actor_ty) => env.declare_actor(name, actor_ty),
+        _ => env.bind(name, ty.clone()),
     }
 }
 
@@ -25,57 +35,13 @@ impl SymbolTable {
     /// [`Self::build`] runs both passes.
     pub fn build_from_ast(stmts: &[Stmt]) -> Self {
         let mut table = Self {
-            types: crate::builtins::types().iter().cloned().collect(),
-            keywords: crate::builtins::KEYWORDS.iter().map(|s| s.to_string()).collect(),
-            functions: animatix_core::builtins::callable::callables()
-                .iter()
-                .map(|callable| callable.name.clone())
-                .collect(),
-            properties: typing::known_properties().clone(),
-            property_types: typing::known_property_types().clone(),
-            scenes: HashMap::new(),
+            include_builtins: true,
             ..Default::default()
         };
 
-        // FluentResources declarations use resource syntax without creating a drawable primitive.
-        table.types.insert("FluentResources".into());
-        let message_properties = ["source", "default_locale"];
-        table.properties.insert(
-            "FluentResources".into(),
-            message_properties.iter().map(|name| (*name).to_owned()).collect(),
-        );
-        for name in message_properties {
-            table
-                .property_types
-                .insert(("FluentResources".into(), name.into()), typing::Type::Str);
-        }
-
-        // Effects are declared like actors but are not primitives; register their
-        // type names and declared parameters so property diagnostics and
-        // completion treat `soft: Blur, radius: 10` as valid.
-        for spec in crate::schema::effect_specs() {
-            table.types.insert(spec.type_name.to_string());
-            table.effect_names.insert(spec.type_name.to_string());
-            let mut names: Vec<String> =
-                spec.params.iter().map(|param| param.name.to_string()).collect();
-            // Every effect has the implicit `enabled` toggle (runtime default
-            // `true`); seed it so `soft.enabled = true` validates.
-            names.push("enabled".to_string());
-            table.properties.insert(spec.type_name.to_string(), names.clone());
-            for param in &spec.params {
-                if let Some(ty) = effect_param_type(param.kind) {
-                    table
-                        .property_types
-                        .insert((spec.type_name.to_string(), param.name.to_string()), ty);
-                }
-            }
-            table
-                .property_types
-                .insert((spec.type_name.to_string(), "enabled".to_string()), typing::Type::Bool);
-        }
-
+        let mut collect_env = typing::TypeEnv::with_stdlib();
         for stmt in stmts {
-            table.collect_stmt(stmt, 0);
+            table.collect_stmt(stmt, 0, &mut collect_env);
         }
 
         table.declared_actor_paths =
@@ -114,7 +80,12 @@ impl SymbolTable {
         );
     }
 
-    fn collect_stmt(&mut self, stmt: &Stmt, component_depth: usize) {
+    fn collect_stmt(
+        &mut self,
+        stmt: &Stmt,
+        component_depth: usize,
+        collect_env: &mut typing::TypeEnv,
+    ) {
         match stmt {
             Stmt::LetDecl {
                 is_pub,
@@ -123,9 +94,9 @@ impl SymbolTable {
                 span,
                 ..
             } => {
-                self.collect_let_decl(*is_pub, name, value, *span);
+                self.collect_let_decl(*is_pub, name, value, *span, collect_env);
             },
-            Stmt::Expr { expr, .. } => self.collect_expr_plans(expr, component_depth),
+            Stmt::Expr { expr, .. } => self.collect_expr_plans(expr, component_depth, collect_env),
 
             Stmt::ActorDecl {
                 is_pub,
@@ -148,11 +119,12 @@ impl SymbolTable {
                     children,
                     props,
                     component_depth,
+                    collect_env,
                 );
             },
 
             Stmt::ComponentDef(def, span) => {
-                self.collect_component_def(def, *span, component_depth);
+                self.collect_component_def(def, *span, component_depth, collect_env);
             },
 
             Stmt::FnDecl {
@@ -173,7 +145,7 @@ impl SymbolTable {
                         is_pub: *is_pub,
                     },
                 );
-                self.collect_fn_decl(*is_pub, name, params, body, component_depth);
+                self.collect_fn_decl(*is_pub, name, params, body, component_depth, collect_env);
             },
 
             Stmt::ForLoop {
@@ -184,7 +156,15 @@ impl SymbolTable {
                 span,
                 ..
             } => {
-                self.collect_for_loop(var, index_var, iterable, body, *span, component_depth);
+                self.collect_for_loop(
+                    var,
+                    index_var,
+                    iterable,
+                    body,
+                    *span,
+                    component_depth,
+                    collect_env,
+                );
             },
 
             // Recurse into blocks
@@ -194,28 +174,28 @@ impl SymbolTable {
             | Stmt::Sequence { body, .. }
             | Stmt::Stagger { body, .. }
             | Stmt::Always { body, .. } => {
-                self.collect_body(body, component_depth);
+                self.collect_body(body, component_depth, collect_env);
             },
             Stmt::Conditional {
                 then_branch,
                 else_branch,
                 ..
             } => {
-                self.collect_body(then_branch, component_depth);
+                self.collect_body(then_branch, component_depth, collect_env);
                 if let Some(else_stmts) = else_branch {
-                    self.collect_body(else_stmts, component_depth);
+                    self.collect_body(else_stmts, component_depth, collect_env);
                 }
             },
             Stmt::Match { arms, .. } => {
                 for (_, body) in arms {
-                    self.collect_body(body, component_depth);
+                    self.collect_body(body, component_depth, collect_env);
                 }
             },
 
             Stmt::Scene {
                 name, span, body, ..
             } => {
-                self.collect_scene(name, *span, body, component_depth);
+                self.collect_scene(name, *span, body, component_depth, collect_env);
             },
 
             Stmt::Play { .. } => {
@@ -247,8 +227,16 @@ impl SymbolTable {
     }
 
     /// Register a `let` binding with its inferred type.
-    fn collect_let_decl(&mut self, is_pub: bool, name: &str, value: &Expr, span: Option<Span>) {
-        let inferred = self.infer_expr_type_snapshot(value);
+    fn collect_let_decl(
+        &mut self,
+        is_pub: bool,
+        name: &str,
+        value: &Expr,
+        span: Option<Span>,
+        collect_env: &mut typing::TypeEnv,
+    ) {
+        let inferred = typing::infer_expr_type(value, collect_env);
+        bind_in_collect_env(collect_env, name, &inferred);
         self.labels.insert(
             name.to_string(),
             LabelInfo {
@@ -278,6 +266,7 @@ impl SymbolTable {
         children: &[InlineItem],
         props: &[Property],
         component_depth: usize,
+        collect_env: &mut typing::TypeEnv,
     ) {
         let (resolved_props, _) = crate::positional::resolve_actor_positional_args(
             ty,
@@ -290,8 +279,10 @@ impl SymbolTable {
         );
         let plot_params = crate::semantic_diagnostics::plot_runtime_params(ty, &resolved_props);
         let inferred = if self.components.contains_key(ty) {
+            collect_env.declare_component_instance(label, ty);
             typing::Type::Component(ty.to_string())
         } else {
+            collect_env.declare_actor(label, ty);
             typing::Type::Actor(ty.to_string())
         };
         self.register_actor_like(
@@ -314,6 +305,7 @@ impl SymbolTable {
         let domain = (component_depth == 0).then_some(Domain::Canvas);
         let role = role_for_type(ty);
         self.endpoint_types.register(&[], label, role, domain);
+        collect_env.endpoint_types.register(&[], label, role, domain);
         let mut path = vec![label.to_owned()];
         for child in children {
             self.collect_inline_declarations(
@@ -322,6 +314,7 @@ impl SymbolTable {
                 role.child_domain().or(domain),
                 role,
                 &mut path,
+                collect_env,
             );
         }
     }
@@ -332,8 +325,9 @@ impl SymbolTable {
         def: &ComponentDef,
         span: Option<Span>,
         component_depth: usize,
+        collect_env: &mut typing::TypeEnv,
     ) {
-        self.types.insert(def.name.clone());
+        self.extra_types.insert(def.name.clone());
         self.component_defs.insert(def.name.clone(), def.clone());
         let body_members =
             declared_actor_members(&def.body, &|ty| self.components.contains_key(ty));
@@ -387,6 +381,12 @@ impl SymbolTable {
                 public_props.push(info);
             }
         }
+        let mut signature = component_signature(
+            def.params.iter().map(|p| (p.name.as_str(), p.param_type.as_ref(), None)),
+            &mut |_default| None,
+        );
+        signature.members = body_members;
+        collect_env.register_component(&def.name, signature);
         self.components.insert(
             def.name.clone(),
             ComponentInfo {
@@ -414,7 +414,7 @@ impl SymbolTable {
         // the single declaration walk sufficient — no second pass over
         // component bodies is needed.
         for stmt in &def.body {
-            self.collect_stmt(stmt, component_depth + 1);
+            self.collect_stmt(stmt, component_depth + 1, collect_env);
         }
     }
 
@@ -426,8 +426,10 @@ impl SymbolTable {
         params: &[ParamDef],
         body: &[Stmt],
         component_depth: usize,
+        collect_env: &mut typing::TypeEnv,
     ) {
-        self.functions.insert(name.to_string());
+        self.has_local_fn_decls = true;
+        self.extra_functions.insert(name.to_string());
         if is_pub {
             self.pub_functions.insert(name.to_string());
         }
@@ -443,6 +445,9 @@ impl SymbolTable {
                         typing::infer_expr_type(value, &typing::TypeEnv::with_stdlib())
                     })
                 });
+            if let Some(ref ty) = param_ty {
+                bind_in_collect_env(collect_env, &param.name, ty);
+            }
             self.labels.insert(
                 param.name.clone(),
                 LabelInfo {
@@ -475,11 +480,12 @@ impl SymbolTable {
             },
         );
         for stmt in body {
-            self.collect_stmt(stmt, component_depth);
+            self.collect_stmt(stmt, component_depth, collect_env);
         }
     }
 
     /// Register a `for` loop's variables (with inferred element types) and body.
+    #[allow(clippy::too_many_arguments)]
     fn collect_for_loop(
         &mut self,
         var: &LoopPattern,
@@ -488,6 +494,7 @@ impl SymbolTable {
         body: &[Stmt],
         span: Option<Span>,
         component_depth: usize,
+        collect_env: &mut typing::TypeEnv,
     ) {
         let var_names: Vec<String> = match var {
             LoopPattern::Single(name) => vec![name.clone()],
@@ -495,7 +502,7 @@ impl SymbolTable {
         };
         // Infer loop-variable types from the iterable so destructured
         // variables resolve (e.g. `for (x, y), i in {(900,320), ...}`).
-        let iterable_ty = self.infer_expr_type_snapshot(iterable);
+        let iterable_ty = typing::infer_expr_type(iterable, collect_env);
         let element_types: Vec<typing::Type> = match &iterable_ty {
             typing::Type::List(element) => match element.as_ref() {
                 typing::Type::Vec2
@@ -510,6 +517,10 @@ impl SymbolTable {
             _ => vec![typing::Type::Any; var_names.len()],
         };
         for (index, name) in var_names.iter().enumerate() {
+            let elem_ty = element_types.get(index).cloned();
+            if let Some(ref ty) = elem_ty {
+                bind_in_collect_env(collect_env, name, ty);
+            }
             self.labels.insert(
                 name.clone(),
                 LabelInfo {
@@ -519,7 +530,7 @@ impl SymbolTable {
                     col: 0,
                     span,
                     ty: None,
-                    inferred_type: element_types.get(index).cloned(),
+                    inferred_type: elem_ty,
                     is_pub: false,
                     plot_params: Vec::new(),
                 },
@@ -544,21 +555,32 @@ impl SymbolTable {
         }
 
         for stmt in body {
-            self.collect_stmt(stmt, component_depth);
+            self.collect_stmt(stmt, component_depth, collect_env);
         }
     }
 
     /// Walk a body-bearing variant's statements in source order.
-    fn collect_body(&mut self, body: &[Stmt], component_depth: usize) {
+    fn collect_body(
+        &mut self,
+        body: &[Stmt],
+        component_depth: usize,
+        collect_env: &mut typing::TypeEnv,
+    ) {
         for stmt in body {
-            self.collect_stmt(stmt, component_depth);
+            self.collect_stmt(stmt, component_depth, collect_env);
         }
     }
 
-    fn collect_expr_plans(&mut self, expr: &Expr, component_depth: usize) {
+    fn collect_expr_plans(
+        &mut self,
+        expr: &Expr,
+        component_depth: usize,
+        collect_env: &mut typing::TypeEnv,
+    ) {
         let mut visitor = ExprPlanCollector {
             table: self,
             component_depth,
+            collect_env,
         };
         crate::visit::AstVisitor::visit_expr(&mut visitor, expr);
     }
@@ -570,6 +592,7 @@ impl SymbolTable {
         span: Option<Span>,
         body: &[Stmt],
         component_depth: usize,
+        collect_env: &mut typing::TypeEnv,
     ) {
         self.scenes.insert(
             name.to_string(),
@@ -582,7 +605,7 @@ impl SymbolTable {
         );
         // Recurse into scene body
         for s in body {
-            self.collect_stmt(s, component_depth);
+            self.collect_stmt(s, component_depth, collect_env);
         }
     }
 
@@ -590,6 +613,7 @@ impl SymbolTable {
     ///
     /// The reference half of the same tree is walked by
     /// [`Self::collect_inline_references`] in the reference pass.
+    #[allow(clippy::too_many_arguments)]
     fn collect_inline_declarations(
         &mut self,
         item: &InlineItem,
@@ -597,6 +621,7 @@ impl SymbolTable {
         domain: Option<Domain>,
         owner: SpatialRole,
         path: &mut Vec<String>,
+        collect_env: &mut typing::TypeEnv,
     ) {
         match item {
             InlineItem::Labeled {
@@ -606,6 +631,11 @@ impl SymbolTable {
                 children,
                 ..
             } => {
+                if self.components.contains_key(ty) {
+                    collect_env.declare_component_instance(label, ty);
+                } else {
+                    collect_env.declare_actor(label, ty);
+                }
                 self.register_actor_like(label, Some(ty.clone()), None, None, false, Vec::new());
                 if component_depth > 0 {
                     self.component_internal_labels.insert(label.clone());
@@ -619,6 +649,7 @@ impl SymbolTable {
                 }
                 let role = role_for_type(ty);
                 self.endpoint_types.register(path, label, role, domain);
+                collect_env.endpoint_types.register(path, label, role, domain);
                 path.push(label.clone());
                 for child in children {
                     self.collect_inline_declarations(
@@ -627,6 +658,7 @@ impl SymbolTable {
                         role.child_domain().or(domain),
                         role,
                         path,
+                        collect_env,
                     );
                 }
                 path.pop();
@@ -640,6 +672,7 @@ impl SymbolTable {
                         role.child_domain().or(domain),
                         role,
                         path,
+                        collect_env,
                     );
                 }
             },
@@ -686,12 +719,23 @@ impl SymbolTable {
                     );
                 }
                 for item in body {
-                    self.collect_inline_declarations(item, component_depth, domain, owner, path);
+                    self.collect_inline_declarations(
+                        item,
+                        component_depth,
+                        domain,
+                        owner,
+                        path,
+                        collect_env,
+                    );
                 }
             },
-            InlineItem::ComponentBody(body) => self.collect_body(body, component_depth),
+            InlineItem::ComponentBody(body) => {
+                self.collect_body(body, component_depth, collect_env)
+            },
             InlineItem::SlotMarker => {},
-            InlineItem::Expr(expr, _) => self.collect_expr_plans(expr, component_depth),
+            InlineItem::Expr(expr, _) => {
+                self.collect_expr_plans(expr, component_depth, collect_env)
+            },
             InlineItem::SlotFill { slot, items, .. } => {
                 let domain = if owner.face_slots().contains(&slot.as_str()) {
                     Some(Domain::Surface)
@@ -699,7 +743,14 @@ impl SymbolTable {
                     domain
                 };
                 for item in items {
-                    self.collect_inline_declarations(item, component_depth, domain, owner, path);
+                    self.collect_inline_declarations(
+                        item,
+                        component_depth,
+                        domain,
+                        owner,
+                        path,
+                        collect_env,
+                    );
                 }
             },
         }

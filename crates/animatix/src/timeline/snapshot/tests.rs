@@ -16,6 +16,9 @@ fn centers(scene: &Scene) -> Vec<Point> {
             Draw::Fill {
                 path, transform, ..
             } => Some(*transform * path.bounding_box().center()),
+            Draw::FillRect {
+                rect, transform, ..
+            } => Some(*transform * rect.center()),
             _ => None,
         })
         .skip(1)

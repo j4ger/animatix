@@ -53,4 +53,6 @@ pub struct TypeEnv<'a> {
     function_depth: usize,
     /// Active undo journals for scoped statement walks.
     journals: Vec<ScopeJournal>,
+    /// True when `typed.declared_actor_paths` was already populated from `SymbolTable`.
+    has_declared_actor_paths: bool,
 }

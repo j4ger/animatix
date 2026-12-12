@@ -516,8 +516,16 @@ impl PropertySchema {
         caps: &crate::timeline::ActorCaps,
         actor_type: &str,
     ) -> ActorField {
-        if self.name == "text_max_width" && (caps.legend_host || actor_type == "Legend") {
-            ActorField::Tagged("legend_text_max_width")
+        if caps.legend_host || actor_type == "Legend" {
+            match self.name {
+                "font_size" => return ActorField::Tagged("legend_font_size"),
+                "gap" => return ActorField::Tagged("legend_gap"),
+                "text_max_width" => return ActorField::Tagged("legend_text_max_width"),
+                _ => {},
+            }
+        }
+        if self.name == "text_max_width" {
+            ActorField::TextMaxWidth
         } else if self.name == "source" && actor_type == "Captions" {
             ActorField::Tagged("source")
         } else if self.name == "radius" && actor_type == "Ellipse" {

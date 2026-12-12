@@ -5,7 +5,7 @@ use super::*;
 
 fn layout_size(timeline: &Timeline, label: &str) -> [f32; 2] {
     let id = timeline.world.get_id(label).unwrap_or_else(|| {
-        let labels: Vec<_> = timeline.world.tracks.iter().map(|(name, _)| name.as_str()).collect();
+        let labels: Vec<_> = timeline.world.tracks.iter().map(|(name, _)| name).collect();
         panic!("missing entity '{label}'; expanded runtime labels: {labels:?}");
     });
     timeline
@@ -17,7 +17,7 @@ fn layout_size(timeline: &Timeline, label: &str) -> [f32; 2] {
 
 fn text_wrap_width(timeline: &Timeline, label: &str) -> f32 {
     let id = timeline.world.get_id(label).unwrap_or_else(|| {
-        let labels: Vec<_> = timeline.world.tracks.iter().map(|(name, _)| name.as_str()).collect();
+        let labels: Vec<_> = timeline.world.tracks.iter().map(|(name, _)| name).collect();
         panic!("missing text entity '{label}'; expanded runtime labels: {labels:?}");
     });
     timeline.world.text_or_default(id).text_max_width.get(0, 0.0)

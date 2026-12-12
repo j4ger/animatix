@@ -94,6 +94,9 @@ pub(super) fn known_ink_bounds(scene: &Scene) -> Option<Rect> {
             Draw::Fill {
                 path, transform, ..
             } => transform.transform_rect_bbox(path.bounding_box()),
+            Draw::FillRect {
+                rect, transform, ..
+            } => transform.transform_rect_bbox(*rect),
             Draw::Stroke {
                 path,
                 style,
@@ -102,6 +105,10 @@ pub(super) fn known_ink_bounds(scene: &Scene) -> Option<Rect> {
             } => {
                 let pad = style.width * 0.5 * style.miter_limit.max(1.);
                 transform.transform_rect_bbox(path.bounding_box().inflate(pad, pad))
+            },
+            Draw::StrokeRect(stroke_rect) => {
+                let pad = stroke_rect.style.width * 0.5 * stroke_rect.style.miter_limit.max(1.);
+                stroke_rect.transform.transform_rect_bbox(stroke_rect.rect.inflate(pad, pad))
             },
             Draw::BlurredRect {
                 clip, transform, ..

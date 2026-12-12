@@ -285,8 +285,8 @@ fn write_tagged_callout_place(
 
 /// Route a tagged property through the actor plan.
 ///
-/// Returns `true` when the plan accepted the write; `legend` (and
-/// `callout_place`, handled by the typed track) stay tagged and return `false`.
+/// Returns `true` when the plan accepted the write; `callout_place` stays on
+/// its typed track and returns `false`.
 fn write_tagged_plan_slot(
     fields: &mut TrackFieldsMut<'_>,
     field: ActorField,
@@ -295,11 +295,10 @@ fn write_tagged_plan_slot(
     t_end_ms: u64,
     easing: Easing,
 ) -> bool {
-    // Route tagged properties through the actor plan; `legend` stays tagged.
+    // Route tagged properties through the actor plan.
     if let ActorField::Tagged(name) = field
-        && name != "legend"
         && name != "callout_place"
-        && let Some(id) = crate::timeline::property_registry::property_id(name)
+        && let Some(id) = crate::timeline::property_registry::plan_slot_id_for_tagged(name)
         && let Some(plan) = fields.property_plan.as_mut()
     {
         let kind = plan
@@ -529,8 +528,20 @@ pub fn write_property_field(
     easing: Easing,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
+    ensure_plan_for_tagged(world, id, &field);
     if let Some(mut fields) = world.fields_mut(id) {
         write_property_fields(&mut fields, field, value, t_start_ms, t_end_ms, easing, diagnostics);
+    }
+}
+
+/// Allocate the sparse plan slot before building the tier bundle when the write
+/// targets a registered tagged property.
+pub(crate) fn ensure_plan_for_tagged(world: &mut World, id: EntityId, field: &ActorField) {
+    if let ActorField::Tagged(name) = field
+        && *name != "callout_place"
+        && crate::timeline::property_registry::plan_slot_id_for_tagged(name).is_some()
+    {
+        world.property_plan_mut(id);
     }
 }
 

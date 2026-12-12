@@ -573,11 +573,12 @@ impl<'s> Placement<'s> {
                 span: self.span,
             };
             let mut expansion_errors = Vec::new();
-            let scopes = Default::default();
+            let scopes =
+                std::sync::Arc::new(self.imports.map(|i| i.scopes.clone()).unwrap_or_default());
             let resolved = crate::module::expand::expand_statements_in_domain(
                 &[stmt],
                 &self.components,
-                self.imports.map_or(&scopes, |i| &i.scopes),
+                scopes,
                 &mut expansion_errors,
                 self.domain.unwrap_or_default(),
             );
