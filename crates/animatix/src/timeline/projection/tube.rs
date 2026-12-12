@@ -1,5 +1,5 @@
 //! Circular sweeps along sampled model-space curves.
-use std::{cell::RefCell, sync::Arc};
+use std::{cell::RefCell, sync::{Arc, LazyLock}};
 
 use super::{
     Easing, Environment, Value,
@@ -15,6 +15,12 @@ use animatix_core::spatial::SpatialRole;
 const SIDES: usize = 16;
 const MAX_CENTERLINE_SEGMENTS: usize = 32 * (1 << 5);
 const MIN_TANGENT_LENGTH: f64 = 1.0e-12;
+static RING_TRIG: LazyLock<[(f64, f64); SIDES]> = LazyLock::new(|| {
+    std::array::from_fn(|side| {
+        let angle = std::f64::consts::TAU * side as f64 / SIDES as f64;
+        (angle.cos(), angle.sin())
+    })
+});
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct Tube {
@@ -210,11 +216,13 @@ impl SweepBasis {
                 .map_err(Clone::clone);
         }
 
-        if self.taper <= 1.0e-6
-            && let Some(Ok(full)) = &self.full
+        if let Some(Ok(full)) = &self.full
             && end_index >= 2
         {
-            return self.trim_sweep(full, end_index, tip).map(Arc::new);
+            if self.taper <= 1.0e-6 {
+                return self.trim_sweep(full, end_index, tip).map(Arc::new);
+            }
+            return self.trim_sweep_tapered(full, end_index, tip).map(Arc::new);
         }
         // A degeneracy after the reveal front does not invalidate earlier frames.
         let mut points = self.points[..end_index].to_vec();
@@ -309,6 +317,47 @@ impl SweepBasis {
             prefix,
         ))
     }
+
+    fn trim_sweep_tapered(
+        &self,
+        full: &FullSweep,
+        end_index: usize,
+        tip: V3,
+    ) -> Result<SpatialMesh, String> {
+        let unchanged = end_index - 1;
+        let preceding = self.points[end_index - 1];
+        let penultimate = full.frames[unchanged - 1].next(sub(tip, self.points[end_index - 2]))?;
+        let end = penultimate.next(sub(tip, preceding))?;
+        let total_rings = end_index + 1;
+        let denom = end_index.max(1) as f64;
+        let mut vertices = Vec::with_capacity(total_rings * SIDES + 2);
+        let mut normals = Vec::with_capacity(total_rings * SIDES + 2);
+        normals.extend_from_slice(
+            &full.mesh.normals.as_ref().expect("tube mesh carries smooth normals")
+                [..unchanged * SIDES],
+        );
+        for (i, (&center, &frame)) in
+            self.points[..unchanged].iter().zip(&full.frames[..unchanged]).enumerate()
+        {
+            let u = i as f64 / denom;
+            let ring_r = self.radius * ((1.0 - self.taper) + self.taper * (0.14 + 0.96 * u.powf(0.75)));
+            frame.ring_vertices_only(center, ring_r, &mut vertices);
+        }
+        let u_pen = (end_index - 1) as f64 / denom;
+        let r_pen = self.radius * ((1.0 - self.taper) + self.taper * (0.14 + 0.96 * u_pen.powf(0.75)));
+        penultimate.ring(preceding, r_pen, &mut vertices, &mut normals);
+        let r_end = self.radius * ((1.0 - self.taper) + self.taper * (0.14 + 0.96));
+        end.ring(tip, r_end, &mut vertices, &mut normals);
+        Ok(build_mesh(
+            vertices,
+            normals,
+            self.points[0],
+            tip,
+            full.frames[0].tangent,
+            end.tangent,
+            None,
+        ))
+    }
 }
 
 fn distance_sq(a: V3, b: V3) -> f64 {
@@ -373,11 +422,17 @@ impl RingFrame {
     }
 
     fn ring(self, center: V3, radius: f64, vertices: &mut Vec<V3>, normals: &mut Vec<[f32; 3]>) {
-        for side in 0..SIDES {
-            let angle = std::f64::consts::TAU * side as f64 / SIDES as f64;
-            let radial = add(mul(self.normal, angle.cos()), mul(self.binormal, angle.sin()));
+        for &(cos, sin) in RING_TRIG.iter() {
+            let radial = add(mul(self.normal, cos), mul(self.binormal, sin));
             vertices.push(add(center, mul(radial, radius)));
             normals.push(radial.map(|v| v as f32));
+        }
+    }
+
+    fn ring_vertices_only(self, center: V3, radius: f64, vertices: &mut Vec<V3>) {
+        for &(cos, sin) in RING_TRIG.iter() {
+            let radial = add(mul(self.normal, cos), mul(self.binormal, sin));
+            vertices.push(add(center, mul(radial, radius)));
         }
     }
 }
@@ -549,6 +604,27 @@ mod tests {
         assert!(degenerate.mesh(0, &Environment::new(), None, 0., 1., 0.0).is_err());
         let non_finite = tube(Expr::Tuple(vec![Expr::Num(0.), Expr::Num(0.), Expr::Num(f64::NAN)]));
         assert!(non_finite.mesh(0, &Environment::new(), None, 1., 1., 0.0).is_err());
+    }
+
+    #[test]
+    fn tapered_reveal_reuses_frames_without_changing_geometry() {
+        let points = (0..48)
+            .map(|i| {
+                let theta = f64::from(i) * 0.22;
+                [18. * theta.cos(), 18. * theta.sin(), theta]
+            })
+            .collect::<Vec<_>>();
+        let segments: Segments = points.windows(2).map(|p| [p[0], p[1]]).collect::<Vec<_>>().into();
+        let mut cached = SweepBasis::new(segments.clone(), 2., 0.85).unwrap();
+        let _full = cached.mesh(1., false).unwrap();
+        for progress in [0.15, 0.42, 0.78, 0.95] {
+            let got = cached.mesh(progress, true).unwrap();
+            let fresh = SweepBasis::new(segments.clone(), 2., 0.85)
+                .unwrap()
+                .mesh(progress, false)
+                .unwrap();
+            assert_eq!(got.as_ref(), fresh.as_ref());
+        }
     }
 
     #[test]

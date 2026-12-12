@@ -29,6 +29,9 @@ pub struct SpatialMesh {
 
 impl PartialEq for SpatialMesh {
     fn eq(&self, other: &Self) -> bool {
+        if std::ptr::eq(self, other) {
+            return true;
+        }
         self.bounds == other.bounds
             && self.buffer_origin == other.buffer_origin
             && self.triangles == other.triangles
