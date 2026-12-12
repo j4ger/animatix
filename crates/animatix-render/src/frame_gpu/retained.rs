@@ -113,21 +113,59 @@ fn draws_eq(a: &[Draw], b: &[Draw]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| draw_eq(x, y))
 }
 
+/// Longest leading run of vector paints whose layer stack is balanced.
+///
+/// A retained prefix may contain `Push`/`Pop` groups, including blend layers,
+/// because the whole prefix is rasterized into one offscreen texture. It must
+/// never end inside a group: the suffix is encoded separately with `SrcOver`,
+/// which cannot pop a layer opened by the retained prefix.
 fn prefix_candidate_len(draws: &[Draw]) -> usize {
-    let mut elements = 0;
-    draws
-        .iter()
-        .take(64)
-        .take_while(|d| {
-            elements += match d {
-                Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
-                Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
-                Draw::Glyphs(run) => run.glyphs.len(),
-                _ => return false,
-            };
-            elements <= 8192
-        })
-        .count()
+    let mut elements = 0usize;
+    let mut depth = 0usize;
+    let mut last_balanced = 0usize;
+    for (index, draw) in draws.iter().take(64).enumerate() {
+        elements += match draw {
+            Draw::Fill { path, .. } | Draw::Stroke { path, .. } => path.elements().len(),
+            Draw::FillRect { .. } | Draw::StrokeRect(_) => 5,
+            Draw::Glyphs(run) => run.glyphs.len(),
+            Draw::Push { .. } | Draw::Pop => 1,
+            _ => break,
+        };
+        if elements > 8192 {
+            break;
+        }
+        match draw {
+            Draw::Push { .. } => depth += 1,
+            Draw::Pop => {
+                let Some(next) = depth.checked_sub(1) else {
+                    break;
+                };
+                depth = next;
+            },
+            _ => {},
+        }
+        if depth == 0 {
+            last_balanced = index + 1;
+        }
+    }
+    last_balanced
+}
+
+/// Largest prefix length no greater than `limit` that leaves no open layer.
+fn balanced_prefix_len(draws: &[Draw], limit: usize) -> usize {
+    let mut depth = 0usize;
+    let mut last_balanced = 0usize;
+    for (index, draw) in draws.iter().take(limit).enumerate() {
+        match draw {
+            Draw::Push { .. } => depth += 1,
+            Draw::Pop => depth = depth.saturating_sub(1),
+            _ => {},
+        }
+        if depth == 0 {
+            last_balanced = index + 1;
+        }
+    }
+    last_balanced
 }
 
 fn is_cheap_solid_fill(draw: &Draw) -> bool {
@@ -156,9 +194,28 @@ fn draw_work_units(draw: &Draw) -> usize {
     }
 }
 
+fn is_backdrop_blend(draw: &Draw) -> bool {
+    matches!(
+        draw,
+        Draw::Push {
+            blend: Some(mode),
+            ..
+        } if *mode != peniko::BlendMode::default()
+    )
+}
+
+fn suffix_has_backdrop_blend(suffix: &[Draw]) -> bool {
+    suffix.iter().any(is_backdrop_blend)
+}
+
 fn prefix_has_nontrivial_work(prefix: &[Draw]) -> bool {
     if prefix.is_empty() {
         return false;
+    }
+    // A balanced blend layer reads the backdrop inside the retained prefix and
+    // is exactly the work worth caching (StageFloor's screen-blended glows).
+    if prefix.iter().any(is_backdrop_blend) {
+        return true;
     }
     // Single-draw or small solid-fill prefixes (e.g. a background rect or a
     // few flat panels) are faster to clear and draw in one pass than copying
@@ -494,7 +551,10 @@ impl FrameGpu {
                 .encode_layers(&self.device, encoder, &layers, surface, format, clear);
             return Ok(true);
         }
-        let eligible = wide && fits_retained && !flags.contains(SceneFlags::HAS_BACKDROP_BLEND);
+        // Balanced blend layers are safe inside the retained prefix because
+        // the whole group is rasterized into the same offscreen texture,
+        // starting from the same clear colour as a direct pass.
+        let eligible = wide && fits_retained;
         let candidate_len = if eligible {
             prefix_candidate_len(draws)
         } else {
@@ -503,7 +563,8 @@ impl FrameGpu {
         let has_spatial = eligible && flags.contains(SceneFlags::HAS_SPATIAL);
         let common =
             if eligible && (has_spatial || prefix_has_nontrivial_work(&draws[..candidate_len])) {
-                self.retained.common(draws, candidate_len)
+                let common = self.retained.common(draws, candidate_len);
+                balanced_prefix_len(draws, common)
             } else {
                 self.retained.previous.clear();
                 0
@@ -537,8 +598,17 @@ impl FrameGpu {
         } else {
             common
         };
+        let count = balanced_prefix_len(draws, count);
         let count = if !direct && spatial.is_none() && !prefix_has_nontrivial_work(&draws[..count])
         {
+            0
+        } else {
+            count
+        };
+        // A suffix blend reads base pixels outside its own isolated layer. The
+        // retained path copies the prefix into the destination and finishes
+        // with a SrcOver pass, so keep that whole frame in one direct pass.
+        let count = if suffix_has_backdrop_blend(&draws[count..]) {
             0
         } else {
             count
@@ -564,7 +634,7 @@ impl FrameGpu {
             self.raster
                 .render_draws_with_flags(
                     &draws[..count],
-                    SceneFlags::EMPTY,
+                    SceneFlags::from_draws(&draws[..count]),
                     &view,
                     raster,
                     None,

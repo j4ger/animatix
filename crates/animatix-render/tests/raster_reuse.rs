@@ -15,6 +15,7 @@ use peniko::{
     BlendMode, Color, Compose, Fill, Gradient, ImageAlphaType, ImageBrush, ImageData, ImageFormat,
     ImageQuality, Mix,
 };
+use vello_gpu::{ClearSettings, TargetInit};
 use wgpu::{Texture, TextureFormat, TextureUsages, TextureView};
 
 struct Target {
@@ -468,4 +469,117 @@ fn frame_gpu_paint_handles_trailing_and_inline_effects_across_rasters() {
         assert_eq!(px_b(14, 14), [120, 150, 180, 255], "inline filter outside backdrop");
         assert_eq!(px_b(28, 24), [10, 100, 30, 255], "backdrop darkens later sibling");
     }
+}
+
+const WIDTH: u32 = 160;
+const HEIGHT: u32 = 120;
+
+fn scene_rect() -> Rect {
+    Rect::new(0.0, 0.0, f64::from(WIDTH), f64::from(HEIGHT))
+}
+
+fn screen() -> BlendMode {
+    BlendMode::from(Mix::Screen)
+}
+
+fn plate(scene: &mut Scene) {
+    scene.fill(
+        Fill::NonZero,
+        Affine::IDENTITY,
+        Color::from_rgba8(14, 20, 30, 255),
+        None,
+        &scene_rect(),
+    );
+}
+
+fn screen_glow(scene: &mut Scene, color: Color) {
+    scene.push_layer(Fill::NonZero, screen(), 1.0, Affine::IDENTITY, &scene_rect());
+    let gradient = Gradient::new_radial((60.0, 44.0), 88.0).with_stops([
+        (0.0f32, color),
+        (0.45f32, color.with_alpha(0.3)),
+        (1.0f32, Color::TRANSPARENT),
+    ]);
+    scene.fill(Fill::NonZero, Affine::IDENTITY, gradient, None, &scene_rect());
+    scene.pop_layer();
+}
+
+fn moving_rect(scene: &mut Scene, x: f64) {
+    scene.fill(
+        Fill::NonZero,
+        Affine::IDENTITY,
+        Color::from_rgba8(230, 92, 52, 255),
+        None,
+        &Rect::new(x, 64.0, x + 26.0, 96.0),
+    );
+}
+
+fn retained_prefix_scene(moving_x: f64) -> Scene {
+    let mut scene = Scene::new();
+    plate(&mut scene);
+    screen_glow(&mut scene, Color::from_rgba8(84, 176, 228, 220));
+    moving_rect(&mut scene, moving_x);
+    scene
+}
+
+fn blended_suffix_scene(moving_x: f64) -> Scene {
+    let mut scene = Scene::new();
+    plate(&mut scene);
+    scene.fill(
+        Fill::NonZero,
+        Affine::IDENTITY,
+        Color::from_rgba8(56, 108, 148, 190),
+        None,
+        &Rect::new(8.0, 8.0, 72.0, 42.0),
+    );
+    moving_rect(&mut scene, moving_x);
+    screen_glow(&mut scene, Color::from_rgba8(82, 190, 128, 220));
+    scene
+}
+
+fn assert_repeated_frames_match(scenes: &[Scene]) {
+    let Some((device, queue)) = headless_device() else {
+        skip_if_no_gpu();
+        return;
+    };
+    let mut frame = FrameGpu::new(&device, &queue);
+    let mut reference = RasterGpu::new(&device, &queue);
+    let dst = render_target(&device, [WIDTH, HEIGHT], "retained blend reuse target");
+    let expected = render_target(&device, [WIDTH, HEIGHT], "retained blend reuse expected");
+    for (step, scene) in scenes.iter().enumerate() {
+        frame
+            .render_frame_into(scene, &dst.view, Affine::IDENTITY)
+            .expect("retained frame");
+        reference
+            .render_draws(
+                scene.draws(),
+                &expected.view,
+                Affine::IDENTITY,
+                None,
+                TargetInit::Clear(ClearSettings::Viewport {
+                    color: Color::BLACK,
+                }),
+            )
+            .expect("reference frame");
+        assert_eq!(
+            readback(&device, &queue, &dst),
+            readback(&device, &queue, &expected),
+            "step {step} pixels must match a fresh direct rasterization"
+        );
+    }
+}
+
+#[test]
+fn blended_prefix_reuse_matches_direct_rasterization() {
+    let scenes: Vec<_> = (0..4u32)
+        .map(|step| retained_prefix_scene(10.0 + f64::from(step) * 22.0))
+        .collect();
+    assert_repeated_frames_match(&scenes);
+}
+
+#[test]
+fn blended_suffix_fallback_matches_direct_rasterization() {
+    let scenes: Vec<_> = (0..3u32)
+        .map(|step| blended_suffix_scene(10.0 + f64::from(step) * 22.0))
+        .collect();
+    assert_repeated_frames_match(&scenes);
 }
