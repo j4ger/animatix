@@ -381,12 +381,22 @@ fn build_mesh(
     prefix: Option<SpatialMeshPrefix>,
 ) -> SpatialMesh {
     let count = vertices.len() / SIDES;
+    let mut uv = Vec::with_capacity(vertices.len() + 2);
+    let denom = (count.saturating_sub(1)).max(1) as f32;
+    for row in 0..count {
+        let u = row as f32 / denom;
+        for side in 0..SIDES {
+            uv.push([u, side as f32 / SIDES as f32]);
+        }
+    }
     let start_cap = vertices.len();
     vertices.push(start);
     normals.push(start_tangent.map(|v| -v as f32));
+    uv.push([0.0, 0.5]);
     let end_cap = vertices.len();
     vertices.push(end);
     normals.push(end_tangent.map(|v| v as f32));
+    uv.push([1.0, 0.5]);
     let mut triangles = Vec::with_capacity((count - 1) * SIDES * 2 + SIDES * 2);
     for row in 0..count - 1 {
         for side in 0..SIDES {
@@ -417,7 +427,7 @@ fn build_mesh(
         bounds,
         buffer_origin: start,
         prefix,
-        uv: None,
+        uv: Some(uv),
         normals: Some(normals),
         two_sided: false,
     }

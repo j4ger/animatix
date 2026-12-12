@@ -126,6 +126,9 @@ impl MaterialTracks {
             2 => crate::scene::SpatialPattern::Grain,
             3 => crate::scene::SpatialPattern::Grid,
             4 => crate::scene::SpatialPattern::Marble,
+            5 => crate::scene::SpatialPattern::Trail,
+            6 => crate::scene::SpatialPattern::Dashed,
+            7 => crate::scene::SpatialPattern::Pulse,
             _ => crate::scene::SpatialPattern::None,
         }
     }
@@ -650,7 +653,7 @@ impl ProjectedGeometry {
                 ) =>
             {
                 let pat = crate::scene::SpatialPattern::parse(&s).ok_or_else(|| {
-                    "surface_pattern must be one of none, brushed, grain, grid, or marble".to_string()
+                    "surface_pattern must be one of none, brushed, grain, grid, marble, trail, dashed, or pulse".to_string()
                 })?;
                 let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
                 mat.pattern = pat as u8;

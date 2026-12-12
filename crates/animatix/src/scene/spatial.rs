@@ -86,6 +86,12 @@ pub enum SpatialPattern {
     Grid = 3,
     /// Flowing 3D mineral marble veining.
     Marble = 4,
+    /// Comet-tail longitudinal fade and head flare along curve UV.
+    Trail = 5,
+    /// Precision astrolabe dashed graduation ticks along curve UV.
+    Dashed = 6,
+    /// Low-key orbital rail with bright harmonic energy pulse nodes.
+    Pulse = 7,
 }
 
 impl SpatialPattern {
@@ -97,6 +103,9 @@ impl SpatialPattern {
             "grain" => Some(Self::Grain),
             "grid" => Some(Self::Grid),
             "marble" => Some(Self::Marble),
+            "trail" => Some(Self::Trail),
+            "dashed" => Some(Self::Dashed),
+            "pulse" => Some(Self::Pulse),
             _ => None,
         }
     }
@@ -109,6 +118,9 @@ impl SpatialPattern {
             Self::Grain => "grain",
             Self::Grid => "grid",
             Self::Marble => "marble",
+            Self::Trail => "trail",
+            Self::Dashed => "dashed",
+            Self::Pulse => "pulse",
         }
     }
 }

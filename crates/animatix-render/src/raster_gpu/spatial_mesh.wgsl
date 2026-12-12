@@ -84,6 +84,7 @@ fn shade_material(
     base: vec3f,
     normal: vec3f,
     model_pos: vec3f,
+    uv: vec2f,
     light_dir: vec3f,
     view_dir: vec3f,
     two_sided: bool,
@@ -93,10 +94,10 @@ fn shade_material(
     emissive: f32,
     pattern_id: f32,
     section_edge: f32,
-) -> vec3f {
+) -> vec4f {
     let len = length(normal);
     if len <= 1e-6 {
-        return base;
+        return vec4f(base, 1.0);
     }
     var n = normal / len;
     var base_srgb = clamp(base, vec3f(0.), vec3f(1.));
@@ -107,7 +108,7 @@ fn shade_material(
         let ndl = dot(n, light_dir);
         let lit = select(max(0., ndl), abs(ndl), two_sided);
         let shade = pow(.4 + .6 * lit, 1. / 2.2);
-        return base_srgb * shade;
+        return vec4f(base_srgb * shade, 1.0);
     }
 
     // Procedural 3D surface texture & micro-bump perturbation (seamless in model space).
@@ -156,6 +157,37 @@ fn shade_material(
         base_srgb = mix(base_srgb * (0.88 + 0.22 * warp), clamp(base_srgb * 1.65 + vec3f(0.18, 0.14, 0.09), vec3f(0.), vec3f(1.)), ridge * 0.52);
         r = clamp(r - ridge * 0.14, 0.05, 0.98);
     }
+    var pat_alpha = 1.0;
+    var pat_emissive_boost = 0.0;
+    if pat == 3 && two_sided {
+        // Holographic spacetime grid for open 3D SurfacePlot meshes.
+        let gx = abs(fract(model_pos.x * 1.35 + 0.5) - 0.5);
+        let gy = abs(fract(model_pos.y * 1.35 + 0.5) - 0.5);
+        let gline = 1.0 - smoothstep(0.020, 0.055, min(gx, gy));
+        pat_alpha = mix(0.06, 0.78, gline);
+        pat_emissive_boost = gline * 0.72;
+        base_srgb = mix(base_srgb * 0.45, clamp(base_srgb * 1.50 + vec3f(0.12, 0.22, 0.32), vec3f(0.), vec3f(1.)), gline);
+    } else if pat == 5 {
+        // Comet-tail longitudinal fade + incandescent head flare along curve UV.x.
+        let u = clamp(uv.x, 0.0, 1.0);
+        let tail = smoothstep(0.0, 0.30, u) * pow(u, 1.85);
+        let head = pow(u, 6.0);
+        pat_alpha = tail;
+        pat_emissive_boost = tail * 0.40 + head * 2.10;
+        base_srgb = mix(base_srgb * 0.70, clamp(base_srgb * 1.35 + vec3f(0.38, 0.34, 0.26), vec3f(0.), vec3f(1.)), head);
+    } else if pat == 6 {
+        // Precision astrolabe dashed graduation ticks along curve UV.x.
+        let phase = fract(uv.x * 22.0);
+        let dash = smoothstep(0.0, 0.06, phase) * (1.0 - smoothstep(0.40, 0.46, phase));
+        pat_alpha = dash * 0.80;
+        pat_emissive_boost = dash * 0.26;
+    } else if pat == 7 {
+        // Low-key orbital filament carrying bright harmonic energy pulse packets.
+        let wave = pow(0.5 + 0.5 * cos(uv.x * 18.849556), 10.0);
+        pat_alpha = mix(0.30, 0.96, wave);
+        pat_emissive_boost = wave * 1.65;
+        base_srgb = mix(base_srgb * 0.65, clamp(base_srgb * 1.4 + vec3f(0.28, 0.28, 0.28), vec3f(0.), vec3f(1.)), wave);
+    }
 
     let base_lin = pow(base_srgb, vec3f(2.2));
     let ndl = dot(n, light_dir);
@@ -202,10 +234,10 @@ fn shade_material(
         + spec_tint * (spec_lobe * spec_scale)
         + base_lin * env_sky * env_scale
         + rim_tint * fresnel
-        + base_lin * (em * 1.35)
+        + base_lin * ((em + pat_emissive_boost) * 1.35)
         + cut_glow;
     let mapped = clamp(linear / (vec3f(1.) + 0.22 * max(linear, vec3f(0.))), vec3f(0.), vec3f(1.));
-    return pow(mapped, vec3f(1. / 2.2));
+    return vec4f(pow(mapped, vec3f(1. / 2.2)), pat_alpha);
 }
 
 @fragment fn fs(v: Vertex) -> @location(0) vec4f {
@@ -240,10 +272,11 @@ fn shade_material(
         base = base * texel;
     }
     if params.light.w > 0. {
-        let lit_rgb = shade_material(
+        let lit = shade_material(
             base,
             v.normal,
             v.model_pos,
+            v.uv,
             params.light.xyz,
             params.view_dir.xyz,
             params.material.z > 0.,
@@ -254,7 +287,13 @@ fn shade_material(
             params.surface.w,
             section_edge,
         );
-        return vec4f(floor(clamp(lit_rgb, vec3f(0.), vec3f(1.)) * 255.) / 255., params.color.a);
+        let out_a = clamp(params.color.a * lit.a, 0.0, 1.0);
+        if out_a < 0.015 {
+            discard;
+        }
+        // Spatial depth buffer composites as premultiplied RGBA over the 2D backdrop.
+        let pm_rgb = floor(clamp(lit.rgb * out_a, vec3f(0.), vec3f(1.)) * 255.) / 255.;
+        return vec4f(pm_rgb, out_a);
     }
     if params.material.x > 0. {
         return vec4f(floor(clamp(base, vec3f(0.), vec3f(1.)) * 255.) / 255., params.color.a);
