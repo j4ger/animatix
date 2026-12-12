@@ -373,6 +373,10 @@ pub struct Timeline {
     /// Keyframe-scoped variable tracks: `let` inside keyframes becomes a
     /// piecewise-constant function of time injected into the frame environment.
     pub(crate) variable_tracks: BTreeMap<String, VariableTrack>,
+    /// Tracks the highest timestamp written to `variable_tracks` while all
+    /// writes remain strictly non-decreasing and untweened. `None` once any
+    /// out-of-order write or variable tween occurs.
+    pub(crate) variable_tracks_monotonic_ms: Option<u64>,
     /// Numeric names a caller may override through the runtime-input overlay.
     /// Sorted for allocation-free whitelist validation.
     pub(crate) runtime_input_names: Vec<String>,
