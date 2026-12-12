@@ -228,7 +228,7 @@ impl ModelPath {
         &self,
         t: u64,
         env: &Environment,
-        overrides: Option<&std::collections::HashMap<String, Value>>,
+        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     ) -> Result<Segments, String> {
         match self {
             Self::Curve(curve) => {

@@ -43,8 +43,8 @@ pub(super) fn walk_statements(
 /// after runtime-input validation removes names that collide with static or
 /// non-numeric values.
 pub(super) fn refresh_frame_written_vars(timeline: &mut Timeline) {
-    timeline.frame_written_vars = Timeline::collect_frame_written_vars(&timeline.modifiers);
-    timeline.frame_written_vars.extend(
+    let mut written = Timeline::collect_frame_written_vars(&timeline.modifiers);
+    written.extend(
         timeline
             .variable_tracks
             .iter()
@@ -55,7 +55,8 @@ pub(super) fn refresh_frame_written_vars(timeline: &mut Timeline) {
     );
     // A configured input can change between evaluations even when it has no
     // authored keyframes. A procedural plot that reads one must be resampled.
-    timeline.frame_written_vars.extend(timeline.runtime_input_names.iter().cloned());
+    written.extend(timeline.runtime_input_names.iter().cloned());
+    timeline.frame_written_vars = std::sync::Arc::new(written);
 }
 
 /// The statement walk proper. `if`/`match` blocks are build-time structural
@@ -352,12 +353,11 @@ pub(super) fn lower_modifiers(
 
     // Collect actor targets written by always blocks / modifiers so the
     // static subtree cache can safely distinguish static actors from dynamic ones.
-    timeline.modifier_written_targets.clear();
+    let mut written_targets = std::collections::HashSet::new();
     for program in &timeline.modifier_programs {
-        program.collect_written_targets(&mut timeline.modifier_written_targets);
+        program.collect_written_targets(&mut written_targets);
     }
-    let resolved_targets: Vec<_> = timeline
-        .modifier_written_targets
+    let resolved_targets: Vec<_> = written_targets
         .iter()
         .filter(|label| label.contains('.'))
         .filter_map(|label| {
@@ -374,7 +374,8 @@ pub(super) fn lower_modifiers(
             })
         })
         .collect();
-    timeline.modifier_written_targets.extend(resolved_targets);
+    written_targets.extend(resolved_targets);
+    timeline.modifier_written_targets = std::sync::Arc::new(written_targets);
 
     // Validate `&label.prop` references at build time: the label must be
     // a declared track and the property must be injectable. The reference

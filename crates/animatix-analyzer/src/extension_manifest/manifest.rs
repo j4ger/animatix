@@ -77,67 +77,60 @@ impl ExtensionManifest {
     /// Apply this manifest to a symbol table so completions and diagnostics see it.
     pub fn apply_to(&self, table: &mut SymbolTable) {
         for primitive in &self.primitives {
-            table.types.insert(primitive.type_name.clone());
+            table.insert_type(primitive.type_name.clone());
         }
         for property in &self.properties {
             for actor_type in &property.actor_types {
-                let properties = table.properties.entry(actor_type.clone()).or_default();
-                if !properties.iter().any(|existing| existing == &property.name) {
-                    properties.push(property.name.clone());
-                }
-                table
-                    .property_types
-                    .insert((actor_type.clone(), property.name.clone()), property.ty.clone());
+                table.insert_property(actor_type.clone(), property.name.clone());
+                table.insert_property_type(
+                    actor_type.clone(),
+                    property.name.clone(),
+                    property.ty.clone(),
+                );
             }
         }
         // Extension types also accept the shared common properties (at,
         // opacity, size, ...), which the schema registers per built-in actor
         // type. Merge those so the analyzer does not flag them as unknown.
-        let common_specs = {
-            let all = animatix_syntax::schema::property_specs();
-            let common = animatix_syntax::schema::common_property_names();
-            all.into_iter().filter(|spec| common.contains(&spec.name)).collect::<Vec<_>>()
-        };
-        for primitive in &self.primitives {
-            let actor_type = primitive.type_name.clone();
-            for spec in &common_specs {
-                let properties = table.properties.entry(actor_type.clone()).or_default();
-                if !properties.iter().any(|existing| existing == spec.name) {
-                    properties.push(spec.name.to_string());
+        if !self.primitives.is_empty() {
+            let common_specs = {
+                let all = animatix_syntax::schema::property_specs();
+                let common = animatix_syntax::schema::common_property_names();
+                all.into_iter().filter(|spec| common.contains(&spec.name)).collect::<Vec<_>>()
+            };
+            for primitive in &self.primitives {
+                let actor_type = &primitive.type_name;
+                for spec in &common_specs {
+                    table.insert_property(actor_type.clone(), spec.name.to_string());
+                    table.insert_property_type_if_absent(
+                        actor_type.clone(),
+                        spec.name.to_string(),
+                        spec.ty.clone(),
+                    );
                 }
-                table
-                    .property_types
-                    .entry((actor_type.clone(), spec.name.to_string()))
-                    .or_insert_with(|| spec.ty.clone());
             }
         }
         // Plugin-authored effects behave like built-in effects for the
         // analyzer: the type is known, the declared parameters (plus the
         // implicit `enabled`) complete and validate.
         for effect in &self.effects {
-            table.types.insert(effect.name.clone());
-            table.effect_names.insert(effect.name.clone());
-            let properties = table.properties.entry(effect.name.clone()).or_default();
+            table.insert_type(effect.name.clone());
+            table.insert_effect_name(effect.name.clone());
             for param in &effect.params {
-                if !properties.iter().any(|existing| existing == &param.name) {
-                    properties.push(param.name.clone());
-                }
-                table.property_types.insert(
-                    (effect.name.clone(), param.name.clone()),
+                table.insert_property(effect.name.clone(), param.name.clone());
+                table.insert_property_type(
+                    effect.name.clone(),
+                    param.name.clone(),
                     parse_manifest_type(&param.ty),
                 );
             }
-            if !properties.iter().any(|existing| existing == "enabled") {
-                properties.push("enabled".to_string());
-            }
-            table
-                .property_types
-                .insert((effect.name.clone(), "enabled".to_string()), Type::Bool);
+            table.insert_property(effect.name.clone(), "enabled");
+            table.insert_property_type(effect.name.clone(), "enabled", Type::Bool);
         }
         for callable in &self.callables {
-            table.functions.insert(callable.qualified_name());
+            table.insert_function(callable.qualified_name());
             if callable.namespace.is_empty() {
-                table.functions.insert(callable.name.clone());
+                table.insert_function(callable.name.clone());
             }
         }
         for service in &self.services {

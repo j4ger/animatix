@@ -196,7 +196,7 @@ for title, i in {"same", "same"} {
         .collect();
     assert!(unexpected.is_empty(), "component identity diagnostics: {unexpected:?}");
 
-    let labels: Vec<_> = timeline.world.tracks.iter().map(|(label, _)| label.as_str()).collect();
+    let labels: Vec<_> = timeline.world.tracks.iter().map(|(label, _)| label).collect();
     for base in ["cards", "copies"] {
         for index in 0..4 {
             let root = format!("{base}__{index}");
@@ -343,8 +343,7 @@ for amount, j in {0.2, 0.4, 0.6} {
         "method expansion must not leave unresolved methods, indices or child paths: {:?}; expanded: {expanded:#?}",
         report.diagnostics,
     );
-    let labels: Vec<_> =
-        report.output.world.tracks.iter().map(|(label, _)| label.as_str()).collect();
+    let labels: Vec<_> = report.output.world.tracks.iter().map(|(label, _)| label).collect();
     for (index, expected) in [0.2, 0.4, 0.6].into_iter().enumerate() {
         let label = format!("cards__{index}.badge.badge_frame");
         let id = report

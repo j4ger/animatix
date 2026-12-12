@@ -5,7 +5,7 @@ use crate::ast::Property;
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use crate::primitives::RenderFrame;
 use kurbo::{Affine, Circle, Point};
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub(crate) struct ContactShadow {
@@ -197,13 +197,15 @@ impl Timeline {
         &self,
         id: EntityId,
         t: u64,
-        overrides: Option<&HashMap<String, Value>>,
+        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     ) -> f64 {
+        let elevation_id = crate::timeline::modifier_runtime::ir::hot_property_ids().elevation;
         super::property_engine::effective_f32_resolved(
             self.world.fields(id).as_ref(),
             self.world.actor_type(id),
             overrides,
             t,
+            elevation_id,
             "elevation",
             super::property_registry::transform_property_reads().elevation,
             0.0,
@@ -239,7 +241,7 @@ impl Timeline {
                 continue;
             };
             let [width, depth] = link.footprint;
-            let overrides = self.world.label(caster).and_then(|name| frame.overrides.get(name));
+            let overrides = frame.overrides.get_by_id(&self.world, caster);
             let spatial = self.world.geometry(caster).projection.is_some();
             let model_stamp = if spatial {
                 let Some(s) = self.model_contact_stamp(

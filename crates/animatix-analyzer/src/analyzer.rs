@@ -35,6 +35,7 @@ impl Analyzer {
             parse_errors: Vec::new(),
             parse_warnings: Vec::new(),
             tokens: Vec::new(),
+            line_starts: vec![0],
             headers: Vec::new(),
             token_issues: Vec::new(),
             occurrences: Vec::new(),
@@ -75,8 +76,16 @@ impl Analyzer {
             return;
         }
         if source_changed {
+            let (tokens, token_issues) = animatix_syntax::token::tokenize_with_issues(source);
+            if !manifest_changed && self.is_comment_or_whitespace_only_edit(&tokens, &token_issues)
+            {
+                self.source = source.to_string();
+                self.tokens = tokens;
+                self.line_starts = animatix_syntax::token::LineIndex::compute_line_starts(source);
+                return;
+            }
             self.source = source.to_string();
-            self.parse_source(source);
+            self.parse_tokens(source, tokens, token_issues);
         }
         self.extension_manifest = manifest;
         self.rebuild_symbols();
@@ -159,7 +168,7 @@ impl Analyzer {
                         .modules
                         .iter()
                         .filter(|(path, _)| path.as_path() != entry)
-                        .map(|(path, m)| (path.clone(), m.components.clone()))
+                        .map(|(path, m)| (path.clone(), std::sync::Arc::clone(&m.components)))
                         .collect(),
                 }));
         }
@@ -181,20 +190,67 @@ impl Analyzer {
         if self.source == source {
             return;
         }
+        let (tokens, token_issues) = animatix_syntax::token::tokenize_with_issues(source);
+        if self.is_comment_or_whitespace_only_edit(&tokens, &token_issues) {
+            self.source = source.to_string();
+            self.tokens = tokens;
+            self.line_starts = animatix_syntax::token::LineIndex::compute_line_starts(source);
+            return;
+        }
         self.source = source.to_string();
-        self.parse_source(source);
+        self.parse_tokens(source, tokens, token_issues);
         self.rebuild_symbols();
+    }
+
+    fn is_significant_token(token: &animatix_syntax::token::Token) -> bool {
+        match &token.kind {
+            animatix_syntax::token::TokenKind::Comment(text) => {
+                // Narration comments (`/// ...`) and lint directives (`// lint-disable...`)
+                // affect downstream analysis or lint suppression and require a full rebuild.
+                text.starts_with('/') || text.trim_start().starts_with("lint-disable")
+            },
+            _ => true,
+        }
+    }
+
+    fn is_comment_or_whitespace_only_edit(
+        &self,
+        new_tokens: &[animatix_syntax::token::Token],
+        new_issues: &[animatix_syntax::token::TokenIssue],
+    ) -> bool {
+        if self.rebuild_count == 0 || self.token_issues != new_issues {
+            return false;
+        }
+        let mut old_sig = self.tokens.iter().filter(|t| Self::is_significant_token(t));
+        let mut new_sig = new_tokens.iter().filter(|t| Self::is_significant_token(t));
+        loop {
+            match (old_sig.next(), new_sig.next()) {
+                (Some(a), Some(b)) => {
+                    if a.kind != b.kind || a.span != b.span {
+                        return false;
+                    }
+                },
+                (None, None) => return true,
+                _ => return false,
+            }
+        }
     }
 
     /// Reuse the parse token stream for symbol rebuilds and editor queries;
     /// lexing is ~4% of a keystroke rebuild.
-    fn parse_source(&mut self, source: &str) {
-        let parsed = animatix_syntax::parser::parse_source_complete(source);
+    fn parse_tokens(
+        &mut self,
+        source: &str,
+        tokens: Vec<animatix_syntax::token::Token>,
+        token_issues: Vec<animatix_syntax::token::TokenIssue>,
+    ) {
+        let parsed = animatix_syntax::parser::parse_tokens_complete(source, tokens, token_issues);
         self.ast = parsed.ast;
         self.parse_errors = parsed.errors;
         self.parse_warnings = parsed.warnings;
         self.occurrences = parsed.occurrences;
         self.tokens = parsed.tokens;
+        self.line_starts = parsed.line_starts;
         self.headers = parsed.headers;
         self.token_issues = parsed.token_issues;
     }
@@ -206,8 +262,9 @@ impl Analyzer {
     fn rebuild_symbols(&mut self) {
         let source = &self.source;
         let occurrences = &self.occurrences;
-        // Reuse one line index for all positions; indexing per declaration is O(n²).
-        let line_index = animatix_syntax::token::LineIndex::new(source);
+        // Reuse the precomputed line starts from parsing instead of rescanning `source`.
+        let line_index =
+            animatix_syntax::token::LineIndex::from_line_starts(source, self.line_starts.clone());
 
         let mut table = if let Some(ref stmts) = self.ast {
             let mut table = SymbolTable::build(stmts);
@@ -220,11 +277,11 @@ impl Analyzer {
             table.merge(resolved);
         }
 
-        self.lint_config = diagnostics::LintConfig::from_source(source);
+        self.lint_config = diagnostics::LintConfig::from_tokens(&self.tokens, source);
 
         self.type_diagnostics = if let Some(ref stmts) = self.ast {
             let components = Self::build_component_registry(&table);
-            let module_fns = if table.functions.is_empty() {
+            let module_fns = if !table.has_local_functions() {
                 std::collections::HashMap::new()
             } else {
                 animatix_syntax::module::ModuleGraph::collect_module_fns(stmts)
@@ -257,23 +314,6 @@ impl Analyzer {
             Vec::new()
         };
 
-        // Standard callables are always prelude-visible without a manifest;
-        // keep their canonical qualified and unqualified names available to
-        // completion, hover, and typo fixes from the shared descriptor table.
-        static PRELUDE_CALLABLE_NAMES: std::sync::LazyLock<Vec<String>> =
-            std::sync::LazyLock::new(|| {
-                let callables = animatix_core::builtins::callable::callables();
-                let mut names = Vec::with_capacity(callables.len() * 2);
-                for callable in callables {
-                    names.push(callable.name.clone());
-                    names.push(callable.qualified_name());
-                }
-                names
-            });
-        table.functions.reserve(PRELUDE_CALLABLE_NAMES.len());
-        for name in PRELUDE_CALLABLE_NAMES.iter() {
-            table.functions.insert(name.clone());
-        }
         self.extension_manifest.apply_to(&mut table);
 
         self.symbols = table;

@@ -173,7 +173,7 @@ fn sample(
         time_ms,
         scene_dimensions,
         debug_options: DebugRenderOptions::default(),
-        overrides: &std::collections::HashMap::new(),
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
         frame_env: None,
     };
     timeline.actor_point_transform(actor, &frame, false).0

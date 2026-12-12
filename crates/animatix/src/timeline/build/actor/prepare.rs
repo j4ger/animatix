@@ -229,7 +229,7 @@ impl Timeline {
                 self.world.set_behavior(id, behavior_id);
             }
             // Set first-seen time: the extension build only creates the track, seeded at MAX.
-            self.world.meta.record_first_seen(id, time_ms as u64);
+            self.world.record_first_seen(id, time_ms as u64);
         }
         self.process_inline_items(time_ms, children, label, diagnostics);
         // Apply common position, opacity, and size so extensions match built-in actors.
@@ -437,8 +437,7 @@ impl Timeline {
     ) -> (ExtractedActorProperties, Option<Box<Environment>>) {
         let eval_env = self.build_declaration_eval_env(ty, props_ref, time_ms as u64);
         let extracted = self.extract_actor_properties(label, props_ref, &eval_env, diagnostics);
-        let reused =
-            (reuse_if_dynamic && !eval_env.overrides.is_empty()).then(|| Box::new(eval_env));
+        let reused = reuse_if_dynamic.then(|| Box::new(eval_env));
         (extracted, reused)
     }
 }
@@ -465,6 +464,28 @@ fn has_component_body(items: &[InlineItem]) -> bool {
     false
 }
 
+fn preserve_discrete_track_before<T: Clone + crate::timeline::Interpolate + 'static>(
+    track: &mut Option<Box<crate::timeline::PropertyTrack<T>>>,
+    default: T,
+    time_ms: u64,
+) {
+    use crate::timeline::TrackAccessor;
+
+    if time_ms == 0 {
+        return;
+    }
+    let previous_time = time_ms - 1;
+    if track.as_ref().is_some_and(|t| t.keyframes.contains_key(&previous_time)) {
+        return;
+    }
+    let previous_val = track.get(previous_time, default.clone());
+    track.ensure(default).add_keyframe(
+        previous_time,
+        previous_val,
+        crate::timeline::Easing::Linear,
+    );
+}
+
 pub(super) fn apply_position_binding(
     geometry: &mut GeometryTracks,
     position_binding: Option<(PositionBinding, Option<[f32; 2]>)>,
@@ -474,14 +495,31 @@ pub(super) fn apply_position_binding(
 ) -> Option<[f32; 2]> {
     let mut bound_position = None;
     if let Some((binding, bound)) = position_binding {
-        preserve_discrete_position_state_before(geometry, t_start_ms);
-        set_track_position_binding(geometry, t_start_ms, binding);
+        if binding != PositionBinding::Absolute || geometry.position_binding.is_some() {
+            preserve_discrete_track_before(
+                &mut geometry.position_binding,
+                PositionBinding::Absolute,
+                t_start_ms,
+            );
+            set_track_position_binding(geometry, t_start_ms, binding);
+        }
         if let Some(bound) = bound {
             bound_position = Some(bound);
         }
-        mark_track_manual_position(geometry, t_start_ms);
+        if parent_label.is_some() || geometry.placement_mode.is_some() {
+            preserve_discrete_track_before(
+                &mut geometry.placement_mode,
+                PlacementMode::LayoutManaged,
+                t_start_ms,
+            );
+            mark_track_manual_position(geometry, t_start_ms);
+        }
     } else if is_layout_container && parent_label.is_none() {
-        preserve_discrete_position_state_before(geometry, t_start_ms);
+        preserve_discrete_track_before(
+            &mut geometry.position_binding,
+            PositionBinding::Absolute,
+            t_start_ms,
+        );
         set_track_position_binding(
             geometry,
             t_start_ms,

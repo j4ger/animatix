@@ -120,18 +120,19 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
             .or_else(|| env.lookup_path(parts))
             .unwrap_or(Type::Any),
         Expr::Field(receiver, field) => {
-            if let Some(parts) = field_ident_chain(expr)
-                && matches!(parts.first().map(String::as_str), Some("scene" | "theme"))
-                && let Some(ty) = env.lookup_path(&parts)
-            {
-                return ty;
-            }
-            if let Some(parts) = field_ident_chain(expr)
-                && parts.len() >= 2
-                && COLOR_NAMESPACES.contains(&parts[0].as_str())
-                && env.lookup_ident(&parts[0]).is_none()
-            {
-                return Type::Color;
+            if let Some(root) = field_chain_root(expr) {
+                let is_scene_or_theme = matches!(root, "scene" | "theme");
+                let is_color_ns = COLOR_NAMESPACES.contains(&root);
+                if (is_scene_or_theme || is_color_ns)
+                    && let Some(parts) = field_ident_chain(expr)
+                {
+                    if is_scene_or_theme && let Some(ty) = env.lookup_path(&parts) {
+                        return ty;
+                    }
+                    if is_color_ns && parts.len() >= 2 && env.lookup_ident(&parts[0]).is_none() {
+                        return Type::Color;
+                    }
+                }
             }
             if matches!(field.as_str(), "azimuth_deg" | "pitch_deg" | "distance") {
                 let is_space3d_view = match receiver.as_ref() {
@@ -153,19 +154,7 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
                 }
             }
             let receiver_ty = infer_expr_type(receiver, env);
-            let authored_child = matches!(receiver_ty, Type::Actor(_) | Type::Component(_))
-                .then(|| callee_name(receiver))
-                .flatten()
-                .and_then(|path| env.declared_actor_paths.get(&format!("{path}.{field}")).cloned());
-            authored_child
-                .or_else(|| {
-                    (matches!(field.as_str(), "from" | "to"))
-                        .then(|| callee_name(receiver))
-                        .flatten()
-                        .and_then(|path| env.endpoint_types.get(&path, field))
-                        .or_else(|| env.lookup_property(&receiver_ty, field))
-                })
-                .unwrap_or(Type::Any)
+            infer_field_with_receiver(receiver, field, &receiver_ty, env)
         },
         Expr::Index(base, _) => match infer_expr_type(base, env) {
             Type::List(element) => *element,
@@ -238,26 +227,26 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
                     return ret;
                 }
             }
-            if let Type::Function { ret, .. } = infer_expr_type(callee, env) {
-                return *ret;
-            }
-            if let Expr::Field(receiver, method) = callee.as_ref()
-                && let Type::Component(component) = infer_expr_type(receiver, env)
-                && let Some(Type::Function { ret, .. }) =
-                    env.function_type(&format!("{component}.{method}"))
-            {
-                return *ret;
-            }
-            if let Expr::Field(receiver, method) = callee.as_ref()
-                && matches!(infer_expr_type(receiver, env), Type::Actor(_) | Type::Component(_))
-                && let Some(Type::Function { params, ret }) = env.function_type(method)
-                && params.first().is_some_and(type_accepts_single_actor)
-            {
-                return *ret;
-            }
-            if let Expr::Field(receiver, name) = callee.as_ref() {
-                let ty = infer_expr_type(receiver, env);
-                return match (name.as_str(), ty) {
+            if let Expr::Field(receiver, method) = callee.as_ref() {
+                let receiver_ty = infer_expr_type(receiver, env);
+                if let Type::Function { ret, .. } =
+                    infer_field_with_receiver(receiver, method, &receiver_ty, env)
+                {
+                    return *ret;
+                }
+                if let Type::Component(component) = &receiver_ty
+                    && let Some(Type::Function { ret, .. }) =
+                        env.function_type(&format!("{component}.{method}"))
+                {
+                    return *ret;
+                }
+                if matches!(receiver_ty, Type::Actor(_) | Type::Component(_))
+                    && let Some(Type::Function { params, ret }) = env.function_type(method)
+                    && params.first().is_some_and(type_accepts_single_actor)
+                {
+                    return *ret;
+                }
+                return match (method.as_str(), receiver_ty) {
                     ("get", Type::List(element)) => *element,
                     ("split", Type::Str) => Type::List(Box::new(Type::Str)),
                     ("trim", Type::Str) => Type::Str,
@@ -271,6 +260,9 @@ pub fn infer_expr_type(expr: &Expr, env: &TypeEnv) -> Type {
                     ("abs" | "floor" | "ceil" | "round", Type::Num) => Type::Num,
                     _ => Type::Any,
                 };
+            }
+            if let Type::Function { ret, .. } = infer_expr_type(callee, env) {
+                return *ret;
             }
             if let Some(name) = callee_name(callee) {
                 return env.function_return_type(&name).unwrap_or(Type::Any);
@@ -351,6 +343,36 @@ pub(crate) fn infer_callback_return(callback: &Expr, input: &[Type], env: &TypeE
     match infer_expr_type(callback, env) {
         Type::Function { ret, .. } => *ret,
         _ => Type::Any,
+    }
+}
+
+fn infer_field_with_receiver(
+    receiver: &Expr,
+    field: &str,
+    receiver_ty: &Type,
+    env: &TypeEnv,
+) -> Type {
+    let authored_child = matches!(receiver_ty, Type::Actor(_) | Type::Component(_))
+        .then(|| callee_name(receiver))
+        .flatten()
+        .and_then(|path| env.declared_actor_paths.get(&format!("{path}.{field}")).cloned());
+    authored_child
+        .or_else(|| {
+            (matches!(field, "from" | "to"))
+                .then(|| callee_name(receiver))
+                .flatten()
+                .and_then(|path| env.endpoint_types.get(&path, field))
+                .or_else(|| env.lookup_property(receiver_ty, field))
+        })
+        .unwrap_or(Type::Any)
+}
+
+fn field_chain_root(expr: &Expr) -> Option<&str> {
+    match expr {
+        Expr::Ident(name) => Some(name.as_str()),
+        Expr::Path(parts) => parts.first().map(String::as_str),
+        Expr::Field(receiver, _) => field_chain_root(receiver),
+        _ => None,
     }
 }
 

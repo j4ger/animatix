@@ -93,12 +93,11 @@ pub fn all_snippets() -> Vec<CompletionItem> {
 /// Keyword completions with documentation.
 pub(super) fn keyword_completions(symbols: &SymbolTable) -> Vec<CompletionItem> {
     symbols
-        .keywords
-        .iter()
+        .all_keywords()
         .map(|kw| {
             let doc = animatix_syntax::builtins::keyword_documentation(kw);
             CompletionItem {
-                label: kw.clone(),
+                label: kw.to_string(),
                 kind: CompletionKind::Keyword,
                 detail: Some("Keyword".to_string()),
                 detail_message: Some(CompletionDetail::Keyword),
@@ -117,14 +116,13 @@ pub(super) fn type_completions(
     slot: animatix_core::actor_query::Slot,
 ) -> Vec<CompletionItem> {
     symbols
-        .types
-        .iter()
-        .filter(|ty| match ty.as_str() {
+        .all_types()
+        .filter(|ty| match *ty {
             "Cue" => parent == Some("Captions"),
             _ => true,
         })
         .filter(|ty| {
-            if manifest.effects.iter().any(|effect| effect.name == **ty) {
+            if manifest.effects.iter().any(|effect| effect.name == *ty) {
                 !slot.accepts_effect().is_denied()
             } else {
                 !slot.accepts(ty).is_denied()
@@ -134,7 +132,7 @@ pub(super) fn type_completions(
             let (detail, doc, detail_message) = manifest
                 .primitives
                 .iter()
-                .find(|primitive| primitive.type_name == *ty)
+                .find(|primitive| primitive.type_name == ty)
                 .map(|primitive| {
                     (
                         primitive.category.label().to_string(),
@@ -150,7 +148,7 @@ pub(super) fn type_completions(
                     )
                 });
             CompletionItem {
-                label: ty.clone(),
+                label: ty.to_string(),
                 kind: CompletionKind::Type,
                 detail: Some(detail),
                 detail_message,

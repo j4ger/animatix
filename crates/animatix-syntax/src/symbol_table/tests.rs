@@ -5,9 +5,9 @@ use crate::test_support::{actor, actor_with_props};
 fn builtin_types_populated() {
     let stmts = vec![];
     let table = SymbolTable::build_from_ast(&stmts);
-    assert!(table.types.contains("Text"));
-    assert!(table.types.contains("Ellipse"));
-    assert!(table.types.contains("Button"));
+    assert!(table.has_type("Text"));
+    assert!(table.has_type("Ellipse"));
+    assert!(table.has_type("Button"));
 }
 
 #[test]
@@ -72,9 +72,8 @@ fn collects_properties_from_actors() {
         ],
     )];
     let table = SymbolTable::build_from_ast(&stmts);
-    let text_props = table.properties.get("Text").unwrap();
-    assert!(text_props.contains(&"text".to_string()));
-    assert!(text_props.contains(&"font_size".to_string()));
+    assert!(table.has_property("Text", "text"));
+    assert!(table.has_property("Text", "font_size"));
 }
 
 #[test]

@@ -10,7 +10,8 @@ mod spatial;
 use std::sync::{Arc, LazyLock};
 
 pub use draw::{
-    BackdropDraw, DashSpec, Draw, DrawBrush, FilterDraw, Glyph, GlyphRun, SampledDraw, StrokeStyle,
+    BackdropDraw, DashSpec, Draw, DrawBrush, FilterDraw, Glyph, GlyphRun, SampledDraw,
+    StrokeRectDraw, StrokeStyle,
 };
 pub use kurbo::Stroke;
 use kurbo::{Affine, BezPath, Rect, RoundedRect, Shape};
@@ -26,16 +27,89 @@ const SHAPE_PATH_TOLERANCE: f64 = 0.1;
 
 static EMPTY_DRAWS: LazyLock<Arc<Vec<Draw>>> = LazyLock::new(|| Arc::new(Vec::new()));
 
+/// Compact bitmask summarizing special draw categories present in a [`Scene`].
+///
+/// Maintained conservatively in O(1) as draws are recorded or appended so
+/// renderers can skip O(N) scans over [`Scene::draws`] on plain 2D frames.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct SceneFlags(u8);
+
+impl SceneFlags {
+    /// No special draw categories present.
+    pub const EMPTY: Self = Self(0);
+    /// Scene contains at least one `Draw::Filter` or `Draw::Backdrop`.
+    pub const HAS_EFFECTS: Self = Self(1 << 0);
+    /// Scene contains at least one `Draw::Push` with a non-default blend mode.
+    pub const HAS_BACKDROP_BLEND: Self = Self(1 << 1);
+    /// Scene contains at least one `Draw::Spatial`.
+    pub const HAS_SPATIAL: Self = Self(1 << 2);
+    /// Scene contains at least one `Draw::Sampled`.
+    pub const HAS_SAMPLED: Self = Self(1 << 3);
+    /// Scene contains at least one `Draw::Texture`.
+    pub const HAS_TEXTURE: Self = Self(1 << 4);
+    /// Scene contains at least one `Draw::Filter`.
+    pub const HAS_FILTER: Self = Self(1 << 5);
+    /// Conservative mask covering all flags.
+    pub const ALL: Self = Self(0b0011_1111);
+
+    /// Whether every bit in `other` is set in `self`.
+    #[inline]
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+
+    /// Whether any bit in `other` is set in `self`.
+    #[inline]
+    pub const fn intersects(self, other: Self) -> bool {
+        (self.0 & other.0) != 0
+    }
+
+    /// Bitwise union of two flag sets.
+    #[inline]
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// Whether no flags are set.
+    #[inline]
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// Classify a single [`Draw`] into its flag bits.
+    #[inline]
+    pub fn from_draw(draw: &Draw) -> Self {
+        match draw {
+            Draw::Filter(_) => Self::HAS_EFFECTS.union(Self::HAS_FILTER),
+            Draw::Backdrop(_) => Self::HAS_EFFECTS,
+            Draw::Push {
+                blend: Some(mode), ..
+            } if *mode != BlendMode::default() => Self::HAS_BACKDROP_BLEND,
+            Draw::Spatial { .. } => Self::HAS_SPATIAL,
+            Draw::Sampled(_) => Self::HAS_SAMPLED,
+            Draw::Texture { .. } => Self::HAS_TEXTURE,
+            _ => Self::EMPTY,
+        }
+    }
+
+    /// Compute flags by scanning a slice of draws.
+    pub fn from_draws(draws: &[Draw]) -> Self {
+        draws.iter().fold(Self::EMPTY, |acc, draw| acc.union(Self::from_draw(draw)))
+    }
+}
+
 /// A sequence of owned, copy-on-write drawing operations.
 #[derive(Clone)]
 pub struct Scene {
     draws: Arc<Vec<Draw>>,
+    flags: SceneFlags,
 }
 
 impl Default for Scene {
     fn default() -> Self {
         Self {
             draws: Arc::clone(&EMPTY_DRAWS),
+            flags: SceneFlags::EMPTY,
         }
     }
 }
@@ -72,6 +146,9 @@ impl VectorArtwork {
                 Draw::Fill {
                     path, transform, ..
                 } => Some(transform.transform_rect_bbox(path.bounding_box())),
+                Draw::FillRect {
+                    rect, transform, ..
+                } => Some(transform.transform_rect_bbox(*rect)),
                 Draw::Stroke {
                     path,
                     style,
@@ -81,6 +158,15 @@ impl VectorArtwork {
                     let outline =
                         kurbo::stroke(&**path, &style.to_kurbo(), &Default::default(), 0.1);
                     Some(transform.transform_rect_bbox(outline.bounding_box()))
+                },
+                Draw::StrokeRect(stroke_rect) => {
+                    let outline = kurbo::stroke(
+                        stroke_rect.rect.path_elements(SHAPE_PATH_TOLERANCE),
+                        &stroke_rect.style.to_kurbo(),
+                        &Default::default(),
+                        0.1,
+                    );
+                    Some(stroke_rect.transform.transform_rect_bbox(outline.bounding_box()))
                 },
                 Draw::BlurredRect {
                     clip, transform, ..
@@ -96,7 +182,7 @@ impl VectorArtwork {
             if let Some(ink) = extent {
                 bounds = Some(bounds.map_or(ink, |b| b.union(ink)));
             }
-            scene.draws_mut().push(draw);
+            scene.push_draw(draw);
         }
         Ok(bounds.map(|bounds| Self { scene, bounds }))
     }
@@ -132,8 +218,16 @@ pub enum CompositePlacement {
 }
 
 impl Scene {
-    pub(crate) fn draws_mut(&mut self) -> &mut Vec<Draw> {
-        Arc::make_mut(&mut self.draws)
+    /// Conservative bitmask of special draw categories recorded in this scene.
+    #[inline]
+    pub fn flags(&self) -> SceneFlags {
+        self.flags
+    }
+
+    #[inline]
+    fn push_draw(&mut self, draw: Draw) {
+        self.flags = self.flags.union(SceneFlags::from_draw(&draw));
+        Arc::make_mut(&mut self.draws).push(draw);
     }
 
     /// Modulate the paint on an installed model face while retaining coverage,
@@ -165,15 +259,21 @@ impl Scene {
                 },
             }
         }
+        fn shade_draw_brush(brush: &mut DrawBrush, factor: f32) {
+            match brush {
+                DrawBrush::Solid(color) => shade(color, factor),
+                DrawBrush::Complex(b) => shade_brush(b, factor),
+            }
+        }
         if factor >= 1. || self.draws.is_empty() {
             return;
         }
-        for draw in self.draws_mut() {
+        for draw in Arc::make_mut(&mut self.draws) {
             match draw {
-                Draw::Fill { brush, .. } | Draw::Stroke { brush, .. } => match brush {
-                    DrawBrush::Solid(color) => shade(color, factor),
-                    DrawBrush::Complex(b) => shade_brush(b, factor),
-                },
+                Draw::Fill { brush, .. }
+                | Draw::FillRect { brush, .. }
+                | Draw::Stroke { brush, .. } => shade_draw_brush(brush, factor),
+                Draw::StrokeRect(stroke_rect) => shade_draw_brush(&mut stroke_rect.brush, factor),
                 Draw::BlurredRect { color, .. } => shade(color, factor),
                 Draw::Glyphs(run) => shade(&mut run.color, factor),
                 Draw::Backdrop(backdrop) => backdrop.children.shade_paints(factor),
@@ -210,7 +310,8 @@ impl Scene {
     }
 
     pub(crate) fn spatial_layer(&mut self, layer: SpatialLayer) {
-        self.draws_mut().push(Draw::Spatial {
+        self.flags = self.flags.union(SceneFlags::HAS_SPATIAL);
+        Arc::make_mut(&mut self.draws).push(Draw::Spatial {
             layer: layer.into(),
             transform: Affine::IDENTITY,
         });
@@ -224,7 +325,8 @@ impl Scene {
         alternative: Option<(Self, f32)>,
     ) {
         if !scene.draws.is_empty() || alternative.is_some() {
-            self.draws_mut().push(Draw::Sampled(Box::new(SampledDraw {
+            self.flags = self.flags.union(SceneFlags::HAS_SAMPLED);
+            Arc::make_mut(&mut self.draws).push(Draw::Sampled(Box::new(SampledDraw {
                 scene,
                 alternative,
                 rect,
@@ -241,6 +343,7 @@ impl Scene {
 
     /// Clear all operations while retaining the allocated buffer when uniquely owned.
     pub fn reset(&mut self) {
+        self.flags = SceneFlags::EMPTY;
         if let Some(draws) = Arc::get_mut(&mut self.draws) {
             draws.clear();
         } else {
@@ -256,12 +359,15 @@ impl Scene {
         let Some(transform) = transform else {
             if self.draws.is_empty() {
                 self.draws = Arc::clone(&other.draws);
+                self.flags = other.flags;
             } else {
-                self.draws_mut().extend(other.draws.iter().cloned());
+                self.flags = self.flags.union(other.flags);
+                Arc::make_mut(&mut self.draws).extend(other.draws.iter().cloned());
             }
             return;
         };
-        let dst = self.draws_mut();
+        self.flags = self.flags.union(other.flags);
+        let dst = Arc::make_mut(&mut self.draws);
         dst.reserve(other.draws.len());
         dst.extend(other.draws.iter().cloned().map(|draw| draw.transformed(transform)));
     }
@@ -275,8 +381,26 @@ impl Scene {
         brush_transform: Option<Affine>,
         path: Arc<BezPath>,
     ) {
-        self.draws_mut().push(Draw::Fill {
+        Arc::make_mut(&mut self.draws).push(Draw::Fill {
             path,
+            rule,
+            transform,
+            brush: brush.into(),
+            brush_transform: brush_transform.map(Box::new),
+        });
+    }
+
+    /// Fill an axis-aligned rectangle without allocating a `BezPath`.
+    pub fn fill_rect(
+        &mut self,
+        rule: Fill,
+        transform: Affine,
+        brush: impl Into<DrawBrush>,
+        brush_transform: Option<Affine>,
+        rect: Rect,
+    ) {
+        Arc::make_mut(&mut self.draws).push(Draw::FillRect {
+            rect,
             rule,
             transform,
             brush: brush.into(),
@@ -305,13 +429,31 @@ impl Scene {
         brush_transform: Option<Affine>,
         path: Arc<BezPath>,
     ) {
-        self.draws_mut().push(Draw::Stroke {
+        Arc::make_mut(&mut self.draws).push(Draw::Stroke {
             path,
             style: StrokeStyle::from(style),
             transform,
             brush: brush.into(),
             brush_transform: brush_transform.map(Box::new),
         });
+    }
+
+    /// Stroke an axis-aligned rectangle without allocating a `BezPath`.
+    pub fn stroke_rect(
+        &mut self,
+        style: &Stroke,
+        transform: Affine,
+        brush: impl Into<DrawBrush>,
+        brush_transform: Option<Affine>,
+        rect: Rect,
+    ) {
+        Arc::make_mut(&mut self.draws).push(Draw::StrokeRect(Box::new(StrokeRectDraw {
+            rect,
+            style: StrokeStyle::from(style),
+            transform,
+            brush: brush.into(),
+            brush_transform: brush_transform.map(Box::new),
+        })));
     }
 
     /// Stroke a shape.
@@ -343,7 +485,7 @@ impl Scene {
         let mut raw = BezPath::with_capacity(10);
         raw.extend(shape.path_elements(SHAPE_PATH_TOLERANCE));
         let path = Arc::new(raw);
-        let draws = self.draws_mut();
+        let draws = Arc::make_mut(&mut self.draws);
         if let Some(color) = fill {
             draws.push(Draw::Fill {
                 path: Arc::clone(&path),
@@ -366,7 +508,7 @@ impl Scene {
 
     /// Push a shared path clip with no blend mode.
     pub fn push_clip_path(&mut self, fill: Fill, transform: Affine, clip: Arc<BezPath>) {
-        self.draws_mut().push(Draw::Push {
+        Arc::make_mut(&mut self.draws).push(Draw::Push {
             clip,
             fill,
             transform,
@@ -389,7 +531,10 @@ impl Scene {
         transform: Affine,
         clip: Arc<BezPath>,
     ) {
-        self.draws_mut().push(Draw::Push {
+        if blend != BlendMode::default() {
+            self.flags = self.flags.union(SceneFlags::HAS_BACKDROP_BLEND);
+        }
+        Arc::make_mut(&mut self.draws).push(Draw::Push {
             clip,
             fill,
             transform,
@@ -412,7 +557,7 @@ impl Scene {
 
     /// Pop the most recently pushed clip or blend layer.
     pub fn pop_layer(&mut self) {
-        self.draws_mut().push(Draw::Pop);
+        Arc::make_mut(&mut self.draws).push(Draw::Pop);
     }
 
     /// Draw a blurred rounded rectangle clipped to shape.
@@ -425,7 +570,7 @@ impl Scene {
         radius: f64,
         std_dev: f64,
     ) {
-        self.draws_mut().push(Draw::BlurredRect {
+        Arc::make_mut(&mut self.draws).push(Draw::BlurredRect {
             clip: Arc::new(shape_to_path(shape)),
             transform,
             rect,
@@ -467,12 +612,13 @@ impl Scene {
     /// Draw an image brush at its natural pixel dimensions.
     pub fn draw_image(&mut self, image: &ImageBrush, transform: Affine) {
         let rect = Rect::new(0.0, 0.0, f64::from(image.image.width), f64::from(image.image.height));
-        self.fill(Fill::NonZero, transform, Brush::Image(image.clone()), None, &rect);
+        self.fill_rect(Fill::NonZero, transform, Brush::Image(image.clone()), None, rect);
     }
 
     /// Record a symbolic external-texture draw.
     pub fn draw_texture(&mut self, id: u64, rect: Rect, opacity: f32, transform: Affine) {
-        self.draws_mut().push(Draw::Texture {
+        self.flags = self.flags.union(SceneFlags::HAS_TEXTURE);
+        Arc::make_mut(&mut self.draws).push(Draw::Texture {
             id,
             rect,
             opacity,
@@ -489,7 +635,8 @@ impl Scene {
         opacity: f32,
         placement: CompositePlacement,
     ) {
-        self.draws_mut().push(Draw::Filter(Box::new(FilterDraw {
+        self.flags = self.flags.union(SceneFlags::HAS_EFFECTS).union(SceneFlags::HAS_FILTER);
+        Arc::make_mut(&mut self.draws).push(Draw::Filter(Box::new(FilterDraw {
             scene,
             region,
             chain,
@@ -500,7 +647,8 @@ impl Scene {
 
     /// Record one deferred backdrop filter and its child scene.
     pub fn push_backdrop(&mut self, backdrop: PendingBackdrop, children: Scene) {
-        self.draws_mut()
+        self.flags = self.flags.union(SceneFlags::HAS_EFFECTS);
+        Arc::make_mut(&mut self.draws)
             .push(Draw::Backdrop(Box::new(BackdropDraw { backdrop, children })));
     }
 }
@@ -568,7 +716,7 @@ impl DrawGlyphs<'_> {
     /// Finish the run and record its glyphs.
     pub fn draw(self, _fill: Fill, glyphs: impl IntoIterator<Item = Glyph>) {
         let color = self.color.with_alpha(self.color.components[3] * self.alpha);
-        self.scene.draws_mut().push(Draw::Glyphs(Box::new(GlyphRun {
+        Arc::make_mut(&mut self.scene.draws).push(Draw::Glyphs(Box::new(GlyphRun {
             font: self.font,
             size: self.size,
             transform: self.transform,
@@ -707,5 +855,75 @@ mod tests {
             panic!("expected fill");
         };
         assert_eq!(*transform, Affine::translate((6.0, 9.0)));
+    }
+
+    #[test]
+    fn fill_rect_and_stroke_rect_transform_without_path_allocation() {
+        let mut child = Scene::new();
+        let rect = Rect::new(-10.0, -5.0, 10.0, 5.0);
+        child.fill_rect(Fill::NonZero, Affine::translate((1.0, 2.0)), Color::WHITE, None, rect);
+        child.stroke_rect(
+            &Stroke::new(2.0),
+            Affine::translate((3.0, 4.0)),
+            Color::BLACK,
+            None,
+            rect,
+        );
+        let mut parent = Scene::new();
+        parent.append(&child, Some(Affine::translate((5.0, 7.0))));
+        assert!(matches!(
+            parent.draws()[0],
+            Draw::FillRect {
+                rect: r,
+                transform,
+                ..
+            } if r == rect && transform == Affine::translate((6.0, 9.0))
+        ));
+        assert!(matches!(
+            &parent.draws()[1],
+            Draw::StrokeRect(s)
+                if s.rect == rect && s.transform == Affine::translate((8.0, 11.0))
+        ));
+    }
+
+    #[test]
+    fn scene_flags_track_special_draws_across_push_append_and_reset() {
+        let mut plain = Scene::new();
+        plain.fill_rect(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::WHITE,
+            None,
+            Rect::new(0.0, 0.0, 10.0, 10.0),
+        );
+        plain.push_layer(
+            Fill::NonZero,
+            BlendMode::default(),
+            0.5,
+            Affine::IDENTITY,
+            &Rect::new(0.0, 0.0, 10.0, 10.0),
+        );
+        plain.pop_layer();
+        assert_eq!(plain.flags(), SceneFlags::EMPTY);
+
+        let mut blended = Scene::new();
+        blended.push_layer(
+            Fill::NonZero,
+            BlendMode::new(peniko::Mix::Multiply, peniko::Compose::SrcOver),
+            1.0,
+            Affine::IDENTITY,
+            &Rect::new(0.0, 0.0, 10.0, 10.0),
+        );
+        blended.pop_layer();
+        assert!(blended.flags().contains(SceneFlags::HAS_BACKDROP_BLEND));
+        assert!(!blended.flags().intersects(SceneFlags::HAS_EFFECTS));
+
+        plain.append(&blended, None);
+        assert!(plain.flags().contains(SceneFlags::HAS_BACKDROP_BLEND));
+        plain.draw_texture(1, Rect::new(0.0, 0.0, 4.0, 4.0), 1.0, Affine::IDENTITY);
+        assert!(plain.flags().contains(SceneFlags::HAS_TEXTURE));
+
+        plain.reset();
+        assert_eq!(plain.flags(), SceneFlags::EMPTY);
     }
 }

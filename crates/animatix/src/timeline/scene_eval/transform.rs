@@ -20,14 +20,12 @@ impl Timeline {
         parent_transform: kurbo::Affine,
         scene_dimensions: SceneDimensions,
         layout_pos: Option<[f32; 2]>,
-        overrides: Option<&crate::timeline::modifier_runtime::ir::ModifierOverrides>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> NodeTransform {
-        let changed = overrides.is_some_and(|m| {
-            !m.is_empty()
-                && (self.world.geometry(id).projection.is_some()
-                    || self.has_relative_position_binding(id)
-                    || self.world.label(id).is_some_and(|l| m.contains_key(l)))
-        });
+        let changed = !overrides.is_empty()
+            && (self.world.geometry(id).projection.is_some()
+                || self.has_relative_position_binding(id)
+                || overrides.has_entity(&self.world, id));
         let parent_coeffs = parent_transform.as_coeffs();
         let hit = if changed {
             None
@@ -92,18 +90,21 @@ impl Timeline {
         parent_transform: kurbo::Affine,
         scene_dimensions: SceneDimensions,
         layout_position: Option<[f32; 2]>,
-        overrides: Option<&crate::timeline::modifier_runtime::ir::ModifierOverrides>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> NodeTransform {
         use crate::timeline::property_engine::{
             effective_f32_resolved, effective_half_size_resolved, effective_transform,
         };
 
+        let hot = crate::timeline::modifier_runtime::ir::hot_property_ids();
         let node_overrides = overrides
-            .filter(|m| !m.is_empty())
-            .and_then(|m| self.world.label(id).and_then(|l| m.get(l)));
+            .get_by_id(&self.world, id)
+            .filter(|ov| ov.has_any_mask(hot.transform_mask));
         // ── Position: special handling for anchor/binding ──
         let override_position: Option<[f32; 2]> = node_overrides
-            .and_then(|ov| ov.get("at").or_else(|| ov.get("position")))
+            .and_then(|ov| {
+                ov.get_by_id(hot.at, "at").or_else(|| ov.get_by_id(hot.position, "position"))
+            })
             .and_then(|v| match v {
                 Value::Vec2(pos) => Some([pos[0] as f32, pos[1] as f32]),
                 _ => None,
@@ -126,12 +127,13 @@ impl Timeline {
         }
 
         // Shift uses the Vec2 motion-offset track; node overrides take precedence.
-        let motion_offset =
-            if let Some(Value::Vec2(v)) = node_overrides.and_then(|ov| ov.get("shift")) {
-                [v[0] as f32, v[1] as f32]
-            } else {
-                self.world.geometry(id).motion_offset.get(time_ms, [0.0, 0.0])
-            };
+        let motion_offset = if let Some(Value::Vec2(v)) =
+            node_overrides.and_then(|ov| ov.get_by_id(hot.shift, "shift"))
+        {
+            [v[0] as f32, v[1] as f32]
+        } else {
+            self.world.geometry(id).motion_offset.get(time_ms, [0.0, 0.0])
+        };
         // The transform path reads these properties on every node every frame,
         // so their registry entries are resolved once per process instead of
         // hashing the name per read (see `effective_f32_resolved`).
@@ -145,6 +147,7 @@ impl Timeline {
             actor_type,
             node_overrides,
             time_ms,
+            hot.rotation,
             "rotation",
             reads.rotation,
             0.0,
@@ -154,6 +157,7 @@ impl Timeline {
             actor_type,
             node_overrides,
             time_ms,
+            hot.scale,
             "scale",
             reads.scale,
             1.0,
@@ -163,6 +167,7 @@ impl Timeline {
             actor_type,
             node_overrides,
             time_ms,
+            hot.opacity,
             "opacity",
             reads.opacity,
             1.0,
@@ -181,6 +186,7 @@ impl Timeline {
             actor_type,
             node_overrides,
             time_ms,
+            hot.transform,
             "transform",
             reads.transform,
             [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
@@ -273,7 +279,7 @@ impl Timeline {
         if let Some(bounds) = local_bounds {
             let stroke = kurbo::Stroke::new(1.25);
             let debug_color = peniko::Color::from_rgba8(255, 214, 102, 220);
-            scene.stroke(&stroke, *local_transform, debug_color, None, &bounds);
+            scene.stroke_rect(&stroke, *local_transform, debug_color, None, bounds);
         }
 
         local_bounds
@@ -351,14 +357,18 @@ impl Timeline {
     pub fn extract_all_glyphs(&self) -> Vec<TextPath> {
         let mut glyphs = Vec::new();
         for (_, id) in self.world.tracks.iter() {
-            if let Some(text_paths) = self.world.text(id).and_then(|t| t.text_paths.as_ref()) {
-                for (paths, _) in text_paths.keyframes.values() {
-                    for glyph in paths {
+            if let Some(text) = self.world.text(id) {
+                if let Some(text_paths) = text.text_paths.as_ref() {
+                    for (paths, _) in text_paths.keyframes.values() {
+                        for glyph in paths {
+                            glyphs.push(glyph.clone());
+                        }
+                    }
+                    for glyph in &text_paths.default_value {
                         glyphs.push(glyph.clone());
                     }
-                }
-                for glyph in &text_paths.default_value {
-                    glyphs.push(glyph.clone());
+                } else if let Some(static_paths) = text.static_paths.as_ref() {
+                    glyphs.extend(static_paths.iter().cloned());
                 }
             }
         }

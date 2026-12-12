@@ -17,8 +17,13 @@ impl Timeline {
                 }) {
                     return Err("Spatial contact requires a model-space caster");
                 }
-                let (_, p, _) =
-                    self.model_pose_at(plane, t, None).ok_or("Missing receiver plane")?;
+                let (_, p, _) = self
+                    .model_pose_at(
+                        plane,
+                        t,
+                        crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+                    )
+                    .ok_or("Missing receiver plane")?;
                 if p.n[2] < 1. - 1e-7 {
                     return Err("Spatial contact requires an upward-facing horizontal receiver");
                 }
@@ -39,8 +44,8 @@ impl Timeline {
     ) -> Option<(f64, Affine)> {
         let t = frame.time_ms;
         let (_, plane) = self.enclosing_model(receiver)?;
-        let (_, pose, _) = self.model_pose_at(caster, t, Some(frame.overrides))?;
-        let (_, support, _) = self.model_pose_at(plane, t, Some(frame.overrides))?;
+        let (_, pose, _) = self.model_pose_at(caster, t, frame.overrides)?;
+        let (_, support, _) = self.model_pose_at(plane, t, frame.overrides)?;
         if support.n[2] < 1. - 1e-7 {
             let diagnostic=Diagnostic::error(DiagnosticCode::InvalidPropertyValue,DiagnosticPhase::Render,
                 format!("Contact receiver is tilted at {t}ms; spatial contact requires a horizontal support"))
@@ -54,7 +59,7 @@ impl Timeline {
         let mut at = add(pose.o, pose.vector(point));
         let g = self.world.geometry(caster).projection.as_ref()?;
         if implicit && matches!(g.kind, Kind::Sphere | Kind::Cylinder) {
-            let s = self.model_sample(caster, t, Some(frame.overrides))?;
+            let s = self.model_sample(caster, t, frame.overrides)?;
             let radius = f64::from(s.radius);
             at[2] -= if g.kind == Kind::Sphere {
                 radius

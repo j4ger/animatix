@@ -555,7 +555,7 @@ fn vector_track_alignment_resamples_after_outlining_the_same_keyframe_again() {
     track.add_keyframe(0, vec![outline(0.0)], Easing::Linear);
     track.add_keyframe(1000, vec![outline(100.0)], Easing::Linear);
     let mut shape = ShapeTracks {
-        vector_paths: Some(track),
+        vector_paths: Some(Box::new(track)),
         ..Default::default()
     };
     let style = StyleTracks::default();

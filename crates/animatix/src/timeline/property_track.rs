@@ -363,9 +363,6 @@ pub struct PropertyTrack<T> {
     pub(crate) keyframes: Keyframes<T>,
     /// Value used when no keyframes are defined.
     pub(crate) default_value: T,
-    /// Memoization cache for repeated time queries.
-    #[cfg_attr(feature = "serde", serde(skip))]
-    last_evaluated: std::cell::RefCell<Option<(u64, T)>>,
 }
 
 impl<T: Interpolate> Clone for PropertyTrack<T> {
@@ -373,7 +370,6 @@ impl<T: Interpolate> Clone for PropertyTrack<T> {
         Self {
             keyframes: self.keyframes.clone(),
             default_value: self.default_value.clone(),
-            last_evaluated: std::cell::RefCell::new(None),
         }
     }
 }
@@ -384,14 +380,11 @@ impl<T: Interpolate> PropertyTrack<T> {
         Self {
             keyframes: Keyframes::new(),
             default_value,
-            last_evaluated: std::cell::RefCell::new(None),
         }
     }
     /// Insert a keyframe at `time_ms` with `value` and `easing`.
     pub fn add_keyframe(&mut self, time_ms: u64, value: T, easing: Easing) {
         self.keyframes.insert(time_ms, (value, easing));
-        // Invalidate memoization cache when keyframes change
-        *self.last_evaluated.borrow_mut() = None;
     }
     /// Seed a new segment without replacing a key that ends the preceding span.
     pub(crate) fn seed_keyframe(&mut self, time_ms: u64) {
@@ -450,19 +443,10 @@ impl<T: Interpolate> PropertyTrack<T> {
     /// Prune any keyframes strictly after `time_ms`.
     pub fn split_off_after(&mut self, time_ms: u64) {
         self.keyframes.split_off(&(time_ms + 1));
-        *self.last_evaluated.borrow_mut() = None;
     }
     /// Core evaluation logic parameterized by clone strategy.
     fn evaluate_with(&self, time_ms: u64, clone_val: impl Fn(&T) -> T) -> T {
-        // Exact-time queries repeat within a frame; return the memoized value
-        // and clone it according to the caller's strategy.
-        if let Some((cached_time, cached_value)) = self.last_evaluated.borrow().as_ref()
-            && *cached_time == time_ms
-        {
-            return clone_val(cached_value);
-        }
-
-        let result = if let Some((found_time, prev_val, found_val, progress, found_easing)) =
+        if let Some((found_time, prev_val, found_val, progress, found_easing)) =
             self.interpolation_segment(time_ms)
         {
             // An authored endpoint is its exact value, not an arithmetic blend.
@@ -475,25 +459,17 @@ impl<T: Interpolate> PropertyTrack<T> {
                 let eased_progress = apply_easing(progress, *found_easing);
                 prev_val.interpolate(found_val, eased_progress)
             }
-        } else {
-            // No interior segment - use default or boundary value
-            if self.keyframes.is_empty() {
-                clone_val(&self.default_value)
-            } else if let Some(first) = self.keyframes.as_slice().first() {
-                if time_ms <= first.time_ms {
-                    clone_val(&first.payload.0)
-                } else {
-                    let val = self.last_value_with(&clone_val);
-                    *self.last_evaluated.borrow_mut() = Some((time_ms, clone_val(&val)));
-                    return val;
-                }
+        } else if self.keyframes.is_empty() {
+            clone_val(&self.default_value)
+        } else if let Some(first) = self.keyframes.as_slice().first() {
+            if time_ms <= first.time_ms {
+                clone_val(&first.payload.0)
             } else {
-                clone_val(&self.default_value)
+                self.last_value_with(&clone_val)
             }
-        };
-
-        *self.last_evaluated.borrow_mut() = Some((time_ms, clone_val(&result)));
-        result
+        } else {
+            clone_val(&self.default_value)
+        }
     }
     /// Return the value of the most recent keyframe, or the default.
     pub fn last_value(&self) -> T {
@@ -521,10 +497,9 @@ impl<T: Interpolate> PropertyTrack<T> {
         }
     }
 
-    /// Sets the default value and invalidates the memoization cache.
+    /// Sets the default value.
     pub fn set_default_value(&mut self, value: T) {
         self.default_value = value;
-        *self.last_evaluated.borrow_mut() = None;
     }
 
     /// Returns a reference to the default value.
@@ -537,9 +512,8 @@ impl<T: Interpolate> PropertyTrack<T> {
         self.keyframes_raw()
     }
 
-    /// Returns a mutable reference to the keyframes container and invalidates the cache.
+    /// Returns a mutable reference to the keyframes container.
     pub fn keyframes_mut(&mut self) -> &mut Keyframes<T> {
-        *self.last_evaluated.borrow_mut() = None;
         &mut self.keyframes
     }
 }
@@ -679,7 +653,6 @@ mod tests {
         let track: PropertyTrack<NonInterpolatable> = PropertyTrack {
             keyframes,
             default_value: NonInterpolatable(0),
-            last_evaluated: std::cell::RefCell::new(None),
         };
 
         let raw = track.keyframes_raw();

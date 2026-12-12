@@ -480,10 +480,8 @@ impl Timeline {
                     }
                     return Some((space_id, space_key, actor_type, format!("view.{property}")));
                 }
-                let suggestion = best_path_suggestion(
-                    &assignment_target_key(target),
-                    self.world.tracks.keys().map(String::as_str),
-                );
+                let suggestion =
+                    best_path_suggestion(&assignment_target_key(target), self.world.tracks.keys());
                 push_unknown_target_path_diagnostic(
                     diagnostics,
                     assignment_subject,
@@ -733,27 +731,31 @@ impl Timeline {
             .world
             .payload(plan.track_id)
             .unwrap_or(crate::primitives::PrimitivePayload::None);
-        let mut ctx = AssignmentCtx {
-            t_start_ms: plan.t_start_ms,
-            time_ms: plan.time_ms,
-            func_blend_mode: Some(plan.func_blend_mode),
-            label: &plan.target_key,
-            t_end_ms: plan.t_end_ms,
-            easing: plan.easing,
-            instant_delayed: plan.instant_delayed,
-            duration_ms: plan.duration_ms,
-            font_context: self.font_context.as_ref(),
-            text_compiler: &mut self.text_compiler.borrow_mut(),
-            asset_cache: std::sync::Arc::make_mut(&mut self.asset_cache),
-            highlight: self.world.highlight.get_mut(plan.track_id),
-            style: self.world.style.try_get_mut(plan.track_id),
-            caps: plan.caps,
-            geometry: self.world.geometry.try_get_mut(plan.track_id),
-            shape: self.world.shape.get_mut(plan.track_id),
-            text: self.world.text.get_mut(plan.track_id),
-            property_plan: Some(self.world.property_plan.get_mut(plan.track_id)),
-            payload: Some(&mut payload),
-        };
+        let mut ctx =
+            AssignmentCtx {
+                t_start_ms: plan.t_start_ms,
+                time_ms: plan.time_ms,
+                func_blend_mode: Some(plan.func_blend_mode),
+                label: &plan.target_key,
+                t_end_ms: plan.t_end_ms,
+                easing: plan.easing,
+                instant_delayed: plan.instant_delayed,
+                duration_ms: plan.duration_ms,
+                font_context: self.font_context.as_ref(),
+                text_compiler: &mut self.text_compiler.borrow_mut(),
+                asset_cache: std::sync::Arc::make_mut(&mut self.asset_cache),
+                highlight: self.world.highlight.get_mut(plan.track_id),
+                style: self.world.style.try_get_mut(plan.track_id),
+                caps: plan.caps,
+                geometry: self.world.geometry.try_get_mut(plan.track_id),
+                shape: self.world.shape.get_mut(plan.track_id),
+                text: self.world.text.get_mut(plan.track_id),
+                property_plan: Some(self.world.property_plan.get_or_insert_with(
+                    plan.track_id,
+                    crate::timeline::plan::PropertyPlan::default,
+                )),
+                payload: Some(&mut payload),
+            };
         if primitive.handle_assignment(
             property,
             value,
@@ -916,7 +918,7 @@ impl Timeline {
                     &plan.subject,
                 ) {
                     crate::timeline::property_engine::write_extension_property_slot(
-                        self.world.property_plan.get_mut(plan.track_id),
+                        self.world.property_plan_mut(plan.track_id),
                         &ctx,
                         &spec.actor_type,
                         property,

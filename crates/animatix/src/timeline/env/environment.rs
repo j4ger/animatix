@@ -391,7 +391,19 @@ impl Environment {
 
     /// Whether a host value is explicitly retained across isolated scopes.
     pub(crate) fn has_host_global(&self, name: &str) -> bool {
-        self.host_globals.contains_key(name)
+        !self.host_globals.is_empty() && self.host_globals.contains_key(name)
+    }
+
+    /// Whether a host global binds `name` to a `Value::Object`.
+    pub(crate) fn has_object_host_global(&self, name: &str) -> bool {
+        !self.host_globals.is_empty()
+            && matches!(self.host_globals.get(name), Some(Value::Object(..)))
+    }
+
+    /// Whether frame lookup layers are free of `seeded_actors` and `actor_ref_base` overlays.
+    #[inline]
+    pub(crate) fn has_clean_frame_layers(&self) -> bool {
+        self.seeded_actors.is_none() && self.actor_ref_base.is_none()
     }
 
     /// Retain callable and lexical metadata when constructing a frame over a
@@ -555,13 +567,15 @@ impl Environment {
         self.function_context = source.function_context.clone();
         self.evaluation_phase = source.evaluation_phase;
         self.spatial_domain = source.spatial_domain;
-        let globals = self
-            .host_globals
-            .iter()
-            .map(|(name, value)| (name.clone(), value.clone()))
-            .collect::<Vec<_>>();
-        for (name, value) in globals {
-            self.set(&name, value);
+        if !self.host_globals.is_empty() {
+            let globals = self
+                .host_globals
+                .iter()
+                .map(|(name, value)| (name.clone(), value.clone()))
+                .collect::<Vec<_>>();
+            for (name, value) in globals {
+                self.set(&name, value);
+            }
         }
         self.set_runtime_inputs(source.runtime_inputs.clone());
         self.canvas_defaults = source.canvas_defaults.clone();

@@ -157,8 +157,8 @@ fn check_assignment(
         .filter(|ty| symbols.is_effect_type(ty))
         .map(str::to_string);
     if let Some(effect_ty) = effect_ty {
-        if let Some(known_props) = symbols.properties.get(&effect_ty) {
-            if !known_props.iter().any(|p| p == property) {
+        if symbols.has_properties_for(&effect_ty) {
+            if !symbols.has_property(&effect_ty, property) {
                 diagnostics.push(
                     span_diagnostic(
                         DiagnosticSeverity::Info,
@@ -177,8 +177,7 @@ fn check_assignment(
                 );
             }
 
-            let key = (effect_ty.clone(), property.to_string());
-            if let Some(expected_type) = symbols.property_types.get(&key) {
+            if let Some(expected_type) = symbols.property_type(&effect_ty, property) {
                 let actual_type = actual_property_type(expected_type, value, symbols);
                 if !crate::typing::is_subtype(&actual_type, expected_type) {
                     diagnostics.push(type_mismatch_diagnostic(
@@ -367,11 +366,11 @@ fn check_actor_property_assignment(
         return;
     }
     if let Some(ty) = ty
-        && let Some(known_props) = symbols.properties.get(ty)
+        && symbols.has_properties_for(ty)
     {
         let is_relative_gap =
             property == "gap" && !animatix_core::spatial::role_for_type(ty).model_only();
-        if !known_props.iter().any(|p| p == property)
+        if !symbols.has_property(ty, property)
             && !resolved.is_some_and(|info| info.plot_params.iter().any(|p| p == property))
             && !is_relative_gap
         {
@@ -394,8 +393,7 @@ fn check_actor_property_assignment(
             );
         }
 
-        let key = (ty.clone(), property.to_string());
-        if let Some(expected_type) = symbols.property_types.get(&key) {
+        if let Some(expected_type) = symbols.property_type(ty, property) {
             let actual_type = actual_property_type(expected_type, value, symbols);
             if !crate::typing::is_subtype(&actual_type, expected_type) {
                 diagnostics.push(type_mismatch_diagnostic(
@@ -436,7 +434,7 @@ fn direct_assign_expected_type<'a>(
         return default_prop.ty.clone().map(|t| (default_prop.export_name.as_str(), t));
     }
     let prop_name = animatix_core::builtins::value_prop_for_type(ty)?;
-    let expected = symbols.property_types.get(&(ty.to_string(), prop_name.to_string()))?;
+    let expected = symbols.property_type(ty, prop_name)?;
     Some((prop_name, expected.clone()))
 }
 
@@ -460,7 +458,7 @@ fn check_actor_decl(
     let type_range = find_decl_type_range(tokens, source, label, ty);
 
     // Accept local and imported components, including alias.Component.
-    let ty_known = symbols.types.contains(ty)
+    let ty_known = symbols.has_type(ty)
         || symbols.components.contains_key(ty)
         || symbols.resolve_namespaced_component(ty).is_some();
     if !ty_known {
@@ -506,7 +504,7 @@ pub(super) fn check_actor_properties(
     contextual_types: &ContextualTypes,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    if let Some(known_props) = symbols.properties.get(ty) {
+    if symbols.has_properties_for(ty) {
         let (resolved_props, _) = crate::positional::resolve_actor_positional_args(
             ty,
             positional_args,
@@ -526,7 +524,7 @@ pub(super) fn check_actor_properties(
             let (prop_line, prop_col, prop_end_line, prop_end_col) =
                 property_positions(prop, source, line, col, end_col);
             let is_relative_gap = has_relative_placement && prop.name == "gap";
-            if !known_props.contains(&prop.name)
+            if !symbols.has_property(ty, &prop.name)
                 && !plot_params.contains(&prop.name)
                 && !is_relative_gap
             {
@@ -554,11 +552,10 @@ pub(super) fn check_actor_properties(
                 }
             }
 
-            let key = (ty.to_string(), prop.name.clone());
             let expected_type = prop
                 .value_span
                 .and_then(|span| contextual_types.get(&span.start))
-                .or_else(|| symbols.property_types.get(&key))
+                .or_else(|| symbols.property_type(ty, &prop.name))
                 .or_else(|| is_relative_gap.then_some(&typing::Type::Num));
             if let Some(expected_type) = expected_type {
                 let actual_type = actual_property_type(expected_type, &prop.value, symbols);

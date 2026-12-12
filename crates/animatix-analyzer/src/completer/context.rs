@@ -148,9 +148,7 @@ fn enclosing_actor_type(tokens: &[Token], cursor: usize, symbols: &SymbolTable) 
                         )
                     })
                     .find_map(|pair| match (&pair[0].kind, &pair[1].kind) {
-                        (TokenKind::Colon, TokenKind::Ident(name))
-                            if symbols.types.contains(name) =>
-                        {
+                        (TokenKind::Colon, TokenKind::Ident(name)) if symbols.has_type(name) => {
                             Some(name.clone())
                         },
                         _ => None,
@@ -341,7 +339,7 @@ pub(super) fn find_actor_type_before_brace(
     let idx = tokens.iter().position(|t| t.span == brace.span)?;
     for t in tokens[..idx].iter().rev() {
         if let TokenKind::Ident(name) = &t.kind
-            && symbols.types.contains(name)
+            && symbols.has_type(name)
         {
             return Some(name.clone());
         }

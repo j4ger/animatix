@@ -2,7 +2,7 @@ use super::helpers::*;
 use super::*;
 
 fn parse_module(path: &Path, source: &str, file: FileId) -> Result<Vec<Stmt>, ModuleError> {
-    let parsed = crate::parser::parse_impl(source, Some(file));
+    let parsed = crate::parser::parse_impl(source, Some(file), false);
     let mut errors = parsed.errors;
     for issue in parsed.token_issues {
         let (line, column) = crate::token::byte_to_line_col(source, issue.span.start);
@@ -111,7 +111,12 @@ impl ModuleGraph {
     /// Return the extracted symbol table for a registered path, if any.
     pub fn file_symbols(&self, path: &Path) -> Option<crate::symbol_table::SymbolTable> {
         let id = self.file_id_for_path(path)?;
-        self.files.get(&id).map(|module| module.symbols.clone())
+        self.files.get(&id).map(|module| {
+            module
+                .symbols
+                .get_or_init(|| crate::symbol_table::SymbolTable::build(&module.statements))
+                .clone()
+        })
     }
 
     /// Resolve imports for a file and return a merged symbol table containing
@@ -121,49 +126,45 @@ impl ModuleGraph {
     /// become namespaces, direct imports are flattened, and missing imports are
     /// skipped instead of failing the whole workspace.
     pub fn resolve_symbols(&self, path: &Path) -> crate::symbol_table::SymbolTable {
+        let Some(entry_id) = self.file_id_for_path(path) else {
+            return crate::symbol_table::SymbolTable::default();
+        };
         let mut visited = HashSet::new();
-        self.resolve_symbols_inner(path, &mut visited)
+        self.resolve_symbols_by_id(entry_id, &mut visited)
     }
 
-    fn resolve_symbols_inner(
+    fn resolve_symbols_by_id(
         &self,
-        path: &Path,
-        visited: &mut HashSet<PathBuf>,
+        file_id: FileId,
+        visited: &mut HashSet<FileId>,
     ) -> crate::symbol_table::SymbolTable {
-        let mut merged = self.file_symbols(path).unwrap_or_default();
-        if !visited.insert(source_map::normalize_path(path)) {
+        let Some(module) = self.files.get(&file_id) else {
+            return crate::symbol_table::SymbolTable::default();
+        };
+        let mut merged = module
+            .symbols
+            .get_or_init(|| crate::symbol_table::SymbolTable::build(&module.statements))
+            .clone();
+        if !visited.insert(file_id) {
             return merged;
         }
 
-        if let Some(module_path) = self
-            .file_id_for_path(path)
-            .and_then(|id| self.files.get(&id))
-            .map(|module| module.path.clone())
-            && let Some(imports) = self.file_imports(&module_path)
-        {
-            for (import_path, alias) in imports {
-                let import_path = Self::resolve_path(&module_path, import_path);
-                let resolved = self.resolve_symbols_inner(&import_path, visited);
-                if let Some(alias) = alias {
-                    // Aliased import: store only pub exports under the namespace.
-                    // Nested scenes are also exposed as `alias.SceneName`,
-                    // matching the runtime namespace scene registry.
-                    let exported = resolved.exported_namespace();
-                    for (scene_name, info) in &exported.scenes {
-                        merged
-                            .scenes
-                            .entry(format!("{alias}.{scene_name}"))
-                            .or_insert_with(|| info.clone());
-                    }
-                    merged.namespaces.insert(alias.clone(), exported);
-                } else {
-                    // Direct import: merge all symbols (backward-compatible flatten).
-                    merged.merge(&resolved);
+        if let Some(resolved_imports) = &module.resolved_imports {
+            for (import_id, alias) in resolved_imports {
+                let resolved = self.resolve_symbols_by_id(*import_id, visited);
+                merge_resolved_import(&mut merged, alias.as_deref(), &resolved);
+            }
+        } else {
+            for (import_path, alias) in &module.imports {
+                let resolved_path = Self::resolve_path(&module.path, import_path);
+                if let Some(import_id) = self.file_id_for_path(&resolved_path) {
+                    let resolved = self.resolve_symbols_by_id(import_id, visited);
+                    merge_resolved_import(&mut merged, alias.as_deref(), &resolved);
                 }
             }
         }
 
-        visited.remove(&source_map::normalize_path(path));
+        visited.remove(&file_id);
         merged
     }
 
@@ -184,7 +185,7 @@ impl ModuleGraph {
         let id = self.source_id(&key);
         let statements = parse_module(&key, &source, id)?;
         let imports = collect_imports(&statements);
-        let symbols = crate::symbol_table::SymbolTable::build(&statements);
+        let has_scenes = statements.iter().any(|stmt| matches!(stmt, Stmt::Scene { .. }));
         self.paths.insert(key.clone(), id);
         self.files.insert(
             id,
@@ -192,7 +193,9 @@ impl ModuleGraph {
                 path: key,
                 statements,
                 imports,
-                symbols,
+                resolved_imports: None,
+                has_scenes,
+                symbols: std::sync::OnceLock::new(),
             },
         );
         Ok(())
@@ -276,8 +279,34 @@ impl ModuleGraph {
         let key = self.path_key(path)?;
 
         if let Some(&id) = self.paths.get(&key) {
-            let import_ids = self.collect_import_ids(id);
-            return Ok(LoadResult { import_ids });
+            if let Some(module) = self.files.get(&id)
+                && module.resolved_imports.is_some()
+            {
+                let import_ids = self.collect_import_ids(id);
+                return Ok(LoadResult { id, import_ids });
+            }
+            // Module was previously loaded standalone; resolve its imports now.
+            if let Some(imports) = self.files.get(&id).map(|m| m.imports.clone()) {
+                visiting.insert(key.clone());
+                let mut all_import_ids = Vec::new();
+                let mut resolved_imports = Vec::with_capacity(imports.len());
+                for import in &imports {
+                    let import_path = Self::resolve_path(&key, &import.0);
+                    let result = self.load_file(&import_path, visiting)?;
+                    let import_id = result.id;
+                    resolved_imports.push((import_id, import.1.clone()));
+                    all_import_ids.push(import_id);
+                    all_import_ids.extend(result.import_ids);
+                }
+                if let Some(module) = self.files.get_mut(&id) {
+                    module.resolved_imports = Some(resolved_imports);
+                }
+                visiting.remove(&key);
+                return Ok(LoadResult {
+                    id,
+                    import_ids: all_import_ids,
+                });
+            }
         }
 
         if visiting.contains(&key) {
@@ -303,27 +332,30 @@ impl ModuleGraph {
         let statements = parse_module(&key, &source, id)?;
 
         let imports = collect_imports(&statements);
+        let has_scenes = statements.iter().any(|stmt| matches!(stmt, Stmt::Scene { .. }));
 
         self.paths.insert(key.clone(), id);
 
         let mut all_import_ids = Vec::new();
+        let mut resolved_imports = Vec::with_capacity(imports.len());
 
         for import in &imports {
             let import_path = Self::resolve_path(&key, &import.0);
 
             let result = self.load_file(&import_path, visiting)?;
-            let import_id = self
-                .file_id_for_path(&import_path)
-                .ok_or_else(|| ModuleError::FileNotFound(import_path.clone()))?;
+            let import_id = result.id;
+            resolved_imports.push((import_id, import.1.clone()));
             all_import_ids.push(import_id);
             all_import_ids.extend(result.import_ids);
         }
 
         let module = ParsedModule {
             path: key.clone(),
-            statements: statements.clone(),
-            imports: imports.clone(),
-            symbols: crate::symbol_table::SymbolTable::build(&statements),
+            statements,
+            imports,
+            resolved_imports: Some(resolved_imports),
+            has_scenes,
+            symbols: std::sync::OnceLock::new(),
         };
 
         self.files.insert(id, module);
@@ -331,23 +363,17 @@ impl ModuleGraph {
         visiting.remove(&key);
 
         Ok(LoadResult {
+            id,
             import_ids: all_import_ids,
         })
     }
 
     fn collect_import_ids(&self, file_id: FileId) -> Vec<FileId> {
-        if let Some(module) = self.files.get(&file_id) {
-            module
-                .imports
-                .iter()
-                .filter_map(|imp| {
-                    let path = Self::resolve_path(&module.path, &imp.0);
-                    self.file_id_for_path(&path)
-                })
-                .collect()
-        } else {
-            Vec::new()
-        }
+        self.files
+            .get(&file_id)
+            .and_then(|module| module.resolved_imports.as_ref())
+            .map(|edges| edges.iter().map(|(id, _)| *id).collect())
+            .unwrap_or_default()
     }
 
     /// Load an entry file and return all flattened top-level statements.
@@ -448,21 +474,16 @@ impl ModuleGraph {
         // private sibling helpers resolve in the defining lexical scope.
         let mut module_fns = HashMap::new();
         let mut function_modules = HashMap::new();
+        let mut ns_cache = HashMap::new();
         self.collect_module_function_scopes(
             entry_id,
             &mut Vec::new(),
             &mut module_fns,
             &mut function_modules,
+            &mut ns_cache,
         );
-        let mut sourced_statements = Vec::new();
-        self.flatten_module_stmts_with_origin(entry_id, &mut sourced_statements, &mut Vec::new());
-        let scene_paths = sourced_statements
-            .into_iter()
-            .filter_map(|(path, stmt)| match stmt {
-                Stmt::Scene { name, .. } => Some((name, path)),
-                _ => None,
-            })
-            .collect();
+        let mut scene_paths = HashMap::new();
+        self.collect_scene_paths(entry_id, &mut scene_paths, &mut Vec::new());
 
         let entry_scope =
             self.files.get(&entry_id).and_then(|module| function_modules.get(&module.path));
@@ -523,7 +544,7 @@ impl ModuleGraph {
         functions
     }
 
-    fn collect_module_fns_from_stmt(
+    pub(super) fn collect_module_fns_from_stmt(
         stmt: &Stmt,
         definition_path: &Path,
         functions: &mut HashMap<String, FnTemplate>,
@@ -587,251 +608,6 @@ impl ModuleGraph {
         }
     }
 
-    fn collect_module_function_scopes(
-        &self,
-        file_id: FileId,
-        visited: &mut Vec<FileId>,
-        visible: &mut HashMap<String, FnTemplate>,
-        scopes: &mut HashMap<PathBuf, FunctionModule>,
-    ) {
-        if visited.contains(&file_id) {
-            return;
-        }
-        let Some(module) = self.files.get(&file_id) else {
-            return;
-        };
-        visited.push(file_id);
-        for (import_path, alias) in &module.imports {
-            let resolved = Self::resolve_path(&module.path, import_path);
-            if let Some(import_id) = self.file_id_for_path(&resolved) {
-                if alias.is_some() {
-                    let mut hidden = HashMap::new();
-                    self.collect_module_function_scopes(import_id, visited, &mut hidden, scopes);
-                } else {
-                    self.collect_module_function_scopes(import_id, visited, visible, scopes);
-                }
-            }
-        }
-        let local = Self::collect_module_fns_at_path(&module.statements, &module.path);
-        visible.extend(local.clone());
-        scopes.insert(
-            module.path.clone(),
-            FunctionModule {
-                statements: module.statements.clone(),
-                functions: local,
-                visible_functions: self.collect_visible_module_functions(file_id, &mut Vec::new()),
-                namespaces: self.collect_resolved_namespaces(file_id),
-                components: self.collect_function_module_components(file_id, true, &mut Vec::new()),
-            },
-        );
-        visited.pop();
-    }
-
-    /// Collect the component names visible from one source module. Imported
-    /// unaliased components keep their public simple names; aliased imports are
-    /// qualified so private definitions never leak into the caller's scope.
-    fn collect_function_module_components(
-        &self,
-        file_id: FileId,
-        include_private: bool,
-        visited: &mut Vec<FileId>,
-    ) -> HashMap<String, ComponentEntry> {
-        if visited.contains(&file_id) {
-            return HashMap::new();
-        }
-        let Some(module) = self.files.get(&file_id) else {
-            return HashMap::new();
-        };
-        visited.push(file_id);
-        let mut components = HashMap::new();
-        for (import_path, alias) in &module.imports {
-            let resolved = Self::resolve_path(&module.path, import_path);
-            let Some(import_id) = self.file_id_for_path(&resolved) else {
-                continue;
-            };
-            let imported = self.collect_function_module_components(import_id, false, visited);
-            for (name, entry) in imported {
-                let visible_name =
-                    alias.as_ref().map_or(name.clone(), |alias| format!("{alias}::{name}"));
-                components.insert(visible_name, entry);
-            }
-        }
-        for definition in module.statements.iter().filter_map(|stmt| match stmt {
-            Stmt::ComponentDef(definition, _) => Some(definition),
-            _ => None,
-        }) {
-            if !include_private && !definition.is_pub {
-                continue;
-            }
-            let methods = collect_component_functions(definition, &module.path);
-            components.insert(
-                definition.name.clone(),
-                ComponentEntry {
-                    definition: definition.clone(),
-                    source_path: module.path.clone(),
-                    methods,
-                },
-            );
-        }
-        visited.pop();
-        components
-    }
-
-    /// Resolve functions addressable without a namespace from one source file.
-    fn collect_visible_module_functions(
-        &self,
-        file_id: FileId,
-        visited: &mut Vec<FileId>,
-    ) -> HashMap<String, FnTemplate> {
-        if visited.contains(&file_id) {
-            return HashMap::new();
-        }
-        let Some(module) = self.files.get(&file_id) else {
-            return HashMap::new();
-        };
-        visited.push(file_id);
-        let mut visible = HashMap::new();
-        for (import_path, alias) in &module.imports {
-            if alias.is_some() {
-                continue;
-            }
-            let resolved = Self::resolve_path(&module.path, import_path);
-            if let Some(import_id) = self.file_id_for_path(&resolved) {
-                visible.extend(self.collect_visible_module_functions(import_id, visited));
-            }
-        }
-        visible.extend(Self::collect_module_fns_at_path(&module.statements, &module.path));
-        visited.pop();
-        visible
-    }
-
-    fn collect_module_fns_at_path(
-        stmts: &[Stmt],
-        definition_path: &Path,
-    ) -> HashMap<String, FnTemplate> {
-        let mut functions = HashMap::new();
-        for stmt in stmts {
-            Self::collect_module_fns_from_stmt(stmt, definition_path, &mut functions);
-        }
-        functions
-    }
-
-    fn resolve_namespace(&self, file_id: FileId, definition_path: PathBuf) -> Namespace {
-        let Some(module) = self.files.get(&file_id) else {
-            return Namespace {
-                definition_path,
-                ..Namespace::default()
-            };
-        };
-        let namespaces = self.collect_resolved_namespaces(file_id);
-        Namespace {
-            definition_path,
-            exports: resolve_exports(collect_pub_lets(&module.statements), &namespaces),
-            type_exports: collect_pub_type_aliases(&module.statements),
-            component_exports: collect_pub_components(&module.statements),
-            function_exports: Self::collect_module_fns_at_path(&module.statements, &module.path)
-                .into_iter()
-                .filter(|(_, function)| function.is_pub)
-                .collect(),
-            scenes: self.collect_resolved_scenes(file_id),
-            namespaces,
-        }
-    }
-
-    /// Collect nested namespaces for a module's aliased imports.
-    fn collect_resolved_namespaces(&self, file_id: FileId) -> HashMap<String, Namespace> {
-        let mut namespaces = HashMap::new();
-        let Some(module) = self.files.get(&file_id) else {
-            return namespaces;
-        };
-
-        for imp in &module.imports {
-            let Some(alias) = &imp.1 else {
-                continue;
-            };
-            let import_path = Self::resolve_path(&module.path, &imp.0);
-            let Some(sub_id) = self.file_id_for_path(&import_path) else {
-                continue;
-            };
-            namespaces.insert(alias.clone(), self.resolve_namespace(sub_id, import_path));
-        }
-
-        namespaces
-    }
-
-    /// Collect resolved scene data for a module, flattening the module's
-    /// statements and extracting `Stmt::Scene` nodes with their file prelude.
-    fn collect_resolved_scenes(&self, file_id: FileId) -> HashMap<String, SceneData> {
-        let module = match self.files.get(&file_id) {
-            Some(m) => m,
-            None => return HashMap::new(),
-        };
-
-        let mut sourced = Vec::new();
-        let mut visited = Vec::new();
-        self.flatten_module_stmts_with_origin(file_id, &mut sourced, &mut visited);
-        let flat = sourced.iter().map(|(_, stmt)| stmt.clone()).collect::<Vec<_>>();
-
-        let mut scenes = collect_scenes_from_stmts(&flat);
-        let scene_paths = sourced
-            .iter()
-            .filter_map(|(path, stmt)| match stmt {
-                Stmt::Scene { name, .. } => Some((name.clone(), path.clone())),
-                _ => None,
-            })
-            .collect::<HashMap<_, _>>();
-        for (name, scene) in &mut scenes {
-            scene.definition_path =
-                scene_paths.get(name).cloned().unwrap_or_else(|| module.path.clone());
-        }
-
-        // Recursively collect scenes from aliased sub-imports.
-        // These are available as "alias.SceneName" in the parent namespace.
-        for imp in &module.imports {
-            if let Some(alias) = &imp.1 {
-                let import_path = Self::resolve_path(&module.path, &imp.0);
-                if let Some(sub_id) = self.file_id_for_path(&import_path) {
-                    let sub_scenes = self.collect_resolved_scenes(sub_id);
-                    for (name, data) in sub_scenes {
-                        scenes.insert(format!("{}.{}", alias, name), data);
-                    }
-                }
-            }
-        }
-
-        scenes
-    }
-
-    /// Flatten statements while retaining the source module for each statement.
-    fn flatten_module_stmts_with_origin(
-        &self,
-        file_id: FileId,
-        result: &mut Vec<(PathBuf, Stmt)>,
-        visited: &mut Vec<FileId>,
-    ) {
-        if visited.contains(&file_id) {
-            return;
-        }
-        visited.push(file_id);
-        if let Some(module) = self.files.get(&file_id) {
-            for (import_path, alias) in &module.imports {
-                if alias.is_some() {
-                    continue;
-                }
-                let resolved = Self::resolve_path(&module.path, import_path);
-                if let Some(import_id) = self.file_id_for_path(&resolved) {
-                    self.flatten_module_stmts_with_origin(import_id, result, visited);
-                }
-            }
-            for stmt in &module.statements {
-                if let Some(stmt) = strip_imports(stmt) {
-                    result.push((module.path.clone(), stmt));
-                }
-            }
-        }
-        visited.pop();
-    }
-
     /// Inline direct imports with a cycle guard. Aliased imports stay in
     /// their own namespaces.
     fn flatten_module_stmts(
@@ -847,14 +623,11 @@ impl ModuleGraph {
         visited.push(file_id);
 
         if let Some(module) = self.files.get(&file_id) {
-            for imp in &module.imports {
-                if imp.1.is_some() {
+            for (import_id, alias) in module.resolved_imports.as_deref().unwrap_or_default() {
+                if alias.is_some() {
                     continue; // Aliased imports are not flattened
                 }
-                let import_path = Self::resolve_path(&module.path, &imp.0);
-                if let Some(import_id) = self.file_id_for_path(&import_path) {
-                    self.flatten_module_stmts(import_id, entry_id, result, visited);
-                }
+                self.flatten_module_stmts(*import_id, entry_id, result, visited);
             }
 
             for stmt in &module.statements {
@@ -883,11 +656,8 @@ impl ModuleGraph {
         visited.push(file_id);
 
         if let Some(module) = self.files.get(&file_id) {
-            for imp in &module.imports {
-                let import_path = Self::resolve_path(&module.path, &imp.0);
-                if let Some(import_id) = self.file_id_for_path(&import_path) {
-                    self.collect_components_recursive(import_id, entry_id, components, visited)?;
-                }
+            for (import_id, _) in module.resolved_imports.as_deref().unwrap_or_default() {
+                self.collect_components_recursive(*import_id, entry_id, components, visited)?;
             }
 
             for definition in collect_component_defs(&module.statements) {
@@ -916,6 +686,29 @@ impl ModuleGraph {
         }
 
         Ok(())
+    }
+}
+
+fn merge_resolved_import(
+    merged: &mut crate::symbol_table::SymbolTable,
+    alias: Option<&str>,
+    resolved: &crate::symbol_table::SymbolTable,
+) {
+    if let Some(alias) = alias {
+        // Aliased import: store only pub exports under the namespace.
+        // Nested scenes are also exposed as `alias.SceneName`,
+        // matching the runtime namespace scene registry.
+        let exported = resolved.exported_namespace();
+        for (scene_name, info) in &exported.scenes {
+            merged
+                .scenes
+                .entry(format!("{alias}.{scene_name}"))
+                .or_insert_with(|| info.clone());
+        }
+        merged.namespaces.insert(alias.to_string(), exported);
+    } else {
+        // Direct import: merge all symbols (backward-compatible flatten).
+        merged.merge(resolved);
     }
 }
 

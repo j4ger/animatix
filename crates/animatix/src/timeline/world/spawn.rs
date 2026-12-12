@@ -27,13 +27,15 @@ impl World {
     /// is re-derived from `actor_type` and optional components stay cleared
     /// (`docs/ecs.md` §2).
     pub fn spawn_replacing(&mut self, label: &str, actor_type: &str) -> EntityId {
-        let replaced = self.tracks.contains_key(label);
         let id = self.spawn(label, actor_type);
-        if replaced {
-            self.unlink(id);
-        }
+        // Always unlink before resetting stores so `roots` and `is_root` stay
+        // in sync even when `spawn` just added a brand-new entity as a root.
+        self.unlink(id);
         self.ensure_len();
         for_each_store!(reset_stores_at, self, id);
+        if self.pending_shape_bounds.0.get().is_some_and(|(owner, _)| owner == id) {
+            self.pending_shape_bounds.0.set(None);
+        }
         self.apply_identity(id, actor_type);
         // `apply_identity` seeds the optional tiers a fresh `spawn` would;
         // a replacement clears them, so undo those three seeds.
@@ -70,9 +72,7 @@ impl World {
                 // A root-level re-declaration of a nested actor keeps it nested:
                 // `add_node(None)` only records a *new* root, it does not
                 // re-parent. Use `link`/`unlink` to move an entity.
-                if self.hierarchy(child).parent.is_none() && !self.roots.contains(&child) {
-                    self.roots.push(child);
-                }
+                self.push_root(child);
                 self.pending_parents.remove(child_label);
                 self.pending_roots.retain(|label| label != child_label);
             },
@@ -115,7 +115,18 @@ impl World {
             self.hierarchy_mut(parent).remove_child(child);
         }
         self.hierarchy_mut(child).parent = None;
-        self.roots.retain(|id| *id != child);
+        if *self.is_root.get(child) {
+            *self.is_root.get_mut(child) = false;
+            self.roots.retain(|id| *id != child);
+        }
+    }
+
+    /// Record `id` as a root in O(1) if it has no parent and is not already a root.
+    fn push_root(&mut self, id: EntityId) {
+        if self.hierarchy(id).parent.is_none() && !*self.is_root.get(id) {
+            *self.is_root.get_mut(id) = true;
+            self.roots.push(id);
+        }
     }
 
     /// Adopt a freshly created entity into the hierarchy.
@@ -127,9 +138,7 @@ impl World {
         if let Some(index) = self.pending_roots.iter().position(|pending| pending == label) {
             self.pending_roots.remove(index);
         }
-        if self.hierarchy(id).parent.is_none() && !self.roots.contains(&id) {
-            self.roots.push(id);
-        }
+        self.push_root(id);
     }
 
     /// Attach an auto-color slot resolved before the entity existed: `color:
@@ -162,25 +171,25 @@ impl World {
         let pending_roots = std::mem::take(&mut self.pending_roots);
         for label in pending_roots {
             if let Some(id) = self.tracks.get_id(&label) {
-                if self.hierarchy(id).parent.is_none() && !self.roots.contains(&id) {
-                    self.roots.push(id);
-                }
+                self.push_root(id);
             } else {
                 tracing::warn!("root '{label}' dropped: no track was created");
             }
         }
     }
 
-    /// Grow every component store to the entity count.
+    /// Grow every required component store to the entity count. Optional
+    /// sparse stores grow lazily on first write.
     pub(crate) fn ensure_len(&mut self) {
         let len = self.tracks.len();
-        for_each_store!(ensure_store_len, self, len);
+        for_each_required_store!(ensure_store_len, self, len);
     }
 
     /// Drop every entity and component.
     pub fn clear(&mut self) {
         self.tracks.clear();
         for_each_store!(clear_stores, self);
+        self.pending_shape_bounds.0.set(None);
         self.roots.clear();
         self.pending_parents.clear();
         self.pending_auto_color = None;

@@ -208,7 +208,11 @@ pub(crate) fn property_kind_from_value_type(value_type: ValueType) -> PropertyKi
         ValueType::U32 => PropertyKind::U32,
         ValueType::Bool => PropertyKind::Bool,
         ValueType::Vec2 => PropertyKind::Vec2,
-        ValueType::Vec4 | ValueType::Color => PropertyKind::Vec4,
+        ValueType::Vec4 => PropertyKind::Vec4,
+        // Color is semantically distinct from a four-component vector. Keep
+        // the generic track so a color written through the plan samples back
+        // as `PropertyValue::Color` rather than a normalized `Vec4`.
+        ValueType::Color => PropertyKind::Generic,
         ValueType::String => PropertyKind::String,
         ValueType::PointList => PropertyKind::PointList,
         _ => PropertyKind::Generic,
@@ -233,8 +237,8 @@ pub enum DynTrack {
     String(Option<PropertyTrack<String>>),
     /// Point list track.
     PointList(Option<PropertyTrack<Vec<[f32; 2]>>>),
-    /// Generic finite value track.
-    Generic(Option<PropertyTrack<PropertyValue>>),
+    /// Generic finite value track (boxed so `DynTrack` stays small).
+    Generic(Box<Option<PropertyTrack<PropertyValue>>>),
 }
 
 /// Visit the inner track of any `DynTrack` variant.
@@ -252,7 +256,7 @@ macro_rules! with_dyn_track {
             DynTrack::Vec4(__track) => __track.as_ref().map_or($missing, |$track| $body),
             DynTrack::String(__track) => __track.as_ref().map_or($missing, |$track| $body),
             DynTrack::PointList(__track) => __track.as_ref().map_or($missing, |$track| $body),
-            DynTrack::Generic(__track) => __track.as_ref().map_or($missing, |$track| $body),
+            DynTrack::Generic(__track) => (**__track).as_ref().map_or($missing, |$track| $body),
         }
     };
 }
@@ -268,7 +272,7 @@ macro_rules! empty_dyn_track {
             PropertyKind::Vec4 => DynTrack::Vec4(None),
             PropertyKind::String => DynTrack::String(None),
             PropertyKind::PointList => DynTrack::PointList(None),
-            PropertyKind::Generic => DynTrack::Generic(None),
+            PropertyKind::Generic => DynTrack::Generic(Box::new(None)),
         }
     };
 }
@@ -315,7 +319,7 @@ macro_rules! sample_dyn_track {
             DynTrack::PointList(track) => {
                 track.as_ref().map(|track| PropertyValue::PointList(track.evaluate($time_ms)))
             },
-            DynTrack::Generic(track) => track.as_ref().map(|track| track.evaluate($time_ms)),
+            DynTrack::Generic(track) => (**track).as_ref().map(|track| track.evaluate($time_ms)),
         }
     };
 }
@@ -619,22 +623,24 @@ mod tests {
     /// have dedicated storage, so they are never routed through the plan. With
     /// a lazy plan nothing is prebuilt: only a write creates a slot.
     #[test]
-    fn actor_plan_skips_tagged_only_properties() {
+    fn actor_plan_starts_empty_and_slots_are_lazy() {
         let mut plan = PropertyPlan::for_actor(
             &animatix_core::builtins::caps_for_type("Callout").expect("Callout is a built-in"),
             "Callout",
         );
         assert!(plan.is_empty(), "for_actor starts empty; no prebuilt slots");
-        for name in ["legend", "place"] {
-            let id = property_id(name).expect("registered property");
-            assert!(plan.get(id).is_none(), "`{name}` must not get a plan slot");
-        }
+        let place = property_id("place").expect("registered property");
+        assert!(plan.get(place).is_none(), "`place` must not get a plan slot");
         assert!(plan.get(property_id("position").expect("position")).is_none());
 
-        // A write creates exactly the slot it addresses.
+        // A write creates exactly the slot it addresses. `legend` is a tagged
+        // property and now also lives on the plan rather than a separate store.
         let position = property_id("position").expect("position");
         plan.ensure_slot(position, PropertyKind::Vec2);
         assert_eq!(plan.len(), 1, "only the written slot exists");
         assert!(plan.get(position).is_some());
+        let legend = property_id("legend").expect("legend registered");
+        plan.ensure_slot(legend, PropertyKind::Generic);
+        assert!(plan.get(legend).is_some(), "legend gets a plan slot on write");
     }
 }

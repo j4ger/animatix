@@ -153,7 +153,7 @@ pub(crate) fn ensure_vector_reveal_target(
                 && timeline
                     .world
                     .shape(id)
-                    .and_then(|s| s.vector_paths.as_ref())
+                    .and_then(|s| s.vector_paths.as_deref())
                     .map(|t| t.default_value.is_empty() && t.keyframes.is_empty())
                     .unwrap_or(true)
                 && !timeline.world.has_svg_path_content(id)
@@ -185,10 +185,7 @@ pub(super) fn lift_container_and_intermediate_containers(
     if !children.is_empty() {
         if let Some(id) = timeline.world.get_id(&resolved) {
             let style = timeline.world.style.get_mut(id);
-            let meta = timeline
-                .world
-                .meta
-                .get_or_insert_with(id, crate::timeline::world::EntityMeta::default);
+            let meta = timeline.world.meta.get_mut(id);
             let was_hidden = meta.hidden_by_default;
             lift_hidden_by_default(style, meta, t_start_ms, t_end_ms, easing);
             if !was_hidden {

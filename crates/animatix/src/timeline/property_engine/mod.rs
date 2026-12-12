@@ -33,8 +33,8 @@ pub use value::{EnumPropertyValue, PropertyValue};
 // have no in-tree caller today but stay part of the module's internal surface.
 #[allow(unused_imports)]
 pub(crate) use declaration::{
-    write_f32, write_f32_into, write_f32_list_into, write_gradient_into, write_shape_type,
-    write_string_into, write_transform, write_vec2, write_vec4,
+    ensure_plan_for_tagged, write_f32, write_f32_into, write_f32_list_into, write_gradient_into,
+    write_shape_type, write_string_into, write_transform, write_vec2, write_vec4,
 };
 pub(crate) use plan::{parse_extension_property_value, write_extension_property_slot};
 pub(crate) use read::{

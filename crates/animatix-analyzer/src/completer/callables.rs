@@ -409,15 +409,18 @@ pub(crate) fn callable_signature(callable: &CallableDescriptor) -> String {
 }
 
 fn function_names(symbols: &SymbolTable) -> Vec<String> {
-    fn visit(table: &SymbolTable, prefix: &str, names: &mut Vec<String>) {
-        for name in &table.functions {
-            let qualified = if prefix.is_empty() || name.contains("::") {
-                name.clone()
-            } else {
-                format!("{prefix}::{name}")
-            };
-            if !names.contains(&qualified) {
-                names.push(qualified);
+    fn visit(table: &SymbolTable, prefix: &str, seen: &mut std::collections::HashSet<String>) {
+        if prefix.is_empty() {
+            for name in table.all_functions() {
+                seen.insert(name.to_string());
+            }
+        } else {
+            for name in table.user_functions() {
+                if name.contains("::") {
+                    seen.insert(name.clone());
+                } else {
+                    seen.insert(format!("{prefix}::{name}"));
+                }
             }
         }
         for (namespace, nested) in &table.namespaces {
@@ -426,11 +429,12 @@ fn function_names(symbols: &SymbolTable) -> Vec<String> {
             } else {
                 format!("{prefix}::{namespace}")
             };
-            visit(nested, &next, names);
+            visit(nested, &next, seen);
         }
     }
-    let mut names = Vec::new();
-    visit(symbols, "", &mut names);
+    let mut seen = std::collections::HashSet::new();
+    visit(symbols, "", &mut seen);
+    let mut names: Vec<String> = seen.into_iter().collect();
     names.sort();
     names
 }

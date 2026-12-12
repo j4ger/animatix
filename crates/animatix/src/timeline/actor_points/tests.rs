@@ -1,5 +1,5 @@
-use super::{ActorPoint, SceneAnchor, Value};
-use crate::timeline::{SceneDimensions, Timeline};
+use super::{ActorPoint, SceneAnchor};
+use crate::timeline::{SceneDimensions, Timeline, Value};
 
 #[test]
 fn bound_static_point_is_folded_and_rebuilt_after_an_edit() {
@@ -22,14 +22,21 @@ fn bound_static_point_is_folded_and_rebuilt_after_an_edit() {
     let id = timeline.world.get_id("marker").unwrap();
     let key = (id, ActorPoint::Bounds(SceneAnchor::Right));
     let folded = timeline.eval_caches.fixed_actor_points.borrow()[&key].unwrap().position;
-    let overrides = Default::default();
-    let frame = Timeline::point_query_frame(100, SceneDimensions::default(), &overrides);
+    let frame = Timeline::point_query_frame(
+        100,
+        SceneDimensions::default(),
+        crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+    );
     assert_eq!(timeline.actor_point(id, key.1, &frame, true), Some(folded));
     assert_eq!(folded, timeline.sample_actor_point(id, key.1, &frame, true));
 
-    let overrides =
+    let overrides: std::collections::HashMap<String, std::collections::HashMap<String, Value>> =
         [("marker".to_owned(), [("at".to_owned(), Value::Vec2([30.0, 0.0]))].into())].into();
-    let override_frame = Timeline::point_query_frame(100, SceneDimensions::default(), &overrides);
+    let override_frame = Timeline::point_query_frame(
+        100,
+        SceneDimensions::default(),
+        crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&overrides),
+    );
     let shifted = timeline.sample_actor_point(id, key.1, &override_frame, true);
     assert_ne!(folded, shifted);
     assert_eq!(timeline.actor_point(id, key.1, &override_frame, true), Some(shifted));
@@ -61,10 +68,10 @@ fn viewport_bound_ancestor_prevents_folding() {
     let id = timeline.world.get_id("marker").unwrap();
     let point = ActorPoint::Origin;
     assert!(timeline.eval_caches.fixed_actor_points.borrow()[&(id, point)].is_none());
-    let overrides = Default::default();
+    let overrides = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
     let sample = |width| {
         let frame =
-            Timeline::point_query_frame(0, SceneDimensions { width, height: 100 }, &overrides);
+            Timeline::point_query_frame(0, SceneDimensions { width, height: 100 }, overrides);
         timeline.actor_point(id, point, &frame, true).unwrap()
     };
     assert_eq!(sample(200) - sample(100), kurbo::Vec2::new(50.0, 0.0));
@@ -94,9 +101,9 @@ fn anchor_center_is_zero_extent_in_canvas_and_projected_through_model_spaces() {
     );
     let timeline = report.output;
     let center = ActorPoint::Bounds(SceneAnchor::Center);
-    let overrides = Default::default();
+    let overrides = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
     let at_time =
-        |time_ms| Timeline::point_query_frame(time_ms, SceneDimensions::default(), &overrides);
+        |time_ms| Timeline::point_query_frame(time_ms, SceneDimensions::default(), overrides);
     let canvas_tip = timeline.world.get_id("canvas_tip").unwrap();
     let model_tip = timeline.world.get_id("model_tip").unwrap();
     let surface_tip = timeline.world.get_id("surface_tip").unwrap();

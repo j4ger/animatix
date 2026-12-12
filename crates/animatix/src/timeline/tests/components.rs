@@ -305,16 +305,14 @@ fn every_entity_has_required_components() {
     for (label, id) in world.tracks.iter() {
         let required: Vec<(&str, bool)> = vec![
             ("hierarchy", world.hierarchy.try_get(id).is_some()),
-            ("tagged_tracks", world.tagged_tracks.try_get(id).is_some()),
             ("actor_types", world.actor_types.try_get(id).is_some()),
             ("caps", world.caps.try_get(id).is_some()),
             ("behavior", world.behavior.try_get(id).is_some()),
+            ("meta", world.meta.try_get(id).is_some()),
             ("shape_memos", world.shape_memos.try_get(id).is_some()),
-            ("pending_shape_bounds", world.pending_shape_bounds.try_get(id).is_some()),
-            ("bounds_slots", world.bounds_slots.try_get(id).is_some()),
+            ("is_root", world.is_root.try_get(id).is_some()),
             ("style", world.style.try_get(id).is_some()),
             ("geometry", world.geometry.try_get(id).is_some()),
-            ("property_plan", world.property_plan.try_get(id).is_some()),
         ];
         let missing: Vec<&str> =
             required.iter().filter(|(_, ok)| !ok).map(|(name, _)| *name).collect();
@@ -330,13 +328,13 @@ fn every_entity_has_required_components() {
     timeline.world_mut().spawn_replacing("b", "Graph");
     let world = timeline.world();
     let b = world.get_id("b").expect("b still exists");
-    assert!(world.property_plan.try_get(b).is_some());
+    assert!(world.property_plan(b).is_empty(), "sparse plan resets to the default");
     assert!(world.geometry.try_get(b).is_some());
 }
 
 // `World::spawn_replacing` must reset every authored-data required store
-// (`docs/ecs.md` §2.1): `tagged_tracks` once survived a replacement because
-// no test pinned its reset. The memo stores (`shape_memos`,
+// (`docs/ecs.md` §2.1): `property_plan` once survived a replacement because
+// it was a required store no test pinned its reset on. The memo stores (`shape_memos`,
 // `pending_shape_bounds` is reset here, `shape_memos` has private fields and
 // is covered by the presence invariant above) hold no authored state.
 #[test]
@@ -350,12 +348,7 @@ fn spawn_replacing_resets_every_authored_required_store() {
 
     // Dirty every required store that holds authored state.
     timeline.world_mut().link(parent, id);
-    timeline.world_mut().set_bounds_slot(id, 7);
-    timeline
-        .world_mut()
-        .pending_shape_bounds
-        .get_mut(id)
-        .set(Some(Some(kurbo::Rect::ZERO)));
+    timeline.world_mut().offer_shape_command_bounds(id, Some(kurbo::Rect::ZERO));
     {
         let world = timeline.world_mut();
         world.ensure_highlight(id).highlight_color = Some({
@@ -363,13 +356,12 @@ fn spawn_replacing_resets_every_authored_required_store() {
             track.add_keyframe(0, [1.0, 0.0, 0.0, 1.0], Easing::Linear);
             track
         });
-        world.tagged_tracks_mut(id).insert("legend".to_string(), None);
         world.style_mut(id).color = Some(PropertyTrack::new([0.0, 0.0, 0.0, 1.0]));
         world.geometry_mut(id).position = Some(PropertyTrack::new([1.0, 2.0]));
         world.ensure_text(id).text_content = Some(PropertyTrack::new("hi".to_string()));
         world.ensure_shape(id).shape_type =
             Some(PropertyTrack::new(crate::timeline::ShapeType::Rect));
-        *world.property_plan.get_mut(id) = PropertyPlan::new(vec![PropertySlot {
+        *world.property_plan_mut(id) = PropertyPlan::new(vec![PropertySlot {
             id: animatix_core::property::PropertyId(0),
             kind: PropertyKind::F32,
             track: DynTrack::empty(PropertyKind::F32),
@@ -377,32 +369,20 @@ fn spawn_replacing_resets_every_authored_required_store() {
         world.set_local_bounds(id, kurbo::Rect::new(-10.0, -10.0, 10.0, 10.0));
     }
 
-    // The bounds slot is stamped lazily by `EvalCaches::ensure_bounds_registry`
-    // (a fresh spawn reads `0`), so pin "back to fresh-spawn state", not a
-    // sentinel value.
-    let fresh = timeline.spawn_entity("fresh", "Rect");
     timeline.world_mut().spawn_replacing("card", "Ellipse");
 
     let world = timeline.world();
     assert_eq!(world.actor_type(id), "Ellipse");
     assert_eq!(world.hierarchy(parent).children, Vec::new(), "unlink ran first");
     assert!(world.hierarchy(id).parent.is_none(), "hierarchy resets");
-    assert_eq!(
-        world.bounds_slot(id),
-        world.bounds_slot(fresh),
-        "bounds slot resets to unstamped state"
-    );
-    assert!(
-        world.pending_shape_bounds.get(id).get().is_none(),
-        "pending bounds handoff resets"
-    );
+    assert!(world.pending_shape_bounds.0.get().is_none(), "pending bounds handoff resets");
     assert!(world.highlight(id).is_none(), "highlight(target: resets)");
-    assert!(world.tagged_tracks(id).is_empty(), "tagged tracks reset");
+    assert!(world.property_plan.get(id).is_none(), "sparse property plan reset");
     assert!(world.style.get(id).color.is_none(), "style resets");
     assert!(world.geometry.get(id).position.is_none(), "geometry resets");
     assert!(world.text(id).is_none(), "text resets");
     assert!(world.shape(id).is_none(), "shape resets");
-    assert!(world.property_plan.get(id).is_empty(), "property plan resets");
+    assert!(world.property_plan(id).is_empty(), "property plan reads the default");
     assert!(world.local_bounds(id).is_none(), "local bounds resets");
 }
 
@@ -499,4 +479,172 @@ box: Rect, size: (100, 100), at: (200, 200), idle: "breath"
 
     let s3000 = geometry.scale.get(3000, 1.0);
     assert!((s3000 - 1.0).abs() < 1e-4, "s3000 was {s3000}");
+}
+
+#[test]
+fn recycle_shape_commands_ignores_non_shapes_and_uninitialized_slots() {
+    let timeline = build_output(
+        r#"
+#0s
+label: Text, text: "hello", at: (100, 100)
+box: Rect, size: (80, 40), at: (200, 100)
+"#,
+    );
+    let _ = timeline.evaluate(
+        0.0,
+        crate::timeline::SceneDimensions {
+            width: 640,
+            height: 360,
+        },
+    );
+    let text_id = timeline.world().get_id("label").expect("text id");
+    let rect_id = timeline.world().get_id("box").expect("rect id");
+
+    // Non-shapes never allocate a boxed ShapeCommandMemo even if recycle is called directly.
+    timeline.world().recycle_shape_commands(
+        text_id,
+        vec![crate::primitives::RenderCommand::Paths { paths: Vec::new() }],
+    );
+    assert!(
+        timeline.world().shape_memos.get(text_id).0.borrow().is_none(),
+        "non-shape must not allocate or retain a shape command memo"
+    );
+    assert!(
+        timeline.world().shape_memos.get(rect_id).0.borrow().is_some(),
+        "evaluated shape must populate its lazy command memo"
+    );
+
+    // Cloning World resets shape command memos instead of cloning cached RenderCommands.
+    let cloned_world = timeline.world().clone();
+    assert!(
+        cloned_world.shape_memos.get(rect_id).0.borrow().is_none(),
+        "World::clone must reset shape_memos to None"
+    );
+}
+
+#[test]
+fn timeline_clone_resets_caches_and_pools() {
+    let mut timeline = build_output(
+        r#"
+#0s
+row: Row, at: (320, 180) {
+    a: Rect, size: (40, 40)
+    b: Rect, size: (40, 40)
+}
+always { a.opacity = 1.0 }
+"#,
+    );
+    timeline.plot_path_cache.insert(42, Vec::new());
+    let _ = timeline.evaluate(
+        0.0,
+        crate::timeline::SceneDimensions {
+            width: 640,
+            height: 360,
+        },
+    );
+    let row_id = timeline.world().get_id("row").expect("row id");
+    let _ = timeline.layout_children_for(row_id);
+
+    assert!(!timeline.layout_children_cache.borrow().is_empty());
+    assert!(timeline.env_pool.borrow().is_some());
+    assert!(!timeline.plot_path_cache.is_empty());
+
+    let cloned = timeline.clone();
+    assert!(
+        cloned.layout_children_cache.borrow().is_empty(),
+        "Timeline::clone must reset layout_children_cache"
+    );
+    assert!(cloned.env_pool.borrow().is_none(), "Timeline::clone must reset env_pool");
+    assert!(cloned.plot_path_cache.is_empty(), "Timeline::clone must reset plot_path_cache");
+}
+
+#[test]
+fn vector_paths_memo_hits_at_t_zero() {
+    let timeline = build_output(
+        r#"
+#0s
+box: Rect, size: (80, 40), at: (100, 100)
+"#,
+    );
+    let id = timeline.world().get_id("box").expect("box id");
+    let shape = timeline.world().shape(id).expect("shape component");
+    let style = timeline.world().style(id);
+    let epoch = timeline.world().shape_epoch();
+
+    let first = shape.evaluate_vector_paths(style, 0, epoch);
+    let second = shape.evaluate_vector_paths(style, 0, epoch);
+    assert!(
+        std::sync::Arc::ptr_eq(&first, &second),
+        "t == 0 (equal to last keyframe) must hit vector_paths_memo"
+    );
+
+    let empty_shape = crate::timeline::animation_track::ShapeTracks::default();
+    let e1 = empty_shape.evaluate_vector_paths(style, 0, epoch);
+    let e2 = empty_shape.evaluate_vector_paths(style, 0, epoch);
+    assert!(
+        std::sync::Arc::ptr_eq(&e1, &e2),
+        "absent vector_paths must share the static empty Arc"
+    );
+}
+
+#[test]
+fn static_text_skips_redundant_text_paths_copy() {
+    let timeline = build_output(
+        r#"
+#0s
+title: Text, text: "Hello World", at: (320, 180)
+"#,
+    );
+    let id = timeline.world().get_id("title").expect("title id");
+    let text = timeline.world().text(id).expect("text component");
+    let style = timeline.world().style(id);
+
+    assert!(text.static_paths.is_some(), "static centered text must cache static_paths");
+    assert!(
+        text.text_paths.is_none(),
+        "static centered text must skip redundant deep copy into text_paths"
+    );
+    assert!(
+        !text.evaluate_paths(style, 0).is_empty(),
+        "evaluate_paths must fall back cleanly to static_paths"
+    );
+    assert!(
+        !timeline.extract_all_glyphs().is_empty(),
+        "extract_all_glyphs must fall back cleanly to static_paths"
+    );
+}
+
+#[test]
+fn invalidate_frame_cache_resets_lazy_flags_without_eager_scan() {
+    let timeline = build_output(
+        r#"
+#0s
+card: Rect, size: (100, 60), at: (200, 180), blend: "multiply", camera_follow: false
+camera.zoom = 1.5
+"#,
+    );
+    assert!(timeline.is_blend_used());
+    assert!(timeline.is_camera_used());
+    assert!(timeline.is_camera_exempt_present());
+
+    timeline.invalidate_frame_cache();
+    assert_eq!(
+        timeline.eval_caches.blend_used.get(),
+        None,
+        "invalidate_frame_cache must reset blend_used lazily without scanning"
+    );
+    assert_eq!(
+        timeline.eval_caches.camera_used.get(),
+        None,
+        "invalidate_frame_cache must reset camera_used lazily without scanning"
+    );
+    assert_eq!(
+        timeline.eval_caches.camera_exempt_present.get(),
+        None,
+        "invalidate_frame_cache must reset camera_exempt_present lazily without scanning"
+    );
+
+    assert!(timeline.is_blend_used());
+    assert!(timeline.is_camera_used());
+    assert!(timeline.is_camera_exempt_present());
 }

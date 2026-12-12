@@ -4,7 +4,6 @@ use std::cell::RefCell;
 
 use kurbo::{Affine, Point, Rect, Vec2};
 
-use crate::timeline::modifier_runtime::ir::ModifierOverrides;
 use crate::timeline::position::resolve_bound_position;
 use crate::timeline::property_engine::effective_half_size_resolved;
 use crate::timeline::property_registry::transform_property_reads;
@@ -76,7 +75,7 @@ impl Timeline {
         parent_transform: Affine,
         own_linear: Affine,
         scene_dimensions: SceneDimensions,
-        overrides: Option<&ModifierOverrides>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> [f32; 2] {
         // Per docs/spec.md §"Scene Camera", root actors receive `root_camera_affine` as
         // `parent_transform`, which composes outside the root and must not be inverted
@@ -176,7 +175,7 @@ impl Timeline {
         parent_transform: Affine,
         own_linear: Affine,
         scene_dimensions: SceneDimensions,
-        overrides: Option<&ModifierOverrides>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> [f32; 2] {
         match binding {
             PositionBinding::RelativeTo {
@@ -218,7 +217,7 @@ impl Timeline {
         parent_transform: Affine,
         own_linear: Affine,
         scene_dimensions: SceneDimensions,
-        overrides: Option<&ModifierOverrides>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> [f32; 2] {
         if target == id || !self.world.exists(target) {
             return [0.0, 0.0];
@@ -282,12 +281,10 @@ impl Timeline {
         target: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: Option<&ModifierOverrides>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Option<Rect> {
         let _guard = VisitedGuard::try_enter(target)?;
-        let empty = ModifierOverrides::default();
-        let ov = overrides.unwrap_or(&empty);
-        let frame = Self::point_query_frame(time_ms, scene_dimensions, ov);
+        let frame = Self::point_query_frame(time_ms, scene_dimensions, overrides);
         let (pose, _) = self.actor_point_pose(target, &frame, false);
         Some(self.entity_world_bounds_at_transform(
             target,
@@ -304,7 +301,7 @@ impl Timeline {
         world_transform: Affine,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: Option<&ModifierOverrides>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Rect {
         if let Some(bounds) = self.spatial_bounds(id, time_ms, world_transform, overrides) {
             return bounds;
@@ -401,7 +398,7 @@ impl Timeline {
         &self,
         id: EntityId,
         time_ms: u64,
-        overrides: Option<&ModifierOverrides>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Rect {
         if let Some(shape) = self.world.shape(id)
             && matches!(
@@ -420,9 +417,7 @@ impl Timeline {
         }
 
         let geometry = self.world.geometry(id);
-        let node_overrides = overrides
-            .filter(|m| !m.is_empty())
-            .and_then(|m| self.world.label(id).and_then(|l| m.get(l)));
+        let node_overrides = overrides.get_by_id(&self.world, id);
         let half_size = if geometry.size.is_none()
             && node_overrides.is_none()
             && let Some(layout_half) = geometry.layout_size_get(time_ms)

@@ -16,6 +16,7 @@ impl Timeline {
         if !self.solo_scan_needed() {
             return crate::timeline::SoloState::default();
         }
+        let solo_id = crate::timeline::property_registry::property_id("solo");
         let mut soloed: Option<std::collections::HashSet<EntityId>> = None;
         for (_, id) in self.world.tracks.iter() {
             // `visible: false` wins: an explicitly hidden actor is not soloed
@@ -24,7 +25,7 @@ impl Timeline {
             if !self.world.meta(id).visible {
                 continue;
             }
-            if !self.track_declares_solo(id, time_ms) {
+            if !self.track_declares_solo_resolved(id, solo_id, time_ms) {
                 continue;
             }
             soloed.get_or_insert_with(std::collections::HashSet::new).insert(id);
@@ -69,28 +70,31 @@ impl Timeline {
         if let Some(needed) = self.eval_caches.solo_scan_needed.get() {
             return needed;
         }
-        let always_writes_solo = self.modifiers.iter().any(|stmt| {
-            matches!(
-                stmt,
-                crate::ast::Stmt::Assignment { property, .. } if property == "solo"
-            )
-        });
-        let needed = always_writes_solo
-            || self.world.tracks.iter().any(|(_, id)| self.track_declares_solo(id, 0));
+        let solo_id = crate::timeline::property_registry::property_id("solo");
+        let needed = self.modifiers_write_solo
+            || self
+                .world
+                .tracks
+                .iter()
+                .any(|(_, id)| self.track_declares_solo_resolved(id, solo_id, 0));
         self.eval_caches.solo_scan_needed.set(Some(needed));
         needed
     }
 
-    /// The raw flag read, without the visibility rule: the scan asks whether
-    /// the flag is declared at all, independent of `visible`.
-    pub(crate) fn track_declares_solo(&self, id: EntityId, time_ms: u64) -> bool {
-        matches!(
-            self.world.read_property_value(
-                id,
-                crate::timeline::property_registry::ActorField::Tagged("solo"),
-                time_ms
-            ),
-            Some(crate::timeline::PropertyValue::Bool(true))
-        )
+    /// Inspect `property_plan` directly without building a full `TrackFields`
+    /// bundle or re-hashing `"solo"` per entity.
+    fn track_declares_solo_resolved(
+        &self,
+        id: EntityId,
+        solo_id: Option<animatix_core::property::PropertyId>,
+        time_ms: u64,
+    ) -> bool {
+        if let Some(prop_id) = solo_id
+            && let Some(slot) = self.world.property_plan(id).get(prop_id)
+            && let Some(value) = slot.track.sample(time_ms)
+        {
+            return matches!(value, crate::timeline::PropertyValue::Bool(true));
+        }
+        false
     }
 }

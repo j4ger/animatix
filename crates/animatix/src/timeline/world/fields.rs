@@ -10,7 +10,7 @@ use crate::timeline::animation_track::{
 };
 use crate::timeline::plan::PropertyPlan;
 use crate::timeline::property_engine::PropertyValue;
-use crate::timeline::property_track::PropertyTrack;
+use crate::timeline::property_track::{PropertyTrack, TrackSlotMut};
 
 use super::{EntityId, World};
 
@@ -26,8 +26,6 @@ pub struct TrackFields<'a> {
     pub text: Option<&'a TextTracks>,
     /// Equation-fragment highlight tier.
     pub highlight: Option<&'a HighlightTracks>,
-    /// Tagged union tracks keyed by property name.
-    pub tagged_tracks: Option<&'a super::TaggedTracksComponent>,
     /// Image payload.
     pub image_payload: Option<&'a ImagePayload>,
     /// SVG payload.
@@ -52,8 +50,6 @@ pub struct TrackFieldsMut<'a> {
     pub text: Option<&'a mut TextTracks>,
     /// Highlight tier.
     pub highlight: Option<&'a mut HighlightTracks>,
-    /// Tagged union tracks.
-    pub tagged_tracks: Option<&'a mut super::TaggedTracksComponent>,
     /// Image payload.
     pub image_payload: Option<&'a mut ImagePayload>,
     /// Actor label (diagnostics).
@@ -76,12 +72,11 @@ impl World {
             shape: self.shape.get(id),
             text: self.text.get(id),
             highlight: self.highlight.get(id),
-            tagged_tracks: self.tagged_tracks.try_get(id),
             image_payload: self.image_payload.get(id),
             svg_payload: self.svg_payload.get(id),
             label: self.label(id).unwrap_or(""),
             caps: self.caps(id),
-            property_plan: self.property_plan.try_get(id),
+            property_plan: Some(self.property_plan(id)),
         })
     }
 
@@ -98,11 +93,10 @@ impl World {
             shape: self.shape.get_mut(id),
             text: self.text.get_mut(id),
             highlight: self.highlight.get_mut(id),
-            tagged_tracks: self.tagged_tracks.try_get_mut(id),
             image_payload: self.image_payload.get_mut(id),
             label,
             caps,
-            property_plan: self.property_plan.try_get_mut(id),
+            property_plan: self.property_plan.get_mut(id),
         })
     }
 }
@@ -167,14 +161,14 @@ impl<'a> TrackFields<'a> {
             StrokeProgress => TrackFieldRef::F32(self.style?.stroke_progress.as_deref()),
             FillOpacity => TrackFieldRef::F32(self.style?.fill_opacity.as_deref()),
             ShapeType => TrackFieldRef::ShapeType(self.shape?.shape_type.as_ref()),
-            LineFrom => TrackFieldRef::Vec2(self.shape?.line_from.as_ref()),
-            LineTo => TrackFieldRef::Vec2(self.shape?.line_to.as_ref()),
-            HeadSize => TrackFieldRef::F32(self.shape?.head_size.as_ref()),
+            LineFrom => TrackFieldRef::Vec2(self.shape?.line_from.as_deref()),
+            LineTo => TrackFieldRef::Vec2(self.shape?.line_to.as_deref()),
+            HeadSize => TrackFieldRef::F32(self.shape?.head_size.as_deref()),
             LineCap => TrackFieldRef::U32(self.style?.line_cap.as_deref()),
             LineJoin => TrackFieldRef::U32(self.style?.line_join.as_deref()),
-            ArcAngles => TrackFieldRef::Vec2(self.shape?.arc_angles.as_ref()),
-            CornerRadius => TrackFieldRef::F32(self.shape?.corner_radius.as_ref()),
-            Points => TrackFieldRef::PointList(self.shape?.points.as_ref()),
+            ArcAngles => TrackFieldRef::Vec2(self.shape?.arc_angles.as_deref()),
+            CornerRadius => TrackFieldRef::F32(self.shape?.corner_radius.as_deref()),
+            Points => TrackFieldRef::PointList(self.shape?.points.as_deref()),
             DashPattern => TrackFieldRef::F32List(self.style?.dash_pattern.as_deref()),
             FillGradient => TrackFieldRef::Gradient(self.style?.fill_gradient.as_deref()),
             StrokeGradient => TrackFieldRef::Gradient(self.style?.stroke_gradient.as_deref()),
@@ -182,7 +176,7 @@ impl<'a> TrackFields<'a> {
             GradientSpace => TrackFieldRef::String(self.style?.gradient_space.as_deref()),
             DashOffset => TrackFieldRef::F32(self.style?.dash_offset.as_deref()),
             Blend => TrackFieldRef::String(self.style?.blend.as_deref()),
-            Commands => TrackFieldRef::CommandList(self.shape?.commands.as_ref()),
+            Commands => TrackFieldRef::CommandList(self.shape?.commands.as_deref()),
             TextContent => TrackFieldRef::String(self.text?.text_content.as_ref()),
             TextMaxWidth => TrackFieldRef::F32(self.text?.text_max_width.as_deref()),
             TextAlign => TrackFieldRef::String(self.text?.text_align.as_deref()),
@@ -215,18 +209,15 @@ impl<'a> TrackFields<'a> {
             CalloutPlace => TrackFieldRef::CalloutPlace(self.geometry?.callout_place.as_deref()),
             CalloutStandoff => TrackFieldRef::F32(self.geometry?.callout_standoff.as_deref()),
             CalloutToOffset => TrackFieldRef::Vec2(self.geometry?.callout_to_offset.as_deref()),
-            VectorPaths => TrackFieldRef::VectorPaths(self.shape?.vector_paths.as_ref()),
+            VectorPaths => TrackFieldRef::VectorPaths(self.shape?.vector_paths.as_deref()),
             TextPaths => TrackFieldRef::TextPaths(self.text?.text_paths.as_ref()),
             ImageData => return self.image_payload.map(|p| TrackFieldRef::Image(p.image.as_ref())),
             PositionBinding => {
                 TrackFieldRef::PositionBinding(self.geometry?.position_binding.as_deref())
             },
-            Tagged(name) => {
-                return self
-                    .tagged_tracks?
-                    .get(name)
-                    .map(|slot| TrackFieldRef::Tagged(name, slot.as_ref()));
-            },
+            // Registered tagged properties (`legend`, extension tags) live in
+            // the property plan; unregistered names have no tier storage.
+            Tagged(_) => return None,
             AudioVolume => TrackFieldRef::F32(self.geometry?.volume.as_deref()),
             SvgPaths | AudioSource | PositionBindingGroup | VectorShapeGroup | PlotDomainGroup
             | ContainerLayoutGroup | NoStorage => return None,
@@ -242,13 +233,9 @@ impl<'a> TrackFieldsMut<'a> {
     ) -> Option<crate::timeline::dispatch::TrackFieldMut<'_>> {
         use crate::timeline::dispatch::TrackFieldMut;
         use crate::timeline::property_registry::ActorField;
-        use crate::timeline::property_track::TrackSlotMut;
-        if let ActorField::Tagged(name) = field {
-            let tracks = self.tagged_tracks.as_mut()?;
-            return Some(TrackFieldMut::Tagged(
-                name,
-                TrackSlotMut::Inline(tracks.entry(name.to_string()).or_default()),
-            ));
+        if let ActorField::Tagged(_) = field {
+            // Registered tagged properties live in the property plan.
+            return None;
         }
         use ActorField::*;
         Some(match field {
@@ -302,24 +289,24 @@ impl<'a> TrackFieldsMut<'a> {
                 TrackFieldMut::ShapeType(TrackSlotMut::Inline(&mut self.shape.as_mut()?.shape_type))
             },
             LineFrom => {
-                TrackFieldMut::Vec2(TrackSlotMut::Inline(&mut self.shape.as_mut()?.line_from))
+                TrackFieldMut::Vec2(TrackSlotMut::Boxed(&mut self.shape.as_mut()?.line_from))
             },
-            LineTo => TrackFieldMut::Vec2(TrackSlotMut::Inline(&mut self.shape.as_mut()?.line_to)),
+            LineTo => TrackFieldMut::Vec2(TrackSlotMut::Boxed(&mut self.shape.as_mut()?.line_to)),
             HeadSize => {
-                TrackFieldMut::F32(TrackSlotMut::Inline(&mut self.shape.as_mut()?.head_size))
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.shape.as_mut()?.head_size))
             },
             LineCap => TrackFieldMut::U32(TrackSlotMut::Boxed(&mut self.style.as_mut()?.line_cap)),
             LineJoin => {
                 TrackFieldMut::U32(TrackSlotMut::Boxed(&mut self.style.as_mut()?.line_join))
             },
             ArcAngles => {
-                TrackFieldMut::Vec2(TrackSlotMut::Inline(&mut self.shape.as_mut()?.arc_angles))
+                TrackFieldMut::Vec2(TrackSlotMut::Boxed(&mut self.shape.as_mut()?.arc_angles))
             },
             CornerRadius => {
-                TrackFieldMut::F32(TrackSlotMut::Inline(&mut self.shape.as_mut()?.corner_radius))
+                TrackFieldMut::F32(TrackSlotMut::Boxed(&mut self.shape.as_mut()?.corner_radius))
             },
             Points => {
-                TrackFieldMut::PointList(TrackSlotMut::Inline(&mut self.shape.as_mut()?.points))
+                TrackFieldMut::PointList(TrackSlotMut::Boxed(&mut self.shape.as_mut()?.points))
             },
             DashPattern => {
                 TrackFieldMut::F32List(TrackSlotMut::Boxed(&mut self.style.as_mut()?.dash_pattern))
@@ -341,7 +328,7 @@ impl<'a> TrackFieldsMut<'a> {
             },
             Blend => TrackFieldMut::String(TrackSlotMut::Boxed(&mut self.style.as_mut()?.blend)),
             Commands => {
-                TrackFieldMut::CommandList(TrackSlotMut::Inline(&mut self.shape.as_mut()?.commands))
+                TrackFieldMut::CommandList(TrackSlotMut::Boxed(&mut self.shape.as_mut()?.commands))
             },
             TextContent => {
                 TrackFieldMut::String(TrackSlotMut::Inline(&mut self.text.as_mut()?.text_content))
@@ -433,7 +420,7 @@ impl<'a> TrackFieldsMut<'a> {
             CalloutToOffset => TrackFieldMut::Vec2(TrackSlotMut::Boxed(
                 &mut self.geometry.as_mut()?.callout_to_offset,
             )),
-            VectorPaths => TrackFieldMut::VectorPaths(TrackSlotMut::Inline(
+            VectorPaths => TrackFieldMut::VectorPaths(TrackSlotMut::Boxed(
                 &mut self.shape.as_mut()?.vector_paths,
             )),
             TextPaths => {
@@ -511,14 +498,13 @@ impl<'a> TrackFields<'a> {
         time_ms: u64,
     ) -> Option<PropertyValue> {
         use crate::timeline::property_registry::ActorField;
-        if let ActorField::Tagged(name) = field
-            && name != "legend"
-            && name != "callout_place"
-            && let Some(id) = crate::timeline::property_registry::property_id(name)
-            && let Some(slot) = self.property_plan?.get(id)
-            && let Some(value) = slot.track.sample(time_ms)
-        {
-            return Some(value);
+        if let ActorField::Tagged(name) = field {
+            if name == "callout_place" {
+                return None;
+            }
+            return crate::timeline::property_registry::plan_slot_id_for_tagged(name)
+                .and_then(|id| self.property_plan?.get(id))
+                .and_then(|slot| slot.track.sample(time_ms));
         }
         self.field_ref(field).and_then(|f| f.evaluate_value(time_ms))
     }
@@ -574,6 +560,7 @@ impl World {
         easing: crate::easing::Easing,
         diagnostics: &mut Vec<crate::diagnostics::Diagnostic>,
     ) {
+        crate::timeline::property_engine::ensure_plan_for_tagged(self, id, &field);
         if let Some(mut fields) = self.fields_mut(id) {
             crate::timeline::property_engine::write_property_fields(
                 &mut fields,
@@ -712,9 +699,9 @@ fn plan_id_for_field(
 ) -> Option<animatix_syntax::schema::PropertyId> {
     match field {
         crate::timeline::property_registry::ActorField::Tagged(name)
-            if *name != "legend" && *name != "callout_place" =>
+            if *name != "callout_place" =>
         {
-            crate::timeline::property_registry::property_id(name)
+            crate::timeline::property_registry::plan_slot_id_for_tagged(name)
         },
         _ => None,
     }
@@ -793,32 +780,34 @@ mod keyframe_tests {
 
 #[cfg(test)]
 mod tagged_field_tests {
+    use crate::easing::Easing;
+    use crate::timeline::PropertyValue;
     use crate::timeline::Timeline;
-    use crate::timeline::dispatch::{TrackFieldMut, TrackFieldRef};
     use crate::timeline::property_registry::ActorField;
 
     #[test]
-    fn tagged_fields_use_the_tagged_store() {
+    fn tagged_fields_route_through_the_property_plan() {
         let mut timeline = Timeline::new();
         let id = timeline.world_mut().spawn("legend", "Rect");
-        {
-            let mut fields = timeline.world_mut().fields_mut(id).expect("entity");
-            match fields.field_mut(ActorField::Tagged("legend")) {
-                Some(TrackFieldMut::Tagged(name, mut slot)) => {
-                    assert_eq!(name, "legend");
-                    slot.insert(crate::timeline::PropertyTrack::new(
-                        crate::timeline::PropertyValue::Bool(true),
-                    ));
-                },
-                _ => panic!("expected a tagged field"),
-            }
-        }
+        timeline.world_mut().write_property_field(
+            id,
+            ActorField::Tagged("legend"),
+            PropertyValue::Bool(true),
+            0,
+            0,
+            Easing::Linear,
+            &mut vec![],
+        );
 
-        let fields = timeline.world().fields(id).expect("entity");
-        assert!(matches!(
-            fields.field_ref(ActorField::Tagged("legend")),
-            Some(TrackFieldRef::Tagged("legend", _))
-        ));
+        assert_eq!(
+            timeline.world().read_property_value(id, ActorField::Tagged("legend"), 0),
+            Some(PropertyValue::Bool(true))
+        );
+        let property = crate::timeline::property_id("legend").expect("legend registered");
+        assert!(
+            timeline.world().property_plan(id).get(property).is_some(),
+            "legend is written into the property plan"
+        );
     }
 }
 
