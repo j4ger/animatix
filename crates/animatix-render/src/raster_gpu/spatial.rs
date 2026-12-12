@@ -14,7 +14,7 @@ use wgpu::{Device, TextureView, util::DeviceExt};
 const QUAD_WORDS: usize = 56;
 const SECTION_PLANES: usize = 4;
 const QUAD_BYTES: u64 = (QUAD_WORDS * size_of::<f32>()) as u64;
-const TILE_EXTENT: u32 = 1024;
+const TILE_EXTENT: u32 = 2048;
 const NO_CROP: [f32; 8] = [0.; 8];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,7 +155,7 @@ impl SpatialGpu {
         fuse_resolve: bool,
     ) -> (TextureView, [u32; 2]) {
         let [width, height] = grid.size();
-        let max_tile = TILE_EXTENT.min(device.limits().max_texture_dimension_2d / 2);
+        let max_tile = TILE_EXTENT.min(device.limits().max_texture_dimension_2d);
         let single = width <= max_tile && height <= max_tile;
         let output = if fuse_resolve && single {
             None
@@ -163,10 +163,14 @@ impl SpatialGpu {
             self.resolve.get_or_insert_with(|| resolve_pipeline(device));
             Some(attachment(device, width, height, false, 1))
         };
-        let scratch_extent = [max_tile.min(width), max_tile.min(height)].map(|n| n * 2);
+        // Hardware 4x MSAA already provides 4 subpixel coverage samples per output
+        // pixel, so rasterize at 1x native resolution instead of 2x SSAA + 4x MSAA
+        // (16x overwork), cutting fragment invocations and MSAA VRAM by 4x and
+        // letting 1080p render in a single tile.
+        let scratch_extent = [max_tile.min(width), max_tile.min(height)];
         let (msaa_color, color, depth) = self.attachments(device, scratch_extent, slot);
         for (index, tile) in raster_tiles(grid.size(), max_tile).into_iter().enumerate() {
-            let extent = tile.size.map(|n| n * 2);
+            let extent = tile.size;
             let crop = grid.crop(layer.bounds, tile.origin, tile.size);
             let crop_uniform = crop.map(|rows| crop_buffer(device, &rows));
             let (buffer, batches) =
