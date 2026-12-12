@@ -49,12 +49,45 @@ impl AstFolder for ImportStripper {
             // The prelude and flatten passes never rewrite scenes, and `Block`
             // is synthesized after parsing, so neither is traversed.
             Stmt::Scene { .. } | Stmt::Block { .. } => stmt,
+            // Leaf statements have no imports and no rebuilt-container span to
+            // clear; folding them would only clone their expression payloads.
+            Stmt::LetDecl { .. }
+            | Stmt::TypeAlias { .. }
+            | Stmt::Assignment { .. }
+            | Stmt::ReactiveBinding { .. }
+            | Stmt::PublicProp { .. }
+            | Stmt::Return { .. }
+            | Stmt::Expr { .. }
+            | Stmt::Config { .. }
+            | Stmt::Play { .. }
+            | Stmt::Step { .. }
+            | Stmt::Comment(..) => stmt,
+            Stmt::ActorDecl { ref children, .. }
+                if !children.iter().any(inline_needs_span_clear) =>
+            {
+                stmt
+            },
             other => {
                 let mut folded = walk_fold_stmt(self, other);
                 clear_span_for_rebuilt(&mut folded, self.preserve_keyframe_spans);
                 folded
             },
         }
+    }
+}
+
+fn inline_needs_span_clear(item: &InlineItem) -> bool {
+    match item {
+        InlineItem::Anonymous { children, .. } => children.iter().any(inline_needs_span_clear),
+        InlineItem::Labeled { span, children, .. } => {
+            span.is_some_and(|span| span.file.is_none())
+                || children.iter().any(inline_needs_span_clear)
+        },
+        InlineItem::ForLoop { body, .. } => body.iter().any(inline_needs_span_clear),
+        InlineItem::SlotFill { items, .. } => items.iter().any(inline_needs_span_clear),
+        // `ComponentBody` wraps statements and may need import stripping itself.
+        InlineItem::ComponentBody(_) => true,
+        InlineItem::SlotMarker | InlineItem::Expr(..) => false,
     }
 }
 

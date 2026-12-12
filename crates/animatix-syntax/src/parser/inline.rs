@@ -17,6 +17,7 @@ use super::token_parser::*;
 use crate::ast::*;
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use crate::occurrence::OccurrenceKind;
+use crate::token::TokenKind;
 
 /// Internal flat representation of items parsed inside an actor block.
 #[derive(Clone)]
@@ -71,88 +72,135 @@ pub(crate) fn parser<'src>(
         let for_inline_index =
             comma().ignore_then(common::ident_decl_occ(OccurrenceKind::Variable)).or_not();
 
-        let flat_item = choice((
-            at().ignore_then(common::ident())
-                .then(inline_items.clone().delimited_by(lbrace(), rbrace()))
-                .map(|(name, items)| FlatItem::SlotFill(name, items)),
-            at_slot().to(FlatItem::SlotMarker),
-            {
-                let loop_var_pat = common::ident_decl_occ(OccurrenceKind::Variable)
-                    .map(LoopPattern::Single)
-                    .or(common::ident_decl_occ(OccurrenceKind::Variable)
-                        .separated_by(comma())
-                        .collect::<Vec<_>>()
-                        .delimited_by(lparen(), rparen())
-                        .map(LoopPattern::Tuple));
-                keyword("for")
-                    .ignore_then(common::scoped(
-                        loop_var_pat
-                            .then(for_inline_index)
-                            .then_ignore(keyword("in"))
-                            .then(expr.clone())
-                            .then(common::scoped(
-                                inline_items.clone().delimited_by(lbrace(), rbrace()),
-                            )),
-                    ))
-                    .map(|(((var, index_var), iterable), body)| {
-                        FlatItem::ForLoop(var, index_var, iterable, body)
-                    })
-            },
-            label_expr
-                .clone()
-                .then_ignore(colon())
-                .then(type_ident.clone())
-                .then(actor_args.clone())
-                .then(modifiers.clone())
-                .then(children_block.clone())
-                .map(
-                    move |(
-                        ((((label, array_index, label_span), ty), (positional_args, props)), mods),
+        let slot_fill = at()
+            .ignore_then(common::ident())
+            .then(inline_items.clone().delimited_by(lbrace(), rbrace()))
+            .map(|(name, items)| FlatItem::SlotFill(name, items));
+        let slot_marker = at_slot().to(FlatItem::SlotMarker);
+        let for_item = {
+            let loop_var_pat = common::ident_decl_occ(OccurrenceKind::Variable)
+                .map(LoopPattern::Single)
+                .or(common::ident_decl_occ(OccurrenceKind::Variable)
+                    .separated_by(comma())
+                    .collect::<Vec<_>>()
+                    .delimited_by(lparen(), rparen())
+                    .map(LoopPattern::Tuple));
+            keyword("for")
+                .ignore_then(common::scoped(
+                    loop_var_pat
+                        .then(for_inline_index)
+                        .then_ignore(keyword("in"))
+                        .then(expr.clone())
+                        .then(common::scoped(
+                            inline_items.clone().delimited_by(lbrace(), rbrace()),
+                        )),
+                ))
+                .map(|(((var, index_var), iterable), body)| {
+                    FlatItem::ForLoop(var, index_var, iterable, body)
+                })
+        };
+        let labeled = label_expr
+            .clone()
+            .then_ignore(colon())
+            .then(type_ident.clone())
+            .then(actor_args.clone())
+            .then(modifiers.clone())
+            .then(children_block.clone())
+            .map(
+                move |(
+                    ((((label, array_index, label_span), ty), (positional_args, props)), mods),
+                    children,
+                )| {
+                    crate::occurrence::record_declaration(
+                        OccurrenceKind::Label,
+                        label.clone(),
+                        label_span,
+                    );
+                    FlatItem::Labeled(
+                        label,
+                        array_index,
+                        ty,
+                        positional_args,
+                        props,
+                        mods,
                         children,
-                    )| {
-                        crate::occurrence::record_declaration(
-                            OccurrenceKind::Label,
-                            label.clone(),
-                            label_span,
-                        );
-                        FlatItem::Labeled(
-                            label,
-                            array_index,
-                            ty,
-                            positional_args,
-                            props,
-                            mods,
-                            children,
-                            common::source_span(&label_source, label_span),
-                        )
-                    },
-                ),
-            type_ident
-                .clone()
-                .then(actor_args.clone())
-                .then(modifiers.clone())
-                .then(children_block.clone())
-                .map(|(((ty, (positional_args, props)), mods), children)| {
-                    FlatItem::Anonymous(ty, positional_args, props, mods, children)
-                }),
-            property.clone().map_with(
-                |p, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
-                    FlatItem::Prop(p, extra.span())
-                },
-            ),
-            inline_items.clone().delimited_by(lbrace(), rbrace()).map(FlatItem::Children),
-            {
-                let expr = expr.clone().try_map(container_body_expr);
-                let source = source.clone();
-                expr.map_with(
-                        move |expr, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
-                            let span = common::source_span(&source, extra.span());
-                            FlatItem::Expr(expr, span)
-                        },
+                        common::source_span(&label_source, label_span),
                     )
+                },
+            );
+        let anonymous = type_ident
+            .clone()
+            .then(actor_args.clone())
+            .then(modifiers.clone())
+            .then(children_block.clone())
+            .map(|(((ty, (positional_args, props)), mods), children)| {
+                FlatItem::Anonymous(ty, positional_args, props, mods, children)
+            });
+        let prop_item = property.clone().map_with(
+            |p, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+                FlatItem::Prop(p, extra.span())
             },
+        );
+        let children =
+            inline_items.clone().delimited_by(lbrace(), rbrace()).map(FlatItem::Children);
+        let expr_item = {
+            let expr = expr.clone().try_map(container_body_expr);
+            let source = source.clone();
+            expr.map_with(
+                move |expr, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
+                    let span = common::source_span(&source, extra.span());
+                    FlatItem::Expr(expr, span)
+                },
+            )
+        };
+        let full = choice((
+            slot_fill.clone(),
+            slot_marker.clone(),
+            for_item.clone(),
+            labeled.clone(),
+            anonymous.clone(),
+            prop_item.clone(),
+            children.clone(),
+            expr_item.clone(),
         ));
 
+        // First-token dispatch: a plain `name: value` property skips the
+        // backtracking label/actor arms, and calls skip the earlier arms.
+        let flat_item = custom(move |inp| {
+            let before = inp.save();
+            macro_rules! attempt {
+                ($parser:expr) => {
+                    match inp.parse(&$parser) {
+                        Ok(value) => return Ok(value),
+                        Err(_) => inp.rewind(before.clone()),
+                    }
+                };
+            }
+            let peeked = inp.peek_maybe();
+            match peeked.as_deref() {
+                Some(TokenKind::At) => attempt!(slot_fill),
+                Some(TokenKind::AtSlot) => attempt!(slot_marker),
+                Some(TokenKind::Keyword(word)) if word == "for" => attempt!(for_item),
+                Some(TokenKind::LBrace) => attempt!(children),
+                Some(TokenKind::Ident(name)) => match inline_start(inp) {
+                    Some(InlineStart::Labeled) => {
+                        attempt!(labeled);
+                        attempt!(prop_item);
+                    },
+                    Some(InlineStart::Property) => attempt!(prop_item),
+                    None => {
+                        if name.chars().next().is_some_and(|c| c.is_uppercase()) {
+                            attempt!(anonymous);
+                        } else {
+                            attempt!(expr_item);
+                        }
+                    },
+                },
+                _ => {},
+            }
+            inp.rewind(before);
+            inp.parse(&full)
+        });
         let w = warnings.clone();
         flat_item
             .separated_by(comma().or_not())
@@ -265,5 +313,63 @@ fn container_body_expr<'src>(
             "container body expressions must be calls or timeline values",
             None,
         )),
+    }
+}
+
+/// What an `Ident ...` inline item resolves to after lookahead.
+enum InlineStart {
+    /// `label: Type...` — the token after the colon is an uppercase type.
+    Labeled,
+    /// `label: value` — a property.
+    Property,
+}
+
+/// Look past `label[expr]? :` to classify the item without parsing it.
+fn inline_start<'src>(
+    inp: &mut chumsky::input::InputRef<'src, '_, StrInput<'src>, ParserExtra<'src>>,
+) -> Option<InlineStart> {
+    let before = inp.save();
+    let _ = inp.next_maybe();
+    if matches!(peek_kind(inp), Some(TokenKind::LBracket)) {
+        let mut depth = 0usize;
+        loop {
+            match inp.next_maybe().as_deref() {
+                Some(TokenKind::LBracket) => depth += 1,
+                Some(TokenKind::RBracket) => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                },
+                None => break,
+                _ => {},
+            }
+        }
+    }
+    let start = match peek_kind(inp) {
+        Some(TokenKind::Colon) => {
+            let _ = inp.next_maybe();
+            match peek_kind(inp) {
+                Some(TokenKind::Ident(name))
+                    if name.chars().next().is_some_and(|c| c.is_uppercase()) =>
+                {
+                    Some(InlineStart::Labeled)
+                },
+                _ => Some(InlineStart::Property),
+            }
+        },
+        _ => None,
+    };
+    inp.rewind(before);
+    start
+}
+
+fn peek_kind<'a, 'src>(
+    inp: &'a mut chumsky::input::InputRef<'src, '_, StrInput<'src>, ParserExtra<'src>>,
+) -> Option<&'a TokenKind> {
+    let peeked = inp.peek_maybe();
+    match peeked.as_ref() {
+        Some(chumsky::util::Maybe::Ref(token)) => Some(*token),
+        _ => None,
     }
 }

@@ -130,10 +130,7 @@ impl Analyzer {
                 if imports.is_empty() {
                     return;
                 }
-                graph.upsert_source(
-                    entry.to_path_buf(),
-                    animatix_syntax::to_source::stmts_to_source(&imports),
-                );
+                graph.upsert_source(entry.to_path_buf(), imports_to_source(&imports));
                 let Ok(program) = graph.load_program(entry) else {
                     return;
                 };
@@ -348,6 +345,20 @@ impl Analyzer {
     pub fn parse_errors(&self) -> &[ParseError] {
         &self.parse_errors
     }
+}
+
+fn imports_to_source(imports: &[Stmt]) -> String {
+    imports
+        .iter()
+        .filter_map(|stmt| match stmt {
+            Stmt::Import { path, alias, .. } => Some(match alias {
+                Some(alias) => format!(r#"import "{path}" as {alias}"#),
+                None => format!(r#"import "{path}""#),
+            }),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 // Per-import metadata, evaluated once when refreshing the module graph.

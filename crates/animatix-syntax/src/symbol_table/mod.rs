@@ -3,7 +3,6 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
-use crate::to_source::ToSource;
 use crate::typing;
 
 /// Imported component bodies and their private lexical dependencies. The editor

@@ -166,8 +166,8 @@ impl std::fmt::Display for TargetSegment {
                 f,
                 "{}[{}..={}]",
                 base,
-                crate::format_core::format_expr(start),
-                crate::format_core::format_expr(end)
+                crate::diag_format::format_expr(start),
+                crate::diag_format::format_expr(end)
             ),
         }
     }

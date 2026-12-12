@@ -16,6 +16,7 @@ mod env;
 mod expr;
 mod members;
 mod property;
+mod scope;
 mod standard_callables;
 mod stmt;
 #[cfg(test)]
@@ -24,6 +25,7 @@ mod tests;
 use std::collections::{HashMap, HashSet};
 
 use crate::typing::TypeEnv as TypedEnv;
+use scope::ScopeJournal;
 pub(super) use standard_callables::{CallableParamType, standard_callable_signature};
 
 /// Type-checking environment.
@@ -49,4 +51,6 @@ pub struct TypeEnv<'a> {
     strict_types: bool,
     /// Nesting depth while walking ordinary function bodies.
     function_depth: usize,
+    /// Active undo journals for scoped statement walks.
+    journals: Vec<ScopeJournal>,
 }

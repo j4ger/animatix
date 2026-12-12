@@ -8,7 +8,12 @@ pub(super) fn expr_summary(expr: &Expr) -> String {
         Expr::Num(n) => format!("number {}", n),
         Expr::Percent(p) => format!("percent {}%", p),
         Expr::Str(s) => format!("string {:?}", s),
-        Expr::Color(_) => format!("color literal `{}`", crate::format_core::format_expr(expr)),
+        Expr::Color([r, g, b, 255]) => {
+            format!("color literal `hex_color(\"{r:02x}{g:02x}{b:02x}\")`")
+        },
+        Expr::Color([r, g, b, a]) => {
+            format!("color literal `hex_color(\"{r:02x}{g:02x}{b:02x}{a:02x}\")`")
+        },
         Expr::Bool(b) => format!("boolean {}", b),
         Expr::Null => "null".to_string(),
         Expr::List(items) => format!("list of {} items", items.len()),

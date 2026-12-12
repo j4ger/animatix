@@ -397,7 +397,7 @@ impl SymbolTable {
                     .map(|p| ParamInfo {
                         name: p.name.clone(),
                         param_type: p.param_type.clone(),
-                        default: p.default.as_ref().map(|e| e.to_source()),
+                        default: p.default.as_ref().map(crate::diag_format::format_expr),
                     })
                     .collect(),
                 public_props,

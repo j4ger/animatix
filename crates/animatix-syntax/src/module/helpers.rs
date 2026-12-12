@@ -125,7 +125,9 @@ pub(super) struct ParsedModule {
     pub(super) path: PathBuf,
     pub(super) statements: Vec<Stmt>,
     pub(super) imports: Vec<(String, Option<String>)>,
-    pub(super) symbols: crate::symbol_table::SymbolTable,
+    /// Built on first symbol lookup so scene loading never pays analyzer-only
+    /// work. `file_symbols`/`resolve_symbols` fill and reuse the cache.
+    pub(super) symbols: std::sync::OnceLock<crate::symbol_table::SymbolTable>,
 }
 
 pub(super) struct LoadResult {

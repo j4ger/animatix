@@ -2,7 +2,7 @@ use super::helpers::*;
 use super::*;
 
 fn parse_module(path: &Path, source: &str, file: FileId) -> Result<Vec<Stmt>, ModuleError> {
-    let parsed = crate::parser::parse_impl(source, Some(file));
+    let parsed = crate::parser::parse_impl_without_tokens(source, Some(file));
     let mut errors = parsed.errors;
     for issue in parsed.token_issues {
         let (line, column) = crate::token::byte_to_line_col(source, issue.span.start);
@@ -111,7 +111,12 @@ impl ModuleGraph {
     /// Return the extracted symbol table for a registered path, if any.
     pub fn file_symbols(&self, path: &Path) -> Option<crate::symbol_table::SymbolTable> {
         let id = self.file_id_for_path(path)?;
-        self.files.get(&id).map(|module| module.symbols.clone())
+        self.files.get(&id).map(|module| {
+            module
+                .symbols
+                .get_or_init(|| crate::symbol_table::SymbolTable::build(&module.statements))
+                .clone()
+        })
     }
 
     /// Resolve imports for a file and return a merged symbol table containing
@@ -184,7 +189,6 @@ impl ModuleGraph {
         let id = self.source_id(&key);
         let statements = parse_module(&key, &source, id)?;
         let imports = collect_imports(&statements);
-        let symbols = crate::symbol_table::SymbolTable::build(&statements);
         self.paths.insert(key.clone(), id);
         self.files.insert(
             id,
@@ -192,7 +196,7 @@ impl ModuleGraph {
                 path: key,
                 statements,
                 imports,
-                symbols,
+                symbols: std::sync::OnceLock::new(),
             },
         );
         Ok(())
@@ -321,9 +325,9 @@ impl ModuleGraph {
 
         let module = ParsedModule {
             path: key.clone(),
-            statements: statements.clone(),
-            imports: imports.clone(),
-            symbols: crate::symbol_table::SymbolTable::build(&statements),
+            statements,
+            imports,
+            symbols: std::sync::OnceLock::new(),
         };
 
         self.files.insert(id, module);
@@ -428,6 +432,7 @@ impl ModuleGraph {
             let mut mapped = graph.clone();
             for module in mapped.files.values_mut() {
                 module.statements = map(&module.path, std::mem::take(&mut module.statements));
+                module.symbols = std::sync::OnceLock::new();
             }
             Ok((raw, mapped.collect_program(entry)?))
         };

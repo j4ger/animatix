@@ -7,16 +7,16 @@ use chumsky::prelude::*;
 use crate::ast::*;
 use crate::diagnostics::Diagnostic;
 
-use super::entry::{ParsedSource, parse_impl};
+use super::entry::{ParsedSource, parse_impl, parse_impl_without_tokens};
 use super::error::ParseError;
 use super::token_parser;
-use super::{common, expr, inline, stmt, top_level};
+use super::{common, expr, top_level};
 
 /// Parse source and return AST, errors, and parser-recorded occurrences.
 pub fn parse_source_with_occurrences(
     source: &str,
 ) -> (Option<Vec<Stmt>>, Vec<ParseError>, Vec<crate::occurrence::Occurrence>) {
-    let parsed = parse_impl(source, None);
+    let parsed = parse_impl_without_tokens(source, None);
     (parsed.ast, parsed.errors, parsed.occurrences)
 }
 
@@ -36,7 +36,7 @@ pub fn parse_source_complete(source: &str) -> ParsedSource {
 /// [`parse_source_complete`] when the caller also needs warnings, occurrences,
 /// or the token stream.
 pub fn parse_source(source: &str) -> (Option<Vec<Stmt>>, Vec<ParseError>) {
-    let parsed = parse_impl(source, None);
+    let parsed = parse_impl_without_tokens(source, None);
     (parsed.ast, parsed.errors)
 }
 
@@ -47,7 +47,7 @@ pub fn parse_type_annotation(source: &str) -> Option<TypeAnnotation> {
     if !token_issues.is_empty() {
         return None;
     }
-    let spanned = token_parser::spanned(&tokens);
+    let (spanned, _comments) = token_parser::spanned_owned(tokens);
     let input = token_parser::as_input(&spanned);
     let ((annotation, errors), _, _) = crate::occurrence::with_occurrences(|| {
         super::stmt::type_annotation_parser()
@@ -147,29 +147,13 @@ fn parser_impl<'src>(
 ) -> impl Parser<'src, token_parser::TokInput<'src>, Vec<Stmt>, token_parser::TokErr<'src>> {
     let source_index =
         source.map(|(source, file)| Arc::new((crate::token::LineIndex::new(source), file)));
-    let expr = expr::parser(Rc::clone(&warnings), source_index.clone());
-    let property = common::property(expr.clone());
-    let modifier = common::modifier(expr.clone(), common::time(), false);
-    let modifiers = common::modifiers(modifier);
-    let inline_items = inline::parser(
-        expr.clone(),
-        property.clone(),
-        modifiers.clone(),
-        Rc::clone(&warnings),
-        source_index.clone(),
-    );
-    let stmt = stmt::parser(
-        expr.clone(),
-        property.clone(),
-        modifiers.clone(),
-        inline_items,
-        source_index.clone(),
-    );
+    let grammar = expr::grammar(Rc::clone(&warnings), source_index.clone());
+    let expr = grammar.expr;
     let transitions = common::modifiers(common::modifier(expr.clone(), common::time(), true));
     top_level::parser(
-        stmt,
-        property,
-        modifiers,
+        grammar.stmt,
+        grammar.property,
+        grammar.modifiers,
         transitions,
         expr.clone(),
         common::time_with_expr(expr),

@@ -2,7 +2,7 @@
 //! can collide. Resolve argument provenance after components are substituted.
 
 use crate::ast::{Expr, Stmt};
-use crate::visit::{AstFolder, walk_fold_expr};
+use crate::visit::{AstFolder, AstVisitor, walk_expr, walk_fold_expr, walk_inline_item, walk_stmt};
 
 use super::{FnTemplate, InstanceFnRegistry};
 
@@ -14,6 +14,72 @@ pub const PATH: &str = "\0resource_path";
 pub const PROJECT_PATH: &str = "\0project_resource_path";
 /// Resolve a list of project files.
 pub const LIST: &str = "\0resource_list";
+
+fn is_marker_call(expr: &Expr) -> bool {
+    let Expr::Call(callee, _) = expr else {
+        return false;
+    };
+    let Expr::Ident(name) = callee.as_ref() else {
+        return false;
+    };
+    matches!(name.as_str(), ARGUMENT | PATH | PROJECT_PATH | LIST)
+}
+
+#[derive(Default)]
+struct MarkerScan {
+    found: bool,
+}
+
+impl<'ast> AstVisitor<'ast> for MarkerScan {
+    fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        // `ResolveArguments` deliberately leaves component source templates alone.
+        if !self.found && !matches!(stmt, Stmt::ComponentDef(..)) {
+            walk_stmt(self, stmt);
+        }
+    }
+
+    fn visit_inline_item(&mut self, item: &'ast crate::ast::InlineItem) {
+        if !self.found {
+            walk_inline_item(self, item);
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &'ast Expr) {
+        if self.found {
+            return;
+        }
+        if is_marker_call(expr) {
+            self.found = true;
+        } else {
+            walk_expr(self, expr);
+        }
+    }
+}
+
+pub(super) fn has_markers_in_stmts(statements: &[Stmt]) -> bool {
+    let mut scan = MarkerScan::default();
+    for statement in statements {
+        scan.visit_stmt(statement);
+        if scan.found {
+            return true;
+        }
+    }
+    false
+}
+
+pub(super) fn has_markers_in_expr(expr: &Expr) -> bool {
+    let mut scan = MarkerScan::default();
+    scan.visit_expr(expr);
+    scan.found
+}
+
+pub(super) fn template_has_markers(template: &FnTemplate) -> bool {
+    template
+        .params
+        .iter()
+        .any(|param| param.default.as_ref().is_some_and(has_markers_in_expr))
+        || has_markers_in_stmts(&template.body)
+}
 
 pub(super) fn plain_argument(expr: &Expr) -> &Expr {
     if let Expr::Call(callee, fields) = expr

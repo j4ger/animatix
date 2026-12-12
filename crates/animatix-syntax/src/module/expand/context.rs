@@ -1,4 +1,4 @@
-use super::stmt::{expand_embedded_plans_in_stmts, expand_expr};
+use super::stmt::{expand_embedded_plans_in_stmts, expand_expr, has_embedded_plans};
 use crate::ast::Stmt;
 use crate::module::{ComponentEntry, FnTemplate, FunctionContext, Namespace};
 use animatix_core::spatial::Domain;
@@ -77,15 +77,19 @@ pub(in crate::module) fn expand_function_context(
         .collect();
     let mut expanded = context.clone();
     for module in Arc::make_mut(&mut expanded.modules).values_mut() {
-        let mut ctx = ExpansionCtx::with_component_scopes(scopes.clone());
-        module.statements =
-            expand_embedded_plans_in_stmts(&module.statements, &module.components, &mut ctx);
-        diagnostics.extend(ctx.diagnostics);
+        if has_embedded_plans(&module.statements) {
+            let mut ctx = ExpansionCtx::with_component_scopes(scopes.clone());
+            module.statements =
+                expand_embedded_plans_in_stmts(&module.statements, &module.components, &mut ctx);
+            diagnostics.extend(ctx.diagnostics);
+        }
         // Only module values have been expanded. Keep original declarations
         // and scene bodies available for later expansion with their own scope.
         use crate::visit::AstFolder;
         for statement in &mut module.statements {
-            if let Stmt::LetDecl { value, .. } = statement {
+            if let Stmt::LetDecl { value, .. } = statement
+                && crate::module::resource_markers::has_markers_in_expr(value)
+            {
                 *value = crate::module::resource_markers::ResolveArguments
                     .fold_expr(std::mem::replace(value, crate::ast::Expr::Unit));
             }
@@ -118,9 +122,13 @@ fn expand_template(
     for param in &mut template.params {
         param.default = param.default.take().map(|expr| expand_expr(&expr, components, &mut ctx));
     }
-    template.body = expand_embedded_plans_in_stmts(&template.body, components, &mut ctx);
+    if has_embedded_plans(&template.body) {
+        template.body = expand_embedded_plans_in_stmts(&template.body, components, &mut ctx);
+    }
     diagnostics.extend(ctx.diagnostics);
-    crate::module::resource_markers::ResolveArguments.template(template);
+    if crate::module::resource_markers::template_has_markers(template) {
+        crate::module::resource_markers::ResolveArguments.template(template);
+    }
 }
 
 fn expand_namespace(
@@ -132,8 +140,12 @@ fn expand_namespace(
         let mut ctx = ExpansionCtx::with_component_scopes(scopes.clone());
         for export in namespace.exports.values_mut() {
             use crate::visit::AstFolder;
-            *export = crate::module::resource_markers::ResolveArguments
-                .fold_expr(expand_expr(export, components, &mut ctx));
+            if crate::module::resource_markers::has_markers_in_expr(export) {
+                *export = crate::module::resource_markers::ResolveArguments
+                    .fold_expr(expand_expr(export, components, &mut ctx));
+            } else {
+                *export = expand_expr(export, components, &mut ctx);
+            }
         }
         diagnostics.extend(ctx.diagnostics);
     }

@@ -28,7 +28,7 @@ impl<'a> TypeEnv<'a> {
             self.check_spanned_expr(&prop.value, None, prop.value_span, diagnostics);
         }
         let component_params = self.components.get(ty).map(|e| e.definition.params.as_slice());
-        let (resolved_props, pos_diags) = crate::positional::resolve_actor_positional_args(
+        let (resolved_props, pos_diags) = crate::positional::resolve_actor_positional_args_cow(
             ty,
             positional_args,
             props,
@@ -114,8 +114,7 @@ impl<'a> TypeEnv<'a> {
             let Some(actor_ty) = self.resolve_direct_target_type(target) else {
                 return;
             };
-            let display_key =
-                crate::format_core::format_target_segments(target, crate::format_core::format_expr);
+            let display_key = crate::diag_format::format_target_segments(target);
             self.check_direct_assignment_target(
                 &display_key,
                 &actor_ty,

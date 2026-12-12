@@ -8,6 +8,7 @@ pub mod builtins;
 /// Validation and lowering for trailing `[...]` timing modifiers on call statements.
 pub mod call_modifiers;
 pub mod config_keys;
+mod diag_format;
 /// Error and warning reporting types for the animation pipeline.
 pub mod diagnostics;
 /// Animation easing curves and interpolation functions.

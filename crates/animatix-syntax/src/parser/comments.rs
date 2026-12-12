@@ -30,20 +30,23 @@ pub(super) fn attach_trailing_comments(
     let mut props: Vec<&mut Property> = Vec::new();
     collect_property_spans(statements, &mut props);
 
+    // Both comments and properties are in source order; sort by end offset so a
+    // single forward cursor finds the last property ending before each comment.
+    let mut spans: Vec<(usize, usize)> = props
+        .iter()
+        .enumerate()
+        .filter_map(|(i, prop)| prop.value_span.map(|span| (span.end, i)))
+        .collect();
+    spans.sort_unstable();
+
+    let mut cursor = 0usize;
     for (comment_start, text) in comments {
-        let mut best: Option<usize> = None;
-        let mut best_end = 0usize;
-        for (i, prop) in props.iter().enumerate() {
-            if let Some(span) = prop.value_span
-                && span.end <= comment_start
-                && !source[span.end..comment_start].contains('\n')
-                && span.end >= best_end
-            {
-                best = Some(i);
-                best_end = span.end;
-            }
+        while cursor < spans.len() && spans[cursor].0 <= comment_start {
+            cursor += 1;
         }
-        if let Some(i) = best {
+        if let Some(&(end, i)) = cursor.checked_sub(1).and_then(|i| spans.get(i))
+            && !source[end..comment_start].contains('\n')
+        {
             props[i].trailing_comment = Some(text);
         }
     }

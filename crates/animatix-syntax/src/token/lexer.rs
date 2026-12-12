@@ -363,13 +363,13 @@ impl<'a> Lexer<'a> {
     }
 
     fn is_hex_color_expr_context(&self) -> bool {
-        let code: Vec<&TokenKind> = self
+        let mut code = self
             .tokens
             .iter()
+            .rev()
             .filter(|t| !matches!(t.kind, TokenKind::Comment(_)))
-            .map(|t| &t.kind)
-            .collect();
-        let Some(&prev) = code.last() else {
+            .map(|t| &t.kind);
+        let Some(prev) = code.next() else {
             return self.start_in_expr;
         };
         match prev {
@@ -399,21 +399,43 @@ impl<'a> Lexer<'a> {
             | TokenKind::Or
             | TokenKind::Not => true,
             TokenKind::Keyword(k) if matches!(k.as_str(), "return" | "if" | "else") => true,
-            TokenKind::LBrace => {
-                let before = code.len().checked_sub(2).map(|i| code[i]);
-                match before {
-                    Some(TokenKind::Hash) => false,
-                    Some(TokenKind::Keyword(k)) if matches!(k.as_str(), "sequence" | "stagger") => {
-                        false
-                    },
-                    Some(TokenKind::RBracket) => {
-                        !is_stagger_modifier_close(&code[..code.len() - 1])
-                    },
-                    _ => true,
-                }
+            TokenKind::LBrace => match code.next() {
+                Some(TokenKind::Hash) => false,
+                Some(TokenKind::Keyword(k)) if matches!(k.as_str(), "sequence" | "stagger") => {
+                    false
+                },
+                Some(TokenKind::RBracket) => !self.stagger_modifier_close(),
+                _ => true,
             },
             _ => false,
         }
+    }
+
+    /// Whether the bracket pair immediately preceding expression position closes
+    /// a `stagger[...] {` modifier rather than an ordinary index expression.
+    fn stagger_modifier_close(&self) -> bool {
+        let mut depth = 0usize;
+        let mut closed = false;
+        for kind in self
+            .tokens
+            .iter()
+            .rev()
+            .filter(|t| !matches!(t.kind, TokenKind::Comment(_)))
+            .map(|t| &t.kind)
+        {
+            if closed {
+                return matches!(kind, TokenKind::Keyword(k) if k == "stagger");
+            }
+            match kind {
+                TokenKind::RBracket => depth += 1,
+                TokenKind::LBracket => {
+                    depth = depth.saturating_sub(1);
+                    closed = depth == 0;
+                },
+                _ => {},
+            }
+        }
+        false
     }
 
     fn advance(&mut self, kind: TokenKind) -> TokenKind {
@@ -466,25 +488,6 @@ impl<'a> Lexer<'a> {
 }
 
 /// Whether `tokens` ends with `[...]` immediately following a `stagger` keyword.
-fn is_stagger_modifier_close(tokens: &[&TokenKind]) -> bool {
-    let mut depth = 0usize;
-    for (idx, kind) in tokens.iter().enumerate().rev() {
-        match kind {
-            TokenKind::RBracket => depth += 1,
-            TokenKind::LBracket => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return idx.checked_sub(1).is_some_and(
-                        |prev| matches!(tokens[prev], TokenKind::Keyword(k) if k == "stagger"),
-                    );
-                }
-            },
-            _ => {},
-        }
-    }
-    false
-}
-
 /// Tokenize in source order without whitespace or an explicit EOF token.
 /// Recover unrecognized runs as [`TokenKind::Ident`].
 pub fn tokenize(source: &str) -> Vec<Token> {

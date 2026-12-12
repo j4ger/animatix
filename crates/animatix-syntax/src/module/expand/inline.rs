@@ -96,7 +96,8 @@ fn expand_inline_builtin(
     let (expanded_children, nested_hoisted) =
         expand_actor_children(&canonical_ty, children, components, registry, ctx);
     hoisted.extend(nested_hoisted);
-    let expanded_props = expand_particle_shape(&canonical_ty, &normalized_props, components, ctx);
+    let expanded_props =
+        expand_particle_shape(&canonical_ty, &normalized_props, components, ctx).into_owned();
     (canonical_ty, expanded_props, expanded_children)
 }
 

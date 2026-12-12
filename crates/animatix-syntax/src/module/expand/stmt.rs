@@ -1,6 +1,55 @@
 use super::*;
 use crate::ast::{LoopPattern, Modifier, Span, Time};
-use crate::visit::{AstFolder, walk_fold_expr};
+use crate::visit::{AstFolder, AstVisitor, walk_expr, walk_fold_expr, walk_inline_item, walk_stmt};
+
+/// Cheap read-only scan for expressions that actually contain an embedded plan.
+/// Most module expressions are plain values; cloning and folding them is wasted
+/// work when there is nothing for [`PlanExprExpander`] to expand.
+#[derive(Default)]
+struct PlanScan {
+    found: bool,
+}
+
+impl<'ast> AstVisitor<'ast> for PlanScan {
+    fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        if !self.found {
+            walk_stmt(self, stmt);
+        }
+    }
+
+    fn visit_inline_item(&mut self, item: &'ast InlineItem) {
+        if !self.found {
+            walk_inline_item(self, item);
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &'ast Expr) {
+        if self.found {
+            return;
+        }
+        match expr {
+            Expr::Timeline(_) | Expr::Sequence(_) | Expr::Stagger { .. } => self.found = true,
+            other => walk_expr(self, other),
+        }
+    }
+}
+
+pub(super) fn has_embedded_plan_expr(expr: &Expr) -> bool {
+    let mut scan = PlanScan::default();
+    scan.visit_expr(expr);
+    scan.found
+}
+
+pub(super) fn has_embedded_plans(statements: &[Stmt]) -> bool {
+    let mut scan = PlanScan::default();
+    for statement in statements {
+        scan.visit_stmt(statement);
+        if scan.found {
+            return true;
+        }
+    }
+    false
+}
 
 /// Component expansion for plans nested inside ordinary expressions. The
 /// returned method registry stays attached to its plan instead of being
@@ -44,6 +93,9 @@ pub(super) fn expand_expr(
     components: &HashMap<String, ComponentEntry>,
     ctx: &mut ExpansionCtx,
 ) -> Expr {
+    if !has_embedded_plan_expr(expr) {
+        return expr.clone();
+    }
     PlanExprExpander { components, ctx }.fold_expr(expr.clone())
 }
 
@@ -629,7 +681,7 @@ impl<'a> StmtExpander<'a> {
         span: Option<Span>,
     ) {
         if let Some(component) = self.components.get(ty) {
-            let (resolved_props, pos_diags) = crate::positional::resolve_actor_positional_args(
+            let (resolved_props, pos_diags) = crate::positional::resolve_actor_positional_args_cow(
                 ty,
                 positional_args,
                 props,
@@ -660,7 +712,7 @@ impl<'a> StmtExpander<'a> {
             merge_registry(self.registry, instance_registry);
             self.output.extend(instance_stmts);
         } else {
-            let (resolved_props, pos_diags) = crate::positional::resolve_actor_positional_args(
+            let (resolved_props, pos_diags) = crate::positional::resolve_actor_positional_args_cow(
                 ty,
                 positional_args,
                 props,
@@ -671,7 +723,10 @@ impl<'a> StmtExpander<'a> {
             );
             self.ctx.diagnostics.extend(pos_diags);
             let (canonical_ty, normalized_props) =
-                crate::positional::normalize_actor_decl_type_and_props(ty, resolved_props);
+                crate::positional::normalize_actor_decl_type_and_props(
+                    ty,
+                    resolved_props.into_owned(),
+                );
             let (expanded_children, hoisted) = expand_actor_children(
                 &canonical_ty,
                 children,
@@ -691,7 +746,8 @@ impl<'a> StmtExpander<'a> {
                     &normalized_props,
                     self.components,
                     self.ctx,
-                ),
+                )
+                .into_owned(),
                 modifiers: modifiers.to_vec(),
                 children: expanded_children,
                 span,
