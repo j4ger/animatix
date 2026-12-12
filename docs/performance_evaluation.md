@@ -1788,7 +1788,12 @@ storage). Latest verification at `c83a844c` (`117/117` `compare quick` PASS vs
 cached cycle `4,420.8 -> 0.0 B/frame`, `ecs_alloc_driver` `4.02 -> 2.49 MB` build
 live (`1.53 -> 0.57 MB` clone live), plus RTX 4060 `--bench gpu`
 `736.7 µs – 2.65 ms` and locked `59.96 fps` (60 Hz display) Chromium WebGPU on
-`nvidia/lovelace` (1 and 4 visible players).
+`nvidia/lovelace` (1 and 4 visible players). A third wave (`c83a844c -> 27d521fd`)
+further slimmed `animatix_web_bg` from `8,986,631 B` to `8,146,405 B` (`853.6 KB`
+raw headroom / `293.3 KB` gzip headroom, all CI gates green), optimized syntax/build
+`modules_full` pipelines, and enabled depth-balanced blended `RetainedPrefix`
+caching; merged idle-host Criterion/GPU re-baselining at `27d521fd` was deferred
+due to concurrent host background load.
 
 ---
 

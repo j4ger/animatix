@@ -238,8 +238,32 @@ Chromium hardware WebGPU (`web/tools/test/web-page-perf.mjs`, `/dev/multi-probe.
 | Natural (`1265×1336 @1.0`, 1 visible) | 301 | 59.96 | 16.7 ms | 16.8 ms | 16.8 ms | 16.8 ms | 0 | 1181.5–1402.7 ms |
 | `WPP_ALL_VISIBLE=1` (`1440×5748 @1.0`, 4 visible) | 301 | 59.96 | 16.7 ms | 16.8 ms | 16.8 ms | 16.8 ms | 0 | 901.7–1102.7 ms |
 
+## Third optimization wave: Wasm slimming, `modules_full` pipeline, & blended `RetainedPrefix` (`c83a844c` -> `27d521fd`)
+
+Four zero-conflict streams landed cleanly on `main` at `27d521fd`:
+
+1. **Wasm size hygiene (`d041b956`, merged `3ca31c18`)**: Set `log`/`tracing` `release_max_level_off` in `crates/animatix-web`, disabled `usvg` default features, moved `wgpu/parking_lot` and `fontdb/{fs,memmap,fontconfig}` to `not(target_arch = "wasm32")`, routed `wasm32` PNG encoding (`encode/raster.rs`) through `png` without linking `image`'s encoders into Wasm, trimmed/minified shader text and deduplicated the shared `EFFECT_HEADER` across portable effect WGSLs, replaced `taffy/grid` with direct prefix-sum grid track sizing and `gltf` with a self-contained GLB reader, converted `animatix_core::builtins::callable` to a static `CALLABLES` catalog, and enabled `wasm-opt --zero-filled-memory` in `web/tools/build/build-web.sh` + `web/tools/sdk.mjs`.
+2. **Syntax/analyzer pipeline & Wasm trim (`f8caa005`, merged `9d3adbc8`)**: Type-erased `AstVisitor`/`AstFolder` and `walk` closures (`&mut dyn FnMut`), severed `format_core` from `animatix-syntax` diagnostics/`ParamInfo`/import formatting, shared the Chumsky parser graph per parse with first-token dispatch and an owned-token `include_tokens = false` path, added reverse `#` comment scanning and linear comment cursor attachment, and cut `ModuleGraph`/`typecheck` clones with pre-scans, leaf import stripping, `Cow` positional properties, and scoped undo journals.
+3. **Timeline build speedups & Wasm compaction (`9da652c0`, merged `e1b31b77`)**: Stopped `referenced_roots` from wildcard-injecting built-in action targets (`fade_in`, etc.), shared `Value::Object` maps via `Arc<HashMap<..>>`, evaluated `Expr::Construct`/constant `let`/containers/built-in actions without full `build_eval_env` clones, seeded only referenced namespaces in `fn_eval`, returned `Cow<[Stmt]>` from speech keyframe lowering, outlined cold panic/sparse growth helpers, factored monomorphic track accessors, table-drove defaults/builtins/colorscheme, gated `#[inline(always)]` on `FastScalarExpr::eval` to native targets, and severed the last `animatix-web`-reachable `format_core` edge at `build/entry/validate.rs`.
+4. **Depth-balanced blended `RetainedPrefix` (`a7cc19f2`, merged `94dca0b5`)**: Allowed balanced `Push`/`Pop` blend groups (such as `StageFloor`'s `blend: "screen"` background layers) inside the offscreen `RetainedPrefix`, falling back to a single direct pass only when the suffix contains a backdrop blend, with GPU pixel-parity tests in `crates/animatix-render/src/frame_gpu/retained_tests.rs` and `crates/animatix-render/tests/raster_reuse.rs`.
+
+### Verified Web SDK sizes and CI status at `27d521fd`
+
+`build_id`: `0f25580fde073fb30f3eabc49ee26be6da2f1cd240da9d0a61189b524ea1eca5` (`wasm_opt`: `Oz+strip-debug+strip-producers+converge+zero-filled-memory`):
+
+| Artifact (`web-size-report.mjs`) | `c83a844c` | `27d521fd` | Budget | Delta / Headroom |
+|---|---:|---:|---:|---:|
+| `primary` Wasm | `8,986,631 B` | **`8,146,405 B`** | `9,000,000 B` | `-840,226 B` (`-9.35%`) / `853,595 B` left |
+| `primary_gzip` | `3,458,937 B` | **`3,206,710 B`** | `3,500,000 B` | `-252,227 B` (`-7.29%`) / `293,290 B` left |
+| `font_gzip` | `2,740,964 B` | `2,740,964 B` | `2,900,000 B` | `0 B` / `159,036 B` left |
+| `sdk` | `16,766,828 B` | **`15,644,730 B`** | `17,500,000 B` | `-1,122,098 B` (`-6.69%`) / `1,855,270 B` left |
+| `site` (71 HTML pages) | `36,891,921 B` | **`35,769,823 B`** | `58,000,000 B` | `-1,122,098 B` (`-3.04%`) / `22.23 MB` left |
+
+- **CI gates**: All `tools/ci/ci.sh` gates across `shell=none`, `shell=nix`, `shell=web-ci`, and `content-sync` passed after merging onto `main` at `27d521fd`.
+- **Deferred idle-host benchmark re-baseline**: Full idle-host Criterion `quick` (`--bench`/`--compare`), `dhat` allocation drivers, native RTX 4060 `--bench gpu`, and Chromium WebGPU measurements on the merged `27d521fd` tree were deferred because non-benchmark host background load remained active (`loadavg > 3.3`) at push time; per-stream spot measurements remain recorded in commits `f8caa005`, `9da652c0`, and `a7cc19f2`.
+
 ## Remaining directions
 
-- **Wasm binary size margin**: Raw `animatix_web_bg.*.wasm` now sits at `8,986,631 B` (`13.4 KB` below the `9,000,000 B` gate budget). Any next web-reachable feature should audit template instantiation / `wasm-opt` flags or split cold debug/spatial code paths before hitting the 9 MB ceiling.
+- **Idle-host re-baseline on `27d521fd`**: Capture clean idle-host Criterion `quick` (notably `full_pipeline/modules_full` and `components_source_full_v2`), `dhat`, native RTX 4060 `--bench gpu` (notably `demo_frame/basics/01_shapes`), and Chromium WebGPU numbers against `c83a844c` once the host is idle.
 - **Arbitrary dynamic `Value` slot-table frame environment (`roadmap.md` §4)**: `FrameOverrides` + sparse `EnvInjectionPlan` moved `stage__build_frame_env` (`1,844.8 -> 938.9 ns`) and `filtered_frame_env__60_fixed_reads` (`13,405.2 -> 10,924.1 ns`), leaving arbitrary non-numeric dynamic `Value` lookups as future work if scenes exceed budget.
 - **Dawn GPU-side capture & `video` export benchmark**: RenderDoc/Dawn capture on the browser-vs-native pass gap (`performance_evaluation.md` §3.7) and dedicated `cargo bench -p animatix --features video` runs remain open.
