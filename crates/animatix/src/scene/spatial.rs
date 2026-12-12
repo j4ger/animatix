@@ -92,6 +92,10 @@ pub enum SpatialPattern {
     Dashed = 6,
     /// Low-key orbital rail with bright harmonic energy pulse nodes.
     Pulse = 7,
+    /// Boiling stellar photosphere with convective granulation and limb darkening.
+    Star = 8,
+    /// Charred volcanic crust fractured by incandescent magma fissures.
+    Magma = 9,
 }
 
 impl SpatialPattern {
@@ -106,6 +110,8 @@ impl SpatialPattern {
             "trail" => Some(Self::Trail),
             "dashed" => Some(Self::Dashed),
             "pulse" => Some(Self::Pulse),
+            "star" => Some(Self::Star),
+            "magma" => Some(Self::Magma),
             _ => None,
         }
     }
@@ -121,6 +127,8 @@ impl SpatialPattern {
             Self::Trail => "trail",
             Self::Dashed => "dashed",
             Self::Pulse => "pulse",
+            Self::Star => "star",
+            Self::Magma => "magma",
         }
     }
 }

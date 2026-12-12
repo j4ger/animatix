@@ -341,3 +341,63 @@ stage.orbit.pattern_phase = 2.0 [1s]
     assert!(saw_tapered_tube, "expected tapered Tube mesh (diags={:?})", report.diagnostics);
     assert!(saw_surface_uv, "expected SurfacePlot mesh with UVs");
 }
+
+#[test]
+fn spatial_star_magma_and_keyframed_surface_pattern_switching() {
+    let source = r#"
+#0s
+stage: Space3D, at: (200, 150), size: (400, 300), scale: 80, view: (25, 25, 10) {
+    sun: Sphere, xyz: (1.5, 0, 0), radius: 0.4, color: #f59e0b, emissive: 0.5, surface_pattern: "star"
+    planet: Sphere, xyz: (0, 0, 0), radius: 0.8, color: #2b5b84, roughness: 0.75, surface_pattern: "marble"
+}
+#2s
+stage.planet.surface_pattern = "magma"
+stage.planet.roughness = 0.85 [0.2s]
+#4s
+stage.planet.surface_pattern = "grain"
+stage.planet.roughness = 0.90 [0.2s]
+"#;
+    let report = support::build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let patterns_at = |t: f64| -> Vec<crate::scene::SpatialPattern> {
+        let scene = report.output.evaluate_with_debug(
+            t,
+            SceneDimensions::default(),
+            DebugRenderOptions {
+                spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+                ..Default::default()
+            },
+            &mut None,
+        );
+        let mut out = Vec::new();
+        for draw in scene.draws() {
+            if let crate::scene::Draw::Spatial { layer, .. } = draw {
+                for patch in &layer.patches {
+                    if let crate::scene::SpatialShape::Mesh { material, .. }
+                    | crate::scene::SpatialShape::Sphere { material, .. } = &patch.shape
+                    {
+                        out.push(material.pattern);
+                    }
+                }
+            }
+        }
+        out
+    };
+
+    let planet_id = report.output.world().get_id("stage.planet").or_else(|| report.output.world().get_id("planet")).expect("planet");
+    let proj = report.output.world().geometry(planet_id).projection.as_ref().expect("planet projection");
+    assert_eq!(proj.read("surface_pattern", 1000), Some(crate::timeline::Value::Str("marble".into())));
+    assert_eq!(proj.read("surface_pattern", 3000), Some(crate::timeline::Value::Str("magma".into())));
+    assert_eq!(proj.read("surface_pattern", 5000), Some(crate::timeline::Value::Str("grain".into())));
+    let p1 = patterns_at(1.0);
+    assert!(p1.contains(&crate::scene::SpatialPattern::Star));
+    assert!(p1.contains(&crate::scene::SpatialPattern::Marble));
+
+    let p3 = patterns_at(3.0);
+    let p5 = patterns_at(5.0);
+    assert!(p3.contains(&crate::scene::SpatialPattern::Magma), "p1={p1:?} p3={p3:?} p5={p5:?} diags={:?}", report.diagnostics);
+
+    assert!(p5.contains(&crate::scene::SpatialPattern::Grain), "p1={p1:?} p3={p3:?} p5={p5:?}");
+}

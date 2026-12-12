@@ -465,7 +465,7 @@ declare_property_descriptors! {
     "roughness" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), F32); F::SPATIAL_AI,
     "rim" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), F32); F::SPATIAL_AI,
     "emissive" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), F32); F::SPATIAL_AI,
-    "surface_pattern" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), String); F::INJECTABLE,
+    "surface_pattern" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), String); F::SPATIAL_AI,
     "pattern_phase" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), F32); F::SPATIAL_AI,
     "taper" => (Applicable::Actors(&["Tube"]), F32); F::SPATIAL_AI,
     "order" => (Applicable::Actors(&["Space3D"]), String); F::INJECTABLE,

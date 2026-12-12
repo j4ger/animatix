@@ -200,6 +200,18 @@ impl ModelSample {
             {
                 self.material.pattern_phase = *v as f32;
             },
+            ("surface_pattern", Value::Str(s))
+                if matches!(
+                    kind,
+                    Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+                ) =>
+            {
+                if let Some(pat) = crate::scene::SpatialPattern::parse(s) {
+                    self.material.pattern = pat;
+                } else {
+                    return Err("invalid spatial override");
+                }
+            },
             (
                 "xyz" | "rotate_deg" | "view" | "view.azimuth_deg" | "view.pitch_deg"
                 | "view.distance" | "look_at" | "radius" | "light_dir" | "section_normal"

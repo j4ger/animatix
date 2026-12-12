@@ -102,6 +102,8 @@ struct MaterialTracks {
     emissive: PropertyTrack<f32>,
     #[cfg_attr(feature = "serde", serde(default))]
     pattern: u8,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pattern_keys: Vec<(u64, u8)>,
     #[cfg_attr(feature = "serde", serde(default = "default_zero_track"))]
     pattern_phase: PropertyTrack<f32>,
     #[cfg_attr(feature = "serde", serde(default = "default_zero_track"))]
@@ -121,13 +123,21 @@ impl MaterialTracks {
             rim: track(0.0),
             emissive: track(0.0),
             pattern: 0,
+            pattern_keys: Vec::new(),
             pattern_phase: track(0.0),
             taper: track(0.0),
         }
     }
 
-    fn spatial_pattern(&self) -> crate::scene::SpatialPattern {
-        match self.pattern {
+    fn spatial_pattern_at(&self, time: u64) -> crate::scene::SpatialPattern {
+        let code = self
+            .pattern_keys
+            .iter()
+            .rev()
+            .find(|(k, _)| *k <= time)
+            .map(|(_, p)| *p)
+            .unwrap_or(self.pattern);
+        match code {
             1 => crate::scene::SpatialPattern::Brushed,
             2 => crate::scene::SpatialPattern::Grain,
             3 => crate::scene::SpatialPattern::Grid,
@@ -135,8 +145,32 @@ impl MaterialTracks {
             5 => crate::scene::SpatialPattern::Trail,
             6 => crate::scene::SpatialPattern::Dashed,
             7 => crate::scene::SpatialPattern::Pulse,
+            8 => crate::scene::SpatialPattern::Star,
+            9 => crate::scene::SpatialPattern::Magma,
             _ => crate::scene::SpatialPattern::None,
         }
+    }
+
+    fn animated(&self) -> bool {
+        self.metallic.keyframes.len() > 1
+            || self.roughness.keyframes.len() > 1
+            || self.rim.keyframes.len() > 1
+            || self.emissive.keyframes.len() > 1
+            || self.pattern_phase.keyframes.len() > 1
+            || self.taper.keyframes.len() > 1
+            || self.pattern_keys.len() > 1
+            || self.pattern_keys.first().is_some_and(|(t, _)| *t > 0)
+    }
+
+    fn freeze(&mut self, t: u64) {
+        self.metallic = track(self.metallic.evaluate(t));
+        self.roughness = track(self.roughness.evaluate(t));
+        self.rim = track(self.rim.evaluate(t));
+        self.emissive = track(self.emissive.evaluate(t));
+        self.pattern_phase = track(self.pattern_phase.evaluate(t));
+        self.taper = track(self.taper.evaluate(t));
+        self.pattern = self.spatial_pattern_at(t) as u8;
+        self.pattern_keys.clear();
     }
 }
 
@@ -310,6 +344,7 @@ impl ProjectedGeometry {
             || self.section.as_ref().is_some_and(|section| {
                 section.offset.keyframes.len() > 1 || section.normal.keyframes.len() > 1
             })
+            || self.material.as_ref().is_some_and(|m| m.animated())
     }
     pub(super) fn freeze(&mut self, t: u64) {
         if let Some(path) = &mut self.path {
@@ -343,6 +378,9 @@ impl ProjectedGeometry {
         if let Some(section) = &mut self.section {
             section.normal = track(section.normal.evaluate(t));
             section.offset = track(section.offset.evaluate(t));
+        }
+        if let Some(material) = &mut self.material {
+            material.freeze(t);
         }
     }
     fn track(&self, n: &str) -> Option<ModelTrack<'_>> {
@@ -475,7 +513,7 @@ impl ProjectedGeometry {
             ) => Value::Str(
                 self.material
                     .as_ref()
-                    .map_or("none", |m| m.spatial_pattern().as_str())
+                    .map_or("none", |m| m.spatial_pattern_at(t).as_str())
                     .into(),
             ),
             ("double_sided", Kind::Plane) => Value::Bool(self.double_sided),
@@ -513,6 +551,7 @@ impl ProjectedGeometry {
             self.material.as_ref().and_then(|m| m.emissive.last_keyframe_time()),
             self.material.as_ref().and_then(|m| m.pattern_phase.last_keyframe_time()),
             self.material.as_ref().and_then(|m| m.taper.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.pattern_keys.last().map(|(k, _)| *k)),
         ]
         .into_iter()
         .flatten()
@@ -688,10 +727,18 @@ impl ProjectedGeometry {
                 ) =>
             {
                 let pat = crate::scene::SpatialPattern::parse(&s).ok_or_else(|| {
-                    "surface_pattern must be one of none, brushed, grain, grid, marble, trail, dashed, or pulse".to_string()
+                    "surface_pattern must be one of none, brushed, grain, grid, marble, trail, dashed, pulse, star, or magma".to_string()
                 })?;
                 let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
-                mat.pattern = pat as u8;
+                if start == 0 && mat.pattern_keys.is_empty() {
+                    mat.pattern = pat as u8;
+                }
+                if let Some(existing) = mat.pattern_keys.iter_mut().find(|(k, _)| *k == start) {
+                    existing.1 = pat as u8;
+                } else {
+                    mat.pattern_keys.push((start, pat as u8));
+                    mat.pattern_keys.sort_by_key(|(k, _)| *k);
+                }
             },
             ("light_dir", Value::Vec3(a))
                 if self.kind == Kind::Space
@@ -945,7 +992,7 @@ impl Timeline {
                     roughness: m.roughness.evaluate(t),
                     rim: m.rim.evaluate(t),
                     emissive: m.emissive.evaluate(t),
-                    pattern: m.spatial_pattern(),
+                    pattern: m.spatial_pattern_at(t),
                     pattern_phase: m.pattern_phase.evaluate(t),
                 },
             ),

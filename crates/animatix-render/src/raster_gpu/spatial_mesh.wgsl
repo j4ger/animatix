@@ -169,9 +169,9 @@ fn shade_material(
         let radial = length((uv - vec2f(0.5, 0.5)) * 2.0);
         let edge_fade = 1.0 - smoothstep(0.58, 0.98, radial);
         let ripple = 0.85 + 0.15 * sin((radial * 4.0 - pattern_phase * 2.0) * 3.14159265);
-        pat_alpha = mix(0.05, 0.82, gline) * edge_fade;
-        pat_emissive_boost = gline * 0.72 * ripple * edge_fade;
-        base_srgb = mix(base_srgb * 0.45, clamp(base_srgb * 1.50 + vec3f(0.12, 0.22, 0.32), vec3f(0.), vec3f(1.)), gline);
+        pat_alpha = mix(0.05, 0.84, gline) * edge_fade;
+        pat_emissive_boost = gline * 0.78 * ripple * edge_fade;
+        base_srgb = mix(base_srgb * 0.38, clamp(base_srgb * 1.48 + base_srgb * base_srgb * 0.30, vec3f(0.), vec3f(1.)), gline);
     } else if pat == 5 {
         // Comet-tail longitudinal fade + incandescent head flare + subtle plasma flow along curve UV.x.
         let u = clamp(uv.x, 0.0, 1.0);
@@ -193,6 +193,35 @@ fn shade_material(
         pat_alpha = mix(0.30, 0.96, wave);
         pat_emissive_boost = wave * 1.65;
         base_srgb = mix(base_srgb * 0.65, clamp(base_srgb * 1.4 + vec3f(0.28, 0.28, 0.28), vec3f(0.), vec3f(1.)), wave);
+    } else if pat == 8 {
+        // Boiling stellar photosphere: 3D convective granulation + physical limb darkening.
+        let vlen_s = max(length(view_dir), 1e-6);
+        let ndv_s = clamp(dot(n, view_dir / vlen_s), 0.0, 1.0);
+        let drift = vec3f(pattern_phase * 0.45, -pattern_phase * 0.32, pattern_phase * 0.28);
+        let gran1 = fbm3(model_pos * 5.2 + drift);
+        let gran2 = noise3(model_pos * 13.5 - drift * 1.6);
+        let cell = clamp(gran1 * 0.68 + gran2 * 0.32, 0.0, 1.0);
+        // Physical limb darkening: hot incandescent core, deeper fiery chromosphere toward silhouette
+        let limb = mix(0.42, 1.0, pow(ndv_s, 0.55));
+        let core_hot = pow(ndv_s, 1.6) * (0.45 + 0.55 * cell);
+        let sunspot = smoothstep(0.22, 0.58, cell);
+        let cool_rim = base_srgb * vec3f(0.82, 0.44, 0.24);
+        let hot_core = clamp(base_srgb * 1.35 + vec3f(0.32, 0.28, 0.22), vec3f(0.), vec3f(1.));
+        base_srgb = mix(cool_rim, hot_core, clamp(limb * sunspot + core_hot * 0.35, 0.0, 1.0));
+        r = 1.0;
+        pat_emissive_boost = (0.35 + 0.65 * limb) * (0.65 + 0.55 * cell);
+    } else if pat == 9 {
+        // Charred dark volcanic crust fractured by incandescent magma fissures.
+        let warp = fbm3(model_pos * 4.2 + vec3f(pattern_phase * 0.12, 0.0, 0.0));
+        let vein1 = abs(sin(model_pos.x * 5.4 + model_pos.y * 3.8 + warp * 6.2));
+        let vein2 = abs(sin(model_pos.y * 4.6 - model_pos.z * 5.2 + warp * 5.4));
+        let crack = clamp(pow(1.0 - vein1, 7.5) + pow(1.0 - vein2, 8.5) * 0.75, 0.0, 1.0);
+        let crust_grain = 0.78 + 0.22 * noise3(model_pos * 18.0);
+        let dark_crust = base_srgb * (0.20 * crust_grain);
+        let lava_core = clamp(base_srgb * 1.65 + vec3f(0.45, 0.22, 0.04), vec3f(0.), vec3f(1.));
+        base_srgb = mix(dark_crust, lava_core, crack);
+        r = mix(0.92, 0.45, crack);
+        pat_emissive_boost = crack * 2.10;
     }
 
     let base_lin = pow(base_srgb, vec3f(2.2));
@@ -217,30 +246,34 @@ fn shade_material(
     let rim_w = clamp(rim, 0., 2.);
     let em = clamp(emissive, 0., 3.);
     let smoothness = 1. - r;
-    let shininess = mix(8., 220., smoothness * smoothness);
+    // Physically grounded Schlick F0 & roughness-energy falloff:
+    // dielectrics (m=0) have subtle 4% F0 without a harsh plastic dot; high metallic keeps sharp mirror glints.
+    let f0 = mix(vec3f(0.04), base_lin * 0.88 + vec3f(0.12), m);
+    let spec_fresnel = f0 + (vec3f(1.0) - f0) * pow(clamp(1.0 - ndh, 0.0, 1.0), 5.0);
+    let shininess = mix(mix(6., 48., smoothness * smoothness), mix(16., 240., smoothness * smoothness), m);
     let spec_gate = smoothstep(0., 0.12, lit);
-    let spec_lobe = pow(ndh, shininess) * mix(0.06, 1.65, smoothness) * spec_gate;
+    let spec_energy = mix(0.32, 1.85, m) * (smoothness * smoothness);
+    let is_star = select(1.0, 0.0, pat == 8);
+    let spec_lobe = pow(ndh, shininess) * spec_energy * spec_gate * is_star;
 
     let refl_y = clamp(2. * ndv * n.y - v.y, -1., 1.);
     let horizon = pow(1. - abs(refl_y), 3.0);
     let env_sky = mix(vec3f(0.04, 0.06, 0.12), vec3f(0.65, 0.75, 0.92), smoothstep(-0.3, 0.85, refl_y))
         + vec3f(0.20, 0.24, 0.34) * horizon;
 
-    let diff_weight = mix(0.20 + 0.78 * lit, 0.06 + 0.28 * lit, m);
-    let fill_bounce = vec3f(0.10, 0.16, 0.28) * fill_lit * mix(0.32, 0.14, m);
+    let diff_weight = select(mix(0.20 + 0.78 * lit, 0.06 + 0.28 * lit, m), 0.15, pat == 8);
+    let fill_bounce = vec3f(0.10, 0.16, 0.28) * fill_lit * mix(0.32, 0.14, m) * is_star;
     let fresnel = pow(clamp(1. - ndv, 0., 1.), 3.0) * rim_w;
-    let spec_tint = mix(vec3f(1.), base_lin * 0.82 + vec3f(0.18), m);
-    let spec_scale = mix(0.55, 1.45, m);
-    let env_scale = m * (0.20 + 0.60 * smoothness);
-    let rim_tint = mix(vec3f(0.68, 0.84, 1.0), min(base_lin * 1.4 + vec3f(0.18), vec3f(1.)), 0.45);
+    let env_scale = m * (0.20 + 0.65 * smoothness) * is_star;
+    let rim_tint = mix(vec3f(0.68, 0.84, 1.0), min(base_lin * 1.4 + vec3f(0.18), vec3f(1.)), select(0.45, 0.85, pat == 8 || pat == 9));
     let cut_glow = vec3f(1.0, 0.58, 0.16) * (section_edge * 1.45);
 
     let linear = base_lin * diff_weight
         + base_lin * fill_bounce
-        + spec_tint * (spec_lobe * spec_scale)
+        + spec_fresnel * spec_lobe
         + base_lin * env_sky * env_scale
         + rim_tint * fresnel
-        + base_lin * ((em + pat_emissive_boost) * 1.35)
+        + base_lin * ((em + pat_emissive_boost) * 1.25)
         + cut_glow;
     let mapped = clamp(linear / (vec3f(1.) + 0.22 * max(linear, vec3f(0.))), vec3f(0.), vec3f(1.));
     return vec4f(pow(mapped, vec3f(1. / 2.2)), pat_alpha);
