@@ -29,6 +29,7 @@ pub(super) struct Tube {
 struct CachedSweep {
     segments: Segments,
     radius: f64,
+    taper: f64,
     progress: f64,
     mesh: Arc<SpatialMesh>,
 }
@@ -84,6 +85,7 @@ impl Tube {
         overrides: Option<&std::collections::HashMap<String, Value>>,
         radius: f64,
         progress: f64,
+        taper: f64,
     ) -> Result<Arc<SpatialMesh>, String> {
         if !radius.is_finite() || radius <= 0. || !(radius as f32).is_finite() {
             return Err("Tube radius must be finite and positive".into());
@@ -96,9 +98,11 @@ impl Tube {
             return Err("Tube stroke_progress must be finite".into());
         }
         let progress = progress.clamp(0., 1.);
+        let taper = if taper.is_finite() { taper.clamp(0., 1.) } else { 0. };
         if let Some(cached) = &*self.cached_mesh.borrow()
             && Arc::ptr_eq(&cached.segments, &segments)
             && cached.radius == radius
+            && cached.taper == taper
             && cached.progress == progress
         {
             return Ok(Arc::clone(&cached.mesh));
@@ -106,15 +110,16 @@ impl Tube {
         let mut basis = self.basis.borrow_mut();
         let reused = basis
             .as_ref()
-            .is_some_and(|old| Arc::ptr_eq(&old.segments, &segments) && old.radius == radius);
+            .is_some_and(|old| Arc::ptr_eq(&old.segments, &segments) && old.radius == radius && old.taper == taper);
         if !reused {
-            *basis = Some(SweepBasis::new(segments.clone(), radius)?);
+            *basis = Some(SweepBasis::new(segments.clone(), radius, taper)?);
         }
         let basis = basis.as_mut().expect("initialized sweep basis");
         let mesh = basis.mesh(progress, reused)?;
         *self.cached_mesh.borrow_mut() = Some(CachedSweep {
             segments,
             radius,
+            taper,
             progress,
             mesh: mesh.clone(),
         });
@@ -129,6 +134,7 @@ impl Tube {
 struct SweepBasis {
     segments: Segments,
     radius: f64,
+    taper: f64,
     points: Vec<V3>,
     distances: Vec<f64>,
     full: Option<Result<FullSweep, String>>,
@@ -141,7 +147,7 @@ struct FullSweep {
 }
 
 impl SweepBasis {
-    fn new(segments: Segments, radius: f64) -> Result<Self, String> {
+    fn new(segments: Segments, radius: f64, taper: f64) -> Result<Self, String> {
         let mut points = Vec::with_capacity(segments.len() + 1);
         for (index, segment) in segments.iter().enumerate() {
             if index > 0 && distance_sq(segments[index - 1][1], segment[0]) > 1.0e-12 {
@@ -170,6 +176,7 @@ impl SweepBasis {
         Ok(Self {
             segments,
             radius,
+            taper,
             points,
             distances,
             full: None,
@@ -203,7 +210,8 @@ impl SweepBasis {
                 .map_err(Clone::clone);
         }
 
-        if let Some(Ok(full)) = &self.full
+        if self.taper <= 1.0e-6
+            && let Some(Ok(full)) = &self.full
             && end_index >= 2
         {
             return self.trim_sweep(full, end_index, tip).map(Arc::new);
@@ -211,7 +219,7 @@ impl SweepBasis {
         // A degeneracy after the reveal front does not invalidate earlier frames.
         let mut points = self.points[..end_index].to_vec();
         points.push(tip);
-        Self::build_sweep(&points, self.radius).map(|sweep| sweep.mesh)
+        Self::build_sweep(&points, self.radius, self.taper).map(|sweep| sweep.mesh)
     }
 
     fn reveal_tip(&self, progress: f64) -> (usize, V3) {
@@ -237,10 +245,10 @@ impl SweepBasis {
     }
 
     fn full_sweep(&self) -> Result<FullSweep, String> {
-        Self::build_sweep(&self.points, self.radius)
+        Self::build_sweep(&self.points, self.radius, self.taper)
     }
 
-    fn build_sweep(points: &[V3], radius: f64) -> Result<FullSweep, String> {
+    fn build_sweep(points: &[V3], radius: f64, taper: f64) -> Result<FullSweep, String> {
         let mut frames = Vec::with_capacity(points.len());
         frames.push(RingFrame::first(sub(points[1], points[0]))?);
         for i in 1..points.len() {
@@ -249,8 +257,11 @@ impl SweepBasis {
         }
         let mut vertices = Vec::with_capacity(points.len() * SIDES + 2);
         let mut normals = Vec::with_capacity(points.len() * SIDES + 2);
-        for (&center, &frame) in points.iter().zip(&frames) {
-            frame.ring(center, radius, &mut vertices, &mut normals);
+        let denom = (points.len().saturating_sub(1)).max(1) as f64;
+        for (i, (&center, &frame)) in points.iter().zip(&frames).enumerate() {
+            let u = i as f64 / denom;
+            let ring_r = radius * ((1.0 - taper) + taper * (0.14 + 0.96 * u.powf(0.75)));
+            frame.ring(center, ring_r, &mut vertices, &mut normals);
         }
         let mesh = Arc::new(build_mesh(
             vertices,
@@ -459,7 +470,7 @@ mod tests {
     #[test]
     fn circular_sweep_has_bounded_capped_mesh_and_radius_bounds() {
         let tube = tube(Expr::Tuple(vec![Expr::Num(0.), Expr::Num(0.), Expr::Ident("u".into())]));
-        let mesh = tube.mesh(0, &Environment::new(), None, 2., 1.).unwrap();
+        let mesh = tube.mesh(0, &Environment::new(), None, 2., 1., 0.0).unwrap();
         let rings = (mesh.vertices.len() - 2) / SIDES;
         assert!(rings >= 2);
         assert_eq!(mesh.triangles.len(), rings * SIDES * 2);
@@ -472,8 +483,8 @@ mod tests {
     #[test]
     fn mesh_cache_is_reused_for_static_model_samples() {
         let tube = tube(Expr::Tuple(vec![Expr::Num(0.), Expr::Num(0.), Expr::Ident("u".into())]));
-        let first = tube.mesh(0, &Environment::new(), None, 1., 1.).unwrap();
-        let orbit = tube.mesh(1200, &Environment::new(), None, 1., 1.).unwrap();
+        let first = tube.mesh(0, &Environment::new(), None, 1., 1., 0.0).unwrap();
+        let orbit = tube.mesh(1200, &Environment::new(), None, 1., 1., 0.0).unwrap();
         assert!(Arc::ptr_eq(&first, &orbit));
         assert!(first.vertices.len() <= MAX_CENTERLINE_SEGMENTS * SIDES + SIDES + 2);
     }
@@ -481,13 +492,13 @@ mod tests {
     #[test]
     fn stroke_progress_trims_by_centerline_length_and_caps_the_advancing_end() {
         let tube = tube(Expr::Tuple(vec![Expr::Num(0.), Expr::Num(0.), Expr::Ident("u".into())]));
-        let half = tube.mesh(0, &Environment::new(), None, 1., 0.5).unwrap();
+        let half = tube.mesh(0, &Environment::new(), None, 1., 0.5, 0.0).unwrap();
         assert!((half.vertices.last().unwrap()[2] - 0.5).abs() < 1.0e-6);
         assert_eq!(half.triangles.len(), (half.vertices.len() - 2) * 2);
-        let full = tube.mesh(0, &Environment::new(), None, 1., 1.).unwrap();
+        let full = tube.mesh(0, &Environment::new(), None, 1., 1., 0.0).unwrap();
         assert!((full.vertices.last().unwrap()[2] - 1.).abs() < 1.0e-6);
         assert!(!Arc::ptr_eq(&half, &full));
-        let hidden = tube.mesh(0, &Environment::new(), None, 1., 0.).unwrap();
+        let hidden = tube.mesh(0, &Environment::new(), None, 1., 0., 0.0).unwrap();
         assert!(hidden.triangles.is_empty());
     }
 
@@ -500,12 +511,12 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let segments: Segments = points.windows(2).map(|p| [p[0], p[1]]).collect::<Vec<_>>().into();
-        let mut cached = SweepBasis::new(segments.clone(), 2.).unwrap();
+        let mut cached = SweepBasis::new(segments.clone(), 2., 0.0).unwrap();
         let full = cached.mesh(1., false).unwrap();
         for progress in [0.9, 0.23, 0.67, 0.9] {
             let got = cached.mesh(progress, true).unwrap();
             let fresh =
-                SweepBasis::new(segments.clone(), 2.).unwrap().mesh(progress, false).unwrap();
+                SweepBasis::new(segments.clone(), 2., 0.0).unwrap().mesh(progress, false).unwrap();
             assert_eq!(got.as_ref(), fresh.as_ref());
             let prefix = got.prefix.as_ref().unwrap();
             assert!(Arc::ptr_eq(&prefix.data, &full));
@@ -519,9 +530,9 @@ mod tests {
     fn a_reveal_just_past_a_sample_closes_without_a_degenerate_tangent() {
         let corner = [1., 0., 0.];
         let segments: Segments = vec![[[0., 0., 0.], corner], [corner, [1., 1., 0.]]].into();
-        let mut warm = SweepBasis::new(segments.clone(), 0.2).unwrap();
+        let mut warm = SweepBasis::new(segments.clone(), 0.2, 0.0).unwrap();
         warm.mesh(1., false).unwrap();
-        let mut cold = SweepBasis::new(segments, 0.2).unwrap();
+        let mut cold = SweepBasis::new(segments, 0.2, 0.0).unwrap();
         let expected = cold.mesh(0.5, false).unwrap();
         assert_eq!(expected.vertices.last(), Some(&corner));
         assert_eq!(expected.vertices.len(), 2 * SIDES + 2);
@@ -534,16 +545,16 @@ mod tests {
     #[test]
     fn radius_and_degenerate_centerline_are_rejected() {
         let degenerate = tube(Expr::Tuple(vec![Expr::Num(0.), Expr::Num(0.), Expr::Num(1.)]));
-        assert!(degenerate.mesh(0, &Environment::new(), None, 1., 1.).is_err());
-        assert!(degenerate.mesh(0, &Environment::new(), None, 0., 1.).is_err());
+        assert!(degenerate.mesh(0, &Environment::new(), None, 1., 1., 0.0).is_err());
+        assert!(degenerate.mesh(0, &Environment::new(), None, 0., 1., 0.0).is_err());
         let non_finite = tube(Expr::Tuple(vec![Expr::Num(0.), Expr::Num(0.), Expr::Num(f64::NAN)]));
-        assert!(non_finite.mesh(0, &Environment::new(), None, 1., 1.).is_err());
+        assert!(non_finite.mesh(0, &Environment::new(), None, 1., 1., 0.0).is_err());
     }
 
     #[test]
     fn circular_sweep_emits_radial_smooth_normals() {
         let tube = tube(Expr::Tuple(vec![Expr::Num(0.), Expr::Num(0.), Expr::Ident("u".into())]));
-        let mesh = tube.mesh(0, &Environment::new(), None, 2., 1.).unwrap();
+        let mesh = tube.mesh(0, &Environment::new(), None, 2., 1., 0.0).unwrap();
         assert!(!mesh.two_sided);
         let normals = mesh.normals.as_ref().expect("Tube emits smooth normals");
         assert_eq!(normals.len(), mesh.vertices.len());

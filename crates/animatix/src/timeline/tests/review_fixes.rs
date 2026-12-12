@@ -237,6 +237,7 @@ stage.orb.roughness = 0.8 [1s]
         rim: 0.5,
         emissive: 0.4,
         pattern: crate::scene::SpatialPattern::Brushed,
+        pattern_phase: 0.0,
     };
     assert!(!mat_gold.is_legacy_diffuse());
     let base = [0.88_f32, 0.70, 0.33];
@@ -250,4 +251,93 @@ stage.orb.roughness = 0.8 [1s]
         "glossy metallic highlight should brighten direct reflection: gold={lit_gold:?} matte={lit_matte:?}"
     );
     let _ = tl;
+}
+
+#[test]
+fn spatial_tube_taper_pattern_phase_and_surface_plot_uvs() {
+    let source = r#"
+#0s
+stage: Space3D, at: (200, 150), size: (400, 300), scale: 80, view: (25, 25, 10) {
+    orbit: Tube, func: (t) => (t * 2.0, 0.3 * sin(t * 3.0), 0), t_domain: (0, 1), radius: 0.2, taper: 0.9, surface_pattern: "trail", pattern_phase: 0.0, color: #ffaa44
+    well: SurfacePlot, x_domain: (-2, 2), y_domain: (-2, 2), resolution: 8, surface_pattern: "grid", pattern_phase: 0.25, color: #4488ff, func: (x, y) => -0.2 * (x * x + y * y)
+}
+stage.orbit.pattern_phase = 2.0 [1s]
+"#;
+    let report = support::build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+
+    let scene = report.output.evaluate_with_debug(
+        0.5,
+        SceneDimensions::default(),
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let mut saw_tapered_tube = false;
+    let mut saw_surface_uv = false;
+    let mut stack: Vec<&crate::scene::Scene> = vec![&scene];
+    while let Some(cur) = stack.pop() {
+        for draw in cur.draws() {
+            match draw {
+                crate::scene::Draw::Sampled(sampled) => {
+                    stack.push(&sampled.scene);
+                    if let Some((alt, _)) = &sampled.alternative {
+                        stack.push(alt);
+                    }
+                },
+                crate::scene::Draw::Filter(f) => stack.push(&f.scene),
+                crate::scene::Draw::Backdrop(b) => stack.push(&b.children),
+                crate::scene::Draw::Spatial { layer, .. } => {
+                    for patch in &layer.patches {
+                if let crate::scene::SpatialShape::Mesh { material, data, .. } = &patch.shape {
+                    if material.pattern == crate::scene::SpatialPattern::Trail {
+                        assert!(
+                            (material.pattern_phase - 1.0).abs() < 0.05,
+                            "expected pattern_phase ~1.0 at t=0.5s, got {}",
+                            material.pattern_phase
+                        );
+                        // First ring is at u=0 (narrow tail), last ring before caps is at u=1 (wide head)
+                        let sides = 16;
+                        let ring_count = (data.vertices.len() - 2) / sides;
+                        let first_ring = &data.vertices[..sides];
+                        let last_ring = &data.vertices[(ring_count - 1) * sides..ring_count * sides];
+                        let ring_radius = |ring: &[[f64; 3]]| -> f64 {
+                            let cy = ring.iter().map(|v| v[1]).sum::<f64>() / ring.len() as f64;
+                            let cz = ring.iter().map(|v| v[2]).sum::<f64>() / ring.len() as f64;
+                            ring.iter()
+                                .map(|v| ((v[1] - cy).powi(2) + (v[2] - cz).powi(2)).sqrt())
+                                .sum::<f64>()
+                                / ring.len() as f64
+                        };
+                        let r_start = ring_radius(first_ring);
+                        let r_end = ring_radius(last_ring);
+                        assert!(
+                            r_start < r_end * 0.4,
+                            "taper=0.9 should narrow start ring vs end ring: r_start={r_start:.3}, r_end={r_end:.3}"
+                        );
+                        saw_tapered_tube = true;
+                    }
+                    if material.pattern == crate::scene::SpatialPattern::Grid {
+                        let uvs = data.uv.as_ref().expect("SurfacePlot should emit normalized UVs");
+                        assert_eq!(uvs.len(), data.vertices.len());
+                        let min_u = uvs.iter().map(|u| u[0]).fold(f32::INFINITY, f32::min);
+                        let max_u = uvs.iter().map(|u| u[0]).fold(f32::NEG_INFINITY, f32::max);
+                        let min_v = uvs.iter().map(|u| u[1]).fold(f32::INFINITY, f32::min);
+                        let max_v = uvs.iter().map(|u| u[1]).fold(f32::NEG_INFINITY, f32::max);
+                        assert!(min_u.abs() < 1e-4 && (max_u - 1.0).abs() < 1e-4, "u range: {min_u}..{max_u}");
+                        assert!(min_v.abs() < 1e-4 && (max_v - 1.0).abs() < 1e-4, "v range: {min_v}..{max_v}");
+                        saw_surface_uv = true;
+                    }
+                }
+                    }
+                },
+                _ => {},
+            }
+        }
+    }
+    assert!(saw_tapered_tube, "expected tapered Tube mesh (diags={:?})", report.diagnostics);
+    assert!(saw_surface_uv, "expected SurfacePlot mesh with UVs");
 }

@@ -102,6 +102,10 @@ struct MaterialTracks {
     emissive: PropertyTrack<f32>,
     #[cfg_attr(feature = "serde", serde(default))]
     pattern: u8,
+    #[cfg_attr(feature = "serde", serde(default = "default_zero_track"))]
+    pattern_phase: PropertyTrack<f32>,
+    #[cfg_attr(feature = "serde", serde(default = "default_zero_track"))]
+    taper: PropertyTrack<f32>,
 }
 
 #[cfg(feature = "serde")]
@@ -117,6 +121,8 @@ impl MaterialTracks {
             rim: track(0.0),
             emissive: track(0.0),
             pattern: 0,
+            pattern_phase: track(0.0),
+            taper: track(0.0),
         }
     }
 
@@ -187,6 +193,8 @@ fn spatial_key(n: &str) -> bool {
             | "rim"
             | "emissive"
             | "surface_pattern"
+            | "pattern_phase"
+            | "taper"
             | "light_dir"
             | "look_at"
             | "clip_viewport"
@@ -261,6 +269,17 @@ impl ProjectedGeometry {
             },
             _ => None,
         }
+    }
+
+    pub(super) fn taper_at(&self, t: u64, overrides: Option<&std::collections::HashMap<String, Value>>) -> f64 {
+        if let Some(Value::Num(v)) = overrides.and_then(|m| m.get("taper"))
+            && v.is_finite()
+        {
+            return v.clamp(0.0, 1.0);
+        }
+        self.material
+            .as_ref()
+            .map_or(0.0, |m| f64::from(m.taper.evaluate(t).clamp(0.0, 1.0)))
     }
 
     pub(super) fn is_space(&self) -> bool {
@@ -436,6 +455,16 @@ impl ProjectedGeometry {
                 | Kind::Mesh,
             ) => Value::Num(0.0),
             (
+                "pattern_phase",
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
+            ) => Value::Num(0.0),
+            ("taper", Kind::Tube) => Value::Num(0.0),
+            (
                 "surface_pattern",
                 Kind::Box
                 | Kind::Sphere
@@ -482,6 +511,8 @@ impl ProjectedGeometry {
             self.material.as_ref().and_then(|m| m.roughness.last_keyframe_time()),
             self.material.as_ref().and_then(|m| m.rim.last_keyframe_time()),
             self.material.as_ref().and_then(|m| m.emissive.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.pattern_phase.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.taper.last_keyframe_time()),
         ]
         .into_iter()
         .flatten()
@@ -621,16 +652,18 @@ impl ProjectedGeometry {
             {
                 self.flat = s == "flat"
             },
-            ("metallic" | "roughness" | "rim" | "emissive", Value::Num(val))
-                if matches!(
-                    self.kind,
-                    Kind::Sphere
-                        | Kind::Box
-                        | Kind::Cylinder
-                        | Kind::HeightField
-                        | Kind::Tube
-                        | Kind::Mesh
-                ) && finite_f32(val) =>
+            ("metallic" | "roughness" | "rim" | "emissive" | "pattern_phase" | "taper", Value::Num(val))
+                if (n != "taper" || self.kind == Kind::Tube)
+                    && matches!(
+                        self.kind,
+                        Kind::Sphere
+                            | Kind::Box
+                            | Kind::Cylinder
+                            | Kind::HeightField
+                            | Kind::Tube
+                            | Kind::Mesh
+                    )
+                    && finite_f32(val) =>
             {
                 let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
                 match n {
@@ -638,6 +671,8 @@ impl ProjectedGeometry {
                     "roughness" => write(&mut mat.roughness, (val as f32).clamp(0.0, 1.0), start, end, e),
                     "rim" => write(&mut mat.rim, (val as f32).clamp(0.0, 2.0), start, end, e),
                     "emissive" => write(&mut mat.emissive, (val as f32).clamp(0.0, 3.0), start, end, e),
+                    "pattern_phase" => write(&mut mat.pattern_phase, val as f32, start, end, e),
+                    "taper" => write(&mut mat.taper, (val as f32).clamp(0.0, 1.0), start, end, e),
                     _ => unreachable!(),
                 }
             },
@@ -911,6 +946,7 @@ impl Timeline {
                     rim: m.rim.evaluate(t),
                     emissive: m.emissive.evaluate(t),
                     pattern: m.spatial_pattern(),
+                    pattern_phase: m.pattern_phase.evaluate(t),
                 },
             ),
         };

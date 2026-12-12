@@ -407,7 +407,7 @@ impl SpatialGpu {
                     });
                     let model_origin =
                         prefix.map_or(data.buffer_origin, |prefix| prefix.data.buffer_origin);
-                    let mut uniform = [0.; 36 + 4 * SECTION_PLANES];
+                    let mut uniform = [0.; 40 + 4 * SECTION_PLANES];
                     uniform[..16].copy_from_slice(&depth.mesh_rows(
                         *rows,
                         model_origin,
@@ -430,7 +430,8 @@ impl SpatialGpu {
                     uniform[31] = f32::from(mat.pattern as u8);
                     uniform[32..35].copy_from_slice(view_dir);
                     uniform[35] = f32::from(patch.section_planes.iter().any(|p| p[0].is_finite() && (p[0] != 0. || p[1] != 0. || p[2] != 0.)));
-                    mesh_section_planes(&mut uniform[36..], &patch.section_planes, model_origin);
+                    mesh_section_planes(&mut uniform[36..36 + 4 * SECTION_PLANES], &patch.section_planes, model_origin);
+                    uniform[36 + 4 * SECTION_PLANES] = mat.pattern_phase;
                     let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Spatial mesh view"),
                         contents: bytemuck::cast_slice(&uniform),

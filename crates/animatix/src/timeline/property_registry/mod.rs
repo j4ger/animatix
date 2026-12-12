@@ -500,6 +500,8 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("target", V::BuildTimeOnly, CalloutTarget, val!(str "")),
     b!("text", V::String, TextContent, val!(str "")),
     b!("surface_pattern", V::String, NoStorage, val!(str "none"), ReadSource::None_),
+    b!("pattern_phase", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
+    b!("taper", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("text_align", V::String, TextAlign, val!(str "left")),
     b!("text_anchor", V::String, TextAnchor, val!(str "center")),
     b!("text_cursor", V::Bool, Tagged, val!(bool false)),

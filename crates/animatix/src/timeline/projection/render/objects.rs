@@ -364,7 +364,8 @@ fn sample_mesh(
         Some(surface.mesh(time, env, overrides.and_then(|p| p.get("func"))))
     } else if let Some(tube) = &g.tube {
         let progress = sample_stroke_progress(tracks, time, overrides);
-        Some(tube.mesh(time, env, overrides, f64::from(radius), progress))
+        let taper = g.taper_at(time, overrides);
+        Some(tube.mesh(time, env, overrides, f64::from(radius), progress, taper))
     } else {
         None
     }

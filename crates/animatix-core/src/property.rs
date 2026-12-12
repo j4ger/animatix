@@ -466,6 +466,8 @@ declare_property_descriptors! {
     "rim" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), F32); F::SPATIAL_AI,
     "emissive" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), F32); F::SPATIAL_AI,
     "surface_pattern" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), String); F::INJECTABLE,
+    "pattern_phase" => (Applicable::Actors(&["Box3D", "Sphere", "SurfacePlot", "Cylinder", "Tube", "Mesh3D"]), F32); F::SPATIAL_AI,
+    "taper" => (Applicable::Actors(&["Tube"]), F32); F::SPATIAL_AI,
     "order" => (Applicable::Actors(&["Space3D"]), String); F::INJECTABLE,
     "light_dir" => (Applicable::Actors(&["Space3D"]), Generic, Vec3); F::SPATIAL_AI,
     "double_sided" => (Applicable::Actors(&["Plane"]), Bool); F::INJECTABLE,

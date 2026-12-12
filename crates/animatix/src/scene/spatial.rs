@@ -138,6 +138,8 @@ pub struct SpatialMaterial {
     pub emissive: f32,
     /// Optional 3D procedural surface texture / micro-bump pattern.
     pub pattern: SpatialPattern,
+    /// Animatable phase offset for flowing procedural patterns.
+    pub pattern_phase: f32,
 }
 
 impl Default for SpatialMaterial {
@@ -148,6 +150,7 @@ impl Default for SpatialMaterial {
             rim: 0.0,
             emissive: 0.0,
             pattern: SpatialPattern::None,
+            pattern_phase: 0.0,
         }
     }
 }

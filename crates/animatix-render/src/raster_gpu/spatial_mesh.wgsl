@@ -9,6 +9,7 @@ struct Params {
     surface: vec4f,
     view_dir: vec4f,
     sections: array<vec4f, 4>,
+    extra: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var base_color: texture_2d<f32>;
@@ -93,6 +94,7 @@ fn shade_material(
     rim: f32,
     emissive: f32,
     pattern_id: f32,
+    pattern_phase: f32,
     section_edge: f32,
 ) -> vec4f {
     let len = length(normal);
@@ -160,30 +162,34 @@ fn shade_material(
     var pat_alpha = 1.0;
     var pat_emissive_boost = 0.0;
     if pat == 3 && two_sided {
-        // Holographic spacetime grid for open 3D SurfacePlot meshes.
-        let gx = abs(fract(model_pos.x * 1.35 + 0.5) - 0.5);
-        let gy = abs(fract(model_pos.y * 1.35 + 0.5) - 0.5);
-        let gline = 1.0 - smoothstep(0.020, 0.055, min(gx, gy));
-        pat_alpha = mix(0.06, 0.78, gline);
-        pat_emissive_boost = gline * 0.72;
+        // Holographic spacetime grid for open 3D SurfacePlot meshes with circular radial edge feathering.
+        let gx = abs(fract(uv.x * 12.0 + 0.5) - 0.5);
+        let gy = abs(fract(uv.y * 12.0 + 0.5) - 0.5);
+        let gline = 1.0 - smoothstep(0.022, 0.060, min(gx, gy));
+        let radial = length((uv - vec2f(0.5, 0.5)) * 2.0);
+        let edge_fade = 1.0 - smoothstep(0.58, 0.98, radial);
+        let ripple = 0.85 + 0.15 * sin((radial * 4.0 - pattern_phase * 2.0) * 3.14159265);
+        pat_alpha = mix(0.05, 0.82, gline) * edge_fade;
+        pat_emissive_boost = gline * 0.72 * ripple * edge_fade;
         base_srgb = mix(base_srgb * 0.45, clamp(base_srgb * 1.50 + vec3f(0.12, 0.22, 0.32), vec3f(0.), vec3f(1.)), gline);
     } else if pat == 5 {
-        // Comet-tail longitudinal fade + incandescent head flare along curve UV.x.
+        // Comet-tail longitudinal fade + incandescent head flare + subtle plasma flow along curve UV.x.
         let u = clamp(uv.x, 0.0, 1.0);
         let tail = smoothstep(0.0, 0.30, u) * pow(u, 1.85);
         let head = pow(u, 6.0);
+        let shimmer = 0.88 + 0.12 * sin((uv.x * 4.0 - pattern_phase * 2.0) * 6.2831853);
         pat_alpha = tail;
-        pat_emissive_boost = tail * 0.40 + head * 2.10;
+        pat_emissive_boost = (tail * 0.40 * shimmer) + head * 2.10;
         base_srgb = mix(base_srgb * 0.70, clamp(base_srgb * 1.35 + vec3f(0.38, 0.34, 0.26), vec3f(0.), vec3f(1.)), head);
     } else if pat == 6 {
-        // Precision astrolabe dashed graduation ticks along curve UV.x.
-        let phase = fract(uv.x * 22.0);
+        // Precision astrolabe dashed graduation ticks with animated pattern_phase flow along curve UV.x.
+        let phase = fract((uv.x - pattern_phase) * 22.0);
         let dash = smoothstep(0.0, 0.06, phase) * (1.0 - smoothstep(0.40, 0.46, phase));
         pat_alpha = dash * 0.80;
         pat_emissive_boost = dash * 0.26;
     } else if pat == 7 {
-        // Low-key orbital filament carrying bright harmonic energy pulse packets.
-        let wave = pow(0.5 + 0.5 * cos(uv.x * 18.849556), 10.0);
+        // Low-key orbital filament carrying flowing harmonic energy pulse packets.
+        let wave = pow(0.5 + 0.5 * cos((uv.x - pattern_phase) * 18.849556), 10.0);
         pat_alpha = mix(0.30, 0.96, wave);
         pat_emissive_boost = wave * 1.65;
         base_srgb = mix(base_srgb * 0.65, clamp(base_srgb * 1.4 + vec3f(0.28, 0.28, 0.28), vec3f(0.), vec3f(1.)), wave);
@@ -285,6 +291,7 @@ fn shade_material(
             params.surface.y,
             params.surface.z,
             params.surface.w,
+            params.extra.x,
             section_edge,
         );
         let out_a = clamp(params.color.a * lit.a, 0.0, 1.0);
