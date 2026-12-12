@@ -569,7 +569,7 @@ pub(super) fn validate_reveals(timeline: &Timeline, diagnostics: &mut Vec<Diagno
         label.contains("_tick_x_") || label.contains("_tick_y_") || label.contains("_bar_label_")
     };
     for (label, id) in timeline.world.tracks.iter() {
-        if !timeline.world.meta.get(id).is_some_and(|m| m.hidden_by_default) {
+        if !timeline.world.meta(id).hidden_by_default {
             continue;
         }
         if is_generated_sub(label)
@@ -808,10 +808,7 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
                 None
             });
             if let Some((actor_type, coordinate_reason)) = unsupported {
-                let authored_target = animatix_syntax::format_core::format_target_segments(
-                    target,
-                    animatix_syntax::format_core::format_expr,
-                );
+                let authored_target = super::target_format::format_target_segments(target);
                 diagnostics.push(
                     Diagnostic::warning(
                         DiagnosticCode::AlwaysWriteNotAnimatable,

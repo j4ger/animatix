@@ -33,10 +33,10 @@ impl Timeline {
             env_base: std::sync::Arc::new(Default::default()),
             env_pool: std::cell::RefCell::new(None),
             modifiers: Vec::new(),
-            frame_written_vars: std::collections::HashSet::new(),
+            frame_written_vars: std::sync::Arc::new(std::collections::HashSet::new()),
             modifier_programs: Vec::new(),
             prepared_modifiers: None,
-            modifier_written_targets: std::collections::HashSet::new(),
+            modifier_written_targets: std::sync::Arc::new(std::collections::HashSet::new()),
             colorscheme: BuiltInColorscheme::DefaultDark.resolved(),
             style_preset: Default::default(),
             external_colorschemes: std::collections::HashMap::new(),
@@ -71,19 +71,18 @@ impl Timeline {
             pause_points: Vec::new(),
             text_compiler: std::cell::RefCell::new(crate::renderer::text::TextCompiler::new()),
             eval_caches: EvalCaches::default(),
-            blend_used: std::cell::Cell::new(false),
             camera: camera::Camera::default(),
-            camera_used: std::cell::Cell::new(false),
-            camera_exempt_present: std::cell::Cell::new(false),
+            modifiers_address_camera: false,
+            modifiers_write_solo: false,
             variable_tracks: BTreeMap::new(),
             runtime_input_names: Vec::new(),
             referenced_roots: None,
             stats_used: false,
             is_animating_used: false,
-            wildcard_actors: std::collections::HashSet::new(),
-            frame_wildcard_actors: std::collections::HashSet::new(),
+            wildcard_actors: std::sync::Arc::new(std::collections::HashSet::new()),
+            frame_wildcard_actors: std::sync::Arc::new(std::collections::HashSet::new()),
             has_opaque_frame_calls: false,
-            referenced_properties: std::collections::HashMap::new(),
+            referenced_properties: std::sync::Arc::new(std::collections::HashMap::new()),
             audio_segments: Vec::new(),
             action_events: Vec::new(),
             resolved_markers: Vec::new(),
@@ -368,7 +367,7 @@ impl Timeline {
                 )
                 && !id.is_empty()
             {
-                map.insert(id, label.clone());
+                map.insert(id, label.to_string());
             }
         }
         map
@@ -450,13 +449,6 @@ impl Timeline {
                     times_ms.extend(pt.keyframes.keys().copied());
                 }
             }
-            // Tagged union tracks are registry-representable, but include them
-            // directly as a defensive catch for properties without a schema.
-            if let Some(tagged) = self.world.tagged_tracks.try_get(entity_id) {
-                for pt in tagged.values().flatten() {
-                    times_ms.extend(pt.keyframes.keys().copied());
-                }
-            }
         }
         // Cross-track sources
         times_ms.extend(self.background_color.keyframes.keys().copied());
@@ -475,7 +467,7 @@ impl Timeline {
     }
 
     /// Returns an iterator over all track labels.
-    pub fn actor_labels(&self) -> impl Iterator<Item = &String> {
+    pub fn actor_labels(&self) -> impl Iterator<Item = &str> {
         self.world.tracks.keys()
     }
 
@@ -487,19 +479,18 @@ impl Timeline {
         self.world.get_id(label).into_iter().flat_map(|id| self.world.child_labels(id))
     }
 
-    /// Finds the common parent container of two child labels.
+    /// Finds the common parent container of two child labels in O(1).
     /// Returns `None` if no shared parent exists.
     pub fn find_common_parent(&self, child_a: &str, child_b: &str) -> Option<String> {
         let child_a = self.world.get_id(child_a)?;
         let child_b = self.world.get_id(child_b)?;
-        self.world
-            .tracks
-            .iter()
-            .find(|(_, entity_id)| {
-                let children = &self.world.hierarchy(*entity_id).children;
-                children.contains(&child_a) && children.contains(&child_b)
-            })
-            .map(|(label, _)| label.clone())
+        let parent_a = self.world.hierarchy(child_a).parent?;
+        let parent_b = self.world.hierarchy(child_b).parent?;
+        if parent_a == parent_b {
+            self.world.label(parent_a).map(str::to_string)
+        } else {
+            None
+        }
     }
 
     /// Returns the effective child order for a container at the given time,
@@ -579,17 +570,11 @@ impl Timeline {
 impl Timeline {
     /// Whether the named actor is visible in the preview/export.
     pub fn is_actor_visible(&self, label: &str) -> bool {
-        self.world
-            .tracks
-            .get_id(label)
-            .is_some_and(|id| self.world.meta.get(id).is_some_and(|m| m.visible))
+        self.world.tracks.get_id(label).is_some_and(|id| self.world.meta(id).visible)
     }
 
     /// Whether the named actor is locked against selection/dragging.
     pub fn is_actor_locked(&self, label: &str) -> bool {
-        self.world
-            .tracks
-            .get_id(label)
-            .is_some_and(|id| self.world.meta.get(id).is_some_and(|m| m.locked))
+        self.world.tracks.get_id(label).is_some_and(|id| self.world.meta(id).locked)
     }
 }

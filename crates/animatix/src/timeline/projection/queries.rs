@@ -45,7 +45,7 @@ impl Timeline {
         frame: &crate::primitives::RenderFrame<'_>,
         projected: bool,
     ) -> Option<kurbo::Point> {
-        let overrides = Some(frame.overrides);
+        let overrides = frame.overrides;
         let (space, plane) = self.enclosing_model(id)?;
         let (camera, model_point) = if self.world.geometry(id).projection.is_some() {
             let (camera, pose, _) = self.model_pose_at(id, frame.time_ms, overrides)?;
@@ -67,7 +67,7 @@ impl Timeline {
         &self,
         id: EntityId,
         t: u64,
-        overrides: &ModifierOverrides,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> bool {
         if !self.uses_spatial_raster() {
             return false;
@@ -75,9 +75,7 @@ impl Timeline {
         let Some((space, _)) = self.enclosing_model(id) else {
             return false;
         };
-        if !overrides.is_empty()
-            && let Some(props) = self.world.label(space).and_then(|label| overrides.get(label))
-        {
+        if let Some(props) = overrides.get_by_id(&self.world, space) {
             if let Some(value) = props.get("view.distance") {
                 return matches!(value, Value::Num(d) if view::inverse_distance(*d).is_some());
             }
@@ -107,7 +105,7 @@ impl Timeline {
         if space == plane {
             return None;
         }
-        let (camera, pose, _) = self.model_pose_at(plane, frame.time_ms, Some(frame.overrides))?;
+        let (camera, pose, _) = self.model_pose_at(plane, frame.time_ms, frame.overrides)?;
         if !camera.is_perspective() {
             return None;
         }
@@ -130,7 +128,7 @@ impl Timeline {
         id: EntityId,
         t: u64,
         world: Affine,
-        overrides: Option<&ModifierOverrides>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Option<kurbo::Rect> {
         let g = self.world.geometry(id).projection.as_ref()?;
         let (cam, pose, _) = self.model_pose_at(id, t, overrides)?;
@@ -164,7 +162,7 @@ impl Timeline {
         &self,
         id: EntityId,
         t: u64,
-        overrides: Option<&ModifierOverrides>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Option<Affine> {
         let g = self.world.geometry(id).projection.as_ref()?;
         if g.kind == Kind::Space {
@@ -264,8 +262,16 @@ impl Timeline {
         };
         let (space_id, _) = self.enclosing_model(id)?;
         let space = self.world.label(space_id)?.to_string();
-        let (camera, pose, _) = self.model_pose_at(id, time_ms, None)?;
-        let sample = self.model_sample(id, time_ms, None)?;
+        let (camera, pose, _) = self.model_pose_at(
+            id,
+            time_ms,
+            crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+        )?;
+        let sample = self.model_sample(
+            id,
+            time_ms,
+            crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+        )?;
         let (model_min, model_max, depth_min, depth_max) = match g.kind {
             Kind::Sphere => {
                 let radius = f64::from(sample.radius).abs();
@@ -336,7 +342,11 @@ impl Timeline {
             return (0.0, 0.0);
         }
         let Some(dimensions) = self
-            .model_sample(parent, time_ms, None)
+            .model_sample(
+                parent,
+                time_ms,
+                crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+            )
             .and_then(|sample| sample.face_owner(parent_geometry.kind))
         else {
             return (0.0, 0.0);
@@ -397,8 +407,8 @@ impl Timeline {
         let viewport_bounds = settings.viewport_size.as_ref().map(|track| {
             let [w, h] = track.evaluate(time_ms).map(f64::from);
             let local = kurbo::Rect::from_center_size(kurbo::Point::ORIGIN, (w, h));
-            let empty = Default::default();
-            let frame = Self::point_query_frame(time_ms, self.canvas_dimensions(), &empty);
+            let empty = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
+            let frame = Self::point_query_frame(time_ms, self.canvas_dimensions(), empty);
             let world = self.actor_point_transform(root, &frame, false).0;
             let rect = world.transform_rect_bbox(local);
             [rect.x0, rect.y0, rect.x1, rect.y1]

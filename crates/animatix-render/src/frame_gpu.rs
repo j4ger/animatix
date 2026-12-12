@@ -6,7 +6,7 @@ mod transition;
 
 pub use transition::TransitionFrame;
 
-use animatix::scene::{CompositePlacement, Draw, Scene};
+use animatix::scene::{CompositePlacement, Draw, Scene, SceneFlags};
 use animatix::timeline::SceneDimensions;
 use animatix::timeline::effects::{EffectChain, EffectRegion, FilterBackend, PendingBackdrop};
 use animatix::timeline::image::SceneImage;
@@ -209,7 +209,7 @@ impl FrameGpu {
         format: wgpu::TextureFormat,
         discard_intermediate: bool,
     ) -> Result<(), String> {
-        if contains_effects(scene.draws()) {
+        if scene.flags().intersects(SceneFlags::HAS_EFFECTS) {
             return self.render_frame(
                 scene,
                 intermediate,
@@ -230,6 +230,7 @@ impl FrameGpu {
         .then_some((surface, format));
         let result = self.encode_plain(
             scene.draws(),
+            scene.flags(),
             intermediate,
             raster,
             peniko::Color::BLACK,
@@ -361,16 +362,61 @@ impl FrameGpu {
             ..
         } = target;
         let draws = scene.draws();
+        let flags = scene.flags();
         let clear = TargetInit::Clear(ClearSettings::Viewport { color });
-        if !contains_effects(draws) {
+        let first_effect = if flags.intersects(SceneFlags::HAS_EFFECTS) {
+            draws
+                .iter()
+                .position(|draw| matches!(draw, Draw::Filter(_) | Draw::Backdrop(_)))
+        } else {
+            None
+        };
+        let Some(first_effect) = first_effect else {
             let encoder = commands.raster(&self.device, &self.queue);
-            return self.encode_plain(draws, destination, raster, color, encoder, None).map(|_| ());
+            return self
+                .encode_plain(draws, flags, destination, raster, color, encoder, None)
+                .map(|_| ());
+        };
+        let trailing_deferred_only = draws[first_effect..].iter().all(|draw| {
+            matches!(draw, Draw::Filter(filter) if filter.placement != CompositePlacement::Inline)
+                || matches!(draw, Draw::Backdrop(_))
+        });
+
+        let base_checkpoint = self.used;
+        if trailing_deferred_only {
+            self.raster
+                .encode_draws_with_flags(
+                    &draws[..first_effect],
+                    flags,
+                    destination,
+                    raster,
+                    None,
+                    clear,
+                    commands.raster(&self.device, &self.queue),
+                )
+                .map_err(|error| error.to_string())?;
+            self.used = base_checkpoint;
+            let deferred_checkpoint = self.used;
+            for draw in &draws[first_effect..] {
+                self.paint_deferred_draw(draw, target, commands)?;
+                self.used = deferred_checkpoint;
+            }
+            return Ok(());
         }
 
+        let raster_is_identity = raster == Affine::IDENTITY;
+        let raster_inv = if raster_is_identity {
+            Affine::IDENTITY
+        } else {
+            raster.inverse()
+        };
+        let has_inline = draws.iter().any(|draw| {
+            matches!(draw, Draw::Filter(filter) if filter.placement == CompositePlacement::Inline)
+        });
+        let pass_raster_directly = raster_is_identity || !has_inline || raster_inv.is_finite();
         let mut base = Vec::with_capacity(draws.len());
         let mut textures = ExternalTextures::new();
         let mut deferred = Vec::new();
-        let base_checkpoint = self.used;
         for draw in draws {
             match draw {
                 Draw::Filter(filter) if filter.placement == CompositePlacement::Inline => {
@@ -390,19 +436,31 @@ impl FrameGpu {
                         id,
                         rect: area,
                         opacity: filter.opacity,
-                        transform: Affine::IDENTITY,
+                        transform: if pass_raster_directly {
+                            raster_inv
+                        } else {
+                            Affine::IDENTITY
+                        },
                     });
                 },
                 Draw::Filter(_) | Draw::Backdrop(_) => deferred.push(draw),
-                draw => base.push(transform_draw(draw.clone(), raster)),
+                draw => base.push(if pass_raster_directly {
+                    draw.clone()
+                } else {
+                    transform_draw(draw.clone(), raster)
+                }),
             }
         }
         self.raster
             .encode_draws(
                 &base,
                 destination,
-                Affine::IDENTITY,
-                Some(&textures),
+                if pass_raster_directly {
+                    raster
+                } else {
+                    Affine::IDENTITY
+                },
+                (!textures.is_empty()).then_some(&textures),
                 clear,
                 commands.raster(&self.device, &self.queue),
             )
@@ -410,52 +468,67 @@ impl FrameGpu {
         self.used = base_checkpoint;
         let deferred_checkpoint = self.used;
         for draw in deferred {
-            match draw {
-                Draw::Filter(filter) => {
-                    if let Some((view, area)) = self.filtered_scene(
-                        &filter.scene,
-                        filter.region,
-                        &filter.chain,
-                        target,
-                        commands,
-                    )? {
-                        self.composite(
-                            destination,
-                            &view,
-                            area,
-                            area,
-                            [3.0, filter.opacity, 0.0, 0.0],
-                            commands,
-                        );
-                    }
-                },
-                Draw::Backdrop(bd) => {
-                    self.backdrop(destination, &bd.backdrop, raster, commands)?;
-                    if !bd.children.draws().is_empty() {
-                        let area = PixelRect::full(destination);
-                        let layer = self.scratch(area.width, area.height);
-                        self.paint(
-                            &bd.children,
-                            PaintTarget {
-                                view: &layer,
-                                ..target
-                            },
-                            peniko::Color::TRANSPARENT,
-                            commands,
-                        )?;
-                        self.composite(
-                            destination,
-                            &layer,
-                            area.rect(),
-                            area.rect(),
-                            [3.0, 1.0, 0.0, 0.0],
-                            commands,
-                        );
-                    }
-                },
-                _ => unreachable!("only effect draws are deferred"),
-            }
+            self.paint_deferred_draw(draw, target, commands)?;
             self.used = deferred_checkpoint;
+        }
+        Ok(())
+    }
+
+    fn paint_deferred_draw(
+        &mut self,
+        draw: &Draw,
+        target: PaintTarget<'_>,
+        commands: &mut FrameCommands,
+    ) -> Result<(), String> {
+        let PaintTarget {
+            view: destination,
+            raster,
+            ..
+        } = target;
+        match draw {
+            Draw::Filter(filter) => {
+                if let Some((view, area)) = self.filtered_scene(
+                    &filter.scene,
+                    filter.region,
+                    &filter.chain,
+                    target,
+                    commands,
+                )? {
+                    self.composite(
+                        destination,
+                        &view,
+                        area,
+                        area,
+                        [3.0, filter.opacity, 0.0, 0.0],
+                        commands,
+                    );
+                }
+            },
+            Draw::Backdrop(bd) => {
+                self.backdrop(destination, &bd.backdrop, raster, commands)?;
+                if !bd.children.draws().is_empty() {
+                    let area = PixelRect::full(destination);
+                    let layer = self.scratch(area.width, area.height);
+                    self.paint(
+                        &bd.children,
+                        PaintTarget {
+                            view: &layer,
+                            ..target
+                        },
+                        peniko::Color::TRANSPARENT,
+                        commands,
+                    )?;
+                    self.composite(
+                        destination,
+                        &layer,
+                        area.rect(),
+                        area.rect(),
+                        [3.0, 1.0, 0.0, 0.0],
+                        commands,
+                    );
+                }
+            },
+            _ => unreachable!("only effect draws are deferred"),
         }
         Ok(())
     }
@@ -761,10 +834,6 @@ fn raster_bounds(region: EffectRegion, raster: Affine) -> Rect {
     ))
 }
 
-fn contains_effects(draws: &[Draw]) -> bool {
-    draws.iter().any(|draw| matches!(draw, Draw::Filter(_) | Draw::Backdrop(_)))
-}
-
 fn raster_scale(raster: Affine) -> f32 {
     let [a, b, ..] = raster.as_coeffs();
     a.hypot(b) as f32
@@ -820,11 +889,13 @@ fn encode_copy(
 fn transform_draw(mut draw: Draw, raster: Affine) -> Draw {
     match &mut draw {
         Draw::Fill { transform, .. }
+        | Draw::FillRect { transform, .. }
         | Draw::Stroke { transform, .. }
         | Draw::Push { transform, .. }
         | Draw::BlurredRect { transform, .. }
         | Draw::Spatial { transform, .. }
         | Draw::Texture { transform, .. } => *transform = raster * *transform,
+        Draw::StrokeRect(stroke_rect) => stroke_rect.transform = raster * stroke_rect.transform,
         Draw::Glyphs(run) => run.transform = raster * run.transform,
         Draw::Sampled(sampled) => sampled.transform = raster * sampled.transform,
         Draw::Filter(_) | Draw::Backdrop(_) | Draw::Pop => {},

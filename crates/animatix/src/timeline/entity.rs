@@ -6,6 +6,7 @@
 //! dense element to keep in sync and no free list.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -62,8 +63,8 @@ impl std::fmt::Display for EntityId {
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct EntityStore {
-    pub(crate) label_to_id: HashMap<String, EntityId>,
-    pub(crate) id_to_label: Vec<String>,
+    pub(crate) label_to_id: HashMap<Arc<str>, EntityId>,
+    pub(crate) id_to_label: Vec<Arc<str>>,
 }
 
 impl EntityStore {
@@ -107,7 +108,7 @@ impl EntityStore {
     /// Resolve an `EntityId` to its actor label.
     #[inline(always)]
     pub fn get_label(&self, id: EntityId) -> Option<&str> {
-        self.id_to_label.get(id.index()).map(|s| s.as_str())
+        self.id_to_label.get(id.index()).map(|s| &**s)
     }
 
     /// Whether `id` refers to a live entity.
@@ -122,20 +123,22 @@ impl EntityStore {
     /// never collide because re-declarations reuse the existing entity.
     pub(crate) fn insert(&mut self, label: String) -> EntityId {
         let id = EntityId(self.id_to_label.len() as u32);
-        self.id_to_label.push(label.clone());
+        let label: Arc<str> = Arc::from(label);
+        self.id_to_label.push(Arc::clone(&label));
         self.label_to_id.insert(label, id);
         id
     }
 
     /// Iterator over all entity labels, in slot order.
-    pub fn keys(&self) -> impl DoubleEndedIterator<Item = &String> + ExactSizeIterator {
-        self.id_to_label.iter()
+    pub fn keys(&self) -> impl DoubleEndedIterator<Item = &str> + ExactSizeIterator {
+        self.id_to_label.iter().map(|label| &**label)
     }
 
     /// Iterator over `(label, EntityId)` pairs, in slot order.
-    pub fn iter(&self) -> impl Iterator<Item = (&String, EntityId)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&str, EntityId)> {
         self.id_to_label
             .iter()
+            .map(|label| &**label)
             .enumerate()
             .map(|(index, label)| (label, EntityId(index as u32)))
     }
@@ -178,7 +181,7 @@ mod tests {
         assert_eq!(id_text.index(), 1);
 
         // Iteration
-        let labels: Vec<&String> = store.keys().collect();
+        let labels: Vec<&str> = store.keys().map(AsRef::as_ref).collect();
         assert_eq!(labels, vec!["box", "text"]);
 
         assert!(store.exists(id_box));

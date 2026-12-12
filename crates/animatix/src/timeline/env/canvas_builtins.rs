@@ -2,9 +2,39 @@
 //! `scene.<anchor>`). Any `let`, parameter, actor, CLI override, or
 //! `runtime_inputs` binding shadows these cleanly.
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
+use smallvec::SmallVec;
+
 use super::{Environment, Value};
+
+const CANVAS_CACHE_CAPACITY: usize = 4;
+
+thread_local! {
+    static CANVAS_DEFAULTS_CACHE: RefCell<SmallVec<[Arc<CanvasBuiltinValues>; CANVAS_CACHE_CAPACITY]>> =
+        RefCell::new(SmallVec::new());
+}
+
+fn cached_canvas_defaults(width: u32, height: u32) -> Arc<CanvasBuiltinValues> {
+    CANVAS_DEFAULTS_CACHE.with(|cell| {
+        let mut cache = cell.borrow_mut();
+        if let Some(pos) =
+            cache.iter().position(|entry| entry.width == width && entry.height == height)
+        {
+            if pos != 0 {
+                cache[..=pos].rotate_right(1);
+            }
+            return Arc::clone(&cache[0]);
+        }
+        let created = Arc::new(CanvasBuiltinValues::new(width, height));
+        if cache.len() >= CANVAS_CACHE_CAPACITY {
+            cache.pop();
+        }
+        cache.insert(0, Arc::clone(&created));
+        created
+    })
+}
 
 /// Precomputed logical canvas values for a fixed `(width, height)`.
 #[derive(Clone, Debug)]
@@ -77,7 +107,7 @@ impl Environment {
         {
             return;
         }
-        self.canvas_defaults = Some(Arc::new(CanvasBuiltinValues::new(width, height)));
+        self.canvas_defaults = Some(cached_canvas_defaults(width, height));
         self.mark_mutated();
     }
 
@@ -112,7 +142,12 @@ impl Environment {
                     .filter(|value| matches!(value, Value::ActorRef(_)))
                     .cloned()
             })
-            .or_else(|| self.host_globals.get(name).cloned())
+            .or_else(|| {
+                (!self.host_globals.is_empty())
+                    .then(|| self.host_globals.get(name))
+                    .flatten()
+                    .cloned()
+            })
             .or_else(|| self.base.as_ref().and_then(|base| base.get(name).cloned()))
     }
 
@@ -140,7 +175,9 @@ impl Environment {
                     .and_then(|base| base.get(name))
                     .filter(|value| matches!(value, Value::ActorRef(_)))
             })
-            .or_else(|| self.host_globals.get(name))
+            .or_else(|| {
+                (!self.host_globals.is_empty()).then(|| self.host_globals.get(name)).flatten()
+            })
             .or_else(|| self.base.as_ref().and_then(|b| b.get(name)))
     }
 
@@ -171,12 +208,56 @@ impl Environment {
         if self.seeded_actors.as_ref().is_some_and(|actors| actors.contains_key(name)) {
             return true;
         }
-        if self.host_globals.contains_key(name) {
+        if !self.host_globals.is_empty() && self.host_globals.contains_key(name) {
             return true;
         }
         self.actor_ref_base
             .as_ref()
             .is_some_and(|base| matches!(base.get(name), Some(Value::ActorRef(_))))
+    }
+
+    /// Whether `name` currently resolves to a `Value::Object` across authored/host layers.
+    pub(crate) fn is_object_binding(&self, name: &str) -> bool {
+        {
+            let scopes = self.let_scopes.borrow();
+            for scope in scopes.iter().rev() {
+                for (k, v) in scope.iter().rev() {
+                    if k == name {
+                        return matches!(v, Value::Object(..));
+                    }
+                }
+            }
+        }
+        for binding in self.bindings.iter().flatten() {
+            if binding.0 == name {
+                return matches!(binding.1, Value::Object(..));
+            }
+        }
+        if let Some(value) = self.runtime_inputs.as_ref().and_then(|inputs| inputs.get(name)) {
+            return matches!(value, Value::Object(..));
+        }
+        if !self.overrides.is_empty()
+            && let Some(value) = self.overrides.get(name)
+        {
+            return matches!(value, Value::Object(..));
+        }
+        if let Some(value) = self.seeded_actors.as_ref().and_then(|actors| actors.get(name)) {
+            return matches!(value, Value::Object(..));
+        }
+        if let Some(value) = self.actor_ref_base.as_ref().and_then(|base| base.get(name))
+            && matches!(value, Value::ActorRef(_))
+        {
+            return false;
+        }
+        if !self.host_globals.is_empty()
+            && let Some(value) = self.host_globals.get(name)
+        {
+            return matches!(value, Value::Object(..));
+        }
+        self.base
+            .as_ref()
+            .and_then(|b| b.get(name))
+            .is_some_and(|value| matches!(value, Value::Object(..)))
     }
 }
 
@@ -194,9 +275,36 @@ mod tests {
         assert!(Arc::ptr_eq(&first, second));
 
         env.set_canvas_defaults(1920, 1080);
-        let resized = env.canvas_defaults.as_ref().expect("defaults updated");
-        assert!(!Arc::ptr_eq(&first, resized));
+        let resized = env.canvas_defaults.as_ref().expect("defaults updated").clone();
+        assert!(!Arc::ptr_eq(&first, &resized));
         assert_eq!(env.get("w"), Some(Value::Num(1920.0)));
         assert_eq!(env.get("h"), Some(Value::Num(1080.0)));
+
+        // Switching back and forth between two dimensions reuses cached Arc instances.
+        env.set_canvas_defaults(1280, 720);
+        let back_to_first = env.canvas_defaults.as_ref().expect("restored first");
+        assert!(Arc::ptr_eq(&first, back_to_first));
+
+        env.reset_for_reuse();
+        env.set_canvas_defaults(1920, 1080);
+        let back_to_resized = env.canvas_defaults.as_ref().expect("restored resized");
+        assert!(Arc::ptr_eq(&resized, back_to_resized));
+    }
+
+    #[test]
+    fn is_object_binding_checks_layers_without_canvas_lookup() {
+        let mut env = Environment::new();
+        env.set_canvas_defaults(1280, 720);
+        assert!(!env.is_object_binding("w"));
+        env.set(
+            "state",
+            Value::Object(
+                "State".into(),
+                Arc::new(std::collections::HashMap::from([("flag".into(), Value::Bool(true))])),
+            ),
+        );
+        assert!(env.is_object_binding("state"));
+        env.set("actor", Value::ActorRef(crate::timeline::plan_value::ActorRef::caller("actor")));
+        assert!(!env.is_object_binding("actor"));
     }
 }

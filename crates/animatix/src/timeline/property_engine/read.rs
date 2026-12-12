@@ -312,13 +312,14 @@ pub(crate) fn read_property_value_resolved(
 pub(crate) fn effective_f32_resolved(
     fields: Option<&crate::timeline::world::TrackFields<'_>>,
     actor_type: &str,
-    overrides: Option<&std::collections::HashMap<String, Value>>,
+    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     time_ms: u64,
+    prop_id: Option<animatix_core::property::PropertyId>,
     name: &str,
     resolved: crate::timeline::property_registry::ResolvedPropertyRead,
     default: f32,
 ) -> f32 {
-    if let Some(Value::Num(v)) = overrides.and_then(|ov| ov.get(name)) {
+    if let Some(Value::Num(v)) = overrides.and_then(|ov| ov.get_by_id(prop_id, name)) {
         return *v as f32;
     }
     if let Some((schema, slot)) = resolved
@@ -337,7 +338,7 @@ pub(crate) fn effective_f32_resolved(
 pub(crate) fn effective_half_size_resolved(
     fields: Option<&crate::timeline::world::TrackFields<'_>>,
     actor_type: &str,
-    overrides: Option<&std::collections::HashMap<String, Value>>,
+    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     time_ms: u64,
     resolved: crate::timeline::property_registry::ResolvedPropertyRead,
     default: [f32; 2],
@@ -358,13 +359,14 @@ pub(crate) fn effective_half_size_resolved(
 pub(crate) fn effective_transform(
     fields: Option<&crate::timeline::world::TrackFields<'_>>,
     actor_type: &str,
-    overrides: Option<&std::collections::HashMap<String, Value>>,
+    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     time_ms: u64,
+    prop_id: Option<animatix_core::property::PropertyId>,
     name: &str,
     resolved: crate::timeline::property_registry::ResolvedPropertyRead,
     default: [f32; 6],
 ) -> [f32; 6] {
-    if let Some(Value::List(items)) = overrides.and_then(|ov| ov.get(name))
+    if let Some(Value::List(items)) = overrides.and_then(|ov| ov.get_by_id(prop_id, name))
         && items.len() == 6
     {
         let mut t = default;

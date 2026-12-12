@@ -58,17 +58,17 @@ fn edit_distance(a: &str, b: &str, cap: usize) -> usize {
 }
 
 fn suggest<'a>(
-    names: impl Iterator<Item = &'a String>,
+    names: impl Iterator<Item = &'a str>,
     misspelled: &str,
     limit: usize,
 ) -> Vec<SpellingCandidate> {
     let cap = max_distance_for(misspelled.chars().count());
     let mut candidates: Vec<SpellingCandidate> = names
-        .filter(|name| name.as_str() != misspelled)
+        .filter(|name| *name != misspelled)
         .filter_map(|name| {
             let distance = edit_distance(misspelled, name, cap);
             (distance <= cap).then(|| SpellingCandidate {
-                name: name.clone(),
+                name: name.to_string(),
                 distance,
             })
         })
@@ -88,7 +88,7 @@ pub fn suggest_label_names(
     misspelled: &str,
     limit: usize,
 ) -> Vec<SpellingCandidate> {
-    suggest(symbols.labels.keys(), misspelled, limit)
+    suggest(symbols.labels.keys().map(String::as_str), misspelled, limit)
 }
 
 /// Suggest callable names close to `misspelled`.
@@ -97,12 +97,18 @@ pub fn suggest_callable_names(
     misspelled: &str,
     limit: usize,
 ) -> Vec<SpellingCandidate> {
-    let mut functions = symbols.functions.clone();
+    let mut functions: std::collections::HashSet<&str> = symbols.all_functions().collect();
+    let extra_qualified: Vec<String> = animatix_core::builtins::callable::callables()
+        .iter()
+        .map(|callable| callable.qualified_name())
+        .collect();
     for callable in animatix_core::builtins::callable::callables() {
-        functions.insert(callable.name.clone());
-        functions.insert(callable.qualified_name());
+        functions.insert(callable.name.as_str());
     }
-    suggest(functions.iter(), misspelled, limit)
+    for qualified in &extra_qualified {
+        functions.insert(qualified.as_str());
+    }
+    suggest(functions.into_iter(), misspelled, limit)
 }
 
 /// Check the brace/paren nesting at a byte position. This does not establish

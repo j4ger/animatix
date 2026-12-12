@@ -145,6 +145,22 @@ impl PaintCoverage {
                         &clips,
                     );
                 },
+                Draw::FillRect {
+                    rect,
+                    transform,
+                    rule,
+                    brush,
+                    brush_transform,
+                } => {
+                    coverage.add(
+                        *transform * rect.to_path(0.1),
+                        *rule,
+                        brush,
+                        *transform,
+                        brush_transform.as_deref().copied(),
+                        &clips,
+                    );
+                },
                 Draw::Stroke {
                     path,
                     transform,
@@ -161,6 +177,24 @@ impl PaintCoverage {
                             brush,
                             *transform,
                             brush_transform.as_deref().copied(),
+                            &clips,
+                        );
+                    }
+                },
+                Draw::StrokeRect(stroke_rect) => {
+                    if stroke_rect.style.width > 0. && visible(&stroke_rect.brush) {
+                        let outline = kurbo::stroke(
+                            stroke_rect.rect.to_path(0.1),
+                            &stroke_rect.style.to_kurbo(),
+                            &Default::default(),
+                            0.1,
+                        );
+                        coverage.add(
+                            stroke_rect.transform * outline,
+                            Fill::NonZero,
+                            &stroke_rect.brush,
+                            stroke_rect.transform,
+                            stroke_rect.brush_transform.as_deref().copied(),
                             &clips,
                         );
                     }

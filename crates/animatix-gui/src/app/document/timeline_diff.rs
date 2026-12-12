@@ -305,8 +305,8 @@ impl TimelineFingerprint {
         let mut keyframes = BTreeSet::new();
 
         if let Some(timeline) = &document.timeline {
-            actors.extend(timeline.tracks().keys().cloned());
-            actors_by_scene.insert(None, timeline.tracks().keys().cloned().collect());
+            actors.extend(timeline.tracks().keys().map(str::to_string));
+            actors_by_scene.insert(None, timeline.tracks().keys().map(str::to_string).collect());
             for (_label, id) in timeline.tracks().iter() {
                 for (property, times) in collect_per_property_keyframes(
                     timeline.world().geometry(id),
@@ -331,7 +331,7 @@ impl TimelineFingerprint {
                     continue;
                 };
                 let scene_actors: BTreeSet<String> =
-                    scene.timeline.tracks().keys().cloned().collect();
+                    scene.timeline.tracks().keys().map(str::to_string).collect();
                 actors.extend(scene_actors.iter().cloned());
                 actors_by_scene.insert(Some(scene_name.clone()), scene_actors);
                 for (_label, id) in scene.timeline.tracks().iter() {

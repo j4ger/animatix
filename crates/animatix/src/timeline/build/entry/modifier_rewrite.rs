@@ -125,7 +125,7 @@ impl ModifierAssignmentResolver<'_> {
                     part == expected
                 }
             });
-            if matches && best.as_ref().is_none_or(|(_, prev)| label < prev) {
+            if matches && best.as_ref().is_none_or(|(_, prev)| label < prev.as_str()) {
                 best = Some((id, label.to_string()));
             }
         }

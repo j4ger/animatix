@@ -751,6 +751,7 @@ pub(super) fn scan_inline_references(items: &[InlineItem]) -> ReferenceScan {
 impl crate::timeline::Timeline {
     pub(crate) fn merge_reference_scan(&mut self, scan: ReferenceScan) {
         if let Some(roots) = self.referenced_roots.as_mut() {
+            let roots = std::sync::Arc::make_mut(roots);
             let old_len = roots.len();
             roots.extend(scan.roots);
             if roots.len() != old_len
@@ -761,11 +762,13 @@ impl crate::timeline::Timeline {
         }
         self.stats_used |= scan.stats_used;
         self.is_animating_used |= scan.is_animating_used;
-        self.wildcard_actors.extend(scan.wildcard_actors);
-        self.frame_wildcard_actors.extend(scan.frame_wildcard_actors);
+        std::sync::Arc::make_mut(&mut self.wildcard_actors).extend(scan.wildcard_actors);
+        std::sync::Arc::make_mut(&mut self.frame_wildcard_actors)
+            .extend(scan.frame_wildcard_actors);
         self.has_opaque_frame_calls |= scan.has_opaque_frame_calls;
+        let referenced_properties = std::sync::Arc::make_mut(&mut self.referenced_properties);
         for (label, properties) in scan.referenced_properties {
-            self.referenced_properties.entry(label).or_default().extend(properties);
+            referenced_properties.entry(label).or_default().extend(properties);
         }
     }
 }

@@ -7,7 +7,7 @@ use super::snapshot::snapshot_effects;
 use super::{
     CarriedCamera, CarriedChildOrder, CarriedMeta, CarryBag, CarryEntry, snapshot_geometry_at,
     snapshot_highlight_at, snapshot_local_bounds, snapshot_payload_at, snapshot_property_plan_at,
-    snapshot_shape_at, snapshot_style_at, snapshot_tagged_at, snapshot_text_at,
+    snapshot_shape_at, snapshot_style_at, snapshot_text_at,
 };
 use crate::timeline::{EntityId, Timeline};
 
@@ -90,7 +90,6 @@ fn collect_persistent_entries(
     let effects = timeline.world.effects(id).map(|chain| snapshot_effects(chain, time_ms));
     let highlight = snapshot_highlight_at(timeline.world.highlight_or_default(id), time_ms);
     let property_plan = snapshot_property_plan_at(timeline.world.property_plan(id), time_ms);
-    let tagged = snapshot_tagged_at(timeline.world.tagged_tracks(id), time_ms);
     let mut shape = snapshot_shape_at(timeline.world.shape_or_default(id), time_ms);
     let text = snapshot_text_at(timeline.world.text_or_default(id), time_ms);
     let geometry = snapshot_geometry_at(timeline.world.geometry(id), time_ms);
@@ -105,17 +104,24 @@ fn collect_persistent_entries(
         && let Some(plot) = payload.as_plot()
         && let Some(layout) = &plot.bar_layout
     {
-        shape.vector_paths = Some(super::PropertyTrack::new(layout.vector_paths(&plot.bar_data)));
+        shape.vector_paths =
+            Some(Box::new(super::PropertyTrack::new(layout.vector_paths(&plot.bar_data))));
         *shape.vector_paths_memo.get_mut() = None;
     }
     let actor_type = timeline.world.actor_type(id).to_string();
     let caps = timeline.world.caps_overrides.get(id).copied();
-    let meta = timeline.world.meta.get(id).map(|meta| CarriedMeta {
-        visible: meta.visible,
-        camera_follow: meta.camera_follow,
-        parallax: meta.parallax,
-        hidden_by_default: meta.hidden_by_default,
-    });
+    // `meta` is a required store with scene defaults now, so only carry it when
+    // it differs from the defaults the destination spawn already installs.
+    let meta = {
+        let meta = timeline.world.meta(id);
+        let carried = CarriedMeta {
+            visible: meta.visible,
+            camera_follow: meta.camera_follow,
+            parallax: meta.parallax,
+            hidden_by_default: meta.hidden_by_default,
+        };
+        (carried != CarriedMeta::default()).then_some(carried)
+    };
     let child_order = timeline.world.child_order.get(id).map(|component| {
         let order_labels = |ids: &[EntityId]| -> Vec<String> {
             ids.iter()
@@ -171,7 +177,6 @@ fn collect_persistent_entries(
             geometry,
             style,
             property_plan,
-            tagged,
             caps,
             meta,
             child_order,

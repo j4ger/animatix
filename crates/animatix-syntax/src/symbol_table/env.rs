@@ -60,16 +60,6 @@ impl SymbolTable {
         typing::infer_expr_type(expr, self.type_env())
     }
 
-    /// Infer against a fresh snapshot of the table.
-    ///
-    /// The declaration pass runs before the table is complete, so it must not
-    /// populate (or read) the memoized environment: a `let` later in the file
-    /// has to see the bindings collected before it, and caching mid-collection
-    /// would freeze the environment before those bindings exist.
-    pub(super) fn infer_expr_type_snapshot(&self, expr: &Expr) -> typing::Type {
-        typing::infer_expr_type(expr, &self.build_type_env())
-    }
-
     /// Resolve a type annotation against the built-in type aliases.
     pub(super) fn typed_resolve_annotation(&self, annotation: &TypeAnnotation) -> typing::Type {
         typing::TypeEnv::with_stdlib().resolve_annotation(annotation)

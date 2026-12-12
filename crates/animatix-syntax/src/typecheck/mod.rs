@@ -49,4 +49,6 @@ pub struct TypeEnv<'a> {
     strict_types: bool,
     /// Nesting depth while walking ordinary function bodies.
     function_depth: usize,
+    /// True when `typed.declared_actor_paths` was already populated from `SymbolTable`.
+    has_declared_actor_paths: bool,
 }

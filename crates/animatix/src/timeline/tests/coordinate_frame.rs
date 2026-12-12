@@ -224,8 +224,15 @@ box: Rect, size: (100, 100), at: (200, 200), rotate_x: 0.1, rotate_y: 0.2
         width: 1920,
         height: 1080,
     };
-    let node =
-        timeline.evaluate_node_transform(track, 0, 1.0, kurbo::Affine::IDENTITY, dims, None, None);
+    let node = timeline.evaluate_node_transform(
+        track,
+        0,
+        1.0,
+        kurbo::Affine::IDENTITY,
+        dims,
+        None,
+        crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty,
+    );
     let coeffs = node.local_transform.as_coeffs();
     let rx: f64 = 0.1;
     let ry: f64 = 0.2;
@@ -348,7 +355,11 @@ fn spatial_reactive_pose_uses_the_same_camera_and_overrides_as_anchored_artwork(
         }
         assert_eq!(overrides["indicator"]["opacity"], Value::Num(opacity));
         assert_eq!(overrides["ball"]["opacity"], Value::Num(t as f64 / 1000. / 3.));
-        let frame = Timeline::point_query_frame(t, Default::default(), &overrides);
+        let frame = Timeline::point_query_frame(
+            t,
+            Default::default(),
+            crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&overrides),
+        );
         assert_eq!(
             tl.actor_point(id, ActorPoint::Origin, &frame, false),
             Some(kurbo::Point::new(t as f64 / 100., -3.))

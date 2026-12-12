@@ -9,7 +9,6 @@ use super::actor_points::ActorPoint;
 use super::{Easing, EntityId, Environment, SceneDimensions, Timeline, Value};
 use crate::ast::{Expr, Modifier};
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
-use crate::timeline::modifier_runtime::ir::ModifierOverrides;
 use kurbo::Point;
 
 #[derive(Clone, Debug, Default)]
@@ -192,7 +191,7 @@ impl Timeline {
         &self,
         time: u64,
         dims: SceneDimensions,
-        overrides: &mut ModifierOverrides,
+        overrides: &mut super::modifier_runtime::ir::FrameOverrides,
         env: Option<&Environment>,
         inspect: Option<&mut Option<review::CameraFollowPoints>>,
     ) -> Option<[f64; 2]> {
@@ -200,9 +199,17 @@ impl Timeline {
         if time >= shot.end {
             return None;
         }
-        let mut frame = Self::point_query_frame(time, dims, overrides);
+        let mut frame = Self::point_query_frame(
+            time,
+            dims,
+            super::modifier_runtime::ir::FrameOverridesRef::from(&*overrides),
+        );
         frame.frame_env = env;
-        let camera = self.camera.sample(time, dims, overrides.get(super::camera::CAMERA_TARGET));
+        let camera = self.camera.sample(
+            time,
+            dims,
+            overrides.get(&self.world, super::camera::CAMERA_TARGET),
+        );
         let strength = if shot.ramp > 0.0 {
             let edge = (time - start).min(shot.end - time) as f64;
             let progress = (edge / ((shot.end - start) as f64 * shot.ramp)).min(1.0);
@@ -216,9 +223,18 @@ impl Timeline {
                 if let Some((pan, zoom)) =
                     group.fit(self, &frame, camera, strength, window.as_ref())
                 {
-                    let props = overrides.entry(super::camera::CAMERA_TARGET.into()).or_default();
-                    props.insert("at".into(), Value::Vec2([pan.x, pan.y]));
-                    props.insert("zoom".into(), Value::Num(zoom));
+                    overrides.set_by_world_label(
+                        &self.world,
+                        super::camera::CAMERA_TARGET,
+                        "at",
+                        Value::Vec2([pan.x, pan.y]),
+                    );
+                    overrides.set_by_world_label(
+                        &self.world,
+                        super::camera::CAMERA_TARGET,
+                        "zoom",
+                        Value::Num(zoom),
+                    );
                 }
                 return None;
             },
@@ -273,13 +289,19 @@ impl Timeline {
         };
         let aim = anchor - offset;
         let pan = camera.tracking_pan(tracked, aim, weight, strength);
-        overrides
-            .entry(super::camera::CAMERA_TARGET.into())
-            .or_default()
-            .insert("at".into(), Value::Vec2([pan.x, pan.y]));
+        overrides.set_by_world_label(
+            &self.world,
+            super::camera::CAMERA_TARGET,
+            "at",
+            Value::Vec2([pan.x, pan.y]),
+        );
         if let Some(points) = inspect {
             // Project the actual actor through the same (possibly ramped) pose used to draw it.
-            let pose = self.camera.sample(time, dims, overrides.get(super::camera::CAMERA_TARGET));
+            let pose = self.camera.sample(
+                time,
+                dims,
+                overrides.get(&self.world, super::camera::CAMERA_TARGET),
+            );
             let actual = pose.for_layer(weight) * target;
             *points = Some(review::CameraFollowPoints {
                 anchor: [anchor.x, anchor.y],

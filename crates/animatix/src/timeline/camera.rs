@@ -20,8 +20,6 @@
 //! The per-axis tracks are optional, so a scene that never addresses `camera`
 //! samples three empty tracks and an identity affine once per frame.
 
-use std::collections::HashMap;
-
 use kurbo::{Affine, Point, Rect, Vec2};
 
 use crate::timeline::property_engine::{PropertyValue, write_f32, write_vec2};
@@ -107,8 +105,12 @@ pub(super) fn framing_padding(
     }
 }
 
-fn override_vec2(overrides: Option<&HashMap<String, Value>>, keys: &[&str]) -> Option<[f32; 2]> {
-    let value = keys.iter().find_map(|key| overrides?.get(*key))?;
+fn override_vec2(
+    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    keys: &[&str],
+) -> Option<[f32; 2]> {
+    let ov = overrides?;
+    let value = keys.iter().find_map(|key| ov.get(key))?;
     if let Some(v) = value.to_f32_vec2() {
         Some(v)
     } else {
@@ -117,8 +119,12 @@ fn override_vec2(overrides: Option<&HashMap<String, Value>>, keys: &[&str]) -> O
     }
 }
 
-fn override_num(overrides: Option<&HashMap<String, Value>>, keys: &[&str]) -> Option<f32> {
-    let value = keys.iter().find_map(|key| overrides?.get(*key))?;
+fn override_num(
+    overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
+    keys: &[&str],
+) -> Option<f32> {
+    let ov = overrides?;
+    let value = keys.iter().find_map(|key| ov.get(key))?;
     match value {
         Value::Num(n) => Some(*n as f32),
         other => {
@@ -434,7 +440,7 @@ impl Camera {
         &self,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: Option<&HashMap<String, Value>>,
+        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     ) -> CameraFrame {
         let pan = override_vec2(overrides, &PAN_KEYS)
             .unwrap_or_else(|| self.pan.get(time_ms, [0.0, 0.0]));
@@ -460,7 +466,7 @@ impl Camera {
         &self,
         time_ms: u64,
         dims: SceneDimensions,
-        overrides: Option<&HashMap<String, Value>>,
+        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     ) -> Affine {
         self.sample(time_ms, dims, overrides).full
     }
@@ -542,17 +548,21 @@ impl super::Timeline {
         time: u64,
         dims: SceneDimensions,
     ) -> Result<Rect, String> {
-        let mut overrides = Default::default();
+        let mut overrides = super::modifier_runtime::ir::FrameOverrides::default();
         let mut env = self
             .needs_frame_env()
-            .then(|| self.build_frame_env_internal(time, dims, &overrides));
+            .then(|| self.build_frame_env_internal(time, dims, &Default::default()));
         if let Some(env) = &mut env {
             for program in &self.modifier_programs {
-                self.apply_modifier_program(program, time, dims, env, &mut overrides)
+                self.apply_modifier_program_into(program, time, dims, env, &mut overrides)
                     .map_err(|e| e.to_string())?;
             }
         }
-        let mut frame = Self::point_query_frame(time, dims, &overrides);
+        let mut frame = Self::point_query_frame(
+            time,
+            dims,
+            super::modifier_runtime::ir::FrameOverridesRef::from(&overrides),
+        );
         frame.frame_env = env.as_ref();
         self.actor_point_geometry(id, &frame, false)
             .map(|(bounds, _)| bounds)

@@ -102,7 +102,7 @@ impl Timeline {
             .max_by(|a, b| a.start_s.total_cmp(&b.start_s));
 
         if let Some(cue) = active_cue {
-            let paint_overrides = frame.overrides.get(node_label);
+            let paint_overrides = frame.overrides.get_by_id(&self.world, node_id);
             let pause = match paint_overrides.and_then(|values| values.get("caption_pause")) {
                 Some(crate::timeline::Value::Num(value)) => *value as f32,
                 _ => property_plan.sample_f32_prop("caption_pause", time_ms, 0.0),
@@ -156,7 +156,7 @@ impl Timeline {
                 opacity: 1.0,
                 scene_dimensions,
                 background_color: self.eval_caches.background_color.get(),
-                overrides: overrides.get(child_label),
+                overrides: overrides.get_by_id(&self.world, child_id),
                 vector_paths: &[],
                 asset_cache: &self.asset_cache,
                 target_resolver: Some(self),
@@ -246,7 +246,7 @@ impl Timeline {
         text_max_width: f32,
         max_lines: u32,
         property_plan: &PropertyPlan,
-        paint_overrides: Option<&std::collections::HashMap<String, crate::timeline::Value>>,
+        paint_overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
         out: &mut crate::primitives::RenderOutputs<'_, '_>,
     ) {
         let text = self.world.text_or_default(node_id);

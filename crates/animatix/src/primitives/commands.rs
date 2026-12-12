@@ -699,7 +699,7 @@ fn execute_shadow(
             let rounded = kurbo::RoundedRect::from_rect(shadow_rect, *corner_radius as f64);
             scene.fill(peniko::Fill::NonZero, *transform, peniko_color, None, &rounded);
         } else {
-            scene.fill(peniko::Fill::NonZero, *transform, peniko_color, None, &shadow_rect);
+            scene.fill_rect(peniko::Fill::NonZero, *transform, peniko_color, None, shadow_rect);
         }
     } else {
         let sigma = blur * 0.5;

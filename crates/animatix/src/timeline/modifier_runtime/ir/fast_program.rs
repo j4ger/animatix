@@ -5,6 +5,7 @@
 
 use super::exec::{execute_stmt, write_static_override};
 use super::fast_scalar::{FastScalarExpr, compile_fast_scalar, compile_fast_vec2};
+use super::overrides::OverrideSink;
 use super::types::{CompiledExpr, ModifierIrStmt, ModifierOverrides};
 use crate::timeline::{Environment, EvalError, Value};
 
@@ -118,7 +119,7 @@ pub fn compile_fast_stmt(stmt: &ModifierIrStmt) -> FastStmt {
     FastStmt::Generic(stmt.clone())
 }
 
-fn unqualified_builtin_names(expression: &CompiledExpr) -> Vec<String> {
+pub(super) fn unqualified_builtin_names(expression: &CompiledExpr) -> Vec<String> {
     fn walk(expression: &CompiledExpr, names: &mut Vec<String>) {
         match expression {
             CompiledExpr::Const(_)
@@ -212,22 +213,23 @@ pub fn execute_fast_modifier_ir(
     execute_fast_with_geometry(program, frame_env, overrides, None)
 }
 
-pub(crate) fn execute_fast_with_geometry(
+pub(crate) fn execute_fast_with_geometry<S: OverrideSink + ?Sized>(
     program: &FastModifierProgram,
     frame_env: &mut Environment,
-    overrides: &mut ModifierOverrides,
+    overrides: &mut S,
     geometry: Option<super::ModifierGeometry<'_>>,
 ) -> Result<(), EvalError> {
     execute_fast_statements(&program.statements, frame_env, overrides, geometry)
 }
 
-pub(super) fn execute_fast_statements(
+pub(super) fn execute_fast_statements<S: OverrideSink + ?Sized>(
     statements: &[FastStmt],
     frame_env: &mut Environment,
-    overrides: &mut ModifierOverrides,
+    overrides: &mut S,
     geometry: Option<super::ModifierGeometry<'_>>,
 ) -> Result<(), EvalError> {
     let mut slots = smallvec::SmallVec::<[f64; 8]>::new();
+    let no_let_scopes = frame_env.let_scopes.borrow().is_empty();
 
     for stmt in statements {
         match stmt {
@@ -241,12 +243,27 @@ pub(super) fn execute_fast_statements(
                     if fallback_generic {
                         break;
                     }
-                    match frame_env.get_path(name) {
-                        Some(Value::Num(n)) => slots.push(n),
-                        _ => {
-                            fallback_generic = true;
-                            break;
-                        },
+                    let num = if no_let_scopes {
+                        match frame_env.get_ref(name) {
+                            Some(Value::Num(n)) => Some(*n),
+                            Some(_) => None,
+                            None if name.contains('.') => match frame_env.get_path(name) {
+                                Some(Value::Num(n)) => Some(n),
+                                _ => None,
+                            },
+                            None => None,
+                        }
+                    } else {
+                        match frame_env.get_path(name) {
+                            Some(Value::Num(n)) => Some(n),
+                            _ => None,
+                        }
+                    };
+                    if let Some(n) = num {
+                        slots.push(n);
+                    } else {
+                        fallback_generic = true;
+                        break;
                     }
                 }
 

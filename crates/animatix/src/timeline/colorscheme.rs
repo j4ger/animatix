@@ -35,7 +35,10 @@ pub enum BuiltInColorscheme {
     NeonNight,
 }
 
-const DEFAULT_DARK_COLORS: &[(&str, [f32; 4])] = &[
+/// `(name, rgba)` rows of a built-in palette.
+type ColorPalette = &'static [(&'static str, [f32; 4])];
+
+const DEFAULT_DARK_COLORS: ColorPalette = &[
     ("scene.background", [0.0, 0.0, 0.0, 1.0]),
     ("text.primary", [1.0, 1.0, 1.0, 1.0]),
     ("text.secondary", [0.75, 0.8, 0.88, 1.0]),
@@ -51,7 +54,7 @@ const DEFAULT_DARK_COLORS: &[(&str, [f32; 4])] = &[
     ("stroke.default", [1.0, 1.0, 1.0, 1.0]),
 ];
 
-const DEFAULT_LIGHT_COLORS: &[(&str, [f32; 4])] = &[
+const DEFAULT_LIGHT_COLORS: ColorPalette = &[
     ("scene.background", [0.97, 0.98, 1.0, 1.0]),
     ("text.primary", [0.08, 0.1, 0.14, 1.0]),
     ("text.secondary", [0.27, 0.33, 0.4, 1.0]),
@@ -67,7 +70,7 @@ const DEFAULT_LIGHT_COLORS: &[(&str, [f32; 4])] = &[
     ("stroke.default", [0.08, 0.1, 0.14, 1.0]),
 ];
 
-const EDITORIAL_DARK_COLORS: &[(&str, [f32; 4])] = &[
+const EDITORIAL_DARK_COLORS: ColorPalette = &[
     ("scene.background", [0.04, 0.06, 0.09, 1.0]),
     ("text.primary", [0.97, 0.98, 1.0, 1.0]),
     ("text.secondary", [0.73, 0.8, 0.89, 1.0]),
@@ -83,7 +86,7 @@ const EDITORIAL_DARK_COLORS: &[(&str, [f32; 4])] = &[
     ("stroke.default", [0.97, 0.98, 1.0, 1.0]),
 ];
 
-const VIVID_COLORS: &[(&str, [f32; 4])] = &[
+const VIVID_COLORS: ColorPalette = &[
     ("scene.background", [0.055, 0.04, 0.11, 1.0]),
     ("text.primary", [1.0, 0.98, 0.95, 1.0]),
     ("text.secondary", [0.86, 0.82, 0.95, 1.0]),
@@ -99,7 +102,7 @@ const VIVID_COLORS: &[(&str, [f32; 4])] = &[
     ("stroke.default", [0.85, 0.8, 1.0, 1.0]),
 ];
 
-const PAPER_COLORS: &[(&str, [f32; 4])] = &[
+const PAPER_COLORS: ColorPalette = &[
     ("scene.background", [0.965, 0.945, 0.905, 1.0]),
     ("text.primary", [0.16, 0.14, 0.11, 1.0]),
     ("text.secondary", [0.38, 0.34, 0.28, 1.0]),
@@ -115,7 +118,7 @@ const PAPER_COLORS: &[(&str, [f32; 4])] = &[
     ("stroke.default", [0.2, 0.18, 0.15, 1.0]),
 ];
 
-const NEON_NIGHT_COLORS: &[(&str, [f32; 4])] = &[
+const NEON_NIGHT_COLORS: ColorPalette = &[
     ("scene.background", [0.05, 0.055, 0.07, 1.0]),
     ("text.primary", [0.92, 0.96, 1.0, 1.0]),
     ("text.secondary", [0.66, 0.74, 0.85, 1.0]),
@@ -147,7 +150,7 @@ impl BuiltInColorscheme {
 
     /// Resolve this built-in colorscheme into a full color map.
     pub fn resolved(self) -> ResolvedColorscheme {
-        let (palette, auto_cycle): (&[(&str, [f32; 4])], Vec<[f32; 4]>) = match self {
+        let (palette, auto_cycle): (ColorPalette, Vec<[f32; 4]>) = match self {
             Self::DefaultDark => (
                 DEFAULT_DARK_COLORS,
                 vec![

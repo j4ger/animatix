@@ -156,7 +156,7 @@ impl Timeline {
                 &subject,
             ) {
                 crate::timeline::property_engine::write_extension_property_slot(
-                    self.world.property_plan.get_mut(track_id),
+                    self.world.property_plan_mut(track_id),
                     &ctx,
                     ty,
                     &prop.name,

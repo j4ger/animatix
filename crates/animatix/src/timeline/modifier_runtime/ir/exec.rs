@@ -7,11 +7,12 @@
 //! executor for frame-time code.
 
 use super::fast_program::execute_fast_with_geometry;
+use super::overrides::{OverrideSink, resolve_property_id};
 use super::types::{ModifierIrProgram, ModifierIrStmt, ModifierOverrides};
 use super::{CompiledExpr, FrameGeometry, evaluate_with_geometry};
 use crate::ast::LoopPattern;
 use crate::timeline::frame_env::apply_override_incremental;
-use crate::timeline::{Environment, EvalError, Value};
+use crate::timeline::{EntityId, Environment, EvalError, Value};
 
 thread_local! {
     static OVERRIDE_LABEL: std::cell::RefCell<String> =
@@ -47,9 +48,9 @@ pub(crate) struct ModifierGeometry<'a> {
     pub dimensions: crate::timeline::SceneDimensions,
 }
 
-pub(super) fn write_static_override(
+pub(super) fn write_static_override<S: OverrideSink + ?Sized>(
     env: &mut Environment,
-    overrides: &mut ModifierOverrides,
+    overrides: &mut S,
     target_key: &str,
     property: &str,
     value: Value,
@@ -58,19 +59,24 @@ pub(super) fn write_static_override(
     // Object fields take precedence over actor properties. Actor lookup then
     // resolves authored child paths to the ECS label used by frame rendering.
     let mut effective_property: std::borrow::Cow<'_, str> = std::borrow::Cow::Borrowed(property);
+    let mut resolved_entity: Option<EntityId> = None;
     let label = if let Some((root, rest)) = target_key.split_once('.') {
-        let path: Vec<_> = rest.split('.').map(str::to_string).collect();
-        if env.set_object_path(&path, root, property, value.clone()) {
-            return;
+        if env.is_object_binding(root) {
+            let path: Vec<_> = rest.split('.').map(str::to_string).collect();
+            if env.set_object_path(&path, root, property, value.clone()) {
+                return;
+            }
         }
         geometry.and_then(|geometry| {
             let world = &geometry.timeline.world;
-            if world.get_id(target_key).is_some() {
+            if let Some(id) = world.get_id(target_key) {
+                resolved_entity = Some(id);
                 return None;
             }
             let segments: smallvec::SmallVec<[&str; 4]> =
-                std::iter::once(root).chain(path.iter().map(String::as_str)).collect();
+                std::iter::once(root).chain(rest.split('.')).collect();
             if let Some(resolved) = world.resolve_path(&segments) {
+                resolved_entity = world.get_id(&resolved);
                 return Some(resolved);
             }
             // Rewrite `<space3d>.view.<sub_field>` onto the Space3D entity.
@@ -80,10 +86,10 @@ pub(super) fn write_static_override(
                     .then(|| prefix[0].to_string())
                     .or_else(|| world.resolve_path(prefix));
                 if let Some(space_label) = space_label
-                    && world
-                        .get_id(&space_label)
-                        .is_some_and(|id| world.actor_type(id) == "Space3D")
+                    && let Some(id) = world.get_id(&space_label)
+                    && world.actor_type(id) == "Space3D"
                 {
+                    resolved_entity = Some(id);
                     effective_property = std::borrow::Cow::Owned(format!("view.{property}"));
                     return Some(space_label);
                 }
@@ -91,34 +97,36 @@ pub(super) fn write_static_override(
             None
         })
     } else {
-        if env.set_object_field(target_key, property, value.clone()) {
+        if env.is_object_binding(target_key)
+            && env.set_object_field(target_key, property, value.clone())
+        {
             return;
         }
+        resolved_entity = geometry.and_then(|g| g.timeline.world.get_id(target_key));
         None
     };
     let target = label.as_deref().unwrap_or(target_key);
-    record_override(overrides, target, &effective_property, &value);
-    apply_override_incremental(env, target, &effective_property, value);
+    let world = geometry.map(|g| &g.timeline.world);
+    let prop_id = resolve_property_id(&effective_property);
+    overrides.record_resolved(world, resolved_entity, target, prop_id, &effective_property, &value);
+    apply_override_incremental(env, target, &effective_property, None, value);
 }
 
-pub(super) fn evaluate(
+pub(super) fn evaluate<S: OverrideSink + ?Sized>(
     expr: &CompiledExpr,
     env: &Environment,
     geometry: Option<ModifierGeometry<'_>>,
-    overrides: &ModifierOverrides,
+    overrides: &S,
 ) -> Result<Value, EvalError> {
     let Some(geometry) = geometry else {
         return evaluate_with_geometry(expr, env, None);
     };
-    let frame = crate::timeline::Timeline::point_query_frame(
+    let frame_geometry = FrameGeometry::new(
+        geometry.timeline,
         geometry.time_ms,
         geometry.dimensions,
-        overrides,
+        overrides.as_frame_overrides_source(),
     );
-    let frame_geometry = FrameGeometry {
-        timeline: geometry.timeline,
-        frame,
-    };
     evaluate_with_geometry(expr, env, Some(&frame_geometry))
 }
 
@@ -131,10 +139,10 @@ pub fn execute_modifier_ir(
     execute_with_geometry(program, frame_env, overrides, None)
 }
 
-pub(crate) fn execute_with_geometry(
+pub(crate) fn execute_with_geometry<S: OverrideSink + ?Sized>(
     program: &ModifierIrProgram,
     frame_env: &mut Environment,
-    overrides: &mut ModifierOverrides,
+    overrides: &mut S,
     geometry: Option<ModifierGeometry<'_>>,
 ) -> Result<(), EvalError> {
     if let Some(ref fast) = program.fast {
@@ -146,10 +154,10 @@ pub(crate) fn execute_with_geometry(
     Ok(())
 }
 
-pub(crate) fn execute_stmt(
+pub(crate) fn execute_stmt<S: OverrideSink + ?Sized>(
     stmt: &ModifierIrStmt,
     frame_env: &mut Environment,
-    overrides: &mut ModifierOverrides,
+    overrides: &mut S,
     geometry: Option<ModifierGeometry<'_>>,
 ) -> Result<(), EvalError> {
     match stmt {
@@ -240,9 +248,9 @@ pub(super) fn modifier_index(base: &str, index: Value) -> Option<usize> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn write_indexed_override(
+pub(super) fn write_indexed_override<S: OverrideSink + ?Sized>(
     env: &mut Environment,
-    overrides: &mut ModifierOverrides,
+    overrides: &mut S,
     base: &str,
     index_position: usize,
     index: usize,
@@ -263,22 +271,42 @@ pub(super) fn write_indexed_override(
                 label_buf.push_str(segment);
             }
         }
-        if let Some(geometry) = geometry
-            && geometry.timeline.world.get_id(label_buf).is_none()
-            && let Some(space_label) = label_buf.strip_suffix(".view")
-            && geometry
-                .timeline
-                .world
-                .get_id(space_label)
-                .is_some_and(|id| geometry.timeline.world.actor_type(id) == "Space3D")
-        {
-            let sub_prop = format!("view.{property}");
-            record_override(overrides, space_label, &sub_prop, &value);
-            apply_override_incremental(env, space_label, &sub_prop, value);
-            return;
+        let world = geometry.map(|g| &g.timeline.world);
+        if let Some(world) = world {
+            if let Some(entity_id) = world.get_id(label_buf) {
+                let prop_id = resolve_property_id(property);
+                overrides.record_resolved(
+                    Some(world),
+                    Some(entity_id),
+                    label_buf,
+                    prop_id,
+                    property,
+                    &value,
+                );
+                apply_override_incremental(env, label_buf, property, None, value);
+                return;
+            }
+            if let Some(space_label) = label_buf.strip_suffix(".view")
+                && let Some(entity_id) = world.get_id(space_label)
+                && world.actor_type(entity_id) == "Space3D"
+            {
+                let sub_prop = format!("view.{property}");
+                let prop_id = resolve_property_id(&sub_prop);
+                overrides.record_resolved(
+                    Some(world),
+                    Some(entity_id),
+                    space_label,
+                    prop_id,
+                    &sub_prop,
+                    &value,
+                );
+                apply_override_incremental(env, space_label, &sub_prop, None, value);
+                return;
+            }
         }
-        record_override(overrides, label_buf, property, &value);
-        apply_override_incremental(env, label_buf, property, value);
+        let prop_id = resolve_property_id(property);
+        overrides.record_resolved(world, None, label_buf, prop_id, property, &value);
+        apply_override_incremental(env, label_buf, property, None, value);
     });
 }
 

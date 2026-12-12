@@ -206,7 +206,7 @@ fn document_exempt_names(stmts: &[Stmt], symbols: &SymbolTable) -> HashSet<Strin
     // Colorscheme tokens (`accent.primary` paths are not bare idents, but a
     // scheme may expose bare names through expressions) and every primitive
     // type name.
-    let mut exempt: HashSet<String> = symbols.types.iter().cloned().collect();
+    let mut exempt: HashSet<String> = symbols.all_types().map(str::to_string).collect();
     // Plot-family runtime parameters (`freq: 2` on `func: (x) => sin(freq*x)`).
     collect_plot_params(stmts, &mut exempt);
     exempt
@@ -319,7 +319,7 @@ fn is_known_callable_namespace_qualifier(
     }
     let namespace = segments[..=occurrence_segment].join("::");
     let namespace_prefix = format!("{namespace}::");
-    symbols.functions.iter().any(|name| name.starts_with(&namespace_prefix))
+    symbols.has_function_with_prefix(&namespace_prefix)
 }
 
 fn namespace_exports_value(namespaces: &HashMap<String, Namespace>, path: &str) -> bool {
@@ -477,7 +477,7 @@ always {
             let parsed = animatix_syntax::parser::parse_source_complete(source);
             let statements = parsed.ast.expect("source parses");
             let mut symbols = SymbolTable::default();
-            symbols.functions.insert(function.to_string());
+            symbols.insert_function(function.to_string());
             collect_unresolved_variables(
                 &statements,
                 &parsed.occurrences,

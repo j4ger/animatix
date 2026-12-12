@@ -196,8 +196,7 @@ impl Timeline {
         if world.determinant().abs() < 1e-12 {
             return;
         }
-        let Some(root_sample) = self.model_sample(root, frame.time_ms, Some(frame.overrides))
-        else {
+        let Some(root_sample) = self.model_sample(root, frame.time_ms, frame.overrides) else {
             return;
         };
         let camera = root_sample.camera();
@@ -606,7 +605,7 @@ impl Timeline {
         } else {
             true
         } && self.world.meta(id).visible;
-        let overrides = self.world.label(id).and_then(|label| frame.overrides.get(label));
+        let overrides = frame.overrides.get_by_id(&self.world, id);
         let local_opacity = match overrides.and_then(|p| p.get("opacity")) {
             Some(crate::timeline::Value::Num(a)) => *a as f32,
             _ => self.world.style(id).opacity.get(t, 1.),
@@ -615,7 +614,7 @@ impl Timeline {
         if opacity <= 0. {
             return;
         }
-        let Some(sample) = self.model_sample(id, t, Some(frame.overrides)) else {
+        let Some(sample) = self.model_sample(id, t, frame.overrides) else {
             return;
         };
         let pose = sample.placed(g, parent, owner_size, cam);

@@ -6,18 +6,46 @@ use smallvec::SmallVec;
 
 pub(crate) type GeometryLookup<'a> = &'a FrameGeometry<'a>;
 
-pub(crate) struct FrameGeometry<'a> {
-    pub(super) timeline: &'a crate::timeline::Timeline,
-    pub(super) frame: crate::primitives::RenderFrame<'a>,
+#[derive(Clone, Copy)]
+pub(crate) enum FrameOverridesSource<'a> {
+    Legacy(&'a super::ModifierOverrides),
+    Typed(&'a super::FrameOverrides),
 }
 
-impl FrameGeometry<'_> {
+pub(crate) struct FrameGeometry<'a> {
+    pub(super) timeline: &'a crate::timeline::Timeline,
+    time_ms: u64,
+    dimensions: crate::timeline::SceneDimensions,
+    source: FrameOverridesSource<'a>,
+}
+
+impl<'a> FrameGeometry<'a> {
+    pub(super) fn new(
+        timeline: &'a crate::timeline::Timeline,
+        time_ms: u64,
+        dimensions: crate::timeline::SceneDimensions,
+        source: FrameOverridesSource<'a>,
+    ) -> Self {
+        Self {
+            timeline,
+            time_ms,
+            dimensions,
+            source,
+        }
+    }
+
+    fn render_frame(&self) -> crate::primitives::RenderFrame<'_> {
+        let overrides = super::overrides::FrameOverridesRef::from_source(self.source);
+        crate::timeline::Timeline::point_query_frame(self.time_ms, self.dimensions, overrides)
+    }
+
     fn actor_point(
         &self,
         actor: &crate::timeline::plan_value::ActorRef,
         point: ActorPoint,
     ) -> Option<kurbo::Point> {
-        self.timeline.actor_point(actor.entity_id()?, point, &self.frame, false)
+        let frame = self.render_frame();
+        self.timeline.actor_point(actor.entity_id()?, point, &frame, false)
     }
 }
 
@@ -445,9 +473,11 @@ fn evaluate_member_call(
         && let Some(geometry) = geometry
         && let Value::ActorRef(actor) = &receiver
         && let Some(id) = actor.entity_id()
-        && let Some(result) = geometry.timeline.map_graph_point(id, name, &values, &geometry.frame)
     {
-        return result;
+        let frame = geometry.render_frame();
+        if let Some(result) = geometry.timeline.map_graph_point(id, name, &values, &frame) {
+            return result;
+        }
     }
     crate::timeline::utils::evaluate_method_arguments(receiver, name, values, env)
 }

@@ -15,6 +15,34 @@
 
 use super::super::entity::EntityId;
 
+/// Lazy per-entity slot for [`crate::primitives::ShapeCommandMemo`]: `None`
+/// until the first shape command build, so non-shapes never allocate a boxed
+/// memo and `World::clone` resets the slot to `None` instead of cloning cached
+/// `RenderCommand`s.
+#[derive(Default, Debug)]
+pub(crate) struct ShapeCommandMemoSlot(
+    pub(crate) std::cell::RefCell<Option<Box<crate::primitives::ShapeCommandMemo>>>,
+);
+
+impl Clone for ShapeCommandMemoSlot {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+/// Single-slot memo bounds handoff for the shape currently being evaluated.
+/// Resets to `None` on `World::clone`.
+#[derive(Default, Debug)]
+pub(crate) struct PendingShapeBounds(
+    pub(crate) std::cell::Cell<Option<(EntityId, Option<kurbo::Rect>)>>,
+);
+
+impl Clone for PendingShapeBounds {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
 /// A component every entity owns, stored densely.
 #[derive(Clone, Debug)]
 pub struct RequiredStore<C> {
@@ -313,9 +341,8 @@ impl<C> ComponentStore<C> {
         ensure_sparse_len(&mut self.sparse, len);
     }
 
-    /// Clear one entity's component, keeping the slots aligned.
+    /// Clear one entity's component without growing an unused sparse table.
     pub fn reset_at(&mut self, id: EntityId) {
-        self.ensure_len(id.index() + 1);
         let _ = self.remove(id);
     }
 

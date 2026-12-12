@@ -460,6 +460,12 @@ pub(crate) fn preserve_instant_delayed_value<
     track: &mut A,
     t_start_ms: u64,
 ) {
+    // A step at the scene origin has no preceding interval to fence; returning
+    // before `ensure` keeps untouched static tracks (notably `text_paths`) at
+    // `None` so the static-glyph fast path stays valid.
+    if t_start_ms == 0 {
+        return;
+    }
     let inner = track.ensure(T::default());
     preserve_instant_delayed_value_in(inner, t_start_ms);
 }

@@ -27,12 +27,12 @@ fn assert_two_clips(timeline: &Timeline) {
     assert!(matches!(
         scene.draws(),
         [
-            Draw::Fill { .. }, // canvas background
+            Draw::Fill { .. } | Draw::FillRect { .. }, // canvas background
             Draw::Push { .. },
-            Draw::Fill { .. },
+            Draw::Fill { .. } | Draw::FillRect { .. },
             Draw::Pop,
             Draw::Push { .. },
-            Draw::Fill { .. },
+            Draw::Fill { .. } | Draw::FillRect { .. },
             Draw::Pop,
         ]
     ));

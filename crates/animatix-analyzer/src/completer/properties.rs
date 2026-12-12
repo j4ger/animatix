@@ -63,10 +63,11 @@ pub(super) fn property_completions(
             return items;
         }
 
-        if let Some(props) = symbols.properties.get(ty) {
+        if let Some(props_iter) = symbols.properties_for(ty) {
+            let props: Vec<&str> = props_iter.collect();
             let cached = super::property_candidates::builtin_candidates(ty, domain, access);
             let authored = || {
-                props.iter().map(String::as_str).filter(|name| {
+                props.iter().copied().filter(|name| {
                     let extension = manifest.properties.iter().find(|spec| {
                         spec.name == *name && spec.actor_types.iter().any(|actor| actor == ty)
                     });

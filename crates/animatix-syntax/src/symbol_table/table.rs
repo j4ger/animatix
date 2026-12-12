@@ -27,16 +27,18 @@ impl SymbolTable {
         for (name, annotation) in &other.type_aliases {
             self.type_aliases.entry(name.clone()).or_insert_with(|| annotation.clone());
         }
-        for (name, props) in &other.properties {
-            let entry = self.properties.entry(name.clone()).or_default();
+        for (name, props) in &other.extra_properties {
             for prop in props {
-                if !entry.contains(prop) {
-                    entry.push(prop.clone());
-                }
+                self.insert_property(name.clone(), prop.clone());
+            }
+        }
+        for (ty, prop_map) in &other.extra_property_types {
+            for (prop, value_ty) in prop_map {
+                self.insert_property_type_if_absent(ty.clone(), prop.clone(), value_ty.clone());
             }
         }
         for name in &other.pub_functions {
-            self.functions.insert(name.clone());
+            self.extra_functions.insert(name.clone());
             self.pub_functions.insert(name.clone());
         }
         for (name, function) in &other.function_defs {
@@ -84,7 +86,7 @@ impl SymbolTable {
                 .map(|(name, info)| (name.clone(), info.clone()))
                 .collect(),
             type_aliases: self.type_aliases.clone(),
-            functions: self.pub_functions.clone(),
+            extra_functions: self.pub_functions.clone(),
             pub_functions: self.pub_functions.clone(),
             function_defs: self
                 .function_defs
