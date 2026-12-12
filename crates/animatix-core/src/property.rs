@@ -272,7 +272,7 @@ declare_property_descriptors! {
     "overflow" => (Applicable::TextLike, String); F::ASSIGNABLE_A,
     "padding" => (Applicable::Actors(&["Col", "Graph", "Grid", "Row", "Stack"]), F32),
     "place" => (Applicable::Callout, Generic, Str); F::ASSIGNABLE,
-    "points" => (Applicable::ShapeKinds(&[ShapeKind::Polygon]), PointList, Vec2List); F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
+    "points" => (Applicable::Any(&[Applicable::ShapeKinds(&[ShapeKind::Polygon]), Applicable::Actors(&["Tube", "PlotCurve"])]), PointList, Vec2List); F::ASSIGNABLE_A.union(F::SPATIAL).union(F::PATH_AFFECTING).union(F::NO_FRAME_OVERRIDE),
     "position" => (Applicable::ExceptActors(POSITION_ONLY_ACTORS), Vec2); F::SPATIAL_AI,
     "radius_x" => (Applicable::ShapeKinds(&[ShapeKind::Ellipse]), F32); F::SPATIAL_PATH_AI,
     "radius_y" => (Applicable::ShapeKinds(&[ShapeKind::Ellipse]), F32); F::SPATIAL_PATH_AI,

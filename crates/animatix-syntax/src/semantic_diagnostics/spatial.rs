@@ -638,13 +638,16 @@ impl<'s> Placement<'s> {
         } else {
             self.domain
         };
+        let has_points = props.iter().any(|p| p.name == "points");
         let required: &[&str] = match (role, domain) {
             (SpatialRole::Box, _) => &["size"],
             (SpatialRole::Sphere, _) => &["radius"],
             (SpatialRole::Cylinder, _) => &["radius", "height"],
+            (SpatialRole::Tube, Some(Domain::Model)) if has_points => &["radius"],
             (SpatialRole::Tube, Some(Domain::Model)) => &["func", "radius"],
             (SpatialRole::Tube, _) => &["radius"],
             (SpatialRole::Mesh, _) => &["source"],
+            (SpatialRole::Curve, Some(Domain::Model)) if has_points => &[],
             (SpatialRole::HeightField, _) | (SpatialRole::Curve, Some(Domain::Model)) => &["func"],
             (SpatialRole::Line | SpatialRole::Arrow, Some(Domain::Model)) => &["from", "to"],
             _ => &[],

@@ -15,9 +15,11 @@ pub(super) fn model_path_property(role: SpatialRole, name: &str) -> bool {
     match role {
         SpatialRole::Line | SpatialRole::Arrow => matches!(name, "from" | "to"),
         SpatialRole::Curve => {
-            matches!(name, "kind" | "func" | "t_domain" | "tolerance" | "max_depth")
+            matches!(name, "kind" | "func" | "points" | "t_domain" | "tolerance" | "max_depth")
         },
-        SpatialRole::Tube => matches!(name, "func" | "t_domain" | "tolerance" | "max_depth"),
+        SpatialRole::Tube => {
+            matches!(name, "func" | "points" | "t_domain" | "tolerance" | "max_depth")
+        },
         _ => false,
     }
 }
@@ -27,6 +29,7 @@ pub(super) fn model_path_property(role: SpatialRole, name: &str) -> bool {
 pub(super) enum ModelPath {
     Segment(Box<Segment>),
     Curve(Box<Curve>),
+    Polyline(Segments),
 }
 
 #[derive(Clone, Debug)]
@@ -66,6 +69,29 @@ fn source(value: Value) -> Result<FuncSource, String> {
     }
 }
 
+fn polyline_segments(value: Value) -> Result<Segments, String> {
+    let Value::List(items) = value else {
+        return Err("Model points expects a list of finite Vec3 values".into());
+    };
+    let mut pts: Vec<V3> = Vec::with_capacity(items.len());
+    for item in items.iter() {
+        let Value::Vec3(p) = *item else {
+            return Err("Model points expects a list of finite Vec3 values".into());
+        };
+        if !p.iter().all(|v| v.is_finite()) {
+            return Err("Model points must contain finite Vec3 values".into());
+        }
+        if pts.last().is_none_or(|last| { let d = sub(*last, p); dot(d, d) > 1.0e-18 }) {
+            pts.push(p);
+        }
+    }
+    if pts.len() < 2 {
+        return Err("Model points must contain at least two distinct Vec3 values".into());
+    }
+    let segments: Vec<[V3; 2]> = pts.windows(2).map(|w| [w[0], w[1]]).collect();
+    Ok(Arc::from(segments))
+}
+
 impl ModelPath {
     pub(super) fn declare(
         old: Option<&Self>,
@@ -102,6 +128,15 @@ impl ModelPath {
             && !matches!(&kind,Value::Str(s) if s=="parametric")
         {
             return Err("A model PlotCurve uses kind:\"parametric\"".into());
+        }
+        if let Some(pts_val) = property("points")? {
+            if property("func")?.is_some() {
+                return Err("Specify either points or func on a model curve/Tube, not both".into());
+            }
+            return Ok(Self::Polyline(polyline_segments(pts_val)?));
+        }
+        if let Some(Self::Polyline(segs)) = old {
+            return Ok(Self::Polyline(Arc::clone(segs)));
         }
         let mut curve = if let Some(Self::Curve(c)) = old {
             c.clone()
@@ -164,8 +199,9 @@ impl ModelPath {
     }
     pub(super) fn owns(&self, name: &str) -> bool {
         self.endpoint(name).is_some()
-            || matches!(self, Self::Curve(_))
-                && matches!(name, "func" | "kind" | "t_domain" | "tolerance" | "max_depth")
+            || (matches!(self, Self::Curve(_))
+                && matches!(name, "func" | "kind" | "t_domain" | "tolerance" | "max_depth"))
+            || (matches!(self, Self::Polyline(_)) && name == "points")
     }
     pub(super) fn assign(
         &mut self,
@@ -199,6 +235,9 @@ impl ModelPath {
             (Self::Curve(_), _) => {
                 return Err(format!("Model PlotCurve {name} is fixed at declaration"));
             },
+            (Self::Polyline(segs), "points") => {
+                *segs = polyline_segments(value)?;
+            },
             _ => return Err(format!("{name} is not a model path input")),
         }
         Ok(())
@@ -209,6 +248,7 @@ impl ModelPath {
                 segment.from.keyframes.len() > 1 || segment.to.keyframes.len() > 1
             },
             Self::Curve(c) => !c.transitions.is_empty() || !local_source(&c.initial, None),
+            Self::Polyline(_) => false,
         }
     }
     pub(super) fn freeze(&mut self, t: u64) {
@@ -222,6 +262,7 @@ impl ModelPath {
                 c.transitions.clear();
                 c.samples.take();
             },
+            Self::Polyline(_) => {},
         }
     }
     pub(super) fn segments(
@@ -234,6 +275,7 @@ impl ModelPath {
             Self::Curve(curve) => {
                 curve.sample(t, env, overrides.and_then(|values| values.get("func")))
             },
+            Self::Polyline(segments) => Ok(Arc::clone(segments)),
             Self::Segment(segment) => {
                 let get = |name: &str, track: &PropertyTrack<[f32; 3]>| {
                     overrides

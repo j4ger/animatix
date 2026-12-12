@@ -429,3 +429,31 @@ fn vector_math_unary_neg_polymorphic_lerp_list_push_and_arc_lengths() {
     let rendered = timeline.world.text(out_id).expect("text tracks").text_content.as_ref().expect("text_content").evaluate(0);
     assert_eq!(rendered, "-1,25,1,5,5,0.6,4,0.5,1");
 }
+
+#[test]
+fn spatial_tube_accepts_direct_points_polyline() {
+    let source = r#"
+        config { duration: 1s }
+        let pts = {(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.5)}
+        #0s
+        stage: Space3D, at: (200, 150), size: (400, 300), scale: 80, view: (20, 25, 8) {
+            path: Tube, points: pts, radius: 0.08, color: #38bdf8, stroke_progress: 1.0
+        }
+    "#;
+    let report = support::build(source);
+    let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+    let scene = report.output.evaluate_with_debug(
+        0.0,
+        SceneDimensions::default(),
+        DebugRenderOptions {
+            spatial_depth: crate::timeline::SpatialDepthMode::Gpu,
+            ..Default::default()
+        },
+        &mut None,
+    );
+    let has_mesh = scene.draws().iter().any(|draw| {
+        matches!(draw, crate::scene::Draw::Spatial { layer, .. } if !layer.patches.is_empty())
+    });
+    assert!(has_mesh, "Tube with direct points should emit a spatial mesh patch");
+}
