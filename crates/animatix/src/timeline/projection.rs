@@ -98,6 +98,15 @@ struct MaterialTracks {
     metallic: PropertyTrack<f32>,
     roughness: PropertyTrack<f32>,
     rim: PropertyTrack<f32>,
+    #[cfg_attr(feature = "serde", serde(default = "default_zero_track"))]
+    emissive: PropertyTrack<f32>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pattern: u8,
+}
+
+#[cfg(feature = "serde")]
+fn default_zero_track() -> PropertyTrack<f32> {
+    track(0.0)
 }
 
 impl MaterialTracks {
@@ -106,6 +115,18 @@ impl MaterialTracks {
             metallic: track(0.0),
             roughness: track(1.0),
             rim: track(0.0),
+            emissive: track(0.0),
+            pattern: 0,
+        }
+    }
+
+    fn spatial_pattern(&self) -> crate::scene::SpatialPattern {
+        match self.pattern {
+            1 => crate::scene::SpatialPattern::Brushed,
+            2 => crate::scene::SpatialPattern::Grain,
+            3 => crate::scene::SpatialPattern::Grid,
+            4 => crate::scene::SpatialPattern::Marble,
+            _ => crate::scene::SpatialPattern::None,
         }
     }
 }
@@ -161,6 +182,8 @@ fn spatial_key(n: &str) -> bool {
             | "metallic"
             | "roughness"
             | "rim"
+            | "emissive"
+            | "surface_pattern"
             | "light_dir"
             | "look_at"
             | "clip_viewport"
@@ -345,6 +368,10 @@ impl ProjectedGeometry {
                 self.kind,
                 Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
             ) => Some(ModelTrack::Scalar(&self.material.as_ref()?.rim)),
+            "emissive" if matches!(
+                self.kind,
+                Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+            ) => Some(ModelTrack::Scalar(&self.material.as_ref()?.emissive)),
             "height" => self.height.as_deref().map(ModelTrack::Scalar),
             "from" | "to" => self.path.as_ref()?.endpoint(n).map(ModelTrack::Vec3),
             _ => None,
@@ -396,6 +423,29 @@ impl ProjectedGeometry {
                 | Kind::Tube
                 | Kind::Mesh,
             ) => Value::Num(0.0),
+            (
+                "emissive",
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
+            ) => Value::Num(0.0),
+            (
+                "surface_pattern",
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
+            ) => Value::Str(
+                self.material
+                    .as_ref()
+                    .map_or("none", |m| m.spatial_pattern().as_str())
+                    .into(),
+            ),
             ("double_sided", Kind::Plane) => Value::Bool(self.double_sided),
             ("mount", Kind::Plane) => Value::Str(self.mount.clone()),
             _ => return None,
@@ -428,6 +478,7 @@ impl ProjectedGeometry {
             self.material.as_ref().and_then(|m| m.metallic.last_keyframe_time()),
             self.material.as_ref().and_then(|m| m.roughness.last_keyframe_time()),
             self.material.as_ref().and_then(|m| m.rim.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.emissive.last_keyframe_time()),
         ]
         .into_iter()
         .flatten()
@@ -567,7 +618,7 @@ impl ProjectedGeometry {
             {
                 self.flat = s == "flat"
             },
-            ("metallic" | "roughness" | "rim", Value::Num(val))
+            ("metallic" | "roughness" | "rim" | "emissive", Value::Num(val))
                 if matches!(
                     self.kind,
                     Kind::Sphere
@@ -583,8 +634,26 @@ impl ProjectedGeometry {
                     "metallic" => write(&mut mat.metallic, (val as f32).clamp(0.0, 1.0), start, end, e),
                     "roughness" => write(&mut mat.roughness, (val as f32).clamp(0.0, 1.0), start, end, e),
                     "rim" => write(&mut mat.rim, (val as f32).clamp(0.0, 2.0), start, end, e),
+                    "emissive" => write(&mut mat.emissive, (val as f32).clamp(0.0, 3.0), start, end, e),
                     _ => unreachable!(),
                 }
+            },
+            ("surface_pattern", Value::Str(s))
+                if matches!(
+                    self.kind,
+                    Kind::Sphere
+                        | Kind::Box
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
+                ) =>
+            {
+                let pat = crate::scene::SpatialPattern::parse(&s).ok_or_else(|| {
+                    "surface_pattern must be one of none, brushed, grain, grid, or marble".to_string()
+                })?;
+                let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
+                mat.pattern = pat as u8;
             },
             ("light_dir", Value::Vec3(a))
                 if self.kind == Kind::Space
@@ -837,6 +906,8 @@ impl Timeline {
                     metallic: m.metallic.evaluate(t),
                     roughness: m.roughness.evaluate(t),
                     rim: m.rim.evaluate(t),
+                    emissive: m.emissive.evaluate(t),
+                    pattern: m.spatial_pattern(),
                 },
             ),
         };

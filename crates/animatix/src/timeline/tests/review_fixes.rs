@@ -223,7 +223,7 @@ fn spatial_material_tracks_and_shading_response() {
     let source = r#"
 #0s
 stage: Space3D, at: (200, 150), view: (20, 20), light_dir: (0, 0, 1) {
-    orb: Sphere, xyz: (0, 0, 0), radius: 40, color: #e0b354, metallic: 0.9, roughness: 0.2, rim: 0.5
+    orb: Sphere, xyz: (0, 0, 0), radius: 40, color: #e0b354, metallic: 0.9, roughness: 0.2, rim: 0.5, emissive: 0.4, surface_pattern: "brushed"
 }
 #1s
 stage.orb.roughness = 0.8 [1s]
@@ -235,6 +235,8 @@ stage.orb.roughness = 0.8 [1s]
         metallic: 0.9,
         roughness: 0.2,
         rim: 0.5,
+        emissive: 0.4,
+        pattern: crate::scene::SpatialPattern::Brushed,
     };
     assert!(!mat_gold.is_legacy_diffuse());
     let base = [0.88_f32, 0.70, 0.33];

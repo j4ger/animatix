@@ -25,6 +25,7 @@ struct Vertex {
     @location(0) normal: vec3f,
     @location(1) uv: vec2f,
     @location(2) section_distance: vec4f,
+    @location(3) model_pos: vec3f,
 }
 @vertex fn vs(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> Vertex {
     let p = vec4f(pos, 1.);
@@ -36,21 +37,135 @@ struct Vertex {
             dot(params.sections[0], p),
             dot(params.sections[1], p),
             dot(params.sections[2], p),
-            dot(params.sections[3], p)));
+            dot(params.sections[3], p)),
+        pos);
 }
 
-fn shade_material(base: vec3f, normal: vec3f, light_dir: vec3f, view_dir: vec3f, two_sided: bool, metallic: f32, roughness: f32, rim: f32) -> vec3f {
+fn hash3(p: vec3f) -> f32 {
+    let q = fract(p * vec3f(0.1031, 0.1030, 0.0973));
+    let r = q + dot(q, q.yxz + vec3f(33.33));
+    return fract((r.x + r.y) * r.z);
+}
+
+fn noise3(p: vec3f) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (vec3f(3.) - 2. * f);
+    let n000 = hash3(i + vec3f(0., 0., 0.));
+    let n100 = hash3(i + vec3f(1., 0., 0.));
+    let n010 = hash3(i + vec3f(0., 1., 0.));
+    let n110 = hash3(i + vec3f(1., 1., 0.));
+    let n001 = hash3(i + vec3f(0., 0., 1.));
+    let n101 = hash3(i + vec3f(1., 0., 1.));
+    let n011 = hash3(i + vec3f(0., 1., 1.));
+    let n111 = hash3(i + vec3f(1., 1., 1.));
+    let nx00 = mix(n000, n100, u.x);
+    let nx10 = mix(n010, n110, u.x);
+    let nx01 = mix(n001, n101, u.x);
+    let nx11 = mix(n011, n111, u.x);
+    let nxy0 = mix(nx00, nx10, u.y);
+    let nxy1 = mix(nx01, nx11, u.y);
+    return mix(nxy0, nxy1, u.z);
+}
+
+fn fbm3(p: vec3f) -> f32 {
+    var v = 0.;
+    var amp = 0.5;
+    var q = p;
+    for (var i = 0; i < 3; i = i + 1) {
+        v += amp * noise3(q);
+        q = q * 2.07 + vec3f(11.3, 7.1, 5.9);
+        amp *= 0.5;
+    }
+    return v;
+}
+
+fn shade_material(
+    base: vec3f,
+    normal: vec3f,
+    model_pos: vec3f,
+    light_dir: vec3f,
+    view_dir: vec3f,
+    two_sided: bool,
+    metallic: f32,
+    roughness: f32,
+    rim: f32,
+    emissive: f32,
+    pattern_id: f32,
+    section_edge: f32,
+) -> vec3f {
     let len = length(normal);
     if len <= 1e-6 {
         return base;
     }
-    let n = normal / len;
+    var n = normal / len;
+    var base_srgb = clamp(base, vec3f(0.), vec3f(1.));
+    var r = clamp(roughness, 0.04, 1.);
+
+    // Legacy pure-Lambertian path when all extended material parameters are at default.
+    if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 && emissive <= 0.0 && pattern_id < 0.5 && section_edge <= 0.0 {
+        let ndl = dot(n, light_dir);
+        let lit = select(max(0., ndl), abs(ndl), two_sided);
+        let shade = pow(.4 + .6 * lit, 1. / 2.2);
+        return base_srgb * shade;
+    }
+
+    // Procedural 3D surface texture & micro-bump perturbation (seamless in model space).
+    let pat = i32(round(pattern_id));
+    if pat == 1 {
+        // Brushed lathe metal: fine circumferential & axial micro-grooves.
+        let radial = length(model_pos.xy);
+        let band = sin(radial * 48.0 + model_pos.z * 62.0 + noise3(model_pos * 12.0) * 3.2);
+        let micro = noise3(vec3f(model_pos.x * 24.0, model_pos.y * 24.0, model_pos.z * 6.0)) - 0.5;
+        let groove = band * 0.5 + micro * 0.6;
+        base_srgb = clamp(base_srgb * (1.0 + groove * 0.085), vec3f(0.), vec3f(1.));
+        r = clamp(r + groove * 0.075, 0.05, 0.98);
+        let bump = vec3f(
+            cos(radial * 48.0) * 0.055,
+            sin(model_pos.z * 62.0) * 0.055,
+            micro * 0.045,
+        );
+        n = normalize(n + bump);
+    } else if pat == 2 {
+        // Volcanic obsidian / cast mineral micro-grain.
+        let g1 = fbm3(model_pos * 14.0);
+        let g2 = noise3(model_pos * 34.0);
+        let grain = (g1 * 0.65 + g2 * 0.35) - 0.5;
+        base_srgb = clamp(base_srgb * (1.0 + grain * 0.16), vec3f(0.), vec3f(1.));
+        r = clamp(r + grain * 0.14, 0.06, 0.98);
+        let gx = noise3(model_pos * 22.0 + vec3f(0.15, 0., 0.)) - noise3(model_pos * 22.0 - vec3f(0.15, 0., 0.));
+        let gy = noise3(model_pos * 22.0 + vec3f(0., 0.15, 0.)) - noise3(model_pos * 22.0 - vec3f(0., 0.15, 0.));
+        let gz = noise3(model_pos * 22.0 + vec3f(0., 0., 0.15)) - noise3(model_pos * 22.0 - vec3f(0., 0., 0.15));
+        n = normalize(n + vec3f(gx, gy, gz) * 0.18);
+    } else if pat == 3 {
+        // Engraved celestial meridian / latitude grid.
+        let plen = max(length(model_pos), 1e-4);
+        let u_dir = model_pos / plen;
+        let lat = asin(clamp(u_dir.y, -1., 1.)) * 6.0 / 3.14159265;
+        let lon = atan2(u_dir.z, u_dir.x) * 6.0 / 3.14159265;
+        let d_lat = abs(fract(lat + 0.5) - 0.5);
+        let d_lon = abs(fract(lon + 0.5) - 0.5);
+        let line = 1.0 - smoothstep(0.018, 0.042, min(d_lat, d_lon));
+        base_srgb = mix(base_srgb, clamp(base_srgb * 1.45 + vec3f(0.14, 0.11, 0.05), vec3f(0.), vec3f(1.)), line * 0.55);
+        r = clamp(r - line * 0.15, 0.05, 0.98);
+    } else if pat == 4 {
+        // Flowing 3D marble / mineral veining.
+        let warp = fbm3(model_pos * 3.8);
+        let vein = abs(sin((model_pos.x * 4.5 + model_pos.y * 3.2 + warp * 5.2)));
+        let ridge = pow(1.0 - vein, 5.0);
+        base_srgb = mix(base_srgb * (0.88 + 0.22 * warp), clamp(base_srgb * 1.65 + vec3f(0.18, 0.14, 0.09), vec3f(0.), vec3f(1.)), ridge * 0.52);
+        r = clamp(r - ridge * 0.14, 0.05, 0.98);
+    }
+
+    let base_lin = pow(base_srgb, vec3f(2.2));
     let ndl = dot(n, light_dir);
     let lit = select(max(0., ndl), abs(ndl), two_sided);
-    if metallic <= 0.0 && roughness >= 0.999 && rim <= 0.0 {
-        let shade = pow(.4 + .6 * lit, 1. / 2.2);
-        return base * shade;
-    }
+
+    // Subtle cool studio fill light opposite the key light for shadow dimensionality.
+    let fill_dir = normalize(vec3f(-light_dir.x * 0.85, 0.42, 0.58));
+    let ndf = dot(n, fill_dir);
+    let fill_lit = select(max(0., ndf), abs(ndf), two_sided);
+
     let vlen = max(length(view_dir), 1e-6);
     let v = view_dir / vlen;
     let ndv_raw = dot(n, v);
@@ -60,10 +175,9 @@ fn shade_material(base: vec3f, normal: vec3f, light_dir: vec3f, view_dir: vec3f,
     let ndh_raw = dot(n, h);
     let ndh = select(max(0., ndh_raw), abs(ndh_raw), two_sided);
 
-    let base_lin = pow(clamp(base, vec3f(0.), vec3f(1.)), vec3f(2.2));
     let m = clamp(metallic, 0., 1.);
-    let r = clamp(roughness, 0.04, 1.);
     let rim_w = clamp(rim, 0., 2.);
+    let em = clamp(emissive, 0., 3.);
     let smoothness = 1. - r;
     let shininess = mix(8., 220., smoothness * smoothness);
     let spec_gate = smoothstep(0., 0.12, lit);
@@ -71,20 +185,25 @@ fn shade_material(base: vec3f, normal: vec3f, light_dir: vec3f, view_dir: vec3f,
 
     let refl_y = clamp(2. * ndv * n.y - v.y, -1., 1.);
     let horizon = pow(1. - abs(refl_y), 3.0);
-    let env_sky = mix(vec3f(0.04, 0.06, 0.11), vec3f(0.62, 0.72, 0.88), smoothstep(-0.3, 0.85, refl_y))
-        + vec3f(0.18, 0.22, 0.30) * horizon;
+    let env_sky = mix(vec3f(0.04, 0.06, 0.12), vec3f(0.65, 0.75, 0.92), smoothstep(-0.3, 0.85, refl_y))
+        + vec3f(0.20, 0.24, 0.34) * horizon;
 
-    let diff_weight = mix(0.22 + 0.78 * lit, 0.06 + 0.28 * lit, m);
+    let diff_weight = mix(0.20 + 0.78 * lit, 0.06 + 0.28 * lit, m);
+    let fill_bounce = vec3f(0.10, 0.16, 0.28) * fill_lit * mix(0.32, 0.14, m);
     let fresnel = pow(clamp(1. - ndv, 0., 1.), 3.0) * rim_w;
     let spec_tint = mix(vec3f(1.), base_lin * 0.82 + vec3f(0.18), m);
     let spec_scale = mix(0.55, 1.45, m);
-    let env_scale = m * (0.18 + 0.58 * smoothness);
-    let rim_tint = mix(vec3f(0.65, 0.82, 1.0), min(base_lin * 1.4 + vec3f(0.18), vec3f(1.)), 0.45);
+    let env_scale = m * (0.20 + 0.60 * smoothness);
+    let rim_tint = mix(vec3f(0.68, 0.84, 1.0), min(base_lin * 1.4 + vec3f(0.18), vec3f(1.)), 0.45);
+    let cut_glow = vec3f(1.0, 0.58, 0.16) * (section_edge * 1.45);
 
     let linear = base_lin * diff_weight
+        + base_lin * fill_bounce
         + spec_tint * (spec_lobe * spec_scale)
         + base_lin * env_sky * env_scale
-        + rim_tint * fresnel;
+        + rim_tint * fresnel
+        + base_lin * (em * 1.35)
+        + cut_glow;
     let mapped = clamp(linear / (vec3f(1.) + 0.22 * max(linear, vec3f(0.))), vec3f(0.), vec3f(1.));
     return pow(mapped, vec3f(1. / 2.2));
 }
@@ -105,6 +224,11 @@ fn shade_material(base: vec3f, normal: vec3f, light_dir: vec3f, view_dir: vec3f,
     if any(v.section_distance < vec4f(-1e-5)) {
         discard;
     }
+    var section_edge = 0.0;
+    if params.view_dir.w > 0.5 {
+        let min_sec = min(min(v.section_distance.x, v.section_distance.y), min(v.section_distance.z, v.section_distance.w));
+        section_edge = 1.0 - smoothstep(0.0, 0.048, max(min_sec, 0.0));
+    }
     var base = params.color.rgb;
     if params.material.x > 0. {
         var texel: vec3f;
@@ -119,12 +243,16 @@ fn shade_material(base: vec3f, normal: vec3f, light_dir: vec3f, view_dir: vec3f,
         let lit_rgb = shade_material(
             base,
             v.normal,
+            v.model_pos,
             params.light.xyz,
             params.view_dir.xyz,
             params.material.z > 0.,
             params.material.w,
             params.surface.x,
             params.surface.y,
+            params.surface.z,
+            params.surface.w,
+            section_edge,
         );
         return vec4f(floor(clamp(lit_rgb, vec3f(0.), vec3f(1.)) * 255.) / 255., params.color.a);
     }

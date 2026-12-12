@@ -184,6 +184,14 @@ impl ModelSample {
             {
                 self.material.rim = (*v as f32).clamp(0.0, 2.0);
             },
+            ("emissive", Value::Num(v))
+                if matches!(
+                    kind,
+                    Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+                ) && finite_f32(*v) =>
+            {
+                self.material.emissive = (*v as f32).clamp(0.0, 3.0);
+            },
             (
                 "xyz" | "rotate_deg" | "view" | "view.azimuth_deg" | "view.pitch_deg"
                 | "view.distance" | "look_at" | "radius" | "light_dir" | "section_normal"

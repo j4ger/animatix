@@ -71,6 +71,49 @@ pub struct SpatialTexture {
 
 /// Surface material response for 3D solids.
 /// Default (`metallic: 0.0, roughness: 1.0, rim: 0.0`) preserves pure matte Lambertian shading.
+/// Procedural 3D surface pattern mode for solids.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum SpatialPattern {
+    /// Smooth surface with no procedural texture.
+    #[default]
+    None = 0,
+    /// Fine machined brushed-metal grooves.
+    Brushed = 1,
+    /// Subtle cast-mineral / volcanic micro-grain.
+    Grain = 2,
+    /// Engraved celestial latitude/longitude grid lines.
+    Grid = 3,
+    /// Flowing 3D mineral marble veining.
+    Marble = 4,
+}
+
+impl SpatialPattern {
+    /// Parse a surface pattern name (`none`, `brushed`, `grain`, `grid`, `marble`).
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "" | "none" => Some(Self::None),
+            "brushed" => Some(Self::Brushed),
+            "grain" => Some(Self::Grain),
+            "grid" => Some(Self::Grid),
+            "marble" => Some(Self::Marble),
+            _ => None,
+        }
+    }
+
+    /// Canonical name for this procedural surface pattern.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Brushed => "brushed",
+            Self::Grain => "grain",
+            Self::Grid => "grid",
+            Self::Marble => "marble",
+        }
+    }
+}
+
+/// Surface material response for 3D solids.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpatialMaterial {
     /// Metallic reflectance factor in `0..=1`.
@@ -79,6 +122,10 @@ pub struct SpatialMaterial {
     pub roughness: f32,
     /// Fresnel grazing-angle rim light intensity in `0..=2`.
     pub rim: f32,
+    /// Self-illumination strength in `0..=3`, independent of external light.
+    pub emissive: f32,
+    /// Optional 3D procedural surface texture / micro-bump pattern.
+    pub pattern: SpatialPattern,
 }
 
 impl Default for SpatialMaterial {
@@ -87,6 +134,8 @@ impl Default for SpatialMaterial {
             metallic: 0.0,
             roughness: 1.0,
             rim: 0.0,
+            emissive: 0.0,
+            pattern: SpatialPattern::None,
         }
     }
 }
@@ -94,7 +143,11 @@ impl Default for SpatialMaterial {
 impl SpatialMaterial {
     /// Returns true when default pure-Lambertian shading applies.
     pub fn is_legacy_diffuse(self) -> bool {
-        self.metallic <= 0.0 && self.roughness >= 0.999 && self.rim <= 0.0
+        self.metallic <= 0.0
+            && self.roughness >= 0.999
+            && self.rim <= 0.0
+            && self.emissive <= 0.0
+            && self.pattern == SpatialPattern::None
     }
 
     /// Evaluates the surface material shading model for an RGB base color.
@@ -171,7 +224,8 @@ impl SpatialMaterial {
             let linear = base_lin[i] * diff_weight
                 + spec_tint * spec_lobe * spec_scale
                 + base_lin[i] * env_sky[i] * env_scale
-                + rim_tint * fresnel;
+                + rim_tint * fresnel
+                + base_lin[i] * self.emissive.clamp(0.0, 3.0) * 1.35;
             let mapped = (linear / (1.0 + 0.22 * linear.max(0.0))).clamp(0.0, 1.0);
             let gamma = mapped.powf(1.0 / 2.2);
             out[i] = (gamma * 255.0).floor() / 255.0;

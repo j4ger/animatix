@@ -421,7 +421,10 @@ impl SpatialGpu {
                     uniform[27] = mat.metallic;
                     uniform[28] = mat.roughness;
                     uniform[29] = mat.rim;
+                    uniform[30] = mat.emissive;
+                    uniform[31] = f32::from(mat.pattern as u8);
                     uniform[32..35].copy_from_slice(view_dir);
+                    uniform[35] = f32::from(patch.section_planes.iter().any(|p| p[0].is_finite() && (p[0] != 0. || p[1] != 0. || p[2] != 0.)));
                     mesh_section_planes(&mut uniform[36..], &patch.section_planes, model_origin);
                     let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Spatial mesh view"),
