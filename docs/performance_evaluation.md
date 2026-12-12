@@ -1771,18 +1771,24 @@ programs. A flat IR would add a second instruction representation and runtime
 without a measured bottleneck to remove. Revisit if a real scene shows
 `stage/modifier_exec` above 2 µs again after the general slot-table work.
 
-**2026-12 optimization wave (vs. `9b65be31`)**: see
+**2026-12 optimization waves (`9b65be31` -> `6bd74e35` -> `c83a844c`)**: see
 [the 2026-12 performance optimization note](history/2026-12-perf-optimization.md)
-for the landed frame-env wildcard split, CoW `Scene` (`Arc<Vec<Draw>>`) /
-`Draw` boxing, env cloning & `Arc<BezPath>` text path sharing (with lazy
-`OnceLock` missing-glyph coverage), cold `PropertyTrack` boxing
-(`GeometryTracks = 752 B`, `StyleTracks = 616 B`, `TextTracks = 880 B`), and
-closure capture pruning (`117/117` `compare quick` PASS, `0` material
-regressions; `filtered_frame_env__60_fixed_reads` `−98.72%`,
-`reactive_playback_100frames` `−69.04%`, `alloc_driver` `38,468.8 -> 4,420.8`
-B/frame, `ecs_alloc_driver` `9.80 MB -> 4.02 MB` build live, plus native
-RTX 4060 `--bench gpu` `0.83–2.37 ms` and `164.6–165.0 fps` Chromium WebGPU
-on `amd/rdna-3` and `nvidia/lovelace`).
+for both Wave 1–4 (`9b65be31` -> `6bd74e35`) and the second Phase A–D / Wave 1–3
+pass (`6bd74e35` -> `c83a844c`: retained GPU prefix guard, layered static
+`BuiltinSymbols` & lazy `ModuleGraph` symbols, comment/whitespace `Analyzer::update`
+fast path, ECS stop-bleed & pooled `FrameCacheEntry` bounds, `FrameOverrides` /
+sparse `EnvInjectionPlan`, geometry/paint split with direct `FillRect`/`StrokeRect`
+& static run coalescing, and compact `PropertyTrack`/`ShapeTracks`/`Timeline`
+storage). Latest verification at `c83a844c` (`117/117` `compare quick` PASS vs
+`6bd74e35`): `evaluate_200_actors_no_cache` `39.61 -> 3.29 µs` (`−91.7%`),
+`static_200_actors` `32.07 -> 6.07 µs` (`−81.1%`), `reactive_playback_100frames`
+`1.14 ms -> 710.2 µs` (`−37.9%`), `stage/build_frame_env` `1,844.8 -> 938.9 ns`
+(`−49.1%`), `storage/build_only/1000` `50.85 -> 25.29 ms` (`−50.3%`),
+`storage/clone/1000` `5.78 -> 2.00 ms` (`−65.3%`), `alloc_driver` steady-state
+cached cycle `4,420.8 -> 0.0 B/frame`, `ecs_alloc_driver` `4.02 -> 2.49 MB` build
+live (`1.53 -> 0.57 MB` clone live), plus RTX 4060 `--bench gpu`
+`736.7 µs – 2.65 ms` and locked `59.96 fps` (60 Hz display) Chromium WebGPU on
+`nvidia/lovelace` (1 and 4 visible players).
 
 ---
 
@@ -1917,11 +1923,14 @@ it moves and the **gate** that protects it.
      `parse_source_complete` hands the token stream back, so the analyzer reuses
      it. **−2.7% to −5.1%** on `update` (tokenize was only 4% of the stage
      split, but this removes the duplicate work outright).
-- **Remaining suspects:** parse is now the clear majority of `update`. Cutting
-  it means **incremental parsing** (re-parse only the changed region) — a
-  structural change to the chumsky grammar's entry points, not a local
-  optimization. Secondary: `semantic_diagnostics` (296 µs) re-runs on every
-  `update` even when the change is inside a comment.
+- **Remaining suspects:** parse is now the clear majority of structural
+  edits in `update`. Cutting it further means **incremental parsing**
+  (re-parse only the changed region) — a structural change to the chumsky
+  grammar's entry points, not a local optimization. Comment/whitespace-only
+  edits (outside `///` narration and `// lint-disable` directives) now skip
+  re-parsing and `rebuild_symbols` in `Analyzer::update` (`e7506039`); note
+  that `editor_intelligence.rs`'s `edited()` helper appends a trailing comment,
+  so full structural edit timings are measured by `full_pipeline/*` instead.
 - **Gate:** covered by `tools/quality/perf-bench.sh` (both crates) once a baseline is
   saved.
 
