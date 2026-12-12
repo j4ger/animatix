@@ -133,6 +133,9 @@ always {
         let stmts = ast.unwrap();
         let scan = scan_references(&stmts);
         assert!(!scan.has_opaque_frame_calls);
+        // `a` is a build-action target (roots only) and a property read in
+        // `always`; the dotted read keeps the build-env wildcard, while frame
+        // injection stays selective through `referenced_properties`.
         assert!(scan.wildcard_actors.contains("a"));
         assert!(!scan.frame_wildcard_actors.contains("a"));
         assert!(!scan.frame_wildcard_actors.contains("b"));

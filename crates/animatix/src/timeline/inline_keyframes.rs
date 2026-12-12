@@ -77,7 +77,6 @@ impl<T> Keyframes<T> {
     }
 
     /// Returns true if a keyframe exists at exactly `time_ms`.
-    #[inline]
     pub fn contains_key(&self, time_ms: &u64) -> bool {
         match self {
             Self::Empty => false,
@@ -87,7 +86,6 @@ impl<T> Keyframes<T> {
     }
 
     /// Lookup a keyframe value and easing at exactly `time_ms`.
-    #[inline]
     pub fn get(&self, time_ms: &u64) -> Option<&(T, Easing)> {
         match self {
             Self::Empty => None,
@@ -105,7 +103,6 @@ impl<T> Keyframes<T> {
     }
 
     /// Lookup mutable keyframe value and easing at exactly `time_ms`.
-    #[inline]
     pub fn get_mut(&mut self, time_ms: &u64) -> Option<&mut (T, Easing)> {
         match self {
             Self::Empty => None,
@@ -156,7 +153,6 @@ impl<T> Keyframes<T> {
     }
 
     /// Find the last keyframe with timestamp <= `time_ms`.
-    #[inline]
     pub fn prev_keyframe(&self, time_ms: u64) -> Option<(&u64, &(T, Easing))> {
         let slice = self.as_slice();
         let idx = slice.partition_point(|k| k.time_ms <= time_ms);
@@ -169,7 +165,6 @@ impl<T> Keyframes<T> {
     }
 
     /// Find the first keyframe with timestamp >= `time_ms`.
-    #[inline]
     pub fn next_keyframe(&self, time_ms: u64) -> Option<(&u64, &(T, Easing))> {
         let slice = self.as_slice();
         let idx = slice.partition_point(|k| k.time_ms < time_ms);

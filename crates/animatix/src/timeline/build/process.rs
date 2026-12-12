@@ -11,6 +11,9 @@ mod indexed_children;
 mod indexed_component;
 pub(super) use indexed_component::qualify_child;
 mod loop_modifiers;
+mod pattern;
+use pattern::build_eval_env_static;
+pub(crate) use pattern::pattern_matches;
 mod scoped_instance;
 
 pub(crate) fn bind_loop_var(
@@ -648,24 +651,33 @@ impl Timeline {
             tracing::debug!("`let {name}` is overridden by --set; the authored default is ignored");
             return;
         }
-        // Actor anchors need frame-time transforms/bounds, unavailable to build-time `let`.
-        let eval_env = self.build_eval_env(time_ms as u64);
-        if let Some((actor, anchor)) =
-            crate::timeline::lookup::actor_point_reference(value, &eval_env)
-        {
-            let msg = format!(
-                "'{}' references '{actor}.{}' which is a frame-time anchor-point property; cannot resolve at build time. Use in 'always' or assignment instead.",
-                name,
-                anchor.as_str()
-            );
-            diagnostics.push(Diagnostic::warning(
-                DiagnosticCode::InvalidPropertyValue,
-                DiagnosticPhase::Build,
-                msg,
-            ));
-            // Still evaluate so an evaluation failure gets its own diagnostic.
-        }
-        match evaluate_expr(value, &eval_env) {
+        // Literal/constant lets (namespace themes, palette entries) reference no
+        // actor properties or track values. Evaluate those against the live
+        // build environment instead of cloning it and re-sampling every track.
+        let evaluated = if self.let_rhs_reads_build_env_directly(value) {
+            evaluate_expr(value, &self.env)
+        } else {
+            // Actor anchors need frame-time transforms/bounds, unavailable to build-time `let`.
+            let eval_env = self.build_eval_env(time_ms as u64);
+            if let Some((actor, anchor)) =
+                crate::timeline::lookup::actor_point_reference(value, &eval_env)
+            {
+                let msg = format!(
+                    "'{}' references '{actor}.{}' which is a frame-time anchor-point property; \
+                     cannot resolve at build time. Use in 'always' or assignment instead.",
+                    name,
+                    anchor.as_str()
+                );
+                diagnostics.push(Diagnostic::warning(
+                    DiagnosticCode::InvalidPropertyValue,
+                    DiagnosticPhase::Build,
+                    msg,
+                ));
+                // Still evaluate so an evaluation failure gets its own diagnostic.
+            }
+            evaluate_expr(value, &eval_env)
+        };
+        match evaluated {
             Ok(val) => {
                 if let Some(locals) = self.block_scope.last_mut() {
                     // Block-local bindings restore on exit and never become scene tracks.
@@ -697,6 +709,46 @@ impl Timeline {
                 );
             },
         }
+    }
+
+    /// Whether a `let` right-hand side only reads values already in `self.env`.
+    ///
+    /// Property reads, calls, and identifiers that name dynamic variable tracks
+    /// need the sampled build environment; literals, namespace constants, and
+    /// constructed values do not.
+    fn let_rhs_reads_build_env_directly(&self, expr: &Expr) -> bool {
+        fn walk(timeline: &Timeline, expr: &Expr) -> bool {
+            match expr {
+                Expr::Num(_)
+                | Expr::Duration(_)
+                | Expr::Unit
+                | Expr::Percent(_)
+                | Expr::Str(_)
+                | Expr::Color(_)
+                | Expr::Bool(_)
+                | Expr::Null
+                | Expr::QualifiedPath(_) => true,
+                Expr::Ident(name) => !timeline.variable_tracks.contains_key(name),
+                Expr::Tuple(items) | Expr::List(items) => {
+                    items.iter().all(|item| walk(timeline, item))
+                },
+                Expr::Construct(_, properties) => {
+                    properties.iter().all(|property| walk(timeline, &property.value))
+                },
+                Expr::Unary(op, operand) => {
+                    matches!(op, crate::ast::UnaryOp::Neg | crate::ast::UnaryOp::Not)
+                        && walk(timeline, operand)
+                },
+                Expr::Binary(left, _, right) => walk(timeline, left) && walk(timeline, right),
+                Expr::Conditional(condition, then_expr, else_expr) => {
+                    walk(timeline, condition)
+                        && walk(timeline, then_expr)
+                        && walk(timeline, else_expr)
+                },
+                _ => false,
+            }
+        }
+        walk(self, expr)
     }
 
     /// Lower one build-time `match`: evaluate the scrutinee, then process the
@@ -922,60 +974,6 @@ pub(crate) fn resolve_array_index(
             }
         },
         None => label.to_string(),
-    }
-}
-
-/// Add time to an environment for array indexing outside a Timeline.
-fn build_eval_env_static(env: &Environment, time_ms: u64) -> Environment {
-    let mut eval_env = env.clone();
-    eval_env.set("t", Value::Num(time_ms as f64 / 1000.0));
-    eval_env
-}
-
-/// Check whether a `MatchPattern` matches a `Value`.
-/// Used by both build-time `Stmt::Match` dispatch and frame-time `Expr::Match` evaluation.
-pub(crate) fn pattern_matches(pat: &MatchPattern, value: &Value) -> bool {
-    match pat {
-        MatchPattern::Wildcard => true,
-        MatchPattern::Num(n) => {
-            matches!(value, Value::Num(v) if (*v - *n).abs() < f64::EPSILON)
-        },
-        MatchPattern::Str(s) => {
-            matches!(value, Value::Str(v) if v == s)
-        },
-        MatchPattern::Bool(b) => {
-            matches!(value, Value::Bool(v) if v == b)
-        },
-        MatchPattern::Range(lo, hi) => {
-            let lo_val = match lo.as_ref() {
-                MatchPattern::Num(n) => *n,
-                _ => return false,
-            };
-            let hi_val = match hi.as_ref() {
-                MatchPattern::Num(n) => *n,
-                _ => return false,
-            };
-            matches!(value, Value::Num(v) if *v >= lo_val && *v <= hi_val)
-        },
-        MatchPattern::Or(pats) => pats.iter().any(|p| pattern_matches(p, value)),
-        MatchPattern::Tuple(pats) => match value {
-            Value::List(items) => {
-                if items.len() != pats.len() {
-                    return false;
-                }
-                pats.iter().zip(items.iter()).all(|(p, v)| pattern_matches(p, v))
-            },
-            Value::Vec2(arr) if pats.len() == 2 => {
-                pats.iter().zip(arr.iter()).all(|(p, v)| pattern_matches(p, &Value::Num(*v)))
-            },
-            Value::Vec3(arr) if pats.len() == 3 => {
-                pats.iter().zip(arr.iter()).all(|(p, v)| pattern_matches(p, &Value::Num(*v)))
-            },
-            Value::Vec4(arr) if pats.len() == 4 => {
-                pats.iter().zip(arr.iter()).all(|(p, v)| pattern_matches(p, &Value::Num(*v)))
-            },
-            _ => false,
-        },
     }
 }
 

@@ -409,7 +409,9 @@ impl<T: Interpolate> PropertyTrack<T> {
     where
         T: Copy,
     {
-        self.evaluate_with(time_ms, |v| *v)
+        // Share `evaluate`'s single `evaluate_with` instantiation instead of
+        // monomorphizing a second clone-strategy version for every `Copy` type.
+        self.evaluate(time_ms)
     }
     /// Returns `true` if this property track is currently inside an
     /// interpolation segment - there exists both a previous keyframe at

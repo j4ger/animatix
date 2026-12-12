@@ -9,12 +9,12 @@ pub(super) fn update_object_path(
     match current {
         Value::Object(name, mut fields) => {
             if path.is_empty() {
-                fields.insert(field.to_string(), value);
+                std::sync::Arc::make_mut(&mut fields).insert(field.to_string(), value);
                 return Some(Value::Object(name, fields));
             }
             let child = fields.get(path[0])?.clone();
             let updated = update_object_path(child, &path[1..], field, value)?;
-            fields.insert(path[0].to_string(), updated);
+            std::sync::Arc::make_mut(&mut fields).insert(path[0].to_string(), updated);
             Some(Value::Object(name, fields))
         },
         _ => None,
@@ -149,7 +149,8 @@ mod serde_impl {
                     fields
                         .into_iter()
                         .map(|(k, v)| Value::try_from(v).map(|v| (k, v)))
-                        .collect::<Result<_, _>>()?,
+                        .collect::<Result<HashMap<_, _>, _>>()?
+                        .into(),
                 ),
                 ValueWire::RegisteredFn { name, descriptor } => {
                     if descriptor.qualified_name() != name {

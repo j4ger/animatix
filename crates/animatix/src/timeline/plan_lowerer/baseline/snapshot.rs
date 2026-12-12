@@ -38,7 +38,7 @@ pub(super) fn snapshot_field(
                 field => field.default_value(),
             }
         })
-        .or_else(|| Some((pending.schema.default_value)(&timeline.world.caps(pending.key.entity))));
+        .or_else(|| Some(pending.schema.default_value(&timeline.world.caps(pending.key.entity))));
     let Some(value) = value else {
         diagnostics.push(
             Diagnostic::error(

@@ -3,19 +3,22 @@
 use super::*;
 
 /// What the seeding phase hands to the statement walk.
-pub(super) struct SeededBuild {
+pub(super) struct SeededBuild<'a> {
     /// The input AST with speech-anchored keyframe times lowered.
-    pub ast: Vec<Stmt>,
+    ///
+    /// Borrows the caller's AST when no speech lowering or declaration
+    /// filtering changed anything.
+    pub ast: std::borrow::Cow<'a, [Stmt]>,
 }
 
 /// Seed the build environment and return the AST the statement walk consumes.
-pub(super) fn seed_environment(
+pub(super) fn seed_environment<'a>(
     timeline: &mut Timeline,
-    ast: &[Stmt],
+    ast: &'a [Stmt],
     namespaces: &std::collections::HashMap<String, crate::module::Namespace>,
     options: &BuildOptions<'_>,
     diagnostics: &mut Vec<Diagnostic>,
-) -> SeededBuild {
+) -> SeededBuild<'a> {
     // Inject only actors referenced by expressions; see `build::referenced_roots` for safety.
     let scan = super::referenced_roots::scan_references(ast);
     timeline.referenced_roots = Some(std::sync::Arc::new(scan.roots));
@@ -173,6 +176,19 @@ pub(super) fn seed_environment(
     seed_cli_defines(timeline, options, diagnostics);
     crate::timeline::messages::seed(timeline, ast, diagnostics);
 
+    let ast = lower_speech_inputs(timeline, ast, options, diagnostics);
+
+    SeededBuild { ast }
+}
+
+/// Pre-scan speech transcripts, lower speech-anchored keyframes, and drop
+/// `FluentResources` declarations the build does not need.
+fn lower_speech_inputs<'a>(
+    timeline: &mut Timeline,
+    ast: &'a [Stmt],
+    options: &BuildOptions<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> std::borrow::Cow<'a, [Stmt]> {
     // Pre-scan transcripts for speech keys. Actor declarations later attach the
     // components using their resolved labels.
     let mut transcripts = std::collections::HashMap::new();
@@ -190,7 +206,7 @@ pub(super) fn seed_environment(
         );
     }
 
-    let mut ast = super::speech::lower_speech_keyframes(
+    let ast = super::speech::lower_speech_keyframes(
         ast,
         &transcripts,
         timeline.build_quality,
@@ -198,8 +214,23 @@ pub(super) fn seed_environment(
         diagnostics,
     );
 
-    ast.retain(|stmt| !matches!(stmt, Stmt::ActorDecl { ty, .. } if ty == "FluentResources"));
-    SeededBuild { ast }
+    let drop_fluent =
+        |stmt: &Stmt| matches!(stmt, Stmt::ActorDecl { ty, .. } if ty == "FluentResources");
+    match ast {
+        std::borrow::Cow::Borrowed(ast) => {
+            if ast.iter().any(drop_fluent) {
+                let mut owned = ast.to_vec();
+                owned.retain(|stmt| !drop_fluent(stmt));
+                std::borrow::Cow::Owned(owned)
+            } else {
+                std::borrow::Cow::Borrowed(ast)
+            }
+        },
+        std::borrow::Cow::Owned(mut owned) => {
+            owned.retain(|stmt| !drop_fluent(stmt));
+            std::borrow::Cow::Owned(owned)
+        },
+    }
 }
 
 fn seed_canvas_globals(env: &mut Environment, width: u32, height: u32) {

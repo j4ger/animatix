@@ -14,10 +14,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
-use animatix_syntax::ast::{Expr, InlineItem, LoopPattern};
-use animatix_syntax::visit::{
-    AstFolder, AstVisitor, walk_expr, walk_fold_stmt, walk_inline_item, walk_stmt,
-};
+use animatix_syntax::ast::Expr;
+use animatix_syntax::visit::{AstFolder, walk_fold_stmt};
 
 use call_boundary::{bind_user_fn_arguments, validate_user_fn_result};
 
@@ -28,6 +26,9 @@ use crate::timeline::lookup::for_iter_values;
 use crate::timeline::{EvalError, utils};
 
 mod call_boundary;
+mod ident_refs;
+
+use ident_refs::{referenced_expr_names, referenced_names};
 
 thread_local! {
     static USER_FN_DEPTH: Cell<usize> = const { Cell::new(0) };
@@ -230,8 +231,16 @@ fn function_module_environment(
     }
     env.inherit_host_context_from(caller_env);
     env.set_function_context(Some(Arc::clone(context)));
+    // Only the namespaces this function body (or a module `let` it pulls in)
+    // actually references need to be seeded. Re-evaluating every namespace
+    // export — in particular the shared `Colorscheme`s — on every call is the
+    // dominant build-time cost for small component methods.
+    let needed = needed_module_references(module, params, body);
     for (alias, namespace) in &module.namespaces {
-        seed_module_namespace(&mut env, &format!("{alias}::"), namespace, context)?;
+        let prefix = format!("{alias}::");
+        if namespace_needed(&needed, &prefix) {
+            seed_module_namespace(&mut env, &prefix, namespace, context, &needed)?;
+        }
     }
     let dims = crate::timeline::SceneDimensions::default();
     if !env.has_host_global("scene_width") {
@@ -245,7 +254,7 @@ fn function_module_environment(
     }
     seed_component_methods(&mut env, component_scope, Some(Arc::clone(context)));
     env.set_active_component_scope(component_scope.cloned());
-    seed_referenced_module_lets(module, &mut env, params, body)?;
+    seed_referenced_module_lets(module, &mut env, &needed)?;
     Ok(env)
 }
 
@@ -285,23 +294,27 @@ fn seed_component_methods(
     }
 }
 
-fn seed_referenced_module_lets(
-    module: &crate::module::FunctionModule,
-    env: &mut Environment,
-    params: &[crate::ast::ParamDef],
-    body: &[Stmt],
-) -> Result<(), EvalError> {
-    let module_lets = module
+fn module_lets(module: &crate::module::FunctionModule) -> HashMap<String, &Expr> {
+    module
         .statements
         .iter()
         .filter_map(|statement| match statement {
             Stmt::LetDecl { name, value, .. } => Some((name.clone(), value)),
             _ => None,
         })
-        .collect::<HashMap<_, _>>();
+        .collect()
+}
+
+/// Identifiers a function body reads, transitively extended through the
+/// module-level `let`s those identifiers name, and minus bound parameters.
+fn needed_module_references(
+    module: &crate::module::FunctionModule,
+    params: &[crate::ast::ParamDef],
+    body: &[Stmt],
+) -> HashSet<String> {
+    let module_lets = module_lets(module);
     let mut needed = referenced_names(body);
     for param in params {
-        needed.remove(&param.name);
         if let Some(default) = &param.default {
             needed.extend(referenced_expr_names(default));
         }
@@ -309,11 +322,42 @@ fn seed_referenced_module_lets(
     for param in params {
         needed.remove(&param.name);
     }
+    // A module `let` may itself read namespaces or other lets; pull those in so
+    // the namespace and let seeding below stays complete.
+    let mut stack = needed.iter().cloned().collect::<Vec<_>>();
+    while let Some(name) = stack.pop() {
+        let Some(expression) = module_lets.get(&name) else {
+            continue;
+        };
+        for dependency in referenced_expr_names(expression) {
+            if needed.insert(dependency.clone()) {
+                stack.push(dependency);
+            }
+        }
+    }
+    needed
+}
+
+/// Whether any needed identifier addresses an export under `prefix` (e.g.
+/// `palette::`), including a bare module-path reference to the namespace itself.
+fn namespace_needed(needed: &HashSet<String>, prefix: &str) -> bool {
+    let alias = prefix.trim_end_matches("::").rsplit("::").next().unwrap_or(prefix);
+    needed.iter().any(|name| {
+        name.starts_with(prefix) || name == alias || name.ends_with(&format!("::{alias}"))
+    })
+}
+
+fn seed_referenced_module_lets(
+    module: &crate::module::FunctionModule,
+    env: &mut Environment,
+    needed: &HashSet<String>,
+) -> Result<(), EvalError> {
+    let module_lets = module_lets(module);
     let mut loaded = HashSet::new();
     let mut visiting = HashSet::new();
     for name in needed {
-        if module_lets.contains_key(&name) {
-            seed_module_let(&name, &module_lets, env, &mut loaded, &mut visiting)?;
+        if module_lets.contains_key(name) {
+            seed_module_let(name, &module_lets, env, &mut loaded, &mut visiting)?;
         }
     }
     Ok(())
@@ -355,107 +399,12 @@ fn seed_module_let(
     Ok(())
 }
 
-fn referenced_names(body: &[Stmt]) -> HashSet<String> {
-    let mut references = IdentifierReferences::default();
-    let mut locals = LocalNames::default();
-    for statement in body {
-        references.visit_stmt(statement);
-        locals.visit_stmt(statement);
-    }
-    references.names.retain(|name| !locals.names.contains(name));
-    references.names
-}
-
-fn referenced_expr_names(expression: &Expr) -> HashSet<String> {
-    let mut references = IdentifierReferences::default();
-    references.visit_expr(expression);
-    references.names
-}
-
-#[derive(Default)]
-struct IdentifierReferences {
-    names: HashSet<String>,
-}
-
-impl<'ast> AstVisitor<'ast> for IdentifierReferences {
-    fn visit_expr(&mut self, expression: &'ast Expr) {
-        match expression {
-            Expr::Ident(name) => {
-                self.names.insert(name.clone());
-            },
-            Expr::Path(parts) => {
-                if let Some(root) = parts.first() {
-                    self.names.insert(root.clone());
-                }
-            },
-            Expr::QualifiedPath(parts) => {
-                self.names.insert(parts.join("::"));
-            },
-            _ => walk_expr(self, expression),
-        }
-    }
-}
-
-#[derive(Default)]
-struct LocalNames {
-    names: HashSet<String>,
-}
-
-impl<'ast> AstVisitor<'ast> for LocalNames {
-    fn visit_stmt(&mut self, statement: &'ast Stmt) {
-        match statement {
-            Stmt::LetDecl { name, .. } | Stmt::FnDecl { name, .. } => {
-                self.names.insert(name.clone());
-            },
-            Stmt::ForLoop { var, index_var, .. } => {
-                self.add_loop_pattern(var);
-                if let Some(index) = index_var {
-                    self.names.insert(index.clone());
-                }
-            },
-            _ => {},
-        }
-        walk_stmt(self, statement);
-    }
-
-    fn visit_expr(&mut self, expression: &'ast Expr) {
-        match expression {
-            Expr::Closure(params, _) => self.names.extend(params.iter().cloned()),
-            Expr::LetChain(bindings, _) => {
-                self.names.extend(bindings.iter().map(|(name, _)| name.clone()));
-            },
-            _ => {},
-        }
-        walk_expr(self, expression);
-    }
-
-    fn visit_inline_item(&mut self, item: &'ast InlineItem) {
-        if let InlineItem::ForLoop { var, index_var, .. } = item {
-            self.add_loop_pattern(var);
-            if let Some(index) = index_var {
-                self.names.insert(index.clone());
-            }
-        }
-        walk_inline_item(self, item);
-    }
-}
-
-impl LocalNames {
-    fn add_loop_pattern(&mut self, pattern: &LoopPattern) {
-        match pattern {
-            LoopPattern::Single(name) => {
-                self.names.insert(name.clone());
-            },
-            LoopPattern::Tuple(names) => self.names.extend(names.iter().cloned()),
-        }
-    }
-}
-
 fn seed_module_namespace(
     env: &mut Environment,
     prefix: &str,
     namespace: &crate::module::Namespace,
     context: &Arc<crate::module::FunctionContext>,
+    needed: &HashSet<String>,
 ) -> Result<(), EvalError> {
     for (name, template) in &namespace.function_exports {
         env.set(
@@ -468,7 +417,10 @@ fn seed_module_namespace(
         env.set(&format!("{prefix}{name}"), value);
     }
     for (alias, nested) in &namespace.namespaces {
-        seed_module_namespace(env, &format!("{prefix}{alias}::"), nested, context)?;
+        let nested_prefix = format!("{prefix}{alias}::");
+        if namespace_needed(needed, &nested_prefix) {
+            seed_module_namespace(env, &nested_prefix, nested, context, needed)?;
+        }
     }
     Ok(())
 }

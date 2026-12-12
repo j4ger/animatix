@@ -95,13 +95,13 @@ pub fn write_property_fields(
                 "stroke_width"
             };
             crate::timeline::property_registry::lookup_property(property)
-                .map(|schema| (schema.default_value)(&fields.caps))
+                .map(|schema| schema.default_value(&fields.caps))
         },
         _ => field.default_value(),
     };
     let tagged_default = match field {
         ActorField::Tagged(name) => crate::timeline::property_registry::lookup_property(name)
-            .map(|schema| (schema.default_value)(&fields.caps)),
+            .map(|schema| schema.default_value(&fields.caps)),
         _ => None,
     };
 
@@ -563,17 +563,32 @@ fn write_track_slot<
     has_duration: bool,
     has_delay: bool,
 ) {
+    let target = field.ensure(default);
+    write_track_core(target, value, t_start_ms, t_end_ms, easing, has_duration, has_delay);
+}
+
+/// Core body of [`write_track_slot`] over a concrete track, factored off the
+/// `TrackAccessor` wrapper so it is not re-monomorphized for inline, boxed and
+/// slot-mut storage of the same value type.
+fn write_track_core<T: crate::timeline::property_track::Interpolate>(
+    target: &mut crate::timeline::property_track::PropertyTrack<T>,
+    value: T,
+    t_start_ms: u64,
+    t_end_ms: u64,
+    easing: Easing,
+    has_duration: bool,
+    has_delay: bool,
+) {
     if has_duration {
-        field.ensure(default.clone()).seed_keyframe(t_start_ms);
+        target.seed_keyframe(t_start_ms);
     } else if has_delay {
         // The fence helper uses Rust's `T::default()` for a missing track,
         // which is not necessarily this property's semantic default (scale
         // and opacity start at 1, an affine transform starts at identity).
-        // Seed it first; ensure leaves an existing authored track unchanged.
-        field.ensure(default.clone());
-        preserve_instant_delayed_value(field, t_start_ms);
+        // `ensure` above left an existing authored track unchanged.
+        crate::timeline::position::preserve_instant_delayed_value_in(target, t_start_ms);
     }
-    field.ensure(default).add_keyframe(t_end_ms, value, easing);
+    target.add_keyframe(t_end_ms, value, easing);
 }
 
 pub(crate) fn write_f32_into<A: TrackAccessor<f32> + ?Sized>(

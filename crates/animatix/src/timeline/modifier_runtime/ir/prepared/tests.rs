@@ -343,7 +343,13 @@ fn straight_line_always_programs_compile_and_match_generic_execution() {
     let values = run_all_paths(&timeline, 500, Some(("sin", shadowed_sin)));
     assert_eq!(values["orbiter"]["at"], Value::Vec2([640.0 + 180.0 * 0.5_f64.cos(), 570.0]));
 
-    let obj = Value::Object("Orbiter".into(), [("at".into(), Value::Vec2([0.0, 0.0]))].into());
+    let obj = Value::Object(
+        "Orbiter".into(),
+        std::sync::Arc::new(std::collections::HashMap::from([(
+            "at".into(),
+            Value::Vec2([0.0, 0.0]),
+        )])),
+    );
     let env = timeline.build_frame_env(500, SceneDimensions::default(), &Default::default());
     assert!(plan.matches(&timeline.modifier_programs[0], &env));
     let mut shadowed_env = env;

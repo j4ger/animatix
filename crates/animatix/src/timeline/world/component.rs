@@ -81,12 +81,10 @@ impl<C: Default + Clone> RequiredStore<C> {
     /// entity may legitimately be absent (tests constructing a store by hand).
     #[inline(always)]
     pub fn get(&self, id: EntityId) -> &C {
-        self.try_get(id).unwrap_or_else(|| {
-            panic!(
-                "required component missing for {id}: store has {} slots (entity was not spawned through World)",
-                self.values.len()
-            )
-        })
+        match self.try_get(id) {
+            Some(value) => value,
+            None => missing_required_component(id, self.values.len()),
+        }
     }
 
     /// Borrow an entity's component if the slot exists.
@@ -99,11 +97,10 @@ impl<C: Default + Clone> RequiredStore<C> {
     #[inline(always)]
     pub fn get_mut(&mut self, id: EntityId) -> &mut C {
         let len = self.values.len();
-        self.try_get_mut(id).unwrap_or_else(|| {
-            panic!(
-                "required component missing for {id}: store has {len} slots (entity was not spawned through World)"
-            )
-        })
+        match self.try_get_mut(id) {
+            Some(value) => value,
+            None => missing_required_component(id, len),
+        }
     }
 
     /// Mutably borrow an entity's component if the slot exists.
@@ -144,6 +141,27 @@ impl<C: Default + Clone> RequiredStore<C> {
     /// Drop every slot.
     pub fn clear(&mut self) {
         self.values.clear();
+    }
+}
+
+/// The single out-of-line panicking body for [`RequiredStore`] access.
+///
+/// Keeping formatting here prevents every `get`/`get_mut` monomorphization
+/// (one per required component type) from embedding its own `fmt::Arguments`
+/// and panic call site.
+#[cold]
+#[inline(never)]
+fn missing_required_component(id: EntityId, len: usize) -> ! {
+    panic!(
+        "required component missing for {id}: store has {len} slots (entity was not spawned through World)"
+    )
+}
+
+/// Grow the sparse index to `len` slots. Non-generic so the resize growth is
+/// emitted once rather than per component type.
+fn ensure_sparse_len(sparse: &mut Vec<u32>, len: usize) {
+    if sparse.len() < len {
+        sparse.resize(len, EMPTY);
     }
 }
 
@@ -227,7 +245,7 @@ impl<C> ComponentStore<C> {
     /// Mutably borrow an entity's component, inserting `default()` if absent.
     pub fn get_or_insert_with<F: FnOnce() -> C>(&mut self, id: EntityId, default: F) -> &mut C {
         let index = id.index();
-        self.ensure_len(index + 1);
+        ensure_sparse_len(&mut self.sparse, index + 1);
         let pos = self.sparse[index];
         if pos == EMPTY {
             let pos = self.dense.len() as u32;
@@ -242,7 +260,7 @@ impl<C> ComponentStore<C> {
     /// Insert (or replace) an entity's component, returning the previous value.
     pub fn insert(&mut self, id: EntityId, value: C) -> Option<C> {
         let index = id.index();
-        self.ensure_len(index + 1);
+        ensure_sparse_len(&mut self.sparse, index + 1);
         let pos = self.sparse[index];
         if pos == EMPTY {
             let pos = self.dense.len() as u32;
@@ -301,17 +319,26 @@ impl<C> ComponentStore<C> {
     /// the heap. Prefer [`Self::iter`] on engine frame paths; this is for
     /// order-observed callers (carry, diagnostics, GUI lanes).
     pub fn iter_by_id(&self) -> smallvec::SmallVec<[(EntityId, &C); 8]> {
-        let mut pairs: smallvec::SmallVec<[(EntityId, &C); 8]> =
-            self.ids.iter().copied().zip(self.dense.iter()).collect();
-        pairs.sort_by_key(|&(id, _)| id);
-        pairs
+        // Sort indices, not `(EntityId, &C)` pairs: driftsort is then
+        // monomorphized once over `(EntityId, u32)` instead of once per
+        // component type `C`.
+        let mut indices: smallvec::SmallVec<[(EntityId, u32); 8]> = self
+            .ids
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(position, id)| (id, position as u32))
+            .collect();
+        indices.sort_by_key(|&(id, _)| id);
+        indices
+            .into_iter()
+            .map(|(id, position)| (id, &self.dense[position as usize]))
+            .collect()
     }
 
     /// Grow the store to `len` empty slots without constructing any `C`.
     pub fn ensure_len(&mut self, len: usize) {
-        if self.sparse.len() < len {
-            self.sparse.resize(len, EMPTY);
-        }
+        ensure_sparse_len(&mut self.sparse, len);
     }
 
     /// Clear one entity's component without growing an unused sparse table.

@@ -65,6 +65,6 @@ pub(super) fn property_value_at_or_before(
     if has_before {
         world.read_property_value_or_default(id, schema, time_ms)
     } else {
-        (schema.default_value)(&world.caps(id))
+        schema.default_value(&world.caps(id))
     }
 }

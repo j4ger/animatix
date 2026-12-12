@@ -9,7 +9,7 @@ use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use crate::easing::Easing;
 use crate::timeline::Value;
 use crate::timeline::animation_track::GeometryTracks;
-use crate::timeline::property_track::TrackAccessor;
+use crate::timeline::property_track::{PropertyTrack, TrackAccessor};
 
 pub(crate) fn parse_scene_anchor(expr: &Expr) -> Option<SceneAnchor> {
     let (actor, anchor) = super::lookup::actor_anchor_reference(expr)?;
@@ -460,14 +460,27 @@ pub(crate) fn preserve_instant_delayed_value<
     track: &mut A,
     t_start_ms: u64,
 ) {
+    // A step at the scene origin has no preceding interval to fence; returning
+    // before `ensure` keeps untouched static tracks (notably `text_paths`) at
+    // `None` so the static-glyph fast path stays valid.
+    if t_start_ms == 0 {
+        return;
+    }
+    let inner = track.ensure(T::default());
+    preserve_instant_delayed_value_in(inner, t_start_ms);
+}
+
+/// Core of [`preserve_instant_delayed_value`] over a concrete track so the
+/// body is emitted once per value type instead of once per slot accessor.
+pub(crate) fn preserve_instant_delayed_value_in<T: Interpolate>(
+    inner: &mut PropertyTrack<T>,
+    t_start_ms: u64,
+) {
     if t_start_ms == 0 {
         return;
     }
 
     let previous_time = t_start_ms.saturating_sub(1);
-
-    // Ensure the track exists (creating with default value if needed)
-    let inner = track.ensure(T::default());
 
     if inner.keyframes.contains_key(&previous_time) {
         return;

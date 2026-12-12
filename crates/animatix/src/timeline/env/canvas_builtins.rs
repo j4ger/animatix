@@ -298,7 +298,10 @@ mod tests {
         assert!(!env.is_object_binding("w"));
         env.set(
             "state",
-            Value::Object("State".into(), [("flag".into(), Value::Bool(true))].into()),
+            Value::Object(
+                "State".into(),
+                Arc::new(std::collections::HashMap::from([("flag".into(), Value::Bool(true))])),
+            ),
         );
         assert!(env.is_object_binding("state"));
         env.set("actor", Value::ActorRef(crate::timeline::plan_value::ActorRef::caller("actor")));

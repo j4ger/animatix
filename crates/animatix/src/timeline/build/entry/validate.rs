@@ -808,10 +808,7 @@ pub(super) fn validate_actors(timeline: &mut Timeline, diagnostics: &mut Vec<Dia
                 None
             });
             if let Some((actor_type, coordinate_reason)) = unsupported {
-                let authored_target = animatix_syntax::format_core::format_target_segments(
-                    target,
-                    animatix_syntax::format_core::format_expr,
-                );
+                let authored_target = super::target_format::format_target_segments(target);
                 diagnostics.push(
                     Diagnostic::warning(
                         DiagnosticCode::AlwaysWriteNotAnimatable,

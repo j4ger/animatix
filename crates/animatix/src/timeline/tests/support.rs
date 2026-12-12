@@ -194,7 +194,7 @@ pub(crate) fn property_or_default(
     timeline
         .world
         .read_property_value(track, schema.field, ms)
-        .unwrap_or_else(|| (schema.default_value)(&timeline.world.caps(track)))
+        .unwrap_or_else(|| schema.default_value(&timeline.world.caps(track)))
 }
 
 // ── Assembling statements by hand ────────────────────────────────────────────

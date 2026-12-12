@@ -22,6 +22,7 @@ mod modifier_rewrite;
 mod options;
 mod project_fonts;
 mod seed;
+mod target_format;
 mod validate;
 mod walk;
 

@@ -97,7 +97,7 @@ pub(crate) fn inject_property_into_env(
             None => {
                 // No value — fall back to schema default.
                 // For Component sources, extract the indexed component.
-                let write_default = (schema.default_value)(&actor_caps);
+                let write_default = schema.default_value(&actor_caps);
                 match read_source {
                     ReadSource::Field(_) | ReadSource::Alias(_) => write_default,
                     ReadSource::Component { index, scale, .. } => {

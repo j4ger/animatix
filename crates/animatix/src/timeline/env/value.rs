@@ -52,7 +52,11 @@ pub enum Value {
     /// refcount bumps, matching the `VelloPath.path: Arc<BezPath>` memo.
     List(std::sync::Arc<[Value]>),
     /// Object(type_name, fields) — constructed value with named fields.
-    Object(String, HashMap<String, Value>),
+    ///
+    /// Fields are shared as an `Arc` so cloning a constructed value is a
+    /// refcount bump; `Colorscheme`/`Point` literals flow through many
+    /// build-time environments without duplicating their maps.
+    Object(String, std::sync::Arc<HashMap<String, Value>>),
     /// Native Rust function callable from the runtime.
     #[allow(clippy::type_complexity)]
     NativeFn(Arc<dyn Fn(&[Value], &Environment) -> Result<Value, EvalError> + Send + Sync>),
@@ -177,7 +181,8 @@ impl PartialEq for Value {
             (Value::Color(a), Value::Color(b)) => a == b,
             (Value::List(a), Value::List(b)) => a == b,
             (Value::Object(name_a, fields_a), Value::Object(name_b, fields_b)) => {
-                name_a == name_b && fields_a == fields_b
+                name_a == name_b
+                    && (std::sync::Arc::ptr_eq(fields_a, fields_b) || fields_a == fields_b)
             },
             (Value::Duration(a), Value::Duration(b)) => a == b,
             (Value::Unit, Value::Unit) => true,
@@ -353,14 +358,13 @@ impl Value {
         match self {
             Value::Object(type_name, fields) => {
                 let mut new_fields = fields.clone();
-                new_fields.insert(name.to_string(), value);
+                std::sync::Arc::make_mut(&mut new_fields).insert(name.to_string(), value);
                 Value::Object(type_name.clone(), new_fields)
             },
-            _ => Value::Object(String::new(), {
-                let mut m = std::collections::HashMap::new();
-                m.insert(name.to_string(), value);
-                m
-            }),
+            _ => Value::Object(
+                String::new(),
+                std::sync::Arc::new(std::collections::HashMap::from([(name.to_string(), value)])),
+            ),
         }
     }
 }

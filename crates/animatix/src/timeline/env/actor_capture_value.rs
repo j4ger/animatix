@@ -57,12 +57,14 @@ impl<F: Fn(&str) -> Option<ActorRef>> ActorCaptureRebinder<F> {
             },
             Value::Object(name, fields) => {
                 let mut rebound = None;
-                for (key, value) in fields {
+                for (key, value) in fields.iter() {
                     if let Some(updated) = self.value(value) {
-                        rebound.get_or_insert_with(|| fields.clone()).insert(key.clone(), updated);
+                        rebound
+                            .get_or_insert_with(|| (**fields).clone())
+                            .insert(key.clone(), updated);
                     }
                 }
-                rebound.map(|fields| Value::Object(name.clone(), fields))
+                rebound.map(|fields| Value::Object(name.clone(), fields.into()))
             },
             Value::Closure(params, body, captured) => self
                 .captures(captured)

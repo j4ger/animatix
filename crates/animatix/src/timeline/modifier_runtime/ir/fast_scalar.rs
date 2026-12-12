@@ -55,7 +55,10 @@ pub enum FastScalarExpr {
 }
 
 impl FastScalarExpr {
-    #[inline(always)]
+    // Native keeps the tight inlining across its hot callers; on wasm32 this
+    // 43-arm recursive evaluator would otherwise be copied into every caller
+    // and dominate the engine's code budget.
+    #[cfg_attr(not(target_arch = "wasm32"), inline(always))]
     pub(crate) fn eval(&self, x: f64, slots: &[f64]) -> f64 {
         match self {
             Self::Const(c) => *c,

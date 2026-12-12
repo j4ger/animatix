@@ -215,7 +215,10 @@ impl Timeline {
         "Arrow",
         "Circle",
         "Code",
+        "Col",
         "Ellipse",
+        "Grid",
+        "Group",
         "Image",
         "Line",
         "Math",
@@ -224,6 +227,8 @@ impl Timeline {
         "Polygon",
         "Rect",
         "RoundedRect",
+        "Row",
+        "Stack",
         "Star",
         "Text",
         "Triangle",
@@ -248,8 +253,9 @@ impl Timeline {
         props: &[crate::ast::Property],
         time_ms: u64,
     ) -> Environment {
-        // Pure 2D shapes, text/math/code, and image declarations evaluate authored values
-        // directly; other families can have implicit or deferred reads.
+        // Pure 2D shapes, text/math/code, image, and layout-container
+        // declarations evaluate authored values directly; other families can
+        // have implicit or deferred reads.
         if Self::DIRECT_DECL_FAMILIES.binary_search(&ty).is_err()
             || self.eval_caches.build_lookup_index.borrow().is_none()
             || !self.env.let_scopes.borrow().is_empty()

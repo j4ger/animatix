@@ -72,7 +72,7 @@ impl WalkMode {
         }
     }
 
-    fn suppress_wildcard(self) -> Self {
+    fn suppress_frame_wildcard(self) -> Self {
         Self {
             can_alias_actor: false,
             suppress_frame_wildcard: true,
@@ -321,7 +321,7 @@ fn collect_expr_roots(expr: &Expr, state: &mut ScanState, mode: WalkMode) {
         Expr::Call(callee, args) => collect_call_roots(callee, args, state, mode),
         Expr::Field(receiver, field) => {
             let receiver_mode = if receiver.callable_name().is_some() {
-                mode.suppress_wildcard()
+                mode.suppress_frame_wildcard()
             } else {
                 mode
             };
@@ -431,6 +431,18 @@ fn collect_call_roots(
         }
     };
     for arg in args {
+        // A bare identifier passed directly to a built-in timeline action is a
+        // target actor (or a scalar parameter), never a property read. Keep the
+        // root so build-environment diagnostics still see the label, but do not
+        // mark it wildcard: that would inject every property of every action
+        // target on each `build_eval_env` call.
+        if is_build_action
+            && let Expr::Ident(name) = &arg.value
+            && !name.contains('.')
+        {
+            state.scan.roots.insert(name.clone());
+            continue;
+        }
         collect_expr_roots(&arg.value, state, arg_mode);
     }
 }

@@ -40,7 +40,8 @@ fn command(operation: &str, coordinates: Vec<Value>) -> Value {
         std::collections::HashMap::from([
             ("operation".into(), Value::Str(operation.into())),
             ("coordinates".into(), Value::List(coordinates.into())),
-        ]),
+        ])
+        .into(),
     )
 }
 
