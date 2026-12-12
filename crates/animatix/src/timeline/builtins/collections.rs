@@ -11,7 +11,9 @@ pub(super) fn register(env: &mut Environment) {
         ("repeat", repeat),
         ("list_slice", list_slice),
         ("list_concat", list_concat),
+        ("list_push", list_push),
         ("list_reverse", list_reverse),
+        ("arc_lengths", arc_lengths),
     ];
     for (name, function) in functions {
         env.set(name, Value::NativeFn(Arc::new(move |args, _env| function(args))));
@@ -255,11 +257,57 @@ fn list_concat(args: &[Value]) -> Result<Value, EvalError> {
     Ok(Value::List(left.iter().chain(right.iter()).cloned().collect()))
 }
 
+fn list_push(args: &[Value]) -> Result<Value, EvalError> {
+    let [Value::List(items), item] = args else {
+        return Err(EvalError::TypeMismatch("list_push expects a list and a value".into()));
+    };
+    if items.len().saturating_add(1) > MAX_LIST_ITEMS {
+        return Err(list_limit("list_push"));
+    }
+    let mut out = Vec::with_capacity(items.len() + 1);
+    out.extend(items.iter().cloned());
+    out.push(item.clone());
+    Ok(Value::List(Arc::from(out)))
+}
+
 fn list_reverse(args: &[Value]) -> Result<Value, EvalError> {
     let [Value::List(items)] = args else {
         return Err(EvalError::TypeMismatch("list_reverse expects a list".into()));
     };
     Ok(Value::List(items.iter().rev().cloned().collect()))
+}
+
+fn arc_lengths(args: &[Value]) -> Result<Value, EvalError> {
+    let [Value::List(items)] = args else {
+        return Err(EvalError::TypeMismatch("arc_lengths expects a list of Vec2 or Vec3 points".into()));
+    };
+    if items.is_empty() {
+        return Ok(Value::List(Arc::from([])));
+    }
+    let mut cum = Vec::with_capacity(items.len());
+    cum.push(0.0f64);
+    let mut total = 0.0f64;
+    for pair in items.windows(2) {
+        let seg = match (&pair[0], &pair[1]) {
+            (Value::Vec2(a), Value::Vec2(b)) => ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt(),
+            (Value::Vec3(a), Value::Vec3(b)) => {
+                ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()
+            },
+            (a, b) => {
+                return Err(EvalError::TypeMismatch(format!(
+                    "arc_lengths expects matching Vec2 or Vec3 points, got {a:?} and {b:?}"
+                )));
+            },
+        };
+        total += seg;
+        cum.push(total);
+    }
+    let normalized: Vec<Value> = if total > 0.0 {
+        cum.into_iter().map(|d| Value::Num(d / total)).collect()
+    } else {
+        vec![Value::Num(0.0); items.len()]
+    };
+    Ok(Value::List(Arc::from(normalized)))
 }
 
 fn list_count(name: &str, count: &Value) -> Result<usize, EvalError> {

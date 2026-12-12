@@ -469,10 +469,35 @@ fn numeric_catalog() -> Vec<CallableDescriptor> {
         descriptor(
             "lerp",
             vec![
-                param("from", T::Num),
-                param("to", T::Num),
+                param("from", T::Any),
+                param("to", T::Any),
                 param("t", T::Num),
             ],
+            T::Any,
+        ),
+        descriptor(
+            "dot",
+            vec![param("a", T::Any), param("b", T::Any)],
+            T::Num,
+        ),
+        descriptor(
+            "cross",
+            vec![param("a", T::Vec3), param("b", T::Vec3)],
+            T::Vec3,
+        ),
+        descriptor(
+            "length",
+            vec![param("v", T::Any)],
+            T::Num,
+        ),
+        descriptor(
+            "normalize",
+            vec![param("v", T::Any)],
+            T::Any,
+        ),
+        descriptor(
+            "distance",
+            vec![param("a", T::Any), param("b", T::Any)],
             T::Num,
         ),
         CallableDescriptor {
@@ -714,6 +739,22 @@ fn sequence_catalog() -> Vec<CallableDescriptor> {
                 "list_concat",
                 vec![param("left", list.clone()), param("right", list.clone())],
                 list.clone(),
+            )
+        },
+        CallableDescriptor {
+            help: "Append a single item to a list.".into(),
+            ..descriptor(
+                "list_push",
+                vec![param("list", list.clone()), param("item", T::Any)],
+                list.clone(),
+            )
+        },
+        CallableDescriptor {
+            help: "Compute normalized cumulative arc-length fractions [0, 1] for a list of Vec2 or Vec3 points.".into(),
+            ..descriptor(
+                "arc_lengths",
+                vec![param("points", list.clone())],
+                T::List(Box::new(T::Num)),
             )
         },
         CallableDescriptor {

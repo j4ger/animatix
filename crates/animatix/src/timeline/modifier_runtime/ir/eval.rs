@@ -91,9 +91,11 @@ pub(crate) fn evaluate_with_geometry(
             match (op, value) {
                 (UnaryOp::Neg, Value::Num(number)) => Ok(Value::Num(-number)),
                 (UnaryOp::Neg, Value::Duration(seconds)) => Ok(Value::Duration(-seconds)),
+                (UnaryOp::Neg, Value::Vec2([x, y])) => Ok(Value::Vec2([-x, -y])),
+                (UnaryOp::Neg, Value::Vec3([x, y, z])) => Ok(Value::Vec3([-x, -y, -z])),
                 (UnaryOp::Not, value) => Ok(Value::Bool(!value.is_truthy())),
                 (UnaryOp::Neg, value) => Err(EvalError::TypeMismatch(format!(
-                    "unary '-' expects Num or Duration, got {value:?}"
+                    "unary '-' expects Num, Duration, Vec2, or Vec3, got {value:?}"
                 ))),
                 (UnaryOp::Ref, _) => unreachable!("handled above"),
             }

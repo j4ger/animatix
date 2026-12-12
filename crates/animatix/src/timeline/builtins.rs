@@ -420,7 +420,14 @@ fn register_numeric_fns(env: &mut Environment) {
         let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     });
-    register_num3!(env, "lerp", |start, end, t| start + (end - start) * t);
+    for name in ["lerp", "dot", "cross", "length", "normalize", "distance"] {
+        env.set(
+            name,
+            Value::NativeFn(Arc::new(move |args, _env| {
+                crate::timeline::eval_shared::eval_builtin_fn(name, args)
+            })),
+        );
+    }
     env.set("linear_progress", Value::NativeFn(Arc::new(|args, _env| linear_progress(args))));
 }
 

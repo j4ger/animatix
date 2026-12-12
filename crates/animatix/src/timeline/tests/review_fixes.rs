@@ -401,3 +401,31 @@ stage.planet.roughness = 0.90 [0.2s]
 
     assert!(p5.contains(&crate::scene::SpatialPattern::Grain), "p1={p1:?} p3={p3:?} p5={p5:?}");
 }
+
+#[test]
+fn vector_math_unary_neg_polymorphic_lerp_list_push_and_arc_lengths() {
+    let source = r#"
+        config { duration: 1s }
+        let a = (1.0, 2.0, 3.0)
+        let b = (4.0, 6.0, 3.0)
+        let neg_a = -a
+        let d = dot(a, b)
+        let c = cross((1.0, 0.0, 0.0), (0.0, 1.0, 0.0))
+        let len_ab = length(b - a)
+        let dist_ab = distance(a, b)
+        let u = normalize((3.0, 4.0, 0.0))
+        let mid = lerp(a, b, 0.5)
+        let pts = {(0.0, 0.0, 0.0)}
+        let pts = list_push(pts, (3.0, 4.0, 0.0))
+        let pts = list_push(pts, (3.0, 4.0, 5.0))
+        let fracs = arc_lengths(pts)
+        #0s
+        out: Text, text: format("{},{},{},{},{},{},{},{},{}",
+            neg_a[0], d, c[2], len_ab, dist_ab, u[0], mid[1], fracs[1], fracs[2]),
+            at: (100, 100)
+    "#;
+    let timeline = build_timeline(source);
+    let out_id = timeline.get_entity_id("out").expect("out entity");
+    let rendered = timeline.world.text(out_id).expect("text tracks").text_content.as_ref().expect("text_content").evaluate(0);
+    assert_eq!(rendered, "-1,25,1,5,5,0.6,4,0.5,1");
+}
