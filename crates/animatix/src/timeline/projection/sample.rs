@@ -15,6 +15,7 @@ pub(super) struct ModelSample {
     pub light_dir: V3,
     pub section_normal: Option<V3>,
     pub section_offset: Option<f32>,
+    pub material: crate::scene::SpatialMaterial,
 }
 
 impl ModelSample {
@@ -158,6 +159,30 @@ impl ModelSample {
                     && finite_f32(*offset) =>
             {
                 self.section_offset = Some(*offset as f32)
+            },
+            ("metallic", Value::Num(v))
+                if matches!(
+                    kind,
+                    Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+                ) && finite_f32(*v) =>
+            {
+                self.material.metallic = (*v as f32).clamp(0.0, 1.0);
+            },
+            ("roughness", Value::Num(v))
+                if matches!(
+                    kind,
+                    Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+                ) && finite_f32(*v) =>
+            {
+                self.material.roughness = (*v as f32).clamp(0.0, 1.0);
+            },
+            ("rim", Value::Num(v))
+                if matches!(
+                    kind,
+                    Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+                ) && finite_f32(*v) =>
+            {
+                self.material.rim = (*v as f32).clamp(0.0, 2.0);
             },
             (
                 "xyz" | "rotate_deg" | "view" | "view.azimuth_deg" | "view.pitch_deg"

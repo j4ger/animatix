@@ -88,6 +88,26 @@ pub(crate) struct ProjectedGeometry {
     viewport_size: Option<Box<PropertyTrack<[f32; 2]>>>,
     #[cfg_attr(feature = "serde", serde(default))]
     clip_viewport: bool,
+    #[cfg_attr(feature = "serde", serde(default))]
+    material: Option<Box<MaterialTracks>>,
+}
+
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+struct MaterialTracks {
+    metallic: PropertyTrack<f32>,
+    roughness: PropertyTrack<f32>,
+    rim: PropertyTrack<f32>,
+}
+
+impl MaterialTracks {
+    fn new() -> Self {
+        Self {
+            metallic: track(0.0),
+            roughness: track(1.0),
+            rim: track(0.0),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -138,6 +158,9 @@ fn spatial_key(n: &str) -> bool {
             | "mount"
             | "double_sided"
             | "shade"
+            | "metallic"
+            | "roughness"
+            | "rim"
             | "light_dir"
             | "look_at"
             | "clip_viewport"
@@ -310,6 +333,18 @@ impl ProjectedGeometry {
             "radius" if matches!(self.kind, Kind::Sphere | Kind::Cylinder | Kind::Tube) => {
                 Some(ModelTrack::Scalar(&self.radius))
             },
+            "metallic" if matches!(
+                self.kind,
+                Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+            ) => Some(ModelTrack::Scalar(&self.material.as_ref()?.metallic)),
+            "roughness" if matches!(
+                self.kind,
+                Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+            ) => Some(ModelTrack::Scalar(&self.material.as_ref()?.roughness)),
+            "rim" if matches!(
+                self.kind,
+                Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+            ) => Some(ModelTrack::Scalar(&self.material.as_ref()?.rim)),
             "height" => self.height.as_deref().map(ModelTrack::Scalar),
             "from" | "to" => self.path.as_ref()?.endpoint(n).map(ModelTrack::Vec3),
             _ => None,
@@ -334,6 +369,33 @@ impl ProjectedGeometry {
                 | Kind::Tube
                 | Kind::Mesh,
             ) => Value::Str((if self.flat { "flat" } else { "matte" }).into()),
+            (
+                "metallic",
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
+            ) => Value::Num(0.0),
+            (
+                "roughness",
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
+            ) => Value::Num(1.0),
+            (
+                "rim",
+                Kind::Box
+                | Kind::Sphere
+                | Kind::Cylinder
+                | Kind::HeightField
+                | Kind::Tube
+                | Kind::Mesh,
+            ) => Value::Num(0.0),
             ("double_sided", Kind::Plane) => Value::Bool(self.double_sided),
             ("mount", Kind::Plane) => Value::Str(self.mount.clone()),
             _ => return None,
@@ -363,6 +425,9 @@ impl ProjectedGeometry {
             self.radius.last_keyframe_time(),
             self.height.as_ref().and_then(|t| t.last_keyframe_time()),
             self.dimensions.last_keyframe_time(),
+            self.material.as_ref().and_then(|m| m.metallic.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.roughness.last_keyframe_time()),
+            self.material.as_ref().and_then(|m| m.rim.last_keyframe_time()),
         ]
         .into_iter()
         .flatten()
@@ -392,6 +457,7 @@ impl ProjectedGeometry {
             authored: false,
             light: track(math::unit([-0.45, 0.6, 0.85]).map(|v| v as f32)),
             section: None,
+            material: None,
         }
     }
     fn set(&mut self, n: &str, v: Value, start: u64, end: u64, e: Easing) -> Result<(), String> {
@@ -500,6 +566,25 @@ impl ProjectedGeometry {
                 ) && matches!(s.as_str(), "flat" | "matte") =>
             {
                 self.flat = s == "flat"
+            },
+            ("metallic" | "roughness" | "rim", Value::Num(val))
+                if matches!(
+                    self.kind,
+                    Kind::Sphere
+                        | Kind::Box
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
+                ) && finite_f32(val) =>
+            {
+                let mat = self.material.get_or_insert_with(|| Box::new(MaterialTracks::new()));
+                match n {
+                    "metallic" => write(&mut mat.metallic, (val as f32).clamp(0.0, 1.0), start, end, e),
+                    "roughness" => write(&mut mat.roughness, (val as f32).clamp(0.0, 1.0), start, end, e),
+                    "rim" => write(&mut mat.rim, (val as f32).clamp(0.0, 2.0), start, end, e),
+                    _ => unreachable!(),
+                }
             },
             ("light_dir", Value::Vec3(a))
                 if self.kind == Kind::Space
@@ -746,6 +831,14 @@ impl Timeline {
                 .as_ref()
                 .map(|section| normalize_dir(section.normal.evaluate(t), [0., 0., 1.])),
             section_offset: g.section.as_ref().map(|section| section.offset.evaluate(t)),
+            material: g.material.as_ref().map_or_else(
+                crate::scene::SpatialMaterial::default,
+                |m| crate::scene::SpatialMaterial {
+                    metallic: m.metallic.evaluate(t),
+                    roughness: m.roughness.evaluate(t),
+                    rim: m.rim.evaluate(t),
+                },
+            ),
         };
         if let Some(map) = overrides
             .filter(|m| !m.is_empty())

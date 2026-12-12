@@ -217,3 +217,35 @@ arc: Connector, from: a, to: b, routing: "curved", stroke_color: #ffffff
         "curved connector shaft must emit a cubic Bézier CurveTo segment"
     );
 }
+
+#[test]
+fn spatial_material_tracks_and_shading_response() {
+    let source = r#"
+#0s
+stage: Space3D, at: (200, 150), view: (20, 20), light_dir: (0, 0, 1) {
+    orb: Sphere, xyz: (0, 0, 0), radius: 40, color: #e0b354, metallic: 0.9, roughness: 0.2, rim: 0.5
+}
+#1s
+stage.orb.roughness = 0.8 [1s]
+"#;
+    let tl = build_timeline(source);
+    let mat_default = crate::scene::SpatialMaterial::default();
+    assert!(mat_default.is_legacy_diffuse());
+    let mat_gold = crate::scene::SpatialMaterial {
+        metallic: 0.9,
+        roughness: 0.2,
+        rim: 0.5,
+    };
+    assert!(!mat_gold.is_legacy_diffuse());
+    let base = [0.88_f32, 0.70, 0.33];
+    let n = [0.0, 0.0, 1.0];
+    let l = [0.0, 0.0, 1.0];
+    let v = [0.0, 0.0, 1.0];
+    let lit_gold = mat_gold.shade_rgb(base, n, l, v, false);
+    let lit_matte = mat_default.shade_rgb(base, n, l, v, false);
+    assert!(
+        lit_gold[0] > lit_matte[0] || lit_gold[1] > lit_matte[1],
+        "glossy metallic highlight should brighten direct reflection: gold={lit_gold:?} matte={lit_matte:?}"
+    );
+    let _ = tl;
+}

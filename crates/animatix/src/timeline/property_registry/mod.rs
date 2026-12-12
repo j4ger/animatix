@@ -367,6 +367,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("max_lines", V::U32, Tagged, val!(u32 2)),
     b!("max_value", V::F32, NoStorage, val!(f32 0.0)),
     b!("max_width", V::F32, TextMaxWidth, val!(f32 0.0)),
+    b!("metallic", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("min_height", V::F32, MinHeight, val!(f32 0.0)),
     b!("min_width", V::F32, MinWidth, val!(f32 0.0)),
     b!("motion", V::String, NoStorage, val!(str "linear"), ReadSource::None_),
@@ -436,6 +437,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(str ""),
         ReadSource::None_
     ),
+    b!("rim", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("role", V::String, Tagged, val!(str "")),
     b!(
         "rotate_deg",
@@ -447,6 +449,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("rotate_x", V::F32, Tagged, val!(f32 0.0)),
     b!("rotate_y", V::F32, Tagged, val!(f32 0.0)),
     b!("rotation", V::F32, Rotation, val!(f32 0.0)),
+    b!("roughness", V::F32, NoStorage, val!(f32 1.0), ReadSource::None_),
     b!("routing", V::String, Tagged, val!(str "elbow")),
     b!("scale", V::F32, Scale, val!(f32 1.0)),
     b!(

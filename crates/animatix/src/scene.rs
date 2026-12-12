@@ -16,7 +16,7 @@ pub use kurbo::Stroke;
 use kurbo::{Affine, BezPath, Rect, RoundedRect, Shape};
 pub use peniko::{BlendMode, Brush, Color, Fill, FontData, ImageBrush};
 pub use spatial::{
-    FaceArtwork, SPATIAL_NEAR_W, SpatialLayer, SpatialMesh, SpatialMeshPrefix, SpatialPatch,
+    FaceArtwork, SPATIAL_NEAR_W, SpatialLayer, SpatialMaterial, SpatialMesh, SpatialMeshPrefix, SpatialPatch,
     SpatialShape, SpatialTexture, SpatialTextureFilter,
 };
 

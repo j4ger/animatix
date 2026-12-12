@@ -391,6 +391,8 @@ impl SpatialGpu {
                     data,
                     rows,
                     light,
+                    view_dir,
+                    material: mat,
                     texture,
                 } => {
                     let prefix = data.prefix.as_ref().filter(|prefix| {
@@ -400,7 +402,7 @@ impl SpatialGpu {
                     });
                     let model_origin =
                         prefix.map_or(data.buffer_origin, |prefix| prefix.data.buffer_origin);
-                    let mut uniform = [0.; 28 + 4 * SECTION_PLANES];
+                    let mut uniform = [0.; 36 + 4 * SECTION_PLANES];
                     uniform[..16].copy_from_slice(&depth.mesh_rows(
                         *rows,
                         model_origin,
@@ -416,7 +418,11 @@ impl SpatialGpu {
                             .is_some_and(|texture| texture.filter[0] != texture.filter[1]),
                     );
                     uniform[26] = f32::from(data.two_sided);
-                    mesh_section_planes(&mut uniform[28..], &patch.section_planes, model_origin);
+                    uniform[27] = mat.metallic;
+                    uniform[28] = mat.roughness;
+                    uniform[29] = mat.rim;
+                    uniform[32..35].copy_from_slice(view_dir);
+                    mesh_section_planes(&mut uniform[36..], &patch.section_planes, model_origin);
                     let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("Spatial mesh view"),
                         contents: bytemuck::cast_slice(&uniform),
@@ -473,8 +479,12 @@ impl SpatialGpu {
                 SpatialShape::Sphere {
                     radius,
                     light: illumination,
+                    material: mat,
                 } => {
                     params[0] = (f64::from(*radius) * depth.scale) as f32;
+                    params[1] = mat.metallic;
+                    params[2] = mat.roughness;
+                    params[3] = mat.rim;
                     light = *illumination;
                 },
                 SpatialShape::Stroke { span } => {
