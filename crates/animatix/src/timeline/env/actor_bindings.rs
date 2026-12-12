@@ -24,10 +24,8 @@ fn collect_actor_symbols(world: &crate::timeline::world::World) -> ActorSymbols 
     for (label, entity_id) in world.tracks.iter() {
         let reference = world
             .plan_ownership(entity_id)
-            .map(|owner| {
-                crate::timeline::plan_value::ActorRef::mounted(owner.mount_id(), label.as_str())
-            })
-            .unwrap_or_else(|| crate::timeline::plan_value::ActorRef::caller(label.as_str()));
+            .map(|owner| crate::timeline::plan_value::ActorRef::mounted(owner.mount_id(), label))
+            .unwrap_or_else(|| crate::timeline::plan_value::ActorRef::caller(label));
         identities.insert(
             label.to_string(),
             reference.with_world_identity(entity_id, world.method_table_id(entity_id)),

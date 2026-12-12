@@ -6,13 +6,14 @@ impl World {
     /// Property plan for an entity.
     #[inline(always)]
     pub fn property_plan(&self, id: EntityId) -> &crate::timeline::plan::PropertyPlan {
-        self.property_plan.get(id)
+        self.property_plan.get(id).unwrap_or(&self.default_property_plan)
     }
 
-    /// Mutable property plan for an entity.
+    /// Mutable property plan for an entity, allocating a sparse slot on first use.
     #[inline(always)]
     pub fn property_plan_mut(&mut self, id: EntityId) -> &mut crate::timeline::plan::PropertyPlan {
-        self.property_plan.get_mut(id)
+        self.property_plan
+            .get_or_insert_with(id, crate::timeline::plan::PropertyPlan::default)
     }
 
     /// Rebuild an entity's plan from its identity.

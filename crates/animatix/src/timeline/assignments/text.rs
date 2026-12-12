@@ -15,8 +15,19 @@ pub(crate) fn recompile_text_at_assignment(
     font_ctx: &crate::renderer::text::FontContext,
     text_compiler: &mut crate::renderer::text::TextCompiler,
 ) -> Result<(), RenderError> {
-    // Invalidate declaration glyphs so rendering reads the new text-path track.
-    text.static_paths = None;
+    // Seed `text_paths` from `static_paths` before invalidating so animated
+    // transitions (`duration_ms > 0`) and delayed instant writes preserve the
+    // prior glyphs.
+    if text.text_paths.is_none()
+        && let Some(prev_static) = text.static_paths.take()
+    {
+        text.text_paths
+            .ensure(Vec::new())
+            .add_keyframe(0, prev_static.to_vec(), Easing::Linear);
+    } else {
+        // Invalidate declaration glyphs so rendering reads the new text-path track.
+        text.static_paths = None;
+    }
     text.hardware_layout = None;
 
     if duration_ms > 0.0 {

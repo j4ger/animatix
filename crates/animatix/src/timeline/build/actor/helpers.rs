@@ -105,10 +105,7 @@ impl Timeline {
         }
         let has_explicit_opacity = props.iter().any(|prop| prop.name == "opacity");
         if is_first_decl && !has_explicit_opacity && self.default_opacity != 1.0 {
-            self.world
-                .meta
-                .get_or_insert_with(track_id, crate::timeline::world::EntityMeta::default)
-                .hidden_by_default = true;
+            self.world.meta_mut(track_id).hidden_by_default = true;
             self.world.style_mut(track_id).opacity.ensure(1.0).add_keyframe(
                 0,
                 self.default_opacity,
@@ -158,13 +155,19 @@ impl Timeline {
         timing: &ActorKeyframeTiming,
         values: ActorKeyframeValues,
     ) {
-        self.world.meta.record_first_seen(frame.track_id, timing.t_start_ms);
-        self.world.ensure_shape(frame.track_id);
+        self.world.record_first_seen(frame.track_id, timing.t_start_ms);
+        let needs_shape = frame.caps.is_shape
+            || self.world.shape.contains(frame.track_id)
+            || values.corner_radius != 0.0
+            || !values.vello_paths.is_empty();
+        if needs_shape {
+            self.world.ensure_shape(frame.track_id);
+        }
         let size = values.size;
         let has_single_size_keyframe;
         {
             let style = self.world.style.get_mut(frame.track_id);
-            let shape = self.world.shape.get_mut(frame.track_id).expect("shape component");
+            let shape = self.world.shape.get_mut(frame.track_id);
             let geometry = self.world.geometry.get_mut(frame.track_id);
             let mut values = values;
             if let Some(bound) = apply_position_binding(
@@ -212,6 +215,7 @@ impl Timeline {
         &self,
         label: &str,
         ty: &str,
+        caps: ActorCaps,
         size: [f32; 2],
         line_from: [f32; 2],
         line_to: [f32; 2],
@@ -301,7 +305,7 @@ impl Timeline {
             return build_plot_curve_paths(&curve_params, &mut ignored_diagnostics);
         }
 
-        if primitive.is_plot() {
+        if primitive.is_plot() || (!caps.is_shape && !caps.vector_paths) {
             return vec![];
         }
 
@@ -338,15 +342,23 @@ impl Timeline {
     pub(super) fn insert_actor_keyframes(
         style: &mut StyleTracks,
         geometry: &mut GeometryTracks,
-        shape: &mut ShapeTracks,
+        mut shape: Option<&mut ShapeTracks>,
         caps: ActorCaps,
         timing: &ActorKeyframeTiming,
         values: ActorKeyframeValues,
     ) {
         if timing.duration_ms > 0.0 {
-            insert_start_keyframes(style, geometry, shape, caps, timing.t_start_ms);
+            if let Some(shape) = shape.as_deref_mut() {
+                insert_start_keyframes(style, geometry, shape, caps, timing.t_start_ms);
+            } else {
+                Self::insert_non_shape_start_keyframes(style, geometry, caps, timing.t_start_ms);
+            }
         } else if timing.delay_ms > 0.0 {
-            preserve_delayed_values(style, geometry, shape, timing.t_start_ms);
+            if let Some(shape) = shape.as_deref_mut() {
+                preserve_delayed_values(style, geometry, shape, timing.t_start_ms);
+            } else {
+                Self::preserve_non_shape_delayed_values(style, geometry, timing.t_start_ms);
+            }
         }
         if timing.supports_morph_options {
             style.morph_options.ensure(MorphOptions::default()).add_keyframe(
@@ -367,11 +379,83 @@ impl Timeline {
         );
     }
 
+    fn insert_non_shape_start_keyframes(
+        style: &mut StyleTracks,
+        geometry: &mut GeometryTracks,
+        caps: ActorCaps,
+        t_start_ms: u64,
+    ) {
+        let default_size = DEFAULT_LAYOUT_HALF_SIZE;
+        let start_position = geometry.position.get(t_start_ms, [0.0, 0.0]);
+        let start_size = geometry.size.get(t_start_ms, default_size);
+        let start_color = style.color.get(t_start_ms, DEFAULT_WHITE);
+        let start_opacity = style.opacity.get(t_start_ms, 1.0);
+        let start_stroke_width = style.stroke_width.get(t_start_ms, caps.default_stroke_width());
+        let start_stroke_color = style.stroke_color.get(t_start_ms, DEFAULT_WHITE);
+
+        geometry.position.ensure([0.0, 0.0]).add_keyframe(
+            t_start_ms,
+            start_position,
+            Easing::Linear,
+        );
+        geometry
+            .size
+            .ensure(default_size)
+            .add_keyframe(t_start_ms, start_size, Easing::Linear);
+        geometry.ensure_layout_size(default_size).add_keyframe(
+            t_start_ms,
+            start_size,
+            Easing::Linear,
+        );
+        style
+            .color
+            .ensure(DEFAULT_WHITE)
+            .add_keyframe(t_start_ms, start_color, Easing::Linear);
+        style
+            .opacity
+            .ensure(1.0)
+            .add_keyframe(t_start_ms, start_opacity, Easing::Linear);
+        style.stroke_width.ensure(caps.default_stroke_width()).add_keyframe(
+            t_start_ms,
+            start_stroke_width,
+            Easing::Linear,
+        );
+        style.stroke_color.ensure(DEFAULT_WHITE).add_keyframe(
+            t_start_ms,
+            start_stroke_color,
+            Easing::Linear,
+        );
+        if style.stroke_progress.is_some() {
+            let v = style.stroke_progress.get(t_start_ms, 1.0);
+            style.stroke_progress.ensure(1.0).add_keyframe(t_start_ms, v, Easing::Linear);
+        }
+        if style.fill_opacity.is_some() {
+            let v = style.fill_opacity.get(t_start_ms, 1.0);
+            style.fill_opacity.ensure(1.0).add_keyframe(t_start_ms, v, Easing::Linear);
+        }
+    }
+
+    fn preserve_non_shape_delayed_values(
+        style: &mut StyleTracks,
+        geometry: &mut GeometryTracks,
+        t_start_ms: u64,
+    ) {
+        preserve_instant_delayed_value(&mut geometry.position, t_start_ms);
+        preserve_instant_delayed_value(&mut geometry.size, t_start_ms);
+        preserve_instant_delayed_value(&mut geometry.layout_size, t_start_ms);
+        preserve_instant_delayed_value(&mut style.color, t_start_ms);
+        preserve_instant_delayed_value(&mut style.opacity, t_start_ms);
+        preserve_instant_delayed_value(&mut style.stroke_width, t_start_ms);
+        preserve_instant_delayed_value(&mut style.stroke_color, t_start_ms);
+        preserve_instant_delayed_value(&mut style.stroke_progress, t_start_ms);
+        preserve_instant_delayed_value(&mut style.fill_opacity, t_start_ms);
+    }
+
     /// Insert end keyframes at `t_end_ms` with the given values and easing.
     fn insert_end_keyframes(
         style: &mut StyleTracks,
         geometry: &mut GeometryTracks,
-        shape: &mut ShapeTracks,
+        shape: Option<&mut ShapeTracks>,
         caps: ActorCaps,
         t_end_ms: u64,
         values: ActorKeyframeValues,
@@ -380,10 +464,6 @@ impl Timeline {
         let default_size = DEFAULT_LAYOUT_HALF_SIZE;
         let default_arc = [0.0, std::f32::consts::PI];
 
-        shape
-            .vector_paths
-            .ensure(Vec::new())
-            .add_keyframe(t_end_ms, values.vello_paths, easing);
         geometry
             .position
             .ensure([0.0, 0.0])
@@ -398,30 +478,58 @@ impl Timeline {
             // after it becomes a geometry-free marker or nonvisual actor.
             geometry.layout_size = None;
         }
-        shape
-            .line_from
-            .ensure([-50.0, 0.0])
-            .add_keyframe(t_end_ms, values.line_from, easing);
-        shape.line_to.ensure([50.0, 0.0]).add_keyframe(t_end_ms, values.line_to, easing);
-        shape
-            .arc_angles
-            .ensure(default_arc)
-            .add_keyframe(t_end_ms, values.arc_angles, easing);
-        shape
-            .corner_radius
-            .ensure(0.0)
-            .add_keyframe(t_end_ms, values.corner_radius, easing);
+        if let Some(shape) = shape {
+            if caps.vector_paths || shape.vector_paths.is_some() || !values.vello_paths.is_empty() {
+                shape.vector_paths.ensure(Vec::new()).add_keyframe(
+                    t_end_ms,
+                    values.vello_paths,
+                    easing,
+                );
+            }
+            if caps.is_shape || shape.line_from.is_some() {
+                shape.line_from.ensure([-50.0, 0.0]).add_keyframe(
+                    t_end_ms,
+                    values.line_from,
+                    easing,
+                );
+            }
+            if caps.is_shape || shape.line_to.is_some() {
+                shape.line_to.ensure([50.0, 0.0]).add_keyframe(t_end_ms, values.line_to, easing);
+            }
+            if caps.is_shape || shape.arc_angles.is_some() {
+                shape.arc_angles.ensure(default_arc).add_keyframe(
+                    t_end_ms,
+                    values.arc_angles,
+                    easing,
+                );
+            }
+            if shape.corner_radius.is_some() || values.corner_radius != 0.0 {
+                shape.corner_radius.ensure(0.0).add_keyframe(
+                    t_end_ms,
+                    values.corner_radius,
+                    easing,
+                );
+            }
+            if caps.is_shape || caps.vector_paths || shape.shape_type.is_some() {
+                shape.shape_type.ensure(ShapeType::Rect).add_keyframe(
+                    t_end_ms,
+                    values.shape_type,
+                    easing,
+                );
+            }
+        }
         style.color.ensure(DEFAULT_WHITE).add_keyframe(t_end_ms, values.color, easing);
-        shape
-            .shape_type
-            .ensure(ShapeType::Rect)
-            .add_keyframe(t_end_ms, values.shape_type, easing);
         style.opacity.ensure(1.0).add_keyframe(t_end_ms, values.opacity, easing);
-        style
-            .dash_pattern
-            .ensure(Vec::new())
-            .add_keyframe(t_end_ms, values.dash_pattern, easing);
-        style.dash_offset.ensure(0.0).add_keyframe(t_end_ms, values.dash_offset, easing);
+        if style.dash_pattern.is_some() || !values.dash_pattern.is_empty() {
+            style.dash_pattern.ensure(Vec::new()).add_keyframe(
+                t_end_ms,
+                values.dash_pattern,
+                easing,
+            );
+        }
+        if style.dash_offset.is_some() || values.dash_offset != 0.0 {
+            style.dash_offset.ensure(0.0).add_keyframe(t_end_ms, values.dash_offset, easing);
+        }
         style.stroke_width.ensure(caps.default_stroke_width()).add_keyframe(
             t_end_ms,
             values.stroke_width,
@@ -432,14 +540,19 @@ impl Timeline {
             values.stroke_color,
             easing,
         );
-        style
-            .stroke_progress
-            .ensure(1.0)
-            .add_keyframe(t_end_ms, values.stroke_progress, easing);
-        style
-            .fill_opacity
-            .ensure(1.0)
-            .add_keyframe(t_end_ms, values.fill_opacity, easing);
+        if style.stroke_progress.is_some() || values.stroke_progress != 1.0 {
+            style.stroke_progress.ensure(1.0).add_keyframe(
+                t_end_ms,
+                values.stroke_progress,
+                easing,
+            );
+        }
+        if style.fill_opacity.is_some() || values.fill_opacity != 1.0 {
+            style
+                .fill_opacity
+                .ensure(1.0)
+                .add_keyframe(t_end_ms, values.fill_opacity, easing);
+        }
     }
 
     /// Read the build-time `camera_follow` declaration onto the track.

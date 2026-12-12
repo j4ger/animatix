@@ -23,7 +23,6 @@ mod sampler;
 mod surface;
 mod tube;
 mod view;
-use super::modifier_runtime::ir::ModifierOverrides;
 use kurbo::Affine;
 use math::{Camera, Pose, V3, add, sub};
 use view::{ISO, view_value};
@@ -717,7 +716,7 @@ impl Timeline {
         &self,
         id: EntityId,
         t: u64,
-        overrides: Option<&ModifierOverrides>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Option<ModelSample> {
         let g = self.world.geometry(id).projection.as_ref()?;
         let default_light = math::unit([-0.45, 0.6, 0.85]);
@@ -747,15 +746,9 @@ impl Timeline {
                 .map(|section| normalize_dir(section.normal.evaluate(t), [0., 0., 1.])),
             section_offset: g.section.as_ref().map(|section| section.offset.evaluate(t)),
         };
-        if let Some(map) = overrides
-            .filter(|m| !m.is_empty())
-            .and_then(|m| self.world.label(id).and_then(|label| m.get(label)))
-        {
+        if let Some(map) = overrides.get_by_id(&self.world, id) {
             // Apply whole-view overrides before sub-field overrides so ordering is deterministic.
-            let ordered = map.get("view").map(|v| ("view", v)).into_iter().chain(
-                map.iter().filter(|(k, _)| k.as_str() != "view").map(|(k, v)| (k.as_str(), v)),
-            );
-            for (key, value) in ordered {
+            let mut apply_pair = |key: &str, value: &Value| -> Result<(), ()> {
                 if let Err(message) = s.apply(g.kind, key, value) {
                     let diagnostic = Diagnostic::error(
                         DiagnosticCode::InvalidPropertyValue,
@@ -767,8 +760,23 @@ impl Timeline {
                     if !diagnostics.contains(&diagnostic) {
                         diagnostics.push(diagnostic);
                     }
-                    return None;
+                    return Err(());
                 }
+                Ok(())
+            };
+            if let Some(view) = map.get("view")
+                && apply_pair("view", view).is_err()
+            {
+                return None;
+            }
+            let mut failed = false;
+            map.for_each(|key, value| {
+                if !failed && key != "view" && apply_pair(key, value).is_err() {
+                    failed = true;
+                }
+            });
+            if failed {
+                return None;
             }
         }
         Some(s)
@@ -777,7 +785,7 @@ impl Timeline {
         &self,
         id: EntityId,
         t: u64,
-        overrides: Option<&ModifierOverrides>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Option<(Camera, Pose, Pose)> {
         let g = self.world.geometry(id).projection.as_ref()?;
         let s = self.model_sample(id, t, overrides)?;
@@ -809,8 +817,8 @@ impl Timeline {
             "$box"
         };
         env.set(&format!("{label}.{marker}"), Value::Bool(true));
-        let empty = Default::default();
-        let frame = Self::point_query_frame(t, self.canvas_dimensions(), &empty);
+        let empty = super::modifier_runtime::ir::FrameOverridesRef::Empty;
+        let frame = Self::point_query_frame(t, self.canvas_dimensions(), empty);
         for name in role.face_slots() {
             let face = format!("{label}.faces.{name}");
             if let Some(id) = self.world.get_id(&face) {

@@ -340,10 +340,10 @@ pub(crate) fn for_iter_values(iterable: &Expr, env: &Environment) -> Vec<Value> 
 pub(crate) fn set_lookup_vec2_into(env: &mut Environment, key: &mut String, value: [f64; 2]) {
     env.set(key, Value::Vec2(value));
     let base_len = key.len();
-    key.push('x');
+    key.push_str(".x");
     env.set(key, Value::Num(value[0]));
     key.truncate(base_len);
-    key.push('y');
+    key.push_str(".y");
     env.set(key, Value::Num(value[1]));
     key.truncate(base_len);
 }
@@ -398,5 +398,68 @@ mod tests {
         // Verify that the shared function is used consistently
         assert_eq!(crate::ast::array_actor_label("bars", 0), "bars__0");
         assert_eq!(crate::ast::array_actor_label("dots", 42), "dots__42");
+    }
+
+    #[test]
+    fn test_set_lookup_vec2_into_writes_dotted_xy_and_restores_key() {
+        let mut env = Environment::new();
+        let mut key = String::from("scene.top_left");
+        set_lookup_vec2_into(&mut env, &mut key, [120.0, 240.0]);
+        assert_eq!(key, "scene.top_left");
+        assert_eq!(env.get("scene.top_left"), Some(Value::Vec2([120.0, 240.0])));
+        assert_eq!(env.get("scene.top_left.x"), Some(Value::Num(120.0)));
+        assert_eq!(env.get("scene.top_left.y"), Some(Value::Num(240.0)));
+        assert_eq!(env.get("scene.top_leftx"), None);
+        assert_eq!(env.get("scene.top_lefty"), None);
+    }
+
+    #[test]
+    fn direct_eval_matches_ir_vm_and_leaves_caches_untouched() {
+        use crate::ast::{BinaryOp, UnaryOp};
+        use crate::timeline::utils::{clear_eval_cache, evaluate_expr};
+
+        clear_eval_cache();
+        let mut env = crate::timeline::builtins::standard_environment();
+        env.set("x", Value::Num(12.0));
+        env.set("y", Value::Num(30.0));
+        env.set_host_global("accent.primary", Value::Color([0.2, 0.4, 0.8, 1.0]));
+        env.set_host_global("roles::note", Value::Str("note".into()));
+        env.set_canvas_defaults(1280, 720);
+
+        let id = |s: &str| Expr::Ident(s.into());
+        let exprs = [
+            Expr::Num(42.5),
+            Expr::Percent(50.0),
+            Expr::Str("hi".into()),
+            Expr::Color([255, 128, 0, 255]),
+            Expr::Bool(true),
+            Expr::Null,
+            Expr::Duration(1.5),
+            Expr::Unit,
+            id("x"),
+            id("missing"),
+            Expr::QualifiedPath(vec!["roles".into(), "note".into()]),
+            Expr::Path(vec!["accent".into(), "primary".into()]),
+            Expr::Field(Box::new(id("scene")), "center".into()),
+            Expr::Tuple(vec![id("x"), id("y")]),
+            Expr::Tuple(vec![Expr::Num(1.0), Expr::Str("a".into())]),
+            Expr::List(vec![Expr::Num(1.0), Expr::Num(2.0)]),
+            Expr::Unary(UnaryOp::Neg, Box::new(Expr::Duration(2.0))),
+            Expr::Unary(UnaryOp::Neg, Box::new(Expr::Bool(true))),
+            Expr::Unary(UnaryOp::Not, Box::new(Expr::Num(0.0))),
+            Expr::Binary(Box::new(Expr::Bool(false)), BinaryOp::And, Box::new(id("missing"))),
+            Expr::Binary(Box::new(id("x")), BinaryOp::Add, Box::new(id("y"))),
+        ];
+        for expr in &exprs {
+            let compiled = crate::timeline::modifier_runtime::ir::compile_expr(expr).unwrap();
+            let ir = crate::timeline::modifier_runtime::ir::evaluate_with_geometry(
+                &compiled, &env, None,
+            );
+            assert_eq!(
+                evaluate_expr(expr, &env).map_err(|e| e.to_string()),
+                ir.map_err(|e| e.to_string()),
+                "parity mismatch for {expr:?}"
+            );
+        }
     }
 }

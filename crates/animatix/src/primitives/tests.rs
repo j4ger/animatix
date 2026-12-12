@@ -19,7 +19,13 @@ fn size_override_is_authored_in_full_extents() {
     // exactly like the declaration path does.
     let mut overrides = std::collections::HashMap::new();
     overrides.insert("size".to_string(), Value::Vec2([100.0, 60.0]));
-    assert_eq!(resolve_half_size([50.0, 50.0], Some(&overrides)), [50.0, 30.0]);
+    assert_eq!(
+        resolve_half_size(
+            [50.0, 50.0],
+            Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&overrides))
+        ),
+        [50.0, 30.0]
+    );
 }
 
 #[test]
@@ -29,13 +35,25 @@ fn radius_overrides_replace_one_axis_of_the_size_override() {
     let mut overrides = std::collections::HashMap::new();
     overrides.insert("size".to_string(), Value::Vec2([100.0, 100.0]));
     overrides.insert("radius_x".to_string(), Value::Num(20.0));
-    assert_eq!(resolve_half_size([70.0, 70.0], Some(&overrides)), [20.0, 50.0]);
+    assert_eq!(
+        resolve_half_size(
+            [70.0, 70.0],
+            Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&overrides))
+        ),
+        [20.0, 50.0]
+    );
 
     // Without a `size` override the keyframed half-size survives on the
     // axis no radius touched.
     let mut only_y = std::collections::HashMap::new();
     only_y.insert("radius_y".to_string(), Value::Num(25.0));
-    assert_eq!(resolve_half_size([50.0, 50.0], Some(&only_y)), [50.0, 25.0]);
+    assert_eq!(
+        resolve_half_size(
+            [50.0, 50.0],
+            Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&only_y))
+        ),
+        [50.0, 25.0]
+    );
 }
 
 #[test]
@@ -45,7 +63,13 @@ fn half_size_falls_back_to_the_track_without_usable_overrides() {
     assert_eq!(resolve_half_size([40.0, 30.0], None), [40.0, 30.0]);
     let mut bad = std::collections::HashMap::new();
     bad.insert("size".to_string(), Value::Num(100.0));
-    assert_eq!(resolve_half_size([40.0, 30.0], Some(&bad)), [40.0, 30.0]);
+    assert_eq!(
+        resolve_half_size(
+            [40.0, 30.0],
+            Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&bad))
+        ),
+        [40.0, 30.0]
+    );
 }
 
 #[test]
@@ -55,7 +79,12 @@ fn typed_color_override_reaches_shape_style_and_strings_are_ignored() {
     overrides.insert("stroke".to_string(), Value::Str("#30d158".to_string()));
     let caps = animatix_core::builtins::caps_for_type("Line").unwrap_or_default();
     let style_tracks = crate::timeline::StyleTracks::default();
-    let style = sample_shape_style(&style_tracks, caps, 0, Some(&overrides));
+    let style = sample_shape_style(
+        &style_tracks,
+        caps,
+        0,
+        Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&overrides)),
+    );
     let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-6);
     assert!(
         near(style.color, [1.0, 45.0 / 255.0, 85.0 / 255.0, 1.0]),

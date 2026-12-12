@@ -99,10 +99,6 @@ pub struct CarryEntry {
     /// Registry-driven property slots snapshot.
     #[cfg_attr(feature = "serde", serde(default))]
     pub property_plan: crate::timeline::plan::PropertyPlan,
-    /// Tagged-union property tracks snapshot (`legend`, extension tags).
-    /// Without it, a persistent actor using tagged properties loses them.
-    #[cfg_attr(feature = "serde", serde(default))]
-    pub tagged: crate::timeline::world::TaggedTracksComponent,
     /// Capability override for extension primitives, if one was installed.
     /// `World::set_identity` re-derives caps from the actor type, so an
     /// extension actor would otherwise fall back to default caps.
@@ -163,8 +159,7 @@ mod snapshot;
 
 pub use snapshot::{
     snapshot_geometry_at, snapshot_highlight_at, snapshot_local_bounds, snapshot_payload_at,
-    snapshot_property_plan_at, snapshot_shape_at, snapshot_style_at, snapshot_tagged_at,
-    snapshot_text_at,
+    snapshot_property_plan_at, snapshot_shape_at, snapshot_style_at, snapshot_text_at,
 };
 
 #[cfg(test)]

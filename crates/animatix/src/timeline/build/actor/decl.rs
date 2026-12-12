@@ -339,6 +339,7 @@ impl Timeline {
         let vello_paths = self.generate_actor_paths(
             label,
             ty,
+            caps,
             state.size,
             state.line_from,
             state.line_to,
@@ -480,7 +481,7 @@ impl Timeline {
             .world
             .get_id(label)
             .map(|id| self.world.shape_or_default(id))
-            .and_then(|shape| shape.vector_paths.as_ref())
+            .and_then(|shape| shape.vector_paths.as_deref())
             .map(|track| !track.keyframes.is_empty())
             .unwrap_or(false)
             && duration_ms > 0.0;

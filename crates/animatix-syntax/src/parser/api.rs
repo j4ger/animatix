@@ -7,7 +7,7 @@ use chumsky::prelude::*;
 use crate::ast::*;
 use crate::diagnostics::Diagnostic;
 
-use super::entry::{ParsedSource, parse_impl};
+use super::entry::{ParsedSource, parse_impl, parse_tokens_impl};
 use super::error::ParseError;
 use super::token_parser;
 use super::{common, expr, inline, stmt, top_level};
@@ -16,7 +16,7 @@ use super::{common, expr, inline, stmt, top_level};
 pub fn parse_source_with_occurrences(
     source: &str,
 ) -> (Option<Vec<Stmt>>, Vec<ParseError>, Vec<crate::occurrence::Occurrence>) {
-    let parsed = parse_impl(source, None);
+    let parsed = parse_impl(source, None, true);
     (parsed.ast, parsed.errors, parsed.occurrences)
 }
 
@@ -26,7 +26,19 @@ pub fn parse_source_with_occurrences(
 /// [`parse_source`] followed by a second `tokenize`, which lexes the same
 /// source twice.
 pub fn parse_source_complete(source: &str) -> ParsedSource {
-    parse_impl(source, None)
+    parse_impl(source, None, true)
+}
+
+/// Parse source from a pre-tokenized stream and return every artifact.
+///
+/// Allows callers (such as the incremental analyzer) to inspect tokens before
+/// committing to a full parse without lexing twice.
+pub fn parse_tokens_complete(
+    source: &str,
+    tokens: Vec<crate::token::Token>,
+    token_issues: Vec<crate::token::TokenIssue>,
+) -> ParsedSource {
+    parse_tokens_impl(source, None, tokens, token_issues, true)
 }
 
 /// Parse source into an AST and structured parse errors.
@@ -36,7 +48,7 @@ pub fn parse_source_complete(source: &str) -> ParsedSource {
 /// [`parse_source_complete`] when the caller also needs warnings, occurrences,
 /// or the token stream.
 pub fn parse_source(source: &str) -> (Option<Vec<Stmt>>, Vec<ParseError>) {
-    let parsed = parse_impl(source, None);
+    let parsed = parse_impl(source, None, false);
     (parsed.ast, parsed.errors)
 }
 
@@ -129,24 +141,18 @@ pub fn parser<'src>(
     parser_impl(warnings, None)
 }
 
-/// Build the source-backed parser used by public parse entry points.
-///
-/// It records line and column spans for expression statements, which callers
-/// use for diagnostics raised while evaluating those expressions.
-pub(crate) fn parser_with_source<'src>(
-    source: &'src str,
-    file: Option<crate::module::FileId>,
+/// Build the source-backed parser using a precomputed [`common::SourceIndex`].
+pub(crate) fn parser_with_source_index<'src>(
+    source_index: Arc<(crate::token::LineIndex<'src>, Option<crate::module::FileId>)>,
     warnings: Rc<RefCell<Vec<Diagnostic>>>,
 ) -> impl Parser<'src, token_parser::TokInput<'src>, Vec<Stmt>, token_parser::TokErr<'src>> {
-    parser_impl(warnings, Some((source, file)))
+    parser_impl(warnings, Some(source_index))
 }
 
 fn parser_impl<'src>(
     warnings: Rc<RefCell<Vec<Diagnostic>>>,
-    source: Option<(&'src str, Option<crate::module::FileId>)>,
+    source_index: common::SourceIndex<'src>,
 ) -> impl Parser<'src, token_parser::TokInput<'src>, Vec<Stmt>, token_parser::TokErr<'src>> {
-    let source_index =
-        source.map(|(source, file)| Arc::new((crate::token::LineIndex::new(source), file)));
     let expr = expr::parser(Rc::clone(&warnings), source_index.clone());
     let property = common::property(expr.clone());
     let modifier = common::modifier(expr.clone(), common::time(), false);

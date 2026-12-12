@@ -1,3 +1,5 @@
+use super::super::ModifierOverrides;
+use super::super::overrides::{FrameOverrides, resolve_property_id};
 use super::*;
 use crate::timeline::{BuildOptions, SceneDimensions, Timeline};
 
@@ -18,32 +20,7 @@ fn run_both(
     time_ms: u64,
     env_override: Option<(&str, Value)>,
 ) -> ModifierOverrides {
-    let dims = SceneDimensions::default();
-    let program = &timeline.modifier_programs[0];
-    let mut prepared = ModifierOverrides::new();
-    let mut env = timeline.build_frame_env(time_ms, dims, &prepared);
-    if let Some((key, value)) = env_override {
-        env.set(key, value);
-    }
-    let mut generic_env = env.clone();
-    generic_env.numeric_closures = None;
-    let mut generic = ModifierOverrides::new();
-    super::super::exec::execute_with_geometry(
-        program,
-        &mut generic_env,
-        &mut generic,
-        Some(ModifierGeometry {
-            timeline,
-            time_ms,
-            dimensions: dims,
-        }),
-    )
-    .unwrap();
-    timeline
-        .apply_modifier_program(program, time_ms, dims, &mut env, &mut prepared)
-        .unwrap();
-    assert_eq!(prepared, generic);
-    prepared
+    run_all_paths(timeline, time_ms, env_override)
 }
 
 #[test]
@@ -257,7 +234,7 @@ fn opaque_modifier_calls_keep_environment_visible() {
 }
 
 #[test]
-fn scalar_assignments_keep_the_straight_line_fast_path() {
+fn straight_line_scalar_assignments_compile_to_prepared_fast_path() {
     let timeline = build(
         r#"
 #0s
@@ -269,10 +246,247 @@ fn scalar_assignments_keep_the_straight_line_fast_path() {
 "#,
         Default::default(),
     );
-    assert!(timeline.prepared_modifiers.is_none());
+    let plan = timeline.prepared_modifiers.as_ref().expect("straight-line plan prepared");
+    assert_eq!(plan.locals.names, ["angle"]);
+    assert!(matches!(plan.statements[0], Statement::StoreLocal(0, _)));
+    assert!(matches!(plan.statements[1], Statement::FastAssign(_)));
     let values = run_both(&timeline, 1000, None);
     assert_eq!(
         values["marker"]["at"],
         Value::Vec2([100.0 + 2.0_f64.cos(), 75.0 + 2.0_f64.sin()])
     );
+}
+
+fn run_all_paths(
+    timeline: &Timeline,
+    time_ms: u64,
+    env_override: Option<(&str, Value)>,
+) -> ModifierOverrides {
+    let dims = SceneDimensions::default();
+    let program = &timeline.modifier_programs[0];
+    let mut prepared_legacy = ModifierOverrides::new();
+    let mut env = timeline.build_frame_env(time_ms, dims, &prepared_legacy);
+    if let Some((key, value)) = env_override {
+        env.set(key, value);
+    }
+    let mut generic_env = env.clone();
+    generic_env.numeric_closures = None;
+    let mut generic = ModifierOverrides::new();
+    super::super::exec::execute_with_geometry(
+        program,
+        &mut generic_env,
+        &mut generic,
+        Some(ModifierGeometry {
+            timeline,
+            time_ms,
+            dimensions: dims,
+        }),
+    )
+    .unwrap();
+
+    let mut typed_env = env.clone();
+    let mut typed = FrameOverrides::new();
+    timeline
+        .apply_modifier_program_into(program, time_ms, dims, &mut typed_env, &mut typed)
+        .unwrap();
+    let mut synced = ModifierOverrides::new();
+    typed.fill_legacy_map(&timeline.world, &mut synced);
+
+    timeline
+        .apply_modifier_program(program, time_ms, dims, &mut env, &mut prepared_legacy)
+        .unwrap();
+    assert_eq!(prepared_legacy, generic);
+    assert_eq!(synced, generic);
+    prepared_legacy
+}
+
+#[test]
+fn straight_line_always_programs_compile_and_match_generic_execution() {
+    let source = r#"
+#0s
+  orbiter: Ellipse, size: (64, 64), at: (820, 390)
+  pulse: Rect, size: (120, 120), at: (280, 390)
+  echo: Ellipse, size: (40, 40), at: pulse.at
+  always {
+    orbiter.at = (640 + 180 * cos(t), 390 + 120 * sin(t * 2))
+    pulse.size = if (t % 1.0) < 0.5 { (120, 120) } else { (180, 180) }
+    echo.size = (pulse.size.x / 3, pulse.size.x / 3)
+    echo.at = orbiter.at
+  }
+"#;
+    let timeline = build(source, Default::default());
+    let plan = timeline.prepared_modifiers.as_ref().expect("straight-line program compiled");
+    assert!(matches!(plan.statements[0], Statement::FastAssign(_)));
+    assert!(matches!(plan.statements[1], Statement::Assign(_)));
+    assert!(matches!(plan.statements[2], Statement::FastAssign(_)));
+    assert!(matches!(plan.statements[3], Statement::Assign(_)));
+
+    for time_ms in [0, 250, 500, 750, 1250] {
+        let values = run_all_paths(&timeline, time_ms, None);
+        let t = time_ms as f64 / 1000.0;
+        let expected_at = Value::Vec2([640.0 + 180.0 * t.cos(), 390.0 + 120.0 * (t * 2.0).sin()]);
+        let expected_pulse = if (t % 1.0) < 0.5 { 120.0 } else { 180.0 };
+        assert_eq!(values["orbiter"]["at"], expected_at);
+        assert_eq!(values["echo"]["at"], expected_at);
+        assert_eq!(values["pulse"]["size"], Value::Vec2([expected_pulse, expected_pulse]));
+        assert_eq!(
+            values["echo"]["size"],
+            Value::Vec2([expected_pulse / 3.0, expected_pulse / 3.0])
+        );
+    }
+
+    // Shadowing a standard builtin or actor root cleanly bypasses PreparedModifiers.
+    let shadowed_sin = Value::NativeFn(Arc::new(|args, _| match args {
+        [Value::Num(v)] => Ok(Value::Num(v + 0.5)),
+        _ => unreachable!(),
+    }));
+    let values = run_all_paths(&timeline, 500, Some(("sin", shadowed_sin)));
+    assert_eq!(values["orbiter"]["at"], Value::Vec2([640.0 + 180.0 * 0.5_f64.cos(), 570.0]));
+
+    let obj = Value::Object("Orbiter".into(), [("at".into(), Value::Vec2([0.0, 0.0]))].into());
+    let env = timeline.build_frame_env(500, SceneDimensions::default(), &Default::default());
+    assert!(plan.matches(&timeline.modifier_programs[0], &env));
+    let mut shadowed_env = env;
+    shadowed_env.set("orbiter", obj);
+    assert!(!plan.matches(&timeline.modifier_programs[0], &shadowed_env));
+}
+
+#[test]
+fn frame_overrides_o_dirty_clear_retains_capacity_and_matches_string_keys() {
+    let mut source = String::from("#0s\n");
+    for i in 0..60 {
+        source.push_str(&format!("  box{i}: Rect\n"));
+    }
+    let timeline = build(&source, Default::default());
+    let box0 = timeline.world.get_id("box0").unwrap();
+    let box59 = timeline.world.get_id("box59").unwrap();
+
+    // Cover PropertyIds < 64, 64..128, >= 128, non-registry keys, and extra targets.
+    let at_id = resolve_property_id("at").unwrap();
+    let size_id = resolve_property_id("size").unwrap();
+    let elevation_id = resolve_property_id("elevation").unwrap();
+    let view_id = resolve_property_id("view").unwrap();
+    assert!(at_id.0 < 64);
+    assert!((64..128).contains(&size_id.0));
+    assert!(elevation_id.0 >= 128 && view_id.0 >= 128);
+
+    let mut overrides = FrameOverrides::new();
+    overrides.ensure_entities(timeline.world.len());
+    overrides.set_by_id(box0, Some(at_id), "at", Value::Vec2([10.0, 20.0]));
+    overrides.set_by_id(box0, Some(size_id), "size", Value::Vec2([30.0, 40.0]));
+    overrides.set_by_id(box0, Some(elevation_id), "elevation", Value::Num(12.0));
+    overrides.set_by_id(box0, None, "view.azimuth_deg", Value::Num(35.0));
+    overrides.set_by_label(&timeline, "camera", "at", Value::Vec2([5.0, 6.0]));
+
+    assert!(overrides.has_entity(box0));
+    assert!(!overrides.has_entity(box59));
+    let ent0 = overrides.get_by_id(box0).unwrap();
+    assert_eq!(ent0.get_by_id(at_id), Some(&Value::Vec2([10.0, 20.0])));
+    assert_eq!(ent0.get_by_id(size_id), Some(&Value::Vec2([30.0, 40.0])));
+    assert_eq!(ent0.get_by_id(elevation_id), Some(&Value::Num(12.0)));
+    assert_eq!(ent0.get("at"), Some(&Value::Vec2([10.0, 20.0])));
+    assert_eq!(ent0.get("elevation"), Some(&Value::Num(12.0)));
+    assert_eq!(ent0.get("view.azimuth_deg"), Some(&Value::Num(35.0)));
+    assert_eq!(
+        overrides.get(&timeline.world, "box0").and_then(|t| t.get("size")),
+        Some(&Value::Vec2([30.0, 40.0]))
+    );
+    assert_eq!(
+        overrides.get(&timeline.world, "camera").and_then(|t| t.get("at")),
+        Some(&Value::Vec2([5.0, 6.0]))
+    );
+
+    let mut legacy = ModifierOverrides::new();
+    overrides.fill_legacy_map(&timeline.world, &mut legacy);
+    assert_eq!(legacy["box0"]["at"], Value::Vec2([10.0, 20.0]));
+    assert_eq!(legacy["box0"]["elevation"], Value::Num(12.0));
+    assert_eq!(legacy["box0"]["view.azimuth_deg"], Value::Num(35.0));
+    assert_eq!(legacy["camera"]["at"], Value::Vec2([5.0, 6.0]));
+
+    // Record steady-state buffer pointers / capacities and verify O(dirty) clear retains them.
+    let box0_cap_before = legacy["box0"].capacity();
+    let camera_cap_before = legacy["camera"].capacity();
+    let at_key_ptr = legacy["box0"].get_key_value("at").unwrap().0.as_ptr();
+    let outer_cap_before = legacy.capacity();
+
+    overrides.clear();
+    assert!(overrides.is_empty());
+    assert!(!overrides.has_entity(box0));
+
+    // Frame 2 with identical keys must keep all legacy map allocations and key pointers intact.
+    overrides.set_by_id(box0, Some(at_id), "at", Value::Vec2([11.0, 21.0]));
+    overrides.set_by_id(box0, Some(size_id), "size", Value::Vec2([31.0, 41.0]));
+    overrides.set_by_id(box0, Some(elevation_id), "elevation", Value::Num(13.0));
+    overrides.set_by_id(box0, None, "view.azimuth_deg", Value::Num(36.0));
+    overrides.set_by_label(&timeline, "camera", "at", Value::Vec2([7.0, 8.0]));
+    overrides.fill_legacy_map(&timeline.world, &mut legacy);
+
+    assert_eq!(legacy.capacity(), outer_cap_before);
+    assert_eq!(legacy["box0"].capacity(), box0_cap_before);
+    assert_eq!(legacy["camera"].capacity(), camera_cap_before);
+    assert_eq!(legacy["box0"].get_key_value("at").unwrap().0.as_ptr(), at_key_ptr);
+    assert_eq!(legacy["box0"]["at"], Value::Vec2([11.0, 21.0]));
+
+    // Frame 3 with fewer keys / targets must prune stale entries cleanly.
+    overrides.clear();
+    overrides.set_by_id(box0, Some(at_id), "at", Value::Vec2([12.0, 22.0]));
+    overrides.fill_legacy_map(&timeline.world, &mut legacy);
+    assert_eq!(legacy.len(), 1);
+    assert_eq!(legacy["box0"].len(), 1);
+    assert_eq!(legacy["box0"]["at"], Value::Vec2([12.0, 22.0]));
+    assert!(!legacy["box0"].contains_key("elevation"));
+    assert!(!legacy.contains_key("camera"));
+}
+
+#[test]
+fn evaluate_repeated_dynamic_frames_with_typed_overrides() {
+    let mut source = String::from(
+        "config { dynamic_layout: true }\n#0s\nrow: Row, at: (120, 300), gap: 8 {\n  box0: Rect, size: (50, 50)\n",
+    );
+    for i in 1..60 {
+        source.push_str(&format!("  box{i}: Rect, size: (50, 50)\n"));
+    }
+    source.push_str(
+        "}\nalways {\n  box0.size = (40 + 20 * sin(t), 50)\n  box0.at = (80 + 30 * sin(t * 3), 300)\n}\n",
+    );
+    let timeline = build(&source, Default::default());
+    let dims = SceneDimensions::default();
+    let p1 = timeline.evaluate_program_with_debug(
+        0.1,
+        dims,
+        crate::timeline::DebugRenderOptions::default(),
+        &mut None,
+    );
+    let b1 = p1.precise_bounds["box0"];
+
+    for i in 2..8 {
+        let p = timeline.evaluate_program_with_debug(
+            i as f64 * 0.1,
+            dims,
+            crate::timeline::DebugRenderOptions::default(),
+            &mut None,
+        );
+        let b = p.precise_bounds["box0"];
+        assert!(b.width() > 0.0 && b.height() == 50.0);
+        if i == 2 {
+            assert_ne!(b.x0, b1.x0);
+        }
+    }
+}
+
+#[test]
+fn space3d_view_subproperty_routes_to_entity_extra_in_prepared_program() {
+    let timeline = build(
+        r#"
+#0s
+  space: Space3D
+  always {
+    space.view.azimuth_deg = 25 + t * 10
+  }
+"#,
+        Default::default(),
+    );
+    assert!(timeline.prepared_modifiers.is_some());
+    let values = run_both(&timeline, 500, None);
+    assert_eq!(values["space"]["view.azimuth_deg"], Value::Num(30.0));
 }

@@ -81,7 +81,7 @@ impl Tube {
         &self,
         time: u64,
         env: &Environment,
-        overrides: Option<&std::collections::HashMap<String, Value>>,
+        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
         radius: f64,
         progress: f64,
     ) -> Result<Arc<SpatialMesh>, String> {

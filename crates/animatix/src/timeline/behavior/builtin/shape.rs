@@ -164,6 +164,121 @@ pub fn render_path(ctx: &RenderCtx) -> Option<Vec<VelloPath>> {
     )])
 }
 
+/// Fast direct-to-`Scene` evaluation for undecorated `Rect` / `RoundedRect` / `Ellipse`
+/// actors when `collect_items == false`, skipping `Vec<VelloPath>` and `Vec<RenderCommand>`
+/// allocations (and skipping `BezPath` + `Arc::new` completely for unrounded `Rect`s).
+pub(crate) fn try_evaluate_rect_or_ellipse_direct(
+    ctx: &EvaluateCtx,
+    kind: animatix_core::caps::ShapeKind,
+) -> Option<crate::timeline::caches::DirectShapeDraw> {
+    use crate::primitives::styling::{
+        analytic_shape_bounds, can_use_direct_shape_fast_path, sample_shape_style,
+    };
+    use crate::timeline::caches::{DirectShapeDraw, DirectShapeGeometry};
+    use kurbo::Shape as _;
+
+    if !matches!(
+        kind,
+        animatix_core::caps::ShapeKind::Rect | animatix_core::caps::ShapeKind::Ellipse
+    ) || !can_use_direct_shape_fast_path(ctx)
+    {
+        return None;
+    }
+    let world = ctx.world?;
+    let shape = ctx.shape?;
+    let epoch = world.shape_epoch();
+    let style = sample_shape_style(ctx.style, ctx.caps, ctx.time_ms, ctx.overrides);
+    let fill = if style.fill_opacity > 0.0 {
+        Some(peniko::Color::from_rgba8(
+            (style.color[0] * 255.0) as u8,
+            (style.color[1] * 255.0) as u8,
+            (style.color[2] * 255.0) as u8,
+            (style.color[3] * 255.0 * style.fill_opacity) as u8,
+        ))
+    } else {
+        None
+    };
+    let stroke = crate::timeline::shapes::shape_stroke(style.stroke_color, style.stroke_width);
+
+    match kind {
+        animatix_core::caps::ShapeKind::Rect => {
+            let half_size = resolve_half_size(
+                ctx.geometry.size.get(ctx.time_ms, DEFAULT_LAYOUT_HALF_SIZE),
+                ctx.overrides,
+            );
+            let mut corner_radius = shape.corner_radius.get(ctx.time_ms, 0.0);
+            let corner_radius_id =
+                crate::timeline::modifier_runtime::ir::hot_property_ids().corner_radius;
+            if let Some(overrides) = ctx.overrides
+                && let Some(Value::Num(radius)) =
+                    overrides.get_by_id(corner_radius_id, "corner_radius")
+            {
+                corner_radius = *radius as f32;
+            }
+            let state = RectState {
+                size: half_size,
+                corner_radius,
+            };
+            let (x0, y0) = (-(state.size[0] as f64), -(state.size[1] as f64));
+            let (x1, y1) = (state.size[0] as f64, state.size[1] as f64);
+            let rect = kurbo::Rect::new(x0, y0, x1, y1);
+            let local_bounds = world.memoize_direct_shape_bounds(
+                ctx.id,
+                epoch,
+                &VectorShapeState::Rect(state),
+                || rect,
+            );
+            let geometry = if corner_radius > 0.0 {
+                let rounded = KurboShape::rounded_rect(x0, y0, x1, y1, corner_radius as f64);
+                DirectShapeGeometry::Path(shape.shape_path_memoized(&rounded))
+            } else {
+                DirectShapeGeometry::Rect(rect)
+            };
+            Some(DirectShapeDraw {
+                geometry,
+                local_bounds,
+                fill,
+                stroke,
+            })
+        },
+        animatix_core::caps::ShapeKind::Ellipse => {
+            let half_size = resolve_half_size(
+                ctx.geometry.size.get(ctx.time_ms, DEFAULT_LAYOUT_HALF_SIZE),
+                ctx.overrides,
+            );
+            let arc_angles = shape.arc_angles.get(ctx.time_ms, [0.0, 0.0]);
+            let rot = ctx.geometry.rotation.get(ctx.time_ms, 0.0);
+            let mut state = EllipseState {
+                size: half_size,
+                arc_angles,
+                rotation: if rot != 0.0 { rot } else { 0.0 },
+            };
+            if let Some(overrides) = ctx.overrides
+                && let Some(Value::Num(r)) = overrides.get("rotation")
+            {
+                state.rotation = *r as f32;
+            }
+            let kurbo_shape = KurboShape::Ellipse {
+                center: kurbo::Point::new(0.0, 0.0),
+                radii: kurbo::Vec2::new(state.size[0] as f64, state.size[1] as f64),
+                rotation: state.rotation as f64,
+            };
+            let path = shape.shape_path_memoized(&kurbo_shape);
+            let wrapped = VectorShapeState::Ellipse(state);
+            let local_bounds = world.memoize_direct_shape_bounds(ctx.id, epoch, &wrapped, || {
+                analytic_shape_bounds(&wrapped).unwrap_or_else(|| path.bounding_box())
+            });
+            Some(DirectShapeDraw {
+                geometry: DirectShapeGeometry::Path(path),
+                local_bounds,
+                fill,
+                stroke,
+            })
+        },
+        _ => None,
+    }
+}
+
 // ── Evaluate functions ───────────────────────────────────────────────────────
 
 /// Evaluate draw commands for a `Rect` actor.
@@ -181,7 +296,10 @@ pub fn evaluate_rect(
     };
 
     if let Some(overrides) = ctx.overrides
-        && let Some(Value::Num(radius)) = overrides.get("corner_radius")
+        && let Some(Value::Num(radius)) = overrides.get_by_id(
+            crate::timeline::modifier_runtime::ir::hot_property_ids().corner_radius,
+            "corner_radius",
+        )
     {
         state.corner_radius = *radius as f32;
     }

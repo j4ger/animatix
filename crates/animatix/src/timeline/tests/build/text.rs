@@ -197,7 +197,7 @@ always {
             height: 480,
         },
         background_color: [0.0; 4],
-        overrides: Some(&overrides),
+        overrides: Some(crate::timeline::modifier_runtime::ir::NodeOverrides::from_map(&overrides)),
         vector_paths: &[],
         asset_cache: &asset_cache,
         target_resolver: None,

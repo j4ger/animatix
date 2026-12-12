@@ -26,7 +26,7 @@ impl Timeline {
         id: EntityId,
         scene_dimensions: SceneDimensions,
         time_ms: u64,
-        overrides: Option<&std::collections::HashMap<String, crate::timeline::Value>>,
+        overrides: Option<crate::timeline::modifier_runtime::ir::NodeOverrides<'_>>,
     ) -> Option<Option<crate::timeline::effects::EffectRegion>> {
         let value = self.world.read_property_value(
             id,
@@ -41,7 +41,7 @@ impl Timeline {
             return None;
         }
         let rect = kurbo::Rect::new(x as f64, y as f64, (x + w) as f64, (y + h) as f64);
-        let camera = if self.camera_used.get() {
+        let camera = if self.is_camera_used() {
             let sample = self.camera.sample(time_ms, scene_dimensions, overrides);
             self.root_camera_affine(id, sample)
         } else {

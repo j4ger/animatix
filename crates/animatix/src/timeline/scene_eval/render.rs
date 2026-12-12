@@ -47,40 +47,32 @@ impl Timeline {
     /// This is only safe when the filter is the last child in every ancestor container
     /// (nothing renders after the filter in the scene graph).
     pub(crate) fn can_post_composite_filter(&self, node_id: EntityId) -> bool {
-        let Some(label) = self.world.label(node_id) else {
-            return false;
-        };
-        let Some(path) = self.find_path_to_actor(label) else {
-            return false;
-        };
-
-        if path.is_empty() {
+        if !self.world.exists(node_id) {
             return false;
         }
-
+        // Walk upward via `hierarchy.parent` with zero heap allocations.
         // Count roots as siblings too: a later root would paint under the post-render blit.
-        for i in 0..path.len() {
-            let id = match self.world.get_id(&path[i]) {
-                Some(id) => id,
-                None => return false,
-            };
-
-            if i == 0 {
-                if self.world.root_entities().last() != Some(&id) {
-                    return false;
-                }
-                continue;
+        let mut current = node_id;
+        let max_depth = self.world.tracks.len();
+        let mut steps = 0usize;
+        loop {
+            steps += 1;
+            if steps > max_depth {
+                return false;
             }
-
-            let Some(parent_id) = self.world.get_id(&path[i - 1]) else {
-                return false;
-            };
-            if self.world.hierarchy(parent_id).children.last() != Some(&id) {
-                return false;
+            match self.world.hierarchy(current).parent {
+                Some(parent_id) => {
+                    if self.world.hierarchy(parent_id).children.last() != Some(&current) {
+                        return false;
+                    }
+                    current = parent_id;
+                },
+                None => {
+                    return *self.world.is_root.get(current)
+                        && self.world.root_entities().last() == Some(&current);
+                },
             }
         }
-
-        true
     }
 
     pub(crate) fn evaluate_node_by_id(
@@ -291,7 +283,7 @@ impl Timeline {
     /// Tight clips require matching coordinate spaces (no camera and an identity
     /// parent transform) and no enclosing or nested clip/effect scopes.
     fn blend_bounds_are_safe(&self, node_id: EntityId, parent_transform: kurbo::Affine) -> bool {
-        if self.camera_used.get() {
+        if self.is_camera_used() {
             return false;
         }
         let coeffs = parent_transform.as_coeffs();
@@ -418,7 +410,7 @@ impl Timeline {
     fn track_blend_mode(&self, id: EntityId, time_ms: u64) -> Option<peniko::Mix> {
         use crate::timeline::TrackAccessor;
 
-        if !self.blend_used.get() {
+        if !self.is_blend_used() {
             return None;
         }
         // Borrow the absent-track default instead of allocating it per node.
@@ -522,7 +514,7 @@ impl Timeline {
             return (parent_transform, parent_opacity);
         }
 
-        let node_overrides = overrides.get(node_label);
+        let node_overrides = overrides.get_by_id(&self.world, node_id);
 
         let layout_pos = if self.dynamic_layout {
             layout_positions.get_by_id(node_id).copied()
@@ -538,7 +530,7 @@ impl Timeline {
             parent_transform,
             scene_dimensions,
             layout_pos,
-            Some(overrides),
+            overrides,
         );
         let half_size = node_transform.half_size;
         let opacity = node_transform.opacity;
@@ -564,7 +556,14 @@ impl Timeline {
                 && !matches!(self.world.caps(node_id).shape, Some(crate::timeline::ShapeKind::Line | crate::timeline::ShapeKind::Arrow))
                 && !self.eval_caches.capturing_subtree.get()
                 && !self.world.snapshots.contains(node_id)
-                && !node_overrides.is_some_and(|values| values.contains_key("commands"))
+                && !node_overrides.is_some_and(|values| {
+                    values
+                        .get_by_id(
+                            crate::timeline::modifier_runtime::ir::hot_property_ids().commands,
+                            "commands",
+                        )
+                        .is_some()
+                })
                 && (!self.world.caps(node_id).is_plot_curve()
                     || (program_items.is_none()
                         && self.cartesian_ink_outside_viewport(node_id, local_transform, frame))))
@@ -572,13 +571,23 @@ impl Timeline {
             return (local_transform, opacity);
         }
 
-        let vector_paths = self.evaluate_node_vector_paths(
-            node_id,
-            time_ms,
-            scene_dimensions,
-            overrides,
-            frame_env,
-        );
+        let needs_vector_paths =
+            self.world.shape(node_id).is_some_and(|shape| shape.vector_paths.is_some())
+                || !self.world.bar_data_transitions(node_id).is_empty()
+                || self.world.procedural_plot(node_id).is_some();
+        let evaluated_paths;
+        let vector_paths: &[VelloPath] = if needs_vector_paths {
+            evaluated_paths = self.evaluate_node_vector_paths(
+                node_id,
+                time_ms,
+                scene_dimensions,
+                overrides,
+                frame_env,
+            );
+            &evaluated_paths
+        } else {
+            &[]
+        };
         let primitive_dispatch = self.evaluate_behavior_commands(
             node_id,
             node_label,
@@ -587,7 +596,7 @@ impl Timeline {
             opacity,
             half_size,
             node_overrides,
-            &vector_paths,
+            vector_paths,
         );
         if let Some(commands) = primitive_dispatch {
             self.draw_node_commands(
@@ -599,7 +608,7 @@ impl Timeline {
                 opacity,
                 frame.paint_omissions.contains(&node_label),
                 half_size,
-                &vector_paths,
+                vector_paths,
                 commands,
                 scene,
                 hit_regions,
@@ -628,7 +637,7 @@ impl Timeline {
         child_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Option<kurbo::BezPath> {
         let path = self.local_clip_path(child_id, time_ms, scene_dimensions, overrides);
         // Place the (origin-centered) clip geometry with the child's fully
@@ -641,7 +650,7 @@ impl Timeline {
             kurbo::Affine::IDENTITY,
             scene_dimensions,
             None,
-            Some(overrides),
+            overrides,
         );
         path.map(|mut path| {
             path.apply_affine(node.local_transform);
@@ -654,7 +663,7 @@ impl Timeline {
         child_id: EntityId,
         time_ms: u64,
         scene_dimensions: SceneDimensions,
-        overrides: &std::collections::HashMap<String, std::collections::HashMap<String, Value>>,
+        overrides: crate::timeline::modifier_runtime::ir::FrameOverridesRef<'_>,
     ) -> Option<kurbo::BezPath> {
         let def = self.behavior_for_node(child_id, time_ms)?;
         if !def.caps.is_shape {
@@ -676,7 +685,7 @@ impl Timeline {
             opacity: 1.0,
             scene_dimensions,
             background_color: self.eval_caches.background_color.get(),
-            overrides: overrides.get(self.world.label(child_id).unwrap_or("")),
+            overrides: overrides.get_by_id(&self.world, child_id),
             vector_paths: &vector_paths,
             asset_cache: &self.asset_cache,
             target_resolver: Some(self),
@@ -792,8 +801,7 @@ impl Timeline {
             },
             animatix_core::caps::ChildProcessingKind::Generic => {
                 if !caps.plot_geometry || !self.render_bar_captions(&mut ctx) {
-                    let children: Vec<EntityId> = self.world.hierarchy(node_id).children.to_vec();
-                    ctx.render_children_ids(&children);
+                    ctx.render_children_ids(&self.world.hierarchy(node_id).children);
                 }
             },
         }

@@ -467,7 +467,7 @@ fn collect_actors_from_timeline(
             .fold(0.0f32, f32::max);
         out.push(ActorFact {
             scene: scene.to_string(),
-            label: label.clone(),
+            label: label.to_string(),
             source_line: world.decl_span(id).map(|span| span.start_line),
             parent,
             ancestors,
@@ -857,7 +857,7 @@ fn collect_redundant_from_timeline(
                 {
                     out.push(RedundantKeyframeFact {
                         scene: scene.to_string(),
-                        label: label.clone(),
+                        label: label.to_string(),
                         property: property.to_string(),
                         previous_time_s: t0 as f64 / 1000.0,
                         time_s: t1 as f64 / 1000.0,

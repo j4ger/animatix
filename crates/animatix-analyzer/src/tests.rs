@@ -98,8 +98,8 @@ card.frost.radius = 6
     }
     let symbols = analyzer.symbols();
     assert!(symbols.is_effect_type("BackdropBlur"));
-    assert!(symbols.properties["BackdropBlur"].contains(&"radius".to_string()));
-    assert!(symbols.properties["BackdropColorGrade"].contains(&"contrast".to_string()));
+    assert!(symbols.has_property("BackdropBlur", "radius"));
+    assert!(symbols.has_property("BackdropColorGrade", "contrast"));
 }
 
 #[test]
@@ -155,10 +155,11 @@ type = "Num"
     .expect("parse manifest");
     let analyzer = Analyzer::new(source).with_extension_manifest(manifest);
 
-    assert!(analyzer.symbols().types.contains("Gauge"));
-    assert!(analyzer.symbols().properties.get("Gauge").is_some_and(|props| {
-        props.contains(&"level".to_string()) && props.contains(&"opacity".to_string())
-    }));
+    assert!(analyzer.symbols().has_type("Gauge"));
+    assert!(
+        analyzer.symbols().has_property("Gauge", "level")
+            && analyzer.symbols().has_property("Gauge", "opacity")
+    );
     assert_eq!(
         count_for_code(&analyzer, "unknown-type"),
         0,
@@ -346,10 +347,74 @@ fn large_source_spans_are_correct_and_rebuild_once() {
     assert_eq!((span.start_line, span.start_col), (501, 1));
     assert_eq!((span.end_line, span.end_col), (501, 5));
 
-    // A one-character edit still rebuilds exactly once with a fresh index.
-    analyzer.update(&(source + "// eof\n"));
+    // A trailing comment edit takes the comment/whitespace fast path (no rebuild).
+    analyzer.update(&(source.clone() + "// eof\n"));
+    assert_eq!(analyzer.rebuild_count(), 1);
+    assert_eq!(analyzer.symbols().labels["last"].span.unwrap().start_line, 501);
+
+    // A semantic edit rebuilds exactly once with a fresh index.
+    analyzer.update(&(source + "extra: Rect, size: (10, 10)\n"));
     assert_eq!(analyzer.rebuild_count(), 2);
     assert_eq!(analyzer.symbols().labels["last"].span.unwrap().start_line, 501);
+    assert_eq!(analyzer.symbols().labels["extra"].span.unwrap().start_line, 502);
+}
+
+#[test]
+fn update_fast_path_handles_comments_lint_directives_and_type_errors() {
+    let base = "title: Text, content: \"Hello\", font_size: 24\n";
+    let mut analyzer = Analyzer::new(base);
+    assert_eq!(analyzer.rebuild_count(), 1);
+    assert!(messages_for_code(&analyzer, "type-mismatch").is_empty());
+
+    // 1. Trailing comment and whitespace edits skip AST re-parse and symbol rebuild.
+    let with_comment = format!("{base}// trailing note\n   \n");
+    analyzer.update(&with_comment);
+    assert_eq!(
+        analyzer.rebuild_count(),
+        1,
+        "trailing comment/whitespace edit should skip rebuild"
+    );
+    assert_eq!(analyzer.source(), with_comment);
+    assert!(analyzer.tokens.iter().any(|t| matches!(
+        &t.kind,
+        animatix_syntax::token::TokenKind::Comment(text) if text == " trailing note"
+    )));
+
+    // 2. Adding a `// lint-disable` directive must rebuild and suppress the warning.
+    let with_unused = format!("{base}let unused_val = 1\n");
+    analyzer.update(&with_unused);
+    assert_eq!(analyzer.rebuild_count(), 2);
+    assert!(
+        !messages_for_code(&analyzer, "unused-label").is_empty(),
+        "expected unused-label warning before lint-disable"
+    );
+
+    let with_lint_disable = format!("{with_unused}// lint-disable: unused-label\n");
+    analyzer.update(&with_lint_disable);
+    assert_eq!(analyzer.rebuild_count(), 3, "lint-disable comment must trigger a rebuild");
+    assert!(
+        messages_for_code(&analyzer, "unused-label").is_empty(),
+        "lint-disable directive should suppress unused-label warning"
+    );
+
+    // 3. Adding a narration comment (`/// ...`) must rebuild.
+    let with_narration = format!("{with_lint_disable}/// narrated cue\n");
+    analyzer.update(&with_narration);
+    assert_eq!(analyzer.rebuild_count(), 4, "narration comment must trigger a rebuild");
+
+    // 4. Introducing a type error must rebuild and report the type mismatch.
+    let with_type_err = "title: Text, content: \"Hello\", font_size: \"oops\"\n";
+    analyzer.update(with_type_err);
+    assert_eq!(analyzer.rebuild_count(), 5);
+    assert!(
+        !messages_for_code(&analyzer, "type-mismatch").is_empty(),
+        "expected type-mismatch diagnostic after introducing type error"
+    );
+
+    // Fixing the type error clears the diagnostic.
+    analyzer.update(base);
+    assert_eq!(analyzer.rebuild_count(), 6);
+    assert!(messages_for_code(&analyzer, "type-mismatch").is_empty());
 }
 
 #[test]
@@ -563,9 +628,9 @@ fn hover_on_type_returns_type_documentation() {
 fn builtin_timeline_functions_are_in_the_catalog() {
     let analyzer = Analyzer::new(TITLE_SOURCE);
     let symbols = analyzer.symbols();
-    assert!(symbols.functions.contains("fade_in"));
-    assert!(symbols.functions.contains("move"));
-    assert!(symbols.functions.contains("rotate"));
+    assert!(symbols.has_function("fade_in"));
+    assert!(symbols.has_function("move"));
+    assert!(symbols.has_function("rotate"));
 }
 
 #[test]

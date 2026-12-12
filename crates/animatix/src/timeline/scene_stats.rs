@@ -311,7 +311,7 @@ fn eligible_stat_tracks(
             {
                 return false;
             }
-            if modifier_excluded_targets.contains(label.as_str()) {
+            if modifier_excluded_targets.contains(*label) {
                 return false;
             }
             true
@@ -360,9 +360,9 @@ pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
     let mut raw_cast = Vec::with_capacity(p_count);
 
     let dimensions = timeline.canvas_dimensions();
-    let overrides = Default::default();
+    let overrides = crate::timeline::modifier_runtime::ir::FrameOverridesRef::Empty;
     let projected = |id, t| {
-        let frame = Timeline::point_query_frame(t, dimensions, &overrides);
+        let frame = Timeline::point_query_frame(t, dimensions, overrides);
         timeline.actor_point_geometry(id, &frame, false).map(|(bounds, _)| bounds)
     };
     for k in 0..p_count {
@@ -386,7 +386,7 @@ pub(crate) fn bake_scene_stats(timeline: &mut Timeline) {
             let geometry = timeline.world.geometry(*id);
             let opacity = sample_opacity(
                 timeline.world.style(*id),
-                timeline.world.meta.get(*id).is_some_and(|m| m.hidden_by_default),
+                timeline.world.meta(*id).hidden_by_default,
                 timeline
                     .world
                     .label(*id)

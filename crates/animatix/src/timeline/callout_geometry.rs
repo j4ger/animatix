@@ -94,7 +94,11 @@ impl FrameTargetResolver<'_, '_> {
                 }
             }
         }
-        let frame = Timeline::point_query_frame(ms, dims, &overrides);
+        let frame = Timeline::point_query_frame(
+            ms,
+            dims,
+            crate::timeline::modifier_runtime::ir::FrameOverridesRef::from(&overrides),
+        );
         read(&frame)
     }
 }
