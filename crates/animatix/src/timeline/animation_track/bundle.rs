@@ -50,25 +50,50 @@ impl<T> TrackSlot<T> for Option<Box<PropertyTrack<T>>> {
 }
 
 /// Timestamp of the last keyframe in a slot, if it has one.
+#[inline]
 pub(crate) fn slot_max_keyframe_time<T: Interpolate, S: TrackSlot<T>>(slot: &S) -> Option<u64> {
-    slot.track().and_then(|track| track.last_keyframe_time())
+    track_max_keyframe_time(slot.track())
+}
+
+/// Core of [`slot_max_keyframe_time`] over an optional concrete track, emitted
+/// once per value type rather than once per inline/boxed slot storage.
+fn track_max_keyframe_time<T: Interpolate>(track: Option<&PropertyTrack<T>>) -> Option<u64> {
+    track.and_then(|track| track.last_keyframe_time())
 }
 
 /// Whether a slot's track can change value over time.
+#[inline]
 pub(crate) fn slot_has_animated_keyframes<T: Interpolate, S: TrackSlot<T>>(slot: &S) -> bool {
-    slot.track().is_some_and(|track| !track.is_effectively_static())
+    track_has_animated_keyframes(slot.track())
+}
+
+/// Core of [`slot_has_animated_keyframes`], emitted once per value type.
+fn track_has_animated_keyframes<T: Interpolate>(track: Option<&PropertyTrack<T>>) -> bool {
+    track.is_some_and(|track| !track.is_effectively_static())
 }
 
 /// Collapse a slot's track in place, when present.
+#[inline]
 pub(crate) fn collapse_slot<T: Interpolate, S: TrackSlot<T>>(slot: &mut S, time_ms: u64) {
-    if let Some(track) = slot.track_mut() {
+    collapse_track_slot(slot.track_mut(), time_ms);
+}
+
+/// Core of [`collapse_slot`], emitted once per value type.
+fn collapse_track_slot<T: Interpolate>(track: Option<&mut PropertyTrack<T>>, time_ms: u64) {
+    if let Some(track) = track {
         collapse_property_track(track, time_ms);
     }
 }
 
 /// Keyframe timestamps in a slot, empty when the track is absent.
+#[inline]
 pub(crate) fn lane_times<T, S: TrackSlot<T>>(slot: &S) -> Vec<u64> {
-    slot.track()
+    track_lane_times(slot.track())
+}
+
+/// Core of [`lane_times`], emitted once per value type.
+fn track_lane_times<T>(track: Option<&PropertyTrack<T>>) -> Vec<u64> {
+    track
         .map(|track| track.keyframes_raw().keys().copied().collect())
         .unwrap_or_default()
 }

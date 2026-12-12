@@ -188,7 +188,7 @@ fn test_evaluate_object_field_access() {
     let mut fields = HashMap::new();
     fields.insert("x".to_string(), Value::Num(10.0));
     fields.insert("y".to_string(), Value::Num(20.0));
-    env.set("point", Value::Object("Point".to_string(), fields));
+    env.set("point", Value::Object("Point".to_string(), fields.into()));
 
     let expr = Expr::Field(Box::new(Expr::Ident("point".to_string())), "x".to_string());
 
@@ -205,7 +205,7 @@ fn object_fields_only_accept_parentheses_when_callable() {
         "compute".into(),
         Value::Closure(vec![], compiled_body(Expr::Num(20.)), CapturedEnv::default()),
     );
-    env.set("point", Value::Object("Point".into(), fields));
+    env.set("point", Value::Object("Point".into(), fields.into()));
 
     let call = |name: &str| {
         Expr::Call(
@@ -226,7 +226,7 @@ fn object_fields_only_accept_parentheses_when_callable() {
 fn test_evaluate_object_field_missing() {
     let mut env = Environment::new();
     let fields = HashMap::new();
-    env.set("point", Value::Object("Point".to_string(), fields));
+    env.set("point", Value::Object("Point".to_string(), fields.into()));
 
     let expr = Expr::Field(Box::new(Expr::Ident("point".to_string())), "z".to_string());
 
@@ -877,7 +877,7 @@ fn test_object_field_read_via_path_walk() {
     let mut fields = std::collections::HashMap::new();
     fields.insert("x".to_string(), Value::Num(10.0));
     fields.insert("y".to_string(), Value::Num(20.0));
-    env.set("p", Value::Object("Point".to_string(), fields));
+    env.set("p", Value::Object("Point".to_string(), fields.into()));
 
     // Read p.x via path walk (no dotted sub-key in env)
     let expr = Expr::Path(vec!["p".to_string(), "x".to_string()]);
@@ -895,7 +895,7 @@ fn test_object_field_read_nonexistent_field() {
     let mut env = Environment::new();
     let mut fields = std::collections::HashMap::new();
     fields.insert("x".to_string(), Value::Num(10.0));
-    env.set("p", Value::Object("Point".to_string(), fields));
+    env.set("p", Value::Object("Point".to_string(), fields.into()));
 
     // Read p.z — field doesn't exist
     let expr = Expr::Path(vec!["p".to_string(), "z".to_string()]);

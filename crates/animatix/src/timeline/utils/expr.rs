@@ -1,6 +1,8 @@
 //! Expression evaluation: the evaluation cache, expression hashing, and the
 //! call/closure/method dispatch used by the IR VM.
 
+mod construct;
+use construct::eval_construct_direct;
 mod registered;
 use registered::resolve_registered_callback;
 
@@ -289,6 +291,14 @@ pub(crate) fn evaluate_expr_with_points(
     env: &Environment,
     points: Option<GeometryLookup<'_>>,
 ) -> Result<Value, EvalError> {
+    // Constant-like constructed values (`Colorscheme { ... }`, `Point { ... }`)
+    // are cheap to build field by field. Skip hashing and the IR cache/VM when
+    // every field is a literal, identifier, or nested construct.
+    if points.is_none()
+        && let Some(result) = eval_construct_direct(expr, env)
+    {
+        return result;
+    }
     // Fast path: trivial expressions and disabled caches (e.g., inside tight
     // plot sampling loops) evaluate directly — a cache round-trip would cost
     // more than the evaluation itself.

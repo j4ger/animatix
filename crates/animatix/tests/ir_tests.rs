@@ -481,7 +481,8 @@ fn ir_supports_runtime_object_field_writes() {
                 HashMap::from([
                     ("x".to_string(), Value::Num(10.0)),
                     ("y".to_string(), Value::Num(20.0)),
-                ]),
+                ])
+                .into(),
             ),
         );
         env
@@ -505,9 +506,11 @@ fn ir_supports_nested_object_field_writes() {
                         HashMap::from([
                             ("b".to_string(), Value::Num(10.0)),
                             ("c".to_string(), Value::Num(20.0)),
-                        ]),
+                        ])
+                        .into(),
                     ),
-                )]),
+                )])
+                .into(),
             ),
         );
         env

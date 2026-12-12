@@ -50,7 +50,8 @@ pub(super) fn remap_value(
             fields
                 .iter()
                 .map(|(name, value)| (name.clone(), remap_value(value, plan_id, mount_id, labels)))
-                .collect(),
+                .collect::<HashMap<_, _>>()
+                .into(),
         ),
         other => other.clone(),
     }

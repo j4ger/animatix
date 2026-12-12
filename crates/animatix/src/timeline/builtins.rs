@@ -87,45 +87,34 @@ fn hsl_to_rgb(h: f64, s: f64, l: f64) -> [f64; 3] {
     ]
 }
 
-macro_rules! register_num1 {
-    ($env:expr, $name:literal, $f:expr) => {
-        $env.set(
-            $name,
-            Value::NativeFn(Arc::new(|args, _env| {
-                expect_arg_count($name, args, 1)?;
-                Ok(Value::Num($f(expect_num($name, &args[0])?)))
-            })),
-        );
-    };
+type Num1Fn = fn(f64) -> f64;
+type Num2Fn = fn(f64, f64) -> f64;
+type Num3Fn = fn(f64, f64, f64) -> f64;
+
+fn make_num1(name: &'static str, function: Num1Fn) -> Value {
+    Value::NativeFn(Arc::new(move |args, _env| {
+        expect_arg_count(name, args, 1)?;
+        Ok(Value::Num(function(expect_num(name, &args[0])?)))
+    }))
 }
 
-macro_rules! register_num2 {
-    ($env:expr, $name:literal, $f:expr) => {
-        $env.set(
-            $name,
-            Value::NativeFn(Arc::new(|args, _env| {
-                expect_arg_count($name, args, 2)?;
-                let a = expect_num($name, &args[0])?;
-                let b = expect_num($name, &args[1])?;
-                Ok(Value::Num($f(a, b)))
-            })),
-        );
-    };
+fn make_num2(name: &'static str, function: Num2Fn) -> Value {
+    Value::NativeFn(Arc::new(move |args, _env| {
+        expect_arg_count(name, args, 2)?;
+        let a = expect_num(name, &args[0])?;
+        let b = expect_num(name, &args[1])?;
+        Ok(Value::Num(function(a, b)))
+    }))
 }
 
-macro_rules! register_num3 {
-    ($env:expr, $name:literal, $f:expr) => {
-        $env.set(
-            $name,
-            Value::NativeFn(Arc::new(|args, _env| {
-                expect_arg_count($name, args, 3)?;
-                let a = expect_num($name, &args[0])?;
-                let b = expect_num($name, &args[1])?;
-                let c = expect_num($name, &args[2])?;
-                Ok(Value::Num($f(a, b, c)))
-            })),
-        );
-    };
+fn make_num3(name: &'static str, function: Num3Fn) -> Value {
+    Value::NativeFn(Arc::new(move |args, _env| {
+        expect_arg_count(name, args, 3)?;
+        let a = expect_num(name, &args[0])?;
+        let b = expect_num(name, &args[1])?;
+        let c = expect_num(name, &args[2])?;
+        Ok(Value::Num(function(a, b, c)))
+    }))
 }
 
 /// Deterministic splitmix64 hash — the base for every seeded stochastic
@@ -291,7 +280,6 @@ pub fn load_standard_library(env: &mut Environment) {
 fn populate_standard_library(env: &mut Environment) {
     register_constants(env);
     register_numeric_fns(env);
-    register_easing_fns(env);
     register_interpolation_fns(env);
     register_random_fn(env);
     collections::register(env);
@@ -386,42 +374,177 @@ fn register_constants(env: &mut Environment) {
 
 /// Elementary and numeric-combinator functions (`sin`, `min`, `clamp`, `lerp`, …).
 fn register_numeric_fns(env: &mut Environment) {
-    register_num1!(env, "sin", f64::sin);
-    register_num1!(env, "cos", f64::cos);
-    register_num1!(env, "tan", f64::tan);
-    register_num1!(env, "asin", f64::asin);
-    register_num1!(env, "acos", f64::acos);
-    register_num1!(env, "atan", f64::atan);
-    register_num1!(env, "abs", f64::abs);
-    register_num1!(env, "floor", f64::floor);
-    register_num1!(env, "ceil", f64::ceil);
-    register_num1!(env, "round", f64::round);
-    register_num1!(env, "sqrt", f64::sqrt);
-    register_num1!(env, "exp", f64::exp);
-    register_num1!(env, "ln", f64::ln);
-    register_num1!(env, "log10", f64::log10);
-    register_num1!(env, "signum", f64::signum);
-    register_num1!(env, "fract", f64::fract);
-    register_num1!(env, "deg_to_rad", |n| n * std::f64::consts::PI / 180.0);
-    register_num1!(env, "rad_to_deg", |n| n * 180.0 / std::f64::consts::PI);
-    register_num1!(env, "deg", |n| n * std::f64::consts::PI / 180.0);
-    register_num1!(env, "rad", |n| n * 180.0 / std::f64::consts::PI);
-
-    register_num2!(env, "min", f64::min);
-    register_num2!(env, "max", f64::max);
-    register_num2!(env, "pow", f64::powf);
-    register_num2!(env, "atan2", f64::atan2);
-    register_num2!(env, "hypot", f64::hypot);
-    register_num2!(env, "rem", |a, b| a % b);
-    register_num2!(env, "step", |edge, x| if x < edge { 0.0 } else { 1.0 });
-
-    register_num3!(env, "clamp", |val: f64, min: f64, max: f64| val.clamp(min, max));
-    register_num3!(env, "smoothstep", |edge0: f64, edge1: f64, x: f64| {
-        let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-        t * t * (3.0 - 2.0 * t)
-    });
-    register_num3!(env, "lerp", |start, end, t| start + (end - start) * t);
+    for &(name, function) in NUM1_FUNCTIONS {
+        env.set(name, make_num1(name, function));
+    }
+    for &(name, function) in NUM2_FUNCTIONS {
+        env.set(name, make_num2(name, function));
+    }
+    for &(name, function) in NUM3_FUNCTIONS {
+        env.set(name, make_num3(name, function));
+    }
     env.set("linear_progress", Value::NativeFn(Arc::new(|args, _env| linear_progress(args))));
+}
+
+const NUM1_FUNCTIONS: &[(&str, Num1Fn)] = &[
+    ("sin", f64::sin),
+    ("cos", f64::cos),
+    ("tan", f64::tan),
+    ("asin", f64::asin),
+    ("acos", f64::acos),
+    ("atan", f64::atan),
+    ("abs", f64::abs),
+    ("floor", f64::floor),
+    ("ceil", f64::ceil),
+    ("round", f64::round),
+    ("sqrt", f64::sqrt),
+    ("exp", f64::exp),
+    ("ln", f64::ln),
+    ("log10", f64::log10),
+    ("signum", f64::signum),
+    ("fract", f64::fract),
+    ("deg_to_rad", deg_to_rad),
+    ("rad_to_deg", rad_to_deg),
+    ("deg", deg_to_rad),
+    ("rad", rad_to_deg),
+    ("ease_linear", ease_linear),
+    ("ease_in", ease_in),
+    ("ease_out", ease_out),
+    ("ease_in_out", ease_in_out),
+    ("bounce_in", bounce_in),
+    ("elastic", elastic),
+    ("back", back),
+    ("expo", expo),
+    ("expo_out", expo_out),
+    ("expo_in_out", expo_in_out),
+    ("spring_curve", spring_curve),
+    ("noise", noise),
+];
+
+const NUM2_FUNCTIONS: &[(&str, Num2Fn)] = &[
+    ("min", f64::min),
+    ("max", f64::max),
+    ("pow", f64::powf),
+    ("atan2", f64::atan2),
+    ("hypot", f64::hypot),
+    ("rem", rem),
+    ("step", step),
+    ("noise2", noise2),
+    ("seeded_noise", seeded_noise),
+    ("fbm", fbm1),
+];
+
+const NUM3_FUNCTIONS: &[(&str, Num3Fn)] = &[
+    ("clamp", clamp),
+    ("smoothstep", smoothstep),
+    ("lerp", lerp),
+    ("seeded_noise2", seeded_noise2),
+    ("seeded_fbm", seeded_fbm),
+];
+
+fn deg_to_rad(value: f64) -> f64 {
+    value * std::f64::consts::PI / 180.0
+}
+
+fn rad_to_deg(value: f64) -> f64 {
+    value * 180.0 / std::f64::consts::PI
+}
+
+fn rem(a: f64, b: f64) -> f64 {
+    a % b
+}
+
+fn step(edge: f64, x: f64) -> f64 {
+    if x < edge { 0.0 } else { 1.0 }
+}
+
+fn clamp(value: f64, min: f64, max: f64) -> f64 {
+    value.clamp(min, max)
+}
+
+fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn lerp(start: f64, end: f64, t: f64) -> f64 {
+    start + (end - start) * t
+}
+
+fn ease_linear(t: f64) -> f64 {
+    apply_easing(t as f32, Easing::Linear) as f64
+}
+
+fn ease_in(t: f64) -> f64 {
+    apply_easing(t as f32, Easing::EaseIn) as f64
+}
+
+fn ease_out(t: f64) -> f64 {
+    apply_easing(t as f32, Easing::EaseOut) as f64
+}
+
+fn ease_in_out(t: f64) -> f64 {
+    apply_easing(t as f32, Easing::EaseInOut) as f64
+}
+
+fn bounce_in(t: f64) -> f64 {
+    apply_easing(t as f32, Easing::Bounce) as f64
+}
+
+fn elastic(t: f64) -> f64 {
+    apply_easing(t as f32, Easing::Elastic) as f64
+}
+
+fn back(t: f64) -> f64 {
+    apply_easing(t as f32, Easing::Back) as f64
+}
+
+fn expo(t: f64) -> f64 {
+    apply_easing(t as f32, Easing::Expo) as f64
+}
+
+fn expo_out(t: f64) -> f64 {
+    apply_easing(t as f32, Easing::ExpoOut) as f64
+}
+
+fn expo_in_out(t: f64) -> f64 {
+    apply_easing(t as f32, Easing::ExpoInOut) as f64
+}
+
+fn spring_curve(t: f64) -> f64 {
+    apply_easing(
+        t as f32,
+        Easing::Spring {
+            damping: animatix_syntax::easing::DEFAULT_SPRING[0],
+            frequency: animatix_syntax::easing::DEFAULT_SPRING[1],
+        },
+    ) as f64
+}
+
+const DEFAULT_NOISE_SEED: u64 = 0x006e_6f69_7365;
+
+fn noise(x: f64) -> f64 {
+    value_noise(DEFAULT_NOISE_SEED, x, 0.0)
+}
+
+fn noise2(x: f64, y: f64) -> f64 {
+    value_noise(DEFAULT_NOISE_SEED, x, y)
+}
+
+fn seeded_noise(seed: f64, x: f64) -> f64 {
+    value_noise(seed.to_bits(), x, 0.0)
+}
+
+fn seeded_noise2(seed: f64, x: f64, y: f64) -> f64 {
+    value_noise(seed.to_bits(), x, y)
+}
+
+fn fbm1(x: f64, octaves: f64) -> f64 {
+    fbm(DEFAULT_NOISE_SEED, x, 0.0, octaves)
+}
+
+fn seeded_fbm(seed: f64, x: f64, octaves: f64) -> f64 {
+    fbm(seed.to_bits(), x, 0.0, octaves)
 }
 
 fn linear_progress(args: &[Value]) -> Result<Value, EvalError> {
@@ -442,29 +565,6 @@ fn linear_progress(args: &[Value]) -> Result<Value, EvalError> {
         (value - from) / width
     };
     Ok(Value::Num(ratio.clamp(0.0, 1.0)))
-}
-
-/// Easing helper functions — each takes a progress t in [0,1] and returns eased t.
-fn register_easing_fns(env: &mut Environment) {
-    register_num1!(env, "ease_linear", |t| { apply_easing(t as f32, Easing::Linear) as f64 });
-    register_num1!(env, "ease_in", |t| { apply_easing(t as f32, Easing::EaseIn) as f64 });
-    register_num1!(env, "ease_out", |t| { apply_easing(t as f32, Easing::EaseOut) as f64 });
-    register_num1!(env, "ease_in_out", |t| { apply_easing(t as f32, Easing::EaseInOut) as f64 });
-    register_num1!(env, "bounce_in", |t| { apply_easing(t as f32, Easing::Bounce) as f64 });
-    register_num1!(env, "elastic", |t| { apply_easing(t as f32, Easing::Elastic) as f64 });
-    register_num1!(env, "back", |t| { apply_easing(t as f32, Easing::Back) as f64 });
-    register_num1!(env, "expo", |t| { apply_easing(t as f32, Easing::Expo) as f64 });
-    register_num1!(env, "expo_out", |t| { apply_easing(t as f32, Easing::ExpoOut) as f64 });
-    register_num1!(env, "expo_in_out", |t| { apply_easing(t as f32, Easing::ExpoInOut) as f64 });
-    register_num1!(env, "spring_curve", |t| {
-        apply_easing(
-            t as f32,
-            Easing::Spring {
-                damping: animatix_syntax::easing::DEFAULT_SPRING[0],
-                frequency: animatix_syntax::easing::DEFAULT_SPRING[1],
-            },
-        ) as f64
-    });
 }
 
 /// Composable interpolation helpers.
@@ -694,26 +794,8 @@ fn register_stochastic_fns(env: &mut Environment) {
         })),
     );
 
-    // ── organic motion: seeded value noise ───────────────────────────────
-    // Pure functions of their arguments (the expression-cache requirement),
-    // so an `always` block can drive wobble / drift / flicker as
-    // `noise(t * k)` or layer octaves through `fbm` for organic irregularity.
-    const DEFAULT_NOISE_SEED: u64 = 0x006e_6f69_7365;
-    register_num1!(env, "noise", |x| value_noise(DEFAULT_NOISE_SEED, x, 0.0));
-    register_num2!(env, "noise2", |x: f64, y: f64| value_noise(DEFAULT_NOISE_SEED, x, y));
-    register_num2!(env, "seeded_noise", |seed: f64, x: f64| value_noise(seed.to_bits(), x, 0.0));
-    register_num3!(env, "seeded_noise2", |seed: f64, x: f64, y: f64| value_noise(
-        seed.to_bits(),
-        x,
-        y
-    ));
-    register_num2!(env, "fbm", |x: f64, octaves: f64| fbm(DEFAULT_NOISE_SEED, x, 0.0, octaves));
-    register_num3!(env, "seeded_fbm", |seed: f64, x: f64, octaves: f64| fbm(
-        seed.to_bits(),
-        x,
-        0.0,
-        octaves
-    ));
+    // Organic-motion noise functions share the numeric tables above so each
+    // arity has one wrapper body rather than one closure type per function.
 }
 
 /// Uppercase named-color constants (`RED`, `GREEN`, …).

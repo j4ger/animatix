@@ -218,28 +218,11 @@ impl Timeline {
         props: &[crate::ast::Property],
         time_ms: u64,
     ) -> Environment {
-        // Pure 2D shapes, text/math/code, and image declarations evaluate authored values
-        // directly; other families can have implicit or deferred reads.
-        if !matches!(
-            ty,
-            "Rect"
-                | "Circle"
-                | "Ellipse"
-                | "Triangle"
-                | "Line"
-                | "Polygon"
-                | "Poly"
-                | "Star"
-                | "Arc"
-                | "Wedge"
-                | "Path"
-                | "Arrow"
-                | "RoundedRect"
-                | "Text"
-                | "Math"
-                | "Code"
-                | "Image"
-        ) || self.eval_caches.build_lookup_index.borrow().is_none()
+        // Pure 2D shapes, text/math/code, image, and layout-container
+        // declarations evaluate authored values directly; other families can
+        // have implicit or deferred reads.
+        if !DIRECT_DECL_FAMILIES.contains(&ty)
+            || self.eval_caches.build_lookup_index.borrow().is_none()
         {
             return self.build_eval_env(time_ms);
         }
@@ -687,6 +670,33 @@ impl Timeline {
         }
     }
 }
+
+/// Families whose authored declaration properties can be evaluated against a
+/// direct-read selection instead of a full build environment.
+const DIRECT_DECL_FAMILIES: &[&str] = &[
+    "Rect",
+    "Circle",
+    "Ellipse",
+    "Triangle",
+    "Line",
+    "Polygon",
+    "Poly",
+    "Star",
+    "Arc",
+    "Wedge",
+    "Path",
+    "Arrow",
+    "RoundedRect",
+    "Text",
+    "Math",
+    "Code",
+    "Image",
+    "Row",
+    "Col",
+    "Stack",
+    "Grid",
+    "Group",
+];
 
 #[cfg(test)]
 mod build_lookup_tests {

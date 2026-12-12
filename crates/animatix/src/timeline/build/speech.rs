@@ -4,6 +4,7 @@
 //! and lowers `#track@marker` and `#track["word", occ]` keyframe times
 //! statically to `Time::Milliseconds(ms)` before main build processing.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use animatix_syntax::narration::{self, AnchorKey};
@@ -419,13 +420,19 @@ fn transcript_warning(label: &str, message: String) -> Diagnostic {
 }
 
 /// Lower any speech-anchored `Time` variants in the AST to `Time::Milliseconds(u64)`.
-pub(super) fn lower_speech_keyframes(
-    ast: &[Stmt],
+///
+/// Returns the input untouched when it contains no speech-anchored times, so a
+/// scene without transcripts pays no AST clone.
+pub(super) fn lower_speech_keyframes<'a>(
+    ast: &'a [Stmt],
     transcripts: &HashMap<String, SpeechTrack>,
     quality: BuildQuality,
     draft_cue_times: crate::narration::DraftCueTimes<'_>,
     diagnostics: &mut Vec<Diagnostic>,
-) -> Vec<Stmt> {
+) -> Cow<'a, [Stmt]> {
+    if !contains_speech_anchor(ast) {
+        return Cow::Borrowed(ast);
+    }
     let paragraphs = source_paragraph_keys(ast);
     let context = SpeechLowering {
         tracks: transcripts,
@@ -433,7 +440,53 @@ pub(super) fn lower_speech_keyframes(
         quality,
         draft_cue_times,
     };
-    lower_speech_block(ast, &context, diagnostics)
+    Cow::Owned(lower_speech_block(ast, &context, diagnostics))
+}
+
+/// Whether any keyframe time (at any nesting depth) is speech-anchored.
+fn contains_speech_anchor(ast: &[Stmt]) -> bool {
+    struct Finder {
+        found: bool,
+    }
+
+    impl<'ast> animatix_syntax::visit::AstVisitor<'ast> for Finder {
+        fn visit_expr(&mut self, expr: &'ast crate::ast::Expr) {
+            match expr {
+                crate::ast::Expr::Timeline(plan)
+                | crate::ast::Expr::Sequence(plan)
+                | crate::ast::Expr::Stagger { plan, .. } => {
+                    for statement in &plan.statements {
+                        self.visit_stmt(statement);
+                    }
+                },
+                _ => animatix_syntax::visit::walk_expr(self, expr),
+            }
+        }
+
+        fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+            self.found |= match stmt {
+                Stmt::Keyframe { time, .. } => is_speech_anchor(time),
+                Stmt::RelativeKeyframe { offset, .. } => is_speech_anchor(offset),
+                Stmt::RelativeEndKeyframe {
+                    offset: Some(offset),
+                    ..
+                } => is_speech_anchor(offset),
+                _ => false,
+            };
+            if !self.found {
+                animatix_syntax::visit::walk_stmt(self, stmt);
+            }
+        }
+    }
+
+    let mut finder = Finder { found: false };
+    for statement in ast {
+        if finder.found {
+            break;
+        }
+        animatix_syntax::visit::AstVisitor::visit_stmt(&mut finder, statement);
+    }
+    finder.found
 }
 
 fn source_paragraph_keys(ast: &[Stmt]) -> Vec<AnchorKey> {

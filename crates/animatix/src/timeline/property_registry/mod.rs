@@ -5,55 +5,59 @@
 //! derive from the core descriptors. Descriptor row order is the serialized
 //! `PropertyId`: append rows, never reorder or remove them.
 
-use super::plot::{
-    DEFAULT_AXIS_DOMAIN, DEFAULT_PARAMETER_DOMAIN, DEFAULT_PLOT_MAX_DEPTH, DEFAULT_PLOT_RESOLUTION,
-    DEFAULT_PLOT_TOLERANCE,
-};
+use super::plot::{DEFAULT_PLOT_MAX_DEPTH, DEFAULT_PLOT_RESOLUTION, DEFAULT_PLOT_TOLERANCE};
 use super::property_engine::PropertyValue;
 use ValueType as V;
 
+mod default_value;
+
+pub use default_value::DefaultValue;
+
 macro_rules! val {
     (f32 $v:expr) => {
-        |_| super::property_engine::PropertyValue::F32($v)
+        DefaultValue::F32($v)
     };
     (u32 $v:expr) => {
-        |_| super::property_engine::PropertyValue::U32($v)
+        DefaultValue::U32($v)
     };
     (bool $v:expr) => {
-        |_| super::property_engine::PropertyValue::Bool($v)
+        DefaultValue::Bool($v)
     };
     (str $v:expr) => {
-        |_| super::property_engine::PropertyValue::String($v.to_string())
+        DefaultValue::Str($v)
     };
     (vec2 $x:expr, $y:expr) => {
-        |_| super::property_engine::PropertyValue::Vec2([$x, $y])
+        DefaultValue::Vec2([$x, $y])
+    };
+    (vec3 $x:expr, $y:expr, $z:expr) => {
+        DefaultValue::Vec3([$x, $y, $z])
     };
     (vec4 $r:expr, $g:expr, $b:expr, $a:expr) => {
-        |_| super::property_engine::PropertyValue::Vec4([$r, $g, $b, $a])
+        DefaultValue::Vec4([$r, $g, $b, $a])
     };
     (color $r:expr, $g:expr, $b:expr, $a:expr) => {
-        |_| super::property_engine::PropertyValue::Color([$r, $g, $b, $a])
+        DefaultValue::Color([$r, $g, $b, $a])
     };
     (gradient) => {
-        |_| super::property_engine::PropertyValue::Gradient(Default::default())
+        DefaultValue::Gradient
     };
     (point_list) => {
-        |_| super::property_engine::PropertyValue::PointList(Vec::new())
+        DefaultValue::PointList
     };
     (f32_list) => {
-        |_| super::property_engine::PropertyValue::F32List(Vec::new())
+        DefaultValue::F32List
     };
     (commands) => {
-        |_| super::property_engine::PropertyValue::CommandList(String::new())
+        DefaultValue::CommandList
     };
     (transform) => {
-        |_| super::property_engine::PropertyValue::Transform([1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
+        DefaultValue::Transform([1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
     };
     (enum $v:expr) => {
-        |_| super::property_engine::PropertyValue::Enum($v.to_string())
+        DefaultValue::Enum($v)
     };
     (caps $c:expr) => {
-        $c
+        DefaultValue::Dynamic($c)
     };
 }
 
@@ -107,7 +111,7 @@ struct PropertyBinding {
     /// Storage field or side-effect handler.
     field: ActorField,
     /// Default when the actor does not declare the property.
-    default_value: fn(&super::ActorCaps) -> super::property_engine::PropertyValue,
+    default_value: DefaultValue,
     /// How the property is read at frame time.
     read_source: ReadSource,
 }
@@ -215,7 +219,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("caption_outline_width", V::F32, Tagged, val!(f32 0.0)),
     b!("caption_page_transition", V::F32, Tagged, val!(f32 0.0)),
     b!("caption_pause", V::F32, Tagged, val!(f32 0.0)),
-    b!("caption_shadow", V::Vec2, Tagged, |_| PropertyValue::Vec2([0.0; 2])),
+    b!("caption_shadow", V::Vec2, Tagged, val!(vec2 0.0, 0.0)),
     b!("caption_shadow_color", V::Color, Tagged, val!(color 0.0, 0.0, 0.0, 0.75)),
     b!("char_progress", V::F32, CharProgress, val!(f32 1.0)),
     b!("clip", V::BuildTimeOnly, NoStorage, val!(str "")),
@@ -253,7 +257,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("fit_max_height", V::F32, Tagged, val!(f32 0.0)),
     b!("fit_max_lines", V::U32, Tagged, val!(u32 0)),
     b!("fit_min_size", V::F32, Tagged, val!(f32 0.0)),
-    b!("focus_lines", V::Vec2, Tagged, |_| PropertyValue::Vec2([0.0; 2])),
+    b!("focus_lines", V::Vec2, Tagged, val!(vec2 0.0, 0.0)),
     b!(
         "font_family",
         V::String,
@@ -290,9 +294,7 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("font_style", V::String, FontStyle, val!(str "normal")),
     b!("font_weight", V::F32, FontWeight, val!(f32 400.0)),
-    b!("from", V::Vec2, LineFrom, |_| ActorField::LineFrom
-        .default_value()
-        .expect("line start default")),
+    b!("from", V::Vec2, LineFrom, val!(vec2 - 50.0, 0.0)),
     b!("func", V::BuildTimeOnly, PlotDomainGroup, val!(str "")),
     b!("gap", V::F32, ContainerLayoutGroup, val!(f32 0.0)),
     b!("gradient_extend", V::String, GradientExtend, val!(str "pad")),
@@ -343,24 +345,12 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("letter_spacing", V::F32, LetterSpacing, val!(f32 0.0)),
     b!("levels", V::Vec2, PlotDomainGroup, val!(vec2 0.0, 1.0)),
     b!("lifetime", V::F32, NoStorage, val!(f32 2.0), ReadSource::None_),
-    b!(
-        "light_dir",
-        V::Vec3,
-        NoStorage,
-        |_| PropertyValue::Vec3([0.; 3]),
-        ReadSource::None_
-    ),
+    b!("light_dir", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!("line_cap", V::U32, LineCap, val!(u32 0)),
     b!("line_height", V::F32, LineHeight, val!(f32 1.2)),
     b!("line_join", V::U32, LineJoin, val!(u32 0)),
     b!("line_numbers", V::Bool, Tagged, val!(bool false)),
-    b!(
-        "look_at",
-        V::Vec3,
-        NoStorage,
-        |_| PropertyValue::Vec3([0.; 3]),
-        ReadSource::None_
-    ),
+    b!("look_at", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!("max_depth", V::F32, PlotDomainGroup, val!(f32 DEFAULT_PLOT_MAX_DEPTH as f32)),
     b!("max_height", V::F32, MaxHeight, val!(f32 f32::INFINITY)),
     b!("max_item_width", V::F32, MaxItemWidth, val!(f32 f32::INFINITY)),
@@ -437,13 +427,7 @@ static BINDINGS: &[PropertyBinding] = &[
         ReadSource::None_
     ),
     b!("role", V::String, Tagged, val!(str "")),
-    b!(
-        "rotate_deg",
-        V::Vec3,
-        NoStorage,
-        |_| PropertyValue::Vec3([0.; 3]),
-        ReadSource::None_
-    ),
+    b!("rotate_deg", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
     b!("rotate_x", V::F32, Tagged, val!(f32 0.0)),
     b!("rotate_y", V::F32, Tagged, val!(f32 0.0)),
     b!("rotation", V::F32, Rotation, val!(f32 0.0)),
@@ -453,7 +437,7 @@ static BINDINGS: &[PropertyBinding] = &[
         "section_normal",
         V::Vec3,
         NoStorage,
-        |_| PropertyValue::Vec3([0.; 3]),
+        val!(vec3 0.0, 0.0, 0.0),
         ReadSource::None_
     ),
     b!("section_offset", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
@@ -484,14 +468,20 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("stroke", V::Color, StrokeColor, val!(color 1.0, 1.0, 1.0, 1.0)),
     b!("stroke_gradient", V::Gradient, StrokeGradient, val!(gradient)),
     b!("stroke_progress", V::F32, StrokeProgress, val!(f32 1.0)),
-    b!("stroke_width", V::F32, StrokeWidth, |caps| PropertyValue::F32(
-        caps.default_stroke_width()
-    )),
+    b!(
+        "stroke_width",
+        V::F32,
+        StrokeWidth,
+        val!(caps | caps | PropertyValue::F32(caps.default_stroke_width()))
+    ),
     b!("suffix", V::String, Tagged, val!(str "")),
     b!("swatch_size", V::F32, Tagged("legend_swatch_size"), val!(f32 16.0)),
-    b!("t_domain", V::Vec2, PlotDomainGroup, |_| PropertyValue::Vec2(
-        DEFAULT_PARAMETER_DOMAIN.map(|value| value as f32)
-    )),
+    b!(
+        "t_domain",
+        V::Vec2,
+        PlotDomainGroup,
+        val!(vec2 0.0, std::f64::consts::TAU as f32)
+    ),
     b!("tab_width", V::U32, Tagged, val!(u32 4)),
     b!("target", V::BuildTimeOnly, CalloutTarget, val!(str "")),
     b!("text", V::String, TextContent, val!(str "")),
@@ -504,9 +494,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("tick_labels", V::String, PlotDomainGroup, val!(str "auto")),
     b!("ticks", V::Bool, PlotDomainGroup, val!(bool false)),
     b!("title", V::String, Tagged("legend_title"), val!(str "")),
-    b!("to", V::Vec2, LineTo, |_| ActorField::LineTo
-        .default_value()
-        .expect("line end default")),
+    b!("to", V::Vec2, LineTo, val!(vec2 50.0, 0.0)),
     b!("to_offset", V::Vec2, CalloutToOffset, val!(vec2 0.0, 0.0)),
     b!("tolerance", V::F32, PlotDomainGroup, val!(f32 DEFAULT_PLOT_TOLERANCE as f32)),
     b!("transcript", V::String, Tagged, val!(str "")),
@@ -537,16 +525,12 @@ static BINDINGS: &[PropertyBinding] = &[
     ),
     b!("word_backdrop_color", V::Color, Tagged, val!(color 0.0, 0.0, 0.0, 0.0)),
     b!("word_spacing", V::F32, WordSpacing, val!(f32 0.0)),
-    b!("x_domain", V::Vec2, PlotDomainGroup, |_| PropertyValue::Vec2(
-        DEFAULT_AXIS_DOMAIN.map(|value| value as f32)
-    )),
+    b!("x_domain", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
     b!("x_range", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
     b!("x_scale", V::String, NoStorage, val!(str "linear")),
     b!("x_ticks", V::BuildTimeOnly, NoStorage, val!(str "")),
-    b!("xyz", V::Vec3, NoStorage, |_| PropertyValue::Vec3([0.; 3]), ReadSource::None_),
-    b!("y_domain", V::Vec2, PlotDomainGroup, |_| PropertyValue::Vec2(
-        DEFAULT_AXIS_DOMAIN.map(|value| value as f32)
-    )),
+    b!("xyz", V::Vec3, NoStorage, val!(vec3 0.0, 0.0, 0.0), ReadSource::None_),
+    b!("y_domain", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
     b!("y_range", V::Vec2, PlotDomainGroup, val!(vec2 - 10.0, 10.0)),
     b!("y_scale", V::String, NoStorage, val!(str "linear")),
     b!("y_ticks", V::BuildTimeOnly, NoStorage, val!(str "")),

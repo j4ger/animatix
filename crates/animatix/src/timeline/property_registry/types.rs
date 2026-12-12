@@ -449,8 +449,8 @@ impl ActorField {
 /// `animatix-core::caps::Applicable`; re-exported here for registry/inspector use.
 pub use animatix_core::caps::Applicable;
 
-/// The complete description of one property. Everything is data except
-/// `default_value`, a function pointer because some defaults depend on actor kind.
+/// The complete description of one property. Defaults are table data; only
+/// capability-dependent rows carry a function pointer.
 #[derive(Clone, Copy, Debug)]
 pub struct PropertySchema {
     /// Canonical name as it appears in source text.
@@ -470,13 +470,20 @@ pub struct PropertySchema {
 
     /// Default when the actor does not declare it; runtime-computed because some
     /// defaults depend on actor kind (`font_size`: 48 Text and Math, 24 Code).
-    pub default_value:
-        fn(&crate::timeline::ActorCaps) -> crate::timeline::property_engine::PropertyValue,
+    pub default_value: super::DefaultValue,
     /// How this property is read at frame time (env injection, `_animating` flags).
     pub read_source: ReadSource,
 }
 
 impl PropertySchema {
+    /// Materialize the default value for an actor with these capabilities.
+    pub fn default_value(
+        &self,
+        caps: &crate::timeline::ActorCaps,
+    ) -> crate::timeline::property_engine::PropertyValue {
+        self.default_value.resolve(caps)
+    }
+
     /// Value type in the receiving actor's own coordinate domain.
     pub fn value_type_for_actor(&self, actor_type: &str) -> ValueType {
         if self.name == "size" && actor_type == "Box3D" {

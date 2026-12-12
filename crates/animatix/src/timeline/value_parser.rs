@@ -350,7 +350,8 @@ pub(crate) fn register_gradient_functions(env: &mut Environment) {
                     std::collections::HashMap::from([
                         ("kind".into(), Value::Str(name.into())),
                         ("arguments".into(), Value::List(args.to_vec().into())),
-                    ]),
+                    ])
+                    .into(),
                 ))
             })),
         );

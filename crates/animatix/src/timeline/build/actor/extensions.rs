@@ -201,7 +201,7 @@ impl Timeline {
             let subject = format!("{label}.{}", prop.name);
             let default_caps =
                 animatix_core::builtins::caps_for_type("PlotCurve").unwrap_or_default();
-            let pv_default = (schema.default_value)(&default_caps);
+            let pv_default = schema.default_value(&default_caps);
             let has_duration = t_end_ms > t_start_ms;
             let has_delay = t_start_ms > 0 && !has_duration;
             if let Some(pv) = crate::timeline::property_engine::parse_property_value(

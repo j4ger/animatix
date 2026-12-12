@@ -309,7 +309,7 @@ mod tests {
             "state",
             Value::Object(
                 "State".into(),
-                std::collections::HashMap::from([("enabled".into(), Value::Bool(false))]),
+                std::collections::HashMap::from([("enabled".into(), Value::Bool(false))]).into(),
             ),
         );
         generic.set("t", Value::Num(2.0));

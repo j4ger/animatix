@@ -94,7 +94,7 @@ impl World {
                     }),
                 _ => None,
             })
-            .unwrap_or_else(|| (schema.default_value)(&caps))
+            .unwrap_or_else(|| schema.default_value(&caps))
     }
 
     /// Easing into the keyframe on an authored property.

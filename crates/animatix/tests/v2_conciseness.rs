@@ -411,7 +411,7 @@ fn space_view_schema(name: &'static str) -> PropertySchema {
         flags: PropertyFlags::empty(),
         field: ActorField::Opacity,
         applicable: Applicable::Everything,
-        default_value: |_| PropertyValue::F32(0.0),
+        default_value: animatix::timeline::property_registry::DefaultValue::F32(0.0),
         read_source: ReadSource::None_,
     }
 }

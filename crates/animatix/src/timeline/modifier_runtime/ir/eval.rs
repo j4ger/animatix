@@ -224,7 +224,7 @@ pub(crate) fn evaluate_with_geometry(
     }
 }
 
-fn load_env(name: &str, env: &Environment) -> Result<Value, EvalError> {
+pub(crate) fn load_env(name: &str, env: &Environment) -> Result<Value, EvalError> {
     if name == crate::timeline::env::FRAME_TIME_IDENT {
         env.frame_time_seconds
             .map(Value::Num)
@@ -303,8 +303,8 @@ fn eval_construct(
         .map(|(name, expr)| {
             evaluate_with_geometry(expr, env, geometry).map(|value| (name.clone(), value))
         })
-        .collect::<Result<_, _>>()?;
-    Ok(Value::Object(name.to_string(), fields))
+        .collect::<Result<std::collections::HashMap<_, _>, _>>()?;
+    Ok(Value::Object(name.to_string(), fields.into()))
 }
 
 fn wrap_registered_callable(name: &str, value: Value, env: &Environment) -> Value {

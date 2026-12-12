@@ -35,6 +35,102 @@ pub enum BuiltInColorscheme {
     NeonNight,
 }
 
+const DEFAULT_DARK_COLORS: &[(&str, [f32; 4])] = &[
+    ("scene.background", [0.0, 0.0, 0.0, 1.0]),
+    ("text.primary", [1.0, 1.0, 1.0, 1.0]),
+    ("text.secondary", [0.75, 0.8, 0.88, 1.0]),
+    ("text.muted", [0.5, 0.55, 0.6, 1.0]),
+    ("surface.primary", [0.11, 0.16, 0.24, 1.0]),
+    ("surface.secondary", [0.18, 0.21, 0.27, 1.0]),
+    ("accent.primary", [0.38, 0.78, 1.0, 1.0]),
+    ("accent.secondary", [0.85, 0.55, 0.95, 1.0]),
+    ("accent.info", [0.50, 0.80, 0.95, 1.0]),
+    ("accent.success", [0.35, 0.86, 0.63, 1.0]),
+    ("accent.warning", [0.98, 0.83, 0.44, 1.0]),
+    ("accent.danger", [1.0, 0.46, 0.54, 1.0]),
+    ("stroke.default", [1.0, 1.0, 1.0, 1.0]),
+];
+
+const DEFAULT_LIGHT_COLORS: &[(&str, [f32; 4])] = &[
+    ("scene.background", [0.97, 0.98, 1.0, 1.0]),
+    ("text.primary", [0.08, 0.1, 0.14, 1.0]),
+    ("text.secondary", [0.27, 0.33, 0.4, 1.0]),
+    ("text.muted", [0.58, 0.62, 0.68, 1.0]),
+    ("surface.primary", [0.9, 0.93, 0.97, 1.0]),
+    ("surface.secondary", [0.84, 0.88, 0.93, 1.0]),
+    ("accent.primary", [0.16, 0.48, 0.88, 1.0]),
+    ("accent.secondary", [0.65, 0.35, 0.85, 1.0]),
+    ("accent.info", [0.25, 0.65, 0.90, 1.0]),
+    ("accent.success", [0.18, 0.66, 0.46, 1.0]),
+    ("accent.warning", [0.86, 0.62, 0.12, 1.0]),
+    ("accent.danger", [0.84, 0.29, 0.35, 1.0]),
+    ("stroke.default", [0.08, 0.1, 0.14, 1.0]),
+];
+
+const EDITORIAL_DARK_COLORS: &[(&str, [f32; 4])] = &[
+    ("scene.background", [0.04, 0.06, 0.09, 1.0]),
+    ("text.primary", [0.97, 0.98, 1.0, 1.0]),
+    ("text.secondary", [0.73, 0.8, 0.89, 1.0]),
+    ("text.muted", [0.5, 0.56, 0.65, 1.0]),
+    ("surface.primary", [0.11, 0.16, 0.24, 1.0]),
+    ("surface.secondary", [0.17, 0.22, 0.3, 1.0]),
+    ("accent.primary", [0.38, 0.78, 1.0, 1.0]),
+    ("accent.secondary", [0.82, 0.58, 0.92, 1.0]),
+    ("accent.info", [0.52, 0.78, 0.93, 1.0]),
+    ("accent.success", [0.35, 0.86, 0.63, 1.0]),
+    ("accent.warning", [0.98, 0.83, 0.44, 1.0]),
+    ("accent.danger", [1.0, 0.46, 0.54, 1.0]),
+    ("stroke.default", [0.97, 0.98, 1.0, 1.0]),
+];
+
+const VIVID_COLORS: &[(&str, [f32; 4])] = &[
+    ("scene.background", [0.055, 0.04, 0.11, 1.0]),
+    ("text.primary", [1.0, 0.98, 0.95, 1.0]),
+    ("text.secondary", [0.86, 0.82, 0.95, 1.0]),
+    ("text.muted", [0.62, 0.58, 0.75, 1.0]),
+    ("surface.primary", [0.13, 0.1, 0.24, 1.0]),
+    ("surface.secondary", [0.2, 0.15, 0.35, 1.0]),
+    ("accent.primary", [1.0, 0.42, 0.31, 1.0]),
+    ("accent.secondary", [0.4, 0.94, 0.78, 1.0]),
+    ("accent.info", [0.36, 0.68, 1.0, 1.0]),
+    ("accent.success", [0.55, 0.9, 0.35, 1.0]),
+    ("accent.warning", [1.0, 0.78, 0.26, 1.0]),
+    ("accent.danger", [1.0, 0.25, 0.45, 1.0]),
+    ("stroke.default", [0.85, 0.8, 1.0, 1.0]),
+];
+
+const PAPER_COLORS: &[(&str, [f32; 4])] = &[
+    ("scene.background", [0.965, 0.945, 0.905, 1.0]),
+    ("text.primary", [0.16, 0.14, 0.11, 1.0]),
+    ("text.secondary", [0.38, 0.34, 0.28, 1.0]),
+    ("text.muted", [0.6, 0.56, 0.5, 1.0]),
+    ("surface.primary", [0.99, 0.98, 0.955, 1.0]),
+    ("surface.secondary", [0.92, 0.895, 0.85, 1.0]),
+    ("accent.primary", [0.72, 0.28, 0.12, 1.0]),
+    ("accent.secondary", [0.16, 0.4, 0.55, 1.0]),
+    ("accent.info", [0.3, 0.5, 0.62, 1.0]),
+    ("accent.success", [0.3, 0.52, 0.24, 1.0]),
+    ("accent.warning", [0.78, 0.5, 0.08, 1.0]),
+    ("accent.danger", [0.7, 0.16, 0.14, 1.0]),
+    ("stroke.default", [0.2, 0.18, 0.15, 1.0]),
+];
+
+const NEON_NIGHT_COLORS: &[(&str, [f32; 4])] = &[
+    ("scene.background", [0.05, 0.055, 0.07, 1.0]),
+    ("text.primary", [0.92, 0.96, 1.0, 1.0]),
+    ("text.secondary", [0.66, 0.74, 0.85, 1.0]),
+    ("text.muted", [0.45, 0.52, 0.62, 1.0]),
+    ("surface.primary", [0.09, 0.1, 0.13, 1.0]),
+    ("surface.secondary", [0.13, 0.15, 0.19, 1.0]),
+    ("accent.primary", [0.2, 1.0, 0.85, 1.0]),
+    ("accent.secondary", [1.0, 0.35, 0.75, 1.0]),
+    ("accent.info", [0.3, 0.55, 1.0, 1.0]),
+    ("accent.success", [0.55, 1.0, 0.4, 1.0]),
+    ("accent.warning", [1.0, 0.62, 0.25, 1.0]),
+    ("accent.danger", [1.0, 0.2, 0.35, 1.0]),
+    ("stroke.default", [0.55, 0.95, 0.9, 1.0]),
+];
+
 impl BuiltInColorscheme {
     /// Parse a colorscheme name into a built-in variant.
     pub fn from_name(name: &str) -> Option<Self> {
@@ -51,22 +147,9 @@ impl BuiltInColorscheme {
 
     /// Resolve this built-in colorscheme into a full color map.
     pub fn resolved(self) -> ResolvedColorscheme {
-        let mut colors = BTreeMap::new();
-        let auto_cycle = match self {
-            Self::DefaultDark => {
-                colors.insert("scene.background".to_string(), [0.0, 0.0, 0.0, 1.0]);
-                colors.insert("text.primary".to_string(), [1.0, 1.0, 1.0, 1.0]);
-                colors.insert("text.secondary".to_string(), [0.75, 0.8, 0.88, 1.0]);
-                colors.insert("text.muted".to_string(), [0.5, 0.55, 0.6, 1.0]);
-                colors.insert("surface.primary".to_string(), [0.11, 0.16, 0.24, 1.0]);
-                colors.insert("surface.secondary".to_string(), [0.18, 0.21, 0.27, 1.0]);
-                colors.insert("accent.primary".to_string(), [0.38, 0.78, 1.0, 1.0]);
-                colors.insert("accent.secondary".to_string(), [0.85, 0.55, 0.95, 1.0]);
-                colors.insert("accent.info".to_string(), [0.50, 0.80, 0.95, 1.0]);
-                colors.insert("accent.success".to_string(), [0.35, 0.86, 0.63, 1.0]);
-                colors.insert("accent.warning".to_string(), [0.98, 0.83, 0.44, 1.0]);
-                colors.insert("accent.danger".to_string(), [1.0, 0.46, 0.54, 1.0]);
-                colors.insert("stroke.default".to_string(), [1.0, 1.0, 1.0, 1.0]);
+        let (palette, auto_cycle): (&[(&str, [f32; 4])], Vec<[f32; 4]>) = match self {
+            Self::DefaultDark => (
+                DEFAULT_DARK_COLORS,
                 vec![
                     [0.38, 0.78, 1.0, 1.0],
                     [0.85, 0.55, 0.95, 1.0],
@@ -74,22 +157,10 @@ impl BuiltInColorscheme {
                     [0.35, 0.86, 0.63, 1.0],
                     [1.0, 0.46, 0.54, 1.0],
                     [0.98, 0.83, 0.44, 1.0],
-                ]
-            },
-            Self::DefaultLight => {
-                colors.insert("scene.background".to_string(), [0.97, 0.98, 1.0, 1.0]);
-                colors.insert("text.primary".to_string(), [0.08, 0.1, 0.14, 1.0]);
-                colors.insert("text.secondary".to_string(), [0.27, 0.33, 0.4, 1.0]);
-                colors.insert("text.muted".to_string(), [0.58, 0.62, 0.68, 1.0]);
-                colors.insert("surface.primary".to_string(), [0.9, 0.93, 0.97, 1.0]);
-                colors.insert("surface.secondary".to_string(), [0.84, 0.88, 0.93, 1.0]);
-                colors.insert("accent.primary".to_string(), [0.16, 0.48, 0.88, 1.0]);
-                colors.insert("accent.secondary".to_string(), [0.65, 0.35, 0.85, 1.0]);
-                colors.insert("accent.info".to_string(), [0.25, 0.65, 0.90, 1.0]);
-                colors.insert("accent.success".to_string(), [0.18, 0.66, 0.46, 1.0]);
-                colors.insert("accent.warning".to_string(), [0.86, 0.62, 0.12, 1.0]);
-                colors.insert("accent.danger".to_string(), [0.84, 0.29, 0.35, 1.0]);
-                colors.insert("stroke.default".to_string(), [0.08, 0.1, 0.14, 1.0]);
+                ],
+            ),
+            Self::DefaultLight => (
+                DEFAULT_LIGHT_COLORS,
                 vec![
                     [0.16, 0.48, 0.88, 1.0],
                     [0.65, 0.35, 0.85, 1.0],
@@ -97,22 +168,10 @@ impl BuiltInColorscheme {
                     [0.18, 0.66, 0.46, 1.0],
                     [0.84, 0.29, 0.35, 1.0],
                     [0.86, 0.62, 0.12, 1.0],
-                ]
-            },
-            Self::EditorialDark => {
-                colors.insert("scene.background".to_string(), [0.04, 0.06, 0.09, 1.0]);
-                colors.insert("text.primary".to_string(), [0.97, 0.98, 1.0, 1.0]);
-                colors.insert("text.secondary".to_string(), [0.73, 0.8, 0.89, 1.0]);
-                colors.insert("text.muted".to_string(), [0.5, 0.56, 0.65, 1.0]);
-                colors.insert("surface.primary".to_string(), [0.11, 0.16, 0.24, 1.0]);
-                colors.insert("surface.secondary".to_string(), [0.17, 0.22, 0.3, 1.0]);
-                colors.insert("accent.primary".to_string(), [0.38, 0.78, 1.0, 1.0]);
-                colors.insert("accent.secondary".to_string(), [0.82, 0.58, 0.92, 1.0]);
-                colors.insert("accent.info".to_string(), [0.52, 0.78, 0.93, 1.0]);
-                colors.insert("accent.success".to_string(), [0.35, 0.86, 0.63, 1.0]);
-                colors.insert("accent.warning".to_string(), [0.98, 0.83, 0.44, 1.0]);
-                colors.insert("accent.danger".to_string(), [1.0, 0.46, 0.54, 1.0]);
-                colors.insert("stroke.default".to_string(), [0.97, 0.98, 1.0, 1.0]);
+                ],
+            ),
+            Self::EditorialDark => (
+                EDITORIAL_DARK_COLORS,
                 vec![
                     [0.38, 0.78, 1.0, 1.0],
                     [0.82, 0.58, 0.92, 1.0],
@@ -120,22 +179,10 @@ impl BuiltInColorscheme {
                     [0.35, 0.86, 0.63, 1.0],
                     [1.0, 0.46, 0.54, 1.0],
                     [0.98, 0.83, 0.44, 1.0],
-                ]
-            },
-            Self::Vivid => {
-                colors.insert("scene.background".to_string(), [0.055, 0.04, 0.11, 1.0]);
-                colors.insert("text.primary".to_string(), [1.0, 0.98, 0.95, 1.0]);
-                colors.insert("text.secondary".to_string(), [0.86, 0.82, 0.95, 1.0]);
-                colors.insert("text.muted".to_string(), [0.62, 0.58, 0.75, 1.0]);
-                colors.insert("surface.primary".to_string(), [0.13, 0.1, 0.24, 1.0]);
-                colors.insert("surface.secondary".to_string(), [0.2, 0.15, 0.35, 1.0]);
-                colors.insert("accent.primary".to_string(), [1.0, 0.42, 0.31, 1.0]);
-                colors.insert("accent.secondary".to_string(), [0.4, 0.94, 0.78, 1.0]);
-                colors.insert("accent.info".to_string(), [0.36, 0.68, 1.0, 1.0]);
-                colors.insert("accent.success".to_string(), [0.55, 0.9, 0.35, 1.0]);
-                colors.insert("accent.warning".to_string(), [1.0, 0.78, 0.26, 1.0]);
-                colors.insert("accent.danger".to_string(), [1.0, 0.25, 0.45, 1.0]);
-                colors.insert("stroke.default".to_string(), [0.85, 0.8, 1.0, 1.0]);
+                ],
+            ),
+            Self::Vivid => (
+                VIVID_COLORS,
                 vec![
                     [1.0, 0.42, 0.31, 1.0],
                     [0.4, 0.94, 0.78, 1.0],
@@ -143,22 +190,10 @@ impl BuiltInColorscheme {
                     [1.0, 0.78, 0.26, 1.0],
                     [1.0, 0.25, 0.45, 1.0],
                     [0.55, 0.9, 0.35, 1.0],
-                ]
-            },
-            Self::Paper => {
-                colors.insert("scene.background".to_string(), [0.965, 0.945, 0.905, 1.0]);
-                colors.insert("text.primary".to_string(), [0.16, 0.14, 0.11, 1.0]);
-                colors.insert("text.secondary".to_string(), [0.38, 0.34, 0.28, 1.0]);
-                colors.insert("text.muted".to_string(), [0.6, 0.56, 0.5, 1.0]);
-                colors.insert("surface.primary".to_string(), [0.99, 0.98, 0.955, 1.0]);
-                colors.insert("surface.secondary".to_string(), [0.92, 0.895, 0.85, 1.0]);
-                colors.insert("accent.primary".to_string(), [0.72, 0.28, 0.12, 1.0]);
-                colors.insert("accent.secondary".to_string(), [0.16, 0.4, 0.55, 1.0]);
-                colors.insert("accent.info".to_string(), [0.3, 0.5, 0.62, 1.0]);
-                colors.insert("accent.success".to_string(), [0.3, 0.52, 0.24, 1.0]);
-                colors.insert("accent.warning".to_string(), [0.78, 0.5, 0.08, 1.0]);
-                colors.insert("accent.danger".to_string(), [0.7, 0.16, 0.14, 1.0]);
-                colors.insert("stroke.default".to_string(), [0.2, 0.18, 0.15, 1.0]);
+                ],
+            ),
+            Self::Paper => (
+                PAPER_COLORS,
                 vec![
                     [0.72, 0.28, 0.12, 1.0],
                     [0.16, 0.4, 0.55, 1.0],
@@ -166,22 +201,10 @@ impl BuiltInColorscheme {
                     [0.78, 0.5, 0.08, 1.0],
                     [0.7, 0.16, 0.14, 1.0],
                     [0.45, 0.38, 0.6, 1.0],
-                ]
-            },
-            Self::NeonNight => {
-                colors.insert("scene.background".to_string(), [0.05, 0.055, 0.07, 1.0]);
-                colors.insert("text.primary".to_string(), [0.92, 0.96, 1.0, 1.0]);
-                colors.insert("text.secondary".to_string(), [0.66, 0.74, 0.85, 1.0]);
-                colors.insert("text.muted".to_string(), [0.45, 0.52, 0.62, 1.0]);
-                colors.insert("surface.primary".to_string(), [0.09, 0.1, 0.13, 1.0]);
-                colors.insert("surface.secondary".to_string(), [0.13, 0.15, 0.19, 1.0]);
-                colors.insert("accent.primary".to_string(), [0.2, 1.0, 0.85, 1.0]);
-                colors.insert("accent.secondary".to_string(), [1.0, 0.35, 0.75, 1.0]);
-                colors.insert("accent.info".to_string(), [0.3, 0.55, 1.0, 1.0]);
-                colors.insert("accent.success".to_string(), [0.55, 1.0, 0.4, 1.0]);
-                colors.insert("accent.warning".to_string(), [1.0, 0.62, 0.25, 1.0]);
-                colors.insert("accent.danger".to_string(), [1.0, 0.2, 0.35, 1.0]);
-                colors.insert("stroke.default".to_string(), [0.55, 0.95, 0.9, 1.0]);
+                ],
+            ),
+            Self::NeonNight => (
+                NEON_NIGHT_COLORS,
                 vec![
                     [0.2, 1.0, 0.85, 1.0],
                     [1.0, 0.35, 0.75, 1.0],
@@ -189,9 +212,10 @@ impl BuiltInColorscheme {
                     [1.0, 0.62, 0.25, 1.0],
                     [0.55, 1.0, 0.4, 1.0],
                     [0.75, 0.5, 1.0, 1.0],
-                ]
-            },
+                ],
+            ),
         };
+        let colors = palette.iter().map(|(key, color)| ((*key).to_string(), *color)).collect();
 
         let name = match self {
             Self::DefaultDark => "default-dark",

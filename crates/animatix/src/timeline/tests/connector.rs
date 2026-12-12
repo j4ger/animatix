@@ -689,7 +689,10 @@ fn connector_non_actor_anchor_named_values_remain_numeric_points() {
     let mut env = Environment::new();
     env.set(
         "options",
-        Value::Object("Options".into(), [("right".into(), Value::Vec2([5.0, 7.0]))].into()),
+        Value::Object(
+            "Options".into(),
+            std::collections::HashMap::from([("right".into(), Value::Vec2([5.0, 7.0]))]).into(),
+        ),
     );
     env.set("scene.right", Value::Vec2([1280.0, 360.0]));
     for (name, expected) in [("options", [5.0, 7.0]), ("scene", [1280.0, 360.0])] {
@@ -710,14 +713,23 @@ fn connector_anchor_respects_object_shadowing_and_nested_actor_aliases() {
     env.set("node", Value::ActorRef(ActorRef::caller("node")));
     env.set(
         "node",
-        Value::Object("Options".into(), [("right".into(), Value::Vec2([5.0, 7.0]))].into()),
+        Value::Object(
+            "Options".into(),
+            std::collections::HashMap::from([("right".into(), Value::Vec2([5.0, 7.0]))]).into(),
+        ),
     );
     let expr = Expr::Path(vec!["node".into(), "right".into()]);
     let endpoint = parse_connector_endpoint(&expr, &env).unwrap();
     assert!(matches!(endpoint, ConnectorEndpoint::Point(point) if point == [5.0, 7.0]));
 
     let child = Value::ActorRef(ActorRef::caller("actual.child"));
-    env.set("holder", Value::Object("Holder".into(), [("child".into(), child)].into()));
+    env.set(
+        "holder",
+        Value::Object(
+            "Holder".into(),
+            std::collections::HashMap::from([("child".into(), child)]).into(),
+        ),
+    );
     let expr = Expr::Path(vec!["holder".into(), "child".into(), "right".into()]);
     let endpoint = parse_connector_endpoint(&expr, &env).unwrap();
     assert!(
