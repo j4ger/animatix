@@ -50,6 +50,7 @@
 
 pub(crate) mod actor_args;
 mod api;
+pub(crate) mod atoms;
 mod comments;
 pub(crate) mod common;
 mod control;
@@ -59,6 +60,8 @@ pub(crate) mod expr;
 pub(crate) mod inline;
 pub(crate) mod interpolation;
 pub(crate) mod stmt;
+mod stmt_dispatch;
+mod stmt_types;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -86,5 +89,5 @@ pub use api::{
     parse_tokens_complete, parse_type_annotation, parser, strip_snippet_tabstops,
 };
 pub use entry::ParsedSource;
-pub(crate) use entry::parse_impl;
+pub(crate) use entry::parse_impl_without_tokens;
 pub use error::ParseError;

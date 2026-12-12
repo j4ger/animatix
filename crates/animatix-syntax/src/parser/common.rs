@@ -518,7 +518,7 @@ fn time_to_expr(time: Time) -> Expr {
         Time::Seconds(seconds) => Expr::Duration(seconds),
         Time::Milliseconds(milliseconds) => Expr::Duration(milliseconds as f64 / 1000.0),
         Time::Expression(expr) => *expr,
-        other => Expr::Ident(crate::format_core::format_time(&other)),
+        other => Expr::Ident(crate::diag_format::format_time(&other)),
     }
 }
 

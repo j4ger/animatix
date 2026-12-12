@@ -131,7 +131,8 @@ pub(super) struct ParsedModule {
     pub(super) resolved_imports: Option<Vec<(FileId, Option<String>)>>,
     /// True when this module declares at least one top-level `Stmt::Scene`.
     pub(super) has_scenes: bool,
-    /// Built lazily on demand (only when `file_symbols` / `resolve_symbols` is queried).
+    /// Built on first symbol lookup so scene loading never pays analyzer-only
+    /// work. `file_symbols`/`resolve_symbols` fill and reuse the cache.
     pub(super) symbols: std::sync::OnceLock<crate::symbol_table::SymbolTable>,
 }
 

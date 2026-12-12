@@ -86,6 +86,7 @@ impl<'a> TypeEnv<'a> {
             typed,
             strict_types: false,
             function_depth: 0,
+            journals: Vec::new(),
             has_declared_actor_paths: false,
         }
     }

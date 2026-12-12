@@ -54,7 +54,7 @@ impl<'a> TypeEnv<'a> {
             } => {
                 let ty = typing::infer_expr_type(value, &self.typed);
                 self.typed.bind(name, ty);
-                self.local_vars.insert(name.clone());
+                self.mark_local(name.clone());
                 if let Some(source_name) = value.callable_name()
                     && matches!(value, Expr::Ident(_) | Expr::Path(_) | Expr::QualifiedPath(_))
                 {
@@ -65,15 +65,15 @@ impl<'a> TypeEnv<'a> {
                         || self.callables.contains_key(&source_name)
                         || super::standard_callable_signature(&source_name).is_some()
                     {
-                        self.function_aliases.insert(name.clone(), source_name);
-                        self.callables.remove(name);
+                        self.insert_alias(name.clone(), source_name);
+                        self.remove_callable(name);
                     } else {
-                        self.callables.remove(name);
-                        self.function_aliases.remove(name);
+                        self.remove_callable(name);
+                        self.remove_alias(name);
                     }
                 } else {
-                    self.callables.remove(name);
-                    self.function_aliases.remove(name);
+                    self.remove_callable(name);
+                    self.remove_alias(name);
                 }
                 self.check_spanned_expr(value, *span, None, diagnostics);
             },
@@ -203,15 +203,11 @@ impl<'a> TypeEnv<'a> {
 
     /// Check the statements of a body-bearing variant in source order.
     fn check_stmt_body(&mut self, body: &[Stmt], diagnostics: &mut Vec<Diagnostic>) {
-        let previous_aliases = self.function_aliases.clone();
-        let previous_callables = self.callables.clone();
-        let previous_locals = self.local_vars.clone();
+        self.begin_scope();
         for stmt in body {
             self.check_stmt(stmt, diagnostics);
         }
-        self.function_aliases = previous_aliases;
-        self.callables = previous_callables;
-        self.local_vars = previous_locals;
+        self.end_scope();
     }
 
     /// Check an actor declaration: label/type bookkeeping, component props, children.
@@ -229,7 +225,7 @@ impl<'a> TypeEnv<'a> {
     ) {
         // Track label → type for actor method lookup and direct assignment checks.
         self.labels.insert(label.to_string(), ty.to_string());
-        self.local_vars.remove(label);
+        self.unmark_local(label);
         if has_array_index {
             self.typed.declare_array(label, TypedType::Actor(ty.to_string()));
         } else if self.components.contains_key(ty) {
@@ -279,31 +275,27 @@ impl<'a> TypeEnv<'a> {
             _ => TypedType::Any,
         };
         self.typed.push_scope();
-        let previous_locals = self.local_vars.clone();
+        self.begin_scope();
         match var {
             LoopPattern::Single(name) => {
                 self.typed.bind(name, element_ty.clone());
-                self.local_vars.insert(name.clone());
+                self.mark_local(name.clone());
             },
             LoopPattern::Tuple(names) => {
                 for name in names {
                     self.typed.bind(name, element_ty.clone());
-                    self.local_vars.insert(name.clone());
+                    self.mark_local(name.clone());
                 }
             },
         }
         if let Some(index_var) = index_var {
             self.typed.bind(index_var, TypedType::Num);
-            self.local_vars.insert(index_var.clone());
+            self.mark_local(index_var.clone());
         }
-        let previous_aliases = self.function_aliases.clone();
-        let previous_callables = self.callables.clone();
         for stmt in body {
             self.check_stmt(stmt, diagnostics);
         }
-        self.function_aliases = previous_aliases;
-        self.callables = previous_callables;
-        self.local_vars = previous_locals;
+        self.end_scope();
         self.typed.pop_scope();
     }
 
@@ -323,10 +315,8 @@ impl<'a> TypeEnv<'a> {
         self.check_component_public_props(def, diagnostics);
         self.typed.push_scope();
         self.typed.bind("self", TypedType::Component(def.name.clone()));
-        let previous_aliases = self.function_aliases.clone();
-        let previous_callables = self.callables.clone();
         let previous_labels = self.labels.clone();
-        let previous_locals = self.local_vars.clone();
+        self.begin_scope();
         for param in &def.params {
             let ty = param
                 .param_type
@@ -337,16 +327,14 @@ impl<'a> TypeEnv<'a> {
                 })
                 .unwrap_or(TypedType::Any);
             self.typed.bind(&param.name, ty);
-            self.local_vars.insert(param.name.clone());
+            self.mark_local(param.name.clone());
         }
         for stmt in &def.body {
             self.check_stmt(stmt, diagnostics);
         }
         self.typed.pop_scope();
-        self.function_aliases = previous_aliases;
-        self.callables = previous_callables;
+        self.end_scope();
         self.labels = previous_labels;
-        self.local_vars = previous_locals;
     }
 
     /// Check a function declaration: parameters, body and declared result.
@@ -363,9 +351,7 @@ impl<'a> TypeEnv<'a> {
         }
         self.check_param_type_aliases(name, "function", params, diagnostics);
         self.typed.push_scope();
-        let previous_aliases = self.function_aliases.clone();
-        let previous_callables = self.callables.clone();
-        let previous_locals = self.local_vars.clone();
+        self.begin_scope();
         for param in params {
             let ty = param
                 .param_type
@@ -376,7 +362,7 @@ impl<'a> TypeEnv<'a> {
                 })
                 .unwrap_or(TypedType::Any);
             self.typed.bind(&param.name, ty);
-            self.local_vars.insert(param.name.clone());
+            self.mark_local(param.name.clone());
         }
         self.function_depth += 1;
         for stmt in body {
@@ -391,9 +377,7 @@ impl<'a> TypeEnv<'a> {
         }
         self.function_depth = self.function_depth.saturating_sub(1);
         self.typed.pop_scope();
-        self.function_aliases = previous_aliases;
-        self.callables = previous_callables;
-        self.local_vars = previous_locals;
+        self.end_scope();
     }
 
     /// Validate the inferred reachable result against the declared annotation.
@@ -775,7 +759,7 @@ impl<'a> TypeEnv<'a> {
                 ..
             } => {
                 self.labels.insert(label.clone(), ty.clone());
-                self.local_vars.remove(label);
+                self.unmark_local(label);
                 if array_index.is_some() {
                     self.typed.declare_array(label, TypedType::Actor(ty.clone()));
                 } else if self.components.contains_key(ty) {
@@ -917,10 +901,10 @@ fn infer_body(body: &[Stmt], env: &mut typing::TypeEnv) -> FunctionFlow {
                 else_branch,
                 ..
             } => {
-                let then_flow = infer_body(then_branch, &mut env.clone());
+                let then_flow = infer_scoped_body(then_branch, env);
                 let else_flow = else_branch
                     .as_ref()
-                    .map(|body| infer_body(body, &mut env.clone()))
+                    .map(|body| infer_scoped_body(body, env))
                     .unwrap_or_else(|| FunctionFlow {
                         falls_through: true,
                         ..Default::default()
@@ -933,7 +917,7 @@ fn infer_body(body: &[Stmt], env: &mut typing::TypeEnv) -> FunctionFlow {
             Stmt::Match { arms, .. } => {
                 let mut branch_falls = false;
                 for (_, body) in arms {
-                    let branch = infer_body(body, &mut env.clone());
+                    let branch = infer_scoped_body(body, env);
                     flow.returns.extend(branch.returns);
                     branch_falls |= branch.falls_through;
                     flow.last_span = branch.last_span.or(flow.last_span);
@@ -947,29 +931,29 @@ fn infer_body(body: &[Stmt], env: &mut typing::TypeEnv) -> FunctionFlow {
                 body,
                 ..
             } => {
-                let mut loop_env = env.clone();
-                loop_env.push_scope();
                 let element = match typing::infer_expr_type(iterable, env) {
                     TypedType::List(inner) => *inner,
                     _ => TypedType::Any,
                 };
+                env.push_scope();
                 match var {
-                    LoopPattern::Single(name) => loop_env.bind(name, element),
+                    LoopPattern::Single(name) => env.bind(name, element),
                     LoopPattern::Tuple(names) => {
                         for name in names {
-                            loop_env.bind(name, TypedType::Any);
+                            env.bind(name, TypedType::Any);
                         }
                     },
                 }
                 if let Some(name) = index_var {
-                    loop_env.bind(name, TypedType::Num);
+                    env.bind(name, TypedType::Num);
                 }
-                let inner = infer_body(body, &mut loop_env);
+                let inner = infer_body(body, env);
+                env.pop_scope();
                 flow.returns.extend(inner.returns);
                 flow.falls_through = true;
             },
             Stmt::Block { body, .. } => {
-                let inner = infer_body(body, &mut env.clone());
+                let inner = infer_scoped_body(body, env);
                 flow.returns.extend(inner.returns);
                 flow.falls_through = inner.falls_through;
                 flow.last_span = inner.last_span;
@@ -980,5 +964,14 @@ fn infer_body(body: &[Stmt], env: &mut typing::TypeEnv) -> FunctionFlow {
             _ => {},
         }
     }
+    flow
+}
+
+/// Infer a branch body without copying the whole type environment: bindings
+/// introduced by the branch live in a pushed scope that is discarded after it.
+fn infer_scoped_body(body: &[Stmt], env: &mut typing::TypeEnv) -> FunctionFlow {
+    env.push_scope();
+    let flow = infer_body(body, env);
+    env.pop_scope();
     flow
 }

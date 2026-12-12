@@ -2,7 +2,7 @@ use super::helpers::*;
 use super::*;
 
 fn parse_module(path: &Path, source: &str, file: FileId) -> Result<Vec<Stmt>, ModuleError> {
-    let parsed = crate::parser::parse_impl(source, Some(file), false);
+    let parsed = crate::parser::parse_impl_without_tokens(source, Some(file));
     let mut errors = parsed.errors;
     for issue in parsed.token_issues {
         let (line, column) = crate::token::byte_to_line_col(source, issue.span.start);
@@ -454,6 +454,7 @@ impl ModuleGraph {
             let mut mapped = graph.clone();
             for module in mapped.files.values_mut() {
                 module.statements = map(&module.path, std::mem::take(&mut module.statements));
+                module.symbols = std::sync::OnceLock::new();
             }
             Ok((raw, mapped.collect_program(entry)?))
         };

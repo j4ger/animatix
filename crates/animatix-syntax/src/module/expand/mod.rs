@@ -62,6 +62,7 @@ use slots::*;
 use stmt::*;
 
 mod component;
+mod finish;
 mod inline;
 mod slots;
 mod stmt;
@@ -69,31 +70,4 @@ mod stmt;
 mod tests;
 
 pub(crate) use component::INSTANCE_FORWARDED_PROPS;
-
-/// Complete expansion atomically; never hand partial statements to a host.
-pub(super) fn finish_expansion(
-    mut output: crate::module::ExpandedProgram,
-    diagnostics: Vec<crate::diagnostics::Diagnostic>,
-) -> Result<crate::module::ExpandedProgram, crate::module::ExpansionError> {
-    // The same function can appear in several lexical/exported contexts.
-    // Unlike generic BuildReport deduplication, preserve distinct source paths.
-    let mut unique = Vec::new();
-    for diagnostic in diagnostics {
-        if !unique.contains(&diagnostic) {
-            unique.push(diagnostic);
-        }
-    }
-    if unique.is_empty() {
-        let mut resolver = super::resource_markers::ResolveArguments;
-        resolver.statements(&mut output.statements);
-        resolver.registry(&mut output.instance_methods);
-        for registry in output.scene_methods.values_mut() {
-            resolver.registry(registry);
-        }
-        Ok(output)
-    } else {
-        Err(crate::module::ExpansionError {
-            diagnostics: unique,
-        })
-    }
-}
+pub(super) use finish::finish_expansion;

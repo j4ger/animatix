@@ -70,8 +70,51 @@ pub trait AstFolder {
     }
 }
 
+/// Sized view over a possibly-unsized folder so the public generic entry
+/// points keep their `?Sized` bounds while every traversal shares one `dyn`
+/// implementation.
+struct DynFolder<'a, F: ?Sized>(&'a mut F);
+
+impl<V: AstFolder + ?Sized> AstFolder for DynFolder<'_, V> {
+    fn fold_stmts(&mut self, stmts: Vec<Stmt>) -> Vec<Stmt> {
+        self.0.fold_stmts(stmts)
+    }
+
+    fn fold_stmt(&mut self, stmt: Stmt) -> Stmt {
+        self.0.fold_stmt(stmt)
+    }
+
+    fn fold_expr(&mut self, expr: Expr) -> Expr {
+        self.0.fold_expr(expr)
+    }
+
+    fn fold_inline_item(&mut self, item: InlineItem) -> InlineItem {
+        self.0.fold_inline_item(item)
+    }
+
+    fn fold_positional_arg(&mut self, arg: PositionalArg) -> PositionalArg {
+        self.0.fold_positional_arg(arg)
+    }
+
+    fn fold_property(&mut self, prop: Property) -> Property {
+        self.0.fold_property(prop)
+    }
+
+    fn fold_modifier(&mut self, modifier: Modifier) -> Modifier {
+        self.0.fold_modifier(modifier)
+    }
+
+    fn fold_target_segment(&mut self, segment: TargetSegment) -> TargetSegment {
+        self.0.fold_target_segment(segment)
+    }
+}
+
 /// Fold child nodes of a [`Stmt`].
 pub fn walk_fold_stmt<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt {
+    walk_fold_stmt_dyn(&mut DynFolder(folder), stmt)
+}
+
+fn walk_fold_stmt_dyn(folder: &mut dyn AstFolder, stmt: Stmt) -> Stmt {
     match stmt {
         Stmt::LetDecl {
             is_pub,
@@ -113,7 +156,7 @@ pub fn walk_fold_stmt<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt
         Stmt::TypeAlias { .. } | Stmt::Import { .. } => stmt,
         Stmt::Keyframe { .. }
         | Stmt::RelativeKeyframe { .. }
-        | Stmt::RelativeEndKeyframe { .. } => fold_keyframe(folder, stmt),
+        | Stmt::RelativeEndKeyframe { .. } => fold_keyframe_dyn(folder, stmt),
         Stmt::Assignment {
             target,
             property,
@@ -184,7 +227,7 @@ pub fn walk_fold_stmt<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt
         | Stmt::ComponentDef(..)
         | Stmt::FnDecl { .. }
         | Stmt::Config { .. }
-        | Stmt::Scene { .. } => fold_stmt_compound(folder, stmt),
+        | Stmt::Scene { .. } => fold_stmt_compound_dyn(folder, stmt),
         Stmt::Block {
             body,
             instance_scope,
@@ -214,7 +257,7 @@ pub fn walk_fold_stmt<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt
     }
 }
 
-fn fold_stmt_compound<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt {
+fn fold_stmt_compound_dyn(folder: &mut dyn AstFolder, stmt: Stmt) -> Stmt {
     match stmt {
         Stmt::Conditional {
             condition,
@@ -304,6 +347,10 @@ fn fold_stmt_compound<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt
 
 /// Fold child nodes of an [`Expr`].
 pub fn walk_fold_expr<F: AstFolder + ?Sized>(folder: &mut F, expr: Expr) -> Expr {
+    walk_fold_expr_dyn(&mut DynFolder(folder), expr)
+}
+
+fn walk_fold_expr_dyn(folder: &mut dyn AstFolder, expr: Expr) -> Expr {
     match expr {
         Expr::Num(_)
         | Expr::Percent(_)
@@ -352,19 +399,19 @@ pub fn walk_fold_expr<F: AstFolder + ?Sized>(folder: &mut F, expr: Expr) -> Expr
         Expr::Construct(ty, props) => {
             Expr::Construct(ty, props.into_iter().map(|p| folder.fold_property(p)).collect())
         },
-        Expr::Timeline(plan) => Expr::Timeline(fold_plan_body(folder, plan)),
-        Expr::Sequence(plan) => Expr::Sequence(fold_plan_body(folder, plan)),
+        Expr::Timeline(plan) => Expr::Timeline(fold_plan_body_dyn(folder, plan)),
+        Expr::Sequence(plan) => Expr::Sequence(fold_plan_body_dyn(folder, plan)),
         Expr::Stagger { modifiers, plan } => Expr::Stagger {
             modifiers: modifiers
                 .into_iter()
                 .map(|modifier| folder.fold_modifier(modifier))
                 .collect(),
-            plan: fold_plan_body(folder, plan),
+            plan: fold_plan_body_dyn(folder, plan),
         },
     }
 }
 
-fn fold_plan_body<F: AstFolder + ?Sized>(folder: &mut F, plan: PlanBody) -> PlanBody {
+fn fold_plan_body_dyn(folder: &mut dyn AstFolder, plan: PlanBody) -> PlanBody {
     let instance_methods = plan
         .instance_methods
         .into_iter()
@@ -388,15 +435,15 @@ fn fold_plan_body<F: AstFolder + ?Sized>(folder: &mut F, plan: PlanBody) -> Plan
     }
 }
 
-fn fold_time<F: AstFolder + ?Sized>(folder: &mut F, time: Time) -> Time {
+fn fold_time_dyn(folder: &mut dyn AstFolder, time: Time) -> Time {
     match time {
         Time::Expression(expr) => Time::Expression(Box::new(folder.fold_expr(*expr))),
         other => other,
     }
 }
 
-fn fold_cue_group<F: AstFolder + ?Sized>(
-    folder: &mut F,
+fn fold_cue_group_dyn(
+    folder: &mut dyn AstFolder,
     cue_group: Option<Box<CueGroup>>,
 ) -> Option<Box<CueGroup>> {
     cue_group.map(|mut group| {
@@ -405,11 +452,11 @@ fn fold_cue_group<F: AstFolder + ?Sized>(
             .into_iter()
             .map(|header| match header {
                 CueHeader::Absolute { time, modifiers } => CueHeader::Absolute {
-                    time: fold_time(folder, time),
+                    time: fold_time_dyn(folder, time),
                     modifiers: modifiers.into_iter().map(|m| folder.fold_modifier(m)).collect(),
                 },
                 CueHeader::Relative { offset, modifiers } => CueHeader::Relative {
-                    offset: fold_time(folder, offset),
+                    offset: fold_time_dyn(folder, offset),
                     modifiers: modifiers.into_iter().map(|m| folder.fold_modifier(m)).collect(),
                 },
                 CueHeader::RelativeEnd {
@@ -417,7 +464,7 @@ fn fold_cue_group<F: AstFolder + ?Sized>(
                     negative,
                     modifiers,
                 } => CueHeader::RelativeEnd {
-                    offset: offset.map(|t| fold_time(folder, t)),
+                    offset: offset.map(|t| fold_time_dyn(folder, t)),
                     negative,
                     modifiers: modifiers.into_iter().map(|m| folder.fold_modifier(m)).collect(),
                 },
@@ -427,7 +474,7 @@ fn fold_cue_group<F: AstFolder + ?Sized>(
     })
 }
 
-fn fold_keyframe<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt {
+fn fold_keyframe_dyn(folder: &mut dyn AstFolder, stmt: Stmt) -> Stmt {
     match stmt {
         Stmt::Keyframe {
             time,
@@ -436,9 +483,9 @@ fn fold_keyframe<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt {
             body,
             span,
         } => Stmt::Keyframe {
-            time: fold_time(folder, time),
+            time: fold_time_dyn(folder, time),
             modifiers: modifiers.into_iter().map(|m| folder.fold_modifier(m)).collect(),
-            cue_group: fold_cue_group(folder, cue_group),
+            cue_group: fold_cue_group_dyn(folder, cue_group),
             body: folder.fold_stmts(body),
             span,
         },
@@ -449,9 +496,9 @@ fn fold_keyframe<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt {
             body,
             span,
         } => Stmt::RelativeKeyframe {
-            offset: fold_time(folder, offset),
+            offset: fold_time_dyn(folder, offset),
             modifiers: modifiers.into_iter().map(|m| folder.fold_modifier(m)).collect(),
-            cue_group: fold_cue_group(folder, cue_group),
+            cue_group: fold_cue_group_dyn(folder, cue_group),
             body: folder.fold_stmts(body),
             span,
         },
@@ -463,10 +510,10 @@ fn fold_keyframe<F: AstFolder + ?Sized>(folder: &mut F, stmt: Stmt) -> Stmt {
             body,
             span,
         } => Stmt::RelativeEndKeyframe {
-            offset: offset.map(|t| fold_time(folder, t)),
+            offset: offset.map(|t| fold_time_dyn(folder, t)),
             negative,
             modifiers: modifiers.into_iter().map(|m| folder.fold_modifier(m)).collect(),
-            cue_group: fold_cue_group(folder, cue_group),
+            cue_group: fold_cue_group_dyn(folder, cue_group),
             body: folder.fold_stmts(body),
             span,
         },
@@ -479,6 +526,10 @@ pub fn walk_fold_inline_item<F: AstFolder + ?Sized>(
     folder: &mut F,
     item: InlineItem,
 ) -> InlineItem {
+    walk_fold_inline_item_dyn(&mut DynFolder(folder), item)
+}
+
+fn walk_fold_inline_item_dyn(folder: &mut dyn AstFolder, item: InlineItem) -> InlineItem {
     match item {
         InlineItem::Anonymous {
             ty,

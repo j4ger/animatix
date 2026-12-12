@@ -30,6 +30,61 @@ pub fn spanned(tokens: &[Token]) -> Vec<SpannedToken> {
         .collect()
 }
 
+/// Convert an owned token stream without cloning token payloads.
+///
+/// Returns the parser tokens plus the comment tokens kept for trailing-comment
+/// attachment. Callers that do not return the original token stream use this
+/// to move each `TokenKind` (and the `String`s inside it) instead of cloning.
+pub(super) fn spanned_owned(tokens: Vec<Token>) -> (Vec<SpannedToken>, Vec<Token>) {
+    let mut spanned = Vec::with_capacity(tokens.len());
+    let mut comments = Vec::new();
+    for token in tokens {
+        match token.kind {
+            TokenKind::Comment(_) => comments.push(token),
+            kind => spanned.push((kind, token.span)),
+        }
+    }
+    (spanned, comments)
+}
+
+/// Owned-token form of [`spanned_with_source`]. Narration anchors are inserted
+/// without cloning the original token payloads; line comments are returned
+/// separately for trailing-comment attachment.
+pub(super) fn spanned_with_source_owned(
+    source: &str,
+    tokens: Vec<Token>,
+) -> (Vec<SpannedToken>, Vec<Token>) {
+    if !source.contains("///") {
+        return spanned_owned(tokens);
+    }
+    let mut paragraphs = crate::narration::paragraphs_with_tokens(source, &tokens)
+        .into_iter()
+        .filter_map(|paragraph| {
+            let marker = crate::narration::implicit_anchor(&paragraph)?;
+            Some((
+                TokenKind::Comment(marker),
+                ByteSpan {
+                    start: paragraph.span.start,
+                    end: paragraph.span.end,
+                },
+            ))
+        })
+        .peekable();
+    let mut spanned = Vec::with_capacity(tokens.len());
+    let mut comments = Vec::new();
+    for token in tokens {
+        while paragraphs.peek().is_some_and(|(_, span)| span.start <= token.span.start) {
+            spanned.extend(paragraphs.next());
+        }
+        let Token { kind, span } = token;
+        match kind {
+            TokenKind::Comment(_) => comments.push(Token { kind, span }),
+            kind => spanned.push((kind, span)),
+        }
+    }
+    (spanned, comments)
+}
+
 /// Keep a grammar-visible token at the start of each narration paragraph.
 /// The public token stream still classifies its lines as comments.
 pub(super) fn spanned_with_source(source: &str, tokens: &[Token]) -> Vec<SpannedToken> {

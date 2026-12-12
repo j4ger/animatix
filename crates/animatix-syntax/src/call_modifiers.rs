@@ -128,7 +128,7 @@ pub fn merge_call_modifiers(expr: &Expr, modifiers: &[Modifier], span: Option<Sp
                             DiagnosticPhase::Build,
                             format!(
                                 "Unsupported bare modifier '{}' on call statement; expected a duration like `1s`/`500ms` or an easing like `out`/`in_out`.",
-                                crate::format_core::format_expr(&modifier.value)
+                                crate::diag_format::format_expr(&modifier.value)
                             ),
                         )
                         .with_ast_span(span),

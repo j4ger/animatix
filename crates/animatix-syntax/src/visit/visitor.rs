@@ -31,9 +31,36 @@ pub trait AstVisitor<'ast> {
     }
 }
 
+/// Sized view over a possibly-unsized visitor so the public generic entry
+/// points keep their `?Sized` bounds while every traversal shares one `dyn`
+/// implementation.
+struct DynVisitor<'a, V: ?Sized>(&'a mut V);
+
+impl<'ast, V: AstVisitor<'ast> + ?Sized> AstVisitor<'ast> for DynVisitor<'_, V> {
+    fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        self.0.visit_stmt(stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &'ast Expr) {
+        self.0.visit_expr(expr);
+    }
+
+    fn visit_inline_item(&mut self, item: &'ast InlineItem) {
+        self.0.visit_inline_item(item);
+    }
+
+    fn visit_property(&mut self, prop: &'ast Property) {
+        self.0.visit_property(prop);
+    }
+
+    fn visit_modifier(&mut self, modifier: &'ast Modifier) {
+        self.0.visit_modifier(modifier);
+    }
+}
+
 /// Walk the expression children of a target segment (`[...]` payloads).
-fn visit_target_segment<'ast, V: AstVisitor<'ast> + ?Sized>(
-    visitor: &mut V,
+fn visit_target_segment_dyn<'ast>(
+    visitor: &mut dyn AstVisitor<'ast>,
     segment: &'ast TargetSegment,
 ) {
     match segment {
@@ -48,6 +75,10 @@ fn visit_target_segment<'ast, V: AstVisitor<'ast> + ?Sized>(
 
 /// Recursively walk child nodes of a [`Stmt`].
 pub fn walk_stmt<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, stmt: &'ast Stmt) {
+    walk_stmt_dyn(&mut DynVisitor(visitor), stmt);
+}
+
+fn walk_stmt_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, stmt: &'ast Stmt) {
     match stmt {
         Stmt::LetDecl { value, .. } => {
             visitor.visit_expr(value);
@@ -84,21 +115,21 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, stmt: &'as
             cue_group,
             body,
             ..
-        } => walk_keyframe(visitor, Some(time), modifiers, cue_group.as_deref(), body),
+        } => walk_keyframe_dyn(visitor, Some(time), modifiers, cue_group.as_deref(), body),
         Stmt::RelativeKeyframe {
             offset,
             modifiers,
             cue_group,
             body,
             ..
-        } => walk_keyframe(visitor, Some(offset), modifiers, cue_group.as_deref(), body),
+        } => walk_keyframe_dyn(visitor, Some(offset), modifiers, cue_group.as_deref(), body),
         Stmt::RelativeEndKeyframe {
             offset,
             modifiers,
             cue_group,
             body,
             ..
-        } => walk_keyframe(visitor, offset.as_ref(), modifiers, cue_group.as_deref(), body),
+        } => walk_keyframe_dyn(visitor, offset.as_ref(), modifiers, cue_group.as_deref(), body),
         Stmt::Assignment {
             target,
             value,
@@ -106,7 +137,7 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, stmt: &'as
             ..
         } => {
             for seg in target {
-                visit_target_segment(visitor, seg);
+                visit_target_segment_dyn(visitor, seg);
             }
             visitor.visit_expr(value);
             for modifier in modifiers {
@@ -142,13 +173,13 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, stmt: &'as
         },
         Stmt::ReactiveBinding { target, value, .. } => {
             for seg in target {
-                visit_target_segment(visitor, seg);
+                visit_target_segment_dyn(visitor, seg);
             }
             visitor.visit_expr(value);
         },
         Stmt::PublicProp { target, owner, .. } => {
             for seg in target.iter().chain(owner.iter()) {
-                visit_target_segment(visitor, seg);
+                visit_target_segment_dyn(visitor, seg);
             }
         },
         Stmt::Conditional {
@@ -228,8 +259,8 @@ pub fn walk_stmt<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, stmt: &'as
     }
 }
 
-fn walk_keyframe<'ast, V: AstVisitor<'ast> + ?Sized>(
-    visitor: &mut V,
+fn walk_keyframe_dyn<'ast>(
+    visitor: &mut dyn AstVisitor<'ast>,
     time: Option<&'ast Time>,
     modifiers: &'ast [Modifier],
     cue_group: Option<&'ast CueGroup>,
@@ -265,6 +296,10 @@ fn walk_keyframe<'ast, V: AstVisitor<'ast> + ?Sized>(
 
 /// Recursively walk child nodes of an [`Expr`].
 pub fn walk_expr<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, expr: &'ast Expr) {
+    walk_expr_dyn(&mut DynVisitor(visitor), expr);
+}
+
+fn walk_expr_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, expr: &'ast Expr) {
     match expr {
         Expr::Num(_)
         | Expr::Percent(_)
@@ -328,7 +363,7 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, expr: &'as
             for stmt in &plan.statements {
                 visitor.visit_stmt(stmt);
             }
-            visit_plan_methods(visitor, &plan.instance_methods);
+            visit_plan_methods_dyn(visitor, &plan.instance_methods);
         },
         Expr::Stagger { modifiers, plan } => {
             for modifier in modifiers {
@@ -337,13 +372,13 @@ pub fn walk_expr<'ast, V: AstVisitor<'ast> + ?Sized>(visitor: &mut V, expr: &'as
             for stmt in &plan.statements {
                 visitor.visit_stmt(stmt);
             }
-            visit_plan_methods(visitor, &plan.instance_methods);
+            visit_plan_methods_dyn(visitor, &plan.instance_methods);
         },
     }
 }
 
-fn visit_plan_methods<'ast, V: AstVisitor<'ast> + ?Sized>(
-    visitor: &mut V,
+fn visit_plan_methods_dyn<'ast>(
+    visitor: &mut dyn AstVisitor<'ast>,
     methods: &'ast crate::module::InstanceFnRegistry,
 ) {
     for per_instance in methods.values() {
@@ -365,6 +400,10 @@ pub fn walk_inline_item<'ast, V: AstVisitor<'ast> + ?Sized>(
     visitor: &mut V,
     item: &'ast InlineItem,
 ) {
+    walk_inline_item_dyn(&mut DynVisitor(visitor), item);
+}
+
+fn walk_inline_item_dyn<'ast>(visitor: &mut dyn AstVisitor<'ast>, item: &'ast InlineItem) {
     match item {
         InlineItem::Anonymous {
             positional_args,

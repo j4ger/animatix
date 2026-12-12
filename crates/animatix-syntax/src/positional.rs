@@ -7,6 +7,7 @@
 
 use crate::ast::{ParamDef, PositionalArg, Property, Span};
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+use std::borrow::Cow;
 
 /// Resolve an actor declaration's positional arguments against either a custom
 /// component's declared parameters or the built-in schema's `positional_keys`.
@@ -22,8 +23,33 @@ pub fn resolve_actor_positional_args(
     decl_span: Option<Span>,
     phase: DiagnosticPhase,
 ) -> (Vec<Property>, Vec<Diagnostic>) {
+    let (props, diagnostics) = resolve_actor_positional_args_cow(
+        ty,
+        positional_args,
+        named_props,
+        component_params,
+        subject,
+        decl_span,
+        phase,
+    );
+    (props.into_owned(), diagnostics)
+}
+
+/// Cow-returning form of [`resolve_actor_positional_args`] for read-only
+/// callers: when there is nothing to resolve, the authored properties are
+/// borrowed instead of cloned.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn resolve_actor_positional_args_cow<'a>(
+    ty: &str,
+    positional_args: &[PositionalArg],
+    named_props: &'a [Property],
+    component_params: Option<&[ParamDef]>,
+    subject: &str,
+    decl_span: Option<Span>,
+    phase: DiagnosticPhase,
+) -> (Cow<'a, [Property]>, Vec<Diagnostic>) {
     if positional_args.is_empty() {
-        return (named_props.to_vec(), Vec::new());
+        return (Cow::Borrowed(named_props), Vec::new());
     }
 
     let keys: Option<Vec<&str>> = if let Some(params) = component_params {
@@ -33,7 +59,7 @@ pub fn resolve_actor_positional_args(
     };
 
     let Some(keys) = keys else {
-        return (named_props.to_vec(), Vec::new());
+        return (Cow::Borrowed(named_props), Vec::new());
     };
 
     let mut diagnostics = Vec::new();
@@ -100,7 +126,7 @@ pub fn resolve_actor_positional_args(
     }
 
     resolved.extend(named_props.iter().cloned());
-    (resolved, diagnostics)
+    (Cow::Owned(resolved), diagnostics)
 }
 
 /// Lower built-in actor aliases (e.g. `Circle` -> `Ellipse`) and canonicalize

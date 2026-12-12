@@ -9,14 +9,16 @@ use super::common::{
     self, ExprParser, IdentParser, InlineItemsParser, ModifiersParser, ParserExtra, PropertyParser,
     StmtParser, StrInput,
 };
+use super::stmt_dispatch::*;
+use super::stmt_types::type_keyword;
+pub(super) use super::stmt_types::{TypeAnnotationParser, type_annotation_parser};
 use super::token_parser::*;
 use crate::ast::*;
 use crate::occurrence::OccurrenceKind;
+use crate::token::TokenKind;
 
 /// A type-erased parser over the token stream.
 type StmtBoxed<'src, T> = Boxed<'src, 'src, StrInput<'src>, T, ParserExtra<'src>>;
-
-pub(super) type TypeAnnotationParser<'src> = StmtBoxed<'src, TypeAnnotation>;
 
 type TargetParser<'src> = StmtBoxed<'src, Vec<(TargetSegment, bool)>>;
 
@@ -92,120 +94,6 @@ impl<'src> StmtCtx<'src> {
             source,
         }
     }
-}
-
-/// Match a type keyword and record it as a [`OccurrenceKind::Type`] occurrence.
-fn type_keyword<'src>(
-    name: &'static str,
-) -> Boxed<'src, 'src, StrInput<'src>, (), ParserExtra<'src>> {
-    common::ident()
-        .map_with(|s, extra: &mut MapExtra<'src, '_, StrInput<'src>, ParserExtra<'src>>| {
-            (s, extra.span())
-        })
-        .filter(move |(s, _): &(String, ByteSpan)| s == name)
-        // Validation runs even when an enclosing combinator ignores the value.
-        .validate(|(s, span), _, _| {
-            crate::occurrence::record(OccurrenceKind::Type, s, span);
-        })
-        .boxed()
-}
-
-pub(super) fn type_annotation_parser<'src>() -> TypeAnnotationParser<'src> {
-    recursive(|type_annotation| {
-        let simple = choice((
-            type_keyword("Num").to(TypeAnnotation::Num),
-            type_keyword("Duration").to(TypeAnnotation::Duration),
-            type_keyword("Timeline").to(TypeAnnotation::Timeline),
-            type_keyword("Unit").to(TypeAnnotation::Unit),
-            type_keyword("Str").to(TypeAnnotation::Str),
-            type_keyword("Bool").to(TypeAnnotation::Bool),
-            type_keyword("Vec2").to(TypeAnnotation::Vec2),
-            type_keyword("Vec3").to(TypeAnnotation::Vec3),
-            type_keyword("Vec4").to(TypeAnnotation::Vec4),
-            type_keyword("Color").to(TypeAnnotation::Color),
-            type_keyword("Easing").to(TypeAnnotation::Easing),
-            type_keyword("Actor").to(TypeAnnotation::Actor),
-            type_keyword("Scene").to(TypeAnnotation::Scene),
-            type_keyword("Any").to(TypeAnnotation::Any),
-        ));
-        let list = type_keyword("List")
-            .ignore_then(lt())
-            .ignore_then(type_annotation.clone())
-            .then_ignore(gt())
-            .map(|inner| TypeAnnotation::List(Box::new(inner)));
-        let alias_middle = common::ident_occ(OccurrenceKind::Type)
-            .filter(|s: &String| s.chars().next().is_some_and(|c| c.is_lowercase() || c == '_'));
-        let canonical_alias = common::ident_occ(OccurrenceKind::Type)
-            .then(colon_colon().ignore_then(alias_middle.clone()).repeated().collect::<Vec<_>>())
-            .then_ignore(colon_colon())
-            .then(common::type_ident())
-            .map(|((first, middle), last)| {
-                let mut parts = vec![first];
-                parts.extend(middle);
-                parts.push(last);
-                TypeAnnotation::Alias(parts.join("::"))
-            });
-        let tuple = type_keyword("Tuple")
-            .ignore_then(lt())
-            .ignore_then(
-                type_annotation
-                    .clone()
-                    .separated_by(comma())
-                    .allow_trailing()
-                    .collect::<Vec<_>>()
-                    .or_not()
-                    .map(|items| items.unwrap_or_default()),
-            )
-            .then_ignore(gt())
-            .map(TypeAnnotation::Tuple)
-            .boxed();
-        let function = type_keyword("Fn")
-            .ignore_then(
-                type_annotation
-                    .clone()
-                    .separated_by(comma())
-                    .allow_trailing()
-                    .collect::<Vec<_>>()
-                    .or_not()
-                    .map(|items| items.unwrap_or_default())
-                    .delimited_by(lparen(), rparen()),
-            )
-            .then_ignore(arrow())
-            .then(type_annotation.clone())
-            .map(|(params, ret)| TypeAnnotation::Function {
-                params,
-                ret: Box::new(ret),
-            })
-            .boxed();
-        let enum_annotation = type_keyword("Enum")
-            .ignore_then(choice((lt().to(()), lparen().to(()))))
-            .ignore_then(common::ident().separated_by(comma()).allow_trailing().collect::<Vec<_>>())
-            .then_ignore(choice((gt().to(()), rparen().to(()))))
-            .map(TypeAnnotation::Enum)
-            .boxed();
-        let atom = simple
-            .or(list)
-            .or(tuple)
-            .or(function)
-            .or(enum_annotation)
-            .or(common::type_ident().map(TypeAnnotation::Alias))
-            .or(canonical_alias)
-            .boxed();
-        let union = atom
-            .clone()
-            .then(pipe().ignore_then(atom.clone()).repeated().collect::<Vec<_>>())
-            .map(|(first, rest)| {
-                if rest.is_empty() {
-                    first
-                } else {
-                    let mut types = vec![first];
-                    types.extend(rest);
-                    TypeAnnotation::Union(types)
-                }
-            });
-        union.or(atom)
-    })
-    .boxed()
 }
 
 fn param_def_parser<'src>(
@@ -863,75 +751,177 @@ pub(crate) fn parser<'src>(
     recursive(|stmt| {
         let ctx =
             StmtCtx::new(stmt.boxed(), expr, property, modifiers, inline_items, source.clone());
-        choice((
+        let type_alias = type_alias_parser(ctx.type_annotation.clone());
+        let import = import_stmt_parser();
+        let public_prop = public_prop_parser(&ctx);
+        let assignment = assignment_parser(&ctx);
+        let reactive = reactive_binding_parser(&ctx);
+        let svg = shape_actor_parser(&ctx, "Svg", "unnamed_svg");
+        let image = shape_actor_parser(&ctx, "Image", "unnamed_image");
+        let callout = shape_actor_parser(&ctx, "Callout", "unnamed_callout");
+        let always = always_parser(&ctx);
+        let sequence = sequence_parser(&ctx);
+        let stagger = stagger_parser(&ctx);
+        let fn_decl = fn_decl_parser(&ctx);
+        let component = component_def_parser(&ctx);
+        let math = math_shorthand_parser(&ctx);
+        let text = text_shorthand_parser(&ctx);
+        let actor = actor_decl_parser(&ctx);
+        // Stored plan values can be mounted with a bare reference, such as
+        // `clip` after `let clip = make_clip()`. Their runtime type is checked
+        // when the expression is built.
+        let expr_stmt = {
+            let source = ctx.source.clone();
+            ctx.expr
+                .clone()
+                .then(ctx.modifiers.clone().map_with(|mods, e| (mods, e.span())))
+                .try_map(move |(expr, (modifiers, mod_span)), byte_span| match expr {
+                    Expr::Call(..)
+                    | Expr::Timeline(..)
+                    | Expr::Sequence(..)
+                    | Expr::Stagger { .. }
+                    | Expr::Ident(..)
+                    | Expr::QualifiedPath(..)
+                    | Expr::Field(..)
+                    | Expr::Index(..) => Ok((expr, modifiers, mod_span, byte_span)),
+                    _ => Err(rule_error(
+                        byte_span,
+                        "diagnostic-parse-expression-statement",
+                        "expression statements must be calls or timeline-plan values",
+                        None,
+                    )),
+                })
+                .validate(move |(expr, modifiers, mod_span, byte_span), _, emitter| {
+                    let modifiers = if !modifiers.is_empty() && !matches!(expr, Expr::Call(..)) {
+                        emitter.emit(rule_error(
+                            mod_span,
+                            "diagnostic-parse-call-modifier-target",
+                            "timing modifiers `[...]` on an expression statement require a call",
+                            None,
+                        ));
+                        Vec::new()
+                    } else {
+                        modifiers
+                    };
+                    Stmt::Expr {
+                        expr,
+                        modifiers,
+                        span: common::source_span(&source, byte_span),
+                    }
+                })
+                .boxed()
+        };
+        let target_choice =
+            choice((assignment.clone(), reactive.clone(), actor.clone(), expr_stmt.clone()))
+                .boxed();
+        let full = choice((
             block_comment_reject(),
             common::step_marker(),
             ctx.let_decl.clone(),
-            type_alias_parser(ctx.type_annotation.clone()),
-            import_stmt_parser(),
-            public_prop_parser(&ctx),
-            assignment_parser(&ctx),
-            reactive_binding_parser(&ctx),
-            shape_actor_parser(&ctx, "Svg", "unnamed_svg"),
-            shape_actor_parser(&ctx, "Image", "unnamed_image"),
-            shape_actor_parser(&ctx, "Callout", "unnamed_callout"),
-            always_parser(&ctx),
+            type_alias.clone(),
+            import.clone(),
+            public_prop.clone(),
+            assignment.clone(),
+            reactive.clone(),
+            svg.clone(),
+            image.clone(),
+            callout.clone(),
+            always.clone(),
             ctx.return_stmt.clone(),
             ctx.conditional.clone(),
             ctx.match_stmt.clone(),
             ctx.for_stmt.clone(),
-            sequence_parser(&ctx),
-            stagger_parser(&ctx),
-            fn_decl_parser(&ctx),
-            component_def_parser(&ctx),
-            math_shorthand_parser(&ctx),
-            text_shorthand_parser(&ctx),
-            actor_decl_parser(&ctx),
-            // Stored plan values can be mounted with a bare reference, such
-            // as `clip` after `let clip = make_clip()`. Their runtime type is
-            // checked when the expression is built.
-            {
-                let source = ctx.source.clone();
-                ctx.expr
-                    .clone()
-                    .then(ctx.modifiers.clone().map_with(|mods, e| (mods, e.span())))
-                    .try_map(move |(expr, (modifiers, mod_span)), byte_span| match expr {
-                        Expr::Call(..)
-                        | Expr::Timeline(..)
-                        | Expr::Sequence(..)
-                        | Expr::Stagger { .. }
-                        | Expr::Ident(..)
-                        | Expr::QualifiedPath(..)
-                        | Expr::Field(..)
-                        | Expr::Index(..) => Ok((expr, modifiers, mod_span, byte_span)),
-                        _ => Err(rule_error(
-                            byte_span,
-                            "diagnostic-parse-expression-statement",
-                            "expression statements must be calls or timeline-plan values",
-                            None,
-                        )),
-                    })
-                    .validate(move |(expr, modifiers, mod_span, byte_span), _, emitter| {
-                        let modifiers = if !modifiers.is_empty() && !matches!(expr, Expr::Call(..))
-                        {
-                            emitter.emit(rule_error(
-                                mod_span,
-                                "diagnostic-parse-call-modifier-target",
-                                "timing modifiers `[...]` on an expression statement require a call",
-                                None,
-                            ));
-                            Vec::new()
-                        } else {
-                            modifiers
-                        };
-                        Stmt::Expr {
-                            expr,
-                            modifiers,
-                            span: common::source_span(&source, byte_span),
-                        }
-                    })
-            },
+            sequence.clone(),
+            stagger.clone(),
+            fn_decl.clone(),
+            component.clone(),
+            math.clone(),
+            text.clone(),
+            actor.clone(),
+            expr_stmt.clone(),
         ))
+        .labelled("statement")
+        .boxed();
+
+        // First-token dispatch: route the common statement forms straight to
+        // their parser. Each attempt rewinds on failure; when every attempt
+        // fails, the original 24-arm choice re-runs so error aggregation and
+        // labels stay exactly as before.
+        custom(move |inp| {
+            let before = inp.save();
+            macro_rules! attempt {
+                ($parser:expr) => {
+                    match inp.parse(&$parser) {
+                        Ok(value) => return Ok(value),
+                        Err(_) => inp.rewind(before.clone()),
+                    }
+                };
+            }
+            let peeked = inp.peek_maybe();
+            match peeked.as_deref() {
+                Some(TokenKind::Keyword(keyword)) => match keyword.as_str() {
+                    "let" => attempt!(ctx.let_decl),
+                    "type" => attempt!(type_alias),
+                    "import" => attempt!(import),
+                    "always" => attempt!(always),
+                    "return" => attempt!(ctx.return_stmt),
+                    "if" => attempt!(ctx.conditional),
+                    "match" => attempt!(ctx.match_stmt),
+                    "for" => attempt!(ctx.for_stmt),
+                    "sequence" => attempt!(sequence),
+                    "stagger" => attempt!(stagger),
+                    "fn" => attempt!(fn_decl),
+                    "component" => attempt!(component),
+                    "pub" => match after_pub(inp) {
+                        PubStart::Let => attempt!(ctx.let_decl),
+                        PubStart::Type => attempt!(type_alias),
+                        PubStart::Component => attempt!(component),
+                        PubStart::Fn => attempt!(fn_decl),
+                        PubStart::Public => attempt!(public_prop),
+                        PubStart::Actor => attempt!(actor),
+                    },
+                    _ => {},
+                },
+                Some(TokenKind::Ident(_)) => match after_ident(inp) {
+                    AfterIdent::Colon => match after_colon(inp) {
+                        ColonStart::Svg => {
+                            attempt!(svg);
+                            attempt!(actor);
+                        },
+                        ColonStart::Image => {
+                            attempt!(image);
+                            attempt!(actor);
+                        },
+                        ColonStart::Callout => {
+                            attempt!(callout);
+                            attempt!(actor);
+                        },
+                        ColonStart::Math => {
+                            attempt!(math);
+                            attempt!(actor);
+                        },
+                        ColonStart::Text => {
+                            attempt!(text);
+                            attempt!(actor);
+                        },
+                        ColonStart::Actor => {
+                            attempt!(svg);
+                            attempt!(image);
+                            attempt!(callout);
+                            attempt!(actor);
+                        },
+                    },
+                    AfterIdent::Assign => attempt!(assignment),
+                    AfterIdent::Reactive => attempt!(reactive),
+                    AfterIdent::LParen => attempt!(expr_stmt),
+                    AfterIdent::Dot | AfterIdent::Index => attempt!(target_choice),
+                    AfterIdent::Other => attempt!(expr_stmt),
+                },
+                _ => {},
+            }
+            inp.rewind(before);
+            inp.parse(&full)
+        })
         .labelled("statement")
         .boxed()
     })

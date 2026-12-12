@@ -1,57 +1,57 @@
 use super::*;
 use crate::visit::{AstFolder, walk_fold_stmt};
+use std::borrow::Cow;
 
 /// Resolve a particle component in the same lexical scope as an ordinary instance.
 /// Its constructor stays private to the emitter and never enters the scene graph.
-pub(super) fn expand_particle_shape(
+pub(super) fn expand_particle_shape<'a>(
     ty: &str,
-    props: &[Property],
+    props: &'a [Property],
     components: &HashMap<String, ComponentEntry>,
     ctx: &mut ExpansionCtx,
-) -> Vec<Property> {
+) -> Cow<'a, [Property]> {
+    if ty != "Emitter" {
+        return Cow::Borrowed(props);
+    }
     let mut props = props.to_vec();
-    if ty == "Emitter" {
-        for prop in props.iter_mut().filter(|p| p.name == "particle_shape") {
-            let name = match &prop.value {
-                Expr::Ident(name) => name.clone(),
-                Expr::QualifiedPath(parts) => parts.join("::"),
-                _ => continue,
-            };
-            if let Some(component) = components.get(&name) {
-                if let Some(param) =
-                    component.definition.params.iter().find(|p| p.default.is_none())
-                {
-                    use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
-                    ctx.diagnostics.push(
-                        Diagnostic::error(
-                            DiagnosticCode::InvalidPropertyValue,
-                            DiagnosticPhase::Build,
-                            format!(
-                                "Particle shape {name} needs a default for its parameter '{}'",
-                                param.name
-                            ),
-                        )
-                        .with_subject("particle_shape"),
-                    );
-                    continue;
-                }
-                let (statements, instance_methods) = expand_component_instance(
-                    crate::module::PARTICLE_TEMPLATE_ROOT,
-                    &None,
-                    &[],
-                    &[],
-                    component,
-                    components,
-                    ctx,
+    for prop in props.iter_mut().filter(|p| p.name == "particle_shape") {
+        let name = match &prop.value {
+            Expr::Ident(name) => name.clone(),
+            Expr::QualifiedPath(parts) => parts.join("::"),
+            _ => continue,
+        };
+        if let Some(component) = components.get(&name) {
+            if let Some(param) = component.definition.params.iter().find(|p| p.default.is_none()) {
+                use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
+                ctx.diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::InvalidPropertyValue,
+                        DiagnosticPhase::Build,
+                        format!(
+                            "Particle shape {name} needs a default for its parameter '{}'",
+                            param.name
+                        ),
+                    )
+                    .with_subject("particle_shape"),
                 );
-                prop.value = Expr::Timeline(crate::ast::PlanBody {
-                    statements,
-                    instance_methods,
-                });
+                continue;
             }
+            let (statements, instance_methods) = expand_component_instance(
+                crate::module::PARTICLE_TEMPLATE_ROOT,
+                &None,
+                &[],
+                &[],
+                component,
+                components,
+                ctx,
+            );
+            prop.value = Expr::Timeline(crate::ast::PlanBody {
+                statements,
+                instance_methods,
+            });
         }
     }
-    props
+    Cow::Owned(props)
 }
 
 pub(super) fn expand_statements_inner(
