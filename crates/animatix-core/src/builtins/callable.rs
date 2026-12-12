@@ -126,794 +126,345 @@ pub fn callable(name: &str) -> Option<&'static CallableDescriptor> {
     CALLABLES.iter().find(|entry| entry.name == name)
 }
 
-fn param(name: &str, ty: T) -> CallableParam {
-    CallableParam::required(name, ty)
+/// A compact type recipe; `CALLABLES` materializes these into the owned
+/// `CallableType` values that downstream crates consume.
+#[derive(Clone, Copy)]
+enum ConstType {
+    Any,
+    Num,
+    Bool,
+    Str,
+    Vec2,
+    Vec3,
+    Vec4,
+    Color,
+    Duration,
+    Timeline,
+    Actor,
+    Easing,
+    List(&'static ConstType),
+    Union(&'static [ConstType]),
+    Enum(&'static [&'static str]),
+    Function(&'static [(&'static str, ConstType)], &'static ConstType),
 }
 
-fn opt(name: &str, ty: T) -> CallableParam {
-    CallableParam::optional(name, ty)
+#[derive(Clone, Copy)]
+enum ConstDefault {
+    Num(f64),
+    Bool(bool),
+    Duration(f64),
 }
 
-fn descriptor(name: &str, params: Vec<CallableParam>, result: T) -> CallableDescriptor {
-    let phase = if result == T::Timeline {
-        CallablePhase::Build
-    } else {
-        CallablePhase::BuildAndFrame
+#[derive(Clone, Copy)]
+struct ConstParam {
+    name: &'static str,
+    ty: ConstType,
+    default: Option<ConstDefault>,
+    optional: bool,
+    variadic: bool,
+}
+
+#[derive(Clone, Copy)]
+struct ConstCallable {
+    name: &'static str,
+    category: &'static str,
+    help: &'static str,
+    result: ConstType,
+    build: bool,
+    groups: &'static [&'static [ConstParam]],
+}
+
+const ANY: ConstType = ConstType::Any;
+const NUM: ConstType = ConstType::Num;
+const BOOL: ConstType = ConstType::Bool;
+const STR: ConstType = ConstType::Str;
+const VEC2: ConstType = ConstType::Vec2;
+const VEC3: ConstType = ConstType::Vec3;
+const VEC4: ConstType = ConstType::Vec4;
+const COLOR: ConstType = ConstType::Color;
+const DURATION: ConstType = ConstType::Duration;
+const TIMELINE: ConstType = ConstType::Timeline;
+const ACTOR: ConstType = ConstType::Actor;
+const EASING: ConstType = ConstType::Easing;
+const LIST_ANY: ConstType = ConstType::List(&ANY);
+const LIST_NUM: ConstType = ConstType::List(&NUM);
+const LIST_ACTOR: ConstType = ConstType::List(&ACTOR);
+const ORIGIN: ConstType = ConstType::Union(&[
+    VEC2,
+    ConstType::Enum(&["center", "left", "right", "top", "bottom"]),
+]);
+const TARGET_TYPE: ConstType = ConstType::Union(&[ACTOR, LIST_ACTOR]);
+const DURATION_OR_NUM: ConstType = ConstType::Union(&[DURATION, NUM]);
+const COLOR_OR_VEC3: ConstType = ConstType::Union(&[COLOR, VEC3]);
+const VEC2_OR_VEC3: ConstType = ConstType::Union(&[VEC2, VEC3]);
+const BOOL_OR_BASELINE: ConstType = ConstType::Union(&[BOOL, ConstType::Enum(&["baseline"])]);
+
+const fn req(name: &'static str, ty: ConstType) -> ConstParam {
+    ConstParam {
+        name,
+        ty,
+        default: None,
+        optional: false,
+        variadic: false,
+    }
+}
+
+const fn opt(name: &'static str, ty: ConstType) -> ConstParam {
+    ConstParam {
+        optional: true,
+        ..req(name, ty)
+    }
+}
+
+const fn def(name: &'static str, ty: ConstType, default: ConstDefault) -> ConstParam {
+    ConstParam {
+        default: Some(default),
+        optional: true,
+        ..req(name, ty)
+    }
+}
+
+const TARGET: &[ConstParam] = &[opt("target", TARGET_TYPE)];
+const TIMING: &[ConstParam] = &[
+    def("duration", DURATION, ConstDefault::Duration(0.0)),
+    opt("ease", EASING),
+    def("delay", DURATION, ConstDefault::Duration(0.0)),
+];
+const TARGETS: &[ConstParam] = &[opt("targets", LIST_ACTOR)];
+const WIPE: &[ConstParam] = &[opt(
+    "direction",
+    ConstType::Enum(&["left", "right", "top", "bottom"]),
+)];
+const REVEAL: &[ConstParam] = &[
+    opt("by", ConstType::Enum(&["char", "word", "line"])),
+    opt("stagger", DURATION_OR_NUM),
+    opt("offset_y", NUM),
+    opt("mask", BOOL_OR_BASELINE),
+];
+const ORDER: &[ConstParam] = &[opt("order", ConstType::Enum(&["forward", "reverse"]))];
+const VALUE_NUM: &[ConstParam] = &[req("value", NUM)];
+const AB_NUM: &[ConstParam] = &[req("a", NUM), req("b", NUM)];
+const T_NUM: &[ConstParam] = &[req("t", NUM)];
+const FN_VALUE_NUM: &[(&str, ConstType)] = &[("value", NUM)];
+const FN_POINT_VEC2: &[(&str, ConstType)] = &[("point", VEC2)];
+const SUM_RANGE_FN: ConstType = ConstType::Function(FN_VALUE_NUM, &NUM);
+const PATH_MAP_FN: ConstType = ConstType::Function(FN_POINT_VEC2, &VEC2);
+
+macro_rules! callable {
+    ($name:literal, $category:literal, $help:literal, $result:ident, $build:literal, $groups:expr) => {
+        ConstCallable {
+            name: $name,
+            category: $category,
+            help: $help,
+            result: $result,
+            build: $build,
+            groups: $groups,
+        }
     };
-    CallableDescriptor {
-        name: name.into(),
-        namespace: "std".into(),
-        params,
-        return_type: result,
-        phase,
+}
+
+#[rustfmt::skip]
+const CATALOG: &[ConstCallable] = &[
+    callable!("fade_in", "Entrance", "Fade from transparent to authored opacity.", TIMELINE, false, &[TARGET, TIMING, TARGETS]),
+    callable!("wipe_in", "Entrance", "Reveal vector stroke and fill or wipe text from an edge.", TIMELINE, false, &[TARGET, TIMING, TARGETS, WIPE]),
+    callable!("move", "Motion", "Set local motion offset or follow a route.", TIMELINE, false, &[ TARGET, &[ opt("to", VEC2), opt("along", LIST_ANY), opt("orient", BOOL), opt("anticipate", DURATION), ], TIMING, TARGETS, ]),
+    callable!("shift", "Motion", "Add a relative local motion offset.", TIMELINE, false, &[TARGET, &[req("by", VEC2), opt("anticipate", DURATION)], TIMING, TARGETS]),
+    callable!("rotate", "Motion", "Add a relative rotation in radians.", TIMELINE, false, &[TARGET, &[req("by", NUM)], TIMING, TARGETS]),
+    callable!("scale", "Motion", "Multiply the authored scale by a factor.", TIMELINE, false, &[TARGET, &[req("by", NUM)], TIMING, TARGETS]),
+    callable!("draw_in", "Entrance", "Draw vector or split-text content into view.", TIMELINE, false, &[TARGET, REVEAL, TIMING, TARGETS, ORDER]),
+    callable!("reveal_in", "Entrance", "Reveal vector or split-text content.", TIMELINE, false, &[TARGET, REVEAL, TIMING, TARGETS, ORDER]),
+    callable!("draw_out", "Exit", "Erase stroke and fill or hide split text.", TIMELINE, false, &[TARGET, TIMING, TARGETS, REVEAL, ORDER]),
+    callable!("fade_out", "Exit", "Fade to transparent.", TIMELINE, false, &[TARGET, TIMING, TARGETS]),
+    callable!("persist", "Persistence", "Carry a root or external actor into the next scene.", TIMELINE, false, &[TARGET, TIMING, TARGETS]),
+    callable!("remove", "Persistence", "Fade out and stop carrying an actor.", TIMELINE, false, &[TARGET, TIMING, TARGETS]),
+    callable!("wipe_out", "Exit", "Wipe vector or text content out.", TIMELINE, false, &[TARGET, TIMING, TARGETS, WIPE]),
+    callable!("reveal_out", "Exit", "Reverse a reveal.", TIMELINE, false, &[TARGET, TIMING, TARGETS, REVEAL, ORDER]),
+    callable!("shake", "Effects", "Shake with a horizontal oscillation.", TIMELINE, false, &[ TARGET, &[opt("intensity", NUM), opt("frequency", NUM)], TIMING, TARGETS, ]),
+    callable!("pulse", "Effects", "Pulse the actor's authored scale.", TIMELINE, false, &[TARGET, &[opt("intensity", NUM)], TIMING, TARGETS]),
+    callable!("bounce", "Effects", "Bounce with a decaying offset.", TIMELINE, false, &[ TARGET, &[opt("intensity", NUM), opt("restitution", NUM)], TIMING, TARGETS, ]),
+    callable!("settle_in", "Entrance", "Fade and scale into place.", TIMELINE, false, &[TARGET, TIMING, TARGETS]),
+    callable!("pop_in", "Entrance", "Fade and scale into place with overshoot.", TIMELINE, false, &[TARGET, TIMING, TARGETS]),
+    callable!("grow_in", "Entrance", "Grow from zero scale around an origin.", TIMELINE, false, &[TARGET, &[opt("from", ORIGIN)], TIMING, TARGETS]),
+    callable!("shrink_out", "Exit", "Shrink toward an origin without fading.", TIMELINE, false, &[TARGET, &[opt("to", ORIGIN)], TIMING, TARGETS]),
+    callable!("highlight", "Effects", "Add a highlight behind content.", TIMELINE, false, &[ TARGET, &[ opt("color", COLOR), opt( "blend", ConstType::Enum(&[ "difference", "exclusion", "normal", "multiply", "screen", "overlay", ]), ), opt("padding", NUM), opt("radius", NUM), opt("outline", NUM), opt("term", STR), ], TIMING, TARGETS, ]),
+    callable!("unhighlight", "Effects", "Remove a highlight.", TIMELINE, false, &[TARGET, &[opt("term", STR)], TIMING, TARGETS]),
+    callable!("swap", "Reorder", "Exchange two actors' layout positions.", TIMELINE, false, &[&[req("a", ACTOR), req("b", ACTOR)], TIMING]),
+    callable!("reorder", "Reorder", "Set a container's child order.", TIMELINE, false, &[TARGET, &[req("order", LIST_ACTOR)], TIMING, TARGETS]),
+    callable!("handoff", "Motion", "Move an authored root proxy between two ordinary Groups in the current scene.", TIMELINE, false, &[&[req("target", ACTOR), req("from", ACTOR), req("to", ACTOR)], TIMING]),
+    callable!("burst", "Calculation", "", TIMELINE, false, &[&[req("target", ACTOR), req("count", NUM), opt("track", STR)]]),
+    callable!("emit_pulse", "Calculation", "", TIMELINE, false, &[&[ req("target", ACTOR), req("count", NUM), req("period", DURATION_OR_NUM), req("groups", NUM), opt("jitter", DURATION_OR_NUM), opt("track", STR), ]]),
+    callable!("capture", "Calculation", "", TIMELINE, false, &[&[req("target", ACTOR)]]),
+    callable!("abs", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("acos", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("asin", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("atan", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("ceil", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("cos", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("deg", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("deg_to_rad", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("exp", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("factorial", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("floor", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("fract", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("ln", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("log", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("log10", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("noise", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("rad", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("rad_to_deg", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("round", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("signum", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("sin", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("sqrt", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("tan", "Calculation", "", NUM, false, &[VALUE_NUM]),
+    callable!("atan2", "Calculation", "", NUM, false, &[AB_NUM]),
+    callable!("hypot", "Calculation", "", NUM, false, &[AB_NUM]),
+    callable!("max", "Calculation", "", NUM, false, &[AB_NUM]),
+    callable!("min", "Calculation", "", NUM, false, &[AB_NUM]),
+    callable!("pow", "Calculation", "", NUM, false, &[AB_NUM]),
+    callable!("rem", "Calculation", "", NUM, false, &[AB_NUM]),
+    callable!("step", "Calculation", "", NUM, false, &[AB_NUM]),
+    callable!("noise2", "Calculation", "", NUM, false, &[AB_NUM]),
+    callable!("smoothstep", "Calculation", "", NUM, false, &[&[req("edge0", NUM), req("edge1", NUM), req("x", NUM)]]),
+    callable!("clamp", "Calculation", "", NUM, false, &[&[req("value", NUM), req("min", NUM), req("max", NUM)]]),
+    callable!("lerp", "Calculation", "", NUM, false, &[&[req("from", NUM), req("to", NUM), req("t", NUM)]]),
+    callable!("linear_progress", "Calculation", "Return the fraction from one bound to the other, clamped to [0, 1].", NUM, false, &[&[req("value", NUM), req("from", NUM), req("to", NUM)]]),
+    callable!("fbm", "Calculation", "", NUM, false, &[&[req("value", NUM), req("octaves", NUM)]]),
+    callable!("seeded_rand", "Calculation", "", NUM, false, &[&[req("seed", NUM)]]),
+    callable!("seeded_noise", "Calculation", "", NUM, false, &[&[req("seed", NUM), req("value", NUM)]]),
+    callable!("seeded_noise2", "Calculation", "", NUM, false, &[&[req("seed", NUM), req("x", NUM), req("y", NUM)]]),
+    callable!("seeded_fbm", "Calculation", "", NUM, false, &[&[req("seed", NUM), req("value", NUM), req("octaves", NUM)]]),
+    callable!("rand", "Calculation", "", NUM, true, &[]),
+    callable!("sum", "Calculation", "", NUM, false, &[&[req("values", LIST_NUM)]]),
+    callable!("seconds", "Calculation", "", DURATION, false, &[VALUE_NUM]),
+    callable!("milliseconds", "Calculation", "", DURATION, false, &[VALUE_NUM]),
+    callable!("as_seconds", "Calculation", "", NUM, false, &[&[req("value", DURATION)]]),
+    callable!("ease_linear", "Calculation", "", NUM, false, &[T_NUM]),
+    callable!("ease_in", "Calculation", "", NUM, false, &[T_NUM]),
+    callable!("ease_out", "Calculation", "", NUM, false, &[T_NUM]),
+    callable!("ease_in_out", "Calculation", "", NUM, false, &[T_NUM]),
+    callable!("bounce_in", "Calculation", "", NUM, false, &[T_NUM]),
+    callable!("spring_curve", "Calculation", "", NUM, false, &[T_NUM]),
+    callable!("elastic", "Calculation", "", NUM, false, &[T_NUM]),
+    callable!("back", "Calculation", "", NUM, false, &[T_NUM]),
+    callable!("expo", "Calculation", "", NUM, false, &[T_NUM]),
+    callable!("expo_out", "Calculation", "", NUM, false, &[T_NUM]),
+    callable!("expo_in_out", "Calculation", "", NUM, false, &[T_NUM]),
+    callable!("vec2", "Calculation", "", VEC2, false, &[&[req("x", NUM), req("y", NUM)]]),
+    callable!("vec3", "Calculation", "", VEC3, false, &[&[req("x", NUM), req("y", NUM), req("z", NUM)]]),
+    callable!("vec4", "Calculation", "", VEC4, false, &[&[req("x", NUM), req("y", NUM), req("z", NUM), req("w", NUM)]]),
+    callable!("rgb", "Calculation", "", COLOR, false, &[&[req("r", NUM), req("g", NUM), req("b", NUM)]]),
+    callable!("rgba", "Calculation", "", COLOR, false, &[&[req("r", NUM), req("g", NUM), req("b", NUM), req("a", NUM)]]),
+    callable!("with_alpha", "Calculation", "", COLOR, false, &[&[req("color", COLOR), req("alpha", NUM)]]),
+    callable!("hsv", "Calculation", "", COLOR, false, &[&[req("h", NUM), req("s", NUM), req("v", NUM)]]),
+    callable!("hsla", "Calculation", "", COLOR, false, &[&[req("h", NUM), req("s", NUM), req("l", NUM), req("a", NUM)]]),
+    callable!("is_animating", "Calculation", "", BOOL, false, &[&[req("property", ANY)]]),
+    callable!("range", "Calculation", "Generate integers from start up to (excluding) end. Use a negative step to descend.", LIST_NUM, false, &[&[ req("start", NUM), req("end", NUM), def("step", NUM, ConstDefault::Num(1.0)), ]]),
+    callable!("sum_range", "Calculation", "", NUM, false, &[&[req("function", SUM_RANGE_FN), req("start", NUM), req("end", NUM)]]),
+    callable!("list_set", "Calculation", "", LIST_ANY, false, &[&[req("list", LIST_ANY), req("index", NUM), req("value", ANY)]]),
+    callable!("list_swap", "Calculation", "", LIST_ANY, false, &[&[req("list", LIST_ANY), req("i", NUM), req("j", NUM)]]),
+    callable!("curve_at", "Calculation", "", NUM, false, &[&[req("curve", LIST_NUM), req("t", NUM)]]),
+    callable!("curve_smooth", "Calculation", "", NUM, false, &[&[req("curve", LIST_NUM), req("t", NUM), req("tau", NUM)]]),
+    callable!("stretch", "Calculation", "", TIMELINE, false, &[&[req("animation", TIMELINE), req("factor", NUM)]]),
+    callable!("fit_duration", "Calculation", "", TIMELINE, false, &[&[req("animation", TIMELINE), req("duration", DURATION)]]),
+    callable!("linspace", "Calculation", "Generate a fixed number of evenly spaced samples, including the end by default.", LIST_NUM, false, &[&[ req("start", NUM), req("end", NUM), req("count", NUM), def("endpoint", BOOL, ConstDefault::Bool(true)), ]]),
+    callable!("repeat", "Calculation", "Create a list with the given value at every position.", LIST_ANY, false, &[&[req("value", ANY), req("count", NUM)]]),
+    callable!("list_slice", "Calculation", "Copy a half-open index interval. Omitted bounds select the full list.", LIST_ANY, false, &[&[ req("list", LIST_ANY), def("start", NUM, ConstDefault::Num(0.0)), opt("end", NUM), ]]),
+    callable!("list_concat", "Calculation", "Join two lists in order.", LIST_ANY, false, &[&[req("left", LIST_ANY), req("right", LIST_ANY)]]),
+    callable!("list_reverse", "Calculation", "Return the elements of a list in reverse order.", LIST_ANY, false, &[&[req("list", LIST_ANY)]]),
+    callable!("tabulate", "Calculation", "Call a function with each zero-based index to generate a list.", LIST_ANY, false, &[&[req("count", NUM), req("function", ANY)]]),
+    callable!("list_map", "Calculation", "Call a function with each element and collect its results.", LIST_ANY, false, &[&[req("list", LIST_ANY), req("function", ANY)]]),
+    callable!("zip", "Calculation", "Pair corresponding elements of two lists of equal length.", LIST_ANY, false, &[&[req("left", LIST_ANY), req("right", LIST_ANY)]]),
+    callable!("scan", "Calculation", "Collect the state after each item, starting with an initial value.", LIST_ANY, false, &[&[req("initial", ANY), req("list", LIST_ANY), req("function", ANY)]]),
+    callable!("stagger_each", "Calculation", "Build one timeline per item and offset their starts by a fixed interval.", TIMELINE, false, &[&[req("list", LIST_ANY), req("interval", DURATION), req("function", ANY)]]),
+    callable!("face", "Calculation", "Select a Box3D face or Cylinder cap by name.", ACTOR, false, &[&[req("box", ACTOR), req("name", STR)]]),
+    callable!("ortho", "Calculation", "", VEC2, false, &[&[opt("azimuth_deg", NUM), opt("pitch_deg", NUM)]]),
+    callable!("perspective", "Calculation", "Project a Space3D from a positive distance in model units.", VEC3, false, &[&[opt("azimuth_deg", NUM), opt("pitch_deg", NUM), req("distance", NUM)]]),
+    callable!("contact", "Calculation", "", ANY, false, &[&[ req("receiver", ACTOR), req("footprint", VEC2), opt("point", VEC2_OR_VEC3), opt("fade_height", NUM), ]]),
+    callable!("lerp_vec2", "Calculation", "", VEC2, false, &[&[req("from", VEC2), req("to", VEC2), req("t", NUM)]]),
+    callable!("lerp_color", "Calculation", "", COLOR, false, &[&[req("from", COLOR_OR_VEC3), req("to", COLOR_OR_VEC3), req("t", NUM)]]),
+    callable!("lerp_color_oklab", "Calculation", "", COLOR, false, &[&[req("from", COLOR_OR_VEC3), req("to", COLOR_OR_VEC3), req("t", NUM)]]),
+    callable!("format", "Calculation", "", STR, false, &[&[ req("template", STR), ConstParam { variadic: true, ..opt("args", ANY) }, ]]),
+    callable!("linear", "Calculation", "", ANY, false, &[&[req("angle", NUM), req("stops", LIST_ANY)]]),
+    callable!("radial", "Calculation", "", ANY, false, &[&[req("center", VEC2), req("radius", NUM), req("stops", LIST_ANY)]]),
+    callable!("sweep", "Calculation", "", ANY, false, &[&[req("angle", NUM), req("stops", LIST_ANY), opt("center", VEC2)]]),
+    callable!("move_to", "Calculation", "", ANY, false, &[&[req("x", NUM), req("y", NUM)]]),
+    callable!("line_to", "Calculation", "", ANY, false, &[&[req("x", NUM), req("y", NUM)]]),
+    callable!("curve_to", "Calculation", "", ANY, false, &[&[ req("x1", NUM), req("y1", NUM), req("x2", NUM), req("y2", NUM), req("x", NUM), req("y", NUM), ]]),
+    callable!("quad_to", "Calculation", "", ANY, false, &[&[req("x1", NUM), req("y1", NUM), req("x", NUM), req("y", NUM)]]),
+    callable!("close", "Calculation", "", ANY, false, &[]),
+    callable!("path_map", "Calculation", "Map a 2D path's anchors and transport its Bézier handles through a point function.", LIST_ANY, false, &[&[ req("commands", LIST_ANY), req("function", PATH_MAP_FN), def("handle_scale", NUM, ConstDefault::Num(0.01)), ]]),
+    callable!("spring", "Calculation", "", EASING, false, &[&[ def("damping", NUM, ConstDefault::Num(6.0)), def("frequency", NUM, ConstDefault::Num(9.0)), ]]),
+    callable!("spring_v0", "Calculation", "", EASING, false, &[&[ def("damping", NUM, ConstDefault::Num(6.0)), def("frequency", NUM, ConstDefault::Num(9.0)), def("v0", NUM, ConstDefault::Num(0.0)), ]]),
+    callable!("cubic_bezier", "Calculation", "", EASING, false, &[&[req("x1", NUM), req("y1", NUM), req("x2", NUM), req("y2", NUM)]]),
+];
+fn materialize_type(ty: ConstType) -> T {
+    match ty {
+        ConstType::Any => T::Any,
+        ConstType::Num => T::Num,
+        ConstType::Bool => T::Bool,
+        ConstType::Str => T::Str,
+        ConstType::Vec2 => T::Vec2,
+        ConstType::Vec3 => T::Vec3,
+        ConstType::Vec4 => T::Vec4,
+        ConstType::Color => T::Color,
+        ConstType::Duration => T::Duration,
+        ConstType::Timeline => T::Timeline,
+        ConstType::Actor => T::Actor,
+        ConstType::Easing => T::Easing,
+        ConstType::List(item) => T::List(Box::new(materialize_type(*item))),
+        ConstType::Union(items) => T::Union(items.iter().copied().map(materialize_type).collect()),
+        ConstType::Enum(values) => {
+            T::Enum(values.iter().map(|value| (*value).to_owned()).collect())
+        },
+        ConstType::Function(params, result) => T::Function {
+            params: params
+                .iter()
+                .map(|(name, ty)| ((*name).to_owned(), materialize_type(*ty)))
+                .collect(),
+            ret: Box::new(materialize_type(*result)),
+        },
+    }
+}
+
+fn materialize_param(param: ConstParam) -> CallableParam {
+    CallableParam {
+        name: param.name.to_owned(),
+        ty: materialize_type(param.ty),
+        default: param.default.map(|default| match default {
+            ConstDefault::Num(value) => D::Num(value),
+            ConstDefault::Bool(value) => D::Bool(value),
+            ConstDefault::Duration(value) => D::Duration(value),
+        }),
+        optional: param.optional,
+        variadic: param.variadic,
         help: String::new(),
-        category: "Calculation".into(),
     }
 }
 
-fn timing() -> Vec<CallableParam> {
-    vec![
-        opt("duration", T::Duration).with_default(D::Duration(0.0)),
-        opt("ease", T::Easing),
-        opt("delay", T::Duration).with_default(D::Duration(0.0)),
-    ]
-}
-
-fn timeline(
-    name: &str,
-    category: &str,
-    help: &str,
-    extra: Vec<CallableParam>,
-) -> CallableDescriptor {
-    let mut params = if name == "swap" {
-        vec![param("a", T::Actor), param("b", T::Actor)]
-    } else {
-        // `target` accepts one actor or an actor list (auto-lifting). The
-        // alternate `targets` list below stays for backwards compatibility.
-        vec![opt(
-            "target",
-            T::Union(vec![T::Actor, T::List(Box::new(T::Actor))]),
-        )]
-    };
-    params.extend(extra);
-    params.extend(timing());
-    // Keep the alternate batch form at the end, so a second positional
-    // argument never accidentally binds to `targets`.
-    if name != "swap" {
-        params.push(opt("targets", T::List(Box::new(T::Actor))));
-    }
+fn materialize(entry: &ConstCallable) -> CallableDescriptor {
     CallableDescriptor {
-        category: category.into(),
-        help: help.into(),
-        ..descriptor(name, params, T::Timeline)
+        name: entry.name.to_owned(),
+        namespace: "std".to_owned(),
+        params: entry
+            .groups
+            .iter()
+            .flat_map(|group| group.iter().copied())
+            .map(materialize_param)
+            .collect(),
+        return_type: materialize_type(entry.result),
+        phase: if entry.build || matches!(entry.result, ConstType::Timeline) {
+            CallablePhase::Build
+        } else {
+            CallablePhase::BuildAndFrame
+        },
+        help: entry.help.to_owned(),
+        category: entry.category.to_owned(),
     }
 }
 
-fn wipe_params() -> Vec<CallableParam> {
-    vec![opt(
-        "direction",
-        T::Enum(["left", "right", "top", "bottom"].map(String::from).to_vec()),
-    )]
-}
-
-fn reveal_params() -> Vec<CallableParam> {
-    vec![
-        opt("by", T::Enum(vec!["char".into(), "word".into(), "line".into()])),
-        opt("stagger", T::Union(vec![T::Duration, T::Num])),
-        opt("offset_y", T::Num),
-        opt("mask", T::Union(vec![T::Bool, T::Enum(vec!["baseline".into()])])),
-    ]
-}
-
-fn with_options(
-    mut operation: CallableDescriptor,
-    options: impl IntoIterator<Item = CallableParam>,
-) -> CallableDescriptor {
-    // Append to the established signature so positional calls retain their meaning.
-    operation.params.extend(options);
-    operation
-}
-
-fn reveal_order_param() -> CallableParam {
-    opt("order", T::Enum(vec!["forward".into(), "reverse".into()]))
-}
-
-fn timeline_catalog() -> Vec<CallableDescriptor> {
-    let origin = || {
-        T::Union(vec![
-            T::Vec2,
-            T::Enum(["center", "left", "right", "top", "bottom"].map(String::from).to_vec()),
-        ])
-    };
-    vec![
-        timeline("fade_in", "Entrance", "Fade from transparent to authored opacity.", vec![]),
-        with_options(
-            timeline(
-                "wipe_in",
-                "Entrance",
-                "Reveal vector stroke and fill or wipe text from an edge.",
-                vec![],
-            ),
-            wipe_params(),
-        ),
-        timeline(
-            "move",
-            "Motion",
-            "Set local motion offset or follow a route.",
-            vec![
-                opt("to", T::Vec2),
-                opt("along", T::List(Box::new(T::Any))),
-                opt("orient", T::Bool),
-                opt("anticipate", T::Duration),
-            ],
-        ),
-        timeline(
-            "shift",
-            "Motion",
-            "Add a relative local motion offset.",
-            vec![param("by", T::Vec2), opt("anticipate", T::Duration)],
-        ),
-        timeline(
-            "rotate",
-            "Motion",
-            "Add a relative rotation in radians.",
-            vec![param("by", T::Num)],
-        ),
-        timeline(
-            "scale",
-            "Motion",
-            "Multiply the authored scale by a factor.",
-            vec![param("by", T::Num)],
-        ),
-        with_options(
-            timeline(
-                "draw_in",
-                "Entrance",
-                "Draw vector or split-text content into view.",
-                reveal_params(),
-            ),
-            [reveal_order_param()],
-        ),
-        with_options(
-            timeline(
-                "reveal_in",
-                "Entrance",
-                "Reveal vector or split-text content.",
-                reveal_params(),
-            ),
-            [reveal_order_param()],
-        ),
-        with_options(
-            timeline("draw_out", "Exit", "Erase stroke and fill or hide split text.", vec![]),
-            reveal_params().into_iter().chain([reveal_order_param()]),
-        ),
-        timeline("fade_out", "Exit", "Fade to transparent.", vec![]),
-        timeline(
-            "persist",
-            "Persistence",
-            "Carry a root or external actor into the next scene.",
-            vec![],
-        ),
-        timeline("remove", "Persistence", "Fade out and stop carrying an actor.", vec![]),
-        with_options(
-            timeline("wipe_out", "Exit", "Wipe vector or text content out.", vec![]),
-            wipe_params(),
-        ),
-        with_options(
-            timeline("reveal_out", "Exit", "Reverse a reveal.", vec![]),
-            reveal_params().into_iter().chain([reveal_order_param()]),
-        ),
-        timeline(
-            "shake",
-            "Effects",
-            "Shake with a horizontal oscillation.",
-            vec![opt("intensity", T::Num), opt("frequency", T::Num)],
-        ),
-        timeline(
-            "pulse",
-            "Effects",
-            "Pulse the actor's authored scale.",
-            vec![opt("intensity", T::Num)],
-        ),
-        timeline(
-            "bounce",
-            "Effects",
-            "Bounce with a decaying offset.",
-            vec![opt("intensity", T::Num), opt("restitution", T::Num)],
-        ),
-        timeline("settle_in", "Entrance", "Fade and scale into place.", vec![]),
-        timeline("pop_in", "Entrance", "Fade and scale into place with overshoot.", vec![]),
-        timeline(
-            "grow_in",
-            "Entrance",
-            "Grow from zero scale around an origin.",
-            vec![opt("from", origin())],
-        ),
-        timeline(
-            "shrink_out",
-            "Exit",
-            "Shrink toward an origin without fading.",
-            vec![opt("to", origin())],
-        ),
-        timeline(
-            "highlight",
-            "Effects",
-            "Add a highlight behind content.",
-            vec![
-                opt("color", T::Color),
-                opt(
-                    "blend",
-                    T::Enum(
-                        [
-                            "difference",
-                            "exclusion",
-                            "normal",
-                            "multiply",
-                            "screen",
-                            "overlay",
-                        ]
-                        .map(String::from)
-                        .to_vec(),
-                    ),
-                ),
-                opt("padding", T::Num),
-                opt("radius", T::Num),
-                opt("outline", T::Num),
-                opt("term", T::Str),
-            ],
-        ),
-        timeline("unhighlight", "Effects", "Remove a highlight.", vec![opt("term", T::Str)]),
-        timeline("swap", "Reorder", "Exchange two actors' layout positions.", vec![]),
-        timeline(
-            "reorder",
-            "Reorder",
-            "Set a container's child order.",
-            vec![param("order", T::List(Box::new(T::Actor)))],
-        ),
-        CallableDescriptor {
-            category: "Motion".into(),
-            help: "Move an authored root proxy between two ordinary Groups in the current scene."
-                .into(),
-            ..descriptor(
-                "handoff",
-                [
-                    vec![
-                        param("target", T::Actor),
-                        param("from", T::Actor),
-                        param("to", T::Actor),
-                    ],
-                    timing(),
-                ]
-                .concat(),
-                T::Timeline,
-            )
-        },
-        descriptor(
-            "burst",
-            vec![
-                param("target", T::Actor),
-                param("count", T::Num),
-                opt("track", T::Str),
-            ],
-            T::Timeline,
-        ),
-        descriptor(
-            "emit_pulse",
-            vec![
-                param("target", T::Actor),
-                param("count", T::Num),
-                param("period", T::Union(vec![T::Duration, T::Num])),
-                param("groups", T::Num),
-                opt("jitter", T::Union(vec![T::Duration, T::Num])),
-                opt("track", T::Str),
-            ],
-            T::Timeline,
-        ),
-        descriptor("capture", vec![param("target", T::Actor)], T::Timeline),
-    ]
-}
-
-fn numeric_catalog() -> Vec<CallableDescriptor> {
-    let mut out = Vec::new();
-    for name in [
-        "abs",
-        "acos",
-        "asin",
-        "atan",
-        "ceil",
-        "cos",
-        "deg",
-        "deg_to_rad",
-        "exp",
-        "factorial",
-        "floor",
-        "fract",
-        "ln",
-        "log",
-        "log10",
-        "noise",
-        "rad",
-        "rad_to_deg",
-        "round",
-        "signum",
-        "sin",
-        "sqrt",
-        "tan",
-    ] {
-        out.push(descriptor(name, vec![param("value", T::Num)], T::Num));
-    }
-    for name in [
-        "atan2", "hypot", "max", "min", "pow", "rem", "step", "noise2",
-    ] {
-        out.push(descriptor(name, vec![param("a", T::Num), param("b", T::Num)], T::Num));
-    }
-    out.extend([
-        descriptor(
-            "smoothstep",
-            vec![
-                param("edge0", T::Num),
-                param("edge1", T::Num),
-                param("x", T::Num),
-            ],
-            T::Num,
-        ),
-        descriptor(
-            "clamp",
-            vec![
-                param("value", T::Num),
-                param("min", T::Num),
-                param("max", T::Num),
-            ],
-            T::Num,
-        ),
-        descriptor(
-            "lerp",
-            vec![
-                param("from", T::Num),
-                param("to", T::Num),
-                param("t", T::Num),
-            ],
-            T::Num,
-        ),
-        CallableDescriptor {
-            help: "Return the fraction from one bound to the other, clamped to [0, 1].".into(),
-            ..descriptor(
-                "linear_progress",
-                vec![
-                    param("value", T::Num),
-                    param("from", T::Num),
-                    param("to", T::Num),
-                ],
-                T::Num,
-            )
-        },
-        descriptor("fbm", vec![param("value", T::Num), param("octaves", T::Num)], T::Num),
-        descriptor("seeded_rand", vec![param("seed", T::Num)], T::Num),
-        descriptor("seeded_noise", vec![param("seed", T::Num), param("value", T::Num)], T::Num),
-        descriptor(
-            "seeded_noise2",
-            vec![
-                param("seed", T::Num),
-                param("x", T::Num),
-                param("y", T::Num),
-            ],
-            T::Num,
-        ),
-        descriptor(
-            "seeded_fbm",
-            vec![
-                param("seed", T::Num),
-                param("value", T::Num),
-                param("octaves", T::Num),
-            ],
-            T::Num,
-        ),
-        CallableDescriptor {
-            phase: CallablePhase::Build,
-            ..descriptor("rand", vec![], T::Num)
-        },
-        descriptor("sum", vec![param("values", T::List(Box::new(T::Num)))], T::Num),
-        descriptor("seconds", vec![param("value", T::Num)], T::Duration),
-        descriptor("milliseconds", vec![param("value", T::Num)], T::Duration),
-        descriptor("as_seconds", vec![param("value", T::Duration)], T::Num),
-    ]);
-    for name in [
-        "ease_linear",
-        "ease_in",
-        "ease_out",
-        "ease_in_out",
-        "bounce_in",
-        "spring_curve",
-        "elastic",
-        "back",
-        "expo",
-        "expo_out",
-        "expo_in_out",
-    ] {
-        out.push(descriptor(name, vec![param("t", T::Num)], T::Num));
-    }
-    out
-}
-
-fn utility_catalog() -> Vec<CallableDescriptor> {
-    let mut out = vec![
-        descriptor("vec2", vec![param("x", T::Num), param("y", T::Num)], T::Vec2),
-        descriptor(
-            "vec3",
-            vec![param("x", T::Num), param("y", T::Num), param("z", T::Num)],
-            T::Vec3,
-        ),
-        descriptor(
-            "vec4",
-            vec![
-                param("x", T::Num),
-                param("y", T::Num),
-                param("z", T::Num),
-                param("w", T::Num),
-            ],
-            T::Vec4,
-        ),
-        descriptor(
-            "rgb",
-            vec![param("r", T::Num), param("g", T::Num), param("b", T::Num)],
-            T::Color,
-        ),
-        descriptor(
-            "rgba",
-            vec![
-                param("r", T::Num),
-                param("g", T::Num),
-                param("b", T::Num),
-                param("a", T::Num),
-            ],
-            T::Color,
-        ),
-        descriptor(
-            "with_alpha",
-            vec![param("color", T::Color), param("alpha", T::Num)],
-            T::Color,
-        ),
-        descriptor(
-            "hsv",
-            vec![param("h", T::Num), param("s", T::Num), param("v", T::Num)],
-            T::Color,
-        ),
-        descriptor(
-            "hsla",
-            vec![
-                param("h", T::Num),
-                param("s", T::Num),
-                param("l", T::Num),
-                param("a", T::Num),
-            ],
-            T::Color,
-        ),
-        descriptor("is_animating", vec![param("property", T::Any)], T::Bool),
-        CallableDescriptor {
-            help: "Generate integers from start up to (excluding) end. Use a negative step to descend."
-                .into(),
-            ..descriptor(
-                "range",
-                vec![
-                    param("start", T::Num),
-                    param("end", T::Num),
-                    opt("step", T::Num).with_default(D::Num(1.0)),
-                ],
-                T::List(Box::new(T::Num)),
-            )
-        },
-        descriptor(
-            "sum_range",
-            vec![
-                param(
-                    "function",
-                    T::Function {
-                        params: vec![("value".into(), T::Num)],
-                        ret: Box::new(T::Num),
-                    },
-                ),
-                param("start", T::Num),
-                param("end", T::Num),
-            ],
-            T::Num,
-        ),
-        descriptor(
-            "list_set",
-            vec![
-                param("list", T::List(Box::new(T::Any))),
-                param("index", T::Num),
-                param("value", T::Any),
-            ],
-            T::List(Box::new(T::Any)),
-        ),
-        descriptor(
-            "list_swap",
-            vec![
-                param("list", T::List(Box::new(T::Any))),
-                param("i", T::Num),
-                param("j", T::Num),
-            ],
-            T::List(Box::new(T::Any)),
-        ),
-        descriptor(
-            "curve_at",
-            vec![
-                param("curve", T::List(Box::new(T::Num))),
-                param("t", T::Num),
-            ],
-            T::Num,
-        ),
-        descriptor(
-            "curve_smooth",
-            vec![
-                param("curve", T::List(Box::new(T::Num))),
-                param("t", T::Num),
-                param("tau", T::Num),
-            ],
-            T::Num,
-        ),
-        descriptor(
-            "stretch",
-            vec![param("animation", T::Timeline), param("factor", T::Num)],
-            T::Timeline,
-        ),
-        descriptor(
-            "fit_duration",
-            vec![
-                param("animation", T::Timeline),
-                param("duration", T::Duration),
-            ],
-            T::Timeline,
-        ),
-    ];
-    out.extend(sequence_catalog());
-    out.extend(construction_catalog());
-    out
-}
-
-fn sequence_catalog() -> Vec<CallableDescriptor> {
-    let list = T::List(Box::new(T::Any));
-    vec![
-        CallableDescriptor {
-            help: "Generate a fixed number of evenly spaced samples, including the end by default."
-                .into(),
-            ..descriptor(
-                "linspace",
-                vec![
-                    param("start", T::Num),
-                    param("end", T::Num),
-                    param("count", T::Num),
-                    opt("endpoint", T::Bool).with_default(D::Bool(true)),
-                ],
-                T::List(Box::new(T::Num)),
-            )
-        },
-        CallableDescriptor {
-            help: "Create a list with the given value at every position.".into(),
-            ..descriptor(
-                "repeat",
-                vec![param("value", T::Any), param("count", T::Num)],
-                list.clone(),
-            )
-        },
-        CallableDescriptor {
-            help: "Copy a half-open index interval. Omitted bounds select the full list.".into(),
-            ..descriptor(
-                "list_slice",
-                vec![
-                    param("list", list.clone()),
-                    opt("start", T::Num).with_default(D::Num(0.0)),
-                    opt("end", T::Num),
-                ],
-                list.clone(),
-            )
-        },
-        CallableDescriptor {
-            help: "Join two lists in order.".into(),
-            ..descriptor(
-                "list_concat",
-                vec![param("left", list.clone()), param("right", list.clone())],
-                list.clone(),
-            )
-        },
-        CallableDescriptor {
-            help: "Return the elements of a list in reverse order.".into(),
-            ..descriptor("list_reverse", vec![param("list", list.clone())], list.clone())
-        },
-        CallableDescriptor {
-            help: "Call a function with each zero-based index to generate a list.".into(),
-            ..descriptor(
-                "tabulate",
-                vec![param("count", T::Num), param("function", T::Any)],
-                list.clone(),
-            )
-        },
-        CallableDescriptor {
-            help: "Call a function with each element and collect its results.".into(),
-            ..descriptor(
-                "list_map",
-                vec![param("list", list.clone()), param("function", T::Any)],
-                list.clone(),
-            )
-        },
-        CallableDescriptor {
-            help: "Pair corresponding elements of two lists of equal length.".into(),
-            ..descriptor(
-                "zip",
-                vec![param("left", list.clone()), param("right", list.clone())],
-                list.clone(),
-            )
-        },
-        CallableDescriptor {
-            help: "Collect the state after each item, starting with an initial value.".into(),
-            ..descriptor(
-                "scan",
-                vec![
-                    param("initial", T::Any),
-                    param("list", list.clone()),
-                    param("function", T::Any),
-                ],
-                list.clone(),
-            )
-        },
-        CallableDescriptor {
-            help: "Build one timeline per item and offset their starts by a fixed interval.".into(),
-            ..descriptor(
-                "stagger_each",
-                vec![
-                    param("list", list),
-                    param("interval", T::Duration),
-                    param("function", T::Any),
-                ],
-                T::Timeline,
-            )
-        },
-    ]
-}
-
-fn construction_catalog() -> Vec<CallableDescriptor> {
-    let mut out = vec![
-        CallableDescriptor {
-            help: "Select a Box3D face or Cylinder cap by name.".into(),
-            ..descriptor("face", vec![param("box", T::Actor), param("name", T::Str)], T::Actor)
-        },
-        descriptor("ortho", vec![opt("azimuth_deg", T::Num), opt("pitch_deg", T::Num)], T::Vec2),
-        CallableDescriptor {
-            help: "Project a Space3D from a positive distance in model units.".into(),
-            ..descriptor(
-                "perspective",
-                vec![
-                    opt("azimuth_deg", T::Num),
-                    opt("pitch_deg", T::Num),
-                    param("distance", T::Num),
-                ],
-                T::Vec3,
-            )
-        },
-        descriptor(
-            "contact",
-            vec![
-                param("receiver", T::Actor),
-                param("footprint", T::Vec2),
-                opt("point", T::Union(vec![T::Vec2, T::Vec3])),
-                opt("fade_height", T::Num),
-            ],
-            T::Any,
-        ),
-        descriptor(
-            "lerp_vec2",
-            vec![
-                param("from", T::Vec2),
-                param("to", T::Vec2),
-                param("t", T::Num),
-            ],
-            T::Vec2,
-        ),
-    ];
-    for name in ["lerp_color", "lerp_color_oklab"] {
-        out.push(descriptor(
-            name,
-            vec![
-                param("from", T::Union(vec![T::Color, T::Vec3])),
-                param("to", T::Union(vec![T::Color, T::Vec3])),
-                param("t", T::Num),
-            ],
-            T::Color,
-        ));
-    }
-    let mut args = opt("args", T::Any);
-    args.variadic = true;
-    out.push(descriptor("format", vec![param("template", T::Str), args], T::Str));
-    out.push(descriptor(
-        "linear",
-        vec![
-            param("angle", T::Num),
-            param("stops", T::List(Box::new(T::Any))),
-        ],
-        T::Any,
-    ));
-    out.push(descriptor(
-        "radial",
-        vec![
-            param("center", T::Vec2),
-            param("radius", T::Num),
-            param("stops", T::List(Box::new(T::Any))),
-        ],
-        T::Any,
-    ));
-    out.push(descriptor(
-        "sweep",
-        vec![
-            param("angle", T::Num),
-            param("stops", T::List(Box::new(T::Any))),
-            opt("center", T::Vec2),
-        ],
-        T::Any,
-    ));
-    for name in ["move_to", "line_to"] {
-        out.push(descriptor(name, vec![param("x", T::Num), param("y", T::Num)], T::Any));
-    }
-    out.push(descriptor(
-        "curve_to",
-        ["x1", "y1", "x2", "y2", "x", "y"].map(|n| param(n, T::Num)).to_vec(),
-        T::Any,
-    ));
-    out.push(descriptor(
-        "quad_to",
-        ["x1", "y1", "x", "y"].map(|n| param(n, T::Num)).to_vec(),
-        T::Any,
-    ));
-    out.push(descriptor("close", vec![], T::Any));
-    out.push(CallableDescriptor {
-        help: "Map a 2D path's anchors and transport its Bézier handles through a point function."
-            .into(),
-        ..descriptor(
-            "path_map",
-            vec![
-                param("commands", T::List(Box::new(T::Any))),
-                param(
-                    "function",
-                    T::Function {
-                        params: vec![("point".into(), T::Vec2)],
-                        ret: Box::new(T::Vec2),
-                    },
-                ),
-                opt("handle_scale", T::Num).with_default(D::Num(0.01)),
-            ],
-            T::List(Box::new(T::Any)),
-        )
-    });
-    out.push(descriptor(
-        "spring",
-        vec![
-            opt("damping", T::Num).with_default(D::Num(6.0)),
-            opt("frequency", T::Num).with_default(D::Num(9.0)),
-        ],
-        T::Easing,
-    ));
-    out.push(descriptor(
-        "spring_v0",
-        vec![
-            opt("damping", T::Num).with_default(D::Num(6.0)),
-            opt("frequency", T::Num).with_default(D::Num(9.0)),
-            opt("v0", T::Num).with_default(D::Num(0.0)),
-        ],
-        T::Easing,
-    ));
-    out.push(descriptor(
-        "cubic_bezier",
-        ["x1", "y1", "x2", "y2"].map(|n| param(n, T::Num)).to_vec(),
-        T::Easing,
-    ));
-    out
-}
-
-static CALLABLES: LazyLock<Vec<CallableDescriptor>> = LazyLock::new(|| {
-    let mut out = timeline_catalog();
-    out.extend(numeric_catalog());
-    out.extend(utility_catalog());
-    out
-});
+static CALLABLES: LazyLock<Vec<CallableDescriptor>> =
+    LazyLock::new(|| CATALOG.iter().map(materialize).collect());
 
 #[cfg(test)]
 mod tests {

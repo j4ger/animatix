@@ -4,6 +4,7 @@
 //! Vello exchanges premultiplied RGBA8. Convert to straight alpha once at
 //! chain entry for the effect ABI, then premultiply again at exit.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 
 use animatix::timeline::effects::{Effect, EffectChain, effect};
@@ -507,7 +508,7 @@ impl EffectsGpu {
         })?;
         let shader = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(effect.type_name()),
-            source: wgpu::ShaderSource::Wgsl(shader_source.into()),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(shader_source)),
         });
         let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(effect.type_name()),

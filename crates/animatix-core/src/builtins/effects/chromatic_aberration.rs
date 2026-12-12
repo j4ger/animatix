@@ -15,6 +15,9 @@ pub const CHROMATIC_ABERRATION_PARAMS: &[EffectParamSpec] =
             .pixel(),
     ];
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const CHROMATIC_ABERRATION_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const CHROMATIC_ABERRATION_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -96,7 +99,7 @@ impl Effect for ChromaticAberration {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::CHROMATIC_ABERRATION_FRAGMENT_WGSL)
+        Some(super::portable::chromatic_aberration())
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

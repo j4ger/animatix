@@ -36,6 +36,9 @@ pub const DROP_SHADOW_PARAMS: &[EffectParamSpec] = &[
     ),
 ];
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const DROP_SHADOW_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const DROP_SHADOW_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -133,7 +136,7 @@ impl Effect for DropShadow {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::DROP_SHADOW_FRAGMENT_WGSL)
+        Some(super::portable::drop_shadow())
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

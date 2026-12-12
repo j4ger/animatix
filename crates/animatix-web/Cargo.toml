@@ -43,6 +43,7 @@ animatix-render = { path = "../animatix-render", default-features = false }
 console_error_panic_hook = "0.1"
 js-sys = "0.3"
 kurbo = { workspace = true }
+log = { version = "0.4", features = ["release_max_level_off"] }
 serde-wasm-bindgen = "0.6"
 # Pinned to the installed wasm-bindgen-cli version; a mismatch fails at
 # `wasm-bindgen` glue generation time. futures 0.4.78 is the line that pins
@@ -50,6 +51,9 @@ serde-wasm-bindgen = "0.6"
 wasm-bindgen = "=0.2.128"
 wasm-bindgen-futures = "0.4.78"
 web-sys = { version = "0.3", features = ["HtmlCanvasElement", "Performance", "Window", "console"] }
+# `tracing` is also a host dependency above; this target-specific feature only
+# changes the wasm release build, where the browser has no subscriber.
+tracing = { workspace = true, features = ["release_max_level_off"] }
 # Browser presentation prefers WebGPU and can fall back to WebGL2.
 # `fragile-send-sync-non-atomic-wasm` is required because wgpu types are
 # !Send on non-atomic wasm32 and the engine stores them in single-threaded

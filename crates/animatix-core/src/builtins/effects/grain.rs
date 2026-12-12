@@ -23,6 +23,9 @@ pub const GRAIN_PARAMS: &[EffectParamSpec] = &[
     EffectParamSpec::new("size", EffectParamKind::F32, EffectParamValue::F32(1.0), 16, 4),
 ];
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const GRAIN_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const GRAIN_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     include_str!("grain_common.wgsl"),
@@ -48,12 +51,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 "#
 );
 
-const GRAIN_FRAGMENT_WGSL: &str = concat!(
-    include_str!("effect_context.wgsl"),
-    include_str!("fullscreen_vertex.wgsl"),
-    include_str!("grain_common.wgsl"),
-    include_str!("portable/grain.wgsl"),
-);
+const GRAIN_FRAGMENT_WGSL: &str =
+    concat!(include_str!("grain_common.wgsl"), include_str!("portable/grain.wgsl"),);
+
+static GRAIN_FRAGMENT_SHADER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 const GRAIN_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("grain", GRAIN_WGSL, "main")];
 
@@ -77,7 +78,7 @@ impl Effect for Grain {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(GRAIN_FRAGMENT_WGSL)
+        Some(super::portable::cached_shader(&GRAIN_FRAGMENT_SHADER, GRAIN_FRAGMENT_WGSL))
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

@@ -20,6 +20,9 @@ pub const LEVELS_PARAMS: &[EffectParamSpec] = &[
     EffectParamSpec::new("out_white", EffectParamKind::F32, EffectParamValue::F32(1.0), 16, 4),
 ];
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const LEVELS_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const LEVELS_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -93,7 +96,7 @@ impl Effect for Levels {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::LEVELS_FRAGMENT_WGSL)
+        Some(super::portable::levels())
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

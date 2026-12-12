@@ -19,6 +19,9 @@ pub const POSTERIZE_PARAMS: &[EffectParamSpec] = &[EffectParamSpec::new(
     4,
 )];
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const POSTERIZE_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const POSTERIZE_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -77,7 +80,7 @@ impl Effect for Posterize {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::POSTERIZE_FRAGMENT_WGSL)
+        Some(super::portable::posterize())
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

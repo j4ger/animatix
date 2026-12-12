@@ -20,6 +20,9 @@ pub const SHARPEN_PARAMS: &[EffectParamSpec] = &[
 /// past anything sharpening means, and unbounded loops stall the GPU.
 const MAX_KERNEL_RADIUS: i32 = 32;
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const SHARPEN_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const SHARPEN_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -99,7 +102,7 @@ impl Effect for Sharpen {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::SHARPEN_FRAGMENT_WGSL)
+        Some(super::portable::sharpen())
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

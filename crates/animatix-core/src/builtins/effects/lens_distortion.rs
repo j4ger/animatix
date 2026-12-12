@@ -18,6 +18,9 @@ pub const LENS_DISTORTION_PARAMS: &[EffectParamSpec] =
             .pixel(),
     ];
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const LENS_DISTORTION_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const LENS_DISTORTION_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -85,7 +88,7 @@ impl Effect for LensDistortion {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::LENS_DISTORTION_FRAGMENT_WGSL)
+        Some(super::portable::lens_distortion())
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

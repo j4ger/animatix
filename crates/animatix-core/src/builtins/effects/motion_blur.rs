@@ -22,6 +22,9 @@ pub const MOTION_BLUR_PARAMS: &[EffectParamSpec] = &[
 /// shorter `MotionBlur` stages or the bloom-style two-pass design.
 const MAX_TAPS: i32 = 64;
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const MOTION_BLUR_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const MOTION_BLUR_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -142,7 +145,7 @@ impl Effect for MotionBlur {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::MOTION_BLUR_FRAGMENT_WGSL)
+        Some(super::portable::motion_blur())
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

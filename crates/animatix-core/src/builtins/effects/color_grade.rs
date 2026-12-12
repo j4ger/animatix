@@ -17,6 +17,9 @@ pub const COLOR_GRADE_PARAMS: &[EffectParamSpec] = &[
     EffectParamSpec::new("sepia", EffectParamKind::F32, EffectParamValue::F32(0.0), 16, 4),
 ];
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const COLOR_GRADE_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const COLOR_GRADE_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -83,7 +86,7 @@ impl Effect for ColorGrade {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::COLOR_GRADE_FRAGMENT_WGSL)
+        Some(super::portable::color_grade())
     }
 
     /// The WGSL uniform struct is the hand-padded 4×4 matrix (4 × `vec4`), not

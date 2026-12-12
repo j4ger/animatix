@@ -35,6 +35,9 @@ pub const VIGNETTE_PARAMS: &[EffectParamSpec] = &[
     ),
 ];
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const VIGNETTE_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const VIGNETTE_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -102,7 +105,7 @@ impl Effect for Vignette {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::VIGNETTE_FRAGMENT_WGSL)
+        Some(super::portable::vignette())
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

@@ -50,7 +50,7 @@ export function identity(profile = 'release') {
       simd128: true,
       lto: 'fat',
       codegen_units: 1,
-      wasm_opt: isRelease ? 'Oz+strip-debug+strip-producers+converge' : 'none',
+      wasm_opt: isRelease ? 'Oz+strip-debug+strip-producers+converge+zero-filled-memory' : 'none',
       base_gzip: isRelease ? 'zopfli --i100 --gzip -c' : 'gzip-level-6',
       environment_digest: digest(JSON.stringify(buildEnvironment())),
     },

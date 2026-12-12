@@ -1,4 +1,100 @@
+#[cfg(not(target_arch = "wasm32"))]
 mod cache;
+
+// The browser has no filesystem or system-font directory to scan. Keep the
+// same in-memory cache surface, but compile out the native source identity and
+// fontdb filesystem features from the wasm graph.
+#[cfg(target_arch = "wasm32")]
+mod cache {
+    use super::{FontContext, FontSetId};
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+
+    type Bookkeeping = OnceLock<Mutex<HashMap<(FontSetId, String), Option<Arc<[u8]>>>>>;
+
+    fn face_cache() -> &'static Mutex<HashMap<(FontSetId, String), Option<Arc<[u8]>>>> {
+        static CACHE: Bookkeeping = OnceLock::new();
+        CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    pub(super) fn cached_face_data(font_ctx: &FontContext, id: fontdb::ID) -> Option<Arc<[u8]>> {
+        let (source, _) = font_ctx.db.face_source(id)?;
+        let fontdb::Source::Binary(data) = source;
+        let key = (font_ctx.font_set_id, format!("binary:{:p}", Arc::as_ptr(&data)));
+        if let Some(bytes) = face_cache().lock().unwrap().get(&key) {
+            return bytes.clone();
+        }
+        let bytes = FontContext::face_data(&font_ctx.db, id).map(Arc::from);
+        face_cache().lock().unwrap().insert(key, bytes.clone());
+        bytes
+    }
+
+    fn covers(font_ctx: &FontContext, face: &fontdb::FaceInfo, ch: char) -> bool {
+        cached_face_data(font_ctx, face.id).is_some_and(|data| {
+            ttf_parser::Face::parse(&data, face.index)
+                .is_ok_and(|parsed| parsed.glyph_index(ch).is_some())
+        })
+    }
+
+    pub(super) fn probe_char_face(font_ctx: &FontContext, ch: char) -> Option<fontdb::ID> {
+        static CACHE: OnceLock<Mutex<HashMap<(FontSetId, char), Option<usize>>>> = OnceLock::new();
+        let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        let key = (font_ctx.font_set_id, ch);
+        if let Some(position) = cache.lock().unwrap().get(&key) {
+            return position
+                .and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id));
+        }
+        let mut found = None;
+        'passes: for prefer_plain in [true, false] {
+            for (position, face) in font_ctx.db.faces().enumerate() {
+                if prefer_plain
+                    && (face.style != fontdb::Style::Normal
+                        || face.weight != fontdb::Weight::NORMAL
+                        || face.monospaced)
+                {
+                    continue;
+                }
+                if covers(font_ctx, face, ch) {
+                    found = Some(position);
+                    break 'passes;
+                }
+            }
+        }
+        cache.lock().unwrap().insert(key, found);
+        found.and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id))
+    }
+
+    pub(super) fn probe_cluster_face(font_ctx: &FontContext, chars: &[char]) -> Option<fontdb::ID> {
+        static CACHE: OnceLock<Mutex<HashMap<(FontSetId, String), Option<usize>>>> =
+            OnceLock::new();
+        let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        let key = (font_ctx.font_set_id, chars.iter().collect());
+        if let Some(position) = cache.lock().unwrap().get(&key) {
+            return position
+                .and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id));
+        }
+        let mut found = None;
+        'passes: for prefer_plain in [true, false] {
+            for (position, face) in font_ctx.db.faces().enumerate() {
+                if prefer_plain && (face.style != fontdb::Style::Normal || face.monospaced) {
+                    continue;
+                }
+                let Some(data) = cached_face_data(font_ctx, face.id) else {
+                    continue;
+                };
+                let Ok(parsed) = ttf_parser::Face::parse(&data, face.index) else {
+                    continue;
+                };
+                if chars.iter().all(|ch| parsed.glyph_index(*ch).is_some()) {
+                    found = Some(position);
+                    break 'passes;
+                }
+            }
+        }
+        cache.lock().unwrap().insert(key, found);
+        found.and_then(|position| font_ctx.db.faces().nth(position).map(|face| face.id))
+    }
+}
 
 use cache::{cached_face_data, probe_char_face};
 
@@ -84,6 +180,11 @@ impl FontSetId {
         for face in db.faces() {
             hash_fontdb_face(&mut hash, face);
             let (source, _) = db.face_source(face.id).expect("enumerated face has a source");
+            #[cfg(target_arch = "wasm32")]
+            let key = match source {
+                fontdb::Source::Binary(data) => format!("binary:{:p}", Arc::as_ptr(&data)),
+            };
+            #[cfg(not(target_arch = "wasm32"))]
             let key = match source {
                 fontdb::Source::Binary(data) => format!("binary:{:p}", Arc::as_ptr(&data)),
                 fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => {
@@ -194,9 +295,14 @@ pub(crate) fn system_fonts_db() -> &'static std::sync::Arc<fontdb::Database> {
     use std::sync::OnceLock;
     static DB: OnceLock<std::sync::Arc<fontdb::Database>> = OnceLock::new();
     DB.get_or_init(|| {
-        let mut db = fontdb::Database::new();
-        db.load_system_fonts();
-        std::sync::Arc::new(db)
+        #[cfg(target_arch = "wasm32")]
+        return std::sync::Arc::new(fontdb::Database::new());
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut db = fontdb::Database::new();
+            db.load_system_fonts();
+            std::sync::Arc::new(db)
+        }
     })
 }
 
@@ -366,7 +472,9 @@ impl FontContext {
         let (source, _index) = db.face_source(id)?;
         match source {
             fontdb::Source::Binary(data) => Some(data.as_ref().as_ref().to_vec()),
+            #[cfg(not(target_arch = "wasm32"))]
             fontdb::Source::File(path) => std::fs::read(path).ok(),
+            #[cfg(not(target_arch = "wasm32"))]
             fontdb::Source::SharedFile(_path, data) => Some(data.as_ref().as_ref().to_vec()),
         }
     }

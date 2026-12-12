@@ -42,6 +42,9 @@ pub const BLOOM_PARAMS: &[EffectParamSpec] = &[
     EffectParamSpec::new("threshold", EffectParamKind::F32, EffectParamValue::F32(0.0), 8, 4),
 ];
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const BLOOM_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const BLOOM_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -132,7 +135,7 @@ impl Effect for Bloom {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::BLOOM_FRAGMENT_WGSL)
+        Some(super::portable::bloom())
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

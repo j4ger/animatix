@@ -35,7 +35,7 @@ env ANIMATIX_RUNTIME_BUILD_ID="$identity" ANIMATIX_GIT_SHA="$commit" \
 original="target/wasm32-unknown-unknown/$cargo_profile/animatix_web.wasm"
 wasm-bindgen --no-typescript --target web --out-dir "$stage/sdk" "$original"
 if [ "$profile" = release ]; then
-  wasm-opt -Oz --strip-debug --strip-producers --converge --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -o "$stage/sdk/animatix_web_bg.wasm" "$stage/sdk/animatix_web_bg.wasm"
+  wasm-opt -Oz --strip-debug --strip-producers --converge --zero-filled-memory --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals -o "$stage/sdk/animatix_web_bg.wasm" "$stage/sdk/animatix_web_bg.wasm"
 fi
 target/debug/animatix-web-build fonts crates/animatix-text/assets/fonts > "$stage/fonts.json"
 node web/tools/sdk.mjs assemble "$stage/sdk" "$stage/fonts.json" "$stage/identity.json"

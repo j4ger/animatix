@@ -26,6 +26,9 @@ pub const BLUR_PARAMS: &[EffectParamSpec] =
             .pixel(),
     ];
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const BLUR_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const BLUR_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -151,7 +154,7 @@ impl Effect for Blur {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::BLUR_FRAGMENT_WGSL)
+        Some(super::portable::blur())
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

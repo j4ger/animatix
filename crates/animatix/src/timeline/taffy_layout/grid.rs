@@ -1,6 +1,6 @@
 //! Grid layout computation.
 
-use super::style::*;
+use super::style::fixed_leaf_style;
 use super::*;
 
 /// Compute layout using Taffy for Grid containers.
@@ -11,7 +11,7 @@ pub fn compute_taffy_grid_layout(
     cols: usize,
 ) -> TaffyLayoutOutput {
     compute_taffy_grid_layout_internal(children, gap, padding, cols, false, None, |_i, child| {
-        fixed_leaf_style(child.half_size)
+        (Some(ChildSizeSpec::fixed(child.half_size)), SizeConstraints::default())
     })
 }
 
@@ -45,7 +45,7 @@ pub fn compute_taffy_grid_layout_with_specs(
         cols,
         true,
         size_tracks_to_parent.then_some(parent_content_size[0]),
-        |i, child| {
+        |i, _child| {
             let spec = size_specs.get(i).copied().flatten().map(|mut spec| {
                 if !size_tracks_to_parent || parent_content_size[0] <= 0.0 {
                     return spec;
@@ -62,7 +62,8 @@ pub fn compute_taffy_grid_layout_with_specs(
                 spec
             });
             let cons = constraints.get(i).copied().unwrap_or_default();
-            build_child_style(spec, child.half_size, cons, child_parent_content_size)
+            let _ = child_parent_content_size;
+            (spec, cons)
         },
     )
 }
@@ -74,7 +75,7 @@ fn compute_taffy_grid_layout_internal(
     cols: usize,
     clamp_tracks: bool,
     track_budget_width: Option<f32>,
-    mut child_style: impl FnMut(usize, &ChildExtent) -> Style,
+    mut child_spec: impl FnMut(usize, &ChildExtent) -> (Option<ChildSizeSpec>, SizeConstraints),
 ) -> TaffyLayoutOutput {
     if children.is_empty() {
         return TaffyLayoutOutput {
@@ -85,22 +86,6 @@ fn compute_taffy_grid_layout_internal(
 
     let cols = cols.max(1);
     let rows = children.len().div_ceil(cols);
-
-    let mut taffy: TaffyTree<()> = TaffyTree::new();
-
-    // Manual children still reserve grid cells in declaration order.
-    let mut child_nodes: Vec<NodeId> = Vec::with_capacity(children.len());
-    for (i, child) in children.iter().enumerate() {
-        let row = i / cols;
-        let col = i % cols;
-        let mut style = child_style(i, child);
-        style.grid_row = line((row + 1) as i16);
-        style.grid_column = line((col + 1) as i16);
-        let node = taffy
-            .new_leaf(style)
-            .expect("taffy new_leaf should succeed for valid child size");
-        child_nodes.push(node);
-    }
 
     let (mut col_widths, row_heights) = compute_grid_tracks(children, cols, rows);
     if let Some(budget) = track_budget_width.filter(|width| width.is_finite() && *width > 0.0) {
@@ -114,64 +99,57 @@ fn compute_taffy_grid_layout_internal(
         col_widths.fill(content_width / cols as f32);
     }
 
-    let map_track = |track: f32| {
-        let len = if clamp_tracks { track.max(1.0) } else { track };
-        GridTemplateComponent::from_length(len)
-    };
-
-    let col_template: Vec<GridTemplateComponent<String>> =
-        col_widths.iter().copied().map(map_track).collect();
-    let row_template: Vec<GridTemplateComponent<String>> =
-        row_heights.iter().copied().map(map_track).collect();
-
-    // Don't set explicit size - let Taffy compute it from the grid template
-    let container_style = Style {
-        display: Display::Grid,
-        grid_template_columns: col_template,
-        grid_template_rows: row_template,
-        gap: Size {
-            width: LengthPercentage::length(gap[0]),
-            height: LengthPercentage::length(gap[1]),
-        },
-        padding: Rect {
-            left: LengthPercentage::length(padding[0]),
-            right: LengthPercentage::length(padding[2]),
-            top: LengthPercentage::length(padding[1]),
-            bottom: LengthPercentage::length(padding[3]),
-        },
-        ..Default::default()
-    };
-
-    let container_node = taffy
-        .new_leaf(container_style)
-        .expect("taffy new_leaf should succeed for grid container style");
-
-    // Add children; their size and constraint styles were combined with the
-    // grid placement before node creation so placement cannot overwrite them.
-    for child_node in &child_nodes {
-        taffy
-            .add_child(container_node, *child_node)
-            .expect("taffy add_child should succeed for valid parent and child nodes");
+    if clamp_tracks {
+        col_widths.iter_mut().for_each(|width| *width = width.max(1.0));
     }
+    let row_heights = if clamp_tracks {
+        row_heights.iter().copied().map(|height| height.max(1.0)).collect()
+    } else {
+        row_heights
+    };
 
-    taffy
-        .compute_layout(container_node, Size::MAX_CONTENT)
-        .expect("taffy compute_layout should succeed for grid");
-
-    let container_layout = taffy
-        .layout(container_node)
-        .expect("taffy layout should exist for computed grid container");
-    let container_size = [container_layout.size.width, container_layout.size.height];
+    let raw_container_size = [
+        padding[0]
+            + col_widths.iter().sum::<f32>()
+            + gap[0] * cols.saturating_sub(1) as f32
+            + padding[2],
+        padding[1]
+            + row_heights.iter().sum::<f32>()
+            + gap[1] * rows.saturating_sub(1) as f32
+            + padding[3],
+    ];
+    let container_size = [raw_container_size[0].round(), raw_container_size[1].round()];
     let mut results: Vec<TaffyLayoutResult> = Vec::with_capacity(children.len());
 
-    for (i, _child) in children.iter().enumerate() {
-        let child_layout = taffy
-            .layout(child_nodes[i])
-            .expect("taffy layout should exist for computed grid child node");
-
+    for (i, child) in children.iter().enumerate() {
+        let row = i / cols;
+        let col = i % cols;
+        let (spec, constraints) = child_spec(i, child);
+        let spec = spec.unwrap_or_else(|| ChildSizeSpec::fixed(child.half_size));
+        let child_size = resolve_grid_child_size(
+            spec,
+            child.half_size,
+            constraints,
+            col_widths[col],
+            row_heights[row],
+        );
+        let raw_left = padding[0] + col_widths[..col].iter().sum::<f32>() + gap[0] * col as f32;
+        let raw_top = padding[1] + row_heights[..row].iter().sum::<f32>() + gap[1] * row as f32;
+        // Taffy rounds the layout tree by absolute edges. Round both edges
+        // together so a fractional track does not accumulate one-pixel drift
+        // across later columns or rows.
+        let left = raw_left.round();
+        let top = raw_top.round();
+        let size = [
+            (raw_left + child_size[0]).round() - left,
+            (raw_top + child_size[1]).round() - top,
+        ];
         results.push(TaffyLayoutResult {
-            position: center_relative_position(container_layout, child_layout),
-            size: [child_layout.size.width, child_layout.size.height],
+            position: [
+                left + size[0] / 2.0 - container_size[0] / 2.0,
+                top + size[1] / 2.0 - container_size[1] / 2.0,
+            ],
+            size,
         });
     }
 
@@ -179,6 +157,37 @@ fn compute_taffy_grid_layout_internal(
         positions: results,
         container_size,
     }
+}
+
+fn resolve_grid_child_size(
+    spec: ChildSizeSpec,
+    half_size: [f32; 2],
+    constraints: SizeConstraints,
+    track_width: f32,
+    track_height: f32,
+) -> [f32; 2] {
+    let measured = [half_size[0] * 2.0, half_size[1] * 2.0];
+    let width = match spec.width {
+        SizeSpec::Fixed(value) => value,
+        SizeSpec::Percent(percent) => track_width * percent,
+        SizeSpec::Auto | SizeSpec::Fit if measured[0] > 0.0 => measured[0],
+        SizeSpec::Auto | SizeSpec::Fit | SizeSpec::Fill => track_width,
+    };
+    let height = match spec.height {
+        SizeSpec::Fixed(value) => value,
+        SizeSpec::Percent(percent) => track_height * percent,
+        SizeSpec::Auto | SizeSpec::Fit if measured[1] > 0.0 => measured[1],
+        SizeSpec::Auto | SizeSpec::Fit | SizeSpec::Fill => track_height,
+    };
+    [
+        clamp_grid_dimension(width, constraints.min_width, constraints.max_width),
+        clamp_grid_dimension(height, constraints.min_height, constraints.max_height),
+    ]
+}
+
+fn clamp_grid_dimension(value: f32, min: Option<f32>, max: Option<f32>) -> f32 {
+    let value = min.map_or(value, |min| value.max(min));
+    max.filter(|max| max.is_finite()).map_or(value, |max| value.min(max))
 }
 
 /// Compute grid column widths and row heights.
@@ -190,7 +199,10 @@ fn compute_grid_tracks(children: &[ChildExtent], cols: usize, rows: usize) -> (V
     let mut row_heights = vec![0.0f32; rows];
 
     for (index, child) in children.iter().enumerate() {
-        let (child_w, child_h) = (child.half_size[0] * 2.0, child.half_size[1] * 2.0);
+        // Reuse the shared fixed-leaf style so grid track measurement and the
+        // linear path derive an intrinsic child extent the same way.
+        let leaf = fixed_leaf_style(child.half_size);
+        let (child_w, child_h) = (leaf.size.width.value(), leaf.size.height.value());
         let row = index / cols;
         let col = index % cols;
         col_widths[col] = col_widths[col].max(child_w);

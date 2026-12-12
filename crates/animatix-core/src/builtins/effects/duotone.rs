@@ -31,6 +31,9 @@ pub const DUOTONE_PARAMS: &[EffectParamSpec] = &[
     ),
 ];
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const DUOTONE_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const DUOTONE_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -90,7 +93,7 @@ impl Effect for Duotone {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::DUOTONE_FRAGMENT_WGSL)
+        Some(super::portable::duotone())
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {

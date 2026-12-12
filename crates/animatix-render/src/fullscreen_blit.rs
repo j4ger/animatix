@@ -7,18 +7,17 @@ use wgpu::util::DeviceExt;
 
 const FULLSCREEN_BLIT_VS: &str = r#"
 struct VertexOutput {
-    @builtin(position) position: vec4<f32>,
-    @location(0) tex_coord: vec2<f32>,
+@builtin(position) position: vec4<f32>,
+@location(0) tex_coord: vec2<f32>,
 }
-
 @vertex
 fn main(@builtin(vertex_index) vertex_index: u32) -> VertexOutput {
-    var out: VertexOutput;
-    let x = f32(vertex_index % 2u); // 0, 1, 0, 1
-    let y = f32(vertex_index / 2u); // 0, 0, 1, 1
-    out.position = vec4<f32>(x * 2.0 - 1.0, -(y * 2.0 - 1.0), 0.0, 1.0);
-    out.tex_coord = vec2<f32>(x, y);
-    return out;
+var out: VertexOutput;
+let x = f32(vertex_index % 2u);
+let y = f32(vertex_index / 2u);
+out.position = vec4<f32>(x * 2.0 - 1.0, -(y * 2.0 - 1.0), 0.0, 1.0);
+out.tex_coord = vec2<f32>(x, y);
+return out;
 }
 "#;
 
@@ -26,11 +25,11 @@ fn main(@builtin(vertex_index) vertex_index: u32) -> VertexOutput {
 /// Zero `radius` and `use_src_rect` keep plain blits on the alpha-only path.
 const FULLSCREEN_BLIT_PARAMS_WGSL: &str = r#"
 struct BlitParams {
-    alpha: f32,
-    radius: f32,
-    dst_size: vec2<f32>,
-    src_rect: vec4<f32>,
-    use_src_rect: f32,
+alpha: f32,
+radius: f32,
+dst_size: vec2<f32>,
+src_rect: vec4<f32>,
+use_src_rect: f32,
 };
 "#;
 
@@ -38,27 +37,22 @@ const FULLSCREEN_BLIT_FS: &str = r#"
 @group(0) @binding(0) var src_sampler: sampler;
 @group(0) @binding(1) var src_texture: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> params: BlitParams;
-
 @fragment
 fn fs_main(@location(0) tex_coord: vec2<f32>) -> @location(0) vec4<f32> {
-    // Sample window: the whole texture by default, or the caller's sub-rect.
-    let dims = vec2<f32>(textureDimensions(src_texture));
-    let full = vec4<f32>(0.0, 0.0, dims.x, dims.y);
-    let rect = select(full, params.src_rect, params.use_src_rect > 0.5);
-    let uv = mix(rect.xy, rect.zw, tex_coord) / dims;
-    let color = textureSample(src_texture, src_sampler, uv);
-
-    var coverage = 1.0;
-    if (params.radius > 0.0) {
-        // Signed distance to a rounded box, in destination pixels. `tex_coord`
-        // spans the render viewport, which is the composite's rect.
-        let half = params.dst_size * 0.5;
-        let r = min(params.radius, min(half.x, half.y));
-        let q = abs(tex_coord * params.dst_size - half) - half + vec2<f32>(r);
-        let d = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
-        coverage = 1.0 - smoothstep(0.0, 1.0, d);
-    }
-    return vec4<f32>(color.rgb, color.a * params.alpha * coverage);
+let dims = vec2<f32>(textureDimensions(src_texture));
+let full = vec4<f32>(0.0, 0.0, dims.x, dims.y);
+let rect = select(full, params.src_rect, params.use_src_rect > 0.5);
+let uv = mix(rect.xy, rect.zw, tex_coord) / dims;
+let color = textureSample(src_texture, src_sampler, uv);
+var coverage = 1.0;
+if (params.radius > 0.0) {
+let half = params.dst_size * 0.5;
+let r = min(params.radius, min(half.x, half.y));
+let q = abs(tex_coord * params.dst_size - half) - half + vec2<f32>(r);
+let d = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+coverage = 1.0 - smoothstep(0.0, 1.0, d);
+}
+return vec4<f32>(color.rgb, color.a * params.alpha * coverage);
 }
 "#;
 

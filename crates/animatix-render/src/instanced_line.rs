@@ -25,83 +25,74 @@ pub struct LineSegmentInstance {
 
 const LINE_WGSL: &str = r#"
 struct LineSegmentInstance {
-    @location(0) p0: vec2<f32>,
-    @location(1) p1: vec2<f32>,
-    @location(2) width: f32,
-    @location(3) feather: f32,
-    @location(4) color: vec4<f32>,
+@location(0) p0: vec2<f32>,
+@location(1) p1: vec2<f32>,
+@location(2) width: f32,
+@location(3) feather: f32,
+@location(4) color: vec4<f32>,
 };
-
 struct VertexOutput {
-    @builtin(position) position: vec4<f32>,
-    @location(0) pixel_pos: vec2<f32>,
-    @location(1) @interpolate(flat) p0: vec2<f32>,
-    @location(2) @interpolate(flat) p1: vec2<f32>,
-    @location(3) @interpolate(flat) width: f32,
-    @location(4) @interpolate(flat) feather: f32,
-    @location(5) @interpolate(flat) color: vec4<f32>,
+@builtin(position) position: vec4<f32>,
+@location(0) pixel_pos: vec2<f32>,
+@location(1) @interpolate(flat) p0: vec2<f32>,
+@location(2) @interpolate(flat) p1: vec2<f32>,
+@location(3) @interpolate(flat) width: f32,
+@location(4) @interpolate(flat) feather: f32,
+@location(5) @interpolate(flat) color: vec4<f32>,
 };
-
 struct Uniforms {
-    viewport_size: vec2<f32>,
+viewport_size: vec2<f32>,
 };
-
 @group(0) @binding(0) var<uniform> uniforms: Uniforms;
-
 @vertex
 fn vs_main(
-    @builtin(vertex_index) vertex_index: u32,
-    instance: LineSegmentInstance,
+@builtin(vertex_index) vertex_index: u32,
+instance: LineSegmentInstance,
 ) -> VertexOutput {
-    let delta = instance.p1 - instance.p0;
-    let len = length(delta);
-    let dir = select(vec2<f32>(1.0, 0.0), delta / len, len > 1e-5);
-    let normal = vec2<f32>(-dir.y, dir.x);
-    let expansion = instance.width * 0.5 + max(instance.feather, 1.0) + 1.0;
-
-    let v0 = instance.p0 - dir * expansion - normal * expansion;
-    let v1 = instance.p1 + dir * expansion - normal * expansion;
-    let v2 = instance.p0 - dir * expansion + normal * expansion;
-    let v3 = instance.p1 + dir * expansion + normal * expansion;
-
-    var pos = vec2<f32>(0.0);
-    switch vertex_index {
-        case 0u: { pos = v0; }
-        case 1u: { pos = v1; }
-        case 2u: { pos = v2; }
-        case 3u: { pos = v2; }
-        case 4u: { pos = v1; }
-        default: { pos = v3; }
-    }
-
-    var out: VertexOutput;
-    let ndc_x = (pos.x / uniforms.viewport_size.x) * 2.0 - 1.0;
-    let ndc_y = 1.0 - (pos.y / uniforms.viewport_size.y) * 2.0;
-    out.position = vec4<f32>(ndc_x, ndc_y, 0.0, 1.0);
-    out.pixel_pos = pos;
-    out.p0 = instance.p0;
-    out.p1 = instance.p1;
-    out.width = instance.width;
-    out.feather = instance.feather;
-    out.color = instance.color;
-    return out;
+let delta = instance.p1 - instance.p0;
+let len = length(delta);
+let dir = select(vec2<f32>(1.0, 0.0), delta / len, len > 1e-5);
+let normal = vec2<f32>(-dir.y, dir.x);
+let expansion = instance.width * 0.5 + max(instance.feather, 1.0) + 1.0;
+let v0 = instance.p0 - dir * expansion - normal * expansion;
+let v1 = instance.p1 + dir * expansion - normal * expansion;
+let v2 = instance.p0 - dir * expansion + normal * expansion;
+let v3 = instance.p1 + dir * expansion + normal * expansion;
+var pos = vec2<f32>(0.0);
+switch vertex_index {
+case 0u: { pos = v0; }
+case 1u: { pos = v1; }
+case 2u: { pos = v2; }
+case 3u: { pos = v2; }
+case 4u: { pos = v1; }
+default: { pos = v3; }
 }
-
+var out: VertexOutput;
+let ndc_x = (pos.x / uniforms.viewport_size.x) * 2.0 - 1.0;
+let ndc_y = 1.0 - (pos.y / uniforms.viewport_size.y) * 2.0;
+out.position = vec4<f32>(ndc_x, ndc_y, 0.0, 1.0);
+out.pixel_pos = pos;
+out.p0 = instance.p0;
+out.p1 = instance.p1;
+out.width = instance.width;
+out.feather = instance.feather;
+out.color = instance.color;
+return out;
+}
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    let p = in.pixel_pos;
-    let ba = in.p1 - in.p0;
-    let pa = p - in.p0;
-    let len_sq = dot(ba, ba);
-    let h = clamp(select(0.0, dot(pa, ba) / len_sq, len_sq > 1e-5), 0.0, 1.0);
-    let dist = length(pa - ba * h);
-
-    let radius = in.width * 0.5;
-    let feather = max(in.feather, 0.5);
-    let d = dist - radius;
-    let coverage = 1.0 - smoothstep(0.0, feather, d);
-    let alpha = in.color.a * clamp(coverage, 0.0, 1.0);
-    return vec4<f32>(in.color.rgb, alpha);
+let p = in.pixel_pos;
+let ba = in.p1 - in.p0;
+let pa = p - in.p0;
+let len_sq = dot(ba, ba);
+let h = clamp(select(0.0, dot(pa, ba) / len_sq, len_sq > 1e-5), 0.0, 1.0);
+let dist = length(pa - ba * h);
+let radius = in.width * 0.5;
+let feather = max(in.feather, 0.5);
+let d = dist - radius;
+let coverage = 1.0 - smoothstep(0.0, feather, d);
+let alpha = in.color.a * clamp(coverage, 0.0, 1.0);
+return vec4<f32>(in.color.rgb, alpha);
 }
 "#;
 

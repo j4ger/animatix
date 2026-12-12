@@ -17,6 +17,9 @@ pub const EDGE_PARAMS: &[EffectParamSpec] = &[
     EffectParamSpec::new("threshold", EffectParamKind::F32, EffectParamValue::F32(0.0), 4, 4),
 ];
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) const EDGE_WGSL: &str = "";
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const EDGE_WGSL: &str = concat!(
     include_str!("effect_context.wgsl"),
     r#"
@@ -94,7 +97,7 @@ impl Effect for Edge {
     }
 
     fn fragment_shader(&self) -> Option<&'static str> {
-        Some(super::portable::EDGE_FRAGMENT_WGSL)
+        Some(super::portable::edge())
     }
 
     fn pack(&self, params: &EffectParams, out: &mut [u8]) {
