@@ -12,7 +12,7 @@ use crate::{
 };
 use animatix_core::spatial::SpatialRole;
 
-const SIDES: usize = 12;
+const SIDES: usize = 16;
 const MAX_CENTERLINE_SEGMENTS: usize = 32 * (1 << 5);
 const MIN_TANGENT_LENGTH: f64 = 1.0e-12;
 #[derive(Clone, Debug)]

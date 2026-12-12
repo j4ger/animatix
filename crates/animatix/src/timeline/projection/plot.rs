@@ -17,7 +17,7 @@ pub(super) fn model_path_property(role: SpatialRole, name: &str) -> bool {
         SpatialRole::Curve => {
             matches!(name, "kind" | "func" | "t_domain" | "tolerance" | "max_depth")
         },
-        SpatialRole::Tube => matches!(name, "func" | "t_domain"),
+        SpatialRole::Tube => matches!(name, "func" | "t_domain" | "tolerance" | "max_depth"),
         _ => false,
     }
 }
@@ -110,8 +110,8 @@ impl ModelPath {
                 initial: source(property("func")?.ok_or("A model PlotCurve requires func")?)?,
                 transitions: vec![],
                 domain: DEFAULT_PARAMETER_DOMAIN,
-                tolerance: 0.5,
-                max_depth: 5,
+                tolerance: if role == SpatialRole::Tube { 0.015 } else { 0.5 },
+                max_depth: if role == SpatialRole::Tube { 6 } else { 5 },
                 strict: role == SpatialRole::Tube,
                 samples: RefCell::new(None),
             })
