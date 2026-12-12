@@ -140,7 +140,7 @@ fn shade_material(
         let gy = noise3(model_pos * 22.0 + vec3f(0., 0.15, 0.)) - noise3(model_pos * 22.0 - vec3f(0., 0.15, 0.));
         let gz = noise3(model_pos * 22.0 + vec3f(0., 0., 0.15)) - noise3(model_pos * 22.0 - vec3f(0., 0., 0.15));
         n = normalize(n + vec3f(gx, gy, gz) * 0.18);
-    } else if pat == 3 {
+    } else if pat == 3 && !two_sided {
         // Engraved celestial meridian / latitude grid.
         let plen = max(length(model_pos), 1e-4);
         let u_dir = model_pos / plen;
@@ -224,57 +224,76 @@ fn shade_material(
         pat_emissive_boost = crack * 2.10;
     }
 
+    if pat_alpha < 0.015 {
+        return vec4f(0.0, 0.0, 0.0, 0.0);
+    }
+
     let base_lin = pow(base_srgb, vec3f(2.2));
-    let ndl = dot(n, light_dir);
-    let lit = select(max(0., ndl), abs(ndl), two_sided);
-
-    // Subtle cool studio fill light opposite the key light for shadow dimensionality.
-    let fill_dir = normalize(vec3f(-light_dir.x * 0.85, 0.42, 0.58));
-    let ndf = dot(n, fill_dir);
-    let fill_lit = select(max(0., ndf), abs(ndf), two_sided);
-
     let vlen = max(length(view_dir), 1e-6);
     let v = view_dir / vlen;
     let ndv_raw = dot(n, v);
     let ndv = select(max(0., ndv_raw), abs(ndv_raw), two_sided);
-    let h_raw = light_dir + v;
-    let h = h_raw / max(length(h_raw), 1e-6);
-    let ndh_raw = dot(n, h);
-    let ndh = select(max(0., ndh_raw), abs(ndh_raw), two_sided);
 
-    let m = clamp(metallic, 0., 1.);
     let rim_w = clamp(rim, 0., 2.);
     let em = clamp(emissive, 0., 3.);
-    let smoothness = 1. - r;
-    // Physically grounded Schlick F0 & roughness-energy falloff:
-    // dielectrics (m=0) have subtle 4% F0 without a harsh plastic dot; high metallic keeps sharp mirror glints.
-    let f0 = mix(vec3f(0.04), base_lin * 0.88 + vec3f(0.12), m);
-    let spec_fresnel = f0 + (vec3f(1.0) - f0) * pow(clamp(1.0 - ndh, 0.0, 1.0), 5.0);
-    let shininess = mix(mix(6., 48., smoothness * smoothness), mix(16., 240., smoothness * smoothness), m);
-    let spec_gate = smoothstep(0., 0.12, lit);
-    let spec_energy = mix(0.32, 1.85, m) * (smoothness * smoothness);
-    let is_star = select(1.0, 0.0, pat == 8);
-    let spec_lobe = pow(ndh, shininess) * spec_energy * spec_gate * is_star;
-
-    let refl_y = clamp(2. * ndv * n.y - v.y, -1., 1.);
-    let horizon = pow(1. - abs(refl_y), 3.0);
-    let env_sky = mix(vec3f(0.04, 0.06, 0.12), vec3f(0.65, 0.75, 0.92), smoothstep(-0.3, 0.85, refl_y))
-        + vec3f(0.20, 0.24, 0.34) * horizon;
-
-    let diff_weight = select(mix(0.20 + 0.78 * lit, 0.06 + 0.28 * lit, m), 0.15, pat == 8);
-    let fill_bounce = vec3f(0.10, 0.16, 0.28) * fill_lit * mix(0.32, 0.14, m) * is_star;
     let fresnel = pow(clamp(1. - ndv, 0., 1.), 3.0) * rim_w;
-    let env_scale = m * (0.20 + 0.65 * smoothness) * is_star;
     let rim_tint = mix(vec3f(0.68, 0.84, 1.0), min(base_lin * 1.4 + vec3f(0.18), vec3f(1.)), select(0.45, 0.85, pat == 8 || pat == 9));
     let cut_glow = vec3f(1.0, 0.58, 0.16) * (section_edge * 1.45);
 
-    let linear = base_lin * diff_weight
-        + base_lin * fill_bounce
-        + spec_fresnel * spec_lobe
-        + base_lin * env_sky * env_scale
-        + rim_tint * fresnel
-        + base_lin * ((em + pat_emissive_boost) * 1.25)
-        + cut_glow;
+    var linear: vec3f;
+    if pat == 8 {
+        linear = base_lin * (0.15 + (em + pat_emissive_boost) * 1.25)
+            + rim_tint * fresnel
+            + cut_glow;
+    } else {
+        let ndl = dot(n, light_dir);
+        let lit = select(max(0., ndl), abs(ndl), two_sided);
+
+        // Subtle cool studio fill light opposite the key light for shadow dimensionality.
+        let fill_dir = normalize(vec3f(-light_dir.x * 0.85, 0.42, 0.58));
+        let ndf = dot(n, fill_dir);
+        let fill_lit = select(max(0., ndf), abs(ndf), two_sided);
+
+        let h_raw = light_dir + v;
+        let h = h_raw / max(length(h_raw), 1e-6);
+        let ndh_raw = dot(n, h);
+        let ndh = select(max(0., ndh_raw), abs(ndh_raw), two_sided);
+
+        let m = clamp(metallic, 0., 1.);
+        let smoothness = 1. - r;
+        let smooth2 = smoothness * smoothness;
+        // Physically grounded Schlick F0 & roughness-energy falloff:
+        // dielectrics (m=0) have subtle 4% F0 without a harsh plastic dot; high metallic keeps sharp mirror glints.
+        let f0 = mix(vec3f(0.04), base_lin * 0.88 + vec3f(0.12), m);
+        let one_minus_ndh = clamp(1.0 - ndh, 0.0, 1.0);
+        let om2 = one_minus_ndh * one_minus_ndh;
+        let spec_fresnel = f0 + (vec3f(1.0) - f0) * (om2 * om2 * one_minus_ndh);
+        let shininess = mix(mix(6., 48., smooth2), mix(16., 240., smooth2), m);
+        let spec_gate = smoothstep(0., 0.12, lit);
+        let spec_energy = mix(0.32, 1.85, m) * smooth2;
+        let spec_lobe = pow(ndh, shininess) * spec_energy * spec_gate;
+
+        let diff_weight = mix(0.20 + 0.78 * lit, 0.06 + 0.28 * lit, m);
+        let fill_bounce = vec3f(0.10, 0.16, 0.28) * fill_lit * mix(0.32, 0.14, m);
+        let env_scale = m * (0.20 + 0.65 * smoothness);
+        var env_term = vec3f(0.0);
+        if env_scale > 0.001 {
+            let refl_y = clamp(2. * ndv * n.y - v.y, -1., 1.);
+            let oh = 1. - abs(refl_y);
+            let horizon = oh * oh * oh;
+            let env_sky = mix(vec3f(0.04, 0.06, 0.12), vec3f(0.65, 0.75, 0.92), smoothstep(-0.3, 0.85, refl_y))
+                + vec3f(0.20, 0.24, 0.34) * horizon;
+            env_term = base_lin * env_sky * env_scale;
+        }
+
+        linear = base_lin * diff_weight
+            + base_lin * fill_bounce
+            + spec_fresnel * spec_lobe
+            + env_term
+            + rim_tint * fresnel
+            + base_lin * ((em + pat_emissive_boost) * 1.25)
+            + cut_glow;
+    }
     let mapped = clamp(linear / (vec3f(1.) + 0.22 * max(linear, vec3f(0.))), vec3f(0.), vec3f(1.));
     return vec4f(pow(mapped, vec3f(1. / 2.2)), pat_alpha);
 }

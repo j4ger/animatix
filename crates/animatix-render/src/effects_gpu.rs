@@ -271,15 +271,20 @@ impl EffectsGpu {
             extent.width,
             extent.height,
         );
-        encoder.copy_texture_to_texture(
-            scratch.input.texture.as_image_copy(),
-            scratch.original.texture.as_image_copy(),
-            wgpu::Extent3d {
-                width: extent.width,
-                height: extent.height,
-                depth_or_array_layers: 1,
-            },
-        );
+        let needs_original = pass_plan.iter().any(|pass| {
+            pass.effect_type.as_ref() == "Bloom" || !matches!(pass.kind, EffectPassKind::Fragment)
+        });
+        if needs_original {
+            encoder.copy_texture_to_texture(
+                scratch.input.texture.as_image_copy(),
+                scratch.original.texture.as_image_copy(),
+                wgpu::Extent3d {
+                    width: extent.width,
+                    height: extent.height,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
 
         let mut current = &scratch.input;
         let mut destination = &scratch.ping;
