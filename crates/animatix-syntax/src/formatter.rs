@@ -116,11 +116,17 @@ impl Formatter {
             return comment_only_file(source, self.config.trailing_newline);
         }
 
+        let formatted = crate::formatter_multiline::preserve_multiline_breaks(
+            source,
+            &source_tokens,
+            &formatted,
+            self.config.indent_size,
+        );
         reinsert_comments(source, &source_tokens, &formatted, self.config.indent_size)
     }
 }
 
-fn is_comment_token(token: &Token) -> bool {
+pub(crate) fn is_comment_token(token: &Token) -> bool {
     matches!(token.kind, TokenKind::Comment(_))
 }
 
@@ -312,11 +318,12 @@ fn standalone_comment_edit(
     let token = formatted_code[anchor];
     let (line_start, _) = line_bounds(formatted, token.span.start);
     if formatted[line_start..token.span.start].trim().is_empty() {
-        let mut indent = if matches!(token.kind, TokenKind::RBrace) {
-            brace_comment_indent(formatted, line_start, indent_size)
-        } else {
-            leading_indent(formatted, line_start).to_string()
-        };
+        let mut indent =
+            if matches!(token.kind, TokenKind::RBrace | TokenKind::RParen | TokenKind::RBracket) {
+                closing_delim_comment_indent(formatted, line_start, indent_size)
+            } else {
+                leading_indent(formatted, line_start).to_string()
+            };
         if indent.is_empty() {
             indent = comment.source_indent.clone();
         }
@@ -338,8 +345,8 @@ fn standalone_comment_edit(
     })
 }
 
-/// Indentation for a comment inserted immediately before a closing brace.
-fn brace_comment_indent(formatted: &str, line_start: usize, indent_size: usize) -> String {
+/// Indentation for a comment inserted immediately before a closing delimiter.
+fn closing_delim_comment_indent(formatted: &str, line_start: usize, indent_size: usize) -> String {
     let line_indent = leading_indent(formatted, line_start).to_string();
     if line_start == 0 {
         return " ".repeat(indent_size);
@@ -349,7 +356,10 @@ fn brace_comment_indent(formatted: &str, line_start: usize, indent_size: usize) 
         let previous_start = formatted[..search].rfind('\n').map(|i| i + 1).unwrap_or(0);
         let previous_line = formatted[previous_start..search].trim_end();
         if !previous_line.is_empty() {
-            if previous_line.ends_with('{') {
+            if previous_line.ends_with('{')
+                || previous_line.ends_with('(')
+                || previous_line.ends_with('[')
+            {
                 return format!("{line_indent}{}", " ".repeat(indent_size));
             }
             let previous_indent = leading_indent(formatted, previous_start);
@@ -389,7 +399,7 @@ fn apply_comment_edits(formatted: &str, mut edits: Vec<CommentEdit>) -> String {
 /// Map each source code token to its formatted counterpart. Equal token *kinds*
 /// are aligned; when the serializer drops or introduces tokens, the nearest
 /// match within a small window is used so later comments keep their anchors.
-fn align_code_tokens(source: &[&Token], formatted: &[&Token]) -> Vec<usize> {
+pub(crate) fn align_code_tokens(source: &[&Token], formatted: &[&Token]) -> Vec<usize> {
     let mut mapping = vec![formatted.len(); source.len()];
     let mut source_index = 0usize;
     let mut formatted_index = 0usize;
@@ -487,7 +497,7 @@ fn previous_non_empty_line_start(text: &str, before: usize) -> Option<usize> {
 }
 
 /// Leading spaces/tabs of the line beginning at `line_start`.
-fn leading_indent(text: &str, line_start: usize) -> &str {
+pub(crate) fn leading_indent(text: &str, line_start: usize) -> &str {
     let rest = &text[line_start..];
     let length = rest.bytes().take_while(|byte| *byte == b' ' || *byte == b'\t').count();
     &rest[..length]
@@ -711,5 +721,77 @@ formula: Math, text: r"literal \$ currency"
         let source = "// first\n\n// second\n";
         let stmts = parse(source);
         assert_eq!(Formatter::default().format_source(source, &stmts), source);
+    }
+
+    fn assert_format_source_idempotent(source: &str, expected: &str) {
+        let formatter = Formatter::default();
+        let first = formatter.format_source(source, &parse(source));
+        assert_eq!(first, expected, "unexpected first pass for:\n{source}");
+        let second = formatter.format_source(&first, &parse(&first));
+        assert_eq!(second, expected, "format_source is not idempotent for:\n{source}");
+    }
+
+    #[test]
+    fn preserves_multiline_property_lists() {
+        let source =
+            "#0s\n  title: Text,\n    text: \"Hello\",\n    font_size: 48,\n    color: red\n";
+        let expected =
+            "#0s\n  title: Text,\n    text: \"Hello\",\n    font_size: 48,\n    color: red\n";
+        assert_format_source_idempotent(source, expected);
+    }
+
+    #[test]
+    fn preserves_multiline_modifier_blocks() {
+        let source =
+            "#1s\n  box: Rect,\n    color: blue [\n      2s,\n      ease: ease_out\n    ]\n";
+        let expected =
+            "#1s\n  box: Rect,\n    color: blue [\n      2s,\n      ease: ease_out\n    ]\n";
+        assert_format_source_idempotent(source, expected);
+    }
+
+    #[test]
+    fn preserves_multiline_calls_and_constructs() {
+        let source = concat!(
+            "config {\n",
+            "  canvas_size: (1280, 720),\n",
+            "  colorscheme: \"coral\"\n",
+            "}\n\n",
+            "let card = Outer {\n",
+            "  inner: Inner {\n",
+            "    radius: 12\n",
+            "  }\n",
+            "}\n\n",
+            "#1s\n",
+            "  fade_in(\n",
+            "    target: card,\n",
+            "    duration: 1s,\n",
+            "    ease: ease_out\n",
+            "  )\n",
+        );
+        assert_format_source_idempotent(source, source);
+    }
+
+    #[test]
+    fn preserves_multiline_breaks_with_comments() {
+        let source = concat!(
+            "#1s\n",
+            "  // animate entrance\n",
+            "  fade_in(\n",
+            "    target: btn,  // target actor\n",
+            "    // timing override\n",
+            "    duration: 1s\n",
+            "    // end of args\n",
+            "  ) [\n",
+            "    delay: 0.5s,  // stagger\n",
+            "    ease: ease_out\n",
+            "  ]\n",
+        );
+        assert_format_source_idempotent(source, source);
+    }
+
+    #[test]
+    fn keeps_single_line_declarations_single_line() {
+        let source = "#0s\n  title: Text, text: \"Hello\", color: red\n";
+        assert_format_source_idempotent(source, source);
     }
 }
