@@ -254,7 +254,7 @@ sp: Space3D, size: (600, 400), section_normal: (0, 1, 0), section_offset: 0 {
 sp.section_normal = (1, 0, 0) [1s]
 sp.section_offset = 0.5 [1s]
 "#;
-    let parsed = crate::parser::parse_impl(src, None);
+    let parsed = crate::parser::parse_source_complete(src);
     let stmts = parsed.ast.as_deref().expect("parse");
     let symbols = SymbolTable::build_from_ast(stmts);
     let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, src);
@@ -273,7 +273,7 @@ sp: Space3D, size: (600, 400) {
 #1s
 sp.section_offset = 0.5 [1s]
 "#;
-    let parsed = crate::parser::parse_impl(src, None);
+    let parsed = crate::parser::parse_source_complete(src);
     let stmts = parsed.ast.as_deref().expect("parse");
     let symbols = SymbolTable::build_from_ast(stmts);
     let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, src);
