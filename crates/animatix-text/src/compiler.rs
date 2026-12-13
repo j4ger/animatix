@@ -66,7 +66,6 @@ impl CachedText {
                     request.style.font_family,
                     request.style.font_weight,
                     request.style.font_style,
-                    request.allow_fast_path,
                     font_ctx,
                 )
                 .into()
@@ -288,22 +287,11 @@ pub fn compile_math_grouped_cached(
 
 /// Runtime text compiler backed by the process-wide compile cache, so identical
 /// inputs survive `Timeline` rebuilds.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct TextCompiler {
-    /// Legacy switch retained for `config { text_fast_path }` compatibility.
-    pub text_fast_path: bool,
     /// Role→RGBA palette for `Code` syntax highlighting, derived from the active
     /// colorscheme.
     pub highlight_palette: Option<HighlightPalette>,
-}
-
-impl Default for TextCompiler {
-    fn default() -> Self {
-        Self {
-            text_fast_path: true,
-            highlight_palette: None,
-        }
-    }
 }
 
 impl TextCompiler {

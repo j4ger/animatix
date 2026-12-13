@@ -70,7 +70,7 @@ echo "2. Roadmap completed-status rows (all tables)"
 echo "--------------------------------------------"
 ROADMAP="$ROOT/docs/roadmap.md"
 # Scan every table cell in the file, not one section or one status column:
-# finished rows belong in docs/history/, wherever they were left behind. A cell
+# finished rows must be removed once completed (history lives in git). A cell
 # is rejected when it starts with Done/Completed/Resolved/Shipped/Closed even
 # when followed by a note ("Closed, not worth it").
 COMPLETED_ROWS=$(awk -F'|' '
@@ -87,7 +87,7 @@ COMPLETED_ROWS=$(awk -F'|' '
 ' "$ROADMAP")
 if [ -n "$COMPLETED_ROWS" ]; then
     echo "$COMPLETED_ROWS"
-    echo "  FAILED: completed rows must move to docs/history/"
+    echo "  FAILED: completed rows must be removed from docs/roadmap.md"
     FAILED=1
 else
     echo "  PASSED"
@@ -147,7 +147,6 @@ fi
 # ── 5. Line-number citations ─────────────────────────────────────────────────
 # A `file.rs:123` citation is stale the moment the file is edited, and these
 # have already pointed at the wrong line repeatedly. Cite a symbol instead.
-# History pages are exempt: they record what a file looked like at the time.
 echo ""
 echo "5. Line-number citations"
 echo "-----------------------"
@@ -159,7 +158,7 @@ while IFS= read -r file; do
         printf '%s\n' "$matches"
         LINE_FAILED=1
     fi
-done < <(find "$ROOT/docs" -name '*.md' -type f -not -path "*/history/*" | sort)
+done < <(find "$ROOT/docs" -name '*.md' -type f | sort)
 if [ "$LINE_FAILED" -eq 0 ]; then
     echo "  PASSED"
 else

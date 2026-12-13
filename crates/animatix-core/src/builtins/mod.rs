@@ -6,7 +6,7 @@
 //! uses it for behavior, and the parser derives author-visible contract tables
 //! from it. Adding a built-in requires no parallel declaration elsewhere.
 //!
-//! Effects are complete implementations (parameters, WGSL passes, `pack`,
+//! Effects are complete implementations (parameters, WGSL shaders, `pack`,
 //! `support`); primitives are represented by their identity cards
 //! ([`PrimitiveInfo`] / [`CATALOG`]) while their behaviour lives in the
 //! engine, because building an actor needs the engine's `Timeline`. The
@@ -75,9 +75,8 @@ pub fn backdrop_filter_caps() -> crate::caps::ActorCaps {
 
 mod registry;
 pub use registry::{
-    EFFECT_ALIASES, EffectAlias, EffectHandle, EffectInput, PluginEffectData, PluginEffectInfo,
-    effect, effect_declaration, effect_for_type, pack_generic, plugin_effects,
-    register_extension_effect, unregister_extension_effect,
+    EFFECT_ALIASES, EffectAlias, EffectHandle, EffectInput, effect, effect_declaration,
+    effect_for_type,
 };
 
 #[cfg(test)]

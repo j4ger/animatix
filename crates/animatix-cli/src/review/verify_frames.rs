@@ -105,25 +105,25 @@ fn parse_decimal(text: &str, subject: &str) -> Result<u128, String> {
 
 /// One planned frame. `sha256` is filled only in a capture receipt.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct PlannedFrame {
-    pub(crate) frame: u64,
-    pub(crate) exact_seconds: String,
-    pub(crate) sample_seconds: f64,
-    pub(crate) file: String,
+pub struct PlannedFrame {
+    pub frame: u64,
+    pub exact_seconds: String,
+    pub sample_seconds: f64,
+    pub file: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) sha256: Option<String>,
+    pub sha256: Option<String>,
 }
 
 /// The frozen evidence receipt written next to the PNGs.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct VerifyFramesReceipt {
-    pub(crate) schema_version: u32,
-    pub(crate) source_sha256: String,
-    pub(crate) imports_sha256: BTreeMap<String, String>,
-    pub(crate) additional_inputs_sha256: BTreeMap<String, String>,
-    pub(crate) plan_sha256: String,
-    pub(crate) fps: String,
-    pub(crate) frames: Vec<PlannedFrame>,
+pub struct VerifyFramesReceipt {
+    pub schema_version: u32,
+    pub source_sha256: String,
+    pub imports_sha256: BTreeMap<String, String>,
+    pub additional_inputs_sha256: BTreeMap<String, String>,
+    pub plan_sha256: String,
+    pub fps: String,
+    pub frames: Vec<PlannedFrame>,
 }
 
 #[derive(Deserialize)]
@@ -200,6 +200,7 @@ impl VerifyPlan {
 }
 
 /// Plan exact sample times from raw plan JSON.
+#[cfg(test)]
 pub(crate) fn plan_frames(plan_json: &[u8]) -> Result<Vec<PlannedFrame>, String> {
     parse_plan(plan_json)?.planned_frames()
 }
@@ -253,7 +254,7 @@ fn parse_frame_number(text: &str, token: &str) -> Result<u64, String> {
 }
 
 /// Fully validate one PNG: exact IEND tail, chunk decode, and pixel decode.
-pub(crate) fn validate_png_file(path: &Path) -> Result<(), String> {
+pub fn validate_png_file(path: &Path) -> Result<(), String> {
     let bytes =
         fs::read(path).map_err(|error| format!("cannot read PNG {}: {error}", path.display()))?;
     if bytes.len() < PNG_END_CHUNK.len()
@@ -273,7 +274,7 @@ pub(crate) fn validate_png_file(path: &Path) -> Result<(), String> {
 
 /// Capture frames for `plan_path` into a fresh evidence directory.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn capture_verify_frames(
+pub fn capture_verify_frames(
     input: &Path,
     plan_path: &Path,
     output_dir: &Path,
@@ -384,7 +385,7 @@ pub(crate) fn capture_verify_frames_with_target(
 }
 
 /// Re-check every binding in an existing evidence directory.
-pub(crate) fn verify_existing_frames(
+pub fn verify_existing_frames(
     input: &Path,
     output_dir: &Path,
 ) -> Result<VerifyFramesReceipt, String> {

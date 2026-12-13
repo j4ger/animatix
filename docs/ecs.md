@@ -1,40 +1,16 @@
 # Timeline ECS Architecture
 
-**Status:** complete. Phases 1–7 are tracked in the status table at the bottom
-of this file; this document is the normative description of the timeline's
-entity/component storage as it now exists.
-
-This document is the normative design for the timeline's entity/component
-storage. `docs/architecture.md` §2 is the summary; when the two disagree, this
-file wins.
-
----
+**Status:** complete and normative. `docs/architecture.md` §2 is the summary; when
+the two disagree, this file wins.
 
 ## 1. Why
 
 The timeline started as a per-actor monolith (`AnimationTrack`) plus a growing
-set of label-keyed side tables on `Timeline`:
+set of label-keyed side tables on `Timeline`. Two identities existed for every
+actor (label and `EntityId`), the hierarchy was stored twice, and the frame path
+could fall back to string lookups.
 
-```text
-Timeline {
-    tracks: TrackStore,                  // dense Vec<AnimationTrack>
-    container_metadata: BTreeMap<String, ContainerMetadata>,
-    child_orders:        BTreeMap<String, PropertyTrack<Vec<String>>>,
-    persistence_flags:   BTreeMap<String, bool>,
-    auto_color_assignments: BTreeMap<String, usize>,
-    transcripts:         HashMap<String, SpeechTranscript>,
-    coordinate_frames:   BTreeMap<EntityId, CoordinateFrameComponent>,
-    ...
-}
-```
-
-Two identities existed for every actor (label and `EntityId`), the hierarchy was
-stored twice (`children` + `children_ids`), and the frame path could fall back to
-string lookups. That makes entity data hard to split into modules, invites drift
-between the two representations, and keeps a hash on paths that should be an
-array index.
-
-The target is a small, dependency-free ECS: **entities are stable integer ids,
+Animatix uses a small, dependency-free ECS: **entities are stable integer ids,
 components are typed data stores indexed by id, systems are free functions or
 `Timeline` methods that take ids, and labels exist only at the language /
 serialization / UI boundary.**
@@ -166,10 +142,9 @@ Rules:
   cells. The shape memos that depend on track content (`vector_paths_memo`,
   `polygon_centroid_memo`, `shape_type_switches`) key on the single
   `World::shape_epoch`, bumped once per `invalidate_frame_cache`;
-  `shape_path_memo` is self-validating on the sampled `KurboShape`. The
-  per-entity `ShapeTracks::vector_paths_epoch` cell is gone (no per-entity
-  invalidation loop). A component is authored/build data; a cache or memo cell
-  is disposable state invalidated by `invalidate_frame_cache`.
+  `shape_path_memo` is self-validating on the sampled `KurboShape`. A component
+  is authored/build data; a cache or memo cell is disposable state invalidated
+  by `invalidate_frame_cache`.
 
 ### 2.2 Components
 
@@ -216,19 +191,12 @@ providing $O(1)$ indexable lookup of `BehaviorDef` in `BehaviorRegistry`.
 only when an entity's behavior family requires them (`ShapeTracks` for vector shapes, `TextTracks`
 for `Text`/`Code`/`Math`/`Counter`/`Captions`, `HighlightTracks` for `Math` actors). Fallback static default
 tracks (`default_shape`, `default_text`, `default_highlight`) serve unchanged read accessors when absent.
-The former monolithic `PrimitivePayload` enum is split into dedicated optional component stores
-(`ComponentStore<PlotPayload>`, `ComponentStore<SvgPayload>`, `ComponentStore<ImagePayload>`),
-removing variant wrapping overhead and enabling independent access.
-All `EntityMeta` fields are live: `World::actor_type(id)` and `World::label(id)`
-are the identity accessors, and `visible`, `locked`, `camera_follow`,
-`parallax`, `hidden_by_default` and `first_seen_ms` read through
-`World::meta(id)`. `meta` is a `RequiredStore`, so the read is infallible and
-`World::meta_mut(id)` writes in place without a sparse-store check.
-`property_plan` is sparse; `World::property_plan(id)` returns the shared
-`default_property_plan` for an entity that has never written a plan slot, and
-`World::property_plan_mut(id)` allocates on first write. Tagged properties,
-including `legend`, route through this plan; there is no separate
-`TaggedTracksComponent`. `callout_place` keeps its dedicated typed track.
+Payload stores (`PlotPayload`, `SvgPayload`, `ImagePayload`) are separate optional stores.
+`World::actor_type(id)` and `World::label(id)` are the identity accessors; `visible`, `locked`,
+`camera_follow`, `parallax`, `hidden_by_default` and `first_seen_ms` read through `World::meta(id)`.
+`property_plan` is sparse; `World::property_plan(id)` returns `default_property_plan` when absent,
+and `World::property_plan_mut(id)` allocates on first write. Tagged properties (including `legend`)
+route through this plan; `callout_place` keeps its dedicated typed track.
 
 ### 2.3 Resources (deliberately not components)
 
@@ -239,8 +207,6 @@ including `legend`, route through this plan; there is no separate
   `&[AudioSegment]`. An optional `actor_id` links a segment to its volume
   track in `World`; the segment does not duplicate the actor's component data.
   A segment can have a nonzero source offset for clipped video audio.
-  That id belongs to the owning timeline: cloning the timeline preserves its
-  entity slots, while rebuilding a scene creates fresh segment associations.
   Carry bags do not serialize audio segments or their ids.
 - `background_color`, `camera`, colorschemes, asset cache, font context,
   layout engine/caches, `variable_tracks`, `action_events`, config/duration,
@@ -250,24 +216,12 @@ including `legend`, route through this plan; there is no separate
   actors by label; they seed the frame-env injection plan.
 - `modifier_written_targets` / `frame_written_vars`: which actor labels and
   variables modifier blocks write — the label set is authored in the source.
-- `block_scope`: `let` names bound per `Stmt::Block` expansion.
-- `build_loop_scopes`: temporary lexical loop names during the build walk,
-  used to capture loop-local values in reactive bodies. Empty after building;
-  these are variable scopes, not per-entity state.
-- `build_plan_ownership`: a build-only stack of active mount tokens. New
-  entities receive the current token in their ownership component; nested
-  mounts restore the enclosing token when they finish. Empty after building;
-  the stack never stores actors or replaces the ownership component.
+- `block_scope` / `build_loop_scopes` / `build_plan_ownership`: build-only
+  lexical/mount stacks, empty after building.
 - The immutable component-method registry holds pre-bound callable tables by
-  `MethodTableId`. The entity's component is the authoritative instance binding;
-  frame actor references carry derived entity/table handles. Source labels and
-  array suffixes are resolved during the build, so frame dispatch does not
-  normalize actor labels or parse instance indices.
-  Isolated function environments share the existing frozen environment's
-  actor-reference bindings as lexical values. Only actor references are visible
-  through that fallback; caller locals and unrelated module values remain
-  isolated. This shares resolved handles, not actor state or a second identity
-  registry.
+  `MethodTableId`. Frame actor references carry derived entity/table handles;
+  isolated function environments share only actor-reference bindings as lexical
+  values.
 - Layout admission (`ContainerLayoutChild`) and resolved positions
   (`LayoutPositions`) are keyed by `EntityId` end to end; labels appear only
   at the GUI/call boundary.
@@ -282,9 +236,7 @@ local-time plans. Their actor references are scoped to each mount; the engine
 resolves them into the current host timeline only when it mounts the plan.
 Plans lower into the host's ordinary timeline rather than running as per-frame
 nested schedulers. Local markers must resolve to finite build-time durations;
-runtime inputs cannot change the plan's schedule. This keeps plans independent
-of whether they are mounted directly in a scene, in a sequence, or inside
-another plan.
+runtime inputs cannot change the plan's schedule.
 
 Mount-local actors use an internal label namespace that source declarations
 cannot spell. Their ownership is a `World` component keyed by `EntityId`,
@@ -298,12 +250,8 @@ snapshot. Nested mounts retain their own ownership tokens.
 The behavior layer decouples actor identity and lifecycle from monolithic trait objects. Every entity in `World` has a required `BehaviorId` component that maps in $O(1)$ time to an immutable `BehaviorDef` stored in `BehaviorRegistry`.
 
 #### BehaviorId and BehaviorDef
-- `BehaviorId(u16)`: A compact, Copy-friendly integer handle. Enabled rows of `BUILT_INS` occupy the initial contiguous range in canonical order; runtime extensions receive IDs after those rows in registration order.
-- `BehaviorDef`: Stores the immutable definition of an actor behavior:
-  - `id: BehaviorId`
-  - `name: Box<str>` (authored type name, e.g. `"Rect"`, `"Text"`, `"Graph"`)
-  - `caps: ActorCaps` (derived capability projection)
-  - `source: BehaviorSource` (`Family(FamilyBehavior)` for built-ins, `Extension(Arc<dyn Primitive>)` for extensions)
+- `BehaviorId(u16)`: Compact, Copy-friendly integer handle. Enabled rows of `BUILT_INS` occupy the initial contiguous range in canonical order; runtime extensions receive IDs after those rows in registration order.
+- `BehaviorDef`: Stores `id: BehaviorId`, `name: Box<str>`, `caps: ActorCaps`, and `source: BehaviorSource` (`Family(FamilyBehavior)` for built-ins, `Extension(Arc<dyn Primitive>)` for extensions).
 
 #### Family Systems (`timeline/behavior/builtin/`)
 Built-in primitives are organized into 8 domain family systems under `timeline/behavior/builtin/`:
@@ -317,24 +265,14 @@ Built-in primitives are organized into 8 domain family systems under `timeline/b
 8. **`annotation`**: Targeted UI and diagram elements (`Callout`, `Legend`, `Connector`).
 
 #### Direct Function Pointers vs. Extension Adapter
-- **Built-in primitives**: Execute via direct, unboxed function pointers stored in `FamilyBehavior`:
-  - `EvaluateFn`: `fn(&EvaluateCtx, Option<&mut TextCompileCtx>) -> Result<Option<Vec<RenderCommand>>, RenderError>`
-  - `BuildExtraFn`: `Option<fn(&mut Timeline, label, props, modifiers, children, time_ms, parent_label, diagnostics) -> Result<(), Vec<Diagnostic>>>`
-  Dispatching built-in evaluation through direct function pointers eliminates dynamic trait object dispatch on the inner frame loop.
-- **Extension primitives**: Rust extensions implement the `Primitive` trait and are registered at runtime via `BehaviorRegistry::register_extension`. They are stored in `BehaviorSource::Extension(Arc<dyn Primitive>)`. When `BehaviorDef::evaluate` is called, it adapts the extension by invoking its `Primitive::evaluate` method, keeping the internal engine hot path monomorphic and inlineable.
+- **Built-in primitives**: Execute via direct, unboxed function pointers stored in `FamilyBehavior` (`EvaluateFn` and optional `BuildExtraFn`), eliminating dynamic trait-object dispatch on the inner frame loop.
+- **Extension primitives**: Rust extensions implement `Primitive` and register via `BehaviorRegistry::register_extension` as `BehaviorSource::Extension(Arc<dyn Primitive>)`. `BehaviorDef::evaluate` adapts them by calling `Primitive::evaluate`, keeping the internal hot path monomorphic.
 
 #### Retention of Render Recursion
-While entity data and evaluation contexts are flattened into ECS component stores, the scene evaluation walk (`render_actor_node_by_id`, `evaluate_node_by_id`) deliberately retains hierarchical tree recursion rather than adopting a flat linear entity loop. This design is retained for three architectural reasons:
-1. **Static Subtree Caching**: Entire subtrees with no animated properties or active modifier targets are cached into pre-rendered static `vello::Scene` buffers. Recursion allows the evaluator to test the static subtree flag at a parent node and blit the cached scene in a single operation, skipping child traversals entirely.
-2. **Camera and Coordinate Scopes**: Ancestor coordinate transformations, camera projections, and layout offsets accumulate along the tree hierarchy. Recursive descent naturally manages the transformation stack (`parent_transform * local_transform`) and opacity blending without intermediate stack allocations.
-3. **Filter input and compositing order**: The build folds a direct backdrop
-   effect declaration into the Filter entity's effective `ActorCaps.child_processing`.
-   The capability override survives carry and redeclaration. Frame evaluation
-   dispatches through that capability and samples the canonical stages in
-   `EffectChainTrack`. A content filter rasterizes its children to a region
-   texture and composites their filtered result in painter order. A backdrop
-   filter samples the rendered base, then composites its content above the
-   effect. `Mask` clips its child stream.
+Scene evaluation (`render_actor_node_by_id`, `evaluate_node_by_id`) deliberately retains hierarchical tree recursion rather than a flat linear loop for three reasons:
+1. **Static Subtree Caching**: Subtrees with no animated properties or active modifier targets are cached into pre-rendered `vello::Scene` buffers and blitted in one operation.
+2. **Camera and Coordinate Scopes**: Ancestor transforms, camera projections, and layout offsets accumulate naturally along recursive descent without intermediate stack allocations.
+3. **Filter input and compositing order**: A content filter rasterizes its children to a region texture and composites in painter order; a backdrop filter samples the rendered base and composites content above the effect; `Mask` clips its child stream.
 
 ## 3. Access layer
 
@@ -357,13 +295,10 @@ if let Some(mut e) = timeline.entity_mut("card") {
 - `Timeline::entity(label)` is the boundary conversion from the language's
   label to `EntityId`. Inside a system, pass `EntityId` and use
   `entity_by_id`.
-- Code that needs two components mutably at once uses the narrow
-  `World::split_*_mut(id)` helpers rather than fighting the borrow checker with
-  interior mutability.
-- Tier data (geometry/style/shape/text/highlight/plan/payload) is reached
-  through `World` id accessors or the `TrackFields`/`TrackFieldsMut` bundle
-  (`World::fields(id)`); `EntityRef`/`EntityMut` expose the components that
-  are meaningful per view. There is no aggregate per-actor struct.
+- Code that needs two components mutably at once uses `World::split_*_mut(id)`
+  helpers rather than interior mutability.
+- Tier data is reached through `World` id accessors or `World::fields(id)`;
+  there is no aggregate per-actor struct.
 
 ## 4. Systems
 
@@ -379,156 +314,78 @@ if let Some(mut e) = timeline.entity_mut("card") {
 Evaluation must never allocate a label `String` or hash a label per node. The
 only label touch points are build, expression env construction, diagnostics and
 serialization. Two label-keyed structures deliberately remain at frame
-boundaries: `SceneProgram::items`/`precise_bounds` (the observable frame
-description names actors by label for tooling and the GUI, built once per
-evaluated frame, never consulted by the per-node walk) and modifier
-`Overrides` (keyed by authored expression targets, including synthesized
-array labels).
+boundaries: `SceneProgram::items`/`precise_bounds` (built once per evaluated
+frame for tooling/GUI) and modifier `Overrides` (keyed by authored expression
+targets).
 
 ## 5. Snapshots and serialization
 
-`CarryBag`/`CarryEntry` serialize one entry per actor. There is no aggregate
-runtime snapshot struct: each property tier rides the bag as its own field
-(`CarryEntry::style`, `geometry`, `shape`, `text`, `highlight`,
-`property_plan`, `payload`, …), each collapsed to a single t=0
-keyframe by its per-tier collapse helper (`snapshot_style_at`,
-`snapshot_geometry_at`, …).
+`CarryBag`/`CarryEntry` serialize one entry per actor, with each property tier
+as its own field (`CarryEntry::style`, `geometry`, `shape`, `text`, `highlight`,
+`property_plan`, `payload`, …) collapsed to a single t=0 keyframe by its per-tier
+helper (`snapshot_style_at`, `snapshot_geometry_at`, …).
 
-- The container-layout component rides the carry bag as a whole
-  (`CarryEntry::container_layout`) rather than through the per-property
-  snapshot, so a re-rooted container keeps its layout in the successor scene.
-- The animated child-order track rides the bag as labels
-  (`CarryEntry::child_order`): the end state of a completed `swap`/`reorder`
-  lives on that track, not on `ContainerMetadata::child_order`, so skipping it
-  would visually undo the reorder at a `play` edge. Injection remaps the
-  labels back to destination ids.
-- `CarryEntry::caps` carries an extension primitive's capability override
-  (injection's `set_identity` would otherwise re-derive default caps), and
-  `CarryEntry::meta` carries the declaration-authored `EntityMeta` subset when
-  it differs from `EntityMeta::DEFAULT`
-  (`visible`, `camera_follow`, `parallax`, `hidden_by_default` — not `locked`
-  or `first_seen_ms`, which are editor/per-scene state).
-- `CarryEntry::local_bounds` carries cached declaration-time local bounds for
-  actors whose bounds are known at build time. Frame-derived memo bounds remain
-  disposable evaluation state and are not carried.
-- The same holds for a plot host's coordinate frame
-  (`CarryEntry::coordinate_frame`): a persistent `Graph` keeps its domains,
-  scales and padding in the successor scene, so its child plots resolve there.
-  Domain values are scene-relative, so carry needs no `EntityId` remap.
+- `CarryEntry::container_layout` carries container metadata as a whole;
+  `CarryEntry::child_order` carries animated `swap`/`reorder` state as labels
+  remapped to destination ids on injection.
+- `CarryEntry::caps` carries extension capability overrides; `CarryEntry::meta`
+  carries declaration-authored `EntityMeta` fields when non-default (`visible`,
+  `camera_follow`, `parallax`, `hidden_by_default`, excluding `locked` and
+  `first_seen_ms`).
+- `CarryEntry::local_bounds` carries declaration-time local bounds;
+  `CarryEntry::coordinate_frame` carries a persistent `Graph`'s domains, scales,
+  and padding.
 - `inject_entry` is two-pass: create every entity and component first, then
-  link hierarchy / child order by label so ids are resolved once.
-- `CarryBag` stays label-keyed on the wire; `EntityId` is an in-memory handle
-  and is never part of the `.amx` source, the carry wire format, or
-  `PropertyPlan` serialization.
-- Plan ownership is intentionally absent from carry snapshots: plan-local
-  entities are excluded, including when an ordinary ancestor is persistent.
-  Child-order and container references are restricted to the children actually
-  carried. Injected actors belong to the destination scene, so a replaced
-  entity starts without plan ownership.
-- Method-table handles are local to a scene's callable registry and are not
-  serialized in carry bags. Entity replacement clears them; they cannot be
-  reused as destination-scene registry indices.
-- Counter glyph data is derived and skipped by serde. Injection rebuilds it
-  from the destination entity's restored text, style and plan slots using
-  the destination font context; it does not depend on a source glyph cache.
-  The rebuild writes through `world_mut()` so evaluation memos are invalidated.
-- New snapshot fields carry `#[serde(default)]`. The `persistence.rs` and
-  `extension_context.rs` round-trip tests are extended, not replaced.
+  link hierarchy / child order by label.
+- `CarryBag` stays label-keyed on the wire; `EntityId` is never serialized.
+- Plan-local entities and `MethodTableId` handles are excluded from carry
+  snapshots. Counter glyph data is derived and rebuilt on injection using the
+  destination font context.
+- New snapshot fields carry `#[serde(default)]` and extend the `persistence.rs`
+  and `extension_context.rs` round-trip tests.
 
-## 6. Migration status
-
-| Phase | Scope | Status |
-|---|---|---|
-| P0 | `docs/ecs.md`, structure gate, AGENTS/architecture docs, baseline | done |
-| P1 | `world/` stores, `EntityStore`, `EntityRef`/`EntityMut`, `Timeline.world` | done |
-| P2 | hierarchy + roots (bounds slots deferred to P5h) | done |
-| P3a | persistence / auto-color / transcript stores + `EntityId` hit regions | done |
-| P3b | container-layout + child-order stores | done |
-| P4 | coordinate-frame store, no env fallback, carry across scenes | done |
-| P5 | header fields + legend + effects + payload + highlight + geometry/style/shape/text tiers + property plan | done |
-| P6 | delete `AnimationTrack`/`TrackStore` (identity: id only), migrate GUI, snapshot DTO | done |
-| P7 | perf + full gate matrix + docs close-out | done |
-| Stage 1 | Actor capabilities componentization (`ActorCaps`), `BehaviorId`/`BehaviorDef` table, eliminate `ActorKind` | done |
-| Stage 2 | `BehaviorDef` frame dispatch, split payload stores (`PlotPayload`, `SvgPayload`, `ImagePayload`), optional `shape`/`text`/`highlight` stores | done |
-| Stage 3 | Built-in primitive migration to family systems, extension adapter (`BehaviorSource::Extension`), deprecation notes, normative docs | done |
-
-**P6 close-out notes.** `TrackStore` became the maps-only `EntityStore`
-(`entity.rs`): a label is live exactly while its index is below `len()`, and
-there is no dense element to keep in sync. `AnimationTrack` was deleted along
-with `timeline/track/mod.rs`; its former surface now lives where it belongs:
-
-- tier helpers on the tier structs (`GeometryTracks::layout_size_*`,
-  `TextTracks::{ascent_get,descent_get,baseline_get,set_metrics,evaluate_paths*}`,
-  `ShapeTracks::{render_type_name,evaluate_vector_paths*,shape_path_memoized}`);
-- plan sampling on `PropertyPlan` (`sample_property_named`, `sample_*_prop`);
-- registry iteration and keyframe aggregation on `World`
-  (`max_keyframe_time`, `has_any_keyframes`, `read_property_value(_or_default)`,
-  `property_keyframe_*`, and the property-name boundary in
-  `world/keyframes.rs` backed by `property_registry::field_for_property`);
-- frame-path property injection and effective reads
-  (`property_engine::read`) take `EntityId` + `&World`, with
-  `ReadSource::read(id, world, t)` in the registry;
-- `CarryEntry` carries `actor_type` plus the per-tier snapshots; the empty
-  `{id}` placeholder field is gone from the wire format (serde ignores the
-  legacy key, so old bags deserialize).
-
-The access layer is `EntityId` + `World` everywhere; `EntityRef`/`EntityMut`
-remain the label→id boundary views for call sites outside `world/`.
-
-## 7. Adding a component
+## 6. Adding a component
 
 1. Define `pub struct XComponent` in `timeline/components/<domain>.rs`
    (`Clone`, `Debug`; `Serialize/Deserialize` behind `feature = "serde"` when
    it belongs in a snapshot).
 2. Choose the store: `RequiredStore<X>` if every entity must have it, otherwise
    `ComponentStore<X>`. Add it to `World` plus `for_each_required_store!` or
-   `for_each_optional_store!` (the registration lists behind `for_each_store!`,
-   used by `ensure_len`, `clear` and `spawn_replacing`).
+   `for_each_optional_store!`.
 3. Add `EntityRef::x()` (and `EntityMut::x_mut()` when writable). Keep the
    accessor `#[inline]`.
-4. Remove the old field/table and its label lookup in the same change; update
-   every call site to the accessor. `rustc` is the checklist.
+4. Remove any old field/table and its label lookup in the same change; update
+   every call site to the accessor.
 5. Extend the per-tier snapshot helper (`snapshot_*_at`) / `inject_entry` and
    the round-trip test.
-6. Add a test for the invariant: component presence, snapshot round-trip, and
-   frame-cache invalidation on write.
+6. Add a test for component presence, snapshot round-trip, and frame-cache
+   invalidation on write.
 7. Update this table and `docs/architecture.md` §2; if it is a new resource
    instead, record why in §2.3.
 
-## 8. Structure gate
+## 7. Structure gate
 
-`tools/ci/ci.sh gate structure` runs `tools/quality/structure.sh`. It replaces the old
-file-size ratchet: instead of splitting files mechanically to satisfy an
-800-line ceiling, it caps file size and function length directly.
+`tools/ci/ci.sh gate structure` runs `tools/quality/structure.sh`, capping file
+size and function length directly:
 
-- **Files.** Production files are limited to 1500 lines and test files to 2000.
-  Test paths are `*/tests/*`, `*/tests.rs` and `*_tests.rs`.
-- **Functions.** Production functions are limited to 200 lines and test
-  functions to 300. A function's length is the line span from its `fn` line
-  through the closing brace, inclusive, so a multi-line signature, generics and
-  a `where` clause count. A function is treated as a test when it is in a test
-  path, inside a lexically detected `#[cfg(test)] mod`, or carries a
-  `#[test]`-family attribute.
-- **Function allowlist.** An over-limit function is frozen in
-  `tools/quality/function-size-allowlist.tsv` as
-  `path<TAB>fn_name<TAB>max_lines`, at its current length. The actual length may
-  not exceed that row. This is a ratchet: a row is deleted when the function is
-  split, shortened below its threshold, renamed or moved, and a row is never
-  added for new code or raised. `tools/quality/structure.sh --seed` re-freezes the
-  tree but refuses to raise an existing row. Stale rows fail the gate.
+- **Files.** Production files ≤ 1500 lines; test files (`*/tests/*`, `*/tests.rs`,
+  `*_tests.rs`) ≤ 2000 lines.
+- **Functions.** Production functions ≤ 200 lines; test functions (in test paths,
+  `#[cfg(test)] mod`, or `#[test]`-family attributes) ≤ 300 lines, counted from
+  the `fn` line through the closing brace inclusive.
+- **Function allowlist.** Over-limit functions are frozen in
+  `tools/quality/function-size-allowlist.tsv` as `path<TAB>fn_name<TAB>max_lines`.
+  This is a ratchet: delete a row when shortened/split/moved, never add a row for
+  new code or raise one. `tools/quality/structure.sh --seed` re-freezes without
+  raising rows. Stale rows fail the gate.
 - **`mod.rs`.** A `mod.rs` over 100 lines may not declare `impl` or a
-  body-bearing `fn`; keep implementations in domain modules. A declaration-only
-  `mod.rs` (modules, `use`/`pub use` and other declarations only) is not
-  limited.
-- **Output.** Limit violations fail with
-  `FAIL path:line fn name: N lines > max M`; stale ratchet rows fail with
+  body-bearing `fn`; declaration-only `mod.rs` files are unrestricted.
+- **Output.** Violations fail with `FAIL path:line fn name: N lines > max M` or
   `FAIL stale row <allowlist>:<line>: …`; a clean run prints
   `structure: ok (X files, Y functions, Z allowlisted)`.
 
 Splitting rules: pure moves plus `pub use` re-exports, no behaviour change in
-the same commit; `foo.rs` becomes `foo/mod.rs` + modules named after the domain
-they hold, and `mod.rs` keeps only declarations, re-exports and the entry point.
-
+the same commit; `foo.rs` becomes `foo/mod.rs` + domain modules.
 
 ### Orthographic model evaluation
 

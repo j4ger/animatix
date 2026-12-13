@@ -1,31 +1,33 @@
-//! The public manifest model and its TOML entry points.
+//! The public in-memory extension manifest model.
 
 use animatix_core::callable::CallableDescriptor;
 use animatix_syntax::schema::{PrimitiveDescriptor, PropertyDescriptor, ServiceDescriptor};
 use animatix_syntax::typing::Type;
 
-use super::schema::parse_manifest_type;
 use crate::symbol_table::SymbolTable;
+
+/// Manifest metadata for a primitive actor type.
+pub type ManifestPrimitive = PrimitiveDescriptor;
+
+/// Manifest metadata for a custom actor property.
+pub type ManifestProperty = PropertyDescriptor;
 
 /// Collection of analyzer-only extension metadata.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ExtensionManifest {
-    /// Optional native library path, resolved relative to the manifest file by
-    /// CLI consumers. Analyzer and LSP ignore this field.
-    pub library: Option<String>,
     /// Primitive declarations.
     pub primitives: Vec<PrimitiveDescriptor>,
     /// Property declarations.
     pub properties: Vec<PropertyDescriptor>,
-    /// Unified callable declarations from native extensions.
+    /// Unified callable declarations from extensions.
     pub callables: Vec<CallableDescriptor>,
     /// Service declarations.
     pub services: Vec<ServiceDescriptor>,
-    /// Plugin-authored post-processing effect declarations.
+    /// Extension-authored post-processing effect declarations.
     pub effects: Vec<ManifestEffect>,
 }
 
-/// Manifest metadata for one plugin-authored effect.
+/// Manifest metadata for one extension-authored effect.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ManifestEffect {
     /// Authored type name used in `.amx` (`pix: Pixelate`).
@@ -53,18 +55,10 @@ impl ManifestEffect {
 }
 
 impl ExtensionManifest {
-    /// Parse a TOML manifest.
-    pub fn from_toml(source: &str) -> Result<Self, String> {
-        toml::from_str(source).map_err(|err| err.to_string())
-    }
-
     /// Merge multiple manifests, preserving declaration order.
     pub fn merge(manifests: &[Self]) -> Self {
         let mut merged = Self::default();
         for manifest in manifests {
-            if merged.library.is_none() {
-                merged.library.clone_from(&manifest.library);
-            }
             merged.primitives.extend(manifest.primitives.iter().cloned());
             merged.properties.extend(manifest.properties.iter().cloned());
             merged.callables.extend(manifest.callables.iter().cloned());
@@ -110,9 +104,9 @@ impl ExtensionManifest {
                 }
             }
         }
-        // Plugin-authored effects behave like built-in effects for the
-        // analyzer: the type is known, the declared parameters (plus the
-        // implicit `enabled`) complete and validate.
+        // Extension effects behave like built-in effects for the analyzer:
+        // the type is known, the declared parameters (plus the implicit
+        // `enabled`) complete and validate.
         for effect in &self.effects {
             table.insert_type(effect.name.clone());
             table.insert_effect_name(effect.name.clone());
@@ -121,7 +115,7 @@ impl ExtensionManifest {
                 table.insert_property_type(
                     effect.name.clone(),
                     param.name.clone(),
-                    parse_manifest_type(&param.ty),
+                    Type::parse(&param.ty).unwrap_or(Type::Any),
                 );
             }
             table.insert_property(effect.name.clone(), "enabled");

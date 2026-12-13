@@ -10,7 +10,7 @@ use super::super::helpers::ActorKeyframeValues;
 use super::super::prepare::apply_size_spec;
 use super::*;
 use crate::ast::{Expr, Property};
-use crate::timeline::vello_path::VelloPath;
+use crate::timeline::VelloPath;
 
 /// Style and geometry values the explicit declaration pass accumulates before
 /// the track exists.

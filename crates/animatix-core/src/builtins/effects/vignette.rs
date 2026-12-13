@@ -35,55 +35,8 @@ pub const VIGNETTE_PARAMS: &[EffectParamSpec] = &[
     ),
 ];
 
-#[cfg(target_arch = "wasm32")]
-pub(crate) const VIGNETTE_WGSL: &str = "";
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) const VIGNETTE_WGSL: &str = concat!(
-    include_str!("effect_context.wgsl"),
-    r#"
-struct VignetteParams {
-    amount: f32,
-    radius: f32,
-    softness: f32,
-    _pad0: f32,
-    color: vec4<f32>,
-    center: vec2<f32>,
-}
-
-@group(0) @binding(0) var src: texture_2d<f32>;
-@group(0) @binding(1) var dst: texture_storage_2d<rgba8unorm, write>;
-@group(0) @binding(2) var<uniform> params: VignetteParams;
-@group(0) @binding(3) var<uniform> ctx: EffectContext;
-@group(0) @binding(4) var samp: sampler;
-
-@compute @workgroup_size(16, 16)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let coord = vec2<u32>(gid.x, gid.y);
-    let size = ctx.tex_size;
-
-    if (coord.x >= size.x || coord.y >= size.y) {
-        return;
-    }
-
-    let texel = textureLoad(src, vec2<i32>(coord), 0);
-
-    let center = vec2<f32>(size) * params.center;
-    let p = (vec2<f32>(coord) - center) / min(f32(size.x), f32(size.y));
-    let dist = length(p);
-
-    let inner = max(params.radius, 0.0);
-    let outer = max(inner + max(params.softness, 0.001), inner + 0.001);
-    let t = smoothstep(inner, outer, dist);
-    let weight = clamp(params.amount, 0.0, 1.0) * t;
-
-    let rgb = mix(texel.rgb, params.color.rgb, weight);
-    textureStore(dst, coord, vec4<f32>(rgb, texel.a));
-}
-"#
-);
-
 const VIGNETTE_PASSES: &[EffectPassSpec] =
-    &[EffectPassSpec::new("vignette", VIGNETTE_WGSL, "main")];
+    &[EffectPassSpec::new("vignette")];
 
 /// The `Vignette` effect.
 pub struct Vignette;

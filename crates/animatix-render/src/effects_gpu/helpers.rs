@@ -37,60 +37,6 @@ pub(super) fn create_effect_bind_group_layout(device: &wgpu::Device) -> wgpu::Bi
     })
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) fn create_compute_pipeline_layout(
-    device: &wgpu::Device,
-) -> (wgpu::BindGroupLayout, wgpu::PipelineLayout) {
-    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("Animatix Native Compute Effect Bind Group Layout"),
-        entries: &[
-            texture_entry(0, wgpu::ShaderStages::COMPUTE),
-            wgpu::BindGroupLayoutEntry {
-                binding: 1,
-                visibility: wgpu::ShaderStages::COMPUTE,
-                ty: wgpu::BindingType::StorageTexture {
-                    access: wgpu::StorageTextureAccess::WriteOnly,
-                    format: FORMAT,
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                },
-                count: None,
-            },
-            uniform_entry(2, None),
-            uniform_entry(3, wgpu::BufferSize::new(CONTEXT_SIZE)),
-            wgpu::BindGroupLayoutEntry {
-                binding: 4,
-                visibility: wgpu::ShaderStages::COMPUTE,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            },
-            texture_entry(5, wgpu::ShaderStages::COMPUTE),
-        ],
-    });
-    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("Animatix Native Compute Effect Pipeline Layout"),
-        bind_group_layouts: &[Some(&layout)],
-        immediate_size: 0,
-    });
-    (layout, pipeline_layout)
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn uniform_entry(
-    binding: u32,
-    min_binding_size: Option<wgpu::BufferSize>,
-) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::COMPUTE,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Uniform,
-            has_dynamic_offset: true,
-            min_binding_size,
-        },
-        count: None,
-    }
-}
-
 fn texture_entry(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
@@ -239,25 +185,6 @@ pub(super) fn encode_effect_pass(
     pass.draw(0..3, 0..1);
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) fn encode_compute_effect_pass(
-    encoder: &mut wgpu::CommandEncoder,
-    bind_group: &wgpu::BindGroup,
-    pipeline: &wgpu::ComputePipeline,
-    width: u32,
-    height: u32,
-    author_offset: u32,
-    context_offset: u32,
-) {
-    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-        label: Some("Animatix Native Compute Plugin Effect"),
-        timestamp_writes: None,
-    });
-    pass.set_pipeline(pipeline);
-    pass.set_bind_group(0, bind_group, &[author_offset, context_offset]);
-    pass.dispatch_workgroups(width.div_ceil(16), height.div_ceil(16), 1);
-}
-
 pub(super) fn create_scratch_set(device: &wgpu::Device, width: u32, height: u32) -> ScratchSet {
     ScratchSet {
         input: target(device, width, height, "Animatix Portable Effect Input"),
@@ -272,8 +199,6 @@ fn target(device: &wgpu::Device, width: u32, height: u32, label: &'static str) -
         | wgpu::TextureUsages::RENDER_ATTACHMENT
         | wgpu::TextureUsages::COPY_SRC
         | wgpu::TextureUsages::COPY_DST;
-    #[cfg(not(target_arch = "wasm32"))]
-    let usage = usage | wgpu::TextureUsages::STORAGE_BINDING;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {

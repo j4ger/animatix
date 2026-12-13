@@ -1,5 +1,4 @@
-//! Built-ins use fragment passes so the same chains run on WebGL2.
-//! Compute-only plugins retain their ABI on native targets; wasm rejects them.
+//! Built-ins use fragment passes so the same chains run on native, WebGPU, and WebGL2.
 //!
 //! Vello exchanges premultiplied RGBA8. Convert to straight alpha once at
 //! chain entry for the effect ABI, then premultiply again at exit.
@@ -18,8 +17,6 @@ use helpers::{
     create_alpha_pipelines, create_effect_bind_group_layout, create_scratch_set,
     encode_effect_pass, encode_fullscreen_pass, scale_pixel_parameters,
 };
-#[cfg(not(target_arch = "wasm32"))]
-use helpers::{create_compute_pipeline_layout, encode_compute_effect_pass};
 const MAX_CHAIN_PASSES: usize = 64;
 const CONTEXT_STRIDE: u64 = 256;
 const MAX_SCRATCH_SETS: usize = 16;
@@ -58,14 +55,6 @@ pub struct EffectsGpu {
     alpha_bind_group_layout: wgpu::BindGroupLayout,
     alpha_to_straight: wgpu::RenderPipeline,
     alpha_to_premultiplied: wgpu::RenderPipeline,
-    #[cfg(not(target_arch = "wasm32"))]
-    compute_bind_group_layout: wgpu::BindGroupLayout,
-    #[cfg(not(target_arch = "wasm32"))]
-    compute_pipeline_layout: wgpu::PipelineLayout,
-    #[cfg(not(target_arch = "wasm32"))]
-    compute_pipelines: HashMap<Box<str>, ComputeEffectPipeline>,
-    #[cfg(not(target_arch = "wasm32"))]
-    compute_bind_group_cache: HashMap<EffectBindGroupCacheKey, wgpu::BindGroup>,
     pipelines: HashMap<Box<str>, EffectPipeline>,
     bind_group_cache: HashMap<EffectBindGroupCacheKey, wgpu::BindGroup>,
     alpha_bind_group_cache: HashMap<wgpu::TextureView, wgpu::BindGroup>,
@@ -75,15 +64,6 @@ pub struct EffectsGpu {
 
 struct EffectPipeline {
     pipeline: wgpu::RenderPipeline,
-    uniform_buffer: wgpu::Buffer,
-    author_uniform_size: u64,
-    author_uniform_stride: u64,
-    capacity: usize,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-struct ComputeEffectPipeline {
-    pipelines: Vec<wgpu::ComputePipeline>,
     uniform_buffer: wgpu::Buffer,
     author_uniform_size: u64,
     author_uniform_stride: u64,
@@ -133,7 +113,6 @@ struct PlannedEffect {
     pass_count: usize,
     author_slot: usize,
     uniforms: Vec<u8>,
-    kind: EffectPassKind,
 }
 
 struct PlannedPass {
@@ -141,14 +120,6 @@ struct PlannedPass {
     pass_index: u32,
     pass_count: u32,
     author_slot: usize,
-    kind: EffectPassKind,
-}
-
-#[derive(Clone, Copy)]
-enum EffectPassKind {
-    Fragment,
-    #[cfg(not(target_arch = "wasm32"))]
-    Compute,
 }
 
 impl EffectsGpu {
@@ -177,9 +148,6 @@ impl EffectsGpu {
         });
         let (alpha_bind_group_layout, alpha_to_straight, alpha_to_premultiplied) =
             create_alpha_pipelines(&device);
-        #[cfg(not(target_arch = "wasm32"))]
-        let (compute_bind_group_layout, compute_pipeline_layout) =
-            create_compute_pipeline_layout(&device);
         Self {
             device,
             queue,
@@ -190,14 +158,6 @@ impl EffectsGpu {
             alpha_bind_group_layout,
             alpha_to_straight,
             alpha_to_premultiplied,
-            #[cfg(not(target_arch = "wasm32"))]
-            compute_bind_group_layout,
-            #[cfg(not(target_arch = "wasm32"))]
-            compute_pipeline_layout,
-            #[cfg(not(target_arch = "wasm32"))]
-            compute_pipelines: HashMap::new(),
-            #[cfg(not(target_arch = "wasm32"))]
-            compute_bind_group_cache: HashMap::new(),
             pipelines: HashMap::new(),
             bind_group_cache: HashMap::new(),
             alpha_bind_group_cache: HashMap::new(),
@@ -275,9 +235,7 @@ impl EffectsGpu {
             extent.width,
             extent.height,
         );
-        let needs_original = pass_plan.iter().any(|pass| {
-            pass.effect_type.as_ref() == "Bloom" || !matches!(pass.kind, EffectPassKind::Fragment)
-        });
+        let needs_original = pass_plan.iter().any(|pass| pass.effect_type.as_ref() == "Bloom");
         if needs_original {
             encoder.copy_texture_to_texture(
                 scratch.input.texture.as_image_copy(),
@@ -293,43 +251,6 @@ impl EffectsGpu {
         let mut current = &scratch.input;
         let mut destination = &scratch.ping;
         for (slot, pass) in pass_plan.iter().enumerate() {
-            #[cfg(target_arch = "wasm32")]
-            let _ = pass.kind;
-            #[cfg(not(target_arch = "wasm32"))]
-            if let EffectPassKind::Compute = pass.kind {
-                let (pipeline, uniform_buffer, author_uniform_size, author_offset) = {
-                    let cached = self
-                        .compute_pipelines
-                        .get(pass.effect_type.as_ref())
-                        .expect("compute pipeline is created while planning the chain");
-                    (
-                        cached.pipelines[pass.pass_index as usize].clone(),
-                        cached.uniform_buffer.clone(),
-                        cached.author_uniform_size,
-                        cached.author_uniform_offset(pass.author_slot)?,
-                    )
-                };
-                let bind_group = self.compute_bind_group_for(
-                    &current.view,
-                    &destination.view,
-                    &scratch.original.view,
-                    &uniform_buffer,
-                    author_uniform_size,
-                );
-                let context_offset = u32::try_from(slot as u64 * CONTEXT_STRIDE)
-                    .map_err(|error| error.to_string())?;
-                encode_compute_effect_pass(
-                    encoder,
-                    &bind_group,
-                    &pipeline,
-                    extent.width,
-                    extent.height,
-                    author_offset,
-                    context_offset,
-                );
-                std::mem::swap(&mut current, &mut destination);
-                continue;
-            }
             let (pipeline, uniform_buffer, author_uniform_size, author_offset) = {
                 let cached = self
                     .pipelines
@@ -405,22 +326,7 @@ impl EffectsGpu {
             if passes.is_empty() {
                 continue;
             }
-            let kind = if descriptor.fragment_shader().is_some() {
-                self.ensure_pipeline(descriptor)?;
-                EffectPassKind::Fragment
-            } else {
-                #[cfg(target_arch = "wasm32")]
-                return Err(format!(
-                    "effect '{}' uses compute shaders, which are unavailable on WebGL2",
-                    descriptor.type_name()
-                ));
-
-                #[cfg(not(target_arch = "wasm32"))]
-                {
-                    self.ensure_compute_pipeline(descriptor)?;
-                    EffectPassKind::Compute
-                }
-            };
+            self.ensure_pipeline(descriptor)?;
             total_passes = total_passes
                 .checked_add(passes.len())
                 .ok_or_else(|| "effect pass count overflowed".to_string())?;
@@ -435,7 +341,6 @@ impl EffectsGpu {
                 pass_count: passes.len(),
                 author_slot: slot,
                 uniforms,
-                kind,
             });
         }
         if total_passes > MAX_CHAIN_PASSES {
@@ -445,13 +350,6 @@ impl EffectsGpu {
         }
 
         for (effect_type, slots) in &slots_by_type {
-            #[cfg(not(target_arch = "wasm32"))]
-            if let Some(pipeline) = self.compute_pipelines.get_mut(effect_type.as_ref()) {
-                if pipeline.ensure_capacity(&self.device, *slots)? {
-                    self.compute_bind_group_cache.clear();
-                }
-                continue;
-            }
             let pipeline = self
                 .pipelines
                 .get_mut(effect_type.as_ref())
@@ -467,28 +365,8 @@ impl EffectsGpu {
             pass_count,
             author_slot,
             uniforms,
-            kind,
         } in instances
         {
-            #[cfg(not(target_arch = "wasm32"))]
-            if let EffectPassKind::Compute = kind {
-                let pipeline = self
-                    .compute_pipelines
-                    .get(effect_type.as_ref())
-                    .expect("compute pipeline is created before writing uniforms");
-                let offset = pipeline.author_uniform_offset(author_slot)?;
-                self.queue.write_buffer(&pipeline.uniform_buffer, u64::from(offset), &uniforms);
-                for pass_index in 0..pass_count {
-                    plan.push(PlannedPass {
-                        effect_type: effect_type.clone(),
-                        pass_index: pass_index as u32,
-                        pass_count: pass_count as u32,
-                        author_slot,
-                        kind,
-                    });
-                }
-                continue;
-            }
             let pipeline = self
                 .pipelines
                 .get(effect_type.as_ref())
@@ -501,7 +379,6 @@ impl EffectsGpu {
                     pass_index: pass_index as u32,
                     pass_count: pass_count as u32,
                     author_slot,
-                    kind,
                 });
             }
         }
@@ -567,49 +444,6 @@ impl EffectsGpu {
         Ok(())
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    fn ensure_compute_pipeline(&mut self, effect: &(dyn Effect + 'static)) -> Result<(), String> {
-        if self.compute_pipelines.contains_key(effect.type_name()) {
-            return Ok(());
-        }
-        let mut pipelines = Vec::with_capacity(effect.passes().len());
-        for pass in effect.passes() {
-            let module = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(pass.label.as_ref()),
-                source: wgpu::ShaderSource::Wgsl(pass.wgsl.clone()),
-            });
-            pipelines.push(self.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(pass.label.as_ref()),
-                layout: Some(&self.compute_pipeline_layout),
-                module: &module,
-                entry_point: Some(pass.entry.as_ref()),
-                compilation_options: Default::default(),
-                cache: None,
-            }));
-        }
-        let author_uniform_size = u64::from(effect.author_uniform_size().max(16));
-        let alignment = u64::from(self.device.limits().min_uniform_buffer_offset_alignment.max(1));
-        let author_uniform_stride =
-            author_uniform_size.max(AUTHOR_STRIDE_MIN).div_ceil(alignment) * alignment;
-        let uniform_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Animatix Compute Plugin Instance Uniforms"),
-            size: author_uniform_stride,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        self.compute_pipelines.insert(
-            effect.type_name().into(),
-            ComputeEffectPipeline {
-                pipelines,
-                uniform_buffer,
-                author_uniform_size,
-                author_uniform_stride,
-                capacity: 1,
-            },
-        );
-        Ok(())
-    }
-
     fn write_contexts(&self, plan: &[PlannedPass], width: u32, height: u32, time_ms: f32) {
         if plan.is_empty() {
             return;
@@ -641,8 +475,6 @@ impl EffectsGpu {
                     self.scratch.remove(&evict);
                     self.bind_group_cache.clear();
                     self.alpha_bind_group_cache.clear();
-                    #[cfg(not(target_arch = "wasm32"))]
-                    self.compute_bind_group_cache.clear();
                 } else {
                     break;
                 }
@@ -733,70 +565,6 @@ impl EffectsGpu {
         self.bind_group_cache.insert(key, bind_group.clone());
         bind_group
     }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    fn compute_bind_group_for(
-        &mut self,
-        src: &wgpu::TextureView,
-        dst: &wgpu::TextureView,
-        original: &wgpu::TextureView,
-        uniform_buffer: &wgpu::Buffer,
-        author_uniform_size: u64,
-    ) -> wgpu::BindGroup {
-        let key = EffectBindGroupCacheKey {
-            src: src.clone(),
-            dst: dst.clone(),
-            original: original.clone(),
-            uniform_buffer: uniform_buffer.clone(),
-            author_uniform_size,
-        };
-        if let Some(cached) = self.compute_bind_group_cache.get(&key) {
-            return cached.clone();
-        }
-        if self.compute_bind_group_cache.len() >= MAX_BIND_GROUPS {
-            self.compute_bind_group_cache.clear();
-        }
-        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Animatix Native Compute Effect Bind Group"),
-            layout: &self.compute_bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(src),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(dst),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                        buffer: uniform_buffer,
-                        offset: 0,
-                        size: wgpu::BufferSize::new(author_uniform_size),
-                    }),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                        buffer: &self.context_buffer,
-                        offset: 0,
-                        size: wgpu::BufferSize::new(CONTEXT_SIZE),
-                    }),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::TextureView(original),
-                },
-            ],
-        });
-        self.compute_bind_group_cache.insert(key, bind_group.clone());
-        bind_group
-    }
 }
 
 impl EffectPipeline {
@@ -827,38 +595,6 @@ impl EffectPipeline {
             .checked_mul(slot as u64)
             .ok_or_else(|| "portable effect uniform offset overflowed".to_string())?;
         u32::try_from(offset).map_err(|_| "portable effect uniform offset exceeds u32".into())
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-impl ComputeEffectPipeline {
-    fn ensure_capacity(&mut self, device: &wgpu::Device, slots: usize) -> Result<bool, String> {
-        if slots <= self.capacity {
-            return Ok(false);
-        }
-        let capacity = slots
-            .checked_next_power_of_two()
-            .ok_or_else(|| "compute effect uniform capacity overflowed".to_string())?;
-        let size = self
-            .author_uniform_stride
-            .checked_mul(capacity as u64)
-            .ok_or_else(|| "compute effect uniform buffer size overflowed".to_string())?;
-        self.uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Animatix Compute Plugin Instance Uniforms"),
-            size,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        self.capacity = capacity;
-        Ok(true)
-    }
-
-    fn author_uniform_offset(&self, slot: usize) -> Result<u32, String> {
-        let offset = self
-            .author_uniform_stride
-            .checked_mul(slot as u64)
-            .ok_or_else(|| "compute effect uniform offset overflowed".to_string())?;
-        u32::try_from(offset).map_err(|_| "compute effect uniform offset exceeds u32".into())
     }
 }
 

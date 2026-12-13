@@ -294,7 +294,6 @@ impl Timeline {
         let request = TextCompileRequest {
             max_width: text_max_width,
             text_align: "center",
-            allow_fast_path: true,
             ..TextCompileRequest::new(
                 crate::renderer::text::TextKind::Text,
                 &cue.text,

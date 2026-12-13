@@ -24,7 +24,6 @@ fn compile_request_with_defaults(
         max_lines: None,
         text_align: "left",
         overflow: "visible",
-        allow_fast_path: compiler.text_fast_path,
     };
     compiler
         .compile_request(&request, font_ctx)
@@ -235,7 +234,6 @@ fn max_lines_caps_wrapped_lines() {
         let request = TextCompileRequest {
             max_width: 120.0,
             max_lines,
-            allow_fast_path: true,
             ..TextCompileRequest::new(TextKind::Text, text, TextStyle::new("Open Sans", 24.0))
         };
         let compiled = compile_text_cached(&request, &font_ctx).expect("wrapped text compiles");

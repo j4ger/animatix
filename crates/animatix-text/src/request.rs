@@ -97,9 +97,6 @@ pub struct TextCompileRequest<'a> {
     pub text_align: &'a str,
     /// `"visible"`, `"clip"`, or `"ellipsis"`.
     pub overflow: &'a str,
-    /// Legacy switch retained for request compatibility; all text compiles take
-    /// their direct fast path.
-    pub allow_fast_path: bool,
 }
 
 impl<'a> TextCompileRequest<'a> {
@@ -116,7 +113,6 @@ impl<'a> TextCompileRequest<'a> {
             max_lines: None,
             text_align: "left",
             overflow: "visible",
-            allow_fast_path: false,
         }
     }
 
@@ -155,7 +151,6 @@ impl<'a> TextCompileRequest<'a> {
             max_lines: self.max_lines,
             text_align: self.text_align.to_string(),
             overflow: self.overflow.to_string(),
-            fast_path: self.allow_fast_path || self.kind == TextKind::Text,
             font_set_id: font_ctx.font_set_id(),
         }
     }
@@ -182,6 +177,5 @@ pub struct TextCacheKey {
     max_lines: Option<usize>,
     text_align: String,
     overflow: String,
-    fast_path: bool,
     font_set_id: FontSetId,
 }

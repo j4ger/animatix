@@ -141,18 +141,30 @@ a: Rect, size: (100, 100), transform: (1, 0.5, 0, 1, 0, 0), color: accent.primar
 #[test]
 fn extension_manifest_suppresses_unknown_extension_symbols() {
     let source = "g: Gauge, level: 42";
-    let manifest = ExtensionManifest::from_toml(
-        r#"
-[[primitives]]
-type_name = "Gauge"
-
-[[properties]]
-actor_type = "Gauge"
-name = "level"
-type = "Num"
-"#,
-    )
-    .expect("parse manifest");
+    let manifest = ExtensionManifest {
+        primitives: vec![animatix_syntax::schema::PrimitiveDescriptor {
+            type_name: "Gauge".into(),
+            display_name: "Gauge".into(),
+            category: animatix_syntax::schema::PrimitiveCategory::Shape,
+            icon_id: String::new(),
+            advanced: false,
+            capabilities: animatix_syntax::schema::PrimitiveCapabilities::default(),
+            child_processing: animatix_syntax::schema::ChildProcessingKind::Generic,
+            properties: Vec::new(),
+        }],
+        properties: vec![animatix_syntax::schema::PropertyDescriptor {
+            id: None,
+            name: "level".into(),
+            actor_types: vec!["Gauge".into()],
+            ty: animatix_syntax::typing::Type::Num,
+            value_kind: animatix_syntax::schema::PropertyValueKind::F32,
+            injectable: false,
+            display_name: None,
+            group: None,
+            help: None,
+        }],
+        ..Default::default()
+    };
     let analyzer = Analyzer::new(source).with_extension_manifest(manifest);
 
     assert!(analyzer.symbols().has_type("Gauge"));
@@ -175,20 +187,30 @@ type = "Num"
 #[test]
 fn extension_manifest_powers_hover_and_completions() {
     let source = "g: Gauge, level: 42";
-    let manifest = ExtensionManifest::from_toml(
-        r#"
-[[primitives]]
-type_name = "Gauge"
-display_name = "Gauge Dial"
-category = "Plot"
-
-[[properties]]
-actor_type = "Gauge"
-name = "level"
-type = "Num"
-"#,
-    )
-    .expect("parse manifest");
+    let manifest = ExtensionManifest {
+        primitives: vec![animatix_syntax::schema::PrimitiveDescriptor {
+            type_name: "Gauge".into(),
+            display_name: "Gauge Dial".into(),
+            category: animatix_syntax::schema::PrimitiveCategory::Plot,
+            icon_id: String::new(),
+            advanced: false,
+            capabilities: animatix_syntax::schema::PrimitiveCapabilities::default(),
+            child_processing: animatix_syntax::schema::ChildProcessingKind::Generic,
+            properties: Vec::new(),
+        }],
+        properties: vec![animatix_syntax::schema::PropertyDescriptor {
+            id: None,
+            name: "level".into(),
+            actor_types: vec!["Gauge".into()],
+            ty: animatix_syntax::typing::Type::Num,
+            value_kind: animatix_syntax::schema::PropertyValueKind::F32,
+            injectable: false,
+            display_name: None,
+            group: None,
+            help: None,
+        }],
+        ..Default::default()
+    };
     let analyzer = Analyzer::new(source).with_extension_manifest(manifest);
 
     let type_hover = analyzer.hover_at(0, 3).expect("hover on Gauge");
@@ -317,8 +339,19 @@ fn analyzer_rebuilds_once_per_source_or_manifest_change() {
     analyzer.update_with_manifest("title: Text { content: \"hi\" }", ExtensionManifest::default());
     assert_eq!(analyzer.rebuild_count(), 2, "unchanged source + manifest is a no-op");
 
-    let manifest = ExtensionManifest::from_toml("[[primitives]]\ntype_name = \"Gauge\"\n")
-        .expect("parse manifest");
+    let manifest = ExtensionManifest {
+        primitives: vec![animatix_syntax::schema::PrimitiveDescriptor {
+            type_name: "Gauge".into(),
+            display_name: "Gauge".into(),
+            category: animatix_syntax::schema::PrimitiveCategory::Shape,
+            icon_id: String::new(),
+            advanced: false,
+            capabilities: animatix_syntax::schema::PrimitiveCapabilities::default(),
+            child_processing: animatix_syntax::schema::ChildProcessingKind::Generic,
+            properties: Vec::new(),
+        }],
+        ..Default::default()
+    };
     analyzer.update_with_manifest("title: Text { content: \"hi\" }", manifest.clone());
     assert_eq!(analyzer.rebuild_count(), 3, "manifest-only change rebuilds once");
 
@@ -1114,10 +1147,30 @@ fn diagnostics_cache_invalidates_on_manifest_change() {
         "Gauge is unknown without a manifest"
     );
 
-    let manifest = ExtensionManifest::from_toml(
-            "[[primitives]]\ntype_name = \"Gauge\"\n\n[[properties]]\nactor_type = \"Gauge\"\nname = \"level\"\ntype = \"Num\"\n",
-        )
-        .expect("parse manifest");
+    let manifest = ExtensionManifest {
+        primitives: vec![animatix_syntax::schema::PrimitiveDescriptor {
+            type_name: "Gauge".into(),
+            display_name: "Gauge".into(),
+            category: animatix_syntax::schema::PrimitiveCategory::Shape,
+            icon_id: String::new(),
+            advanced: false,
+            capabilities: animatix_syntax::schema::PrimitiveCapabilities::default(),
+            child_processing: animatix_syntax::schema::ChildProcessingKind::Generic,
+            properties: Vec::new(),
+        }],
+        properties: vec![animatix_syntax::schema::PropertyDescriptor {
+            id: None,
+            name: "level".into(),
+            actor_types: vec!["Gauge".into()],
+            ty: animatix_syntax::typing::Type::Num,
+            value_kind: animatix_syntax::schema::PropertyValueKind::F32,
+            injectable: false,
+            display_name: None,
+            group: None,
+            help: None,
+        }],
+        ..Default::default()
+    };
     analyzer.set_extension_manifest(manifest);
 
     assert_eq!(

@@ -14,8 +14,9 @@ pub(crate) mod rules;
 pub(crate) mod run_state;
 pub(crate) mod samples;
 pub(crate) mod types;
-pub(crate) mod verify_frames;
+pub mod verify_frames;
 
 pub(crate) use execute::run_review;
-pub(crate) use rule_meta::AuditTier;
-pub(crate) use types::{Detail, FailOn, Policy, ReviewOptions, SampleSpec, parse_sample_spec};
+pub use rule_meta::AuditTier;
+pub use types::{Detail, FailOn, Policy, SampleSpec};
+pub(crate) use types::{ReviewOptions, parse_sample_spec};

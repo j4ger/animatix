@@ -1,12 +1,12 @@
 //! Effect-chain storage and the compositing backend boundary.
 //!
-//! The effect *definitions* (the `Effect` trait, parameter schema, built-in
-//! implementations, and the plugin registry) live in `animatix-core` /
-//! `animatix-core::builtins`; this module re-exports them at the historical paths and
-//! holds the engine-side halves: the animatable chain owned by a compositing
-//! scope (`EffectChainTrack`) and the renderer-facing types
-//! (`EffectChain`, `FilterBackend`). The normative contract lives in
-//! `docs/effects.md`; the authoring checklist lives in `animatix-core::builtins`.
+//! The effect *definitions* (the `Effect` trait, parameter schema, and built-in
+//! implementations) live in `animatix-core` / `animatix-core::builtins`; this
+//! module re-exports them at the historical paths and holds the engine-side
+//! halves: the animatable chain owned by a compositing scope
+//! (`EffectChainTrack`) and the renderer-facing types (`EffectChain`,
+//! `FilterBackend`). The normative contract lives in `docs/effects.md`; the
+//! authoring checklist lives in `animatix-core::builtins`.
 
 mod chain;
 
@@ -15,9 +15,7 @@ mod track;
 pub use super::actor_points::track::PointSample;
 pub use animatix_core::builtins::effects::compose_color_matrix;
 pub use animatix_core::builtins::{
-    BLUR, CHROMATIC_ABERRATION, COLOR_GRADE, EFFECTS, PluginEffectData, PluginEffectInfo, effect,
-    effect_for_type, pack_generic, plugin_effects, register_extension_effect,
-    unregister_extension_effect,
+    BLUR, CHROMATIC_ABERRATION, COLOR_GRADE, EFFECTS, effect, effect_for_type,
 };
 pub use animatix_core::effect::{
     Effect, EffectId, EffectParamKind, EffectParamSpec, EffectParamValue, EffectParams,

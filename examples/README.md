@@ -58,7 +58,7 @@ These same files also run in the native workbench.
 | The angle from which a coil is viewed | [Orbit a coil](../web/content/scenes/orbit-a-coil.amx) |
 | How long it takes to draw a route | [Trace a route](../web/content/scenes/trace-a-route.amx) |
 
-## 3D plotting
+## 3D plotting & meshes
 
 - **A circle, rising.** A shared parameter drives a 3D helix and its top view. A solid column hides parts of the helix during the orbit, and the Z label faces the camera. [AMX source](../web/content/scenes/spatial-plot.amx) · [Video](../docs/assets/spatial-plot.mp4)
 - **A saddle surface.** Two curves cut through the center of a height field and show how it bends along each axis. [AMX source](../web/content/scenes/spatial-surface.amx) · [Video](../docs/assets/spatial-surface.mp4)
@@ -67,6 +67,8 @@ These same files also run in the native workbench.
 - Sample a torus using a two-parameter model-space function. [Parametric surface](spatial/parametric-surface.amx)
 - Move a section plane through an assembly. [Section](spatial/section.amx)
 - Trace occluded portions of a model stroke. [Hidden line](spatial/hidden-line.amx)
+- Import external STL and GLB meshes with solid color, embedded textures, or replacement PNG textures under depth testing. [Mesh import](spatial/mesh-import.amx)
+- Animate named GLB nodes (`Housing`, `Inlet`, `Outlet`, `Handle`) on the model timeline and drive 2D markers from a 3D `Anchor`. [Mesh parts](spatial/mesh-parts.amx)
 - Mount a flat arrowhead on a rotating face. `PlanarArrow3D` keeps the shaft width in screen pixels while its head turns edge-on. Set the length, head width and head length in model units. Place the component with `xyz` and `rotate_deg`, or supply `on_plane(along, across)` for custom coordinates. [Importable component](../web/content/templates/spatial-arrow.amx) · [Axis and cube-face uses](manim/community/rotating-different-axis.amx)
 
 Run these scenes with `animatix-gui` or open the public helix and saddle examples in the Playground. [Model-space syntax](../docs/spec.md#orthographic-model-spaces)
@@ -81,6 +83,7 @@ Run these scenes with `animatix-gui` or open the public helix and saddle example
 
 Open the scenes with the native CLI or workbench. Each uses `Cylinder` inside a `Space3D`. The cable reel also shows how the same `Text` actor uses `at` on the canvas and inside a cap. [Editor walkthrough](../docs/space3d-design.md#在编辑器里检查坐标域)
 
-## Expressions
+## Camera & expressions
 
+- [Camera reframe](camera-reframe.amx): follow a moving actor with `camera.follow`, then smoothly reframe a pair with `camera.frame` using percentage coordinates that adapt between portrait and landscape canvases.
 - [Read a property, call a method](expressions/read-and-call.amx): trim and split a label, read the resulting list’s count, and use it to draw a row of dots.

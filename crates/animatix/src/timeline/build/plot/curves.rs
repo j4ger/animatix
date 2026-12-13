@@ -8,7 +8,7 @@ use crate::timeline::modifier_runtime::ir::{CompiledExpr, evaluate_compiled_expr
 use crate::timeline::plot::{
     FuncSource, PlotCurveKind, PlotFuncRef, ProceduralPlot, build_implicit_plot_path_from_source,
 };
-use crate::timeline::vello_path::VelloPath;
+use crate::timeline::VelloPath;
 
 /// Parameters for building plot curve paths.
 pub(crate) struct PlotCurveParams<'a> {

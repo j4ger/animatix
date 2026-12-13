@@ -17,7 +17,7 @@ use crate::frame_source::{
 };
 
 #[derive(clap::Args, Debug)]
-pub(crate) struct StoryboardArgs {
+pub struct StoryboardArgs {
     /// The input Animatix scene file (.amx)
     input: PathBuf,
     #[command(flatten)]
@@ -83,7 +83,7 @@ pub enum Sampling<'a> {
     Cuts { fps: u32, hold: f64 },
 }
 
-pub(crate) fn run(args: StoryboardArgs) {
+pub fn run(args: StoryboardArgs) {
     let StoryboardArgs {
         input,
         set,
@@ -292,7 +292,7 @@ pub(crate) fn render_storyboard(
 }
 
 /// Automatically select a diverse set of keyframe beat timestamps and the resting frame.
-pub(crate) fn compute_auto_storyboard_times(target: &BuildTarget, max_frames: usize) -> Vec<f64> {
+pub fn compute_auto_storyboard_times(target: &BuildTarget, max_frames: usize) -> Vec<f64> {
     let max_frames = max_frames.max(2);
     let mut key_times = all_keyframe_times(target);
     let duration_s = target.duration_s();

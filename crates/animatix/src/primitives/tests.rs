@@ -146,12 +146,12 @@ fn image_display_transform_maps_pixels_to_display_box() {
 }
 
 #[test]
-#[allow(deprecated)]
-fn find_primitive_roundtrips() {
+fn primitive_registry_roundtrips() {
+    let registry = PrimitiveRegistry::new();
     for entry in BUILT_INS.iter() {
         let ty = entry.behavior.type_name();
-        let found = find_primitive(ty);
-        assert!(found.is_some(), "find_primitive({:?}) returned None", ty);
+        let found = registry.find(ty);
+        assert!(found.is_some(), "PrimitiveRegistry::find({:?}) returned None", ty);
         assert_eq!(found.unwrap().type_name(), ty);
     }
 }
@@ -234,18 +234,6 @@ fn clip_bezpath_concatenates_every_path_and_command() {
     assert_eq!(two_commands.elements().len(), one.elements().len() * 2);
     assert_eq!(two_paths_one_command.elements().len(), one.elements().len() * 2);
     assert!(clip_bezpath_from_commands(&[]).is_none());
-}
-
-#[test]
-fn primitive_specs_cover_builtins_with_capabilities() {
-    let specs = primitive_specs();
-    assert_eq!(specs.len(), BUILT_INS.len());
-    let rect = specs.iter().find(|spec| spec.type_name == "Rect").expect("Rect is a built-in");
-    assert_eq!(rect.category, animatix_syntax::schema::PrimitiveCategory::Shape);
-    assert!(rect.capabilities.vector_paths);
-    let row = specs.iter().find(|spec| spec.type_name == "Row").expect("Row is a built-in");
-    assert_eq!(row.category, animatix_syntax::schema::PrimitiveCategory::Container);
-    assert!(row.capabilities.layout_container);
 }
 
 #[test]

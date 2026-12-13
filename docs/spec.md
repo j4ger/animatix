@@ -56,7 +56,7 @@ Use these rules when generating `.amx` files:
 | Post-processing | `Filter` scope + ordered effect chain (14 built-ins) | Yes | Runtime-real | Yes | Yes | Effects are labelled child declarations of a `Filter` scope (`soft: Blur, radius: 10`); animate with `scope.stage.param = value`. GPU-only; no backend means skip + diagnostic. See the [effects reference](effects.md) |
 | Morphing | re-declaration morphing + path/text interpolation | Yes | Runtime-real | Yes | Yes | Core morph path via re-declaration |
 | Morphing | `strategy:auto\|match\|fade`, `path_arc`, `stretch` | Yes (scoped) | Runtime-real on timed path-morphing | Yes | Yes | |
-| Callables | Motion: `move`, `shift`, `rotate`, `scale`; Entrance/exit: `fade_in`, `draw_in`, `wipe_in`, `reveal_in`, `fade_out`, `wipe_out`, `reveal_out`, `draw_out`; Effects: `shake`, `pulse`, `bounce`; Persistence: `persist`, `remove`; Reorder: `swap`, `reorder` | Yes | Runtime-real | Yes | Yes | Built-ins, user functions, component methods, and plugins share callable signatures |
+| Callables | Motion: `move`, `shift`, `rotate`, `scale`; Entrance/exit: `fade_in`, `draw_in`, `wipe_in`, `reveal_in`, `fade_out`, `wipe_out`, `reveal_out`, `draw_out`; Effects: `shake`, `pulse`, `bounce`; Persistence: `persist`, `remove`; Reorder: `swap`, `reorder` | Yes | Runtime-real | Yes | Yes | Built-ins, user functions, and component methods share callable signatures |
 | Composition | `sequence { ... }` | Yes | Runtime-real | Yes | Yes | Sequential composition; nested sequences and staggers supported |
 | Composition | `stagger [150ms] { ... }` | Yes | Runtime-real | Yes | Yes | Shared interval offset; nested sequences and staggers supported |
 | Colorscheme | `let name = Colorscheme { extends: "...", auto: (...) }` | Yes | Runtime-real | Yes | Yes | Source parser accepts construct keys including dotted token overrides |
@@ -469,7 +469,7 @@ config { colorscheme: "forest" }
 
 ## 6. Callable Plans & Timing
 
-Standard animations, user functions, and plugin functions share one call syntax,
+Standard animations, user functions, and component methods share one call syntax,
 parameter binding rule, and signature model. A call is an ordinary expression;
 standard animation functions return an inert `Timeline` plan that the host adds
 to the current scene or local plan.
@@ -511,7 +511,7 @@ No call-site modifier overrides internal timing inside an opaque returned `Timel
 accepted for backwards compatibility. `swap` takes `a` and `b`; `reorder`
 takes `target` and `order`. The canonical signatures are declared by
 `animatix_core::builtins::callable::callables()` and power parsing-time validation,
-completion, hover, plugin manifests, and runtime binding.
+completion, hover, and runtime binding.
 
 **Auto-lifting.** A user timeline function (no return annotation, or
 `-> Timeline`) whose first parameter is declared `Actor` runs once per element
@@ -565,8 +565,7 @@ include `shake`, `pulse`, `bounce`, `highlight`, `unhighlight`, `persist`,
 
 Standard functions are prelude-visible by their unqualified names. Explicit
 qualification is also available as `std::fade_in(...)`. Imported public
-functions use their import alias with `::`, for example `motion::entrance(...)`;
-plugin functions use their declared namespace, such as `demo::throb(...)`.
+functions use their import alias with `::`, for example `motion::entrance(...)`.
 Component methods use a receiver and the same parentheses and argument rules:
 `button.pulse(amount: 1.2, duration: 200ms)`. A method is callable across module
 boundaries only when declared `pub fn`.
@@ -930,11 +929,15 @@ a: Rect, size: (500, 50), min_width: 100, max_item_width: 300, min_height: 20
 
 ## 9. Primitive Types
 
-**Shapes:** `Rect`, `Ellipse` (`Circle` alias for equal radii), `Line`, `Arrow`, `Polygon`, `Path`
+- **Shapes:** `Rect`, `Ellipse` (`Circle` alias for equal radii), `Line`, `Arrow`, `Polygon`, `Path`
+- **Text-like:** `Text`, `Math`, `Code`, `Counter`
+- **Media & capture:** `Svg`, `Image`, `Audio`, `Video`, `Snapshot`, `Emitter`
+- **Plotting:** `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`
+- **Containers & scopes:** `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Mask`
+- **Model spaces:** `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Plane`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`
+- **Annotations & captions:** `Callout`, `Legend`, `Connector`, `Captions` (`Cue` children)
 
-**Text-like:** `Text`, `Math`, `Code`, `Counter`
-
-**Media:** `Svg`, `Image`, `Audio`, `Video`. Use `Snapshot` to hold a 2D vector pose.
+See [`docs/primitives.md`](primitives.md) and [`docs/properties.md`](properties.md) for the full primitive and property catalogs.
 
 **Path commands:** `move_to(...)`, `line_to(...)`, `quad_to(...)`, `curve_to(...)`, `close()`
 
@@ -1709,23 +1712,7 @@ The source must be a previously declared actor in the same scene. The supported 
 
 The source's local origin becomes the photo's pivot. Its own rotation and scale are captured in parent coordinates. Supply an ancestor as `relative_to` to include transforms between that ancestor and the source. For example, `source: wheel.rotor.spokes, relative_to: wheel` retains the rotor's turn while leaving the wheel's placement to the live scene. Each photo has its own `at`, `scale`, `rotation`, and `opacity` tracks. When rendering with runtime inputs, the supplied input values also apply at shutter time.
 
-### Available Primitives & Common Confusions
-
-**Shapes:** `Rect`, `Ellipse` (`Circle` alias for equal radii), `Line`, `Arrow`, `Polygon`, `Path`
-
-**Text-like:** `Text`, `Math`, `Code`, `Counter`
-
-**Media:** `Svg`, `Image`, `Audio`, `Video`. Use `Snapshot` to hold a 2D vector pose.
-
-**Plotting:** `Graph`, `PlotCurve`, `BarChart`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`
-
-**Containers:** `Row`, `Col`, `Grid`, `Stack`, `Group`, `Filter`, `Mask`
-
-**Model spaces:** `Space3D`, `Box3D`, `Sphere`, `Cylinder`, `Plane`, `SurfacePlot`, `Tube`, `Anchor`, `Mesh3D`
-
-**Annotations:** `Callout`, `Legend`, `Connector`, `Captions`
-
-**Children:** `Cue` (inside `Captions`)
+### Common Confusions & Aliases
 
 > **Not supported (common LLM hallucinations) & Aliases:**
 > - `Circle` — built-in shorthand alias for `Ellipse` (`Circle(r)` sets `radius: r`; use `Ellipse` directly for unequal axes or `size`)
@@ -3427,7 +3414,7 @@ Returns a `Value::Object` with typed fields. Field reads (`p.x`, `p.a.b`) are im
 
 ## 17. CLI Commands
 
-**Video (`animatix render video`) and GIF (`animatix render gif`) exports require the `video` feature** (see AGENTS.md for the Nix/FFmpeg setup):
+**Video export (`animatix render video`) requires `--features video`** (PNG, WebP, and GIF work without it; see `docs/contributing.md` for Nix/FFmpeg setup):
 
 | Flag | Default | Behavior |
 |------|---------|----------|
@@ -3521,62 +3508,16 @@ For an entire composition, `animatix storyboard film.amx --cuts --fps 24 -o cuts
 
 **GUI Preview Audio:** The `animatix-gui` preview panel plays audio segments from `Audio` actors in sync with the timeline during playback. Audio files are decoded via `rodio` and cached in memory. Playback automatically starts, seeks, and pauses in sync with the timeline controller. Missing or unplayable audio files produce a warning but do not block preview.
 
-### Audit and Measurement
+### Verification & Multi-Scene Export
 
-The authoring loop has four distinct commands; `audit` is the primary automatic gate.
+| Command | Role |
+|---------|------|
+| `animatix check <file>` | Build/type/diagnostic gate (`--render-smoke` renders initial or `--time` frames) |
+| `animatix audit <file>` | Structure, pixel, typography, and timing validation — see [`audit.md`](audit.md) for flags, schema, and exit codes |
+| `animatix storyboard <file>` | Contact sheet (`--cuts` for chapter boundaries, `--interactive` for HTML frame review) |
+| `cargo xtask baseline <file>` | PNG snapshot regression check |
 
-| Command | Role | Requirements |
-|---------|------|--------------|
-| `animatix check <file>` | Build/type/diagnostic gate: parse errors, unresolved names, never-revealed warnings | None |
-| `animatix audit <file>` | Automatic validation of structure, pixels, typography, and timing | GPU optional (`--tier fast` stays structural; `visual`/`deep` degrade when no adapter exists) |
-| `animatix storyboard <file>` | Contact sheet of keyframe beats and the resting frame. Add `--interactive` for frame-by-frame camera review | GPU |
-| `cargo xtask baseline <file>` | Regression check: compares PNG snapshots against established baselines | GPU |
-
-`animatix audit` builds the target, evaluates scene programs at sample times, and reports issues with a stable rule id, severity, persistence, source line, actor, time, evidence, and suggestion. It exits 0 when no issue reaches the `--fail-on` threshold, 1 when an issue does, and 2 when the audit cannot run (build errors, a failed `--verify-frames` capture, or a failed `--storyboard` write). Important flags:
-
-| Flag | Default | Meaning |
-|------|---------|---------|
-| `--policy` | `default` | `default` or `site` (site adds resting-composition checks) |
-| `--tier` | `visual` | `fast` (structure), `visual` (one GPU pass), or `deep` (visual plus paint probes) |
-| `--facts-only` | — | Emit measured facts without evaluating audit rules |
-| `--run-dir <dir>` | auto | Round, receipt, snapshot, and state directory |
-| `--verify-frames <plan.json>` | — | Capture and verify exact frames from a JSON plan |
-| `--brief` | — | Emits `audit.brief` schema |
-| `--evidence` | — | Generates per-finding cropped/annotated PNGs |
-| `--delta` | — | Reports audit findings introduced since baseline |
-| `--budget` | — | Enforces ratchetable findings budget |
-| `--fail-on` | `error` | `error`, `warning`, or `never` |
-| `--storyboard <path>` | — | Also render a storyboard PNG after the audit |
-| `--frames-dir <dir>` | — | Save rendered audit PNG samples |
-
-See [`audit.md`](audit.md) for the complete audit guide, schema v5, rule list, exit codes, and limitations.
-
-### Multi-Scene Composition
-
-Multi-scene compositions support the same export flags. Duration is auto-detected from the composition's global timeline (`Composition::global_duration_s`) rather than a single timeline.
-
-`render video --scene NAME` exports the part of the composition from the first frame at
-or after that scene's scheduled start up to the first frame of the next scene.
-An incoming transition starts in the chapter it leads into, using the full
-video's blend and timing. The final chapter extends to the full export
-cutoff, including any trailing hold. `--fps`, `--duration`, and `--hold` use the
-same settings as the full video, so some very short scenes may have no frames
-at the selected frame rate. The clip includes the mixed audio for the same
-interval, with timestamps relative to the chapter's first frame. Use the
-qualified scene name for an imported scene, such as `intro::Title`.
-Run `animatix audit INPUT --facts-only --format json` and read `target.scenes` to
-list the scheduled scene names and start times.
-
-```bash
-# Export a multi-scene composition
-animatix render video crates/animatix-web/tests/fixtures/amx/composition/14_multiscene.amx --width 1280 --height 720
-
-# Export one chapter with its incoming transition and audio
-animatix render video crates/animatix-web/tests/fixtures/amx/composition/14_multiscene.amx --scene Develop -o develop.mp4
-
-# GIF export with quick preview settings
-animatix render gif project.amx --width 640 --height 360 --fps 10
-```
+Multi-scene compositions use the same export flags with `Composition::global_duration_s` auto-duration. Use `render video --scene NAME` (qualified as `intro::Title` for imported scenes; list scheduled names via `animatix audit INPUT --facts-only --format json`) to export one chapter with its incoming transition and mixed audio. See [§18 Multi-Scene Composition](#18-multi-scene-composition) for composition rules.
 
 ---
 

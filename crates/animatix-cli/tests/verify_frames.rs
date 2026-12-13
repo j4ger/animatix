@@ -1,21 +1,11 @@
 //! Integration checks for the pure-Rust frame evidence verifier.
-//!
-//! `verify_frames` is crate-internal while Wave 2 wires the CLI flag, so this
-//! file compiles the real source module against the public build helpers that
-//! module already uses. That keeps the tests on the shipping implementation
-//! instead of a parallel copy.
-
-mod build {
-    pub(crate) use animatix_cli::build::try_load_and_build_in;
-}
-
-#[path = "../src/review/verify_frames.rs"]
-mod verify_frames;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use verify_frames::{capture_verify_frames, validate_png_file, verify_existing_frames};
+use animatix_cli::review::verify_frames::{
+    capture_verify_frames, validate_png_file, verify_existing_frames,
+};
 
 const SCENE: &str = "\
 import \"helper.amx\" as lib

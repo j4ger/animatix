@@ -5,6 +5,23 @@
 - Use `above`/`below`/`left_of`/`right_of` + `gap` for adjacent sibling labels, or bind endpoints to actor anchors (`child.right`) in parent/scene space; verify connections during motion, not only at rest.
 - Components with `pub default` (and primitives with a primary `value_prop`, e.g. `Text`, `Counter`, `Image`) accept direct assignment (`caption = "Next"`, `tiles[0] = "9"`).
 
+## Figure-kit character budgets (1280×720)
+Applies to scenes using the figure kit (`crates/animatix/tests/fixtures/amx/lib/figure.amx`: `FigHead`, `Band`, `InfoCard`). If text wraps or `animatix audit` reports `text.overflow`, **cut words** — never shrink the font or hand-nudge `text_max_width`.
+
+| Template | Field | Size | Budget & rules |
+| --- | --- | --- | --- |
+| `FigHead` | `kicker` | 18 px caps | ≤ 52 chars, 1 line, UPPERCASE (`FIG NN · SECTION NAME`) |
+| `FigHead` | `title` | 56 px bold | ≤ 30 chars, 1 line (may rise 58–64, never < 56); state a question or claim, not implementation |
+| `Band` | `label` | 16 px caps | ≤ 56 chars, 1 line, UPPERCASE (`SECTION NAME · qualifier`); shares left edge with content |
+| `Band` | slot content | ≥ 16 px chips | Row width ≤ `width` (default 1088); shared chip `width`/`height` for even rhythm |
+| `InfoCard` | `title` | 20 px semibold | ≤ 16 chars at `width: 200` (scale `width` with text; inner padding `width − 36`) |
+| `InfoCard` | `sub` | 16 px muted | ≤ 24 chars at `width: 200`; one fact per card |
+
+- **Whole-figure cap:** 1 `FigHead`, ≤ 2 `Band`s, ≤ 2 `InfoCard`s per 1280×720 figure.
+- **Captions (`stage.Caption`):** ≤ 55 chars, 1 line, one idea per act, ≤ 3 captions total (hook / mechanism / payoff).
+- **Text floor & separation:** nothing below 16 px except deliberate grid micro-labels (≥ 12 px, `text.muted`); never duplicate adjacent article prose.
+- **Gate:** `animatix check` + `animatix audit` must report zero `text.overflow`.
+
 ## Data & state synchronization
 - Author values once. Use indexed actors for repeated series and `scan` for cumulative totals.
 - Broadcast keyframe assignments with `arr[*].opacity = 1 [0.4s]` or `arr[0..=3].scale = 0.95` (inclusive `..=`; `always` still takes one index).

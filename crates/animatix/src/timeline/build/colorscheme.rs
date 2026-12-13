@@ -97,14 +97,7 @@ impl Timeline {
             }
 
             if setting.name == "text_fast_path" {
-                let enabled = match &setting.value {
-                    Expr::Bool(b) => *b,
-                    Expr::Str(s) => s.parse().unwrap_or(true),
-                    _ => true,
-                };
-                if let Ok(mut compiler) = self.text_compiler.try_borrow_mut() {
-                    compiler.text_fast_path = enabled;
-                }
+                // Accepted as a parser-level no-op for script compatibility.
                 continue;
             }
 

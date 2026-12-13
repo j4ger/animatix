@@ -11,8 +11,6 @@ GENERATED_ROOTS = {"web/runtime"}
 
 def stale_paths(root):
     for document in sorted((root / "docs").rglob("*.md")):
-        if "history" in document.relative_to(root / "docs").parts[:-1]:
-            continue
         for span in re.findall(r"`([^`\n]+)`", document.read_text()):
             if any(token in span for token in ("<", ">", "*", "{", "}", "?", "://", " ", "...")):
                 continue

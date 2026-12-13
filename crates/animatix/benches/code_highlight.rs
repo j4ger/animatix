@@ -40,7 +40,6 @@ fn compile_once(compiler: &mut TextCompiler, font_ctx: &FontContext, language: &
         max_lines: None,
         text_align: "left",
         overflow: "visible",
-        allow_fast_path: compiler.text_fast_path,
     };
     compiler
         .compile_request(&request, font_ctx)

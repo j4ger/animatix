@@ -8,7 +8,6 @@ use crate::request::{TextCompileRequest, TextStyle};
 fn non_latin_text_uses_literal_fast_path() {
     let font_ctx = test_font_ctx();
     let mut compiler = TextCompiler::new();
-    compiler.text_fast_path = true;
 
     // Plain Text is literal Unicode and stays on the lightweight shaper.
     let paths =
@@ -17,23 +16,9 @@ fn non_latin_text_uses_literal_fast_path() {
 }
 
 #[test]
-fn text_fast_path_setting_does_not_change_literal_text_semantics() {
-    let font_ctx = test_font_ctx();
-    let mut compiler = TextCompiler::new();
-    compiler.text_fast_path = false;
-
-    // The legacy switch cannot route plain Text through Typst anymore.
-    let paths =
-        compile_request_with_defaults(&mut compiler, "Plain Text", TextKind::Text, "", &font_ctx);
-
-    assert!(!paths.is_empty(), "literal text should produce glyph paths");
-}
-
-#[test]
 fn code_kind_compiles_via_fast_code_path() {
     let font_ctx = test_font_ctx();
     let mut compiler = TextCompiler::new();
-    compiler.text_fast_path = true;
 
     let paths =
         compile_request_with_defaults(&mut compiler, "fn main()", TextKind::Code, "", &font_ctx);
@@ -82,14 +67,11 @@ fn request_and_compiler_share_the_cache_entry() {
     let font_ctx = test_font_ctx();
     clear_text_compile_cache();
 
-    let request = TextCompileRequest {
-        allow_fast_path: true,
-        ..TextCompileRequest::new(
+    let request = TextCompileRequest::new(
             TextKind::Text,
             "Shared Cache Entry",
             TextStyle::new("Open Sans", 24.0),
-        )
-    };
+        );
     let via_request = compile_text_cached(&request, &font_ctx).expect("request compile");
 
     let mut compiler = TextCompiler::new();
@@ -122,7 +104,6 @@ fn compile_request_preserves_adjacent_typography_and_wrapping_fields() {
     let mut style = TextStyle::new("Open Sans", 30.0);
     style.letter_spacing = 3.0;
     let request = TextCompileRequest {
-        allow_fast_path: true,
         max_width: 120.0,
         ..TextCompileRequest::new(TextKind::Text, "adjacent fields regression", style)
     };
@@ -143,7 +124,6 @@ fn compile_request_preserves_adjacent_typography_and_wrapping_fields() {
     let mut transposed_style = TextStyle::new("Open Sans", 3.0);
     transposed_style.letter_spacing = 30.0;
     let transposed = TextCompileRequest {
-        allow_fast_path: true,
         max_width: 120.0,
         ..TextCompileRequest::new(TextKind::Text, "adjacent fields regression", transposed_style)
     };
@@ -356,13 +336,12 @@ fn wrapped_fast_path_produces_multiple_lines() {
 #[test]
 fn missing_glyph_probe_reports_uncovered_chars() {
     let ctx = FontContext::with_database(std::sync::Arc::new(fontdb::Database::new()));
-    let probe = |text: &str, fast| {
-        missing_text_glyphs(TextKind::Text, text, "Open Sans", 400.0, "normal", fast, &ctx)
+    let probe = |text: &str| {
+        missing_text_glyphs(TextKind::Text, text, "Open Sans", 400.0, "normal", &ctx)
     };
-    assert!(probe("softmax(QK / sqrt(d))", true).is_empty());
-    assert!(probe("你好", true).is_empty(), "native bundle includes Chinese fallback");
-    assert!(probe("multi\nline", true).is_empty());
-    assert!(probe("e\u{301}\u{200d}", true).is_empty(), "shaping controls are not tofu");
-    assert_eq!(probe("x\u{10ffff}", true), vec!['\u{10ffff}']);
-    assert_eq!(probe("x\u{10ffff}", false), probe("x\u{10ffff}", true));
+    assert!(probe("softmax(QK / sqrt(d))").is_empty());
+    assert!(probe("你好").is_empty(), "native bundle includes Chinese fallback");
+    assert!(probe("multi\nline").is_empty());
+    assert!(probe("e\u{301}\u{200d}").is_empty(), "shaping controls are not tofu");
+    assert_eq!(probe("x\u{10ffff}"), vec!['\u{10ffff}']);
 }

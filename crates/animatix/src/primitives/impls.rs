@@ -1,8 +1,6 @@
 //! Inherent impl and dispatch helpers for the built-in primitive catalog.
 
-use std::sync::OnceLock;
-
-use super::{BuiltIn, Primitive, PrimitiveInfo, PrimitiveRegistry};
+use super::{BuiltIn, Primitive, PrimitiveInfo};
 use crate::timeline::ActorCategory;
 use crate::timeline::behavior::{BuildExtraFn, EvaluateFn, FamilyBehavior};
 
@@ -47,36 +45,6 @@ pub fn primitive_catalog() -> &'static [&'static PrimitiveInfo] {
 /// Look up built-in metadata by the actor's authored type name.
 pub fn primitive_info_by_name(name: &str) -> Option<&'static PrimitiveInfo> {
     animatix_core::builtins::catalog_lookup(name)
-}
-
-/// Expose built-in primitive metadata through the shared schema model.
-///
-/// Single conversion implementation lives on [`PrimitiveRegistry::specs`];
-/// this free function is a thin wrapper over the built-in registry so the
-/// spec-building logic is not duplicated.
-pub fn primitive_specs() -> Vec<animatix_syntax::schema::PrimitiveSpec> {
-    builtin_primitive_registry().specs()
-}
-
-// ── Dispatch helpers ────────────────────────────────────────────────────
-
-/// Look up a built-in primitive by type name.
-///
-/// # Deprecated
-/// Built-in runtime evaluation and build behaviors have moved to family systems
-/// under `timeline::behavior::builtin`. This compatibility helper remains for
-/// tooling and extension inspection.
-#[deprecated(
-    since = "0.5.0",
-    note = "built-in runtime behavior moved to timeline::behavior::builtin"
-)]
-pub fn find_primitive(ty: &str) -> Option<&'static dyn Primitive> {
-    builtin_primitive_registry().find(ty)
-}
-
-fn builtin_primitive_registry() -> &'static PrimitiveRegistry {
-    static REGISTRY: OnceLock<PrimitiveRegistry> = OnceLock::new();
-    REGISTRY.get_or_init(PrimitiveRegistry::new)
 }
 
 /// Default properties shared by path-referencing media primitives (`Image`, `Svg`).

@@ -70,7 +70,6 @@ impl Timeline {
                     max_lines: None,
                     text_align: &text_align,
                     overflow: &overflow,
-                    allow_fast_path: text_compiler.text_fast_path,
                 };
                 match compile_math_grouped_cached(&request, self.font_context.as_ref()) {
                     Ok(formula) => {

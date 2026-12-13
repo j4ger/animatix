@@ -10,7 +10,7 @@ use super::rule_meta::AuditTier;
 /// Policy profile selected by `--policy`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum Policy {
+pub enum Policy {
     /// Built-in tolerant defaults.
     Default,
     /// Website embedding policy (`web/tools/site/site-rest-check.py` semantics).
@@ -19,7 +19,7 @@ pub(crate) enum Policy {
 
 /// Sample-time selection mode from `--samples`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum SampleSpec {
+pub enum SampleSpec {
     /// Storyboard-style automatic beat selection.
     #[default]
     Auto,
@@ -48,7 +48,7 @@ pub(crate) fn parse_sample_spec(raw: &str) -> Result<SampleSpec, String> {
 
 /// Report verbosity from `--detail`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
-pub(crate) enum Detail {
+pub enum Detail {
     /// Counts and issues only.
     Summary,
     /// Counts, issues, and per-sample frame facts.
@@ -57,7 +57,7 @@ pub(crate) enum Detail {
 
 /// Exit policy from `--fail-on`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
-pub(crate) enum FailOn {
+pub enum FailOn {
     /// Exit 1 only when an issue has `error` severity.
     Error,
     /// Exit 1 when any `error` or `warning` issue exists.

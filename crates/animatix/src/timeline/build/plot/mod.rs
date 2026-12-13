@@ -30,7 +30,7 @@ pub(crate) use ticks::{TickLabelData, format_axis_tick_label};
 
 use super::*;
 use crate::timeline::plot::{PlotCurveKind, ProceduralPlot};
-use crate::timeline::vello_path::VelloPath;
+use crate::timeline::VelloPath;
 
 /// Processed plot actor data returned by [`Timeline::process_plot_actor`].
 #[derive(Debug, Clone)]

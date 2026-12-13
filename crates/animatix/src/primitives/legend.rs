@@ -42,7 +42,6 @@ fn compile_legend_text(
     };
     let request = TextCompileRequest {
         palette: text_ctx.text_compiler.highlight_palette.as_ref(),
-        allow_fast_path: text_ctx.text_compiler.text_fast_path,
         max_width,
         ..TextCompileRequest::new(crate::renderer::text::TextKind::Text, text, style)
     };

@@ -5,12 +5,6 @@
 //! implementations live in [`crate::builtins`] (next to their WGSL); the engine
 //! consumes the trait through its render pipeline, and the parser crate
 //! derives the author-visible contract from the same catalog.
-//!
-//! Metadata strings are [`Cow<'static, str>`]: built-ins borrow string
-//! literals from their `static` declarations (zero allocation), while plugin
-//! effects own the strings they received over FFI. Nothing requires a
-//! `'static` *reference*, so registering a plugin effect allocates nothing
-//! permanently and unregistering frees it.
 
 use std::borrow::Cow;
 
@@ -18,8 +12,7 @@ use std::borrow::Cow;
 
 /// Stable identity of an effect: its **canonical type name**. Used as the
 /// pipeline-cache key and persisted as the `kind` of an effect stage, so a
-/// saved project keeps pointing at the same effect across runs — including
-/// plugin effects, which have no host-assigned slot to drift.
+/// saved project keeps pointing at the same effect across runs.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "serde",
@@ -27,7 +20,7 @@ use std::borrow::Cow;
     serde(transparent)
 )]
 pub struct EffectId(
-    /// The canonical type name (`Blur`, `ColorGrade`, a plugin effect's name).
+    /// The canonical type name (`Blur`, `ColorGrade`, etc.).
     pub Box<str>,
 );
 
@@ -96,7 +89,7 @@ pub struct EffectParamSpec {
     pub kind: EffectParamKind,
     /// Value at which this parameter contributes nothing.
     pub identity: EffectParamValue,
-    /// Byte offset in the author uniform buffer (generic packing).
+    /// Byte offset in the author uniform buffer.
     pub offset: u32,
     pub size: u32,
     /// Whether the number is a scene-pixel distance. See [`EffectParamUnit`].
@@ -153,32 +146,26 @@ impl EffectParams {
     }
 }
 
-/// One compute pass of an effect: shader source plus entry point.
+/// One pass of an effect.
 #[derive(Clone, Debug)]
 pub struct EffectPassSpec {
     /// Human-readable label for the pipeline/pass.
     pub label: Cow<'static, str>,
-    /// WGSL source. May be shared between passes (blur uses one shader twice).
-    pub wgsl: Cow<'static, str>,
-    pub entry: Cow<'static, str>,
 }
 
 impl EffectPassSpec {
-    /// Built-in declaration: label, WGSL, and entry point borrow string
-    /// literals for `'static`, so this is usable in a `static` pass table.
-    pub const fn new(label: &'static str, wgsl: &'static str, entry: &'static str) -> Self {
+    /// Built-in declaration: label borrows a string literal for `'static`, so
+    /// this is usable in a `static` pass table.
+    pub const fn new(label: &'static str) -> Self {
         Self {
             label: Cow::Borrowed(label),
-            wgsl: Cow::Borrowed(wgsl),
-            entry: Cow::Borrowed(entry),
         }
     }
 }
 
 // ── Layout helpers ──────────────────────────────────────────────────────────
 
-/// Identity value for a declared kind from its raw `[x, y, z, w]` form — the
-/// same convention as the plugin ABI's `NativeEffectParam::identity`.
+/// Identity value for a declared kind from its raw `[x, y, z, w]` form.
 pub fn identity_for(kind: EffectParamKind, raw: [f32; 4]) -> EffectParamValue {
     match kind {
         EffectParamKind::F32 => EffectParamValue::F32(raw[0]),
@@ -214,9 +201,8 @@ pub fn uniform_size_for(params: &[EffectParamSpec]) -> u32 {
 /// The single declaration surface for a post-processing effect.
 ///
 /// Built-ins implement this on a unit struct and register the singleton in
-/// the `animatix-core::builtins` catalog; plugin effects adapt FFI-declared data to the
-/// same trait. The renderer only ever sees `&dyn Effect`, so there is no
-/// per-effect dispatch table to keep in sync.
+/// the `animatix-core::builtins` catalog. The renderer only ever sees
+/// `&dyn Effect`, so there is no per-effect dispatch table to keep in sync.
 pub trait Effect: Send + Sync {
     /// Authored type name (`.amx`) — the effect's identity.
     fn type_name(&self) -> &str;
@@ -229,17 +215,15 @@ pub trait Effect: Send + Sync {
     /// Parameter schema, index-aligned with [`EffectParams::values`].
     fn params(&self) -> &[EffectParamSpec];
 
-    /// Ordered compute passes.
+    /// Ordered passes for this effect.
     fn passes(&self) -> &[EffectPassSpec];
 
-    /// Full-screen fragment shader implementing this effect for render-only
-    /// GPU backends such as WebGL2. The returned module uses the same author
-    /// uniform layout and host `EffectContext` as [`Self::passes`], with
-    /// `fullscreen_vs` and `fragment_main` entry points. Each invocation of
-    /// `fragment_main` corresponds to one pass in [`Self::passes`]; the host
-    /// supplies `pass_index` so multi-pass effects can select their axis or
-    /// operation. Compute-only extension effects inherit `None` and retain
-    /// their existing compute behavior on native and WebGPU backends.
+    /// Full-screen fragment shader implementing this effect. The returned
+    /// module uses the same author uniform layout and host `EffectContext`,
+    /// with `fullscreen_vs` and `fragment_main` entry points. Each invocation
+    /// of `fragment_main` corresponds to one pass in [`Self::passes`]; the
+    /// host supplies `pass_index` so multi-pass effects can select their axis
+    /// or operation.
     fn fragment_shader(&self) -> Option<&'static str> {
         None
     }

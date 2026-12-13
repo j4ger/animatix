@@ -10,10 +10,9 @@ use super::manifest::{ExtensionManifest, ManifestEffect};
 impl ExtensionManifest {
     /// Build a manifest from runtime descriptors, stripping runtime property ids.
     ///
-    /// This is the single-source path for generating analyzer metadata from a
-    /// loaded native plugin or in-process extension context.
+    /// This is the single-source path for generating analyzer metadata from an
+    /// in-process extension context.
     pub fn from_runtime(
-        library: Option<String>,
         primitives: &[PrimitiveSpec],
         properties: &[PropertyDescriptor],
         callables: &[CallableDescriptor],
@@ -21,7 +20,6 @@ impl ExtensionManifest {
         effects: &[ManifestEffect],
     ) -> Self {
         Self {
-            library,
             effects: effects.to_vec(),
             primitives: primitives
                 .iter()

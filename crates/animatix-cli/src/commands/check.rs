@@ -80,11 +80,6 @@ struct FileOutcome {
 }
 
 impl FileOutcome {
-    fn has_error(&self) -> bool {
-        self.diagnostics.iter().any(Diagnostic::is_error)
-            || self.semantic.iter().any(|d| d.is_error())
-    }
-
     fn warning_count(&self) -> usize {
         self.diagnostics
             .iter()

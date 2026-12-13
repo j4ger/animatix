@@ -15,7 +15,7 @@ use crate::review::types::{Policy, Severity};
     serde::Deserialize,
 )]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum AuditTier {
+pub enum AuditTier {
     Fast,
     #[default]
     Visual,
@@ -277,6 +277,7 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
 
 /// Codes that are gates rather than evaluator findings. They are still
 /// non-waivable, but they do not participate in rule coverage counts.
+#[cfg(test)]
 pub(crate) const GATE_CODES: &[&str] = &["build.error", "baseline.mismatch"];
 
 pub(crate) fn rule_meta(id: &str) -> Option<&'static RuleMeta> {
