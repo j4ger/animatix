@@ -276,7 +276,7 @@ mod tests {
                 line_join: tb(0, 2),
                 dash_pattern: tb(vec![4.0, 2.0], vec![8.0, 6.0]),
                 dash_offset: tb(0.0, 10.0),
-                blend: tb("normal".to_string(), "multiply".to_string()),
+                blend: tb(crate::timeline::animation_track::BlendMode::Normal, crate::timeline::animation_track::BlendMode::Multiply),
                 fill_gradient: tb(gradient(0.0), gradient(180.0)),
                 stroke_gradient: tb(gradient(90.0), gradient(270.0)),
                 gradient_extend: tb("pad".to_string(), "repeat".to_string()),

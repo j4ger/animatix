@@ -8,7 +8,7 @@
 //! - [`TrackFieldMut`] / [`TrackFieldRef`] — type-erased references to property tracks, enabling
 //!   generic dispatch over the property registry.
 
-use super::animation_track::{CalloutPlace, PlacementMode, PositionBinding};
+use super::animation_track::{BlendMode, CalloutPlace, PlacementMode, PositionBinding};
 use crate::renderer::types::{GradientSpec, TextPath, VelloPath};
 use crate::timeline::morph::MorphOptions;
 use crate::timeline::property_engine::EnumPropertyValue;

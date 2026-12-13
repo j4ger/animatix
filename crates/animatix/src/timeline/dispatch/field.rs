@@ -30,6 +30,8 @@ pub enum TrackFieldRef<'a> {
     PlacementMode(Option<&'a PropertyTrack<PlacementMode>>),
     /// Callout place property track.
     CalloutPlace(Option<&'a PropertyTrack<CalloutPlace>>),
+    /// Compositing blend mode property track.
+    BlendMode(Option<&'a PropertyTrack<BlendMode>>),
     /// Morph options property track.
     MorphOptions(Option<&'a PropertyTrack<MorphOptions>>),
     /// Vector paths property track.
@@ -72,6 +74,8 @@ pub enum TrackFieldMut<'a> {
     PlacementMode(TrackSlotMut<'a, PlacementMode>),
     /// Callout place property track.
     CalloutPlace(TrackSlotMut<'a, CalloutPlace>),
+    /// Compositing blend mode property track.
+    BlendMode(TrackSlotMut<'a, BlendMode>),
     /// Morph options property track.
     MorphOptions(TrackSlotMut<'a, MorphOptions>),
     /// Vector paths property track.
@@ -111,6 +115,7 @@ macro_rules! map_track {
             Self::ShapeType($track) => $body,
             Self::PlacementMode($track) => $body,
             Self::CalloutPlace($track) => $body,
+            Self::BlendMode($track) => $body,
             Self::MorphOptions($track) => $body,
             Self::VectorPaths($track) => $body,
             Self::TextPaths($track) => $body,
@@ -155,6 +160,8 @@ macro_rules! evaluate_value_arms {
                 Self::$to_value_variant(opt) => opt
                     .map(|pt| pt.evaluate_copy($time).to_property_value()),
             )+
+            Self::BlendMode(opt) => opt
+                .map(|pt| PropertyValue::String(pt.evaluate_copy($time).as_str().to_owned())),
             Self::MorphOptions(opt) => opt
                 .map(|pt| PropertyValue::String(pt.evaluate_copy($time).summary())),
             // Semantic exception, kept explicit: these payloads (vector/text

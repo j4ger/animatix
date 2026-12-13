@@ -175,7 +175,7 @@ impl<'a> TrackFields<'a> {
             GradientExtend => TrackFieldRef::String(self.style?.extras().and_then(|e| e.gradient_extend.as_deref())),
             GradientSpace => TrackFieldRef::String(self.style?.extras().and_then(|e| e.gradient_space.as_deref())),
             DashOffset => TrackFieldRef::F32(self.style?.extras().and_then(|e| e.dash_offset.as_deref())),
-            Blend => TrackFieldRef::String(self.style?.extras().and_then(|e| e.blend.as_deref())),
+            Blend => TrackFieldRef::BlendMode(self.style?.extras().and_then(|e| e.blend.as_deref())),
             Commands => TrackFieldRef::CommandList(self.shape?.commands.as_deref()),
             TextContent => TrackFieldRef::String(self.text?.text_content.as_ref()),
             TextMaxWidth => TrackFieldRef::F32(self.text?.text_max_width.as_deref()),
@@ -338,7 +338,7 @@ impl<'a> TrackFieldsMut<'a> {
             DashOffset => TrackFieldMut::F32(TrackSlotMut::Boxed(
                 &mut self.style.as_mut()?.extras_mut().dash_offset,
             )),
-            Blend => TrackFieldMut::String(TrackSlotMut::Boxed(
+            Blend => TrackFieldMut::BlendMode(TrackSlotMut::Boxed(
                 &mut self.style.as_mut()?.extras_mut().blend,
             )),
             Commands => {

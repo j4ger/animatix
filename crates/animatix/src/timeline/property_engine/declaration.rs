@@ -406,6 +406,36 @@ fn write_track_field(
             duration = has_duration,
             delay = has_delay
         ),
+        TrackFieldMut::BlendMode(mut f) => {
+            use crate::timeline::animation_track::BlendMode;
+            let default = match pv_default {
+                Some(PropertyValue::String(ref d)) => {
+                    BlendMode::from_str_name(d).unwrap_or(BlendMode::Normal)
+                },
+                _ => BlendMode::Normal,
+            };
+            if let PropertyValue::String(ref name) = value {
+                let mode = match BlendMode::from_str_name(name) {
+                    Some(m) => m,
+                    None => {
+                        tracing::warn!(
+                            "unknown blend mode '{name}' (expected a CSS mix-mode name); treating as normal"
+                        );
+                        BlendMode::Normal
+                    },
+                };
+                write_track_slot(
+                    &mut f,
+                    mode,
+                    t_start_ms,
+                    t_end_ms,
+                    easing,
+                    default,
+                    has_duration,
+                    has_delay,
+                );
+            }
+        },
         TrackFieldMut::U32(mut f) => {
             let default = match pv_default {
                 Some(PropertyValue::U32(d)) => d,

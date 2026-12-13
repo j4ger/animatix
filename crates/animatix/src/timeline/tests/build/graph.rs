@@ -545,9 +545,9 @@ plain: Rect, size: (50, 50), color: text.primary, at: (600, 320)
 
     use crate::timeline::TrackAccessor;
     let glow = timeline.world.tracks.get_id("glow").expect("glow track");
-    assert_eq!(timeline.world.style(glow).extras().unwrap().blend.get(0, "normal".to_string()), "screen");
+    assert_eq!(timeline.world.style(glow).extras().unwrap().blend.get(0, crate::timeline::animation_track::BlendMode::Normal), crate::timeline::animation_track::BlendMode::Screen);
     let plain = timeline.world.tracks.get_id("plain").expect("plain track");
-    assert_eq!(timeline.world.style(plain).extras().map_or_else(|| "normal".to_string(), |e| e.blend.get(0, "normal".to_string())), "normal");
+    assert_eq!(timeline.world.style(plain).extras().map_or(crate::timeline::animation_track::BlendMode::Normal, |e| e.blend.get(0, crate::timeline::animation_track::BlendMode::Normal)), crate::timeline::animation_track::BlendMode::Normal);
 }
 
 #[test]

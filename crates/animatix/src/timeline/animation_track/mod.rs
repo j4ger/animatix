@@ -19,5 +19,5 @@ pub use geometry::{
 pub use highlight::HighlightTracks;
 pub(crate) use highlight::TermHighlightStyle;
 pub use shape::ShapeTracks;
-pub use style::{StyleExtras, StyleTracks};
+pub use style::{BlendMode, StyleExtras, StyleTracks};
 pub use text::{TextSpan, TextTracks, apply_split_text_animation};

@@ -7,6 +7,124 @@ use crate::timeline::property_track::PropertyTrack;
 
 use super::track_bundle;
 
+/// CSS compositing blend mode stored directly in [`StyleExtras::blend`] so
+/// per-frame evaluation performs zero string allocations or comparisons.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "kebab-case"))]
+pub enum BlendMode {
+    /// Default source-over compositing (no isolated layer needed).
+    #[default]
+    Normal,
+    /// Multiply blend mode.
+    Multiply,
+    /// Screen blend mode.
+    Screen,
+    /// Overlay blend mode.
+    Overlay,
+    /// Darken blend mode.
+    Darken,
+    /// Lighten blend mode.
+    Lighten,
+    /// Color-dodge blend mode.
+    ColorDodge,
+    /// Color-burn blend mode.
+    ColorBurn,
+    /// Hard-light blend mode.
+    HardLight,
+    /// Soft-light blend mode.
+    SoftLight,
+    /// Difference blend mode.
+    Difference,
+    /// Exclusion blend mode.
+    Exclusion,
+    /// Hue blend mode.
+    Hue,
+    /// Saturation blend mode.
+    Saturation,
+    /// Color blend mode.
+    Color,
+    /// Luminosity blend mode.
+    Luminosity,
+}
+
+impl BlendMode {
+    /// Parse a CSS mix-blend-mode name (empty string maps to [`BlendMode::Normal`]).
+    pub fn from_str_name(name: &str) -> Option<Self> {
+        match name {
+            "" | "normal" => Some(Self::Normal),
+            "multiply" => Some(Self::Multiply),
+            "screen" => Some(Self::Screen),
+            "overlay" => Some(Self::Overlay),
+            "darken" => Some(Self::Darken),
+            "lighten" => Some(Self::Lighten),
+            "color-dodge" => Some(Self::ColorDodge),
+            "color-burn" => Some(Self::ColorBurn),
+            "hard-light" => Some(Self::HardLight),
+            "soft-light" => Some(Self::SoftLight),
+            "difference" => Some(Self::Difference),
+            "exclusion" => Some(Self::Exclusion),
+            "hue" => Some(Self::Hue),
+            "saturation" => Some(Self::Saturation),
+            "color" => Some(Self::Color),
+            "luminosity" => Some(Self::Luminosity),
+            _ => None,
+        }
+    }
+
+    /// Canonical CSS mix-blend-mode name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Multiply => "multiply",
+            Self::Screen => "screen",
+            Self::Overlay => "overlay",
+            Self::Darken => "darken",
+            Self::Lighten => "lighten",
+            Self::ColorDodge => "color-dodge",
+            Self::ColorBurn => "color-burn",
+            Self::HardLight => "hard-light",
+            Self::SoftLight => "soft-light",
+            Self::Difference => "difference",
+            Self::Exclusion => "exclusion",
+            Self::Hue => "hue",
+            Self::Saturation => "saturation",
+            Self::Color => "color",
+            Self::Luminosity => "luminosity",
+        }
+    }
+
+    /// Convert to `peniko::Mix`, returning `None` for [`BlendMode::Normal`]
+    /// (source-over default requires no compositing layer).
+    pub const fn to_peniko_mix(self) -> Option<peniko::Mix> {
+        match self {
+            Self::Normal => None,
+            Self::Multiply => Some(peniko::Mix::Multiply),
+            Self::Screen => Some(peniko::Mix::Screen),
+            Self::Overlay => Some(peniko::Mix::Overlay),
+            Self::Darken => Some(peniko::Mix::Darken),
+            Self::Lighten => Some(peniko::Mix::Lighten),
+            Self::ColorDodge => Some(peniko::Mix::ColorDodge),
+            Self::ColorBurn => Some(peniko::Mix::ColorBurn),
+            Self::HardLight => Some(peniko::Mix::HardLight),
+            Self::SoftLight => Some(peniko::Mix::SoftLight),
+            Self::Difference => Some(peniko::Mix::Difference),
+            Self::Exclusion => Some(peniko::Mix::Exclusion),
+            Self::Hue => Some(peniko::Mix::Hue),
+            Self::Saturation => Some(peniko::Mix::Saturation),
+            Self::Color => Some(peniko::Mix::Color),
+            Self::Luminosity => Some(peniko::Mix::Luminosity),
+        }
+    }
+}
+
+impl std::fmt::Display for BlendMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 // StyleTracks sub-struct
 
 /// Sub-struct holding all style-related property tracks.
@@ -50,7 +168,7 @@ pub struct StyleExtras {
     /// Phase offset into the dash pattern (animatable: marching ants).
     pub dash_offset: Option<Box<PropertyTrack<f32>>>,
     /// Compositing blend mode for the node's subtree; "normal" = source-over.
-    pub blend: Option<Box<PropertyTrack<String>>>,
+    pub blend: Option<Box<PropertyTrack<BlendMode>>>,
     /// Fill paint that ramps between colors, overriding `color`'s fill.
     pub fill_gradient: Option<Box<PropertyTrack<GradientSpec>>>,
     /// Stroke paint that ramps between colors, overriding `stroke_color`.
