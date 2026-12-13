@@ -1,24 +1,29 @@
 # Components and primitives cheatsheet
 
-Every fact here is local to this skill; no repository import is needed.
+Every component and helper below is bundled locally in `assets/layout-kit.amx`; no repository import is needed.
 
-## Layout components
+## Layout components (`assets/layout-kit.amx`)
 
-These signatures match the shared layout module. `theme.*`, `roles::*`, and palette tokens such as `surface.primary`, `stroke.default`, and `text.primary` are engine tokens. The helpers `unit()`, `content_width()`, and `takeaway_y()` are ordinary functions; a standalone scene either copies them beside the component body or imports a project-local copy of the module.
+`theme.*`, `roles::*`, and palette tokens (`surface.primary`, `stroke.default`, `text.primary`, etc.) are engine tokens. The helpers `unit()`, `content_width()`, and `takeaway_y()` (plus internal helpers `tall()`, `soft_entrance()`, and `Panel`) live in `assets/layout-kit.amx`.
 
 | Component | Exact signature | Public interface |
 | --- | --- | --- |
 | `MetricCard` | `MetricCard(label: Str, value: Str, detail: Str, width: Num, height: Num, ink: Color = text.primary, raised: Bool = false)` | `pub self.card_label.text as label`; `pub self.card_value.text as value`; `pub self.card_detail.text as detail` |
-| `SceneCaption` | `SceneCaption(text: Str, level: Str = roles::body, plate: Bool = false, placement: Vec2 = (scene_width / 2, takeaway_y()))` | `pub default self.caption.text`; `pub fn enter(motion: Str = "subtle")` |
-| `SequenceTile` | `SequenceTile(value: Str, extent: Vec2, face: Color = surface.primary)` | `pub default self.digit.text as value`; `pub self.tile.color as face` |
+| `SceneCaption` | `SceneCaption(text: Str, level: Str = roles::body, plate: Bool = false, placement: Vec2 = (w / 2, takeaway_y()))` | `pub default self.caption.text`; `pub fn enter(motion: Str = "subtle")` |
+| `SequenceTile` | `SequenceTile(value: Str, extent: Vec2, fill: Color = surface.primary)` | `pub default self.digit.text as value`; `pub self.tile.color as face` |
 | `CaptionPlate` | `CaptionPlate(text: Str, level: Str = roles::body, width: Num = content_width())` | `pub default self.label.text` |
 | `SignalLane` | `SignalLane(extent: Vec2, domain: Vec2, span: Vec2)` | Contains `graph: Graph` with a `@slot`; no public exports |
 
 Use a layout component only when it removes work. Instance placement, scale, and ordinary size properties stay on the caller. `SignalLane` expects plotted children inside its slot.
 
-### Using a layout component standalone
+### Using `assets/layout-kit.amx` standalone
 
-Copy the component body and every helper it references into the scene file, or place them in a local module next to the scene and import that local file. Keep the original parameter order and defaults so callers can still bind positionally or by name. Do not reach outside the skill directory.
+Copy the needed component body and its helpers from `assets/layout-kit.amx` into your scene file, or copy `assets/layout-kit.amx` beside your scene and import it locally. Keep original parameter order and defaults so callers can still bind positionally or by name.
+
+### Theme accent hues (`editorial-dark` / `editorial-light`)
+
+- **`accent.primary` and `accent.info` are both sky-blue hues** (nearly identical in `editorial-dark` and close blues in light themes). Do not use them to distinguish two competing series or states.
+- For distinct categorical or semantic hues, pair `accent.primary` (blue) with `accent.secondary` (violet), `accent.success` (mint/green), `accent.warning` (amber/gold), or `accent.danger` (coral/red).
 
 ## Core primitives
 
@@ -58,13 +63,9 @@ Copy the component body and every helper it references into the scene file, or p
 
 Icons use a 24×24 grid with its origin at the top left and are not auto-centered. To display one at `size` pixels, set `scale: size / 24`. Aligning an icon's center with a text center takes half its displayed grid height. Trace it on with `draw_in`.
 
-## Exports, assignment, and visibility
+## Component exports and attachment points
 
-- `pub self.<child>.<prop> as <alias>` exposes a child's property or named point on the component instance. Callers use `instance.<alias>`.
-- `pub default self.<child>.<prop> [as <alias>]` makes that child property the component's direct-assignment target, so `caption = "Next"` or `tile[0] = "9"` works while the named form still works.
-- Attachment points are named edges and centers such as `actor.left`, `actor.right`, `actor.top`, `actor.bottom`, `actor.center`, and nested forms such as `metric.card_label.right`.
-- Use the two-section skeleton: delayed entrants before the first keyframe (seeded hidden, no `opacity: 0` needed) and first-frame-visible actors inside `#0s`. An entrance (`fade_in`, `wipe_in`, `draw_in`, `reveal_in`) or an explicit `opacity` reveals a hidden actor; an actor declared inside a keyframe is visible immediately.
-- An explicit `opacity: 0` is a seed that an entrance lifts to 1.0; other authored opacities are where the actor settles.
-- Multi-target calls take an actor list: `fade_in({a, b}) [0.5s]`; a user timeline function whose first parameter is `Actor` auto-lifts the same way (`soft_entrance({a, b}) [delay: 60ms]`). Animate a variable track with `let phase = 0` then `phase += pi [6s, in_out]`; use compound property assignments (`dot.at += (80, 0) [0.6s]`, `card.scale *= 1.15 [0.3s]`) outside `always`.
-- Round-trip with `[0.4s, out, yoyo]` or `[0.5s, out, hold: 0.1s, yoyo]` (`dur` is the full trip; only continuously interpolatable properties and variable tracks). Broadcast keyframe assignments with `arr[*].opacity = 1 [0.4s]` or `arr[0..=3].opacity = 0.25` (inclusive `..=`).
-- `with_alpha(color, 0)` replaces a color's alpha while keeping its RGB; prefer it over rebuilding an `rgba(...)` tuple.
+- `pub self.<child>.<prop> as <alias>` exposes a child's property or named point on the component instance; callers use `instance.<alias>`.
+- `pub default self.<child>.<prop> [as <alias>]` sets the component's direct-assignment target (`caption = "Next"`, `tile[0] = "9"`) while keeping the named form.
+- Named attachment points include `actor.left`, `actor.right`, `actor.top`, `actor.bottom`, `actor.center`, and nested forms such as `metric.card_label.right`.
+- For visibility, timing, multi-target shorthands, variable tracks, broadcasts, and `with_alpha`, see `references/engine-essentials.md`.

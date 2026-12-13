@@ -22,7 +22,7 @@ The only intended `{...}` syntax in `Math` is `@term{...}`. Term names are uniqu
 eq: Math, text: "f'(x) = @limit{lim_(h->0)} frac(f(x + h) - f(x), h)",
   at: (450, 260), font_size: 44
 #0.8s
-highlight(target: eq, term: "limit", color: accent.primary, duration: 500ms)
+highlight(target: eq, term: "limit", color: accent.primary) [500ms]
 ```
 
 Without the term wrapper, the complete formula is:

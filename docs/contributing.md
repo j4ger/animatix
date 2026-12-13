@@ -28,10 +28,10 @@ run `direnv allow`. The file is ignored so personal shell customizations stay lo
 From this shell, use the CLI to inspect and review a scene:
 
 ```sh
-cargo run --bin animatix -- ast web/content/scenes/first-move.amx --compact
 cargo run --bin animatix -- check web/content/scenes/first-move.amx
-cargo run --bin animatix -- render web/content/scenes/first-move.amx --loop
-cargo run --bin animatix -- render image web/content/scenes/first-move.amx --time 1.5 --output frame.png
+cargo run --bin animatix -- storyboard web/content/scenes/first-move.amx -o storyboard.png
+cargo run --bin animatix -- render web/content/scenes/first-move.amx --time 1.5 -o frame.png
+cargo run --bin animatix -- render web/content/scenes/first-move.amx -o demo.gif
 ```
 
 ### Downloaded builds
@@ -153,12 +153,12 @@ CLI and GUI builds do **not** enable video by default. Enable it explicitly:
 ```sh
 cargo build -p animatix-cli -p animatix-gui --features video
 cargo run -p animatix-cli --features video -- render video web/content/scenes/first-move.amx --fps 30 --output demo.mp4
-cargo run -p animatix-cli --features video -- render gif web/content/scenes/first-move.amx --fps 15 --output demo.gif
+cargo run -p animatix-cli -- render gif web/content/scenes/first-move.amx --fps 15 --output demo.gif
 ```
 
-Run these inside `nix develop`: its `bindgenHook` generates bindings from the
-matching FFmpeg headers. PNG/WebP export does not require `video`;
-MP4/WebM/MOV/GIF does. See the CLI's `--help` for individual export options.
+Run video builds inside `nix develop`: its `bindgenHook` generates bindings from the
+matching FFmpeg headers. PNG/WebP/GIF export does not require `video`;
+MP4/WebM/MOV does. See the CLI's `--help` for individual export options.
 
 ### Incremental chapter export
 

@@ -14,10 +14,12 @@ Use this for confusing intermediate states, concurrency, event-to-narration timi
 
 Do not treat an internal model verdict as either human approval. The reviewer does not take over narration, storyboard authoring, or production.
 
-## First-look check
+## First-look check (canonical blind review protocol)
 
-Choose a viewer who has not seen the brief, script or storyboard. Start a fresh session for a model reviewer. Give the viewer only the rendered clip or the relevant frames in order, and one neutral question such as “What changed between these moments?” Use neutral filenames. Keep the scene card, expected answer and review notes with the author.
+Choose a viewer who has not seen the brief, script, `.amx` source, or storyboard. Start a fresh session for an isolated multimodal model reviewer. Give the viewer only the rendered clip or the relevant PNG frames in order, using neutral filenames, and one neutral comprehension question such as “What changed between these moments?” Keep the scene card, expected answer, and review notes with the author.
 
-When testing what the picture alone communicates, keep on-diagram labels and hide external narration and captions for that pass. Record the viewer's answer before comparing it with the intended inference. If a viewer attributes a change to a different subject, check where the rendered change actually occurs and whether its placement makes the association clear. Recheck normal delivery with narration and captions restored.
+When testing what the picture alone communicates, keep on-diagram labels and hide external narration and captions for that pass. Record the viewer's answer before comparing it with the intended inference. A reader unable to answer is not evidence of a different state. If a viewer attributes a change to a different subject, check where the rendered change actually occurs and whether its placement makes the association clear. Recheck normal delivery with narration and captions restored.
 
 For a disputed reading window, check whether the lead-in already gives away the answer. When it does, a correct answer tests the whole sequence. To isolate the hold, use a question whose deciding detail first appears there. Keep the lead-in, sound and following beat the same across cuts. Give each new viewer one version at normal speed and ask what they saw. Record a response from a still or a replay separately.
+
+**Fallback:** If the runtime cannot spawn an isolated multimodal reviewer, do not self-grade as passed; report `blind review pass: skipped (no isolated multimodal reviewer)`.

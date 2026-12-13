@@ -76,13 +76,13 @@ Use `$animatix-explainer` to draft and storyboard a complete explanation.
 The explainer stops for separate approval of the text and of the storyboard
 before production.
 
-Start with the normal [visual checks](docs/audit.md). For a fragile timing claim,
-the optional frame-evidence helper plans frames with Python 3. Capture and
-verification use Pillow to decode the PNGs. Capture also requires a compatible
-renderer adapter supplied by the caller.
-For a frame-boundary claim, verify the resulting frames at the delivery rate
-against the actual renderer or decoded export. A CLI still sampled by seconds
-is a preview, not proof of what appears in the final video.
+Start with the normal [visual checks](docs/audit.md). For a fragile timing or
+frame-boundary claim, use the built-in frame verifier:
+`animatix audit <scene.amx> --verify-frames <plan.json> --run-dir <dir> --brief`,
+which plans exact rational frame times at the delivery frame rate, captures the
+selected frames, and writes a tamper-evident receipt binding the plan, scene
+inputs, and PNG bytes. A CLI still sampled by seconds is a preview, not proof
+of what appears in the final video.
 
 ---
 
