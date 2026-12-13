@@ -81,7 +81,10 @@ fn polyline_segments(value: Value) -> Result<Segments, String> {
         if !p.iter().all(|v| v.is_finite()) {
             return Err("Model points must contain finite Vec3 values".into());
         }
-        if pts.last().is_none_or(|last| { let d = sub(*last, p); dot(d, d) > 1.0e-18 }) {
+        if pts.last().is_none_or(|last| {
+            let d = sub(*last, p);
+            dot(d, d) > 1.0e-18
+        }) {
             pts.push(p);
         }
     }
@@ -145,7 +148,11 @@ impl ModelPath {
                 initial: source(property("func")?.ok_or("A model PlotCurve requires func")?)?,
                 transitions: vec![],
                 domain: DEFAULT_PARAMETER_DOMAIN,
-                tolerance: if role == SpatialRole::Tube { 0.015 } else { 0.5 },
+                tolerance: if role == SpatialRole::Tube {
+                    0.015
+                } else {
+                    0.5
+                },
                 max_depth: if role == SpatialRole::Tube { 6 } else { 5 },
                 strict: role == SpatialRole::Tube,
                 samples: RefCell::new(None),

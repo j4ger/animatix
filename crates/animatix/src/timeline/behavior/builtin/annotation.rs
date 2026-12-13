@@ -6,7 +6,8 @@ use peniko::Color;
 
 use crate::primitives::build_arrow_path;
 use crate::primitives::connector::{
-    build_connector_path, build_curved_connector_path, resolve_connector_endpoint_local, route_connector,
+    build_connector_path, build_curved_connector_path, resolve_connector_endpoint_local,
+    route_connector,
 };
 use crate::primitives::evaluate_text_paths_with_content;
 use crate::primitives::{EvaluateCtx, RenderCommand, TextCompileCtx, sample_shape_style};
@@ -110,18 +111,12 @@ pub fn evaluate_callout(
         },
         |label| !label.is_empty(),
     );
-    let override_label_at = ctx
-        .overrides
-        .and_then(|overrides| match overrides.get("label_at") {
-            Some(Value::Vec2(la)) => Some([la[0] as f32, la[1] as f32]),
-            _ => None,
-        });
-    let explicit_label_at = override_label_at.or_else(|| {
-        geometry
-            .label_at
-            .as_ref()
-            .map(|track| track.evaluate(ctx.time_ms))
+    let override_label_at = ctx.overrides.and_then(|overrides| match overrides.get("label_at") {
+        Some(Value::Vec2(la)) => Some([la[0] as f32, la[1] as f32]),
+        _ => None,
     });
+    let explicit_label_at = override_label_at
+        .or_else(|| geometry.label_at.as_ref().map(|track| track.evaluate(ctx.time_ms)));
 
     if has_label {
         if let Some(text_ctx) = text_ctx {

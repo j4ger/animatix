@@ -279,7 +279,9 @@ fn list_reverse(args: &[Value]) -> Result<Value, EvalError> {
 
 fn arc_lengths(args: &[Value]) -> Result<Value, EvalError> {
     let [Value::List(items)] = args else {
-        return Err(EvalError::TypeMismatch("arc_lengths expects a list of Vec2 or Vec3 points".into()));
+        return Err(EvalError::TypeMismatch(
+            "arc_lengths expects a list of Vec2 or Vec3 points".into(),
+        ));
     };
     if items.is_empty() {
         return Ok(Value::List(Arc::from([])));
@@ -289,7 +291,9 @@ fn arc_lengths(args: &[Value]) -> Result<Value, EvalError> {
     let mut total = 0.0f64;
     for pair in items.windows(2) {
         let seg = match (&pair[0], &pair[1]) {
-            (Value::Vec2(a), Value::Vec2(b)) => ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt(),
+            (Value::Vec2(a), Value::Vec2(b)) => {
+                ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt()
+            },
             (Value::Vec3(a), Value::Vec3(b)) => {
                 ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()
             },

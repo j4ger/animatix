@@ -335,7 +335,10 @@ pub fn route_connector(
         ConnectorRouting::Curved => {
             let dist = (to[0] - from[0]).hypot(to[1] - from[1]);
             let handle = (dist * 0.4).clamp(margin * 1.5, 220.0);
-            let c1 = [from[0] + norm_from[0] * handle, from[1] + norm_from[1] * handle];
+            let c1 = [
+                from[0] + norm_from[0] * handle,
+                from[1] + norm_from[1] * handle,
+            ];
             let c2 = [to[0] + norm_to[0] * handle, to[1] + norm_to[1] * handle];
             vec![from, c1, c2, to]
         },
@@ -355,7 +358,10 @@ pub fn build_curved_connector_path(
 ) -> (kurbo::BezPath, Option<kurbo::BezPath>) {
     let dist = (to[0] - from[0]).hypot(to[1] - from[1]);
     let handle = (dist * 0.4).clamp(margin * 1.5, 220.0);
-    let c1 = [from[0] + norm_from[0] * handle, from[1] + norm_from[1] * handle];
+    let c1 = [
+        from[0] + norm_from[0] * handle,
+        from[1] + norm_from[1] * handle,
+    ];
     let c2 = [to[0] + norm_to[0] * handle, to[1] + norm_to[1] * handle];
 
     let mut tangent_x = to[0] - c2[0];
@@ -377,8 +383,14 @@ pub fn build_curved_connector_path(
         let py = ux;
         let mut arrow = kurbo::BezPath::new();
         arrow.move_to(kurbo::Point::new(to[0] as f64, to[1] as f64));
-        arrow.line_to(kurbo::Point::new((base_x + px * half_w) as f64, (base_y + py * half_w) as f64));
-        arrow.line_to(kurbo::Point::new((base_x - px * half_w) as f64, (base_y - py * half_w) as f64));
+        arrow.line_to(kurbo::Point::new(
+            (base_x + px * half_w) as f64,
+            (base_y + py * half_w) as f64,
+        ));
+        arrow.line_to(kurbo::Point::new(
+            (base_x - px * half_w) as f64,
+            (base_y - py * half_w) as f64,
+        ));
         arrow.close_path();
         ([base_x, base_y], Some(arrow))
     } else {

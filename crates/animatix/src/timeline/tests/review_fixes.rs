@@ -57,7 +57,12 @@ note: Callout, target: a, label: "A", dash_pattern: {6, 3}, dash_offset: 2, stro
     let errors: Vec<_> = diags.iter().filter(|d| d.is_error()).collect();
     assert!(errors.is_empty(), "unexpected errors: {errors:?}");
 
-    let program = timeline.evaluate_program_with_debug(0.0, SceneDimensions::default(), DebugRenderOptions::default(), &mut None);
+    let program = timeline.evaluate_program_with_debug(
+        0.0,
+        SceneDimensions::default(),
+        DebugRenderOptions::default(),
+        &mut None,
+    );
     let link_item = program.items.iter().find(|i| i.label == "link").expect("link item");
     let link_paths: Vec<_> = link_item
         .commands
@@ -142,7 +147,10 @@ fn counter_aligns_comma_to_digit_baseline_and_preserves_affix_space() {
         .iter()
         .map(|p| p.bounds.y1)
         .fold(f64::NEG_INFINITY, f64::max);
-    let comma_max_y = pre_spaced.data.comma.0
+    let comma_max_y = pre_spaced
+        .data
+        .comma
+        .0
         .iter()
         .map(|p| p.bounds.y1)
         .fold(f64::NEG_INFINITY, f64::max);
@@ -213,7 +221,11 @@ arc: Connector, from: a, to: b, routing: "curved", stroke_color: #ffffff
         .collect();
     assert_eq!(paths.len(), 2, "expected curved shaft + arrowhead");
     assert!(
-        paths[0].path.elements().iter().any(|el| matches!(el, kurbo::PathEl::CurveTo(..))),
+        paths[0]
+            .path
+            .elements()
+            .iter()
+            .any(|el| matches!(el, kurbo::PathEl::CurveTo(..))),
         "curved connector shaft must emit a cubic Bézier CurveTo segment"
     );
 }
@@ -292,46 +304,62 @@ stage.orbit.pattern_phase = 2.0 [1s]
                 crate::scene::Draw::Backdrop(b) => stack.push(&b.children),
                 crate::scene::Draw::Spatial { layer, .. } => {
                     for patch in &layer.patches {
-                if let crate::scene::SpatialShape::Mesh { material, data, .. } = &patch.shape {
-                    if material.pattern == crate::scene::SpatialPattern::Trail {
-                        assert!(
-                            (material.pattern_phase - 1.0).abs() < 0.05,
-                            "expected pattern_phase ~1.0 at t=0.5s, got {}",
-                            material.pattern_phase
-                        );
-                        // First ring is at u=0 (narrow tail), last ring before caps is at u=1 (wide head)
-                        let sides = 16;
-                        let ring_count = (data.vertices.len() - 2) / sides;
-                        let first_ring = &data.vertices[..sides];
-                        let last_ring = &data.vertices[(ring_count - 1) * sides..ring_count * sides];
-                        let ring_radius = |ring: &[[f64; 3]]| -> f64 {
-                            let cy = ring.iter().map(|v| v[1]).sum::<f64>() / ring.len() as f64;
-                            let cz = ring.iter().map(|v| v[2]).sum::<f64>() / ring.len() as f64;
-                            ring.iter()
-                                .map(|v| ((v[1] - cy).powi(2) + (v[2] - cz).powi(2)).sqrt())
-                                .sum::<f64>()
-                                / ring.len() as f64
-                        };
-                        let r_start = ring_radius(first_ring);
-                        let r_end = ring_radius(last_ring);
-                        assert!(
-                            r_start < r_end * 0.4,
-                            "taper=0.9 should narrow start ring vs end ring: r_start={r_start:.3}, r_end={r_end:.3}"
-                        );
-                        saw_tapered_tube = true;
-                    }
-                    if material.pattern == crate::scene::SpatialPattern::Grid {
-                        let uvs = data.uv.as_ref().expect("SurfacePlot should emit normalized UVs");
-                        assert_eq!(uvs.len(), data.vertices.len());
-                        let min_u = uvs.iter().map(|u| u[0]).fold(f32::INFINITY, f32::min);
-                        let max_u = uvs.iter().map(|u| u[0]).fold(f32::NEG_INFINITY, f32::max);
-                        let min_v = uvs.iter().map(|u| u[1]).fold(f32::INFINITY, f32::min);
-                        let max_v = uvs.iter().map(|u| u[1]).fold(f32::NEG_INFINITY, f32::max);
-                        assert!(min_u.abs() < 1e-4 && (max_u - 1.0).abs() < 1e-4, "u range: {min_u}..{max_u}");
-                        assert!(min_v.abs() < 1e-4 && (max_v - 1.0).abs() < 1e-4, "v range: {min_v}..{max_v}");
-                        saw_surface_uv = true;
-                    }
-                }
+                        if let crate::scene::SpatialShape::Mesh { material, data, .. } =
+                            &patch.shape
+                        {
+                            if material.pattern == crate::scene::SpatialPattern::Trail {
+                                assert!(
+                                    (material.pattern_phase - 1.0).abs() < 0.05,
+                                    "expected pattern_phase ~1.0 at t=0.5s, got {}",
+                                    material.pattern_phase
+                                );
+                                // First ring is at u=0 (narrow tail), last ring before caps is at u=1 (wide head)
+                                let sides = 16;
+                                let ring_count = (data.vertices.len() - 2) / sides;
+                                let first_ring = &data.vertices[..sides];
+                                let last_ring =
+                                    &data.vertices[(ring_count - 1) * sides..ring_count * sides];
+                                let ring_radius = |ring: &[[f64; 3]]| -> f64 {
+                                    let cy =
+                                        ring.iter().map(|v| v[1]).sum::<f64>() / ring.len() as f64;
+                                    let cz =
+                                        ring.iter().map(|v| v[2]).sum::<f64>() / ring.len() as f64;
+                                    ring.iter()
+                                        .map(|v| ((v[1] - cy).powi(2) + (v[2] - cz).powi(2)).sqrt())
+                                        .sum::<f64>()
+                                        / ring.len() as f64
+                                };
+                                let r_start = ring_radius(first_ring);
+                                let r_end = ring_radius(last_ring);
+                                assert!(
+                                    r_start < r_end * 0.4,
+                                    "taper=0.9 should narrow start ring vs end ring: r_start={r_start:.3}, r_end={r_end:.3}"
+                                );
+                                saw_tapered_tube = true;
+                            }
+                            if material.pattern == crate::scene::SpatialPattern::Grid {
+                                let uvs = data
+                                    .uv
+                                    .as_ref()
+                                    .expect("SurfacePlot should emit normalized UVs");
+                                assert_eq!(uvs.len(), data.vertices.len());
+                                let min_u = uvs.iter().map(|u| u[0]).fold(f32::INFINITY, f32::min);
+                                let max_u =
+                                    uvs.iter().map(|u| u[0]).fold(f32::NEG_INFINITY, f32::max);
+                                let min_v = uvs.iter().map(|u| u[1]).fold(f32::INFINITY, f32::min);
+                                let max_v =
+                                    uvs.iter().map(|u| u[1]).fold(f32::NEG_INFINITY, f32::max);
+                                assert!(
+                                    min_u.abs() < 1e-4 && (max_u - 1.0).abs() < 1e-4,
+                                    "u range: {min_u}..{max_u}"
+                                );
+                                assert!(
+                                    min_v.abs() < 1e-4 && (max_v - 1.0).abs() < 1e-4,
+                                    "v range: {min_v}..{max_v}"
+                                );
+                                saw_surface_uv = true;
+                            }
+                        }
                     }
                 },
                 _ => {},
@@ -386,20 +414,47 @@ stage.planet.roughness = 0.90 [0.2s]
         out
     };
 
-    let planet_id = report.output.world().get_id("stage.planet").or_else(|| report.output.world().get_id("planet")).expect("planet");
-    let proj = report.output.world().geometry(planet_id).projection.as_ref().expect("planet projection");
-    assert_eq!(proj.read("surface_pattern", 1000), Some(crate::timeline::Value::Str("marble".into())));
-    assert_eq!(proj.read("surface_pattern", 3000), Some(crate::timeline::Value::Str("magma".into())));
-    assert_eq!(proj.read("surface_pattern", 5000), Some(crate::timeline::Value::Str("grain".into())));
+    let planet_id = report
+        .output
+        .world()
+        .get_id("stage.planet")
+        .or_else(|| report.output.world().get_id("planet"))
+        .expect("planet");
+    let proj = report
+        .output
+        .world()
+        .geometry(planet_id)
+        .projection
+        .as_ref()
+        .expect("planet projection");
+    assert_eq!(
+        proj.read("surface_pattern", 1000),
+        Some(crate::timeline::Value::Str("marble".into()))
+    );
+    assert_eq!(
+        proj.read("surface_pattern", 3000),
+        Some(crate::timeline::Value::Str("magma".into()))
+    );
+    assert_eq!(
+        proj.read("surface_pattern", 5000),
+        Some(crate::timeline::Value::Str("grain".into()))
+    );
     let p1 = patterns_at(1.0);
     assert!(p1.contains(&crate::scene::SpatialPattern::Star));
     assert!(p1.contains(&crate::scene::SpatialPattern::Marble));
 
     let p3 = patterns_at(3.0);
     let p5 = patterns_at(5.0);
-    assert!(p3.contains(&crate::scene::SpatialPattern::Magma), "p1={p1:?} p3={p3:?} p5={p5:?} diags={:?}", report.diagnostics);
+    assert!(
+        p3.contains(&crate::scene::SpatialPattern::Magma),
+        "p1={p1:?} p3={p3:?} p5={p5:?} diags={:?}",
+        report.diagnostics
+    );
 
-    assert!(p5.contains(&crate::scene::SpatialPattern::Grain), "p1={p1:?} p3={p3:?} p5={p5:?}");
+    assert!(
+        p5.contains(&crate::scene::SpatialPattern::Grain),
+        "p1={p1:?} p3={p3:?} p5={p5:?}"
+    );
 }
 
 #[test]
@@ -426,7 +481,14 @@ fn vector_math_unary_neg_polymorphic_lerp_list_push_and_arc_lengths() {
     "#;
     let timeline = build_timeline(source);
     let out_id = timeline.get_entity_id("out").expect("out entity");
-    let rendered = timeline.world.text(out_id).expect("text tracks").text_content.as_ref().expect("text_content").evaluate(0);
+    let rendered = timeline
+        .world
+        .text(out_id)
+        .expect("text tracks")
+        .text_content
+        .as_ref()
+        .expect("text_content")
+        .evaluate(0);
     assert_eq!(rendered, "-1,25,1,5,5,0.6,4,0.5,1");
 }
 

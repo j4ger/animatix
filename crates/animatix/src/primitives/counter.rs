@@ -268,8 +268,7 @@ fn compile_counter_symbol(
     };
     let compiled = crate::renderer::text::compile_text_cached(&request, font_ctx)?;
     let ink_width = compiled.half_size[0] * 2.0;
-    let total_width =
-        ink_width + (leading_spaces + trailing_spaces) as f32 * space_width;
+    let total_width = ink_width + (leading_spaces + trailing_spaces) as f32 * space_width;
     let dx = (leading_spaces as f32 - trailing_spaces as f32) * space_width * 0.5;
     let dy = digit_baseline_offset - compiled.baseline_offset;
     let paths = if dx.abs() > 1e-4 || dy.abs() > 1e-4 {

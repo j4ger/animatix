@@ -1,5 +1,8 @@
 //! Circular sweeps along sampled model-space curves.
-use std::{cell::RefCell, sync::{Arc, LazyLock}};
+use std::{
+    cell::RefCell,
+    sync::{Arc, LazyLock},
+};
 
 use super::{
     Easing, Environment, Value,
@@ -104,7 +107,11 @@ impl Tube {
             return Err("Tube stroke_progress must be finite".into());
         }
         let progress = progress.clamp(0., 1.);
-        let taper = if taper.is_finite() { taper.clamp(0., 1.) } else { 0. };
+        let taper = if taper.is_finite() {
+            taper.clamp(0., 1.)
+        } else {
+            0.
+        };
         if let Some(cached) = &*self.cached_mesh.borrow()
             && Arc::ptr_eq(&cached.segments, &segments)
             && cached.radius == radius
@@ -114,9 +121,9 @@ impl Tube {
             return Ok(Arc::clone(&cached.mesh));
         }
         let mut basis = self.basis.borrow_mut();
-        let reused = basis
-            .as_ref()
-            .is_some_and(|old| Arc::ptr_eq(&old.segments, &segments) && old.radius == radius && old.taper == taper);
+        let reused = basis.as_ref().is_some_and(|old| {
+            Arc::ptr_eq(&old.segments, &segments) && old.radius == radius && old.taper == taper
+        });
         if !reused {
             *basis = Some(SweepBasis::new(segments.clone(), radius, taper)?);
         }
@@ -340,11 +347,13 @@ impl SweepBasis {
             self.points[..unchanged].iter().zip(&full.frames[..unchanged]).enumerate()
         {
             let u = i as f64 / denom;
-            let ring_r = self.radius * ((1.0 - self.taper) + self.taper * (0.14 + 0.96 * u.powf(0.75)));
+            let ring_r =
+                self.radius * ((1.0 - self.taper) + self.taper * (0.14 + 0.96 * u.powf(0.75)));
             frame.ring_vertices_only(center, ring_r, &mut vertices);
         }
         let u_pen = (end_index - 1) as f64 / denom;
-        let r_pen = self.radius * ((1.0 - self.taper) + self.taper * (0.14 + 0.96 * u_pen.powf(0.75)));
+        let r_pen =
+            self.radius * ((1.0 - self.taper) + self.taper * (0.14 + 0.96 * u_pen.powf(0.75)));
         penultimate.ring(preceding, r_pen, &mut vertices, &mut normals);
         let r_end = self.radius * ((1.0 - self.taper) + self.taper * (0.14 + 0.96));
         end.ring(tip, r_end, &mut vertices, &mut normals);
@@ -570,8 +579,10 @@ mod tests {
         let full = cached.mesh(1., false).unwrap();
         for progress in [0.9, 0.23, 0.67, 0.9] {
             let got = cached.mesh(progress, true).unwrap();
-            let fresh =
-                SweepBasis::new(segments.clone(), 2., 0.0).unwrap().mesh(progress, false).unwrap();
+            let fresh = SweepBasis::new(segments.clone(), 2., 0.0)
+                .unwrap()
+                .mesh(progress, false)
+                .unwrap();
             assert_eq!(got.as_ref(), fresh.as_ref());
             let prefix = got.prefix.as_ref().unwrap();
             assert!(Arc::ptr_eq(&prefix.data, &full));
