@@ -14,9 +14,17 @@ fn check(root: &Path, args: &[&str]) -> Output {
 }
 
 fn json(output: &Output) -> serde_json::Value {
-    serde_json::from_slice(&output.stdout).unwrap_or_else(|_| {
-        panic!("stdout was not JSON: {}", String::from_utf8_lossy(&output.stdout))
-    })
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(
+        stdout.trim().lines().count(),
+        1,
+        "check JSON must be compact single-line: {stdout}"
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|_| panic!("stdout was not JSON: {stdout}"));
+    assert_eq!(report["schema_version"], 1, "{report}");
+    assert_eq!(report["kind"], "check", "{report}");
+    report
 }
 
 const DUPLICATE_LABELS: &str = "\

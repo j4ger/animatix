@@ -969,6 +969,7 @@ fn test_brief_json_filters_info_explained_and_redundant_unless_waived() {
     let report = crate::review::report::AuditReport {
         input: "demo.amx".into(),
         kind: "audit",
+        fail_on: crate::review::types::FailOn::Error,
         target: TargetFacts {
             camera_shots: Vec::new(),
             kind: TargetKind::SingleScene,
@@ -1081,6 +1082,7 @@ fn explain_figure_audit_report() -> crate::review::report::AuditReport {
         update_budget: false,
         storyboard: None,
         run_dir: Some(run_dir.path().to_path_buf()),
+        no_run_dir: false,
         verify_frames: None,
     };
     let mut report = crate::review::run_review(

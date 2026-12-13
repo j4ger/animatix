@@ -13,7 +13,7 @@ pub struct DoctorArgs {
     pub format: OutputFormat,
 }
 
-/// Run the doctor and return whether every check passed.
+/// Run the doctor and return whether every required check passed.
 pub fn run(args: DoctorArgs) -> bool {
     let report = doctor_report();
     match args.format {
@@ -25,10 +25,12 @@ pub fn run(args: DoctorArgs) -> bool {
 
 fn print_text(report: &DoctorReport) {
     for check in &report.checks {
-        match (&check.ok, &check.detail) {
-            (true, _) => println!("OK      {}", check.name),
-            (false, Some(detail)) => println!("MISSING {}: {detail}", check.name),
-            (false, None) => println!("MISSING {}", check.name),
+        match (check.ok, check.optional, &check.detail) {
+            (true, _, _) => println!("OK      {}", check.name),
+            (false, true, Some(detail)) => println!("SKIP    {}: {detail}", check.name),
+            (false, true, None) => println!("SKIP    {}", check.name),
+            (false, false, Some(detail)) => println!("MISSING {}: {detail}", check.name),
+            (false, false, None) => println!("MISSING {}", check.name),
         }
     }
     println!(
@@ -64,6 +66,7 @@ fn check_json(check: &DoctorCheck) -> serde_json::Value {
         "id": check.id,
         "name": check.name,
         "ok": check.ok,
+        "optional": check.optional,
         "detail": check.detail,
     })
 }
@@ -86,6 +89,7 @@ mod tests {
                 id: "gpu",
                 name: "GPU preview and rendering",
                 ok: false,
+                optional: false,
                 detail: Some("no adapter".to_string()),
             }],
         };
@@ -97,6 +101,7 @@ mod tests {
         assert_eq!(value["environment"]["video_feature"], true);
         assert_eq!(value["checks"][0]["id"], "gpu");
         assert_eq!(value["checks"][0]["ok"], false);
+        assert_eq!(value["checks"][0]["optional"], false);
         assert_eq!(value["checks"][0]["detail"], "no adapter");
     }
 }

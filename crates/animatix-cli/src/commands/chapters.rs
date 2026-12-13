@@ -264,17 +264,18 @@ pub fn run_incremental(
         )?)
     };
     assemble(&cache, &output, &plan, &parts, audio_path.as_deref(), &mut inputs)?;
-    println!("Wrote {}", output.display());
+    tracing::info!("Wrote {}", output.display());
     Ok(())
 }
 
 pub fn run_audio(
     input: &Path,
+    defines: &[(String, String)],
     duration: Option<f64>,
     output: &Path,
     extensions: &CliExtensions,
 ) -> Result<(), String> {
-    let (target, _) = load(input, extensions, &[])?;
+    let (target, _) = load(input, extensions, defines)?;
     let duration =
         encode::export_duration_s(target.duration_s(), encode::DEFAULT_HOLD_SECONDS, duration);
     encode::render_mixed_audio(&scheduled_audio(&target), f64::from(duration), output, |warning| {
