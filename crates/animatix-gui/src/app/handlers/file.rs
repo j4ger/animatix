@@ -108,8 +108,13 @@ pub(crate) fn apply_loaded_document(
         .publish_rebuild_result(document_store.source.document.last_rebuild_error.is_none());
     let status = opened_status(&document_store.source.document);
     let error = document_store.source.document.last_rebuild_error.clone();
+    let has_build_error =
+        error.is_some() || has_source_load_failure(&document_store.source.document.diagnostics);
     sync_preview_from_document(document_store, preview_store, status, true, true);
     preview_store.preview.error = error;
+    if has_build_error {
+        crate::app::handlers::ui::fallback_to_write_mode_on_build_error(ui_store);
+    }
     ui_store.toasts.push(Toast::info(
         StatusText::message("gui-file-opened", [("path", path.display().to_string())])
             .display(ui_store.view.language)
@@ -456,6 +461,7 @@ pub(crate) fn rebuild_failed(
     preview_store.preview.set_status_error(status);
     preview_store.preview.error = Some(error.to_string());
     preview_store.preview_dirty = true;
+    crate::app::handlers::ui::fallback_to_write_mode_on_build_error(ui_store);
     ui_store.toasts.push(Toast::error(crate::app::i18n::text_for(
         ui_store.view.language,
         "gui-status-rebuild-failed",

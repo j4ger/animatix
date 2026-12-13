@@ -137,6 +137,8 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 | **Warning** | `text.occluded` | 是 | deep |
 | **Warning** | `text.occluded-full` | 否 | deep |
 | **Info** | `text.small-at-display` | 是 | fast |
+| **Info** | `text.low-opacity` | 是 | fast |
+| **Info** | `connector.border-clearance` | 是 | fast |
 | **Info** | `plot.empty-path` | 是 | fast |
 | **Info** | `actor.clipped` | 是 | fast |
 | **Info** | `overlap.undeclared` | 是 | fast |
@@ -150,7 +152,7 @@ animatix audit scene.amx --delta target/review/before.json --evidence target/rev
 
 *动态级别：`actor.clipped` 对文本/Plot 仍为 Warning，其余保持 Info；`text.overflow` 在 `overflow: visible` 时为 Warning，其余 Info；`spatial.clearance` 对 2D caption 覆盖 3D 轮廓（`overlay-silhouette`）为 Warning，3D 实体穿插/共面深度（`solid-penetration` / `coplanar-depth`）保持 Info。任何 finding 被 waiver 命中后都会降为 Info。*
 
-*注意：`actor.opacity-never-positive` / `actor.reveal-missing` / `actor.never-on-frame` 会跳过背景层与 `for` 循环生成的子 actor（label 含 `__`）。*
+*注意：`actor.opacity-never-positive` / `actor.reveal-missing` / `actor.never-on-frame` 会跳过背景层与 `for` 循环生成的子 actor（label 含 `__`）；`actor.opacity-never-positive` 还会跳过 `Graph`/`PlotCurve` 生成的刻度/网格/柱标等内部子 actor。*
 
 *`beat.static-structural` 按平台合并：同一场景内连续等状态采样只报一条，尾部静止的 held frame（嵌入循环的 resting composition）不报；相邻 cue 间 ≤0.3s 的间隙视为刻意节奏。*
 
@@ -219,6 +221,12 @@ badge: Rect, size: (40, 40)
 把每个采样时刻的原版和新版并排渲染。可加 `--scene Cosine` 对齐两份
 多场景文件中的同名章节，此时 `--times` 使用章节内时间。图像以各自的
 原始画布渲染，再按原比例缩放到图块。
+
+### 低不透明度文字与连线边界间距
+
+`audit --candidates` 的 `text.low-opacity` 会标记在连续稳态采样或结尾静止帧中停留在低不透明度区间（`0.01 < opacity < 0.45`）的文本对象，并自动忽略正常的淡入/淡出过渡斜坡。
+
+`connector.border-clearance` 会标记可见的 `Arrow`/`Connector` 显著侵入非祖先、非同栈兄弟图形或面板边界（超过 4px，忽略 1px 端点贴合）的情况，提示为端点增加留白或缩短连线。
 
 ## Known Limitations
 

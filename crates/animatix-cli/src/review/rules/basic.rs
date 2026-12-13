@@ -1,7 +1,10 @@
+use crate::frame_source::Box2;
 use crate::review::facts::{FrameFact, ReviewFacts};
 use crate::review::rule_meta::rule_severity;
 use crate::review::rules::source_line;
+use crate::review::rules::structural::overlap_relation;
 use crate::review::types::{FixHint, Persistence, RenderStatus, RuleIssue};
+use animatix::timeline::ActorCategory;
 use std::collections::BTreeMap;
 
 pub(crate) fn rule_scene_duration(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
@@ -382,5 +385,300 @@ pub(crate) fn rule_beat_static_structural(facts: &ReviewFacts, out: &mut Vec<Rul
             });
         }
         index = end + 1;
+    }
+}
+
+pub(crate) fn rule_text_low_opacity(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
+    const LOW_OPACITY_MIN: f32 = 0.01;
+    const LOW_OPACITY_MAX: f32 = 0.45;
+    const STEADY_EPSILON: f32 = 0.02;
+
+    for actor in facts.actors.iter().filter(|actor| {
+        actor.visual
+            && actor.is_text
+            && !actor.is_non_content
+            && !actor.is_background
+            && !actor.label.contains("__")
+    }) {
+        let mut samples: Vec<(f64, f32, Option<Box2>)> = facts
+            .frames
+            .iter()
+            .filter(|frame| frame.scene == actor.scene && !frame.scene.contains(" -> "))
+            .filter_map(|frame| {
+                let sample = facts.actor_frame(frame, &actor.scene, &actor.label)?;
+                if sample.draw_commands == Some(0) {
+                    return None;
+                }
+                if sample.bounds.is_some() && sample.padded_on_frame_fraction <= 0.0 {
+                    return None;
+                }
+                let opacity = sample.opacity?;
+                Some((frame.time_s, opacity, sample.bounds))
+            })
+            .collect();
+        samples.sort_by(|a, b| a.0.total_cmp(&b.0));
+        if samples.is_empty() {
+            continue;
+        }
+
+        let mut steady_count = 0usize;
+        let mut first_steady: Option<(f64, f32, Option<Box2>)> = None;
+        for pair in samples.windows(2) {
+            let (_, o0, _) = pair[0];
+            let (t1, o1, b1) = pair[1];
+            if o0 > LOW_OPACITY_MIN
+                && o0 < LOW_OPACITY_MAX
+                && o1 > LOW_OPACITY_MIN
+                && o1 < LOW_OPACITY_MAX
+                && (o1 - o0).abs() <= STEADY_EPSILON
+            {
+                steady_count += 1;
+                first_steady.get_or_insert((t1, o1, b1));
+            }
+        }
+
+        let &(last_t, last_o, last_bounds) = samples.last().expect("non-empty samples");
+        let resting_final = last_o > LOW_OPACITY_MIN && last_o < LOW_OPACITY_MAX;
+        let Some((report_time_s, opacity, bounds)) =
+            first_steady.or_else(|| resting_final.then_some((last_t, last_o, last_bounds)))
+        else {
+            continue;
+        };
+
+        out.push(RuleIssue {
+            rule_id: "text.low-opacity",
+            severity: rule_severity("text.low-opacity"),
+            persistence: Persistence::Held,
+            fix_hint: Some(FixHint {
+                kind: "raise_opacity",
+                target: Some(actor.label.clone()),
+                source_line: actor.source_line,
+                snippet: Some(format!(
+                    "// raise `{}` opacity above 0.45 (currently {:.2}) or increase text contrast",
+                    actor.label, opacity
+                )),
+                marker: None,
+                applicability: Some("maybe"),
+            }),
+            waived_by: None,
+            scene: Some(actor.scene.clone()),
+            time_s: Some(report_time_s),
+            actor: Some(actor.label.clone()),
+            source_line: actor.source_line,
+            message: format!(
+                "`{}` rests at low opacity ({:.2}) at {:.2}s, which may reduce legibility.",
+                actor.label, opacity, report_time_s
+            ),
+            evidence: serde_json::json!({
+                "opacity": opacity,
+                "threshold": LOW_OPACITY_MAX,
+                "steady_samples": steady_count,
+                "resting_final": resting_final,
+                "bounds": bounds.map(Box2::coordinates),
+            }),
+            suggestion: "Raise the text opacity (e.g. >= 0.6) or increase contrast against the                          background so resting labels stay legible."
+                .to_string(),
+            baseline_state: None,
+        });
+    }
+}
+
+fn connector_border_intrusion(conn_bounds: Box2, other_bounds: Box2) -> Option<(f64, f64, f64)> {
+    const MIN_INTRUSION_PX: f64 = 4.0;
+    const MIN_TARGET_EXTENT_PX: f64 = 8.0;
+
+    let other_w = (other_bounds.x1 - other_bounds.x0).max(0.0);
+    let other_h = (other_bounds.y1 - other_bounds.y0).max(0.0);
+    if other_w < MIN_TARGET_EXTENT_PX || other_h < MIN_TARGET_EXTENT_PX {
+        return None;
+    }
+
+    let raw_w = (conn_bounds.x1 - conn_bounds.x0).max(0.0);
+    let raw_h = (conn_bounds.y1 - conn_bounds.y0).max(0.0);
+    let (cx0, cx1) = if raw_w < 1.0 {
+        let mid = (conn_bounds.x0 + conn_bounds.x1) * 0.5;
+        (mid - 0.5, mid + 0.5)
+    } else {
+        (conn_bounds.x0, conn_bounds.x1)
+    };
+    let (cy0, cy1) = if raw_h < 1.0 {
+        let mid = (conn_bounds.y0 + conn_bounds.y1) * 0.5;
+        (mid - 0.5, mid + 0.5)
+    } else {
+        (conn_bounds.y0, conn_bounds.y1)
+    };
+    let eff_w = cx1 - cx0;
+    let eff_h = cy1 - cy0;
+
+    let ix = (cx1.min(other_bounds.x1) - cx0.max(other_bounds.x0)).max(0.0);
+    let iy = (cy1.min(other_bounds.y1) - cy0.max(other_bounds.y0)).max(0.0);
+    if ix <= 0.0 || iy <= 0.0 {
+        return None;
+    }
+
+    let x_sig = ix > MIN_INTRUSION_PX || (raw_w <= MIN_INTRUSION_PX && ix >= eff_w * 0.9);
+    let y_sig = iy > MIN_INTRUSION_PX || (raw_h <= MIN_INTRUSION_PX && iy >= eff_h * 0.9);
+    if !(x_sig && y_sig && ix.max(iy) > MIN_INTRUSION_PX) {
+        return None;
+    }
+
+    let intrusion = if raw_w <= MIN_INTRUSION_PX {
+        iy
+    } else if raw_h <= MIN_INTRUSION_PX {
+        ix
+    } else {
+        ix.min(iy)
+    };
+    (intrusion > MIN_INTRUSION_PX).then_some((intrusion, ix, iy))
+}
+
+pub(crate) fn rule_connector_border_clearance(facts: &ReviewFacts, out: &mut Vec<RuleIssue>) {
+    struct ClearanceHit {
+        time_s: f64,
+        intrusion_px: f64,
+        overlap_x: f64,
+        overlap_y: f64,
+        conn_bounds: Box2,
+        other_bounds: Box2,
+    }
+
+    const MAX_ISSUES_PER_SCENE: usize = 24;
+    let mut best: BTreeMap<(String, String, String), ClearanceHit> = BTreeMap::new();
+
+    for frame in facts.all_frames() {
+        if frame.scene.contains(" -> ") {
+            continue;
+        }
+        let connectors: Vec<_> = frame
+            .actors
+            .iter()
+            .filter_map(|af| {
+                let actor = facts.actor(&af.scene, &af.label)?;
+                let bounds = af.bounds?;
+                (actor.is_connector
+                    && actor.visual
+                    && !actor.is_non_content
+                    && !actor.is_background
+                    && !actor.in_space3d
+                    && af.opacity.unwrap_or(0.0) > 0.01
+                    && af.padded_on_frame_fraction > 0.0
+                    && af.draw_commands != Some(0))
+                .then_some((actor, bounds))
+            })
+            .collect();
+        if connectors.is_empty() {
+            continue;
+        }
+        let shapes: Vec<_> = frame
+            .actors
+            .iter()
+            .filter_map(|af| {
+                let actor = facts.actor(&af.scene, &af.label)?;
+                let bounds = af.bounds?;
+                (actor.visual
+                    && !actor.is_connector
+                    && !actor.is_text
+                    && !actor.is_non_content
+                    && !actor.is_background
+                    && !actor.is_group_like
+                    && !actor.is_effect_scope
+                    && !actor.in_space3d
+                    && matches!(
+                        actor.category,
+                        ActorCategory::Shape | ActorCategory::Container | ActorCategory::Plot
+                    )
+                    && af.opacity.unwrap_or(0.0) > 0.01
+                    && af.on_frame_fraction > 0.0
+                    && af.draw_commands != Some(0))
+                .then_some((actor, bounds))
+            })
+            .collect();
+
+        for &(conn_actor, conn_bounds) in &connectors {
+            for &(other_actor, other_bounds) in &shapes {
+                if conn_actor.scene != other_actor.scene || conn_actor.label == other_actor.label {
+                    continue;
+                }
+                if overlap_relation(conn_actor, other_actor, frame) != "independent" {
+                    continue;
+                }
+                let Some((intrusion_px, overlap_x, overlap_y)) =
+                    connector_border_intrusion(conn_bounds, other_bounds)
+                else {
+                    continue;
+                };
+                let key =
+                    (conn_actor.scene.clone(), conn_actor.label.clone(), other_actor.label.clone());
+                let replace =
+                    best.get(&key).is_none_or(|existing| intrusion_px > existing.intrusion_px);
+                if replace {
+                    best.insert(
+                        key,
+                        ClearanceHit {
+                            time_s: frame.time_s,
+                            intrusion_px,
+                            overlap_x,
+                            overlap_y,
+                            conn_bounds,
+                            other_bounds,
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    let mut by_scene: BTreeMap<String, Vec<(String, String, ClearanceHit)>> = BTreeMap::new();
+    for ((scene, conn_label, other_label), hit) in best {
+        by_scene.entry(scene).or_default().push((conn_label, other_label, hit));
+    }
+    for (scene, mut hits) in by_scene {
+        hits.sort_by(|a, b| {
+            b.2.intrusion_px
+                .total_cmp(&a.2.intrusion_px)
+                .then_with(|| a.0.cmp(&b.0))
+                .then_with(|| a.1.cmp(&b.1))
+        });
+        hits.truncate(MAX_ISSUES_PER_SCENE);
+        for (conn_label, other_label, hit) in hits {
+            let line = source_line(facts, &scene, &conn_label);
+            out.push(RuleIssue {
+                rule_id: "connector.border-clearance",
+                severity: rule_severity("connector.border-clearance"),
+                persistence: Persistence::Held,
+                fix_hint: Some(FixHint {
+                    kind: "add_clearance",
+                    target: Some(conn_label.clone()),
+                    source_line: line,
+                    snippet: Some(format!(
+                        "// shorten `{conn_label}` or add ~{:.0}px endpoint clearance/padding away from `{other_label}`",
+                        hit.intrusion_px.ceil() + 4.0
+                    )),
+                    marker: None,
+                    applicability: Some("maybe"),
+                }),
+                waived_by: None,
+                scene: Some(scene.clone()),
+                time_s: Some(hit.time_s),
+                actor: Some(format!("{conn_label}, {other_label}")),
+                source_line: line,
+                message: format!(
+                    "`{conn_label}` intrudes {:.1}px into `{other_label}` at {:.2}s; add endpoint clearance or padding.",
+                    hit.intrusion_px, hit.time_s
+                ),
+                evidence: serde_json::json!({
+                    "connector": conn_label,
+                    "target": other_label,
+                    "intrusion_px": hit.intrusion_px,
+                    "overlap_x_px": hit.overlap_x,
+                    "overlap_y_px": hit.overlap_y,
+                    "connector_bounds": hit.conn_bounds.coordinates(),
+                    "target_bounds": hit.other_bounds.coordinates(),
+                }),
+                suggestion: "Shorten the arrow/connector endpoints or add clearance/padding so it                              stops cleanly outside the sibling shape/panel border."
+                    .to_string(),
+                baseline_state: None,
+            });
+        }
     }
 }

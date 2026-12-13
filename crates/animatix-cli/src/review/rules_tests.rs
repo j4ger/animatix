@@ -49,6 +49,8 @@ fn actor(label: &str) -> ActorFact {
         category: animatix::timeline::ActorCategory::Shape,
         is_text: false,
         is_plot: false,
+        is_connector: false,
+        in_plot_host: false,
         is_effect_scope: false,
         is_callout: false,
         is_legend: false,
@@ -556,7 +558,7 @@ fn render_rules_skip_without_render_facts() {
     let facts = base_facts();
     let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Deep);
     assert_eq!(run.skipped, 8);
-    assert_eq!(run.checked, 19);
+    assert_eq!(run.checked, 21);
     assert_eq!(
         run.skipped_rules,
         vec![
@@ -1229,6 +1231,262 @@ fn clipped_rule_skips_frames_with_zero_draw_commands() {
     assert!(
         !run.issues.iter().any(|issue| issue.rule_id == "actor.clipped"),
         "zero-draw-command frames (such as empty Captions) must not trigger actor.clipped: {:?}",
+        run.issues
+    );
+}
+
+#[test]
+fn text_low_opacity_flags_steady_and_resting_dimmed_text() {
+    let mut facts = base_facts();
+    let mut steady = actor("subtitle");
+    steady.category = animatix::timeline::ActorCategory::Text;
+    steady.is_text = true;
+    steady.max_effective_opacity = 0.30;
+
+    let mut resting = actor("footnote");
+    resting.category = animatix::timeline::ActorCategory::Text;
+    resting.is_text = true;
+    resting.max_effective_opacity = 0.25;
+
+    facts.actors = vec![steady, resting];
+    facts.frames = vec![
+        frame(
+            0.0,
+            vec![
+                actor_frame("subtitle", 0.30, Some(Box2::new(10.0, 10.0, 80.0, 30.0))),
+                actor_frame("footnote", 0.0, Some(Box2::new(10.0, 60.0, 80.0, 80.0))),
+            ],
+        ),
+        frame(
+            1.0,
+            vec![
+                actor_frame("subtitle", 0.30, Some(Box2::new(10.0, 10.0, 80.0, 30.0))),
+                actor_frame("footnote", 0.25, Some(Box2::new(10.0, 60.0, 80.0, 80.0))),
+            ],
+        ),
+    ];
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Fast);
+    let low_issues: Vec<_> =
+        run.issues.iter().filter(|issue| issue.rule_id == "text.low-opacity").collect();
+    assert_eq!(low_issues.len(), 2, "expected both steady and resting dimmed text to flag");
+    for issue in &low_issues {
+        assert_eq!(issue.severity, Severity::Info);
+        assert!(issue.fix_hint.is_some());
+    }
+    assert!(low_issues.iter().any(|issue| issue.actor.as_deref() == Some("subtitle")));
+    assert!(low_issues.iter().any(|issue| issue.actor.as_deref() == Some("footnote")));
+}
+
+#[test]
+fn text_low_opacity_ignores_fade_ramps_normal_text_and_shapes() {
+    let mut facts = base_facts();
+    let mut fade_in = actor("fade_in_label");
+    fade_in.category = animatix::timeline::ActorCategory::Text;
+    fade_in.is_text = true;
+    fade_in.max_effective_opacity = 1.0;
+
+    let mut fade_out = actor("fade_out_label");
+    fade_out.category = animatix::timeline::ActorCategory::Text;
+    fade_out.is_text = true;
+    fade_out.max_effective_opacity = 1.0;
+
+    let mut crisp = actor("crisp_label");
+    crisp.category = animatix::timeline::ActorCategory::Text;
+    crisp.is_text = true;
+    crisp.max_effective_opacity = 0.85;
+
+    let mut dim_box = actor("dim_box");
+    dim_box.max_effective_opacity = 0.25;
+
+    facts.actors = vec![fade_in, fade_out, crisp, dim_box];
+    facts.frames = vec![
+        frame(
+            0.0,
+            vec![
+                actor_frame("fade_in_label", 0.0, Some(Box2::new(10.0, 10.0, 50.0, 25.0))),
+                actor_frame("fade_out_label", 1.0, Some(Box2::new(10.0, 30.0, 50.0, 45.0))),
+                actor_frame("crisp_label", 0.85, Some(Box2::new(10.0, 50.0, 50.0, 65.0))),
+                actor_frame("dim_box", 0.25, Some(Box2::new(60.0, 10.0, 90.0, 40.0))),
+            ],
+        ),
+        frame(
+            0.3,
+            vec![
+                actor_frame("fade_in_label", 0.15, Some(Box2::new(10.0, 10.0, 50.0, 25.0))),
+                actor_frame("fade_out_label", 0.35, Some(Box2::new(10.0, 30.0, 50.0, 45.0))),
+                actor_frame("crisp_label", 0.85, Some(Box2::new(10.0, 50.0, 50.0, 65.0))),
+                actor_frame("dim_box", 0.25, Some(Box2::new(60.0, 10.0, 90.0, 40.0))),
+            ],
+        ),
+        frame(
+            0.6,
+            vec![
+                actor_frame("fade_in_label", 0.35, Some(Box2::new(10.0, 10.0, 50.0, 25.0))),
+                actor_frame("fade_out_label", 0.15, Some(Box2::new(10.0, 30.0, 50.0, 45.0))),
+                actor_frame("crisp_label", 0.85, Some(Box2::new(10.0, 50.0, 50.0, 65.0))),
+                actor_frame("dim_box", 0.25, Some(Box2::new(60.0, 10.0, 90.0, 40.0))),
+            ],
+        ),
+        frame(
+            1.0,
+            vec![
+                actor_frame("fade_in_label", 1.0, Some(Box2::new(10.0, 10.0, 50.0, 25.0))),
+                actor_frame("fade_out_label", 0.0, Some(Box2::new(10.0, 30.0, 50.0, 45.0))),
+                actor_frame("crisp_label", 0.85, Some(Box2::new(10.0, 50.0, 50.0, 65.0))),
+                actor_frame("dim_box", 0.25, Some(Box2::new(60.0, 10.0, 90.0, 40.0))),
+            ],
+        ),
+    ];
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Fast);
+    assert!(
+        !run.issues.iter().any(|issue| issue.rule_id == "text.low-opacity"),
+        "transient fade ramps, crisp text, and non-text shapes must not trigger text.low-opacity: {:?}",
+        run.issues
+    );
+}
+
+#[test]
+fn opacity_never_positive_skips_graph_generated_helpers_but_keeps_author_actors() {
+    let mut facts = base_facts();
+    let mut graph = actor("plot");
+    graph.category = animatix::timeline::ActorCategory::Plot;
+    graph.is_plot = true;
+    graph.max_effective_opacity = 1.0;
+
+    let mut tick_x = actor("plot_tick_x_0");
+    tick_x.parent = Some("plot".into());
+    tick_x.ancestors = vec!["plot".into()];
+    tick_x.in_plot_host = true;
+    tick_x.source_line = None;
+
+    let mut grid = actor("plot_grid_0");
+    grid.parent = Some("plot".into());
+    grid.ancestors = vec!["plot".into()];
+    grid.in_plot_host = true;
+    grid.source_line = None;
+
+    let mut gen_curve = actor("generated_curve_helper");
+    gen_curve.parent = Some("plot".into());
+    gen_curve.ancestors = vec!["plot".into()];
+    gen_curve.in_plot_host = true;
+    gen_curve.source_line = None;
+
+    let ghost = actor("ghost");
+
+    facts.actors = vec![graph, tick_x, grid, gen_curve, ghost];
+    facts.frames = vec![frame(
+        0.5,
+        vec![
+            actor_frame("plot", 1.0, Some(Box2::new(10.0, 10.0, 90.0, 90.0))),
+            actor_frame("plot_tick_x_0", 0.0, None),
+            actor_frame("plot_grid_0", 0.0, None),
+            actor_frame("generated_curve_helper", 0.0, None),
+            actor_frame("ghost", 0.0, None),
+        ],
+    )];
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Fast);
+    let flagged: Vec<Option<&str>> = run
+        .issues
+        .iter()
+        .filter(|issue| issue.rule_id == "actor.opacity-never-positive")
+        .map(|issue| issue.actor.as_deref())
+        .collect();
+    assert_eq!(flagged, vec![Some("ghost")]);
+}
+
+#[test]
+fn connector_border_clearance_flags_significant_sibling_intrusion() {
+    let mut facts = base_facts();
+    facts.target.width = 400;
+    facts.target.height = 200;
+
+    let mut card = actor("card");
+    card.max_effective_opacity = 1.0;
+
+    let mut arrow = actor("link_arrow");
+    arrow.is_connector = true;
+    arrow.max_effective_opacity = 1.0;
+
+    let mut thin_arrow = actor("thin_arrow");
+    thin_arrow.is_connector = true;
+    thin_arrow.max_effective_opacity = 1.0;
+
+    facts.actors = vec![card, arrow, thin_arrow];
+    facts.frames = vec![frame(
+        0.5,
+        vec![
+            actor_frame("card", 1.0, Some(Box2::new(20.0, 40.0, 120.0, 140.0))),
+            actor_frame("link_arrow", 1.0, Some(Box2::new(100.0, 80.0, 240.0, 96.0))),
+            actor_frame("thin_arrow", 1.0, Some(Box2::new(105.0, 110.0, 240.0, 110.0))),
+        ],
+    )];
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Fast);
+    let clearance: Vec<_> = run
+        .issues
+        .iter()
+        .filter(|issue| issue.rule_id == "connector.border-clearance")
+        .collect();
+    assert_eq!(clearance.len(), 2, "expected both intruding arrows to flag: {:?}", clearance);
+    for issue in &clearance {
+        assert_eq!(issue.severity, Severity::Info);
+        assert!(issue.fix_hint.is_some());
+        assert!(issue.evidence["intrusion_px"].as_f64().unwrap_or(0.0) > 4.0);
+    }
+    assert!(clearance.iter().any(|issue| issue.actor.as_deref() == Some("link_arrow, card")));
+    assert!(clearance.iter().any(|issue| issue.actor.as_deref() == Some("thin_arrow, card")));
+}
+
+#[test]
+fn connector_border_clearance_ignores_1px_touch_clear_gap_and_same_stack() {
+    let mut facts = base_facts();
+    facts.target.width = 400;
+    facts.target.height = 200;
+
+    let mut card = actor("card");
+    card.max_effective_opacity = 1.0;
+
+    let mut touching = actor("touch_1px");
+    touching.is_connector = true;
+    touching.max_effective_opacity = 1.0;
+
+    let mut clear = actor("clear_gap");
+    clear.is_connector = true;
+    clear.max_effective_opacity = 1.0;
+
+    let mut hidden = actor("hidden_arrow");
+    hidden.is_connector = true;
+    hidden.max_effective_opacity = 0.0;
+
+    let mut stack_card = actor("stack_card");
+    stack_card.stack_ancestors = vec!["panel".into()];
+    stack_card.max_effective_opacity = 1.0;
+
+    let mut stack_arrow = actor("stack_arrow");
+    stack_arrow.is_connector = true;
+    stack_arrow.stack_ancestors = vec!["panel".into()];
+    stack_arrow.max_effective_opacity = 1.0;
+
+    facts.actors = vec![card, touching, clear, hidden, stack_card, stack_arrow];
+    facts.frames = vec![frame(
+        0.5,
+        vec![
+            actor_frame("card", 1.0, Some(Box2::new(20.0, 40.0, 120.0, 140.0))),
+            actor_frame("touch_1px", 1.0, Some(Box2::new(119.0, 80.0, 240.0, 96.0))),
+            actor_frame("clear_gap", 1.0, Some(Box2::new(128.0, 80.0, 240.0, 96.0))),
+            actor_frame("hidden_arrow", 0.0, Some(Box2::new(60.0, 80.0, 200.0, 96.0))),
+            actor_frame("stack_card", 1.0, Some(Box2::new(260.0, 40.0, 380.0, 140.0))),
+            actor_frame("stack_arrow", 1.0, Some(Box2::new(280.0, 80.0, 360.0, 96.0))),
+        ],
+    )];
+
+    let run = evaluate(&facts, &MarkerSet::default(), Policy::Default, None, AuditTier::Fast);
+    assert!(
+        !run.issues.iter().any(|issue| issue.rule_id == "connector.border-clearance"),
+        "1px endpoint touch, clean gap, hidden arrow, and same-stack sibling must not flag: {:?}",
         run.issues
     );
 }

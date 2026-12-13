@@ -617,3 +617,43 @@ fn missing_cli_file_opens_welcome_with_error_toast_and_preserves_app_state() {
         "expected visible welcome error toast containing `{expected_str}`, got rendered texts: {rendered:?}"
     );
 }
+
+#[test]
+fn opening_a_scene_with_build_error_falls_back_to_write_mode() {
+    use crate::app::persistence::pane_visible;
+    use crate::app::shell::update::InitialLoadSource;
+
+    let dir = crate::app::test_support::TestTempDir::new("write-fallback-open");
+    let broken = dir.path().join("broken.amx");
+    std::fs::write(&broken, "#0s\nbox: Rect, color: ???\n").unwrap();
+
+    let shell = GuiShell::load_with_source(InitialLoadSource::Cli(broken));
+    assert!(!shell.ui_store.view.welcome_open);
+    assert!(shell.preview_store.preview.error.is_some());
+    assert_eq!(shell.ui_store.view.layout_preset, LayoutPreset::Code);
+    assert!(pane_visible(&shell.ui_store.view.tree, WorkspaceTab::Code));
+}
+
+#[test]
+fn rebuild_failure_in_review_mode_falls_back_to_write_mode() {
+    use crate::app::handlers::{file::rebuild_failed, ui::handle_apply_layout};
+    use crate::app::persistence::pane_visible;
+
+    let dir = crate::app::test_support::TestTempDir::new("write-fallback-rebuild");
+    let valid = dir.path().join("scene.amx");
+    std::fs::write(&valid, "#0s\nbox: Rect\n").unwrap();
+
+    let mut shell = GuiShell::load(valid, false);
+    handle_apply_layout(&mut shell.ui_store, LayoutPreset::Animate);
+    assert_eq!(shell.ui_store.view.layout_preset, LayoutPreset::Animate);
+    assert!(!pane_visible(&shell.ui_store.view.tree, WorkspaceTab::Code));
+
+    let _ = rebuild_failed(
+        &mut shell.document_store,
+        &mut shell.preview_store,
+        &mut shell.ui_store,
+        "syntax error",
+    );
+    assert_eq!(shell.ui_store.view.layout_preset, LayoutPreset::Code);
+    assert!(pane_visible(&shell.ui_store.view.tree, WorkspaceTab::Code));
+}
