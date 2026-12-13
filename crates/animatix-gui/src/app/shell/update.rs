@@ -215,27 +215,12 @@ impl GuiShell {
         ui_store.recent_files = crate::app::persistence::load_recent_files();
         ui_store.view.welcome_open = is_welcome;
         ui_store.view.preserve_app_state_on_exit = cli_open_error.is_some();
+        if !is_welcome && (error.is_some() || has_source_load_failure(&document.diagnostics)) {
+            crate::app::handlers::ui::fallback_to_write_mode_on_build_error(&mut ui_store);
+        }
 
-        // Apply persisted settings
         if let Some(s) = persistence.as_ref().and_then(|p| p.settings.as_ref()) {
-            ui_store.view.language = crate::app::i18n::Language::from_key(&s.interface_language);
-            ui_store.rebuild_debounce_ms = s.rebuild_debounce_ms;
-            ui_store.scrub_step_s = s.scrub_step_s;
-            ui_store.snap_fps = s.snap_fps;
-            preview.overlay.grid_size = s.grid_size;
-            ui_store.view.app_theme = match s.app_theme.as_str() {
-                "light" => eparts::AppThemeChoice::Light,
-                "dark" => eparts::AppThemeChoice::Dark,
-                _ => eparts::AppThemeChoice::Auto,
-            };
-            ui_store.view.reduce_motion = s.reduce_motion;
-            ui_store.view.density = match s.density.as_str() {
-                "compact" => eparts::Density::Compact,
-                _ => eparts::Density::Default,
-            };
-            ui_store.view.theme_dir = s.theme_dir.clone();
-            ui_store.view.theme_name = s.theme_name.clone();
-            ui_store.shortcut_overrides = s.shortcuts.clone();
+            apply_persisted_settings(&mut ui_store, &mut preview, s);
         }
 
         // Autosave preferences live in `app_state.ron` (not the workspace layout
@@ -324,4 +309,29 @@ impl GuiShell {
         }
         shell
     }
+}
+
+fn apply_persisted_settings(
+    ui_store: &mut UiStore,
+    preview: &mut PreviewPaneState,
+    s: &SettingsPersistence,
+) {
+    ui_store.view.language = crate::app::i18n::Language::from_key(&s.interface_language);
+    ui_store.rebuild_debounce_ms = s.rebuild_debounce_ms;
+    ui_store.scrub_step_s = s.scrub_step_s;
+    ui_store.snap_fps = s.snap_fps;
+    preview.overlay.grid_size = s.grid_size;
+    ui_store.view.app_theme = match s.app_theme.as_str() {
+        "light" => eparts::AppThemeChoice::Light,
+        "dark" => eparts::AppThemeChoice::Dark,
+        _ => eparts::AppThemeChoice::Auto,
+    };
+    ui_store.view.reduce_motion = s.reduce_motion;
+    ui_store.view.density = match s.density.as_str() {
+        "compact" => eparts::Density::Compact,
+        _ => eparts::Density::Default,
+    };
+    ui_store.view.theme_dir = s.theme_dir.clone();
+    ui_store.view.theme_name = s.theme_name.clone();
+    ui_store.shortcut_overrides = s.shortcuts.clone();
 }

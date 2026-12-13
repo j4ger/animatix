@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use animatix::composition::BuildTarget;
 use animatix::primitives::RenderCommand;
 use animatix::timeline::{
-    ActionCategory, ActorCategory, PROPERTY_REGISTRY, PropertyValue, SceneDimensions,
+    ActionCategory, ActorCategory, PROPERTY_REGISTRY, PropertyValue, SceneDimensions, ShapeKind,
     SpatialActorBox, SpatialRenderPathInfo, TrackAccessor,
 };
 use animatix_syntax::diagnostics::{Diagnostic, DiagnosticSeverity};
@@ -40,6 +40,10 @@ pub(crate) struct ActorFact {
     pub category: ActorCategory,
     pub is_text: bool,
     pub is_plot: bool,
+    /// Actor is an `Arrow` or `Connector` primitive.
+    pub is_connector: bool,
+    /// Actor lives beneath a `Graph` or other plot container.
+    pub in_plot_host: bool,
     /// Filter effect scope.
     pub is_effect_scope: bool,
     pub is_callout: bool,
@@ -437,11 +441,15 @@ fn collect_actors_from_timeline(
         let mut stack_ancestors = Vec::new();
         let mut effect_scope_ancestors = Vec::new();
         let mut parent = None;
+        let mut in_plot_host = false;
         let mut cursor = world.hierarchy(id).parent;
         while let Some(parent_id) = cursor {
+            let parent_caps = world.caps(parent_id);
+            if parent_caps.plot_host || parent_caps.category == ActorCategory::Plot {
+                in_plot_host = true;
+            }
             if let Some(parent_label) = world.label(parent_id) {
                 ancestors.push(parent_label.to_string());
-                let parent_caps = world.caps(parent_id);
                 if parent_caps.is_group_like() {
                     group_ancestors.push(parent_label.to_string());
                 }
@@ -481,6 +489,8 @@ fn collect_actors_from_timeline(
             category: caps.category,
             is_text: caps.text.is_some() || caps.text_paths,
             is_plot: caps.category == ActorCategory::Plot,
+            is_connector: caps.connector || matches!(caps.shape, Some(ShapeKind::Arrow)),
+            in_plot_host,
             is_effect_scope: caps.is_effect_scope(),
             is_callout: caps.callout,
             is_legend: caps.legend_host,

@@ -85,6 +85,20 @@ pub(crate) static RULE_META: &[RuleMeta] = &[
         policy: None,
     },
     RuleMeta {
+        id: "text.low-opacity",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
+        id: "connector.border-clearance",
+        default_severity: Severity::Info,
+        tier: AuditTier::Fast,
+        waivable: true,
+        policy: None,
+    },
+    RuleMeta {
         id: "plot.empty-path",
         default_severity: Severity::Info,
         tier: AuditTier::Fast,

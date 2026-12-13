@@ -65,6 +65,8 @@ pub(crate) fn evaluate(
     rule_scene_duration(facts, &mut issues);
     rule_actor_draw_missing(facts, &mut issues);
     rule_plot_empty_path(facts, &mut issues);
+    rule_text_low_opacity(facts, &mut issues);
+    rule_connector_border_clearance(facts, &mut issues);
     rule_transition_overlap(facts, &mut issues);
     rule_spatial_clearance(facts, &mut issues);
     if facts.display_width.is_some() {
