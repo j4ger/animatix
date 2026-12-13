@@ -276,7 +276,10 @@ mod tests {
                 line_join: tb(0, 2),
                 dash_pattern: tb(vec![4.0, 2.0], vec![8.0, 6.0]),
                 dash_offset: tb(0.0, 10.0),
-                blend: tb(crate::timeline::animation_track::BlendMode::Normal, crate::timeline::animation_track::BlendMode::Multiply),
+                blend: tb(
+                    crate::timeline::animation_track::BlendMode::Normal,
+                    crate::timeline::animation_track::BlendMode::Multiply,
+                ),
                 fill_gradient: tb(gradient(0.0), gradient(180.0)),
                 stroke_gradient: tb(gradient(90.0), gradient(270.0)),
                 gradient_extend: tb("pad".to_string(), "repeat".to_string()),
@@ -393,10 +396,7 @@ mod tests {
             },
             std::sync::Arc::new(kurbo::BezPath::new()),
         ));
-        shape
-            .vector_paths_memo
-            .lock()
-            .replace((0, std::sync::Arc::new(Vec::new())));
+        shape.vector_paths_memo.lock().replace((0, std::sync::Arc::new(Vec::new())));
         shape.shape_type_switches.set(Some((0, true)));
         shape.polygon_centroid_memo.set(Some((0, None)));
 

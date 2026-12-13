@@ -19,8 +19,7 @@ const MATH_EXPLAINER: [(&str, &[u8]); 2] = [
 ];
 const STAGE: (&str, &[u8]) =
     ("stage.amx", include_bytes!("../../../web/content/templates/stage.amx"));
-const UI: (&str, &[u8]) =
-    ("ui.amx", include_bytes!("../../../web/content/templates/ui.amx"));
+const UI: (&str, &[u8]) = ("ui.amx", include_bytes!("../../../web/content/templates/ui.amx"));
 const METRIC_BRIEF: [(&str, &[u8]); 2] =
     [(SCENE, include_bytes!("delivery/metric-brief.amx")), LAYOUT];
 const ATMOSPHERIC_SHOWCASE: [(&str, &[u8]); 4] = [
@@ -354,7 +353,6 @@ pub fn print_doctor() -> bool {
     report.ok
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::ProjectTemplate;
@@ -371,9 +369,7 @@ mod tests {
         let type_diagnostics = raw.typecheck_with_callables(&[]);
         let type_errors: Vec<_> = type_diagnostics.iter().filter(|d| d.is_error()).collect();
         assert!(type_errors.is_empty(), "type errors: {type_errors:?}");
-        let expanded = program
-            .expand_components()
-            .expect("expand atmospheric showcase components");
+        let expanded = program.expand_components().expect("expand atmospheric showcase components");
         let report = animatix::composition::BuildTarget::build_with_options(
             &expanded.statements,
             &program.namespaces,
@@ -382,11 +378,7 @@ mod tests {
                 .with_function_context(&program.function_context)
                 .with_expanded(&expanded),
         );
-        let errors: Vec<_> = report
-            .diagnostics
-            .iter()
-            .filter(|d| d.is_error())
-            .collect();
+        let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
         assert!(errors.is_empty(), "atmospheric showcase build errors: {errors:?}");
     }
 }

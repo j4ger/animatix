@@ -804,7 +804,11 @@ fn cold_boxed_tracks_round_trip_through_serde_json() {
 
     let mut style = crate::timeline::animation_track::StyleTracks::default();
     style.opacity.ensure(1.0).add_keyframe(100, 0.5, Easing::Linear);
-    style.extras_mut().dash_offset.ensure(0.0).add_keyframe(150, 12.0, Easing::Linear);
+    style
+        .extras_mut()
+        .dash_offset
+        .ensure(0.0)
+        .add_keyframe(150, 12.0, Easing::Linear);
     style
         .extras_mut()
         .blend
@@ -820,13 +824,22 @@ fn cold_boxed_tracks_round_trip_through_serde_json() {
         serde_json::from_str(&g_json).unwrap();
     assert_eq!(g_de.motion_offset.get(200, [0.0, 0.0]), [5.0, 6.0]);
     assert_eq!(g_de.extras().unwrap().callout_target.get(0, String::new()), "target_actor");
-    assert_eq!(g_de.extras().unwrap().mask_clip.as_deref().map(|c| c.label.as_str()), Some("clip_rect"));
+    assert_eq!(
+        g_de.extras().unwrap().mask_clip.as_deref().map(|c| c.label.as_str()),
+        Some("clip_rect")
+    );
 
     let s_json = serde_json::to_string(&style).unwrap();
     let s_de: crate::timeline::animation_track::StyleTracks =
         serde_json::from_str(&s_json).unwrap();
     assert_eq!(s_de.extras().unwrap().dash_offset.get(150, 0.0), 12.0);
-    assert_eq!(s_de.extras().unwrap().blend.get(0, crate::timeline::animation_track::BlendMode::Normal), crate::timeline::animation_track::BlendMode::Screen);
+    assert_eq!(
+        s_de.extras()
+            .unwrap()
+            .blend
+            .get(0, crate::timeline::animation_track::BlendMode::Normal),
+        crate::timeline::animation_track::BlendMode::Screen
+    );
 
     let t_json = serde_json::to_string(&text).unwrap();
     let t_de: crate::timeline::animation_track::TextTracks = serde_json::from_str(&t_json).unwrap();

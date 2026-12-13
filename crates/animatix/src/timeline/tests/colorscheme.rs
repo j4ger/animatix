@@ -75,7 +75,6 @@ b: Ellipse, color: auto
     assert_eq!(color_b, Some([0.0, 1.0, 0.0, 1.0]));
 }
 
-
 #[test]
 fn test_builtin_colorschemes_provide_atmosphere_tokens() {
     use crate::timeline::colorscheme::BuiltInColorscheme;

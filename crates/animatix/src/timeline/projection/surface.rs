@@ -1,7 +1,7 @@
 //! Model-space surfaces sampled independently of camera and actor pose.
 
-use std::sync::Arc;
 use crate::timeline::world::SyncMemo;
+use std::sync::Arc;
 
 use super::sampler::{SampleCacheKey, cache_key, function_at, leaves, local_source};
 use super::{Easing, Environment, Value};

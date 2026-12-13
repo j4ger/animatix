@@ -75,8 +75,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 "#
 );
 
-const SHIMMER_PASSES: &[EffectPassSpec] =
-    &[EffectPassSpec::new("shimmer", SHIMMER_WGSL, "main")];
+const SHIMMER_PASSES: &[EffectPassSpec] = &[EffectPassSpec::new("shimmer", SHIMMER_WGSL, "main")];
 
 /// The `Shimmer` effect.
 pub struct Shimmer;

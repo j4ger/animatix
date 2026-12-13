@@ -93,9 +93,11 @@ impl Timeline {
             existing_id.and_then(|id| self.world.legend(id)).and_then(|legend| legend.color);
         let stroke_progress = existing_style.map_or(1.0, |s| s.stroke_progress.last(1.0));
         let fill_opacity = existing_style.map_or(1.0, |s| s.fill_opacity.last(1.0));
-        let dash_pattern =
-            existing_style.and_then(|s| s.extras()).map_or_else(Vec::new, |e| e.dash_pattern.last(Vec::new()));
-        let dash_offset = existing_style.and_then(|s| s.extras()).map_or(0.0, |e| e.dash_offset.last(0.0));
+        let dash_pattern = existing_style
+            .and_then(|s| s.extras())
+            .map_or_else(Vec::new, |e| e.dash_pattern.last(Vec::new()));
+        let dash_offset =
+            existing_style.and_then(|s| s.extras()).map_or(0.0, |e| e.dash_offset.last(0.0));
 
         let vector_shape = caps.is_shape;
         let shape_type = shape_type_for_actor(ty).unwrap_or(ShapeType::Rect);

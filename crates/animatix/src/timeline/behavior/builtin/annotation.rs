@@ -39,7 +39,10 @@ pub fn evaluate_callout(
     let mut to = geom.to;
     let mut head_size = shape.head_size.get(ctx.time_ms, 10.0);
 
-    let target_name = geometry.extras().map(|e| e.callout_target.get(ctx.time_ms, String::new())).unwrap_or_default();
+    let target_name = geometry
+        .extras()
+        .map(|e| e.callout_target.get(ctx.time_ms, String::new()))
+        .unwrap_or_default();
     if !target_name.is_empty() && ctx.target_resolver.is_none() {
         tracing::debug!(
             "callout '{}': target actor '{}' not found in timeline",
@@ -176,9 +179,15 @@ pub fn evaluate_connector(
 ) -> Result<Option<Vec<RenderCommand>>, RenderError> {
     let geometry = ctx.geometry;
     let extras = geometry.extras();
-    let ep_from = extras.map_or(ConnectorEndpoint::Point([0.0, 0.0]), |e| e.connector_from.get(ctx.time_ms, ConnectorEndpoint::Point([0.0, 0.0])));
-    let ep_to = extras.map_or(ConnectorEndpoint::Point([100.0, 100.0]), |e| e.connector_to.get(ctx.time_ms, ConnectorEndpoint::Point([100.0, 100.0])));
-    let routing = extras.map_or(ConnectorRouting::Elbow, |e| e.connector_routing.get(ctx.time_ms, ConnectorRouting::Elbow));
+    let ep_from = extras.map_or(ConnectorEndpoint::Point([0.0, 0.0]), |e| {
+        e.connector_from.get(ctx.time_ms, ConnectorEndpoint::Point([0.0, 0.0]))
+    });
+    let ep_to = extras.map_or(ConnectorEndpoint::Point([100.0, 100.0]), |e| {
+        e.connector_to.get(ctx.time_ms, ConnectorEndpoint::Point([100.0, 100.0]))
+    });
+    let routing = extras.map_or(ConnectorRouting::Elbow, |e| {
+        e.connector_routing.get(ctx.time_ms, ConnectorRouting::Elbow)
+    });
     let mut arrow = extras.map_or(true, |e| e.connector_arrow.get(ctx.time_ms, true));
     let shape = ctx.shape.expect("connector has shape");
     let mut corner_radius = shape.corner_radius.get(ctx.time_ms, 8.0);

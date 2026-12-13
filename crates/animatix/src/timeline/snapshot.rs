@@ -6,9 +6,9 @@ use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticPhase};
 use crate::primitives::{EvaluateCtx, Primitive, RenderCommand, TextCompileCtx};
 use crate::renderer::error::RenderError;
 use crate::scene::VectorArtwork;
-use std::sync::Mutex;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+use std::sync::Mutex;
 
 pub(crate) struct SnapshotPrimitive;
 impl Primitive for SnapshotPrimitive {

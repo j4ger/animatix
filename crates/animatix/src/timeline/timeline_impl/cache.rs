@@ -296,7 +296,11 @@ impl Timeline {
         if let Some(used) = self.eval_caches.blend_used.get() {
             return used;
         }
-        let used = self.world.style.iter().any(|(_, style)| style.extras().is_some_and(|e| e.blend.is_some()));
+        let used = self
+            .world
+            .style
+            .iter()
+            .any(|(_, style)| style.extras().is_some_and(|e| e.blend.is_some()));
         self.eval_caches.blend_used.set(Some(used));
         used
     }

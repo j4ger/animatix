@@ -53,7 +53,7 @@ struct Args {
     command: Commands,
 }
 
-fn template_ids() -> [&'static str; 3] {
+fn template_ids() -> [&'static str; 4] {
     animatix_render::delivery::ProjectTemplate::ALL.map(|template| template.id())
 }
 

@@ -218,7 +218,13 @@ g: Graph, x_domain: (-1, 1), y_domain: (-1, 1), at: (320, 180) {
         vec![10.0, 7.0],
         "dash_pattern should land on the plot track"
     );
-    let ramp = timeline.world.style(track).extras().unwrap().stroke_gradient.get(0, Default::default());
+    let ramp = timeline
+        .world
+        .style(track)
+        .extras()
+        .unwrap()
+        .stroke_gradient
+        .get(0, Default::default());
     assert_eq!(ramp.stops.len(), 2, "stroke_gradient should land on the plot track");
 }
 

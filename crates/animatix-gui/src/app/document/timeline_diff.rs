@@ -201,11 +201,21 @@ fn lane_keyframe_times(
         ActorField::DashPattern => style.extras().map_or_else(Vec::new, |e| times(&e.dash_pattern)),
         ActorField::DashOffset => style.extras().map_or_else(Vec::new, |e| times(&e.dash_offset)),
         ActorField::Blend => style.extras().map_or_else(Vec::new, |e| times(&e.blend)),
-        ActorField::FillGradient => style.extras().map_or_else(Vec::new, |e| times(&e.fill_gradient)),
-        ActorField::StrokeGradient => style.extras().map_or_else(Vec::new, |e| times(&e.stroke_gradient)),
-        ActorField::GradientExtend => style.extras().map_or_else(Vec::new, |e| times(&e.gradient_extend)),
-        ActorField::GradientSpace => style.extras().map_or_else(Vec::new, |e| times(&e.gradient_space)),
-        ActorField::MorphOptions => style.extras().map_or_else(Vec::new, |e| times(&e.morph_options)),
+        ActorField::FillGradient => {
+            style.extras().map_or_else(Vec::new, |e| times(&e.fill_gradient))
+        },
+        ActorField::StrokeGradient => {
+            style.extras().map_or_else(Vec::new, |e| times(&e.stroke_gradient))
+        },
+        ActorField::GradientExtend => {
+            style.extras().map_or_else(Vec::new, |e| times(&e.gradient_extend))
+        },
+        ActorField::GradientSpace => {
+            style.extras().map_or_else(Vec::new, |e| times(&e.gradient_space))
+        },
+        ActorField::MorphOptions => {
+            style.extras().map_or_else(Vec::new, |e| times(&e.morph_options))
+        },
         ActorField::ShapeType => times(&shape.shape_type),
         ActorField::LineFrom => times(&shape.line_from),
         ActorField::LineTo => times(&shape.line_to),

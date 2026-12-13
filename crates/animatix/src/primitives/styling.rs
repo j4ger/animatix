@@ -222,7 +222,10 @@ pub(crate) fn can_use_direct_shape_fast_path(ctx: &EvaluateCtx) -> bool {
         return false;
     }
     let style_tracks = ctx.style;
-    if style_tracks.extras().is_some_and(|e| e.fill_gradient.is_some() || e.stroke_gradient.is_some()) {
+    if style_tracks
+        .extras()
+        .is_some_and(|e| e.fill_gradient.is_some() || e.stroke_gradient.is_some())
+    {
         return false;
     }
     if sample_stroke_progress(style_tracks, ctx.time_ms, ctx.overrides) < 1.0 {
@@ -452,8 +455,9 @@ pub(crate) fn evaluate_shape_render(
 
     let progress = sample_stroke_progress(style_tracks, ctx.time_ms, ctx.overrides);
     let dash = sample_dash(ctx);
-    let has_gradient =
-        style_tracks.extras().is_some_and(|e| e.fill_gradient.is_some() || e.stroke_gradient.is_some());
+    let has_gradient = style_tracks
+        .extras()
+        .is_some_and(|e| e.fill_gradient.is_some() || e.stroke_gradient.is_some());
     let shadow = sample_shape_shadow(ctx);
     let bounds_changed = progress < 1.0 || shadow.is_some();
     let mut commands = if progress < 1.0 {
@@ -615,7 +619,11 @@ fn sample_dash(ctx: &EvaluateCtx) -> Option<(Vec<f32>, f32)> {
             );
             None
         })
-        .unwrap_or_else(|| ctx.style.extras().map_or_else(Vec::new, |e| e.dash_pattern.get(ctx.time_ms, Vec::new())));
+        .unwrap_or_else(|| {
+            ctx.style
+                .extras()
+                .map_or_else(Vec::new, |e| e.dash_pattern.get(ctx.time_ms, Vec::new()))
+        });
     if pattern.is_empty() {
         return None;
     }

@@ -47,10 +47,7 @@ impl<T> SpinMutex<T> {
 
     #[inline(always)]
     pub(crate) fn lock(&self) -> SpinMutexGuard<'_, T> {
-        while self
-            .locked
-            .swap(true, std::sync::atomic::Ordering::Acquire)
-        {
+        while self.locked.swap(true, std::sync::atomic::Ordering::Acquire) {
             while self.locked.load(std::sync::atomic::Ordering::Relaxed) {
                 std::hint::spin_loop();
             }
@@ -89,9 +86,7 @@ impl<T> std::ops::DerefMut for SpinMutexGuard<'_, T> {
 impl<T> Drop for SpinMutexGuard<'_, T> {
     #[inline(always)]
     fn drop(&mut self) {
-        self.lock
-            .locked
-            .store(false, std::sync::atomic::Ordering::Release);
+        self.lock.locked.store(false, std::sync::atomic::Ordering::Release);
     }
 }
 
@@ -132,8 +127,7 @@ impl AtomicEpochFlag {
                 if flag { low | Self::FLAG_BIT } else { low }
             },
         };
-        self.0
-            .store(encoded, std::sync::atomic::Ordering::Relaxed);
+        self.0.store(encoded, std::sync::atomic::Ordering::Relaxed);
     }
 }
 

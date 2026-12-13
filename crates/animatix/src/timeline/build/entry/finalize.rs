@@ -182,8 +182,11 @@ fn bind_actor_points(timeline: &mut Timeline, diagnostics: &mut Vec<Diagnostic>)
     };
     for (scope, id) in tracks.iter() {
         let geometry = world.geometry.get_mut(id);
-        for track in
-            geometry.extras.as_deref_mut().into_iter().flat_map(|e| [&mut e.connector_from, &mut e.connector_to].into_iter().flatten())
+        for track in geometry
+            .extras
+            .as_deref_mut()
+            .into_iter()
+            .flat_map(|e| [&mut e.connector_from, &mut e.connector_to].into_iter().flatten())
         {
             bind_connector_point(&mut track.default_value, &mut find);
             for key in track.keyframes.as_mut_slice() {

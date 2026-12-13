@@ -6,9 +6,9 @@ use crate::timeline::modifier_runtime::ir::evaluate_compiled_expr;
 use crate::timeline::plot::{
     DEFAULT_PARAMETER_DOMAIN, FuncBlendMode, FuncSource, FuncTransition, PlotFuncRef,
 };
+use crate::timeline::world::SyncMemo;
 use animatix_core::spatial::SpatialRole;
 use std::sync::Arc;
-use crate::timeline::world::SyncMemo;
 
 pub(super) type Segments = Arc<[[V3; 2]]>;
 
