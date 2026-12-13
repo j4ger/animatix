@@ -414,7 +414,7 @@ impl Timeline {
             return None;
         }
         // Borrow the absent-track default instead of allocating it per node.
-        let mode = self.world.style(id).blend.get_or_default(time_ms);
+        let mode = self.world.style(id).extras().and_then(|e| e.blend.get_or_default(time_ms));
         match mode.as_deref().unwrap_or("normal") {
             "normal" | "" => None,
             "multiply" => Some(peniko::Mix::Multiply),

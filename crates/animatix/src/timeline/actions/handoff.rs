@@ -147,7 +147,7 @@ fn regular_actor(timeline: &Timeline, id: EntityId) -> bool {
     let world = &timeline.world;
     world.meta(id).visible
         && !world.geometry(id).isolate_opacity
-        && world.style(id).blend.is_none()
+        && world.style(id).extras().is_none_or(|e| e.blend.is_none())
         && world.label(id).is_some_and(|label| !timeline.is_targeted_by_modifier(label))
 }
 

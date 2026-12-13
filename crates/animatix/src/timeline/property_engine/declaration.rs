@@ -268,7 +268,7 @@ fn write_tagged_callout_place(
         );
         return true;
     };
-    let callout_track = &mut geometry.callout_place;
+    let callout_track = &mut geometry.extras_mut().callout_place;
     if has_duration {
         callout_track
             .ensure(crate::timeline::animation_track::CalloutPlace::Right)

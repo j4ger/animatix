@@ -423,7 +423,7 @@ space: Space3D, at:(32,32), view:"front" {
         let line = with.world.get_id("line").expect("declared Line");
         let style = with.world.style(line);
         assert_eq!(
-            style.hidden_stroke.as_ref().map(|track| track.evaluate(0)),
+            style.extras().and_then(|e| e.hidden_stroke.as_ref()).map(|track| track.evaluate(0)),
             Some(style.stroke_color.get(0, [1.0; 4])),
             "declaration color must be stored in the style track"
         );

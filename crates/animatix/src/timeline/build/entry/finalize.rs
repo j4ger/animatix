@@ -33,7 +33,12 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
     for (label, id) in timeline.world.tracks.iter() {
         if timeline.world.caps(id).callout {
             use crate::timeline::TrackAccessor;
-            let target = timeline.world.geometry(id).callout_target.get(0, String::new());
+            let target = timeline
+                .world
+                .geometry(id)
+                .extras()
+                .map(|e| e.callout_target.get(0, String::new()))
+                .unwrap_or_default();
             let target_exists = if target.is_empty() || timeline.world.tracks.contains_key(&target)
             {
                 true
@@ -178,7 +183,7 @@ fn bind_actor_points(timeline: &mut Timeline, diagnostics: &mut Vec<Diagnostic>)
     for (scope, id) in tracks.iter() {
         let geometry = world.geometry.get_mut(id);
         for track in
-            [&mut geometry.connector_from, &mut geometry.connector_to].into_iter().flatten()
+            geometry.extras.as_deref_mut().into_iter().flat_map(|e| [&mut e.connector_from, &mut e.connector_to].into_iter().flatten())
         {
             bind_connector_point(&mut track.default_value, &mut find);
             for key in track.keyframes.as_mut_slice() {

@@ -40,7 +40,7 @@ impl Timeline {
         // any shape (built-in or extension) works. Without one — or when the
         // behavior has no clip geometry — the clip falls back to a rect covering the
         // Mask's own size; the latter case warns instead of silently clipping wrong.
-        let clip_child_id = match &self.world.geometry(node_id).mask_clip {
+        let clip_child_id = match self.world.geometry(node_id).extras().and_then(|e| e.mask_clip.as_ref()) {
             Some(clip) => clip.id,
             None => self
                 .world

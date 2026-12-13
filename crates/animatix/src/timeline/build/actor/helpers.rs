@@ -361,7 +361,7 @@ impl Timeline {
             }
         }
         if timing.supports_morph_options {
-            style.morph_options.ensure(MorphOptions::default()).add_keyframe(
+            style.extras_mut().morph_options.ensure(MorphOptions::default()).add_keyframe(
                 timing.t_end_ms,
                 timing.morph_options,
                 Easing::Linear,
@@ -520,15 +520,15 @@ impl Timeline {
         }
         style.color.ensure(DEFAULT_WHITE).add_keyframe(t_end_ms, values.color, easing);
         style.opacity.ensure(1.0).add_keyframe(t_end_ms, values.opacity, easing);
-        if style.dash_pattern.is_some() || !values.dash_pattern.is_empty() {
-            style.dash_pattern.ensure(Vec::new()).add_keyframe(
+        if style.extras().is_some_and(|e| e.dash_pattern.is_some()) || !values.dash_pattern.is_empty() {
+            style.extras_mut().dash_pattern.ensure(Vec::new()).add_keyframe(
                 t_end_ms,
                 values.dash_pattern,
                 easing,
             );
         }
-        if style.dash_offset.is_some() || values.dash_offset != 0.0 {
-            style.dash_offset.ensure(0.0).add_keyframe(t_end_ms, values.dash_offset, easing);
+        if style.extras().is_some_and(|e| e.dash_offset.is_some()) || values.dash_offset != 0.0 {
+            style.extras_mut().dash_offset.ensure(0.0).add_keyframe(t_end_ms, values.dash_offset, easing);
         }
         style.stroke_width.ensure(caps.default_stroke_width()).add_keyframe(
             t_end_ms,

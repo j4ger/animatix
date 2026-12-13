@@ -269,7 +269,7 @@ impl Timeline {
         });
         let mut hidden_stroke = overrides
             .and_then(|values| override_color(values, "hidden_stroke"))
-            .or_else(|| tracks.hidden_stroke.as_ref().map(|track| track.evaluate(t)));
+            .or_else(|| tracks.extras().and_then(|e| e.hidden_stroke.as_ref()).map(|track| track.evaluate(t)));
         if let Some(hidden) = &mut hidden_stroke {
             hidden[3] *= opacity;
         }

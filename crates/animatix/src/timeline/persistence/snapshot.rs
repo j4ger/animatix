@@ -239,22 +239,25 @@ mod tests {
             min_height: tb(0.0, 12.0),
             max_item_width: tb(100.0, 200.0),
             max_height: tb(100.0, 240.0),
-            label_at: tb([0.0, 0.0], [6.0, 12.0]),
-            callout_target: tb("a".to_string(), "b".to_string()),
-            callout_place: tb(CalloutPlace::Right, CalloutPlace::Auto),
-            callout_standoff: tb(4.0, 12.0),
-            callout_to_offset: tb([0.0, 0.0], [8.0, 16.0]),
-            connector_from: tb(
-                ConnectorEndpoint::Point([0.0, 0.0]),
-                ConnectorEndpoint::Point([10.0, 20.0]),
-            ),
-            connector_to: tb(
-                ConnectorEndpoint::Point([0.0, 0.0]),
-                ConnectorEndpoint::Point([-10.0, -20.0]),
-            ),
-            connector_routing: tb(ConnectorRouting::Elbow, ConnectorRouting::Straight),
-            connector_arrow: tb(true, false),
-            volume: tb(0.0, 1.0),
+            extras: Some(Box::new(crate::timeline::animation_track::GeometryExtras {
+                label_at: tb([0.0, 0.0], [6.0, 12.0]),
+                callout_target: tb("a".to_string(), "b".to_string()),
+                callout_place: tb(CalloutPlace::Right, CalloutPlace::Auto),
+                callout_standoff: tb(4.0, 12.0),
+                callout_to_offset: tb([0.0, 0.0], [8.0, 16.0]),
+                connector_from: tb(
+                    ConnectorEndpoint::Point([0.0, 0.0]),
+                    ConnectorEndpoint::Point([10.0, 20.0]),
+                ),
+                connector_to: tb(
+                    ConnectorEndpoint::Point([0.0, 0.0]),
+                    ConnectorEndpoint::Point([-10.0, -20.0]),
+                ),
+                connector_routing: tb(ConnectorRouting::Elbow, ConnectorRouting::Straight),
+                connector_arrow: tb(true, false),
+                volume: tb(0.0, 1.0),
+                ..Default::default()
+            })),
             ..GeometryTracks::default()
         }
     }
@@ -265,19 +268,21 @@ mod tests {
             opacity: t(0.0, 1.0),
             stroke_width: t(1.0, 4.0),
             stroke_color: t([0.0, 0.0, 0.0, 1.0], [1.0, 0.5, 0.0, 1.0]),
-            hidden_stroke: tb([0.0; 4], [1.0, 0.5, 0.25, 1.0]),
             stroke_progress: tb(0.0, 1.0),
             fill_opacity: tb(0.0, 1.0),
-            line_cap: tb(0, 2),
-            line_join: tb(0, 2),
-            dash_pattern: tb(vec![4.0, 2.0], vec![8.0, 6.0]),
-            dash_offset: tb(0.0, 10.0),
-            blend: tb("normal".to_string(), "multiply".to_string()),
-            fill_gradient: tb(gradient(0.0), gradient(180.0)),
-            stroke_gradient: tb(gradient(90.0), gradient(270.0)),
-            gradient_extend: tb("pad".to_string(), "repeat".to_string()),
-            gradient_space: tb("oklab".to_string(), "srgb".to_string()),
-            morph_options: tb(MorphOptions::default(), MorphOptions::default()),
+            extras: Some(Box::new(crate::timeline::animation_track::StyleExtras {
+                hidden_stroke: tb([0.0; 4], [1.0, 0.5, 0.25, 1.0]),
+                line_cap: tb(0, 2),
+                line_join: tb(0, 2),
+                dash_pattern: tb(vec![4.0, 2.0], vec![8.0, 6.0]),
+                dash_offset: tb(0.0, 10.0),
+                blend: tb("normal".to_string(), "multiply".to_string()),
+                fill_gradient: tb(gradient(0.0), gradient(180.0)),
+                stroke_gradient: tb(gradient(90.0), gradient(270.0)),
+                gradient_extend: tb("pad".to_string(), "repeat".to_string()),
+                gradient_space: tb("oklab".to_string(), "srgb".to_string()),
+                morph_options: tb(MorphOptions::default(), MorphOptions::default()),
+            })),
         }
     }
 

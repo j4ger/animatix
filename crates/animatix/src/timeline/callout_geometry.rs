@@ -238,13 +238,16 @@ pub fn derive_callout_geometry(
     resolver: Option<&dyn TargetResolver>,
     scene_dimensions: SceneDimensions,
 ) -> CalloutGeometry {
-    let target_name = geometry.callout_target.get(time_ms, String::new());
+    let extras = geometry.extras();
+    let target_name = extras
+        .map(|e| e.callout_target.get(time_ms, String::new()))
+        .unwrap_or_default();
     let manual_to = shape.line_to.get(time_ms, [100.0, 0.0]);
     let manual_from = shape.line_from.get(time_ms, [-100.0, 0.0]);
-    let label_at = geometry.label_at.get(time_ms, [0.0, 50.0]);
-    let place = geometry.callout_place.get(time_ms, CalloutPlace::Right);
-    let standoff = geometry.callout_standoff.get(time_ms, 40.0);
-    let to_offset = geometry.callout_to_offset.get(time_ms, [0.0, 0.0]);
+    let label_at = extras.map_or([0.0, 50.0], |e| e.label_at.get(time_ms, [0.0, 50.0]));
+    let place = extras.map_or(CalloutPlace::Right, |e| e.callout_place.get(time_ms, CalloutPlace::Right));
+    let standoff = extras.map_or(40.0, |e| e.callout_standoff.get(time_ms, 40.0));
+    let to_offset = extras.map_or([0.0, 0.0], |e| e.callout_to_offset.get(time_ms, [0.0, 0.0]));
 
     let (to, from, is_targeted, target_centre, target_half) = if !target_name.is_empty() {
         if let Some(res) = resolver {

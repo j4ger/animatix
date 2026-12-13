@@ -540,7 +540,7 @@ impl Primitive for ConnectorPrimitive {
         match property {
             "from" => {
                 if let Some(endpoint) = parse_connector_endpoint(value, env) {
-                    geometry.connector_from.ensure(endpoint.clone()).add_keyframe(
+                    geometry.extras_mut().connector_from.ensure(endpoint.clone()).add_keyframe(
                         ctx.t_start_ms,
                         endpoint,
                         ctx.easing,
@@ -550,7 +550,7 @@ impl Primitive for ConnectorPrimitive {
             },
             "to" => {
                 if let Some(endpoint) = parse_connector_endpoint(value, env) {
-                    geometry.connector_to.ensure(endpoint.clone()).add_keyframe(
+                    geometry.extras_mut().connector_to.ensure(endpoint.clone()).add_keyframe(
                         ctx.t_start_ms,
                         endpoint,
                         ctx.easing,
@@ -565,7 +565,7 @@ impl Primitive for ConnectorPrimitive {
                 };
                 let routing =
                     routing_str.parse::<ConnectorRouting>().unwrap_or(ConnectorRouting::Elbow);
-                geometry.connector_routing.ensure(routing).add_keyframe(
+                geometry.extras_mut().connector_routing.ensure(routing).add_keyframe(
                     ctx.t_start_ms,
                     routing,
                     ctx.easing,
@@ -578,7 +578,7 @@ impl Primitive for ConnectorPrimitive {
                     Expr::Ident(s) => s == "true",
                     _ => true,
                 };
-                geometry.connector_arrow.ensure(arrow_val).add_keyframe(
+                geometry.extras_mut().connector_arrow.ensure(arrow_val).add_keyframe(
                     ctx.t_start_ms,
                     arrow_val,
                     ctx.easing,

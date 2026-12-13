@@ -216,7 +216,7 @@ impl ShapeTracks {
 
     /// A fade uses both endpoint paths, even when their primitive types match.
     pub(crate) fn fade_morph_at(&self, style: &StyleTracks, time_ms: u64) -> bool {
-        let Some(options) = &style.morph_options else {
+        let Some(options) = style.extras().and_then(|e| e.morph_options.as_ref()) else {
             return false;
         };
         self.vector_paths
@@ -289,7 +289,7 @@ impl ShapeTracks {
         self.vector_paths.as_deref().map_or_else(Vec::new, |track| {
             morph::sample_track(
                 track,
-                style.morph_options.as_deref(),
+                style.extras().and_then(|e| e.morph_options.as_deref()),
                 time_ms,
                 |source, target, t, options| {
                     morph::sample_vello_paths(source, target, t, options, alignment)

@@ -24,7 +24,7 @@ impl Timeline {
             _ => None,
         };
         if let Some(label) = label {
-            self.world.geometry_mut(id).mask_clip = Some(Box::new(MaskClip { label, id: None }));
+            self.world.geometry_mut(id).extras_mut().mask_clip = Some(Box::new(MaskClip { label, id: None }));
         } else {
             diagnostics.push(
                 Diagnostic::error(
@@ -47,10 +47,10 @@ pub(in crate::timeline::build) fn bind_mask_clips(
     let masks: Vec<_> = world
         .tracks
         .iter()
-        .filter_map(|(_, id)| world.geometry(id).mask_clip.as_ref().map(|_| id))
+        .filter_map(|(_, id)| world.geometry(id).extras().and_then(|e| e.mask_clip.as_ref()).map(|_| id))
         .collect();
     for mask in masks {
-        let clip = world.geometry(mask).mask_clip.as_ref().expect("collected explicit clips");
+        let clip = world.geometry(mask).extras().and_then(|e| e.mask_clip.as_ref()).expect("collected explicit clips");
         let clip_id = world
             .resolve_path(&clip.label.split('.').collect::<Vec<_>>())
             .and_then(|label| world.get_id(&label))
@@ -65,7 +65,7 @@ pub(in crate::timeline::build) fn bind_mask_clips(
                 .with_subject(format!("{}.clip", world.label(mask).unwrap_or_default())),
             );
         }
-        if let Some(clip) = &mut world.geometry_mut(mask).mask_clip {
+        if let Some(clip) = world.geometry_mut(mask).extras.as_deref_mut().and_then(|e| e.mask_clip.as_mut()) {
             clip.id = clip_id;
         }
     }

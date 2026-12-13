@@ -19,7 +19,7 @@ impl Timeline {
             }
             if self.world.actor_type(parent) == "Mask" {
                 let geometry = self.world.geometry(parent);
-                let child = geometry.mask_clip.as_ref().and_then(|c| c.id).or_else(|| {
+                let child = geometry.extras().and_then(|e| e.mask_clip.as_ref()).and_then(|c| c.id).or_else(|| {
                     self.world
                         .hierarchy(parent)
                         .children

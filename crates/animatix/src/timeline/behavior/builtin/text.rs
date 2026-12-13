@@ -49,8 +49,8 @@ fn evaluate_text_kind(
     if paths.is_empty() {
         Ok(None)
     } else {
-        let fill_gradient = if !painted && style.fill_gradient.is_some() {
-            Some(Box::new(style.fill_gradient.get(ctx.time_ms, GradientSpec::default())))
+        let fill_gradient = if !painted && style.extras().is_some_and(|e| e.fill_gradient.is_some()) {
+            Some(Box::new(style.extras().unwrap().fill_gradient.get(ctx.time_ms, GradientSpec::default())))
         } else {
             None
         };
@@ -283,8 +283,8 @@ fn evaluate_math_kind(
         }
     }
 
-    let fill_gradient = if ctx.style.fill_gradient.is_some() {
-        Some(Box::new(ctx.style.fill_gradient.get(ctx.time_ms, GradientSpec::default())))
+    let fill_gradient = if ctx.style.extras().is_some_and(|e| e.fill_gradient.is_some()) {
+        Some(Box::new(ctx.style.extras().unwrap().fill_gradient.get(ctx.time_ms, GradientSpec::default())))
     } else {
         None
     };
@@ -610,8 +610,8 @@ pub fn evaluate_counter(
         ]
     });
 
-    let fill_gradient = if style.fill_gradient.is_some() {
-        Some(Box::new(style.fill_gradient.get(ctx.time_ms, GradientSpec::default())))
+    let fill_gradient = if style.extras().is_some_and(|e| e.fill_gradient.is_some()) {
+        Some(Box::new(style.extras().unwrap().fill_gradient.get(ctx.time_ms, GradientSpec::default())))
     } else {
         None
     };
