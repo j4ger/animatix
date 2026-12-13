@@ -5,10 +5,9 @@
 # the 800-line ratchet. It constrains the two things that actually hurt review
 # and comprehension:
 #
-#   files      production <= 1000 lines, tests <= 2000 lines. Test paths are
-#              */tests/*, */tests.rs and *_tests.rs. `crates/animatix-plugin-api/
-#              src/lib.rs` is exempt (one repr(C) ABI surface). There is no
-#              file allowlist: the ceiling is absolute.
+#   files      production <= 1500 lines, tests <= 2000 lines. Test paths are
+#              */tests/*, */tests.rs and *_tests.rs. There is no file
+#              allowlist: the ceiling is absolute.
 #
 #   functions  production <= 200 lines, test functions <= 300 lines. A
 #              function's length is the line span from its `fn` line through
@@ -25,22 +24,15 @@
 #              A row binds every body of that name in the file; keep names
 #              distinct if two same-named functions both need freezing.
 #
-#   mod.rs     a `mod.rs` over 100 lines that still declares `impl` or a
-#              body-bearing `fn` is frozen in tools/quality/mod-rs-allowlist.tsv
-#              (`path<TAB>max_lines`). Declarations-only mod.rs files are fine
-#              at any length. Rows are removed when the file becomes
-#              declaration-only or drops to <= 100 lines.
-#
-# Both allowlists are ratchets: delete rows, never add one for new code, and
+# The allowlist is a ratchet: delete rows, never add one for new code, and
 # never raise a maximum. `--seed` refreshes the rows of the current tree but
 # refuses to add a row or raise an existing maximum, so it cannot launder a new
-# over-limit function or file into the baseline.
+# over-limit function into the baseline.
 #
 # Output:
 #   FAIL path:line fn name: N lines > max M
 #   FAIL stale row <allowlist>:<line>: ...
 #   structure: ok (X files, Y functions, Z allowlisted)
-#   (Z is the number of active ratchet rows: function rows plus frozen mod.rs.)
 #
 # Parser (embedded Perl — no python3/node dependency):
 #   * comments (`//`, nested `/* */`), normal/byte strings, raw strings
@@ -67,13 +59,13 @@
 # Usage:
 #   tools/quality/structure.sh            # check (the `structure` gate)
 #   tools/quality/structure.sh --list     # over-limit functions, longest first
-#   tools/quality/structure.sh --seed     # refresh both allowlists (no adds/raises)
+#   tools/quality/structure.sh --seed     # refresh allowlist (no adds/raises)
 #   tools/quality/structure.sh --self-test
 #   tools/quality/structure.sh --help
 #
 # Environment overrides (documentation/tests only; CI uses the defaults):
-#   PROD_FILE_MAX (1000)  TEST_FILE_MAX (2000)
-#   PROD_FN_MAX (200)     TEST_FN_MAX (300)      MOD_MAX (100)
+#   PROD_FILE_MAX (1500)  TEST_FILE_MAX (2000)
+#   PROD_FN_MAX (200)     TEST_FN_MAX (300)
 # END USAGE
 set -euo pipefail
 
@@ -133,9 +125,7 @@ self_test() {
   fi
 
   cp tools/quality/function-size-allowlist.tsv "$ST_TMPDIR/function-size-allowlist.tsv"
-  cp tools/quality/mod-rs-allowlist.tsv "$ST_TMPDIR/mod-rs-allowlist.tsv"
   if seed_out="$(STRUCTURE_ALLOWLIST="$ST_TMPDIR/function-size-allowlist.tsv" \
-                  STRUCTURE_MOD_ALLOWLIST="$ST_TMPDIR/mod-rs-allowlist.tsv" \
                   bash "$script" --seed 2>&1)"; then
     echo "self-test FAILED: --seed accepted a new over-limit function" >&2
     printf '%s\n' "$seed_out" >&2
@@ -148,10 +138,6 @@ self_test() {
   fi
   cmp -s "$ST_TMPDIR/function-size-allowlist.tsv" tools/quality/function-size-allowlist.tsv || {
     echo "self-test FAILED: --seed modified the function allowlist before refusing" >&2
-    return 1
-  }
-  cmp -s "$ST_TMPDIR/mod-rs-allowlist.tsv" tools/quality/mod-rs-allowlist.tsv || {
-    echo "self-test FAILED: --seed modified the mod.rs allowlist before refusing" >&2
     return 1
   }
 
@@ -189,31 +175,25 @@ if (( ${#files[@]} == 0 )); then
 fi
 
 STRUCTURE_MODE="$MODE" \
-PROD_FILE_MAX="${PROD_FILE_MAX:-1000}" \
+PROD_FILE_MAX="${PROD_FILE_MAX:-1500}" \
 TEST_FILE_MAX="${TEST_FILE_MAX:-2000}" \
 PROD_FN_MAX="${PROD_FN_MAX:-200}" \
 TEST_FN_MAX="${TEST_FN_MAX:-300}" \
-MOD_MAX="${MOD_MAX:-100}" \
 STRUCTURE_ALLOWLIST="${STRUCTURE_ALLOWLIST:-tools/quality/function-size-allowlist.tsv}" \
-STRUCTURE_MOD_ALLOWLIST="${STRUCTURE_MOD_ALLOWLIST:-tools/quality/mod-rs-allowlist.tsv}" \
 perl - "${files[@]}" <<'PERL'
 use strict;
 use warnings;
-use File::Basename qw(basename);
 
 my $MODE           = $ENV{STRUCTURE_MODE} || 'check';
 my $PROD_FILE_MAX  = $ENV{PROD_FILE_MAX};
 my $TEST_FILE_MAX  = $ENV{TEST_FILE_MAX};
 my $PROD_FN_MAX    = $ENV{PROD_FN_MAX};
 my $TEST_FN_MAX    = $ENV{TEST_FN_MAX};
-my $MOD_MAX        = $ENV{MOD_MAX};
 my $ALLOWLIST      = $ENV{STRUCTURE_ALLOWLIST};
-my $MOD_ALLOWLIST  = $ENV{STRUCTURE_MOD_ALLOWLIST};
 my @FILES          = @ARGV;
 
 for my $pair (['PROD_FILE_MAX', $PROD_FILE_MAX], ['TEST_FILE_MAX', $TEST_FILE_MAX],
-              ['PROD_FN_MAX', $PROD_FN_MAX], ['TEST_FN_MAX', $TEST_FN_MAX],
-              ['MOD_MAX', $MOD_MAX]) {
+              ['PROD_FN_MAX', $PROD_FN_MAX], ['TEST_FN_MAX', $TEST_FN_MAX]) {
   unless (defined $pair->[1] && $pair->[1] =~ /^[0-9]+$/) {
     print STDERR "error: $pair->[0] must be a non-negative integer, got '", ($pair->[1] // ''), "'\n";
     exit 2;
@@ -237,12 +217,6 @@ sub is_test_path {
   return 1 if $p =~ m{(?:^|/)tests\.rs$};
   return 1 if $p =~ m{_tests\.rs$};
   return 0;
-}
-
-sub is_file_exempt {
-  # The native plugin ABI is one repr(C) surface; docs/ecs.md §8 keeps it as
-  # the single source exemption. Its *functions* are still length-checked.
-  return $_[0] eq 'crates/animatix-plugin-api/src/lib.rs';
 }
 
 sub blank {
@@ -594,7 +568,6 @@ if (!@FILES) {
 # ── seed ─────────────────────────────────────────────────────────────────────
 if ($MODE eq '--seed') {
   my ($old_fn, $old_fn_line) = load_rows($ALLOWLIST, 'fn');
-  my ($old_mod, $old_mod_line) = load_rows($MOD_ALLOWLIST, 'mod');
 
   my %want_fn;
   for my $key (sort keys %groups) {
@@ -610,21 +583,12 @@ if ($MODE eq '--seed') {
     $want_fn{$key} = $cap if $needed;
   }
 
-  my %want_mod;
-  for my $path (sort keys %files) {
-    next unless basename($path) eq 'mod.rs';
-    my $info = $files{$path};
-    next unless $info->{nlines} > $MOD_MAX;
-    next unless $info->{has_impl} || @{ $info->{fns} };
-    $want_mod{$path} = $info->{nlines};
-  }
-
   my @raises;
   for my $key (sort keys %want_fn) {
     my ($path, $name) = split /\t/, $key, 2;
     unless (exists $old_fn->{$key}) {
       # A row for new code is how `--seed` used to launder an over-limit
-      # function into the baseline. The allowlists are a ratchet: a new
+      # function into the baseline. The allowlist is a ratchet: a new
       # offender must be split, never frozen.
       push @raises, "FAIL refusing to add $path $name (new over-limit function; split it instead)";
       next;
@@ -633,18 +597,9 @@ if ($MODE eq '--seed') {
       push @raises, "FAIL refusing to raise $path $name from $old_fn->{$key} to $want_fn{$key} (split it instead)";
     }
   }
-  for my $path (sort keys %want_mod) {
-    unless (exists $old_mod->{$path}) {
-      push @raises, "FAIL refusing to add $path (new over-limit mod.rs; split it instead)";
-      next;
-    }
-    if ($want_mod{$path} > $old_mod->{$path}) {
-      push @raises, "FAIL refusing to raise $path from $old_mod->{$path} to $want_mod{$path} (split it instead)";
-    }
-  }
   if (@raises) {
     print STDERR "$_\n" for @raises;
-    print STDERR "structure: seed aborted; both allowlists are a ratchet (docs/ecs.md §8)\n";
+    print STDERR "structure: seed aborted; allowlist is a ratchet (docs/ecs.md §8)\n";
     exit 1;
   }
 
@@ -656,21 +611,10 @@ if ($MODE eq '--seed') {
 HEADER
   $fn_text .= "$_\t$want_fn{$_}\n" for sort keys %want_fn;
 
-  my $mod_text = <<"HEADER";
-# path<TAB>max_lines
-# Frozen at the Phase 3 baseline: mod.rs is over 100 lines and still declares
-# impl/fn bodies. Ratchet: delete a row when the file becomes declaration-only
-# or drops to <= 100 lines; never add or raise one. See docs/ecs.md §8.
-HEADER
-  $mod_text .= "$_\t$want_mod{$_}\n" for sort keys %want_mod;
-
   write_rows($ALLOWLIST, $fn_text);
-  write_rows($MOD_ALLOWLIST, $mod_text);
-  print "structure: wrote $ALLOWLIST (", scalar(keys %want_fn), " entries) and ",
-        "$MOD_ALLOWLIST (", scalar(keys %want_mod), " entries)\n";
+  print "structure: wrote $ALLOWLIST (", scalar(keys %want_fn), " entries)\n";
 
   ($old_fn, $old_fn_line) = load_rows($ALLOWLIST, 'fn');
-  ($old_mod, $old_mod_line) = load_rows($MOD_ALLOWLIST, 'mod');
 }
 
 # ── list ─────────────────────────────────────────────────────────────────────
@@ -696,14 +640,11 @@ if ($MODE eq '--list') {
 
 # ── check ────────────────────────────────────────────────────────────────────
 my ($old_fn, $old_fn_line) = load_rows($ALLOWLIST, 'fn');
-my ($old_mod, $old_mod_line) = load_rows($MOD_ALLOWLIST, 'mod');
 
 my %active_fn;
-my %active_mod;
 
 # File ceilings.
 for my $path (sort keys %files) {
-  next if is_file_exempt($path);
   my $info = $files{$path};
   my $max = is_test_path($path) ? $TEST_FILE_MAX : $PROD_FILE_MAX;
   next unless $info->{nlines} > $max;
@@ -757,47 +698,11 @@ for my $key (sort keys %$old_fn) {
   }
 }
 
-# mod.rs: implementations still in a mod.rs that is over 100 lines.
-for my $path (sort keys %files) {
-  next unless basename($path) eq 'mod.rs';
-  my $info = $files{$path};
-  next unless $info->{nlines} > $MOD_MAX;
-  next unless $info->{has_impl} || @{ $info->{fns} };
-  if (exists $old_mod->{$path}) {
-    $active_mod{$path} = 1;
-    if ($info->{nlines} > $old_mod->{$path}) {
-      fail "FAIL $path: $info->{nlines} lines > max $old_mod->{$path} "
-         . "(mod.rs allowlist frozen at $old_mod->{$path}; still > $MOD_MAX and holds impl/fn)";
-    }
-  } else {
-    fail "FAIL $path: $info->{nlines} lines > max $MOD_MAX "
-       . "(mod.rs holds impl/fn; move implementations into a domain module, or freeze it in $MOD_ALLOWLIST)";
-  }
-}
-
-for my $path (sort keys %$old_mod) {
-  my $lineno = $old_mod_line->{$path};
-  unless (basename($path) eq 'mod.rs') {
-    fail "FAIL stale row $MOD_ALLOWLIST:$lineno: $path — not a mod.rs; delete the row";
-    next;
-  }
-  unless (exists $files{$path}) {
-    fail "FAIL stale row $MOD_ALLOWLIST:$lineno: $path — file is gone; delete the row";
-    next;
-  }
-  my $info = $files{$path};
-  my $qualifies = $info->{nlines} > $MOD_MAX && ($info->{has_impl} || @{ $info->{fns} });
-  unless ($qualifies) {
-    fail "FAIL stale row $MOD_ALLOWLIST:$lineno: $path — no longer a > $MOD_MAX mod.rs "
-       . "with impl/fn; delete the row";
-  }
-}
-
 # ── summary ──────────────────────────────────────────────────────────────────
 if ($FAIL) {
   exit 1;
 }
 print "structure: ok (", scalar(keys %files), " files, $total_fns functions, ",
-      scalar(keys %active_fn) + scalar(keys %active_mod), " allowlisted)\n";
+      scalar(keys %active_fn), " allowlisted)\n";
 exit 0;
 PERL

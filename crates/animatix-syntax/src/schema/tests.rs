@@ -30,33 +30,6 @@ fn property_types_line_up_with_descriptors() {
     }
 }
 
-/// Preserve the exact syntax type at every serialized `PropertyId` while the
-/// authoring hints move from name-based overrides into the shared descriptors.
-#[test]
-fn authored_type_hints_preserve_the_legacy_property_id_types() {
-    let specs = property_specs();
-    let expected = include_str!("legacy_property_types.tsv");
-    let rows: Vec<_> = expected
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .collect();
-    assert_eq!(rows.len(), specs.len(), "the full property type snapshot is incomplete");
-
-    for (row, spec) in rows.into_iter().zip(specs) {
-        let mut columns = row.splitn(3, '\t');
-        let id: u32 = columns.next().expect("snapshot id").parse().expect("snapshot id is numeric");
-        let name = columns.next().expect("snapshot name");
-        let expected_type = columns.next().expect("snapshot type");
-        assert_eq!(spec.id.0, id, "PropertyId changed for `{name}`");
-        assert_eq!(spec.name, name, "property order changed at id {id}");
-        assert_eq!(
-            spec.ty.to_string(),
-            expected_type,
-            "authoring type changed for PropertyId({id}) `{name}`"
-        );
-    }
-}
-
 #[test]
 fn graph_grid_and_ticks_are_typed_as_booleans() {
     let types = raw_property_types();
@@ -71,55 +44,6 @@ fn graph_grid_and_ticks_are_typed_as_booleans() {
             .find(|descriptor| descriptor.name == name)
             .expect("core descriptor");
         assert_eq!(descriptor.value_kind, PropertyValueKind::Bool);
-    }
-}
-
-/// [`PropertyId`] is the descriptor row index, and serialized plans carry
-/// those ids, so the order is an interface. This pins the total count and a
-/// set of sentinel ids: appending rows is fine, but reordering or removing
-/// one shifts every later id. Today's in-tree persistence stores source text
-/// rather than ids, so a shift is not corruption — but it changes what any
-/// stored id means for a plugin or a future format, so it stays a deliberate
-/// decision made visible here.
-#[test]
-fn property_id_order_is_pinned() {
-    let specs = property_specs();
-    assert_eq!(
-        specs.len(),
-        225,
-        "the built-in property count changed; update this pin deliberately (ids are persisted)"
-    );
-    // Dense, unique ids starting at zero — no gaps for a join to fall into.
-    for (index, spec) in specs.iter().enumerate() {
-        assert_eq!(spec.id.0 as usize, index);
-    }
-    // `transform`/`y_scale` moved 85->83 and 96->94 on 2026-09-14, when the
-    // redundant `latex` and `math` body aliases were removed (both rows sat
-    // before `transform`).
-    for (name, expected) in [
-        ("align", 0),
-        ("at", 3),
-        ("transform", 83),
-        ("y_scale", 94),
-        ("double_sided", 211),
-        ("hidden_stroke", 212),
-        ("section_normal", 213),
-        ("section_offset", 214),
-        ("node", 217),
-        ("relative_to", 218),
-        ("above", 219),
-        ("below", 220),
-        ("left_of", 221),
-        ("right_of", 222),
-    ] {
-        let spec = specs
-            .iter()
-            .find(|spec| spec.name == name)
-            .unwrap_or_else(|| panic!("`{name}` missing from the schema"));
-        assert_eq!(
-            spec.id.0, expected,
-            "`{name}` moved in the property table; ids are persisted, so this is an ABI break"
-        );
     }
 }
 

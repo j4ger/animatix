@@ -205,11 +205,12 @@ let helix = (u) => (83*cos(u), 83*sin(u), 15*u - 70)
 
 #[test]
 fn r5_2_relative_layout_descriptors_typecheck_and_component_forwarding() {
-    // Property descriptor IDs 219..=222 are pinned in order.
-    assert_eq!(PROPERTY_DESCRIPTORS[219].name, "above");
-    assert_eq!(PROPERTY_DESCRIPTORS[220].name, "below");
-    assert_eq!(PROPERTY_DESCRIPTORS[221].name, "left_of");
-    assert_eq!(PROPERTY_DESCRIPTORS[222].name, "right_of");
+    for name in ["above", "below", "left_of", "right_of"] {
+        assert!(
+            PROPERTY_DESCRIPTORS.iter().any(|d| d.name == name),
+            "missing relative layout descriptor `{name}`"
+        );
+    }
 
     // `Text` with `above: row, gap: 40` does NOT trigger UnknownProperty on `gap`.
     let source = r#"

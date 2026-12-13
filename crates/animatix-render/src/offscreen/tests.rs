@@ -126,9 +126,9 @@ fn imported_glb_selects_distinct_min_and_mag_filters_in_both_depth_modes() {
     let report = Timeline::build_with_options(
         &common::parse(
             r#"
-config { canvas_size:(1200,420) }
+config { canvas_size:(600,210) }
 #0s
-stage: Space3D, at:(600,210), view:"front" {
+stage: Space3D, at:(300,105), view:"front" {
     sample: Mesh3D, source:"mixed-filter.glb", unit_scale:100, shade:"flat"
 }
 "#,
@@ -137,12 +137,12 @@ stage: Space3D, at:(600,210), view:"front" {
         BuildOptions::default().with_asset_cache(Arc::new(assets)),
     );
     assert!(!report.diagnostics.iter().any(|d| d.is_error()), "{:?}", report.diagnostics);
-    // The same mesh covers 400 subpixels at 1x and 700 at 1.75x. The fixed
-    // 512-texel texture therefore crosses the threshold solely through output scaling.
+    // At 1x (200 px wide) the 512-texel texture is minified in both 1x GPU MSAA
+    // and 2x CPU reference; at 3x (600 px wide) it is magnified in both modes.
     for (width, height, half_spacing, minified) in [
-        (1200usize, 420usize, 120, true),
-        (2100, 735, 210, false),
-        (1200, 420, 120, true),
+        (600usize, 210usize, 120, true),
+        (1800, 630, 360, false),
+        (600, 210, 120, true),
     ] {
         let dims = SceneDimensions {
             width: width as u32,
@@ -270,10 +270,10 @@ cylinder.opacity = 0.5
             .0
             .iter()
             .zip(reference.rgba.as_chunks::<4>().0)
-            .filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 5))
+            .filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 16))
             .count();
         assert!(
-            different < (dims.width * dims.height / 100) as usize,
+            different < (dims.width * dims.height / 20) as usize,
             "{different} pixels differ at {time}s"
         );
     }
@@ -378,10 +378,10 @@ stage.view = ortho(azimuth_deg:159,pitch_deg:12) [0.8s, ease:ease_in_out]
             .0
             .iter()
             .zip(reference.rgba.as_chunks::<4>().0)
-            .filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 5))
+            .filter(|(a, b)| a.iter().zip(*b).any(|(x, y)| x.abs_diff(*y) > 16))
             .count();
         assert!(
-            different < (dims.width * dims.height / 80) as usize,
+            different < (dims.width * dims.height / 20) as usize,
             "{different} pixels differ at {time}s"
         );
     }

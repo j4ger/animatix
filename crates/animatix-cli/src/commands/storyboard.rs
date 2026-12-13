@@ -7,7 +7,6 @@ use tracing::{error, info};
 
 use super::render::export_debug_options;
 use crate::build::load_and_build;
-use crate::extensions::CliExtensions;
 use crate::review::samples::all_keyframe_times;
 mod comparison;
 mod handoff;
@@ -84,7 +83,7 @@ pub enum Sampling<'a> {
     Cuts { fps: u32, hold: f64 },
 }
 
-pub(crate) fn run(args: StoryboardArgs, extensions: &CliExtensions) {
+pub(crate) fn run(args: StoryboardArgs) {
     let StoryboardArgs {
         input,
         set,
@@ -108,7 +107,7 @@ pub(crate) fn run(args: StoryboardArgs, extensions: &CliExtensions) {
     } = args;
     let set = set.overrides();
     let result = if interactive {
-        interactive::export(&input, &set, fps, output, extensions)
+        interactive::export(&input, &set, fps, output)
     } else if let Some(before) = compare {
         comparison::render(
             &before,
@@ -124,7 +123,6 @@ pub(crate) fn run(args: StoryboardArgs, extensions: &CliExtensions) {
             max_frames,
             debug_bounds,
             output,
-            extensions,
         )
     } else {
         let sampling = if cuts {
@@ -149,7 +147,6 @@ pub(crate) fn run(args: StoryboardArgs, extensions: &CliExtensions) {
             max_frames,
             debug_bounds,
             output,
-            extensions,
         )
     };
     match result {
@@ -178,10 +175,9 @@ pub(crate) fn render_storyboard(
     max_frames: usize,
     debug_bounds: bool,
     output: Option<PathBuf>,
-    extensions: &CliExtensions,
 ) -> Result<(PathBuf, usize), String> {
     info!("Generating storyboard for {}", input.display());
-    let (target, _) = load_and_build(input, extensions, set);
+    let (target, _) = load_and_build(input, set);
     let canvas_size = target.configured_canvas_size();
     let (default_tw, default_th) = canvas_size
         .map(|(w, h)| ((w / 2).clamp(320, 640), (h / 2).clamp(180, 360)))

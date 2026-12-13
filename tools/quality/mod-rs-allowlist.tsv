@@ -1,4 +1,0 @@
-# path<TAB>max_lines
-# Frozen at the Phase 3 baseline: mod.rs is over 100 lines and still declares
-# impl/fn bodies. Ratchet: delete a row when the file becomes declaration-only
-# or drops to <= 100 lines; never add or raise one. See docs/ecs.md §8.

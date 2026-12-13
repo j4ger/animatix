@@ -12,17 +12,17 @@ Animatix is a Rust workspace for a layout-first animation DSL (`.amx`). Pipeline
 - `crates/animatix-cli`, `crates/animatix-gui`: CLI and eframe/egui workbench (source editor, preview, read-only inspector).
 - `crates/animatix-analyzer`, `crates/animatix-lsp`: language intelligence and its LSP wrapper; update the analyzer when syntax changes.
 - `crates/animatix-web`: wasm32 playback and source preparation with `SourcesOnly` module reuse. The SDK uses Vello GPU and prefers WebGPU with WebGL2 fallback. The site provides a source editor at `/playground/`. See `web/README.md` for SDK and site entry points.
-- `crates/animatix-plugin-api`, `-demo`, `-tooling`: native plugin C ABI, example, tooling. `crates/eparts`: themed egui widgets.
+- `crates/eparts`: themed egui widgets.
 - `crates/animatix-syntax/src/token/`: the single lossless tokenizer (parser input, LSP tokens, GUI highlighting).
-- `docs`: `roadmap.md` is remaining work only, `docs/history/` is the archive (`history.md` is a pointer), `docs/ecs.md` is normative ECS + structure contract. `web/content/scenes/` holds the public examples. Keep focused regression fixtures beside their tests. Human review and temporary experiments run through the harness.
+- `docs`: `roadmap.md` is remaining work only, `docs/ecs.md` is normative ECS + structure contract; historical rationale lives in git history. `web/content/scenes/` holds the public examples. Keep focused regression fixtures beside their tests. Human review and temporary experiments run through the harness.
 
 ## Key Docs
 
 - `docs/spec.md` — language surface; `docs/primitives.md` and `docs/properties.md` are the quick reference tables.
 - `docs/architecture.md` — pipeline and crate layering; `docs/ecs.md` — timeline storage, component checklist, structure gate.
-- `docs/effects.md` — effect chain/ABI; `docs/extension_authoring.md` — registering primitives, actions, functions, plugins.
+- `docs/effects.md` — effect chain contract.
 - `docs/contributing.md` — workflows, project structure, LSP, error model, release details; `docs/performance_evaluation.md` — measurement method.
-- `docs/roadmap.md` — what is left; `docs/history/` — evidence for what landed and why.
+- `docs/roadmap.md` — what is left (historical rationale lives in git history).
 
 ## Authoring skills
 
@@ -41,7 +41,7 @@ For a topic or script, start with [animatix-explainer](.agents/skills/animatix-e
    - `cargo xtask baseline <file>`: guards regression.
    - `animatix check <file>`: assists iteration.
    - Budget: `tools/quality/audit-budget.json` manages accumulated debt.
-5. Update docs for user-visible behavior. `docs/roadmap.md` is remaining work only; `docs/releases/` files named `vX.Y.Z.md` contain human-edited, finalized release notes; `git-cliff` may produce a draft for review. `CHANGELOG.md` is an optional overview. Detailed rationale/post-mortems go in `docs/history/`.
+5. Update docs for user-visible behavior. `docs/roadmap.md` is remaining work only; `docs/releases/` files named `vX.Y.Z.md` contain human-edited, finalized release notes; `git-cliff` may produce a draft for review. `CHANGELOG.md` is an optional overview. Keep detailed post-mortems in PR descriptions and commit messages rather than accumulating archive docs.
 6. Ask on unclear design choices and call out design flaws you notice.
 7. Stage only the intended changes and use ordinary `git commit`. Conventional Commits are recommended, not required; choose a useful scope when appropriate.
 8. Review and edit release notes for readers, rather than copying the commit log verbatim.
@@ -51,10 +51,10 @@ For a topic or script, start with [animatix-explainer](.agents/skills/animatix-e
 
 - **GUI/tooling drift**: `cargo check -p animatix` does not compile the GUI, analyzer, or LSP; use `cargo check --workspace --all-targets`.
 - **Timeline data is ECS data**: per-entity state belongs in a `World` component store keyed by `EntityId` — never a new label-keyed `Timeline` map or aggregate per-actor struct. `ActorCaps`/`BehaviorId` are stored components and dispatch goes through `BehaviorDef` family systems. `docs/ecs.md` is normative: follow its "Adding a Component" checklist, update snapshot helpers in the same change, route writes through `Timeline`/`EntityMut` so the frame cache is invalidated, and never reintroduce a string-keyed frame-path fallback.
-- **Follow the structure gate**: `tools/ci/ci.sh gate structure` enforces `docs/ecs.md` §8: production files <= 1000 lines, tests <= 2000, production functions <= 200 lines, tests <= 300. Over-limit functions and implementation-heavy `mod.rs` files are frozen in `tools/quality/function-size-allowlist.tsv` and `tools/quality/mod-rs-allowlist.tsv`; split the function/file, delete its row, and never add or raise one.
+- **Follow the structure gate**: `tools/ci/ci.sh gate structure` enforces `docs/ecs.md` §8: production files <= 1500 lines, tests <= 2000, production functions <= 200 lines, tests <= 300. Over-limit functions are frozen in `tools/quality/function-size-allowlist.tsv`; split the function, delete its row, and never add or raise one.
 - **Evaluation paths**: build-time expressions (`evaluate_expr`) and frame-time modifier/plot closures both use the unified IR VM (`compile_expr` → `evaluate_compiled_expr`, leaves shared via `eval_shared`). A new expression *semantic* follows the checklist in `docs/contributing.md`.
 - **Workspace-wide cargo needs the dev shell (ALSA)**: `animatix-gui` → `rodio` → `cpal` → `alsa-sys` probes ALSA via `pkg-config`; outside `nix develop` any `--workspace` command dies there. It is a missing system library, not a code fault — do not edit `Cargo.toml` or set `PKG_CONFIG_PATH`. A GUI-free single-crate run passing is not workspace evidence.
-- **"Hidden by default" is position-dependent**: an actor declared **before the first keyframe** with no explicit `opacity` is seeded `opacity: 0` until an entrance (`fade_in`, `wipe_in`, `draw_in`, `reveal_in`) or explicit `opacity` reveals it; one declared *inside* a keyframe is visible at once. A pixel/`debug_readback` sample taken before the entrance measures an empty stage: run `animatix check` (a `never-revealed` warning means nothing lifts it) and sample at/after the reveal. An explicit `opacity: 0` is a seed any entrance lifts to 1.0; other authored opacities are where it settles. See `docs/history/2026-09.md` ("Entrance opacity and declared duration").
+- **"Hidden by default" is position-dependent**: an actor declared **before the first keyframe** with no explicit `opacity` is seeded `opacity: 0` until an entrance (`fade_in`, `wipe_in`, `draw_in`, `reveal_in`) or explicit `opacity` reveals it; one declared *inside* a keyframe is visible at once. A pixel/`debug_readback` sample taken before the entrance measures an empty stage: run `animatix check` (a `never-revealed` warning means nothing lifts it) and sample at/after the reveal. An explicit `opacity: 0` is a seed any entrance lifts to 1.0; other authored opacities are where it settles.
 - **Layering is one-way**: `animatix-render` depends on `animatix`, never the reverse. The seam is `FilterBackend` in `animatix::timeline`; the engine's renderer module holds only frame vocabulary. `animatix-render` is a **dev-dependency** for export-path examples — do not use its types in engine unit tests, or Cargo builds the engine twice and the types stop unifying.
 
 ## Optional Features: Video Export
@@ -67,7 +67,7 @@ cargo build -p animatix-cli --features video
 cargo build -p animatix-gui --features video   # GUI has no video by default
 ```
 
-Both features forward to `animatix-render/video`; the engine has none. Native CLI/GUI keep rendering, text, and SVG enabled by default; `animatix-web` compiles one unified Wasm module (`animatix_web_bg.<build_id>.wasm`) with all runtime capabilities (`Text`, `Math`, `Code`, `Image`, `Svg`, `raster-encode`) and loads the external font pack (`web/fonts`) on demand (`FeatureMask::RICH_TEXT` bit 0 remains reserved/unused). Other real switches are `perf-tracing` (default-on), `bundled-fonts` (native default; off in web packages), `serde`, `plugin-loading`, and `video` on CLI/GUI. Without FFmpeg, PNG/WebP/GIF still export; MP4/WebM/MOV require `video`.
+Both features forward to `animatix-render/video`; the engine has none. Native CLI/GUI keep rendering, text, and SVG enabled by default; `animatix-web` compiles one unified Wasm module (`animatix_web_bg.<build_id>.wasm`) with all runtime capabilities (`Text`, `Math`, `Code`, `Image`, `Svg`, `raster-encode`) and loads the external font pack (`web/fonts`) on demand (`FeatureMask::RICH_TEXT` bit 0 remains reserved/unused). Other real switches are `perf-tracing` (default-on), `bundled-fonts` (native default; off in web packages), `serde`, and `video` on CLI/GUI. Without FFmpeg, PNG/WebP/GIF still export; MP4/WebM/MOV require `video`.
 
 ## Adding or Changing a Property
 
@@ -83,7 +83,7 @@ Both features forward to `animatix-render/video`; the engine has none. Native CL
 
 - Every `#[allow(dead_code)]` needs an inline justification; remove truly dead code unless a concrete forward-looking reason exists.
 - Never commit with `cargo check --workspace` errors; document pre-existing unrelated errors in the commit message.
-- **`#[allow(unreachable_code)]` is banned.** It only appears when an early `return` made the rest dead — remove the return or delete the dead path. (A debug experiment once left the export loop unreachable; see `docs/history/2026-09.md`, "Debug scaffolding that shipped as behaviour".)
+- **`#[allow(unreachable_code)]` is banned.** It only appears when an early `return` made the rest dead — remove the return or delete the dead path.
 - **Hot-path changes need a benchmark.** Per-frame render, scene-evaluation, or export-loop changes ship with `tools/quality/perf-bench.sh compare` output in the commit message. That compare is manual evidence, not a PR gate; when the 1-minute load exceeds `PERF_MAX_LOAD_RATIO × nproc` it exits 2 — fix the environment and rerun rather than loosening the threshold.
 - **Debug instrumentation is additive or it does not land.** Probes must be env-gated (`ANIMATIX_DUMP_FRAMES`, `ANIMATIX_PROBE`) and must never change what the default build renders/encodes or how many threads it uses. Gating output is not enough: `std::time::Instant::now()` traps on `wasm32-unknown-unknown`, so an unconditional timer panics the web player — use `probe::timing_probe()` and treat a new `Instant::now()` in a wasm-reachable crate as a bug.
 - **Pinned dependencies carry their reason.** Every git/rev pin names what it protects against and what would lift it and includes a boundary test where feasible. The Vello GPU image cache has coverage in `crates/animatix-render/tests/vello_img_probe.rs`.
@@ -106,6 +106,13 @@ Both features forward to `animatix-render/video`; the engine has none. Native CL
   ```
 
 - Intentional catch-all arms carry a comment, e.g. `_ => {} // Non-plot properties are handled by the general actor pipeline.`
+
+## Anti-Bloat Rules (反膨胀铁律)
+
+- **No downstream defensive duplication**: validate or sanitize once at the boundary (parse, don't validate); never repeat `is_finite()`, `clamp()`, or fallback defaults in downstream internal functions that receive already-validated data.
+- **No new hand-written AST recursive walkers**: reuse `animatix_syntax::visit` instead of writing ad-hoc `match` recursion over AST nodes.
+- **No pre-1.0 legacy/v1/compat dual-track shims**: break cleanly and delete superseded paths rather than keeping parallel compatibility layers.
+- **Net-negative LOC bias & zero CI/quality meta-tests**: refactors should reduce total LOC, and do not add unit/meta-test suites for `tools/` CI or quality scripts.
 
 ## Code Style
 

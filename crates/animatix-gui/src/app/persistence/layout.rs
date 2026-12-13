@@ -430,9 +430,6 @@ pub(crate) struct SettingsPersistence {
     /// Persisted shortcut overrides keyed by stable binding name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub shortcuts: BTreeMap<String, SavedShortcut>,
-    /// Explicit plugin manifest/library paths.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub plugin_paths: Vec<PathBuf>,
 }
 
 /// Load persisted shortcut overrides from the workspace persistence file.

@@ -22,7 +22,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::build::try_load_and_build_in;
-use crate::extensions::CliExtensions;
 
 /// Upper bound on frames selected by one plan.
 pub(crate) const MAX_FRAMES: usize = 600;
@@ -280,10 +279,9 @@ pub(crate) fn capture_verify_frames(
     output_dir: &Path,
     additional_inputs: &[PathBuf],
     set: &[(String, String)],
-    extensions: &CliExtensions,
 ) -> Result<VerifyFramesReceipt, String> {
     let mut graph = ModuleGraph::new();
-    let (target, diagnostics) = try_load_and_build_in(&mut graph, input, extensions, set)?;
+    let (target, diagnostics) = try_load_and_build_in(&mut graph, input, set)?;
     if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
         return Err(format!("scene build failed:\n{}", format_errors(&diagnostics)));
     }

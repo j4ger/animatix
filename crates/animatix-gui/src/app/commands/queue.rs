@@ -44,7 +44,6 @@ impl Command {
             Self::OpenFile(path) => format!("Open {}", path.display()),
             Self::Save => "Save".to_string(),
             Self::Reload => "Reload".to_string(),
-            Self::ReloadPlugins => "Reload plugins".to_string(),
             Self::Rebuild => "Rebuild".to_string(),
             Self::ToggleExpandDir(path) => format!("Toggle {}", path.display()),
             Self::SwitchWorkspace(path) => format!("Switch workspace to {}", path.display()),

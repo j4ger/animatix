@@ -8,7 +8,6 @@ impl GuiShell {
             || self.ui_store.view.workspace_switcher_open
             || self.export_store.export_dialog_open
             || self.ui_store.view.shortcuts_open
-            || self.ui_store.view.plugin_status_open
             || self.ui_store.view.command_palette_open
             || self.ui_store.view.find_replace_open
             || self.ui_store.unsaved_changes.is_open
@@ -120,7 +119,6 @@ impl GuiShell {
                 theme_dir: self.ui_store.view.theme_dir.clone(),
                 theme_name: self.ui_store.view.theme_name.clone(),
                 shortcuts: self.ui_store.shortcut_overrides.clone(),
-                plugin_paths: self.plugin_manager.explicit_plugin_paths().to_vec(),
             }),
         };
         if let Ok(serialized) =
@@ -142,45 +140,6 @@ impl GuiShell {
             self.preview_store.preview.set_status_info(status);
         }
         self.preview_store.preview.error = error;
-    }
-
-    pub(crate) fn apply_plugin_reload(&mut self) {
-        let epoch = self.plugin_manager.epoch();
-        let document = &mut self.document_store.source.document;
-        if document.plugin_epoch != epoch {
-            document.set_extension_context(
-                self.plugin_manager.context(),
-                self.plugin_manager.manifest(),
-                epoch,
-            );
-            self.preview_store.pending_rebuild_at = Some(
-                std::time::Instant::now()
-                    + std::time::Duration::from_millis(self.ui_store.rebuild_debounce_ms),
-            );
-        }
-        if let Some(message) = self.plugin_manager.snapshot().issue_summary() {
-            self.ui_store.toasts.push(Toast::warning(
-                crate::app::i18n::StatusText::message(
-                    "gui-file-plugin-reload",
-                    [("detail", message)],
-                )
-                .display(self.ui_store.view.language)
-                .into_owned(),
-            ));
-            self.preview_store
-                .preview
-                .set_status_info(crate::app::i18n::StatusText::message(
-                    "gui-status-plugins-reloaded-issues",
-                    [],
-                ));
-        } else {
-            self.preview_store
-                .preview
-                .set_status_info(crate::app::i18n::StatusText::message(
-                    "gui-status-plugins-reloaded",
-                    [],
-                ));
-        }
     }
 
     pub(crate) fn set_render_error(&mut self, error: String) {

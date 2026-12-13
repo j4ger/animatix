@@ -665,8 +665,7 @@ pub component Dot() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("delayed.amx");
     std::fs::write(&path, source).unwrap();
-    let (target, diagnostics) =
-        crate::build::try_load_and_build(&path, &Default::default(), &[]).unwrap();
+    let (target, diagnostics) = crate::build::try_load_and_build(&path, &[]).unwrap();
     assert!(!diagnostics.iter().any(|d| d.is_error()), "{diagnostics:?}");
     let mut facts = crate::review::facts::collect_facts(
         &target,
@@ -1088,7 +1087,6 @@ fn explain_figure_audit_report() -> crate::review::report::AuditReport {
     let mut report = crate::review::run_review(
         &root.join("crates/animatix-cli/tests/fixtures/amx/templates/explain-figure.amx"),
         &[],
-        &crate::extensions::CliExtensions::default(),
         &options,
         "audit",
         false,

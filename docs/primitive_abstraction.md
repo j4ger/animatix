@@ -6,7 +6,7 @@ concrete gaps that remain before a "fully ideal" abstraction — plus a
 recommended order if those gaps are ever pursued.
 
 See [extension follow-ups](roadmap.md#extension-follow-ups) for decisions that
-remain deferred and [history](history/README.md) for completed work.
+remain deferred; completed work is archived in git history.
 
 ## 1. The model today
 
@@ -21,9 +21,8 @@ concerns have these current dispatch paths:
 |---|---|---|
 | Per-actor drawing | `BehaviorDef` family dispatch | `scene_eval::evaluate_node` dispatches; `Primitive::evaluate` serves as the extension-adapter surface. |
 | Child rendering | `ChildProcessing` capability dispatch | `scene_eval::render_node_children` matches the parent capability and routes to the Timeline implementation for content filters, backdrop filters, Mask, Captions, or generic children. `Primitive::render_children_by_id` remains a public helper, but the scene evaluator does not currently call it. |
-| Mask clip geometry | Child `BehaviorDef` evaluation | The current mask path evaluates the clip child, collects path commands, and composes transforms; it does not call `Primitive::clip_path`. That method and its native adapter callback remain available, and the callback has a direct test. |
+| Mask clip geometry | Child `BehaviorDef` evaluation | The current mask path evaluates the clip child, collects path commands, and composes transforms; it does not call `Primitive::clip_path`. That method remains available. |
 | Identity | `World` component identity | `World::actor_type` plus the `BehaviorId` component; `set_identity` derives the capability projection. No per-actor aggregate struct. |
-| Native extensions | `crates/animatix-plugin-api` + `extension_native_plugin/` | `repr(C)` callbacks: `build`, `evaluate`, `handle_assignment`, `finalize_container_build`, `default_props`, `default_color_key`, `clip_path` (ABI snapshot 10). |
 
 Invariants are pinned by tests: `every_built_track_identity_is_consistent`
 (`timeline/tests/build/graph.rs`), `registry_matches_primitives` / `child_processing_capabilities_cover_special_containers`
@@ -35,28 +34,6 @@ Invariants are pinned by tests: `every_built_track_identity_is_consistent`
 These are engineering trade-offs, not oversights. Document them; do not "fix"
 them without a concrete driver.
 
-- **The FFI boundary.** Native `cdylib` plugins cannot share Rust pipeline
-  internals — a `repr(C)` ABI carries only POD structs, raw pointers, and
-  `extern "C"` fn pointers, never trait objects, types with destructors, or GPU
-  handles. Concretely:
-  - **Offscreen GPU composite (`Filter`).** The strategy renders children into a
-    `vello::Scene`, then calls `dyn FilterBackend` (`timeline/effects/chain.rs`)
-    whose GPU methods take `&vello::Scene` and return either a `SceneImage`
-    (`vello::peniko::ImageData`) or a `PendingComposite` holding a
-    `wgpu::Texture` / `TextureView`. Trait objects have no stable
-    C vtable, and `vello`/`wgpu` ownership, threading, and version coupling
-    cannot cross.
-  - **Sub-scene readback.** The only image the ABI ingests is
-    `NativeImageCommand` — a URL resolved from the asset cache
-    (`crates/animatix-plugin-api/src/lib.rs`); there is deliberately no
-    "here are pixels" or "here is a texture" command, because `SceneImage` /
-    `RenderedFrame` carry `vello` types and a buffer park/reuse protocol.
-
-  The host adapter is a hand-written mirror, and every new trait method needs a
-  callback plus an ABI bump. Plugins reuse the host's `Filter`/`Mask`
-  by declaring `child_processing`. The one route that *does* cross this boundary
-  is **source text, not handles**: a plugin can ship WGSL plus a parameter
-  schema and let the host compile and run it on its own device (see §6).
 - **Container strategy bodies live in `Timeline`, not the primitive.** The
   built-in `Filter` and `Mask` `render_children_by_id` paths delegate directly
   to `Timeline::render_*_children_ctx` (`timeline/scene_eval/containers/`).
@@ -72,27 +49,15 @@ them without a concrete driver.
 | G2 | **Property system is kind-centric** | `Applicable::includes(&caps, ty)` and `allowed_property_indices(caps, actor_type)` gate applicability by kind; slots/defaults still come from `property_registry/` and `property_engine/`. | Built-in property applicability/defaults declared on the primitive; `kind` reduced to an internal cache key. |
 | G3 | **Overlapping taxonomies** | `ShapeKind`, `ActorCategory`, `PrimitiveCategory` (schema), `ChildProcessing`, `PrimitiveFamily` are mutually mapped and drift-pinned. | One capability description per primitive; the rest derived views. |
 | G4 | **Shape semantics partly outside the trait** | `vector_shape_uses_custom_path` / `exposes_tip_size` are `ShapeType` free functions for the GUI edit-vertices layer (`timeline/shapes/defaults.rs`). | Shape behaviour on the primitive (or `ShapeType` as a primitive view). |
-| G5 | **Child strategy is a closed enum** (declaration, not dispatch) | `ChildProcessingKind::{Generic,Filter,Backdrop,Mask,Captions}` is a closed set. The native plugin C ABI exposes Generic, Filter, and Mask. | Open strategy surface. Accepted as-is pending a real plugin need. |
+| G5 | **Child strategy is a closed enum** (declaration, not dispatch) | `ChildProcessingKind::{Generic,Filter,Backdrop,Mask,Captions}` is a closed set. | Open strategy surface. Accepted as-is pending a real extension need. |
 | G6 | **`RenderCommand` is a second closed ABI** | `#[non_exhaustive]` enum with manual `execute` / `local_bounds` dispatch (`primitives/mod.rs`). | Extensible draw primitives. |
-| G7 | **FFI mirror surface** (inherent) | See §2. | N/A — bounded by what `repr(C)` can carry. |
 
 The former identity gap (dual `actor_type`/`ActorKindId`, with a pre-resolved
 primitive handle on the track) is resolved and was removed from this table: the
 old `PrimitiveHandle` cache was tried and deleted, and identity now lives in the
 `World` component stores. Do not reintroduce a per-track primitive-handle cache.
 
-## 4. Deferred decisions (decided, not scheduled)
-
-Recorded so they are not re-litigated without new evidence:
-
-- **Native `render_children` callback.** Plugins cannot be given the
-  host's child pipelines (see §2). If a plugin ever needs a genuinely new
-  strategy, implement the minimal surface — child enumeration + `render_child` +
-  a host `push_clip_layer`/`pop_layer` + the existing `append_*` callbacks —
-  keep it orthogonal to `child_processing` (so analyzer/manifests are
-  untouched), and document that offscreen GPU strategies are out of scope.
-
-## 5. If pursued: recommended order
+## 4. If pursued: recommended order
 
 Do these only when driven by evidence (a profile, an extension-author need, or a
 feature that hits the boundary) — not for purity.
@@ -106,10 +71,10 @@ feature that hits the boundary) — not for purity.
    change.
 3. **G3/G4/G6 — opportunistic.** Taxonomy convergence, shape semantics, and
    `RenderCommand` openness as the surrounding modules are next edited.
-4. **G5/G7 — keep as-is.** Documented boundaries; do not expand the ABI without a
-   concrete plugin need.
+4. **G5 — keep as-is.** Documented boundary; do not expand without a concrete
+   extension need.
 
-## 6. Post-processing effects: a chain, not a primitive category
+## 5. Post-processing effects: a chain, not a primitive category
 
 `Filter` used to be a *container strategy* (`ChildProcessing::Filter`) whose
 parameter set was baked into the track (`FilterTracks` — six fixed
@@ -127,7 +92,7 @@ stages are **not** primitives, actors, or scene nodes, and their parameters are
 `ActorField`/`PROPERTY_REGISTRY` entanglement and the discovery that
 extension-registered parameters never apply on the primary build paths (those
 run with `extensions: None`). Background and remaining work: `docs/effects.md`
-(contract) and `docs/history/2026-08.md` ("Post-Processing Effect Abstraction").
+(contract).
 
 **Authoring surface (shipped, not backward compatible).** The flat
 `Filter, blur: …, brightness: …` properties are removed. Effects are declared as
@@ -164,8 +129,7 @@ generic `mix` in v1. The first two effects are `Blur` and `ColorGrade`.
 > `write_extension_properties_for_decl` when a context is attached. Built-in
 > effect parameters must be intrinsic built-in properties (`PROPERTY_REGISTRY` +
 > `PROPERTY_DESCRIPTORS`) with a generic per-track binding (`Tagged`/plan-slot),
-> not per-parameter `ActorField` variants. Plugin effects (Stage 4) imply an
-> extension context and can use the extension-property path.
+> not per-parameter `ActorField` variants.
 
 **Texture / pass contract (decided).**
 
@@ -184,7 +148,7 @@ generic `mix` in v1. The first two effects are `Blur` and `ColorGrade`.
 - **One input texture in v1.** A second input (original / mask) is deliberately
   *not* reserved: when a real effect needs it (bloom add-back), that is a
   deliberate ABI bump, not a speculative field.
-- Host owns ping-pong textures; a plugin never assumes source/destination.
+- Host owns ping-pong textures; an effect pass never assumes source/destination.
 
 **On-demand and ROI (decided).** Because parameters are registered properties
 with declared identity defaults and each effect declares a spatial support, the
@@ -200,8 +164,8 @@ scene render, so the `can_post_composite_filter` precondition generalizes from
 "last rendered element" to "no later sibling intersects the ROI".
 
 Costs and limits: arbitrary WGSL has no CPU fallback (decided, expected — no
-backend means "skip + warn" with a diagnostic, uniformly for built-ins and
-plugins); wgpu validates syntax but not termination, so this is trusted-authoring
+backend means "skip + warn" with a diagnostic); wgpu validates syntax but not
+termination, so this is trusted-authoring
 rather than a sandbox; pipelines cache on `(source, entry, layout)`; effects
 needing a second texture or geometry info are outside the v1 contract.
 
@@ -212,14 +176,10 @@ diff/panel/inspector, tests) — **not** the "73" raw grep count, which also
 matches iterator `.filter(|…|)` calls. Moving effects to a primitive category
 retires that surface rather than porting it.
 
-Stages live in `docs/history/2026-08.md` under "Post-Processing Effect Abstraction".
-
-## 7. Guardrails to preserve
+## 6. Guardrails to preserve
 
 Any work above must keep these green (and extend them where behaviour changes):
 
 - `cargo test -p animatix --lib -- --test-threads=1`
 - `cargo test --workspace --no-fail-fast -- --test-threads=1`
 - `tools/quality/check_examples.sh`, `tools/quality/render_smoke.sh`, `tools/docs/check-docs.sh`
-- ABI drift: `abi_version_stays_in_sync_with_authoring_docs` in
-  `crates/animatix-plugin-api` (pins the docs snapshot string).

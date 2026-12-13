@@ -5,7 +5,6 @@ use std::path::PathBuf;
 
 use crate::app::commands::Effect;
 use crate::app::document::DocumentSession;
-use crate::app::document::plugins::DocumentPluginManager;
 use crate::app::document::rebuild::{RebuildResponse, RebuildWorker};
 use crate::app::document::timeline_diff::{
     KeyframeId, TimelineDiff, TimelineFingerprint, preserved_time_s,
@@ -74,15 +73,13 @@ pub(crate) fn apply_loaded_document(
     workspace_store: &mut WorkspaceStore,
     preview_store: &mut PreviewStore,
     ui_store: &mut UiStore,
-    plugin_manager: &DocumentPluginManager,
-    mut document: DocumentSession,
+    document: DocumentSession,
     entry_observation: animatix_syntax::module::DiskSource,
 ) {
     preview_store.pending_rebuild_at = None;
     preview_store.quiet_rebuild = None;
     preview_store.in_flight_rebuild = None;
     let path = document.file_path.clone();
-    document.set_plugin_epoch(plugin_manager.epoch());
     // Only recompute workspace root if the file is outside the current workspace
     if !path.starts_with(&workspace_store.workspace_root) {
         let new_workspace_root = crate::app::file_tree::workspace_root_for(&path);
@@ -115,13 +112,6 @@ pub(crate) fn apply_loaded_document(
             .display(ui_store.view.language)
             .into_owned(),
     ));
-    if let Some(message) = plugin_manager.snapshot().issue_summary() {
-        ui_store.toasts.push(Toast::warning(
-            StatusText::message("gui-file-plugin-load", [("detail", message)])
-                .display(ui_store.view.language)
-                .into_owned(),
-        ));
-    }
     ui_store.view.welcome_open = false;
     ui_store.view.preserve_app_state_on_exit = false;
     save_app_state(&path);
@@ -203,7 +193,6 @@ pub fn handle_save_as(
     document_store: &mut DocumentStore,
     workspace_store: &mut WorkspaceStore,
     preview_store: &mut PreviewStore,
-    plugin_manager: &mut DocumentPluginManager,
     path: PathBuf,
 ) -> Vec<Effect> {
     let previous_path = document_store.source.file_path().to_path_buf();
@@ -223,12 +212,7 @@ pub fn handle_save_as(
         Ok(()) => {
             narration.commit();
             document_store.source.editor.set_document(&path, text);
-            rebind_workspace_to_saved_document(
-                document_store,
-                workspace_store,
-                plugin_manager,
-                &path,
-            );
+            rebind_workspace_to_saved_document(document_store, workspace_store, &path);
             if previous_path != path {
                 // The new file owns these edits; the old path's sidecar is now stale.
                 crate::app::document::clear_recovery(&previous_path);
@@ -259,12 +243,11 @@ pub fn handle_save_as(
     }
 }
 
-/// Rebind the workspace tree, hot reloader, plugin manager and extension
-/// context after a successful Save As.
+/// Rebind the workspace tree, hot reloader, and workspace root after a
+/// successful Save As.
 fn rebind_workspace_to_saved_document(
     document_store: &mut DocumentStore,
     workspace_store: &mut WorkspaceStore,
-    plugin_manager: &mut DocumentPluginManager,
     path: &std::path::Path,
 ) {
     if !path.starts_with(&workspace_store.workspace_root) {
@@ -278,14 +261,8 @@ fn rebind_workspace_to_saved_document(
 
     workspace_store.watch_document(path, None);
 
-    let plugin_workspace_root = crate::app::file_tree::workspace_root_for(path);
-    plugin_manager.set_document(path.to_path_buf(), plugin_workspace_root.clone());
-    document_store.source.document.workspace_root = Some(plugin_workspace_root);
-    document_store.source.document.set_extension_context(
-        plugin_manager.context(),
-        plugin_manager.manifest(),
-        plugin_manager.epoch(),
-    );
+    document_store.source.document.workspace_root =
+        Some(crate::app::file_tree::workspace_root_for(path));
 }
 
 fn reveal_workspace_file(
@@ -499,9 +476,7 @@ pub fn handle_rebuild_response(
     }
     preview_store.in_flight_rebuild = None;
     preview_store.performance_metrics.record_rebuild(response.elapsed_ms as f64);
-    if response.source_epoch != document_store.source.epoch()
-        || response.plugin_epoch != document_store.source.document.plugin_epoch
-    {
+    if response.source_epoch != document_store.source.epoch() {
         return vec![];
     }
 
@@ -642,8 +617,6 @@ mod tests {
             None,
         );
         let mut preview_store = preview_store(1.0, store.source.document.scene_dimensions);
-        let mut plugin_manager =
-            DocumentPluginManager::new(original.clone(), dir_path.to_path_buf());
 
         // A directory at the target path makes `save_to_disk` fail after the
         // document path has already been switched to the target.
@@ -651,13 +624,8 @@ mod tests {
         std::fs::create_dir_all(&target).unwrap();
 
         let before_epoch = store.source.epoch();
-        let effects = handle_save_as(
-            &mut store,
-            &mut workspace_store,
-            &mut preview_store,
-            &mut plugin_manager,
-            target.clone(),
-        );
+        let effects =
+            handle_save_as(&mut store, &mut workspace_store, &mut preview_store, target.clone());
 
         assert_eq!(store.source.file_path(), original.as_path());
         assert_eq!(store.source.editor.document_path(), original.as_path());
@@ -678,13 +646,7 @@ mod tests {
         );
 
         let fork = dir_path.join("fork.amx");
-        let _ = handle_save_as(
-            &mut store,
-            &mut workspace_store,
-            &mut preview_store,
-            &mut plugin_manager,
-            fork.clone(),
-        );
+        let _ = handle_save_as(&mut store, &mut workspace_store, &mut preview_store, fork.clone());
         assert_eq!(store.source.file_path(), fork.as_path());
         assert_eq!(store.source.editor.document_path(), fork.as_path());
         assert!(!store.source.is_dirty());
@@ -789,18 +751,21 @@ mod tests {
     #[test]
     fn stale_rebuilds_leave_the_current_preview_and_finish_only_the_matching_request() {
         let mut document_store = make_document_store("#0s\nbox: Rect, size: (100, 100)\n");
-        document_store.source.document.plugin_epoch = 4;
+        let stale_epoch = document_store.source.epoch();
+        document_store.source.source_epoch = stale_epoch.next();
         let mut preview_store = preview_store(1.0, document_store.source.document.scene_dimensions);
         let mut ui_store = ui_store();
 
         let current = RebuildToken(99);
         preview_store.in_flight_rebuild = Some(current);
-        for (token, plugin_epoch) in [(RebuildToken(98), 4), (current, 3)] {
+        for (token, source_epoch) in [
+            (RebuildToken(98), document_store.source.epoch()),
+            (current, stale_epoch),
+        ] {
             let response = RebuildResponse {
                 token,
-                source_epoch: document_store.source.epoch(),
+                source_epoch,
                 source_hash: SourceHash(0),
-                plugin_epoch,
                 build_sources: None,
                 result: Err(crate::app::document::rebuild_output::RebuildFailure {
                     error: "stale build".into(),

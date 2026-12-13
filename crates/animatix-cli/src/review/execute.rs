@@ -9,7 +9,6 @@ use animatix_syntax::diagnostics::Diagnostic;
 use animatix_syntax::module::ModuleGraph;
 
 use crate::build::{print_build_diagnostics, try_load_and_build_in};
-use crate::extensions::CliExtensions;
 
 use super::facts::{
     ReviewFacts, TargetFacts, collect_camera_shots, collect_facts, collect_target_scenes,
@@ -31,7 +30,6 @@ use super::types::{
 pub(crate) fn run_review(
     input: &Path,
     set: &[(String, String)],
-    extensions: &CliExtensions,
     options: &ReviewOptions,
     kind: &'static str,
     brief: bool,
@@ -56,7 +54,7 @@ pub(crate) fn run_review(
         ..PipelineCounters::default()
     };
     let mut graph = ModuleGraph::new();
-    let build = try_load_and_build_in(&mut graph, input, extensions, set);
+    let build = try_load_and_build_in(&mut graph, input, set);
     let loaded_paths: Vec<PathBuf> = graph.loaded_paths().map(Path::to_path_buf).collect();
     let (source_sha256, imports_sha256) =
         source_hashes(input, &entry_source, loaded_paths, &workspace)?;
@@ -131,11 +129,8 @@ pub(crate) fn run_review(
         collect_facts(&target, dimensions, base_times, &diagnostics, options.display_width)?;
     pipeline.timeline_evals = 1;
 
-    let analyzer = animatix_analyzer::Analyzer::new_with_path_and_manifest(
-        &entry_source,
-        Some(input.to_path_buf()),
-        extensions.merged_manifest(),
-    );
+    let analyzer =
+        animatix_analyzer::Analyzer::new_with_path(&entry_source, Some(input.to_path_buf()));
     resolve_actor_source_lines(&analyzer, &mut facts);
     let mut markers = crate::review::markers::parse_markers(&entry_source);
     let labels: Vec<String> = facts.actors.iter().map(|actor| actor.label.clone()).collect();

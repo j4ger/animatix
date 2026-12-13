@@ -36,8 +36,3 @@ done
 while IFS= read -r scene; do
     check_scene "$scene"
 done < <(find .agents/skills/animatix-scene/assets -name '*.amx' | sort)
-
-# This native extension has its own sample in the plugin crate.
-cargo build -p animatix-plugin-demo
-check_scene crates/animatix-plugin-demo/demo.amx \
-    --plugin crates/animatix-plugin-demo/demo.amx-plugin.toml

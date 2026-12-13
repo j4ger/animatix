@@ -29,14 +29,8 @@ pub struct RebuildRequest {
     /// Scene-independent modifier IR from the last accepted rebuild.
     pub modifier_ir_caches: Vec<super::session_rebuild::ModifierIrCache>,
     pub draft_cues: Vec<animatix::narration::DraftCueTime>,
-    /// Shared document extension context; the worker never reloads plugins.
-    pub extension_context: std::sync::Arc<animatix::extension_context::ExtensionContext>,
-    /// Analyzer manifest for the shared extension context.
-    pub extension_manifest: animatix_analyzer::ExtensionManifest,
     /// Workspace root used for relative asset URL resolution.
     pub workspace_root: Option<PathBuf>,
-    /// Plugin context generation; stale responses are discarded by the UI.
-    pub plugin_epoch: u64,
     pub cancellation: CancellationToken,
 }
 
@@ -45,7 +39,6 @@ pub struct RebuildResponse {
     pub token: RebuildToken,
     pub source_epoch: SourceEpoch,
     pub source_hash: SourceHash,
-    pub plugin_epoch: u64,
     pub result: Result<RebuildOutput, RebuildFailure>,
     pub(crate) build_sources: Option<animatix_syntax::module::DiskSources>,
     pub elapsed_ms: f32,
@@ -151,10 +144,7 @@ impl RebuildWorker {
             },
             modifier_ir_caches: source.document.modifier_ir_caches(),
             draft_cues: source.editor.draft_narration_cues().to_vec(),
-            extension_context: source.document.extension_context.clone(),
-            extension_manifest: source.document.extension_manifest.clone(),
             workspace_root: source.document.workspace_root.clone(),
-            plugin_epoch: source.document.plugin_epoch,
             cancellation: self.cancel_source.token(),
         };
 
@@ -196,11 +186,9 @@ impl RebuildWorker {
                 continue;
             }
 
-            let mut session = match DocumentSession::from_source_with_extension(
+            let mut session = match DocumentSession::from_source_with_workspace(
                 request.file_path.clone(),
                 request.source_text.clone(),
-                request.extension_context.clone(),
-                request.extension_manifest.clone(),
                 request.workspace_root.clone(),
             ) {
                 Ok(s) => s,
@@ -209,7 +197,6 @@ impl RebuildWorker {
                         token: request.token,
                         source_epoch: request.source_epoch,
                         source_hash: request.source_hash,
-                        plugin_epoch: request.plugin_epoch,
                         build_sources: None,
                         result: Err(RebuildFailure {
                             error: "failed to create document session".into(),
@@ -272,7 +259,6 @@ impl RebuildWorker {
                 token: request.token,
                 source_epoch: request.source_epoch,
                 source_hash: request.source_hash,
-                plugin_epoch: request.plugin_epoch,
                 build_sources: Some(session.build_sources),
                 result,
                 elapsed_ms,
@@ -286,7 +272,6 @@ fn cancelled_response(request: RebuildRequest, start: Instant) -> RebuildRespons
         token: request.token,
         source_epoch: request.source_epoch,
         source_hash: request.source_hash,
-        plugin_epoch: request.plugin_epoch,
         build_sources: None,
         result: Err(RebuildFailure {
             error: "rebuild cancelled".to_string(),
@@ -361,12 +346,7 @@ mod tests {
                 asset_cache: None,
                 modifier_ir_caches: Vec::new(),
                 draft_cues: Vec::new(),
-                extension_context: std::sync::Arc::new(
-                    animatix::extension_context::ExtensionContext::new(),
-                ),
-                extension_manifest: animatix_analyzer::ExtensionManifest::default(),
                 workspace_root: None,
-                plugin_epoch: 3,
                 cancellation: token,
             })
             .expect("send request");

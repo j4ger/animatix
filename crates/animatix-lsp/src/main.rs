@@ -25,8 +25,6 @@ async fn main() {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use animatix_analyzer::discover_manifest_sources;
-
     use crate::paths::{has_amx_extension, uri_to_path};
 
     #[test]
@@ -46,30 +44,7 @@ mod tests {
     #[test]
     fn watcher_distinguishes_source_from_non_source_paths() {
         assert!(has_amx_extension(Path::new("/p/main.amx")));
-        assert!(!has_amx_extension(Path::new("/p/demo.amx-plugin.toml")));
         assert!(!has_amx_extension(Path::new("/p/other.toml")));
         assert!(!has_amx_extension(Path::new("/p/notes.txt")));
-    }
-
-    #[test]
-    fn loads_amx_plugin_manifests_from_directory() {
-        let dir = std::env::temp_dir().join(format!(
-            "animatix-lsp-manifest-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        std::fs::write(dir.join("demo.amx-plugin.toml"), "[[primitives]]\ntype_name = \"Gauge\"\n")
-            .expect("write manifest");
-        std::fs::write(dir.join("ignored.toml"), "").expect("write ignored file");
-
-        let sources = discover_manifest_sources(Some(&dir), None, &[]);
-        assert_eq!(sources.len(), 1);
-        assert_eq!(sources[0].manifest.primitives[0].type_name, "Gauge");
-
-        std::fs::remove_dir_all(&dir).ok();
     }
 }

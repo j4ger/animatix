@@ -385,6 +385,7 @@ static BINDINGS: &[PropertyBinding] = &[
     b!("particle_size", V::F32, NoStorage, val!(f32 4.0), ReadSource::None_),
     b!("particle_spin", V::Vec2, NoStorage, val!(vec2 0.0, 0.0), ReadSource::None_),
     b!("particle_style", V::String, NoStorage, val!(str "bubble"), ReadSource::None_),
+    b!("pattern_phase", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("perspective", V::F32, NoStorage, val!(f32 800.0)),
     b!(
         "place",
@@ -479,6 +480,7 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(caps | caps | PropertyValue::F32(caps.default_stroke_width()))
     ),
     b!("suffix", V::String, Tagged, val!(str "")),
+    b!("surface_pattern", V::String, NoStorage, val!(str "none"), ReadSource::None_),
     b!("swatch_size", V::F32, Tagged("legend_swatch_size"), val!(f32 16.0)),
     b!(
         "t_domain",
@@ -487,11 +489,9 @@ static BINDINGS: &[PropertyBinding] = &[
         val!(vec2 0.0, std::f64::consts::TAU as f32)
     ),
     b!("tab_width", V::U32, Tagged, val!(u32 4)),
+    b!("taper", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("target", V::BuildTimeOnly, CalloutTarget, val!(str "")),
     b!("text", V::String, TextContent, val!(str "")),
-    b!("surface_pattern", V::String, NoStorage, val!(str "none"), ReadSource::None_),
-    b!("pattern_phase", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
-    b!("taper", V::F32, NoStorage, val!(f32 0.0), ReadSource::None_),
     b!("text_align", V::String, TextAlign, val!(str "left")),
     b!("text_anchor", V::String, TextAnchor, val!(str "center")),
     b!("text_cursor", V::Bool, Tagged, val!(bool false)),

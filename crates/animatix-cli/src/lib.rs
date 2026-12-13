@@ -8,6 +8,5 @@ pub use animatix::composition::BuildTarget;
 pub mod build;
 pub mod commands;
 pub mod diagnostics;
-pub mod extensions;
 pub mod frame_source;
 pub mod review;

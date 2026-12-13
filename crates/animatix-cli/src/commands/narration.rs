@@ -11,7 +11,6 @@ use clap::Subcommand;
 use serde::Deserialize;
 
 use crate::build::SetArgs;
-use crate::extensions::CliExtensions;
 
 /// CLI argument bundle for `animatix narration`.
 #[derive(ClapArgs, Debug)]
@@ -61,7 +60,7 @@ pub enum NarrationCommand {
     },
 }
 
-pub fn run(args: NarrationArgs, extensions: &CliExtensions) -> Result<(), String> {
+pub fn run(args: NarrationArgs) -> Result<(), String> {
     match args.command {
         NarrationCommand::Normalize {
             input,
@@ -73,20 +72,14 @@ pub fn run(args: NarrationArgs, extensions: &CliExtensions) -> Result<(), String
             set,
             track,
             output,
-        } => subtitles(&input, &set.overrides(), track.as_deref(), &output, extensions),
+        } => subtitles(&input, &set.overrides(), track.as_deref(), &output),
         #[cfg(feature = "video")]
         NarrationCommand::Audio {
             input,
             set,
             duration,
             output,
-        } => crate::commands::chapters::run_audio(
-            &input,
-            &set.overrides(),
-            duration,
-            &output,
-            extensions,
-        ),
+        } => crate::commands::chapters::run_audio(&input, &set.overrides(), duration, &output),
     }
 }
 
@@ -182,14 +175,13 @@ fn subtitles(
     defines: &[(String, String)],
     track: Option<&str>,
     output: &Path,
-    extensions: &CliExtensions,
 ) -> Result<(), String> {
     let format = match output.extension().and_then(|extension| extension.to_str()) {
         Some("srt") => SubtitleFormat::Srt,
         Some("vtt") => SubtitleFormat::Vtt,
         _ => return Err("subtitle output must end in .srt or .vtt".to_owned()),
     };
-    let (target, diagnostics) = crate::build::load_and_build(input, extensions, defines);
+    let (target, diagnostics) = crate::build::load_and_build(input, defines);
     if diagnostics.iter().any(|diagnostic| diagnostic.is_error()) {
         return Err("could not build subtitle timeline".to_owned());
     }

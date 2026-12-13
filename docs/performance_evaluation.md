@@ -356,12 +356,9 @@ bytes per window and writes `dhat-heap.json` for site-level ranking.
 
 ### 2.2 CPU guardrails today
 
-`tools/quality/extension-bench.sh` runs the property-plan lookup and timeline evaluation
-filters in quick mode. Its 10,000 ns limit applies only to
-`property_plan_lookup_and_sample` as an emergency primitive health sentinel; it
-does not define normal regression materiality. `tools/quality/perf-bench.sh compare`
-compares all saved CPU rows; `evaluate` applies the same policy to existing
-Criterion JSON without running or rewriting benchmarks.
+`tools/quality/perf-bench.sh compare` compares all saved CPU rows; `evaluate`
+applies the same policy to existing Criterion JSON without running or rewriting
+benchmarks.
 
 ### 2.3 Gaps identified
 
@@ -956,8 +953,7 @@ benchmark has no machine-independent timing threshold.
 
 *(added 2026-09-30)*
 
-**Historical snapshot (2026-11-15, `ed3764e4`):** see
-[Web performance baseline](history/2026-11-15-web-performance-baseline.md) for the
+**Historical snapshot (2026-11-15, `ed3764e4`):** see git history for the
 release SDK's startup, fixed-raster frame completion, payload and multi-player
 measurements, prioritized optimization experiments, and remaining page-cadence
 verification gap. This is not a baseline for current main; older GPU/page
@@ -1548,8 +1544,7 @@ blocking regression.
 
 `tools/quality/perf-bench.sh evaluate [quick|full]` applies the policy to an existing
 `PERF_LOG_DIR` without measuring or changing its raw estimates. It writes a
-separate `*.policy-report.txt`. `tools/quality/test-perf-policy.py` covers the
-deterministic classifier boundaries. Exact row-set matching and the load
+separate `*.policy-report.txt`. Exact row-set matching and the load
 preflight remain independent integrity checks; the former 90% coverage option
 is retired. The `demo_frame__*` Criterion rows in the opt-in
 `full` tier use the per-frame impact role; other GPU/export results remain in
@@ -1771,9 +1766,8 @@ programs. A flat IR would add a second instruction representation and runtime
 without a measured bottleneck to remove. Revisit if a real scene shows
 `stage/modifier_exec` above 2 µs again after the general slot-table work.
 
-**2026-12 optimization waves (`9b65be31` -> `6bd74e35` -> `c83a844c`)**: see
-[the 2026-12 performance optimization note](history/2026-12-perf-optimization.md)
-for both Wave 1–4 (`9b65be31` -> `6bd74e35`) and the second Phase A–D / Wave 1–3
+**2026-12 optimization waves (`9b65be31` -> `6bd74e35` -> `c83a844c`)**: see git
+history for both Wave 1–4 (`9b65be31` -> `6bd74e35`) and the second Phase A–D / Wave 1–3
 pass (`6bd74e35` -> `c83a844c`: retained GPU prefix guard, layered static
 `BuiltinSymbols` & lazy `ModuleGraph` symbols, comment/whitespace `Analyzer::update`
 fast path, ECS stop-bleed & pooled `FrameCacheEntry` bounds, `FrameOverrides` /
@@ -1832,8 +1826,7 @@ it moves and the **gate** that protects it.
   per-rebuild glyph `Vec` clones for text actors (store `Arc<[TextPath]>` in
   tracks); cold-build text/Math compilation cost (measured at the time against
   the now-retired Typst path).
-- **Gate:** already partially gated; extend the `extension-bench.sh` pattern to
-  the whole `rebuild.*` group.
+- **Gate:** cover the whole `rebuild.*` group via `tools/quality/perf-bench.sh`.
 
 ### P3 — Allocation / memory profile
 - **Target:** peak RSS + allocation count on P1/P2 scenarios; find per-frame

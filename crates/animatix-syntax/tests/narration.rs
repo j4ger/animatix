@@ -91,9 +91,19 @@ fn stale_phrase_suggestions_rank_context_and_keep_other_possible_matches() {
 
     let (base, _) = marker.rsplit_once('_').expect("new repair hint");
     let legacy = base.replacen("__narration_v2_", "__narration_v1_", 1);
-    let legacy_key = decode_anchor(&legacy).expect("legacy selector");
-    assert_eq!(legacy_key.phrase_range(original), key.phrase_range(original));
-    assert!(legacy_key.repair_ranges(edited).is_empty());
+    assert!(decode_anchor(&legacy).is_none());
+
+    let whole_marker = encode_anchor(&NarrationAnchor {
+        paragraph: original.into(),
+        paragraph_occurrence: 1,
+        phrase: None,
+        phrase_occurrence: 1,
+        edge: AnchorEdge::Start,
+    })
+    .expect("whole paragraph");
+    assert!(whole_marker.starts_with("__narration_v2_"));
+    let whole_key = decode_anchor(&whole_marker).expect("whole paragraph selector");
+    assert!(whole_key.repair_ranges(edited).is_empty());
 }
 
 #[test]

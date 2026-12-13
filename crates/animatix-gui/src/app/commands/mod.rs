@@ -27,7 +27,6 @@ pub enum Command {
     OpenFileAt(PathBuf, usize, usize),
     Save,
     Reload,
-    ReloadPlugins,
     Rebuild,
 
     ToggleExpandDir(PathBuf),
@@ -101,7 +100,6 @@ pub enum ViewAction {
     OpenShortcuts,
     OpenExportDialog,
     OpenCommandPalette,
-    OpenPluginStatus,
     OpenFindReplace,
 }
 

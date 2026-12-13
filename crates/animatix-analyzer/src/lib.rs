@@ -19,7 +19,6 @@ mod definition;
 mod diagnostics;
 mod document_symbol;
 mod duplicates;
-mod extension_discovery;
 mod extension_manifest;
 mod fixes;
 mod hover;
@@ -51,10 +50,6 @@ pub use completer::{
 pub use diagnostics::{
     Diagnostic, DiagnosticSeverity, LintConfig, collect_diagnostics,
     collect_diagnostics_with_config,
-};
-pub use extension_discovery::{
-    ManifestIssue, ManifestSource, discover_manifest_paths, discover_manifest_sources,
-    fingerprint_sources, is_manifest_filename, load_manifest_source,
 };
 pub use extension_manifest::{
     ExtensionManifest, ManifestEffect, ManifestEffectParam, ManifestPrimitive, ManifestProperty,

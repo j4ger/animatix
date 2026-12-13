@@ -20,11 +20,6 @@ impl GuiShell {
 
         self.autosave_tick(now);
 
-        // Poll plugin manifests/libraries for changes and reload atomically.
-        if self.plugin_manager.poll() {
-            self.apply_plugin_reload();
-        }
-
         self.export_store.poll_export_status();
 
         if self.preview_store.preview.playback.is_playing {
@@ -196,10 +191,6 @@ impl GuiShell {
 
         if self.ui_store.view.shortcuts_open {
             self.shortcut_cheat_sheet_ui(ui);
-        }
-
-        if self.ui_store.view.plugin_status_open {
-            self.plugin_status_ui(ui);
         }
 
         if self.ui_store.view.command_palette_open {
