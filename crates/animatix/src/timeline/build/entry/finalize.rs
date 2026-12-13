@@ -255,15 +255,19 @@ fn bind_connector_point(
         ConnectorEndpoint::Target {
             actor,
             anchor: Some(anchor),
+            offset,
         } => {
             let point = ActorPoint::Bounds(*anchor);
             *endpoint = ConnectorEndpoint::BoundActor {
                 id: find(actor, point),
                 actor: std::mem::take(actor),
                 point,
+                offset: *offset,
             };
         },
-        ConnectorEndpoint::BoundActor { actor, id, point } => *id = find(actor, *point),
+        ConnectorEndpoint::BoundActor {
+            actor, id, point, ..
+        } => *id = find(actor, *point),
         _ => {},
     }
 }

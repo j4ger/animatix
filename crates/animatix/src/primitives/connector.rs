@@ -15,16 +15,20 @@ use crate::timeline::{
 pub fn parse_connector_endpoint(expr: &Expr, env: &Environment) -> Option<ConnectorEndpoint> {
     // Preserve a verified actor anchor before numeric evaluation snapshots its
     // current position. Ordinary object fields and scene coordinates stay numeric.
-    if let Some((actor, point)) = crate::timeline::lookup::actor_point_reference(expr, env) {
+    if let Some((actor, point, offset)) =
+        crate::timeline::lookup::actor_point_reference_with_offset(expr, env)
+    {
         return Some(match point {
             crate::timeline::ActorPoint::Bounds(anchor) => ConnectorEndpoint::Target {
                 actor,
                 anchor: Some(anchor),
+                offset,
             },
             crate::timeline::ActorPoint::Origin | crate::timeline::ActorPoint::Centroid => {
                 ConnectorEndpoint::BoundActor {
                     actor,
                     point,
+                    offset,
                     id: None,
                 }
             },
@@ -36,6 +40,7 @@ pub fn parse_connector_endpoint(expr: &Expr, env: &Environment) -> Option<Connec
             return Some(ConnectorEndpoint::Target {
                 actor: actor.label().to_string(),
                 anchor: None,
+                offset: [0.0, 0.0],
             });
         },
         _ => {}, // Authored anchor metadata and symbolic targets resolve below.
@@ -65,15 +70,18 @@ pub fn parse_connector_endpoint(expr: &Expr, env: &Environment) -> Option<Connec
             Some(ConnectorEndpoint::Target {
                 actor: node_name,
                 anchor,
+                offset: [0.0, 0.0],
             })
         },
         Expr::Path(_) | Expr::Field(..) => Some(ConnectorEndpoint::Target {
             actor: crate::timeline::lookup::parse_actor_ref_literal(expr)?,
             anchor: None,
+            offset: [0.0, 0.0],
         }),
         Expr::Ident(s) | Expr::Str(s) => Some(ConnectorEndpoint::Target {
             actor: s.clone(),
             anchor: None,
+            offset: [0.0, 0.0],
         }),
         _ => None,
     }
@@ -104,18 +112,25 @@ pub fn resolve_connector_endpoint(
             };
             (*pt, norm)
         },
-        ConnectorEndpoint::Target { actor, anchor } => {
+        ConnectorEndpoint::Target {
+            actor,
+            anchor,
+            offset,
+        } => {
             if let Some(resolver) = target_resolver
                 && let Some((center, half_size)) =
                     resolver.target_bounds(actor, time_ms, scene_dimensions)
             {
-                return resolve_connector_anchor(center, half_size, *anchor, other_pos);
+                let (pt, norm) = resolve_connector_anchor(center, half_size, *anchor, other_pos);
+                return ([pt[0] + offset[0], pt[1] + offset[1]], norm);
             }
             ([0.0, 0.0], [1.0, 0.0])
         },
-        ConnectorEndpoint::BoundActor { id, point, .. } => {
-            bound_connector_point(target_resolver, *id, *point).unwrap_or(([0.0, 0.0], [1.0, 0.0]))
-        },
+        ConnectorEndpoint::BoundActor {
+            id, point, offset, ..
+        } => bound_connector_point(target_resolver, *id, *point)
+            .map(|(pt, norm)| ([pt[0] + offset[0], pt[1] + offset[1]], norm))
+            .unwrap_or(([0.0, 0.0], [1.0, 0.0])),
     }
 }
 
@@ -221,13 +236,21 @@ pub(crate) fn resolve_connector_endpoint_local(
         [point.x as f32, point.y as f32]
     });
     let (point, normal) = match endpoint {
-        ConnectorEndpoint::Target { actor, anchor } => {
+        ConnectorEndpoint::Target {
+            actor,
+            anchor,
+            offset,
+        } => {
             let (center, half_size) =
                 target_resolver?.target_bounds(actor, time_ms, scene_dimensions)?;
-            resolve_connector_anchor(center, half_size, *anchor, other_world)
+            let (pt, norm) = resolve_connector_anchor(center, half_size, *anchor, other_world);
+            ([pt[0] + offset[0], pt[1] + offset[1]], norm)
         },
-        ConnectorEndpoint::BoundActor { id, point, .. } => {
-            bound_connector_point(target_resolver, *id, *point)?
+        ConnectorEndpoint::BoundActor {
+            id, point, offset, ..
+        } => {
+            let (pt, norm) = bound_connector_point(target_resolver, *id, *point)?;
+            ([pt[0] + offset[0], pt[1] + offset[1]], norm)
         },
         ConnectorEndpoint::Point(_) => return None,
     };

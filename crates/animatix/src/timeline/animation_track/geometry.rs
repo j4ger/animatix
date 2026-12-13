@@ -577,12 +577,15 @@ pub struct MaskClip {
 pub enum ConnectorEndpoint {
     /// Explicit (x, y) coordinate point.
     Point([f32; 2]),
-    /// Named actor with an optional side anchor.
+    /// Named actor with an optional side anchor and world-space offset.
     Target {
         /// Target actor label.
         actor: String,
         /// Anchor side on the target actor.
         anchor: Option<SceneAnchor>,
+        /// Optional world-space pixel offset applied after resolving the anchor.
+        #[cfg_attr(feature = "serde", serde(default))]
+        offset: [f32; 2],
     },
     /// A named actor geometry point, bound before frame evaluation.
     BoundActor {
@@ -590,6 +593,9 @@ pub enum ConnectorEndpoint {
         actor: String,
         /// Geometry member to read.
         point: crate::timeline::ActorPoint,
+        /// Optional world-space pixel offset applied after resolving the point.
+        #[cfg_attr(feature = "serde", serde(default))]
+        offset: [f32; 2],
         /// Entity identity in the current scene.
         #[cfg_attr(feature = "serde", serde(skip))]
         id: Option<crate::timeline::EntityId>,

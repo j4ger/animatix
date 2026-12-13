@@ -146,6 +146,7 @@ fn connector_target_resolution_converts_world_points_and_directions_to_local() {
     let target = ConnectorEndpoint::Target {
         actor: "target".into(),
         anchor: Some(SceneAnchor::Right),
+        offset: [0.0, 0.0],
     };
     let transforms = [
         kurbo::Affine::IDENTITY,
@@ -183,6 +184,7 @@ fn connector_target_resolution_converts_world_points_and_directions_to_local() {
     let auto = ConnectorEndpoint::Target {
         actor: "target".into(),
         anchor: None,
+        offset: [0.0, 0.0],
     };
     let transform = kurbo::Affine::translate((400.0, 0.0));
     let (point, _) = resolve_connector_endpoint_local(
@@ -461,6 +463,7 @@ fn connector_local_resolution_queries_target_once_and_handles_absent_actor() {
             &ConnectorEndpoint::Target {
                 actor: "target".into(),
                 anchor: None,
+                offset: [0.0, 0.0],
             },
             Some(&resolver),
             0,
@@ -509,7 +512,7 @@ fn delightful_kinetic_connectors_reference_existing_actor_anchors() {
             (to_endpoint, to, SceneAnchor::Left),
         ] {
             assert!(
-                matches!(endpoint, ConnectorEndpoint::BoundActor { actor, id: Some(_), point: crate::timeline::ActorPoint::Bounds(actual) }
+                matches!(endpoint, ConnectorEndpoint::BoundActor { actor, id: Some(_), point: crate::timeline::ActorPoint::Bounds(actual), .. }
                     if actor == target && actual == anchor),
                 "{wire}: wrong target anchor"
             );
@@ -576,7 +579,7 @@ fn kinetic_probe_endpoint(wire: &str, from: bool, target: &str) {
         SceneAnchor::Left
     };
     assert!(
-        matches!(endpoint, ConnectorEndpoint::BoundActor { actor, id: Some(_), point: crate::timeline::ActorPoint::Bounds(actual) }
+        matches!(endpoint, ConnectorEndpoint::BoundActor { actor, id: Some(_), point: crate::timeline::ActorPoint::Bounds(actual), .. }
             if actor == target && actual == anchor)
     );
 }
@@ -667,16 +670,16 @@ fn connector_actor_anchor_binding_survives_numeric_build_environment() {
     );
     let endpoint = parse_connector_endpoint(&expr, &env).unwrap();
     assert!(
-        matches!(endpoint, ConnectorEndpoint::Target { actor, anchor: Some(SceneAnchor::Right) }
-        if actor == "node")
+        matches!(endpoint, ConnectorEndpoint::Target { actor, anchor: Some(SceneAnchor::Right), offset }
+        if actor == "node" && offset == [0.0, 0.0])
     );
 
     env.set("alias", Value::ActorRef(ActorRef::caller("node")));
     let alias = Expr::Path(vec!["alias".into(), "left".into()]);
     let endpoint = parse_connector_endpoint(&alias, &env).unwrap();
     assert!(
-        matches!(endpoint, ConnectorEndpoint::Target { actor, anchor: Some(SceneAnchor::Left) }
-        if actor == "node")
+        matches!(endpoint, ConnectorEndpoint::Target { actor, anchor: Some(SceneAnchor::Left), offset }
+        if actor == "node" && offset == [0.0, 0.0])
     );
 }
 
@@ -733,7 +736,163 @@ fn connector_anchor_respects_object_shadowing_and_nested_actor_aliases() {
     let expr = Expr::Path(vec!["holder".into(), "child".into(), "right".into()]);
     let endpoint = parse_connector_endpoint(&expr, &env).unwrap();
     assert!(
-        matches!(endpoint, ConnectorEndpoint::Target { actor, anchor: Some(SceneAnchor::Right) }
-        if actor == "actual.child")
+        matches!(endpoint, ConnectorEndpoint::Target { actor, anchor: Some(SceneAnchor::Right), offset }
+        if actor == "actual.child" && offset == [0.0, 0.0])
     );
+}
+
+#[test]
+fn connector_endpoint_with_vector_offset_preserves_dynamic_binding() {
+    use crate::ast::{BinaryOp, Expr};
+    use crate::primitives::connector::parse_connector_endpoint;
+    use crate::timeline::plan_value::ActorRef;
+    use crate::timeline::{ConnectorEndpoint, Environment, SceneAnchor, Value};
+
+    let mut env = Environment::new();
+    env.set("s_build", Value::ActorRef(ActorRef::caller("s_build")));
+    env.set("s_build.at", Value::Vec2([0.0, 0.0]));
+    env.set("s_build.size", Value::Vec2([120.0, 60.0]));
+    env.set("s_test", Value::ActorRef(ActorRef::caller("s_test")));
+
+    let add_expr = Expr::Binary(
+        Box::new(Expr::Path(vec!["s_build".into(), "right".into()])),
+        BinaryOp::Add,
+        Box::new(Expr::Tuple(vec![Expr::Num(8.0), Expr::Num(0.0)])),
+    );
+    let ep_add = parse_connector_endpoint(&add_expr, &env).unwrap();
+    assert!(
+        matches!(
+            ep_add,
+            ConnectorEndpoint::Target {
+                ref actor,
+                anchor: Some(SceneAnchor::Right),
+                offset,
+            } if actor == "s_build" && offset == [8.0, 0.0]
+        ),
+        "expected dynamic Target with +offset, got {ep_add:?}"
+    );
+
+    let sub_expr = Expr::Binary(
+        Box::new(Expr::Path(vec!["s_test".into(), "left".into()])),
+        BinaryOp::Sub,
+        Box::new(Expr::Tuple(vec![Expr::Num(8.0), Expr::Num(4.0)])),
+    );
+    let ep_sub = parse_connector_endpoint(&sub_expr, &env).unwrap();
+    assert!(
+        matches!(
+            ep_sub,
+            ConnectorEndpoint::Target {
+                ref actor,
+                anchor: Some(SceneAnchor::Left),
+                offset,
+            } if actor == "s_test" && offset == [-8.0, -4.0]
+        ),
+        "expected dynamic Target with -offset, got {ep_sub:?}"
+    );
+
+    let commuted_add = Expr::Binary(
+        Box::new(Expr::Tuple(vec![Expr::Num(6.0), Expr::Num(-2.0)])),
+        BinaryOp::Add,
+        Box::new(Expr::Path(vec!["s_build".into(), "right".into()])),
+    );
+    let ep_commuted = parse_connector_endpoint(&commuted_add, &env).unwrap();
+    assert!(
+        matches!(
+            ep_commuted,
+            ConnectorEndpoint::Target {
+                ref actor,
+                anchor: Some(SceneAnchor::Right),
+                offset,
+            } if actor == "s_build" && offset == [6.0, -2.0]
+        ),
+        "expected commuted dynamic Target with +offset, got {ep_commuted:?}"
+    );
+}
+
+#[test]
+fn row_children_connector_arrow_line_with_anchor_offset_track_layout_world_bounds() {
+    use crate::primitives::RenderCommand;
+    use crate::timeline::DebugRenderOptions;
+
+    let report = build(
+        r#"
+row: Row, at: (640, 360), gap: 120, opacity: 1 {
+    a: Rect, size: (100, 60), opacity: 1
+    b: Rect, size: (100, 60), opacity: 1
+}
+wire: Connector, from: a.right + (8, 0), to: b.left - (8, 0), routing: "straight", arrow: false, stroke_width: 2, opacity: 1
+arr: Arrow, from: a.right + (8, 0), to: b.left - (8, 0), stroke_width: 2, opacity: 1
+ln: Line, from: a.right + (8, 0), to: b.left - (8, 0), stroke_width: 2, opacity: 1
+"#,
+    );
+    assert!(
+        report.diagnostics.iter().all(|d| !d.is_error()),
+        "unexpected errors: {:?}",
+        report.diagnostics
+    );
+    let timeline = report.output;
+    let program = timeline.evaluate_program_with_debug(
+        0.0,
+        SceneDimensions {
+            width: 1280,
+            height: 720,
+        },
+        DebugRenderOptions {
+            compute_hit_regions: true,
+            ..Default::default()
+        },
+        &mut None,
+    );
+
+    let a_bounds = program.precise_bounds.get("a").expect("a world bounds");
+    let b_bounds = program.precise_bounds.get("b").expect("b world bounds");
+    let expected_from_x = a_bounds.x1 + 8.0;
+    let expected_to_x = b_bounds.x0 - 8.0;
+    let expected_y = a_bounds.center().y;
+    assert!(
+        expected_to_x > expected_from_x + 50.0,
+        "Row layout should separate a and b: a={a_bounds:?}, b={b_bounds:?}"
+    );
+
+    for label in ["wire", "ln", "arr"] {
+        let item = program
+            .items
+            .iter()
+            .find(|item| item.label == label)
+            .unwrap_or_else(|| panic!("missing draw item for {label}"));
+        let paths = item
+            .commands
+            .iter()
+            .find_map(|command| match command {
+                RenderCommand::Paths { paths } => Some(paths),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing Paths command for {label}"));
+        let elements = paths[0].path.elements();
+        let kurbo::PathEl::MoveTo(start) = elements[0] else {
+            panic!("{label} shaft must start with MoveTo");
+        };
+        let end = if label == "arr" {
+            let kurbo::PathEl::MoveTo(tip) = elements[2] else {
+                panic!("arr arrowhead tip must be MoveTo at index 2");
+            };
+            tip
+        } else {
+            let kurbo::PathEl::LineTo(end) = elements[1] else {
+                panic!("{label} shaft must have LineTo at index 1");
+            };
+            end
+        };
+        let world_start = item.transform * start;
+        let world_end = item.transform * end;
+        assert!(
+            (world_start.x - expected_from_x).abs() < 1e-2
+                && (world_start.y - expected_y).abs() < 1e-2,
+            "{label} start mismatch: got {world_start:?}, expected ({expected_from_x:.2}, {expected_y:.2})"
+        );
+        assert!(
+            (world_end.x - expected_to_x).abs() < 1e-2 && (world_end.y - expected_y).abs() < 1e-2,
+            "{label} end mismatch: got {world_end:?}, expected ({expected_to_x:.2}, {expected_y:.2})"
+        );
+    }
 }

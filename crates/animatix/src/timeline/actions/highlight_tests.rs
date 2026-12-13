@@ -300,3 +300,119 @@ fn highlight_with_color_and_blend_no_unsupported_modifier_warning() {
         report.diagnostics
     );
 }
+
+#[test]
+fn highlight_with_opacity_sets_target_opacity_for_term_and_whole_actor() {
+    use crate::timeline::property_track::TrackAccessor;
+
+    let mut ast = make_two_math_actors();
+    if let Stmt::Keyframe { body, .. } = &mut ast[0] {
+        body.push(crate::timeline::actions::test_support::invocation_stmt(
+            BuiltinInvocation {
+                verb: "highlight".to_string(),
+                targets: vec!["eqA".to_string()],
+                args: vec![],
+                modifiers: vec![
+                    Modifier {
+                        name: None,
+                        value: Expr::Ident("800ms".to_string()),
+                    },
+                    Modifier {
+                        name: Some("term".to_string()),
+                        value: Expr::Str("fA1".to_string()),
+                    },
+                    Modifier {
+                        name: Some("opacity".to_string()),
+                        value: Expr::Num(0.28),
+                    },
+                ],
+                byte_span: None,
+                target_index: vec![],
+                target_index_position: vec![],
+            },
+            None,
+        ));
+        body.push(crate::timeline::actions::test_support::invocation_stmt(
+            BuiltinInvocation {
+                verb: "highlight".to_string(),
+                targets: vec!["eqB".to_string()],
+                args: vec![],
+                modifiers: vec![
+                    Modifier {
+                        name: None,
+                        value: Expr::Ident("800ms".to_string()),
+                    },
+                    Modifier {
+                        name: Some("opacity".to_string()),
+                        value: Expr::Num(0.35),
+                    },
+                ],
+                byte_span: None,
+                target_index: vec![],
+                target_index_position: vec![],
+            },
+            None,
+        ));
+    }
+
+    let report = Timeline::build_with_diagnostics(&ast, &std::collections::HashMap::new());
+    assert!(
+        report.diagnostics.is_empty(),
+        "highlight with opacity should not produce diagnostics; got: {:?}",
+        report.diagnostics
+    );
+
+    let eq_a = report.output.world.get_id("eqA").expect("eqA");
+    let term_x = report
+        .output
+        .world
+        .highlight_or_default(eq_a)
+        .terms
+        .get("fA1")
+        .expect("term fA1");
+    assert!((term_x.opacity_at(0) - 0.0).abs() < 1e-6);
+    assert!((term_x.opacity_at(800) - 0.28).abs() < 1e-6);
+
+    let eq_b = report.output.world.get_id("eqB").expect("eqB");
+    let whole_opacity =
+        report.output.world.highlight_or_default(eq_b).highlight_opacity.get(800, 0.0);
+    assert!((whole_opacity - 0.35).abs() < 1e-6);
+}
+
+#[test]
+fn highlight_with_out_of_range_opacity_emits_error() {
+    let mut ast = make_math_actor();
+    if let Stmt::Keyframe { body, .. } = &mut ast[0] {
+        body.push(crate::timeline::actions::test_support::invocation_stmt(
+            BuiltinInvocation {
+                verb: "highlight".to_string(),
+                targets: vec!["eq".to_string()],
+                args: vec![],
+                modifiers: vec![
+                    Modifier {
+                        name: None,
+                        value: Expr::Ident("400ms".to_string()),
+                    },
+                    Modifier {
+                        name: Some("opacity".to_string()),
+                        value: Expr::Num(1.5),
+                    },
+                ],
+                byte_span: None,
+                target_index: vec![],
+                target_index_position: vec![],
+            },
+            None,
+        ));
+    }
+
+    let report = Timeline::build_with_diagnostics(&ast, &std::collections::HashMap::new());
+    assert!(
+        report.diagnostics.iter().any(|d| {
+            d.severity == crate::diagnostics::DiagnosticSeverity::Error
+                && d.code == animatix_syntax::diagnostics::DiagnosticCode::InvalidModifierValue
+        }),
+        "expected InvalidModifierValue error for out-of-range opacity; got: {:?}",
+        report.diagnostics
+    );
+}
