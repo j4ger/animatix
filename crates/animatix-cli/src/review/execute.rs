@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use animatix::composition::BuildTarget;
-use animatix_syntax::diagnostics::Diagnostic;
+use animatix_syntax::diagnostics::{Diagnostic, DiagnosticSeverity};
 use animatix_syntax::module::ModuleGraph;
 
 use crate::build::{print_build_diagnostics, try_load_and_build_in};
@@ -19,7 +19,7 @@ use super::rule_meta::AuditTier;
 use super::rules::{self, RuleRun};
 use super::run_state::{RunOutcome, RunRound, RunWorkspace, hash_bytes, hash_imports};
 use super::samples;
-use super::types::{
+use crate::review::types::{
     Detail, PipelineCounters, RenderFacts, RenderStatus, ReviewOptions, RuleIssue, Severity,
     TargetKind,
 };
@@ -594,28 +594,42 @@ fn verify_frames_failure_report(
 fn build_issues(diagnostics: &[Diagnostic], error: Option<&str>) -> Vec<RuleIssue> {
     let mut issues: Vec<RuleIssue> = diagnostics
         .iter()
-        .filter(|diagnostic| diagnostic.is_error())
-        .map(|diagnostic| RuleIssue {
-            rule_id: "build.error",
-            severity: Severity::Error,
-            persistence: crate::review::types::Persistence::Transient,
-            scene: diagnostic.scene.clone(),
-            time_s: None,
-            actor: crate::diagnostics::build_diagnostic_actor(diagnostic)
-                .map(std::borrow::Cow::into_owned),
-            source_line: diagnostic.location.line,
-            message: diagnostic.message.clone(),
-            evidence: serde_json::json!({
-                "code": diagnostic.code.to_string(),
-                "phase": format!("{:?}", diagnostic.phase),
-            }),
-            fix_hint: None,
-            waived_by: None,
-            suggestion: "Fix the build error before audit can evaluate the scene.".to_string(),
-            baseline_state: None,
+        .filter_map(|diagnostic| {
+            let (rule_id, severity, suggestion) = match diagnostic.severity {
+                DiagnosticSeverity::Error => (
+                    "build.error",
+                    Severity::Error,
+                    "Fix the build error before audit can evaluate the scene.",
+                ),
+                DiagnosticSeverity::Warning => (
+                    "build.warning",
+                    Severity::Warning,
+                    "Review this build warning; it may explain a downstream build error.",
+                ),
+                DiagnosticSeverity::Info | DiagnosticSeverity::Hint => return None,
+            };
+            Some(RuleIssue {
+                rule_id,
+                severity,
+                persistence: crate::review::types::Persistence::Transient,
+                scene: diagnostic.scene.clone(),
+                time_s: None,
+                actor: crate::diagnostics::build_diagnostic_actor(diagnostic)
+                    .map(std::borrow::Cow::into_owned),
+                source_line: diagnostic.location.line,
+                message: diagnostic.message.clone(),
+                evidence: serde_json::json!({
+                    "code": diagnostic.code.to_string(),
+                    "phase": format!("{:?}", diagnostic.phase),
+                }),
+                fix_hint: None,
+                waived_by: None,
+                suggestion: suggestion.to_string(),
+                baseline_state: None,
+            })
         })
         .collect();
-    if issues.is_empty()
+    if !issues.iter().any(|issue| issue.severity == Severity::Error)
         && let Some(error) = error
     {
         issues.push(RuleIssue {
@@ -688,5 +702,83 @@ fn apply_render_facts(facts: &mut ReviewFacts, render: &RenderFacts) {
             .iter()
             .find(|sample| sample.time_s == frame.time_s)
             .map(|sample| sample.ink_fraction);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use animatix_syntax::diagnostics::{DiagnosticCode, DiagnosticPhase};
+
+    #[test]
+    fn build_failure_report_preserves_build_warnings_in_summary_and_brief_anchors() {
+        let diagnostics = vec![
+            Diagnostic::warning(
+                DiagnosticCode::DuplicateLabel,
+                DiagnosticPhase::Build,
+                "duplicate actor label `card` shadows an earlier declaration",
+            ),
+            Diagnostic::error(
+                DiagnosticCode::UnknownTargetPath,
+                DiagnosticPhase::Build,
+                "unknown target path `card.title`",
+            ),
+        ];
+        let options = ReviewOptions {
+            policy: crate::review::types::Policy::Default,
+            samples: crate::review::types::SampleSpec::Auto,
+            max_frames: 24,
+            tier: AuditTier::Fast,
+            facts_only: false,
+            detail: Detail::Summary,
+            fail_on: crate::review::types::FailOn::Error,
+            frames_dir: None,
+            times: None,
+            display_width: None,
+            min_text_height: None,
+            anchors: 10,
+            candidates: false,
+            delta: None,
+            budget: None,
+            update_budget: false,
+            storyboard: None,
+            run_dir: None,
+            no_run_dir: true,
+            verify_frames: None,
+        };
+        let report = build_failure_report(
+            Path::new("broken.amx"),
+            "audit",
+            &options,
+            None,
+            &diagnostics,
+            None,
+            String::new(),
+            BTreeMap::new(),
+            None,
+        )
+        .expect("build failure report");
+
+        assert_eq!(report.failed_stage, Some("build"));
+        assert_eq!(report.summary.errors, 1);
+        assert_eq!(report.summary.warnings, 1);
+
+        let brief = report.to_brief_json(10, false);
+        assert_eq!(brief["failed_stage"], "build");
+        assert_eq!(brief["summary"]["errors"], 1);
+        assert_eq!(brief["summary"]["warnings"], 1);
+
+        let anchors = brief["anchors"].as_array().expect("anchors");
+        assert_eq!(anchors.len(), 2);
+        assert_eq!(anchors[0]["code"], "build.error");
+        assert_eq!(anchors[0]["severity"], "error");
+        assert_eq!(anchors[1]["code"], "build.warning");
+        assert_eq!(anchors[1]["severity"], "warning");
+        assert!(
+            anchors[1]["message"]
+                .as_str()
+                .is_some_and(|msg| msg.contains("duplicate actor label")),
+            "unexpected warning anchor: {anchors:?}"
+        );
     }
 }
