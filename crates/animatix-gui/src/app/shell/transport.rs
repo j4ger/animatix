@@ -534,15 +534,18 @@ mod tests {
         ];
         for (rect, check) in cases {
             for pressed in [true, false] {
-                frame(&mut commands, vec![
-                    egui::Event::PointerMoved(rect.center()),
-                    egui::Event::PointerButton {
-                        pos: rect.center(),
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: egui::Modifiers::NONE,
-                    },
-                ]);
+                frame(
+                    &mut commands,
+                    vec![
+                        egui::Event::PointerMoved(rect.center()),
+                        egui::Event::PointerButton {
+                            pos: rect.center(),
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                );
             }
             let action = commands.pop_front();
             assert!(check(&action), "unexpected transport action: {action:?}");
