@@ -2,6 +2,7 @@
 //! effect: parameters (name, kind, identity), WGSL passes, `pack`, and
 //! `support`.
 
+mod atmosphere;
 mod bloom;
 mod blur;
 mod chromatic_aberration;
@@ -16,8 +17,10 @@ mod motion_blur;
 mod portable;
 mod posterize;
 mod sharpen;
+mod shimmer;
 mod vignette;
 
+pub use atmosphere::{ATMOSPHERE, Atmosphere};
 pub use bloom::{BLOOM, Bloom};
 pub use blur::{BLUR, Blur};
 pub use chromatic_aberration::{CHROMATIC_ABERRATION, ChromaticAberration};
@@ -31,6 +34,7 @@ pub use levels::{LEVELS, Levels};
 pub use motion_blur::{MOTION_BLUR, MotionBlur};
 pub use posterize::{POSTERIZE, Posterize};
 pub use sharpen::{SHARPEN, Sharpen};
+pub use shimmer::{SHIMMER, Shimmer};
 pub use vignette::{VIGNETTE, Vignette};
 
 #[cfg(test)]

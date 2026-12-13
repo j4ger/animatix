@@ -913,7 +913,7 @@ impl Timeline {
             preserve_instant_delayed_value(&mut geometry.layout_size, t_start_ms);
         }
         if supports_morph_options {
-            style.morph_options.ensure(MorphOptions::default()).add_keyframe(
+            style.extras_mut().morph_options.ensure(MorphOptions::default()).add_keyframe(
                 t_end_ms,
                 morph_options,
                 Easing::Linear,

@@ -37,6 +37,7 @@ gui-shortcut-reset = Reset
 gui-template-narrated = Narrated Explainer
 gui-template-math-explainer = Math Explainer
 gui-template-metric-brief = Metric Brief
+gui-template-atmospheric-showcase = Atmospheric Showcase
 gui-layout-write = Write
     .description = Write · give the code editor more room
 gui-layout-review = Review

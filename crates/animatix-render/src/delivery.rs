@@ -17,8 +17,17 @@ const MATH_EXPLAINER: [(&str, &[u8]); 2] = [
     (SCENE, include_bytes!("delivery/math-explainer.amx")),
     LAYOUT,
 ];
+const STAGE: (&str, &[u8]) =
+    ("stage.amx", include_bytes!("../../../web/content/templates/stage.amx"));
+const UI: (&str, &[u8]) = ("ui.amx", include_bytes!("../../../web/content/templates/ui.amx"));
 const METRIC_BRIEF: [(&str, &[u8]); 2] =
     [(SCENE, include_bytes!("delivery/metric-brief.amx")), LAYOUT];
+const ATMOSPHERIC_SHOWCASE: [(&str, &[u8]); 4] = [
+    (SCENE, include_bytes!("delivery/atmospheric-showcase.amx")),
+    LAYOUT,
+    STAGE,
+    UI,
+];
 
 /// A self-contained starter available in both native authoring tools.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -30,16 +39,24 @@ pub enum ProjectTemplate {
     MathExplainer,
     /// A status summary with reusable metric cards.
     MetricBrief,
+    /// An atmospheric glass UI showcase using `Atmosphere` and `Shimmer`.
+    AtmosphericShowcase,
 }
 
 impl ProjectTemplate {
-    pub const ALL: [Self; 3] = [Self::Narrated, Self::MathExplainer, Self::MetricBrief];
+    pub const ALL: [Self; 4] = [
+        Self::Narrated,
+        Self::MathExplainer,
+        Self::MetricBrief,
+        Self::AtmosphericShowcase,
+    ];
 
     pub const fn id(self) -> &'static str {
         match self {
             Self::Narrated => "narrated",
             Self::MathExplainer => "math-explainer",
             Self::MetricBrief => "metric-brief",
+            Self::AtmosphericShowcase => "atmospheric-showcase",
         }
     }
 
@@ -48,6 +65,7 @@ impl ProjectTemplate {
             Self::Narrated => "Narrated Explainer",
             Self::MathExplainer => "Math Explainer",
             Self::MetricBrief => "Metric Brief",
+            Self::AtmosphericShowcase => "Atmospheric Showcase",
         }
     }
 
@@ -59,6 +77,7 @@ impl ProjectTemplate {
                 Self::Narrated => &NARRATED,
                 Self::MathExplainer => &MATH_EXPLAINER,
                 Self::MetricBrief => &METRIC_BRIEF,
+                Self::AtmosphericShowcase => &ATMOSPHERIC_SHOWCASE,
             },
         )
     }
@@ -332,4 +351,34 @@ pub fn print_doctor() -> bool {
         }
     }
     report.ok
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ProjectTemplate;
+
+    #[test]
+    fn atmospheric_showcase_template_creates_and_builds_cleanly() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let entry = ProjectTemplate::AtmosphericShowcase
+            .create(dir.path())
+            .expect("create atmospheric showcase");
+        let mut graph = animatix_syntax::module::ModuleGraph::new();
+        let (mut raw, program) = animatix::resource_paths::load(&mut graph, &entry, None, None)
+            .expect("load atmospheric showcase");
+        let type_diagnostics = raw.typecheck_with_callables(&[]);
+        let type_errors: Vec<_> = type_diagnostics.iter().filter(|d| d.is_error()).collect();
+        assert!(type_errors.is_empty(), "type errors: {type_errors:?}");
+        let expanded = program.expand_components().expect("expand atmospheric showcase components");
+        let report = animatix::composition::BuildTarget::build_with_options(
+            &expanded.statements,
+            &program.namespaces,
+            Some(&entry),
+            animatix::timeline::BuildOptions::default()
+                .with_function_context(&program.function_context)
+                .with_expanded(&expanded),
+        );
+        let errors: Vec<_> = report.diagnostics.iter().filter(|d| d.is_error()).collect();
+        assert!(errors.is_empty(), "atmospheric showcase build errors: {errors:?}");
+    }
 }

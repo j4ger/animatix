@@ -128,8 +128,15 @@ always {
         .or_else(|| report.output.world.get_id("room.shell"))
         .expect("nested Box3D world entity");
     assert_eq!(
-        report.output.world.style(shell).blend.get(1000, "normal".to_string()),
-        "multiply",
+        report
+            .output
+            .world
+            .style(shell)
+            .extras()
+            .unwrap()
+            .blend
+            .get(1000, crate::timeline::animation_track::BlendMode::Normal),
+        crate::timeline::animation_track::BlendMode::Multiply,
         "rejected model blend assignments must not write a blend track"
     );
     let blend_warnings: Vec<_> = report

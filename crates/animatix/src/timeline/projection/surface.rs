@@ -1,6 +1,7 @@
 //! Model-space surfaces sampled independently of camera and actor pose.
 
-use std::{cell::RefCell, sync::Arc};
+use crate::timeline::world::SyncMemo;
+use std::sync::Arc;
 
 use super::sampler::{SampleCacheKey, cache_key, function_at, leaves, local_source};
 use super::{Easing, Environment, Value};
@@ -23,7 +24,7 @@ pub(super) struct SurfacePlot {
     y_domain: [f64; 2],
     resolution: usize,
     #[cfg_attr(feature = "serde", serde(skip))]
-    cached_mesh: RefCell<Option<(SampleCacheKey, Arc<SurfaceMesh>)>>,
+    cached_mesh: SyncMemo<(SampleCacheKey, Arc<SurfaceMesh>)>,
 }
 
 impl SurfacePlot {
@@ -51,7 +52,7 @@ impl SurfacePlot {
                 x_domain: DEFAULT_DOMAIN,
                 y_domain: DEFAULT_DOMAIN,
                 resolution: DEFAULT_RESOLUTION,
-                cached_mesh: RefCell::new(None),
+                cached_mesh: SyncMemo::default(),
             }
         };
         let x_domain = domain(property("x_domain")?, plot.x_domain, "x_domain")?;
@@ -137,7 +138,7 @@ impl SurfacePlot {
         );
         let key = cache_key(key, &function, env);
         if let Some(key) = &key
-            && let Some((cached_key, mesh)) = &*self.cached_mesh.borrow()
+            && let Some((cached_key, mesh)) = &*self.cached_mesh.lock()
             && key == cached_key
         {
             return Ok(Arc::clone(mesh));
@@ -185,7 +186,7 @@ impl SurfacePlot {
 
         let mesh = Arc::new(self.sample_grid(&mut sample)?);
         if let Some(key) = key {
-            *self.cached_mesh.borrow_mut() = Some((key, Arc::clone(&mesh)));
+            *self.cached_mesh.lock() = Some((key, Arc::clone(&mesh)));
         }
         Ok(mesh)
     }

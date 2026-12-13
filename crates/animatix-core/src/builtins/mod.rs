@@ -27,8 +27,8 @@ pub use catalog::{
     positional_keys_for_type, value_prop_for_type,
 };
 pub use effects::{
-    BLOOM, BLUR, CHROMATIC_ABERRATION, COLOR_GRADE, DROP_SHADOW, DUOTONE, EDGE, GRAIN,
-    LENS_DISTORTION, LEVELS, MOTION_BLUR, POSTERIZE, SHARPEN, VIGNETTE,
+    ATMOSPHERE, BLOOM, BLUR, CHROMATIC_ABERRATION, COLOR_GRADE, DROP_SHADOW, DUOTONE, EDGE, GRAIN,
+    LENS_DISTORTION, LEVELS, MOTION_BLUR, POSTERIZE, SHARPEN, SHIMMER, VIGNETTE,
 };
 
 use crate::effect::Effect;
@@ -51,6 +51,8 @@ pub static EFFECTS: &[&dyn Effect] = &[
     &effects::EDGE,
     &effects::LENS_DISTORTION,
     &effects::POSTERIZE,
+    &effects::ATMOSPHERE,
+    &effects::SHIMMER,
 ];
 
 /// True when `name` is a built-in effect type.

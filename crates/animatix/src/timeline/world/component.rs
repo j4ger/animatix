@@ -15,14 +15,219 @@
 
 use super::super::entity::EntityId;
 
+/// Compact inline spin-lock for short, mostly-uncontended ECS render caches.
+/// Avoids glibc `pthread_mutex_t`'s 40-byte footprint and PLT call overhead
+/// while keeping `World: Send + Sync` with zero external dependencies.
+#[derive(Debug)]
+pub(crate) struct SpinMutex<T> {
+    locked: std::sync::atomic::AtomicBool,
+    value: std::cell::UnsafeCell<T>,
+}
+
+// SAFETY: `SpinMutex<T>` serializes all mutable access to `value` via an
+// acquire/release atomic lock, so sharing `&SpinMutex<T>` across threads is
+// sound whenever `T: Send`.
+unsafe impl<T: Send> Send for SpinMutex<T> {}
+unsafe impl<T: Send> Sync for SpinMutex<T> {}
+
+impl<T: Default> Default for SpinMutex<T> {
+    fn default() -> Self {
+        Self::new(T::default())
+    }
+}
+
+impl<T> SpinMutex<T> {
+    #[inline]
+    pub(crate) const fn new(value: T) -> Self {
+        Self {
+            locked: std::sync::atomic::AtomicBool::new(false),
+            value: std::cell::UnsafeCell::new(value),
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn lock(&self) -> SpinMutexGuard<'_, T> {
+        while self.locked.swap(true, std::sync::atomic::Ordering::Acquire) {
+            while self.locked.load(std::sync::atomic::Ordering::Relaxed) {
+                std::hint::spin_loop();
+            }
+        }
+        SpinMutexGuard { lock: self }
+    }
+
+    #[inline(always)]
+    pub(crate) fn get_mut(&mut self) -> &mut T {
+        self.value.get_mut()
+    }
+}
+
+/// RAII guard for [`SpinMutex`].
+pub(crate) struct SpinMutexGuard<'a, T> {
+    lock: &'a SpinMutex<T>,
+}
+
+impl<T> std::ops::Deref for SpinMutexGuard<'_, T> {
+    type Target = T;
+    #[inline(always)]
+    fn deref(&self) -> &T {
+        // SAFETY: The guard holds exclusive access to `value`.
+        unsafe { &*self.lock.value.get() }
+    }
+}
+
+impl<T> std::ops::DerefMut for SpinMutexGuard<'_, T> {
+    #[inline(always)]
+    fn deref_mut(&mut self) -> &mut T {
+        // SAFETY: The guard holds exclusive access to `value`.
+        unsafe { &mut *self.lock.value.get() }
+    }
+}
+
+impl<T> Drop for SpinMutexGuard<'_, T> {
+    #[inline(always)]
+    fn drop(&mut self) {
+        self.lock.locked.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// Lock-free 8-byte `(epoch: u64, flag: bool)` memo packed into a single
+/// `AtomicU64` (`0` = empty; bit 63 = flag; bits 0..63 = `(epoch & MASK) + 1`).
+#[derive(Default, Debug)]
+pub struct AtomicEpochFlag(std::sync::atomic::AtomicU64);
+
+impl Clone for AtomicEpochFlag {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl AtomicEpochFlag {
+    const EPOCH_MASK: u64 = (1u64 << 63) - 1;
+    const FLAG_BIT: u64 = 1u64 << 63;
+
+    /// Read the cached `(epoch, flag)` pair with a single relaxed atomic load.
+    #[inline(always)]
+    pub fn get(&self) -> Option<(u64, bool)> {
+        let raw = self.0.load(std::sync::atomic::Ordering::Relaxed);
+        if raw == 0 {
+            return None;
+        }
+        let flag = (raw & Self::FLAG_BIT) != 0;
+        let epoch = (raw & Self::EPOCH_MASK) - 1;
+        Some((epoch, flag))
+    }
+
+    /// Store or clear the cached `(epoch, flag)` pair.
+    #[inline(always)]
+    pub fn set(&self, value: Option<(u64, bool)>) {
+        let encoded = match value {
+            None => 0,
+            Some((epoch, flag)) => {
+                let low = (epoch & (Self::EPOCH_MASK - 1)) + 1;
+                if flag { low | Self::FLAG_BIT } else { low }
+            },
+        };
+        self.0.store(encoded, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Thread-safe lazy memo cell used by ECS components so `World` is `Send + Sync`.
+/// Cloning always yields an empty memo rather than duplicating transient caches.
+#[derive(Debug)]
+pub struct SyncMemo<T>(SpinMutex<Option<T>>);
+
+impl<T> Default for SyncMemo<T> {
+    fn default() -> Self {
+        Self(SpinMutex::new(None))
+    }
+}
+
+impl<T> Clone for SyncMemo<T> {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl<T> SyncMemo<T> {
+    /// Acquire exclusive access to the inner memo slot.
+    #[inline(always)]
+    pub(crate) fn lock(&self) -> SpinMutexGuard<'_, Option<T>> {
+        self.0.lock()
+    }
+
+    /// Read a `Copy` memo payload.
+    #[inline(always)]
+    pub fn get(&self) -> Option<T>
+    where
+        T: Copy,
+    {
+        *self.0.lock()
+    }
+
+    /// Replace the memo payload.
+    #[inline(always)]
+    pub fn set(&self, value: Option<T>) {
+        *self.0.lock() = value;
+    }
+
+    /// Take and clear the memo payload.
+    #[inline(always)]
+    pub fn take(&self) -> Option<T> {
+        self.0.lock().take()
+    }
+
+    /// Exclusive mutable access without locking.
+    #[inline(always)]
+    pub fn get_mut(&mut self) -> &mut Option<T> {
+        self.0.get_mut()
+    }
+
+    /// Return `true` when the memo is empty.
+    #[inline(always)]
+    pub fn is_none(&self) -> bool {
+        self.0.lock().is_none()
+    }
+}
+
+/// Atomic mutation epoch for shape memos on [`super::World`].
+#[derive(Default, Debug)]
+pub(crate) struct ShapeEpoch(std::sync::atomic::AtomicU64);
+
+impl ShapeEpoch {
+    #[inline(always)]
+    pub(crate) fn get(&self) -> u64 {
+        self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    #[inline(always)]
+    pub(crate) fn bump(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+impl Clone for ShapeEpoch {
+    fn clone(&self) -> Self {
+        Self(std::sync::atomic::AtomicU64::new(self.get()))
+    }
+}
+
 /// Lazy per-entity slot for [`crate::primitives::ShapeCommandMemo`]: `None`
 /// until the first shape command build, so non-shapes never allocate a boxed
 /// memo and `World::clone` resets the slot to `None` instead of cloning cached
 /// `RenderCommand`s.
 #[derive(Default, Debug)]
 pub(crate) struct ShapeCommandMemoSlot(
-    pub(crate) std::cell::RefCell<Option<Box<crate::primitives::ShapeCommandMemo>>>,
+    pub(crate) SpinMutex<Option<Box<crate::primitives::ShapeCommandMemo>>>,
 );
+
+impl ShapeCommandMemoSlot {
+    #[inline(always)]
+    pub(crate) fn lock(
+        &self,
+    ) -> SpinMutexGuard<'_, Option<Box<crate::primitives::ShapeCommandMemo>>> {
+        self.0.lock()
+    }
+}
 
 impl Clone for ShapeCommandMemoSlot {
     fn clone(&self) -> Self {
@@ -30,16 +235,62 @@ impl Clone for ShapeCommandMemoSlot {
     }
 }
 
-/// Single-slot memo bounds handoff for the shape currently being evaluated.
-/// Resets to `None` on `World::clone`.
+thread_local! {
+    static PENDING_SHAPE_BOUNDS: std::cell::Cell<Option<(usize, EntityId, Option<kurbo::Rect>)>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Zero-size, thread-local memo bounds handoff for the shape currently being
+/// evaluated on the current thread. Keyed by `PendingShapeBounds` address so
+/// distinct `World` instances never collide and concurrent threads evaluating
+/// a shared `&World` stay completely isolated with zero locking.
 #[derive(Default, Debug)]
-pub(crate) struct PendingShapeBounds(
-    pub(crate) std::cell::Cell<Option<(EntityId, Option<kurbo::Rect>)>>,
-);
+pub(crate) struct PendingShapeBounds;
+
+impl PendingShapeBounds {
+    #[inline(always)]
+    fn key(&self) -> usize {
+        self as *const Self as usize
+    }
+
+    #[inline(always)]
+    pub(crate) fn get(&self) -> Option<(EntityId, Option<kurbo::Rect>)> {
+        let key = self.key();
+        PENDING_SHAPE_BOUNDS.with(|slot| match slot.get() {
+            Some((k, id, bounds)) if k == key => Some((id, bounds)),
+            _ => None,
+        })
+    }
+
+    #[inline(always)]
+    pub(crate) fn set(&self, value: Option<(EntityId, Option<kurbo::Rect>)>) {
+        let key = self.key();
+        PENDING_SHAPE_BOUNDS.with(|slot| match value {
+            Some((id, bounds)) => slot.set(Some((key, id, bounds))),
+            None => {
+                if slot.get().is_some_and(|(k, _, _)| k == key) {
+                    slot.set(None);
+                }
+            },
+        });
+    }
+
+    #[inline(always)]
+    pub(crate) fn take(&self) -> Option<(EntityId, Option<kurbo::Rect>)> {
+        let key = self.key();
+        PENDING_SHAPE_BOUNDS.with(|slot| match slot.get() {
+            Some((k, id, bounds)) if k == key => {
+                slot.set(None);
+                Some((id, bounds))
+            },
+            _ => None,
+        })
+    }
+}
 
 impl Clone for PendingShapeBounds {
     fn clone(&self) -> Self {
-        Self::default()
+        Self
     }
 }
 

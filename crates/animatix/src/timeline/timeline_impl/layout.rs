@@ -192,7 +192,8 @@ impl Timeline {
     pub(crate) fn resolve_audio_volume_envelopes(&mut self) {
         for seg in &mut self.audio_segments {
             if let Some(audio_id) = seg.actor_id
-                && let Some(vol_track) = &self.world.geometry(audio_id).volume
+                && let Some(vol_track) =
+                    self.world.geometry(audio_id).extras().and_then(|e| e.volume.as_ref())
                 && !vol_track.keyframes.is_empty()
             {
                 let mut envelope = Vec::new();

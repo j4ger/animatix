@@ -409,37 +409,15 @@ impl Timeline {
     /// "normal" (the source-over default, no layer).
     fn track_blend_mode(&self, id: EntityId, time_ms: u64) -> Option<peniko::Mix> {
         use crate::timeline::TrackAccessor;
+        use crate::timeline::animation_track::BlendMode;
 
         if !self.is_blend_used() {
             return None;
         }
-        // Borrow the absent-track default instead of allocating it per node.
-        let mode = self.world.style(id).blend.get_or_default(time_ms);
-        match mode.as_deref().unwrap_or("normal") {
-            "normal" | "" => None,
-            "multiply" => Some(peniko::Mix::Multiply),
-            "screen" => Some(peniko::Mix::Screen),
-            "overlay" => Some(peniko::Mix::Overlay),
-            "darken" => Some(peniko::Mix::Darken),
-            "lighten" => Some(peniko::Mix::Lighten),
-            "color-dodge" => Some(peniko::Mix::ColorDodge),
-            "color-burn" => Some(peniko::Mix::ColorBurn),
-            "hard-light" => Some(peniko::Mix::HardLight),
-            "soft-light" => Some(peniko::Mix::SoftLight),
-            "difference" => Some(peniko::Mix::Difference),
-            "exclusion" => Some(peniko::Mix::Exclusion),
-            "hue" => Some(peniko::Mix::Hue),
-            "saturation" => Some(peniko::Mix::Saturation),
-            "color" => Some(peniko::Mix::Color),
-            "luminosity" => Some(peniko::Mix::Luminosity),
-            other => {
-                tracing::warn!(
-                    "{}: unknown blend mode '{other}' (expected a CSS mix-mode name); treating as normal",
-                    self.world.label(id).unwrap_or("")
-                );
-                None
-            },
-        }
+        self.world
+            .style(id)
+            .extras()
+            .and_then(|e| e.blend.get(time_ms, BlendMode::Normal).to_peniko_mix())
     }
 
     fn render_actor_node_by_id(
