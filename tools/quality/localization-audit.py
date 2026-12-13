@@ -35,7 +35,6 @@ GUI_MESSAGE_IDS = set(re.findall(
 ))
 GUI_EXCLUSIONS = {
     "/path/to/workspace": "filesystem placeholder",
-    "/path/to/plugin.amx-plugin.toml": "filesystem placeholder",
     "@slots: {}": "AMX slot notation",
     "+0%": "accepted input syntax",
     "Ctrl+Enter": "keyboard notation",

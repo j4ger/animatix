@@ -33,15 +33,12 @@ svg = ["dep:usvg"]
 # eliminate the (already tiny) hot-path cost.
 perf-tracing = []
 serde = ["dep:serde", "animatix-syntax/serde", "animatix-core/serde", "kurbo/serde"]
-plugin-loading = ["dep:animatix-plugin-api", "dep:libloading"]
 
 [dependencies]
 animatix-i18n = { path = "../animatix-i18n", default-features = false }
 animatix-core = { path = "../animatix-core" }
 animatix-text = { path = "../animatix-text", default-features = false }
-animatix-plugin-api = { path = "../animatix-plugin-api", optional = true }
 animatix-syntax = { path = "../animatix-syntax" }
-libloading = { version = "0.8", optional = true }
 serde = { workspace = true, optional = true, features = ["rc"] }
 serde_json = "1"
 fastrand = "2.4"

@@ -13,7 +13,6 @@ use tracing_subscriber::EnvFilter;
 mod build;
 mod commands;
 mod diagnostics;
-mod extensions;
 mod frame_source;
 mod review;
 
@@ -22,7 +21,6 @@ mod tests;
 
 pub use build::parse_set_pair;
 pub use diagnostics::OutputFormat;
-use extensions::{CliExtensions, load_cli_extensions};
 
 fn cli_version() -> &'static str {
     static VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -50,10 +48,6 @@ struct Args {
     /// Suppress ANSI color codes in output
     #[arg(long, global = true)]
     no_color: bool,
-
-    /// Load an extension manifest or native plugin library (repeatable)
-    #[arg(long, global = true, value_name = "PLUGIN", action = clap::ArgAction::Append)]
-    plugin: Vec<PathBuf>,
 
     #[command(subcommand)]
     command: Commands,
@@ -128,15 +122,7 @@ fn main() {
         .with_ansi(!args.no_color)
         .init();
 
-    let extensions = match load_cli_extensions(&args.plugin) {
-        Ok(extensions) => extensions,
-        Err(e) => {
-            error!("{e}");
-            std::process::exit(2);
-        },
-    };
-
-    dispatch(args.command, &extensions);
+    dispatch(args.command);
 }
 
 /// Route `render <input> -o <output>` into the explicit subcommand named by
@@ -190,20 +176,12 @@ fn normalize_argv(mut args: Vec<OsString>) -> Vec<OsString> {
     args
 }
 
-/// Index of the first non-flag argument, skipping global flags and `--plugin` values.
+/// Index of the first non-flag argument.
 fn top_level_command_index(args: &[OsString]) -> Option<usize> {
     let mut index = 1;
     while index < args.len() {
         let arg = args[index].to_str()?;
-        if arg == "--plugin" {
-            index += 2;
-            continue;
-        }
-        if arg.starts_with("--plugin=")
-            || arg == "--no-color"
-            || arg == "--verbose"
-            || arg.starts_with("-v")
-        {
+        if arg == "--no-color" || arg == "--verbose" || arg.starts_with("-v") {
             index += 1;
             continue;
         }
@@ -279,7 +257,7 @@ fn exit_on_error(result: Result<(), String>) {
     }
 }
 
-fn dispatch(command: Commands, extensions: &CliExtensions) {
+fn dispatch(command: Commands) {
     match command {
         Commands::Init {
             directory,
@@ -301,11 +279,11 @@ fn dispatch(command: Commands, extensions: &CliExtensions) {
                 std::process::exit(1);
             }
         },
-        Commands::Check(args) => commands::check::run(args, extensions),
-        Commands::Narration(args) => exit_on_error(commands::narration::run(args, extensions)),
-        Commands::Render(args) => commands::render::dispatch(args, extensions),
-        Commands::Storyboard(args) => commands::storyboard::run(args, extensions),
-        Commands::Audit { args } => commands::audit::run(args, extensions),
+        Commands::Check(args) => commands::check::run(args),
+        Commands::Narration(args) => exit_on_error(commands::narration::run(args)),
+        Commands::Render(args) => commands::render::dispatch(args),
+        Commands::Storyboard(args) => commands::storyboard::run(args),
+        Commands::Audit { args } => commands::audit::run(args),
         Commands::Fmt {
             paths,
             check,

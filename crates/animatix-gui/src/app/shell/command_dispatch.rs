@@ -19,7 +19,6 @@ impl GuiShell {
             },
             Command::Save => self.command_save(),
             Command::Reload => self.command_reload(),
-            Command::ReloadPlugins => self.command_reload_plugins(),
             Command::Rebuild => {
                 self.submit_rebuild();
                 vec![]
@@ -106,19 +105,12 @@ impl GuiShell {
             return vec![];
         }
         let workspace = crate::app::file_tree::workspace_root_for(&path);
-        let plugins = self.plugin_manager.for_document(path.clone(), workspace.clone());
-        match self.load_worker.submit(
-            path.clone(),
-            plugins.context(),
-            plugins.manifest(),
-            Some(workspace),
-        ) {
+        match self.load_worker.submit(path.clone(), Some(workspace)) {
             Ok(token) => {
                 self.pending_open = Some(PendingOpen {
                     token,
                     position,
                     source_epoch: self.document_store.source.epoch(),
-                    plugins,
                 });
                 self.preview_store.preview.set_status_info(StatusText::message(
                     "gui-status-opening",
@@ -152,9 +144,7 @@ impl GuiShell {
             self.preview_store.preview_dirty = true;
             return;
         }
-        if response.entry_observation.changed(&path)
-            || self.plugin_manager.explicit_plugin_paths() != open.plugins.explicit_plugin_paths()
-        {
+        if response.entry_observation.changed(&path) {
             self.command_open_file(path, open.position);
             return;
         }
@@ -170,13 +160,11 @@ impl GuiShell {
                 return;
             },
         };
-        self.plugin_manager = open.plugins;
         file::apply_loaded_document(
             &mut self.document_store,
             &mut self.workspace_store,
             &mut self.preview_store,
             &mut self.ui_store,
-            &self.plugin_manager,
             document,
             response.entry_observation,
         );
@@ -240,20 +228,6 @@ impl GuiShell {
             &self.document_store,
             &mut self.preview_store,
         );
-    }
-
-    fn command_reload_plugins(&mut self) -> Vec<Effect> {
-        if self.plugin_manager.reload() {
-            self.apply_plugin_reload();
-        } else {
-            self.preview_store
-                .preview
-                .set_status_info(crate::app::i18n::StatusText::message(
-                    "gui-status-plugins-current",
-                    [],
-                ));
-        }
-        vec![]
     }
 
     fn command_toggle_playback(&mut self) -> Vec<Effect> {

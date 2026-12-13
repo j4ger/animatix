@@ -19,7 +19,7 @@ Commits are recommended, not required. Keep canonical notes in `docs/releases/` 
 optional `git-cliff` output is a draft, not the final release notes.
 `CHANGELOG.md` is an optional overview.
 Move completed work out of the roadmap and put design rationale or measurements
-in [history](docs/history/README.md).
+in git history.
 
 Run unfinished experiments and human review through the harness using temporary
 artifacts. Keep actionable gaps in the roadmap and regression fixtures beside

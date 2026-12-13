@@ -137,29 +137,15 @@ impl GuiShell {
         let workspace_root = workspace_root_for(&initial_path);
         let persistence_path = persistence_path();
         let persistence = load_workspace_persistence(&persistence_path);
-        let plugin_paths = persistence
-            .as_ref()
-            .and_then(|p| p.settings.as_ref())
-            .map(|settings| settings.plugin_paths.clone())
-            .unwrap_or_default();
-        let plugin_manager = DocumentPluginManager::new_with_explicit_paths(
-            initial_path.clone(),
-            workspace_root.clone(),
-            plugin_paths,
-        );
         let entry_observation =
             (!show_welcome).then(|| animatix_syntax::module::DiskSource::capture(&initial_path));
-        let (mut document, error, is_welcome, cli_open_error) = if show_welcome {
+        let (document, error, is_welcome, cli_open_error) = if show_welcome {
             // No recent file persisted — show welcome screen
             let doc = DocumentSession::from_error(initial_path.clone());
             (doc, None, true, None)
         } else {
-            let context = plugin_manager.context();
-            let manifest = plugin_manager.manifest();
-            match DocumentSession::load_with_extension(
+            match DocumentSession::load_with_workspace(
                 initial_path.clone(),
-                context,
-                manifest,
                 Some(workspace_root.clone()),
             ) {
                 Ok(document) => {
@@ -180,8 +166,6 @@ impl GuiShell {
                 },
             }
         };
-
-        document.set_plugin_epoch(plugin_manager.epoch());
 
         let mut expanded_dirs = HashSet::from([workspace_root.clone()]);
         expand_file_ancestors(&workspace_root, &document.file_path, &mut expanded_dirs);
@@ -259,7 +243,6 @@ impl GuiShell {
             rebuild_worker: RebuildWorker::start(),
             load_worker: crate::app::document::load_worker::LoadWorker::start(),
             pending_open: None,
-            plugin_manager,
             external_commands: CommandQueue::new(),
             shortcut_registry,
             window_size,
@@ -285,17 +268,6 @@ impl GuiShell {
             let mut toast = Toast::error(message);
             toast.duration = std::time::Duration::from_secs(8);
             shell.ui_store.toasts.push(toast);
-        }
-
-        if let Some(message) = shell.plugin_manager.snapshot().issue_summary() {
-            shell.ui_store.toasts.push(Toast::warning(
-                crate::app::i18n::StatusText::message(
-                    "gui-file-plugin-load",
-                    [("detail", message)],
-                )
-                .display(shell.ui_store.view.language)
-                .into_owned(),
-            ));
         }
 
         if !is_welcome {

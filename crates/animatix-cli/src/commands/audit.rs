@@ -8,7 +8,6 @@ use tracing::error;
 
 use crate::build::SetArgs;
 use crate::diagnostics::OutputFormat;
-use crate::extensions::CliExtensions;
 use crate::review::{
     AuditTier, Detail, FailOn, Policy, ReviewOptions, SampleSpec, parse_sample_spec, run_review,
 };
@@ -93,7 +92,7 @@ pub(crate) struct AuditArgs {
 }
 
 /// Run one audit and own its exit code.
-pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
+pub(crate) fn run(args: AuditArgs) {
     let AuditArgs {
         input,
         set,
@@ -144,15 +143,7 @@ pub(crate) fn run(args: AuditArgs, extensions: &CliExtensions) {
         no_run_dir,
         verify_frames,
     };
-    let report = match run_review(
-        &input,
-        &defines,
-        extensions,
-        &options,
-        "audit",
-        brief,
-        evidence.as_deref(),
-    ) {
+    let report = match run_review(&input, &defines, &options, "audit", brief, evidence.as_deref()) {
         Ok(report) => report,
         Err(e) => {
             if brief || format == OutputFormat::Json {

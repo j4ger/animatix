@@ -1,8 +1,7 @@
 # Linux video-enabled distribution
 
 The Linux release is an x86_64 GNU/Linux bundle built in the digest-pinned
-Ubuntu 22.04 container. Ubuntu 22.04 is the runtime baseline; Ubuntu 24.04 is
-also exercised by `tools/release/test-dist-linux.sh`.
+Ubuntu 22.04 container. Ubuntu 22.04 is the runtime baseline.
 
 The base container digest, Rust toolchain, and FFmpeg/codec source archives are
 fixed. The image installs generic compiler/build tools from Ubuntu's signed apt
@@ -76,15 +75,8 @@ build metadata from recording the checkout's temporary build paths.
 
 The package checker verifies the bundled media libraries, relative RUNPATHs,
 absence of `/nix/store` references, and absence of GPU driver/loader files.
-Run the clean-host compatibility and media export check with:
-
-```bash
-tools/release/test-dist-linux.sh target/dist-linux-package
-```
-
-The `dist-linux` CI gate also creates the release `.tar.gz`, extracts it into a
-fresh directory, and runs the same clean-host check against that extracted
-tree. It also verifies and publishes the matching `*-source.tar.gz` archive.
+The `dist-linux` CI gate builds the release `.tar.gz` and verifies and publishes
+the matching `*-source.tar.gz` archive.
 This exercises the binary artifact that is uploaded for release and checks that
 its corresponding-source digest matches the build metadata.
 

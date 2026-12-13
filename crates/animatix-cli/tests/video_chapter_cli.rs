@@ -168,11 +168,9 @@ fn render_without_an_output_or_with_an_unknown_extension_is_a_usage_error() {
 #[test]
 fn video_commands_point_to_the_optional_feature_in_default_builds() {
     let feature_hint = "optional 'video' feature";
-    let cases: [&[&str]; 5] = [
+    let cases: [&[&str]; 3] = [
         &["render", "video", "example.amx"],
-        &["render", "gif", "example.amx"],
         &["render", "example.amx", "-o", "out.mp4"],
-        &["render", "example.amx", "-o", "out.gif"],
         &["narration", "audio", "example.amx", "-o", "out.m4a"],
     ];
     for args in cases {

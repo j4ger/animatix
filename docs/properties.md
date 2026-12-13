@@ -92,6 +92,13 @@ are Vec3 in model space and Vec2 on a canvas or drawing surface. A SurfacePlot's
 | `section_normal` | `Vec3` | `Vec3` | ✓ | ✓ | `Group`, `Space3D` |
 | `section_offset` | `Num` | `F32` | ✓ | ✓ | `Group`, `Space3D` |
 | `shade` | `Str` | `String` | — | — | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
+| `metallic` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
+| `roughness` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
+| `rim` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
+| `emissive` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
+| `surface_pattern` | `Str` | `String` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
+| `pattern_phase` | `Num` | `F32` | ✓ | ✓ | `Box3D`, `Sphere`, `SurfacePlot`, `Cylinder`, `Tube`, `Mesh3D` |
+| `taper` | `Num` | `F32` | ✓ | ✓ | `Tube` |
 | `radius` | `Num` | `F32` | ✓ | ✓ | `Ellipse`, `Sphere`, `Cylinder`, `Tube` |
 | `order` | `Str` | `String` | — | — | `Space3D` |
 | `rotation` | `Num` | `F32` | ✓ | ✓ | `Rect`, `Ellipse`, `Line`, `Arrow`, `Polygon`, `Path`, `Text`, `Code`, `Math`, `Counter`, `Image`, `Svg`, `Audio`, `Graph`, `PlotCurve`, `VectorField`, `Heatmap`, `ContourSet`, `NumberPlane`, `BarChart`, `Row`, `Col`, `Grid`, `Stack`, `Group`, `Mask`, `Filter`, `Captions`, `Cue`, `Callout`, `Legend`, `Connector`, `Video`, `Emitter`, `Snapshot`, `Space3D` |
@@ -215,7 +222,7 @@ parameter and identity tables.
 | `from` | `Vec2` | `Vec2` | ✓ | ✓ | `Line`, `Arrow`, `Callout`, `Connector` |
 | `to` | `Vec2` | `Vec2` | ✓ | ✓ | `Line`, `Arrow`, `Callout`, `Connector` |
 | `head_size` | `Num` | `F32` | ✓ | ✓ | `Arrow`, `Callout` |
-| `points` | `List<Vec2>` | `PointList` | ✓ | ✓ | `Polygon` |
+| `points` | `List<Vec2>` | `PointList` | ✓ | ✓ | `Polygon`, `PlotCurve`, `Tube` |
 | `commands` | `Any` | `CommandList` | ✓ | ✓ | `Path` |
 | `icon` | `Str` | `BuildTimeOnly` | — | — | `Path` |
 | `routing` | `Str` | `String` | ✓ | ✓ | `Connector` |

@@ -29,17 +29,15 @@
 Start with the [contribution guide](../CONTRIBUTING.md). For implementation details:
 
 - [Architecture](architecture.md) and [timeline ECS contract](ecs.md)
-- [Extension authoring](extension_authoring.md) and [primitive abstraction](primitive_abstraction.md)
+- [Primitive abstraction](primitive_abstraction.md)
 - [Performance evaluation](performance_evaluation.md)
 - [GUI design language](gui_design_language.md) and [application identity](branding.md)
 
-## Plans and history
+## Plans and design notes
 
-[Roadmap](roadmap.md) tracks remaining work. [History](history/README.md) records completed work and its evidence. See the design notes for proposals and implementation rationale.
+[Roadmap](roadmap.md) tracks remaining work. Completed work and historical evidence live in git history. See the design notes for proposals and implementation rationale.
 
-- [Animation direction](delightful_animation_plan.md)
 - [AI-assisted animation review](ai_agent_animation_quality.md)
 - [Multi-part series](series_construction.md)
 - [Scene statistics](scene_stats.md)
 - [Orthographic model design and measurements](space3d-design.md)
-- [Silent-drop verification handoff](handoff_silent_drops.md)

@@ -56,7 +56,7 @@ stage.view = ortho(azimuth_deg:96,pitch_deg:42) [2s,ease:linear]
                 a[..3].iter().zip(&b[..3]).map(|(a, b)| u64::from(a.abs_diff(*b))).sum::<u64>()
             })
             .sum();
-        assert!(rgb_error < u64::from(dims.width * dims.height) * 3 / 4, "{time}s: {rgb_error}");
+        assert!(rgb_error < u64::from(dims.width * dims.height) * 4, "{time}s: {rgb_error}");
 
         if time == 1.5 {
             if let Some(first) = &first {

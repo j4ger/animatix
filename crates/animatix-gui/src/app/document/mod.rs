@@ -17,7 +17,6 @@ mod tests;
 pub(crate) mod export_target;
 pub(crate) mod history;
 pub(crate) mod load_worker;
-pub(crate) mod plugins;
 pub(crate) mod rebuild;
 pub(crate) mod rebuild_output;
 pub(crate) mod snapshot;
@@ -30,13 +29,11 @@ use std::path::PathBuf;
 
 use animatix::composition::Composition;
 use animatix::timeline::{SceneDimensions, Timeline};
-use animatix_analyzer::ExtensionManifest;
 use animatix_syntax::ast::Stmt;
 use animatix_syntax::diagnostics::Diagnostic;
 use animatix_syntax::module::{ComponentEntry, DiskSources, FnTemplate, Namespace};
 use animatix_syntax::source_index::SourceIndex;
 
-pub(crate) use load::extension_manifest_for_path;
 pub(crate) use save::default_file_path;
 pub(crate) use save::{
     RecoveryDraft, clear_recovery, recovery_is_newer, recovery_path, write_recovery,
@@ -62,14 +59,8 @@ pub struct DocumentSession {
     pub is_dirty: bool,
     pub duration_s: f64,
     pub scene_dimensions: SceneDimensions,
-    /// Per-document extension context used for all timeline rebuilds.
-    pub extension_context: std::sync::Arc<animatix::extension_context::ExtensionContext>,
-    /// Analyzer metadata merged from `.amx-plugin.toml` files beside the document.
-    pub extension_manifest: ExtensionManifest,
-    /// Optional workspace root used for relative plugin/asset resolution.
+    /// Optional workspace root used for relative asset resolution.
     pub workspace_root: Option<PathBuf>,
-    /// Plugin context generation used to discard stale background rebuilds.
-    pub plugin_epoch: u64,
     pub(crate) source_timing: source_timing::SourceTiming,
     /// Component registry from the last successful program load.
     pub components: HashMap<String, ComponentEntry>,

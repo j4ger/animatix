@@ -6,7 +6,6 @@ use animatix_render::encode::{StoryboardSettings, render_storyboard_comparison};
 
 use super::{export_debug_options, select_storyboard_times};
 use crate::build::try_load_and_build;
-use crate::extensions::CliExtensions;
 use crate::review::samples::target_duration_s;
 
 #[allow(clippy::too_many_arguments)] // Mirrors the storyboard CLI options.
@@ -24,10 +23,9 @@ pub(super) fn render(
     max_frames: usize,
     debug_bounds: bool,
     output: Option<PathBuf>,
-    extensions: &CliExtensions,
 ) -> Result<(PathBuf, usize), String> {
-    let (before, before_dims) = comparison_target(before, scene, set, extensions)?;
-    let (after_target, after_dims) = comparison_target(after, scene, set, extensions)?;
+    let (before, before_dims) = comparison_target(before, scene, set)?;
+    let (after_target, after_dims) = comparison_target(after, scene, set)?;
     let common_end = target_duration_s(&before).min(target_duration_s(&after_target));
     let times = if let Some(times) = times {
         if times.iter().any(|time| !time.is_finite() || !(0.0..=common_end).contains(time)) {
@@ -78,9 +76,8 @@ fn comparison_target(
     path: &Path,
     scene: Option<&str>,
     set: &[(String, String)],
-    extensions: &CliExtensions,
 ) -> Result<(BuildTarget, SceneDimensions), String> {
-    let (target, diagnostics) = try_load_and_build(path, extensions, set)?;
+    let (target, diagnostics) = try_load_and_build(path, set)?;
     if let Some(error) = diagnostics.iter().find(|diagnostic| diagnostic.is_error()) {
         return Err(format!("{}: {}", path.display(), error.message));
     }

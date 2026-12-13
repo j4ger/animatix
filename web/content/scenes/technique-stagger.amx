@@ -20,6 +20,6 @@ let entrance = 600ms
   let dots = tabulate(count, (i) => row.dot[i])
 
 #1s
-  stagger_each(dots, step, (dot) => fade_in(dot, duration: entrance))
+  stagger_each(dots, step, (item) => fade_in(item, duration: entrance))
 
 #7s

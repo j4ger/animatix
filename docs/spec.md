@@ -1872,7 +1872,7 @@ always {
 
 **Actor property lookups:** Any actor label and property is accessible: `ball.position`, `title.color`, etc.
 
-> **Note:** `always` is stateless — variables do not persist between frames. Physics-style integration should use analytical expressions of `t` (e.g., `position = p0 + v0*t + 0.5*a*t²`) or keyframe tracks. Per-actor stateful updaters are not planned. See the Icebox notes on interactive step control and eval-path unification in `docs/history/2026-08.md` ("Archived Ideas").
+> **Note:** `always` is stateless — variables do not persist between frames. Physics-style integration should use analytical expressions of `t` (e.g., `position = p0 + v0*t + 0.5*a*t²`) or keyframe tracks. Per-actor stateful updaters are not planned.
 
 ### Built-in Functions for Motion
 
@@ -2366,7 +2366,7 @@ btn: Button, text: "Submit"
 
 ### Callable functions and component methods
 
-Built-ins, user functions, component methods, and native plugins use one
+Built-ins, user functions, and component methods use one
 signature and call syntax. Calls require parentheses; positional arguments
 come first, followed by named arguments. Animation targets are explicit
 parameters (`target` or `targets`), and timing is passed by name. A callable
@@ -3897,9 +3897,8 @@ persist(target: row)  // carries row + a + b together
 
 ## 20. Wave 1–4 Semantics (Implemented)
 
-The Delightful Animation & Kinetic Design plan
-([`delightful_animation_plan.md`](delightful_animation_plan.md)) landed in four
-waves. The plan remains the design rationale; this section states the
+The Delightful Animation & Kinetic Design plan landed in four
+waves. This section states the
 author-facing semantics that are now part of the language.
 
 | Wave | Semantics | Authoring surface |

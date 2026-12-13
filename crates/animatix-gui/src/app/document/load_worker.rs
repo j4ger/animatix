@@ -5,11 +5,8 @@
 //! `DocumentSession` is handed back for installation.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::thread;
 
-use animatix::extension_context::ExtensionContext;
-use animatix_analyzer::ExtensionManifest;
 use animatix_syntax::module::DiskSource;
 use crossbeam_channel::{Receiver, Sender};
 
@@ -24,8 +21,6 @@ pub struct LoadToken(pub u64);
 pub struct LoadRequest {
     token: LoadToken,
     path: PathBuf,
-    extension_context: Arc<ExtensionContext>,
-    extension_manifest: ExtensionManifest,
     workspace_root: Option<PathBuf>,
 }
 
@@ -76,8 +71,6 @@ impl LoadWorker {
     pub fn submit(
         &mut self,
         path: PathBuf,
-        extension_context: Arc<ExtensionContext>,
-        extension_manifest: ExtensionManifest,
         workspace_root: Option<PathBuf>,
     ) -> Result<LoadToken, String> {
         self.next_token += 1;
@@ -85,8 +78,6 @@ impl LoadWorker {
         let request = LoadRequest {
             token,
             path,
-            extension_context,
-            extension_manifest,
             workspace_root,
         };
         let Some(tx) = self.request_tx.as_ref() else {
@@ -116,12 +107,8 @@ impl LoadWorker {
     fn worker_loop(request_rx: Receiver<LoadRequest>, response_tx: Sender<LoadResponse>) {
         while let Ok(request) = request_rx.recv() {
             let entry_observation = DiskSource::capture(&request.path);
-            let result = DocumentSession::load_with_extension(
-                request.path.clone(),
-                request.extension_context,
-                request.extension_manifest,
-                request.workspace_root,
-            );
+            let result =
+                DocumentSession::load_with_workspace(request.path.clone(), request.workspace_root);
             let response = LoadResponse {
                 token: request.token,
                 path: request.path,
@@ -164,12 +151,7 @@ mod tests {
 
         let mut worker = LoadWorker::start();
         let token = worker
-            .submit(
-                path.clone(),
-                Arc::new(ExtensionContext::new()),
-                ExtensionManifest::default(),
-                Some(dir.path().to_path_buf()),
-            )
+            .submit(path.clone(), Some(dir.path().to_path_buf()))
             .expect("submit load");
         let response = worker.wait_for_response();
         assert_eq!(response.token, token);

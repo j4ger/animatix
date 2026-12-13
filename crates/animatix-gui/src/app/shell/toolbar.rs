@@ -392,13 +392,6 @@ impl GuiShell {
             self.ui_store.view.shortcuts_open = true;
             ui.close();
         }
-        if ui
-            .button(format!("{}  {}", icons::PLUG, text(ui, "gui-toolbar-plugins")))
-            .clicked()
-        {
-            commands.push_back(ShellAction::View(ViewAction::OpenPluginStatus));
-            ui.close();
-        }
         let diagnostics = &mut self.ui_store.view.diagnostics_panel_visible;
         ui.add(Checkbox::new(diagnostics).label(&format!(
             "{}  {}",
