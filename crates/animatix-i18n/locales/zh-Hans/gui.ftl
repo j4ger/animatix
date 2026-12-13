@@ -37,6 +37,7 @@ gui-shortcut-reset = 恢复默认
 gui-template-narrated = 旁白解说
 gui-template-math-explainer = 数学解说
 gui-template-metric-brief = 指标简报
+gui-template-atmospheric-showcase = 氛围展示
 gui-layout-write = 编写
     .description = 编写 · 扩大代码编辑器
 gui-layout-review = 审阅

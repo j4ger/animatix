@@ -47,6 +47,7 @@ pub(crate) fn template_title(
         ProjectTemplate::Narrated => "gui-template-narrated",
         ProjectTemplate::MathExplainer => "gui-template-math-explainer",
         ProjectTemplate::MetricBrief => "gui-template-metric-brief",
+        ProjectTemplate::AtmosphericShowcase => "gui-template-atmospheric-showcase",
     };
     text_for(language, id)
 }
