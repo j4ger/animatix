@@ -188,7 +188,7 @@ pub fn evaluate_connector(
     let routing = extras.map_or(ConnectorRouting::Elbow, |e| {
         e.connector_routing.get(ctx.time_ms, ConnectorRouting::Elbow)
     });
-    let mut arrow = extras.map_or(true, |e| e.connector_arrow.get(ctx.time_ms, true));
+    let mut arrow = extras.is_none_or(|e| e.connector_arrow.get(ctx.time_ms, true));
     let shape = ctx.shape.expect("connector has shape");
     let mut corner_radius = shape.corner_radius.get(ctx.time_ms, 8.0);
     let mut head_size = shape.head_size.get(ctx.time_ms, 10.0);
