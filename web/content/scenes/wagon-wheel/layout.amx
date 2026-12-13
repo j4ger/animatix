@@ -17,7 +17,7 @@ pub let print_scale = 1.62
 
 // Shared right-hand text column and divider across scenes.
 pub let column_origin = (449, 78)
-pub let tread_origin = column_origin + (0, 242)
+pub let tread_origin = column_origin + (0, 224)
 pub let header_rule_start = (40, 82)
 pub let header_rule_end = (760, 82)
 
@@ -28,15 +28,13 @@ pub component OpeningTitles(headline: Str, question: Str) {
   }
 }
 
-pub component SideNotes(eyebrow: Str, primary: Str, footer: Str, headline: Str = "", secondary: Str = "") {
+pub component SideNotes(eyebrow: Str, primary: Str, headline: Str = "") {
   rule: Line(column_origin + (0, 28), column_origin + (300, 28)), stroke: ochre, stroke_width: 1.5
   lead: Group, at: column_origin {
     tag: Text(eyebrow), at: (0, 0), text_anchor: "left", font_size: 19, color: teal
     heading: Text(headline), at: (-3, 84), text_anchor: "left", font_size: 42, font_weight: 700, color: ink
-    body: Text(primary), at: (0, 156), text_anchor: "left", font_size: 22, color: ink
-    follow: Text(secondary), at: (0, 195), text_anchor: "left", font_size: 20, color: ink
+    body: Text(primary), at: (0, 158), text_anchor: "left", font_size: 22, color: ink
   }
-  foot: Text(footer), at: column_origin + (0, 286), text_anchor: "left", font_size: 17, color: teal
 }
 
 pub component WheelIndex {

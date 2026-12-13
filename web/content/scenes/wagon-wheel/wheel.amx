@@ -27,6 +27,7 @@ pub component Spokes {
 component Valve(marked: Bool) {
   stem: Line((0, -45.5), (0, -38.5)), stroke: ink, stroke_width: 2
   if marked {
+    halo: Circle(7.2), at: (0, -41.5), fill_opacity: 0, stroke: signal, stroke_width: 1.8, opacity: 0
     cap: Circle(3.6), at: (0, -41.5), color: signal, stroke: paper, stroke_width: 1.4
   }
 }
@@ -40,6 +41,7 @@ pub component Wheel(mark_valve: Bool = true) {
       hub: Circle(4.8), color: ink
       axle: Circle(1.8), color: paper
     }
+    glow: Line((0, -5.5), (0, -45.5)), stroke: signal, stroke_width: 4.4, opacity: 0
     valve: Valve, marked: mark_valve
   }
 }

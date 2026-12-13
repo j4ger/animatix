@@ -30,18 +30,18 @@ pub component FrameRateGauge(target_fps: Num, unit_text: Str) {
     unit: Text, at: (74, 81), text_anchor: "left", text: unit_text, font_size: 27, color: ink
   }
   meter: Group {
-    rail: Line((0, 234), (290, 234)), stroke: mist, stroke_width: 3
-    fill: Line((0, 234), (0, 234)), stroke: teal, stroke_width: 3
-    tick_l: Line((0, 228), (0, 240)), stroke: ochre, stroke_width: 1.5
-    tick_r: Line((290, 228), (290, 240)), stroke: ochre, stroke_width: 1.5
-    dot: Circle(5.5), at: (0, 234), color: teal, stroke: paper, stroke_width: 1.5
+    rail: Line((0, 224), (290, 224)), stroke: mist, stroke_width: 3
+    fill: Line((0, 224), (0, 224)), stroke: teal, stroke_width: 3
+    tick_l: Line((0, 218), (0, 230)), stroke: ochre, stroke_width: 1.5
+    tick_r: Line((290, 218), (290, 230)), stroke: ochre, stroke_width: 1.5
+    dot: Circle(5.5), at: (0, 224), color: teal, stroke: paper, stroke_width: 1.5
   }
   always {
     let hz = camera_rate(t, target_fps)
     let x = 290 * (4 * target_fps - hz) / (3 * target_fps)
     self.readout.reading.value = hz
-    self.meter.fill.to = (x, 234)
-    self.meter.dot.at = (x, 234)
+    self.meter.fill.to = (x, 224)
+    self.meter.dot.at = (x, 224)
   }
 }
 
@@ -60,18 +60,23 @@ component TreadStrip {
   index: Path, at: (145, 16), color: teal, commands: { move_to(0, 0), line_to(5, 8), line_to(-5, 8), close() }
 }
 
-// The wheel, strobe ring, and strip share the same held exposure.
+// The wheel, strobe ring, spoke flash, and strip share the same held exposure.
 pub component SampledWheel(start_time: Num, target_fps: Num) {
-  strobe: Circle(53.2), at: closeup_center, scale: closeup_scale, fill_opacity: 0, stroke: signal, stroke_width: 1.1, opacity: 0
+  strobe: Circle(53.2), at: closeup_center, scale: closeup_scale, fill_opacity: 0, stroke: signal, stroke_width: 2.2, opacity: 0
   closeup: Group, at: closeup_center, scale: closeup_scale { wheel: Wheel }
   band: Group, at: tread_origin, opacity: 0 { strip: TreadStrip }
   always {
     let exp = last_exposure(t, target_fps)
     let angle = angle_at(start_time + exp)
-    let pulse = clamp(1 - max(0, t - exp) / 0.065, 0, 1)
+    let pulse = clamp(1 - max(0, t - exp) / 0.085, 0, 1)
+    let flash = clamp((t - 1.2) / 3.2, 0, 1) * pulse * pulse
     self.closeup.wheel.rotor.rotation = deg_to_rad(angle)
+    self.closeup.wheel.rotor.glow.opacity = flash * 0.92
+    self.closeup.wheel.rotor.valve.halo.opacity = flash * 0.85
+    self.closeup.wheel.rotor.valve.halo.scale = 1 + 0.55 * (1 - pulse)
     self.band.strip.track.marks.at = (tread_spacing * fract(angle / pitch), 0)
-    self.strobe.opacity = clamp((t - 2.5) / 3.5, 0, 1) * pulse * pulse * 0.55
+    self.strobe.opacity = flash * 0.78
+    self.strobe.scale = closeup_scale * (1 + 0.045 * (1 - pulse))
   }
 }
 
@@ -79,11 +84,13 @@ pub component SpokeComparison(old_angle: Num, turn: Num, nearest: Num) {
   let top = old_angle - pitch * round(old_angle / pitch)
   let mark = (delta) => polar(93, top + delta)
   guide: Line(polar(68, top), mark(0)), stroke: ochre, stroke_width: 2
-  forward: Arrow, from: mark(0), to: mark(turn), stroke: signal, stroke_width: 3, head_size: 7
+  fwd_spoke: Line((0, -8), (0, -76)), rotation: deg_to_rad(top), stroke: signal, stroke_width: 3.4, opacity: 0
+  forward: Arrow, from: mark(0), to: mark(turn), stroke: signal, stroke_width: 3.2, head_size: 7.5, opacity: 0
+  back_spoke: Line((0, -8), (0, -76)), rotation: deg_to_rad(top), stroke: teal, stroke_width: 3.8, opacity: 0
   if abs(nearest) > 0.1 {
-    adjacent: Arrow, from: mark(0), to: mark(nearest), stroke: teal, stroke_width: 3, head_size: 6
+    adjacent: Arrow, from: mark(0), to: mark(nearest), stroke: teal, stroke_width: 3.4, head_size: 7, opacity: 0
   }
-  origin: Circle(2.8), at: mark(0), color: ink
+  origin: Circle(3.2), at: mark(0), color: ink
 }
 
 fn fly_to_mat(target: Actor) {
@@ -108,11 +115,14 @@ fn develop_marker(target: Actor, until_fade: Num) {
   }
 }
 
-pub fn take_print(wheel: Actor, index: Num) {
+pub fn take_print(wheel: Actor, glow: Actor, index: Num) {
   let until_fade = fade_valve_at - (first_shot + index * shot_spacing)
   return #{
-    flash: Circle(53.2), at: study_center, scale: study_scale, fill_opacity: 0, stroke: signal, stroke_width: 1.5, opacity: 0.75
+    flash: Circle(53.2), at: study_center, scale: study_scale, fill_opacity: 0, stroke: signal, stroke_width: 2.2, opacity: 0.85
+    flash.scale = study_scale * 1.07 [240ms, out]
     flash.opacity = 0 [240ms, out]
+    glow.opacity = 0.9
+    glow.opacity = 0 [280ms, out]
     print: Snapshot, source: wheel.rotor.inkwork, relative_to: wheel, at: study_center, scale: study_scale, opacity: 0.32
     fly_to_mat(print)
     if until_fade > 0 {

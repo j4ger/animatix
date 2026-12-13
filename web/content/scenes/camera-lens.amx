@@ -1,16 +1,13 @@
-// Flagship Web Hero v4: 50mm f/1.4 — Exterior, Guided Cutaway Tour (Spotlight Dimming), Focus Pull & Aperture Stop-Down
-// 1280x720, 24.0s cinematic 4-act arc, generous layout breathing room & sequential optical storytelling
+// Flagship Web Hero v5: 50mm f/1.4 — Motion-First Optical Storytelling
+// 1280x720, 24.0s cinematic 4-act arc, minimal text & eye-guiding 3D light/motion cues
 config { canvas: (1280, 720), bg: #060911, duration: 24.0, ease: in_out }
 let target_fstop = 8
-
 
 // Build-time offset (0.0 for full file; overridden only when generating chunked renders)
 let t_off = 0.0
 
 // Palette — Anodized obsidian titanium, optical cyan glass, warm tungsten rays, brass accent
 let ink_white    = #f8fafc
-let ink_soft     = #cbd5e1
-let ink_muted    = #64748b
 let titanium_md  = #283548
 let titanium_hi  = #94a3b8
 let glass_cyan   = #6ee7ff
@@ -41,11 +38,11 @@ let a5 = 4.3197
 let a6 = 5.1051
 let a7 = 5.8905
 
-// Right-side Live Viewfinder geometry (balanced right margin, generous gap from 3D optical bench)
+// Right-side Live Viewfinder geometry (clean edge-to-edge optical viewport, no text chrome)
 let vp_cx = 1068
 let vp_cy = 368
-let vp_w  = 264
-let vp_h  = 404
+let vp_w  = 268
+let vp_h  = 420
 
 #0s
   // =========================================================================
@@ -71,24 +68,17 @@ let vp_h  = 404
     stroke: #6ee7ff55, stroke_width: 1.4, fill_opacity: 0
 
   // =========================================================================
-  // 2. ULTRA-MINIMAL EDITORIAL HEADER & CHAPTER CUE (Left-Aligned)
+  // 2. MINIMAL TYPOGRAPHY (Only 4 Text elements total; max 2 visible at once)
   // =========================================================================
-  kicker: Text("50MM  ·  F/1.4 PRIME"), at: (56, 70), text_anchor: "left",
-    font_size: 13, font_weight: 700, letter_spacing: 2.8, color: glass_cyan
+  kicker: Text("50mm  f/1.4"), at: (56, 68), text_anchor: "left",
+    font_size: 14, font_weight: 700, letter_spacing: 2.6, color: glass_cyan
 
-  hero_title: Text("How a Lens Focuses"), at: (54, 118), text_anchor: "left",
-    font_size: 44, font_weight: 700, color: ink_white
+  hero_title: Text("How a Lens Focuses"), at: (54, 114), text_anchor: "left",
+    font_size: 42, font_weight: 700, color: ink_white
 
-  // Bottom-left chapter cue + quiet metric readout
-  act_dot: Circle(3.5), at: (60, 646), color: glass_cyan
-  act_label: Text("01  EXTERIOR"), at: (74, 646), text_anchor: "left",
-    font_size: 14, font_weight: 700, letter_spacing: 2.2, color: ink_soft
-
-  metric_caption: Text("FOCUS DISTANCE"), at: (56, 558), text_anchor: "left",
-    font_size: 11, font_weight: 700, letter_spacing: 2.2, color: ink_muted, opacity: 0
-
-  metric_val: Text("8.5 m"), at: (56, 600), text_anchor: "left",
-    font_size: 42, font_weight: 700, color: tungsten, opacity: 0
+  // Single live optical telemetry readout (Acts 3 & 4: focus distance -> f-stop)
+  metric_val: Text("8.5 m"), at: (56, 636), text_anchor: "left",
+    font_size: 46, font_weight: 700, color: tungsten, opacity: 0
 
   // =========================================================================
   // 3. 3D OPTICAL ASSEMBLY (Space3D with Filmic Bloom — fixed Filter size)
@@ -273,7 +263,22 @@ let vp_h  = 404
         }
       }
 
-      // 3G. 3D OPTICAL RAYS (Ignite in Act 3 for Focus Pull & Act 4 for Aperture Stop-Down)
+      // 3G. ACT 2 MOTION-GUIDANCE CUES (Gliding Highlight Ring + Optical-Axis Light Pulse)
+      tour_ring: Group, xyz: (-176, 0, 0), opacity: 0 {
+        tr_halo: Tube,
+          func: (u) => (0, 96 * cos(tau * u), 96 * sin(tau * u)),
+          t_domain: (0, 1), radius: 2.2, color: glass_cyan, shade: "flat"
+        tr_inner: Tube,
+          func: (u) => (0, 91 * cos(tau * u), 91 * sin(tau * u)),
+          t_domain: (0, 1), radius: 1.1, color: tungsten_hot, shade: "flat"
+      }
+
+      tour_pulse: Group, opacity: 0 {
+        tp_streak: Line((-220, 0, 0), (-176, 0, 0)), stroke: glass_cyan, stroke_width: 3.4
+        tp_bead: Sphere, xyz: (-176, 0, 0), radius: 5.4, color: tungsten_hot, shade: "flat"
+      }
+
+      // 3H. 3D OPTICAL RAYS (Ignite in Act 3 for Focus Pull & Act 4 for Aperture Stop-Down)
       rays_grp: Group, opacity: 0 {
         in0: Line(ray_pt(-215, 62, a0), ray_pt(-128, 62, a0)), stroke: #fbbf2499, stroke_width: 2.2
         in1: Line(ray_pt(-215, 62, a1), ray_pt(-128, 62, a1)), stroke: #fbbf24bb, stroke_width: 2.5
@@ -308,103 +313,76 @@ let vp_h  = 404
   }
 
   // =========================================================================
-  // 4. ACT 2 SEQUENTIAL COMPONENT TOUR RAIL (Clear of 3D geometry, y=566..610)
+  // 4. ACT 2 SINGLE ACTIVE COMPONENT CALLOUT (Glides smoothly under active part)
   // =========================================================================
-  cutaway_labels: Group, opacity: 0 {
-    cl_front: Text("FRONT GLASS"), at: (292, 566), font_size: 13, font_weight: 700,
-      letter_spacing: 1.9, color: glass_cyan, opacity: 0.35
-    cl_front_bar: Rect((128, 2.2)), at: (292, 581), corner_radius: 1,
-      color: glass_cyan, opacity: 0.15
-
-    cl_iris: Text("8-BLADE IRIS"), at: (524, 566), font_size: 13, font_weight: 700,
-      letter_spacing: 1.9, color: ink_white, opacity: 0.35
-    cl_iris_bar: Rect((128, 2.2)), at: (524, 581), corner_radius: 1,
-      color: ink_soft, opacity: 0.15
-
-    cl_focus: Text("FOCUS GROUP"), at: (756, 566), font_size: 13, font_weight: 700,
-      letter_spacing: 1.9, color: tungsten, opacity: 0.35
-    cl_focus_bar: Rect((128, 2.2)), at: (756, 581), corner_radius: 1,
-      color: tungsten, opacity: 0.15
-
-    cl_sensor: Text("CMOS SENSOR"), at: (988, 566), font_size: 13, font_weight: 700,
-      letter_spacing: 1.9, color: glass_cyan, opacity: 0.35
-    cl_sensor_bar: Rect((128, 2.2)), at: (988, 581), corner_radius: 1,
-      color: glass_cyan, opacity: 0.15
-
+  tour_pointer: Group, at: (465, 574), opacity: 0 {
+    tp_stem: Line((0, -26), (0, -6)), stroke: #6ee7ffaa, stroke_width: 1.4
+    tp_dot: Circle(3.2), at: (0, -26), color: glass_cyan
+    tp_bar: Rect((96, 2.0)), at: (0, 26), corner_radius: 1, color: glass_cyan
   }
 
-  tour_cue: Text("Gathers & refracts incoming light"), at: (640, 610),
-    font_size: 15, font_weight: 400, letter_spacing: 0.4, color: ink_soft, opacity: 0
+  tour_label: Text("FRONT GLASS"), at: (465, 584),
+    font_size: 15, font_weight: 700, letter_spacing: 2.6, color: ink_white, opacity: 0
 
   // =========================================================================
-  // 5. MINIMAL LIVE VIEWFINDER (Right side — fades in cleanly for Act 3 & Act 4)
+  // 5. PURE LIVE VIEWFINDER (Right side — zero text chrome, motion & AF brackets only)
   // =========================================================================
   vf_chrome: Group, opacity: 0 {
-    vf_card: Rect((vp_w + 28, vp_h + 94)), at: (vp_cx, vp_cy + 12), corner_radius: 18,
+    vf_card: Rect((vp_w + 22, vp_h + 22)), at: (vp_cx, vp_cy), corner_radius: 16,
       fill_gradient: linear(165, {#0d1628, #070c18}),
-      stroke: #334155cc, stroke_width: 1.3
+      stroke: #334155bb, stroke_width: 1.3
 
-    vf_tag: Text("VIEWFINDER"), at: (vp_cx - 128, vp_cy - 214), text_anchor: "left",
-      font_size: 12, font_weight: 700, letter_spacing: 2.0, color: ink_muted
-
-    vf_pill_bg: Rect((68, 24)), at: (vp_cx + 96, vp_cy - 214), corner_radius: 6,
-      color: #fbbf2420, stroke: #fbbf2477, stroke_width: 1.0
-
-    vf_back: Rect((vp_w, vp_h)), at: (vp_cx, vp_cy + 10), corner_radius: 12,
+    vf_back: Rect((vp_w, vp_h)), at: (vp_cx, vp_cy), corner_radius: 11,
       fill_gradient: linear(180, {#070d1d, #0d1830, #080d1b})
   }
 
-  vf_pill: Text("8.5 m"), at: (vp_cx + 96, vp_cy - 214),
-    font_size: 13, font_weight: 700, color: tungsten, opacity: 0
-
-  vf_status: Text("DEFOCUSED"), at: (vp_cx, vp_cy + 236),
-    font_size: 11, font_weight: 700, letter_spacing: 2.2, color: ink_muted, opacity: 0
-
-  // Layer A: Background Skyline & Bokeh Lights (Top-level Filter for Blur keyframes)
-  bg_fx: Filter, at: (vp_cx, vp_cy + 10), size: (vp_w, vp_h), opacity: 0 {
+  // Layer A: Background Skyline & Bokeh Lights (wrapped in Group to avoid layout warnings)
+  bg_fx: Filter, at: (vp_cx, vp_cy), size: (vp_w, vp_h), opacity: 0 {
     bg_blur: Blur, radius: 1.5
+    bg_scene: Group {
+      bldg1: Rect((38, 144)), at: (-86, 114), color: #162645, stroke: #3b598a, stroke_width: 1.2
+      bldg2: Rect((46, 190)), at: (-34, 91), color: #12203b, stroke: #334e7a, stroke_width: 1.2
+      bldg3: Rect((42, 168)), at: (48, 102), color: #162645, stroke: #3b598a, stroke_width: 1.2
+      bldg4: Rect((48, 136)), at: (96, 118), color: #12203b, stroke: #334e7a, stroke_width: 1.2
 
-    bldg1: Rect((38, 144)), at: (-86, 106), color: #162645, stroke: #3b598a, stroke_width: 1.2
-    bldg2: Rect((46, 190)), at: (-34, 83), color: #12203b, stroke: #334e7a, stroke_width: 1.2
-    bldg3: Rect((42, 168)), at: (48, 94), color: #162645, stroke: #3b598a, stroke_width: 1.2
-    bldg4: Rect((48, 136)), at: (96, 110), color: #12203b, stroke: #334e7a, stroke_width: 1.2
+      w1: Rect((5, 5)), at: (-94, 68), color: #fbbf24ee
+      w2: Rect((5, 5)), at: (-78, 88), color: #6ee7ffee
+      w3: Rect((5, 5)), at: (-42, 30), color: #fde68aee
+      w4: Rect((5, 5)), at: (-24, 50), color: #6ee7ffdd
+      w5: Rect((5, 5)), at: (42, 44), color: #fbbf24ee
+      w6: Rect((5, 5)), at: (56, 64), color: #c7f4ffee
+      w7: Rect((5, 5)), at: (88, 72), color: #ff9f43ee
+      w8: Rect((5, 5)), at: (102, 92), color: #6ee7ffee
 
-    w1: Rect((5, 5)), at: (-94, 60), color: #fbbf24ee
-    w2: Rect((5, 5)), at: (-78, 80), color: #6ee7ffee
-    w3: Rect((5, 5)), at: (-42, 22), color: #fde68aee
-    w4: Rect((5, 5)), at: (-24, 42), color: #6ee7ffdd
-    w5: Rect((5, 5)), at: (42, 36), color: #fbbf24ee
-    w6: Rect((5, 5)), at: (56, 56), color: #c7f4ffee
-    w7: Rect((5, 5)), at: (88, 64), color: #ff9f43ee
-    w8: Rect((5, 5)), at: (102, 84), color: #6ee7ffee
-
-    bk0: Circle(8), at: (-74, -110), color: #fbbf24cc
-    bk1: Circle(9), at: (64, -116), color: #6ee7ffbb
-    bk2: Circle(7), at: (-16, -72), color: #ff9f43cc
-    bk3: Circle(8), at: (82, -26), color: #fbbf24bb
-    bk4: Circle(7), at: (-86, -20), color: #6ee7ffcc
-    bk5: Circle(6), at: (40, 16), color: #fde68abb
-    bk6: Circle(8), at: (-52, 42), color: #ff9f43aa
-    bk7: Circle(6), at: (86, 54), color: #c7f4ffbb
+      bk0: Circle(8), at: (-74, -110), color: #fbbf24cc
+      bk1: Circle(9), at: (64, -116), color: #6ee7ffbb
+      bk2: Circle(7), at: (-16, -72), color: #ff9f43cc
+      bk3: Circle(8), at: (82, -26), color: #fbbf24bb
+      bk4: Circle(7), at: (-86, -20), color: #6ee7ffcc
+      bk5: Circle(6), at: (40, 16), color: #fde68abb
+      bk6: Circle(8), at: (-52, 42), color: #ff9f43aa
+      bk7: Circle(6), at: (86, 54), color: #c7f4ffbb
+    }
   }
 
-  // Layer B: Foreground Subject Prism (Top-level Filter for Blur keyframes)
-  fg_fx: Filter, at: (vp_cx, vp_cy + 28), size: (180, 220), opacity: 0 {
+  // Layer B: Foreground Subject Prism (wrapped in Group to avoid layout warnings)
+  fg_fx: Filter, at: (vp_cx, vp_cy + 18), size: (180, 220), opacity: 0 {
     fg_blur: Blur, radius: 11.5
-
-    pedestal: Rect((64, 11)), at: (0, 74), corner_radius: 4,
-      color: #1e293b, stroke: #64748b, stroke_width: 1.2
-    prism_l: Path, commands: {move_to(0, -72), line_to(-38, 20), line_to(0, 64), close()},
-      color: #15324d, stroke: glass_cyan, stroke_width: 1.8
-    prism_r: Path, commands: {move_to(0, -72), line_to(38, 20), line_to(0, 64), close()},
-      color: #0e2238, stroke: glass_ice, stroke_width: 1.8
-    prism_c: Path, commands: {move_to(0, -72), line_to(16, 14), line_to(0, 64), line_to(-16, 14), close()},
-      color: #6ee7ff2a, stroke: #c7f4ffcc, stroke_width: 1.2
-    prism_dot: Circle(7.0), at: (0, 10), color: tungsten_hot, stroke: tungsten, stroke_width: 2.0
+    fg_scene: Group {
+      pedestal: Rect((64, 11)), at: (0, 74), corner_radius: 4,
+        color: #1e293b, stroke: #64748b, stroke_width: 1.2
+      prism_l: Path, commands: {move_to(0, -72), line_to(-38, 20), line_to(0, 64), close()},
+        color: #15324d, stroke: glass_cyan, stroke_width: 1.8
+      prism_r: Path, commands: {move_to(0, -72), line_to(38, 20), line_to(0, 64), close()},
+        color: #0e2238, stroke: glass_ice, stroke_width: 1.8
+      prism_c: Path, commands: {move_to(0, -72), line_to(16, 14), line_to(0, 64), line_to(-16, 14), close()},
+        color: #6ee7ff2a, stroke: #c7f4ffcc, stroke_width: 1.2
+      prism_dot: Circle(7.0), at: (0, 10), color: tungsten_hot, stroke: tungsten, stroke_width: 2.0
+    }
   }
 
-  // Crisp AF Focus Brackets + Viewport Border Overlay
-  af_grp: Group, at: (vp_cx, vp_cy + 28), opacity: 0 {
+  // Crisp AF Focus Brackets (amber & expanded while defocused -> cyan & snapped tight on lock)
+  af_grp: Group, at: (vp_cx, vp_cy + 18), scale: 1.08, opacity: 0 {
     af_tl: Path, commands: {move_to(-54, -76), line_to(-54, -88), line_to(-42, -88)},
       stroke: #fbbf2499, stroke_width: 1.8, fill_opacity: 0
     af_tr: Path, commands: {move_to(42, -88), line_to(54, -88), line_to(54, -76)},
@@ -415,11 +393,11 @@ let vp_h  = 404
       stroke: #fbbf2499, stroke_width: 1.8, fill_opacity: 0
   }
 
-  vf_border: Rect((vp_w, vp_h)), at: (vp_cx, vp_cy + 10), corner_radius: 12,
+  vf_border: Rect((vp_w, vp_h)), at: (vp_cx, vp_cy), corner_radius: 11,
     fill_opacity: 0, stroke: #47556999, stroke_width: 1.3, opacity: 0
 
   // =========================================================================
-  // 6. CONTINUOUS FRAME-TIME CHOREOGRAPHY (Camera, Cutaway Tour, Focus, Iris)
+  // 6. CONTINUOUS FRAME-TIME CHOREOGRAPHY (Camera, Motion Cues, Focus, Iris)
   // =========================================================================
   always {
     let tt = t + t_off
@@ -431,21 +409,19 @@ let vp_h  = 404
     let exp_u       = explode_in * (1.0 - explode_out)
 
     // Act 2 Sequential Component Tour Spotlights (left-to-right across optical train)
-    let hl_front  = bell(5.8, 7.1, 0.28, tt)
-    let hl_iris   = bell(7.1, 8.4, 0.28, tt)
-    let hl_focus  = bell(8.5, 9.8, 0.28, tt)
-    let hl_sensor = bell(9.8, 11.1, 0.28, tt)
+    let hl_front  = bell(5.8, 7.1, 0.24, tt)
+    let hl_iris   = bell(7.15, 8.45, 0.24, tt)
+    let hl_focus  = bell(8.5, 9.8, 0.24, tt)
+    let hl_sensor = bell(9.85, 11.1, 0.24, tt)
+    let hl_active = max(max(hl_front, hl_iris), max(hl_focus, hl_sensor))
 
-    // Act 3 Focus Pull (14.5s..17.0s = 2.5s slow, unmistakable rack focus after 1.5s defocused hold)
+    // Act 3 Focus Pull (14.5s..17.0s = 2.5s unmistakable rack focus after defocused hold)
     let focus_u = sstep(14.5, 17.0, tt)
 
     // Act 4 Aperture Stop-Down (18.6s..21.8s = 3.2s smooth mechanical stop-down f/1.4 -> f/8.0)
     let stop_u = sstep(18.6, 21.8, tt)
 
     // --- 1. Smooth Cinematic 3D Camera Orbit across all 4 Acts ---
-    // Act 1 (0..4.5): Unhurried 3/4 exterior showcase (-26 -> -40)
-    // Act 2 (4.5..11.5): Gentle cutaway left-to-right tour sweep (-40 -> -50 -> -32)
-    // Act 3 & 4 (11.5..24.0): Stable optical 3/4 inspection view (-38 -> -34)
     let c1 = sstep(0.0, 4.5, tt)
     let c2 = sstep(4.5, 8.0, tt)
     let c3 = sstep(8.0, 11.5, tt)
@@ -456,13 +432,11 @@ let vp_h  = 404
     let cam_dist = 810.0 + 135.0 * exp_u + 85.0 * sstep(11.4, 12.6, tt)
     optics_fx.bench.view = perspective(cam_az, cam_el, cam_dist)
 
-    // --- 2. Axial Positions & Subtle Tour Spotlight Elevation of 4 Components ---
-    // Working positions: Front=-128, Iris=-42, Focus=(+58 -> +24), Sensor=+165
-    // Exploded cutaway:  Front=-176, Iris=-58, Focus=+62, Sensor=+188
+    // --- 2. Axial Positions & Spotlight Dimming (0.24 floor) of 4 Components ---
     let x_front  = -128.0 - 48.0 * exp_u
     let x_iris   = -42.0 - 16.0 * exp_u
     let x_fg_wrk = 58.0 - 34.0 * focus_u
-    let fg_demo_shift = 10.0 * sin(tau * clamp((tt - 8.6) / 1.1, 0, 1)) * hl_focus
+    let fg_demo_shift = 12.0 * sin(tau * clamp((tt - 8.6) / 1.1, 0, 1)) * hl_focus
     let x_focus  = x_fg_wrk + (62.0 - x_fg_wrk) * exp_u - fg_demo_shift
     let x_sensor = 165.0 + 23.0 * exp_u
 
@@ -471,29 +445,43 @@ let vp_h  = 404
     optics_fx.bench.focus_grp.xyz  = (x_focus, 0, 12.0 * hl_focus)
     optics_fx.bench.sensor_grp.xyz = (x_sensor, 0, 12.0 * hl_sensor)
 
-    // Smooth Act 2 reveal (4.5s..5.0s), sequential spotlight dimming (0.26 floor), and full 1.0 restore by 11.1s
     let reveal_u  = sstep(4.5, 5.0, tt)
-    let tour_dim  = bell(5.8, 11.1, 0.28, tt)
-    let dim_floor = 0.26
+    let tour_dim  = bell(5.75, 11.15, 0.26, tt)
+    let dim_floor = 0.24
     optics_fx.bench.front_grp.opacity  = reveal_u * (1.0 - (1.0 - dim_floor) * clamp(tour_dim - hl_front, 0, 1))
     optics_fx.bench.iris_grp.opacity   = reveal_u * (1.0 - (1.0 - dim_floor) * clamp(tour_dim - hl_iris, 0, 1))
     optics_fx.bench.focus_grp.opacity  = reveal_u * (1.0 - (1.0 - dim_floor) * clamp(tour_dim - hl_focus, 0, 1))
     optics_fx.bench.sensor_grp.opacity = reveal_u * (1.0 - (1.0 - dim_floor) * clamp(tour_dim - hl_sensor, 0, 1))
 
-    // Act 2 Tour Rail Sequential Emphasis (bright active label + bar, quiet dim inactive)
-    cutaway_labels.cl_front.opacity      = 0.32 + 0.68 * hl_front
-    cutaway_labels.cl_front_bar.opacity  = 0.14 + 0.86 * hl_front
-    cutaway_labels.cl_iris.opacity       = 0.32 + 0.68 * hl_iris
-    cutaway_labels.cl_iris_bar.opacity   = 0.14 + 0.86 * hl_iris
-    cutaway_labels.cl_focus.opacity      = 0.32 + 0.68 * hl_focus
-    cutaway_labels.cl_focus_bar.opacity  = 0.14 + 0.86 * hl_focus
-    cutaway_labels.cl_sensor.opacity     = 0.32 + 0.68 * hl_sensor
-    cutaway_labels.cl_sensor_bar.opacity = 0.14 + 0.86 * hl_sensor
+    // --- 3. Act 2 Eye-Guiding Motion Cues (3D Highlight Ring + Axis Light Pulse + Single Gliding Label) ---
+    let step_12 = sstep(6.92, 7.38, tt)
+    let step_23 = sstep(8.27, 8.73, tt)
+    let step_34 = sstep(9.62, 10.08, tt)
 
-    tour_cue = if tt < 7.1 { "Gathers & refracts incoming light" } else { if tt < 8.5 { "Controls light intake & depth of field" } else { if tt < 9.8 { "Slides along the rail to shift focus" } else { "Captures converged light as a sharp image" } } }
+    // 3D highlight ring glides smoothly along the optical axis from Front -> Iris -> Focus -> Sensor
+    let ring_x = -176.0 + 118.0 * step_12 + 120.0 * step_23 + 126.0 * step_34
+    optics_fx.bench.tour_ring.xyz = (ring_x, 0, 12.0 * hl_active)
+    optics_fx.bench.tour_ring.opacity = 0.88 * tour_dim * (0.35 + 0.65 * hl_active)
 
-    // --- 3. 8-Blade Mechanical Aperture Iris (with subtle Act 2 tour flex + Act 4 stop-down) ---
-    let iris_demo = 0.32 * hl_iris
+    // Traveling light pulse zips along the optical axis between beats to pull the viewer's eye
+    let pulse_in = sstep(5.45, 5.95, tt)
+    let pulse_x  = -232.0 + 56.0 * pulse_in + 118.0 * step_12 + 120.0 * step_23 + 126.0 * step_34
+    let transit_glow = max(max(bell(5.45, 6.0, 0.16, tt), bell(6.90, 7.42, 0.14, tt)), max(bell(8.25, 8.77, 0.14, tt), bell(9.60, 10.12, 0.14, tt)))
+    optics_fx.bench.tour_pulse.tp_bead.xyz = (pulse_x, 0, 0)
+    optics_fx.bench.tour_pulse.tp_streak.from = (pulse_x - 34.0 * transit_glow, 0, 0)
+    optics_fx.bench.tour_pulse.tp_streak.to   = (pulse_x, 0, 0)
+    optics_fx.bench.tour_pulse.opacity = transit_glow
+
+    // Single active 1-2 word component title + callout pointer gliding cleanly under each element
+    let tour_x = 465.0 + 125.0 * step_12 + 110.0 * step_23 + 115.0 * step_34
+    tour_pointer.at = (tour_x, 574)
+    tour_pointer.opacity = hl_active
+    tour_label.at = (tour_x, 584)
+    tour_label.opacity = hl_active
+    tour_label = if tt < 7.12 { "FRONT GLASS" } else { if tt < 8.47 { "8-BLADE IRIS" } else { if tt < 9.82 { "FOCUS GROUP" } else { "CMOS SENSOR" } } }
+
+    // --- 4. 8-Blade Mechanical Aperture Iris (Act 2 tour flex + Act 4 stop-down) ---
+    let iris_demo = 0.36 * hl_iris
     let iris_u = max(stop_u, iris_demo)
     let n  = 1.4 * pow(target_fstop / 1.4, stop_u)
     let ri = 45.5 - 32.5 * iris_u
@@ -509,10 +497,9 @@ let vp_h  = 404
     optics_fx.bench.iris_grp.iris_plane.b7.rotation = 5.4978 + sw
     optics_fx.bench.iris_grp.iris_plane.ap_glow.radius = ri
 
-    // --- 4. Exact 3D Light Rays for Focus Pull (Act 3) & Aperture Stop-Down (Act 4) ---
+    // --- 5. Exact 3D Light Rays for Focus Pull (Act 3) & Aperture Stop-Down (Act 4) ---
     let r_front = ri * 1.36
     let r_fg    = ri * 0.88
-    // Focal point X travels from +114 (clearly in front of CMOS) -> +165 (exact CMOS plane)
     let x_focal = 114.0 + 51.0 * focus_u
     let r_at_sensor = r_fg * (x_focal - 165.0) / (x_focal - x_fg_wrk)
     let fg_coc_r = abs(r_at_sensor)
@@ -571,78 +558,59 @@ let vp_h  = 404
     optics_fx.bench.rays_grp.focal_bead.xyz = (x_focal - 1.0, 0, 0)
     optics_fx.bench.sensor_grp.sensor_face.fg_coc.radius = max(fg_coc_r, 3.0)
     optics_fx.bench.sensor_grp.sensor_face.bg_coc.radius = max(21.0 * (1.0 - 0.78 * stop_u), 4.0)
+    optics_fx.bench.sensor_grp.sensor_face.focus_core.opacity = max(0.85 * hl_sensor, sstep(16.95, 17.35, tt))
 
-    // --- 5. Viewfinder Bokeh Orb Radii ---
+    // --- 6. Viewfinder Bokeh Orb Radii ---
     let bk_u = focus_u * (1.0 - 0.78 * stop_u)
-    bg_fx.bk0.radius = 6.5 + 21.0 * bk_u
-    bg_fx.bk1.radius = 7.0 + 24.0 * bk_u
-    bg_fx.bk2.radius = 6.0 + 17.0 * bk_u
-    bg_fx.bk3.radius = 6.5 + 21.0 * bk_u
-    bg_fx.bk4.radius = 6.0 + 19.0 * bk_u
-    bg_fx.bk5.radius = 5.5 + 15.0 * bk_u
-    bg_fx.bk6.radius = 6.5 + 19.0 * bk_u
-    bg_fx.bk7.radius = 5.5 + 14.0 * bk_u
+    bg_fx.bg_scene.bk0.radius = 6.5 + 21.0 * bk_u
+    bg_fx.bg_scene.bk1.radius = 7.0 + 24.0 * bk_u
+    bg_fx.bg_scene.bk2.radius = 6.0 + 17.0 * bk_u
+    bg_fx.bg_scene.bk3.radius = 6.5 + 21.0 * bk_u
+    bg_fx.bg_scene.bk4.radius = 6.0 + 19.0 * bk_u
+    bg_fx.bg_scene.bk5.radius = 5.5 + 15.0 * bk_u
+    bg_fx.bg_scene.bk6.radius = 6.5 + 19.0 * bk_u
+    bg_fx.bg_scene.bk7.radius = 5.5 + 14.0 * bk_u
 
-    // --- 6. Live Metric & Viewfinder Status Readouts ---
+    // --- 7. Single Understated Live Optical Telemetry (never stacked or duplicated) ---
     let focus_dist = 8.5 - 6.7 * focus_u
-    metric_caption = if tt < 18.1 { "FOCUS DISTANCE" } else { "APERTURE" }
+    let metric_fade = sstep(11.6, 12.4, tt) * (1.0 - bell(17.92, 18.28, 0.14, tt))
+    metric_val.opacity = metric_fade
     metric_val = if tt < 18.1 { "{focus_dist:.1} m" } else { "f/{n:.1}" }
-    vf_pill = if tt < 18.1 { "{focus_dist:.1} m" } else { "f/{n:.1}" }
-    vf_status = if tt < 14.5 { "DEFOCUSED" } else { if tt < 17.0 { "PULLING FOCUS" } else { if tt < 18.6 { "AF LOCKED" } else { if tt < 21.6 { "STOPPING DOWN" } else { "DEEP FOCUS" } } } }
   }
 
 // =========================================================================
 // 7. FOUR-ACT TIMELINE CHOREOGRAPHY
-// Clean zero-tween-in-flight boundaries at: 4.5s, 8.5s, 13.0s, 17.5s, 22.0s, 24.0s
 // =========================================================================
 
 // --- ACT 2: Cutaway Reveal & Guided Component Tour (4.5s .. 11.5s) ---
 #4.5s
-  act_label = "02  CUTAWAY"
+  // Quietly clear hero title so cutaway & motion cues own the stage
+  hero_title.opacity = 0 [0.6s, in_out]
   // Split exterior barrel apart & dissolve cleanly (ends 5.7s)
   optics_fx.bench.barrel_front.xyz = (-145, 0, 0) [1.2s, in_out]
   optics_fx.bench.barrel_front.opacity = 0 [1.0s, in_out]
   optics_fx.bench.barrel_rear.xyz = (145, 0, 0) [1.2s, in_out]
   optics_fx.bench.barrel_rear.opacity = 0 [1.0s, in_out]
-  // Lift & frame 3D bench higher for generous clearance above the component tour rail (ends 5.7s)
+  // Lift & frame 3D bench for generous clearance above single gliding callout
   optics_fx.at = (640, 316) [1.2s, in_out]
   optics_fx.bench.scale = 1.18 [1.2s, in_out]
-  // Reveal optical rail (ends 5.5s); 4 internal assembly opacities are driven continuously in always
   optics_fx.bench.rail_grp.opacity = 1 [1.0s, in_out]
-
-#5.7s
-  // Component tour rail fades in cleanly (ends 6.15s)
-  cutaway_labels.opacity = 1 [0.45s, in_out]
-  tour_cue.opacity = 0.92 [0.45s, in_out]
-
-#11.0s
-  // Component tour rail fades out cleanly before Act 3 reassembly (ends 11.45s)
-  cutaway_labels.opacity = 0 [0.45s, in_out]
-  tour_cue.opacity = 0 [0.45s, in_out]
 
 // --- ACT 3: Reassemble, Defocused Hold & Rack Focus Pull (11.5s .. 18.1s) ---
 #11.5s
-  act_label = "03  FOCUS"
-  // Shift optical bench left with generous spacing from right-side Viewfinder (ends 12.6s)
   optics_fx.at = (468, 374) [1.1s, in_out]
   optics_fx.bench.scale = 1.12 [1.1s, in_out]
   vf_chrome.opacity = 1 [0.9s, in_out]
-  vf_pill.opacity = 1 [0.9s, in_out]
-  vf_status.opacity = 1 [0.9s, in_out]
   bg_fx.opacity = 1 [0.9s, in_out]
   fg_fx.opacity = 1 [0.9s, in_out]
   af_grp.opacity = 1 [0.9s, in_out]
   vf_border.opacity = 1 [0.9s, in_out]
-  metric_caption.opacity = 1 [0.8s, in_out]
-  metric_val.opacity = 1 [0.8s, in_out]
 
 #12.2s
-  // Ignite 3D light rays & defocused CoC disc (ends 12.9s, settled before 13.0s boundary)
+  // Ignite 3D light rays & defocused CoC disc
   optics_fx.bench.rays_grp.opacity = 1 [0.65s, in_out]
   optics_fx.bench.sensor_grp.sensor_face.fg_coc.opacity = 1 [0.55s, in_out]
   glow_warm.opacity = 0.72 [0.7s, in_out]
-
-// (13.0s .. 14.5s: Clear 1.5s hold in DEFOCUSED state — focal point in front of sensor, wide CoC, blurry subject)
 
 // Slow, unmistakable 2.5s Rack Focus Pull (14.5s .. 17.0s)
 #14.5s
@@ -650,24 +618,21 @@ let vp_h  = 404
   bg_fx.bg_blur.radius = 14.5 [2.5s, in_out]
 
 #17.0s
-  // AF Lock! Pinpoint focal core glows & AF brackets + status snap to crisp cyan (ends 17.35s)
-  optics_fx.bench.sensor_grp.sensor_face.focus_core.opacity = 1 [0.35s, in_out]
+  // AF Lock! AF brackets snap subtly inward & turn crisp cyan (visual lock with zero text)
+  af_grp.scale = 1.0 [0.32s, in_out]
   af_grp.af_tl.stroke = glass_cyan [0.35s, in_out]
   af_grp.af_tr.stroke = glass_cyan [0.35s, in_out]
   af_grp.af_bl.stroke = glass_cyan [0.35s, in_out]
   af_grp.af_br.stroke = glass_cyan [0.35s, in_out]
-  vf_status.color = glass_cyan [0.35s, in_out]
-
-// (17.0s .. 18.1s: Clean ~1.1s AF Lock hold)
+  vf_border.stroke = #6ee7ff88 [0.35s, in_out]
 
 // --- ACT 4: Aperture Stop-Down f/1.4 -> f/8.0 & Deep Focus (18.1s .. 24.0s) ---
 #18.1s
-  act_label = "04  APERTURE"
   optics_fx.bench.sensor_grp.sensor_face.bg_coc.opacity = 1 [0.4s, in_out]
+  metric_val.color = glass_cyan [0.2s, in_out]
 
 #18.6s
-  // Smooth 3.2s aperture stop-down bringing background from creamy bokeh to crisp deep focus (ends 21.8s)
+  // Smooth 3.2s aperture stop-down bringing background from creamy bokeh to crisp deep focus
   bg_fx.bg_blur.radius = 0.0 [3.2s, in_out]
 
-// (21.8s .. 24.0s: Clean 2.2s final hero hold at f/8.0)
 #24.0s
