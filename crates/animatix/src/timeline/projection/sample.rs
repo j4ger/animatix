@@ -163,7 +163,12 @@ impl ModelSample {
             ("metallic", Value::Num(v))
                 if matches!(
                     kind,
-                    Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+                    Kind::Box
+                        | Kind::Sphere
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
                 ) && finite_f32(*v) =>
             {
                 self.material.metallic = (*v as f32).clamp(0.0, 1.0);
@@ -171,7 +176,12 @@ impl ModelSample {
             ("roughness", Value::Num(v))
                 if matches!(
                     kind,
-                    Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+                    Kind::Box
+                        | Kind::Sphere
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
                 ) && finite_f32(*v) =>
             {
                 self.material.roughness = (*v as f32).clamp(0.0, 1.0);
@@ -179,7 +189,12 @@ impl ModelSample {
             ("rim", Value::Num(v))
                 if matches!(
                     kind,
-                    Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+                    Kind::Box
+                        | Kind::Sphere
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
                 ) && finite_f32(*v) =>
             {
                 self.material.rim = (*v as f32).clamp(0.0, 2.0);
@@ -187,7 +202,12 @@ impl ModelSample {
             ("emissive", Value::Num(v))
                 if matches!(
                     kind,
-                    Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+                    Kind::Box
+                        | Kind::Sphere
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
                 ) && finite_f32(*v) =>
             {
                 self.material.emissive = (*v as f32).clamp(0.0, 3.0);
@@ -195,7 +215,12 @@ impl ModelSample {
             ("pattern_phase", Value::Num(v))
                 if matches!(
                     kind,
-                    Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+                    Kind::Box
+                        | Kind::Sphere
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
                 ) && finite_f32(*v) =>
             {
                 self.material.pattern_phase = *v as f32;
@@ -203,7 +228,12 @@ impl ModelSample {
             ("surface_pattern", Value::Str(s))
                 if matches!(
                     kind,
-                    Kind::Box | Kind::Sphere | Kind::Cylinder | Kind::HeightField | Kind::Tube | Kind::Mesh
+                    Kind::Box
+                        | Kind::Sphere
+                        | Kind::Cylinder
+                        | Kind::HeightField
+                        | Kind::Tube
+                        | Kind::Mesh
                 ) =>
             {
                 if let Some(pat) = crate::scene::SpatialPattern::parse(s) {

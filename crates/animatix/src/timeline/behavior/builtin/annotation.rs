@@ -6,7 +6,8 @@ use peniko::Color;
 
 use crate::primitives::build_arrow_path;
 use crate::primitives::connector::{
-    build_connector_path, build_curved_connector_path, resolve_connector_endpoint_local, route_connector,
+    build_connector_path, build_curved_connector_path, resolve_connector_endpoint_local,
+    route_connector,
 };
 use crate::primitives::evaluate_text_paths_with_content;
 use crate::primitives::{EvaluateCtx, RenderCommand, TextCompileCtx, sample_shape_style};
@@ -110,65 +111,52 @@ pub fn evaluate_callout(
         },
         |label| !label.is_empty(),
     );
-    let override_label_at = ctx
-        .overrides
-        .and_then(|overrides| match overrides.get("label_at") {
-            Some(Value::Vec2(la)) => Some([la[0] as f32, la[1] as f32]),
-            _ => None,
-        });
-    let explicit_label_at = override_label_at.or_else(|| {
-        geometry
-            .label_at
-            .as_ref()
-            .map(|track| track.evaluate(ctx.time_ms))
+    let override_label_at = ctx.overrides.and_then(|overrides| match overrides.get("label_at") {
+        Some(Value::Vec2(la)) => Some([la[0] as f32, la[1] as f32]),
+        _ => None,
     });
+    let explicit_label_at = override_label_at
+        .or_else(|| geometry.label_at.as_ref().map(|track| track.evaluate(ctx.time_ms)));
 
-    if has_label {
-        if let Some(text_ctx) = text_ctx {
-            let (paths, _) = evaluate_text_paths_with_content(
-                ctx,
-                text_ctx,
-                TextKind::Text,
-                24.0,
-                label_override,
-            )?;
+    if has_label && let Some(text_ctx) = text_ctx {
+        let (paths, _) =
+            evaluate_text_paths_with_content(ctx, text_ctx, TextKind::Text, 24.0, label_override)?;
 
-            let (offset_x, offset_y) = if let Some(label_at) = explicit_label_at {
-                ((to[0] + label_at[0]) as f64, (to[1] + label_at[1]) as f64)
-            } else if geom.is_targeted {
-                let dir = place_direction(geom.place);
-                let text_half = paths
-                    .iter()
-                    .map(|tp| tp.bounds)
-                    .reduce(|a, b| a.union(b))
-                    .map(|rect| [(rect.width() * 0.5) as f32, (rect.height() * 0.5) as f32])
-                    .unwrap_or([0.0, 12.0]);
-                (
-                    (from[0] + dir[0] * (text_half[0] + 10.0)) as f64,
-                    (from[1] + dir[1] * (text_half[1] + 10.0)) as f64,
-                )
-            } else {
-                ((to[0]) as f64, (to[1] + 50.0) as f64)
-            };
-
-            let translated_paths: Vec<crate::renderer::types::TextPath> = paths
+        let (offset_x, offset_y) = if let Some(label_at) = explicit_label_at {
+            ((to[0] + label_at[0]) as f64, (to[1] + label_at[1]) as f64)
+        } else if geom.is_targeted {
+            let dir = place_direction(geom.place);
+            let text_half = paths
                 .iter()
-                .map(|tp| {
-                    let mut p = tp.clone();
-                    p.translate((offset_x, offset_y));
-                    p
-                })
-                .collect();
+                .map(|tp| tp.bounds)
+                .reduce(|a, b| a.union(b))
+                .map(|rect| [(rect.width() * 0.5) as f32, (rect.height() * 0.5) as f32])
+                .unwrap_or([0.0, 12.0]);
+            (
+                (from[0] + dir[0] * (text_half[0] + 10.0)) as f64,
+                (from[1] + dir[1] * (text_half[1] + 10.0)) as f64,
+            )
+        } else {
+            ((to[0]) as f64, (to[1] + 50.0) as f64)
+        };
 
-            if !translated_paths.is_empty() {
-                commands.push(RenderCommand::Text {
-                    paths: Arc::from(translated_paths.into_boxed_slice()),
-                    fill_gradient: None,
-                    clip_path: None,
-                    tint_color: None,
-                    hardware_layout: None,
-                });
-            }
+        let translated_paths: Vec<crate::renderer::types::TextPath> = paths
+            .iter()
+            .map(|tp| {
+                let mut p = tp.clone();
+                p.translate((offset_x, offset_y));
+                p
+            })
+            .collect();
+
+        if !translated_paths.is_empty() {
+            commands.push(RenderCommand::Text {
+                paths: Arc::from(translated_paths.into_boxed_slice()),
+                fill_gradient: None,
+                clip_path: None,
+                tint_color: None,
+                hardware_layout: None,
+            });
         }
     }
 

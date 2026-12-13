@@ -3,7 +3,8 @@
 use super::super::{ModelSample, ProjectedGeometry};
 use super::*;
 use crate::scene::{
-    FaceArtwork, SpatialLayer, SpatialMaterial, SpatialMesh, SpatialPatch, SpatialShape, SpatialTexture,
+    FaceArtwork, SpatialLayer, SpatialMaterial, SpatialMesh, SpatialPatch, SpatialShape,
+    SpatialTexture,
 };
 
 pub(super) const MAX_PATCHES: usize = 4096;

@@ -282,10 +282,7 @@ pub(crate) fn eval_lerp(args: &[Value]) -> Result<Value, EvalError> {
         )));
     }
     let Value::Num(t) = args[2] else {
-        return Err(EvalError::TypeMismatch(format!(
-            "lerp expects t as Num, got {:?}",
-            args[2]
-        )));
+        return Err(EvalError::TypeMismatch(format!("lerp expects t as Num, got {:?}", args[2])));
     };
     match (&args[0], &args[1]) {
         (Value::Num(a), Value::Num(b)) => Ok(Value::Num(a + (b - a) * t)),
@@ -318,9 +315,7 @@ pub(crate) fn eval_dot(args: &[Value]) -> Result<Value, EvalError> {
     }
     match (&args[0], &args[1]) {
         (Value::Vec2(a), Value::Vec2(b)) => Ok(Value::Num(a[0] * b[0] + a[1] * b[1])),
-        (Value::Vec3(a), Value::Vec3(b)) => {
-            Ok(Value::Num(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))
-        },
+        (Value::Vec3(a), Value::Vec3(b)) => Ok(Value::Num(a[0] * b[0] + a[1] * b[1] + a[2] * b[2])),
         (a, b) => Err(EvalError::TypeMismatch(format!(
             "dot expects two Vec2 or two Vec3 values, got {a:?} and {b:?}"
         ))),
@@ -356,9 +351,9 @@ pub(crate) fn eval_length(args: &[Value]) -> Result<Value, EvalError> {
     match &args[0] {
         Value::Vec2([x, y]) => Ok(Value::Num((x * x + y * y).sqrt())),
         Value::Vec3([x, y, z]) => Ok(Value::Num((x * x + y * y + z * z).sqrt())),
-        other => Err(EvalError::TypeMismatch(format!(
-            "length expects Vec2 or Vec3, got {other:?}"
-        ))),
+        other => {
+            Err(EvalError::TypeMismatch(format!("length expects Vec2 or Vec3, got {other:?}")))
+        },
     }
 }
 

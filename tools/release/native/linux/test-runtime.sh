@@ -225,12 +225,12 @@ WGPU_BACKEND=vulkan xvfb-run -a sh -eu -c '
       printf "GUI exited before the window check (status %s)\n" "$status" >&2
       break
     fi
-    xwininfo -root -tree > gui-window-tree.txt 2>&1 || break
+    LC_ALL=C.UTF-8 xwininfo -root -tree > gui-window-tree.txt 2>&1 || break
     if grep -E "Animatix|main.amx" gui-window-tree.txt >/dev/null; then found=true; break; fi
     sleep 0.5
   done
   if [ "$found" != true ]; then
-    xwininfo -root -tree > gui-window-tree.txt 2>&1 || true
+    LC_ALL=C.UTF-8 xwininfo -root -tree > gui-window-tree.txt 2>&1 || true
     awk "\$1 ~ /^0x[0-9a-f]+\$/ { print \$1 }" gui-window-tree.txt |
       while IFS= read -r window; do
         printf "\nWindow %s\n" "$window"

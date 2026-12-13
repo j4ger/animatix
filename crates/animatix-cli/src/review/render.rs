@@ -296,6 +296,25 @@ fn round_time(time_s: f64) -> f64 {
     (time_s * 100.0).round() / 100.0
 }
 
+fn skipped_render_facts(
+    requested_tier: AuditTier,
+    reason: String,
+    gpu_unavailable: bool,
+) -> RenderFacts {
+    RenderFacts {
+        status: RenderStatus::Skipped,
+        reason,
+        samples: Vec::new(),
+        site_rest: None,
+        requested_tier,
+        tier: AuditTier::Fast,
+        gpu_unavailable,
+        frames: Vec::new(),
+        deep_probes_used: 0,
+        deep_probes_budget: super::probe::MAX_VARIANTS,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -316,24 +335,5 @@ mod tests {
         assert!(times.contains(&held));
         assert!(times.contains(&0.0));
         assert!(times.iter().any(|time| (time - duration / 2.0).abs() < 0.01));
-    }
-}
-
-fn skipped_render_facts(
-    requested_tier: AuditTier,
-    reason: String,
-    gpu_unavailable: bool,
-) -> RenderFacts {
-    RenderFacts {
-        status: RenderStatus::Skipped,
-        reason,
-        samples: Vec::new(),
-        site_rest: None,
-        requested_tier,
-        tier: AuditTier::Fast,
-        gpu_unavailable,
-        frames: Vec::new(),
-        deep_probes_used: 0,
-        deep_probes_budget: super::probe::MAX_VARIANTS,
     }
 }

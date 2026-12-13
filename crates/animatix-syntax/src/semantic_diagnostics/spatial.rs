@@ -398,10 +398,9 @@ impl<'s> Placement<'s> {
         if matches!(info.ty.as_str(), "Group" | "Space3D")
             && property == "section_normal"
             && !matches!(support, Support::Denied(Restriction::Spatial(_)))
+            && let Some(target) = self.targets.get_mut(&path)
         {
-            if let Some(target) = self.targets.get_mut(&path) {
-                target.has_section = true;
-            }
+            target.has_section = true;
         }
         if matches!(info.ty.as_str(), "Group" | "Space3D")
             && property == "section_offset"

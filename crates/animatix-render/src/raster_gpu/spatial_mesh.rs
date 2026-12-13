@@ -46,7 +46,11 @@ pub(super) fn pack_triangles(
                 ab[0] * ac[1] - ab[1] * ac[0],
             ];
             let norm = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-30);
-            [(n[0] / norm) as f32, (n[1] / norm) as f32, (n[2] / norm) as f32]
+            [
+                (n[0] / norm) as f32,
+                (n[1] / norm) as f32,
+                (n[2] / norm) as f32,
+            ]
         } else {
             [0.0; 3]
         };

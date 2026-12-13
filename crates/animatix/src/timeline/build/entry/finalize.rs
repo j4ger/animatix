@@ -34,7 +34,8 @@ pub(super) fn finalize_assets_legend(timeline: &mut Timeline, diagnostics: &mut 
         if timeline.world.caps(id).callout {
             use crate::timeline::TrackAccessor;
             let target = timeline.world.geometry(id).callout_target.get(0, String::new());
-            let target_exists = if target.is_empty() || timeline.world.tracks.contains_key(&target) {
+            let target_exists = if target.is_empty() || timeline.world.tracks.contains_key(&target)
+            {
                 true
             } else if target.contains('.') {
                 let segments: Vec<&str> = target.split('.').collect();

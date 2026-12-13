@@ -126,8 +126,13 @@ fn encode_gif(
 
     info!("Encoding {} frames to GIF...", total_frames);
 
+    #[cfg(not(target_arch = "wasm32"))]
     let mut output = super::output::StagedOutput::new(output_file, ".animatix-", ".gif")?;
-    let mut encoder = image::codecs::gif::GifEncoder::new(output.file().try_clone()?);
+    #[cfg(not(target_arch = "wasm32"))]
+    let file = output.file().try_clone()?;
+    #[cfg(target_arch = "wasm32")]
+    let file = std::fs::File::create(output_file)?;
+    let mut encoder = image::codecs::gif::GifEncoder::new(file);
     encoder
         .set_repeat(image::codecs::gif::Repeat::Infinite)
         .map_err(|e| ExportError::GifEncode(format!("{e:?}")))?;
@@ -168,6 +173,7 @@ fn encode_gif(
     }
 
     drop(encoder);
+    #[cfg(not(target_arch = "wasm32"))]
     output.finish(cancel)?;
     info!("GIF render complete!");
     Ok(())

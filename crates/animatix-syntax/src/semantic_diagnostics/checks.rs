@@ -571,7 +571,8 @@ pub(super) fn check_actor_properties(
                         actual_type,
                         typing::Type::Actor(_) | typing::Type::Str | typing::Type::Tuple(_)
                     );
-                if !is_connector_endpoint && !crate::typing::is_subtype(&actual_type, expected_type) {
+                if !is_connector_endpoint && !crate::typing::is_subtype(&actual_type, expected_type)
+                {
                     diagnostics.push(type_mismatch_diagnostic(
                         ty,
                         &prop.name,
