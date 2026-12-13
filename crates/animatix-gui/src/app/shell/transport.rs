@@ -480,7 +480,7 @@ mod tests {
         );
         let mut commands = ActionQueue::new();
         let shortcuts = ShortcutRegistry::new();
-        let mut frame = |events| {
+        let mut frame = |commands: &mut ActionQueue, events| {
             let mut output = ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(
@@ -490,7 +490,7 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ui| transport_ui(ui, &mut preview, &mut commands, &shortcuts),
+                |ui| transport_ui(ui, &mut preview, commands, &shortcuts),
             );
             output.textures_delta.clear();
             let mut labels = Vec::new();
@@ -499,7 +499,7 @@ mod tests {
             }
             labels
         };
-        let labels = frame(Vec::new());
+        let labels = frame(&mut commands, Vec::new());
         let find = |icon| {
             labels
                 .iter()
@@ -534,7 +534,7 @@ mod tests {
         ];
         for (rect, check) in cases {
             for pressed in [true, false] {
-                frame(vec![
+                frame(&mut commands, vec![
                     egui::Event::PointerMoved(rect.center()),
                     egui::Event::PointerButton {
                         pos: rect.center(),
