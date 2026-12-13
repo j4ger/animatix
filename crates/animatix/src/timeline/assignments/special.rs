@@ -16,6 +16,8 @@ impl Timeline {
         duration_ms: f64,
         instant_delayed: bool,
         easing: Easing,
+        yoyo: bool,
+        hold_ms: Option<u64>,
         diagnostics: &mut Vec<Diagnostic>,
         assignment_subject: &str,
     ) -> bool {
@@ -73,6 +75,8 @@ impl Timeline {
                         t_end_ms,
                         duration_ms,
                         easing,
+                        yoyo,
+                        hold_ms,
                         diagnostics,
                         assignment_subject,
                     );
@@ -103,6 +107,8 @@ impl Timeline {
                     t_end_ms,
                     duration_ms,
                     easing,
+                    yoyo,
+                    hold_ms,
                     diagnostics,
                     assignment_subject,
                 );
@@ -174,6 +180,7 @@ impl Timeline {
                 };
                 // Update the Object's field (immutable update via with_field)
                 let new_obj = current.with_field(property, eval_val);
+                self.variable_tracks_monotonic_ms = None;
                 self.variable_tracks
                     .entry(var_name.to_string())
                     .or_default()

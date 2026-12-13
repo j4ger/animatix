@@ -4,7 +4,7 @@ use animatix::composition::Composition;
 use animatix::timeline::{DebugRenderOptions, Timeline};
 use tracing::info;
 
-use crate::encode::video::adaptive_thread_count;
+use crate::encode::impls::adaptive_thread_count;
 use crate::encode::{ExportError, ExportOptions};
 use crate::render_pipeline::{render_frames_streaming, render_frames_streaming_composition};
 

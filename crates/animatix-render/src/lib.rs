@@ -20,7 +20,7 @@ pub mod instanced_line;
 pub mod offscreen;
 mod probe;
 pub mod raster_gpu;
-#[cfg(feature = "video")]
+#[cfg(any(feature = "video", feature = "raster-encode"))]
 pub mod render_pipeline;
 #[cfg(test)]
 pub(crate) mod test_support;

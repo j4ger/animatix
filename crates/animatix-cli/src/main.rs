@@ -169,7 +169,7 @@ fn normalize_argv(mut args: Vec<OsString>) -> Vec<OsString> {
         },
     };
     #[cfg(not(feature = "video"))]
-    if matches!(subcommand, "video" | "gif") {
+    if matches!(subcommand, "video") {
         print_video_feature_hint();
         std::process::exit(2);
     }
@@ -226,7 +226,7 @@ fn parse_args_with_feature_help(raw: Vec<OsString>) -> Args {
         Err(mut error) => {
             let video_subcommand = matches!(
                 error.get(ContextKind::InvalidSubcommand),
-                Some(ContextValue::String(name)) if matches!(name.as_str(), "video" | "gif" | "audio")
+                Some(ContextValue::String(name)) if matches!(name.as_str(), "video" | "audio")
             );
             if error.kind() == ErrorKind::InvalidSubcommand && video_subcommand {
                 error.insert(

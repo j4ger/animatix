@@ -57,6 +57,10 @@ pub struct CounterData {
     pub ascent: f32,
     /// Font descent.
     pub descent: f32,
+    /// Reference baseline Y offset of compiled digits for aligning punctuation and affixes.
+    pub digit_baseline_offset: f32,
+    /// Advance width of a single space character in this counter's font/size.
+    pub space_width: f32,
 }
 
 pub struct PrebakedCounter {
@@ -82,6 +86,7 @@ pub fn prebake_counter(
     let mut widths = Vec::with_capacity(10);
     let mut ascent = 0.0f32;
     let mut descent = 0.0f32;
+    let mut digit_baseline_offset = 0.0f32;
 
     for d in 0..=9 {
         let text_s = d.to_string();
@@ -104,9 +109,12 @@ pub fn prebake_counter(
         // Font descents are negative. Keep the most negative value so the
         // complete line box is available for rolling and clipping.
         descent = descent.min(compiled.descent);
+        if d == 0 {
+            digit_baseline_offset = compiled.baseline_offset;
+        }
         let w = compiled.half_size[0] * 2.0;
         widths.push(w);
-        raw_digits.push((compiled.paths.to_vec(), w));
+        raw_digits.push((compiled.paths.to_vec(), w, compiled.baseline_offset));
     }
 
     let col_width = widths.iter().copied().fold(0.0f32, f32::max);
@@ -115,26 +123,12 @@ pub fn prebake_counter(
     } else {
         font_size * line_height
     };
-
-    // Center each digit in col_width
-    let mut digits = Vec::with_capacity(10);
-    for (paths, _width) in raw_digits {
-        // A compiled digit is already centered around x=0. Move that origin
-        // to the center of each fixed-width column; subtracting half of the
-        // glyph width here would left-shift wide digits into the preceding
-        // prefix/comma column.
-        digits.push(translate_paths(&paths, col_width / 2.0, 0.0));
-    }
-
-    let compile_sym = |sym: &str| -> Result<(Vec<TextPath>, f32), RenderError> {
-        if sym.is_empty() {
-            return Ok((Vec::new(), 0.0));
-        }
-        let request = TextCompileRequest {
+    let space_width = {
+        let pair_req = TextCompileRequest {
             allow_fast_path: true,
             ..TextCompileRequest::new(
                 TextKind::Text,
-                sym,
+                "0 0",
                 TextStyle {
                     font_weight,
                     font_style,
@@ -144,8 +138,33 @@ pub fn prebake_counter(
                 },
             )
         };
-        let compiled = crate::renderer::text::compile_text_cached(&request, font_ctx)?;
-        Ok((compiled.paths.to_vec(), compiled.half_size[0] * 2.0))
+        let zero_w = widths.first().copied().unwrap_or(0.0);
+        crate::renderer::text::compile_text_cached(&pair_req, font_ctx)
+            .ok()
+            .map(|c| (c.half_size[0] * 2.0 - 2.0 * zero_w).max(font_size * 0.2))
+            .unwrap_or(font_size * 0.28)
+    };
+
+    // Center each digit in col_width and align all digits to the shared baseline.
+    let mut digits = Vec::with_capacity(10);
+    for (paths, _width, baseline) in raw_digits {
+        let dy = digit_baseline_offset - baseline;
+        digits.push(translate_paths(&paths, col_width / 2.0, dy));
+    }
+
+    let compile_sym = |sym: &str| -> Result<(Vec<TextPath>, f32), RenderError> {
+        compile_counter_symbol(
+            sym,
+            font_family,
+            font_size,
+            font_weight,
+            font_style,
+            line_height,
+            color_rgba,
+            digit_baseline_offset,
+            space_width,
+            font_ctx,
+        )
     };
 
     let comma = compile_sym(",")?;
@@ -176,6 +195,8 @@ pub fn prebake_counter(
         use_comma,
         ascent,
         descent,
+        digit_baseline_offset,
+        space_width,
     };
 
     let (_, initial_clip) = render_counter_columns(&data, initial_value, decimals, use_comma);
@@ -209,31 +230,74 @@ pub fn render_counter_columns(
     render_counter_columns_with_affixes(data, value, decimals, use_comma, None, None)
 }
 
-/// Compile one counter prefix/suffix with the existing bounded text cache.
-pub fn compile_counter_affix(
+#[allow(clippy::too_many_arguments)]
+fn compile_counter_symbol(
     text: &str,
-    data: &CounterData,
+    font_family: &str,
+    font_size: f32,
+    font_weight: f32,
+    font_style: &str,
+    line_height: f32,
+    color_rgba: [f32; 4],
+    digit_baseline_offset: f32,
+    space_width: f32,
     font_ctx: &crate::renderer::text::FontContext,
 ) -> Result<(Vec<TextPath>, f32), RenderError> {
     if text.is_empty() {
         return Ok((Vec::new(), 0.0));
     }
+    let leading_spaces = text.chars().take_while(|c| c.is_whitespace()).count();
+    let total_chars = text.chars().count();
+    if leading_spaces == total_chars {
+        return Ok((Vec::new(), total_chars as f32 * space_width));
+    }
+    let trailing_spaces = text.chars().rev().take_while(|c| c.is_whitespace()).count();
     let request = TextCompileRequest {
         allow_fast_path: true,
         ..TextCompileRequest::new(
             TextKind::Text,
             text,
             TextStyle {
-                font_weight: data.font_weight,
-                font_style: &data.font_style,
-                line_height: data.line_height,
-                color: data.color_rgba,
-                ..TextStyle::new(&data.font_family, data.font_size)
+                font_weight,
+                font_style,
+                line_height,
+                color: color_rgba,
+                ..TextStyle::new(font_family, font_size)
             },
         )
     };
     let compiled = crate::renderer::text::compile_text_cached(&request, font_ctx)?;
-    Ok((compiled.paths.to_vec(), compiled.half_size[0] * 2.0))
+    let ink_width = compiled.half_size[0] * 2.0;
+    let total_width =
+        ink_width + (leading_spaces + trailing_spaces) as f32 * space_width;
+    let dx = (leading_spaces as f32 - trailing_spaces as f32) * space_width * 0.5;
+    let dy = digit_baseline_offset - compiled.baseline_offset;
+    let paths = if dx.abs() > 1e-4 || dy.abs() > 1e-4 {
+        translate_paths(&compiled.paths, dx, dy)
+    } else {
+        compiled.paths.to_vec()
+    };
+    Ok((paths, total_width))
+}
+
+/// Compile one counter prefix/suffix with the existing bounded text cache.
+pub fn compile_counter_affix(
+    text: &str,
+    data: &CounterData,
+    font_ctx: &crate::renderer::text::FontContext,
+) -> Result<(Vec<TextPath>, f32), RenderError> {
+    compile_counter_symbol(
+        text,
+        &data.font_family,
+        data.font_size,
+        data.font_weight,
+        &data.font_style,
+        data.line_height,
+        data.color_rgba,
+        data.digit_baseline_offset,
+        data.space_width,
+        font_ctx,
+    )
 }
 
 /// Render with optional frame-time prefix and suffix glyphs.

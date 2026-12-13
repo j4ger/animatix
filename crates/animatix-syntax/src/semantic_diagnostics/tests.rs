@@ -243,3 +243,42 @@ fn genuinely_unknown_type_still_warns() {
         "bogus type must still warn unknown-type: {diags:?}"
     );
 }
+
+#[test]
+fn space3d_section_normal_can_be_animated() {
+    let src = r#"
+sp: Space3D, size: (600, 400), section_normal: (0, 1, 0), section_offset: 0 {
+    Box, size: (2, 2, 2)
+}
+#1s
+sp.section_normal = (1, 0, 0) [1s]
+sp.section_offset = 0.5 [1s]
+"#;
+    let parsed = crate::parser::parse_impl(src, None);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, src);
+    assert!(
+        diags.is_empty(),
+        "animating Space3D.section_normal should not produce diagnostics: {diags:?}"
+    );
+}
+
+#[test]
+fn space3d_section_offset_without_section_normal_still_errors() {
+    let src = r#"
+sp: Space3D, size: (600, 400) {
+    Box, size: (2, 2, 2)
+}
+#1s
+sp.section_offset = 0.5 [1s]
+"#;
+    let parsed = crate::parser::parse_impl(src, None);
+    let stmts = parsed.ast.as_deref().expect("parse");
+    let symbols = SymbolTable::build_from_ast(stmts);
+    let diags = collect_semantic_diagnostics(stmts, &symbols, &parsed.tokens, src);
+    assert!(
+        diags.iter().any(|d| d.message.contains("Declare section_normal")),
+        "expected error when animating section_offset without section_normal: {diags:?}"
+    );
+}

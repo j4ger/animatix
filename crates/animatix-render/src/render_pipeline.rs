@@ -15,6 +15,7 @@ use crate::offscreen::{OffscreenRenderer, PendingFrame, RenderedFrame};
 ///
 /// `rgba` must remain alive and unchanged for the lifetime of `frame`.
 /// `fill_arrays` does not take ownership; it only stores the pointer.
+#[cfg(feature = "video")]
 pub fn fill_rgba_frame(
     frame: &mut rsmpeg::avutil::AVFrame,
     rgba: &[u8],

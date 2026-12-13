@@ -117,8 +117,8 @@ fn bloom_shader_gates_the_glow_by_threshold_and_luma() {
         "the gate must measure the glow's luma"
     );
     assert!(
-        wgsl.contains("smoothstep(threshold, threshold + 0.1, luma)"),
-        "the gate must soften in over the 0.1 luma band above the threshold"
+        wgsl.contains("smoothstep(") && wgsl.contains("soft_knee") && wgsl.contains("filmic_shoulder"),
+        "the gate must soften in over a soft knee and apply filmic shoulder rolloff"
     );
     assert!(
         wgsl.contains("threshold > 0.0"),

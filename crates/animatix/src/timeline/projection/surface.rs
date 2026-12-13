@@ -196,14 +196,19 @@ impl SurfacePlot {
     ) -> Result<SurfaceMesh, String> {
         let count = self.resolution;
         let mut vertices = Vec::with_capacity(count * count);
+        let mut uv = Vec::with_capacity(count * count);
         let mut index = Vec::with_capacity(count * count);
+        let denom = (count.saturating_sub(1)).max(1) as f32;
         for row in 0..count {
             let y = coordinate(self.y_domain, row, count);
+            let v_coord = row as f32 / denom;
             for column in 0..count {
                 let x = coordinate(self.x_domain, column, count);
+                let u_coord = column as f32 / denom;
                 index.push(sample(x, y)?.map(|position| {
                     let next = vertices.len();
                     vertices.push(position);
+                    uv.push([u_coord, v_coord]);
                     next
                 }));
             }
@@ -241,7 +246,7 @@ impl SurfacePlot {
             bounds,
             vertices,
             triangles,
-            uv: None,
+            uv: Some(uv),
             normals: Some(normals),
             two_sided: true,
         })

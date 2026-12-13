@@ -416,6 +416,7 @@ impl Timeline {
                     );
                     return;
                 }
+                self.variable_tracks_monotonic_ms = None;
                 self.variable_tracks.entry(name.to_string()).or_default().add_yoyo_tween(
                     t_start_ms,
                     t_end_ms,
@@ -428,6 +429,7 @@ impl Timeline {
                 // must reflect the returned value, not the peak.
                 self.env.set(name, base);
             } else {
+                self.variable_tracks_monotonic_ms = None;
                 self.variable_tracks.entry(name.to_string()).or_default().add_tween(
                     t_start_ms,
                     t_end_ms,
@@ -651,14 +653,21 @@ impl Timeline {
             tracing::debug!("`let {name}` is overridden by --set; the authored default is ignored");
             return;
         }
-        // Literal/constant lets (namespace themes, palette entries) reference no
-        // actor properties or track values. Evaluate those against the live
-        // build environment instead of cloning it and re-sampling every track.
-        let evaluated = if self.let_rhs_reads_build_env_directly(value) {
+        // Literal/constant lets (namespace themes, palette entries) and monotonic
+        // pure-env lets reference no actor properties or stale track values.
+        // Evaluate those against the live build environment instead of cloning it
+        // and re-sampling every track.
+        let t_ms = time_ms as u64;
+        let can_use_direct_env = self.let_rhs_reads_build_env_directly(value)
+            || (self
+                .variable_tracks_monotonic_ms
+                .is_some_and(|last| t_ms >= last)
+                && expr_is_pure_env_only(value, self.world.tracks.is_empty()));
+        let evaluated = if can_use_direct_env {
             evaluate_expr(value, &self.env)
         } else {
             // Actor anchors need frame-time transforms/bounds, unavailable to build-time `let`.
-            let eval_env = self.build_eval_env(time_ms as u64);
+            let eval_env = self.build_eval_env(t_ms);
             if let Some((actor, anchor)) =
                 crate::timeline::lookup::actor_point_reference(value, &eval_env)
             {
@@ -685,11 +694,20 @@ impl Timeline {
                         .entry(name.to_string())
                         .or_insert_with(|| self.env.overrides.get(name).cloned());
                 } else {
-                    self.variable_tracks
-                        .entry(name.to_string())
-                        .or_default()
-                        .keyframes
-                        .insert(time_ms as u64, val.clone());
+                    if let Some(last) = self.variable_tracks_monotonic_ms {
+                        if t_ms >= last {
+                            self.variable_tracks_monotonic_ms = Some(t_ms);
+                        } else {
+                            self.variable_tracks_monotonic_ms = None;
+                        }
+                    }
+                    if let Some(track) = self.variable_tracks.get_mut(name) {
+                        track.keyframes.insert(t_ms, val.clone());
+                    } else {
+                        let mut track = crate::timeline::VariableTrack::default();
+                        track.keyframes.insert(t_ms, val.clone());
+                        self.variable_tracks.insert(name.to_string(), track);
+                    }
                     // Expose the shadowed binding to subsequent build statements.
                 }
                 if name == "t" {
@@ -988,5 +1006,56 @@ mod indexed_component_label_tests {
         assert_eq!(qualify_child("cards.title", "cards__2.root"), "cards__2.title");
         assert_eq!(qualify_child("layout.cards.frame", "layout.cards__2"), "layout.cards__2.frame");
         assert_eq!(qualify_child("other.frame", "cards__2"), "other.frame");
+    }
+}
+
+/// Returns true if `expr` only depends on lexical/environment bindings and pure
+/// built-in functions (never on actor properties or `scene.*` lookups).
+fn expr_is_pure_env_only(expr: &Expr, no_actors: bool) -> bool {
+    match expr {
+        Expr::Num(_)
+        | Expr::Percent(_)
+        | Expr::Duration(_)
+        | Expr::Str(_)
+        | Expr::Color(_)
+        | Expr::Bool(_)
+        | Expr::Null => true,
+        Expr::Ident(name) => name != "scene",
+        Expr::Tuple(items) | Expr::List(items) => {
+            items.iter().all(|e| expr_is_pure_env_only(e, no_actors))
+        },
+        Expr::Unary(op, inner) => {
+            *op != crate::ast::UnaryOp::Ref && expr_is_pure_env_only(inner, no_actors)
+        },
+        Expr::Binary(l, _, r) => {
+            expr_is_pure_env_only(l, no_actors) && expr_is_pure_env_only(r, no_actors)
+        },
+        Expr::Index(base, idx) => {
+            expr_is_pure_env_only(base, no_actors) && expr_is_pure_env_only(idx, no_actors)
+        },
+        Expr::Call(callee, args) => {
+            let args_ok = args.iter().all(|a| expr_is_pure_env_only(&a.value, no_actors));
+            if !args_ok {
+                return false;
+            }
+            if no_actors {
+                return expr_is_pure_env_only(callee, no_actors);
+            }
+            matches!(
+                callee.as_ref(),
+                Expr::Ident(name) if matches!(
+                    name.as_str(),
+                    "abs" | "acos" | "asin" | "atan" | "atan2" | "ceil" | "clamp" | "cos"
+                        | "cross" | "deg" | "deg_to_rad" | "distance" | "dot" | "exp"
+                        | "floor" | "fract" | "hypot" | "length" | "lerp" | "lerp_vec2"
+                        | "lerp_color" | "lerp_color_oklab" | "list_concat" | "list_push"
+                        | "list_reverse" | "list_slice" | "ln" | "log" | "log10" | "max"
+                        | "min" | "normalize" | "pow" | "rad" | "rad_to_deg" | "range"
+                        | "rem" | "round" | "signum" | "sin" | "smoothstep" | "sqrt"
+                        | "step" | "tan" | "arc_lengths" | "linspace" | "repeat"
+                )
+            )
+        },
+        _ => false,
     }
 }

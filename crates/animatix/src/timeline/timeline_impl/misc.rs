@@ -346,6 +346,7 @@ impl Clone for Timeline {
             modifiers_address_camera: self.modifiers_address_camera,
             modifiers_write_solo: self.modifiers_write_solo,
             variable_tracks: self.variable_tracks.clone(),
+            variable_tracks_monotonic_ms: self.variable_tracks_monotonic_ms,
             runtime_input_names: self.runtime_input_names.clone(),
             referenced_roots: self.referenced_roots.as_ref().map(Arc::clone),
             stats_used: self.stats_used,

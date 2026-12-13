@@ -64,6 +64,20 @@ struct BloomParams {
 // ABI v2: the pre-chain original, copied by the host before pass 0.
 @group(0) @binding(5) var original: texture_2d<f32>;
 
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
+}
+
+fn linear_to_srgb(c: vec3<f32>) -> vec3<f32> {
+    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
+}
+
+fn filmic_shoulder(x: vec3<f32>) -> vec3<f32> {
+    let knee = vec3<f32>(0.76);
+    let over = max(x - knee, vec3<f32>(0.0));
+    return min(x, knee) + (vec3<f32>(1.0) - knee) * (vec3<f32>(1.0) - exp(-over / 0.42));
+}
+
 @compute @workgroup_size(16, 16)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let coord = vec2<u32>(gid.x, gid.y);
@@ -79,30 +93,20 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let keep = clamp(params.keep, 0.0, 1.0);
     let threshold = clamp(params.threshold, 0.0, 1.0);
 
-    // Gate the added light by the running result's luma: below the threshold a
-    // dark region keeps only its own light, while a bright one still blooms.
-    // At threshold 0 the gate is disabled so the historical behaviour — add
-    // the running result everywhere — is preserved exactly.
+    // Optical linear-space bloom with soft knee and filmic highlight rolloff.
+    let base_lin = srgb_to_linear(base.rgb);
+    let glow_lin = srgb_to_linear(glow.rgb);
     let luma = dot(glow.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let gate = select(1.0, smoothstep(threshold, threshold + 0.1, luma), threshold > 0.0);
+    let soft_knee = max(0.22, threshold * 0.45);
+    let gate = select(1.0, smoothstep(max(0.0, threshold - soft_knee * 0.35), min(1.0, threshold + soft_knee), luma), threshold > 0.0);
     let added_alpha = glow.a * add * gate;
-    let added_pm = glow.rgb * added_alpha;
-    let base_pm = base.rgb * base.a * keep;
-
-    // The pass ABI stores straight-alpha RGBA. Composite in premultiplied space
-    // so translucent texels contribute in proportion to their coverage, then
-    // unpremultiply for storage. The added glow also creates coverage where the
-    // running result has alpha, which is the point of Bloom. Where both texels
-    // are opaque this remains identical to adding and clamping their colours.
-    let out_alpha = clamp(base.a + added_alpha, 0.0, 1.0);
-    let out_pm = clamp(
-        base_pm + added_pm,
-        vec3<f32>(0.0),
-        vec3<f32>(out_alpha),
-    );
+    let out_alpha = clamp(base.a + added_alpha * 0.78, 0.0, 1.0);
+    let hdr_pm = base_lin * (base.a * keep) + glow_lin * added_alpha;
     var rgb = vec3<f32>(0.0);
     if (out_alpha > 0.0) {
-        rgb = out_pm / out_alpha;
+        let hdr_straight = hdr_pm / out_alpha;
+        let tonemapped = filmic_shoulder(hdr_straight);
+        rgb = clamp(linear_to_srgb(tonemapped), vec3<f32>(0.0), vec3<f32>(1.0));
     }
     textureStore(dst, coord, vec4<f32>(rgb, out_alpha));
 }

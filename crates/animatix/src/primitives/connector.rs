@@ -332,7 +332,67 @@ pub fn route_connector(
                 vec![from, [mid_x, from[1]], [mid_x, to[1]], to]
             }
         },
+        ConnectorRouting::Curved => {
+            let dist = (to[0] - from[0]).hypot(to[1] - from[1]);
+            let handle = (dist * 0.4).clamp(margin * 1.5, 220.0);
+            let c1 = [from[0] + norm_from[0] * handle, from[1] + norm_from[1] * handle];
+            let c2 = [to[0] + norm_to[0] * handle, to[1] + norm_to[1] * handle];
+            vec![from, c1, c2, to]
+        },
     }
+}
+
+/// Build a smooth cubic Bézier connector shaft and optional arrowhead from
+/// `[from, c1, c2, to]` control points.
+pub fn build_curved_connector_path(
+    from: [f32; 2],
+    norm_from: [f32; 2],
+    to: [f32; 2],
+    norm_to: [f32; 2],
+    margin: f32,
+    has_arrow: bool,
+    head_size: f32,
+) -> (kurbo::BezPath, Option<kurbo::BezPath>) {
+    let dist = (to[0] - from[0]).hypot(to[1] - from[1]);
+    let handle = (dist * 0.4).clamp(margin * 1.5, 220.0);
+    let c1 = [from[0] + norm_from[0] * handle, from[1] + norm_from[1] * handle];
+    let c2 = [to[0] + norm_to[0] * handle, to[1] + norm_to[1] * handle];
+
+    let mut tangent_x = to[0] - c2[0];
+    let mut tangent_y = to[1] - c2[1];
+    let tlen = tangent_x.hypot(tangent_y);
+    if tlen < 1e-4 {
+        tangent_x = to[0] - from[0];
+        tangent_y = to[1] - from[1];
+    }
+    let dir_len = tangent_x.hypot(tangent_y).max(1e-4);
+    let ux = tangent_x / dir_len;
+    let uy = tangent_y / dir_len;
+
+    let (shaft_end, arrowhead) = if has_arrow && head_size > 0.0 && dist > 1e-2 {
+        let base_x = to[0] - ux * head_size;
+        let base_y = to[1] - uy * head_size;
+        let half_w = head_size * 0.45;
+        let px = -uy;
+        let py = ux;
+        let mut arrow = kurbo::BezPath::new();
+        arrow.move_to(kurbo::Point::new(to[0] as f64, to[1] as f64));
+        arrow.line_to(kurbo::Point::new((base_x + px * half_w) as f64, (base_y + py * half_w) as f64));
+        arrow.line_to(kurbo::Point::new((base_x - px * half_w) as f64, (base_y - py * half_w) as f64));
+        arrow.close_path();
+        ([base_x, base_y], Some(arrow))
+    } else {
+        (to, None)
+    };
+
+    let mut shaft = kurbo::BezPath::new();
+    shaft.move_to(kurbo::Point::new(from[0] as f64, from[1] as f64));
+    shaft.curve_to(
+        kurbo::Point::new(c1[0] as f64, c1[1] as f64),
+        kurbo::Point::new(c2[0] as f64, c2[1] as f64),
+        kurbo::Point::new(shaft_end[0] as f64, shaft_end[1] as f64),
+    );
+    (shaft, arrowhead)
 }
 
 /// Build shaft Bézier path with fillets and an optional arrowhead.
