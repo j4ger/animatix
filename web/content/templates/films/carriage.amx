@@ -1,85 +1,79 @@
-import "../layout.amx"
-
-pub let dusk = #182a37
-let glass = #e3ad82
-let amber = #ffc27a
+pub let dusk = #162633
 pub let mint = #9de8bd
-let ice = #81c5e1
-let foam = #17242d
-
+let amber = #ffc27a
+let ice = #7ec8e8
+let foam = #14212a
 pub let pickup_at = (77,42)
 
 component Headset {
-  crown: Path, fill_opacity:0, stroke:foam, stroke_width:19,
-    commands:{move_to(-83,20),quad_to(-99,-105,0,-111),quad_to(99,-105,83,20)}
-  piping: Path, fill_opacity:0, stroke:ice, stroke_width:3,
-    commands:{move_to(-86,-11),quad_to(-87,-101,0,-105),quad_to(85,-101,87,-11)}
+  shadow: Path, fill_opacity:0, stroke:#0b151c, stroke_width:23, opacity:0.32, commands:{move_to(-83,24),quad_to(-90,-106,0,-106),quad_to(90,-106,83,24)}
+  crown: Path, fill_opacity:0, stroke:foam, stroke_width:19, commands:{move_to(-83,20),quad_to(-90,-110,0,-110),quad_to(90,-110,83,20)}
+  piping: Path, fill_opacity:0, stroke:ice, stroke_width:3, commands:{move_to(-85,-8),quad_to(-88,-104,0,-104),quad_to(88,-104,85,-8)}
   for x,i in {-77,77} {
-    yoke[i]: Rect((14,58)), at:(x,4), corner_radius:6, color:ice
-    pad[i]: Rect((48,93)), at:(x,43), corner_radius:22, color:foam
-    seam[i]: Rect((33,80)), at:(x,43), corner_radius:16, fill_opacity:0, stroke:ice, stroke_width:2
+    yoke[i]: Rect((12,48)), at:(x,2), corner_radius:5, color:#548da8
+    pad[i]: Rect((48,94)), at:(x,43), corner_radius:22, color:foam
+    seam[i]: Rect((34,80)), at:(x,43), corner_radius:16, fill_opacity:0, stroke:ice, stroke_width:2
   }
   pickup: Group, at:pickup_at {
-    mic: Circle(6.5), color:mint
-    ring: Circle(16), fill_opacity:0, stroke:mint, stroke_width:3, opacity:0
+    pulse: Circle(16), fill_opacity:0, stroke:mint, stroke_width:2, opacity:0
+    ring: Circle(15), fill_opacity:0, stroke:mint, stroke_width:2.5, opacity:0
+    mic: Circle(6), color:mint
   }
 }
 
 pub component WindowSeat {
-  frame: Rect((414,274)), corner_radius:20, color:#42616a
-  view: Mask, size:(394,254) {
-    sky: Rect((394,254)), fill_gradient:linear(90,{#a5cace,glass})
-    sun: Circle(31), at:(95,-59), color:#ffdc9c
-    hillside: Group {
-      for i in range(0,4) {
-        hill[i]: Path, at:(i*180-270,0), color:#738d89,
-          commands:{move_to(-95,64),line_to(-41,-15),quad_to(-31,-27,-16,-9),line_to(28,24),line_to(54,2),line_to(96,47),line_to(96,129),line_to(-95,129),close()}
-      }
-    }
-    track: Rect((394,66)), at:(0,94), color:#526d69
-    poles: Group {
-      for i in range(0,5) {
-        post[i]: Line((i*116-238,60), (i*116-238,128)), stroke:dusk, stroke_width:5
-      }
-    }
-    wire: Line((-200,69), (200,69)), stroke:dusk, stroke_width:3
+  frame: Rect((414,276)), corner_radius:18, color:#34505c, stroke:#527582, stroke_width:1.5
+  bezel: Rect((398,260)), corner_radius:6, color:#1a2d38
+  view: Mask, size:(392,254) {
+    sky: Rect((392,254)), fill_gradient:linear(90,{(0%,#78aebc),(52%,#c9bfa8),(100%,#e8ab7b)})
+    halo: Circle(56), at:(98,-58), opacity:0.55, fill_gradient:radial((0.5,0.5),0.5,{(0%,#ffe2a8),(100%,with_alpha(#ffe2a8,0))})
+    sun: Circle(29), at:(98,-58), color:#ffe2a3
+    far_hills: Group { for i in range(0,4) { ridge[i]: Path, at:(i*200-300,0), color:#8ca09b, opacity:0.65,
+      commands:{move_to(-105,64),line_to(-35,-24),quad_to(-20,-34,-4,-18),line_to(48,18),line_to(105,52),line_to(105,129),line_to(-105,129),close()} } }
+    hillside: Group { for i in range(0,4) { hill[i]: Path, at:(i*180-270,0), color:#627d7a,
+      commands:{move_to(-95,68),line_to(-41,-8),quad_to(-31,-20,-16,-4),line_to(28,28),line_to(54,8),line_to(96,50),line_to(96,129),line_to(-95,129),close()} } }
+    track: Rect((392,64)), at:(0,95), color:#455f5d
+    poles: Group { for i in range(0,5) { post[i]: Line((i*116-238,58),(i*116-238,128)), stroke:dusk, stroke_width:5 } }
+    wire: Line((-200,67),(200,67)), stroke:dusk, stroke_width:2.5
     reflection: Group {
-      streak: Line((18,-140), (-58,140)), stroke:#fff2d9, stroke_width:23, opacity:0.19
-      rim: Line((39,-140), (-37,140)), stroke:#fff2d9, stroke_width:3, opacity:0.27
+      streak: Line((18,-140),(-58,140)), stroke:#fff2d9, stroke_width:22, opacity:0.18
+      rim: Line((39,-140),(-37,140)), stroke:#fff2d9, stroke_width:3, opacity:0.26
     }
     phones: Headset
   }
   always {
-    // Two passing lights bracket the comparison. The glass stays clear during the wave readout.
     let pass = if t < 12 { linear_progress(t,0.15,1.65) } else { linear_progress(t,12.35,13.75) }
     self.view.reflection.at = (lerp(262,-250,pass),0)
+    self.view.far_hills.at = (-fract(t/22)*200,0)
     self.view.hillside.at = (-fract(t/12)*180,0)
     self.view.poles.at = (-fract(t/2)*116,0)
+    let p = fract(t*0.75)
+    self.view.phones.pickup.pulse.scale = 1 + 0.65*p
+    self.view.phones.pickup.pulse.opacity = if t > 1.3 { (1 - p)*0.55 } else { 0 }
   }
 }
 
 pub component PressureScope(level: Num) {
-  let phase = 0
   let gain = 0
-  let wave = (x) => sin(x - phase)
-  let extent = (340,108)
-  let domain = (0,4*pi)
-  let span = (-1.25,1.25)
-  sources: Text("Train rumble"), at:(-170,-127), text_anchor:"left", font_size:20, color:amber
-  driver: Text("+ speaker"), at:(4,-127), text_anchor:"left", font_size:20, color:ice, opacity:0
-  input: SignalLane, at:(0,-55), extent:extent, domain:domain, span:span {
-    @graph {
-      noise: PlotCurve, func:(x)=>wave(x), stroke:amber, stroke_width:4
-      anti: PlotCurve, func:(x)=>-gain*wave(x), stroke:ice, stroke_width:4, opacity:0
-    }
+  panel: Rect((414,276)), corner_radius:18, color:#111f2a, stroke:#2c4755, stroke_width:1.5
+  for y,i in {-48,78} { well[i]: Rect((374,98)), at:(0,y), corner_radius:10, color:#162734 }
+  src_dot: Circle(4.5), at:(-176,-114), color:amber
+  sources: Text("Train rumble"), at:(-164,-114), text_anchor:"left", font_size:18, font_weight:600, color:amber
+  drv_dot: Circle(4.5), at:(-26,-114), color:ice, opacity:0
+  driver: Text("+ speaker"), at:(-14,-114), text_anchor:"left", font_size:18, font_weight:600, color:ice, opacity:0
+  input: Graph, at:(0,-48), size:(356,88), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:text.muted, grid:false, ticks:false, tick_labels:"none" {
+    noise: PlotCurve, func:(x)=>sin(x - 1.4*t), stroke:amber, stroke_width:3.5
+    anti: PlotCurve, func:(x)=>-gain*sin(x - 1.4*t), stroke:ice, stroke_width:3.5, opacity:0
   }
-  ear_port: Anchor, at:(-187,28)
-  ear: Text("At your ear"), at:(-170,28), text_anchor:"left", font_size:20, color:mint
-  output: SignalLane, at:(0,95), extent:extent, domain:domain, span:span {
-    @graph { heard: PlotCurve, func:(x)=>(1-gain)*wave(x), stroke:mint, stroke_width:4 }
+  ear_port: Circle(5), at:(-207,78), color:mint
+  ear_dot: Circle(4.5), at:(-176,14), color:mint
+  ear: Text("At your ear"), at:(-164,14), text_anchor:"left", font_size:18, font_weight:600, color:mint
+  status: Text("Cancelled"), at:(182,14), text_anchor:"right", font_size:16, font_weight:600, color:mint, opacity:0
+  output: Graph, at:(0,78), size:(356,88), x_domain:(0,4*pi), y_domain:(-1.28,1.28), padding:0, stroke:text.muted, grid:false, ticks:false, tick_labels:"none" {
+    heard: PlotCurve, func:(x)=>(1-gain)*sin(x - 1.4*t), stroke:mint, stroke_width:3.8
   }
   always {
-    phase = 1.4*t
-    gain = level*smoothstep(5,12,t)
+    gain = level*smoothstep(4.8,10.5,t)
+    self.status.opacity = if level == 1 { smoothstep(10.0,10.8,t) } else { 0 }
   }
 }

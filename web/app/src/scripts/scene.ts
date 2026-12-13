@@ -92,7 +92,7 @@ export function localeVarsFor(
   if (typeof sourceText === 'string') {
     return /:\s*FluentResources\b/.test(sourceText) ? {locale: lang} : null;
   }
-  return /\/(sideways-circle|wagon-wheel|rain-umbrella)\.amx$/.test(sourcePath ?? '') ? {locale: lang} : null;
+  return /\/(wagon-wheel|rain-umbrella)\.amx$/.test(sourcePath ?? '') ? {locale: lang} : null;
 }
 
 function loadStageMessage(stage: unknown): string | undefined {

@@ -3,41 +3,46 @@ import "layout.amx"
 
 pub let fps = 12
 pub let slowdown = 15
+pub let tread_spacing = 56
+pub let shot_spacing = slowdown / fps
+pub let shot_count = 5
+pub let first_shot = 0.75
+pub let fade_valve_at = 3.45
 
-// The six-second ramp integrates to a count of exposures; its inverse gives
-// the last instant the camera actually saw. The counter displays the live rate.
+// The 6s ramp integrates to an exposure count; its inverse gives the last held instant.
 pub fn camera_rate(elapsed: Num, target_fps: Num) -> Num {
   4 * target_fps / (1 + clamp(elapsed / 6, 0, 1)) ^ 2
 }
 pub let last_exposure = (elapsed, target_fps) => {
-  let progress = clamp((elapsed + 0.0005) / 6, 0, 1)
-  let exposures = floor(24 * target_fps * progress / (1 + progress) + 0.0001)
-  if elapsed < 6 { 6 * exposures / (24 * target_fps - exposures) }
+  let p = clamp((elapsed + 0.0005) / 6, 0, 1)
+  let n = floor(24 * target_fps * p / (1 + p) + 0.0001)
+  if elapsed < 6 { 6 * n / (24 * target_fps - n) }
   else { 6 + floor((elapsed - 6 + 0.0008) * target_fps) / target_fps }
 }
-pub fn slow_angle(start: Num, elapsed: Num, speed: Num) -> Num {
-  start + speed * elapsed
+pub fn slow_angle(start: Num, elapsed: Num, speed: Num) -> Num { start + speed * elapsed }
+pub fn resume_angle(start: Num, elapsed: Num, speed: Num, last_step: Num) -> Num {
+  slow_angle(start, elapsed, speed) - last_step * (1 - clamp(elapsed / 0.5, 0, 1)) ^ 3
 }
 
 pub component FrameRateGauge(target_fps: Num, unit_text: Str) {
   readout: Group {
-    reading: Counter, at: (35, 85), value: 4*target_fps, decimals: 0, font_size: 58, font_weight: 700, color: ink
-    unit: Text, at: (82, 89), text_anchor: "left", text: unit_text, font_size: 30, color: ink
+    reading: Counter, at: (28, 76), value: 4 * target_fps, decimals: 0, font_size: 54, font_weight: 700, color: ink
+    unit: Text, at: (74, 81), text_anchor: "left", text: unit_text, font_size: 27, color: ink
   }
   meter: Group {
-    rail: Line((1, 234), (284, 234)), stroke: mist, stroke_width: 3
-    dot: Circle(5.5), at: (1, 234), color: teal
+    rail: Line((0, 234), (290, 234)), stroke: mist, stroke_width: 3
+    fill: Line((0, 234), (0, 234)), stroke: teal, stroke_width: 3
+    tick_l: Line((0, 228), (0, 240)), stroke: ochre, stroke_width: 1.5
+    tick_r: Line((290, 228), (290, 240)), stroke: ochre, stroke_width: 1.5
+    dot: Circle(5.5), at: (0, 234), color: teal, stroke: paper, stroke_width: 1.5
   }
   always {
     let hz = camera_rate(t, target_fps)
+    let x = 290 * (4 * target_fps - hz) / (3 * target_fps)
     self.readout.reading.value = hz
-    self.meter.dot.at = (1 + 283 * (4 * target_fps - hz) / (3 * target_fps), 234)
+    self.meter.fill.to = (x, 234)
+    self.meter.dot.at = (x, 234)
   }
-}
-
-pub let tread_spacing = 56
-fn tread_offset(angle: Num, spoke_pitch: Num) -> Vec2 {
-  (tread_spacing * fract(angle / spoke_pitch), 0)
 }
 
 component TreadStrip {
@@ -47,47 +52,39 @@ component TreadStrip {
     marks: Group {
       for i in range(0, 7) {
         mark[i]: Path, at: (i * tread_spacing - 171, 0), color: blade,
-          commands: {move_to(-4, -14), line_to(4, -14), line_to(9, 14), line_to(2, 14), close()}
+          commands: { move_to(-4, -14), line_to(4, -14), line_to(9, 14), line_to(2, 14), close() }
       }
     }
   }
-  index: Path, at: (145, 16), color: teal, commands: {move_to(0, 0), line_to(5, 8), line_to(-5, 8), close()}
+  frame: Rect, at: (145, 0), size: extent, fill_opacity: 0, stroke: ochre, stroke_width: 1.4
+  index: Path, at: (145, 16), color: teal, commands: { move_to(0, 0), line_to(5, 8), line_to(-5, 8), close() }
 }
 
-// The wheel and the strip show the same held exposure.
+// The wheel, strobe ring, and strip share the same held exposure.
 pub component SampledWheel(start_time: Num, target_fps: Num) {
+  strobe: Circle(53.2), at: closeup_center, scale: closeup_scale, fill_opacity: 0, stroke: signal, stroke_width: 1.1, opacity: 0
   closeup: Group, at: closeup_center, scale: closeup_scale { wheel: Wheel }
   band: Group, at: tread_origin, opacity: 0 { strip: TreadStrip }
   always {
-    let angle = angle_at(start_time + last_exposure(t, target_fps))
+    let exp = last_exposure(t, target_fps)
+    let angle = angle_at(start_time + exp)
+    let pulse = clamp(1 - max(0, t - exp) / 0.065, 0, 1)
     self.closeup.wheel.rotor.rotation = deg_to_rad(angle)
-    self.band.strip.track.marks.at = tread_offset(angle, pitch)
+    self.band.strip.track.marks.at = (tread_spacing * fract(angle / pitch), 0)
+    self.strobe.opacity = clamp((t - 2.5) / 3.5, 0, 1) * pulse * pulse * 0.55
   }
 }
 
-// Resume from the last held exposure, easing into continuous slow motion.
-pub fn resume_angle(start_angle: Num, elapsed: Num, speed: Num, last_step: Num) -> Num {
-  slow_angle(start_angle, elapsed, speed) - last_step * (1 - clamp(elapsed / 0.5, 0, 1)) ^ 3
-}
-
-// Both arrows begin on the same spoke in the older print.
 pub component SpokeComparison(old_angle: Num, turn: Num, nearest: Num) {
   let top = old_angle - pitch * round(old_angle / pitch)
-  let mark = (delta) => polar(94, top + delta)
-  guide: Line(polar(70,top), mark(0)), stroke:ochre, stroke_width:2
-  forward: Arrow, from:mark(0), to:mark(turn), stroke:signal, stroke_width:3, head_size:7
+  let mark = (delta) => polar(93, top + delta)
+  guide: Line(polar(68, top), mark(0)), stroke: ochre, stroke_width: 2
+  forward: Arrow, from: mark(0), to: mark(turn), stroke: signal, stroke_width: 3, head_size: 7
   if abs(nearest) > 0.1 {
-    adjacent: Arrow, from:mark(0), to:mark(nearest), stroke:teal, stroke_width:3, head_size:6
+    adjacent: Arrow, from: mark(0), to: mark(nearest), stroke: teal, stroke_width: 3, head_size: 6
   }
-  origin: Circle(2.5), at:mark(0), color:ink
+  origin: Circle(2.8), at: mark(0), color: ink
 }
-
-// The wheel keeps moving while each exposure flies to the mat. The marker is a
-// separate exposure so the explanation can fade it without changing the spokes.
-pub let shot_spacing = slowdown / fps
-pub let shot_count = 5
-pub let first_shot = 0.75
-pub let fade_valve_at = 3.45
 
 fn fly_to_mat(target: Actor) {
   return #{
@@ -96,8 +93,7 @@ fn fly_to_mat(target: Actor) {
   }
 }
 
-fn develop_marker(target: Actor, index: Num) {
-  let until_fade = fade_valve_at - (first_shot + index * shot_spacing)
+fn develop_marker(target: Actor, until_fade: Num) {
   if until_fade < 0.65 {
     return #{
       #(1s * max(0, until_fade))
@@ -113,13 +109,16 @@ fn develop_marker(target: Actor, index: Num) {
 }
 
 pub fn take_print(wheel: Actor, index: Num) {
+  let until_fade = fade_valve_at - (first_shot + index * shot_spacing)
   return #{
-    print: Snapshot, source: wheel.rotor.inkwork, relative_to: wheel, at: study_center, scale: closeup_scale, opacity: 0.32
+    flash: Circle(53.2), at: study_center, scale: study_scale, fill_opacity: 0, stroke: signal, stroke_width: 1.5, opacity: 0.75
+    flash.opacity = 0 [240ms, out]
+    print: Snapshot, source: wheel.rotor.inkwork, relative_to: wheel, at: study_center, scale: study_scale, opacity: 0.32
     fly_to_mat(print)
-    if first_shot + index * shot_spacing < fade_valve_at {
-      marker: Snapshot, source: wheel.rotor.valve, relative_to: wheel, at: study_center, scale: closeup_scale, opacity: 0.32
+    if until_fade > 0 {
+      marker: Snapshot, source: wheel.rotor.valve, relative_to: wheel, at: study_center, scale: study_scale, opacity: 0.32
       fly_to_mat(marker)
-      develop_marker(marker, index)
+      develop_marker(marker, until_fade)
     }
     #480ms
     print.opacity = 1 [170ms]

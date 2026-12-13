@@ -28,11 +28,11 @@ test('the home curates one hero and six companions; all films retain fallback me
   assert.deepEqual(homeFilms('zh').map(film => film.id), ids);
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(homeFilms('en').filter(f => f.featured).map(f => f.id), [
-    'sideways-circle', 'wagon-wheel', 'rain-umbrella', 'three-shadows', 'torn-ticket', 'quiet-carriage', 'piston-stroke',
+    'camera-lens', 'wagon-wheel', 'rain-umbrella', 'three-shadows', 'torn-ticket', 'quiet-carriage', 'piston-stroke',
   ]);
   assert.deepEqual(manifest.films.map(film => film.id).sort(), homeFilms('en').flatMap(f => f.localized ? [f.id, f.id + '-zh-Hans'] : [f.id]).sort());
   for (const film of manifest.films) {
-    assert.equal(film.fps, film.id.startsWith('wagon-wheel') ? '48/1' : (film.id.startsWith('rain-umbrella') || film.id.startsWith('sideways-circle')) ? '30/1' : '24/1');
+    assert.equal(film.fps, film.id.startsWith('wagon-wheel') ? '48/1' : film.id.startsWith('rain-umbrella') ? '30/1' : '24/1');
     assert.ok(film.duration_seconds > film.poster_time_seconds);
   }
   const labs = microScenes('en');

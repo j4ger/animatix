@@ -32,12 +32,11 @@ export function homeFilms(language: Language): FilmEntry[] {
   const copy = (en: string, zh: string) => language === 'zh' ? zh : en;
   return [
     {
-      id: 'sideways-circle',
-      title: copy('A wave is a circle seen sideways.', '波，只是侧着看的圆'),
+      id: 'camera-lens',
+      title: copy('How a lens focuses light.', '镜头如何将光线聚焦成像？'),
       width: 1280,
       height: 720,
-      duration: 14,
-      localized: true,
+      duration: 24,
       featured: true,
     },
     {
